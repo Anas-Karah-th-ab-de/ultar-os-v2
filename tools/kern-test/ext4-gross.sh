@@ -26,6 +26,9 @@
 # before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
+# Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
+# written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
+# e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -113,6 +116,19 @@ from_disk
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after writing into holes"; tail -12 "$LOGS/fsck"; fail=1; }
 SECTORS=$(debugfs -R "stat /luecken" "$D" 2>/dev/null | sed -n 's/.*Blockcount: \([0-9]*\).*/\1/p')
 if [ -z "$SECTORS" ] || [ "$SECTORS" -gt 8192 ]; then echo "FAIL  the holes were filled (${SECTORS:-?} sectors, at most 8192 expected)"; fail=1; fi
-cat "$LOGS"/[1-9] "$LOGS"/1[0-2] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+# 13 to 15: an ext3
+truncate -s 0 "$D"; mke2fs -q -t ext3 -d "$LOGS/src" "$D" 700M
+python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
+whole() { from_disk; e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck of the ext3 after $1"; tail -12 "$LOGS/fsck"; fail=1; }; }
+step 13 "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/grossdatei write /data'" "GROSSDATEI: GESCHRIEBEN" "write onto an ext3"
+grep -aq "FDTEST: ALLES OK" "$LOGS/13" || { echo "FAIL  GROSSDATEI (files behind descriptors, mappings and locks on an ext3)"; grep -a "FEHLER" "$LOGS/13"; fail=1; }
+whole "the write"
+step 14 "/bin/busybox sh -c '/bin/grossdatei verify /data && /bin/grossdatei append /data'" "GROSSDATEI: ANGEHAENGT" "read back and grown on an ext3"
+whole "the appends"
+debugfs -R "stat /gross" "$D" 2>/dev/null >"$LOGS/stat"
+grep -q "Size: $GROWN" "$LOGS/stat" && grep -q "Flags: 0x0" "$LOGS/stat" || { echo "FAIL  /gross on the ext3: not $GROWN bytes, or with extents"; head -5 "$LOGS/stat"; fail=1; }
+step 15 "/bin/busybox sh -c '/bin/grossdatei verify-append /data && /bin/grossdatei luecken /data && rm /data/gross && /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "holes and readers on an ext3"
+whole "holes and removed files"
+cat "$LOGS"/[1-9] "$LOGS"/1[0-5] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; all of it on an ext3 too; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
