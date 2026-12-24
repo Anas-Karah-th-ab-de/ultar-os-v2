@@ -171,3 +171,23 @@ fn a_watch_of_the_level_is_a_lease_and_an_app_keeps_its_volume() {
     assert_eq!(s.app_streams(), vec![want]);
     assert_eq!(s.app_volumes(), vec![("browser".to_string(), 40)]);
 }
+
+#[test]
+fn a_knock_at_a_socket_reaches_the_engine_at_once() {
+    let dir = std::env::temp_dir().join(format!("audiod-door-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("app.sock");
+    let _ = std::fs::remove_file(&path);
+    let door = UnixListener::bind(&path).unwrap();
+    let (tx, rx) = channel();
+    let watched = door.try_clone().unwrap();
+    std::thread::spawn(move || door_loop(&[watched], &tx));
+    // nobody there: nothing is said
+    let quiet = rx.recv_timeout(Duration::from_millis(150));
+    assert!(matches!(quiet, Err(RecvTimeoutError::Timeout)));
+    let app = std::os::unix::net::UnixStream::connect(&path).unwrap();
+    assert!(matches!(rx.recv_timeout(IDLE / 2), Ok(Cmd::Knock)));
+    door.accept().unwrap();
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+}

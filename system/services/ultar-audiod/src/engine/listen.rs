@@ -57,6 +57,12 @@ impl Lis {
 }
 
 impl Engine {
+    /// The sockets once more, to be watched for programs that want in.
+    pub fn doors(&self) -> Vec<UnixListener> {
+        let doors = self.listeners.iter().map(|l| l.listener.try_clone());
+        doors.filter_map(Result::ok).collect()
+    }
+
     /// The profiles whose apps record only with the person's word; the service keeps the
     /// members (the user ids of the allowed apps) current.
     pub fn mic_slots(&self) -> Vec<(String, Members)> {

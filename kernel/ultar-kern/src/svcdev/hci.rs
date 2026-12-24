@@ -23,6 +23,7 @@ use super::{EAGAIN, EBUSY, EFAULT, EINVAL, EIO, ENODEV};
 use crate::drivers::gen_xhci::bt::{self, BtError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
+use crate::waitkey::{Key, Seen};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
@@ -46,13 +47,6 @@ pub struct HciFd {
     bridged: bool,
 }
 
-impl HciFd {
-    /// The controller is behind a driver process: its bridge wakes readers itself (no polling).
-    pub fn bridged(&self) -> bool {
-        self.bridged
-    }
-}
-
 impl Drop for HciFd {
     fn drop(&mut self) {
         if self.bridged {
@@ -67,8 +61,8 @@ impl Drop for HciFd {
 pub enum Io {
     /// Done: the result.
     Val(i64),
-    /// Wait a little (the driver polls) and repeat the call.
-    Block,
+    /// Wait until the controllers' key moves on from this and repeat the call.
+    Block(Seen),
 }
 
 fn errno(e: BtError) -> i64 {
@@ -122,10 +116,11 @@ fn handle(fd: u64) -> Option<(Arc<HciFd>, bool)> {
 /// `read` on a node; `None` if `fd` is not one.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let (h, nonblock) = handle(fd)?;
+    let seen = Key::BLUETOOTH.seen();
     let rec = match take(&h) {
         Ok(Some(r)) => r,
         Ok(None) if nonblock => return Some(Io::Val(-EAGAIN)),
-        Ok(None) => return Some(Io::Block),
+        Ok(None) => return Some(Io::Block(seen)),
         Err(e) => return Some(Io::Val(e)),
     };
     if rec.len() as u64 > n {
