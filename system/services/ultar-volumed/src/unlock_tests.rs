@@ -1,7 +1,7 @@
 //! Unit tests of the encrypted drives of the service (included as `unlock::tests`).
 
 use super::*;
-use ultar_bus::messages::volumes::{Format, FormatOutcome, MountOutcome};
+use ultar_bus::messages::volumes::{DriveKind, Format, FormatOutcome, MountOutcome};
 
 /// A kernel tree whose list of encrypted partitions is `list`.
 fn service(tag: &str, list: &str) -> (std::path::PathBuf, VolumeService) {

@@ -103,7 +103,7 @@ fn what_does_not_fit_is_refused_and_changes_nothing() {
     let mut t = Gpt::new(512, 256 * MIB, [7; 16]);
     make(&mut t, (10 * MIB, 20 * MIB), "a");
     let before = t.clone();
-    let mut try_to = |place, name| t.create(place, LINUX_FILES, [2; 16], name);
+    let mut try_to = |place, name: &str| t.create(place, LINUX_FILES, [2; 16], name);
     for place in [
         (0, 5 * MIB),
         (MIB + 1, MIB),
