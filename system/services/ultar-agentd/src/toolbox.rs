@@ -188,7 +188,10 @@ impl BusTools<'_> {
             service: MESH_IDENTITY.to_owned(),
             start: String::new(),
         };
-        let chosen = match self.client.call(&pick, Duration::from_secs(PICK_CALL_SECONDS)) {
+        let chosen = match self
+            .client
+            .call(&pick, Duration::from_secs(PICK_CALL_SECONDS))
+        {
             Ok(reply) => reply.chosen,
             Err(_) => return done(false, crate::toolbox_send::FILES_BUSY),
         };
