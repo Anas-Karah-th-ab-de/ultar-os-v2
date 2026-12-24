@@ -4,8 +4,7 @@
 //! "connect automatically" choice ([`Saved`], [`SetAutoConnect`]), and a fixed IPv4 address
 //! on trial ([`TryIpv4`]): the service takes the old setting back by itself after
 //! [`IPV4_TRIAL_SECS`] unless [`KeepIpv4`] comes first; [`RevertIpv4`] takes it back at
-//! once; the person's rule for a network, metered or a fixed metric ([`Rules`], [`SetRule`]);
-//! the retained topic [`Ipv4Trial`] (`net.ipv4_trial`) says which interface waits.
+//! once; the retained topic [`Ipv4Trial`] (`net.ipv4_trial`) says which interface waits.
 
 use super::{Ipv4Config, JoinReply, NetReply, Secret, WifiSecurity, SERVICE};
 use crate::message::{Call, Message, Topic};
@@ -96,53 +95,7 @@ pub struct Ipv4Trial {
     pub reverted: bool,
 }
 
-/// A network as the person's rules know it ([`NetworkRule`]).
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub enum NetworkId {
-    /// A Wi-Fi network by its name.
-    Wifi(String),
-    /// A cable by its interface.
-    Wired(String),
-}
-
-/// Largest metric a person can fix (the kernel's own for "no internet here" lies above).
-pub const METRIC_MAX: u32 = 999;
-
-/// The person's rule for one network.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct NetworkRule {
-    /// The network.
-    pub network: NetworkId,
-    /// Metered: updates and large downloads wait, another network carries the internet first.
-    pub metered: bool,
-    /// The metric (1–[`METRIC_MAX`], the smallest carries the internet); `None`: automatic.
-    pub metric: Option<u32>,
-}
-
-/// `net.rules` – the networks with a rule of their own.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Rules {}
-
-/// Answer to [`Rules`].
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
-pub struct RulesReply {
-    /// The rules; a network without one is unmetered and automatic.
-    pub rules: Vec<NetworkRule>,
-}
-
-/// `net.set_rule` – the rule of a network from now on (kept, also for a network not in range).
-/// Unmetered and automatic takes the entry away. `Failed`: not a rule, or not saved.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct SetRule {
-    /// The rule.
-    pub rule: NetworkRule,
-}
-
 version_one!(
-    NetworkRule,
-    Rules,
-    RulesReply,
-    SetRule,
     JoinHidden,
     SavedNetwork,
     Saved,
@@ -165,8 +118,6 @@ call!(SetAutoConnect, "set_auto_connect", NetReply);
 call!(TryIpv4, "try_ipv4", NetReply);
 call!(KeepIpv4, "keep_ipv4", NetReply);
 call!(RevertIpv4, "revert_ipv4", NetReply);
-call!(Rules, "rules", RulesReply);
-call!(SetRule, "set_rule", NetReply);
 
 #[cfg(test)]
 mod tests {
