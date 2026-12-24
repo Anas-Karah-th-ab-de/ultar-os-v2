@@ -34,4 +34,7 @@ check "bt: it is in the tree" cmp -s "$T/fw/LICENCE.ibt_firmware" "$T/root/lib/f
 mv "$T/fw/iwlwifi-gl-c0-fm-c0-c107.ucode" "$T/other"; echo x >"$T/fw/iwlwifi-gl-c0-fm-c0-c103.ucode"
 new; check "wlan: a core the driver does not speak is not taken, a pinned file with another sum neither" code 3 env FIRMWARE_DOC="$T/doc" IWL_CACHE="$T/cache" IWL_PIN_URL="file://$T/other" bash tools/vm/intel-firmware.sh "$T/fw" "$T/root"
 check "wlan: nothing of it is in the tree" test -z "$(find "$T/root" "$T/cache" -name 'iwlwifi-gl*')"
+mkdir -p "$T/leer"
+new; check "wlan: without the firmware package nothing is fetched" code 3 env FIRMWARE_DOC="$T/doc" IWL_CACHE="$T/cache" IWL_PIN_URL="file://$T/other" bash tools/vm/intel-firmware.sh "$T/leer" "$T/root"
+check "wlan: and nothing tried" bash -c '! grep -q "another SHA-256" "$1"' - "$T/out"
 [ "$bad" = 0 ] && echo "TEST-FIRMWARE: ALLES OK" || { echo "TEST-FIRMWARE: FEHLER"; exit 1; }

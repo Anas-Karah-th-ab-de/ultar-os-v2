@@ -89,7 +89,8 @@ for prefix in iwlwifi-gl- iwlwifi-ty-a0-gf-a0- iwlwifi-cc-a0- iwlwifi-so-a0-gf-a
     if [ "$rank" -gt "$best_api" ]; then best=$f; best_api=$rank; fi
   done
   if [ "$prefix" = iwlwifi-gl- ] && [ "$best_api" != $((IWL_CORE_MAX + 1000)) ]; then
-    best=$(pinned) || best=
+    # (nothing is fetched where the rest is missing: no firmware package, so no licence text either)
+    if [ "${#missing[@]}" = 0 ]; then best=$(pinned) || best=; else best=; fi
   fi
   if [ -z "$best" ]; then
     if [ "$prefix" = iwlwifi-gl- ]; then missing+=("$IWL_PIN"); fi
