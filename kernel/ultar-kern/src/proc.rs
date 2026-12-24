@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod alarms;
 pub mod carried;
 pub mod lend;
 pub mod nap;
@@ -2029,6 +2030,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     if cpu == 0 {
         // keyboards and pointers at every tick, also while a program runs on this core
         crate::drivers::gen_xhci::irq::timer_pump();
+        crate::eingabe::pumpen();
     }
     // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
     // many times in those 10 ms: the first tick counts

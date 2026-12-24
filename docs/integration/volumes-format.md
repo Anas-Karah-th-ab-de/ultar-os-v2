@@ -1,6 +1,6 @@
 # Formatting and erasing a removable drive (`volumes.format`)
 
-Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
+Status: 2026-12-24 (drives the Ultar kernel mounts, branch `offen/w3-kern`) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
 
 ## Purpose
 
@@ -73,16 +73,24 @@ overwrite is 0–95 %, the new file system the rest); the helper thread hands th
 loop through a `Poster`. Checked from the outside under Linux: `fsck.exfat -n`, `e2fsck -fn`, a loop
 mount by the Linux kernel with a file written and read (`tests/format_fs.rs`).
 
+### On the Ultar kernel (OFFEN-PLAN 9.9d, 2026-12-24)
+
+There the kernel mounts the drives (`kern:<name>` in `volumes.state`). `format_job.rs` `ready_kernel` takes only a drive the
+state lists as writable, unmounts `/media/<name>` (`Busy` while a file is open), writes the new file system to
+`/dev/ultar/wechsel/<name>` – a node the kernel makes for ejected removable drives and opens for this service's user alone
+(`docs/integration/kernel-fat-schreiben.md`) – and mounts the place again. A kernel without the node: mounted again, `Failed`.
+The drive's own discard is not passed on by this node; "Erase completely" overwrites.
+
 ## Verification
 
 - Unit tests of `format.rs` on a 40 MiB image (see Structure); Files: `tests/archive_more.rs`; the
   drives app: `apps/ultar-disks/tests/window.rs`.
 - Not run: on a real drive (needs the device node and the kernel right `mount`), on the Ultar kernel
-  (the kernel mounts the drives itself there, formatting is missing: OFFEN-PLAN 9.9d), with a drive pulled out mid-way.
+  (whole path from the window: OFFEN-PLAN 9.9d; the writing itself runs there, `tools/kern-test/stick-formatieren.sh`), with a drive pulled out mid-way.
 
 ## Open
 
 - see OFFEN-PLAN 9.9a – ATA Secure Erase / NVMe Sanitize.
 - see OFFEN-PLAN 9.9b – encryption with a destroyed key.
-- see OFFEN-PLAN 9.9d – formatting on the Ultar kernel: a raw node for removable drives only, for this service.
+- see OFFEN-PLAN 9.9d – on the device.
 - see OFFEN-PLAN 9.13 – partitioning.

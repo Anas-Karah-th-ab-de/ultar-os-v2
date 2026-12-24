@@ -22,7 +22,7 @@ ohne in einer Neustart-Schleife zu enden, und ein neuer Systembereich gilt nach 
 | Protokoll-Auszug | `klog.rs::stand`, `auszug` | Position im Kernprotokoll, Auszug ohne Halde |
 | Konsole | `console.rs::panik_entsperren` | Ausgabesperre eines angehaltenen Kerns freigeben |
 | Lesen | `/proc/ultar/absturz` (`procfs.rs`, root `0400` in `perm.rs`), Konsolenbefehl `absturz` (`shell.rs`, nur Testkern) | Protokoll des letzten Stopps |
-| Fehler auf Bestellung | `testfehler.rs`, Konsolenbefehl `testfehler panik\|kstapel\|wachhund` | nur im Testkern (`ULTAR_TEST_FEHLER=1` beim Bau) |
+| Fehler auf Bestellung | `testfehler.rs`, Konsolenbefehl `testfehler panik\|kstapel\|wachhund\|schleife` | nur im Testkern (`ULTAR_TEST_FEHLER=1` beim Bau) |
 | Stapel-Lücke | `vmplace.rs::STACK_GAP` | 1 MiB unter dem Wachstumsbereich des Hauptstapels bleibt frei |
 | Tests | `tools/kern-test/panik-test.sh`, `kernel/ultar-kern/user/stapeltest.c` | in `tools/kern-test/ci.sh` als letzter Schritt (8c, `PANIK_TEST=0` überspringt) |
 

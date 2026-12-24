@@ -487,6 +487,17 @@ fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (pack
 all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 
+**No hand at the machine** (`kernel/ultar-kern/src/ferntest.rs`, laboratory kernel only, while the deadline is armed): Ctrl+Alt+Del three times within
+5 s ends the run in order: record to `ultar/kernlog.txt`, `ende.txt` beside `pruefung.txt`, file systems settled, then the end the flag file asks
+for (`kalt`: cold restart). The kernel counts the keys where it receives them (i8042, USB boot reports, virtual keyboards), before any program, so a
+locked screen or a hanging compositor does not matter; a held key is one press. Power-off by a program (`reboot(2)`, also after the power key in the
+session) and a kernel stop take the same end instead of leaving the machine off. The timer interrupt of every core ends the test at once when the kernel's
+loops have not come by for 10 min, when the ordered end takes over 20 s, or when the firmware's restart hangs that long; it also looks while a core
+waits for a disk, where the deadline alone was blind. Not covered: a kernel that hangs on every core with interrupts off (there the
+TCO watchdog, 60 to 120 s, where the chipset has one), and the power button held for 4 s, which the hardware switches off by itself. While core 0
+itself hangs in the kernel nobody reads the keyboard: then the 10 min count. `check-kern-ferntest.sh` refuses a kernel with the mark or with any message
+of this code. Test with counter-check: `tools/kern-test/ferntest-ende.sh`.
+
 **Endurance run:** after `abschluss`, `vorbereiten.py dauer --stunden H` (up to 78) starts the installed system once more with the
 load of `dauerlast` (the program of `tools/kern-test/dauerlast.sh`); every ten minutes uptime, free memory, processes, hanging
 connections, refused DMA and the PIDs of all services go to the stick, every hour the checksum of the user data. `auswerten.py dauer`

@@ -288,6 +288,7 @@ pub fn tick() {
             crate::ferntest::ende();
         }
     }
+    crate::ferntest::uhr();
     // the picture of a virtio-gpu reaches the host only when the driver sends it
     crate::drivers::virtio_gpu::tick();
 }

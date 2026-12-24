@@ -9,6 +9,10 @@
 //!   something to read (looked at when the network or a socket reported anything, at most every
 //!   100 ms). The same moment a `change` event of the subsystem `ultar-group` goes out to the
 //!   listeners of device events, with `GROUP=<path>`. It is said once per sleep.
+//!   The same when an alarm of a held process is due: a sleep, a wait with a time limit or a timer
+//!   (`timerfd`) that still had at least [`ALARM_MS`] to run when the group was put to sleep. Shorter
+//!   waits are a program's housekeeping (a blinking cursor, a look every second): they end when the
+//!   group goes on, else nothing would ever stay asleep.
 //!
 //! A held group can be ended (`cgroup.kill`) and moved like any other; signals wait until it goes on.
 
@@ -17,6 +21,11 @@ use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering};
 
 const HELD: u8 = 1;
 const WAITS: u8 = 2;
+/// A wait that has at least this long to go when its group is put to sleep is an alarm (ms).
+pub const ALARM_MS: u64 = 60_000;
+/// When the first alarm of each held group is due (ms since start, 0: none), and the earliest of all.
+static ALARM: [AtomicU64; MAX_GROUPS] = [const { AtomicU64::new(0) }; MAX_GROUPS];
+static NEXT_ALARM: AtomicU64 = AtomicU64::new(u64::MAX);
 /// The connections of held groups are looked at this often at most (ms).
 const LOOK_MS: u64 = 100;
 
@@ -39,6 +48,8 @@ pub fn set(g: u16, on: bool) -> Result<(), GroupError> {
     match (old & HELD != 0, on) {
         (false, true) => {
             COUNT.fetch_add(1, Ordering::Relaxed);
+            ALARM[g as usize % MAX_GROUPS].store(0, Ordering::Relaxed);
+            note_alarm(g);
             // what waits in its connections already is told at the next look
             SEEN.store(u64::MAX, Ordering::Relaxed);
         }
@@ -62,9 +73,28 @@ pub fn held(g: u16) -> bool {
     COUNT.load(Ordering::Relaxed) != 0 && chain(g).any(own)
 }
 
-/// Whether data waits on a connection of the held group `g` (`ultar.wake`).
+/// Whether data waits on a connection of the held group `g`, or an alarm of it is due (`ultar.wake`).
 pub fn waits(g: u16) -> bool {
     bits(g).load(Ordering::Relaxed) & WAITS != 0
+}
+
+/// Notes when the first alarm of the held group `g` is due. At the start of the sleep, and once more at the
+/// first look: a thread that was in a call then may have begun its wait since.
+fn note_alarm(g: u16) {
+    let from = crate::arch::uptime_ms() + ALARM_MS;
+    let Some(due) = crate::proc::alarms::first_in(g, from) else { return };
+    let slot = &ALARM[g as usize % MAX_GROUPS];
+    let old = slot.load(Ordering::Relaxed);
+    if old == 0 || due < old {
+        slot.store(due, Ordering::Relaxed);
+        NEXT_ALARM.fetch_min(due, Ordering::Relaxed);
+    }
+}
+
+/// Whether the alarm of `g` is due.
+fn rings(g: u16, now: u64) -> bool {
+    let due = ALARM[g as usize % MAX_GROUPS].load(Ordering::Relaxed);
+    due != 0 && now >= due
 }
 
 /// Looks whether data arrived for a held group and tells it. Called from the scheduler loop with no
@@ -75,20 +105,30 @@ pub fn look() {
     }
     let (gen, now) = (crate::waitkey::any(), crate::arch::uptime_ms());
     let last = LOOKED.load(Ordering::Relaxed);
-    if gen == SEEN.load(Ordering::Relaxed) || now.saturating_sub(last) < LOOK_MS {
+    let alarm = now >= NEXT_ALARM.load(Ordering::Relaxed);
+    if (gen == SEEN.load(Ordering::Relaxed) && !alarm) || now.saturating_sub(last) < LOOK_MS {
         return;
     }
     // one core looks
     if LOOKED.compare_exchange(last, now.max(1), Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    SEEN.store(gen, Ordering::Relaxed);
+    let first = SEEN.swap(gen, Ordering::Relaxed) == u64::MAX;
+    // (found again below: the groups whose alarm is still to come)
+    NEXT_ALARM.store(u64::MAX, Ordering::Relaxed);
     for g in FIXED..MAX_GROUPS as u16 {
         if bits(g).load(Ordering::Relaxed) != HELD {
             continue;
         }
+        if first {
+            note_alarm(g);
+        }
+        let due = ALARM[g as usize % MAX_GROUPS].load(Ordering::Relaxed);
+        if due != 0 && !rings(g, now) {
+            NEXT_ALARM.fetch_min(due, Ordering::Relaxed);
+        }
         let (socks, pipes) = crate::heap::kernel(|| crate::proc::connections_in(g));
-        let data = socks.iter().any(|s| crate::socket::readiness(s.0).0) || pipes.iter().any(|p| !p.buf.lock().is_empty() || p.write_closed());
+        let data = rings(g, now) || socks.iter().any(|s| crate::socket::readiness(s.0).0) || pipes.iter().any(|p| !p.buf.lock().is_empty() || p.write_closed());
         crate::heap::kernel(|| drop((socks, pipes)));
         if data && bits(g).fetch_or(WAITS, Ordering::Relaxed) == HELD {
             let path = super::files::path_of(g);

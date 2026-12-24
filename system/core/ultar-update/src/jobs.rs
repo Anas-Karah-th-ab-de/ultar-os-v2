@@ -80,6 +80,7 @@ impl<B: BootControl> Core<B> {
             let m = o.verified.manifest();
             (m.version.to_string(), m.critical, m.notes_key.clone())
         });
+        self.keep();
     }
 
     fn check(&self, engine: &mut Engine<B>) -> Result<Option<Found>, UpdateError> {

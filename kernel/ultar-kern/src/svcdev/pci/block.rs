@@ -21,7 +21,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use spin::Mutex;
 
 /// Announce the disk; argument: user address of `[sectors: u64, sector size: u32, 0: u32]`.
@@ -34,6 +34,9 @@ pub const UPCI_BLK_NEXT: u64 = 0x5550_4311;
 /// End of a request; argument: user address of `[id: u64, status: u64, buffer: u64]` (status 0:
 /// done; the buffer holds what a read returned).
 pub const UPCI_BLK_DONE: u64 = 0x5550_4312;
+/// The medium was pulled (a stick, a card): the disk is gone for good, what is put in next is a new one
+/// (OFFEN-PLAN 9.10d).
+pub const UPCI_BLK_DETACH: u64 = 0x5550_432c;
 /// Bit of the handle's `read` mask: a request waits.
 pub const BLK_BIT: u64 = 1 << 61;
 
@@ -94,6 +97,8 @@ struct Shared {
     /// Behind a USB host or SD host controller: a drive the person can pull (written as such,
     /// `fs_rw::removable`).
     removable: bool,
+    /// Its driver reported the medium pulled ([`UPCI_BLK_DETACH`]).
+    gone: AtomicBool,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -198,6 +203,9 @@ impl Platte {
 
     fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
         let s = &self.0;
+        if s.gone.load(Ordering::Acquire) {
+            return Err("datentraeger abgezogen".into());
+        }
         // the disk's own driver asks (a kernel path in its thread): nobody can answer (OFFEN-PLAN 7.28)
         if self.from_driver(op, lba) {
             return Err("treiberprozess fragt sich selbst".into());
@@ -264,6 +272,9 @@ impl BlockDev for Platte {
     }
     fn sectors(&self) -> u64 {
         self.0.sectors
+    }
+    fn gone(&self) -> bool {
+        self.0.gone.load(Ordering::Acquire)
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
         self.range(lba, buf.len())?;
@@ -363,6 +374,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 served: AtomicU64::new(0),
                 failed: AtomicU64::new(0),
                 again: AtomicU64::new(0),
+                gone: AtomicBool::new(false),
                 nr: bl.len(),
             });
             bl.push(Box::new(Platte(s.clone())));
@@ -426,16 +438,40 @@ fn done(s: &Shared, arg: u64) -> i64 {
     0
 }
 
+/// The medium of `s` was pulled: a request under way fails, the block layer keeps the disk's number without a
+/// disk, and the next [`UPCI_BLK_ATTACH`] of this driver announces a new one. `fs_late` takes its file systems
+/// away. Only a drive that can be pulled; the disk of a storage controller stays (`EPERM`).
+fn pulled(s: &Arc<Shared>) -> i64 {
+    if !s.removable {
+        return -1;
+    }
+    BRIDGES.lock().retain(|o| !Arc::ptr_eq(o, s));
+    s.gone.store(true, Ordering::Release);
+    let mut j = s.job.lock();
+    s.holder.store(0, Ordering::Release);
+    if matches!(j.stage, Stage::Posted | Stage::Taken) {
+        j.stage = Stage::Failed;
+    }
+    drop(j);
+    s.wake_waiter();
+    crate::driver::LEFT.fetch_add(1, Ordering::AcqRel);
+    0
+}
+
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
 pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
     if req == UPCI_BLK_ATTACH {
         return Some(attach(b, arg));
     }
-    if !matches!(req, UPCI_BLK_NEXT | UPCI_BLK_DONE) {
+    if !matches!(req, UPCI_BLK_NEXT | UPCI_BLK_DONE | UPCI_BLK_DETACH) {
         return None;
     }
     let Some(s) = of(b) else { return Some(-ENODEV) };
-    Some(if req == UPCI_BLK_NEXT { next(&s, arg) } else { done(&s, arg) })
+    Some(match req {
+        UPCI_BLK_NEXT => next(&s, arg),
+        UPCI_BLK_DONE => done(&s, arg),
+        _ => pulled(&s),
+    })
 }
 
 /// The handle in `slot` is gone: its disk has no driver, a request under way fails.

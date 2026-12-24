@@ -30,6 +30,7 @@ impl Hc {
     pub(super) fn kbd_keys(&mut self, k: usize, rep: [u8; 8]) {
         crate::input::touched();
         let last = self.kbds[k].last;
+        crate::ferntest::usb_bericht(&last, &rep);
         let (shift, altgr, ctrl) = (rep[0] & 0x22 != 0, rep[0] & 0x40 != 0, rep[0] & 0x11 != 0);
         let raw = crate::input::usb_report(self.index, self.kbds[k].slot, &rep, crate::eingabe::roh());
         for &u in rep[2..8].iter().filter(|_| !raw) {

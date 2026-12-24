@@ -7,6 +7,7 @@
 //! [`APP_ID`]. [`usb_offer`] is the offer of an update found on a plugged-in drive.
 
 use crate::contract::{Phase, Progress};
+use crate::runstate::RunState;
 use crate::service::{lock, Publish};
 use crate::settings::UpdateSettings;
 use std::sync::{Arc, Mutex};
@@ -68,8 +69,9 @@ pub struct NotifyingPublisher<P: Publish> {
     inner: P,
     poster: Arc<dyn PostNote>,
     settings: Arc<Mutex<UpdateSettings>>,
-    /// The last phase and version notified about (so a held state is not posted again).
-    last: Mutex<Option<(Phase, String)>>,
+    /// Holds the last phase and version notified about (so a held state is not posted again, also
+    /// not by the service's next run).
+    run_state: Arc<RunState>,
 }
 
 impl<P: Publish> NotifyingPublisher<P> {
@@ -79,8 +81,14 @@ impl<P: Publish> NotifyingPublisher<P> {
             inner,
             poster,
             settings,
-            last: Mutex::new(None),
+            run_state: Arc::default(),
         }
+    }
+
+    /// Goes on with what an earlier run of the service already told.
+    pub fn with_run_state(mut self, run_state: Arc<RunState>) -> Self {
+        self.run_state = run_state;
+        self
     }
 
     fn news(&self, progress: &Progress) {
@@ -95,16 +103,12 @@ impl<P: Publish> NotifyingPublisher<P> {
             Phase::RebootRequired => RESTART_KEY,
             _ => return,
         };
-        let fresh = {
-            let mut last = lock(&self.last);
-            let now = (progress.phase, version.clone());
-            if last.as_ref() == Some(&now) {
-                false
-            } else {
-                *last = Some(now);
-                true
-            }
-        };
+        let now = Some((progress.phase, version.clone()));
+        let fresh = self.run_state.change(|k| {
+            let fresh = k.told != now;
+            k.told = now;
+            fresh
+        });
         if fresh {
             self.poster.post(&note(title_key));
         }

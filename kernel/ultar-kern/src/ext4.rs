@@ -11,6 +11,7 @@ mod dx;
 mod hold;
 mod journal;
 mod spool;
+mod tree;
 pub use spool::Spool;
 
 pub struct Ext4 {
@@ -734,15 +735,17 @@ impl Ext4 {
         }
     }
     fn gd_csum(&self, sb: &[u8], g: u64, blk: &mut [u8], o: usize) {
-        if !self.csum(sb) {
+        let d = &blk[o..o + self.dsize as usize];
+        let g = (g as u32).to_le_bytes();
+        let c = if self.csum(sb) {
+            crc32c(crc32c(crc32c(crc32c(self.seed(sb), &g), &d[..0x1E]), &[0; 2]), &d[0x20..]) & 0xffff
+        } else if le32(sb, 100) & 0x10 != 0 {
+            // `uninit_bg` alone (older volumes, the ext4 `volumed` makes): CRC-16 without the field itself
+            u32::from([&sb[104..120], &g, &d[..0x1E], &d[0x20..]].iter().fold(!0, |c, part| ultar_ext4::crc16(c, part)))
+        } else {
             return;
-        }
-        let ds = self.dsize as usize;
-        let mut d = blk[o..o + ds].to_vec();
-        d[0x1E] = 0;
-        d[0x1F] = 0;
-        let c = crc32c(crc32c(self.seed(sb), &(g as u32).to_le_bytes()), &d);
-        put16(blk, o + 0x1E, (c & 0xffff) as u64);
+        };
+        put16(blk, o + 0x1E, c as u64);
     }
 
     /// `n` Blöcke belegen (möglichst zusammenhängend): Liste (Start, Länge)
@@ -1283,113 +1286,6 @@ impl Ext4 {
     /// Extents per leaf block of an extent tree (the 4-byte checksum tail stays free).
     fn leaf_capacity(&self) -> usize {
         (self.bs as usize - 12 - 4) / 12
-    }
-
-    /// Writes an extent node: header (magic, entries, `max`, `depth`) and entries. Leaf entries
-    /// map logical blocks to `runs` (from logical block `first`); index entries (depth 1) point to
-    /// the leaf blocks in `runs` (start = leaf block, len = extents in that leaf).
-    fn extent_node(node: &mut [u8], runs: &[(u64, u64)], first: u64, max: usize, depth: u64) {
-        put16(node, 0, 0xF30A);
-        put16(node, 2, runs.len() as u64);
-        put16(node, 4, max as u64);
-        put16(node, 6, depth);
-        let mut logical = first;
-        for (k, &(start, len)) in runs.iter().enumerate() {
-            let o = 12 + k * 12;
-            put32(node, o, logical);
-            if depth == 0 {
-                put16(node, o + 4, len);
-                put16(node, o + 6, start >> 32);
-                put32(node, o + 8, start);
-            } else {
-                put32(node, o + 4, start);
-                put16(node, o + 8, start >> 32);
-            }
-            logical += if depth == 0 { len } else { 0 };
-        }
-    }
-
-    /// Writes an index node: header (magic, entries, `max`, `depth`) and the entries
-    /// `(child block, first logical block below it)`.
-    fn index_node(node: &mut [u8], entries: &[(u64, u64)], max: usize, depth: u64) {
-        put16(node, 0, 0xF30A);
-        put16(node, 2, entries.len() as u64);
-        put16(node, 4, max as u64);
-        put16(node, 6, depth);
-        for (k, &(child, first)) in entries.iter().enumerate() {
-            let o = 12 + k * 12;
-            put32(node, o, first);
-            put32(node, o + 4, child);
-            put16(node, o + 8, child >> 32);
-        }
-    }
-
-    /// One block of an extent tree with its checksum tail: a leaf over the runs `entries` from
-    /// logical block `first` (`depth` 0), else an index node over `(child block, first)` entries.
-    fn tree_block(&self, sb: &[u8], ino: u64, raw: &[u8], entries: &[(u64, u64)], first: u64, depth: u64) -> Vec<u8> {
-        let per = self.leaf_capacity();
-        let mut blk = alloc::vec![0u8; self.bs as usize];
-        if depth == 0 {
-            Self::extent_node(&mut blk, entries, first, per, 0);
-        } else {
-            Self::index_node(&mut blk, entries, per, depth);
-        }
-        let tail = 12 + 12 * per;
-        if self.csum(sb) {
-            let c = crc32c(self.inode_seed(sb, ino, raw), &blk[..tail]);
-            put32(&mut blk, tail, c as u64);
-        }
-        blk
-    }
-
-    /// The 60-byte extent root of the inode for `runs`, and the tree blocks it needs. Up to 4
-    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs, and above
-    /// them as many levels of index blocks as it takes until the top level fits in the inode
-    /// (`ultar_ext4::extent_levels`, OFFEN-PLAN 3.14) – up to Linux's depth 5 and as many tree blocks
-    /// as the reader walks ([`EXTENT_NODES_MAX`]: a tree it could not read back again is refused).
-    /// Depth 1 alone ended at about 170 GiB (the 193-GiB file of the device report HW-8d7b36cb I3),
-    /// depth 2 at 4 index blocks (1 KiB blocks: 28 224 extents). The tree blocks are written (with
-    /// checksum) before returning.
-    fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Runs)> {
-        let mut root = [0u8; 60];
-        let per = self.leaf_capacity();
-        let levels = ultar_ext4::extent_levels(runs.len(), per, 4, EXTENT_DEPTH_MAX as usize, EXTENT_NODES_MAX as usize).ok_or(crate::msg::EXT4_FRAGMENTED)?;
-        if levels.is_empty() {
-            Self::extent_node(&mut root, runs, 0, 4, 0);
-            return Ok((root, Vec::new()));
-        }
-        let sb = self.sb().ok_or("Lesefehler")?;
-        let total: usize = levels.iter().sum();
-        let blocks: Vec<u64> = self.alloc_blocks(total as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
-        let taken: Vec<(u64, u64)> = blocks.iter().map(|&b| (b, 1)).collect();
-        let mut free = blocks.iter().copied();
-        // (block, first logical block) of each node of the level being written, leaves first
-        let mut level = Vec::new();
-        let mut logical = 0u64;
-        for chunk in runs.chunks(per) {
-            let leaf = free.next().ok_or(NO_SPACE)?;
-            level.push((leaf, logical));
-            let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
-            logical += chunk.iter().map(|r| r.1).sum::<u64>();
-            if let Err(e) = self.put_data(leaf, &blk) {
-                let _ = self.free_new(&taken);
-                return Err(e);
-            }
-        }
-        for depth in 1..levels.len() as u64 {
-            let mut upper = Vec::new();
-            for chunk in level.chunks(per) {
-                let node = free.next().ok_or(NO_SPACE)?;
-                upper.push((node, chunk[0].1));
-                if let Err(e) = self.put_data(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
-                    let _ = self.free_new(&taken);
-                    return Err(e);
-                }
-            }
-            level = upper;
-        }
-        Self::index_node(&mut root, &level, 4, levels.len() as u64);
-        Ok((root, taken))
     }
 
     /// Writes `data` into freshly allocated blocks; returns the runs.
@@ -2094,13 +1990,11 @@ impl Ext4 {
         Ok(())
     }
 
-    /// Schreiben möglich? (Prüfsummen-Art bekannt, kein offenes Journal eines anderen)
+    /// Schreiben möglich? (kein offenes Journal eines anderen)
     pub fn writable(&self) -> bool {
         let Some(sb) = self.sb() else { return false };
-        let ro = le32(&sb, 100);
-        let incompat = le32(&sb, 96);
-        // gdt_csum ohne metadata_csum (crc16) und Journal mit offener Wiederherstellung: nicht schreiben
-        !(ro & 0x10 != 0 && ro & 0x400 == 0) && (incompat & 0x4 == 0 || self.journaling())
+        // Journal mit offener Wiederherstellung: nicht schreiben
+        le32(&sb, 96) & 0x4 == 0 || self.journaling()
     }
 }
 

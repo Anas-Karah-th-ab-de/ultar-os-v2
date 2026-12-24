@@ -1,6 +1,6 @@
 # ADR: Warten je Objekt statt globalem Ereigniszähler
 
-Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %); QEMU/TCG 05.12.2026 (TCP/UDP je Socket, Konsole, epoll – am Gerät nicht nachgemessen)
+Stand: 24.12.2026 (Eingabeknoten ohne Frist, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %); QEMU/TCG 05.12.2026 (TCP/UDP je Socket, Konsole, epoll – am Gerät nicht nachgemessen)
 
 Status: **angenommen und gebaut** · Code:
 `kernel/ultar-kern/src/waitkey.rs`, `proc.rs` (`wake_inner`, `poll_wakes`, `net_wakes`), `proc/nap.rs`, `pipe.rs`, `socket.rs` (`key`),
@@ -59,7 +59,7 @@ Geräts zu erzeugen (Tabelle unten).
 | `read` eventfd | Schlüssel des Zählers | `write` darauf, `close` |
 | `read` timerfd | Schlüssel + Frist | `timerfd_settime` (neu), Zeit, `close` |
 | `read` signalfd | `Key::SIGNAL` + Prüfung im Durchlauf | `signal::send_locked` |
-| `read` `/dev/input/event*`, `hci` | `INPUT_NODES` / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
+| `read` `/dev/input/event*`, `hci` | `INPUT_NODES` (seit 24.12.2026 ohne Frist) / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |
 | poll-Warten mit der Konsole | `Key::CONSOLE` in der Liste | Durchlauf fragt das Terminal – nur für Wartende, die die Konsole beobachten |
@@ -107,6 +107,6 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- OFFEN-PLAN 3.10 – Rest: 8-ms-Frist der Eingabeknoten, Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
+- OFFEN-PLAN 3.10 – Rest: Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
   05.12.2026 (TCP/UDP je Socket, Konsole, epoll) am Gerät nachmessen.
 - OFFEN-PLAN 3.11 – Weck-IPI am Gerät nachmessen.

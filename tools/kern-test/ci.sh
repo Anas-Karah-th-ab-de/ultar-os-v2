@@ -706,7 +706,7 @@ if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat
 else
   echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
-{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh || gate_failed; } # put in, ejected, pulled out, 9.10d
+{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh && bash tools/kern-test/stick-formatieren.sh || gate_failed; } # put in, ejected, pulled out (9.10d), a new file system (9.9d)
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
 ZLOG="${ZUTEIL_LOG:-$(mktemp)}"
@@ -745,6 +745,7 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/helfer-e2e.sh || gate_failed # t
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed
 # a computer without a screen: the kernel's stand-in, a screen that comes later, the whole session (3.26)
 SITZUNG=1 IMG=out/ultar-kern-esp.img bash tools/kern-test/ohne-bildschirm.sh || gate_failed
+python3 tools/kern-test/eingabe-warten.py out/ultar-kern-esp.img || gate_failed # OFFEN-PLAN 3.10 (a waiting reader sleeps)
 # Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
 if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"
@@ -831,6 +832,19 @@ else
   else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
+fi
+# the laboratory's remote test never needs a hand at the machine (ferntest.rs): builds its own laboratory kernel, puts
+# the shipped one back. FERNTEST_ENDE=0 skips it.
+if [ "${FERNTEST_ENDE:-1}" = 0 ]; then
+  echo "skip  FERNTEST-ENDE (FERNTEST_ENDE=0)"
+else
+  FLOG=$(mktemp)
+  if IMG=out/ultar-kern-esp.img bash tools/kern-test/ferntest-ende.sh > "$FLOG" 2>&1 && grep -q "^FERNTEST-ENDE: ALLES OK" "$FLOG"; then
+    grep -E "^ok" "$FLOG"; echo "ok    $(grep '^FERNTEST-ENDE:' "$FLOG")"
+  else
+    echo "FAIL  FERNTEST-ENDE"; { grep -E "^(FAIL|FERNTEST-ENDE)" "$FLOG"; } || true; tail -40 "$FLOG" || true; gate_failed
+  fi
+  rm -f "$FLOG"
 fi
 fi # teil 3, the kernel stop
 if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then

@@ -6,6 +6,7 @@
 // (3.3 b: user time, largest memory). Prints "SCHLAFTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <sys/timerfd.h>
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -102,7 +104,50 @@ static void wartezeit_und_rusage(void) {
   }
 }
 
-int main(void) {
+// 3.2 (b): a held group is told about when a wait ends that had at least 60 s to go (an alarm clock), not when
+// a short one does. `lang`: the long wait is a poll with a time limit, else a timerfd.
+static void wecker(int lang) {
+  pid_t kid = fork();
+  if (kid == 0) {
+    int t = timerfd_create(CLOCK_MONOTONIC, 0);
+    struct itimerspec kurz = {{0, 0}, {2, 0}}, weit = {{0, 0}, {62, 0}};
+    timerfd_settime(t, 0, lang ? &kurz : &weit, 0);
+    if (lang) poll(0, 0, 62000);
+    char b[8];
+    if (read(t, b, 8) != 8) _exit(1);
+    _exit(7);
+  }
+  char pid[24]; snprintf(pid, sizeof pid, "%d", kid);
+  CHECK(mkdir(G, 0755) == 0 && put("cgroup.procs", pid) == 0, "Wecker: Gruppe");
+  usleep(300000);
+  long start = ms_now();
+  CHECK(put("cgroup.freeze", "1") == 0, "Wecker: anhalten");
+  // the short timer of the first kind ends after 2 s: nothing is said
+  while (ms_now() - start < 55000 && has("ultar.wake", "0")) usleep(200000);
+  long early = ms_now() - start;
+  CHECK(early >= 55000, "Wecker (%s): schon nach %ld ms gemeldet", lang ? "poll" : "timerfd", early);
+  while (ms_now() - start < 70000 && has("ultar.wake", "0")) usleep(50000);
+  long at = ms_now() - start;
+  CHECK(at < 64000, "Wecker (%s): nach %ld ms nicht gemeldet", lang ? "poll" : "timerfd", at);
+  int st = 0;
+  CHECK(waitpid(kid, &st, WNOHANG) == 0, "Wecker: das Kind lief trotz Halten");
+  CHECK(put("cgroup.freeze", "0") == 0, "Wecker: fortsetzen");
+  alarm(5);
+  CHECK(waitpid(kid, &st, 0) == kid && WIFEXITED(st) && WEXITSTATUS(st) == 7, "Wecker: das Kind sah sein Ende nicht (%#x)", st);
+  alarm(0);
+  printf("schlaftest: Wecker (%s) nach %ld ms gemeldet\n", lang ? "poll" : "timerfd", at);
+  CHECK(rmdir(G) == 0, "Wecker: Gruppe nicht entfernt");
+}
+
+int main(int argc, char **argv) {
+  if (argc > 1 && !strcmp(argv[1], "wecker")) {
+    setvbuf(stdout, 0, _IONBF, 0);
+    wecker(0);
+    wecker(1);
+    if (fails) printf("SCHLAFTEST-WECKER: %d FEHLER\n", fails);
+    else printf("SCHLAFTEST-WECKER: ALLES OK\n");
+    return fails != 0;
+  }
   setvbuf(stdout, 0, _IONBF, 0);
   int sv[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
   mkdir(G, 0755);

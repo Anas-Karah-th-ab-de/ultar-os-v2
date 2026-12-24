@@ -19,6 +19,8 @@
 //!   partition `ULTAR-INSTALL` (else nothing is offered: the boot disk is never a target);
 //! * open: the raw-device right **and** the installer's identity (user or group
 //!   [`INSTALLER_ID`], `rootfs/etc/ultar/ids.toml`) – root without that group is refused.
+//!
+//! Ejected drives (`/dev/ultar/wechsel/<name>`, `rawpart/wechsel.rs`): for the drive service only, to format them.
 
 use crate::driver::BLOCK;
 use crate::proc::{self, FdKind};
@@ -29,6 +31,8 @@ use alloc::vec::Vec;
 use spin::Mutex;
 use ultar_slots::gpt::Header;
 use ultar_slots::layout::{self, RAW_PARTS};
+
+pub mod wechsel;
 
 const EIO: i64 = 5;
 const EBADF: i64 = 9;
@@ -337,6 +341,9 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
     let mut bl = BLOCK.lock();
     let dev = bl.get_mut(part.disk).ok_or(-EIO)?;
     // partial first/last sector: read-modify-write
+    if dev.gone() {
+        return Err(-EIO);
+    }
     if skip != 0 || len % ss != 0 {
         dev.read(part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
         let tail = (count - 1) * ss;

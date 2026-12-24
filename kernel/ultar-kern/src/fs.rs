@@ -17,7 +17,7 @@ use spin::Mutex;
 #[path = "fs_exfat.rs"]
 mod fs_exfat;
 #[path = "fs_late.rs"]
-mod fs_late;
+pub mod fs_late;
 pub use fs_late::{ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
 
 /// Files written to their disk piece by piece.
@@ -30,7 +30,7 @@ pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
-mod fs_rw;
+pub mod fs_rw;
 
 #[derive(Clone)]
 pub struct DirEnt {
@@ -765,6 +765,9 @@ fn raw_node(d: &str) -> Option<Node> {
             if !names.is_empty() {
                 v.push(DirEnt { name: "part".into(), dir: true, size: 0 });
             }
+            if !crate::rawpart::wechsel::names().is_empty() {
+                v.push(DirEnt { name: "wechsel".into(), dir: true, size: 0 });
+            }
             if installer {
                 v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
                 v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
@@ -776,7 +779,8 @@ fn raw_node(d: &str) -> Option<Node> {
         "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
         "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
-        _ => crate::rawpart::installer_node(d).map(Node::Dev),
+        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
     }
 }
 

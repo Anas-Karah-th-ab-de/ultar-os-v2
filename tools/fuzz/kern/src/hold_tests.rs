@@ -83,14 +83,14 @@ fn a_reader_keeps_the_file_it_opened() {
 fn a_file_removed_while_it_grows_hits_nobody() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let (dir, img, fs) = opened("hold-grow");
-    let grown = fs.spool_open("film").unwrap();
+    let mut grown = fs.spool_open("film").unwrap();
     fs.unlink("film").unwrap();
     assert!(fs.sync());
     fill(&fs);
     let mut back = vec![0; FILM];
     fs.spool_read(&grown.spool, 0, &mut back).unwrap();
     assert!(back == film());
-    assert!(fs.spool_overwrite(&grown.spool, 0, &[1; 9000]).is_err());
+    assert!(fs.spool_overwrite(&mut grown.spool, 0, &[1; 9000]).is_err());
     fs.spool_abort(grown.spool);
     whole_and_gone(dir, &img, &fs);
 }

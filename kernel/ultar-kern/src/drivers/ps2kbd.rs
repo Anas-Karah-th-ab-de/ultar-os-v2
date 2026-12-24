@@ -119,6 +119,14 @@ pub fn poll() -> Option<char> {
     let e0 = E0.swap(false, Ordering::Relaxed);
     let rel = sc & 0x80 != 0;
     let code = sc & 0x7f;
+    let linux = match (e0, code) {
+        (true, 0x1d) => 97,
+        (true, 0x38) => 100,
+        (true, 0x53) => 111,
+        (true, _) => 0,
+        (false, c) => u16::from(c),
+    };
+    crate::ferntest::taste(linux, !rel);
     match code {
         0x2a | 0x36 => {
             if !rel && !SHIFT.load(Ordering::Relaxed) && ALT.load(Ordering::Relaxed) {

@@ -30,10 +30,6 @@ impl Ext4 {
         if le32(&sb, 92) & 4 == 0 || le32(&sb, 0xE0) == 0 {
             return none("journal missing");
         }
-        // checksums of a kind this writer does not know: nothing is written at all
-        if le32(&sb, 100) & 0x10 != 0 && !self.csum(&sb) {
-            return none("group checksums");
-        }
         let Some(runs) = self.journal_runs(le32(&sb, 0xE0)) else { return none("journal inode") };
         let blocks: u64 = runs.iter().map(|r| r.1).sum();
         if blocks > JOURNAL_MAX {

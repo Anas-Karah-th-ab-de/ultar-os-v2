@@ -93,6 +93,7 @@ pub fn put_off(f: &mut TrapFrame) -> ! {
 /// Timer tick on a core that waits in the kernel: it is only acknowledged (`irqwait.rs`). If user
 /// code ran, that is a thread on loan: one whose time is up leaves the processor.
 pub fn tick(f: &TrapFrame) {
+    crate::ferntest::uhr();
     crate::apic::eoi();
     let c = crate::percpu::id() % LENT.len();
     if f.from_user() && LENT[c].load(Ordering::Relaxed) != 0 && crate::arch::uptime_ms() > UNTIL[c].load(Ordering::Relaxed) {

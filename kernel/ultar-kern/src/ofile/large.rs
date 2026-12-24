@@ -130,17 +130,21 @@ impl Content {
     /// Overwrites the bytes from `pos` on (all of them inside the file): in the blocks on the disk,
     /// then in the tail in memory.
     pub(super) fn overwrite(&mut self, pos: u64, data: &[u8]) -> Result<(), i64> {
-        let sp = self.spool.as_ref().ok_or(-EIO)?;
+        let sp = self.spool.as_mut().ok_or(-EIO)?;
         let on_disk = (sp.base.saturating_sub(pos) as usize).min(data.len());
         if on_disk > 0 {
-            let disk = sp.disk.as_ref().ok_or(-EIO)?;
+            let disk = sp.disk.as_mut().ok_or(-EIO)?;
+            // a hole gets its blocks now: part of the bytes may be new blocks of the file even when it fails
+            self.dirty = true;
             if !piece::overwrite(sp.mount, disk, pos, &data[..on_disk]) {
-                return Err(-EIO);
+                let full = piece::room(sp.mount).is_some_and(|r| r < on_disk as u64);
+                return Err(if full { -ENOSPC } else { -EIO });
             }
         }
+        let base = sp.base;
         let rest = &data[on_disk..];
         if !rest.is_empty() {
-            let from = (pos.max(sp.base) - sp.base) as usize;
+            let from = (pos.max(base) - base) as usize;
             let tail = self.tail(0)?;
             tail.get_mut(from..from + rest.len()).ok_or(-EIO)?.copy_from_slice(rest);
         }

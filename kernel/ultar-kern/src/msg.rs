@@ -22,7 +22,7 @@ pub const EXT4_INLINE: &str = "Inline-Daten nicht unterstützt";
 /// An empty name, one over 255 bytes or a symbolic link target that does not fit.
 pub const EXT4_BAD_NAME: &str = "ungültiger Name";
 /// A large file that cannot grow piece by piece: no extents, a hole, blocks not written yet.
-pub const EXT4_NOT_DENSE: &str = "große Datei mit Lücken oder ohne Extents: wird nicht stückweise geschrieben";
+pub const EXT4_NOT_DENSE: &str = "große Datei ohne Extents (oder verschlüsselt): wird nicht stückweise geschrieben";
 /// A large file was changed on the disk by another writer while it was open piece by piece.
 pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 /// A block of a file could not be read.

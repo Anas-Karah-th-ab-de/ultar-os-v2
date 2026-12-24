@@ -116,6 +116,7 @@ pub fn eintritt() {
                 kprintln!("[panik] erneuter Stopp waehrend des Stopps - Neustart ohne Protokoll");
                 crate::power::neustart()
             }
+            crate::ferntest::vor_halt();
             crate::arch::halt_forever()
         }
         Err(_) => parken(),

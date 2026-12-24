@@ -16,10 +16,12 @@
 //!   index past a block that comes broken from the disk;
 //! * [`htree`]: the name hash and the index blocks of indexed (HTree) directories;
 //! * [`journal`]: the journal's layout (JBD2): writing a transaction, replaying after a power cut;
+//! * [`sparse`]: files with holes, blocks allocated but not written, or blocks beyond their end;
 //! * [`extent_levels`]: how deep an extent tree over a number of extents must be.
 //!
 //! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
-//! without holes, so the position of a run in the file is the sum of the runs before it.
+//! without gaps, so the position of a run in the file is the sum of the runs before it. A part without
+//! blocks is a run that starts at [`HOLE`].
 //!
 //! Everything is `no_std` with `alloc`, without `unsafe`.
 #![cfg_attr(not(test), no_std)]
@@ -45,11 +47,22 @@ mod htree_tests;
 pub mod journal;
 #[cfg(test)]
 mod journal_tests;
+pub mod sparse;
+#[cfg(test)]
+mod sparse_tests;
 #[cfg(test)]
 mod tests;
 
 /// Most blocks of one initialised extent.
 pub const EXTENT_MAX: u64 = 32768;
+
+/// "First disk block" of a run without blocks: beyond every disk (ext4 has 48-bit block numbers).
+pub const HOLE: u64 = u64::MAX;
+
+/// Block `skip` of a run from `start` on (a hole has none).
+const fn inside(start: u64, skip: u64) -> u64 {
+    if start == HOLE { HOLE } else { start + skip }
+}
 
 /// One leaf entry of an extent tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +143,7 @@ pub fn append_plan(size: u64, block_size: u64, extents: &[Extent]) -> Result<Pla
 /// when they follow it on the disk, and no run grows beyond [`EXTENT_MAX`].
 pub fn push_run(runs: &mut Vec<(u64, u64)>, mut start: u64, mut len: u64) {
     if let Some(last) = runs.last_mut() {
-        if last.0 + last.1 == start && last.1 < EXTENT_MAX {
+        if last.0 != HOLE && last.0 + last.1 == start && last.1 < EXTENT_MAX {
             let take = len.min(EXTENT_MAX - last.1);
             last.1 += take;
             start += take;
@@ -145,8 +158,16 @@ pub fn push_run(runs: &mut Vec<(u64, u64)>, mut start: u64, mut len: u64) {
     }
 }
 
+/// CRC-16 (polynomial 0x8005, reflected) of the group descriptors of a file system with `uninit_bg` but
+/// without `metadata_csum`.
+pub fn crc16(crc: u16, data: &[u8]) -> u16 {
+    data.iter().fold(crc, |crc, &b| {
+        (0..8).fold(crc ^ u16::from(b), |c, _| if c & 1 != 0 { c >> 1 ^ 0xA001 } else { c >> 1 })
+    })
+}
+
 /// The disk pieces `(first disk block, blocks)` behind the file blocks `first .. first + count`,
-/// in file order. `None`: the runs do not hold all of them.
+/// in file order (holes start at [`HOLE`]). `None`: the runs do not hold all of them.
 pub fn map_blocks(runs: &[(u64, u64)], first: u64, count: u64) -> Option<Vec<(u64, u64)>> {
     let end = first.checked_add(count)?;
     let mut out = Vec::new();
@@ -159,7 +180,7 @@ pub fn map_blocks(runs: &[(u64, u64)], first: u64, count: u64) -> Option<Vec<(u6
         if want < at + len {
             let skip = want - at;
             let take = (len - skip).min(end - want);
-            out.push((start + skip, take));
+            out.push((inside(start, skip), take));
             want += take;
         }
         at += len;
@@ -187,7 +208,7 @@ pub fn new_runs(runs: &[(u64, u64)], kept: u64) -> Vec<(u64, u64)> {
             out.push((start, len));
         } else if at + len > kept {
             let skip = kept - at;
-            out.push((start + skip, len - skip));
+            out.push((inside(start, skip), len - skip));
         }
         at += len;
     }
