@@ -21,6 +21,8 @@ use ultar_ui::widgets::{
 };
 
 const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
+/// Longest title of a window shown (characters).
+const MAX_TITLE: usize = 40;
 
 /// A size as people read it: `1.2 MB`, digits 0-9, the unit as data.
 pub fn size_text(bytes: u64) -> String {
@@ -79,6 +81,17 @@ fn app_name(id: &str, tr: &Translator) -> String {
     name.chars().take(64).collect()
 }
 
+/// `text` on one line of a card: a longer title ends with "…" (a second line for each of the
+/// windows would push the buttons off a low screen).
+fn one_line(text: &str) -> String {
+    let mut line: String = text.chars().take(MAX_TITLE).collect();
+    if line.len() < text.len() {
+        line.truncate(line.trim_end().len());
+        line.push('…');
+    }
+    line
+}
+
 /// What the other device may see: the whole screen, or one of the windows (its title, then
 /// its app; a window without a title goes by its app).
 fn what_it_sees(
@@ -88,11 +101,9 @@ fn what_it_sees(
     tr: &Translator,
 ) -> Result<(), UiError> {
     let title = |w: &ShareWindow| -> String {
-        let title: String = w.title.chars().take(96).collect();
-        if title.trim().is_empty() {
-            app_name(&w.app, tr)
-        } else {
-            title
+        match w.title.trim() {
+            "" => app_name(&w.app, tr),
+            title => one_line(title),
         }
     };
     let mut options = vec![Label::key("dialog.view.screen")];

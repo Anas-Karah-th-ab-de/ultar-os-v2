@@ -129,8 +129,10 @@ fn the_person_chooses_the_whole_screen_or_one_window() {
         let size = v.ui.size();
         render(&mut v, size)
     });
-    let texts: Vec<&str> = drawn.texts.iter().map(|t| t.text.as_str()).collect();
-    let at = |what: &str| texts.iter().position(|t| *t == what);
+    // (a name is data: it stands between direction marks)
+    let plain = |t: &str| t.trim_matches(['\u{2068}', '\u{2069}']).to_owned();
+    let texts: Vec<String> = drawn.texts.iter().map(|t| plain(&t.text)).collect();
+    let at = |what: &str| texts.iter().position(|t| t == what);
     let order = ["Whole screen", "Einkaufsliste.txt", "Files", "Ultar OS"].map(at);
     assert!(order.iter().all(Option::is_some), "{texts:?}");
     assert!(order.is_sorted(), "{texts:?}");
