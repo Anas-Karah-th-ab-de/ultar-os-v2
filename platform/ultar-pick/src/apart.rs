@@ -111,7 +111,7 @@ impl<T: Default + PartialEq> Saves<T> {
     }
 
     /// The new file that waited, once the save before has ended.
-    pub fn next(&mut self) -> Option<Next<T>> {
+    pub fn waited(&mut self) -> Option<Next<T>> {
         self.next.take()
     }
 

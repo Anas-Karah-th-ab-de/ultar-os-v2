@@ -236,7 +236,7 @@ impl App {
             Some(_) => self.status()?,
             None => self.rebuild()?,
         }
-        if let Some(next) = self.io.saves.next() {
+        if let Some(next) = self.io.saves.waited() {
             return self.save_new(next);
         }
         if saved && !self.doc.dirty() && then != Then::Stay {
@@ -306,7 +306,7 @@ impl App {
             Some(_) => self.status()?,
             None => self.rebuild()?,
         }
-        if let Some(next) = self.io.exports.next() {
+        if let Some(next) = self.io.exports.waited() {
             return self.export_new(next);
         }
         if then == Then::Close {

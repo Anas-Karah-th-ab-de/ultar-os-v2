@@ -181,7 +181,7 @@ impl App {
         }
         let title = self.title();
         self.out.push(Out::Title(title));
-        if let Some(next) = self.edit.writing.saves.next() {
+        if let Some(next) = self.edit.writing.saves.waited() {
             return self.picked_save(next.kept, &next.name);
         }
         if saved && ended.again && self.edit.dirty() {

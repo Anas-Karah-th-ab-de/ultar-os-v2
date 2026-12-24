@@ -265,7 +265,7 @@ impl SheetApp {
             Some(_) => self.refresh()?,
             None => self.rebuild()?,
         }
-        if let Some(next) = self.waiting.saves.next() {
+        if let Some(next) = self.waiting.saves.waited() {
             return self.save_new(next);
         }
         if saved && !self.core.book.dirty() && then != Then::Nothing {

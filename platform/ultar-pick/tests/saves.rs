@@ -76,6 +76,6 @@ fn without_a_launcher_it_is_done_at_once_and_a_new_file_waits_its_turn() {
     assert!(ended.result.is_ok() && ended.new && ended.then == 3);
     assert_eq!(std::fs::read(w.file()).unwrap(), b"here");
     saves.wait(to(Kept::from(open(&w.file())), 5));
-    assert_eq!(saves.next().map(|n| n.then), Some(5));
-    assert!(saves.next().is_none());
+    assert_eq!(saves.waited().map(|n| n.then), Some(5));
+    assert!(saves.waited().is_none());
 }

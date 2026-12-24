@@ -66,7 +66,7 @@ impl Editor {
             Some(_) => self.status()?,
             None => self.rebuild()?,
         }
-        if let Some(next) = self.flow.saves.next() {
+        if let Some(next) = self.flow.saves.waited() {
             return self.start_save(next, true);
         }
         if saved && !self.doc.dirty() {
