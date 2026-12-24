@@ -1,12 +1,13 @@
-//! Target `tcp`: `drivers/kernel/tcp` as `kernel/ultar-kern/src/socket/way.rs` uses it (OFFEN-PLAN 8.3) – the options of
-//! every segment, the sender's picture of what is lost, the receiver's report, the clocks. The first byte says what the
-//! rest is:
+//! Target `tcp`: `drivers/kernel/tcp` as `kernel/ultar-kern/src/socket/way.rs` uses it (OFFEN-PLAN
+//! 8.3) – the options of every segment, the sender's picture of what is lost, the receiver's
+//! report, the clocks. The first byte says what the rest is:
 //!
-//! * 0 – the options of a segment, as they come from the network; what is read is written and read again;
-//! * 1 – acknowledgements of a peer that says whatever it likes: the sender only ever repeats bytes that are in flight,
-//!   in order, and finds an end;
-//! * 2 – a whole transfer (`drivers/kernel/tcp/tests/way`): the bytes decide what happens to each packet; once they are
-//!   used up everything arrives, so the transfer has to end;
+//! * 0 – the options of a segment, as they come from the network; what is read is written and read
+//!   again;
+//! * 1 – acknowledgements of a peer that says whatever it likes: the sender only ever repeats bytes
+//!   that are in flight, in order, and finds an end;
+//! * 2 – a whole transfer (`drivers/kernel/tcp/tests/way`): the bytes decide what happens to each
+//!   packet; once they are used up everything arrives, so the transfer has to end;
 //! * 3 – segments at a receiver: what it reports are ranges it holds.
 
 #[path = "../../../drivers/kernel/tcp/tests/way/mod.rs"]
@@ -71,7 +72,8 @@ fn options(raw: &[u8]) {
     );
 }
 
-/// The pieces that go out again now: within the flight, each behind the one before, and not without end.
+/// The pieces that go out again now: within the flight, each behind the one before, and not without
+/// end.
 fn repeats(loss: &mut Loss, f: &Flight) {
     let (mut last, mut n) = (f.una, 0);
     while let Some(b) = loss.next(f) {
