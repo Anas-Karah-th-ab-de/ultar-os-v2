@@ -215,7 +215,7 @@ pub(super) fn trigger_dialog(
         let text = label(error, ui.translator());
         ui.add(id, InfoBar::new(Tone::Danger, text))?;
     }
-    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End).wrap())?;
     let cancel = ui.add(row, Button::new(k("app.settings.cancel")))?;
     view.page.add(cancel, Act::FlowCancel);
     let next = Button::new(k("app.settings.flows.next")).variant(ButtonVariant::Primary);

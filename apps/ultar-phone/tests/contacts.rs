@@ -431,3 +431,33 @@ fn every_contacts_text_exists_in_the_three_languages() {
         }
     }
 }
+
+/// Found at the device (G1, 24.12.2026): title, fields and buttons of "New contact" stuck to the
+/// edge of the card. Every dialog of the phone, on a wide window and on a phone.
+#[test]
+fn every_dialog_keeps_off_the_edge_of_its_card() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for size in [WIDE, PHONE] {
+            let mut a = app_with(lang, ThemeKind::Dark, size, ready());
+            let store = FakeContacts::with(&[("Badr", "0933 111 222")]);
+            a.set_contacts(Box::new(store), None).unwrap();
+            let off = |a: &mut App, what: &str| {
+                let inset = a.ui().dialog_inset().expect("a dialog");
+                assert!(inset >= 16.0, "{lang:?} {size:?} {what}: {inset}");
+            };
+            if size == PHONE {
+                choose_page(&mut a, 2);
+            } else {
+                press(&mut a, Click::Contacts);
+            }
+            press(&mut a, Click::ContactAdd);
+            off(&mut a, "new contact");
+            press(&mut a, Click::CloseDialog);
+            press(&mut a, Click::ContactOpen(1));
+            press(&mut a, Click::ContactEdit(1));
+            off(&mut a, "change contact");
+            press(&mut a, Click::ContactRemove);
+            off(&mut a, "remove contact");
+        }
+    }
+}

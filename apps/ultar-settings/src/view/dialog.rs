@@ -490,9 +490,11 @@ fn buttons(
     close_only: bool,
     s: &Spec,
 ) -> Result<(), UiError> {
+    // three words side by side need a second line on a phone
     let end = Flex::row()
         .gap(Space::S8)
-        .main(ultar_ui::layout::MainAlign::End);
+        .main(ultar_ui::layout::MainAlign::End)
+        .wrap();
     let buttons = ui.add(id, end)?;
     let mut cancel = None;
     if !close_only {
