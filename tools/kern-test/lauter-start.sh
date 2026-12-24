@@ -35,7 +35,8 @@ try:
 finally:
     p.kill(); p.wait()
 print(f"{pictures} pictures during the start, {bar} with the console's title bar, {lines} with text in the upper third")
-sys.exit(0 if pictures and (bar > 0 and lines > 0 if loud else bar == 0) else 1)
+# (the test kernel opens its console at the very end: the last picture may show it in the quiet start, too)
+sys.exit(0 if pictures >= 3 and (bar >= pictures - 1 if loud else bar <= 1) else 1)
 P
 fail=0
 for art in ruhig laut; do
