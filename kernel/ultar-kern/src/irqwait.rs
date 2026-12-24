@@ -284,6 +284,8 @@ impl Line {
             if self.usable() && crate::arch::uptime_ns().saturating_sub(start) > SPIN_NS {
                 let seen = self.count.load(Ordering::Relaxed);
                 let halted = halt_unless(self, &mut done);
+                // what a handler reported meanwhile is for a core that sleeps: this one may be busy for long
+                crate::proc::nap::to_user();
                 let fired = self.count.load(Ordering::Relaxed) != seen;
                 (unannounced, announced) = (halted && !fired, halted && fired);
             } else {

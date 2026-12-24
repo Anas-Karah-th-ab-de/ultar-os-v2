@@ -363,3 +363,140 @@ fn nachpruefen_heilt_keine_faelschung() {
     schreib(&d, &mut m, 5, &muster(3, 1)).unwrap();
     d.lesen(&mut m, &Xor, 5, &mut b, &mut []).unwrap();
 }
+
+/// What a logical sector may read as.
+#[derive(Clone)]
+enum Darf {
+    /// one of these
+    Eines(Vec<Sektor>),
+    /// anything, or nothing at all: written as new and not flushed yet (then what was written last), or lost in a
+    /// cut (then empty)
+    Alles(Vec<Sektor>),
+}
+
+/// The model of [`neue_sektoren_gefaehrden_keinen_anderen`]: the disk, and what each sector may read as.
+struct Modell {
+    d: Integritaet,
+    m: Cache,
+    stand: Stand<[Fach; 2]>,
+    darf: Vec<Darf>,
+    unlesbar: usize,
+}
+
+impl Modell {
+    fn frisch() -> Modell {
+        let d = segment();
+        let darf = vec![Darf::Eines(vec![[0; SEKTOR]]); d.sektoren() as usize];
+        Modell {
+            d,
+            m: Cache::neu(SEG),
+            stand: Stand::neu([Fach::default(); 2]),
+            darf,
+            unlesbar: 0,
+        }
+    }
+
+    /// One write, as new sectors or over what is there; `false`: the power went in the middle.
+    fn schreiben(&mut self, neu: bool, lba: u64, data: &[u8], platz: usize) -> bool {
+        let mut z = vec![0xEE; platz];
+        let (d, m, stand) = (&self.d, &mut self.m, &mut self.stand);
+        let ganz = match neu {
+            true => d.schreiben_neu(m, &Xor, lba, data, &mut z, stand),
+            false => d.schreiben(m, &Xor, lba, data, &mut z, stand),
+        }
+        .is_ok();
+        for (i, s) in data.chunks_exact(SEKTOR).enumerate() {
+            let s: Sektor = s.try_into().unwrap();
+            let e = &mut self.darf[lba as usize + i];
+            *e = match e {
+                Darf::Eines(v) if !neu => Darf::Eines([v.as_slice(), &[s]].concat()),
+                // flushed by the write itself before it went over it
+                Darf::Alles(v) if !neu && ganz && !v.is_empty() => Darf::Eines(vec![v[0], s]),
+                _ => Darf::Alles(vec![s]),
+            };
+        }
+        ganz
+    }
+
+    fn sichern(&mut self) -> bool {
+        if self.m.sichern().is_err() {
+            return false;
+        }
+        self.stand.gesichert();
+        for e in &mut self.darf {
+            let (Darf::Eines(v) | Darf::Alles(v)) = &*e;
+            if let Some(s) = v.last() {
+                *e = Darf::Eines(vec![*s]);
+            }
+        }
+        true
+    }
+
+    /// Looks at every state the medium can be in, then starts again with one of them.
+    fn abbruch(&mut self, zufall: &mut Zufall) {
+        for (l, e) in (0u64..).zip(&self.darf) {
+            let Darf::Eines(v) = e else { continue };
+            for a in self.m.alle(daten_sektor(l)) {
+                for b in self.m.alle(marken_sektor(l)) {
+                    let mut buf = [0u8; SEKTOR];
+                    let mut paar = Paar(daten_sektor(l), a, b);
+                    let r = self.d.lesen(&mut paar, &Xor, l, &mut buf, &mut []);
+                    assert!(r.is_ok() && v.contains(&buf), "sector {l}: {r:?}");
+                }
+            }
+        }
+        self.m.abbruch(&mut |n| zufall.bis(n));
+        self.stand = Stand::neu([Fach::default(); 2]);
+        for l in 0..self.d.sektoren() {
+            let mut b = [0u8; SEKTOR];
+            let r = self.d.lesen(&mut self.m, &Xor, l, &mut b, &mut []);
+            self.unlesbar += r.is_err() as usize;
+            self.darf[l as usize] = match r {
+                Ok(()) => Darf::Eines(vec![b]),
+                Err(_) => Darf::Alles(Vec::new()),
+            };
+        }
+    }
+}
+
+/// New sectors go out without a flush: a cut may leave them unreadable, but none of their neighbours, and after
+/// the file system's flush each reads as it was written – also one that a cut before had left unreadable.
+#[test]
+fn neue_sektoren_gefaehrden_keinen_anderen() {
+    let (mut unlesbar, mut abbrueche) = (0, 0);
+    for lauf in 0..100u64 {
+        let mut zufall = Zufall(lauf * 0x9E37_79B9 + 7);
+        let mut w = Modell::frisch();
+        let n = w.d.sektoren();
+        for schritt in 0..40u64 {
+            if w.m.strom.is_none() && zufall.bis(4) == 0 {
+                w.m.strom = Some(zufall.bis(60));
+            }
+            let weiter = match zufall.bis(6) {
+                0 => w.sichern(),
+                k => {
+                    let lba = zufall.bis(n as usize) as u64;
+                    let len = 1 + zufall.bis((n - lba) as usize) as u64;
+                    let data = muster(lauf * 41 + schritt * 977 + 1, len as usize);
+                    // room for all of it, or for one group at a time
+                    let platz = [platz_schreiben(lba, len), PLATZ_MIN][zufall.bis(2)];
+                    w.schreiben(k < 4, lba, &data, platz)
+                }
+            };
+            if !weiter {
+                w.abbruch(&mut zufall);
+                abbrueche += 1;
+            }
+        }
+        // everything written once more as new and flushed: all of it reads
+        w.m.strom = None;
+        let data = muster(lauf, n as usize);
+        assert!(w.schreiben(true, 0, &data, PLATZ_MIN) && w.sichern());
+        let mut b = vec![0u8; data.len()];
+        w.d.lesen(&mut w.m, &Xor, 0, &mut b, &mut []).unwrap();
+        assert!(b == data);
+        unlesbar += w.unlesbar;
+    }
+    // (the model would prove little if no cut had hit new sectors)
+    assert!(abbrueche > 200 && unlesbar > 200, "{abbrueche} {unlesbar}");
+}

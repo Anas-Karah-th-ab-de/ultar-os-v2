@@ -369,6 +369,12 @@ impl Ext4 {
         }
     }
 
+    /// Whether `path` still names the file `sp` writes: whoever writes one without holding its name asks before
+    /// [`Ext4::spool_finish`] (its inode may be another file's by then).
+    pub fn spool_named(&self, sp: &Spool, path: &str) -> bool {
+        self.lookup(path).is_some_and(|(ino, _)| ino == sp.ino)
+    }
+
     /// Gives the new pieces of an unfinished spool back (never the blocks of an existing file):
     /// they were only reserved in memory, the disk is not written.
     pub fn spool_abort(&self, sp: Spool) {

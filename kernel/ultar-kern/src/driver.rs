@@ -125,13 +125,27 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
 
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, false)
+}
+
+/// [`write_dev`] for sectors that nothing on the disk names, and nothing will before the next [`flush_dev`]: after a
+/// power cut until then each of them may be unreadable, so the checksums of an encrypted partition need no flush
+/// of their own for them (`ultar_integritaet::Integritaet::schreiben_neu`).
+pub fn write_new(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, true)
+}
+
+/// [`write_dev`] or [`write_new`].
+pub type Way = fn(&mut [Box<dyn BlockDev>], usize, u64, &[u8]) -> Result<()>;
+
+fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], new: bool) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
     match dev.mapping() {
         None => dev.write(lba, data),
-        Some(m) => m.write(bl, lba, data),
+        Some(m) => m.write(bl, lba, data, new),
     }
 }
 

@@ -48,6 +48,16 @@ impl<F: AsMut<[Fach]>> Stand<F> {
         self.offen = (0, 0);
     }
 
+    /// Auch die Sektoren `von..bis` liegen vielleicht noch im Schreibspeicher der Platte.
+    fn dazu(&mut self, von: u64, bis: u64) {
+        let (a, b) = self.offen;
+        self.offen = if b == 0 {
+            (von, bis)
+        } else {
+            (a.min(von), b.max(bis))
+        };
+    }
+
     fn fach(&mut self, gruppe: u64) -> Option<(&mut Fach, usize, u64)> {
         let f = self.faecher.as_mut();
         let b = gruppe / JE_FACH;
@@ -183,7 +193,7 @@ impl Auftrag {
     ) -> Result<(), Fehler> {
         if buf.len() / (JE_ABBILD * SEKTOR) == 1 && stand.bekannt(self.g0) {
             return p
-                .lesen(marken_sektor(self.l), &mut buf[JE * SEKTOR..])
+                .lesen(marken_sektor(self.g0 * JE_GRUPPE), &mut buf[JE * SEKTOR..])
                 .map_err(|_| Fehler::Platte);
         }
         let am_stueck = (GRUPPEN_AM_STUECK * GRUPPE) as usize * SEKTOR;
@@ -252,6 +262,39 @@ impl Integritaet {
         zwischen: &mut [u8],
         stand: &mut Stand<F>,
     ) -> Result<(), Fehler> {
+        self.in_fenstern(lba, data, zwischen, stand, |l, teil, buf, stand| {
+            self.fenster(p, c, l, teil, buf, stand)
+        })
+    }
+
+    /// Wie [`Integritaet::schreiben`], für Sektoren, auf die noch nichts zeigt: ein Dateisystem mit Journal macht die
+    /// Blöcke einer neuen Datei mit einem Flush fest, bevor es sie einträgt. Bis zu diesem Flush darf jeder von ihnen
+    /// nach einem Abbruch unlesbar sein ([`Fehler::Manipuliert`]); alle anderen Sektoren bleiben lesbar. Daten und
+    /// Marken gehen darum zusammen hinaus, in einem Stück und ohne Flush, und von Gruppen, die ganz neu beschrieben
+    /// werden, wird nichts gelesen.
+    pub fn schreiben_neu<F: AsMut<[Fach]>>(
+        &self,
+        p: &mut dyn Platte,
+        c: &dyn Chiffre,
+        lba: u64,
+        data: &[u8],
+        zwischen: &mut [u8],
+        stand: &mut Stand<F>,
+    ) -> Result<(), Fehler> {
+        self.in_fenstern(lba, data, zwischen, stand, |l, teil, buf, stand| {
+            self.fenster_neu(p, c, l, teil, buf, stand)
+        })
+    }
+
+    /// Teilt den Auftrag in Fenster, die in `zwischen` passen, und schreibt jedes mit `eines`.
+    fn in_fenstern<F: AsMut<[Fach]>>(
+        &self,
+        lba: u64,
+        data: &[u8],
+        zwischen: &mut [u8],
+        stand: &mut Stand<F>,
+        mut eines: impl FnMut(u64, &[u8], &mut [u8], &mut Stand<F>) -> Result<(), Fehler>,
+    ) -> Result<(), Fehler> {
         let n = self.bereich(lba, data.len())?;
         let platz = zwischen.len() as u64 / (GRUPPE * SEKTOR as u64);
         if platz == 0 {
@@ -264,7 +307,7 @@ impl Integritaet {
             let g = (bis - 1) / JE_GRUPPE + 1 - g0;
             let teil = &data[(l - lba) as usize * SEKTOR..(bis - lba) as usize * SEKTOR];
             let buf = &mut zwischen[..(g * GRUPPE) as usize * SEKTOR];
-            let r = self.fenster(p, c, l, teil, buf, stand);
+            let r = eines(l, teil, buf, stand);
             for i in g0..g0 + g {
                 stand.merken(i, r.is_ok());
             }
@@ -302,7 +345,7 @@ impl Integritaet {
             p.sichern().map_err(|_| Fehler::Platte)?;
             stand.gesichert();
         }
-        self.eintragen(c, a, data, buf);
+        self.eintragen(c, a, data, buf, false);
         a.erster_durchgang(p, buf, berichtigt)?;
         p.sichern().map_err(|_| Fehler::Platte)?;
         stand.gesichert();
@@ -311,6 +354,53 @@ impl Integritaet {
         if ueberschrieben {
             stand.offen = (l, a.bis);
         }
+        Ok(())
+    }
+
+    /// [`Integritaet::fenster`] für Sektoren, auf die nichts zeigt: ein Durchgang ohne Flush.
+    fn fenster_neu<F: AsMut<[Fach]>>(
+        &self,
+        p: &mut dyn Platte,
+        c: &dyn Chiffre,
+        l: u64,
+        data: &[u8],
+        buf: &mut [u8],
+        stand: &mut Stand<F>,
+    ) -> Result<(), Fehler> {
+        let a = Auftrag {
+            l,
+            bis: l + (data.len() / SEKTOR) as u64,
+            g0: l / JE_GRUPPE,
+        };
+        // am Rand liegen Sektoren, die bleiben: ihre Einträge stehen im selben Markensektor
+        let gruppen = buf.len() / (JE_ABBILD * SEKTOR);
+        let mut berichtigt = false;
+        for (gi, gruppe) in buf.chunks_exact_mut(JE_ABBILD * SEKTOR).enumerate() {
+            let innen = gi > 0 && gi + 1 < gruppen;
+            if innen || (0..JE).all(|j| a.gefragt(gi, j)) {
+                continue;
+            }
+            let rand = Auftrag {
+                g0: a.g0 + gi as u64,
+                ..a
+            };
+            rand.lesen(p, gruppe, stand)?;
+            berichtigt |= self.berichtigen(rand, gruppe, stand).1;
+        }
+        if berichtigt && stand.offen.1 != 0 {
+            p.sichern().map_err(|_| Fehler::Platte)?;
+            stand.gesichert();
+        }
+        self.eintragen(c, a, data, buf, true);
+        laeufe(p, a.erster(), buf, |i| {
+            let (gi, j) = (i / JE_ABBILD, i % JE_ABBILD);
+            if j == JE || a.gefragt(gi, j) {
+                Tun::Muss
+            } else {
+                Tun::Lassen
+            }
+        })?;
+        stand.dazu(l, a.bis);
         Ok(())
     }
 
@@ -348,8 +438,9 @@ impl Integritaet {
         (ueberschrieben, berichtigt)
     }
 
-    /// Die neuen Daten an ihren Platz in `buf`, die neuen Marken der überschriebenen Sektoren dazu.
-    fn eintragen(&self, c: &dyn Chiffre, a: Auftrag, data: &[u8], buf: &mut [u8]) {
+    /// Die neuen Daten an ihren Platz in `buf`, die neuen Marken der überschriebenen Sektoren dazu; mit `neu` die
+    /// aller Sektoren, und eine vorige Fassung haben sie dann nicht (beide Marken sind die neue).
+    fn eintragen(&self, c: &dyn Chiffre, a: Auftrag, data: &[u8], buf: &mut [u8], neu: bool) {
         let mut quelle = 0;
         for (gi, gruppe) in buf.chunks_exact_mut(JE_ABBILD * SEKTOR).enumerate() {
             let nr = (a.g0 + gi as u64) * JE_GRUPPE;
@@ -362,7 +453,11 @@ impl Integritaet {
             c.verschluesseln(self.versatz + nr + von as u64, ziel);
             for (j, ct) in ziel.chunks_exact(SEKTOR).enumerate() {
                 let e = &mut marken[(von + j) * EINTRAG..][..EINTRAG];
-                if !leer(e) {
+                if neu {
+                    let m = self.k.marke(nr + (von + j) as u64, ct);
+                    e[..MARKE].copy_from_slice(&m);
+                    e[MARKE..].copy_from_slice(&m);
+                } else if !leer(e) {
                     let m = self.k.marke(nr + (von + j) as u64, ct);
                     e.copy_within(..MARKE, MARKE);
                     // Rest einer früheren Nutzung der Platte, dessen erste Hälfte leer ist: eine leere vorige

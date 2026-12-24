@@ -67,8 +67,9 @@ impl Drop for Spooled {
     }
 }
 
-/// Bytes kept in memory before whole blocks of a spooled file go to the disk.
-const SPOOL_CHUNK: usize = 32 << 20;
+/// Bytes kept in memory before whole blocks of a spooled file go to the disk: the `write` that fills them takes as
+/// long as their way there (32 MiB until 24.12.2026: half a second on the G1).
+const SPOOL_CHUNK: usize = 4 << 20;
 /// The smallest piece, whatever room the writer's group has left.
 const SPOOL_CHUNK_MIN: usize = 1 << 20;
 
@@ -97,19 +98,26 @@ impl Content {
 
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
     fn spool_out(&mut self, all: bool) -> bool {
-        let Some(sp) = self.spool.as_mut() else { return true };
-        let n = if all { self.data.len() } else { self.data.len() / sp.block as usize * sp.block as usize };
-        let Some(disk) = sp.disk.as_mut() else { return false };
-        if n == 0 {
-            return true;
+        let Some((block, open)) = self.spool.as_ref().map(|s| (s.block as usize, s.disk.is_some())) else { return true };
+        let n = if all { self.data.len() } else { self.data.len() / block * block };
+        if !open || n == 0 {
+            return open;
         }
-        if !piece::append(sp.mount, disk, &self.data[..n]) {
+        // (a copy when a reader still holds the bytes: what the disk refuses in the middle stays here)
+        if self.tail(0).is_err() {
             return false;
         }
-        sp.base += n as u64;
-        let rest = self.data[n..].to_vec();
-        self.data = Arc::new(rest);
-        true
+        let Some((sp, disk)) = self.spool.as_mut().and_then(|s| Some((s.mount, s.disk.as_mut()?))) else { return false };
+        let done = piece::append(sp, disk, &self.data[..n]);
+        if let Some(s) = self.spool.as_mut() {
+            s.base += done as u64;
+        }
+        if done == n {
+            self.data = Arc::new(self.data[n..].to_vec());
+        } else if let Some(tail) = Arc::get_mut(&mut self.data) {
+            tail.drain(..done);
+        }
+        done == n
     }
 
     /// Appends `data` to a spooled file.
