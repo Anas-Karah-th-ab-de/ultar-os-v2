@@ -359,6 +359,7 @@ mod tests {
         check_call::<super::net::Connect>();
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
+        check_call::<super::capture::Focus>();
         check_call::<super::ocr::Read>();
         check_call::<super::doc_actions::PdfLook>();
         check_call::<super::doc_actions::SheetLook>();

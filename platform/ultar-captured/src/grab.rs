@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 use ultar_surface::client::Client;
-use ultar_surface::proto::{Event, OutputId, Request};
+use ultar_surface::proto::{Event, FrontWindow, OutputId, Request};
 
 /// Longest time for the whole picture.
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -135,6 +135,26 @@ fn grab_as(socket: &Path, output: Option<u32>, masked: bool) -> Result<Frame, Gr
                     return Ok(f);
                 }
             }
+            Ok(_) => {}
+            Err(_) => return Err(GrabError::Failed),
+        }
+    }
+}
+
+/// The window the person works in, as the compositor names it for the helper
+/// (`Request::FrontWindow`); `None`: there is none, or it is not to be seen.
+pub fn front_window(socket: &Path) -> Result<Option<FrontWindow>, GrabError> {
+    let mut client = Client::connect(socket, "ultar-captured").map_err(|_| GrabError::NoDisplay)?;
+    let start = Instant::now();
+    let asked = client.send(&Request::FrontWindow);
+    asked.map_err(|_| GrabError::Failed)?;
+    loop {
+        let remaining = DEADLINE.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Err(GrabError::Failed);
+        }
+        match client.next_event(Some(remaining)) {
+            Ok(Some(Event::FrontWindow(front))) => return Ok(front),
             Ok(_) => {}
             Err(_) => return Err(GrabError::Failed),
         }

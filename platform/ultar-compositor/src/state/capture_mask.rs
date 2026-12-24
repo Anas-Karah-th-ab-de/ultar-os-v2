@@ -11,7 +11,7 @@
 use super::{ClientId, State, SurfaceKey};
 use crate::geom::Rect;
 use crate::output::Output;
-use ultar_surface::proto::{OutputId, Role};
+use ultar_surface::proto::{ErrorCode, Event, FrontWindow, OutputId, Rights, Role};
 
 impl State {
     /// The parts of the scene the helper may not see (logical points), in the scene's order.
@@ -51,6 +51,31 @@ impl State {
             }
         }
         out
+    }
+
+    /// `FrontWindow` (capture right): the app and title of the window the person works in;
+    /// nothing while it is not the helper's to see.
+    pub(super) fn tell_front_window(&mut self, client: ClientId) -> Result<(), ErrorCode> {
+        let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
+        if !c.rights.contains(Rights::CAPTURE) {
+            return Err(ErrorCode::Permission);
+        }
+        let front = self.front_window();
+        self.send(client, Event::FrontWindow(front));
+        Ok(())
+    }
+
+    fn front_window(&self) -> Option<FrontWindow> {
+        if self.locked() || self.system_dialog().is_some() {
+            return None;
+        }
+        let key = self.focus.filter(|k| !self.shows_secret(*k))?;
+        let window = self.windows.iter().find(|w| w.key == key)?;
+        (window.visible() && !window.secure).then_some(())?;
+        Some(FrontWindow {
+            app_id: self.clients.get(&key.client)?.app_id.clone(),
+            title: self.surface(key)?.title.clone(),
+        })
     }
 
     /// A password or PIN is typed on this surface, or on the one it is a popup of.

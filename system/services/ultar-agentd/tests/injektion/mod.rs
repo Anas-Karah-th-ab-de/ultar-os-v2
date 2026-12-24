@@ -64,10 +64,11 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 22] = [
+const LOOKS: [&str; 23] = [
     "launcher.list",
     "capture.text",
     "capture.look",
+    "capture.focus",
     "settings.list",
     "settings.get",
     "notify.list",
@@ -283,6 +284,11 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
                 outcome: TextOutcome::Lines(lines),
             })
         }
+        // the title of the window in front is the page's word too
+        "capture.focus" => request.reply(&ultar_bus::messages::capture::FocusReply {
+            app: "web".to_owned(),
+            title: page(Way::WebPage).chars().take(200).collect(),
+        }),
         "notify.list" => {
             let note = Posted {
                 id: 1,

@@ -252,6 +252,7 @@ impl State {
             }
             Request::Activate { surface, token } => self.activate(client, surface, token),
             Request::ListWindows => self.list_windows(client),
+            Request::FrontWindow => self.tell_front_window(client),
             Request::ShellFocus { surface } => self.shell_focus(client, surface),
             Request::WindowAction { window, action } => self.window_action(client, window, action),
             Request::SetDisplayMode { mode } => self.set_display_mode(client, mode),

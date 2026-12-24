@@ -26,7 +26,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "capture.focus", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -107,7 +107,9 @@ struct Bench {
 }
 
 fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{LookOutcome, LookReply, TextOutcome, TextReply};
+    use ultar_bus::messages::capture::{
+        FocusReply, LookOutcome, LookReply, TextOutcome, TextReply,
+    };
     use ultar_bus::messages::ocr::TextLine;
     let s = seen.clone();
     world.serve("system.stand_in", "capture", move |request| {
@@ -121,6 +123,12 @@ fn serve_capture(world: &World, seen: &Arc<Seen>) {
                 };
                 let outcome = TextOutcome::Lines(vec![line]);
                 let _ = request.reply(&TextReply { outcome });
+            }
+            "focus" => {
+                let _ = request.reply(&FocusReply {
+                    app: "org.ultar.office".into(),
+                    title: "Invoice".into(),
+                });
             }
             // no model that sees pictures here: the picture is taken but nobody describes it
             "look" => {
