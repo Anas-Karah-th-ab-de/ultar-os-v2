@@ -32,6 +32,7 @@ pub mod anchor;
 pub mod boot;
 pub mod disk;
 pub mod floor;
+pub mod idkey;
 pub mod image;
 pub mod measure;
 pub mod msg;

@@ -50,13 +50,13 @@ fn policy_changes_with_every_pcr() {
 }
 
 /// swtpm on two TCP ports (commands, control); killed on drop.
-struct Swtpm {
+pub(crate) struct Swtpm {
     child: Child,
     port: u16,
 }
 
 impl Swtpm {
-    fn start(dir: &std::path::Path, port: u16) -> Option<Swtpm> {
+    pub(crate) fn start(dir: &std::path::Path, port: u16) -> Option<Swtpm> {
         let child = Command::new("swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg("--tpmstate")
@@ -79,7 +79,7 @@ impl Swtpm {
         }
         None
     }
-    fn tpm(&self) -> Tcp {
+    pub(crate) fn tpm(&self) -> Tcp {
         Tcp(TcpStream::connect(("127.0.0.1", self.port)).unwrap())
     }
 }
@@ -91,7 +91,7 @@ impl Drop for Swtpm {
     }
 }
 
-struct Tcp(TcpStream);
+pub(crate) struct Tcp(TcpStream);
 
 impl Tpm for Tcp {
     fn submit(&mut self, cmd: &[u8], out: &mut [u8; BUF]) -> Option<usize> {

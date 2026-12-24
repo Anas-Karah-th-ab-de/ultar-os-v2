@@ -2,14 +2,18 @@
 //!
 //! ```text
 //! ultar-ident publish [--accept] [--group <gid>] [--boot]
-//!                                  boot step: create the secret, check anchors, publish the code
+//!                                  boot step: open (or create) the secret, check anchors, publish
+//!                                  the code and this start's copy of the secret
 //! ultar-ident show                 device code, manufacturer serial, anchor state
 //! ultar-ident app <package-id>     per-app id
 //! ultar-ident check <text>         is <text> a valid device code or serial number?
-//! options: --state <dir>  --run <dir>  --kernel <file>  --serial <file>
+//! options: --state <dir>  --run <dir>  --kernel <file>  --tpm-key <file>  --serial <file>
 //! ```
-//! `--group <gid>`: the secret becomes readable by that group (`0640`; the app launcher's group
-//! `ident`, which derives the per-app ids). `--boot`: the start goes on whatever happens – other
+//! On the disk the secret is encrypted under a key of the machine's TPM (`ultar_ident::rest`); a
+//! machine without one keeps it in a file of root alone.
+//!
+//! `--group <gid>`: the copy in the run folder becomes readable by that group (`0640`; the app
+//! launcher's group `ident`, which derives the per-app ids). `--boot`: the start goes on whatever happens – other
 //! hardware and errors are reported on standard error, the exit code stays 0 (services ordered
 //! after this step wait for its success; the launcher starts apps without a per-app id then).
 //!
@@ -21,9 +25,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_hal_system::SystemSource;
+use ultar_ident::rest::{self, Identity, Origin};
 use ultar_ident::{
-    app_id, AnchorCheck, AnchorSet, DeviceCode, Secret, SerialNumber, ANCHORS_FILE,
-    ANCHOR_STATE_FILE, CODE_FILE, RUN_DIR, SECRET_FILE, SERIAL_FILE, STATE_DIR,
+    app_id, AnchorCheck, AnchorSet, DeviceCode, Secret, SerialNumber, TpmKey, ANCHOR_STATE_FILE,
+    CODE_FILE, RUN_DIR, SECRET_FILE, SERIAL_FILE, STATE_DIR,
 };
 
 struct Paths {
@@ -31,6 +36,8 @@ struct Paths {
     run: PathBuf,
     /// File with the kernel's anchor text; `None` = the running kernel (via the HAL).
     kernel: Option<PathBuf>,
+    /// File with the kernel's TPM key; `None` = the running kernel.
+    tpm_key: Option<PathBuf>,
     serial: PathBuf,
 }
 
@@ -67,14 +74,33 @@ fn kernel_anchors(paths: &Paths) -> Option<String> {
     }
 }
 
+/// The identity on the disk, opened with this machine's TPM key when it has one.
+fn identity(paths: &Paths) -> io::Result<Identity> {
+    let key = match &paths.tpm_key {
+        Some(file) => fs::read_to_string(file).ok(),
+        None => SystemSource::at(Path::new("/")).identity_key(),
+    };
+    rest::obtain(&paths.state, key.as_deref().and_then(TpmKey::parse).as_ref())
+}
+
+/// The secret of this start: the copy the boot step handed out, else the one on the disk.
+fn secret(paths: &Paths) -> io::Result<Secret> {
+    match Secret::load(&paths.run.join(SECRET_FILE)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(identity(paths)?.secret),
+        other => other,
+    }
+}
+
 fn publish(paths: &Paths, options: &Publish) -> io::Result<ExitCode> {
     let accept = options.accept;
-    let secret_path = paths.state.join(SECRET_FILE);
-    let secret = Secret::load_or_create(&secret_path)?;
-    if let Some(gid) = options.group {
-        Secret::share(&secret_path, gid)?;
+    let Identity {
+        secret,
+        origin,
+        anchors: stored_path,
+    } = identity(paths)?;
+    if origin == Origin::Moved {
+        eprintln!("ultar-ident: sealed for another TPM - this machine gets an identity of its own");
     }
-    let stored_path = paths.state.join(ANCHORS_FILE);
     let stored = AnchorSet::parse(&fs::read_to_string(&stored_path).unwrap_or_default());
     let current = AnchorSet::from_kernel(&kernel_anchors(paths).unwrap_or_default(), &secret);
     let verdict = stored.check(&current);
@@ -85,6 +111,7 @@ fn publish(paths: &Paths, options: &Publish) -> io::Result<ExitCode> {
     }
     fs::create_dir_all(&paths.run)?;
     fs::set_permissions(&paths.run, fs::Permissions::from_mode(0o755))?;
+    secret.hand_out(&paths.run.join(SECRET_FILE), options.group)?;
     write_file(
         &paths.run.join(CODE_FILE),
         &format!("{}\n", DeviceCode::of(&secret)),
@@ -96,6 +123,7 @@ fn publish(paths: &Paths, options: &Publish) -> io::Result<ExitCode> {
         0o644,
     )?;
     println!("anchors={}", verdict.line());
+    println!("secret={}", if origin == Origin::Plain { "plain" } else { "tpm" });
     Ok(match verdict {
         AnchorCheck::Foreign(_) if !accept => ExitCode::from(3),
         _ => ExitCode::SUCCESS,
@@ -115,7 +143,7 @@ fn boot(result: io::Result<ExitCode>) -> ExitCode {
 fn show(paths: &Paths) -> io::Result<ExitCode> {
     let code = match fs::read_to_string(paths.run.join(CODE_FILE)) {
         Ok(text) => text.trim().to_string(),
-        Err(_) => DeviceCode::of(&Secret::load(&paths.state.join(SECRET_FILE))?).to_string(),
+        Err(_) => DeviceCode::of(&secret(paths)?).to_string(),
     };
     println!("code={code}");
     if let Some(s) = serial(paths) {
@@ -132,6 +160,7 @@ fn run(args: &[String]) -> io::Result<ExitCode> {
         state: STATE_DIR.into(),
         run: RUN_DIR.into(),
         kernel: None,
+        tpm_key: None,
         serial: SERIAL_FILE.into(),
     };
     let (mut words, mut options, mut it) = (Vec::new(), Publish::default(), args.iter());
@@ -144,6 +173,7 @@ fn run(args: &[String]) -> io::Result<ExitCode> {
             "--state" => paths.state = value()?.into(),
             "--run" => paths.run = value()?.into(),
             "--kernel" => paths.kernel = Some(value()?.into()),
+            "--tpm-key" => paths.tpm_key = Some(value()?.into()),
             "--serial" => paths.serial = value()?.into(),
             "--group" => {
                 let gid = value()?
@@ -161,10 +191,7 @@ fn run(args: &[String]) -> io::Result<ExitCode> {
         ["publish"] => publish(&paths, &options),
         ["show"] => show(&paths),
         ["app", package] => {
-            println!(
-                "{}",
-                app_id(&Secret::load(&paths.state.join(SECRET_FILE))?, package)
-            );
+            println!("{}", app_id(&secret(&paths)?, package));
             Ok(ExitCode::SUCCESS)
         }
         ["check", text] => Ok(if let Some(c) = DeviceCode::parse(text) {

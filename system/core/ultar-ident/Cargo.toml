@@ -11,6 +11,8 @@ ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 sha2 = "0.11"
 hmac = "0.13"
 getrandom = { version = "0.2", features = ["std"] }
+# the secret at rest, encrypted under the TPM's key (rest.rs)
+chacha20poly1305 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"
