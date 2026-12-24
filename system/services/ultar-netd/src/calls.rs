@@ -33,8 +33,12 @@ pub struct WifiSide {
     /// The access point of the connection (`None`: not connected).
     pub air: Option<crate::wifi::Joined>,
     radio_on: Option<bool>,
-    vpn_dns: Vec<String>,
+    pub(crate) vpn_dns: Vec<String>,
     wired_dns: Vec<String>,
+    /// The joined network is there for its own devices only: its name servers are not everybody's.
+    pub local_only: bool,
+    /// Programs ask the device's own name service ([`crate::names`]).
+    names: bool,
     /// The running kernel's nl80211 is this service's device (see [`WifiSide::on_kernel`]).
     kernel: bool,
 }
@@ -52,6 +56,8 @@ impl WifiSide {
             radio_on: None,
             vpn_dns: Vec::new(),
             wired_dns: Vec::new(),
+            local_only: false,
+            names: false,
         }
     }
 
@@ -132,17 +138,29 @@ impl WifiSide {
         }
     }
 
+    /// Whether programs ask the device's own name service from now on.
+    pub fn own_names(&mut self, on: bool, bus: &Bus<'_, NetService>) {
+        if on != self.names {
+            self.names = on;
+            self.write_dns(bus);
+        }
+    }
+
+    /// The name servers for everybody: the VPN's first, then the network's in use, Wi-Fi's lease
+    /// before the wired ones.
+    pub fn servers(&self) -> Vec<dns::Server> {
+        let wifi = self.link.dns.iter().filter(|_| !self.local_only);
+        let lease: Vec<String> = wifi.chain(&self.wired_dns).cloned().collect();
+        dns::servers(&self.vpn_dns, &lease)
+    }
+
     fn write_dns(&self, bus: &Bus<'_, NetService>) {
         let Some(dir) = &self.run_dir else { return };
-        // the VPN first, then the network in use: Wi-Fi's lease, then the wired ones
-        let lease: Vec<String> = self
-            .link
-            .dns
-            .iter()
-            .chain(&self.wired_dns)
-            .cloned()
-            .collect();
-        let servers = dns::servers(&self.vpn_dns, &lease);
+        let servers = if self.names {
+            vec![dns::Server::own()]
+        } else {
+            self.servers()
+        };
         if dns::write(&dir.join("resolv.conf"), &servers).is_err() {
             bus.log(Record::new(Level::Warn, "netd.dns_not_written"));
         }

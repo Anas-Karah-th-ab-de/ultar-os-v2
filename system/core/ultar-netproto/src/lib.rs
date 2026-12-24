@@ -20,6 +20,7 @@
 
 pub mod dhcp;
 pub mod ie;
+pub mod names;
 pub mod wpa;
 
 /// A 6-byte hardware (MAC) address.

@@ -19,6 +19,22 @@ use ultar_svckit::{store, Bus};
 /// keep a helper thread of this service busy.
 const ASK_EVERY: Duration = Duration::from_secs(30);
 
+/// IPv6: the kernel's switch and the fixed addresses.
+pub struct Six {
+    side: ipv6::Ipv6Side,
+    fixed: ipv6::Fixed,
+}
+
+impl Six {
+    /// The switch of the kernel below `root`, the addresses kept below `state`.
+    pub fn load(root: &Path, state: &Path) -> Six {
+        Six {
+            side: ipv6::Ipv6Side::new(root),
+            fixed: store::load(&state.join(FIXED6)).unwrap_or_default(),
+        }
+    }
+}
+
 /// The sign-in at a cable: the thread that does it, and what is kept (0600).
 pub struct Cables {
     side: CableSide,
@@ -114,7 +130,7 @@ impl NetService {
 
     /// Asks the settings service for the settings this service follows, until it answered once.
     pub(super) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
-        let known = time::known() && self.ipv6.known();
+        let known = time::known() && self.six.side.known();
         if known || self.ask_settings.is_some_and(|at| Instant::now() < at) {
             return;
         }
@@ -139,7 +155,7 @@ impl NetService {
     /// A setting changed, or was read at the start.
     pub(super) fn on_setting(&mut self, key: &str, value: &SettingValue, bus: &Bus<'_, Self>) {
         time::on_setting(key, value);
-        self.ipv6.on_setting(key, value);
+        self.six.side.on_setting(key, value);
         if key == ipv6::KEY {
             self.follow_ipv6(bus);
             self.publish(bus);
@@ -148,7 +164,7 @@ impl NetService {
 
     /// Gives the kernel the switch of IPv6.
     pub(super) fn follow_ipv6(&self, bus: &Bus<'_, Self>) {
-        if self.ipv6.apply().is_err() {
+        if self.six.side.apply().is_err() {
             bus.log(Record::new(Level::Warn, "netd.ipv6_not_switched"));
         }
     }
@@ -165,8 +181,8 @@ impl NetService {
         }
         match self.interfaces.set_ipv6(&c.interface, &request) {
             Ok(()) => {
-                self.fixed6.note(&c.interface, &c.config);
-                let kept = store::save(&self.state_dir.join(FIXED6), &self.fixed6);
+                self.six.fixed.note(&c.interface, &c.config);
+                let kept = store::save(&self.state_dir.join(FIXED6), &self.six.fixed);
                 kept.map_or(NetOutcome::Failed, |()| NetOutcome::Done)
             }
             Err(HalError::NotSupported) => NetOutcome::Unsupported,
@@ -177,7 +193,7 @@ impl NetService {
 
     /// Fixed IPv6 addresses the kernel does not hold (after a restart, a re-plugged card) go back.
     pub(super) fn keep_fixed6(&self, list: &[Interface]) {
-        for (name, config) in &self.fixed6.entries {
+        for (name, config) in &self.six.fixed.entries {
             let lost = |i: &Interface| {
                 &i.name == name && i.ipv6.as_ref().is_some_and(|s| s.on && !s.fixed)
             };
@@ -187,13 +203,11 @@ impl NetService {
         }
     }
 
-    /// Says what changed about IPv6; the name servers of every interface with a link.
-    pub(super) fn publish_ipv6(&mut self, bus: &Bus<'_, Self>) -> Vec<String> {
-        let list = self.interfaces.list();
-        if let Some(state) = self.ipv6.changed(&list) {
+    /// Says what changed about IPv6.
+    pub(super) fn publish_ipv6(&mut self, list: &[Interface], bus: &Bus<'_, Self>) {
+        if let Some(state) = self.six.side.changed(list) {
             bus.retain(&state);
         }
-        list.iter().flat_map(ipv6::dns).collect()
     }
 
     /// Switches the Wi-Fi radio (and leaves airplane mode when it is switched on).

@@ -38,11 +38,14 @@
 pub mod cable;
 pub mod calls;
 mod calls_saved;
+pub mod choice;
 pub mod dns;
 pub mod firewall;
+pub mod guard;
 pub mod internet;
 pub mod ipv6;
 pub mod metric;
+pub mod names;
 pub mod rules;
 pub mod service;
 pub mod sign_in;

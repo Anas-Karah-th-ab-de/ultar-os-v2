@@ -34,6 +34,25 @@ impl Server {
     }
 }
 
+impl Server {
+    /// Where it is asked; `index`: the number of an interface.
+    pub fn socket(&self, index: impl Fn(&str) -> Option<u32>) -> Option<std::net::SocketAddr> {
+        use std::net::{SocketAddr, SocketAddrV6};
+        match (self.ip, &self.interface) {
+            (IpAddr::V6(a), Some(i)) => Some(SocketAddrV6::new(a, 53, 0, index(i)?).into()),
+            (ip, _) => (!ip.is_loopback()).then(|| SocketAddr::new(ip, 53)),
+        }
+    }
+
+    /// The device's own name service ([`crate::names`]).
+    pub fn own() -> Server {
+        Server {
+            ip: crate::names::SERVICE.ip(),
+            interface: None,
+        }
+    }
+}
+
 fn link_local(a: &Ipv6Addr) -> bool {
     a.segments()[0] & 0xffc0 == 0xfe80
 }
