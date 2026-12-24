@@ -124,6 +124,7 @@ fn unregister(state: &mut State, conn: ConnId, envelope: &Envelope) -> Result<()
     if let Some(entry) = state.conns.get_mut(&conn) {
         entry.services.retain(|service| *service != envelope.target);
     }
+    state.wake.service_left();
     state.ack(conn, envelope.id);
     Ok(())
 }

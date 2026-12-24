@@ -65,6 +65,9 @@ pub trait Service: Sized + Send + 'static {
     fn in_use(&self) -> bool {
         false
     }
+    /// It ends for quiet now: what the next start of it must know is kept here (in a folder
+    /// below `/run`, when it is only true until the machine restarts).
+    fn leaving(&mut self) {}
 }
 
 /// What a service may do on the bus while it handles something.
@@ -253,6 +256,7 @@ fn serve_loop<S: Service>(
     let every = service.tick_every();
     let mut next_tick = every.map(|d| Instant::now() + d);
     let mut quiet = crate::quiet::Quiet::from_env();
+    let mut held = false;
     loop {
         let now = Instant::now();
         let wait = next_tick.map_or(Duration::from_secs(3600), |t| {
@@ -288,6 +292,15 @@ fn serve_loop<S: Service>(
                 }
             }
         }
+        // the quiet begins when the use ends. A service found in use when its quiet was over
+        // (or a helper of it still at work) waits for the next look: the wait above is nothing
+        // from then on, and a service that hears nothing meanwhile would ask itself without a
+        // pause
+        let holds = service.in_use() || bus.busy.load(Ordering::SeqCst) > 0;
+        if held || holds {
+            quiet.used(Instant::now());
+        }
+        held = holds;
     }
 }
 

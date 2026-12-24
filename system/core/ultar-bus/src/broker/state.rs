@@ -304,6 +304,9 @@ impl State {
             self.reply_error(caller, caller_id, ErrorCode::ServiceGone);
         }
         self.wake.forget_caller(conn);
+        if !entry.services.is_empty() {
+            self.wake.service_left();
+        }
     }
 
     /// Total number of subscriptions over all connections.

@@ -39,14 +39,21 @@ impl Supervisor {
             Some(topic) => Trigger::Topic(topic.to_owned()),
             None => Trigger::Call(service.to_owned()),
         };
-        let outcome = self.start_for(&wanted, None, &format!("by={caller} service={service}"));
+        let why = format!("by={caller} service={service}");
+        let outcome = self.start_for(&wanted, None, &why, now);
         self.tick(now);
         outcome
     }
 
     /// Starts the services woken by `trigger` (only the one named `only`, if given); `why`
     /// goes into the journal line.
-    fn start_for(&mut self, trigger: &Trigger, only: Option<&str>, why: &str) -> WakeOutcome {
+    fn start_for(
+        &mut self,
+        trigger: &Trigger,
+        only: Option<&str>,
+        why: &str,
+        now: Instant,
+    ) -> WakeOutcome {
         let mut outcome = WakeOutcome::Nobody;
         let mut lines = Vec::new();
         for (name, unit) in &mut self.units {
@@ -62,9 +69,12 @@ impl Supervisor {
                     continue;
                 }
                 UnitState::Stopped | UnitState::Done { .. } => unit.state = UnitState::Waiting,
-                // a running service hears a topic, sees a path and has its own clock; one
-                // that is called and does not offer the name is leaving or about to register
-                UnitState::Running if !matches!(trigger, Trigger::Call(_)) => {}
+                // a running service hears a topic, sees a path and has its own clock – unless
+                // it is just leaving, which shows when it ends (see `decide`); one that is
+                // called and does not offer the name is leaving or about to register
+                UnitState::Running if !matches!(trigger, Trigger::Call(_)) => {
+                    unit.wanted = Some(now);
+                }
                 UnitState::Running | UnitState::Stopping { .. } => unit.wake_again = true,
                 UnitState::Waiting | UnitState::Starting { .. } | UnitState::Backoff { .. } => {}
             }
@@ -120,7 +130,7 @@ impl Supervisor {
             self.triggers.present = present;
         }
         for (trigger, only, why) in due {
-            self.start_for(&trigger, only.as_deref(), &why);
+            self.start_for(&trigger, only.as_deref(), &why, now);
         }
     }
 }

@@ -398,6 +398,39 @@ fn a_topic_wakes_its_service_once() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// A topic that is published while its service is just ending is not lost: the service is
+/// started once more. One that heard it and went on for a while is not.
+#[test]
+fn a_topic_in_the_last_moment_of_its_service_starts_it_again() {
+    let dir = temp("lastmoment");
+    let brief = "exec = \"/bin/sh\"\nargs = [\"-c\", \"sleep 0.4\"]\nmanual = true\n\
+                 restart = \"on-failure\"\nwake = [\"topic:mesh.peer\"]\nidle_stop = 60";
+    let mut sup = supervisor(&dir, vec![spec("hears", brief)]);
+    let restarts = |s: &Supervisor| s.status()[0].restarts;
+    let rests = |s: &Supervisor| s.state_of("hears") == Some(ServiceState::Done);
+    let now = Instant::now();
+    sup.tick(now);
+    sup.wake("topic:mesh.peer", "system.meshd", now);
+    assert_eq!(sup.state_of("hears"), Some(ServiceState::Running));
+    // long ago when it ends: it has heard it
+    let Some(long_ago) = now.checked_sub(Duration::from_secs(10)) else {
+        return;
+    };
+    sup.wake("topic:mesh.peer", "system.meshd", long_ago);
+    assert!(drive(&mut sup, rests));
+    assert_eq!(restarts(&sup), 0);
+    // now it runs again, and is wanted in the moment it ends
+    sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
+    assert_eq!(restarts(&sup), 1);
+    sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
+    assert!(drive(&mut sup, |s| restarts(s) == 2));
+    // … and then rests, because nobody wanted it again
+    assert!(drive(&mut sup, rests));
+    assert_eq!(restarts(&sup), 2);
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
 #[test]
 fn a_path_that_appears_and_a_timer_wake_their_services() {
     let dir = temp("pathtimer");

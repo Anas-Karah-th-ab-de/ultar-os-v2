@@ -9,6 +9,10 @@ use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::Exit;
 
+/// A service that ends this soon after a topic, a path or a timer wanted it was already
+/// leaving then (name given back, connection closing) and has to come once more.
+const LEAVING: Duration = Duration::from_secs(2);
+
 /// Most reads of a dead service's output pipes (its output is read up to
 /// what is there; a grandchild that keeps the pipe open cannot hold init).
 const DRAIN_READS: usize = 64;
@@ -153,12 +157,15 @@ impl Supervisor {
             }
             after_failure(unit.spec.life.restart, pause, now)
         };
-        // a call came while it was leaving: it is needed again (never after a failure)
+        // it was called or wanted while it was leaving: it is needed again (never after a
+        // failure)
         let rested = matches!(
             unit.state,
             UnitState::Stopped | UnitState::Done { ok: true }
         );
-        if std::mem::take(&mut unit.wake_again) && rested && !shutting_down {
+        let wanted = (unit.wanted.take())
+            .is_some_and(|at| !requested && now.saturating_duration_since(at) < LEAVING);
+        if (std::mem::take(&mut unit.wake_again) || wanted) && rested && !shutting_down {
             unit.state = UnitState::Waiting;
         }
         if unit.state == UnitState::Failed {

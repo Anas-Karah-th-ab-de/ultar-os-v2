@@ -279,6 +279,46 @@ fn a_publication_asks_the_service_manager_about_its_topic_once_in_a_while() {
     assert_eq!(wake.service, "mesh.peer");
 }
 
+/// A service that has left does not hear its topics any more: the publication right after it
+/// asks at once, not only when the pause of the topic is over.
+#[test]
+fn a_publication_after_a_service_left_asks_again() {
+    let mut bench = Bench::new(Policy::allow_all());
+    let publish = |bench: &mut Bench| {
+        let event = Envelope::new(Kind::Event, 0).with_target("mesh.peer");
+        bench.feed(APP, event).unwrap();
+    };
+    publish(&mut bench);
+    let asked = bench.question();
+    bench.answer(&asked, WakeOutcome::Coming);
+    let _ocr = bench.arrive();
+    publish(&mut bench);
+    assert!(
+        bench.init.next().is_none(),
+        "it runs and hears the topic itself"
+    );
+    // it gives its name back …
+    bench
+        .feed(OCR, Envelope::new(Kind::Unregister, 2).with_target("ocr"))
+        .unwrap();
+    publish(&mut bench);
+    bench.question();
+    publish(&mut bench);
+    assert!(bench.init.next().is_none(), "once, not for every one");
+    // … or just goes away
+    bench
+        .feed(OCR, Envelope::new(Kind::Register, 3).with_target("ocr"))
+        .unwrap();
+    bench.state.remove_conn(OCR);
+    publish(&mut bench);
+    bench.question();
+    // a connection that offers nothing changes nothing
+    let _other = add_conn(&mut bench.state, 9, "system.other", 4);
+    bench.state.remove_conn(9);
+    publish(&mut bench);
+    assert!(bench.init.next().is_none());
+}
+
 #[test]
 fn a_publication_that_was_refused_asks_nothing() {
     let init = Rule::new("system.init").unwrap().register("init").unwrap();
