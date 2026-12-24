@@ -22,9 +22,12 @@ if [ -z "${UVC_INNEN:-}" ]; then
     SRV=$R/server/ultraos-server/target/release/ultraos-server
   fi
   F=-n; [ "$(id -u)" = 0 ] || F=-rn
-  UVC_INNEN=1 BIN=$(cd "$BIN" && pwd) SRV=$SRV exec unshare $F "$0" "$@"
+  # eine Prozessgruppe für alles: nichts davon überlebt den Lauf, auch nicht nach einem Abbruch
+  UVC_INNEN=1 BIN=$(cd "$BIN" && pwd) SRV=$SRV setsid unshare $F "$0" "$@" & G=$!
+  trap 'kill -9 -- "-$G" 2>/dev/null' EXIT; trap 'exit 130' INT TERM
+  wait "$G"; exit $?
 fi
-MESH=$BIN/ultar-mesh; CHAOS=$BIN/examples/verbundchaos; N=${N:-120}; RUNDEN=${RUNDEN:-400000}
+MESH=$BIN/ultar-mesh; CHAOS=$BIN/examples/verbundchaos; N=${N:-120}; RUNDEN=${RUNDEN:-800000}
 T=$(mktemp -d "${TMPDIR:-/tmp}/uvc.XXXXXX")
 source "$D/lib.sh"
 trap 'alles_aus; [ -n "${BEHALTEN:-}" ] || rm -rf "$T"' EXIT
@@ -32,6 +35,7 @@ ok=0; fehl=0
 ergebnis() { # name OK|FEHLER text
   printf '%-14s %-6s %s\n' "$1" "$2" "$3"; if [ "$2" = OK ]; then ok=$((ok+1)); else fehl=$((fehl+1)); fi
 }
+opfer() { wc -l 2>/dev/null < "$T/getoetet" || echo 0; } # wie viele Programme bis jetzt abgeschossen sind
 lauf() { # name [mindestens so viele fremde Geräte] – verteilt N Aufgaben von Gerät 1 aus
   local name=$1 von p; von=$(date +%s%N)
   sag 1 verteilt "$name" "$N" "$RUNDEN" > "$T/$name.json" 2>&1
@@ -79,7 +83,8 @@ a=$(sag 4 koppeln geraet2 $falsch 2>&1); b=$(sag 4 koppeln geraet2 "$code" 2>&1)
   && ergebnis kopplung OK "falscher Code abgewiesen, richtiger gekoppelt, 300 000 Bytes unverändert angekommen" || ergebnis kopplung FEHLER "$a | $b | $c"
 
 echo "== 4 Absturz (kill -9) von zwei Geräten mitten im Lauf"
-( sleep 1; dienst_kill 2; sleep 1; dienst_kill 3 ) & lauf absturz; wait $!
+v=$(opfer); ( sleep 1; dienst_kill 2; sleep 1; dienst_kill 3 ) & lauf absturz; wait $!
+[ "$(opfer)" = $((v + 2)) ] || ergebnis absturz FEHLER "es sind $(($(opfer) - v)) statt 2 abgestürzt"
 im_netz || ergebnis absturz FEHLER "die Geräte kommen nicht von selbst wieder: $(sag 1 geraete)"
 
 echo "== 5 Kabel ab für 4 s"
@@ -87,7 +92,8 @@ echo "== 5 Kabel ab für 4 s"
 im_netz
 
 echo "== 6 Der Relais-Server stürzt ab und kommt wieder"
-( sleep 1; kill -9 "$(cat "$T/srv/pid")"; sleep 2 ) & lauf relais_weg; wait $!
+v=$(opfer); ( sleep 1; server_kill; sleep 2 ) & lauf relais_weg; wait $!
+[ "$(opfer)" = $((v + 1)) ] || ergebnis relais_weg FEHLER "der Server ist nicht abgestürzt"
 server_stop; server_start && im_netz || ergebnis relais_weg FEHLER "geraet5 kommt nicht von selbst wieder: $(sag 1 geraete)"
 
 echo "== 7 Gestörte Leitungen: verloren, verfälscht, vertauscht, verspätet; abgelehnte Aufgaben, ein Absturz"
@@ -107,15 +113,17 @@ sag 2 an; im_netz
 
 echo "== 9 Alle anderen Geräte fallen aus: dieses rechnet allein weiter"
 ( sleep 1; for n in 2 3 5; do dienst_stop $n; done ) & lauf totalausfall; wait $!
+grep -q '"knoten":"hier"' "$T/totalausfall.json" || ergebnis totalausfall FEHLER "dieses Gerät hat nichts selbst gerechnet"
 for n in 2 3; do dienst_start $n 10.77.0.100:8080; done; dienst_start 5 10.78.0.100:8080
 im_netz || ergebnis totalausfall FEHLER "der Verbund steht nach dem Neustart nicht wieder von selbst: $(sag 1 geraete)"
 
 echo "== 10 Sicherheit"
 echo geheim > "$T/d4/share/zweiter.txt"; sag 2 entkoppeln geraet4; a=$(sag 4 sende geraet2 zweiter.txt 2>&1); sleep 1
-[[ "$a" != *angekommen* && ! -e "$T/d2/inbox/zweiter.txt" ]] && ergebnis entkoppelt OK "nichts kommt mehr an ($a)" || ergebnis entkoppelt FEHLER "$a"
+[[ "$a" != *angekommen* && ! -e "$T/d2/inbox/zweiter.txt" ]] && ergebnis entkoppelt OK "nichts kommt mehr an" || ergebnis entkoppelt FEHLER "$a"
+sag 4 entkoppeln geraet2; warte 20 sieht 4 2 fremd direkt # sonst hielte sich Gerät 4 weiter für gekoppelt
 code=$(sag 2 code); for i in 1 2 3 4 5; do f=99999$i; [ "$f" != "$code" ] || f=999990; sag 4 koppeln geraet2 $f >/dev/null 2>&1; done
 a=$(sag 4 koppeln geraet2 "$code" 2>&1)
-[[ "$a" == *abgelehnt* ]] && ergebnis rateschutz OK "nach fünf falschen gilt auch der richtige Code nicht mehr" || ergebnis rateschutz FEHLER "$a"
+[[ "$a" == *abgelehnt* ]] && ! sag 2 geraete | grep -q "^geraet4 .* gekoppelt" && ergebnis rateschutz OK "nach fünf falschen gilt auch der richtige Code nicht mehr" || ergebnis rateschutz FEHLER "$a"
 PK=$(python3 -I -c 'import base64,sys; s=open(sys.argv[1]).read().strip(); print(base64.urlsafe_b64decode(s+"=="[:-len(s)%4]).hex())' "$T/d2/schluessel.pub")
 klau() { in_raum srv curl -s -w ' %{http_code}' -X POST $SERVER/v1/verbund/geraet -H "authorization: Bearer $FREMD" \
   -H 'content-type: application/json' -d "{\"pk\":\"$PK\",\"name\":\"klau\",\"ausgabe\":\"desktop\",\"beglaubigung\":\"$1\"}"; }
@@ -126,7 +134,7 @@ a=$(in_raum srv curl -s -o /dev/null -w '%{http_code}' $SERVER/v1/verbund/geraet
 [ "$a" = 401 ] && ergebnis ohne_konto OK "ohne gültige Marke keine Geräteliste (401)" || ergebnis ohne_konto FEHLER "http $a"
 KLAR=NUR-FUER-GERAET-FUENF; touch "$T/d5/nimmt"; for i in $(seq 8000); do printf '%s ' $KLAR; done > "$T/d2/share/tagebuch-2.txt"
 horch() { rm -f "$T/genug"; lauscher "$1" "$T/genug" > "$T/horch" & L=$!; warte 10 grep -q bereit "$T/horch"; }
-horch $KLAR; a=$(sag 2 sende geraet5 tagebuch-2.txt 2>&1); sleep 0.5; touch "$T/genug"; wait $L; read -r tr by < <(tail -1 "$T/horch")
+warte 60 sieht 2 5 gekoppelt relais; horch $KLAR; a=$(sag 2 sende geraet5 tagebuch-2.txt 2>&1); sleep 0.5; touch "$T/genug"; wait $L; read -r tr by < <(tail -1 "$T/horch")
 horch $KLAR; in_raum 5 curl -s http://10.78.0.100:8080/v1/health -H "x-probe: $KLAR" >/dev/null; sleep 0.5; touch "$T/genug"; wait $L; read -r gp _ < <(tail -1 "$T/horch")
 grep -aqE "$KLAR|tagebuch-2" "$T"/srv/log "$T"/srv/db.sqlite* && s=ja || s=nein
 [[ "$a" == angekommen && "$tr" = 0 && "$by" -gt 170000 && "$gp" -ge 1 && $s == nein ]] && cmp -s "$T/d2/share/tagebuch-2.txt" "$T/d5/inbox/tagebuch-2.txt" \

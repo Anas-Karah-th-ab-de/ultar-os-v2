@@ -11,6 +11,8 @@ RELAIS=/v1/verbund/relais
 SERVER=http://10.77.0.100:8080
 
 in_raum() { local r=$1; shift; nsenter -t "${RAUM[$r]}" -n "$@"; }
+# Für Dauerläufer im Hintergrund: ohne Zwischenschale, damit $! das Programm selbst ist und `kill -9` es trifft
+als_raum() { local r=$1; shift; exec nsenter -t "${RAUM[$r]}" -n "$@"; }
 
 raum_neu() { # name
   unshare -n sleep 100000 & RAUM[$1]=$!; PIDS+=($!)
@@ -42,13 +44,14 @@ ruhe() { in_raum "$1" tc qdisc del dev e0 root 2>/dev/null; true; }
 
 server_start() {
   mkdir -p "$T/srv"
-  in_raum srv env ULTRAOS_SECRET="$(printf '%064d' 7)" ULTRAOS_DB="$T/srv/db.sqlite" ULTRAOS_FILES="$T/srv/dateien" \
+  als_raum srv env ULTRAOS_SECRET="$(printf '%064d' 7)" ULTRAOS_DB="$T/srv/db.sqlite" ULTRAOS_FILES="$T/srv/dateien" \
     ULTRAOS_BIND=0.0.0.0:8080 ULTRAOS_SERVER_NAME=10.77.0.100:8080 ULTRAOS_MAX_DEVICES=8 ULTRAOS_LOG=info \
     "$SRV" >> "$T/srv/log" 2>&1 & echo $! > "$T/srv/pid"; PIDS+=($!)
   for _ in $(seq 100); do in_raum srv curl -sf http://127.0.0.1:8080/v1/health >/dev/null && return 0; sleep 0.1; done
   echo "der Server startet nicht"; tail -5 "$T/srv/log"; return 1
 }
-server_stop() { local p; p=$(cat "$T/srv/pid"); kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; true; }
+server_kill() { toeten ultraos-server "$(cat "$T/srv/pid")"; }
+server_stop() { server_kill; wait "$(cat "$T/srv/pid")" 2>/dev/null; true; }
 
 sag() { local n=$1; shift; "$CHAOS" sag "$T/d$n" "$@"; }
 
@@ -73,17 +76,24 @@ dienst_start() { # nummer adresse-des-servers
   [ "$(id -u)" != 0 ] || args+=(--allow-root)
   rm -f "$d/stopp"
   ( while [ ! -f "$d/stopp" ]; do
-      in_raum "$1" "$MESH" "${args[@]}" >> "$d/log" 2>&1 & echo $! > "$d/pid"; wait $!; sleep 0.5
+      als_raum "$1" "$MESH" "${args[@]}" >> "$d/log" 2>&1 & echo $! > "$d/pid"; wait $!; sleep 0.5
     done ) & echo $! > "$d/aufpasser"; PIDS+=($!)
 }
-dienst_kill() { kill -9 "$(cat "$T/d$1/pid")" 2>/dev/null; true; }
+# Beendet den Prozess nur, wenn er wirklich das genannte Programm ist, und zählt mit: ein Absturz, der keiner war, soll
+# auffallen (chaos.sh prüft die Zahl)
+toeten() { # programm pid
+  [ "$(cat "/proc/$2/comm" 2>/dev/null)" = "${1:0:15}" ] || return 0
+  kill -9 "$2" 2>/dev/null && echo "$1 $2" >> "$T/getoetet"; while [ -d "/proc/$2" ] && ! grep -q "^State:.Z" "/proc/$2/status" 2>/dev/null; do sleep 0.02; done
+}
+dienst_kill() { toeten ultar-mesh "$(cat "$T/d$1/pid")"; }
 dienst_stop() {
   touch "$T/d$1/stopp"; local a; a=$(cat "$T/d$1/aufpasser")
-  for _ in $(seq 50); do dienst_kill "$1"; kill -0 "$a" 2>/dev/null || return 0; sleep 0.1; done
+  dienst_kill "$1"; for _ in $(seq 50); do lebt "$a" || return 0; sleep 0.1; done
 }
-alles_aus() {
+lebt() { [ -d "/proc/$1" ] && ! grep -q "^State:.Z" "/proc/$1/status" 2>/dev/null; }
+alles_aus() { # was übrig bleibt, beendet der äußere Lauf mit der Prozessgruppe
   for n in 1 2 3 4 5; do [ -d "$T/d$n" ] && touch "$T/d$n/stopp"; [ -f "$T/d$n/pid" ] && dienst_kill $n; done
-  kill -9 "${PIDS[@]}" 2>/dev/null; wait 2>/dev/null; true
+  kill -9 "${PIDS[@]}" 2>/dev/null; true
 }
 
 warte() { # sekunden befehl… – bis er gelingt
@@ -94,7 +104,7 @@ sieht() { sag "$1" geraete | grep -q "^geraet$2 [a-z0-9]* $3 $4$"; } # wer wen g
 
 pruefe() { # datei n runden → genau n richtige, eindeutige Ergebnisse; die Kette wird hier selbst nachgerechnet
   python3 -I - "$@" <<'PY'
-import sys, json, hashlib, os
+import sys, json, hashlib, os, multiprocessing
 f, n, runden = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 def arbeit(i):
     h = hashlib.sha256(f"ultar-verbund/{i}".encode()).digest()
@@ -103,7 +113,8 @@ def arbeit(i):
 merk = os.path.join(os.path.dirname(f), f"erwartet-{n}-{runden}.json")
 try: soll = json.load(open(merk))
 except OSError:
-    soll = [arbeit(i) for i in range(n)]; json.dump(soll, open(merk, "w"))
+    with multiprocessing.get_context("fork").Pool() as p: soll = p.map(arbeit, range(n))
+    json.dump(soll, open(merk, "w"))
 zeilen = [json.loads(z) for z in open(f) if z.startswith("{")]
 if len(zeilen) != n: sys.exit(f"{len(zeilen)} Ergebnisse statt {n}")
 if len({z["id"] for z in zeilen}) != n: sys.exit("doppelte Ergebnisse")
