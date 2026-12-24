@@ -1,7 +1,8 @@
 //! The options of a TCP segment (RFC 9293 §3.1, RFC 7323, RFC 2018), read and written.
 //!
-//! What a segment carries: a SYN the segment size, "SACK permitted", timestamps and the window scale; every other one the
-//! timestamps and the ranges the receiver holds ahead of a gap, as far as there is room.
+//! What a segment carries: a SYN the segment size, "SACK permitted", timestamps and the window
+//! scale; every other one the timestamps and the ranges the receiver holds ahead of a gap, as far
+//! as there is room.
 
 use crate::ranges::Block;
 use crate::window::MAX_SHIFT;
@@ -21,7 +22,8 @@ pub struct Stamp {
     pub echo: u32,
 }
 
-/// The options of a received segment. Of each kind the first counts; behind a malformed one nothing is read.
+/// The options of a received segment. Of each kind the first counts; behind a malformed one nothing
+/// is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub mss: Option<u16>,
@@ -70,7 +72,10 @@ impl Options {
                     self.count += 1;
                 }
             }
-            (8, 8) if self.stamp.is_none() => self.stamp = Some(Stamp { value: word(v, 0), echo: word(v, 4) }),
+            (8, 8) if self.stamp.is_none() => {
+                let (value, echo) = (word(v, 0), word(v, 4));
+                self.stamp = Some(Stamp { value, echo });
+            }
             _ => {}
         }
     }
@@ -139,8 +144,8 @@ pub fn syn(o: &Offer) -> Written {
     w
 }
 
-/// The options of every other segment: the timestamps, and as many of `blocks` as fit into the `room` bytes the segment
-/// has left.
+/// The options of every other segment: the timestamps, and as many of `blocks` as fit into the
+/// `room` bytes the segment has left.
 pub fn segment(stamp: Option<Stamp>, blocks: &[Block], room: usize) -> Written {
     let mut w = Written::NONE;
     if let Some(s) = stamp {

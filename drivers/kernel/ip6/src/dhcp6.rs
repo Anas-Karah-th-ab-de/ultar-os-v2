@@ -1,12 +1,15 @@
-//! The DHCPv6 client of one interface (RFC 8415): one address where the router says that addresses are given out (`M` in
-//! its advertisement), the name servers alone where it says "other configuration" (`O`).
+//! The DHCPv6 client of one interface (RFC 8415): one address where the router says that addresses
+//! are given out (`M` in its advertisement), the name servers alone where it says "other
+//! configuration" (`O`).
 //!
-//! The client says what the interface sends anyway and nothing about the device: its identifier (DUID) is random and new
-//! with every start of the kernel and every change of the Ethernet address (RFC 7844, RFC 6355), no name, no vendor.
+//! The client says what the interface sends anyway and nothing about the device: its identifier
+//! (DUID) is random and new with every start of the kernel and every change of the Ethernet address
+//! (RFC 7844, RFC 6355), no name, no vendor.
 //!
-//! An answer counts only with the number of the question (24 random bits) and this client's identifier in it; who sent it
-//! is checked by the interface (`iface.rs`: from a link-local address on this link). One address is taken, the first
-//! usable one; two hosts with it are noticed by the usual search (`Iface::duplicate`), then it is declined.
+//! An answer counts only with the number of the question (24 random bits) and this client's
+//! identifier in it; who sent it is checked by the interface (`iface.rs`: from a link-local address
+//! on this link). One address is taken, the first usable one; two hosts with it are noticed by the
+//! usual search (`Iface::duplicate`), then it is declined.
 
 use crate::addr::{self, V6};
 use crate::packet::first16;
@@ -154,7 +157,8 @@ pub struct Client {
     want: Want,
     phase: Phase,
     xid: [u8; 3],
-    /// when this exchange began, when the next message is due, the last waiting time, messages so far
+    /// when this exchange began, when the next message is due, the last waiting time, messages so
+    /// far
     began: u64,
     next: u64,
     wait: u64,
@@ -224,7 +228,17 @@ fn usable(ip: V6) -> bool {
 impl Answer {
     /// Reads the options of an answer to the client `id`; `None`: not for it, or without a server.
     fn read(options: &[u8], id: &[u8]) -> Option<Answer> {
-        let mut a = Answer { server: Server::default(), lease: None, refused: false, ended: false, t1: 0, t2: 0, dns: Vec::new(), refresh: None, longest: None };
+        let mut a = Answer {
+            server: Server::default(),
+            lease: None,
+            refused: false,
+            ended: false,
+            t1: 0,
+            t2: 0,
+            dns: Vec::new(),
+            refresh: None,
+            longest: None,
+        };
         let mut mine = false;
         for (kind, d) in Options(options) {
             match kind {
@@ -233,16 +247,23 @@ impl Answer {
                 OPT_PREFERENCE if d.len() == 1 => a.server.preference = d[0],
                 OPT_STATUS if d.first_chunk() != Some(&[0, 0]) => a.refused = true,
                 OPT_IA if d.len() >= 12 && d[..4] == IAID => a.association(d)?,
-                OPT_DNS => a.dns = d.chunks_exact(16).filter_map(first16).filter(|d| usable(*d) || addr::is_link_local(*d)).take(MAX_DNS).collect(),
+                OPT_DNS => {
+                    let servers = d.chunks_exact(16).filter_map(first16);
+                    let good = servers.filter(|d| usable(*d) || addr::is_link_local(*d));
+                    a.dns = good.take(MAX_DNS).collect();
+                }
                 OPT_REFRESH => a.refresh = number(d),
-                OPT_SOL_MAX | OPT_ASK_MAX => a.longest = number(d).filter(|s| (60..=86400).contains(s)),
+                OPT_SOL_MAX | OPT_ASK_MAX => {
+                    a.longest = number(d).filter(|s| (60..=86400).contains(s));
+                }
                 _ => {}
             }
         }
         (mine && !a.server.id.is_empty()).then_some(a)
     }
 
-    /// The association of addresses; `None`: its times contradict each other (the whole answer is dropped).
+    /// The association of addresses; `None`: its times contradict each other (the whole answer is
+    /// dropped).
     fn association(&mut self, d: &[u8]) -> Option<()> {
         (self.t1, self.t2) = (number(&d[4..])?, number(&d[8..])?);
         if self.t2 != 0 && self.t1 > self.t2 {
@@ -251,7 +272,11 @@ impl Answer {
         for (kind, d) in Options(&d[12..]) {
             match kind {
                 OPT_ADDRESS if d.len() >= 24 => {
-                    let l = Lease { ip: first16(d)?, preferred: number(&d[16..])?, valid: number(&d[20..])? };
+                    let l = Lease {
+                        ip: first16(d)?,
+                        preferred: number(&d[16..])?,
+                        valid: number(&d[20..])?,
+                    };
                     if l.valid == 0 {
                         self.ended = true;
                     } else if self.lease.is_none() && usable(l.ip) && l.preferred <= l.valid {
@@ -274,16 +299,23 @@ impl Client {
         self.id[8..].copy_from_slice(&random().to_be_bytes());
     }
 
-    /// The link is gone, or DHCP is not wanted any more: everything but the identifier is forgotten.
+    /// The link is gone, or DHCP is not wanted any more: everything but the identifier is
+    /// forgotten.
     pub fn stop(&mut self) {
         *self = Client { id: self.id, ..Client::default() };
     }
 
-    /// A router said what there is to get. More than before begins at once; less changes nothing (RFC 4861 §6.3.4).
+    /// A router said what there is to get. More than before begins at once; less changes nothing
+    /// (RFC 4861 §6.3.4).
     pub fn want(&mut self, want: Want, now: u64, random: &mut dyn FnMut() -> u64) {
         if want > self.want {
             self.want = want;
-            self.begin(if want == Want::Address { Phase::Solicit } else { Phase::Ask }, now, random);
+            let first = if want == Want::Address {
+                Phase::Solicit
+            } else {
+                Phase::Ask
+            };
+            self.begin(first, now, random);
             // not all devices of a house at once when the router comes back (RFC 8415 §18.2.1)
             self.next = now + random() % SECOND;
         }
@@ -316,17 +348,23 @@ impl Client {
     pub fn tick(&mut self, now: u64, random: &mut dyn FnMut() -> u64) -> Option<Vec<u8>> {
         match self.phase {
             // (the interface drops the address by its own time)
-            Phase::Bound | Phase::Renew | Phase::Rebind if now >= self.times[2] => self.again(now, random),
+            Phase::Bound | Phase::Renew | Phase::Rebind if now >= self.times[2] => {
+                self.again(now, random)
+            }
             Phase::Bound if now >= self.times[0] => self.begin(Phase::Renew, now, random),
             Phase::Renew if now >= self.times[1] => self.begin(Phase::Rebind, now, random),
             Phase::Told if now >= self.times[0] => self.begin(Phase::Ask, now, random),
-            Phase::Request if self.tries >= REQUEST_TRIES && now >= self.next => self.again(now, random),
+            Phase::Request if self.tries >= REQUEST_TRIES && now >= self.next => {
+                self.again(now, random)
+            }
             Phase::Decline if self.tries >= DECLINE_TRIES && now >= self.next => {
                 self.again(now, random);
                 self.next = now + AFTER_DECLINE;
             }
             // the first second is over: the best offer so far
-            Phase::Solicit if now >= self.next && self.server.is_some() => self.begin(Phase::Request, now, random),
+            Phase::Solicit if now >= self.next && self.server.is_some() => {
+                self.begin(Phase::Request, now, random)
+            }
             _ => {}
         }
         let (kind, first, longest) = self.phase.sends().filter(|_| now >= self.next)?;
@@ -362,7 +400,10 @@ impl Client {
         if let (Some(s), REQUEST | RENEW | DECLINE) = (server, kind) {
             add(&mut m, OPT_SERVER, &s.id);
         }
-        let elapsed = if self.tries <= 1 { 0 } else { (now.saturating_sub(self.began) / 10).min(0xffff) as u16 };
+        let elapsed = match self.tries {
+            0 | 1 => 0,
+            _ => (now.saturating_sub(self.began) / 10).min(0xffff) as u16,
+        };
         add(&mut m, OPT_ELAPSED, &elapsed.to_be_bytes());
         if kind != ASK {
             let mut ia = Vec::from(IAID);
@@ -376,7 +417,8 @@ impl Client {
         }
         if kind != DECLINE {
             let longest = if kind == ASK { OPT_ASK_MAX } else { OPT_SOL_MAX };
-            let wishes: Vec<u8> = [OPT_DNS, OPT_REFRESH, longest].iter().flat_map(|w| w.to_be_bytes()).collect();
+            let wishes = [OPT_DNS, OPT_REFRESH, longest];
+            let wishes: Vec<u8> = wishes.iter().flat_map(|w| w.to_be_bytes()).collect();
             add(&mut m, OPT_WISHES, &wishes);
         }
         m
@@ -394,7 +436,8 @@ impl Client {
         }
         match (head[0], self.phase) {
             (ADVERTISE, Phase::Solicit) if a.lease.is_some() => {
-                let better = self.server.as_ref().is_none_or(|s| a.server.preference > s.preference);
+                let had = self.server.as_ref().map(|s| s.preference);
+                let better = had.is_none_or(|p| a.server.preference > p);
                 let enough = a.server.preference == 255 || self.tries > 1;
                 if better {
                     self.server = Some(a.server);
@@ -430,7 +473,8 @@ impl Client {
             self.again(now, random);
             return had.map_or(News::Nothing, News::Gone);
         };
-        // times the server leaves to the client (RFC 8415 §21.4): half and four fifths of the preferred time
+        // times the server leaves to the client (RFC 8415 §21.4): half and four fifths of the
+        // preferred time
         let part = |t: u32, fifths: u64, of: u64| match t {
             0 if l.preferred == u32::MAX => u64::MAX,
             0 => now + u64::from(l.preferred) * SECOND * fifths / of,

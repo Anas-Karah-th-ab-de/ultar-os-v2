@@ -1,7 +1,7 @@
-//! What a TCP connection knows of the way to its peer (OFFEN-PLAN 8.3): what is in flight and what of it is lost, what
-//! it holds itself ahead of a gap, the timestamps and the round trip. The rules are in `ultar-tcp` (`loss`, `report`,
-//! `options`, `stamp`: RFC 2018, RFC 6675, RFC 7323, RFC 6298), tested there with played transfers; here are the buffer
-//! and the segments.
+//! What a TCP connection knows of the way to its peer (OFFEN-PLAN 8.3): what is in flight and what
+//! of it is lost, what it holds itself ahead of a gap, the timestamps and the round trip. The rules
+//! are in `ultar-tcp` (`loss`, `report`, `options`, `stamp`: RFC 2018, RFC 6675, RFC 7323, RFC
+//! 6298), tested there with played transfers; here are the buffer and the segments.
 
 use super::*;
 use alloc::boxed::Box;
@@ -11,7 +11,8 @@ use ultar_tcp::ranges::Block;
 use ultar_tcp::report::Report;
 use ultar_tcp::stamp::{RoundTrip, Stamps, RTO_MIN};
 
-/// Boxed: the table of sockets stays small, and one that only answers (a cookie, a reset) needs none.
+/// Boxed: the table of sockets stays small, and one that only answers (a cookie, a reset) needs
+/// none.
 pub(super) struct Way {
     loss: Loss,
     report: Report,
@@ -27,8 +28,9 @@ impl Way {
     pub(super) fn new(peer: Ip, offers: bool) -> Option<Box<Way>> {
         let mut loss = Loss::new(SND_MAX as u32);
         loss.agree(offers);
-        // the clock starts somewhere else for every peer, always at the same place for one: nobody reads how long this
-        // device runs, and a peer that still remembers an earlier connection sees no older time
+        // the clock starts somewhere else for every peer, always at the same place for one: nobody
+        // reads how long this device runs, and a peer that still remembers an earlier connection
+        // sees no older time
         let stamps = offers.then(|| Stamps::new(cookie(peer, 0, 0, u64::MAX)));
         let way = Way { loss, report: Report::default(), stamps, trip: RoundTrip::default(), told: 0 };
         Some(crate::heap::kernel(|| Box::new(way)))
@@ -36,7 +38,8 @@ impl Way {
 }
 
 impl Sock {
-    /// The peer's SYN or SYN-ACK carried the options `o` (`raw`: their bytes): what both offer holds from now on.
+    /// The peer's SYN or SYN-ACK carried the options `o` (`raw`: their bytes): what both offer
+    /// holds from now on.
     pub(super) fn agree(&mut self, o: &Options, raw: &[u8]) {
         self.scale = Scale::agreed(Some(RCV_SHIFT), o.scale);
         if let Some(w) = self.way.as_deref_mut() {
@@ -49,7 +52,8 @@ impl Sock {
         self.smss = self.payload(family::segment(self.rip, raw));
     }
 
-    /// Payload of a segment that is `mss` long without its header: the timestamps take their part of it (RFC 6691).
+    /// Payload of a segment that is `mss` long without its header: the timestamps take their part
+    /// of it (RFC 6691).
     pub(super) fn payload(&self, mss: u32) -> u32 {
         let stamps = self.way.as_ref().is_some_and(|w| w.stamps.is_some());
         mss - if stamps { STAMP_LEN } else { 0 }
@@ -76,8 +80,8 @@ impl Sock {
         options::segment(stamp, &blocks[..n], (mss as usize).saturating_sub(data))
     }
 
-    /// Whether a segment with the options `o` is one from an old round of the sequence numbers (PAWS); of a current one
-    /// that begins at `seq` the time is remembered.
+    /// Whether a segment with the options `o` is one from an old round of the sequence numbers
+    /// (PAWS); of a current one that begins at `seq` the time is remembered.
     pub(super) fn outdated(&mut self, o: &Options, seq: u32) -> bool {
         let Some(w) = self.way.as_deref_mut().filter(|_| self.st != Tcp::SynSent) else { return false };
         let (Some(s), Some(heard)) = (&mut w.stamps, o.stamp) else { return false };
@@ -111,10 +115,11 @@ impl Sock {
         Flight { una: self.snd_una, end: self.snd_una.wrapping_add(self.unacked.len() as u32), smss: self.smss }
     }
 
-    /// Bytes a write may send now: the congestion window less what is on the path, the peer's window and the send buffer
-    /// less everything in flight. Nothing in flight: at least one byte, which probes a closed window (RFC 9293
-    /// §3.8.6.1). Less than a segment while data is in flight: nothing, the writer waits for the acknowledgement (no
-    /// small segments, RFC 9293 §3.8.6.2.1).
+    /// Bytes a write may send now: the congestion window less what is on the path, the peer's
+    /// window and the send buffer less everything in flight. Nothing in flight: at least one byte,
+    /// which probes a closed window (RFC 9293 §3.8.6.1). Less than a segment while data is in
+    /// flight: nothing, the writer waits for the acknowledgement (no small segments, RFC 9293
+    /// §3.8.6.2.1).
     pub(super) fn send_room(&self) -> usize {
         let room = self.way.as_ref().map_or(0, |w| w.loss.room(&self.flight(), self.peer_win)) as usize;
         match self.unacked.len() {
@@ -124,9 +129,9 @@ impl Sock {
         }
     }
 
-    /// An acknowledgement `ack` with the options `o` came in (`old_win`: the peer's window before this segment; `pure`:
-    /// no data, no SYN or FIN). Frees what it acknowledges and sends again what is lost. Whether a writer has something
-    /// new to see (room).
+    /// An acknowledgement `ack` with the options `o` came in (`old_win`: the peer's window before
+    /// this segment; `pure`: no data, no SYN or FIN). Frees what it acknowledges and sends again
+    /// what is lost. Whether a writer has something new to see (room).
     pub(super) fn acked(&mut self, ack: u32, old_win: u32, pure: bool, o: &Options) -> bool {
         let acked = ack.wrapping_sub(self.snd_una);
         let flight = self.snd_nxt.wrapping_sub(self.snd_una);
@@ -159,9 +164,9 @@ impl Sock {
         acked > 0 || self.peer_win > old_win || !had_room && self.send_room() > 0
     }
 
-    /// `ack` acknowledges something for the first time: how long that took (RFC 6298 §2). With timestamps every such
-    /// acknowledgement says it; without them it is the segment being timed, and an answer to a repeated one says
-    /// nothing (Karn). `flight`: bytes in flight before.
+    /// `ack` acknowledges something for the first time: how long that took (RFC 6298 §2). With
+    /// timestamps every such acknowledgement says it; without them it is the segment being timed,
+    /// and an answer to a repeated one says nothing (Karn). `flight`: bytes in flight before.
     pub(super) fn measured(&mut self, ack: u32, o: &Options, flight: u32) {
         let now = crate::arch::uptime_ms();
         let timed = self.timed.filter(|t| !ultar_tcp::before(ack, t.0));
@@ -205,8 +210,8 @@ impl Sock {
         tcp_out(self, from, ACK | PSH, &d);
     }
 
-    /// The retransmission timer ran out with data in flight: the way is congested – unless the peer's window is closed,
-    /// then this is a probe of it.
+    /// The retransmission timer ran out with data in flight: the way is congested – unless the
+    /// peer's window is closed, then this is a probe of it.
     pub(super) fn timed_out(&mut self) {
         if self.peer_win == 0 {
             return self.send_again(self.snd_una, self.unacked.len().min(self.smss as usize));

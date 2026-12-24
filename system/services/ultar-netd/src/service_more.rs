@@ -1,5 +1,5 @@
-//! What the service does beside the interfaces: the settings it follows, IPv6 ([`crate::ipv6`]), the
-//! radio switches, and the sign-in at a cable ([`crate::cable`]).
+//! What the service does beside the interfaces: the settings it follows, IPv6 ([`crate::ipv6`]),
+//! the radio switches, and the sign-in at a cable ([`crate::cable`]).
 
 use super::{outcome, NetService, FIXED6, RADIOS};
 use crate::cable::{CableSide, Wire};

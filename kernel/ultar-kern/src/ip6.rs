@@ -1,6 +1,7 @@
-//! IPv6 of the kernel (OFFEN-PLAN 3.18, `docs/integration/ipv6.md`): one `ultar_ip6::iface::Iface` per
-//! network card, driven here with frames, time and random numbers – autoconfiguration, the DHCPv6 client, a fixed
-//! address; which card and which address a packet takes; ICMPv6. Sockets are the same as for IPv4 (`socket.rs`, `socket/family.rs`).
+//! IPv6 of the kernel (OFFEN-PLAN 3.18, `docs/integration/ipv6.md`): one `ultar_ip6::iface::Iface`
+//! per network card, driven here with frames, time and random numbers – autoconfiguration, the
+//! DHCPv6 client, a fixed address; which card and which address a packet takes; ICMPv6. Sockets are
+//! the same as for IPv4 (`socket.rs`, `socket/family.rs`).
 //!
 //! **Off unless the firewall file says `ipv6 an`**: no socket (`EAFNOSUPPORT`), no address, no frame is
 //! looked at. On, the rules are those of IPv4 – namespaces, barrier, service without network, firewall – each
@@ -96,8 +97,9 @@ fn with<R>(n: usize, f: impl FnOnce(&mut Iface) -> R) -> R {
     f(&mut ifs[n])
 }
 
-/// A write to `/sys/class/net/<if>/ultar_ipv6` (`iface::setting`): a fixed address, or what the network says. Kept while
-/// IPv6 is off and when the cable is out; the network service sets it again after a start.
+/// A write to `/sys/class/net/<if>/ultar_ipv6` (`iface::setting`): a fixed address, or what the
+/// network says. Kept while IPv6 is off and when the cable is out; the network service sets it
+/// again after a start.
 pub fn control(n: usize, line: &str) -> Result<(), ()> {
     let fixed = iface::setting(line).ok_or(())?;
     crate::heap::kernel(|| with(n, |i| i.set_fixed(fixed, now(), &mut random)));
@@ -115,7 +117,8 @@ pub fn input(ns: u64, nic: Option<usize>, f: &[u8]) {
     if h.proto == ICMP6 && matches!(body.first(), Some(130..=137)) {
         return discovery(n, &h, body, f);
     }
-    // an answer to the kernel's own DHCPv6 client: like the one of IPv4 before the firewall is asked
+    // an answer to the kernel's own DHCPv6 client: like the one of IPv4 before the firewall is
+    // asked
     if h.proto == 17 && body.get(..4) == Some(&PORTS[..]) {
         return served(n, &h, body);
     }

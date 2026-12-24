@@ -1,23 +1,24 @@
-//! What is on its way and what of it has to go out again: loss recovery with the reports of the receiver (RFC 6675 on
-//! RFC 2018), and for a peer that sends none NewReno (RFC 6582).
+//! What is on its way and what of it has to go out again: loss recovery with the reports of the
+//! receiver (RFC 6675 on RFC 2018), and for a peer that sends none NewReno (RFC 6582).
 //!
-//! Without reports a sender learns of one lost segment per round trip. With them it knows after one round trip every
-//! hole, repeats exactly those, and counts how much is really on the path ([`Loss::pipe`]) – so new data goes on meanwhile.
-//! [`Congestion`] says how much that may be; the kernel asks [`Loss::next`] after every acknowledgement and timeout until
-//! it is empty.
+//! Without reports a sender learns of one lost segment per round trip. With them it knows after one
+//! round trip every hole, repeats exactly those, and counts how much is really on the path
+//! ([`Loss::pipe`]) – so new data goes on meanwhile. [`Congestion`] says how much that may be; the
+//! kernel asks [`Loss::next`] after every acknowledgement and timeout until it is empty.
 
 use crate::before;
 use crate::congestion::{Act, Congestion};
 use crate::ranges::{size, Block, Ranges};
 
-/// Reported ranges kept apart; a further one is not taken over and its bytes go out again needlessly. A window of 1 MiB
-/// with every second segment lost (the overflow of a queue) has 360.
+/// Reported ranges kept apart; a further one is not taken over and its bytes go out again
+/// needlessly. A window of 1 MiB with every second segment lost (the overflow of a queue) has 360.
 const REPORTED: usize = 128;
-/// A hole counts as lost with this many ranges reported above it, or more than two segments' bytes (RFC 6675 §4,
-/// DupThresh = 3): less may be segments that overtook each other.
+/// A hole counts as lost with this many ranges reported above it, or more than two segments' bytes
+/// (RFC 6675 §4, DupThresh = 3): less may be segments that overtook each other.
 const LOST_AFTER: usize = 3;
 
-/// The data a sender has in flight: from the oldest byte not acknowledged up to the end (without a FIN).
+/// The data a sender has in flight: from the oldest byte not acknowledged up to the end (without a
+/// FIN).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flight {
     pub una: u32,
@@ -36,7 +37,8 @@ impl Flight {
         self.una.wrapping_add(self.bytes().min(self.smss))
     }
 
-    /// Whether `b` lies within, behind the oldest byte: what a report may say (RFC 2018 §8; not a D-SACK).
+    /// Whether `b` lies within, behind the oldest byte: what a report may say (RFC 2018 §8; not a
+    /// D-SACK).
     fn has(&self, b: Block) -> bool {
         let (from, to) = (size((self.una, b.0)), size((self.una, b.1)));
         0 < from && from < to && to <= self.bytes()
@@ -48,15 +50,17 @@ impl Flight {
 struct Round {
     from: u32,
     to: u32,
-    /// Where the data ended then. A repetition that arrived says that everything sent before it, up to here, arrived too
-    /// or is lost; later data that arrived says the same of a repetition that did not.
+    /// Where the data ended then. A repetition that arrived says that everything sent before it, up
+    /// to here, arrived too or is lost; later data that arrived says the same of a repetition that
+    /// did not.
     end: u32,
 }
 
 /// Rounds remembered; beyond that the last one stands for the later ones too.
 const ROUNDS: usize = 16;
 
-/// See the module text. The sequence numbers lie within the flight or count as its beginning ([`Loss::settle`]).
+/// See the module text. The sequence numbers lie within the flight or count as its beginning
+/// ([`Loss::settle`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Loss {
     pub cong: Congestion,
@@ -152,8 +156,8 @@ impl Loss {
         n.saturating_sub(self.left)
     }
 
-    /// Bytes of new data that may go out: what the congestion window leaves beside the path, and what the peer's window
-    /// (`peer`) and the send buffer leave beside everything in flight.
+    /// Bytes of new data that may go out: what the congestion window leaves beside the path, and
+    /// what the peer's window (`peer`) and the send buffer leave beside everything in flight.
     pub fn room(&self, f: &Flight, peer: u32) -> u32 {
         let space = peer.min(self.cong.max).saturating_sub(f.bytes());
         self.cong.cwnd.saturating_sub(self.pipe(f)).min(space)
@@ -183,7 +187,9 @@ impl Loss {
 
     fn note(&mut self, r: Round) {
         match self.rounds[..self.count].last_mut() {
-            Some(last) if last.end == r.end || self.count == ROUNDS => (last.to, last.end) = (r.to, r.end),
+            Some(last) if last.end == r.end || self.count == ROUNDS => {
+                (last.to, last.end) = (r.to, r.end);
+            }
             _ => {
                 self.rounds[self.count] = r;
                 self.count += 1;
@@ -191,21 +197,27 @@ impl Loss {
         }
     }
 
-    /// An acknowledgement came in; `f`: what is in flight after it, `acked`: bytes it acknowledged for the first time,
-    /// `duplicate`: it is one by RFC 5681 §2, `blocks`: its report.
+    /// An acknowledgement came in; `f`: what is in flight after it, `acked`: bytes it acknowledged
+    /// for the first time, `duplicate`: it is one by RFC 5681 §2, `blocks`: its report.
     pub fn ack(&mut self, f: &Flight, acked: u32, duplicate: bool, blocks: &[Block]) {
-        // what the acknowledgement passed went out again then: everything sent before that has arrived or is lost
-        let arrived = self.rounds[..self.count].iter().rev().find(|r| before(r.from, f.una)).map(|r| r.end);
+        // what the acknowledgement passed went out again then: everything sent before that has
+        // arrived or is lost
+        let rounds = &self.rounds[..self.count];
+        let passed = rounds.iter().rev().find(|r| before(r.from, f.una));
+        let arrived = passed.map(|r| r.end);
         self.settle(f);
         if acked > 0 {
             self.reported.drop_below(f.una);
         }
         let mut news = 0;
         if self.sack {
-            news = blocks.iter().filter(|&&b| f.has(b)).fold(0, |n, &b| n + self.reported.add(f.una, b));
+            for &b in blocks.iter().filter(|&&b| f.has(b)) {
+                news += self.reported.add(f.una, b);
+            }
         }
-        // a range that begins where the acknowledgement stops would have been acknowledged: the peer threw away what it
-        // had reported (RFC 2018 §8 allows it) - nothing of it counts any more
+        // a range that begins where the acknowledgement stops would have been acknowledged: the
+        // peer threw away what it had reported (RFC 2018 §8 allows it) - nothing of it counts any
+        // more
         if self.reported.all().first().is_some_and(|r| r.0 == f.una) {
             self.reported.clear();
             (self.repeated, self.count) = (f.una, 0);
@@ -216,7 +228,8 @@ impl Loss {
         if self.sack && !blocks.is_empty() {
             self.reported(f, news > 0);
         } else if acked == 0 && duplicate && self.over != Some(f.una) {
-            // (what a recovery repeated needlessly comes back as duplicates of its end: no new loss)
+            // (what a recovery repeated needlessly comes back as duplicates of its end: no new
+            // loss)
             self.left = (self.left + f.smss).min(f.bytes());
             if self.cong.duplicate(f.bytes(), f.end) == Act::Resend {
                 self.start(f, f.first());
@@ -234,8 +247,8 @@ impl Loss {
             }
             return;
         }
-        // a partial acknowledgement (RFC 6582 §3.2 step 5): what it stops at was lost as well, if it was sent before the
-        // repetition that just arrived and is not on its way again already
+        // a partial acknowledgement (RFC 6582 §3.2 step 5): what it stops at was lost as well, if
+        // it was sent before the repetition that just arrived and is not on its way again already
         self.left = (self.left + f.smss).saturating_sub(acked);
         if self.repeated == f.una && arrived.is_some_and(|end| before(f.una, end)) {
             self.at_once = true;
@@ -254,17 +267,21 @@ impl Loss {
             _ if news => self.cong.duplicate(f.bytes(), f.end),
             _ => Act::Nothing,
         };
-        // (the recovery before may have repeated the piece already, although it was sent after that one began)
+        // (the recovery before may have repeated the piece already, although it was sent after that
+        // one began)
         if act == Act::Resend && self.repeated == f.una {
             self.start(f, f.first());
         }
         self.lost_again(f);
     }
 
-    /// Data sent after the oldest piece went out again has arrived, the piece itself has not: lost a second time. Without
-    /// this only the timeout notices.
+    /// Data sent after the oldest piece went out again has arrived, the piece itself has not: lost
+    /// a second time. Without this only the timeout notices.
     fn lost_again(&mut self, f: &Flight) {
-        let Some(end) = self.rounds[..self.count].iter().find(|r| before(f.una, r.to)).map(|r| r.end) else { return };
+        let mut rounds = self.rounds[..self.count].iter();
+        let Some(end) = rounds.find(|r| before(f.una, r.to)).map(|r| r.end) else {
+            return;
+        };
         let later = |r: &Block| if before(r.0, end) { size((end, r.1)) } else { size(*r) };
         let beyond: u32 = self.reported.all().iter().filter(|r| before(end, r.1)).map(later).sum();
         if beyond > 2 * f.smss {
@@ -279,8 +296,8 @@ impl Loss {
         self.at_once = true;
     }
 
-    /// The retransmission timer ran out: everything not reported counts as lost. After a second one in a row nothing is
-    /// believed any more, not even the reports.
+    /// The retransmission timer ran out: everything not reported counts as lost. After a second one
+    /// in a row nothing is believed any more, not even the reports.
     pub fn timeout(&mut self, f: &Flight) {
         self.settle(f);
         if self.cong.timed_out() {
@@ -291,7 +308,8 @@ impl Loss {
         self.start(f, f.end);
     }
 
-    /// A router said that the segments in flight were too large ([`Congestion::too_big`]): all go out again, smaller.
+    /// A router said that the segments in flight were too large ([`Congestion::too_big`]): all go
+    /// out again, smaller.
     pub fn too_big(&mut self, f: &Flight) {
         self.cong.too_big(f.end);
         self.start(f, f.end);

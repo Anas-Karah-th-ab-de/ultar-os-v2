@@ -52,8 +52,9 @@ pub struct VpnService {
     last: Option<VpnState>,
 }
 
-/// The wish as it was kept. A file that is there but cannot be read says nothing about what the person
-/// wanted: then the VPN counts as wanted – the lock of a full tunnel stays until they switch it off.
+/// The wish as it was kept. A file that is there but cannot be read says nothing about what the
+/// person wanted: then the VPN counts as wanted – the lock of a full tunnel stays until they switch
+/// it off.
 fn wish(kept: Result<Wish, StoreError>) -> Wish {
     match kept {
         Ok(w) => w,

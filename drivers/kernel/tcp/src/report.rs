@@ -3,7 +3,8 @@
 use crate::options::MAX_BLOCKS;
 use crate::ranges::{Block, Ranges};
 
-/// Ranges ahead of the gap that are told apart; beyond that a range is kept but not reported (the peer repeats it).
+/// Ranges ahead of the gap that are told apart; beyond that a range is kept but not reported (the
+/// peer repeats it).
 const HELD: usize = 128;
 
 /// The ranges held ahead of a gap, and which of them changed last.
@@ -34,8 +35,9 @@ impl Report {
         self.held.drop_below(nxt);
     }
 
-    /// The blocks of the next acknowledgement: first what came twice, else the range the last segment fell into, then the
-    /// others by when they changed (each is told several times, so a lost acknowledgement loses nothing), then the rest.
+    /// The blocks of the next acknowledgement: first what came twice, else the range the last
+    /// segment fell into, then the others by when they changed (each is told several times, so a
+    /// lost acknowledgement loses nothing), then the rest.
     pub fn blocks(&mut self, out: &mut [Block; MAX_BLOCKS]) -> usize {
         let twice = self.twice.take();
         let latest = self.recent.iter().flatten().filter_map(|&s| self.held.find(s));

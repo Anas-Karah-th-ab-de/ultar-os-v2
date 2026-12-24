@@ -5,9 +5,9 @@
 //! and for every packet that leaves (`socket::flush_queue`) – a connection from before the lock, an answer of
 //! the kernel itself. The state belongs to the kernel: it outlives the service that set it.
 //!
-//! And the device's sleep: that the lock was on is kept in a firmware variable. With it there the next start
-//! begins with [`Vpn::START`] - nothing leaves for elsewhere before the network service has spoken, whatever
-//! starts earlier (finding N-3).
+//! And the device's sleep: that the lock was on is kept in a firmware variable. With it there the
+//! next start begins with [`Vpn::START`] - nothing leaves for elsewhere before the network service
+//! has spoken, whatever starts earlier (finding N-3).
 
 use crate::efi::{self, Guid, VOM_INSTALLER};
 use alloc::string::String;
@@ -48,8 +48,9 @@ pub fn server() -> Option<[u8; 4]> {
     STATE.lock().server()
 }
 
-/// Firmware phase of the start, before anything can send: the lock was on when the device went off, so it is on
-/// again. So it is when the firmware cannot say (an error other than "no such variable").
+/// Firmware phase of the start, before anything can send: the lock was on when the device went off,
+/// so it is on again. So it is when the firmware cannot say (an error other than "no such
+/// variable").
 // SAFETY: (caller) `st` is the system table the firmware passed, boot services not yet left.
 pub unsafe fn firmware_phase(st: *mut efi::SystemTable) {
     // (an installation medium neither follows nor changes what the installed system keeps)
@@ -74,7 +75,8 @@ fn keep(on: bool) {
         return;
     }
     let data: &[u8] = if on { &[1] } else { &[] }; // an empty one is deleted (UEFI 2.10 §8.2.3)
-    // SAFETY: a runtime call through `laufzeit` (kernel page table, interrupts off) with a valid name, GUID and buffer.
+    // SAFETY: a runtime call through `laufzeit` (kernel page table, interrupts off) with a valid
+    // name, GUID and buffer.
     if unsafe { crate::panik::laufzeit(|rt| efi::set_variable(rt, NAME, &GUID, data)) } == Some(true) {
         KEPT.store(on, Ordering::Relaxed);
     } else {

@@ -1,6 +1,6 @@
-//! Networks that ask for a sign-in (802.1X): the packets of a server and the helper that answers them
-//! are played here (the protocol itself: `ultar-eap`, `tools/eap-e2e`); what is tested is that this
-//! service carries them, takes the key, and joins nothing else under the same name.
+//! Networks that ask for a sign-in (802.1X): the packets of a server and the helper that answers
+//! them are played here (the protocol itself: `ultar-eap`, `tools/eap-e2e`); what is tested is that
+//! this service carries them, takes the key, and joins nothing else under the same name.
 
 use super::fakes::*;
 use super::*;

@@ -1,7 +1,8 @@
-//! Joining a network that asks for a sign-in (WPA2/WPA3-Enterprise, OFFEN-PLAN 8.5): associated, the
-//! access point passes the packets of a server on; the key of the sign-in then takes the place of
-//! the password's, and the join goes on with the 4-way handshake. A server may ask again while the
-//! device is connected (once a day, or when the person's access ends): the same, without a break.
+//! Joining a network that asks for a sign-in (WPA2/WPA3-Enterprise, OFFEN-PLAN 8.5): associated,
+//! the access point passes the packets of a server on; the key of the sign-in then takes the place
+//! of the password's, and the join goes on with the 4-way handshake. A server may ask again while
+//! the device is connected (once a day, or when the person's access ends): the same, without a
+//! break.
 
 use super::core::{Command, Reply, WifiCore};
 use super::join::{Given, Join, Stage};

@@ -1,9 +1,11 @@
-//! The tests' authentication server as a program: EAPOL frames as lines of hex digits in and out, for a
-//! script that is the cable (`tools/kern-test/eap-partner.py`, `tools/kern-test/eap-kabel.py`).
+//! The tests' authentication server as a program: EAPOL frames as lines of hex digits in and out,
+//! for a script that is the cable (`tools/kern-test/eap-partner.py`,
+//! `tools/kern-test/eap-kabel.py`).
 //!
-//! `eap-partner <tls|peap|ttls> <1.2|1.3> <folder> [--wrong]`: writes its certificates into the folder
-//! (`ca.pem`, `device.pem`, `device.key`; `other.pem`: an authority that signed nothing), then answers. `ANGEMELDET <key>` and `ABGELEHNT` are lines too.
-//! `--wrong`: the server expects another password.
+//! `eap-partner <tls|peap|ttls> <1.2|1.3> <folder> [--wrong]`: writes its certificates into the
+//! folder (`ca.pem`, `device.pem`, `device.key`; `other.pem`: an authority that signed nothing),
+//! then answers. `ANGEMELDET <key>` and `ABGELEHNT` are lines too. `--wrong`: the server expects
+//! another password.
 
 #[path = "../tests/partner/mod.rs"]
 mod partner;

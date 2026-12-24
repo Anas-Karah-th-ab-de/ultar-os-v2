@@ -103,8 +103,8 @@ pub struct Sock {
     pub icmp: Icmp,
     /// window scale shifts agreed in the handshake (none: both 0)
     scale: Scale,
-    /// payload of the largest segment we send to this peer: its MSS option, at most our own (`tcpwin::send_mss`), less
-    /// the timestamps
+    /// payload of the largest segment we send to this peer: its MSS option, at most our own
+    /// (`tcpwin::send_mss`), less the timestamps
     smss: u32,
     /// what is lost and held, the clocks (`socket/way.rs`); none on a socket without a connection
     way: Option<alloc::boxed::Box<way::Way>>,
@@ -772,9 +772,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     }
 }
 
-/// A TCP segment or UDP datagram of either family; the addresses have passed the firewall's look at the
-/// header. `nic`: the card it came from; `None`: this device sent it to itself, over the loopback or to one of
-/// its own addresses. The firewall is for what comes from outside ([`fremd`]).
+/// A TCP segment or UDP datagram of either family; the addresses have passed the firewall's look at
+/// the header. `nic`: the card it came from; `None`: this device sent it to itself, over the
+/// loopback or to one of its own addresses. The firewall is for what comes from outside
+/// ([`fremd`]).
 pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, body: &[u8]) {
     match proto {
         17 => {
@@ -834,10 +835,11 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
     }
 }
 
-/// Whether a packet came from outside. One this device sent to its own address on the network never left it (a
-/// card's frame with such a sender is forged and dropped before, `firewall::von_karte`): a service on that
-/// address is reached from here as on `127.0.0.1`, also on a port that is closed to the outside. Cells do
-/// not come this way: their barrier and `stays` refuse the device's addresses.
+/// Whether a packet came from outside. One this device sent to its own address on the network never
+/// left it (a card's frame with such a sender is forged and dropped before, `firewall::von_karte`):
+/// a service on that address is reached from here as on `127.0.0.1`, also on a port that is closed
+/// to the outside. Cells do not come this way: their barrier and `stays` refuse the device's
+/// addresses.
 fn fremd(nic: Option<usize>) -> bool {
     nic.is_some()
 }
@@ -974,7 +976,8 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // found above under the same lock: present (dropped like an unknown segment otherwise)
     let Some(s) = ss.get_mut(&id) else { return };
     if fl & RST == 0 && s.outdated(&opts, seq) {
-        // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC 7323 §5.3 R1)
+        // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC
+        // 7323 §5.3 R1)
         if !data.is_empty() || fl & (SYN | FIN) != 0 {
             tcp_out(s, s.snd_nxt, ACK, &[]);
         }

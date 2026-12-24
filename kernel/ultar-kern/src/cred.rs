@@ -7,8 +7,8 @@
 //! (`isolation/rights.rs`): changing ids freely needs the right `SET_ID`; without it a process can
 //! only move between the ids it already has, exactly as an unprivileged process on Linux.
 //!
-//! The ids here are those of the initial user namespace. What a program in another one names and is shown is
-//! translated in [`call`] (`isolation/idmaps.rs`).
+//! The ids here are those of the initial user namespace. What a program in another one names and is
+//! shown is translated in [`call`] (`isolation/idmaps.rs`).
 
 use crate::isolation::idmaps;
 use crate::isolation::rights::Rights;
@@ -142,8 +142,9 @@ pub struct IdWindow {
 }
 
 impl IdWindow {
-    /// The window a user namespace's maps make (`isolation/userns.rs`): `[lo, hi]` from the ids `base`. Never a root in a
-    /// cell: id 0 inside is another id here. `FILE_ADMIN` is not bounded by it.
+    /// The window a user namespace's maps make (`isolation/userns.rs`): `[lo, hi]` from the ids
+    /// `base`. Never a root in a cell: id 0 inside is another id here. `FILE_ADMIN` is not bounded
+    /// by it.
     pub fn for_userns(lo: u32, hi: u32, base: Cred) -> IdWindow {
         IdWindow { lo, hi, base, root_in_cell: false, files: false }
     }

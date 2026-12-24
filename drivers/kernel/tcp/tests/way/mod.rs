@@ -1,6 +1,7 @@
-//! A transfer over a made-up way: a sender and a receiver put together from the crate's parts the way the kernel does it
-//! (`kernel/ultar-kern/src/socket/loss.rs`), and between them a line with a rate, a round trip, and a caller who
-//! decides what happens to each packet. No clock but its own: the same input always gives the same run.
+//! A transfer over a made-up way: a sender and a receiver put together from the crate's parts the
+//! way the kernel does it (`kernel/ultar-kern/src/socket/loss.rs`), and between them a line with a
+//! rate, a round trip, and a caller who decides what happens to each packet. No clock but its own:
+//! the same input always gives the same run.
 
 use std::collections::{BTreeMap, VecDeque};
 use ultar_tcp::loss::{Flight, Loss};
@@ -33,13 +34,22 @@ pub struct Way {
     pub stamps: bool,
     /// first sequence number
     pub start: u32,
-    /// the receiver throws away what it holds ahead of a gap once, at this time (RFC 2018 §8 allows it)
+    /// the receiver throws away what it holds ahead of a gap once, at this time (RFC 2018 §8 allows
+    /// it)
     pub forgets: Option<u64>,
 }
 
 impl Default for Way {
     fn default() -> Self {
-        Way { delay: 10_000, each: 100, queue: 0, sack: true, stamps: true, start: 1, forgets: None }
+        Way {
+            delay: 10_000,
+            each: 100,
+            queue: 0,
+            sack: true,
+            stamps: true,
+            start: 1,
+            forgets: None,
+        }
     }
 }
 
@@ -87,8 +97,8 @@ struct Receiver {
     stamps: Option<Stamps>,
 }
 
-/// Sends `bytes` over `way`; `fate` is asked for every packet in the order they are sent (`true`: a data segment).
-/// `None`: it did not end within an hour of its own time – a stall.
+/// Sends `bytes` over `way`; `fate` is asked for every packet in the order they are sent (`true`: a
+/// data segment). `None`: it did not end within an hour of its own time – a stall.
 pub fn transfer(way: Way, bytes: u32, mut fate: impl FnMut(bool, u32) -> Fate) -> Option<Outcome> {
     let mut run = Run::new(way, bytes);
     run.fill(&mut fate);
@@ -144,7 +154,12 @@ impl Run {
     fn new(way: Way, bytes: u32) -> Run {
         // the handshake: what both offer holds, through the options as they go over the wire
         let stamps = way.stamps.then(|| Stamps::new(0xffff_ff00));
-        let offer = Offer { mss: MSS, scale: Some(5), sack: way.sack, stamp: stamps.map(|s| s.out(0)) };
+        let offer = Offer {
+            mss: MSS,
+            scale: Some(5),
+            sack: way.sack,
+            stamp: stamps.map(|s| s.out(0)),
+        };
         let heard = Options::parse(options::syn(&offer).bytes());
         let mut loss = Loss::new(WINDOW);
         loss.agree(heard.sack_ok);
@@ -160,8 +175,27 @@ impl Run {
         Run {
             way,
             now: 0,
-            tx: Sender { una, end: una, stop, smss, loss, stamps: start(heard.stamp), trip: RoundTrip::default(), timed: None, window: WINDOW, tick: 0, tries: 0 },
-            rx: Receiver { nxt: una, told: una, ahead: BTreeMap::new(), report: Report::default(), sack: heard.sack_ok, stamps: start(heard.stamp) },
+            tx: Sender {
+                una,
+                end: una,
+                stop,
+                smss,
+                loss,
+                stamps: start(heard.stamp),
+                trip: RoundTrip::default(),
+                timed: None,
+                window: WINDOW,
+                tick: 0,
+                tries: 0,
+            },
+            rx: Receiver {
+                nxt: una,
+                told: una,
+                ahead: BTreeMap::new(),
+                report: Report::default(),
+                sack: heard.sack_ok,
+                stamps: start(heard.stamp),
+            },
             wire: BTreeMap::new(),
             count: 0,
             busy: 0,
@@ -176,7 +210,13 @@ impl Run {
     }
 
     /// Puts a packet on the line.
-    fn put(&mut self, data: bool, p: impl Fn() -> Packet, seq: u32, fate: &mut impl FnMut(bool, u32) -> Fate) {
+    fn put(
+        &mut self,
+        data: bool,
+        p: impl Fn() -> Packet,
+        seq: u32,
+        fate: &mut impl FnMut(bool, u32) -> Fate,
+    ) {
         let mut at = self.now;
         if data {
             // (one line for the data: segments wait for each other, acknowledgements are small)
@@ -244,7 +284,8 @@ impl Run {
     fn repeat(&mut self, fate: &mut impl FnMut(bool, u32) -> Fate) {
         let f = self.tx.flight();
         while let Some(b) = self.tx.loss.next(&f) {
-            assert!(!before(b.0, f.una) && !before(f.end, b.1) && size(b) <= f.smss && b.0 != b.1, "{b:?} of {f:?}");
+            let within = !before(b.0, f.una) && !before(f.end, b.1);
+            assert!(within && size(b) <= f.smss && b.0 != b.1, "{b:?} of {f:?}");
             if b.0 == f.una {
                 self.tx.tick = self.now;
             }
@@ -270,11 +311,18 @@ impl Run {
                 }
                 let mut blocks = [(0, 0); MAX_BLOCKS];
                 let n = if self.rx.sack { self.rx.report.blocks(&mut blocks) } else { 0 };
-                let opts = options::segment(self.rx.stamps.map(|s| s.out(self.ms())), &blocks[..n], MSS as usize);
+                let stamp = self.rx.stamps.map(|s| s.out(self.ms()));
+                let opts = options::segment(stamp, &blocks[..n], MSS as usize);
                 let held: u32 = self.rx.ahead.values().sum();
                 let (ack, win) = (self.rx.nxt, WINDOW - held);
                 self.rx.told = ack;
-                self.put(false, || Packet::Ack { ack, win, opts: opts.bytes().to_vec() }, ack, fate);
+                let opts = opts.bytes().to_vec();
+                let packet = || Packet::Ack {
+                    ack,
+                    win,
+                    opts: opts.clone(),
+                };
+                self.put(false, packet, ack, fate);
             }
             Packet::Ack { ack, win, opts } => {
                 self.acknowledged(ack, win, &Options::parse(&opts));

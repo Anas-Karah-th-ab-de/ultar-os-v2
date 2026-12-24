@@ -213,7 +213,17 @@ impl Iface {
             return;
         }
         let tentative = Some(now + DETECT);
-        self.addresses.push(Address { ip, len, origin, double: false, tentative, born: now, preferred, valid, retired: false });
+        self.addresses.push(Address {
+            ip,
+            len,
+            origin,
+            double: false,
+            tentative,
+            born: now,
+            preferred,
+            valid,
+            retired: false,
+        });
         self.report();
         self.search(ip);
     }
@@ -372,8 +382,8 @@ impl Iface {
     }
 
     /// Time passed: addresses that nobody else has come into use, old things go, a router is asked
-    /// for until one answers (RFC 4861 §6.3.7, then ever more rarely as in RFC 7559), a DHCPv6 server
-    /// is asked where there is one.
+    /// for until one answers (RFC 4861 §6.3.7, then ever more rarely as in RFC 7559), a DHCPv6
+    /// server is asked where there is one.
     pub fn tick(&mut self, now: u64, random: &mut dyn FnMut() -> u64) {
         if !self.on {
             return;
@@ -457,7 +467,8 @@ impl Iface {
     fn duplicate(&mut self, ip: V6, now: u64, random: &mut dyn FnMut() -> u64) {
         let Some(i) = self.addresses.iter().position(|a| a.ip == ip && !a.usable()) else { return };
         if self.addresses[i].origin == Origin::Fixed {
-            (self.addresses[i].double, self.addresses[i].tentative) = (true, Some(now + LOOK_AGAIN));
+            let a = &mut self.addresses[i];
+            (a.double, a.tentative) = (true, Some(now + LOOK_AGAIN));
             return;
         }
         let a = self.addresses.swap_remove(i);
@@ -525,7 +536,9 @@ impl Iface {
         }
         let (valid, preferred) = (until(now, p.valid), until(now, p.preferred));
         let mut current = false;
-        let formed = |a: &&mut Address| a.origin == Origin::Auto && !a.retired && addr::same_prefix(a.ip, p.prefix, 64);
+        let formed = |a: &&mut Address| {
+            a.origin == Origin::Auto && !a.retired && addr::same_prefix(a.ip, p.prefix, 64)
+        };
         for a in self.addresses.iter_mut().filter(formed) {
             if preferred > now && now.saturating_sub(a.born) >= DAY {
                 a.retired = true;

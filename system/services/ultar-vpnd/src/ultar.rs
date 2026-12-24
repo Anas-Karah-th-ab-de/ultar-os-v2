@@ -6,8 +6,8 @@
 //! again, and when the device changes from one network to another. Only switching the VPN off (or
 //! deleting the tunnel) opens it. A tunnel for some networks only (`AllowedIPs` without `0.0.0.0/0`) has none.
 //!
-//! It holds over a restart of the device as well: the kernel begins locked (`start`) when it was locked
-//! when the device went off, and waits for this service's first word.
+//! It holds over a restart of the device as well: the kernel begins locked (`start`) when it was
+//! locked when the device went off, and waits for this service's first word.
 
 use crate::conf::TunnelConf;
 use crate::tunnel::{halves, io, TunnelError, DEFAULT_MTU};
@@ -57,9 +57,9 @@ impl Kernel {
         std::fs::write(control(&self.root), line).map_err(io)
     }
 
-    /// The server's name is looked for: only that may leave. Under a tunnel for some networks nothing is
-    /// locked, also not what a full one used before (or the start of the device) left locked: the name
-    /// would never be found.
+    /// The server's name is looked for: only that may leave. Under a tunnel for some networks
+    /// nothing is locked, also not what a full one used before (or the start of the device) left
+    /// locked: the name would never be found.
     pub fn looking(&self) -> Result<(), TunnelError> {
         self.lock(if self.full { "dns" } else { "aus" })
     }

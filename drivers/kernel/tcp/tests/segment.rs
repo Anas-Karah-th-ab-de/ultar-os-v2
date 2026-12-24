@@ -118,7 +118,8 @@ fn clocks() {
     assert_eq!(s.out(20).value, 4, "wraps");
     s.start(1000, 20);
     assert_eq!(s.out(21).echo, 1000);
-    // a later segment, not behind what was acknowledged: its time is echoed; one behind a gap or not yet due is not
+    // a later segment, not behind what was acknowledged: its time is echoed; one behind a gap or
+    // not yet due is not
     s.take(1010, 500, 500, 30);
     assert_eq!(s.out(30).echo, 1010);
     s.take(1020, 501, 500, 31);

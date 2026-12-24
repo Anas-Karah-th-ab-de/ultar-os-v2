@@ -1,7 +1,8 @@
 //! Ranges of sequence numbers: in order, apart from each other, at most `N`, without allocation.
 //!
-//! What a receiver holds ahead of a gap ([`crate::report`]) and what a sender was told of it ([`crate::loss`]) are the
-//! same thing seen from two sides. Sequence numbers wrap; every range lies less than 2^31 above the base it is given with.
+//! What a receiver holds ahead of a gap ([`crate::report`]) and what a sender was told of it
+//! ([`crate::loss`]) are the same thing seen from two sides. Sequence numbers wrap; every range
+//! lies less than 2^31 above the base it is given with.
 
 use crate::before;
 
@@ -54,8 +55,8 @@ impl<const N: usize> Ranges<N> {
         self.all().iter().copied().find(|b| !before(seq, b.0) && before(seq, b.1))
     }
 
-    /// Adds `b` (not empty, above `base`) and joins what overlaps or touches. Returns how many of its bytes are new; 0
-    /// also when there is no room for one range more.
+    /// Adds `b` (not empty, above `base`) and joins what overlaps or touches. Returns how many of
+    /// its bytes are new; 0 also when there is no room for one range more.
     pub fn add(&mut self, base: u32, b: Block) -> u32 {
         let at = |x: u32| x.wrapping_sub(base);
         let (had, n) = (self.bytes(), self.n);

@@ -1,11 +1,14 @@
-//! Frames of the type EAPOL (0x888E) on a cable: the only link-layer frames a program can see or send (OFFEN-PLAN 8.5).
+//! Frames of the type EAPOL (0x888E) on a cable: the only link-layer frames a program can see or
+//! send (OFFEN-PLAN 8.5).
 //!
-//! `socket(AF_PACKET, SOCK_RAW, htons(0x888E))`, then `bind` to one interface, as on Linux: a network that asks for a
-//! sign-in (802.1X) speaks this before there is an address, and the switch lets nothing else through until then. For
-//! the network service alone: it takes the right `NET_ADMIN`, only the first network namespace, and every other type
-//! is refused (`EPROTONOSUPPORT`) – no program reads or forges the traffic of others this way.
+//! `socket(AF_PACKET, SOCK_RAW, htons(0x888E))`, then `bind` to one interface, as on Linux: a
+//! network that asks for a sign-in (802.1X) speaks this before there is an address, and the switch
+//! lets nothing else through until then. For the network service alone: it takes the right
+//! `NET_ADMIN`, only the first network namespace, and every other type is refused
+//! (`EPROTONOSUPPORT`) – no program reads or forges the traffic of others this way.
 //!
-//! Received: the whole frame with its Ethernet header. Sent: the same; the sender's address is always the card's own.
+//! Received: the whole frame with its Ethernet header. Sent: the same; the sender's address is
+//! always the card's own.
 
 use super::{flush, key, mac_of, poll, raw_send, Icmp, SOCKS};
 use crate::isolation::net::{self as netns, NetView};
@@ -35,7 +38,8 @@ pub fn create(typ: u64, proto: u64) -> Result<usize, i64> {
     Ok(id)
 }
 
-/// `bind` with a `sockaddr_ll` (`addr`): to the interface it names. `None`: not a socket of this kind.
+/// `bind` with a `sockaddr_ll` (`addr`): to the interface it names. `None`: not a socket of this
+/// kind.
 pub fn bind(id: usize, addr: &[u8]) -> Option<i64> {
     let mut ss = SOCKS.lock();
     let s = ss.get_mut(&id).filter(|s| matches!(s.icmp, Icmp::Eapol(_)))?;

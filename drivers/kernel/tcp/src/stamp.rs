@@ -1,8 +1,9 @@
 //! Timestamps (RFC 7323 §3–§5) and the round-trip time (RFC 6298).
 //!
-//! Every segment of a connection whose two SYNs carried the option says when it was sent and which time of the peer it
-//! answers. That measures the round trip on every acknowledgement, also of repeated segments, and tells a segment from
-//! an old round of the sequence numbers apart from a new one (PAWS): at 10 Gbit/s they wrap after 3.4 s.
+//! Every segment of a connection whose two SYNs carried the option says when it was sent and which
+//! time of the peer it answers. That measures the round trip on every acknowledgement, also of
+//! repeated segments, and tells a segment from an old round of the sequence numbers apart from a
+//! new one (PAWS): at 10 Gbit/s they wrap after 3.4 s.
 
 use crate::before;
 use crate::options::Stamp;
@@ -15,8 +16,8 @@ const LONGEST_MS: u32 = 60_000;
 /// The clocks of one connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamps {
-    /// added to our clock: secret and another one for each peer, so that nobody reads how long this device runs
-    /// (RFC 7323 §7.1)
+    /// added to our clock: secret and another one for each peer, so that nobody reads how long this
+    /// device runs (RFC 7323 §7.1)
     offset: u32,
     /// the peer's time to echo (`TS.Recent`) and when we heard it
     recent: u32,
@@ -43,13 +44,15 @@ impl Stamps {
         Stamp { value: self.clock(now), echo: self.recent }
     }
 
-    /// Whether a segment with `value` is older than what was heard already: it is dropped (PAWS, RFC 7323 §5.3 R1).
+    /// Whether a segment with `value` is older than what was heard already: it is dropped (PAWS,
+    /// RFC 7323 §5.3 R1).
     pub fn old(&self, value: u32, now: u64) -> bool {
         before(value, self.recent) && now.saturating_sub(self.heard) < STALE_MS
     }
 
-    /// A segment from `seq` on with `value` came; `told`: up to where we acknowledged last. The time of the first segment
-    /// not acknowledged yet is the one to echo (R3): a delayed acknowledgement counts into the round trip.
+    /// A segment from `seq` on with `value` came; `told`: up to where we acknowledged last. The
+    /// time of the first segment not acknowledged yet is the one to echo (R3): a delayed
+    /// acknowledgement counts into the round trip.
     pub fn take(&mut self, value: u32, seq: u32, told: u32, now: u64) {
         if !self.old(value, now) && !before(told, seq) {
             (self.recent, self.heard) = (value, now);
@@ -78,8 +81,8 @@ pub struct RoundTrip {
 }
 
 impl RoundTrip {
-    /// A round trip of `ms`; `per`: how many are measured in one round trip (RFC 7323 appendix G: each of many samples
-    /// counts for less, so that the estimate remembers as long as with one).
+    /// A round trip of `ms`; `per`: how many are measured in one round trip (RFC 7323 appendix G:
+    /// each of many samples counts for less, so that the estimate remembers as long as with one).
     pub fn sample(&mut self, ms: u32, per: u32) {
         let (r, per) = (i64::from(ms.min(LONGEST_MS)) * PARTS, i64::from(per.max(1)));
         if self.smooth == 0 {
@@ -95,10 +98,12 @@ impl RoundTrip {
         (self.smooth / PARTS) as u32
     }
 
-    /// Time until the first repetition: SRTT + 4·RTTVAR (RFC 6298), never below the 400 ms the stack always used. A
-    /// fixed 400 ms repeated every segment on a path with a longer round trip, and each repetition shrank the congestion
-    /// window to one segment (HW-9 T1: Tor relays abroad, Arti gives a link 5 s for TCP, TLS and the Tor handshake).
+    /// Time until the first repetition: SRTT + 4·RTTVAR (RFC 6298), never below the 400 ms the
+    /// stack always used. A fixed 400 ms repeated every segment on a path with a longer round trip,
+    /// and each repetition shrank the congestion window to one segment (HW-9 T1: Tor relays abroad,
+    /// Arti gives a link 5 s for TCP, TLS and the Tor handshake).
     pub fn timeout(&self) -> u64 {
-        ((self.smooth + 4 * self.vary.max(5 * PARTS)) / PARTS).clamp(RTO_MIN as i64, RTO_MAX as i64) as u64
+        let rto = (self.smooth + 4 * self.vary.max(5 * PARTS)) / PARTS;
+        rto.clamp(RTO_MIN as i64, RTO_MAX as i64) as u64
     }
 }

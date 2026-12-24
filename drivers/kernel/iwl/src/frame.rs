@@ -396,7 +396,10 @@ pub fn ethertype(body: &[u8]) -> Option<u16> {
 /// Whether our own RSN element (whole: id and length first) demands protected management frames.
 pub fn rsn_wants_mfp(rsn: &[u8]) -> bool {
     // version, group cipher, then two lists with their counts, then the capabilities
-    let count = |at: usize| rsn.get(at..at + 2).map(|c| usize::from(u16::from_le_bytes([c[0], c[1]])));
+    let count = |at: usize| {
+        let c = rsn.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([c[0], c[1]])))
+    };
     let caps = || {
         let akms = 10 + 4 * count(8)?;
         let caps = akms + 2 + 4 * count(akms)?;

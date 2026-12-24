@@ -8,7 +8,9 @@ use rcgen::{BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
-use rustls::{ProtocolVersion, RootCertStore, ServerConfig, ServerConnection, SupportedProtocolVersion};
+use rustls::{
+    ProtocolVersion, RootCertStore, ServerConfig, ServerConnection, SupportedProtocolVersion,
+};
 use std::io::{Read, Write};
 use std::sync::Arc;
 use ultar_eap::avp::{self, MICROSOFT};
@@ -46,8 +48,12 @@ impl Certificates {
             let key = KeyPair::generate().unwrap();
             (p.signed_by(&key, &ca, &ca_key).unwrap().pem(), key.serialize_pem())
         };
-        let (server, server_key) = sign(vec![name.into()], name, ExtendedKeyUsagePurpose::ServerAuth, old);
-        let (device, device_key) = sign(vec![], "device-7", ExtendedKeyUsagePurpose::ClientAuth, false);
+        let (to_serve, to_ask) = (
+            ExtendedKeyUsagePurpose::ServerAuth,
+            ExtendedKeyUsagePurpose::ClientAuth,
+        );
+        let (server, server_key) = sign(vec![name.into()], name, to_serve, old);
+        let (device, device_key) = sign(vec![], "device-7", to_ask, false);
         Certificates {
             authority: ca.pem(),
             server,
@@ -144,12 +150,17 @@ fn random<const N: usize>() -> [u8; N] {
 impl Server {
     pub fn new(wish: Wish, c: &Certificates) -> Server {
         let provider = Arc::new(rustls_graviola::default_provider());
-        let certs = |pem: &str| -> Vec<CertificateDer<'static>> { CertificateDer::pem_slice_iter(pem.as_bytes()).map(Result::unwrap).collect() };
-        let b = ServerConfig::builder_with_provider(provider.clone()).with_protocol_versions(wish.versions).unwrap();
+        let certs = |pem: &str| -> Vec<CertificateDer<'static>> {
+            let all = CertificateDer::pem_slice_iter(pem.as_bytes());
+            all.map(Result::unwrap).collect()
+        };
+        let b = ServerConfig::builder_with_provider(provider.clone());
+        let b = b.with_protocol_versions(wish.versions).unwrap();
         let b = if wish.kind == kind::TLS {
             let mut roots = RootCertStore::empty();
             roots.add_parsable_certificates(certs(&c.authority));
-            b.with_client_cert_verifier(WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider).build().unwrap())
+            let asks = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider);
+            b.with_client_cert_verifier(asks.build().unwrap())
         } else {
             b.with_no_client_auth()
         };
@@ -280,7 +291,8 @@ impl Server {
                 self.accept(&k)
             }
             (kind::TTLS, _) => self.ttls(plain),
-            (_, Inner::Begin) if plain.is_empty() && self.tls.wants_write() => None, // our Finished first (TLS 1.2)
+            // our Finished first (TLS 1.2)
+            (_, Inner::Begin) if plain.is_empty() && self.tls.wants_write() => None,
             (_, Inner::Begin) => {
                 self.inner = Inner::Name;
                 self.say(&[kind::IDENTITY])
@@ -309,7 +321,8 @@ impl Server {
             let k = self.material();
             return self.accept(&k);
         }
-        let given: [u8; 17] = self.tls.export_keying_material([0; 17], b"ttls challenge", None).unwrap();
+        let given = self.tls.export_keying_material([0; 17], b"ttls challenge", None);
+        let given: [u8; 17] = given.unwrap();
         let (r, c) = (
             avp::find(plain, MICROSOFT, avp::MS_CHAP2_RESPONSE).unwrap(),
             avp::find(plain, MICROSOFT, avp::MS_CHAP_CHALLENGE).unwrap(),
@@ -354,14 +367,16 @@ impl Server {
                 self.say(&out)
             }
             Inner::Challenge(c) => {
-                assert_eq!((plain[0], plain[1], plain[2], plain[5], plain.len()), (kind::MSCHAPV2, 2, 9, 49, 55 + self.wish.user.len()));
+                assert_eq!(plain[..3], [kind::MSCHAPV2, 2, 9]);
+                assert_eq!((plain[5], plain.len()), (49, 55 + self.wish.user.len()));
                 assert_eq!(plain[55..], *self.wish.user.as_bytes());
                 self.inner = Inner::Said;
                 match self.check(&plain[6..22], &c, &plain[30..54]) {
                     Some(proof) => {
                         let text = format!("{proof} M=OK");
                         let len = (4 + text.len()) as u16;
-                        self.say(&[&[kind::MSCHAPV2, 3, 9][..], &len.to_be_bytes(), text.as_bytes()].concat())
+                        let head = [kind::MSCHAPV2, 3, 9];
+                        self.say(&[&head[..], &len.to_be_bytes(), text.as_bytes()].concat())
                     }
                     None => {
                         let text = b"E=691 R=0 C=00000000000000000000000000000000 V=3 M=no";
@@ -381,7 +396,8 @@ impl Server {
             }
             Inner::Result => {
                 self.inner = Inner::Over;
-                let p = Packet::parse(plain).filter(|p| p.kind == kind::TLV && p.id == self.id.wrapping_sub(1));
+                let before = self.id.wrapping_sub(1);
+                let p = Packet::parse(plain).filter(|p| p.kind == kind::TLV && p.id == before);
                 if p.is_none_or(|p| !p.data.starts_with(&[0x80, 3, 0, 2, 0, 1])) {
                     return Some(self.refuse());
                 }

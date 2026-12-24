@@ -1,6 +1,6 @@
 //! The IPv6 state of an interface as the Ultar kernel reports it (`ultar_ipv6` beside `ultar_ipv4`,
-//! see [`crate::net`]): its addresses with where they are from, router and name servers; and what is
-//! written there: `auto`, or `static <address>/<nn> [router|-] [dns[,dns…]]`. Whether the kernel
+//! see [`crate::net`]): its addresses with where they are from, router and name servers; and what
+//! is written there: `auto`, or `static <address>/<nn> [router|-] [dns[,dns…]]`. Whether the kernel
 //! speaks IPv6 at all is a line of its firewall.
 
 use std::net::Ipv6Addr;

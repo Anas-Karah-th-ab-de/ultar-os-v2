@@ -1,4 +1,5 @@
-//! Whole transfers over lossy ways ([`way`]): that they end, how fast, and how much is sent needlessly.
+//! Whole transfers over lossy ways ([`way`]): that they end, how fast, and how much is sent
+//! needlessly.
 
 mod way;
 
@@ -34,8 +35,8 @@ fn a_clean_way_repeats_nothing() {
     }
 }
 
-/// Eight holes in the last window, 50 ms round trip: with the reports they are filled within one round trip, without
-/// them each costs one.
+/// Eight holes in the last window, 50 ms round trip: with the reports they are filled within one
+/// round trip, without them each costs one.
 #[test]
 fn many_holes_in_one_window_cost_one_round_trip() {
     let way = Way { delay: 25_000, ..Way::default() };
@@ -78,7 +79,8 @@ fn a_lost_repetition_needs_no_timeout() {
     assert_eq!((times, o.timeouts, o.again), (3, 0, 2), "{o:?}");
 }
 
-/// A whole window is gone: after the timeout it comes back in slow start (some round trips), not one segment each round.
+/// A whole window is gone: after the timeout it comes back in slow start (some round trips), not
+/// one segment each round.
 #[test]
 fn a_lost_window_comes_back_in_slow_start() {
     for sack in [true, false] {
@@ -113,7 +115,8 @@ fn a_receiver_that_forgets() {
     }
 }
 
-/// Everything at once, across the wrap of the sequence numbers and of the clock, with every mix of options: it ends.
+/// Everything at once, across the wrap of the sequence numbers and of the clock, with every mix of
+/// options: it ends.
 #[test]
 fn every_transfer_ends() {
     for seed in 0..400u64 {
@@ -144,7 +147,8 @@ fn every_transfer_ends() {
     }
 }
 
-/// A line with a short queue: the sender finds its rate, and overflows are repeated without timeouts.
+/// A line with a short queue: the sender finds its rate, and overflows are repeated without
+/// timeouts.
 #[test]
 fn a_short_queue_is_found_out() {
     let way = Way { delay: 10_000, each: 120, queue: 60, ..Way::default() };

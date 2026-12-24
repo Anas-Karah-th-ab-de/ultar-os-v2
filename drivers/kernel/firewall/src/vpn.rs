@@ -16,8 +16,9 @@
 //! `namen` (die Einstellung des Tunnels nennt keinen eigenen Namensserver) bleibt auch sie erlaubt; sonst fände
 //! kein Programm mehr eine Adresse.
 //!
-//! `start` gilt nach dem Einschalten, wenn die Sperre beim Ausschalten an war ([`Vpn::START`]; der Kern merkt sich das in
-//! der Firmware): bis der Netzdienst gesprochen hat, käme sonst jeder früher gestartete Dienst am Tunnel vorbei.
+//! `start` gilt nach dem Einschalten, wenn die Sperre beim Ausschalten an war ([`Vpn::START`]; der
+//! Kern merkt sich das in der Firmware): bis der Netzdienst gesprochen hat, käme sonst jeder früher
+//! gestartete Dienst am Tunnel vorbei.
 
 use crate::{Fehler, Ip, UDP};
 use alloc::format;

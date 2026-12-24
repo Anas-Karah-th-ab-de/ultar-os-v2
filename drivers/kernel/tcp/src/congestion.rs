@@ -115,8 +115,8 @@ impl Congestion {
         self.lost(flight, nxt)
     }
 
-    /// The oldest segment is lost: three duplicates say so, or the receiver's report (RFC 6675 §5 (4)). The window is
-    /// halved once per recovery.
+    /// The oldest segment is lost: three duplicates say so, or the receiver's report (RFC 6675 §5
+    /// (4)). The window is halved once per recovery.
     pub fn lost(&mut self, flight: u32, nxt: u32) -> Act {
         if self.recovery.is_some() {
             return Act::Nothing;
@@ -127,7 +127,8 @@ impl Congestion {
         Act::Resend
     }
 
-    /// The repetition was lost as well: a second sign of congestion, the window is halved again (RFC 5681 §4.3).
+    /// The repetition was lost as well: a second sign of congestion, the window is halved again
+    /// (RFC 5681 §4.3).
     pub fn lost_again(&mut self, nxt: u32) {
         self.ssthresh = half(self.cwnd);
         self.cwnd = self.cwnd.min(self.ssthresh);

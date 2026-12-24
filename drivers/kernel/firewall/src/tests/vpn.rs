@@ -51,8 +51,10 @@ fn waehrend_der_name_gesucht_wird_gehen_nur_namensfragen() {
 fn vor_dem_ersten_wort_des_netzdienstes_geht_nichts_hinaus() {
     assert!(Vpn::START.sperrt() && Vpn::START.server().is_none() && v("start") == Vpn::START);
     assert!(!darf("start", Weg::Fern, TCP, "93.184.216.34", 443));
-    assert!(!darf("start", Weg::Fern, UDP, "9.9.9.9", 53) && !darf("start", Weg::Nah, UDP, "192.168.1.1", 53));
-    assert!(!darf("start", Weg::Fern, UDP, "198.51.100.7", 51820), "auch nicht zum Server: noch nennt ihn niemand");
+    assert!(!darf("start", Weg::Fern, UDP, "9.9.9.9", 53));
+    assert!(!darf("start", Weg::Nah, UDP, "192.168.1.1", 53));
+    // auch nicht zum Server: noch nennt ihn niemand
+    assert!(!darf("start", Weg::Fern, UDP, "198.51.100.7", 51820));
     assert!(darf("start", Weg::Nah, TCP, "192.168.1.20", 22), "das eigene Netz bleibt");
 }
 
@@ -67,7 +69,14 @@ fn ohne_sperre_ist_alles_erlaubt_und_der_server_bekannt() {
 
 #[test]
 fn zeilen() {
-    for z in ["aus", "start", "dns", "weg 198.51.100.7 51820", "nur 198.51.100.7 51820", "nur 198.51.100.7 51820 namen"] {
+    for z in [
+        "aus",
+        "start",
+        "dns",
+        "weg 198.51.100.7 51820",
+        "nur 198.51.100.7 51820",
+        "nur 198.51.100.7 51820 namen",
+    ] {
         assert_eq!(v(z).text(), z);
     }
     for z in ["", "an", "nur", "nur 198.51.100.7", "nur 198.51.100.7 0", "nur 198.51.100.7 70000", "nur 127.0.0.1 5",

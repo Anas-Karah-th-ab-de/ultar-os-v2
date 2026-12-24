@@ -27,7 +27,8 @@ pub enum Icmp {
     Dgram,
     /// Roh-Socket (root): Kennung vom Programm, Empfang mit IP-Kopf.
     Raw,
-    /// Kein ICMP: EAPOL-Rahmen einer Netzkarte (`socket/eapol.rs`), sobald der Socket an sie gebunden ist.
+    /// Kein ICMP: EAPOL-Rahmen einer Netzkarte (`socket/eapol.rs`), sobald der Socket an sie
+    /// gebunden ist.
     Eapol(Option<usize>),
 }
 

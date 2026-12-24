@@ -1,6 +1,6 @@
-//! `--cable DIR`: the sign-in at a cable (802.1X, OFFEN-PLAN 8.5) on the Ultar kernel, against a switch
-//! that is played outside (`tools/kern-test/eap-kabel.py`) with the tests' own server. In `DIR`: the
-//! server's authority (`ca.pem`), a stranger's (`other.pem`), the device's certificate.
+//! `--cable DIR`: the sign-in at a cable (802.1X, OFFEN-PLAN 8.5) on the Ultar kernel, against a
+//! switch that is played outside (`tools/kern-test/eap-kabel.py`) with the tests' own server. In
+//! `DIR`: the server's authority (`ca.pem`), a stranger's (`other.pem`), the device's certificate.
 //!
 //! Every way that must fail comes first; after each the switch still lets nothing through.
 

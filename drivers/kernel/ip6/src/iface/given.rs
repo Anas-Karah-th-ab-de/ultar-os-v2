@@ -1,5 +1,5 @@
-//! Addresses that are given and not formed here: the one a person set ([`Fixed`]) and the one of a DHCPv6 server. Both
-//! are looked for in the network before they are used, like every other.
+//! Addresses that are given and not formed here: the one a person set ([`Fixed`]) and the one of a
+//! DHCPv6 server. Both are looked for in the network before they are used, like every other.
 
 use super::{until, Address, Iface, Origin, Router};
 use crate::addr::{self, Ip, V6};
@@ -10,8 +10,8 @@ use alloc::vec::Vec;
 /// Most name servers beside a fixed address.
 const MAX_DNS: usize = 4;
 
-/// A fixed address, its way out and its name servers. With one the routers' advertisements say nothing any more but
-/// the MTU of the link, and no DHCPv6 server is asked.
+/// A fixed address, its way out and its name servers. With one the routers' advertisements say
+/// nothing any more but the MTU of the link, and no DHCPv6 server is asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Fixed {
     /// the address
@@ -26,11 +26,14 @@ pub struct Fixed {
 
 /// Whether a device can have `ip` under this name on a network.
 fn unicast(ip: V6) -> bool {
-    ip != addr::ANY && ip != addr::LOOPBACK && !addr::is_multicast(ip) && !Ip::from_mapped(ip).is_loopback()
+    ip != addr::ANY
+        && ip != addr::LOOPBACK
+        && !addr::is_multicast(ip)
+        && !Ip::from_mapped(ip).is_loopback()
 }
 
-/// Reads what is written to an interface: `auto`, or `static <address>/<1-128> [router|-] [server[,server]]`. The inner
-/// `None` stands for `auto`; `None`: neither.
+/// Reads what is written to an interface: `auto`, or `static <address>/<1-128> [router|-]
+/// [server[,server]]`. The inner `None` stands for `auto`; `None`: neither.
 pub fn setting(line: &str) -> Option<Option<Fixed>> {
     let mut w = line.split_whitespace();
     let first = w.next()?;
@@ -38,19 +41,23 @@ pub fn setting(line: &str) -> Option<Option<Fixed>> {
         return w.next().is_none().then_some(None);
     }
     let (ip, len) = w.next().filter(|_| first == "static")?.split_once('/')?;
-    let ip = crate::parse_v6(ip).filter(|a| unicast(*a) && !addr::is_link_local(*a) && matches!(Ip::from_mapped(*a), Ip::V6(_)))?;
+    let ip = crate::parse_v6(ip).filter(|a| {
+        unicast(*a) && !addr::is_link_local(*a) && matches!(Ip::from_mapped(*a), Ip::V6(_))
+    })?;
     let len = len.parse().ok().filter(|l| (1..=128).contains(l))?;
     let gateway = match w.next() {
         None | Some("-") => None,
         Some(g) => Some(crate::parse_v6(g).filter(|g| unicast(*g) && *g != ip)?),
     };
     let dns = w.next().unwrap_or("").split(',').filter(|d| !d.is_empty());
-    let dns: Vec<V6> = dns.map(|d| crate::parse_v6(d).filter(|d| unicast(*d))).collect::<Option<_>>()?;
+    let dns = dns.map(|d| crate::parse_v6(d).filter(|d| unicast(*d)));
+    let dns: Vec<V6> = dns.collect::<Option<_>>()?;
     (w.next().is_none() && dns.len() <= MAX_DNS).then_some(Some(Fixed { ip, len, gateway, dns }))
 }
 
 impl Iface {
-    /// A person sets a fixed address, or (`None`) lets the network decide again. The interface starts anew.
+    /// A person sets a fixed address, or (`None`) lets the network decide again. The interface
+    /// starts anew.
     pub fn set_fixed(&mut self, fixed: Option<Fixed>, now: u64, random: &mut dyn FnMut() -> u64) {
         self.fixed = fixed;
         if self.on {
@@ -78,12 +85,14 @@ impl Iface {
     pub(super) fn ask_server(&mut self, now: u64, random: &mut dyn FnMut() -> u64) {
         let Some(from) = self.link_local() else { return };
         if let Some(m) = self.dhcp.tick(now, random) {
-            let p = packet::udp(from, dhcp6::AGENTS, 1, (dhcp6::CLIENT_PORT, dhcp6::SERVER_PORT), &m);
+            let ports = (dhcp6::CLIENT_PORT, dhcp6::SERVER_PORT);
+            let p = packet::udp(from, dhcp6::AGENTS, 1, ports, &m);
             self.say_to_group(dhcp6::AGENTS, p);
         }
     }
 
-    /// A datagram to the port of the DHCPv6 client; `data`: what is in it. The checksum is the caller's to check.
+    /// A datagram to the port of the DHCPv6 client; `data`: what is in it. The checksum is the
+    /// caller's to check.
     pub fn served(&mut self, h: &Head, data: &[u8], now: u64, random: &mut dyn FnMut() -> u64) {
         // servers and relay agents are on this link, and they answer the one who asked
         if !self.on || !addr::is_link_local(h.src) || !self.is_own(h.dst) {
