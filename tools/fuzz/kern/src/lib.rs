@@ -41,6 +41,12 @@ mod hold_tests;
 /// Files with holes written in place (3.9).
 #[cfg(test)]
 mod sparse_tests;
+/// ext2, ext3 and what an ext4 has from there (3.9).
+#[cfg(test)]
+mod old_tests;
+/// Content in the inode, and features the writer does not know (3.9).
+#[cfg(test)]
+mod inline_tests;
 #[cfg(test)]
 mod journal_tests;
 

@@ -2237,6 +2237,16 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     0
 }
 
+/// The folder of the new name `n` must be there (in memory a file was put below a missing one, where
+/// nobody lists it).
+fn folder_of(n: &str) -> Result<(), i64> {
+    match fs::stat(&fs::normalize(n, "..")) {
+        Some((1, _)) => Ok(()),
+        Some(_) => Err(-ENOTDIR),
+        None => Err(-ENOENT),
+    }
+}
+
 /// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
 fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     // a link at the new name is replaced, not written through
@@ -2247,12 +2257,8 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     if o == n {
         return 0;
     }
-    // the folder of the new name must be there (in memory a file was put below a missing one, where
-    // nobody lists it)
-    match fs::stat(&fs::normalize(&n, "..")) {
-        Some((1, _)) => {}
-        Some(_) => return -ENOTDIR,
-        None => return -ENOENT,
+    if let Err(e) = folder_of(&n) {
+        return e;
     }
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
@@ -2315,17 +2321,24 @@ fn rename_socket(old: &str, new: &str) -> i64 {
     }
     crate::perm::moved(old, new);
     fs::unlink(old);
+    listeners_moved(old, new);
+    0
+}
+
+/// The listeners bound at `old`, and those below it when it is a directory, are reached at `new` from now on.
+fn listeners_moved(old: &str, new: &str) {
     // the list is locked before a socket (as everywhere)
     let mut list = UNIX_LISTEN.lock();
-    for (path, sock, _) in list.iter_mut().filter(|(p, _, _)| p == old) {
-        crate::heap::kernel(|| *path = String::from(new));
+    for (path, sock, _) in list.iter_mut() {
+        let Some(rest) = path.strip_prefix(old).filter(|r| r.is_empty() || r.starts_with('/')) else { continue };
+        let now = alloc::format!("{new}{rest}");
         if let Some(sock) = sock.upgrade() {
             if let proc::UnixState::Listening(at, _) = &mut *sock.lock() {
-                crate::heap::kernel(|| *at = String::from(new));
+                crate::heap::kernel(|| *at = now.clone());
             }
         }
+        crate::heap::kernel(|| *path = now.clone());
     }
-    0
 }
 
 /// The entries of the directory at `host` (none for anything else).
@@ -2341,6 +2354,9 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     }
     if new.starts_with(&alloc::format!("{old}/")) {
         return -EINVAL;
+    }
+    if let Err(e) = folder_of(new) {
+        return e;
     }
     if dir_has_entries(old) {
         return rename_full_dir(old, new);
@@ -2373,11 +2389,11 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     0
 }
 
-/// `rename` of a directory with entries: moved on its ext4 file system, onto a free name or an empty
-/// directory (removed first, made again if the move fails). Elsewhere `EXDEV`: the caller copies the
+/// `rename` of a directory with entries: moved in its tree in memory or on its file system, onto a free name or
+/// an empty directory (removed first, made again if the move fails). Elsewhere `EXDEV`: the caller copies the
 /// tree, as across file systems (the Linux component's new area could not take the old one's place).
 fn rename_full_dir(old: &str, new: &str) -> i64 {
-    if !fs::disk_dir_movable(old, new) {
+    if !fs::dir_movable(old, new) {
         return -EXDEV;
     }
     let emptied = match fs::stat(new) {
@@ -2393,12 +2409,14 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
     };
     // (what is open below is not stored at its old place meanwhile, ofile/node.rs)
     let moved = crate::ofile::still([old, new], || {
-        fs::rename_disk_dir(old, new)?;
+        fs::rename_dir(old, new)?;
         if emptied {
             crate::perm::forget(new);
         }
         crate::perm::moved_tree(old, new);
+        crate::ftime::renamed_tree(old, new);
         crate::ofile::renamed_tree(old, new);
+        listeners_moved(old, new);
         Ok(())
     });
     match moved {

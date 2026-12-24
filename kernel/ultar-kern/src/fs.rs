@@ -1588,9 +1588,12 @@ pub fn unlink(path: &str) -> bool {
     false
 }
 
-/// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
-/// nothing of the memory layer below `old` (that would stay behind).
-pub fn disk_dir_movable(old: &str, new: &str) -> bool {
+/// Whether `rename_dir` can move `old` to `new`: within one tree in memory, or both on the same writable
+/// file system and nothing of the memory layer below `old` (that would stay behind).
+pub fn dir_movable(old: &str, new: &str) -> bool {
+    if in_memory(old) && in_memory(new) {
+        return tmpfs::same_tree(old, new);
+    }
     if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
         return i == j;
     }
@@ -1599,9 +1602,17 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
     i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
 }
 
-/// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
-/// [`disk_dir_movable`] first): the error number of a failure.
-pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+/// Whether what is at `path` lives in memory and nowhere else.
+fn in_memory(path: &str) -> bool {
+    tmpfs::is_private(path) || nur_ram(path)
+}
+
+/// Moves a directory with its contents in memory or on one writable file system (`rename`; checked with
+/// [`dir_movable`] first): the error number of a failure.
+pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    if in_memory(old) {
+        return tmpfs::rename_dir(old, new);
+    }
     crate::bigfile::forget_below(old);
     if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
         return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));

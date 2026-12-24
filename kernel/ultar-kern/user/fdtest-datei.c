@@ -7,6 +7,7 @@
 //     has the file open; a file that was cut stays cut; fsync stores what a mapping changed,
 //   - statfs: of the disk the file lies on now,
 //   - /proc/self/fd/N: a directory leads on (`/proc/self/fd/N/name`), stat and lstat, the name after a rename,
+//   - rename of a folder with what is in it: names, modes, times, links and listening sockets go along,
 //   - getdents64: the kind of every entry; rewinddir reads again,
 //   - storing and renaming at once leaves one file.
 #define _GNU_SOURCE
@@ -308,6 +309,48 @@ static void kinds(void) {
     unlink("arten/datei"), unlink("arten/zeiger"), unlink("arten/dose"), rmdir("arten/ordner"), rmdir("arten");
 }
 
+static int listening(const char *name) {
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    strcpy(a.sun_path, name);
+    return s >= 0 && bind(s, (void *)&a, sizeof a) == 0 && listen(s, 1) == 0 ? s : (close(s), -1);
+}
+
+static int reached(const char *name) {
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    strcpy(a.sun_path, name);
+    int ok = connect(s, (void *)&a, sizeof a) == 0;
+    close(s);
+    return ok;
+}
+
+// a folder with entries is renamed within its file system; `memory`: also what a disk cannot hold (here)
+static void folder_moves(int memory) {
+    struct stat a, b;
+    mkdir("alt", 0750), mkdir("alt/tief", 0700), mkdir("voll", 0755), mkdir("leer", 0755);
+    close(made("alt/tief/datei", "inhalt", 6)), close(made("voll/x", "x", 1)), close(made("alten", "n", 1));
+    chmod("alt/tief/datei", 0640);
+    int s = memory ? listening("alt/tief/dose") : -1, l = memory && symlink("datei", "alt/tief/zeiger") == 0;
+    stat("alt/tief/datei", &a);
+    usleep(1100000);
+    check(rename("alt", "voll") == -1 && errno == ENOTEMPTY, "a folder onto one with entries: ENOTEMPTY");
+    check(rename("alt", "alt/tief/alt") == -1 && errno == EINVAL, "a folder into itself: EINVAL");
+    check(rename("alt", "fehlt/neu") == -1 && errno == ENOENT, "a folder into a missing one: ENOENT");
+    check(rename("alt", "alten") == -1 && errno == ENOTDIR, "a folder onto a file: ENOTDIR");
+    check(rename("alt", "leer") == 0 && gone("alt") && gone("alt/tief/datei"), "a folder onto an empty one: it takes its place");
+    check(is("leer/tief/datei", "inhalt", 6, 6) && stat("leer/tief/datei", &b) == 0 && b.st_mode == a.st_mode && b.st_mtime == a.st_mtime, "what is in it has its bytes, mode and time");
+    check(stat("leer", &b) == 0 && (b.st_mode & 0777) == 0750 && stat("leer/tief", &b) == 0 && (b.st_mode & 0777) == 0700, "the folders keep their modes");
+    check(is("alten", "n", 1, 1), "a name that only begins alike stays");
+    if (memory) check(s >= 0 && reached("leer/tief/dose") && !reached("alt/tief/dose"), "a listener is reached at its new place");
+    if (l) check(readlink("leer/tief/zeiger", (char[64]){0}, 63) == 5 && is("leer/tief/zeiger", "inhalt", 6, 6), "a link went along");
+    mkdir("alt", 0755);
+    check(kind("alt", "tief") == -1 && kind("leer", "tief") == DT_DIR, "a new folder at the old name is empty");
+    close(s);
+    unlink("leer/tief/datei"), unlink("leer/tief/dose"), unlink("leer/tief/zeiger"), rmdir("leer/tief"), rmdir("leer"), rmdir("alt");
+    unlink("voll/x"), rmdir("voll"), unlink("alten");
+}
+
 static volatile int storing;
 static void *store(void *arg) {
     int fd = *(int *)arg;
@@ -349,5 +392,6 @@ void files(const char *dir) {
     file_systems(dir);
     through_proc(dir);
     kinds();
+    folder_moves(!strncmp(dir, "/tmp", 4));
     at_once();
 }
