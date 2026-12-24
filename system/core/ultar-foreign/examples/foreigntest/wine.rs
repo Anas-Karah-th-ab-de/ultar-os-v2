@@ -25,13 +25,13 @@ const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
 // ultar-wine-app does it
 const TEMPLATE: &str = "/usr/lib/ultar/wine/prefix";
 const FROM_TEMPLATE: &[&str] = &[
-    "/usr/bin/cp",
-    "-dR",
-    "--preserve=mode,timestamps",
-    TEMPLATE,
-    "/tmp/wine",
+    "/bin/sh",
+    "-c",
+    // the template has only C: (as an app's prefix); the test's installers lie on Z:
+    "cp -dR --preserve=mode,timestamps /usr/lib/ultar/wine/prefix /tmp/wine && ln -s / /tmp/wine/dosdevices/z:",
 ];
-/// `wineboot -i` makes a prefix of its own beside the template's copy.
+/// `wineboot -i` makes a prefix of its own before the template's copy; both together do not fit
+/// into the memory of the test's machine, so it is gone before the copy.
 static FRESH: AtomicBool = AtomicBool::new(false);
 const STEPS: [(&[&str], &str, u64); 3] = [
     (&["/usr/bin/wine", "--version"], "wine-", 300),
@@ -91,16 +91,22 @@ fn run_steps() -> Vec<String> {
     };
     let [version, boot, cmd] = STEPS;
     let copy = (FROM_TEMPLATE, "", 300);
-    // with a template the programs run from its copy, as on a device; wineboot comes last
+    // with a template the programs run from its copy, as on a device
     let template = Path::new(TEMPLATE).exists();
-    let (first, last) = if template {
-        ([version, copy, cmd], Some(boot))
+    let first = if template {
+        vec![version, boot, copy, cmd]
     } else {
-        ([version, boot, cmd], None)
+        vec![version, boot, cmd]
     };
-    let steps = first.iter().chain(more).chain(more_exe).chain(&last);
+    let steps = first.iter().chain(more).chain(more_exe);
     for &(program, expect, secs) in steps {
         FRESH.store(template && program == boot.0, Ordering::Relaxed);
+        if program == copy.0 {
+            FRESH.store(true, Ordering::Relaxed);
+            stop_server();
+            FRESH.store(false, Ordering::Relaxed);
+            let _ = std::fs::remove_dir_all("/tmp/wine-boot");
+        }
         let why = match run_for(program, secs) {
             Ok(out) if out.contains(expect) => None,
             Ok(out) => Some(tail(&out)),
