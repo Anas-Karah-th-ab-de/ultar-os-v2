@@ -150,10 +150,15 @@ mod tests {
 
     #[test]
     fn a_part_is_shown_at_its_own_size() {
-        let mut content = Content::default();
-        content.image = Image::new(4, 2);
-        content.image.data = vec![1, 2, 3, 4, 5, 6, 7, 8];
-        content.scale = 1;
+        let mut content = Content {
+            image: Image {
+                width: 4,
+                height: 2,
+                data: vec![1, 2, 3, 4, 5, 6, 7, 8],
+            },
+            scale: 1,
+            translucent: false,
+        };
         assert_eq!(View::default().of(&content).data, content.image.data);
         let view = View {
             source: Some([1.0, 0.0, 2.0, 1.0]),

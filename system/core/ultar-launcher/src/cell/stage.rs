@@ -360,7 +360,11 @@ fn relay_windows(
             open = read > 0;
             for more in lines.push(&bytes[..read]) {
                 if !stopping && windows.len() <= MAX_MORE {
+                    // it inherits the mask: with `SIGTERM` blocked it could not be stopped. One that
+                    // comes in this moment is lost, as at the first start; the stop then escalates
+                    let _ = ultar_sys::set_signal_mask(0);
                     let started = more.command(&plan.program).spawn();
+                    ultar_sys::block_signals(MASK).map_err(|_| CellFailure::Setup)?;
                     windows.extend(started.map(|child| child.id()));
                 }
             }
