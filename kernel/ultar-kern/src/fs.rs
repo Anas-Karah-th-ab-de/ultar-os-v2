@@ -945,15 +945,17 @@ pub fn developer_dir_sealed() -> bool {
     crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
 }
 
-/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
-/// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
+/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): the ones of the
+/// checked system image, then `pkg` on the data partition; with developer access on, first `pkg` on the data
+/// partition and of another mounted disk (a build machine's).
 pub fn packages() {
-    let developer = developer();
-    let mut places = alloc::vec![String::from("/data/pkg")];
-    if developer {
+    let mut places = alloc::vec::Vec::new();
+    if developer() {
+        places.push(String::from("/data/pkg"));
         let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
         places.extend(media);
     }
+    places.extend([String::from("/usr/lib/ultar/pkg"), String::from("/data/pkg")]);
     if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
         crate::isolation::mount::set_packages(&dir);
         crate::kprintln!("[fs] packages: /pkg shows {dir}");
