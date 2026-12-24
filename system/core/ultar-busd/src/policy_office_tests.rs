@@ -68,6 +68,23 @@ fn the_office_service_gets_exactly_its_part() {
     }
 }
 
+/// OFFEN-PLAN 5.5a: the helper searches the Store's catalogue; there is nothing else to call.
+#[test]
+fn only_the_helper_searches_the_stores_catalogue() {
+    let policy = policy();
+    let (helper, store) = (id("system.agentd"), id("app.store"));
+    assert!(policy.may_register(&store, "store"));
+    assert!(policy.may_call(&helper, "store", "search"));
+    for method in ["install", "update", "remove", "system"] {
+        assert!(!policy.may_call(&helper, "store", method), "{method}");
+    }
+    for other in ["system.shell", "app.files", "app.browser", "app.some-other"] {
+        let other = id(other);
+        assert!(!policy.may_call(&other, "store", "search"), "{other}");
+        assert!(!policy.may_register(&other, "store"), "{other}");
+    }
+}
+
 /// The callers of the office service: the helper calls exactly its three methods; nobody else
 /// registers the service or calls it.
 #[test]

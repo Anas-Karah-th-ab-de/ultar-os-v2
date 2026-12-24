@@ -1,6 +1,6 @@
 //! The bus side of the screenshot service.
 
-use crate::grab::{encode_png, grab, grab_masked, jpeg_within, GrabError};
+use crate::grab::{encode_png, front_window, grab, grab_masked, jpeg_within, GrabError};
 use crate::save::save;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::capture::{
-    Look, LookOutcome, LookReply, Screenshot, ScreenshotReply, ShotOutcome, Text, TextOutcome,
-    TextReply, MAX_LOOK, SERVICE,
+    Focus, FocusReply, Look, LookOutcome, LookReply, Screenshot, ScreenshotReply, ShotOutcome,
+    Text, TextOutcome, TextReply, MAX_LOOK, SERVICE,
 };
 use ultar_bus::messages::ocr::{self, Coding, ReadOutcome};
 use ultar_bus::messages::session::SessionState;
@@ -191,6 +191,22 @@ impl CaptureService {
     }
 }
 
+impl CaptureService {
+    /// `capture.focus`: the app and title of the window in front, for the helper.
+    fn focus(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let socket = self.compositor.clone();
+        let _ = bus.later(move |_| {
+            let front = front_window(&socket).ok().flatten();
+            let answer = front.map_or_else(FocusReply::default, |front| FocusReply {
+                app: front.app_id,
+                title: front.title,
+            });
+            let _ = request.reply(&answer);
+            Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
+        });
+    }
+}
+
 /// How long the text recognition may take for one screen (being started and loading its
 /// models included).
 const READ_TIME: Duration = Duration::from_secs(30);
@@ -234,6 +250,8 @@ impl Service for CaptureService {
             self.text(request, bus);
         } else if request.method() == Look::METHOD {
             self.look(request, bus);
+        } else if request.method() == Focus::METHOD {
+            self.focus(request, bus);
         } else {
             let _ = request.fail(ErrorCode::UnknownMethod);
         }

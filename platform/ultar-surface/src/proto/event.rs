@@ -417,6 +417,8 @@ pub enum Event {
     /// `SelectionOffer`): another device's (`Some`, named by the clipboard bridge) or this
     /// device's (`None`). OFFEN-PLAN 6.10.
     SelectionOrigin(Option<super::ClipOrigin>),
+    /// Answer to `FrontWindow`: the window the person works in, if the helper may know it.
+    FrontWindow(Option<super::FrontWindow>),
 }
 
 impl Event {
@@ -467,6 +469,7 @@ impl Event {
             Event::OutputsDetected { .. } => 38,
             Event::AppLook(_) => super::app_look::EVENT_OPCODE,
             Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
+            Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
         }
     }
 

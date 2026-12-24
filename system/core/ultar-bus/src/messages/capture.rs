@@ -104,6 +104,33 @@ pub struct LookReply {
     pub outcome: LookOutcome,
 }
 
+/// `capture.focus` – which window the person works in: the plan's `sight.focus` (OFFEN-PLAN
+/// 5.2a; only the helper calls it, after the person agreed to a look). The compositor names no
+/// window whose pixels it would black out for [`Look`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Focus {}
+
+/// Answer to [`Focus`]; both empty when there is no such window or it is not to be seen.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct FocusReply {
+    /// The app's id (a hint the app gave itself, not an identity).
+    pub app: String,
+    /// The window's title (data of the app).
+    pub title: String,
+}
+
+impl Message for Focus {
+    const VERSION: u16 = 1;
+}
+impl Message for FocusReply {
+    const VERSION: u16 = 1;
+}
+impl Call for Focus {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "focus";
+    type Reply = FocusReply;
+}
+
 impl Message for Look {
     const VERSION: u16 = 1;
 }

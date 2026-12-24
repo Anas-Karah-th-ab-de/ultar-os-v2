@@ -247,3 +247,35 @@ fn the_buttons_of_the_window_start_their_step() {
         built = view::build(&mut ui, &s).unwrap();
     }
 }
+
+/// OFFEN-PLAN 11.13: the window is built anew after every step; the keyboard stays on the button
+/// the person used, also when it was disabled while the step ran.
+#[test]
+fn the_keyboard_stays_where_the_person_works() {
+    use ultar_appbuilder::i18n;
+    use ultar_i18n::Lang;
+    use ultar_ui::paint::PaintEnv;
+    use ultar_ui::tokens::{InputMode, ThemeKind};
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = project(tmp.path(), MANIFEST);
+    let mut ui = ultar_ui::ui::Ui::new(
+        PaintEnv::new(Lang::En, ThemeKind::Dark),
+        InputMode::Pointer,
+        ultar_ui::Size::new(960.0, 640.0),
+        i18n::translator(Lang::En),
+    )
+    .unwrap();
+    let mut s = State::default();
+    s.set_project(dir.to_str().unwrap());
+    let first = view::build(&mut ui, &s).unwrap();
+    assert_eq!(ui.focused(), first.project, "the window opens in the field");
+    let check = first.node(Target::Check).unwrap();
+    assert_eq!(click(&mut ui, &first, check), Some(Target::Check));
+    let cmd = s.act(Target::Check).unwrap();
+    let busy = view::rebuild(&mut ui, &s, &first).unwrap();
+    assert!(ui.is_disabled(busy.node(Target::Check).unwrap()));
+    assert_eq!(ui.focused(), None, "not in the project field");
+    s.event(run(cmd, tmp.path(), &no_launcher));
+    let done = view::rebuild(&mut ui, &s, &busy).unwrap();
+    assert_eq!(ui.focused(), done.node(Target::Check));
+}

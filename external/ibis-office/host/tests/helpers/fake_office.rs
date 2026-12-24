@@ -159,7 +159,11 @@ fn main() -> std::process::ExitCode {
         dirs: Vec::new(),
         open: HashMap::new(),
     };
-    let mut rest = args.iter();
+    let mut rest = args.iter().peekable();
+    // in the place of the package's loader (`--library-path DIR PROGRAM`): the program is itself
+    if rest.next_if(|a| *a == "--library-path").is_some() {
+        rest.nth(1);
+    }
     if rest.next().map(String::as_str) != Some("--mcp") {
         eprintln!("fake office: --mcp first");
         return 2.into();

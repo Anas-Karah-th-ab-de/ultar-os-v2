@@ -87,7 +87,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             dirty = true;
         }
         if dirty {
-            built = view::build(win.ui_mut(), &s)?;
+            built = view::rebuild(win.ui_mut(), &s, &built)?;
         }
         win.draw()?;
     }

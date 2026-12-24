@@ -377,6 +377,11 @@ impl Store {
         }
     }
 
+    /// The sets of apps the same person keeps ([`crate::usual`]), next to their flows.
+    pub fn usual(&self) -> crate::usual::Shelf {
+        crate::usual::Shelf::open(self.dir.parent().unwrap_or(&self.dir))
+    }
+
     fn file(&self, id: &str, ext: &str) -> PathBuf {
         self.dir.join(format!("{id}.{ext}"))
     }

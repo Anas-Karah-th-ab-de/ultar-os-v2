@@ -3,13 +3,15 @@
 //! panels (bar, dock) and the app windows with their own menus. Black: system dialogs
 //! (passwords, permission prompts – the helper's own consent among them), windows marked
 //! secure, the on-screen keyboard (it shows what is typed), the lock and call screens,
-//! overlays, and the popups of the shell's panels (sheets, menus, notifications with their
-//! previews, the helper's own sheet and figure).
+//! overlays, the popups of the shell's panels (sheets, menus, notifications with their
+//! previews, the helper's own sheet and figure), and every window or panel whose password or
+//! PIN field is typed in, with its popups (`surface::Field`, OFFEN-PLAN 5.2a): whole, because
+//! the client does not say where on it the field stands.
 
-use super::{ClientId, State};
+use super::{ClientId, State, SurfaceKey};
 use crate::geom::Rect;
 use crate::output::Output;
-use ultar_surface::proto::{OutputId, Role};
+use ultar_surface::proto::{ErrorCode, Event, FrontWindow, OutputId, Rights, Role};
 
 impl State {
     /// The parts of the scene the helper may not see (logical points), in the scene's order.
@@ -18,7 +20,8 @@ impl State {
         for placed in self.scene() {
             if let Some(i) = placed.window {
                 // a secure window with its frame and title bar
-                if let Some(w) = self.windows.get(i).filter(|w| w.secure) {
+                let hide = |w: &&super::Window| w.secure || self.shows_secret(w.key);
+                if let Some(w) = self.windows.get(i).filter(hide) {
                     out.push(w.frame);
                 }
                 continue;
@@ -43,11 +46,51 @@ impl State {
                 | Role::Lock
                 | Role::CallScreen => true,
             };
-            if hide {
+            if hide || self.shows_secret(placed.key) {
                 out.push(placed.content);
             }
         }
         out
+    }
+
+    /// `FrontWindow` (capture right): the app and title of the window the person works in;
+    /// nothing while it is not the helper's to see.
+    pub(super) fn tell_front_window(&mut self, client: ClientId) -> Result<(), ErrorCode> {
+        let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
+        if !c.rights.contains(Rights::CAPTURE) {
+            return Err(ErrorCode::Permission);
+        }
+        let front = self.front_window();
+        self.send(client, Event::FrontWindow(front));
+        Ok(())
+    }
+
+    fn front_window(&self) -> Option<FrontWindow> {
+        if self.locked() || self.system_dialog().is_some() {
+            return None;
+        }
+        let key = self.focus.filter(|k| !self.shows_secret(*k))?;
+        let window = self.windows.iter().find(|w| w.key == key)?;
+        (window.visible() && !window.secure).then_some(())?;
+        Some(FrontWindow {
+            app_id: self.clients.get(&key.client)?.app_id.clone(),
+            title: self.surface(key)?.title.clone(),
+        })
+    }
+
+    /// A password or PIN is typed on this surface, or on the one it is a popup of.
+    fn shows_secret(&self, key: SurfaceKey) -> bool {
+        let Some(surface) = self.surface(key) else {
+            return false;
+        };
+        let above = match surface.role {
+            Role::Popup { parent, .. } => self.surface(SurfaceKey {
+                surface: parent,
+                ..key
+            }),
+            _ => None,
+        };
+        surface.field.secret || above.is_some_and(|s| s.field.secret)
     }
 
     /// Blacks out in `data` (rows from `row` of `output`'s frame) what the helper may not

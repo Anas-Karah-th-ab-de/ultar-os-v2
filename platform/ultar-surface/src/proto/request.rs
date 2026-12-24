@@ -227,6 +227,9 @@ pub enum Request {
         /// The output.
         output: OutputId,
     },
+    /// Asks which window the person works in (needs [`Rights::CAPTURE`]); answered by
+    /// `FrontWindow` (`proto::front_window`).
+    FrontWindow,
     /// Ends the session lock after the lock screen authenticated the user
     /// (needs [`Rights::LOCK_SCREEN`] and a lock surface of this client).
     Unlock {
@@ -582,6 +585,7 @@ impl Request {
             Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
+            Request::FrontWindow => super::front_window::REQUEST_OPCODE,
             _ => 0,
         }
     }

@@ -68,6 +68,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `store.search` | call | – | the Store's background service, asked by the helper (see [`store`]) |
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
@@ -214,6 +215,7 @@ mod settings_ext;
 pub mod settings_history;
 pub mod shell;
 pub mod ssh;
+pub mod store;
 pub mod sysdialog;
 pub mod tasks;
 pub mod update;
@@ -362,7 +364,9 @@ mod tests {
         check_call::<super::net::Connect>();
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
+        check_call::<super::capture::Focus>();
         check_call::<super::ocr::Read>();
+        check_call::<super::store::Search>();
         check_call::<super::doc_actions::PdfLook>();
         check_call::<super::doc_actions::SheetLook>();
         check_call::<super::doc_actions::SheetChange>();

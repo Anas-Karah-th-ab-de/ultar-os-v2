@@ -36,7 +36,7 @@ impl State {
         let wanted = self
             .text_target()
             .and_then(|k| self.surface(k))
-            .and_then(|s| s.text_input);
+            .and_then(|s| s.field.kind);
         let panels: Vec<ClientId> = self
             .clients
             .iter()

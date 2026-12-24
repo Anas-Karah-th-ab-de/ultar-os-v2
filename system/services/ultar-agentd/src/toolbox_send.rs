@@ -8,6 +8,10 @@ use ultar_bus::messages::call::{check_number, check_text, SendText, Way, ULTAR_P
 
 /// The tool of this file.
 pub const SEND_TEXT: &str = "send_text";
+/// What `send_file` tells when the launcher does not start the Files window (it starts no second
+/// one while Files is open).
+pub(crate) const FILES_BUSY: &str =
+    "the Files window did not open; if Files is already open, the person closes it first";
 /// Why a message is not even offered for confirmation.
 const BAD_NUMBER: &str = "the number is not a phone number or an Ultar number";
 const BAD_TEXT: &str = "the message is empty, too long or has control characters";
