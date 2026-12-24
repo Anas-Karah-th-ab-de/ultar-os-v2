@@ -268,8 +268,24 @@ fn umschalten(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
     Ok(fb)
 }
 
+/// What the driver of the second screen (`/dev/fb1`) can do with it.
+pub trait Zweiter: Sync {
+    /// Its modes (width, height, mHz; 0 = not known), preferred first.
+    fn modi(&self) -> Vec<(u32, u32, u32)>;
+    /// The monitor's EDID, when the driver read it.
+    fn edid(&self) -> Option<Vec<u8>>;
+    /// Sets a mode (`mhz` 0: the preferred one of that size); the picture memory from then on.
+    fn schalten(&self, w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String>;
+    /// `/dev/fb1` is the new picture memory now: the one before may go.
+    fn umgeschaltet(&self) {}
+}
+
 /// The second screen (`/dev/fb1`), set by the display driver that lit it.
-static ZWEITER: Mutex<Option<Framebuffer>> = Mutex::new(None);
+static ZWEITER: Mutex<Option<(Framebuffer, &'static dyn Zweiter)>> = Mutex::new(None);
+
+fn zweiter() -> Option<(Framebuffer, &'static dyn Zweiter)> {
+    *ZWEITER.lock()
+}
 
 /// Further screens with picture memory of their own (`/dev/fb2`, `/dev/fb3`: the screens of a
 /// USB dock), set by the driver that feeds them.
@@ -283,15 +299,21 @@ pub fn weiterer_setzen(idx: u8, fb: Option<Framebuffer>) {
 }
 
 /// A display driver lit (or turned off) a second screen.
-pub fn zweiter_setzen(fb: Option<Framebuffer>) {
+pub fn zweiter_setzen(fb: Option<(Framebuffer, &'static dyn Zweiter)>) {
     *ZWEITER.lock() = fb;
+}
+
+/// The second screen came (`add`), went (`remove`) or has other modes (`change`): the compositor looks for displays again.
+pub fn zweiter_ereignis(action: &str) {
+    let vars = [("DEVNAME", String::from("fb1")), ("MINOR", String::from("1"))];
+    crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
 }
 
 /// Screen `idx`: 0 = the console's, 1 = the second one.
 pub fn fb(idx: u8) -> Option<Framebuffer> {
     match idx {
         0 => crate::console::framebuffer(),
-        1 => *ZWEITER.lock(),
+        1 => zweiter().map(|z| z.0),
         _ => WEITERE.lock().get(usize::from(idx) - 2).copied().flatten(),
     }
 }
@@ -301,9 +323,7 @@ pub fn rate(idx: u8) -> u32 {
     match idx {
         0 => ANZEIGEN.lock().last().map_or(0, |a| a.rate()),
         2.. => 60_000,
-        _ => crate::drivers::intel_display::second::sink()
-            .and_then(|s| s.modes.first().map(|t| t.refresh_mhz()))
-            .unwrap_or(0),
+        _ => zweiter().and_then(|z| z.1.modi().first().map(|m| m.2)).unwrap_or(0),
     }
 }
 
@@ -338,13 +358,13 @@ pub fn fb_put(idx: u8, arg: u64) -> Option<Vec<u8>> {
     let r = match idx {
         0 => umschalten(w, h, mhz),
         2.. => Err(alloc::string::String::from("this screen has one mode")),
-        _ => crate::drivers::intel_display::guard::around_switch(|| {
-            crate::drivers::intel_display::second::switch(w, h, mhz)
-        })
-        .inspect(|f| {
-            zweiter_setzen(Some(*f));
-            crate::drivers::intel_display::second::switched();
-        }),
+        _ => {
+            let z = zweiter()?.1;
+            z.schalten(w, h, mhz).inspect(|f| {
+                zweiter_setzen(Some((*f, z)));
+                z.umgeschaltet();
+            })
+        }
     };
     match r {
         Ok(f) => Some(var_bytes(&f, rate(idx))),
@@ -412,11 +432,10 @@ pub fn text() -> String {
             s += &format!("edid={}\n", hex(&e));
         }
     }
-    if let (Some(f), Some(sink)) = (*ZWEITER.lock(), crate::drivers::intel_display::second::sink()) {
+    if let Some((f, z)) = zweiter() {
         s += &format!("zweiter={}x{}\n", f.width, f.height);
-        let l = ultar_intel_display::modelist::entries(&sink.modes);
-        s += &format!("zweiter-modi={}\n", ultar_intel_display::modelist::line(&l));
-        if let Some(e) = sink.edid {
+        s += &format!("zweiter-modi={}\n", modi_zeile(&z.modi()));
+        if let Some(e) = z.edid() {
             s += &format!("zweiter-edid={}\n", hex(&e));
         }
     }
@@ -470,7 +489,7 @@ pub fn befehl(arg: Option<&str>) {
             for k in karten() {
                 crate::kprintln!("Grafikkarte   {k}");
             }
-            if let Some(f) = *ZWEITER.lock() {
+            if let Some((f, _)) = zweiter() {
                 crate::kprintln!("second screen: {}x{} (/dev/fb1)", f.width, f.height);
             }
             if let Some(f) = crate::console::framebuffer() {

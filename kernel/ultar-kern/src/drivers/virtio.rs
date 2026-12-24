@@ -170,6 +170,16 @@ impl Transport {
         Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0, writable: vec![0; size as usize], out: vec![None; size as usize] })
     }
 
+    /// The entries of the message-interrupt table for a change of the configuration and for queue `idx` (virtio 1.2
+    /// §4.1.5.1.2), before the queue is set up. `false`: the device did not take them.
+    pub fn vectors(&self, config: u16, idx: u16, queue: u16) -> bool {
+        let c = self.common;
+        w16(c + 16, config);
+        w16(c + 22, idx);
+        w16(c + 26, queue);
+        r16(c + 16) == config && r16(c + 26) == queue
+    }
+
     /// Tells the device its queue `q` again after a reset and [`Transport::negotiate`]: empty, in its old pages.
     pub fn again(&self, q: &mut Queue) -> crate::driver::Result<()> {
         let c = self.common;
@@ -255,6 +265,10 @@ impl Queue {
         for page in [self.desc, self.avail, self.used] {
             crate::iommu::dma_free(page, 1);
         }
+    }
+    /// Head of the next chain [`Queue::submit`] makes.
+    pub fn next(&self) -> u16 {
+        self.free_head
     }
     /// Kette von Puffern einstellen; liefert den Kopf-Index
     pub fn submit(&mut self, bufs: &[Buf]) -> u16 {

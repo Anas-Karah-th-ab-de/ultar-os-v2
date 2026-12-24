@@ -307,9 +307,8 @@ def freigabe():
         check("off: nobody is asked, no yes counts", consent(vm, "pcie off") and not says(vm, "port 00:15.0 waits") and not consent(vm, "allow 00:15.0"))
         check("ask: it waits", consent(vm, "pcie ask") and says(vm, "port 00:15.0 waits"))
         check("yes: the drive is there, its file system is mounted", consent(vm, "allow 00:15.0") and wait(vm, "als /media/ext0-0", 25, start))
-        vm.run('/bin/busybox sh -c "(sleep 6; echo spaet) > /media/ext0-0/OFFEN.TXT &"')
-        check("no: refused while a file is open there", not consent(vm, "forbid 00:15.0") and says(vm, "port 00:15.0 on"))
-        vm.read(8)
+        said = vm.run(f'/bin/busybox sh -c "exec 3> /media/ext0-0/OFFEN.TXT; echo spaet >&3; echo forbid 00:15.0 > {CONTROL}"') or ""
+        check("no: refused while a file is open there", "resource busy" in said and says(vm, "port 00:15.0 on"), said.strip()[-80:])
         check("no: after it is closed", consent(vm, "forbid 00:15.0") and wait(vm, "/media/ext0-0: ausgehaengt", 15, start))
         vm.read(1)
         check("the file is on the drive", fat16_file("h5", b"OFFEN   TXT") == b"spaet\n", str(fat16_file("h5", b"OFFEN   TXT")))

@@ -3,15 +3,15 @@
 //! the console, the kernel stop – says nothing: then, and once every [`WHOLE_EVERY_MS`] in any case, the whole
 //! picture is compared. A still picture of 1920x1080 cost 8 MB of reading 60 times a second before (OFFEN-PLAN 4.6).
 
-use super::{BANDS_MAX, BAND_ROWS};
+use super::screen::{BANDS_MAX, BAND_ROWS};
 use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Longest time a change nobody named stays unseen.
 pub(super) const WHOLE_EVERY_MS: u64 = 1000;
 
 const WORDS: usize = BANDS_MAX / 64;
-/// One bit per band written since the last look.
-static WROTE: [AtomicU64; WORDS] = [const { AtomicU64::new(0) }; WORDS];
+/// For each of the two displays, one bit per band written since the last look.
+static WROTE: [[AtomicU64; WORDS]; 2] = [const { [const { AtomicU64::new(0) }; WORDS] }; 2];
 
 /// Which bands a look compares.
 #[derive(Clone, Copy)]
@@ -38,25 +38,24 @@ impl Bands {
     }
 }
 
-/// A program wrote `n` bytes at `off` into the first screen's picture (after the bytes are there).
-pub fn wrote(off: u64, n: u64, line: u64) {
-    if !super::ACTIVE.load(Ordering::Relaxed) {
-        return;
-    }
-    for (word, new) in WROTE.iter().zip(Bands::of(off, n, line).0) {
+/// A program wrote `n` bytes at `off` into the picture of `/dev/fb<idx>` (after the bytes are there).
+pub fn wrote(idx: u8, off: u64, n: u64, line: u64) {
+    let Some(words) = WROTE.get(usize::from(idx)).filter(|_| super::ACTIVE.load(Ordering::Relaxed)) else { return };
+    for (word, new) in words.iter().zip(Bands::of(off, n, line).0) {
         if new != 0 {
             word.fetch_or(new, Ordering::Release);
         }
     }
 }
 
-/// The bands to compare now, and whether that is all of them. What was written before is taken: a write that comes
-/// while the look runs sets its bit again and is seen by the next one.
-pub(super) fn take(whole: bool) -> (Bands, bool) {
+/// The bands of display `n` to compare now, and whether that is all of them. What was written before is taken: a write that
+/// comes while the look runs sets its bit again and is seen by the next one.
+pub(super) fn take(n: usize, whole: bool) -> (Bands, bool) {
     let mut named = Bands([0; WORDS]);
-    for (to, word) in named.0.iter_mut().zip(&WROTE) {
+    for (to, word) in named.0.iter_mut().zip(&WROTE[n]) {
         *to = word.swap(0, Ordering::Acquire);
     }
-    let silent = !crate::eingabe::fb_offen() || crate::memfd::fb_mapped(0);
+    // on the first one the console draws as well, while no program has it
+    let silent = n == 0 && !crate::eingabe::fb_offen() || crate::memfd::fb_mapped(n as u8);
     if whole || silent { (Bands::ALL, true) } else { (named, false) }
 }

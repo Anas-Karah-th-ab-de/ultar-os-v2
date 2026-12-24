@@ -143,7 +143,7 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
         link,
     };
     dev.second = Some(s.clone());
-    crate::grafik::zweiter_setzen(Some(fb));
+    crate::grafik::zweiter_setzen(Some((fb, &SCREEN)));
     Ok(Some(s))
 }
 
@@ -205,11 +205,7 @@ pub(super) fn forget(dev: &mut Device) {
 
 /// Tells programs that `/dev/fb1` came or went.
 fn uevent(action: &str) {
-    let vars = [
-        ("DEVNAME", String::from("fb1")),
-        ("MINOR", String::from("1")),
-    ];
-    crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
+    crate::grafik::zweiter_ereignis(action);
 }
 
 /// The second monitor was pulled and only put to sleep: `/dev/fb1` and its buffer stay, so the
@@ -407,11 +403,31 @@ pub fn switched() {
 }
 
 /// Modes (as listed to a person) and EDID of the second monitor.
-pub fn sink() -> Option<Sink> {
+fn sink() -> Option<Sink> {
     DEVICE
         .try_lock()?
         .as_ref()?
         .second
         .as_ref()
         .map(|s| s.sink.clone())
+}
+
+/// The second monitor as the display layer sees it.
+struct Screen;
+static SCREEN: Screen = Screen;
+
+impl crate::grafik::Zweiter for Screen {
+    fn modi(&self) -> alloc::vec::Vec<(u32, u32, u32)> {
+        let l = modelist::entries(&sink().map(|s| s.modes).unwrap_or_default());
+        l.iter().map(|e| (e.width, e.height, e.refresh_mhz)).collect()
+    }
+    fn edid(&self) -> Option<alloc::vec::Vec<u8>> {
+        sink()?.edid
+    }
+    fn schalten(&self, w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
+        super::guard::around_switch(|| switch(w, h, mhz))
+    }
+    fn umgeschaltet(&self) {
+        switched();
+    }
 }
