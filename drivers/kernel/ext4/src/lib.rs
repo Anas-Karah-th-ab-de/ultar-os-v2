@@ -158,6 +158,14 @@ pub fn push_run(runs: &mut Vec<(u64, u64)>, mut start: u64, mut len: u64) {
     }
 }
 
+/// CRC-16 (polynomial 0x8005, reflected) of the group descriptors of a file system with `uninit_bg` but
+/// without `metadata_csum`.
+pub fn crc16(crc: u16, data: &[u8]) -> u16 {
+    data.iter().fold(crc, |crc, &b| {
+        (0..8).fold(crc ^ u16::from(b), |c, _| if c & 1 != 0 { c >> 1 ^ 0xA001 } else { c >> 1 })
+    })
+}
+
 /// The disk pieces `(first disk block, blocks)` behind the file blocks `first .. first + count`,
 /// in file order (holes start at [`HOLE`]). `None`: the runs do not hold all of them.
 pub fn map_blocks(runs: &[(u64, u64)], first: u64, count: u64) -> Option<Vec<(u64, u64)>> {

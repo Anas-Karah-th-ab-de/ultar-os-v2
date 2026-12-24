@@ -735,15 +735,17 @@ impl Ext4 {
         }
     }
     fn gd_csum(&self, sb: &[u8], g: u64, blk: &mut [u8], o: usize) {
-        if !self.csum(sb) {
+        let d = &blk[o..o + self.dsize as usize];
+        let g = (g as u32).to_le_bytes();
+        let c = if self.csum(sb) {
+            crc32c(crc32c(crc32c(crc32c(self.seed(sb), &g), &d[..0x1E]), &[0; 2]), &d[0x20..]) & 0xffff
+        } else if le32(sb, 100) & 0x10 != 0 {
+            // `uninit_bg` alone (older volumes, the ext4 `volumed` makes): CRC-16 without the field itself
+            u32::from([&sb[104..120], &g, &d[..0x1E], &d[0x20..]].iter().fold(!0, |c, part| ultar_ext4::crc16(c, part)))
+        } else {
             return;
-        }
-        let ds = self.dsize as usize;
-        let mut d = blk[o..o + ds].to_vec();
-        d[0x1E] = 0;
-        d[0x1F] = 0;
-        let c = crc32c(crc32c(self.seed(sb), &(g as u32).to_le_bytes()), &d);
-        put16(blk, o + 0x1E, (c & 0xffff) as u64);
+        };
+        put16(blk, o + 0x1E, c as u64);
     }
 
     /// `n` Blöcke belegen (möglichst zusammenhängend): Liste (Start, Länge)
@@ -1988,13 +1990,11 @@ impl Ext4 {
         Ok(())
     }
 
-    /// Schreiben möglich? (Prüfsummen-Art bekannt, kein offenes Journal eines anderen)
+    /// Schreiben möglich? (kein offenes Journal eines anderen)
     pub fn writable(&self) -> bool {
         let Some(sb) = self.sb() else { return false };
-        let ro = le32(&sb, 100);
-        let incompat = le32(&sb, 96);
-        // gdt_csum ohne metadata_csum (crc16) und Journal mit offener Wiederherstellung: nicht schreiben
-        !(ro & 0x10 != 0 && ro & 0x400 == 0) && (incompat & 0x4 == 0 || self.journaling())
+        // Journal mit offener Wiederherstellung: nicht schreiben
+        le32(&sb, 96) & 0x4 == 0 || self.journaling()
     }
 }
 

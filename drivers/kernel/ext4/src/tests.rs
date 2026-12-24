@@ -198,3 +198,9 @@ fn descriptor_blocks_with_and_without_meta_bg() {
     assert_eq!(late.desc_block(1), s(16));
     assert_eq!(late.overhead(3), vec![(s(3), 1), (s(3) + 1, 1)]);
 }
+
+#[test]
+fn crc16_of_the_usual_check_text() {
+    assert_eq!(crc16(0, b"123456789"), 0xBB3D);
+    assert_eq!(crc16(crc16(!0, b"1234"), b"56789"), crc16(!0, b"123456789"));
+}

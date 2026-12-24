@@ -82,6 +82,13 @@ int main(int argc, char **argv) {
   check(waitpid(w, &st, 0) == w && WIFEXITED(st) && WEXITSTATUS(st) == 0, "das neue Dateisystem ist geschrieben");
   check(mount("none", at, "none", 0, "") == 0, "wieder eingehaengt");
   check(open_as(VOLUMED, node, O_RDWR) == ENOENT, "der Knoten ist wieder weg");
+  // (on a read-only mount the file would land in memory)
+  char mounts[8192] = {0}, want[300];
+  int m = open("/proc/mounts", O_RDONLY);
+  snprintf(want, sizeof want, " %s ", at);
+  char *line = m >= 0 && read(m, mounts, sizeof mounts - 1) > 0 ? strstr(mounts, want) : 0;
+  char *mode = line ? strstr(line, " rw") : 0;
+  check(mode && mode < line + strcspn(line, "\n"), "beschreibbar eingehaengt");
   char file[300];
   snprintf(file, sizeof file, "%s/neu.txt", at);
   int fd = open(file, O_CREAT | O_WRONLY, 0644);

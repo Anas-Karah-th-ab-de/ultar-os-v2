@@ -450,3 +450,17 @@ fn a_sparse_super2_file_system_is_written_without_damage() {
         ],
     );
 }
+
+/// `uninit_bg` without `metadata_csum`: CRC-16 over the group descriptors (what `volumed` writes, and
+/// volumes from before 2018). Until 24.12.2026 such a volume was mounted read-only.
+#[test]
+fn a_file_system_with_group_checksums_only_is_written_without_damage() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    for (tag, features) in [
+        ("gdt32", "^metadata_csum,^64bit,uninit_bg"),
+        ("gdt64", "^metadata_csum,64bit,uninit_bg"),
+        ("gdt-ohne-journal", "^metadata_csum,^has_journal,uninit_bg"),
+    ] {
+        other_layout(tag, &["-b", "1024", "-g", "8192", "-O", features]);
+    }
+}
