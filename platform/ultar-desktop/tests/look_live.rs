@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue, SERVICE as SETTINGS};
+use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AskPermission, Permission};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
@@ -55,7 +55,7 @@ impl World {
             .unwrap();
         let identity = Arc::new(FixedIdentity::new(Identity::new("ui.test").unwrap()));
         let broker = Broker::builder(Policy::allow_all())
-            .listen(dir.join("bus.sock"), identity)
+            .listen(&dir.join("bus.sock"), identity)
             .start()
             .unwrap();
         std::mem::forget(broker);
@@ -113,7 +113,7 @@ fn connect(bus: &Path) -> Client {
 /// The stand-in settings service: it knows `values` and answers nothing for other keys.
 fn settings(bus: &Path, stop: &Arc<AtomicBool>, values: Vec<(&'static str, &'static str)>) {
     let client = connect(bus);
-    let endpoint = client.register(SETTINGS).unwrap();
+    let endpoint = client.register("settings").unwrap();
     let stop = stop.clone();
     std::thread::spawn(move || {
         let _keep = client;
