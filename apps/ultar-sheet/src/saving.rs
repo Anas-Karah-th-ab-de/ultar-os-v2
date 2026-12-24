@@ -62,9 +62,8 @@ impl SheetApp {
             return Label::key_with("sheet.lossy.new_file", &[("parts", &parts)]);
         }
         let path = std::path::Path::new(name);
-        let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy();
-        let (stem, ending) = (part(path.file_stem()), part(path.extension()));
-        let copy = format!("{stem}.original.{ending}");
+        let copy = file::original_of(path);
+        let copy = copy.to_string_lossy();
         Label::key_with("sheet.lossy.message", &[("parts", &parts), ("copy", &copy)])
     }
 

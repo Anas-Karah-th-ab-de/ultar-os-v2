@@ -14,7 +14,7 @@ use ultar_ui::tokens::{typography, ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     BarEdge, Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, List, ListItem,
-    Progress, Row, Scroll, Text,
+    Menu, MenuItem, Progress, Row, Scroll, Text,
 };
 
 /// Width of a storage tile (boards ExplorerDevice: 3 in a row).

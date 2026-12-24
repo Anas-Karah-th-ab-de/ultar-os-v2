@@ -263,12 +263,16 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
     ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
 }
 
-/// Keeps the workbook at `path` as `<name>.original.<ending>` beside it (once): it holds parts
-/// a save here loses.
-pub fn keep_original(path: &Path) -> Result<(), DocError> {
+/// Where the original of `path` is kept: `<name>.original.<ending>` beside it.
+pub fn original_of(path: &Path) -> std::path::PathBuf {
     let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
     let (stem, ending) = (part(path.file_stem()), part(path.extension()));
-    let copy = path.with_file_name(format!("{stem}.original.{ending}"));
+    path.with_file_name(format!("{stem}.original.{ending}"))
+}
+
+/// Keeps the workbook at `path` as [`original_of`] it (once): it holds parts a save here loses.
+pub fn keep_original(path: &Path) -> Result<(), DocError> {
+    let copy = original_of(path);
     if std::fs::symlink_metadata(&copy).is_ok() {
         return Ok(());
     }
