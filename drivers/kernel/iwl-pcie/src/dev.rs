@@ -479,28 +479,6 @@ pub fn install(t: Trans) -> Result<Mac, String> {
     Ok(mac)
 }
 
-/// Die Karte wird abgemeldet (oder ist abgezogen): Zustand weg, nichts darf sie mehr benutzen. Danach legt
-/// `halt::halt` sie still, dann geht ihr Speicher zurück. Eine offene Verbindung endet für ihren Nutzer als getrennt.
-pub fn retire() {
-    let mut g = WLAN.lock();
-    if g.take().is_some_and(|w| w.ap.is_some()) {
-        LEFT.store(true, core::sync::atomic::Ordering::Release);
-    }
-    RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
-    NEXT_RESTART.store(0, core::sync::atomic::Ordering::Relaxed);
-}
-
-/// Eine Verbindung endete, weil die Karte ging ([`retire`]).
-static LEFT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-/// Ob das Trennen einer abgemeldeten Karte noch auf seinen Nutzer wartet, und dieses Ereignis.
-pub fn left() -> bool {
-    LEFT.load(core::sync::atomic::Ordering::Acquire)
-}
-pub fn left_event() -> Option<Event> {
-    LEFT.swap(false, core::sync::atomic::Ordering::AcqRel).then_some(Event::Disconnected { reason: 3, by_ap: false })
-}
-
 /// Aus der Netzabfrage des Kerns: Eingetroffenes verarbeiten (ohne zu warten, wenn die Karte belegt ist).
 pub fn poll() {
     let dead = match WLAN.try_lock() {
@@ -512,33 +490,12 @@ pub fn poll() {
         None => false,
     };
     if dead {
-        restart();
+        crate::lauf::restart();
     }
-}
-
-/// Wiederanlauf nach einem Firmware-Absturz: frühestens alle 3 s, höchstens `MAX_RESTARTS` Mal in
-/// Folge ohne eine gelungene Verbindung dazwischen (dann bleibt die Karte aus).
-fn restart() {
-    use core::sync::atomic::Ordering;
-    let now = crate::platform().now_ms();
-    if now < NEXT_RESTART.load(Ordering::Relaxed) || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS {
-        return;
-    }
-    NEXT_RESTART.store(now + 3000, Ordering::Relaxed);
-    RESTARTS.fetch_add(1, Ordering::Relaxed);
-    crate::platform().restart();
-}
-
-/// Eine Verbindung steht: die Zählung der Wiederanläufe beginnt neu.
-pub fn healthy() {
-    RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
 }
 
 /// Senderahmen, die verloren gingen, weil die Karte belegt war.
 pub static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-const MAX_RESTARTS: u32 = 5;
 
 
 /// Mit der Karte arbeiten (wartet auf die Sperre).

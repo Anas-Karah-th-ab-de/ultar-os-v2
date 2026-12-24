@@ -61,7 +61,7 @@ mod tests {
             up().unwrap();
             assert!(dev::present() && s.runs());
             assert!(s.pages() > 1000, "{} pages", s.pages());
-            dev::retire();
+            crate::lauf::retire();
             assert!(halt(&Hw::new()));
             crate::platform().dma_reset();
             assert_eq!((s.runs(), s.pages(), dev::present()), (false, 0, false));
@@ -86,7 +86,7 @@ mod tests {
             assert_eq!(s.pages(), first);
         }
         assert_eq!(s.wrong(), 0);
-        dev::retire();
+        crate::lauf::retire();
     }
 
     #[test]
@@ -106,7 +106,7 @@ mod tests {
         let _one = sim::alone();
         let s = sim::card(Bad::MasterStuck);
         up().unwrap();
-        dev::retire();
+        crate::lauf::retire();
         assert!(!halt(&Hw::new()));
         assert!(s.pages() > 0 && !s.runs(), "reset all the same");
     }
@@ -116,7 +116,7 @@ mod tests {
         let _one = sim::alone();
         let s = sim::card(Bad::Nothing);
         up().unwrap();
-        dev::retire();
+        crate::lauf::retire();
         let whole = s.accesses();
         for n in (0..whole).step_by(1 + whole as usize / 400) {
             let s = sim::card(Bad::Nothing);
@@ -125,7 +125,7 @@ mod tests {
                 dev::poll();
                 assert!(dev::scan().is_err() || n + 50 > whole, "after {n} of {whole}");
             }
-            dev::retire();
+            crate::lauf::retire();
             assert!(halt(&Hw::new()));
             assert!(s.clock() < 60_000, "after {n}: {} ms", s.clock());
             crate::platform().dma_reset();

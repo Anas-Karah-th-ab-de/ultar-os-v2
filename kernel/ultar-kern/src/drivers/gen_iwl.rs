@@ -66,7 +66,7 @@ impl Driver for Drv {
         if LIVE.lock().take_if(|l| l.0 == bar).is_none() {
             return Ok(()); // only recognised, never started
         }
-        crate::drivers::iwl_dev::retire();
+        ultar_iwl_pcie::lauf::retire();
         if !ultar_iwl_pcie::halt::halt(&ultar_iwl_pcie::trans::Hw::new()) {
             return Err("the card did not confirm that it stopped".into());
         }

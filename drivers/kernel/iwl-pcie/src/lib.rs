@@ -27,6 +27,7 @@ pub mod fw;
 pub mod halt;
 pub mod ht;
 pub mod keys;
+pub mod lauf;
 pub mod link;
 pub mod trans;
 #[cfg(test)]
