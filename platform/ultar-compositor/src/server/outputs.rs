@@ -159,11 +159,16 @@ impl Compositor {
     /// Frames of resized outputs are drawn anew; clients learn the layout.
     fn after_output_change(&mut self, resized: Vec<u32>) {
         for hal in resized {
-            if let Some(id) = self.state.layout.by_hal(hal).map(|o| o.id) {
-                self.renderer.forget(id.0);
-                self.last_present.remove(&id);
-            }
+            self.redraw_output(hal);
         }
         self.state.outputs_changed();
+    }
+
+    /// Nothing of what was drawn on output `hal` is reused: it has another size now.
+    pub(super) fn redraw_output(&mut self, hal: u32) {
+        if let Some(id) = self.state.layout.by_hal(hal).map(|o| o.id) {
+            self.renderer.forget(id.0);
+            self.last_present.remove(&id);
+        }
     }
 }

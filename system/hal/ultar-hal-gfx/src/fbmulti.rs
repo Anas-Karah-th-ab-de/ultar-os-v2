@@ -141,7 +141,10 @@ impl Display for FbMulti {
         let mut g = self.screens.lock().map_err(|_| HalError::Busy)?;
         let mut events = Vec::new();
         if let Some(Some(first)) = g.first() {
-            events.extend(change(0, true, true, !first.refresh()));
+            // the first screen never goes: it stays the same output with another size
+            if first.refresh() {
+                events.push(DisplayEvent::ModeChanged(DisplayId(0)));
+            }
         }
         for (i, slot) in g.iter_mut().enumerate().skip(1) {
             events.extend(Self::look(slot, i));

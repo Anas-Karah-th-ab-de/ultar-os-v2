@@ -65,6 +65,9 @@ pub enum Hotplug {
     Added(BackendOutput),
     /// A display was removed.
     Removed(u32),
+    /// The same display place shows another size now: a screen plugged into a computer that
+    /// started without one took the place of the kernel's stand-in.
+    Changed(BackendOutput),
 }
 
 /// Output and input of the compositor.
