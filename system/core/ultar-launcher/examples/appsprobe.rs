@@ -12,6 +12,7 @@ use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
+use ultar_audio_stream::{Class, ConnectError, Direction, Hello, Stream};
 use ultar_bus::messages::{init, launcher, log, settings, tasks};
 use ultar_bus::{BusError, Call, Client, ClientOptions, ErrorCode};
 
@@ -144,6 +145,29 @@ fn calls() {
     say("call:settings.get", call(b, &get));
 }
 
+/// The sound server's sockets: at which one this app may play or record. The kernel says who
+/// connects; the cell has a pid namespace of its own (OFFEN-PLAN 8.4).
+fn sound() {
+    for name in ["browser", "media", "camera"].map(|a| format!("app.{a}")) {
+        for (word, direction) in [("play", Direction::Play), ("record", Direction::Capture)] {
+            let class = if direction.records() {
+                Class::Call
+            } else {
+                Class::Media
+            };
+            let path = format!("/run/ultar/audio/{name}.sock");
+            let hello = Hello::new(class, direction, 48_000, 1);
+            let answer = match Stream::connect(Path::new(&path), hello) {
+                Ok(_) => "granted".to_owned(),
+                Err(ConnectError::Refused(status)) => format!("refused:{status:?}"),
+                Err(ConnectError::Protocol) => "no-reply".to_owned(),
+                Err(ConnectError::Io(e)) => format!("closed:{:?}", e.kind()),
+            };
+            say(&format!("sound:{name}:{word}"), &answer);
+        }
+    }
+}
+
 fn main() {
     say("uid", &format!("{}:{}", ultar_sys::uid(), ultar_sys::gid()));
     let rights = ultar_sys::ultar_rights().map_or("none".to_owned(), |r| format!("{r:x}"));
@@ -152,6 +176,7 @@ fn main() {
     processes();
     network();
     calls();
+    sound();
     say("ende", "");
     // the host reads the lines while the instance still runs
     std::thread::sleep(Duration::from_secs(600));

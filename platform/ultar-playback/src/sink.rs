@@ -1,5 +1,6 @@
 //! Where the sound goes: a media stream of the sound server (`ultar-audiod`: 48 kHz, 16 bit,
-//! stereo) through its Unix socket `/run/ultar/audio/app.browser.sock`, or nowhere when the
+//! stereo) through the Unix socket of the app that plays (`/run/ultar/audio/app.<id>.sock`: the
+//! server lets in only that app's user id), or nowhere when the
 //! server is not there (development, Linux without it): then the sound is dropped and the
 //! pictures still follow the clock. The app holds no kernel sound right; the server mixes the
 //! stream with everything else and keeps the card.

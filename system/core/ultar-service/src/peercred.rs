@@ -18,10 +18,12 @@
 //!   in the caller's pid namespace (0 if the peer is not visible there), the
 //!   effective user and group id of the peer at `connect`. An older kernel
 //!   answered every unknown option with four zero bytes; [`peer_credentials`]
-//!   recognises that (and a process id of 0) and fails, so a listener that uses
+//!   recognises that by the length and fails, so a listener that uses
 //!   credentials refuses every peer there (fail closed), and [`probe`] lets a
-//!   daemon find out at start. A peer in another pid namespace is therefore
-//!   refused too, whatever its user id.
+//!   daemon find out at start. A process id of 0 is a real answer: the peer
+//!   lives in a pid namespace the caller does not see (the cell of a page).
+//!   Its user id is the kernel's word like any other, so it is judged by that;
+//!   the process id is never used to decide who somebody is.
 
 use std::collections::BTreeMap;
 use std::fmt;

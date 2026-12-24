@@ -827,10 +827,11 @@ call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "la
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo): the
-# picker hands it over open; the player only reads it.
+# picker hands it over open; the player only reads it. Its sound goes to the sound server's
+# stream socket for this identity (audio.play); it never records.
 [[rule]]
 identity = "app.media"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "audio.play"]
 
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
