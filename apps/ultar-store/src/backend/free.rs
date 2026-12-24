@@ -1,5 +1,6 @@
 //! "Not enough space": what can be freed and freeing it – the launcher's own leftovers
-//! (`launcher.free_items`, `launcher.free`) and the Store's own loaded package files
+//! (`launcher.free_items`, `launcher.free`), the cache folders of apps that do not run
+//! (`launcher.cache_items`, `launcher.cache_free`) and the Store's own loaded package files
 //! ([`crate::pkgcache`]).
 
 use super::SystemBackend;
@@ -30,6 +31,7 @@ impl SystemBackend {
                     ),
                     Err(_) => (Vec::new(), None, None),
                 };
+                lines.extend(self.caches_line());
                 lines.extend(self.own_packages_line());
                 send(StoreEvent::FreeItems(lines, required, available));
             }
@@ -45,6 +47,13 @@ impl SystemBackend {
             },
             _ => {}
         }
+    }
+
+    /// The line of the apps' cache folders ("Temporary files"): the launcher's sum. A launcher
+    /// that has no such call, or no cache to name, gives no line.
+    fn caches_line(&self) -> Option<FreeEntry> {
+        let items = self.call(&launcher::CacheItems {}).ok()?.items;
+        space::caches(&items)
     }
 
     /// The Store's line of the list: the bytes of its loaded package files, without the
@@ -65,11 +74,18 @@ impl SystemBackend {
     /// only the Store's own line was chosen.
     fn free_chosen(&self, ids: &[String]) -> Result<u64, BackendError> {
         let own = ids.iter().any(|id| id == pkgcache::ENTRY_ID);
+        let caches = ids.iter().any(|id| id == space::CACHES_ID);
         let mut freed = 0u64;
-        if !own || ids.len() > 1 {
+        if ids.len() > usize::from(own) + usize::from(caches) || ids.is_empty() {
             let listed = self.call(&launcher::FreeItems {})?;
             let items = space::chosen(listed.items, ids);
             freed = self.call(&launcher::Free { items })?.freed;
+        }
+        if caches {
+            let listed = self.call(&launcher::CacheItems {})?.items;
+            let apps = listed.into_iter().map(|item| item.app).collect();
+            let gone = self.call(&launcher::CacheFree { apps })?.freed;
+            freed = freed.saturating_add(gone);
         }
         if let (true, Some(dir)) = (own, self.package_cache.as_deref()) {
             let keep = self.blocked_package().clone();

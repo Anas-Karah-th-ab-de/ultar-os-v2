@@ -265,6 +265,38 @@ static int do_sync(const char *path) {
   for (;;) sleep(1000);
 }
 
+// Which file a descriptor is after a rename (the launcher compares it with the file the person chose; an app's
+// second save was refused, Beelink 05.12.2026): the renamed file under its new name, and the file that was
+// replaced or removed is no longer what stands at the name
+static int same_file(int fd, const char *path) {
+  struct stat f, p;
+  return fstat(fd, &f) == 0 && stat(path, &p) == 0 && f.st_dev == p.st_dev && f.st_ino == p.st_ino;
+}
+static int do_identity(const char *dir) {
+  char a[512], b[512], self[64];
+  snprintf(a, sizeof a, "%s/kopie", dir);
+  snprintf(b, sizeof b, "%s/datei", dir);
+  unlink(a), unlink(b);
+  int old = open(b, O_CREAT | O_RDWR, 0640), new = open(a, O_CREAT | O_RDWR, 0600);
+  int ok = line(old >= 0 && new >= 0 && write(old, "alt", 3) == 3 && write(new, "neues", 5) == 5 && fsync(old) == 0 && fsync(new) == 0
+                && same_file(old, b) && same_file(new, a), "two open files are the ones at their names");
+  ok = line(rename(a, b) == 0 && same_file(new, b), "renamed while open: the descriptor is the file at the new name") && ok;
+  struct stat s;
+  ok = line(!same_file(old, b), "replaced while open: the descriptor is not the new file") && ok;
+  ok = line(fstat(old, &s) == 0 && s.st_size == 3 && s.st_nlink == 0 && (s.st_mode & 07777) == 0640, "it keeps its size and mode, without a name") && ok;
+  ok = line(fchmod(new, 0600) == 0 && fchmod(new, 0640) == 0 && stat(b, &s) == 0 && (s.st_mode & 07777) == 0640, "fchmod reaches the renamed file") && ok;
+  fchmod(old, 0777);
+  ok = line(stat(b, &s) == 0 && (s.st_mode & 07777) == 0640, "fchmod of the replaced file leaves the new one alone") && ok;
+  char buf[8] = "";
+  snprintf(self, sizeof self, "/proc/self/fd/%d", old);
+  int again = open(self, O_RDONLY);
+  ok = line(again >= 0 && read(again, buf, sizeof buf) == 3 && memcmp(buf, "alt", 3) == 0, "opened again through /proc/self/fd: the replaced file") && ok;
+  close(again);
+  ok = line(unlink(b) == 0 && close(open(b, O_CREAT | O_RDWR, 0600)) == 0 && !same_file(new, b), "removed and made anew: another file") && ok;
+  close(old), close(new), unlink(b);
+  return ok;
+}
+
 // What rename says about names (a program that moves away what may not be there counts on ENOENT: the
 // launcher could not install an app while this was EIO, 23.12.2026)
 static int do_names(const char *dir) {
@@ -289,7 +321,7 @@ static int do_names(const char *dir) {
   ok = line(fd >= 0 && write(fd, "zweite", 6) == 6 && rename(a, b) == 0 && write(fd, "!", 1) == 1 && close(fd) == 0
             && size_of(-1, b) == 7, "over a file, written on through the open descriptor") && ok;
   unlink(b), rmdir(d);
-  return ok;
+  return do_identity(dir) && ok;
 }
 
 // A large file that is only read: what was opened stays what is read, also when the file is removed or

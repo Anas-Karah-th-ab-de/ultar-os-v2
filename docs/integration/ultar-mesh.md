@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -83,6 +83,19 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
   `/data/ultar/install/selection.toml` only – the service, its service file and the firewall rule stay in
   the image.
 - Surfaces: `docs/integration/mesh-handoff.md`, `mesh-clipboard.md`, `mesh-calls.md`, `docs/ui/mesh.md`.
+
+### An image without the mesh (`OHNE_VERBUND=1`, 6.6)
+
+For a customer who does not want the mesh on the device at all: `OHNE_VERBUND=1 bash tools/vm/make-vmware.sh`
+(also through `tools/release/build-release.sh`) builds an image without `ultar-mesh`, without `services/mesh.toml`,
+without the two rules for port 47810 in `etc/ultar/firewall`, and Settings starts with `--without mesh` (no page in
+the sidebar or the search; quick settings, menus and dialogs of the shells show the mesh only when its service
+answers). The build ends with an error when anything of it is left (`tools/vm/ohne-verbund.sh`,
+`ohne_verbund_pruefen`). The number 833 and the bus rules of `system.mesh` stay – nobody holds that identity there.
+An update brings what **its** image holds: such a device needs its updates built with the same switch, from a channel
+of its own. "Off" in Settings › Mesh remains the ordinary way: the service is there and listens to nothing.
+Test: `tools/vm/test-ohne-verbund.sh` (lists, configuration, manifest), `ultar-settings` `tests/groups.rs`
+`an_image_without_the_mesh_offers_no_page_for_it`. No such image has been built or started yet.
 
 ### The mesh key is bound to the device identity
 
@@ -313,6 +326,11 @@ activity's file sends nothing (`NoActivity`), with or without the gesture.
    opener app, default `files`). `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or
    Declined / Expired (60 s) / Failed.
 
+**The apps a device has** travel in its `hello`. Since 2026-12-24 the mesh asks its launcher while it is switched on
+(every 60 s, every 3 s while the launcher knows none) and tells the linked devices when the list changed
+(`src/apps.rs`). Before, it asked once when it started – with the bus, before the launcher had registered the image's
+apps: the list was empty on a device, every document arrived as a plain file (`File`) and a browser page had no target.
+
 ### Rights
 
 A freshly paired device may: offer activities, offer files (`DEFAULT_RIGHTS` in `src/trust.rs`: `Handoff`,
@@ -328,10 +346,9 @@ to Settings through the launcher. Settings › Mesh keeps it as a waiting offer 
 `poll_offer`): once the device is in reach, the join dialog opens for exactly that device with the code in the
 field; a device that is not in reach or a mesh that is off is said on the page, and the wait ends after five
 minutes. Reading a code pairs nothing – the person confirms in the dialog, and the protocol (SPAKE2 over the
-code, 5 attempts, 5 min) is unchanged. Limits: Settings that already run do not get the address (the launcher
-hands a URI only to a fresh app; the camera shows the digits for that case), and on `main` no device shows
-the QR code yet – the dialog "Pair a device" of Settings shows digits only (the TV shell on branch `tv-box`
-shows both). Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
+code, 5 attempts, 5 min) is unchanged. Settings that already run
+get the address too (2026-12-24, `launcher.opening`, `ultar-launcher.md` "An address for an app that runs"): the page
+opens and the offer waits as above; the camera sends no activation token yet, so the window may stay behind it. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
 `ultar-settings --test mesh` 13, new `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`
 and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 
@@ -413,6 +430,9 @@ confirmation on the joining device.
   while there are changes).
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
   activity in front. An offer stays until the launcher restarts (it is a place, no open file).
+* The place in the file: `doc` reports the block, `sheet` sheet and cell, `pdf` the page, the editor since 2026-12-24
+  the line (`files:///#line=N`, said when the caret stayed 0.7 s in it; `ultar-editor` `src/place.rs`,
+  `tests/continue_at.rs`). Before that the editor would not even have opened a file with a place behind its name.
 * An app asks the launcher on its window's thread when it shows another file (at most 300 ms).
 - A speaker or TV is found and paired but has nothing it can be handed. Remote view:
   `docs/integration/remote-view.md` (whether `Config::remote_view` is still off: unchecked at 4eee87dd).
@@ -469,6 +489,10 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
   the result comes from the lending device; the asking device leaves → its cell is stopped, nothing
   remembered.
 - Files:
+* `tests/real_launcher/` (2026-12-24, 6.1c, 6.5b): two devices, each with the programs `ultar-launcher` and
+  `ultar-mesh` as processes and the shipped bus policy – a file chosen in Files arrives, also after the launcher
+  there ended hard and started again; the document of the editor goes on at its line in the editor there; a computing
+  job runs in a real cell (root and the kernel's group tree only).
 * `ultar-launcher/tests/handover.rs` (11): without a ticket nothing (a place, an empty or made-up ticket);
   a ticket made for another service nothing; the file under the name was swapped after the choice – the chosen
   one is sent; a second use nothing; after its time nothing (`a_ticket_whose_time_is_over_gives_nothing`);
@@ -493,8 +517,9 @@ a folder, a device; a named place or a made-up id as the activity's file). `carg
 -p ultar-desktop -p ultar-agentd`: green.
 - Surfaces, 2026-12-10 (Linux): `ultar-verbund` 4; shell `ultar-desktop` `tests/mesh.rs` 3 and `mesh_clicks.rs` 7;
   Settings `tests/mesh.rs` 11; phone `ultar-mobile` `mesh_e2e` 1, `clicks` 17, `handoff_flow` 1, `dialog_clicks` 5,
-  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run: it needs `ip netns`, the test
-  container has no `ip`.
+  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run then (no `ip`);
+  2026-12-24 on a Linux machine as root 13 of 17: the four that need account and relay fail, because the server asks
+  for the binding v1 does not send (`tools/verbund-chaos/ERGEBNIS.md`).
 
 Counter-checks (each fault built in, the named test red, then taken back):
 
@@ -524,7 +549,7 @@ QEMU, on the Ultar kernel: `ultar-launcher/tests/jobs.rs`, built static, with `U
 
 Device (Beelink): 2026-12-04 `jobs` 9 of 10 (the tenth failed at "only `lo`", corrected in the kernel since).
 2026-12-05, image `634cfaa4` (`docs/STAND.md`): `fd_pass` 5 of 5; `jobs` one after another 10 of 10, in
-parallel 3 of 10 (unexplained); `files_gate` 6 of 7 – the seventh breaks off because `symlink()` in `/tmp`
+parallel 3 of 10 (the tests took each other's cells away, `ultar-launcher.md`); `files_gate` 6 of 7 – the seventh breaks off because `symlink()` in `/tmp`
 gives `EPERM` outside a cell.
 
 The folder for received files (Linux, 2026-12-10): `tests/inbox.rs` 2 (`the_person_chooses_a_folder_of_their_areas_and_it_is_kept` – the real `ultar-mesh` on a real bus: set, refused places, kept across a new start, back to the downloads; `a_mesh_with_a_folder_of_its_own_offers_no_choice`), `files_gate` `a_received_file_lies_in_the_folder_the_person_chose` (two nodes, the launcher's real hand-over code: the file lies in `documents/Vom Telefon`, nothing in the downloads), `ultar-launcher` `tests/handover.rs` `a_received_file_lies_in_the_folder_the_person_chose` (chosen folder; gone or a link → the downloads; places outside the areas refused), `ultar-bus` `only_a_folder_of_the_persons_areas_takes_received_files`, Settings `tests/mesh_inbox.rs` 4 (clicks: Change → picker → `mesh.set_inbox`, refusal said, Cancel, no row without the choice). Counter-checks: the gate names no folder → the `files_gate` test red; the mesh takes any place → `inbox.rs` red; the launcher ignores the folder → `handover.rs` red; Settings ignores the picker's answer → 3 of 4 `mesh_inbox` red.
@@ -549,19 +574,23 @@ Branch `offen/fn6-verbund-netz` (Linux, 2026-12-21; `cargo test -p ultar-mesh` w
 - 6.10: `tests/clip_e2e` step 6 (real compositor with a lock screen: copied while locked, pasted after the
   unlock; without the held entry red); 6.9: `ultar-notifyd` `tests/mirror.rs`.
 
-Not run: `ultar-launcher` and `ultar-mesh` as the real services together on the real bus (`--files launcher`
-and `MeshService::start` are covered by no test); Files, helper, shells and apps together as processes; two
-real devices.
+Two machines, Ultar kernel in QEMU (6.2; `tools/kern-test/verbund-zwei.sh`, a step of `ci.sh`; driver
+`examples/meshpaar.rs`), 2026-12-24: each boots the kernel, `ultar-mesh` runs as its own user behind the image's
+firewall and bus policy, both hang in one virtual network. They find each other by broadcast, pair with the code, a
+3 MB file arrives, the mesh on one of them is killed and started again and a second file arrives without a new code; of 3443 frames between them none
+holds the plain text. `VERBUND-ZWEI: ALLES OK`. Not in it: the account server, a relay, Wi-Fi, real hardware.
+
+Not run: Files, helper, shells and apps together as processes; two real devices.
 
 ## Open
 
 - see OFFEN-PLAN 6.1b – the link test of `files_gate` on the device (3.13: `symlink()` in `/tmp`).
-- see OFFEN-PLAN 6.1c – launcher and mesh together as real services.
+- see OFFEN-PLAN 6.1c – launcher and mesh together as real services on the device (Linux: `tests/real_launcher/`).
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
 - see OFFEN-PLAN 6.4 – "continue there": Ultar Office, unsaved changes, the place in the file (the dialog is built, the browser reports).
-- see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
-- see OFFEN-PLAN 6.6 – an image without the mesh.
+- see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel and a lent job on the device; nothing is lent in the image.
+- see OFFEN-PLAN 6.6 – no image was built with `OHNE_VERBUND=1` yet.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.

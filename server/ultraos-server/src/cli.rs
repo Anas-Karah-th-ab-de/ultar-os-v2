@@ -5,6 +5,7 @@
 //! [`crate::msg`] renders in Arabic, English or German.
 
 use crate::admin::{self, AdminError, AppPublication, ReleasePublication};
+use crate::backup::{self, BackupError};
 use crate::db::Db;
 use crate::entitlements::EntitlementKind;
 use crate::files::FileStore;
@@ -40,6 +41,10 @@ pub enum CliError {
     Usage,
     /// The administrative operation failed.
     Admin(AdminError),
+    /// A backup was not made, not accepted or not put back.
+    Backup(BackupError),
+    /// The backup was made, but files the database names are missing in the store.
+    Incomplete(Vec<String>),
     /// The description file could not be read.
     ReadMeta(std::io::Error),
     /// The description file is not valid JSON of the expected shape.
@@ -52,6 +57,8 @@ impl CliError {
         match self {
             CliError::Usage => "admin.usage",
             CliError::Admin(e) => e.message_key(),
+            CliError::Backup(e) => e.message_key(),
+            CliError::Incomplete(_) => "backup.error.incomplete",
             CliError::ReadMeta(_) => "cli.error.read_meta",
             CliError::ParseMeta(_) => "cli.error.parse_meta",
         }
@@ -62,6 +69,8 @@ impl CliError {
         match self {
             CliError::Usage => String::new(),
             CliError::Admin(e) => e.detail(),
+            CliError::Backup(e) => e.detail(),
+            CliError::Incomplete(missing) => missing.join(" "),
             CliError::ReadMeta(e) => e.to_string(),
             CliError::ParseMeta(e) => e.to_string(),
         }
@@ -87,6 +96,12 @@ impl std::error::Error for CliError {}
 impl From<AdminError> for CliError {
     fn from(e: AdminError) -> Self {
         CliError::Admin(e)
+    }
+}
+
+impl From<BackupError> for CliError {
+    fn from(e: BackupError) -> Self {
+        CliError::Backup(e)
     }
 }
 
@@ -198,6 +213,38 @@ fn portal_status(db: &Db) -> Result<Outcome, CliError> {
     Ok(out)
 }
 
+/// The commands that work on the database **file**, before it is opened (opening migrates it, or
+/// makes an empty one): `backup`, `backup-check`, `restore`. `None`: another command.
+pub fn run_offline(
+    args: &[String],
+    database: &Path,
+    files: &FileStore,
+) -> Option<Result<Outcome, CliError>> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (key, done) = match words.as_slice() {
+        ["backup", dir] => (
+            "backup.made",
+            backup::create(database, files, Path::new(dir)),
+        ),
+        ["backup-check", dir] => ("backup.whole", backup::check(Path::new(dir))),
+        ["restore", dir] => (
+            "backup.restored",
+            backup::restore(Path::new(dir), database, files),
+        ),
+        _ => return None,
+    };
+    Some(match done {
+        Ok(s) if key == "backup.made" && !s.missing.is_empty() => {
+            Err(CliError::Incomplete(s.missing))
+        }
+        Ok(s) => Ok(Outcome::new(
+            key,
+            &[&s.accounts.to_string(), &s.files.to_string()],
+        )),
+        Err(e) => Err(e.into()),
+    })
+}
+
 /// Runs one admin command. `args` are the words after `admin`.
 pub fn run(args: &[String], db: &Db, files: &FileStore) -> Result<Outcome, CliError> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -242,6 +289,11 @@ pub fn run(args: &[String], db: &Db, files: &FileStore) -> Result<Outcome, CliEr
         ["publish-app", meta, file] => publish_app(db, files, meta, file),
         ["publish-release", meta, file] => publish_release(db, files, meta, file),
         ["portal-status"] => portal_status(db),
+        ["sessions-end", user] => match crate::sessions::end_by_name(db, user) {
+            Ok(true) => Ok(Outcome::new("admin.sessions_ended", &[user])),
+            Ok(false) => Err(AdminError::UnknownAccount.into()),
+            Err(e) => Err(AdminError::Db(e).into()),
+        },
         _ => Err(CliError::Usage),
     }
 }

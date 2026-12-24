@@ -177,7 +177,8 @@ impl Admins {
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "install_cancel" | "free_items" | "free" | "rollback" => {
+        "install" | "install_cancel" | "free_items" | "free" | "cache_items" | "cache_free"
+        | "rollback" => {
             admins.allows(caller) || admins.allows_store(caller)
         }
         "install_foreign" => admins.allows_foreign(caller),
@@ -416,6 +417,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         }),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
+        "cache_items" | "cache_free" => crate::caches::answer(request, launcher),
+        "take_opening" => crate::openings::answer(request, launcher),
         "uninstall" => crate::record::uninstall(request, launcher, None),
         _ => request.fail(ErrorCode::UnknownMethod),
     };

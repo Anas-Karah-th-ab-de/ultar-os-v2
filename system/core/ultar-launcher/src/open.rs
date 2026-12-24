@@ -164,7 +164,20 @@ impl Launcher {
         opening: &Opening,
     ) -> Result<StartReply, LaunchError> {
         let key = (app_id(app)?, role);
-        self.start_key(key, opening, false)
+        let started = self.start_key(key.clone(), opening, false);
+        if !matches!(started, Err(LaunchError::NoOpen)) || !self.hand_to_running(&key.0, opening) {
+            return started;
+        }
+        // it runs (or, ended this moment, starts and asks for what waits)
+        let running = Opening {
+            token: opening.token,
+            ..Opening::default()
+        };
+        let reply = self.start_key(key, &running, false)?;
+        Ok(StartReply {
+            opened: true,
+            ..reply
+        })
     }
 }
 

@@ -29,7 +29,7 @@ on:
         description: "apps: only these (crate, binary or short name, space-separated; empty = all of apps.list)"
         default: ""
       remove:
-        description: "apps: take these apps out of the store (app ids, space-separated; built into the delivery, so the approval covers it)"
+        description: "apps: take these out of the store (ids of apps or of components foreign.…, space-separated; built into the delivery, so the approval covers it)"
         default: ""
       model:
         description: "models: id of a manifest in tools/release/models (its parts go on sticks: model-stick.sh)"

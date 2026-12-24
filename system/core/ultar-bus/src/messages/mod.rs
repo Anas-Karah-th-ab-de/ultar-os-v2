@@ -22,6 +22,8 @@
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.opening` / `take_opening` | topic / call | no | `ultar-launcher` (an address for an app that runs) |
+//! | `launcher.cache_items` / `cache_free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
@@ -177,6 +179,7 @@ mod launcher_history;
 mod launcher_jobs;
 mod launcher_own;
 mod launcher_places;
+mod launcher_opening;
 mod launcher_space;
 pub mod llm;
 pub mod llm_cloud;

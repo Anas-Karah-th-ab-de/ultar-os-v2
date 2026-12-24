@@ -66,6 +66,8 @@ pub struct Launcher {
     /// The open files handed to the device mesh and to apps that ask the person for a
     /// file ([`crate::handover`]).
     pub(crate) handover: crate::handover::Handover,
+    /// Addresses for apps that run already ([`crate::openings`]).
+    pub(crate) openings: crate::openings::Waiting,
     /// The installations that run, for `launcher.install_cancel` ([`crate::cancel`]).
     pub(crate) running: crate::cancel::Running,
     /// The Files windows the compositor shows as choices of a file ([`crate::picker_frame`]).
@@ -324,6 +326,7 @@ impl Launcher {
             programs: Mutex::new(()),
             jobs: Mutex::default(),
             handover,
+            openings: crate::openings::Waiting::default(),
             running: crate::cancel::Running::default(),
             frames: crate::picker_frame::Frames::default(),
             places,

@@ -84,7 +84,7 @@ fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
         return None;
     }
     match grow(mount, &rel)? {
-        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), spool: Some(spool) }))),
+        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), left: None, spool: Some(spool) }))),
         Err(e) => Some(Err(e)),
     }
 }

@@ -171,6 +171,25 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     assert!(headings(&mut app).is_empty());
 }
 
+/// OFFEN-PLAN 6.6: in an image built without the device mesh neither the sidebar nor the search
+/// offers its page; everything else stays.
+#[test]
+fn an_image_without_the_mesh_offers_no_page_for_it() {
+    let world = world();
+    let mesh = index_of("mesh").unwrap();
+    let mut app = wide(&world, Lang::En, "displays");
+    let before = app.view.nav_areas.clone();
+    assert!(before.contains(&mesh));
+    app.leave_out_mesh().unwrap();
+    let rest: Vec<usize> = before.iter().copied().filter(|i| *i != mesh).collect();
+    assert_eq!(app.view.nav_areas, rest);
+    assert!(app.view.node(Act::Area(mesh)).is_none());
+    app.state.query = "mesh".into();
+    let hits = ultar_settings::view::results::hits(&app.ui, &app.state);
+    assert!(!hits.areas.contains(&mesh), "{hits:?}");
+    assert!(hits.rows.iter().all(|row| row.area != mesh), "{hits:?}");
+}
+
 #[test]
 fn arrow_keys_skip_the_headings() {
     let world = world();

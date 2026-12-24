@@ -35,6 +35,7 @@
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
+# OHNE_VERBUND=1 leaves the device mesh out: no program, no service, no port, no page (tools/vm/ohne-verbund.sh).
 # TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account), with
 # BIN=<programs of another target> and TOOL_BIN=<host programs> (upkg-keygen, upkg-sign run here); it served the
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
@@ -193,6 +194,14 @@ SERVICES_UP="$SERVICES_UP sshd"
 if [ -z "$TREE_ONLY" ]; then
   PROGRAMS="$PROGRAMS ultar-updated uupdate"
   SERVICES_UP="$SERVICES_UP updated"
+fi
+# OHNE_VERBUND=1: an image without the device mesh (tools/vm/ohne-verbund.sh, OFFEN-PLAN 6.6)
+source tools/vm/ohne-verbund.sh
+if [ "${OHNE_VERBUND:-0}" = 1 ]; then
+  # shellcheck disable=SC2086 # lists of words
+  PROGRAMS=$(ohne_verbund_liste ultar-mesh $PROGRAMS)
+  # shellcheck disable=SC2086
+  SERVICES_UP=$(ohne_verbund_liste mesh $SERVICES_UP)
 fi
 # launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
 # tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
@@ -406,6 +415,10 @@ if [ -n "$INSTALLER_IMG" ]; then
     sed -i 's/^after = \["bus"\]$/after = ["bus", "firstboot"]/' "$R/etc/ultar/services/$s.toml"
     grep -q '^after = \["bus", "firstboot"\]$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: after"
   done
+fi
+if [ "${OHNE_VERBUND:-0}" = 1 ]; then
+  ohne_verbund_baum "$R"
+  ohne_verbund_pruefen "$R" || fail "OHNE_VERBUND"
 fi
 printf '%s\n' "$EDITION" >"$R/etc/ultar/edition"
 printf 'init\n' >"$R/etc/ultar/session"

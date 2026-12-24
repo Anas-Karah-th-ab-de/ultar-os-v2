@@ -209,6 +209,11 @@ impl Doc {
         (p.line + 1, col + 1)
     }
 
+    /// Puts the caret at the start of `line` (from 0; behind the end: of the last one).
+    pub fn go_to_line(&mut self, line: usize) {
+        self.buffer.cur = self.offset_of(Pos::new(line, 0));
+    }
+
     /// Saves to its file: a temporary file next to it, synced, then renamed over it.
     pub fn save(&mut self) -> Result<(), DocError> {
         if let Some(kept) = self.kept.as_mut() {

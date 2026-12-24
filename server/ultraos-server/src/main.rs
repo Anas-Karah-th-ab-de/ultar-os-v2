@@ -203,12 +203,16 @@ fn portal_from_env(portal: &mut ultraos_server::portal::PortalConfig) {
 }
 
 fn admin(lang: Lang, args: &[String]) -> ExitCode {
-    let db = match Db::open(&env_or("ULTRAOS_DB", "ultraos.sqlite")) {
-        Ok(db) => db,
-        Err(e) => return fail(lang, "server.error.database", e.to_string()),
-    };
+    let database = env_or("ULTRAOS_DB", "ultraos.sqlite");
     let files = FileStore::new(env_or("ULTRAOS_FILES", "ultraos-files"));
-    match cli::run(args, &db, &files) {
+    let done = match cli::run_offline(args, std::path::Path::new(&database), &files) {
+        Some(done) => done,
+        None => match Db::open(&database) {
+            Ok(db) => cli::run(args, &db, &files),
+            Err(e) => return fail(lang, "server.error.database", e.to_string()),
+        },
+    };
+    match done {
         Ok(outcome) => {
             println!("{}", msg::render(lang, outcome.key, &outcome.args));
             for line in outcome.lines {

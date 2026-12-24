@@ -16,7 +16,7 @@ mod common;
 use common::{root, wait_until_ok, World};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{JobEnd, JobRun, JobRunReply, JobStop, ERROR_NOT_DECLARED};
 use ultar_bus::{
@@ -31,16 +31,24 @@ const MESH: &str = "system.mesh";
 /// A group tree of the kernel for one test. `ULTAR_JOBS_TREE=<root of the tree>` uses a tree that
 /// exists (its `cells` group as it is) instead of building one: the Ultar kernel has one fixed
 /// tree and lets nobody add a branch next to `cells`.
-struct Tree(PathBuf, bool);
+struct Tree(PathBuf, bool, Option<MutexGuard<'static, ()>>);
+
+/// Whose turn it is on the machine's one tree (OFFEN-PLAN 6.5a): every test here is a launcher of its
+/// own, each counts its places from 0, and a launcher that starts ends the cells a previous run left
+/// under these places. Two of them on one tree take each other's `cells/job-0` away – `StartFailed`,
+/// `Platform(Groups)`, 3 of 10 on the Beelink (05.12.2026). A device has one launcher; that **it**
+/// runs two cells at once is what `two_jobs_run_at_once_each_in_a_cell_of_its_own` checks.
+static ONE_TREE: Mutex<()> = Mutex::new(());
 
 impl Tree {
     fn make(tag: &str) -> Option<Self> {
         let name = format!("ultar-jobs-{tag}-{}", std::process::id());
         if let Some(given) = std::env::var_os("ULTAR_JOBS_TREE") {
-            let tree = Tree(PathBuf::from(given), true);
+            let turn = ONE_TREE.lock().unwrap_or_else(PoisonError::into_inner);
+            let tree = Tree(PathBuf::from(given), true, Some(turn));
             return tree.0.join("cells").is_dir().then_some(tree);
         }
-        let tree = Tree(Path::new("/sys/fs/cgroup").join(name), false);
+        let tree = Tree(Path::new("/sys/fs/cgroup").join(name), false, None);
         std::fs::create_dir(&tree.0).ok()?;
         for controller in ["+memory", "+pids"] {
             std::fs::write(tree.0.join("cgroup.subtree_control"), controller).ok()?;
@@ -63,6 +71,8 @@ impl Drop for Tree {
             let _ = std::fs::remove_dir(self.group(place));
         }
         if self.1 {
+            // the next test may use the tree
+            drop(self.2.take());
             return;
         }
         let _ = std::fs::remove_dir(self.0.join("cells"));
@@ -271,6 +281,30 @@ fn places_are_bounded_and_a_number_is_one_job() {
     drop(first);
     assert_eq!(second.run().unwrap().output, "4\n");
     assert_eq!(run(&launcher, "square", &["5"]).output, "25\n");
+}
+
+#[test]
+fn two_jobs_run_at_once_each_in_a_cell_of_its_own() {
+    let Some((_world, tree, launcher)) = real("jobs-two", "max_running = 2\n") else {
+        return;
+    };
+    let long = {
+        let launcher = Arc::clone(&launcher);
+        std::thread::spawn(move || launcher.job_run(MESH, &job(1, "forever", &[])))
+    };
+    let members = |place: u32| {
+        let text = std::fs::read_to_string(tree.group(place).join("cgroup.procs"));
+        text.unwrap_or_default().lines().count()
+    };
+    assert!(wait_until_ok(|| members(0) > 0), "the first job runs");
+    // the second runs and ends beside it, as the user of the second place
+    let beside = launcher.job_run(MESH, &job(2, "look", &["/none"])).unwrap();
+    assert_eq!((beside.end, beside.code), (JobEnd::Exited, Some(0)));
+    assert!(beside.output.contains("uid=50001 "), "{}", beside.output);
+    assert!(members(0) > 0, "the first one was left alone");
+    assert!(!tree.group(1).exists());
+    assert!(launcher.job_stop(MESH, 1));
+    assert_eq!(long.join().unwrap().unwrap().end, JobEnd::Stopped);
 }
 
 #[test]

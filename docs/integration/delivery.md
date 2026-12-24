@@ -219,7 +219,8 @@ release (only `test-freigabe.sh`).
   sets `ULTAR_OFFICE_BIN`, `ULTAR_OFFICE_RUNTIME`, `ULTAR_OFFICE_RUNTIME_LICENSES`: `build-apps.sh` packs
   `office-suite`, `build-release.sh` puts it into the desktop image and stops without it. A failed `office` stops
   `build`; for `components`, `models` and the phone it is skipped.
-* **Taking an app out of the store** (OFFEN-PLAN 2.16): input `remove` (app ids) of an `apps` delivery → environment
+* **Taking an app out of the store** (OFFEN-PLAN 2.16): input `remove` (ids of apps, since 2026-12-24 also of
+  runtime components `foreign.…`) of an `apps` delivery → environment
   `ULTAR_STORE_REMOVE` of the build → `remove.list` in the staging and the upload, covered by its checksums and so by
   the owner's approval → `publish-store.sh` does not carry those apps over (`portal-publish.md`). Not run on GitHub yet.
 * **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,

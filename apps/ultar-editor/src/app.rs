@@ -158,9 +158,22 @@ impl Editor {
             .ok_or(DocError::Missing)
             .and_then(|p| Doc::open(&p));
         match opened {
-            Ok(doc) => (doc, None),
+            Ok(mut doc) => {
+                if let Some(line) = place::line_of(uri) {
+                    doc.go_to_line(line);
+                }
+                (doc, None)
+            }
             Err(e) => (Doc::new(), Some(e)),
         }
+    }
+
+    /// Scrolls to the caret (a document opened at a line, once the window has its size).
+    pub fn show_caret(&mut self) -> Result<(), UiError> {
+        let rows = self.rows();
+        self.view.reveal(self.doc.caret().line, rows);
+        self.status()?;
+        self.draw_text()
     }
 
     /// Says in the status line why the file did not open.
