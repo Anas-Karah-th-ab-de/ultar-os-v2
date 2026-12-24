@@ -59,7 +59,8 @@ echo "ok    second passphrase"
 truncate -s 48M "$W/cbc.img"
 # shellcheck disable=SC2086
 cryptsetup luksFormat --batch-mode --type luks1 --cipher aes-cbc-essiv:sha256 --key-size 256 $FAST --key-file "$W/pass" "$W/cbc.img"
-echo "$PASS" | "$TOOL" oeffnen "$W/cbc.img" 2>&1 | grep -q Unsupported || fail "cbc-essiv"
+said=$(echo "$PASS" | "$TOOL" oeffnen "$W/cbc.img" 2>&1 || true)
+[[ "$said" == *Unsupported* ]] || fail "cbc-essiv: $said"
 # made here, read there; then its keys destroyed
 truncate -s 48M "$W/unser.img"
 echo "$PASS" | "$TOOL" anlegen "$W/unser.img"
