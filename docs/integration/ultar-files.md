@@ -140,12 +140,12 @@ indexing, raw copies of matches) and reads hostile input, so **it never runs ins
   file (a link anywhere in the set: the program gets only the one descriptor, the set reads as damaged),
   then sends the folder as an open descriptor with the first byte on the socket (`SCM_RIGHTS`,
   `ultar_sys::fdpass`) and the chosen part's name; the program checks that name (no `/`, ending `.rar` or
-  `.rNN`) and opens the parts under `own_descriptor_path(<folder>)`. Any part can be chosen; the set unpacks
+  `.rNN`) and opens the parts from that folder, made its working folder (`ultar_sys::enter_folder`; until 2026-12-24
+  below `/proc/self/fd/<folder>/`, which the Ultar kernel does not walk: every set was "damaged" there). Any part can be chosen; the set unpacks
   into one folder named without `.partN` (`Film.part2.rar` → `Film`). 4096 descriptors for the program
   (each part, once per reader thread). A `.r00` itself is not offered as an archive (choose `name.rar`).
 - Not yet: the Ultar kernel's own limits for the program (rlimits are ignored there so far; the dictionary
-  bound holds), a run under the Ultar kernel at all (also whether a folder descriptor reached through
-  `/proc/self/fd/N` can be walked there).
+  bound holds).
 
 Not there: taking one file out of an archive, packing as tar, a message that says "wrong password" rather
 than "could not be unpacked", locked archives in "Show contents" when the list itself is locked.
