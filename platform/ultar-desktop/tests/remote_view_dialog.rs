@@ -205,7 +205,7 @@ fn the_dialog_with_many_windows_looks_as_designed() {
     for (lang, theme) in VARIANTS {
         let mut windows = three();
         windows.push(window(5, "org.ultar.terminal", "anas@ultar: ~/Projekte/ultar-os"));
-        windows.push(window(6, "org.ultar.doc", "Einladung zum Sommerfest im Garten.docx"));
+        windows.push(window(6, "org.ultar.doc", "Einladung zum Sommerfest.docx"));
         let mut d = asked(windows);
         d.share.choose(4);
         let mut v = built(&d, lang, theme);
