@@ -82,6 +82,7 @@ class Tcp:
     def __init__(self, net, here, there, ports, seq):
         self.net, self.here, self.there, self.ports = net, here, there, ports
         self.rcv, self.snd, self.una, self.taken, self.out, self.end = seq + 1, 1001, 1001, 0, b"", False
+        self.early = {}
         if ports[0] == 9001:
             self.out, self.end = bytes(i % 251 for i in range(300000)), True
         elif ports[0] == 8080:
@@ -93,15 +94,22 @@ class Tcp:
     def segment(self, seq, ack, flags, data):
         if flags & 16 and 0 <= ack - self.una <= len(self.out) + 1:
             self.una = max(self.una, ack)
-        if data and seq == self.rcv:
-            self.rcv += len(data)
-            self.taken += len(data)
-        ended = flags & 1 and seq + len(data) == self.rcv
+        if data or flags & 1:
+            self.early[seq] = (data, flags & 1)
+        # what came ahead of a gap waits until it is closed, as at every receiver
+        ended = False
+        while self.rcv in self.early:
+            piece, last = self.early.pop(self.rcv)
+            self.rcv += len(piece)
+            self.taken += len(piece)
+            ended = ended or last
+            if last:
+                break
         if ended:
             self.rcv += 1
             if self.ports[0] == 9000:
                 self.out, self.end = b"BEKOMMEN %d\n" % self.taken, True
-        if data or ended:
+        if data or flags & 1:
             self.say(16)
         self.give()
 

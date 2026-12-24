@@ -8,7 +8,8 @@ cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 LOG="${VPN_LOG:-$(mktemp)}"
-NETDEV="user,id=n,guestfwd=tcp:10.0.2.100:8080-cmd:echo LAN-OK" SMP="${SMP:-2}" WAIT="${WAIT:-120}" \
+# (restrict: what leaves for elsewhere gets no answer at all, so an attempt keeps repeating itself)
+NETDEV="user,id=n,restrict=on,guestfwd=tcp:10.0.2.100:8080-cmd:echo LAN-OK" SMP="${SMP:-2}" WAIT="${WAIT:-120}" \
   timeout 400 python3 tools/kern-test/qtest.py "$IMG" "/bin/tuntest" > "$LOG" 2>&1 || true
 if grep -aq "^TUNTEST: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
   echo "ok    VPN-SPERRE ($(grep -ac '^ok ' "$LOG") checks)"; echo "VPN-SPERRE: ALLES OK"

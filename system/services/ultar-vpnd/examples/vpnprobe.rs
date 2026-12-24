@@ -126,6 +126,11 @@ fn client(ip: &str, port: &str) -> u32 {
     c.check(s.set(true, None) == VpnOutcome::Done, "switched on");
     c.check(lock() == format!("nur {ip} {port}"), &format!("the lock holds ({})", lock()));
     c.check(far_answers(Duration::from_secs(20)), "the internet answers through the tunnel");
+    // (the numbers of the tunnel are read four times a second)
+    let end = Instant::now() + Duration::from_secs(3);
+    while s.state().status != VpnStatus::Up && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
     c.check(s.state().status == VpnStatus::Up, &format!("state {:?}", s.state().status));
     // the service ends without switching off (crash): the lock stays, the next one restores the tunnel
     drop(s);
