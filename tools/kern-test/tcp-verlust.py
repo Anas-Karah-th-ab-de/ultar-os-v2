@@ -14,6 +14,7 @@ import heapq
 import importlib.util
 import os
 import random
+import re
 import select
 import socket
 import struct
@@ -122,6 +123,12 @@ class Cable(dhcp.Net):
                 self.sock.sendall(struct.pack(">I", len(f)) + f)
 
     def run(self):
+        try:
+            self.carry_all()
+        except OSError:
+            pass  # the machine is gone: the end of the run
+
+    def carry_all(self):
         self.sock, _ = self.listen.accept()
         had = b""
         while True:
@@ -199,9 +206,12 @@ class Machine:
         self.text = ""
         self.p.stdin.write(command.encode() + b"\n")
         self.p.stdin.flush()
-        self.until("UEBERTRAGEN:", seconds) and self.until("\n", 2)
-        line = [x for x in self.text.splitlines() if "UEBERTRAGEN:" in x]
-        return line[0].split()[1:] if line else ["nichts"]
+        self.until("UEBERTRAGEN:", seconds)
+        end = time.time() + 5
+        # (the line comes in pieces)
+        while not (line := re.search(r"UEBERTRAGEN: ([^\n]*)\n", self.text)) and time.time() < end:
+            self.until("\0", 0.2)
+        return line[1].split() if line else ["nichts"]
 
 
 def every_other(start, holes):

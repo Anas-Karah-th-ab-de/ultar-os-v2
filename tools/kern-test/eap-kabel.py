@@ -52,6 +52,12 @@ class Switch(dhcp.Net):
         self.sock.sendall(struct.pack(">I", len(frame)) + frame)
 
     def run(self):
+        try:
+            self.carry_all()
+        except OSError:
+            pass  # the machine or the server is gone: the end of the run
+
+    def carry_all(self):
         self.sock, _ = self.listen.accept()
         had = b""
         while True:

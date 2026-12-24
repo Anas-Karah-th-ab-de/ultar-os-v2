@@ -6,7 +6,8 @@
 
 use super::core::{Command, Reply, WifiCore};
 use super::join::{Given, Join, Stage};
-use crate::sign_in::{eap_of, Attempt, Went, START_FRAME};
+use crate::sign_in::{eap_of, Attempt, Helper, Nobody, Rest, Went, START_FRAME};
+use std::sync::{Arc, Mutex};
 use ultar_bus::messages::eap::MasterKey;
 use ultar_bus::messages::net::{JoinOutcome, SignIn, SignInProblem};
 use ultar_hal_netlink::nl80211::Bss;
@@ -42,14 +43,64 @@ fn pmk_of(key: &MasterKey) -> Pmk {
     Pmk::from_bytes(key.0)
 }
 
+/// Networks whose refusal is remembered.
+const MAX_RESTS: usize = 16;
+
 /// The sign-in at the network that is joined or connected.
-#[derive(Default)]
 pub(super) struct AtNetwork {
+    /// Who does it.
+    pub helper: Box<dyn Helper>,
     attempt: Attempt,
     /// When the access point is asked to begin.
     start_at: Option<u64>,
-    /// What the last one stopped at.
-    pub problem: Option<SignInProblem>,
+    /// What the last one stopped at, for the answer of its join.
+    problem: Arc<Mutex<Option<SignInProblem>>>,
+    /// Networks that refused the saved sign-in: not joined again by itself for a while.
+    rests: Vec<(Vec<u8>, Rest)>,
+}
+
+impl Default for AtNetwork {
+    fn default() -> AtNetwork {
+        AtNetwork {
+            helper: Box::new(Nobody),
+            attempt: Attempt::default(),
+            start_at: None,
+            problem: Arc::default(),
+            rests: Vec::new(),
+        }
+    }
+}
+
+impl AtNetwork {
+    /// Whether `ssid` refused the saved sign-in a short time ago.
+    pub fn rests(&self, ssid: &[u8], now: u64) -> bool {
+        let r = self.rests.iter().find(|(s, _)| s == ssid);
+        r.is_some_and(|(_, r)| r.lasts(now))
+    }
+
+    /// The sign-in at `ssid` failed.
+    fn refused(&mut self, ssid: &[u8], now: u64) {
+        let had = self.rests.iter().position(|(s, _)| s == ssid);
+        let mut r = had.map_or(Rest::default(), |i| self.rests.remove(i).1);
+        r.refused(now);
+        self.rests.insert(0, (ssid.to_vec(), r));
+        self.rests.truncate(MAX_RESTS);
+    }
+
+    fn note(&self, p: Option<SignInProblem>) {
+        if let Ok(mut told) = self.problem.lock() {
+            *told = p;
+        }
+    }
+
+    fn packet(&mut self, sign_in: &SignIn, packet: &[u8]) -> Went {
+        self.attempt.packet(self.helper.as_mut(), sign_in, packet)
+    }
+
+    /// It worked, or the person gave another one.
+    fn afresh(&mut self, ssid: &[u8]) {
+        self.rests.retain(|(s, _)| s != ssid);
+    }
 }
 
 impl WifiCore {
@@ -62,7 +113,8 @@ impl WifiCore {
         reply: Reply<SignInAnswer>,
         now: u64,
     ) {
-        let problem = self.problem.clone();
+        let problem = self.at_network.problem.clone();
+        self.at_network.afresh(&ssid);
         let answer = Box::new(move |o| {
             // (what an earlier join stopped at has nothing to do with this one)
             let p = problem.lock().ok().and_then(|mut p| p.take());
@@ -70,10 +122,8 @@ impl WifiCore {
             reply((o, p.filter(|_| !stopped)));
         });
         let running = self.join.as_ref().is_some_and(|j| j.reply.is_some());
-        if let Ok(mut p) = self.problem.lock().map(|p| (!running).then_some(p)) {
-            if let Some(p) = p.as_mut() {
-                **p = None;
-            }
+        if !running {
+            self.at_network.note(None);
         }
         self.join_for(ssid, Given::SignIn(sign_in), remember, Some(answer), now);
     }
@@ -87,10 +137,8 @@ impl WifiCore {
 
     /// Associated with a network that asks for a sign-in: the server's packets come.
     pub(super) fn start_sign_in(&mut self, mut j: Join, bss: Bss, now: u64) {
-        self.at_network = AtNetwork {
-            start_at: Some(now + START_AFTER_MS),
-            ..AtNetwork::default()
-        };
+        self.end_sign_in();
+        self.at_network.start_at = Some(now + START_AFTER_MS);
         j.stage = Stage::SignIn { bss };
         j.deadline = now + SIGN_IN_MS;
         self.join = Some(j);
@@ -139,32 +187,31 @@ impl WifiCore {
         };
         self.at_network.start_at = None;
         let at = &mut self.at_network;
-        match at.attempt.packet(self.helper.as_mut(), &sign_in, packet) {
+        match at.packet(&sign_in, packet) {
             Went::On(answer) => {
                 if let Some(a) = answer {
                     self.send_eapol(from, &a, false);
                 }
                 self.join = Some(j);
             }
-            Went::Done(key) => self.start_handshake(j, bss, pmk_of(&key), now),
+            Went::Done(key) => {
+                at.afresh(&j.ssid);
+                self.start_handshake(j, bss, pmk_of(&key), now)
+            }
             Went::Failed(p, answer) => {
                 if let Some(a) = answer {
                     self.send_eapol(from, &a, false);
                 }
                 // (only the kind of problem: neither the name nor the server)
                 eprintln!("netd: wifi sign-in failed: {p:?}");
-                self.note_problem(p);
+                self.at_network.note(Some(p));
+                if p != SignInProblem::NoService {
+                    self.at_network.refused(&j.ssid, now);
+                }
                 self.end_join(j, outcome(p));
             }
         }
         true
-    }
-
-    fn note_problem(&mut self, p: SignInProblem) {
-        self.at_network.problem = Some(p);
-        if let Ok(mut shared) = self.problem.lock() {
-            *shared = Some(p);
-        }
     }
 
     /// The server asks a connected device again.
@@ -175,8 +222,7 @@ impl WifiCore {
         let Some(sign_in) = link.sign_in.clone() else {
             return true;
         };
-        let at = &mut self.at_network;
-        match at.attempt.packet(self.helper.as_mut(), &sign_in, packet) {
+        match self.at_network.packet(&sign_in, packet) {
             Went::On(Some(a)) | Went::Failed(_, Some(a)) => self.send_eapol(from, &a, true),
             Went::Done(key) => {
                 if let Some(s) = link.sup.as_mut() {
@@ -191,8 +237,9 @@ impl WifiCore {
 
     /// The join or the link is over: so is a sign-in that was under way.
     pub(super) fn end_sign_in(&mut self) {
-        self.at_network.attempt.end(self.helper.as_mut());
-        self.at_network.start_at = None;
+        let at = &mut self.at_network;
+        at.attempt.end(at.helper.as_mut());
+        at.start_at = None;
     }
 }
 

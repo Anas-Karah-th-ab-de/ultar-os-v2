@@ -261,11 +261,11 @@ impl WifiCore {
         }
     }
 
-    fn auto_join_now(&mut self, now: u64) {
+    pub(super) fn auto_join_now(&mut self, now: u64) {
         let best = self
             .seen()
             .into_iter()
-            .filter(|s| self.joins_by_itself(s))
+            .filter(|s| self.joins_by_itself(s, now))
             .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
         if let Some(s) = best {
             self.join_for(s.ssid, Given::Nothing, false, None, now);

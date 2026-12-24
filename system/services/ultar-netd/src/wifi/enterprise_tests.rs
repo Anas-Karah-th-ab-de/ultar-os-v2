@@ -6,8 +6,10 @@ use super::fakes::*;
 use super::*;
 use crate::sign_in::{frame_of, Helper, START_FRAME};
 use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::eap::{MasterKey, Said};
+use ultar_bus::messages::net::SignInProblem;
 use ultar_netproto::wpa::eapol::info;
 use ultar_netproto::wpa::KeyMgmt;
 
@@ -21,7 +23,16 @@ pub struct Server {
     /// `START` frames heard.
     pub starts: usize,
     pub right: &'static str,
+    /// Passwords that came.
+    pub asked: usize,
     id: u8,
+}
+
+impl Server {
+    fn checks(&mut self, said: &[u8]) -> bool {
+        self.asked += 1;
+        said == self.right.as_bytes()
+    }
 }
 
 impl Air {
@@ -47,7 +58,7 @@ impl Air {
                 assert_eq!(name, b"anonymous");
                 self.server_says(1, &[25, 0x20]);
             }
-            (25, said) if said == self.server.right.as_bytes() => {
+            (25, said) if self.server.checks(said) => {
                 self.server.key += 1;
                 self.aps[0].pmk = Some([self.server.key; 32]);
                 self.server_says(3, &[]);
@@ -152,7 +163,7 @@ fn rig(tag: &str, akms: &[u8], caps: u8, mgmt: KeyMgmt) -> Rig {
 }
 
 fn with_player(mut r: Rig) -> Rig {
-    r.core.helper = Box::new(Player::default());
+    r.core.at_network.helper = Box::new(Player::default());
     r
 }
 
@@ -216,9 +227,29 @@ fn what_a_sign_in_stopped_at_is_said() {
     assert!(r.core.saved.is_empty(), "nothing is kept of a failed one");
     // a password alone is not enough, and asking without anything says so
     assert_eq!(r.join("office", Some("geheim-lang"), true), JoinOutcome::PasswordNeeded);
-    r.core.helper = Box::new(crate::sign_in::Nobody);
+    r.core.at_network.helper = Box::new(crate::sign_in::Nobody);
     let nobody = (JoinOutcome::Failed, Some(SignInProblem::NoService));
     assert_eq!(join(&mut r, sign_in("geheim")), nobody);
+}
+
+/// The password was changed at the server: a device that goes on trying the old one every few seconds
+/// locks the person's account.
+#[test]
+fn a_refused_sign_in_is_not_repeated_until_the_account_is_locked() {
+    let mut r = rig("ruht", &[1], 0, KeyMgmt::Eap);
+    assert_eq!(join(&mut r, sign_in("geheim")).0, JoinOutcome::Connected);
+    {
+        let mut air = r.air.lock().unwrap();
+        (air.server.right, air.server.asked, air.station_gone) = ("neu", 0, true);
+    }
+    r.run(15 * 60_000);
+    let asked = r.air.lock().unwrap().server.asked;
+    assert!((2..=3).contains(&asked), "{asked} wrong passwords in a quarter of an hour");
+    // asked for by the person: at once; with the new password it is kept and comes back by itself
+    assert_eq!(join(&mut r, sign_in("neu")).0, JoinOutcome::Connected);
+    r.air.lock().unwrap().station_gone = true;
+    r.run(30_000);
+    assert_eq!(r.core.status().ssid.as_deref(), Some("office"));
 }
 
 /// Somebody else's access point of the same name, open or with a password: never joined.

@@ -103,7 +103,7 @@ fn let_in_means_a_new_address_once() {
 fn a_refused_sign_in_rests_longer_each_time() {
     let mut r = Rig::plugged();
     let mut now = 0;
-    for rest in [60_000, 120_000, 240_000, 480_000, 960_000, 1_800_000, 1_800_000] {
+    for rest in [60_000, 600_000, 1_200_000, 1_800_000, 1_800_000] {
         assert!(r.says(&ASK, now).send.is_some());
         r.says(&NO, now);
         assert_eq!(r.cable.state(), (SignInPhase::Failed, Some(SignInProblem::Refused)));
@@ -112,7 +112,7 @@ fn a_refused_sign_in_rests_longer_each_time() {
         assert!(!r.tick(now + rest - 1) && r.tick(now + rest), "{rest}");
         now += rest;
     }
-    assert_eq!(r.h.begun, 7);
+    assert_eq!(r.h.begun, 5);
     // another sign-in starts afresh
     r.cable.link(true, &mut r.h, now);
     assert!(r.tick(now) && r.cable.state().1.is_none());

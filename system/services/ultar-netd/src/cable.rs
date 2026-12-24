@@ -7,7 +7,7 @@
 //! DHCP has gone on in the meantime. A refused sign-in is not tried again at once: a wrong password
 //! repeated every minute locks the account.
 
-use crate::sign_in::{eap_of, Attempt, Helper, Went, START_FRAME};
+use crate::sign_in::{eap_of, Attempt, Helper, Rest, Went, START_FRAME};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -20,9 +20,6 @@ const START_EVERY_MS: u64 = 5_000;
 const STARTS: u8 = 3;
 /// The server has this long to go on.
 const SILENT_MS: u64 = 30_000;
-/// Rest after a refused sign-in; it doubles up to [`REST_MAX_MS`].
-const REST_FIRST_MS: u64 = 60_000;
-const REST_MAX_MS: u64 = 1_800_000;
 
 /// One interface's sign-in.
 #[derive(Default)]
@@ -33,7 +30,7 @@ pub struct Cable {
     /// When something is due: the next "begin", the end of the patience or of the rest.
     due: Option<u64>,
     starts: u8,
-    rest: u64,
+    rest: Rest,
 }
 
 /// What a step asks the caller to do.
@@ -126,8 +123,7 @@ impl Cable {
             Went::Failed(p, send) => {
                 self.phase = SignInPhase::Failed;
                 self.problem = Some(p);
-                self.rest = (self.rest * 2).clamp(REST_FIRST_MS, REST_MAX_MS);
-                self.due = Some(now + self.rest);
+                self.due = Some(self.rest.refused(now));
                 Do {
                     send,
                     ..Do::default()

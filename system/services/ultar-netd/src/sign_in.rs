@@ -85,6 +85,33 @@ pub fn frame_of(packet: &[u8]) -> Vec<u8> {
 /// The frame "I am here, begin".
 pub const START_FRAME: [u8; 4] = [1, START, 0, 0];
 
+/// Pauses in minutes after one refused sign-in, after two in a row, … A wrong password repeated every
+/// minute locks the account (often after five within a quarter of an hour); one that was refused
+/// because the server was starting is right a minute later.
+const RESTS_MIN: [u64; 4] = [1, 10, 20, 30];
+
+/// How long nothing is tried again by itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rest {
+    times: usize,
+    until: u64,
+}
+
+impl Rest {
+    /// Refused once more at `now` (ms); when the next one may begin.
+    pub fn refused(&mut self, now: u64) -> u64 {
+        let minutes = RESTS_MIN[self.times.min(RESTS_MIN.len() - 1)];
+        self.times += 1;
+        self.until = now + minutes * 60_000;
+        self.until
+    }
+
+    /// Whether it is still too early.
+    pub fn lasts(&self, now: u64) -> bool {
+        now < self.until
+    }
+}
+
 /// What one packet of the server led to.
 pub enum Went {
     /// Goes back (if there is something) and on.
@@ -142,6 +169,19 @@ impl Attempt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn five_wrong_passwords_take_longer_than_an_hour() {
+        let (mut r, mut now, mut tries) = (Rest::default(), 0, Vec::new());
+        while now <= 7_200_000 {
+            assert!(!r.lasts(now));
+            tries.push(now / 60_000);
+            let next = r.refused(now);
+            assert!(r.lasts(next - 1));
+            now = next;
+        }
+        assert_eq!(tries, [0, 1, 11, 31, 61, 91]);
+    }
 
     #[test]
     fn frames_there_and_back() {

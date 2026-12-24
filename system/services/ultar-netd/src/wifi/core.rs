@@ -1,15 +1,12 @@
 //! The Wi-Fi core: commands of the service, events of the radio, timers.
 
 use super::driver::{IpLayer, WifiDriver};
-use super::join::{Given, Join, Stage};
+use super::join::{Join, Stage};
 use super::link::Link;
 use super::saved::{Choice, Saved};
 use super::sign_in::{AtNetwork, SignInAnswer};
-use crate::sign_in::{Helper, Nobody};
-use std::sync::{Arc, Mutex};
-use ultar_bus::messages::net::{
-    JoinOutcome, NetOutcome, SignIn, SignInProblem, WifiLink, WifiPhase,
-};
+use crate::sign_in::Helper;
+use ultar_bus::messages::net::{JoinOutcome, NetOutcome, SignIn, WifiLink, WifiPhase};
 use ultar_hal_netlink::nl80211::{signal_percent, Bss, WifiEvent, WifiInterface};
 use ultar_netproto::ie::{self, Security};
 use zeroize::Zeroizing;
@@ -159,11 +156,8 @@ pub struct WifiCore {
     /// a new join, not the end of the new connection.
     pub(super) own_disconnect_until: u64,
     pub(super) random: Random,
-    /// Who does sign-ins (802.1X), and the one under way.
-    pub(super) helper: Box<dyn Helper>,
+    /// Sign-ins (802.1X): who does them, and the one under way.
     pub(super) at_network: AtNetwork,
-    /// What a sign-in stopped at, for the answer of its join.
-    pub(super) problem: Arc<Mutex<Option<SignInProblem>>>,
 }
 
 impl WifiCore {
@@ -190,9 +184,7 @@ impl WifiCore {
             paused: false,
             own_disconnect_until: 0,
             random,
-            helper: Box::new(Nobody),
             at_network: AtNetwork::default(),
-            problem: Arc::default(),
         };
         core.find_interface();
         core
@@ -200,7 +192,7 @@ impl WifiCore {
 
     /// Sign-ins to networks with 802.1X are done by `helper`.
     pub fn with_helper(mut self, helper: Box<dyn Helper>) -> WifiCore {
-        self.helper = helper;
+        self.at_network.helper = helper;
         self
     }
 
@@ -509,19 +501,15 @@ impl WifiCore {
             self.start_scan(now);
             return;
         }
-        let best = self
-            .seen()
-            .into_iter()
-            .filter(|s| self.joins_by_itself(s))
-            .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
-        if let Some(s) = best {
-            self.join_for(s.ssid, Given::Nothing, false, None, now);
-        }
+        self.auto_join_now(now);
     }
 
-    /// Whether `s` is a saved network this service joins without being asked.
-    pub(super) fn joins_by_itself(&self, s: &Seen) -> bool {
-        let asks = s.security == Security::Enterprise && self.saved.sign_in(&s.ssid).is_some();
+    /// Whether `s` is a saved network this service joins without being asked (one that refused its
+    /// sign-in: not before the pause is over).
+    pub(super) fn joins_by_itself(&self, s: &Seen, now: u64) -> bool {
+        let asks = s.security == Security::Enterprise
+            && self.saved.sign_in(&s.ssid).is_some()
+            && !self.at_network.rests(&s.ssid, now);
         s.known
             && (s.security.joinable() || asks)
             && self.saved.choice(&s.ssid).auto_connect
