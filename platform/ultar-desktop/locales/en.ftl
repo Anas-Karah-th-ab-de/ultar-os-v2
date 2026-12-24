@@ -731,3 +731,7 @@ dialog.forget.yes = Forget
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Screen reader without a voice
+desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.

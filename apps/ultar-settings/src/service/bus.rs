@@ -71,6 +71,7 @@ pub struct BusSettings {
     written: Option<TypedSubscription<WriteState>>,
     /// The last write failed, as last told.
     unsaved: bool,
+    reader: Retained<ultar_bus::messages::reader::ReaderState>,
 }
 
 impl std::fmt::Debug for BusSettings {
@@ -88,6 +89,7 @@ impl BusSettings {
             locales: client.subscribe::<LocalesChanged>().ok(),
             security: Retained::new(&client),
             written: client.subscribe::<WriteState>().ok(),
+            reader: Retained::new(&client),
             unsaved: false,
             client,
         }
@@ -95,6 +97,10 @@ impl BusSettings {
 }
 
 impl SettingsPort for BusSettings {
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
+        self.reader.get()
+    }
+
     fn changed(&mut self) -> bool {
         let mut any = false;
         if let Some(sub) = &self.changed {

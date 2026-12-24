@@ -1376,3 +1376,19 @@ app.settings.net.ipv6.saved = The IPv6 address is saved.
 app.settings.net.ipv6.error.address = This is not a valid address with a prefix (1 to 128).
 app.settings.net.ipv6.error.router = The router's address is not valid.
 app.settings.net.ipv6.error.dns = Name servers: at most four IPv6 addresses.
+
+# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+app.settings.reader.no_voice = The screen reader has no voice on this device
+app.settings.reader.no_voice.sub = The speech output (package espeak-ng) is not installed. Without it nothing is heard, even with the screen reader on.
+app.settings.reader.keys = Keys of the screen reader
+app.settings.reader.keys.sub = All together with Ctrl and Alt, except the last. Any other key stops the speech.
+app.settings.reader.key.next = Next and previous element
+app.settings.reader.key.ends = First and last element
+app.settings.reader.key.letter = Character by character
+app.settings.reader.key.press = Operate the element
+app.settings.reader.key.read_on = Read everything from here on
+app.settings.reader.key.where = Where am I?
+app.settings.reader.key.again = Repeat · spell
+app.settings.reader.key.speed = Faster · slower
+app.settings.reader.key.help = Hear the list of keys
+app.settings.reader.key.switch = On and off, also on the lock screen

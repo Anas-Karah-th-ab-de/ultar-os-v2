@@ -216,6 +216,7 @@ struct Bench {
     heard: Arc<Mutex<Vec<(Class, usize)>>>,
     pressed: Arc<AtomicUsize>,
     states: ultar_bus::TypedSubscription<ReaderState>,
+    _app: Client,
     stop: Arc<AtomicBool>,
     _daemon: Daemon,
     _world: World,
@@ -235,7 +236,8 @@ impl Bench {
         let (program, log) = voice(&dir);
         let heard = sound(&speaker);
         let settings = Settings::start(&world);
-        let states = world.client("app.settings").subscribe().unwrap();
+        let app = world.client("app.settings");
+        let states = app.subscribe().unwrap();
         let args = [
             ("--compositor", &socket),
             ("--sound", &speaker),
@@ -253,6 +255,7 @@ impl Bench {
             heard,
             pressed,
             states,
+            _app: app,
             stop,
             _daemon: daemon,
             _world: world,

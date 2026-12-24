@@ -27,6 +27,7 @@ mod net_ipv4;
 pub mod net_ipv6;
 mod network;
 mod pages;
+mod reader;
 pub mod results;
 pub use more::has_top;
 pub(crate) mod panel;
@@ -181,8 +182,10 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Panel("sharing"), SubPage::Developer) => developer::build(cx, content),
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
-            if id == "sharing" {
-                developer::entry(cx, content)?;
+            match id {
+                "sharing" => developer::entry(cx, content)?,
+                "accessibility" => reader::keys(cx, content)?,
+                _ => {}
             }
             if id == "assistant" {
                 helper::build(cx, content)?;

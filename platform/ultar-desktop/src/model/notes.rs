@@ -17,6 +17,8 @@ pub const BANNER_MS: u64 = 4_000;
 pub const LOCAL_IDS: u64 = u64::MAX;
 /// Title of the notice that changed settings could not be written ([`Notes::unsaved`]).
 pub const UNSAVED: &str = "desk.settings.unsaved";
+/// The notice of [`Notes::reader_without_voice`].
+pub const MUTE_READER: &str = "desk.reader.no_voice";
 /// Most banners at once.
 pub const MAX_BANNERS: usize = 3;
 
@@ -114,17 +116,28 @@ impl Notes {
     /// The settings service cannot write what was changed (`settings.write_state`): said once,
     /// and it stays until it can again – then it goes, whoever closed it before.
     pub fn unsaved(&mut self, failed: bool, now: u64) {
-        if self.list.iter().any(|n| n.title.key == UNSAVED) {
-            if !failed {
-                let gone = |n: &Note| n.title.key == UNSAVED;
+        self.standing(UNSAVED, failed, now);
+    }
+
+    /// The screen reader is on and has no voice (`reader.state`): whoever sees the screen reads
+    /// why nothing is heard.
+    pub fn reader_without_voice(&mut self, mute: bool, now: u64) {
+        self.standing(MUTE_READER, mute, now);
+    }
+
+    /// The notice `key` of the Settings app stands as long as `on` says so.
+    fn standing(&mut self, key: &str, on: bool, now: u64) {
+        if self.list.iter().any(|n| n.title.key == key) {
+            if !on {
+                let gone = |n: &Note| n.title.key == key;
                 let ids: Vec<u64> = self.list.iter().filter(|n| gone(n)).map(|n| n.id).collect();
                 self.banners.retain(|(id, _)| !ids.contains(id));
                 self.list.retain(|n| !gone(n));
             }
             return;
         }
-        if failed {
-            self.post_notice("org.ultar.settings", UNSAVED, now);
+        if on {
+            self.post_notice("org.ultar.settings", key, now);
             if let Some(note) = self.list.first_mut() {
                 note.urgency = Urgency::High;
                 let id = note.id;
@@ -445,5 +458,12 @@ mod tests {
         assert!(n.banners(30).is_empty());
         n.unsaved(true, 40);
         assert_eq!(n.banners(40).len(), 1, "said again the next time");
+        // the other standing notice is its own
+        n.reader_without_voice(true, 50);
+        assert_eq!(n.banners(50).len(), 2);
+        n.unsaved(false, 60);
+        assert_eq!(n.banners(60)[0].title.key, MUTE_READER);
+        n.reader_without_voice(false, 70);
+        assert!(n.banners(70).is_empty());
     }
 }

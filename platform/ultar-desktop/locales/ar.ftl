@@ -735,3 +735,7 @@ dialog.forget.yes = نسيان
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
+desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.

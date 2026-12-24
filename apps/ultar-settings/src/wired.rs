@@ -220,6 +220,9 @@ pub const WIRED: &[(&str, &str)] = &[
     // button in the quick settings that opens this page (show_in_bar).
     ("accessibility.visual_alert", "shell"),
     ("accessibility.show_in_bar", "shell"),
+    // The screen reader reads whatever has the keys, at this speed.
+    ("accessibility.screen_reader", "reader"),
+    ("accessibility.reader_rate", "reader"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.
@@ -366,6 +369,8 @@ mod tests {
         "accessibility.mono_audio",
         "accessibility.visual_alert",
         "accessibility.show_in_bar",
+        "accessibility.screen_reader",
+        "accessibility.reader_rate",
         "keyboard.repeat.delay_ms",
         "keyboard.compose_key",
         // the on-screen keyboard
@@ -429,7 +434,6 @@ mod tests {
             "pointer.touchpad.natural_scroll",
             // a pointer helper that is not built yet; no screen reader yet
             "accessibility.dwell_click",
-            "accessibility.screen_reader",
             // no FITRIM in the kernel; the updater keeps no superseded images
             "storage.trim",
             "storage.clean_old_updates",

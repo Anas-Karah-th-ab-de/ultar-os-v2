@@ -1376,3 +1376,19 @@ app.settings.net.ipv6.saved = Die IPv6-Adresse ist gespeichert.
 app.settings.net.ipv6.error.address = Das ist keine gültige Adresse mit Präfix (1 bis 128).
 app.settings.net.ipv6.error.router = Die Adresse des Routers ist nicht gültig.
 app.settings.net.ipv6.error.dns = Namensserver: höchstens vier IPv6-Adressen.
+
+# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+app.settings.reader.no_voice = Der Bildschirmleser hat auf diesem Gerät keine Stimme
+app.settings.reader.no_voice.sub = Die Sprachausgabe (Paket espeak-ng) ist nicht installiert. Ohne sie ist nichts zu hören, auch wenn der Bildschirmleser an ist.
+app.settings.reader.keys = Tasten des Bildschirmlesers
+app.settings.reader.keys.sub = Alle zusammen mit Strg und Alt, außer der letzten. Jede andere Taste beendet das Vorlesen.
+app.settings.reader.key.next = Nächstes und vorheriges Element
+app.settings.reader.key.ends = Erstes und letztes Element
+app.settings.reader.key.letter = Zeichen für Zeichen
+app.settings.reader.key.press = Element auslösen
+app.settings.reader.key.read_on = Ab hier alles vorlesen
+app.settings.reader.key.where = Wo bin ich?
+app.settings.reader.key.again = Wiederholen · Buchstabieren
+app.settings.reader.key.speed = Schneller · langsamer
+app.settings.reader.key.help = Die Tasten vorlesen lassen
+app.settings.reader.key.switch = Ein und aus, auch am Sperrbildschirm

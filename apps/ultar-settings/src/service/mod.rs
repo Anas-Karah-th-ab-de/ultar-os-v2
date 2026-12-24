@@ -99,6 +99,10 @@ pub trait SettingsPort {
     fn unsaved(&mut self) -> bool {
         false
     }
+    /// `reader.state`: the screen reader and whether it has a voice.
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
+        Err(PortError::Unavailable)
+    }
     /// `security.state`: what the start of this boot proved.
     fn security(&mut self) -> PortResult<SecurityFacts> {
         Err(PortError::Unavailable)

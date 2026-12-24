@@ -26,6 +26,7 @@ pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError>
         "updates" => updates(cx, content),
         "privacy" => super::security::build(cx, content),
         "assistant" => super::helper::allowed(cx, content),
+        "accessibility" => super::reader::voice(cx, content),
         _ => Ok(()),
     }
 }

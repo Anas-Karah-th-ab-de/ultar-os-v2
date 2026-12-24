@@ -228,6 +228,7 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
             }
         }
         PageKind::Mesh => mesh::load(state, ports),
+        PageKind::Panel("accessibility") => more::load(state, ports, "accessibility"),
         // the training counts and the test result change while the person speaks
         PageKind::Panel(id) if id == cloud::PANEL => {
             voice::load(state, ports);

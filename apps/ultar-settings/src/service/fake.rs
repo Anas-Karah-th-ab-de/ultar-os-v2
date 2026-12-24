@@ -53,13 +53,15 @@ pub struct World {
     pub told: ToldWorld,
 }
 
-/// What settingsd tells besides the values.
+/// What settingsd tells besides the values, and the screen reader it switches.
 #[derive(Debug, Clone, Default)]
 pub struct ToldWorld {
     /// A language pack came or went since the last poll.
     pub locales_changed: bool,
     /// It cannot write what was changed (`settings.write_state`).
     pub unsaved: bool,
+    /// `reader.state` (`None`: no screen reader).
+    pub reader: Option<ultar_bus::messages::reader::ReaderState>,
 }
 
 /// What the pages handed out.
@@ -141,6 +143,10 @@ impl SettingsPort for Fake {
 
     fn unsaved(&mut self) -> bool {
         self.0.borrow().told.unsaved
+    }
+
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
+        self.0.borrow().told.reader.ok_or(PortError::Unavailable)
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.

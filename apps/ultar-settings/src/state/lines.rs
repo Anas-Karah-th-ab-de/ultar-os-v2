@@ -5,6 +5,7 @@ use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
 use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::net::{Ipv4Trial, Ipv6State};
 use ultar_bus::messages::power::PowerState;
+use ultar_bus::messages::reader::ReaderState;
 
 /// One-line states and what waits for the person.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -17,6 +18,8 @@ pub struct Lines {
     pub trial: Option<Ipv4Trial>,
     /// `net.ipv6` (Network page; `None`: the service does not tell it).
     pub ipv6: Option<Ipv6State>,
+    /// `reader.state` (Accessibility page; `None`: no screen reader on this device).
+    pub reader: Option<ReaderState>,
 }
 
 impl Lines {

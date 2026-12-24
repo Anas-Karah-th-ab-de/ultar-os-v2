@@ -19,6 +19,7 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::reader::ReaderState;
 use ultar_bus::messages::settings::WriteState;
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::vpn::VpnState;
@@ -47,8 +48,15 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+    standing: StandingTopics,
+}
+
+/// What a notice of the shell says as long as it is so.
+struct StandingTopics {
     /// Whether changed settings reach the disk (`settings.write_state`, OFFEN-PLAN 1.6 c).
     written: Option<TypedSubscription<WriteState>>,
+    /// The screen reader and whether it has a voice (`reader.state`).
+    reader: Option<TypedSubscription<ReaderState>>,
 }
 
 /// The network: its state, the Wi-Fi link and the tunnel.
@@ -168,7 +176,10 @@ impl ServiceTopics {
                 ring_end: client.subscribe().ok(),
                 led: client.subscribe().ok(),
             },
-            written: client.subscribe().ok(),
+            standing: StandingTopics {
+                written: client.subscribe().ok(),
+                reader: client.subscribe().ok(),
+            },
         }
     }
 
@@ -196,7 +207,11 @@ impl ServiceTopics {
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);
-        any |= drain(&self.written, |m| d.notes.unsaved(m.failed, now));
+        let standing = &self.standing;
+        any |= drain(&standing.written, |m| d.notes.unsaved(m.failed, now));
+        any |= drain(&standing.reader, |m| {
+            d.notes.reader_without_voice(m.on && !m.voice, now);
+        });
         let calendar = drain(&self.again.calendar, |_| {});
         // the rebuild switches every text when the pack of the language in use is gone
         if drain(&self.again.locales, |_| {}) {

@@ -1393,3 +1393,19 @@ app.settings.net.ipv6.saved = حُفظ عنوان IPv6.
 app.settings.net.ipv6.error.address = هذا ليس عنواناً صالحاً مع بادئة (1 إلى 128).
 app.settings.net.ipv6.error.router = عنوان الموجّه غير صالح.
 app.settings.net.ipv6.error.dns = خوادم الأسماء: أربعة عناوين IPv6 على الأكثر.
+
+# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+app.settings.reader.no_voice = لا يوجد صوت لقارئ الشاشة على هذا الجهاز
+app.settings.reader.no_voice.sub = لم تُثبَّت حزمة النطق (espeak-ng). بدونها لا يُسمع شيء عند تشغيل قارئ الشاشة.
+app.settings.reader.keys = مفاتيح قارئ الشاشة
+app.settings.reader.keys.sub = كلها مع Ctrl وAlt معاً، ما عدا الأخير. أي مفتاح آخر يوقف الكلام.
+app.settings.reader.key.next = العنصر التالي والسابق
+app.settings.reader.key.ends = العنصر الأول والأخير
+app.settings.reader.key.letter = حرفاً حرفاً
+app.settings.reader.key.press = تشغيل العنصر
+app.settings.reader.key.read_on = القراءة من هنا حتى النهاية
+app.settings.reader.key.where = أين أنا؟
+app.settings.reader.key.again = الإعادة · التهجئة
+app.settings.reader.key.speed = أسرع · أبطأ
+app.settings.reader.key.help = سماع قائمة المفاتيح
+app.settings.reader.key.switch = تشغيل وإيقاف، حتى على شاشة القفل
