@@ -141,7 +141,7 @@ indexing, raw copies of matches) and reads hostile input, so **it never runs ins
   then sends the folder as an open descriptor with the first byte on the socket (`SCM_RIGHTS`,
   `ultar_sys::fdpass`) and the chosen part's name; the program checks that name (no `/`, ending `.rar` or
   `.rNN`) and opens the parts from that folder, made its working folder (`ultar_sys::enter_folder`; until 2026-12-24
-  below `/proc/self/fd/<folder>/`, which the Ultar kernel does not walk: every set was "damaged" there). Any part can be chosen; the set unpacks
+  below `/proc/self/fd/<folder>/`, which the Ultar kernel does not walk: every set was "damaged" there; a set of three unpacked in QEMU/KVM 2026-12-24, step `rar`). Any part can be chosen; the set unpacks
   into one folder named without `.partN` (`Film.part2.rar` → `Film`). 4096 descriptors for the program
   (each part, once per reader thread). A `.r00` itself is not offered as an archive (choose `name.rar`).
 - Not yet: the Ultar kernel's own limits for the program (rlimits are ignored there so far; the dictionary
