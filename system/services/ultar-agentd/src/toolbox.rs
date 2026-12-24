@@ -191,7 +191,7 @@ impl BusTools<'_> {
         let wait = Duration::from_secs(PICK_CALL_SECONDS);
         let chosen = match self.client.call(&pick, wait) {
             Ok(reply) => reply.chosen,
-            Err(_) => return done(false, "the Files window could not be opened"),
+            Err(_) => return done(false, crate::toolbox_send::FILES_BUSY),
         };
         let Some(chosen) = chosen else {
             return done(false, "the person chose no file");
