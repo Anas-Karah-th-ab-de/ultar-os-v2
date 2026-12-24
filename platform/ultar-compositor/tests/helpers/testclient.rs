@@ -177,6 +177,9 @@ fn ui(socket: &str, args: &[String]) -> Result<(), ClientError> {
         for action in win.dispatch(Some(Duration::from_millis(500)))? {
             if action.node == button && action.kind == ActionKind::Activated {
                 say("activated");
+                // what an app hands over with the start of another one, once per action
+                let mut buy = || win.activation_token().map(|t| t.unwrap_or(0));
+                say(&format!("token {} {}", buy()?, buy()?));
             }
         }
         if !announced && !win.window().can_draw() {

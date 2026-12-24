@@ -4,7 +4,11 @@
 use super::{UiWindow, MAX_UNHANDLED, TEXT_MIME};
 use crate::client::ClientError;
 use crate::proto::Request;
+use std::time::Duration;
 use ultar_ui::event::Event as UiEvent;
+
+/// How long a window waits for the compositor's answer to [`UiWindow::activation_token`].
+const TOKEN_WAIT: Duration = Duration::from_millis(300);
 
 /// The app's own input.
 #[derive(Default)]
@@ -74,6 +78,14 @@ impl UiWindow {
     /// app that draws a picture itself (the PDF reader) pans and pinches with them.
     pub fn take_touch_events(&mut self) -> Vec<UiEvent> {
         std::mem::take(&mut self.app.touch_events)
+    }
+
+    /// An activation token for what the person just did in this window (the last key, button or
+    /// touch): handed over with the start of another app, whose window then comes up with the
+    /// keyboard. One action buys one token; without one (`None`) the other window opens inactive,
+    /// as everything that opens by itself.
+    pub fn activation_token(&mut self) -> Result<Option<u64>, ClientError> {
+        self.client.activation(self.serial, TOKEN_WAIT)
     }
 
     /// Asks the compositor for the clipboard text for the app itself (not for a field);

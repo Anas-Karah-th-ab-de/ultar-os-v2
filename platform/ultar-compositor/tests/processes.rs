@@ -87,6 +87,43 @@ fn ultar_ui_app_in_its_own_process() {
     assert!(hit.is_some(), "button reachable by pointer: {:?}", app.seen);
 }
 
+/// What the person opens from an app comes up with the keyboard: the app buys a token with the
+/// click (`UiWindow::activation_token`), the started one presents it (`ULTAR_ACTIVATION_TOKEN`, as
+/// the launcher hands it over). A click buys one token, and a window that opens by itself stays
+/// inactive.
+#[test]
+fn a_window_opened_from_an_app_gets_the_keyboard() {
+    let mut comp = compositor(test_config(), &[(1024, 640)]);
+    let dir = temp_dir("opened");
+    let socket = listen(&mut comp, &dir);
+    let s = socket.to_str().unwrap();
+    let mut app = spawn(testclient(), &[s, "ui", "Opens"]);
+    assert!(app.wait_line(&mut comp, "drawn", WAIT), "{:?}", app.seen);
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 1));
+    let c = comp.state.windows[0].content();
+    let said = (16..120).step_by(4).find_map(|dy| {
+        click(&mut comp, f64::from(c.x + 30), f64::from(c.y + dy));
+        app.line(&mut comp, "token ", Duration::from_millis(300))
+    });
+    let said = said.expect("button reachable by pointer");
+    let bought: Vec<u64> = said[6..].split(' ').map(|n| n.parse().unwrap()).collect();
+    assert_ne!(bought[0], 0, "a click buys a token");
+    assert_eq!(bought[1], 0, "one click, one token");
+    let own: &str = &format!("ULTAR_ACTIVATION_TOKEN={}", bought[0]);
+    let mut opened = spawn(
+        "/usr/bin/env",
+        &[own, testclient(), s, "solid", "20a020", "Opened"],
+    );
+    assert!(opened.wait_line(&mut comp, "drawn", WAIT));
+    assert!(opened.wait_line(&mut comp, "focus 1", WAIT));
+    let front = comp.state.focus;
+    assert_eq!(front, comp.state.windows.last().map(|w| w.key));
+    let mut other = spawn(testclient(), &[s, "solid", "2020a0", "By itself"]);
+    assert!(other.wait_line(&mut comp, "drawn", WAIT));
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 3));
+    assert_eq!(comp.state.focus, front, "nobody asked for this window");
+}
+
 #[test]
 fn hostile_clients_cannot_touch_others() {
     let limits = Limits {

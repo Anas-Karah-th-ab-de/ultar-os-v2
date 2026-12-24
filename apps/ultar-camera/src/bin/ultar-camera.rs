@@ -116,8 +116,15 @@ fn mic_ask(bus: Option<PathBuf>) -> Option<ultar_camera::mic::MicAsk> {
 }
 
 /// Asks the launcher to start `app` with the shot `uri` (on a thread of its own: the launcher
-/// answers when the app is ready, the camera keeps showing its picture meanwhile).
-fn open_shot(bus: Option<&std::path::Path>, app: &'static str, uri: String) {
+/// answers when the app is ready, the camera keeps showing its picture meanwhile). With the
+/// `activation_token` of the person's click the app comes up with the keyboard; without one
+/// Pictures, the browser and Settings opened inactive, the keys stayed with the camera.
+fn open_shot(
+    bus: Option<&std::path::Path>,
+    app: &'static str,
+    uri: String,
+    activation_token: Option<u64>,
+) {
     use ultar_bus::messages::launcher::{Role, Start};
     use ultar_bus::{Client, ClientOptions};
     let Some(bus) = bus.map(std::path::Path::to_path_buf) else {
@@ -130,7 +137,7 @@ fn open_shot(bus: Option<&std::path::Path>, app: &'static str, uri: String) {
                 let start = Start {
                     app: app.to_owned(),
                     role: Role::Ui,
-                    activation_token: None,
+                    activation_token,
                     uri: Some(uri),
                     new_window: false,
                 };
@@ -209,7 +216,10 @@ fn run(o: Options) -> Result<(), String> {
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
         match wish {
             Some(Wish::Copy(text)) => window.offer_text(text).map_err(|e| e.to_string())?,
-            Some(Wish::Open { app, uri }) => open_shot(o.bus.as_deref(), app, uri),
+            Some(Wish::Open { app, uri }) => {
+                let token = window.activation_token().map_err(|e| e.to_string())?;
+                open_shot(o.bus.as_deref(), app, uri, token);
+            }
             None => {}
         }
         window.draw().map_err(|e| e.to_string())?;

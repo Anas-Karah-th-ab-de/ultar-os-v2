@@ -201,7 +201,8 @@ mod over_the_bus {
     use std::path::PathBuf;
     use std::sync::Arc;
     use ultar_bus::messages::launcher::{
-        History, HistoryEntry, HistoryKind, HistoryReply, Rollback, RollbackReply,
+        History, HistoryEntry, HistoryKind, HistoryReply, InstanceState, Rollback, RollbackReply,
+        Start, StartReply,
     };
     use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, Identity, Policy, TokenIdentity};
     use ultar_store::backend::SystemBackend;
@@ -295,6 +296,18 @@ mod over_the_bus {
                         })
                     });
                 }
+                // takes a start only with the compositor's token for the person's click
+                "start" => {
+                    let _ = request.respond::<Start>(|s| match s.activation_token {
+                        Some(_) => Ok(StartReply {
+                            state: InstanceState::Running,
+                            pid: 7,
+                            already: false,
+                            opened: s.uri.is_some(),
+                        }),
+                        None => Err(ErrorCode::PermissionDenied),
+                    });
+                }
                 _ => {
                     let _ = request.fail(ErrorCode::UnknownMethod);
                 }
@@ -324,6 +337,25 @@ mod over_the_bus {
             matches!(got.as_slice(), [StoreEvent::OperationDone { app, result: Ok(()) }] if app == "media"),
             "{got:?}"
         );
+    }
+
+    /// "Open" and "Free up space" carry the token of the click, each its own: the app opened
+    /// comes up with the keyboard (before, both came without and the window stayed inactive).
+    #[test]
+    fn what_the_store_opens_carries_the_token_of_the_click() {
+        let (_broker, backend) = world("token", &shipped());
+        let slot = backend.token_slot();
+        for cmd in [Command::Launch("media".into()), Command::OpenStorage] {
+            slot.store(9, std::sync::atomic::Ordering::Relaxed);
+            let first = events(&backend, cmd.clone());
+            assert!(!first.iter().any(refused), "{cmd:?}: {first:?}");
+            let again = events(&backend, cmd);
+            assert!(again.iter().any(refused), "one click, one token: {again:?}");
+        }
+    }
+
+    fn refused(event: &StoreEvent) -> bool {
+        matches!(event, StoreEvent::OperationDone { result: Err(_), .. })
     }
 
     #[test]

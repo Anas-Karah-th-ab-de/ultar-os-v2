@@ -24,7 +24,7 @@ pub struct UiWindow {
     modifiers: Modifiers,
     pointer: Point,
     started: Instant,
-    /// Serial of the last key or button press (copy needs a user action).
+    /// Serial of the last key, button or touch (copy needs a user action).
     serial: u32,
     /// Text offered on the clipboard, sent when the compositor asks for it.
     offered: Option<String>,
@@ -337,7 +337,7 @@ impl UiWindow {
         }
     }
 
-    /// Offers `text` on the clipboard (copy), tied to the last key or button press. The
+    /// Offers `text` on the clipboard (copy), tied to the last key, button or touch. The
     /// compositor asks for the data when somebody pastes; [`UiWindow::dispatch`] answers.
     pub fn offer_text(&mut self, text: String) -> Result<(), ClientError> {
         if text.len() > MAX_CHUNK {
@@ -386,7 +386,8 @@ impl UiWindow {
                 serial,
                 pressed: true,
                 ..
-            } => self.serial = *serial,
+            }
+            | Event::TouchDown { serial, .. } => self.serial = *serial,
             Event::Key { serial, state, .. } if *state != 0 => self.serial = *serial,
             _ => {}
         }
