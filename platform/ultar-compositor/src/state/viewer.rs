@@ -26,6 +26,8 @@ pub enum Shown {
 pub struct Viewer {
     /// What it shows, from its first capture to its end.
     pub shown: Option<Shown>,
+    /// In one window: its last position is covered there, so a press goes nowhere.
+    astray: bool,
     /// Buttons held.
     buttons: Vec<u16>,
     /// Keys held and, in one window, the surface that got the press.
@@ -151,19 +153,21 @@ impl State {
                     Some(PointerGrab::Implicit(k)) => self.is_part_of(k, window),
                     Some(_) => false,
                 };
+                if let Some(v) = self.viewer_mut(client) {
+                    v.astray = !free;
+                }
                 if free {
                     self.pointer_to(x, y);
                 }
             }
             ViewerInput::Button { code, down } => {
-                let (x, y) = (self.pointer.x, self.pointer.y);
-                let may = !down || self.reaches(window, x, y);
+                let may = !down || self.points_into(client, window);
                 if may && self.viewer_mut(client).is_some_and(|v| v.hold(code, down)) {
                     self.button(code, down);
                 }
             }
             ViewerInput::Wheel { lines } => {
-                if self.reaches(window, self.pointer.x, self.pointer.y) {
+                if self.points_into(client, window) {
                     self.scroll(0.0, -f64::from(lines));
                 }
             }
@@ -211,6 +215,14 @@ impl State {
             at(content.x, content.w, x, image.width()),
             at(content.y, content.h, y, image.height()),
         ))
+    }
+
+    /// The viewer's last position was free, and the pointer still stands in the window (the
+    /// person here may have moved it).
+    fn points_into(&self, client: ClientId, window: SurfaceKey) -> bool {
+        let astray = |c: &super::Client| c.viewer.astray;
+        !self.clients.get(&client).is_none_or(astray)
+            && self.reaches(window, self.pointer.x, self.pointer.y)
     }
 
     /// The point is on the window's content or one of its menus, and nothing covers it there.

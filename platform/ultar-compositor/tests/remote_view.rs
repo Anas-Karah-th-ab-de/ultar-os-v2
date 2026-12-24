@@ -42,7 +42,7 @@ fn desktop() -> Compositor {
 fn picture(p: &mut Peer, comp: &mut Compositor, ask: Request) -> Option<(u32, u32, Vec<u32>)> {
     p.take();
     p.send(&ask);
-    let (mut size, mut rows) = ((0, 0), Vec::new());
+    let mut rows = Vec::new();
     for _ in 0..64 {
         p.pump(comp);
         comp.dispatch(Some(Duration::ZERO)).unwrap();
@@ -57,13 +57,12 @@ fn picture(p: &mut Peer, comp: &mut Compositor, ask: Request) -> Option<(u32, u3
             else {
                 continue;
             };
-            size = (width, height);
             rows.extend(
                 data.chunks_exact(4)
                     .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) & 0xff_ffff),
             );
             if last {
-                return Some((size.0, size.1, rows));
+                return Some((width, height, rows));
             }
         }
     }
@@ -435,7 +434,7 @@ fn a_frame_says_what_is_seen_until_the_client_ends() {
     let id = newest(&comp);
     let frame = comp.state.windows.last().unwrap().frame;
     let blue = viewed_frame::color(&comp.state) & 0xff_ffff;
-    let mut look = |comp: &mut Compositor, x: i32, y: i32| {
+    let look = |comp: &mut Compositor, x: i32, y: i32| {
         comp.render_now();
         comp.frame(OutputId(0)).unwrap().pixel(x, y).unwrap() & 0xff_ffff
     };
