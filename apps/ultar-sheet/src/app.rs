@@ -311,7 +311,7 @@ impl SheetApp {
                     }
                 }
                 self.warn_lossy();
-                self.offer_recovery(&path);
+                self.offer_recovery();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),
@@ -477,7 +477,11 @@ impl SheetApp {
     /// The window asked to close: `Out::Close` now, or after the answer to "save changes?".
     pub fn close_requested(&mut self) -> Result<(), UiError> {
         if !self.core.book.dirty() {
-            self.upkeep.recovery.clear();
+            // a copy that was offered and not answered waits for the next start
+            match self.ask {
+                Some(crate::ask::Ask::Recover(_)) => self.upkeep.recovery.leave(),
+                _ => self.upkeep.recovery.clear(),
+            }
             self.out.push(Out::Close);
             return Ok(());
         }
@@ -492,8 +496,7 @@ impl SheetApp {
     pub fn tick(&mut self, now: Instant) {
         if now.duration_since(self.upkeep.last_copy).as_secs() >= AUTOSAVE_SECS {
             self.upkeep.last_copy = now;
-            let path = self.core.book.path.clone();
-            let _ = self.upkeep.recovery.save(&self.core.book, path.as_deref());
+            let _ = self.upkeep.recovery.save(&self.core.book);
         }
     }
 

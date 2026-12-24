@@ -10,7 +10,7 @@ use crate::layout::{build, Geo, Layout, ParaCache};
 use crate::paint::{paper_x, Artist, Marks}; // physical
 use crate::place;
 use crate::pointer::PointerState;
-use crate::recovery::{self, Timer};
+use crate::recovery::Recovery;
 use crate::search::Find;
 use crate::state::{Doc, DocError};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ impl Default for Memo {
 }
 
 /// What goes out of the window and what waits to be sent: events for the shell, the
-/// assistant's answers, the autosave timer and the app's own clipboard.
+/// assistant's answers, the copy for crash recovery and the app's own clipboard.
 #[derive(Default)]
 pub(crate) struct Io {
     /// The window has a system picker ([`App::set_picker`]).
@@ -58,7 +58,7 @@ pub(crate) struct Io {
     pub(crate) saves: ultar_pick::Saves<Then>,
     /// The PDF that is being written into one.
     pub(crate) exports: ultar_pick::Saves<Then>,
-    pub(crate) timer: Timer,
+    pub(crate) recovery: Recovery,
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
     pub(crate) rich: Option<(String, Vec<Block>)>,
@@ -133,10 +133,28 @@ impl App {
         }
     }
 
+    /// Keeps copies of unsaved changes in `dir` from now on, and offers the one an earlier
+    /// window left behind.
+    pub fn set_recovery(&mut self, dir: PathBuf) -> Result<(), UiError> {
+        self.io.recovery = Recovery::new(dir);
+        if self.doc.dirty() {
+            return Ok(());
+        }
+        self.first_question();
+        self.rebuild()
+    }
+
     /// The first question of a new window: a crashed session's copy, else the warning about
     /// parts of the file that cannot be kept.
     fn first_question(&mut self) {
-        if let Some(copy) = recovery::pending(self.doc.path.as_deref(), &self.areas) {
+        // a document handed over open has no path: a copy of a new document is not its own
+        let handed_over = self.doc.path.is_none() && self.doc.kept.is_some();
+        let path = self.doc.path.as_deref();
+        let copy = match handed_over {
+            true => None,
+            false => self.io.recovery.find(path, &self.areas),
+        };
+        if let Some(copy) = copy {
             self.ask = Some(Ask::Recover { copy });
         } else if !self.doc.lossy.is_empty() && self.doc.kept.is_none() {
             // (a file handed over is never written over then, [`Doc::saves_in_place`])
@@ -498,11 +516,10 @@ impl App {
 
     /// Puts `doc` in the window (a new document, or one the assistant opened).
     pub(crate) fn install(&mut self, doc: Doc, uri: Option<String>) -> Result<(), UiError> {
-        recovery::remove(self.doc.path.as_deref(), &self.areas);
+        self.io.recovery.clear();
         self.io.saves.forget();
         self.doc = doc;
         self.open_uri = uri;
-        self.io.timer.reset();
         self.scroll = (0.0, 0.0);
         self.message = None;
         self.find = Find::default();
@@ -534,7 +551,11 @@ impl App {
     /// The window was asked to close.
     pub fn close_requested(&mut self) -> Result<(), UiError> {
         if !self.doc.dirty() {
-            recovery::remove(self.doc.path.as_deref(), &self.areas);
+            // a copy that was offered and not answered waits for the next start
+            match self.ask {
+                Some(Ask::Recover { .. }) => self.io.recovery.leave(),
+                _ => self.io.recovery.clear(),
+            }
             self.close_window();
             return Ok(());
         }
@@ -548,11 +569,9 @@ impl App {
     }
 
     /// Time passes (`now` from any steady clock): writes the crash-recovery copy of a
-    /// changed document every [`recovery::INTERVAL`].
+    /// changed document every [`crate::recovery::INTERVAL`].
     pub fn tick(&mut self, now: Duration) {
-        if self.io.timer.due(&self.doc, now) {
-            let _ = recovery::write(&self.doc, &self.areas);
-        }
+        self.io.recovery.tick(&self.doc, now);
     }
 
     // ---- the widgets -------------------------------------------------------
