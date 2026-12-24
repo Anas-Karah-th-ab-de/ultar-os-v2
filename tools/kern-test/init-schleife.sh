@@ -19,11 +19,12 @@ cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mdel -i "$W/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mmd -i "$W/esp.img" ::/ultar ::/schleife ::/schleife/dienste 2>/dev/null
 printf '1af4:1044\n' > "$W/treiberprozess"
-# the shipped service file, only its program and the fault are the test's
-{ echo 'args = ["--dma-fehler", "2000"]'; sed 's#^exec = .*#exec = "/bin/ultar-zufallsquelle"#' rootfs/etc/ultar/services/zufallsquelle.toml; } > "$W/kaputt.toml"
+# the shipped service file under its own name (only named driver services may keep the right device_handle), only its
+# program and the fault are the test's
+{ echo 'args = ["--dma-fehler", "2000"]'; sed 's#^exec = .*#exec = "/bin/ultar-zufallsquelle"#' rootfs/etc/ultar/services/zufallsquelle.toml; } > "$W/zufallsquelle.toml"
 cat > "$W/herz.toml" <<'T'
 exec = "/bin/busybox"
-args = ["sh", "-c", "echo HERZ-START; while :; do /bin/busybox sleep 1; done"]
+args = ["sh", "-c", "while :; do /bin/busybox sleep 1; done"]
 user = 855
 restart = "on-failure"
 T
@@ -42,7 +43,7 @@ wait $i
 echo "INIT-CODE $?"
 S
 mcopy -o -i "$W/esp.img" "$W/treiberprozess" ::/ultar/ && mcopy -o -i "$W/esp.img" "$W/init.toml" "$W/lauf.sh" ::/schleife/ \
-  && mcopy -o -i "$W/esp.img" "$W/kaputt.toml" "$W/herz.toml" ::/schleife/dienste/ \
+  && mcopy -o -i "$W/esp.img" "$W/zufallsquelle.toml" "$W/herz.toml" ::/schleife/dienste/ \
   && mcopy -o -i "$W/esp.img" "$INIT_BIN/ultar-init" "$INIT_BIN/ultar-zufallsquelle" ::/bin/ || { echo "INIT-SCHLEIFE: FEHLER (image)"; exit 1; }
 MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" SMP="${SMP:-2}" WAIT=200 \
@@ -55,8 +56,8 @@ want() { # <what> <condition as exit code>
 }
 starts=$(grep -ac "dma-fehlersturm - treiberprozess" "$LOG")
 want "the kernel ended the driver $starts times (ten short runs are the limit)" "$([ "$starts" = 10 ]; echo $?)"
-grep -aq "failed kaputt reason=crash_loop" "$LOG"; want "init gave up on it and said so" $?
-[ "$(grep -ac "HERZ-START" "$LOG")" = 1 ]; want "the other service went on without a restart" $?
+grep -aq "failed zufallsquelle reason=crash_loop" "$LOG"; want "init gave up on it and said so" $?
+[ "$(grep -ac "\] start herz " "$LOG")" = 1 ] && grep -aqE "exit herz .*signal=15 ran_ms=1[0-9]{5}" "$LOG"; want "the other service went on without a restart" $?
 [ "$(grep -ac "freigegeben: bus-master aus, meldungen aus, flr" "$LOG")" -ge 10 ]; want "every time the device was quiet and reset" $?
 grep -aq "INIT-CODE 0" "$LOG"; want "init ended in order" $?
 sed '1,/INIT-CODE/d' "$LOG" | grep -aq "zufallsquelle: runde 1"; want "afterwards a good driver takes the device" $?

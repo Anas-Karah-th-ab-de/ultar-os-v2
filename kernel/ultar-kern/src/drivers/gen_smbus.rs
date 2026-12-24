@@ -86,9 +86,9 @@ impl Driver for Drv {
     }
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[4].filter(|b| b.io).ok_or("E/A-Bereich (BAR4) fehlt")?;
-        // E/A-Zugriff im Befehlsregister an, Unterbrechungen aus; HOSTC: Controller ein, kein SMI, kein I2C-Modus
+        // E/A-Zugriff im Befehlsregister an, Unterbrechungen aus, kein Bus-Master (der Controller macht keine DMA); HOSTC: Controller ein, kein SMI, kein I2C-Modus
         let cmd = d.r32(0x04) & 0xffff;
-        d.w32(0x04, cmd | 0x0401);
+        d.w32(0x04, cmd & !0x4 | 0x0401);
         let hostc = d.r32(0x40);
         d.w32(0x40, (hostc & !0x06) | 0x01);
         let b = bar.addr as u16;
