@@ -75,5 +75,10 @@ PY
   echo "windows-e2e: screenshot ${x%.xwd}.png"
 done
 grep -q '^FOREIGN-WINDOWS-E2E: ALLES OK$' "$LOG" || { tail -40 "$LOG"; fail "the test did not run (skipped?)"; }
+# the same area on the real bridge and the real compositor: Wine's Wayland driver
+ULTAR_WINE_AREA="$OUT/linux" ULTAR_WAYLAND_SHOTS="$SHOTS" \
+  cargo test -q -p ultar-wayland --test wine -- --nocapture >"$LOG" 2>&1 || { tail -40 "$LOG"; fail "Wine on the real bridge"; }
+grep -q '^WINE-WAYLAND: ALLES OK$' "$LOG" || { tail -40 "$LOG"; fail "Wine on the real bridge did not run"; }
+echo "WINE-WAYLAND: ALLES OK"
 rm -f "$LOG"
 echo "FOREIGN-WINDOWS-E2E: ALLES OK"
