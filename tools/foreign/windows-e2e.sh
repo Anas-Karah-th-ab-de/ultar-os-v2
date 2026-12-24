@@ -1,5 +1,5 @@
 #!/bin/sh
-# End to end of Windows programs on Linux (root, real cells): stage P4 of docs/FREMD-APPS.md,
+# End to end of Windows programs on Linux (root, real cells): stage P4 of docs/archiv/FREMD-APPS.md,
 # system/core/ultar-launcher/tests/foreign_windows_e2e.rs with the Linux area of
 # tools/foreign/make-linux-runtime.sh (component "windows"; Xvfb/xwd for the screenshot are
 # test-only extras, never shipped) and two real, free Windows installers.

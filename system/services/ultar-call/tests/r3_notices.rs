@@ -1,5 +1,5 @@
 //! Security review r3 (device identity), finding R3-1: the server tells every connected device
-//! when a lost-device recovery starts (`docs/DEVICE-IDENTITY.md` §5.7/§5.8, threat A3); the call
+//! when a lost-device recovery starts (`docs/archiv/DEVICE-IDENTITY.md` §5.7/§5.8, threat A3); the call
 //! backend must hand that notice to the user interface.
 
 use std::sync::Arc;

@@ -2,7 +2,7 @@
 //! places under `/data/ultar`, and the operations that read or write them.
 //!
 //! The device's identity is its key ([`crate::keystore`]); the device id is derived from the
-//! public key, not from serial numbers (`docs/DEVICE-IDENTITY.md`). [`DeviceHome`] does the same
+//! public key, not from serial numbers (`docs/archiv/DEVICE-IDENTITY.md`). [`DeviceHome`] does the same
 //! on any directory, which is what the tests use.
 
 use crate::client::Client;

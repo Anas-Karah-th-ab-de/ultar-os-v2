@@ -6,7 +6,7 @@
 //! from the pipe's frame counter and time stamp, checks scan-out with the pipe CRC, watches
 //! hot-plug and reads EDID over AUX/DDC. Stage B: DisplayPort mode set on the Type-C ports.
 //! The logic lives in `drivers/kernel/intel-display` (pure, tested on the host); this module adds
-//! MMIO, memory and the kernel interfaces. Documentation: `docs/integration/intel-display.md`.
+//! MMIO, memory and the kernel interfaces. Documentation: `docs/archiv/integration/intel-display.md`.
 //!
 //! On by default with a start guard (`guard.rs`, rules in `ultar_intel_display::optin`): a start
 //! with the driver that did not finish brings the next start back to the firmware picture; `off`

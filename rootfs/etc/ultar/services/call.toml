@@ -11,7 +11,7 @@ args = [
     # account server, the device key stays in the account service, sound through the sound
     # server's stream socket /run/ultar/audio/system.calld.sock (--audio).
     "--account",
-    # Calls between the person's devices (docs/integration/mesh-calls.md): a ringing Ultar-number
+    # Calls between the person's devices (docs/archiv/integration/mesh-calls.md): a ringing Ultar-number
     # call is offered to paired devices with the right "Anrufe und Ton" (off after pairing), and
     # this device answers calls that another device offers. The voice goes over the end-to-end
     # encrypted mesh. Mobile-network calls are not offered: no modem voice stream

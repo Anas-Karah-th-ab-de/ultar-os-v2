@@ -1,5 +1,5 @@
 //! `ultar-camerad` – the one holder of the camera (UI plan §3.3, S23;
-//! `docs/integration/ultar-foreign.md` § Camera).
+//! `docs/archiv/integration/ultar-foreign.md` § Camera).
 //!
 //! **Everybody comes through here.** The kernel's camera node opens only with the kernel
 //! right `camera`, which this service alone holds: the camera app (socket for the system's

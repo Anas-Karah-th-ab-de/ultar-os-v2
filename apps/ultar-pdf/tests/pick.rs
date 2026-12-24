@@ -1,4 +1,4 @@
-//! The reader with a system picker (`docs/integration/file-picker.md`): "open" asks the
+//! The reader with a system picker (`docs/archiv/integration/file-picker.md`): "open" asks the
 //! person in the Files window and reads the open file that is handed over – for reading
 //! only, without a path or an address. The test plays the window: it answers with the
 //! file the launcher would hand over.

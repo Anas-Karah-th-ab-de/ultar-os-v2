@@ -1,6 +1,6 @@
 # Phone shell (ultar-mobile, role ui.shell as user 816): status bar and navigation bar,
 # home screen with pages and dock, quick settings, recent apps and search
-# (docs/MOBILE.md). Separate from the desktop shell (desktop.toml). Starts apps only
+# (docs/archiv/MOBILE.md). Separate from the desktop shell (desktop.toml). Starts apps only
 # through the app launcher (launcher.start).
 editions = ["phone"]
 manual = true

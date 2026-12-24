@@ -1,7 +1,7 @@
 //! Which settings of the panels added for DESKTOP-SPEC §8/§12.3 a service puts into effect
 //! today. A row whose setting nothing follows yet is not shown (UI-UMBAU B4, rule R2): only
 //! with the developer option [`SHOW_PLANNED`] on does it appear, disabled with the note "not
-//! yet available in this version" (docs/integration/settings-wiring.md lists every one and
+//! yet available in this version" (docs/archiv/integration/settings-wiring.md lists every one and
 //! what it waits for).
 
 use ultar_bus::messages::settings::{ItemInfo, PanelInfo, SettingValue};

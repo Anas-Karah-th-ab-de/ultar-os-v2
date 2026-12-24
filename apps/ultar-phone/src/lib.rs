@@ -4,7 +4,7 @@
 //!
 //! * [`model`] – what is shown (state of the call service, typed number, filter, dialogs);
 //! * [`view`] – the toolkit tree of a model (`ultar-ui` widgets and tokens only);
-//! * [`app::PhoneApp`] – input, clicks ([`click`], every action of `docs/ui/CLICKS.md`),
+//! * [`app::PhoneApp`] – input, clicks ([`click`], every action of `docs/referenz/CLICKS.md`),
 //!   requests to the call service through a [`port::CallPort`] (bus contract
 //!   `ultar_bus::messages::call`) and platform requests through a [`port::Host`];
 //! * [`contacts`] – the person's contacts: listed, added, changed and removed through a

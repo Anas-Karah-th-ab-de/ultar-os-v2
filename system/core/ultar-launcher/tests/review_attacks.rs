@@ -142,7 +142,7 @@ fn a_revoke_takes_effect_even_if_the_rights_file_cannot_be_written() {
     );
 }
 
-/// B-06 (docs/SECURITY-AUDIT.md): a stolen store key is revoked by a signed list the Store
+/// B-06 (docs/archiv/SECURITY-AUDIT.md): a stolen store key is revoked by a signed list the Store
 /// publishes. From then on no package of that key installs and no app it signed starts –
 /// while a system app goes on. An older list does not bring the key back, and a list that
 /// is not signed by a system key changes nothing.

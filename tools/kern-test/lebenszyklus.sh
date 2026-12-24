@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The whole life of an installation on ONE disk, with ONE firmware variable store (Secure Boot on, laboratory keys) and
-# ONE TPM (swtpm), as on a device (OFFEN-PLAN 7.29 d; docs/integration/installer-boot.md, "Life cycle test"):
+# ONE TPM (swtpm), as on a device (OFFEN-PLAN 7.29 d; docs/archiv/integration/installer-boot.md, "Life cycle test"):
 #   installation from the medium (data encrypted, PIN) -> first start: account, key sealed in the TPM -> the person's
 #   files -> update N to N+1 -> trial start, confirmed -> floor raised -> a broken update, three trials, return by
 #   itself -> the older release N-1 refused -> both system slots damaged: rescue image -> repair from a medium

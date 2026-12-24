@@ -1,6 +1,6 @@
 //! Kernel device events (uevents) from an `AF_NETLINK` socket of protocol
 //! `NETLINK_KOBJECT_UEVENT` – the same on the Ultar kernel
-//! (`docs/integration/kernel-device-interfaces.md`) and on Linux.
+//! (`docs/archiv/integration/kernel-device-interfaces.md`) and on Linux.
 //!
 //! Safe through `rustix::net`. A message is `ACTION@DEVPATH\0KEY=VALUE\0…`;
 //! messages of the user-space device manager on Linux (`libudev` header) are

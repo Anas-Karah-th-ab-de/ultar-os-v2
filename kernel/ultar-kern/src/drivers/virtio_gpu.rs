@@ -14,7 +14,7 @@
 //!
 //! Everything the device answers is untrusted: sizes, counts and lengths are checked and
 //! clamped, an answer that does not come within [`TIMEOUT_MS`] stops the driver (the picture
-//! freezes, the kernel goes on). See `docs/integration/virtio-gpu.md`.
+//! freezes, the kernel goes on). See `docs/archiv/integration/virtio-gpu.md`.
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{Driver, Result};

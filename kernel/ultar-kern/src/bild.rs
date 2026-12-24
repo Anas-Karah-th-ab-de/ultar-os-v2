@@ -1,7 +1,7 @@
 //! Drawing tools of the kernel's own screens (start picture, start page, installer): the colours, the
 //! embedded vector fonts (Noto Sans regular and bold, Noto Sans Arabic, drawn with `ab_glyph`), the
 //! off-screen [`Canvas`] and its copy to the framebuffer.
-//! Moved unchanged out of `install.rs` (docs/architecture/kern-altlast-3.7.md, S1).
+//! Moved unchanged out of `install.rs` (docs/archiv/architecture/kern-altlast-3.7.md, S1).
 
 use crate::efi::Framebuffer;
 use alloc::vec;
@@ -266,7 +266,7 @@ impl Canvas {
         }
         sc
     }
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
     fn cursor(&mut self, x: i32, y: i32) {
         // Pfeil 12×19 aus Zeilenbreiten
         const B: [i32; 17] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 7, 7, 4, 4, 3, 2];

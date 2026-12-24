@@ -1,4 +1,4 @@
-//! qs.wifi.list, the join dialog, qs.vpn and qs.vpn.list (docs/integration/system-services.md
+//! qs.wifi.list, the join dialog, qs.vpn and qs.vpn.list (docs/archiv/integration/system-services.md
 //! §3): each click makes exactly its contract's call; the password goes from the field into
 //! `net.join` only; the networks and connections follow the service.
 

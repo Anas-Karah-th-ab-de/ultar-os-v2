@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the bundle of the browser's full engine (WPE WebKit, docs/integration/wpe-engine.md) for an image – the TV box
+# Makes the bundle of the browser's full engine (WPE WebKit, docs/archiv/integration/wpe-engine.md) for an image – the TV box
 # (--arch armv7, default) or the PC (--arch x86_64, OFFEN-PLAN 2.5c):
 #   usr/lib/ultar/web/libexec/ultar-web-engine     the engine host (loader and run path patched to the bundle)
 #   usr/lib/ultar/web/libexec/wpe-webkit-2.0/      WebKit's page and network processes

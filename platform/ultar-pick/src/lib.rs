@@ -1,4 +1,4 @@
-//! An app's way to a file the person chooses (`docs/integration/file-picker.md`): the app
+//! An app's way to a file the person chooses (`docs/archiv/integration/file-picker.md`): the app
 //! asks the launcher (`launcher.pick`), the launcher starts the Files window as the picker
 //! and hands the chosen file over **open**. The app gets no path and needs no file area.
 //!
@@ -10,7 +10,7 @@
 //!   leaves the file as it was. A new file the app does not want is removed again.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
-//!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
+//!   id is what it reports as its activity's file (`docs/archiv/integration/ultar-mesh.md`).
 //! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
 //!   from a file that was handed over.
 

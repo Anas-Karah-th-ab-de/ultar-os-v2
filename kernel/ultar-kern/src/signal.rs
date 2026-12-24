@@ -10,7 +10,7 @@ pub const SIGINT: u64 = 2;
 pub const SIGKILL: u64 = 9;
 pub const SIGSEGV: u64 = 11;
 pub const SIGPIPE: u64 = 13;
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub const SIGTERM: u64 = 15;
 pub const SIGCHLD: u64 = 17;
 const SA_ONSTACK: u64 = 0x0800_0000;

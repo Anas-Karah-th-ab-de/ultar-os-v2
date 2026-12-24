@@ -1,6 +1,6 @@
 # Font pack `Hebr` (Hebrew script) – where each file comes from
 
-A font pack (`platform/ultar-ui/src/text/font_packs.rs`, `docs/integration/sprachpakete.md`): a
+A font pack (`platform/ultar-ui/src/text/font_packs.rs`, `docs/archiv/integration/sprachpakete.md`): a
 language whose `lang.toml` says `script = "Hebr"` gets these faces at run time. Debug builds read
 this folder; the system reads `/usr/share/ultar/fonts/Hebr/` (image) and `/data/ultar/fonts/Hebr/`
 (signed package of kind `font`).

@@ -1,4 +1,4 @@
-//! Installing an app from another system from Files (docs/FREMD-APPS.md, stage P3): the
+//! Installing an app from another system from Files (docs/archiv/FREMD-APPS.md, stage P3): the
 //! sheet asks the service, starts with every permission off, says that nothing was checked,
 //! follows the job and opens the app; what cannot be installed says why. Every button is
 //! clicked; the sheet is drawn in Arabic and English, dark and light

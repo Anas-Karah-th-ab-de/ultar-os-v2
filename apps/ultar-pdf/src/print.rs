@@ -1,4 +1,4 @@
-//! Printing (OFFEN-PLAN 11.20, `docs/integration/ultar-print.md`): the reader asks the print
+//! Printing (OFFEN-PLAN 11.20, `docs/archiv/integration/ultar-print.md`): the reader asks the print
 //! service for the printers the person added, adds one by its address, and prints the
 //! document as it is shown (changes included). A printer that takes PDF gets the document's
 //! bytes; any other gets PWG raster, which the reader draws here page by page

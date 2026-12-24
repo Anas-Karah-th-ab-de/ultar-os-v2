@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production path without GitHub (SECURITY-AUDIT R-22, docs/integration/delivery.md "Production path"): a release is
+# Production path without GitHub (SECURITY-AUDIT R-22, docs/archiv/integration/delivery.md "Production path"): a release is
 # signed only on an offline signing computer, only for exactly the files two different people approved, and only
 # after every gate passed on that commit.
 #
@@ -146,7 +146,7 @@ print("Wurzel", " ".join(roots), "ist kein Online-Schlüssel, Unterschlüssel vo
 PY
 }
 
-# Every gate a release commit must pass (docs/security/SECURITY-CI-REQUIREMENTS.md), run here instead of in GitHub.
+# Every gate a release commit must pass (docs/archiv/security/SECURITY-CI-REQUIREMENTS.md), run here instead of in GitHub.
 tore() {
   local fail=0
   cd "$ROOT"

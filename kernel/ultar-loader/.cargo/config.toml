@@ -16,7 +16,7 @@ build-std-features = ["compiler-builtins-mem"]
 # target has no SSE code generation
 [target.x86_64-unknown-uefi]
 # /Brepro: the PE time stamp and the CodeView id are a hash of the content, not the build time
-# (reproducible builds, docs/integration/release.md "Reproducible builds")
+# (reproducible builds, docs/archiv/integration/release.md "Reproducible builds")
 rustflags = ["--cfg", 'curve25519_dalek_backend="serial"', "-C", "link-arg=/Brepro"]
 
 [profile.release]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks a delivery of Ultar OS on the recipient's computer (docs/integration/release.md "Integrity check for recipients").
+"""Checks a delivery of Ultar OS on the recipient's computer (docs/archiv/integration/release.md "Integrity check for recipients").
 One file, Python 3.9 or newer and ssh-keygen, no network.
 
   pruefe-lieferung.py <folder> --signierer <ultar-allowed-signers> [--fingerabdruck SHA256:…] [--commit <sha>] [--teil]

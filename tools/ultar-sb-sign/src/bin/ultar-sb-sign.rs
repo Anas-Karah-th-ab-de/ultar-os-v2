@@ -6,7 +6,7 @@
 //!                      [--issuer-cert <crt> --issuer-key ext:<name>] --out <crt>    (PEM; self-signed without issuer)
 //!   ultar-sb-sign public ext:<name>                  Ed25519: 64 hex digits; RSA: hex of the SubjectPublicKeyInfo
 //!
-//! The signer program is the one in ULTAR_SIGNER (system/core/ultar-signer). docs/integration/secure-boot.md.
+//! The signer program is the one in ULTAR_SIGNER (system/core/ultar-signer). docs/archiv/integration/secure-boot.md.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 

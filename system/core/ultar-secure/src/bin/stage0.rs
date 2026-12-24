@@ -15,7 +15,7 @@
 //!      verschieben, switch_root, exec init
 //!
 //! Der Root-Hash wird erst nach Schritt 4 benutzt und nur aus den geprüften Bytes gelesen.
-//! Grenzen (docs/integration/verity-start.md): stage0 selbst liegt außerhalb des geprüften
+//! Grenzen (docs/archiv/integration/verity-start.md): stage0 selbst liegt außerhalb des geprüften
 //! Bereichs; ohne Secure Boot kann, wer den Flash beschreibt, stage0 mit austauschen. Der Zähler
 //! liegt auf der Platte, nicht im TPM.
 

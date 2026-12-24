@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sb-pc.sh – sb.sh in Git Bash on a Windows PC (docs/integration/secure-boot.md, "Beelink G1: keys on the PC").
+# sb-pc.sh – sb.sh in Git Bash on a Windows PC (docs/archiv/integration/secure-boot.md, "Beelink G1: keys on the PC").
 #   sb-pc.sh keys  <keys-dir>                 PK, KEK, db with a passphrase (asked twice on this terminal)
 #   sb-pc.sh enrol <keys-dir> <out-dir> [<db.crt>]  .cer/.esl for setup mode (no efitools on Windows: no .auth)
 # Git Bash only finds "python", not "python3": a shim in a private directory points python3 at it.

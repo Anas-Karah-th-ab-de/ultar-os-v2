@@ -53,7 +53,7 @@ fn security_dir(head: &[u8], opt: usize, opt_size: usize) -> Result<Option<(u32,
 
 /// The certificate table (Authenticode signature) of the image whose first bytes are `head`: its file offset and
 /// size, or `None` when the image carries none. The release server signs a start image with Authenticode BEFORE
-/// it writes the start-image trailer behind it (`docs/integration/secure-boot.md`); this tells the two states apart.
+/// it writes the start-image trailer behind it (`docs/archiv/integration/secure-boot.md`); this tells the two states apart.
 pub fn cert_table(head: &[u8], machine: u16) -> Result<Option<(u32, u32)>, PeError> {
     image_len(head, machine)?;
     let pe = u32_at(head, 0x3C)? as usize;

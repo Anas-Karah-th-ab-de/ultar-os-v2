@@ -1,6 +1,6 @@
 //! The Store's deep link: `store://app/<id>` opens an app's page, `store://app/<id>?action=remove`
 //! opens it with the removal dialog (the shell's "Details in Store" / "Remove app",
-//! docs/integration/desktop-shell.md). The launcher hands the URI to a fresh instance as data in
+//! docs/archiv/integration/desktop-shell.md). The launcher hands the URI to a fresh instance as data in
 //! `ULTAR_OPEN_URI` (never on the command line); the manifest declares the scheme
 //! (`[open] schemes = ["store"]`).
 //!

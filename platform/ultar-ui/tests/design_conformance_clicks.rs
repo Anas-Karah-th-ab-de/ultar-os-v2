@@ -1,4 +1,4 @@
-//! Design conformance – click list (docs/ui/CLICKS.md) for the actions the toolkit itself
+//! Design conformance – click list (docs/referenz/CLICKS.md) for the actions the toolkit itself
 //! defines (`menu.open`, `menu.item`, `select.option`, `tabs.tab`, `sheet.close`,
 //! `toast.action`, `toast.close`) and the sizes of the boards "Menus" and "Bricks".
 //! Every test drives the real widgets with synthetic pointer and keyboard input and checks the

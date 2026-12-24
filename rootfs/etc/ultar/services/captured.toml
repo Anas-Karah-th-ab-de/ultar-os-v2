@@ -1,4 +1,4 @@
-# Screenshot service (docs/integration/system-services.md): reads one output
+# Screenshot service (docs/archiv/integration/system-services.md): reads one output
 # from the compositor (right ui.capture for this user only,
 # compositor-rights.toml) and saves a PNG in the Pictures folder of the
 # person in front, owned by that person (session.state, account.users).
@@ -19,7 +19,7 @@ netz = "aus"
 # picture to the person (chown); nothing else this service does needs it.
 rights = ["file_admin"]
 notify = true
-# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `capture`
+# Runs only while it is needed (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of `capture`
 # starts it (who is in front: retained session.state and account.users), a minute of quiet ends it.
 after = ["bus"]
 manual = true

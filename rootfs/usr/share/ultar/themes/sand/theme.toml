@@ -1,4 +1,4 @@
-# Example theme pack "Sand" (docs/integration/themen.md). Roles left out keep the system's values.
+# Example theme pack "Sand" (docs/archiv/integration/themen.md). Roles left out keep the system's values.
 id = "sand"
 version = "1"
 name.en = "Sand"

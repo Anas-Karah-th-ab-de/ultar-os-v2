@@ -1,4 +1,4 @@
-//! User namespaces (OFFEN-PLAN 3.18, P1.2; draft in `docs/integration/kernel-isolation.md`, "User
+//! User namespaces (OFFEN-PLAN 3.18, P1.2; draft in `docs/archiv/integration/kernel-isolation.md`, "User
 //! namespaces"): the id window (`cred.rs`) made general, not a new privilege path.
 //!
 //! * `unshare(CLONE_NEWUSER)`: only with the right `SET_ID`, only single-threaded, once per process, and

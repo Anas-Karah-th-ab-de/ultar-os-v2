@@ -1,6 +1,6 @@
 //! Device identity on the device side: the key-derived device id, the signed transcripts and the
 //! server name they are bound to. Mirrors `ultraos-server/src/identity.rs`; the layout is fixed
-//! by `docs/DEVICE-IDENTITY.md` §3–§4 and checked against the server in the end-to-end tests.
+//! by `docs/archiv/DEVICE-IDENTITY.md` §3–§4 and checked against the server in the end-to-end tests.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use sha2::{Digest, Sha256};
@@ -15,7 +15,7 @@ pub const CHALLENGE_BYTES: usize = 32;
 /// Length of the mesh's static X25519 public key in bytes.
 pub const MESH_KEY_BYTES: usize = 32;
 /// Label of the statement that binds the mesh key of a device to its device key until a
-/// moment (`docs/DEVICE-IDENTITY.md` §4.1). Not a [`Purpose`]: no server, account or challenge
+/// moment (`docs/archiv/DEVICE-IDENTITY.md` §4.1). Not a [`Purpose`]: no server, account or challenge
 /// enters it.
 pub const MESH_BINDING_LABEL: &str = "ultar-device-mesh-v2";
 /// Label of the older statement without an end (nothing signs it any more; the checking sides

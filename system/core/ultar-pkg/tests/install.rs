@@ -151,7 +151,7 @@ fn garbage_files_and_path_like_ids_are_rejected() {
     }
 }
 
-/// A manifest after `docs/APP-RULES.md` §3 (`[permissions]` as a table, `[limits]`) can be
+/// A manifest after `docs/referenz/APP-REGELN.md` §3 (`[permissions]` as a table, `[limits]`) can be
 /// packed and signed, and the launcher gets exactly the signed bytes back.
 #[test]
 fn app_rules_manifest_is_signed_and_its_bytes_come_back_verified() {

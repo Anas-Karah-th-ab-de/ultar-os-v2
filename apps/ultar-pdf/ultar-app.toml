@@ -1,4 +1,4 @@
-# Ultar PDF reader – app manifest (docs/APP-RULES.md §3).
+# Ultar PDF reader – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "pdf"
 version     = "0.1.0"
 publisher   = "km-code-craft"

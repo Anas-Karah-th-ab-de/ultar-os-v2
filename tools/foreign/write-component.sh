@@ -1,6 +1,6 @@
 #!/bin/sh
-# Writes the UNSIGNED runtime component of a Linux area (docs/integration/ultar-foreign.md, „Der
-# Linux-Bereich als Komponente“; docs/integration/portal-publish.md, kind "components"):
+# Writes the UNSIGNED runtime component of a Linux area (docs/archiv/integration/ultar-foreign.md, „Der
+# Linux-Bereich als Komponente“; docs/archiv/integration/portal-publish.md, kind "components"):
 #
 #   tools/foreign/write-component.sh TREE DEST NAME [EXTRA-PAYLOAD-FILE ...]
 #

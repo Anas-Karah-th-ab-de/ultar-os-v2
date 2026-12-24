@@ -1,8 +1,8 @@
 //! Sitzungsweiche des Installationsmediums.
 //!
-//! Der Kern enthält keinen Installer (docs/architecture/kern-altlast-3.7.md, S4): installiert wird mit
+//! Der Kern enthält keinen Installer (docs/archiv/architecture/kern-altlast-3.7.md, S4): installiert wird mit
 //! `ultar-installer-ui` in der Sitzung `installer`, die `ultar-init` startet, wenn die Marke `ultar-installer` auf
-//! der Startpartition des Mediums die Zeile `session=init` hat (docs/integration/installer-boot.md). Hier steht nur,
+//! der Startpartition des Mediums die Zeile `session=init` hat (docs/archiv/integration/installer-boot.md). Hier steht nur,
 //! ob von einem Installationsmedium gestartet wurde und ob dessen Sitzung läuft (`/proc/cmdline`, `rawpart.rs`).
 
 use alloc::string::String;

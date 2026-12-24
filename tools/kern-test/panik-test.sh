@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kernel stop and its protections in QEMU (SECURITY-AUDIT K-08/K-09, PRE-PRODUCTION-REMEDIATION-PLAN 3.5/3.6,
-# kernel/ultar-kern/src/panik.rs, testfehler.rs, docs/integration/kernel-stopp.md):
+# kernel/ultar-kern/src/panik.rs, testfehler.rs, docs/archiv/integration/kernel-stopp.md):
 #   1. the shipped kernel: no fault on order (`testfehler` unknown), no record (`absturz` = -), user stacks that run
 #      over their end are caught and write nothing beside them (stapeltest, with its own counter-checks), the gate
 #      refuses a test kernel (check-kern-ferntest.sh),

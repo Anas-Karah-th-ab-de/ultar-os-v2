@@ -1,5 +1,5 @@
 //! End to end on Linux (root, real cells): Windows programs (`.exe`, `.msi`) of the person
-//! through `ultar-foreign` and the launcher – stage P4 of `docs/FREMD-APPS.md`.
+//! through `ultar-foreign` and the launcher – stage P4 of `docs/archiv/FREMD-APPS.md`.
 //!
 //! `tools/foreign/windows-e2e.sh` builds the Linux area with the component „Windows
 //! programs“ (and, for this test only, Xvfb/xwd for a screenshot) and sets:

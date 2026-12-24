@@ -1,4 +1,4 @@
-# Task service (docs/integration/ultar-tasks.md): what runs on the machine and how busy it is, for
+# Task service (docs/archiv/integration/ultar-tasks.md): what runs on the machine and how busy it is, for
 # the task manager app. Reads /proc in the machine's own process view and the service files (how a
 # service is started); ends nothing itself and holds no kernel right – an app is ended through the
 # launcher, a service through the service manager under init.tasks (never a protected one or one
@@ -15,7 +15,7 @@ syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
 notify = true
-# Runs only while the task manager is open (docs/architecture/adr-wecken-und-ruhe.md): a call of
+# Runs only while the task manager is open (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of
 # `tasks` starts it, a minute of quiet ends it.
 after = ["bus"]
 manual = true

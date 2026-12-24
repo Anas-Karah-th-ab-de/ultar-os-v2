@@ -59,7 +59,7 @@ pub fn ausgehend_erlaubt(proto: u8, dst: [u8; 4], dport: u16) -> bool {
     false
 }
 
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub fn verworfen() {
     VERWORFEN.fetch_add(1, Ordering::Relaxed);
 }

@@ -8,7 +8,7 @@
 ultar-busd = 1_750_000
 udrv = 1_600_000
 ultar-i18n-check = 650_000
-# Targets for programs that do not exist yet (docs/PLAN.md §3.6).
+# Targets for programs that do not exist yet (docs/archiv/PLAN.md §3.6).
 ultar-stage0 = 1_500_000
 ultar-init = 2_500_000
 ultar-devd = 3_000_000

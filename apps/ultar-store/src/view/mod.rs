@@ -10,7 +10,7 @@
 //! [`build`] rebuilds the whole tree for the current [`Store`] and fills a
 //! [`HitMap`]: every clickable node is bound to exactly one [`StoreAction`],
 //! so there are no dead clicks, and the click tests iterate the map to prove
-//! every `store.*` action of docs/ui/CLICKS.md does what it says.
+//! every `store.*` action of docs/referenz/CLICKS.md does what it says.
 
 use crate::action::StoreAction;
 use crate::catalog::Loc;

@@ -2,7 +2,7 @@
 # "New routine" with the four triggers the owner allowed (21.12.2026: time, new file in a folder, device,
 # message – the message with its warning). Approved by the owner 21.12.2026 (design/entwuerfe, PR #199);
 # moved here with its code. Only bricks of gen.py, only tokens.
-# Contract: system/core/ultar-bus/src/messages/agent_flows.rs · notes: docs/integration/ultar-agentd.md
+# Contract: system/core/ultar-bus/src/messages/agent_flows.rs · notes: docs/archiv/integration/ultar-agentd.md
 from gen import *
 from b3 import settings
 W, H = 360, 225

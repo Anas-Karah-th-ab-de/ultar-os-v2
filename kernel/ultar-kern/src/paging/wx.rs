@@ -1,5 +1,5 @@
 //! W^X in the kernel's identity map (PRE-PRODUCTION-READY P1.1, remediation plan 3.3 / K-04,
-//! `docs/integration/kernel-cpu-schutz.md`).
+//! `docs/archiv/integration/kernel-cpu-schutz.md`).
 //!
 //! `paging::init` maps all memory with 2-MiB pages that are writable and executable. Once the
 //! kernel's memory allocator runs, [`protect`] turns that into W^X without exceptions:

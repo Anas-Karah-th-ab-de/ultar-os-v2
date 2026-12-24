@@ -7,7 +7,7 @@
 //! the person's file areas, while this service handles untrusted USB file systems and must
 //! not reach them. `storage.trim` and `storage.clean_old_updates` are **not** followed
 //! here either: nothing in this service can put them into effect
-//! (docs/integration/settings-wiring.md says why).
+//! (docs/archiv/integration/settings-wiring.md says why).
 
 use ultar_bus::messages::settings::SettingValue;
 

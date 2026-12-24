@@ -1,7 +1,7 @@
 //! # ultar-update – the system updater of Ultar OS
 //!
 //! **Area:** system core (area 3 of the seven areas, plan §3.0). Design, threat model, formats
-//! and state machine: `docs/SYSTEM-UPDATE.md`. Closes review finding S16.
+//! and state machine: `docs/archiv/SYSTEM-UPDATE.md`. Closes review finding S16.
 //!
 //! ## What it guarantees
 //!

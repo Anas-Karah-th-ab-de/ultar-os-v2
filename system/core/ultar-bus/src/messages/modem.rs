@@ -138,7 +138,7 @@ impl Call for ModemSetData {
     type Reply = ModemData;
 }
 
-/// `modem.imei` – the IMEI of the modem (`docs/DEVICE-IDENTITY.md` §12).
+/// `modem.imei` – the IMEI of the modem (`docs/archiv/DEVICE-IDENTITY.md` §12).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct ModemImei;
 

@@ -1,4 +1,4 @@
-//! Steering a device from the company portal (`docs/PORTAL-KONTO.md` §Geräte steuern).
+//! Steering a device from the company portal (`docs/archiv/PORTAL-KONTO.md` §Geräte steuern).
 //!
 //! The customer picks one of a **fixed, harmless set** of commands in "Meine Ultar-Geräte":
 //! `ring` (the device alerts loudly, also when silenced), `lock` (the session locks; the person

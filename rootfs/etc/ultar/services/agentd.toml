@@ -1,4 +1,4 @@
-# The helper (docs/integration/ultar-agentd.md): takes one request in the person's words
+# The helper (docs/archiv/integration/ultar-agentd.md): takes one request in the person's words
 # and acts through the bus. It thinks with the device's own language model, with one a
 # paired device lends, or – without either – understands only a few fixed requests.
 exec = "/usr/bin/ultar-agentd"
@@ -22,6 +22,6 @@ restart = "always"
 [cgroup]
 "memory.max" = "24M"
 # Threads count: one per followed topic (eight since the flow triggers of OFFEN-PLAN 5.10), the
-# bus, the log, the audit link and the workers of calls in flight (docs/integration/ultar-agentd.md).
+# bus, the log, the audit link and the workers of calls in flight (docs/archiv/integration/ultar-agentd.md).
 "pids.max" = "32"
 "cpu.weight" = "50"

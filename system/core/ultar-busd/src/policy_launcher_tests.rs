@@ -1,5 +1,5 @@
 //! Checks the shipped bus policy around the launcher: who frees apps through it and hears their
-//! windows and streams, and handing files over (`docs/integration/file-picker.md`): who gets an
+//! windows and streams, and handing files over (`docs/archiv/integration/file-picker.md`): who gets an
 //! open file from the launcher, who makes and redeems tickets, and how an app proves its file.
 //! Split off from `policy_tests.rs`; same parser, same policy file.
 

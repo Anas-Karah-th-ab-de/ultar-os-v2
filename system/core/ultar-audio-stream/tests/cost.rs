@@ -1,5 +1,5 @@
 //! What it costs to carry sound over the stream socket (the measurement behind the choice of
-//! raw PCM over a Unix socket instead of a shared-memory ring, `docs/integration/ultar-audiod.md`):
+//! raw PCM over a Unix socket instead of a shared-memory ring, `docs/archiv/integration/ultar-audiod.md`):
 //! ten seconds of 48 kHz stereo (the hardest case: the card's own format) are pushed as fast as
 //! the socket takes them and read on the other side; the time per second of sound is printed.
 

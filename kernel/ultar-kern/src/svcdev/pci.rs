@@ -1,5 +1,5 @@
 //! `/dev/ultar/pci`: the device handle – one PCI device driven from a process instead of from
-//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/architecture/adr-treiber-benutzermodus.md`).
+//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/archiv/architecture/adr-treiber-benutzermodus.md`).
 //!
 //! The kernel keeps what a driver process must not do itself: enumeration, the IOMMU domain of the
 //! device, the interrupt vectors and their remapping entries, the configuration space and the

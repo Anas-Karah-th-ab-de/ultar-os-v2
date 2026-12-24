@@ -1,5 +1,5 @@
 //! Handing one open file over instead of a path (`ultar_bus::messages::launcher`,
-//! `launcher_files.rs`; `docs/integration/file-picker.md`, `ultar-mesh.md`).
+//! `launcher_files.rs`; `docs/archiv/integration/file-picker.md`, `ultar-mesh.md`).
 //!
 //! The launcher reaches the person's file areas; the device mesh and apps without areas
 //! do not. Here the launcher opens exactly one file and its answer carries the open

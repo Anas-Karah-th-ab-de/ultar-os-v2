@@ -4,7 +4,7 @@
 //! right `ui.clipboard-bridge`): it copies a selection to the paired devices
 //! and offers entries copied there for local pasting.
 //!
-//! Rules (docs/integration/mesh-clipboard.md):
+//! Rules (docs/archiv/integration/mesh-clipboard.md):
 //! - The bridge is told of a user copy (`Event::SelectionChange`) but never
 //!   while the session is locked, and a confidential selection (the content
 //!   of a password field) is never offered to it – it fails closed.

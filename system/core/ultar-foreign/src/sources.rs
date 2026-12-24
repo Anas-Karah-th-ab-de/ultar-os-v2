@@ -1,6 +1,6 @@
 //! What comes from the Linux area's own signed sources (Ubuntu's archive, `/etc/apt`): a package
 //! by its name, what a `.deb` of the person needs, and the updates of an area that holds programs
-//! of the person (`docs/integration/ultar-foreign.md`, "The area's sources").
+//! of the person (`docs/archiv/integration/ultar-foreign.md`, "The area's sources").
 //!
 //! The network and the code of a package never meet:
 //!

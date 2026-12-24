@@ -1,5 +1,5 @@
 //! Security review r3 (device identity, finding S15): regression tests for the defects found.
-//! Each test states the behaviour `docs/DEVICE-IDENTITY.md` promises and FAILS on the reviewed
+//! Each test states the behaviour `docs/archiv/DEVICE-IDENTITY.md` promises and FAILS on the reviewed
 //! code. Details, severity and proposed fixes: `REPORT.md` of the review (R3-1, R3-2, R3-4, R3-5, R3-6).
 
 mod common;

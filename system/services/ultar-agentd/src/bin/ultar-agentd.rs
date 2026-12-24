@@ -17,7 +17,7 @@ fn main() -> ExitCode {
     ultar_svckit::main("ultar-agentd", &["state"], None, |args, _| {
         let state = args.option("state").map(std::path::PathBuf::from);
         // The audit log goes to the log service on a connection of its own; without a log
-        // socket the helper changes nothing (docs/integration/ultar-agentd.md, P6.8).
+        // socket the helper changes nothing (docs/archiv/integration/ultar-agentd.md, P6.8).
         let audit = match &args.log_socket {
             Some(socket) => Audit::to_logd(socket),
             None => Audit::missing(),

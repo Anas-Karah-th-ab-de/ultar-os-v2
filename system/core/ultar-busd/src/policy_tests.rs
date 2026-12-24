@@ -135,7 +135,7 @@ fn each_app_gets_what_its_pages_need() {
     assert!(policy.may_call(&files, "launcher", "start"));
     assert!(policy.may_subscribe(&files, &topic("volumes.state")));
     // a place is chosen in Files, never typed: Settings asks the launcher, which
-    // alone hears what Files says (docs/integration/file-picker.md)
+    // alone hears what Files says (docs/archiv/integration/file-picker.md)
     assert!(policy.may_call(&settings, "launcher", "start"));
     assert!(policy.may_call(&settings, "launcher", "pick_place"));
     assert!(!policy.may_subscribe(&settings, &topic("files.picked")));

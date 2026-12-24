@@ -22,7 +22,7 @@ impl Mixer {
         Mixer { f }
     }
 
-    #[allow(dead_code)] // not used by anything yet; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // not used by anything yet; kept, see docs/referenz/WARNUNGEN.md
     fn each<R>(&self, mut cb: impl FnMut(i32, u32, &str)) -> Option<R> {
         let f = self.f.as_ref()?;
         let mut ids = vec![0u8; 64 * 2048];

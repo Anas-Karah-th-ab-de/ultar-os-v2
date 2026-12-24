@@ -1,5 +1,5 @@
 #!/bin/sh
-# ultar-wine-app – a Windows program as an app of its own (docs/integration/ultar-foreign.md,
+# ultar-wine-app – a Windows program as an app of its own (docs/archiv/integration/ultar-foreign.md,
 # "Windows"). Runs as the app in its own cell: the Linux area read-only as the root, its home
 # /data writable (Linux runs nothing from there – Wine reads Windows programs itself), its own
 # installer read-only at /.setup, and no drive but C: (the app's own data).

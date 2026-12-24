@@ -11,7 +11,7 @@ use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
 
-/// Frame budget on a PC (docs/PLAN.md §3.6: 8 ms); checked in optimised builds only.
+/// Frame budget on a PC (docs/archiv/PLAN.md §3.6: 8 ms); checked in optimised builds only.
 const BUDGET_MS: u128 = 8;
 
 #[test]

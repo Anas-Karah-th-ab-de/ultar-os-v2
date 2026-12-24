@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The owner approves a delivery on his own computer (docs/integration/delivery.md, "Signing service"):
+# The owner approves a delivery on his own computer (docs/archiv/integration/delivery.md, "Signing service"):
 #
 #   freigabe-geben.sh <build run id> [<ssh key> [<name>]]
 #

@@ -2,7 +2,7 @@
 //!
 //! Slot 0 is Arabic and slot 1 English (built in, always available); slot 2 is German, whose
 //! catalogs come as a pack like every other language. Packs are folders `<root>/<tag>/` with a
-//! `lang.toml` and one `<part>.ftl` per program part (`docs/integration/sprachpakete.md`). The
+//! `lang.toml` and one `<part>.ftl` per program part (`docs/archiv/integration/sprachpakete.md`). The
 //! roots are [`DATA_DIR`] (installed from the Store or USB, wins) and [`SYSTEM_DIR`] (shipped
 //! in the image); debug builds also read the packs of the source tree (`rootfs/…`).
 //!

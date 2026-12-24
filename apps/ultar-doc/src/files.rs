@@ -1,7 +1,7 @@
 //! The three things a file question can do: save the document under a new name, write a
 //! PDF of it, or insert a picture file. With a system picker ([`App::set_picker`]) the
 //! person chooses the place in the Files window and the app gets the file **open** – no
-//! path, no file area needed (`docs/integration/file-picker.md`). Without one a name is
+//! path, no file area needed (`docs/archiv/integration/file-picker.md`). Without one a name is
 //! asked and looked up in the Documents area only (see [`crate::place`]). An existing file
 //! is never overwritten either way.
 

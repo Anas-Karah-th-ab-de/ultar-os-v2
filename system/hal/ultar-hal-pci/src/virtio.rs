@@ -1,6 +1,6 @@
 //! virtio 1.x over a device handle: the modern PCI transport (capabilities, feature negotiation)
 //! and split virtqueues whose memory is DMA buffers of the handle. For drivers in user mode
-//! (docs/integration/pci-griff.md). Everything the device reports – queue sizes, notification
+//! (docs/archiv/integration/pci-griff.md). Everything the device reports – queue sizes, notification
 //! offsets, used elements – is checked before it is used as an index or a length.
 
 use crate::{Device, DmaBuffer, Registers};

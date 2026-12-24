@@ -1,7 +1,7 @@
 #!/bin/bash
 # Lädt ein mit pack-upload.sh gepacktes ZIP ins Firmenportal hoch (für Agenten und Skripte; Menschen können auch die
 # Portal-Seite nehmen) und fragt den Stand ab. Signiert wird erst, wenn ein Admin mit 2FA freigibt – das kann dieses
-# Skript nicht und soll es nicht können (docs/integration/portal-publish.md, „Agent“).
+# Skript nicht und soll es nicht können (docs/archiv/integration/portal-publish.md, „Agent“).
 #
 #   bash tools/release/portal-upload.sh upload <apps|update|components> <zip> "<Titel>" "<Beschreibung>"
 #   bash tools/release/portal-upload.sh status <build-id>

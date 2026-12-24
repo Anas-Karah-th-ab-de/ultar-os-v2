@@ -1,4 +1,4 @@
-# Key setup, once, entirely in GitHub (docs/integration/delivery.md, "Setting up"): from the secrets ULTAR_KEY_* of
+# Key setup, once, entirely in GitHub (docs/archiv/integration/delivery.md, "Setting up"): from the secrets ULTAR_KEY_* of
 # the environment ultar-release it writes the public files of the delivery keys – public keys, Secure Boot db
 # certificate, ultar-allowed-signers, device anchors, the certificates of the start subkeys and the rotation document
 # of the update key – and pushes them to a new branch `lieferung/schluessel-<run>`; a pull request takes them to main.

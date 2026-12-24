@@ -2,7 +2,7 @@
 
 The office suite of the desktop edition: **ibisOffice** by ibis inc. (https://github.com/ibisjp/ibis-office), built from the
 pinned upstream commit (`upstream.env`) with the patch files in `patches/`. It is a foreign engine like `external/servo-host`,
-not an Ultar app (docs/APP-RULES.md §13): own UI toolkit (GPUI), dynamically linked, runs in a cell.
+not an Ultar app (docs/referenz/APP-REGELN.md §13): own UI toolkit (GPUI), dynamically linked, runs in a cell.
 
 Since 2026-12-17 it is part of the desktop image (`tools/vm/make-vmware.sh OFFICE_STAGING`, signed with the system
 key and installed at every start like the system apps) and replaces the small apps doc and sheet there; the phone
@@ -46,7 +46,7 @@ driver). `libgcc_s` is the compiler's own runtime library and comes, like the co
 `tools/release/office-teile.sh <laufzeit|office|env> <work> <out>` makes the parts outside the workspace: the runtime
 (`ultar-paketbau`, as root), its licence texts from the pinned archives (`<out>/pkg/lizenzen`), and ibisOffice
 (`build.sh`, upstream's licence texts beside it in `<out>/src`); `env` prints the variables below. The delivery runs it
-in its job `office` with a cache (docs/integration/delivery.md); `tools/release/build-release.sh` needs it for a
+in its job `office` with a cache (docs/archiv/integration/delivery.md); `tools/release/build-release.sh` needs it for a
 desktop release. `build.sh` brings the lock file's entries of our linked-in crates up to the workspace's version
 (they move with every release; until 2026-12-17 the build stopped at `cargo fetch --locked`).
 
@@ -105,7 +105,7 @@ fails when they are missing. `nachweis.sh` runs it that way and wants "1 passed"
 ## Helper
 
 The local helper (`ultar-agentd`) reads the person's documents through this app and changes them after the person
-confirmed in the system dialog (`docs/integration/ultar-agentd.md`, Nachtrag 03.12.2026). Nothing has to be set up:
+confirmed in the system dialog (`docs/archiv/integration/ultar-agentd.md`, Nachtrag 03.12.2026). Nothing has to be set up:
 the app's package brings the door with it.
 
 - `host/src/agent_main.rs` → `ultar-office-agent`, the manifest's `[service]` program. It connects to the bus as

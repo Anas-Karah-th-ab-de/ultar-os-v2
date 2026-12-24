@@ -1,5 +1,5 @@
 //! Memory groups (`cgroup2` on Linux, the group tree of the Ultar kernel;
-//! `docs/integration/kernel-memory-groups.md`).
+//! `docs/archiv/integration/kernel-memory-groups.md`).
 //!
 //! Every service gets `<root>/<slice>/<name>` with the limits of its
 //! service file; the launcher moves itself there before it executes the

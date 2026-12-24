@@ -1,4 +1,4 @@
-//! Clicks of the About page: copying the device code or the IMEI (docs/DEVICE-IDENTITY.md §12).
+//! Clicks of the About page: copying the device code or the IMEI (docs/archiv/DEVICE-IDENTITY.md §12).
 
 use super::{Ctl, Outcome};
 use crate::action::Act;

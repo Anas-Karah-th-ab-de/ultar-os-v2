@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waiting per object (docs/architecture/adr-warten-je-objekt.md): `weckziel` lets 48 and then 200
+# Waiting per object (docs/archiv/architecture/adr-warten-je-objekt.md): `weckziel` lets 48 and then 200
 # threads wait for objects of their own (blocking read, poll, epoll_wait, select on pipes,
 # eventfds and Unix sockets) and wakes one at a time; every thread must get its data in time,
 # close/shutdown, epoll_ctl and timerfd_settime from another thread must end a wait, a writer

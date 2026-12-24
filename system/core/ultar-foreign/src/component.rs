@@ -1,7 +1,7 @@
 //! The component „Linux-Programme“ (with Wine: „Windows-Programme“): the Linux area as a
 //! signed component, installed from a drive or the person's areas (where the Ultar Store
 //! puts its downloads) and unpacked by the service into `<root>/linux`
-//! (`docs/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
+//! (`docs/archiv/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
 //!
 //! A component is two files side by side:
 //!

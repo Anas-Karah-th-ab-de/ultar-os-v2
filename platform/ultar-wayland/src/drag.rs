@@ -4,7 +4,7 @@
 //! from the app's source to the app's reader – nothing of it leaves the cell, every type may travel.
 //!
 //! Between windows and to other apps nothing is dragged: the compositor tells neither the source
-//! nor a target what happens before the button is released (docs/integration/ultar-wayland.md).
+//! nor a target what happens before the button is released (docs/archiv/integration/ultar-wayland.md).
 
 use crate::seat::of_client;
 use crate::state::{Role, State};

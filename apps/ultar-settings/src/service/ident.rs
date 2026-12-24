@@ -1,4 +1,4 @@
-//! The device identity for Settings › About (docs/DEVICE-IDENTITY.md §12): the device code, the
+//! The device identity for Settings › About (docs/archiv/DEVICE-IDENTITY.md §12): the device code, the
 //! KM serial number and whether the hardware anchors say other hardware. The app's cell does not
 //! see the files `ultar-ident publish` writes, so the device service reads and checks them
 //! (`devices.identity`, allowed by the bus policy for this app and the phone only). A service

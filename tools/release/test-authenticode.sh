@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host test of the release chain's Authenticode step (tools/release/vps/authenticode.sh, sign-verity.sh;
-# PRE-PRODUCTION-REMEDIATION-PLAN 2.1/2.5, audit B-07/B-11; docs/integration/secure-boot.md, "Release chain"):
+# PRE-PRODUCTION-REMEDIATION-PLAN 2.1/2.5, audit B-07/B-11; docs/archiv/integration/secure-boot.md, "Release chain"):
 #   an installation medium laid out as tools/vm/make-vmware.sh INSTALLER_IMG=1 lays it out gets Authenticode on its
 #   four start images, then the start-image trailers (development key here; the release server uses its subkey), and
 #   both signatures hold afterwards (kern-check --lab, sbverify of the PE image without the trailer) · the other order
@@ -159,7 +159,7 @@ else
   echo "skip  PKCS#11 token (softhsm2, opensc missing)"
 fi
 
-# 6) the db key in a key service (ext:<name>; AWS KMS in the GitHub delivery, docs/integration/delivery.md): ultar-sb-sign
+# 6) the db key in a key service (ext:<name>; AWS KMS in the GitHub delivery, docs/archiv/integration/delivery.md): ultar-sb-sign
 #    builds Authenticode itself and lets the signer program (here the stand-in test-signer.sh, holding the SAME test db
 #    key) sign only the digest. medium-signed-ext.img: the medium signed that way – secureboot.py starts it under Secure
 #    Boot with the test db enrolled (the firmware's own check of this code path).

@@ -9,7 +9,7 @@
 //! "Loading" such a package means: verify the package signature against the trusted
 //! keys, read the record, and make that kernel driver operate the device through the
 //! kernel's control files (`/sys/bus/pci/drivers/<name>/bind`, see
-//! `docs/integration/kernel-device-interfaces.md`):
+//! `docs/archiv/integration/kernel-device-interfaces.md`):
 //!
 //! * the device is unbound: bind the package's driver;
 //! * another driver operates it: unbind that one first – only if the kernel says it has a

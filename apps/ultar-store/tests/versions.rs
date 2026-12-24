@@ -1,5 +1,5 @@
 //! Versions and going back (board *StoreVersions*, OFFEN-PLAN 2.13): one test per new click
-//! of docs/ui/CLICKS.md (`store.rollback`, `store.rollback.confirm`, `store.rollback.cancel`)
+//! of docs/referenz/CLICKS.md (`store.rollback`, `store.rollback.confirm`, `store.rollback.cancel`)
 //! through the real widget tree, the scripted launcher's answers, and the real backend
 //! against a launcher over a real bus under the **shipped** policy (with a counter-check:
 //! without the two rules of the Store the launcher is never asked).

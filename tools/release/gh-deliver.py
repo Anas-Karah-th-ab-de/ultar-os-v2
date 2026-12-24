@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub side of the delivery (tools/release/deliver.sh, docs/integration/delivery.md). Standard library only.
+"""GitHub side of the delivery (tools/release/deliver.sh, docs/archiv/integration/delivery.md). Standard library only.
 
   unpack <upload.zip> <dir>
         the builder's ZIP (tools/release/pack-upload.sh), flat, with the rules of the release server's agent:

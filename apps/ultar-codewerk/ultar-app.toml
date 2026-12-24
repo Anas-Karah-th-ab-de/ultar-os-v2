@@ -1,4 +1,4 @@
-# Code-Werkstatt – app manifest (docs/APP-RULES.md §3).
+# Code-Werkstatt – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "km-code-craft.codewerk"
 version     = "0.9.0"
 publisher   = "km-code-craft"

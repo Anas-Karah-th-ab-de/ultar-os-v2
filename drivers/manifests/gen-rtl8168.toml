@@ -12,6 +12,6 @@ description_key = "driver.gen-rtl8168.description"
 pci = ["10ec:8136", "10ec:8161", "10ec:8167", "10ec:8168", "10ec:8169", "1186:4300", "1186:4302", "1259:c107", "1737:1032", "16ec:0116"]
 
 [content]
-# Stage A (docs/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
+# Stage A (docs/archiv/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
 # carries its activation record. Stage B replaces this by a loadable module.
 hal_config = "builtin/gen-rtl8168.toml"

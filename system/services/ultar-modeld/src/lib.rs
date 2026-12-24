@@ -1,5 +1,5 @@
 //! `ultar-modeld` – the model packs of the helper on the system bus (area 4, system services;
-//! ADR `docs/architecture/adr-modellpakete.md`, OFFEN-PLAN 5.14a).
+//! ADR `docs/archiv/architecture/adr-modellpakete.md`, OFFEN-PLAN 5.14a).
 //!
 //! It looks for signed packs on the drives (`/media/<drive>/ultar-models/`), says how each fits
 //! the device (memory, graphics unit, free space) and installs one into `/data/ultar/models`

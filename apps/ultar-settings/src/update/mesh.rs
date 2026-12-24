@@ -1,4 +1,4 @@
-//! Clicks of Settings › Mesh (docs/ui/mesh.md §2.1–2.3): the switch, the folder for
+//! Clicks of Settings › Mesh (docs/archiv/ui/mesh.md §2.1–2.3): the switch, the folder for
 //! received files (chosen in Files), pairing in both directions, the page of one paired
 //! device with its grants, and unpairing.
 

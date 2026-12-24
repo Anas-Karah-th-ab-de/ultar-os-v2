@@ -8,7 +8,7 @@
 //!
 //! This is a template matcher, not a neural model: it knows the person's own pronunciation
 //! of the word (and refuses most other words and most other voices), it is cheap enough to
-//! run on a phone, and it needs no model file. `docs/integration/ultar-voiced.md` says what
+//! run on a phone, and it needs no model file. `docs/archiv/integration/ultar-voiced.md` says what
 //! it can and cannot do.
 
 use crate::features::{dtw, sequence, vector_distance, voice_vector};

@@ -1,6 +1,6 @@
 //! The slot table: 64 bytes of boot control data, and the decision the boot code takes on it.
 //!
-//! Layout and rules: `docs/SYSTEM-UPDATE.md` §2.5. Pure (no I/O); [`select`] is the code the
+//! Layout and rules: `docs/archiv/SYSTEM-UPDATE.md` §2.5. Pure (no I/O); [`select`] is the code the
 //! loader runs at every start and the updater's tests run in its place.
 
 pub use crate::crc::crc32;

@@ -1,4 +1,4 @@
-//! Security alert of the Ultar account (docs/DEVICE-IDENTITY.md §5.7): when somebody who knows the
+//! Security alert of the Ultar account (docs/archiv/DEVICE-IDENTITY.md §5.7): when somebody who knows the
 //! account password asks to move this account's number to another device, the owner must see it
 //! and be able to stop it. Submodule of `app`.
 //!

@@ -1,6 +1,6 @@
 //! Security review r3 (device identity): race conditions. Requests are prepared (challenge and
 //! signatures) on one thread and then fired at the same instant from several threads. The
-//! invariants of `docs/DEVICE-IDENTITY.md` §6 must hold whatever the interleaving.
+//! invariants of `docs/archiv/DEVICE-IDENTITY.md` §6 must hold whatever the interleaving.
 
 mod common;
 use common::device::{Challenge, TestDevice};

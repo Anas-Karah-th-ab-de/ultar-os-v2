@@ -2,7 +2,7 @@
 # Ultar-Dienst „fingerabdruck": abgeschottete Android-Umgebung + Samsungs TEE-/Fingerabdruckdienste
 # und der Vermittler `fpclient daemon` (Socket /run/ultar/fp.sock für die Oberfläche).
 # Wurde vom Ultar-Init gestartet (Dienstdatei fingerabdruck.toml, am 04.12.2026 mit dem alten Linux-Abbild
-# gestrichen; fuer den A30 braucht es eine neue Dienstdatei, docs/ROADMAP-SECURITY.md "Stand 7.2").
+# gestrichen; fuer den A30 braucht es eine neue Dienstdatei, docs/archiv/ROADMAP-SECURITY.md "Stand 7.2").
 A=/data/android; R=$A/root; L=$A/log
 HAL=vendor.samsung.hardware.biometrics.fingerprint@3.0-service
 mkdir -p $L /run/ultar

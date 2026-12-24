@@ -1,4 +1,4 @@
-# Ultar media player – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-media.md).
+# Ultar media player – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-media.md).
 id          = "media"
 version     = "0.1.0"
 publisher   = "km-code-craft"

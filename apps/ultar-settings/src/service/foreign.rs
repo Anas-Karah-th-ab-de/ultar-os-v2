@@ -1,5 +1,5 @@
 //! The service for apps from other systems behind Settings › Apps from other systems
-//! (`docs/FREMD-APPS.md`, contract `ultar_bus::messages::foreign`), as a port: over the bus
+//! (`docs/archiv/FREMD-APPS.md`, contract `ultar_bus::messages::foreign`), as a port: over the bus
 //! ([`BusForeign`]) and for tests ([`FakeForeign`]).
 
 use super::bus::call;

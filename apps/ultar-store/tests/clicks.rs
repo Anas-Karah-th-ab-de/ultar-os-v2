@@ -1,4 +1,4 @@
-//! Click tests: every `store.*` action of docs/ui/CLICKS.md, driven through
+//! Click tests: every `store.*` action of docs/referenz/CLICKS.md, driven through
 //! the real headless widget tree (pointer down/up on the bound node), doing
 //! exactly the documented behaviour. No dead clicks: each board id must be
 //! bound on the screen the board shows it on.
@@ -388,7 +388,7 @@ fn store_more_opens_the_menu_with_the_three_areas() {
 
 #[test]
 fn every_clicks_store_id_is_reachable_on_some_screen() {
-    // The board ids of docs/ui/CLICKS.md (Store, SurfaceStates,
+    // The board ids of docs/referenz/CLICKS.md (Store, SurfaceStates,
     // CompactStore, CompactStoreApp).
     let clicks_ids = [
         "store.area",

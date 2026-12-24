@@ -18,7 +18,7 @@ pub const KNOWN: &[(u16, &str, &str)] = &[
 pub const AUTO_START: &[&str] = &["Wi-Fi 7 BE200"];
 
 /// Newest core release (`-cNNN.ucode`) the driver is built and checked against; a newer one is
-/// not taken (`tools/vm/intel-firmware.sh` IWL_CORE_MAX, docs/integration/wlan.md).
+/// not taken (`tools/vm/intel-firmware.sh` IWL_CORE_MAX, docs/archiv/integration/wlan.md).
 pub const IWL_CORE_MAX: u32 = 107;
 
 /// The card with PCI device id `device`: name and firmware prefix.

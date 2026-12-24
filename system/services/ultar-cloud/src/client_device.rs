@@ -1,4 +1,4 @@
-//! Device identity calls of the cloud client (`docs/DEVICE-IDENTITY.md` §5): registration with
+//! Device identity calls of the cloud client (`docs/archiv/DEVICE-IDENTITY.md` §5): registration with
 //! proof of possession, device tokens, the device list, rename, remove, replace, recovery of a
 //! lost device, the upgrade of an earlier registration, password change.
 //!
@@ -125,7 +125,7 @@ pub struct DeviceEvent {
     pub at: i64,
 }
 
-/// A command of the company portal for this device (`docs/PORTAL-KONTO.md` §Geräte steuern).
+/// A command of the company portal for this device (`docs/archiv/PORTAL-KONTO.md` §Geräte steuern).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct PortalCommand {
     /// Id at the server (for the report).

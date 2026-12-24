@@ -1,4 +1,4 @@
-//! The device identity the dial pad shows for `*#06#` (docs/DEVICE-IDENTITY.md §12): the device
+//! The device identity the dial pad shows for `*#06#` (docs/archiv/DEVICE-IDENTITY.md §12): the device
 //! code and the KM serial number. The app's cell does not see the files `ultar-ident publish`
 //! writes, so the device service reads and checks them (`devices.identity`, allowed by the bus
 //! policy for this app and Settings only; asked through [`crate::port::BusPort::device_ids`]).

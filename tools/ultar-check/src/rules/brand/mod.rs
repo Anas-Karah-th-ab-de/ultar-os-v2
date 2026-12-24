@@ -1,4 +1,4 @@
-//! Rule `brand`: the product and company identity comes from one source (`docs/BRAND.md`).
+//! Rule `brand`: the product and company identity comes from one source (`docs/referenz/MARKE.md`).
 //!
 //! The source is the crate `system/core/ultar-brand` (names, website, contact, developer,
 //! brand mark, brand texts in Arabic, English and German). The rule fails when

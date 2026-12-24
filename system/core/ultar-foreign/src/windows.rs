@@ -1,5 +1,5 @@
 //! Windows programs (`.exe`, `.msi`) as apps of their own – stage P4 of
-//! `docs/FREMD-APPS.md`.
+//! `docs/archiv/FREMD-APPS.md`.
 //!
 //! The service reads what the file says about itself ([`crate::pe`], [`crate::msi`]:
 //! bounded readers, never executed), asks an administrator, keeps a copy of the file as the

@@ -1,5 +1,5 @@
 """Gemeinsames der Geräteprüfung „Lebenszyklus“ (vorbereiten.py, auswerten.py): Platten nach Seriennummer, der Wächter
-vor jedem Schreiben, Lesen des A/B-Aufbaus, TPM (nur lesen), Protokoll. Beschreibung: docs/integration/installer-boot.md,
+vor jedem Schreiben, Lesen des A/B-Aufbaus, TPM (nur lesen), Protokoll. Beschreibung: docs/archiv/integration/installer-boot.md,
 „Life cycle on a device“.
 
 Trockenlauf: GL_TROCKEN=<Ordner> nimmt Abbilddateien statt Platten (platten.json: {"<Seriennummer>": "<Datei>"}), schreibt

@@ -1,5 +1,5 @@
 //! The person's files, reached through open descriptors only (`docs/OFFEN-PLAN.md` 6.1,
-//! `docs/integration/ultar-mesh.md` "Files through the launcher").
+//! `docs/archiv/integration/ultar-mesh.md` "Files through the launcher").
 //!
 //! The mesh has no access to the person's file areas. The launcher has: it opens the one
 //! file that is sent (read-only) or makes the one file that is received (new, write-only;

@@ -1,6 +1,6 @@
 //! Runtime components in the catalogue (`[[component]]`): „Linux programs“, „Windows
 //! programs“, „Android apps“ – the Linux area of the service `foreign` as an add-on
-//! (`docs/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
+//! (`docs/archiv/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
 //!
 //! A component is not an app package: it is **two files** next to the catalogue, the small
 //! signed `.uap` (it pins the archive's size and SHA-256) and the archive of any size. The

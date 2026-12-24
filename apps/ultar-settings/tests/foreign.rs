@@ -1,4 +1,4 @@
-//! Settings › Apps from other systems (docs/FREMD-APPS.md, stage P3), driven by clicks: the
+//! Settings › Apps from other systems (docs/archiv/FREMD-APPS.md, stage P3), driven by clicks: the
 //! Linux area and its update, the page of one app, permissions (more waits for an
 //! administrator, less applies at once), keeping the data and removing the app.
 //! `ULTAR_SETTINGS_SHOTS=<dir>` writes the pages in Arabic and English, dark and light.

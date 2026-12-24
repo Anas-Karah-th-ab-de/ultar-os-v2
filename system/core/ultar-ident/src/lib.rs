@@ -1,4 +1,4 @@
-//! Device identification of Ultar OS (`docs/DEVICE-IDENTITY.md` §12).
+//! Device identification of Ultar OS (`docs/archiv/DEVICE-IDENTITY.md` §12).
 //!
 //! * [`DeviceCode`] – the readable code of this installation (`UGK-7K3Q-M9XA-2FPD-H`), shown in
 //!   Settings → About and with `*#06#`; like an IMEI it names the device, it does not prove it.

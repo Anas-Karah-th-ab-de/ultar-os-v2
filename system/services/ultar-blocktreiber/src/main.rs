@@ -181,7 +181,7 @@ fn drive(dev: &Device, at: Address, disk: &mut dyn Backend) -> io::Result<()> {
 /// Stands by for the driver of one of `disks` (`--ersatz`): everything a start needs from the
 /// file system is done, the node is open. Binds as soon as a disk is free - at once if no driver
 /// holds it - with nothing but calls on the handle, so the kernel can run this process from a
-/// request that waits for the disk (docs/integration/block-bruecke.md "Startplatte").
+/// request that waits for the disk (docs/archiv/integration/block-bruecke.md "Startplatte").
 fn stand_by(disks: &[Address]) -> io::Result<Option<(Device, Address)>> {
     let dev = Device::node().map_err(|e| fail("knoten oeffnen", e))?;
     loop {

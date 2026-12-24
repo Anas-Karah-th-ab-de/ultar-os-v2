@@ -52,7 +52,7 @@ impl BusPorts {
         self.client().call(request, timeout).map_err(port_error)
     }
 
-    /// Wi-Fi networks and the VPN (docs/integration/system-services.md §3).
+    /// Wi-Fi networks and the VPN (docs/archiv/integration/system-services.md §3).
     fn network(&self, call: &Call) -> Result<Answer, PortError> {
         let net_done = |r: net::NetReply| done(r.outcome == net::NetOutcome::Done);
         Ok(match call {

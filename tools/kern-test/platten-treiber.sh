@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/integration/block-bruecke.md):
+# A disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/archiv/integration/block-bruecke.md):
 # the owner's switch \ultar\treiberprozess names virtio-blk 1af4:1042, the kernel binds no driver to
 # it, and ultar-blocktreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping.
 # The kernel's block layer asks the process over the block bridge and waits in place; the waiting

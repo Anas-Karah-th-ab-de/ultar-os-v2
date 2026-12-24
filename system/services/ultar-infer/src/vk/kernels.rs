@@ -184,7 +184,7 @@ impl Kernels {
         let maxc = env_u32("ULTAR_MAXC").unwrap_or(0).min(MAX_COLS);
         let maxcq = env_u32("ULTAR_MAXCQ").unwrap_or(8).clamp(1, MAX_COLS);
         let unroll = env_u32("ULTAR_U").unwrap_or(1).clamp(1, 8);
-        // K-Aufteilung brachte gemessen keinen Gewinn (siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)) → standardmaessig aus
+        // K-Aufteilung brachte gemessen keinen Gewinn (siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil B)) → standardmaessig aus
         let ks_target = env_u32("ULTAR_KST").unwrap_or(0);
         let xrows = env_u32("ULTAR_RX").unwrap_or(0).min(8);
         let old_mvq = std::env::var("ULTAR_MVQ_OLD").is_ok();
@@ -381,12 +381,12 @@ impl Kernels {
         }
     }
 
-    /// Zeilen je Lane-Gruppe im Einheiten-Kern (gemessen, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D)); `ULTAR_RX` erzwingt
+    /// Zeilen je Lane-Gruppe im Einheiten-Kern (gemessen, siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil D)); `ULTAR_RX` erzwingt
     pub fn x_rows(&self, ty: GgmlType, ncols: u32) -> u32 {
         if self.xrows > 0 {
             return self.xrows;
         }
-        // gemessen (`docs/integration/ultar-infer.md` (Prüfung, Teil D)): R ≥ 2 kostet Register (Q5_K N=4: 52 % statt 79 %), R = 4 laeuft ueber
+        // gemessen (`docs/archiv/integration/ultar-infer.md` (Prüfung, Teil D)): R ≥ 2 kostet Register (Q5_K N=4: 52 % statt 79 %), R = 4 laeuft ueber
         let _ = (ty, ncols);
         1
     }

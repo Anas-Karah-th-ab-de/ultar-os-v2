@@ -1,5 +1,5 @@
 //! Review round 3, "Prüfer Bedienung": behaviour the specification asks for (design spec §3,
-//! §5.5, §13; docs/ui/CLICKS.md) driven by pointer, touch and keyboard.
+//! §5.5, §13; docs/referenz/CLICKS.md) driven by pointer, touch and keyboard.
 //! Target path: platform/ultar-ui/tests/r3_behaviour.rs
 
 mod common;

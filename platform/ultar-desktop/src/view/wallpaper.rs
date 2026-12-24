@@ -1,6 +1,6 @@
 //! The desktop background (the system picture "ultar-noir" of `appearance.wallpaper.*`):
 //! the ground of the theme with the company logo of KM Code Craft in the middle of the work
-//! area, quiet, so it never competes with the windows above it (docs/BRAND.md §4), the icons
+//! area, quiet, so it never competes with the windows above it (docs/referenz/MARKE.md §4), the icons
 //! over it (`view::desk`) and the system display in the opposite corner (`view::metrics`).
 
 use super::{new_ui, Look, View};

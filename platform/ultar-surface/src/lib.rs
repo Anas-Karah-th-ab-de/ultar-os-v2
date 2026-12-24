@@ -8,7 +8,7 @@
 //! With the feature `ui` (default) [`ui::UiWindow`] runs an `ultar-ui`
 //! widget tree in its own window.
 //!
-//! Design and security model: `docs/COMPOSITOR.md`.
+//! Design and security model: `docs/archiv/COMPOSITOR.md`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]

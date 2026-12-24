@@ -142,7 +142,7 @@ pub struct GpuModel<'a> {
     pub last_gpu_ms: f64,
 }
 
-/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
+/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
 pub(crate) fn moe_grouped() -> bool {
     std::env::var("ULTAR_MOEG")
         .map(|v| v == "1")

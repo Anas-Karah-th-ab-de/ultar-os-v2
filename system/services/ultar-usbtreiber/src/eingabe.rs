@@ -2,7 +2,7 @@
 //!
 //! Once this process drives a disk, the kernel runs it on whichever processor waits for a block
 //! request, and there it may make calls on its device handle and on input devices it already
-//! holds open (docs/integration/block-bruecke.md) – but it may not open a file. The nodes are
+//! holds open (docs/archiv/integration/block-bruecke.md) – but it may not open a file. The nodes are
 //! therefore opened at the start; a keyboard that is plugged in later takes one of them.
 
 use std::fs::File;

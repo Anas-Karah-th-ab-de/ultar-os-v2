@@ -1,5 +1,5 @@
 #!/bin/sh
-# Design conformance suite (docs/DESKTOP-SPEC.md §2.2c, §2.2d): fails on every regression
+# Design conformance suite (docs/archiv/DESKTOP-SPEC.md §2.2c, §2.2d): fails on every regression
 # between the artboards (design/boards/project) and the implementation.
 #
 #   tools/design-conformance/run.sh [out-dir]
@@ -62,13 +62,13 @@ ULTAR_CONFORMANCE_OUT="$OUT/impl" cargo test -p ultar-files --test design_confor
 ULTAR_CONFORMANCE_OUT="$OUT/impl" cargo test -p ultar-web --test design_conformance --test clicks
 # Continue on another device: boards MeshSend, MeshIncoming, MeshStates (desktop) and
 # CompactMeshSend, CompactMeshIncoming (phone), one click test per mesh.* action, and the
-# flow between two real mesh services (docs/integration/mesh-handoff.md).
+# flow between two real mesh services (docs/archiv/integration/mesh-handoff.md).
 cargo test -p ultar-desktop --test mesh_conformance --test mesh_clicks --test mesh
 cargo test -p ultar-mobile --test mesh_conformance --test mesh_e2e --test clicks --test dialog_clicks
 cargo test -p ultar-mobile --test handoff_flow
 # The Ultar Store app: screens per board (Store, SurfaceStates, CompactStore,
 # CompactStoreApp) in ar+en and dark+light, and one click test per store.*
-# action of docs/ui/CLICKS.md (design/conformance/coverage.toml names them).
+# action of docs/referenz/CLICKS.md (design/conformance/coverage.toml names them).
 cargo test -p ultar-store --test screens --test clicks --test flow --test transitions --test transitions2 --test logic
 
 if [ -n "$INV" ]; then

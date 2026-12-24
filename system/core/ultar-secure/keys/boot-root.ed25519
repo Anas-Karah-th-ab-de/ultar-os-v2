@@ -1,5 +1,5 @@
 # WURZEL(N) DER STARTKETTE (oeffentlich): der A/B-Lader nimmt ein Startabbild nur an, wenn sein
-# Zertifikat (UKC1) von einer dieser Wurzeln stammt (ultar_verity::kernsig, docs/integration/boot-ab.md).
+# Zertifikat (UKC1) von einer dieser Wurzeln stammt (ultar_verity::kernsig, docs/archiv/integration/boot-ab.md).
 # Eine Zeile je Wurzel, 64 Hex-Ziffern; leere Zeilen und Zeilen mit # zaehlen nicht; hoechstens 8.
 # Seit 23.12.2026 die Offline-Wurzel des Inhabers (tools/release/wurzel-tresor.sh neu, OFFEN-PLAN 7.26 a); ihr
 # Geheimnis liegt nur verschluesselt bei ihm. Davor stand hier der Update-Schluessel 0ac52a6d...cb74: Lader von

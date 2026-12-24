@@ -192,7 +192,7 @@ pub struct Entitlements {
     pub features: Vec<PaidFeature>,
 }
 
-/// A paid function of the account with its end (`docs/PORTAL-KONTO.md` §Käufe).
+/// A paid function of the account with its end (`docs/archiv/PORTAL-KONTO.md` §Käufe).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PaidFeature {
     /// `vpn`, `calls` or `helper`.

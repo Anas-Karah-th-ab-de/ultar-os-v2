@@ -1,4 +1,4 @@
-# Bluetooth service (docs/integration/system-services.md): whether the
+# Bluetooth service (docs/archiv/integration/system-services.md): whether the
 # device has Bluetooth and its radio switch (dev/rfkill, group 831), the
 # wish kept and restored; its own host stack on the controller's raw HCI
 # transport (Linux: the HCI user channel, right net_admin; Ultar: the USB

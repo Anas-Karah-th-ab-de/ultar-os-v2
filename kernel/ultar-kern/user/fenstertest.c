@@ -1,4 +1,4 @@
-/* fenstertest – what a compositor needs from the Ultar kernel (docs/COMPOSITOR.md §3, K1–K13):
+/* fenstertest – what a compositor needs from the Ultar kernel (docs/archiv/COMPOSITOR.md §3, K1–K13):
  * memfd_create with seals, MAP_SHARED of a memory object across fork and across processes, descriptor
  * passing (SCM_RIGHTS) and MSG_DONTWAIT on Unix sockets, POLLOUT wake-ups, poll timeouts below a second,
  * mremap, mmap and the vertical blank of /dev/fb0, owner/group/mode of device nodes (the seat group),

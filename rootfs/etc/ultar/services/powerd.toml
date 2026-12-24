@@ -1,4 +1,4 @@
-# Power service (docs/integration/system-services.md): battery and
+# Power service (docs/archiv/integration/system-services.md): battery and
 # temperature state (power.state), the actions of the power menu
 # (power.actions), sleep (only when the kernel offers suspend to memory; the
 # screen is locked first), restart and power off through the service manager

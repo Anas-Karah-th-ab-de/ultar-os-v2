@@ -171,7 +171,7 @@ ACTIONS = {
  'account.username': ('User name of an older Ultar account (optional): taken over once into the KM account.', '§12.1'),
  'account.password': ('Password of the older Ultar account (optional); Enter starts the sign-in with the KM account.', '§12.1'),
  'account.show': ('Shows or hides the password.', '§12.1'),
- 'account.portal': ('Signs in with the KM account (company portal): the card shows the code with its QR code until the customer confirmed it in the portal, then the signed-in card; with user name and password an older Ultar account is taken over once.', '§12.1 (portal: NEW, docs/PORTAL-KONTO.md)'),
+ 'account.portal': ('Signs in with the KM account (company portal): the card shows the code with its QR code until the customer confirmed it in the portal, then the signed-in card; with user name and password an older Ultar account is taken over once.', '§12.1 (portal: NEW, docs/archiv/PORTAL-KONTO.md)'),
  'account.portal.cancel': ('Stops the waiting sign-in; the card shows the form again. Only while the code is shown (state on the board: "others").', '§12.1 (portal: NEW)'),
  'account.server': ('Server address; editable only while signed out, checks that the server answers.', '§12.1'),
  'account.copy': ('Copies the Ultar number to the clipboard and confirms with "Copied".', '§12.1'),

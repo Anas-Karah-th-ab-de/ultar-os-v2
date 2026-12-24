@@ -1,4 +1,4 @@
-//! The TPM 2.0 commands of the floor anchor ([`crate::anchor`], `docs/integration/boot-ab.md`), marshalled
+//! The TPM 2.0 commands of the floor anchor ([`crate::anchor`], `docs/archiv/integration/boot-ab.md`), marshalled
 //! by hand into fixed buffers (the loader has no heap) and parsed from the TPM's answers. Pure: the
 //! loader hands the bytes to `EFI_TCG2_PROTOCOL.SubmitCommand` (`main.rs`, `nvfloor.rs`); the host tests
 //! feed answers built after TPM 2.0 Library Part 3 (commands) and Part 2 (structures).

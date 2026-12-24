@@ -1,5 +1,5 @@
 //! Where a new mapping goes (`mmap`, `mremap`): a fixed address, an address wish, `MAP_FIXED_NOREPLACE`,
-//! `MAP_32BIT`, or the next free address above the last one, from the bottom again at the end (docs/integration/kern-wine.md).
+//! `MAP_32BIT`, or the next free address above the last one, from the bottom again at the end (docs/archiv/integration/kern-wine.md).
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the

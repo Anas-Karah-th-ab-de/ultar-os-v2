@@ -1,5 +1,5 @@
 //! Toolkit gaps G1–G13 found by the settings and installer surfaces
-//! (docs/integration/settings-installer.md "Toolkit gaps"), checked against the boards
+//! (docs/archiv/integration/settings-installer.md "Toolkit gaps"), checked against the boards
 //! Installer, InstallerDisk, InstallerSummary, SettingsDisplay and Account.
 
 mod common;

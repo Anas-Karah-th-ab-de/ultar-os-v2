@@ -76,7 +76,7 @@ fn the_voice_print_takes_the_person_and_refuses_clearly_different_voices() {
         );
     }
     // a second male voice of the same synthesiser lies between the person and the strangers:
-    // the print is a weak check and must not be taken for a lock (docs/integration/ultar-voiced.md)
+    // the print is a weak check and must not be taken for a lock (docs/archiv/integration/ultar-voiced.md)
     let near = print.distance(&mfcc, &clip("reqM2"));
     assert!(near > print.distance(&mfcc, &clip("req")), "{near}");
 }

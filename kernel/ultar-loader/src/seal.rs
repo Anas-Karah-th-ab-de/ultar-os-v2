@@ -19,7 +19,7 @@
 //! tests), the PIN comes from a closure. Commands after TPM 2.0 Library Part 3; numbers big endian.
 //! The policy session is unsalted and unbound, the PIN travels as the policy password: someone who taps
 //! the TPM bus sees PIN and key (as with every TPM without parameter encryption) – noted as a limit
-//! in `docs/integration/installer-boot.md`.
+//! in `docs/archiv/integration/installer-boot.md`.
 
 use sha2::{Digest, Sha256};
 pub use ultar_slots::seal::{

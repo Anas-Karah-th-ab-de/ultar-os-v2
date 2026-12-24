@@ -77,7 +77,7 @@ pub enum CallEvent {
     },
 }
 
-/// Proof of the device key towards the signalling server (docs/DEVICE-IDENTITY.md).
+/// Proof of the device key towards the signalling server (docs/archiv/DEVICE-IDENTITY.md).
 /// The key belongs to the cloud service; whoever wires the two services together implements this.
 pub trait SignalAuth: Send {
     /// First frame: names the device.

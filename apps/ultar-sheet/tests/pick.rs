@@ -1,4 +1,4 @@
-//! The spreadsheet app with a system picker (`docs/integration/file-picker.md`): "open"
+//! The spreadsheet app with a system picker (`docs/archiv/integration/file-picker.md`): "open"
 //! and "save as" ask the person in the Files window and work on the open file that is
 //! handed over – the app has no path to it and writes nothing into its own areas. The
 //! test plays the window: it answers with the files the launcher would hand over.

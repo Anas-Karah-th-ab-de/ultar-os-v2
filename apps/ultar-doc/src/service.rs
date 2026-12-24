@@ -1,6 +1,6 @@
 //! The app's bus ports. The only service the word processor needs is the device mesh: it
 //! reports what is open so the person can continue on another device
-//! (`docs/integration/ultar-mesh.md`, "B4"). Said again only when the place changed; without
+//! (`docs/archiv/integration/ultar-mesh.md`, "B4"). Said again only when the place changed; without
 //! the mesh (no `--bus`) nothing happens.
 
 use std::time::Duration;

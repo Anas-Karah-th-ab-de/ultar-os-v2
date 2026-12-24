@@ -1,5 +1,5 @@
 // zellbind – single files in a cell's view and chown inside a cell on the Ultar kernel
-// (docs/integration/zell-chown.md, docs/integration/zell-netz.md).
+// (docs/archiv/integration/zell-chown.md, docs/archiv/integration/zell-netz.md).
 //
 //   zellbind      every check; verdict line "ZELLBIND: ALLES OK"
 //

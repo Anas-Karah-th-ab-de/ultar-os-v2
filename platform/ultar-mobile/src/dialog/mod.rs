@@ -1,6 +1,6 @@
 //! The phone's system dialogs (`ultar-mobile-dialog`): the questions of the shared dialog
 //! state (`ultar-dialog-core`, the same as the desktop's `ultar-sysdialog`) as a sheet from
-//! the bottom edge (board CompactMeshIncoming, docs/ui/mesh.md §2.4). The surface covers the
+//! the bottom edge (board CompactMeshIncoming, docs/archiv/ui/mesh.md §2.4). The surface covers the
 //! screen: the upper part is dimmed with the scrim colour, the sheet below holds the question
 //! and touch-size buttons over the whole width – the primary action above the safe one.
 //!

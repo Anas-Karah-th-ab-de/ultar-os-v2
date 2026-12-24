@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secure Boot with Ultar's own keys (OFFEN-PLAN P3.1, ROADMAP-SECURITY S8; docs/integration/secure-boot.md).
+# Secure Boot with Ultar's own keys (OFFEN-PLAN P3.1, ROADMAP-SECURITY S8; docs/archiv/integration/secure-boot.md).
 #
 #   sb.sh keys <dir>        RELEASE keys: PK, KEK, db (RSA 2048, X.509, SB_DAYS days, default 3650) + an owner GUID,
 #                           each private key ENCRYPTED (AES-256, PKCS#8) with a passphrase: SB_PASS_FILE, else asked

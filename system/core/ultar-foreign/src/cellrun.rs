@@ -396,7 +396,7 @@ pub fn install_caps() -> rustix::thread::CapabilitySet {
     C::CHOWN | C::DAC_OVERRIDE | C::FOWNER | C::FSETID
 }
 
-/// The Ultar kernel's right `cell_chown` (bit 14, `docs/integration/zell-chown.md`): owners
+/// The Ultar kernel's right `cell_chown` (bit 14, `docs/archiv/integration/zell-chown.md`): owners
 /// of entries on the cell's own writable mounts only. The only right the installation
 /// cell keeps there.
 pub const CELL_CHOWN: u64 = 1 << 14;

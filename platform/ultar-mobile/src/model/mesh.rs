@@ -1,4 +1,4 @@
-//! The device mesh as the phone shell sees it (docs/ui/mesh.md §2.5, §2.6, board
+//! The device mesh as the phone shell sees it (docs/archiv/ui/mesh.md §2.5, §2.6, board
 //! CompactMeshSend): whether something can be continued on another device, the choice when
 //! more than one device can take it, and the short notices about an offer. The question on
 //! the receiving device is the system dialog's (`ultar-mobile-dialog`).

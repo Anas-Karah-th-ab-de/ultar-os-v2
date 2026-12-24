@@ -1,7 +1,7 @@
 # Mesh (device link): SettingsMesh (dark Arabic, light English), MeshPairShow, MeshPairJoin, MeshDevice,
 # MeshIncoming (the question on the receiving device), MeshSend (the choice on the sending device), MeshStates,
 # and the compact class: CompactMeshSend, CompactMeshIncoming. Only bricks of gen.py, only tokens.
-# Contract: system/core/ultar-bus/src/messages/mesh.rs · notes: docs/ui/mesh.md
+# Contract: system/core/ultar-bus/src/messages/mesh.rs · notes: docs/archiv/ui/mesh.md
 from gen import *
 from b1 import files_window, desk_icons
 from b3 import settings

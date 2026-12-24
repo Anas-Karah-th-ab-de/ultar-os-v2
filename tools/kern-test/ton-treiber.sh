@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The sound card driven by a process (SECURITY-AUDIT V-07, docs/integration/ton-treiber.md): the
+# The sound card driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/ton-treiber.md): the
 # switch \ultar\treiberprozess names QEMU's intel-hda 8086:2668, the kernel binds no driver to it, and
 # ultar-tontreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; the running
 # streams of /dev/ultar/pcm cross the sound bridge (kernel/ultar-kern/src/svcdev/pci/ton.rs).

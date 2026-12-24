@@ -1,4 +1,4 @@
-//! The bought helper key ("Ultar Helfer-Schlüssel", `docs/PORTAL-KONTO.md` §Käufe): the helper of
+//! The bought helper key ("Ultar Helfer-Schlüssel", `docs/archiv/PORTAL-KONTO.md` §Käufe): the helper of
 //! a device whose account holds the function `helper` thinks with a large model in the internet –
 //! without a key of the person's own.
 //!

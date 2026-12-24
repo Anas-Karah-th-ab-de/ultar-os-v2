@@ -1,4 +1,4 @@
-//! Accounts through the company portal (`docs/PORTAL-KONTO.md`): sign-in with the portal's
+//! Accounts through the company portal (`docs/archiv/PORTAL-KONTO.md`): sign-in with the portal's
 //! confirmation, attaching an older account, accounts switched off until linked, and the device
 //! list of the portal.
 

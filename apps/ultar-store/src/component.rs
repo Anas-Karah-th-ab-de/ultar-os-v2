@@ -1,5 +1,5 @@
 //! Runtime components in the Store: „Linux programs“, „Windows programs“ and „Android
-//! apps“ are add-ons, not part of the base system (`docs/integration/ultar-foreign.md`,
+//! apps“ are add-ons, not part of the base system (`docs/archiv/integration/ultar-foreign.md`,
 //! „Der Linux-Bereich als Komponente“).
 //!
 //! An entry is shown only when the signed catalogue really offers the component for this

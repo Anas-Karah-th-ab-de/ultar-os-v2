@@ -1,5 +1,5 @@
 //! The question the mesh asks the person through the system dialog: take what another
-//! device offers? (Board MeshIncoming, docs/ui/mesh.md §2.4.)
+//! device offers? (Board MeshIncoming, docs/archiv/ui/mesh.md §2.4.)
 
 use crate::message::{Call, Message};
 use crate::messages::mesh::{DeviceKind, Stage};

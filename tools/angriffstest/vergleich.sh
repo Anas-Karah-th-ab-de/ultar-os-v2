@@ -1,5 +1,5 @@
 #!/bin/bash
-# Same attack, two systems (docs/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
+# Same attack, two systems (docs/archiv/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
 # on the same virtual network card (e1000, OVMF, 2 GiB, 2 processors, a throw-away overlay), gets its address
 # from the attacker's DHCP, and the attacker - a Linux network namespace on the same bridge, no route anywhere
 # else - runs the same list with the same counts against it:

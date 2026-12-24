@@ -1,4 +1,4 @@
-//! Network isolation of cells (stage 3, `docs/integration/zell-netz.md`): network namespaces and the
+//! Network isolation of cells (stage 3, `docs/archiv/integration/zell-netz.md`): network namespaces and the
 //! "internet only" barrier.
 //!
 //! * A **network namespace** (`unshare`/`clone` with `CLONE_NEWNET`) gets its own loopback: its

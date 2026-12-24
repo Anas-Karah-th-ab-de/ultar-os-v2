@@ -1,4 +1,4 @@
-//! Android apps (`.apk`, stage P5 of `docs/FREMD-APPS.md`): what an APK says about
+//! Android apps (`.apk`, stage P5 of `docs/archiv/FREMD-APPS.md`): what an APK says about
 //! itself and whether its signature holds – read by the service's own code **inside the
 //! inspection cell** (no network, `nobody`, every right dropped), never in the service
 //! itself; the cell answers with a few bounded lines ([`Report::to_lines`]) that the

@@ -1,5 +1,5 @@
 //! Where a computing job of another device runs: in a short-lived cell the launcher builds
-//! for it (`launcher.job_run`, `docs/integration/ultar-mesh.md` "Jobs in a cell") – or
+//! for it (`launcher.job_run`, `docs/archiv/integration/ultar-mesh.md` "Jobs in a cell") – or
 //! nowhere.
 //!
 //! The mesh itself never executes a program for another device. It names the program

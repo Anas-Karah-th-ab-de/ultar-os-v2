@@ -1,5 +1,5 @@
 //! Installing an app from another system (`.deb`, `.exe`, `.msi`, `.apk`) from Files: the
-//! sheet's state and its steps, without I/O (`docs/FREMD-APPS.md`, contract
+//! sheet's state and its steps, without I/O (`docs/archiv/FREMD-APPS.md`, contract
 //! `ultar_bus::messages::foreign`).
 //!
 //! Files only shows what the service `foreign` says: the service reads the file in a cell,

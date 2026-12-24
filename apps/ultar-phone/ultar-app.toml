@@ -1,4 +1,4 @@
-# Phone – app manifest (docs/APP-RULES.md §3).
+# Phone – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "phone"
 version     = "0.8.0"
 publisher   = "km-code-craft"

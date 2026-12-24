@@ -1,4 +1,4 @@
-//! What the user must be told about the account's devices (`docs/DEVICE-IDENTITY.md` §5.7, §5.8).
+//! What the user must be told about the account's devices (`docs/archiv/DEVICE-IDENTITY.md` §5.7, §5.8).
 //!
 //! A replacement of a lost device needs only the account password, a waiting time – and the
 //! owner not objecting. So the owner has to *see* it: [`SecurityWatch::check`] reads from the

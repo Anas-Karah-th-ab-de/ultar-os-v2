@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Supply chain of everything that is shipped (PRE-PRODUCTION-READY P7.6, P7.7; docs/integration/release.md).
+"""Supply chain of everything that is shipped (PRE-PRODUCTION-READY P7.6, P7.7; docs/archiv/integration/release.md).
 
 Reads `cargo metadata --locked` of the workspace, the kernel, the loader and the browser's engine host, the recipes of
 tools/ultar-paketbau and tools/ci/fremdbestandteile.toml (fonts, firmware, models, foreign programs) and

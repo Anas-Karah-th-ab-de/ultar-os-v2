@@ -89,7 +89,7 @@ pub enum TextFormat {
     /// Host name with optional port.
     Host,
     /// Empty, or the absolute path of a folder. Never typed: the person chooses the folder in
-    /// Files (`docs/integration/file-picker.md`).
+    /// Files (`docs/archiv/integration/file-picker.md`).
     Path,
     /// Empty, or the absolute path of a file, chosen in Files like [`TextFormat::Path`].
     File,

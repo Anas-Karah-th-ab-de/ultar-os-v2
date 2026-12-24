@@ -21,7 +21,7 @@ Zusätzlich im System vorhanden sein müssen: `ip` (iproute2), `nft` (nftables) 
 - `/ultar/verity.conf` (data_dev, hash_dev, roothash, rollback_index, state_dev) + `/ultar/verity.sig`
   (Werkzeug `uverity-sign`) + leerer Ordner `/ultar/state`. Der öffentliche Schlüssel ist in
   `ultar-stage0` eingebaut; eine Datei `/ultar/pub.ed25519` wird nicht mehr gelesen.
-  Einzelheiten: `docs/integration/verity-start.md`.
+  Einzelheiten: `docs/archiv/integration/verity-start.md`.
 
 Ausgelieferter Bau: ohne gültig signierte verity.conf, mit kleinerer Fassung als der zuletzt
 gestarteten oder mit falschem Hash hält stage0 den Start an. Nur der Laborbau

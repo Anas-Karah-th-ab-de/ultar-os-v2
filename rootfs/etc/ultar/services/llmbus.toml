@@ -1,4 +1,4 @@
-# The language model on the bus (docs/integration/ultar-llm-bus.md): offers `llm.state`
+# The language model on the bus (docs/archiv/integration/ultar-llm-bus.md): offers `llm.state`
 # and `llm.complete` and passes each call to the model service's socket. While the model
 # service (llm.toml, started on demand) is not running, the state says "no model".
 exec = "/usr/bin/ultar-llm-bus"

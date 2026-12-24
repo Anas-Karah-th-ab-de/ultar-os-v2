@@ -134,7 +134,7 @@ fn spawn(args: &Args, dir: &std::path::Path) -> std::io::Result<Child> {
         .env_remove("WAYLAND_SOCKET")
         .env_remove(ultar_surface::client::ACTIVATION_ENV);
     // Fork + exec instead of posix_spawn: the Ultar kernel releases a vfork
-    // parent only when the child exits (kernel gap K10, docs/COMPOSITOR.md).
+    // parent only when the child exits (kernel gap K10, docs/archiv/COMPOSITOR.md).
     // Setting the unchanged user id makes std take the fork path.
     std::os::unix::process::CommandExt::uid(&mut cmd, rustix::process::getuid().as_raw());
     cmd.spawn()

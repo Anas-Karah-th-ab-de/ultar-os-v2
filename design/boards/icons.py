@@ -1,4 +1,4 @@
-# Icon set of the artboards: ONE icon = ONE meaning (docs/DESKTOP-SPEC.md section 4).
+# Icon set of the artboards: ONE icon = ONE meaning (docs/archiv/DESKTOP-SPEC.md section 4).
 # name -> (path in a 24 grid drawn for left-to-right, meaning, mirrored in right-to-left)
 # "mirrored" is a property of the icon; whether it IS mirrored is decided at draw time from the direction.
 I = {}

@@ -1,6 +1,6 @@
 # Assistant · cloud model as the last way: AssistantCloud (dark Arabic, light English) and AssistantCloudKey
 # (the key is typed hidden). Only bricks of gen.py, only tokens.
-# Contract: system/core/ultar-bus/src/messages/llm_cloud.rs · notes: docs/integration/ultar-llm-cloud.md
+# Contract: system/core/ultar-bus/src/messages/llm_cloud.rs · notes: docs/archiv/integration/ultar-llm-cloud.md
 from gen import *
 from b3 import settings
 W, H = 360, 225

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Bilder der Einführung (docs/EINFUEHRUNG{,.en,.ar}.md) mit nummerierten Pfeilen erzeugen.
+"""Bilder der früheren Einführung (docs/archiv/EINFUEHRUNG{,.en,.ar}.md) mit nummerierten Pfeilen erzeugen.
 
-Je Sprache (ar, en, de) entstehen dieselben Bilder unter docs/einfuehrung/<sprache>/. Quellen sind die Bilder der
+Je Sprache (ar, en, de) entstehen dieselben Bilder unter docs/archiv/einfuehrung/<sprache>/. Quellen sind die Bilder der
 Oberflächentests, gezeichnet vom echten Code (Linux, helles Aussehen):
 
   ar, en  liegen im Repository: platform/ultar-desktop/tests/snapshots/<name>-<ar|en>-light.png,
@@ -30,7 +30,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "docs" / "einfuehrung"
+OUT = ROOT / "docs" / "archiv" / "einfuehrung"
 DESK = ROOT / "platform" / "ultar-desktop" / "tests" / "snapshots"
 SETTINGS = ROOT / "apps" / "ultar-settings" / "tests" / "snapshots"
 FONT = ROOT / "assets" / "fonts" / "NotoSans-Bold.ttf"

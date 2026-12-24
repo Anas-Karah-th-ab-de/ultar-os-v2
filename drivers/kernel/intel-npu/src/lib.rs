@@ -8,7 +8,7 @@
 //! * the *buttress* (BAR4): power, clock (PLL work point), reset, low-power state D0i3,
 //! * the *IP* (BAR0): the NPU's own subsystems; readable only while the NPU is powered.
 //!
-//! Stage N0 of the plan (`docs/integration/intel-npu.md`) lives here:
+//! Stage N0 of the plan (`docs/archiv/integration/intel-npu.md`) lives here:
 //!
 //! * [`ident`] – device ids, generation, the address ranges the firmware expects,
 //! * [`pll`] – frequency fuses and the work point request,

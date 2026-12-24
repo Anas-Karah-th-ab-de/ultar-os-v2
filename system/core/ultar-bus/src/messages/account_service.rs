@@ -300,7 +300,7 @@ pub struct DeviceRemove {
 }
 
 /// `account.helper_ticket` – a short-lived ticket for the bought helper key (`helper`, see
-/// `docs/PORTAL-KONTO.md` §Käufe). Only the cloud model service (`system.llmcloud`) may ask: with
+/// `docs/archiv/PORTAL-KONTO.md` §Käufe). Only the cloud model service (`system.llmcloud`) may ask: with
 /// the ticket it sends the helper's requests to the account server, which asks the large model;
 /// the provider's key never comes to the device, the account token never leaves this service.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]

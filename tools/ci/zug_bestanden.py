@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which jobs already passed for this tree in the merge train that this push merged? (docs/integration/ci.md "Merge-Zug")
+"""Which jobs already passed for this tree in the merge train that this push merged? (docs/archiv/integration/ci.md "Merge-Zug")
 
 A job counts only when all of it holds: the pushed commit is a merge, the merged head (second parent) has exactly the
 tree of the checkout (TREE), and a CI run of a pull request from this repository's branch `offen/zug-*` (full depth) on

@@ -4,7 +4,7 @@
 //! a Wayland socket to the app and shows the app's windows through the
 //! compositor's own protocol (`ultar-surface`), so the compositor sees the
 //! app like any other client. Pure Rust (no libwayland), software buffers
-//! (`wl_shm`) only. See `docs/integration/ultar-wayland.md`.
+//! (`wl_shm`) only. See `docs/archiv/integration/ultar-wayland.md`.
 
 pub mod args;
 pub mod compositor;

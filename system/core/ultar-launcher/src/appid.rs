@@ -1,6 +1,6 @@
 //! App ids: what a manifest may call an app, and the names derived from it.
 //!
-//! `docs/APP-RULES.md` §2: lower-case English with hyphens (`camera`,
+//! `docs/referenz/APP-REGELN.md` §2: lower-case English with hyphens (`camera`,
 //! `file-manager`); apps of other publishers `<publisher>.<app>`. The
 //! launcher keeps an id short enough that every name derived from it fits
 //! the limits of the places it goes to: the log service's output channel

@@ -56,7 +56,7 @@ impl Config {
         let mobile = p.kind == Kind::Mobile;
         let mut dirs = vec![
             "/data/ultar/models".to_string(),
-            // Modellpakete der Ersteinrichtung (ultar-modelpack, docs/architecture/adr-modellpakete.md)
+            // Modellpakete der Ersteinrichtung (ultar-modelpack, docs/archiv/architecture/adr-modellpakete.md)
             "/data/ultar/models/llm".to_string(),
             "/data/ultar/agent".to_string(),
         ];

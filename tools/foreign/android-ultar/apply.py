@@ -16,7 +16,7 @@ system then keeps answering the app as before. The places of the position and th
 were read in the pinned ATL sources (02.12.2026, commit b87f0455); check.py applies this
 file to a stand-in tree with the same places and compiles the result. Compiled against
 the real ATL they have not been yet: the first build has to be read by a person.
-See docs/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
+See docs/archiv/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
 contacts".
 """
 import pathlib

@@ -1,7 +1,7 @@
 //! # ultar-docsign – signing documents with the person's own key
 //!
 //! **Area:** system service (`ultar-docsignd`, identity `system.docsignd`, user 853,
-//! `docs/integration/ultar-docsign.md`, OFFEN-PLAN 11.3). The PDF reader prepares the
+//! `docs/archiv/integration/ultar-docsign.md`, OFFEN-PLAN 11.3). The PDF reader prepares the
 //! signature in the document (an incremental update with a signature field and the byte
 //! range left open, `ultar-office` `pdfedit::sign`) and sends this service only the
 //! SHA-256 of the covered bytes. The service

@@ -158,7 +158,7 @@ impl Kernels {
     }
 
     /// Matvec mit 8-Bit-Aktivierungen (Integer-Skalarprodukt): y[c] (+)= W · x[c] fuer c < qa.ncols.
-    /// Genauigkeit: Aktivierungen auf 8 Bit gerundet (siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)), schneller bei vielen Spalten.
+    /// Genauigkeit: Aktivierungen auf 8 Bit gerundet (siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil B)), schneller bei vielen Spalten.
     #[allow(clippy::too_many_arguments)]
     pub fn matvec_q(
         &self,
@@ -250,7 +250,7 @@ impl Kernels {
     /// Formate Q8_0, Q4_K, Q5_K, Q6_K und F32 (F32-Gewichte × 8-Bit-x, fuer kleine Matrizen wie ssm_alpha/beta),
     /// gemischt erlaubt; alle mit K = qa.k; hoechstens 8 Eintraege und 8 Spalten je Aufruf (mehr → aufgeteilt).
     /// Die Eintragstabelle liegt in einem kleinen Geraetepuffer, den `Kernels` haelt (Aufzeichnung bleibt gueltig,
-    /// solange `Kernels` lebt). Spart je weiterer Matrix einen Dispatch (Anlauf/Auslauf, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D)).
+    /// solange `Kernels` lebt). Spart je weiterer Matrix einen Dispatch (Anlauf/Auslauf, siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil D)).
     pub fn matvec_multi(&self, rec: &mut Recorder, items: &[MvItem], qa: &QAct) -> VkResult<()> {
         if items.is_empty() {
             return Ok(());

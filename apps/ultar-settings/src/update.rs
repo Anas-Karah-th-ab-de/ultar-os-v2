@@ -1,4 +1,4 @@
-//! What each click does (docs/ui/CLICKS.md): action → state change + service calls. No
+//! What each click does (docs/referenz/CLICKS.md): action → state change + service calls. No
 //! drawing here; the [`Outcome`] tells the app what to rebuild.
 
 mod about;

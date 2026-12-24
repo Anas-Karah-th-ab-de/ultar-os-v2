@@ -1,4 +1,4 @@
-//! Clicks of the boards AppGrid and Toasts (docs/ui/CLICKS.md) that the shell owns: every
+//! Clicks of the boards AppGrid and Toasts (docs/referenz/CLICKS.md) that the shell owns: every
 //! one has its effect or is disabled with a reason; never a dead click.
 
 mod common;
@@ -19,7 +19,7 @@ const ELSEWHERE: [&str; 5] = ["files.", "win.", "desk.icon", "toast.", "shell.dr
 const BROWSER: &str = "org.ultar.browser";
 
 fn actions() -> BTreeSet<String> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ui/CLICKS.md");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/referenz/CLICKS.md");
     let text = std::fs::read_to_string(path).unwrap();
     let mut board = String::new();
     let mut out = BTreeSet::new();

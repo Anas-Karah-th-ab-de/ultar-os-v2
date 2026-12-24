@@ -1,4 +1,4 @@
-//! Calls programs of other systems need (dpkg, apt, perl – docs/integration/ultar-foreign.md):
+//! Calls programs of other systems need (dpkg, apt, perl – docs/archiv/integration/ultar-foreign.md):
 //! `close_range` (436), `sync_file_range` (277), `msync` (26) and `fchdir` (81).
 
 use crate::isolation::path::View;

@@ -1,4 +1,4 @@
-//! What the system services report (docs/integration/system-services.md): the retained topics
+//! What the system services report (docs/archiv/integration/system-services.md): the retained topics
 //! the shell follows, reduced to what its controls need, and the calls its controls make
 //! ([`Call`], run by the app through the ports). A service that never reported stays `None`:
 //! its controls are disabled with their reason.

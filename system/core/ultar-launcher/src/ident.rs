@@ -1,4 +1,4 @@
-//! The per-app id of every app (`docs/DEVICE-IDENTITY.md` §12): derived from the installation
+//! The per-app id of every app (`docs/archiv/DEVICE-IDENTITY.md` §12): derived from the installation
 //! secret of `ultar-ident` and the app's id, handed to the app as [`ENV`]. Stable for one app on
 //! one installation, unrelated between apps; an app never sees the secret, the device code or
 //! hardware data.

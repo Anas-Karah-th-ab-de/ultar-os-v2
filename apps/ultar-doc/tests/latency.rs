@@ -1,5 +1,5 @@
 //! Typing in a document of 100 pages: every key (edit, layout of the changed paragraph,
-//! redraw of the visible part) must answer within the budget (`docs/APP-RULES.md` section 8:
+//! redraw of the visible part) must answer within the budget (`docs/referenz/APP-REGELN.md` section 8:
 //! reaction to typing 50 ms on the phone, 30 ms on the PC). The numbers are printed; a debug
 //! build is much slower than the release build the budget is meant for, so there the check is
 //! only a loose bound (run `cargo test --release -p ultar-doc --test latency` for the real one).

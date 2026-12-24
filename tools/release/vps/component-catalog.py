@@ -4,7 +4,7 @@
 Used on the builder by tools/release/pack-upload.sh (kind "components") and on the release server by
 publish-component.sh and publish-store.sh. Reads and writes text only; runs nothing it reads.
 The rules mirror system/core/ultar-catalog/src/component.rs (Component::is_valid, Catalog::parse) and
-the service's component manifest (docs/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“).
+the service's component manifest (docs/archiv/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“).
 
   check <manifest.toml> <catalog-table.toml> <archive-file> [<sha256-of-archive>]
         the unsigned component: manifest and catalogue table agree with each other and with the

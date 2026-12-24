@@ -1,4 +1,4 @@
-//! The choice on the sending device (board MeshSend, docs/ui/mesh.md §2.5): a centred
+//! The choice on the sending device (board MeshSend, docs/archiv/ui/mesh.md §2.5): a centred
 //! dialog with a radio group of the devices (name, then what happens there; a device that is
 //! not connected cannot be chosen), then Cancel and Send. Opens only when two or more
 //! devices can take the activity.

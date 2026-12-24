@@ -1,4 +1,4 @@
-# The developer access's switch (ultar-sshd schalter, docs/integration/ssh.md, OFFEN-PLAN 7.6).
+# The developer access's switch (ultar-sshd schalter, docs/archiv/integration/ssh.md, OFFEN-PLAN 7.6).
 # The SSH service itself is started by the Ultar kernel as root (start.rs entwickler_starten)
 # only when the access is switched on at boot; this service is the way to switch it over the
 # system bus. It follows the setting sharing.ssh: switching on and every change of the key list

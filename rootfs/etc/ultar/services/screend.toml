@@ -1,4 +1,4 @@
-# Remote view source (docs/integration/remote-view.md): when a paired device with the right
+# Remote view source (docs/archiv/integration/remote-view.md): when a paired device with the right
 # "control" asks and the person here says yes (system dialog of the mesh), this service
 # reads the screen from the compositor (right ui.capture for this user only,
 # compositor-rights.toml), sends the changed parts to the mesh and types what the viewer

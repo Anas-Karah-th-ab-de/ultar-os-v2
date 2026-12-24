@@ -1,6 +1,6 @@
 //! "What the helper knows" (boards HelperMemory, CompactHelperMemory; OFFEN-PLAN 5.3a) and the
 //! button "Remove" of an installed model (board HelperModelSheet, OFFEN-PLAN 5.14b), driven by
-//! clicks: every click does what docs/ui/CLICKS.md says, forgetting asks first, the person's
+//! clicks: every click does what docs/referenz/CLICKS.md says, forgetting asks first, the person's
 //! words are shown as text and never taken as anything else.
 
 mod common;

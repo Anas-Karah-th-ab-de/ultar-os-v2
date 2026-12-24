@@ -1,4 +1,4 @@
-# Ultar camera - app manifest (docs/APP-RULES.md, docs/integration/kamera-app.md).
+# Ultar camera - app manifest (docs/referenz/APP-REGELN.md, docs/archiv/integration/kamera-app.md).
 id          = "camera"
 version     = "0.2.0"
 publisher   = "km-code-craft"

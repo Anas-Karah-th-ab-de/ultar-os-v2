@@ -1,5 +1,5 @@
 #!/bin/bash
-# Switch ultar.code-craft.tech to delivery through the portal (docs/integration/delivery.md):
+# Switch ultar.code-craft.tech to delivery through the portal (docs/archiv/integration/delivery.md):
 # /store/v1/, /v1/update/ and the install media under /downloads/ are proxied to the portal,
 # which streams them from the private GitHub release repo. Idempotent; backup first; nginx is
 # restored if its test fails. Run as root from the unpacked bundle directory.

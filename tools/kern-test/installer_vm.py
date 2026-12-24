@@ -41,7 +41,7 @@ class Vm:
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-netdev", "user,id=n", "-device", "e1000e,netdev=n",
                 # keys through the i8042 (PS/2) keyboard, which a VMware machine has too; the USB keyboard path
-                # loses keys typed through the monitor (open point in docs/integration/installer-boot.md)
+                # loses keys typed through the monitor (open point in docs/archiv/integration/installer-boot.md)
                 "-device", "qemu-xhci,id=xh", "-device", "usb-tablet,bus=xh.0",
                 "-monitor", f"unix:{self.mon},server,nowait", "-serial", "stdio"]
         self.kombi = Kombi(os.path.join(self.dir, "kombi.sock")) if kombi else None

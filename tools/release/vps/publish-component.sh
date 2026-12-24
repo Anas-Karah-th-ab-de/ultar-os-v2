@@ -1,6 +1,6 @@
 #!/bin/bash
 # Release server: publishes ONE runtime component („Linux programs“, „Windows programs“, „Android apps“)
-# from an unpacked components ZIP (tools/release/pack-upload.sh components; docs/integration/portal-publish.md):
+# from an unpacked components ZIP (tools/release/pack-upload.sh components; docs/archiv/integration/portal-publish.md):
 #
 #   publish-component.sh <dir>     dir: component.manifest.toml, component.payload.tar.gz, <stem>.tar.gz,
 #                                  component.catalog.toml, BUILD-INFO.txt, SHA256SUMS

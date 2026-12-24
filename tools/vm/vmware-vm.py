@@ -301,7 +301,7 @@ def fixed_cid(path, epoch):
 
 def pack(folder, out):
     """The zip of a machine. With SOURCE_DATE_EPOCH (make-vmware.sh) reproducible: entries in name order with
-    that time and fixed modes, fixed .vmdk content ids (docs/integration/release.md)."""
+    that time and fixed modes, fixed .vmdk content ids (docs/archiv/integration/release.md)."""
     folder = os.path.normpath(folder)
     top = os.path.basename(folder)
     epoch = os.environ.get("SOURCE_DATE_EPOCH")

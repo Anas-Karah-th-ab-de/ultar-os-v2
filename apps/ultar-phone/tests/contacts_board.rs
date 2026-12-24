@@ -1,6 +1,6 @@
 //! The contacts against their boards *PhoneContacts* (wide) and *CompactContacts* (compact),
 //! OFFEN-PLAN 1.8 / B24: the app is built with the boards' contacts (Arabic, dark) and every
-//! `phone.*` element of the boards' sections in docs/ui/CLICKS.md must be there with its action
+//! `phone.*` element of the boards' sections in docs/referenz/CLICKS.md must be there with its action
 //! and its accessible name; then one test per new action of CLICKS.md (`phone.tab`,
 //! `phone.contacts.*`, and `phone.call.video` on the card) with real pointer input, the effect
 //! checked on the request sent, the service or the tree.
@@ -30,10 +30,10 @@ fn board_app(size: ultar_ui::Size) -> (App, FakeContacts) {
     (a, store)
 }
 
-/// (action, name) of every `phone.*` row of the board's section in docs/ui/CLICKS.md.
+/// (action, name) of every `phone.*` row of the board's section in docs/referenz/CLICKS.md.
 fn board_rows(board: &str) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/ui/CLICKS.md"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/referenz/CLICKS.md"),
     )
     .unwrap();
     let mut on = false;

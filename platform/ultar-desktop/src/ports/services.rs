@@ -1,4 +1,4 @@
-//! The system services behind the shell's controls (docs/integration/system-services.md) as one
+//! The system services behind the shell's controls (docs/archiv/integration/system-services.md) as one
 //! port: each [`Call`] of a control is one bus call; [`ServicesPort::call`] answers what the
 //! shell shows next. The bus implementation is in `ports/bus.rs`; tests use fakes.
 

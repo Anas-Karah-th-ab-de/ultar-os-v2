@@ -1,5 +1,5 @@
 //! Files as the picker of a file or a folder (`ultar_bus::messages::filepick`,
-//! `docs/integration/file-picker.md`): another app started this window with a request in
+//! `docs/archiv/integration/file-picker.md`): another app started this window with a request in
 //! its URI; the person walks to the place and confirms or cancels. No input/output here.
 
 use crate::action::Effect;

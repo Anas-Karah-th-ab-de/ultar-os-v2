@@ -9,7 +9,7 @@
 //! Start: probing only reads. The rings and the manager start with the console command
 //! `usb4 start`, in the self test, or by themselves when the start partition holds the file
 //! `ultar/usb4` with the word `on`. PCIe tunnels (DMA access for the device) stay off until
-//! `usb4 pcie an`. Plan and state: `docs/integration/usb4.md`.
+//! `usb4 pcie an`. Plan and state: `docs/archiv/integration/usb4.md`.
 
 use crate::driver::{Driver, Result};
 use crate::kprintln;

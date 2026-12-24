@@ -1,5 +1,5 @@
 #!/bin/sh
-# Signer program of the production path (SECURITY-AUDIT R-22, docs/integration/delivery.md "Production path"): the
+# Signer program of the production path (SECURITY-AUDIT R-22, docs/archiv/integration/delivery.md "Production path"): the
 # protocol of system/core/ultar-signer (public / sign / sign-digest, as secret-signer.sh), but a signature is made
 # only when
 #   * the computer has no network (freigabe.sh offline), and

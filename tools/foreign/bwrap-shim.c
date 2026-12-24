@@ -1,4 +1,4 @@
-/* bwrap replacement of the Ultar Linux area (docs/integration/ultar-foreign.md, "bwrap in a cell").
+/* bwrap replacement of the Ultar Linux area (docs/archiv/integration/ultar-foreign.md, "bwrap in a cell").
  *
  * GTK's image loader glycin starts every loader through bubblewrap, which needs user namespaces – the
  * Ultar kernel has none, and an app of the Linux area already runs in its own cell (own user, own view,

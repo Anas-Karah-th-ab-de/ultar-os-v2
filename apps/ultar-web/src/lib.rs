@@ -16,7 +16,7 @@
 //!   tests (pages are solid colours, history, downloads and permission requests are scripted).
 //!
 //! The browser process itself holds no engine code and no C library: it is a static Rust
-//! program. Design: `docs/integration/ultar-web.md`.
+//! program. Design: `docs/archiv/integration/ultar-web.md`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]

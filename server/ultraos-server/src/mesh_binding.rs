@@ -1,4 +1,4 @@
-//! The relay's check of a mesh key binding (`docs/DEVICE-IDENTITY.md` §4.1).
+//! The relay's check of a mesh key binding (`docs/archiv/DEVICE-IDENTITY.md` §4.1).
 //!
 //! A device's mesh key (X25519, the static key of its Noise channel) is vouched for by its
 //! device key (Ed25519): a signature over `label ‖ 0 ‖ device key ‖ mesh key`. The relay

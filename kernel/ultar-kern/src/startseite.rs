@@ -1,6 +1,6 @@
 //! Die Bilder des Kerns, in der Systemsprache (Arabisch von rechts nach links): das ruhige Startbild beim Hochfahren
 //! (`startbild`) und das Bild, wenn keine Sitzung läuft (`ende`): zwei Tasten, neu starten und ausschalten, kein Menü
-//! (docs/architecture/kern-altlast-3.7.md, S5). Das Startprotokoll läuft weiter über die serielle Schnittstelle.
+//! (docs/archiv/architecture/kern-altlast-3.7.md, S5). Das Startprotokoll läuft weiter über die serielle Schnittstelle.
 
 use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, LINE, MUTED, TEXT};
 use alloc::vec;

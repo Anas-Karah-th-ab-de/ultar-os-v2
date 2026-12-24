@@ -5,7 +5,7 @@
 //! submission separate so an incomplete backend cannot report a successful mode set or submit.
 //!
 //! Nothing calls them until that transport exists: the whole module is allowed to be unused
-//! (docs/OFFEN-WARNUNGEN.md). Remove the line below with the first caller.
+//! (docs/referenz/WARNUNGEN.md). Remove the line below with the first caller.
 #![allow(dead_code)]
 
 pub mod compute;

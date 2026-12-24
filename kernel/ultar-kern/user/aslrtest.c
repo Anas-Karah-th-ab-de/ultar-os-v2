@@ -1,4 +1,4 @@
-/* aslrtest: address-space layout randomisation (SECURITY-AUDIT V-01, docs/security/VULNERABILITY-REGISTER.md).
+/* aslrtest: address-space layout randomisation (SECURITY-AUDIT V-01, docs/archiv/security/VULNERABILITY-REGISTER.md).
  *
  * Starts itself N times anew (fork + execve) and compares where each start put the program (PIE), the main
  * stack, the mmap area and the heap (break): every kind must differ between starts. A fork keeps the layout

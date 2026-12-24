@@ -1,5 +1,5 @@
 //! What the helper may do with the document apps of the system – the actions their manifests
-//! name under `[agent]` (docs/APP-RULES.md §9, OFFEN-PLAN 5.11): the PDF reader (`pdf`), the
+//! name under `[agent]` (docs/referenz/APP-REGELN.md §9, OFFEN-PLAN 5.11): the PDF reader (`pdf`), the
 //! spreadsheet (`sheet`) and the word processor (`doc`).
 //!
 //! Two ways, one list ([`ACTIONS`]; each app's test holds it against its manifest):

@@ -293,14 +293,14 @@ fn the_choice_of_devices_matches_board_mesh_send() {
     assert!(bad.is_empty(), "board MeshSend:\n{}", bad.join("\n"));
     assert_eq!(results.len(), 5, "the board's five clickable elements");
     // The deviation is exactly these five boxes: if the toolkit gets a device-card layout
-    // this count drops to 0 and this allowance has to go (docs/ui/mesh.md §4).
+    // this count drops to 0 and this allowance has to go (docs/archiv/ui/mesh.md §4).
     assert_eq!(
         known, 5,
         "the known card-height deviation covers exactly five boxes"
     );
 }
 
-/// KNOWN DEVIATION (docs/ui/mesh.md §4): `ultar-ui` has no device-card radio layout, so the
+/// KNOWN DEVIATION (docs/archiv/ui/mesh.md §4): `ultar-ui` has no device-card radio layout, so the
 /// toolkit's cards (padding 12, dot) are 69/67/67 px high where the board's (padding 8,
 /// icon, check) are 61.6/59.6/59.6, and everything below them (the dialog is centred) sits
 /// higher by the sum. Only this is allowed: same x and width, y and height off by less than

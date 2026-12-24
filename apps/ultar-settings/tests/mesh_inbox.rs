@@ -1,4 +1,4 @@
-//! Settings › Mesh, the folder for received files, driven by clicks (docs/ui/mesh.md §2.1,
+//! Settings › Mesh, the folder for received files, driven by clicks (docs/archiv/ui/mesh.md §2.1,
 //! action `mesh.inbox`): Change opens Files as the picker for a folder, the answer with the
 //! row's ticket goes to the mesh (`mesh.set_inbox`), which takes only a folder of the
 //! person's areas; the row then reads the folder by its names. A mesh that keeps received

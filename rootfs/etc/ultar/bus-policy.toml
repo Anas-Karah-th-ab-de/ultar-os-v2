@@ -69,7 +69,7 @@ call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
 # shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
 subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
-# Open files instead of paths (docs/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
+# Open files instead of paths (docs/archiv/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
 # the launcher alone reaches the person's areas. With exactly these four answers it hands
 # one open descriptor back (the fourth, launcher.save_begin, is the copy an app saves a
 # handed-over file into before the launcher moves it onto the file): the file the mesh sends (read-only; only against the ticket of
@@ -93,7 +93,7 @@ subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "powe
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
-# docs/integration/desktop-shell.md). `auth.admin` is a right, not a call:
+# docs/archiv/integration/desktop-shell.md). `auth.admin` is a right, not a call:
 # whoever may call it may set other users' secrets (the administrator).
 [[rule]]
 identity  = "system.authd"
@@ -186,7 +186,7 @@ identity  = "app.phone"
 call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
 subscribe = ["call.state", "call.picture", "contacts.changed"]
 
-# The device identity (docs/DEVICE-IDENTITY.md §12): the device code and the serial number for
+# The device identity (docs/archiv/DEVICE-IDENTITY.md §12): the device code and the serial number for
 # Settings › About and the phone's *#06#, read by the device service (apps run in cells that do
 # not see /run/ultar/ident or /etc/ultar/serial). Only these two system apps may ask; every other
 # app sees just its own per-app id (ULTAR_APP_DEVICE_ID), never the device code. The IMEI comes
@@ -260,7 +260,7 @@ call      = ["settings.set_displays", "settings.admin", "settings.list", "settin
 # the administrator of auth – it asks the user in the system dialog first)
 # and asks the system dialog for an administrator's password. It reads the old
 # setting `users.auto_login` once at start (`settings.get`) to take it over.
-# Commands the customer sends from the company portal (docs/PORTAL-KONTO.md): `lock.lock`
+# Commands the customer sends from the company portal (docs/archiv/PORTAL-KONTO.md): `lock.lock`
 # locks the session, `notify.post` rings (alert) or shows the customer's message - nothing else.
 [[rule]]
 identity = "system.accountd"
@@ -285,7 +285,7 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # such an app more is confirmed by the foreign service in the system dialog as well.
 # A setting that names a file or folder is never typed: Settings opens Files as a picker
 # through the launcher (launcher.pick_place) and alone gets the answer; what Files says (files.picked)
-# only the launcher hears (docs/integration/file-picker.md).
+# only the launcher hears (docs/archiv/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
 call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
@@ -362,7 +362,7 @@ call     = ["launcher.install"]
 identity = "app.km-code-craft.codewerk"
 register = ["codewerk"]
 
-# The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its seven
+# The helper and the App-Builder (docs/archiv/integration/ultar-agentd.md): exactly its seven
 # methods; check_project, app_templates and app_show only look, app_start and app_change
 # write a project below the person's documents/Apps (the plan before a change is kept),
 # build_package and install_package are dangerous tools of the helper (the person confirms
@@ -385,7 +385,7 @@ call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.
 identity = "system.installer"
 call     = ["account.setup", "account.user_create", "account.users_list"]
 
-# Authentication service (813, shell work: docs/integration/desktop-shell.md):
+# Authentication service (813, shell work: docs/archiv/integration/desktop-shell.md):
 # offers `auth` (hashed passwords and PINs). `auth.admin` is a right, not a
 # call: whoever may call it may set other users' secrets and manage accounts
 # (auth.update_user / auth.remove_user) – the account service.
@@ -432,7 +432,7 @@ register  = ["calendar"]
 publish   = ["calendar.changed"]
 subscribe = ["session.state"]
 
-# Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
+# Contacts service (847, docs/archiv/integration/ultar-contactsd.md): offers `contacts`, follows who is
 # in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
 # no other service may offer `contacts` or publish `contacts.changed`. Who may read or write a
 # contact is named at the callers (app.phone; system.foreign: contacts.list only).
@@ -442,7 +442,7 @@ register  = ["contacts"]
 publish   = ["contacts.changed"]
 subscribe = ["session.state"]
 
-# Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# Document signing service (853, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
 # signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
 # certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
@@ -452,7 +452,7 @@ register  = ["docsign"]
 subscribe = ["session.state"]
 call      = ["sysdialog.doc_sign", "session.users"]
 
-# Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
+# Print service (854, docs/archiv/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
 # (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
 # app hands the job's data over through a pipe. Only the PDF reader may print.
@@ -461,7 +461,7 @@ identity  = "system.printd"
 register  = ["print"]
 call      = ["sysdialog.print"]
 
-# Task service (860, docs/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
+# Task service (860, docs/archiv/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
 # task manager. It reads the process view itself; asks the launcher which apps run and ends or
 # starts one (or its background program) as closing or opening it does; asks the service manager
 # which services run and controls one only under init.tasks – the service manager refuses the
@@ -560,7 +560,7 @@ call      = ["audio.play"]
 identity  = "app.foreign.mic"
 call      = ["audio.capture"]
 
-# Apps from other systems (842, docs/integration/ultar-foreign.md): offers `foreign`
+# Apps from other systems (842, docs/archiv/integration/ultar-foreign.md): offers `foreign`
 # (inspect a file, install a Linux program, list, change and remove such apps). It asks the
 # system dialog for an administrator's password before any installation
 # (sysdialog.authenticate) and registers each program with the launcher through
@@ -576,7 +576,7 @@ publish   = ["foreign.progress", "foreign.changed"]
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
 
-# Camera service (846, docs/integration/ultar-foreign.md § Camera), the one holder of the
+# Camera service (846, docs/archiv/integration/ultar-foreign.md § Camera), the one holder of the
 # camera: offers `camera` (one call, camera.prepare: for the service above, the camera app and
 # the call service – it wakes the service before they connect). The pictures never travel
 # over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
@@ -608,7 +608,7 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 # dialog before anything is accepted (`sysdialog.handoff`), and lets a paired device with
 # the right "model" think with this device's language model and one with the right
 # "control" ask this device's helper (`agent.ask`). Shared clipboard
-# (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
+# (docs/archiv/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
 # short notice (`notify.post`, at most one in ten seconds, only the device's name inside)
 # with the button "Ignore", which takes the entry back (it asks `notify.take_invoked` while the
 # entry lives).
@@ -679,7 +679,7 @@ subscribe = ["shell.ask_about"]
 
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
 # Settings app may set or clear the person's key, and nobody can read it.
-# The bought helper key (docs/PORTAL-KONTO.md): the cloud model service sees only the account's
+# The bought helper key (docs/archiv/PORTAL-KONTO.md): the cloud model service sees only the account's
 # paid functions (`account.features`, not its name, number or devices) and asks the account
 # service, and nobody else may, for a short-lived ticket; the account token and the provider's
 # key never reach it. The helper learns from `llmcloud.state` that the bought key runs.
@@ -696,7 +696,7 @@ call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
 subscribe = ["llmcloud.state", "agent.state"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
-# (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
+# (`docs/archiv/integration/ultar-agentd.md`). It reaches every part of the system that has a
 # service here, always as itself: never `settings.admin`, never an account or a user,
 # never another app's permissions. What ends work or cannot be taken back, and a change
 # in a sensitive settings panel, is confirmed by the person first
@@ -729,7 +729,7 @@ call      = ["capture.text", "capture.look", "launcher.list", "launcher.start", 
              # the methods the helper may call stay exactly the ones listed above.
              "media.system", "power.system", "session.system", "notify.system"]
 
-# The person's documents (docs/integration/ultar-agentd.md, Nachtrag 03.12.2026). The office
+# The person's documents (docs/archiv/integration/ultar-agentd.md, Nachtrag 03.12.2026). The office
 # suite (app id `office-suite`) offers the service `office` from its own cell
 # (`ultar-office-agent`); beyond that it has only what every app has. The helper, and nobody
 # else, calls exactly its three methods: `office.tools` and `office.read` only look,
@@ -744,7 +744,7 @@ register = ["office"]
 identity = "system.agentd"
 call     = ["office.tools", "office.read", "office.change"]
 
-# Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
+# Voice control (842, docs/archiv/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked
 # only while the person has switched voice control on), speaks through `audio.play` and hands
 # the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice).
@@ -779,7 +779,7 @@ identity  = "app.settings"
 call      = ["mesh.*"]
 subscribe = ["mesh.state", "mesh.handoff_progress"]
 
-# Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
+# Remote view (docs/archiv/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
 # through a notification with a Stop button. The viewer app asks, types and stops.
 [[rule]]

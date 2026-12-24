@@ -1,4 +1,4 @@
-# Voice control "Hey KM" (docs/integration/ultar-voiced.md): listens through the audio service
+# Voice control "Hey KM" (docs/archiv/integration/ultar-voiced.md): listens through the audio service
 # only while the person has switched it on, recognises the words on the device (whisper on the
 # NPU when the device has one and the model pack brought its networks, else whisper.cpp started on
 # demand), speaks the answer (eSpeak NG) and hands the request to the helper.
@@ -6,7 +6,7 @@ exec = "/usr/bin/ultar-voiced"
 args = [
     "--bus", "/run/ultar/bus/voiced.sock",
     "--state", "/data/ultar/voice",
-    # whisper models of the model packs (ultar-modelpack, docs/architecture/adr-modellpakete.md):
+    # whisper models of the model packs (ultar-modelpack, docs/archiv/architecture/adr-modellpakete.md):
     # world-readable files below /data/ultar/models/voice, written only by the pack installer
     "--models", "/data/ultar/models/voice",
     # the same models translated for the NPU (role stt-npu of the model packs, tools/npu/whisper.py)

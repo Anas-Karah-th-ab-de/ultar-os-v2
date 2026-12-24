@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End to end of the "components" path without a real area (docs/integration/portal-publish.md):
+# End to end of the "components" path without a real area (docs/archiv/integration/portal-publish.md):
 # a tiny fake area (etc/ultar-runtime and one file – not mmdebstrap) goes through the same
 # tools/foreign/write-component.sh the build scripts use, tools/release/pack-upload.sh components,
 # and tools/release/vps/portal-publish.sh with the real publish-store.sh/publish-component.sh against the

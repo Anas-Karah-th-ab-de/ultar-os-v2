@@ -8,7 +8,7 @@
 //!
 //! * the device cards are the toolkit's radio cards (padding 12, a dot), 69/67 px high where
 //!   the board's (padding 8, icon, check) are 61.6/59.6 – `ultar-ui` has no device-card
-//!   layout yet (docs/ui/mesh.md §4);
+//!   layout yet (docs/archiv/ui/mesh.md §4);
 //! * the phone's buttons are touch targets of at least 44 px (the board's are 32 px inside a
 //!   44 px row): same top edge and width, 12 px taller.
 

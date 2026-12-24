@@ -1,6 +1,6 @@
 //! Contract of the Code-Werkstatt's helper service (`ultar-codewerk-agent`, in the cell of the
 //! app `km-code-craft.codewerk`): the tools the helper uses to program an app in Rust (stage W3
-//! of docs/WERKSTATT-PLAN.md) and to study a Windows program and rebuild it (stage W5).
+//! of docs/archiv/WERKSTATT-PLAN.md) and to study a Windows program and rebuild it (stage W5).
 //!
 //! One call, [`Act`], carries the tool's name and its arguments; the service knows a fixed list
 //! of tools ([`TOOLS`]) and refuses every other name. The answer is short text for the model,

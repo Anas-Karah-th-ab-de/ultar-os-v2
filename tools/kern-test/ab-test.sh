@@ -86,7 +86,7 @@ PY
   || { tail -20 "$W/kpanic-build.log"; echo "AB-TEST: FEHLER (the kernel that panics did not build)"; exit 1; }
 cp "$KP/kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi" "$W/kernel-panic.efi"
 # laboratory loader: it starts only kernels with a start-image signature and trusts the development key they are
-# signed with below (P3.2/P3.5, docs/integration/boot-ab.md)
+# signed with below (P3.2/P3.5, docs/archiv/integration/boot-ab.md)
 ( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features labor )
 cp kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi "$W/loader.efi"
 UT=${CARGO_TARGET_DIR:-target}

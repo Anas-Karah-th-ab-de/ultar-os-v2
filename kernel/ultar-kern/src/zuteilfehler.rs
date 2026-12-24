@@ -1,4 +1,4 @@
-//! Allocation failure injection for tests (OFFEN-PLAN P4.5, docs/integration/kernel-memory-groups.md).
+//! Allocation failure injection for tests (OFFEN-PLAN P4.5, docs/archiv/integration/kernel-memory-groups.md).
 //!
 //! The kernel console command `zuteilfehler <n> <seed> <program> [args]` starts a program whose system
 //! calls – and those of every child it makes – see refused memory: of the requests that may be refused

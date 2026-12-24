@@ -1,4 +1,4 @@
-//! The app manifest (`docs/APP-RULES.md` §3) as the launcher reads it from
+//! The app manifest (`docs/referenz/APP-REGELN.md` §3) as the launcher reads it from
 //! the **signed** bytes of a package: what to run, which permissions the
 //! app declares, which limits it asks for.
 //!

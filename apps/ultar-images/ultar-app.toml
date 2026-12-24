@@ -1,4 +1,4 @@
-# Ultar picture viewer – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-images.md).
+# Ultar picture viewer – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-images.md).
 id          = "images"
 version     = "0.1.0"
 publisher   = "km-code-craft"

@@ -1,4 +1,4 @@
-//! Light sleep for apps (docs/architecture/adr-wecken-und-ruhe.md, section 5): the launcher
+//! Light sleep for apps (docs/archiv/architecture/adr-wecken-und-ruhe.md, section 5): the launcher
 //! holds the cell of a program that shows no window and holds nothing, and lets it go on when
 //! it is needed again – a window, a request to the app, data on one of its connections.
 //!

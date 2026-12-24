@@ -1,4 +1,4 @@
-# Ultar drives – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-disks.md).
+# Ultar drives – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-disks.md).
 id          = "disks"
 version     = "0.1.0"
 publisher   = "km-code-craft"

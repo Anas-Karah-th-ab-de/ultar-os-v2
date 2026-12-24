@@ -1,38 +1,41 @@
 #!/usr/bin/env python3
-"""Checks the rules for documents (docs/README.md, "Regeln fuer alle, die hier arbeiten").
+"""Checks the maintained documents (rules: docs/README.md, "Regeln fuer alle, die hier arbeiten").
 
-Run from anywhere: python3 tools/doku-check.py   - exit code 1 when a rule is broken, one line per finding.
-  1 index     every .md below docs/ (without legacy/, ui/audit/) is named in docs/README.md
-  2 form      every file in docs/integration/ has its head line in line 3 and only the fixed sections, in order
-  3 names     no file below docs/ is named like a report (dated status, test log, notes, hand-over ...)
-  4 numbers   no number twice in docs/OFFEN-PLAN.md; every "OFFEN-PLAN <nr>" in a document names an existing number
-  5 claims    every row of "In Arbeit" has a number, who, a branch and a date
-  6 leftovers no CHANGES.patch, FIX1.patch, /home/claude/, TODO, "Next:" in docs/integration/ and docs/*.md
+  doku-check.py                 exit code 1 when a rule is broken, one line per finding
+  doku-check.py --selbsttest    every rule fires on a broken example and stays quiet on a good one
+
+  index     every maintained .md is linked in docs/README.md
+  head      line 3 is "Stand: TT.MM.JJJJ · Grundlage: ... · Für: ..." ("Status: ..." for other languages,
+            "Erzeugt von ..." for generated lists)
+  links     every relative link and picture of the maintained documents, README.md, AGENTS.md and the archive's
+            README leads to something, and so does every heading anchor
+  names     no dated reports, session notes or test logs as files
+  numbers   no number twice in OFFEN-PLAN.md; "OFFEN-PLAN <nr>" names a number of the plan or of the archived plan
+  claims    every row of "In Arbeit" has a number, who, a branch and a date
+  length    at most 400 lines, OFFEN-PLAN.md 600
+  private   no address of the internal network, no private key
+  lists     docs/referenz/DIENSTE.md and APPS.md match the code (tools/doku-generieren.py --pruefen)
+docs/archiv/ is not maintained and not checked, except its README.
 """
-import os, re, sys
+import os
+import re
+import subprocess
+import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOCS = os.path.join(ROOT, 'docs')
-SKIP_DIRS = ('legacy', os.path.join('ui', 'audit'))
-# written by a generator, not by hand (form and leftovers are not checked)
-GENERATED = {'integration/desktop-shell-matrix.md', 'ui/CLICKS.md', 'ui/ICONS.md'}
-# files that may break one rule, each with its reason
-EXCEPT_NAMES = {
-    'review/OFFENE-BEFUNDE.md': 'kept record of the independent reviews of 23.11.2026; open items are in OFFEN-PLAN',
-}
-EXCEPT_LEFTOVERS = {
-    'README.md': 'names the words as a rule',
-}
-DE = ['Zweck', 'Aufbau', 'Verhalten und Grenzen', 'Prüfung', 'Offen', 'Verlauf']
-EN = ['Purpose', 'Structure', 'Behaviour and limits', 'Verification', 'Open', 'History']
-REPORT = re.compile(r'STAND-|LIVETEST|BEFUND|PRUEFUNG|-20[0-9][0-9]-|NOTIZ|UEBERGABE|HANDOVER|REPORT|SESSION')
-LEFT = re.compile(r'CHANGES\.patch|FIX1\.patch|/home/claude/|\bTODO\b|\bNext:')
+# written by design/boards, checked by tools/design-conformance
+BOARD_LISTS = {'referenz/CLICKS.md', 'referenz/ICONS.md'}
+MAX_LINES = 400
+MAX_PLAN = 600
+HEAD = re.compile(r'(Stand: \d\d\.\d\d\.\d{4} · Grundlage: .+ · Für: .+|Status: \d{4}-\d\d-\d\d · Based on: .+ · For: .+'
+                  r'|Erzeugt von `tools/.+)$')
+REPORT = re.compile(r'BEFUND|LIVETEST|NOTIZ|SITZUNG|SESSION|PROTOKOLL|REPORT|20\d\d-?\d\d', re.I)
+PRIVATE = re.compile(r'\b(?:192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}\b|\b172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b'
+                     r'|BEGIN [A-Z ]*PRIVATE KEY')
+LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
 NUM = r'(?:\d+\.\d+[a-z]?|B\d+)'
-found = []
-
-
-def say(rule, text):
-    found.append('%s: %s' % (rule, text))
+REF = re.compile(r'OFFEN-PLAN(?:\.md)?`?,? (?:Nr\. |Punkt )?(' + NUM + r'(?:(?:, | und |/|–)' + NUM + r')*)')
 
 
 def read(path):
@@ -40,136 +43,147 @@ def read(path):
         return f.read().replace('\r', '')
 
 
-def md_files():
-    out = []
-    for d, _, names in os.walk(DOCS):
-        rel = os.path.relpath(d, DOCS)
-        if any(rel == s or rel.startswith(s + os.sep) for s in SKIP_DIRS):
-            continue
-        for n in sorted(names):
-            if n.endswith('.md'):
-                out.append(os.path.normpath(os.path.join(rel, n)).replace(os.sep, '/'))
-    return sorted(out)
+def without_code(text):
+    return re.sub(r'`[^`\n]*`', '', re.sub(r'^ *```.*?^ *```', '', text, flags=re.S | re.M))
 
 
-def check_index(files):
-    named = set(re.findall(r'`([\w./-]+\.md)`', read(os.path.join(DOCS, 'README.md'))))
-    for f in files:
-        if f == 'README.md':
-            continue
-        base = os.path.basename(f)
-        ok = f in named or (f.startswith('integration/') and base in named) or ('/' not in f and base in named)
-        if not ok:
-            say('index', 'docs/%s is not in the index of docs/README.md' % f)
-
-
-def check_form(files):
-    for f in files:
-        if not f.startswith('integration/') or f in GENERATED:
-            continue
-        lines = read(os.path.join(DOCS, f)).split('\n')
-        if len(lines) < 3 or not lines[0].startswith('# ') or not re.match(r'(Stand|Status): ', lines[2]):
-            say('form', 'docs/%s: line 3 is not the head line (Stand: / Status:)' % f)
-        secs = [l[3:].strip() for l in lines if l.startswith('## ')]
-        for allowed in (DE, EN):
-            if all(s in allowed for s in secs):
-                order = [allowed.index(s) for s in secs]
-                if order != sorted(order) or len(set(order)) != len(order):
-                    say('form', 'docs/%s: sections out of order or twice: %s' % (f, ', '.join(secs)))
-                if 'Offen' not in secs and 'Open' not in secs:
-                    say('form', 'docs/%s: no section Offen/Open' % f)
-                break
-        else:
-            odd = [s for s in secs if s not in DE and s not in EN]
-            say('form', 'docs/%s: sections outside the fixed set or two languages mixed: %s' % (f, ', '.join(odd or secs)))
-
-
-def check_names(files):
-    for f in files:
-        if f in EXCEPT_NAMES:
-            continue
-        if REPORT.search(os.path.basename(f).upper()) or REPORT.search(os.path.basename(f)):
-            say('names', 'docs/%s is named like a report; results belong in STAND.md, OFFEN-PLAN.md or the technical document' % f)
-
-
-def plan_numbers():
-    ids, done, claims, sec = [], [], [], ''
-    for l in read(os.path.join(DOCS, 'OFFEN-PLAN.md')).split('\n'):
-        if l.startswith('#'):
-            sec = l.strip('# ')
-        if not l.startswith('| ') or l.startswith('| #') or l.startswith('| Nr ') or l.startswith('|--'):
-            continue
-        cells = [c.strip() for c in l.strip()[1:-1].split(' | ')]
-        if sec.startswith('In Arbeit'):
-            claims.append(cells)
-        elif sec.startswith('Erledigt'):
-            done.append(cells[0])
-        elif re.match(NUM + '$', cells[0]):
-            ids.append(cells[0])
-    return ids, done, claims
-
-
-def check_numbers(files):
-    ids, done, _ = plan_numbers()
-    for group, name in ((ids, 'open'), (done, 'done')):
-        for x in sorted(set(group)):
-            if group.count(x) > 1:
-                say('numbers', 'OFFEN-PLAN: %s is there %d times (%s)' % (x, group.count(x), name))
-    known = set(ids)
-    for x in ids + done:
-        m = re.match(r'(\d+\.\d+)', x)
+def anchors(text):
+    out = set()
+    for line in re.sub(r'^ *```.*?^ *```', '', text, flags=re.S | re.M).split('\n'):
+        m = re.match(r'#{1,6} (.+)', line)
         if m:
-            known.add(m.group(1))
-    for x in done:
-        m = re.match(NUM, x)
-        if m:
-            known.add(m.group(0))
-    ref = re.compile(r'OFFEN-PLAN(?:\.md)?`?,? (?:Nr\. |Punkt |item )?(' + NUM + r'(?:(?:, | und | and |/|–|-)' + NUM + r')*)')
-    for f in files:
-        if f in GENERATED:
-            continue
-        for i, l in enumerate(read(os.path.join(DOCS, f)).split('\n'), 1):
-            for m in ref.finditer(l):
+            out.add(re.sub(r'[^\w\- ]', '', m.group(1).strip().lower()).replace(' ', '-'))
+    return out
+
+
+class Check:
+    def __init__(self, root):
+        self.root, self.docs, self.found = root, os.path.join(root, 'docs'), []
+        self.files = []
+        for d, dirs, names in os.walk(self.docs):
+            dirs[:] = sorted(x for x in dirs if not (d == self.docs and x == 'archiv'))
+            self.files += [os.path.relpath(os.path.join(d, n), self.docs).replace(os.sep, '/')
+                           for n in sorted(names) if n.endswith('.md')]
+
+    def say(self, rule, text):
+        self.found.append('%s: %s' % (rule, text))
+
+    def text(self, name):
+        return read(os.path.join(self.docs, name))
+
+    def index(self):
+        linked = set(LINK.findall(self.text('README.md')))
+        for f in self.files:
+            if f != 'README.md' and f not in linked:
+                self.say('index', 'docs/%s is not linked in docs/README.md' % f)
+
+    def form(self):
+        for f in self.files:
+            if REPORT.search(os.path.basename(f)):
+                self.say('names', 'docs/%s is named like a report; results belong in STAND.md or OFFEN-PLAN.md' % f)
+            if f in BOARD_LISTS:
+                continue
+            lines = self.text(f).rstrip('\n').split('\n')
+            if len(lines) < 3 or not lines[0].startswith('# ') or lines[1] or not HEAD.match(lines[2]):
+                self.say('head', 'docs/%s: line 3 is not the head line' % f)
+            limit = MAX_PLAN if f == 'OFFEN-PLAN.md' else MAX_LINES
+            if len(lines) > limit:
+                self.say('length', 'docs/%s has %d lines, at most %d' % (f, len(lines), limit))
+            for i, line in enumerate(lines, 1):
+                if PRIVATE.search(line):
+                    self.say('private', 'docs/%s:%d names something internal' % (f, i))
+
+    def links(self):
+        pages = ['docs/' + f for f in self.files if f not in BOARD_LISTS]
+        pages += [p for p in ('README.md', 'AGENTS.md', 'docs/archiv/README.md') if os.path.exists(os.path.join(self.root, p))]
+        for page in pages:
+            path = os.path.join(self.root, page)
+            for target in LINK.findall(without_code(read(path)) + '\n'.join(re.findall(r'\[`[^\n]*?\]\([^)\s]+\)', read(path)))):
+                if re.match(r'[a-z]+:', target):
+                    continue
+                name, _, anchor = target.partition('#')
+                goal = os.path.normpath(os.path.join(os.path.dirname(path), name)) if name else path
+                if not os.path.exists(goal):
+                    self.say('links', '%s: %s does not exist' % (page, target))
+                elif anchor and goal.endswith('.md') and anchor not in anchors(read(goal)):
+                    self.say('links', '%s: %s has no such heading' % (page, target))
+
+    def plan(self):
+        known, claims, section = [], [], ''
+        for line in self.text('OFFEN-PLAN.md').split('\n'):
+            if line.startswith('## '):
+                section = line[3:].strip()
+            if not line.startswith('| ') or line.startswith('| Nr '):
+                continue
+            cells = [c.strip() for c in line.strip().strip('|').split(' | ')]
+            if section == 'In Arbeit':
+                claims.append(cells)
+            elif re.match(NUM + '$', cells[0]):
+                known.append(cells[0])
+        for x in sorted(set(known)):
+            if known.count(x) > 1:
+                self.say('numbers', 'OFFEN-PLAN: %s is there %d times' % (x, known.count(x)))
+        for c in claims:
+            if len(c) != 5 or not all(c[:4]) or not re.match(r'\d\d\.\d\d\.\d{4}$', c[4]):
+                self.say('claims', 'In Arbeit: row "%s" needs number, what, who, branch and a date TT.MM.JJJJ' % c[0])
+        old = os.path.join(self.docs, 'archiv', 'OFFEN-PLAN.md')
+        known = set(known) | (set(re.findall(r'^\| (?:~~)?(' + NUM + r')\b', read(old), re.M)) if os.path.exists(old) else set())
+        known |= {re.sub(r'[a-z]$', '', x) for x in known}
+        for f in self.files:
+            for m in REF.finditer(self.text(f)):
                 for x in re.findall(NUM, m.group(1)):
                     if x not in known:
-                        say('numbers', 'docs/%s:%d names OFFEN-PLAN %s, which does not exist' % (f, i, x))
+                        self.say('numbers', 'docs/%s names OFFEN-PLAN %s, which does not exist' % (f, x))
+
+    def lists(self):
+        tool = os.path.join(self.root, 'tools', 'doku-generieren.py')
+        if os.path.exists(tool):
+            r = subprocess.run([sys.executable, tool, '--pruefen'], capture_output=True, text=True)
+            if r.returncode:
+                self.say('lists', (r.stdout + r.stderr).strip().split('\n')[-1])
+
+    def run(self):
+        for rule in (self.index, self.form, self.links, self.plan, self.lists):
+            rule()
+        return self.found
 
 
-def check_claims():
-    _, _, claims = plan_numbers()
-    for c in claims:
-        if len(c) != 5:
-            say('claims', 'In Arbeit: row with %d cells instead of 5: %s' % (len(c), ' | '.join(c)[:60]))
-            continue
-        nr, what, who, branch, since = c
-        if nr in ('–', '-', '') and what in ('–', '-', ''):
-            continue                                  # the empty row "nobody works on anything"
-        if not who or not branch or branch in ('–', '-') or not re.match(r'\d\d\.\d\d\.\d{4}$', since):
-            say('claims', 'In Arbeit: row "%s" needs who, a branch and a date TT.MM.JJJJ' % nr)
-
-
-def check_leftovers(files):
-    for f in files:
-        if f in GENERATED or f in EXCEPT_LEFTOVERS or not (f.startswith('integration/') or '/' not in f):
-            continue
-        for i, l in enumerate(read(os.path.join(DOCS, f)).split('\n'), 1):
-            m = LEFT.search(l)
-            if m:
-                say('leftovers', 'docs/%s:%d: %s' % (f, i, m.group(0)))
+def selftest():
+    head = '\n\nStand: 24.12.2026 · Grundlage: `main` abc · Für: alle\n\n'
+    plan = '# P' + head + ('## In Arbeit\n\n| Nr | Was | Wer | Zweig | seit |\n|---|---|---|---|---|\n| 1.1 | x | ich | `z` | 24.12.2026 |\n\n'
+                           '## Offen\n\n| Nr | Offen |\n|---|---|\n| 1.1 | x |\n')
+    good = {'README.md': '# R' + head + '[p](OFFEN-PLAN.md) [a](A.md)\n', 'OFFEN-PLAN.md': plan,
+            'A.md': '# A' + head + '## Ein Teil\n\n[hier](#ein-teil), OFFEN-PLAN 1.1\n'}
+    cases = [('', {}), ('index', {'B.md': '# B' + head}), ('head', {'A.md': '# A\n\nohne Kopf\n'}),
+             ('links', {'A.md': good['A.md'] + '[x](fehlt.md)\n'}), ('links', {'A.md': good['A.md'] + '[x](#fehlt)\n'}),
+             ('links', {'A.md': good['A.md'] + '[`x`](fehlt.md)\n'}),
+             ('names', {'TEST-REPORT.md': '# T' + head, 'README.md': good['README.md'] + '[t](TEST-REPORT.md)\n'}),
+             ('numbers', {'A.md': good['A.md'] + 'OFFEN-PLAN 9.9\n'}), ('numbers', {'OFFEN-PLAN.md': plan + '| 1.1 | y |\n'}),
+             ('claims', {'OFFEN-PLAN.md': plan.replace('24.12.2026 |', 'gestern |')}),
+             ('length', {'A.md': good['A.md'] + 'x\n' * MAX_LINES}), ('private', {'A.md': good['A.md'] + '192.168.' + '1.2\n'})]
+    bad = 0
+    for rule, change in cases:
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, 'docs'))
+            for name, text in {**good, **change}.items():
+                with open(os.path.join(d, 'docs', name), 'w', encoding='utf-8') as f:
+                    f.write(text)
+            fired = {x.split(':')[0] for x in Check(d).run()}
+        if fired != ({rule} if rule else set()):
+            bad += 1
+            print('FAIL  expected %s, got %s' % (rule or 'nothing', sorted(fired)))
+    print('doku-check selbsttest: %d case(s), %d failure(s)' % (len(cases), bad))
+    return 1 if bad else 0
 
 
 def main():
-    files = md_files()
-    check_index(files)
-    check_form(files)
-    check_names(files)
-    check_numbers(files)
-    check_claims()
-    check_leftovers(files)
-    for line in found:
+    if '--selbsttest' in sys.argv[1:]:
+        return selftest()
+    check = Check(ROOT)
+    for line in check.run():
         print(line)
-    print('doku-check: %d file(s), %d finding(s)' % (len(files), len(found)))
-    return 1 if found else 0
+    print('doku-check: %d file(s), %d finding(s)' % (len(check.files), len(check.found)))
+    return 1 if check.found else 0
 
 
 if __name__ == '__main__':

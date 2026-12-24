@@ -53,7 +53,7 @@ fn running_badge(store: &Store, id: &str) -> Option<Badge> {
 /// catalogue never loads — [`crate::source`]).
 ///
 /// A program from another system names that system too (`{publisher} · Linux · verified`,
-/// docs/FREMD-APPS.md: the source mark), so it is never mistaken for an Ultar app.
+/// docs/archiv/FREMD-APPS.md: the source mark), so it is never mistaken for an Ultar app.
 pub(crate) fn publisher_line(store: &Store, app: &CatalogApp) -> Label {
     let foreign = app.source != crate::catalog::Source::Ultar;
     let key = match (store.catalog.verified, foreign) {

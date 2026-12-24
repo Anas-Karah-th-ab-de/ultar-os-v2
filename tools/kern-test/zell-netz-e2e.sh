@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Network isolation of cells on the Ultar kernel (docs/integration/zell-netz.md), with zellnetz
+# Network isolation of cells on the Ultar kernel (docs/archiv/integration/zell-netz.md), with zellnetz
 # (kernel/ultar-kern/user/zellnetz.c): a network namespace has only its own loopback (no host loopback service,
 # no abstract Unix name of the host, no way out); with the "internet only" barrier it reaches the internet but
 # not the device's own address, the LAN, broadcast or multicast – only the leased DNS server on port 53; a cell's

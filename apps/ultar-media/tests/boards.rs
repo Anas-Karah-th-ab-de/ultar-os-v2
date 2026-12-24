@@ -1,5 +1,5 @@
 //! The boards MediaVideo and MediaMusic (OFFEN-PLAN 9.7c–e): every `media.*` action of
-//! docs/ui/CLICKS.md that they add, clicked on a real temporary folder.
+//! docs/referenz/CLICKS.md that they add, clicked on a real temporary folder.
 #![allow(clippy::unwrap_used)]
 
 use std::path::PathBuf;

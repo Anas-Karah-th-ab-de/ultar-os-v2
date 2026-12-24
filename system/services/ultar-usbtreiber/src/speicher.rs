@@ -3,7 +3,7 @@
 //!
 //! One medium per controller, logical unit 0, one command of at most a page at a time. While a
 //! request of the kernel is in hand this code touches the device handle and its own memory
-//! only: the kernel runs it on the processor that waits (docs/integration/block-bruecke.md).
+//! only: the kernel runs it on the processor that waits (docs/archiv/integration/block-bruecke.md).
 
 use crate::arena::Ring;
 use crate::geraete::{known, Usb, UsbDevice};

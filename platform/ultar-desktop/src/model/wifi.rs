@@ -1,6 +1,6 @@
 //! Wi-Fi networks and VPN connections in the quick settings (qs.wifi.list, qs.vpn,
 //! qs.vpn.list; contracts `net.networks/join/disconnect/forget/known`, topic `net.wifi`,
-//! `vpn.state/set`, docs/integration/system-services.md §3). What the network service
+//! `vpn.state/set`, docs/archiv/integration/system-services.md §3). What the network service
 //! reported and what a click does is the shared Wi-Fi model of `ultar-netui` (the Settings
 //! app decides alike); here only the shell's words for it and the VPN. The shell never holds
 //! a password – the typed one goes straight from the password field into the `net.join`

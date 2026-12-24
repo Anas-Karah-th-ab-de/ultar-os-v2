@@ -2,7 +2,7 @@
 # Arrow Lake): takeover of the firmware display, flips, vblank, pipe CRC, hot-plug, EDID, DP mode
 # set on the Type-C ports. 8086:7d51 = Arc 140T of the Beelink GTi15 Ultra. Display 9 (Comet Lake,
 # 8086:9bc4 of the ThinkPad P1 Gen 3): takeover only; its mode set is planned (planned/intel-display-gen9.toml).
-# Firmware: none needed (the DMC power-saving firmware is not loaded; see docs/integration/intel-display.md).
+# Firmware: none needed (the DMC power-saving firmware is not loaded; see docs/archiv/integration/intel-display.md).
 # Opt-in: the kernel drives a device only with `ultar.intel_display=on`, the file \ultar\intel-display
 # (`on`) or its id in the driver's allowlist (empty); otherwise it only reads the firmware state.
 id = "intel-display"

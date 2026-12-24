@@ -1,4 +1,4 @@
-//! Every `files.*` and `desk.*` entry of docs/ui/CLICKS.md, clicked like a user would,
+//! Every `files.*` and `desk.*` entry of docs/referenz/CLICKS.md, clicked like a user would,
 //! with the effect checked (real file system, fake launcher and drive service).
 mod common;
 

@@ -10,7 +10,7 @@
 //!
 //! `--public-key-file`: where the public mesh key is written for the account service;
 //! `--binding-file`: where that service puts the device key's statement about it
-//! (`docs/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound, and without a
+//! (`docs/archiv/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound, and without a
 //! binding this device does not sign in at the relay (the relay asks for it).
 
 #![forbid(unsafe_code)]

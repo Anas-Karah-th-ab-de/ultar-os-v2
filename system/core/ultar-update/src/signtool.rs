@@ -131,7 +131,7 @@ pub fn sign_manifest(manifest: &[u8], secret: &[u8; 32]) -> Result<Vec<u8>, Upda
 }
 
 /// [`sign_manifest`] with a key file's secret or a key of the signer program (`ext:<name>`, the
-/// update key in AWS KMS for the GitHub delivery, docs/integration/delivery.md).
+/// update key in AWS KMS for the GitHub delivery, docs/archiv/integration/delivery.md).
 pub fn sign_manifest_with(
     manifest: &[u8],
     key: &ultar_signer::Ed25519Key,

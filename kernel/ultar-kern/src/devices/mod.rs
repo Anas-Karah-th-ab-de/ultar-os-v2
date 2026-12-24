@@ -1,7 +1,7 @@
 //! Devices and drivers for user space: the device list, the driver register, binding control,
 //! per-device probe and health results and hot-plug events (what `ultar-devd` needs).
 //!
-//! Interfaces (Linux layout where Linux has one, see `docs/integration/kernel-device-interfaces.md`):
+//! Interfaces (Linux layout where Linux has one, see `docs/archiv/integration/kernel-device-interfaces.md`):
 //! * `/sys/bus/{pci,usb,platform}/devices`, `/sys/bus/*/drivers` ([`sysfs`]),
 //! * `bind`/`unbind` of a PCI driver, `drivers_probe`, device `enable`, driver `ultar_enabled`
 //!   (writing needs the right `LOAD_DRIVER`),

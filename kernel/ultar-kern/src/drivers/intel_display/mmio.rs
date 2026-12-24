@@ -6,7 +6,7 @@
 //! exist. A BAR below 4 GiB is therefore mapped WB in the page tables and is uncached only
 //! because the firmware's MTRRs mark the MMIO hole UC (PAT WB + MTRR UC = UC, Intel SDM vol. 3
 //! §12.5.2.2). That holds on every PC firmware the driver was run on; a kernel-wide remap of
-//! device ranges is the open fix (docs/integration/intel-display.md §0).
+//! device ranges is the open fix (docs/archiv/integration/intel-display.md §0).
 
 use ultar_intel_display::ggtt::GGTT_OFFSET;
 use ultar_intel_display::Hw;

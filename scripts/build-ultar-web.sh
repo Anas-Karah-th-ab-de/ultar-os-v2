@@ -3,7 +3,7 @@
 # (WebKit im Browser-Prozess). Heute ist der Browser (`apps/ultar-web`) ein statisches Rust-Programm ohne
 # Engine-Code; die volle Engine ist ein eigener Host `ultar-web-engine` in einem Bündel unter /usr/lib/ultar/web:
 #
-#   PC (x86_64):  tools/release/web-pc.sh <buildroot-ausgabe>     (docs/integration/wpe-engine.md „PC“)
+#   PC (x86_64):  tools/release/web-pc.sh <buildroot-ausgabe>     (docs/archiv/integration/wpe-engine.md „PC“)
 #   TV-Box (ARMv7): tools/release/web-bundle.sh --arch armv7 …    (Artefakte der Workflows tvbox-web/-host)
 #   Laufzeit (Buildroot): tools/ultar-web-br/LIESMICH.md
 #

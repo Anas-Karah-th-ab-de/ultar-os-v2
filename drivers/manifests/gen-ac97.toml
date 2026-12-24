@@ -12,6 +12,6 @@ description_key = "driver.gen-ac97.description"
 pci = ["8086:2415", "8086:2425", "8086:2445", "8086:2485", "8086:24c5", "8086:24d5", "8086:25a6", "8086:266e", "8086:27de", "8086:7195", "1039:7012", "10de:01b1", "10de:003a", "10de:006a", "10de:008a", "10de:00da", "10de:00ea", "10de:0059", "1022:746d", "1022:7445"]
 
 [content]
-# Stage A (docs/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
+# Stage A (docs/archiv/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
 # carries its activation record. Stage B replaces this by a loadable module.
 hal_config = "builtin/gen-ac97.toml"

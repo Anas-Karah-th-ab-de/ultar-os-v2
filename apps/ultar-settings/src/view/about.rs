@@ -1,6 +1,6 @@
-//! Settings › About (docs/BRAND.md §4): the mark 96, the product, the company logo, then
+//! Settings › About (docs/referenz/MARKE.md §4): the mark 96, the product, the company logo, then
 //! name, version, build, company, developer, website, contact, the device identity (device code,
-//! IMEI when there is a modem, KM serial number; docs/DEVICE-IDENTITY.md §12) and licences. Names come from `ultar-brand`
+//! IMEI when there is a modem, KM serial number; docs/archiv/DEVICE-IDENTITY.md §12) and licences. Names come from `ultar-brand`
 //! (`brand.*` keys of the translator); version and build from the installed release, never a
 //! constant. A warning stands above the facts when the system was moved to other hardware.
 

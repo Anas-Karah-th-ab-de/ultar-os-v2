@@ -3,7 +3,7 @@
 //! rules the system updater uses (`updates.window.from`/`.until`, `updates.metered`).
 //!
 //! The system updater (`system/core/ultar-update`) installs only system images; app updates
-//! belong to the Store (docs/integration/settings-wiring.md). Its policy helpers are not in a
+//! belong to the Store (docs/archiv/integration/settings-wiring.md). Its policy helpers are not in a
 //! crate the apps area may depend on (`tools/check-layers.toml`), so the small decision logic
 //! is kept here, documented, with the same semantics: a daily UTC window that may cross
 //! midnight (equal ends = any time), and a metered connection blocks automatic work unless

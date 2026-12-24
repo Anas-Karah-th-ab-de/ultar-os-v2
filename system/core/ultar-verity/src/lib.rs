@@ -17,12 +17,12 @@
 //! * [`floor`] – the updater's rollback floor (`<state_dir>/state/rollback.a|b`);
 //! * [`policy`] – the start decision: verified, unverified (laboratory build only) or refused;
 //! * [`kernsig`] – the signature of a start image (slot kernel, `RESCUE.EFI`) that the A/B loader
-//!   checks before it starts the image (`docs/integration/boot-ab.md`), its certificate chain
+//!   checks before it starts the image (`docs/archiv/integration/boot-ab.md`), its certificate chain
 //!   ([`kerncert`]: root → subkey, roles, version range, revocation), and [`pe`], the image length
 //!   from the PE headers. Both need no allocation: the loader (`kernel/ultar-loader`) uses this crate
 //!   without the default feature `alloc`.
 //!
-//! Layout of a system partition with verity (docs/integration/verity-start.md):
+//! Layout of a system partition with verity (docs/archiv/integration/verity-start.md):
 //!
 //! ```text
 //! 0 ............ ext4 file system (data blocks, 4 KiB each; the image is padded to 4 KiB)
@@ -63,7 +63,7 @@ pub mod tree;
 pub(crate) const RELEASE_KEYS: &str =
     include_str!("../../../../rootfs/etc/ultar/update-keys/km-code-craft.ed25519");
 /// Roots of the start chain (`kernsig`, `kerncert`): public keys, one per line. For now the release
-/// key; the owner's offline root replaces it (docs/integration/secure-boot.md, key ceremony).
+/// key; the owner's offline root replaces it (docs/archiv/integration/secure-boot.md, key ceremony).
 pub(crate) const BOOT_ROOTS: &str = include_str!("../../ultar-secure/keys/boot-root.ed25519");
 /// Revoked key ids of the start chain (subkeys or roots; empty at first).
 pub(crate) const BOOT_REVOKED: &str = include_str!("../../ultar-secure/keys/boot-revoked.keyids");

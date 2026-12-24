@@ -1,4 +1,4 @@
-//! The controls that work through the system services (docs/integration/system-services.md):
+//! The controls that work through the system services (docs/archiv/integration/system-services.md):
 //! each is enabled from its service's report and makes exactly its contract's call; without a
 //! report it stays disabled with its reason.
 

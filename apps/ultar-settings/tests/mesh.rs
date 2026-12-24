@@ -1,5 +1,5 @@
 //! Settings › Mesh, driven by clicks: the switch, pairing in both directions, the page of
-//! one device with its grants, and unpairing (docs/ui/mesh.md §2.1–2.3).
+//! one device with its grants, and unpairing (docs/archiv/ui/mesh.md §2.1–2.3).
 
 mod common;
 

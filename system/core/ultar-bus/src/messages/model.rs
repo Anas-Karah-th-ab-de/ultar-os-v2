@@ -1,5 +1,5 @@
 //! Contract of the model-pack service (`model`, `ultar-modeld`, ADR
-//! `docs/architecture/adr-modellpakete.md`): which signed model packs this device can install
+//! `docs/archiv/architecture/adr-modellpakete.md`): which signed model packs this device can install
 //! (from a USB stick or installed already), how well each fits the device, and one installation
 //! at a time. Installing asks an administrator in the system dialog first;
 //! the service checks every part and every whole file against the signed manifest.

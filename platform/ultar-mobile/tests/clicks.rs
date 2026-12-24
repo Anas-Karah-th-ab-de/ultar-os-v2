@@ -344,7 +344,7 @@ fn every_node_of_every_screen_can_be_tapped() {
     }
 }
 
-/// The mesh on the phone (docs/ui/mesh.md §2.5): the tile switches, its arrow and each recent
+/// The mesh on the phone (docs/archiv/ui/mesh.md §2.5): the tile switches, its arrow and each recent
 /// app continue on another device, a recent app held and swiped up does the same, the choice
 /// sends to the chosen device, and every answer becomes a notice in the status bar.
 #[test]

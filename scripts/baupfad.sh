@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Build paths out of the artefacts (reproducible builds); sourced by scripts/build-kern.sh, scripts/build-loader.sh,
 # tools/vm/make-vmware.sh, tools/release/build-release.sh and tools/ci/reproduzierbar.sh.
-# Reproducible builds (P7.1, docs/integration/release.md "Reproducible builds"): cargo hashes the absolute path of a
+# Reproducible builds (P7.1, docs/archiv/integration/release.md "Reproducible builds"): cargo hashes the absolute path of a
 # path dependency outside the package's own workspace (system/core/*, drivers/kernel/* for the kernel and the
 # loader) into -C metadata, i.e. into every symbol name and type id – the same sources gave another image in another
 # directory. The kernel and the loader are therefore built through one fixed path, a link to this checkout:

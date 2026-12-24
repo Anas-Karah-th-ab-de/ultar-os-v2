@@ -1,4 +1,4 @@
-//! Schema version 2: device identity (`docs/DEVICE-IDENTITY.md` §7 and §9).
+//! Schema version 2: device identity (`docs/archiv/DEVICE-IDENTITY.md` §7 and §9).
 //!
 //! * `devices` is rebuilt: public key as 32 bytes (NULL for rows from before device keys), state,
 //!   name, token epoch, last-seen day. Existing rows become legacy rows; their id moves into the

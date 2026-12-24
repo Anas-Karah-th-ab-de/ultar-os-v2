@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fills the Code-Werkstatt's payload (tools/release/build-apps.sh calls this with the payload
-# folder and the folder of the static release binaries; docs/integration/ultar-codewerk.md):
+# folder and the folder of the static release binaries; docs/archiv/integration/ultar-codewerk.md):
 #   <payload>/ultar-codewerk-agent   the helper's door (codewerk.act on the bus, [service]); the
 #                                    build put it there already as the package's program
 #   <payload>/rust/                  the Rust toolchain with the app SDK, seen as /app/rust:

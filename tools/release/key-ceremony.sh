@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/integration/delivery.md, "Key ceremony").
+# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/archiv/integration/delivery.md, "Key ceremony").
 # Run by the OWNER on his own computer, from the repository root. No AWS, no server of his own.
 #
 #   key-ceremony.sh keys <dir>

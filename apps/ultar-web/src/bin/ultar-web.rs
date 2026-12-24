@@ -10,7 +10,7 @@
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
 //! the bundle of the box's full engine (WPE WebKit) is installed, that engine shows them; its
 //! host confines itself, because the kernel of the box gives no cell, and reaches the internet
-//! only through the browser's gate (docs/integration/wpe-engine.md). Either engine reaches only
+//! only through the browser's gate (docs/archiv/integration/wpe-engine.md). Either engine reaches only
 //! public addresses, never this device or the local network.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 

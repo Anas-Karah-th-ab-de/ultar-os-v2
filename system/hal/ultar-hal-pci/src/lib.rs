@@ -1,7 +1,7 @@
 //! # ultar-hal-pci – drive one PCI device from a process
 //!
 //! **Area:** system HAL. The safe side of the Ultar kernel's device handle `/dev/ultar/pci`
-//! (`kernel/ultar-kern/src/svcdev/pci.rs`, ADR `docs/architecture/adr-treiber-benutzermodus.md`).
+//! (`kernel/ultar-kern/src/svcdev/pci.rs`, ADR `docs/archiv/architecture/adr-treiber-benutzermodus.md`).
 //! A driver process opens the node, binds one device and gets through this crate only:
 //!
 //! * [`Registers`] – a memory BAR's pages, uncached; every access is bounds-checked and volatile;

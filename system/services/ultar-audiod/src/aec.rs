@@ -7,7 +7,7 @@
 //! normalised by the power of the far end in it, so speech (whose spectrum is far from
 //! flat) converges about as fast as noise.
 //!
-//! What it does **not** cover (documented in `docs/integration/ultar-audiod.md`): it is
+//! What it does **not** cover (documented in `docs/archiv/integration/ultar-audiod.md`): it is
 //! linear (a speaker driven into distortion leaves a residual echo), has no residual echo
 //! suppressor, does not follow a clock drift between speaker and microphone (it tracks
 //! a few milliseconds of it), and its double-talk detector is a simple level rule.

@@ -1,5 +1,5 @@
 # Realtek RTL8139 (10/100 LAN) driven by a process instead of by the kernel (ADR
-# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/pci-griff.md).
+# docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/archiv/integration/pci-griff.md).
 # The kernel hands such a card over only where it can isolate it (drivers::USER_MODE_ISOLATED: the
 # card's own VT-d domain and interrupt remapping); elsewhere its own driver gen-rtl8139 keeps the card
 # and this process ends with success. The card has no MSI: the kernel watches its line interrupt for

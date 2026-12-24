@@ -10,7 +10,7 @@
 #![feature(abi_x86_interrupt)]
 // What only the console of the test kernel calls (`shell.rs`) is unused in the shipped kernel and left out by the
 // linker. The test kernel is built from the same sources with the lints on: dead code of both shows there
-// (docs/OFFEN-WARNUNGEN.md).
+// (docs/referenz/WARNUNGEN.md).
 #![cfg_attr(not(feature = "konsole"), allow(dead_code, unused_imports))]
 
 extern crate alloc;

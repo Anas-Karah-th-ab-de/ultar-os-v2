@@ -1,5 +1,5 @@
 //! The mesh key binding end to end: the device client signs it (`DeviceHome::mesh_binding`), the
-//! real server checks it when the mesh key is entered at the relay (`docs/DEVICE-IDENTITY.md`
+//! real server checks it when the mesh key is entered at the relay (`docs/archiv/DEVICE-IDENTITY.md`
 //! §4.1). Signing and checking side keep the layout in separate crates; this holds them together.
 
 use serde_json::{json, Value};

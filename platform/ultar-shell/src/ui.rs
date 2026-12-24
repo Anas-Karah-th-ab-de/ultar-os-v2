@@ -169,7 +169,7 @@ pub enum Ic {
     Spark,
     Music,
     Video,
-    #[allow(dead_code)] // never constructed; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // never constructed; kept, see docs/referenz/WARNUNGEN.md
     Star,
     Search,
     Wall,

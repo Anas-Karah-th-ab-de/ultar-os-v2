@@ -5,7 +5,7 @@
 //! `--ahci`) the card of an SD host controller (module [`sdhci`], option `--sdhci`) and the first ATA drive of
 //! an IDE controller (module [`ide`], option `--ide`) driven
 //! through the Ultar kernel's device handle (`ultar-hal-pci`, ADR `adr-treiber-benutzermodus`,
-//! docs/integration/block-bruecke.md). The block layer and the file systems stay in the kernel;
+//! docs/archiv/integration/block-bruecke.md). The block layer and the file systems stay in the kernel;
 //! their requests cross the block bridge of the handle one at a time. The disk's DMA reaches only
 //! the buffers of this process (own IOMMU domain): a device that answers wrongly breaks a process
 //! without rights, the kernel fails the request and the disk waits for the next driver.

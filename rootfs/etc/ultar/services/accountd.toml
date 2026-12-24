@@ -1,4 +1,4 @@
-# Account service (docs/integration/system-services.md): local
+# Account service (docs/archiv/integration/system-services.md): local
 # users and the Ultar account (sign-in at ultar.code-craft.tech over HTTPS,
 # this device's key and number, devices, services). Local passwords go to
 # the authentication service (auth.*), administrator actions are confirmed
@@ -16,7 +16,7 @@ args = [
     # The Ultar account link: the device token for the Verbund relay, for the mesh service only.
     "--relay-token", "/data/ultar/account-relay/relay.token",
     "--relay-group", "838",
-    # The mesh key bound to this device's key (docs/DEVICE-IDENTITY.md §4.1): the mesh service's
+    # The mesh key bound to this device's key (docs/archiv/DEVICE-IDENTITY.md §4.1): the mesh service's
     # public key is read here, the signed binding goes beside the relay token (same group).
     "--mesh-key", "/run/ultar/mesh/key.pub",
     "--mesh-binding", "/data/ultar/account-relay/mesh.binding",

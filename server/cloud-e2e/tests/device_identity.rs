@@ -1,5 +1,5 @@
 //! Device identity end to end: the device client (`ultar-cloud`: key store, transcripts,
-//! `DeviceHome`) against the real server. Finding S15 and `docs/DEVICE-IDENTITY.md`.
+//! `DeviceHome`) against the real server. Finding S15 and `docs/archiv/DEVICE-IDENTITY.md`.
 
 use futures_util::{SinkExt, StreamExt};
 use std::io::{Read, Write};

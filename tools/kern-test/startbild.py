@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start-image signature in QEMU/OVMF (called by startbild-signatur.sh; docs/integration/boot-ab.md).
+"""Start-image signature in QEMU/OVMF (called by startbild-signatur.sh; docs/archiv/integration/boot-ab.md).
 
    startbild.py <work dir> <uverity-mk>     (work dir holds kernel.efi, loader-labor.efi, loader-release.efi)
 

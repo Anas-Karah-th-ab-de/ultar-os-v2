@@ -1,4 +1,4 @@
-# Audio service and sound server (docs/integration/ultar-audiod.md, system-services.md):
+# Audio service and sound server (docs/archiv/integration/ultar-audiod.md, system-services.md):
 # volume, mute and output of the sound cards through their control devices (ALSA control
 # ioctls), audio.state (retained). Choices are kept below its directory and restored at start;
 # cards that come and go are seen within 5 s. Without a sound card (QEMU without a sound

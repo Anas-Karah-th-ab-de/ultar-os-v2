@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Same attack, two systems: the attacker's probes that tools/kern-test/angriff.py does not have, the reading of
-Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md, docs/integration/angriffstest.md).
+Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md, docs/archiv/integration/angriffstest.md).
 
   vergleich.py udp     <target>               protocol probes on well-known UDP ports + ICMP "unreachable" count
   vergleich.py banner  <target> <port>...     first line each open TCP port sends (names the service)

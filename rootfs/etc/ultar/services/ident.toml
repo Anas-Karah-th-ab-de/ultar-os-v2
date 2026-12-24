@@ -1,4 +1,4 @@
-# Device identity (ultar-ident, docs/DEVICE-IDENTITY.md §12), once at every start: creates the
+# Device identity (ultar-ident, docs/archiv/DEVICE-IDENTITY.md §12), once at every start: creates the
 # installation secret at the first start (/data/ultar/ident/secret), compares the hardware anchors
 # of the kernel (/proc/ultar/ident) with the stored ones and publishes the device code and the
 # result in /run/ultar/ident (0644, read by Settings › About and the phone's *#06#). The secret

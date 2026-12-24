@@ -1,4 +1,4 @@
-//! Sign-in at the signalling socket (`docs/DEVICE-IDENTITY.md` §5.4) from the device's side.
+//! Sign-in at the signalling socket (`docs/archiv/DEVICE-IDENTITY.md` §5.4) from the device's side.
 //!
 //! The device proves its key by signing the server's challenge. It signs only for the server it
 //! is **connected to**: [`DeviceHome::signal_proof`](crate::device::DeviceHome::signal_proof)

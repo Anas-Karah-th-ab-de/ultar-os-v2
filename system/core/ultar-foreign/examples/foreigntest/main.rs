@@ -343,7 +343,7 @@ fn windows_check(me: &Path, area: &Path) {
         .output();
     println!("FOREIGN-WINDOWS: end");
     // reported on its own line: Wine on the Ultar kernel is the next kernel stage and does
-    // not decide `FOREIGN` (the Linux programs) – docs/integration/ultar-foreign.md
+    // not decide `FOREIGN` (the Linux programs) – docs/archiv/integration/ultar-foreign.md
     match out {
         Ok(o) if o.status.success() => println!("FOREIGN-WINDOWS: ALLES OK"),
         Ok(o) => println!(

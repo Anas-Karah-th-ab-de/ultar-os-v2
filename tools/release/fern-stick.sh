@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepares an installation medium (stick or image) for the remote installation, or takes the spec off again
-# (docs/integration/installer-boot.md, "Remote installation"):
+# (docs/archiv/integration/installer-boot.md, "Remote installation"):
 #   fern-stick.sh put    MEDIUM SPEC   copies SPEC as \ultar-fern.conf onto the medium's ULTAR-INSTALL partition
 #                                      and an empty ultar-fern.log beside it, which the installer fills in
 #   fern-stick.sh log    MEDIUM        prints that log: how the remote installation went, or why it did not

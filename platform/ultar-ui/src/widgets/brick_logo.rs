@@ -1,4 +1,4 @@
-//! The company logo of KM Code Craft as a picture brick (docs/BRAND.md §3): the bitmap of
+//! The company logo of KM Code Craft as a picture brick (docs/referenz/MARKE.md §3): the bitmap of
 //! `ultar-brand` (transparent background), scaled down with an area filter to exactly the
 //! device pixels it covers – never up, never recoloured, cropped or mirrored; light themes draw the light-surface variant
 //! (darker gold, dark name line). It stands

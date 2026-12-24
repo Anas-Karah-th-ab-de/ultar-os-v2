@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Result cache of the QEMU jobs on the owner's permanent runners (docs/integration/ci.md "Result cache"): a job that
+# Result cache of the QEMU jobs on the owner's permanent runners (docs/archiv/integration/ci.md "Result cache"): a job that
 # already passed on this computer with exactly this source tree and exactly these tools does not run again - the
 # same inputs give the same result. Typical case: the merge of a pull request into main gives the tree the pull
 # request's run already tested. Never on a hosted runner (nothing persists), never in the nightly run or a manual

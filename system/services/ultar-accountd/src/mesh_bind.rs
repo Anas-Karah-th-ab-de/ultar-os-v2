@@ -1,4 +1,4 @@
-//! The mesh key bound to this device's key (`docs/DEVICE-IDENTITY.md` §4.1).
+//! The mesh key bound to this device's key (`docs/archiv/DEVICE-IDENTITY.md` §4.1).
 //!
 //! The mesh service has a key of its own and cannot sign with the device key, which never
 //! leaves this service. So the mesh service publishes its **public** key in a file

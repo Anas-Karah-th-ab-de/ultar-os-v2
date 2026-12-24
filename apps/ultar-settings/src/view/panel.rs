@@ -39,7 +39,7 @@ pub enum Control {
 }
 
 /// Whether a text format names a place: the person chooses it in Files instead of typing
-/// a path (`docs/integration/file-picker.md`).
+/// a path (`docs/archiv/integration/file-picker.md`).
 pub fn is_place_format(format: &str) -> bool {
     matches!(format, "path" | "file")
 }

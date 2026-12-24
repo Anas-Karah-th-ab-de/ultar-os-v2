@@ -1,5 +1,5 @@
 //! `ultar-contactsd` – the contacts service of Ultar OS (area 4, system services;
-//! `docs/integration/ultar-contactsd.md`).
+//! `docs/archiv/integration/ultar-contactsd.md`).
 //!
 //! Keeps the contacts of each person in a checked state file (`<dir>/<name>.contacts`,
 //! atomic, CRC-32, at most 2000 contacts) and answers for the person in front

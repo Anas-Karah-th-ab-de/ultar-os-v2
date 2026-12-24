@@ -1,5 +1,5 @@
 //! The question "take what another device offers?" (`sysdialog.handoff`, board MeshIncoming,
-//! docs/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
+//! docs/archiv/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
 //! encrypted channel, and that nothing is stored or opened before the person accepts.
 //! Names and titles are data from another device.
 

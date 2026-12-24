@@ -1,5 +1,5 @@
 //! The folder for received files (`mesh.inbox`, `mesh.set_inbox`; Settings › Mesh,
-//! docs/ui/mesh.md §2.1): one of the person's folders as a `files://` place, the downloads
+//! docs/archiv/ui/mesh.md §2.1): one of the person's folders as a `files://` place, the downloads
 //! until the person chooses one. The mesh reaches no folder itself – it hands the place to
 //! the launcher with each file it receives (`launcher.file_receive`, [`crate::file_gate`]),
 //! and the launcher opens it one name at a time and falls back to the downloads when it is

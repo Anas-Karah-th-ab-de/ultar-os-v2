@@ -3,13 +3,13 @@
 //! the root, and signals to the cell's first process.
 //!
 //! The calls are the Linux ones; the Ultar kernel implements the same
-//! numbers (`docs/integration/kernel-isolation.md`) with these differences,
+//! numbers (`docs/archiv/integration/kernel-isolation.md`) with these differences,
 //! which callers detect by the answer, never by assuming:
 //!
 //! * network namespaces have only their own loopback (no device at all);
 //!   no IPC or UTS namespaces: `unshare` answers `EINVAL`;
 //! * a bind mount of a single file (device node, socket, file) onto a file
-//!   works as on Linux since the network stage of `docs/FREMD-APPS.md`;
+//!   works as on Linux since the network stage of `docs/archiv/FREMD-APPS.md`;
 //!   older kernels answer `ENOTDIR` (the launcher's probe tells);
 //! * one `mount` with `MS_BIND | MS_RDONLY` is already read-only (Linux
 //!   needs the remount, which the Ultar kernel accepts as well);

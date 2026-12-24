@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signing service of the GitHub delivery on the owner's runner `ultar-signer` (docs/integration/delivery.md,
+"""Signing service of the GitHub delivery on the owner's runner `ultar-signer` (docs/archiv/integration/delivery.md,
 "Signing service"). The seven online keys live on the runner's encrypted volume and are readable only by the user
 of this service; the delivery job reaches it only through a Unix socket (tools/release/dienst-signer.sh) and never
 sees a key. A signature is made only for a release the owner approved on his own computer:

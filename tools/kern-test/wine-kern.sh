@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What Wine and other Linux programs need from the Ultar kernel (docs/integration/kern-wine.md), with
+# What Wine and other Linux programs need from the Ultar kernel (docs/archiv/integration/kern-wine.md), with
 # winetest (kernel/ultar-kern/user/winetest.c): mmap address wishes (hint, MAP_FIXED_NOREPLACE, MAP_FIXED over
 # other mappings, partial munmap/mremap, MAP_32BIT, large MAP_NORESERVE reservations, the second low window
 # at 0x7c000000 for Wine's preloader and KUSER_SHARED_DATA), fault siginfo (si_addr, si_code, REG_CR2),

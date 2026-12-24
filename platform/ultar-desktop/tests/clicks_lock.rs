@@ -1,5 +1,5 @@
 //! Clicks of the boards Lock, Login and SettingsDisplay (the keep dialog) that belong to
-//! the lock screen and the system dialogs (docs/ui/CLICKS.md): every one has its effect or
+//! the lock screen and the system dialogs (docs/referenz/CLICKS.md): every one has its effect or
 //! is disabled with a reason; never a dead click.
 
 mod common;
@@ -21,7 +21,7 @@ const ELSEWHERE: [&str; 3] = ["win.", "settings.", "display."];
 const KEEP: [&str; 3] = ["display.keep", "display.revert", "display.keep.more"];
 
 fn actions() -> BTreeSet<String> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ui/CLICKS.md");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/referenz/CLICKS.md");
     let text = std::fs::read_to_string(path).unwrap();
     let mut board = String::new();
     let mut out = BTreeSet::new();

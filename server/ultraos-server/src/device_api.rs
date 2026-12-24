@@ -1,4 +1,4 @@
-//! HTTP endpoints of device identity (`docs/DEVICE-IDENTITY.md` §5): challenge, registration with
+//! HTTP endpoints of device identity (`docs/archiv/DEVICE-IDENTITY.md` §5): challenge, registration with
 //! proof of possession, device tokens, the device list, rename, remove, replace, recovery of a
 //! lost device and the upgrade of registrations from before device keys.
 //!

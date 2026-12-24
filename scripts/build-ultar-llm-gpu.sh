@@ -10,7 +10,7 @@
 # The build machine needs: cmake, a C++ compiler, the Vulkan headers and loader (libvulkan-dev),
 # spirv-headers and glslc 2026.4 or newer (the recipe `llama` names the sources). An older glslc knows
 # neither GL_EXT_integer_dot_product nor GL_EXT_bfloat16: the build then reads prompts at half the speed
-# and a 35B MoE model hangs on the Arc 140T (docs/WERKSTATT-PLAN.md, section 7).
+# and a 35B MoE model hangs on the Arc 140T (docs/archiv/WERKSTATT-PLAN.md, section 7).
 # Its C library must not be newer than the package's (glibc 2.44).
 # LLM_GPU_FEATURES=infer (the release, OFFEN-PLAN 5.1d): the own compute path ultar-infer on the graphics unit
 # (Vulkan, MTP; Qwen3.5/3.6 and Qwen4 MoE) beside llama.cpp on the processor – needs only glslc (shaderc 2023.8

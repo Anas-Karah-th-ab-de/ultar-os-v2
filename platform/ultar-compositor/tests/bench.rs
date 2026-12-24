@@ -1,4 +1,4 @@
-//! Performance budgets (plan §3.6, docs/COMPOSITOR.md §9). Asserted only
+//! Performance budgets (plan §3.6, docs/archiv/COMPOSITOR.md §9). Asserted only
 //! in release builds (`cargo test --release --test bench -- --test-threads=1`);
 //! debug builds skip them. Best of three rounds, because the build machine
 //! is shared.

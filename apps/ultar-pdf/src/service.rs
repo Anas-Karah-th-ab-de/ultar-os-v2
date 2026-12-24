@@ -1,5 +1,5 @@
 //! The app's side of the device mesh: it reports which document is open on which page, so
-//! the person can continue it on another device (`docs/integration/ultar-mesh.md`, "B4").
+//! the person can continue it on another device (`docs/archiv/integration/ultar-mesh.md`, "B4").
 //! The bus policy allows every app exactly `mesh.set_activity`; nothing else is touched.
 //!
 //! The app id towards the bus and the compositor.

@@ -1,5 +1,5 @@
 /* pcitest: the device handle /dev/ultar/pci for drivers in user mode (SECURITY-AUDIT V-07,
- * docs/architecture/adr-treiber-benutzermodus.md, kernel/ultar-kern/src/svcdev/pci.rs).
+ * docs/archiv/architecture/adr-treiber-benutzermodus.md, kernel/ultar-kern/src/svcdev/pci.rs).
  *
  * Needs in QEMU: VT-d with interrupt remapping, virtio-rng without legacy interface (1af4:1044) named in
  * \ultar\treiberprozess, an e1000 (8086:100e, kept by the kernel) and /bin/ultar-zufallsquelle.

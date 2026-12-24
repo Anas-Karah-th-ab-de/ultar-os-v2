@@ -1,6 +1,6 @@
 //! `/dev/accel/accel0`: the NPU for programs, with the requests of the Linux `ivpu` driver, so
 //! that Intel's user-space NPU driver (Level Zero, under OpenVINO) can talk to it unchanged
-//! (stage N3 of `docs/integration/intel-npu.md`). The request logic is `ultar_intel_npu::uapi`;
+//! (stage N3 of `docs/archiv/integration/intel-npu.md`). The request logic is `ultar_intel_npu::uapi`;
 //! this module is the file: it moves request structures between the program and that logic,
 //! gives buffers their memory, and keeps what each open owns (a job context, its buffers) -
 //! ended when the last descriptor closes.

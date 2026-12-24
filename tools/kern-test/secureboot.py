@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Secure Boot with own keys, TPM measurement and the loader's rollback floor in QEMU/OVMF
-(called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
+(called by secureboot.sh; docs/archiv/integration/secure-boot.md, docs/archiv/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
    (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi,

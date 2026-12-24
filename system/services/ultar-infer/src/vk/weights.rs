@@ -117,7 +117,7 @@ fn plan_windows(
 
 impl Weights {
     /// Laedt nach `ULTAR_WEIGHTS` (import|private|copy); Standard: `copy` (gemessen: gleiche Ladezeit wie
-    /// `private`, aber die Grafik liest kopierte Gewichte ~12 % schneller, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)), bei Fehler `copy`.
+    /// `private`, aber die Grafik liest kopierte Gewichte ~12 % schneller, siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil B)), bei Fehler `copy`.
     pub fn load(ctx: &Ctx, g: &Gguf, path: &Path) -> VkResult<Weights> {
         let mode = std::env::var("ULTAR_WEIGHTS")
             .ok()

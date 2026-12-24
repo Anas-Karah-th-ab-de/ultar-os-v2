@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The source package of one delivery: the sources of its copyleft parts (GPL, LGPL, AGPL, MPL), packed beside it
-(OFFEN-PLAN 7.34 f; docs/integration/release.md "Source package"). A build step of deliver.yml, on the computer that built.
+(OFFEN-PLAN 7.34 f; docs/archiv/integration/release.md "Source package"). A build step of deliver.yml, on the computer that built.
 
   quellen.py bauen <kind> <out.tar> [--office] [--bereich <tree>]… [--android <SOURCES>] [--mit-eigenen] [--ablage <dir>]
         kind os|update   BusyBox and the C library in exactly the build computer's version (Ubuntu source packages),

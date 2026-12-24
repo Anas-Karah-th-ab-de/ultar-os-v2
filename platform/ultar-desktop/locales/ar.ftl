@@ -435,7 +435,7 @@ desk.vpn.none = غير مُعدّ – اضغط للإعداد
 desk.vpn.empty = لا توجد اتصالات VPN. استورد ملف WireGuard (.conf) من الإعدادات.
 desk.vpn.settings = إعدادات VPN
 
-## الترابط: المتابعة على جهاز آخر (docs/ui/mesh.md §2.5, §2.6)
+## الترابط: المتابعة على جهاز آخر (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = المتابعة على جهاز آخر…
 desk.mesh.choose = المتابعة على
 desk.mesh.dialog.title = المتابعة على جهاز آخر
@@ -457,7 +457,7 @@ desk.mesh.toast.received = وصل «{ $title }» من { $name }.
 desk.mesh.toast.no_target = لا جهاز يستطيع الاستلام الآن. الأجهزة المقترنة غير متصلة، أو لا تحفظ ملفات.
 desk.mesh.toast.no_activity = لا شيء في الواجهة يمكن متابعته. افتح ملفاً أو صفحة في تطبيق يدعم المتابعة.
 
-## المساعد في بحث النظرة العامة (docs/integration/ultar-agentd.md)
+## المساعد في بحث النظرة العامة (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = المساعد
 desk.helper.ask = اسأل المساعد: { $text }
 desk.helper.title = المساعد
@@ -634,7 +634,7 @@ dialog.view.text = سيرى من يجلس عند {name}، جهازك المقت�
 dialog.view.accept = سماح
 dialog.view.decline = رفض
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · لينكس
 desk.apps.source.windows = {name} · ويندوز
 desk.apps.source.android = {name} · أندرويد

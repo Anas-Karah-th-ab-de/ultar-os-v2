@@ -1,5 +1,5 @@
 //! Contract of the developer access's switch (`ultar-sshd schalter`, OFFEN-PLAN 7.6,
-//! `docs/integration/ssh.md`).
+//! `docs/archiv/integration/ssh.md`).
 //!
 //! The developer access is a root shell over SSH. Its switch and its key list change only after
 //! an administrator confirmed exactly that change in the system dialog

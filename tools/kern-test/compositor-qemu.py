@@ -8,7 +8,7 @@ the protocol) is printed when it arrives.
    compositor-qemu.py <esp.img> <shot.ppm>
 
 The image must carry /bin/ultar-compositor and /bin/ultar-compositor-testclient (static builds,
-see docs/integration/ultar-compositor.md). Exit 0 when the screenshot line and the in-kernel line
+see docs/archiv/integration/ultar-compositor.md). Exit 0 when the screenshot line and the in-kernel line
 (`kerncheck`: windows from the compositor's window list, transport of the app frames) both say `COMPOSITOR-CHECK: OK`.
 Environment: SMP (2), MEM (1024), WAIT (seconds for the verdict, 240)."""
 import os, re, select, socket, subprocess, sys, time

@@ -1,4 +1,4 @@
-//! Every `browser.*` click of docs/ui/CLICKS.md (board "DesktopBottom") driven through the
+//! Every `browser.*` click of docs/referenz/CLICKS.md (board "DesktopBottom") driven through the
 //! real window with synthetic pointer and keyboard input over the test engine.
 
 mod common;

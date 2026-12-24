@@ -4,7 +4,7 @@
 //! the UEFI loader, the kernel, the services, the toolkit and the apps all read the same data.
 //!
 //! Everything that names the product or the company comes from here (rules and the list of
-//! places: `docs/BRAND.md`; enforced by `ultar-check brand`):
+//! places: `docs/referenz/MARKE.md`; enforced by `ultar-check brand`):
 //!
 //! | Item | Use |
 //! |---|---|

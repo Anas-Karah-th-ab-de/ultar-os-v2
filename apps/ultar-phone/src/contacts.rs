@@ -3,7 +3,7 @@
 //! of them ([`Book`]) and the rules of the form a contact is written in ([`Draft`]).
 //!
 //! The contacts service owns the contacts (`ultar_bus::messages::contacts`,
-//! `docs/integration/ultar-contactsd.md`); the phone lists them, looks names up by number
+//! `docs/archiv/integration/ultar-contactsd.md`); the phone lists them, looks names up by number
 //! and sends every change there. Nothing is kept by the phone itself.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 

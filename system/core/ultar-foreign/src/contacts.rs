@@ -1,5 +1,5 @@
 //! The provider of contacts for Android apps: the contacts service of the system
-//! (`ultar-contactsd`, `docs/integration/ultar-contactsd.md`), asked over the bus.
+//! (`ultar-contactsd`, `docs/archiv/integration/ultar-contactsd.md`), asked over the bus.
 //!
 //! One call, `contacts.list` – the only call of the contacts service the bus policy
 //! gives this service. It reads; it never adds, changes or removes a contact. Who gets

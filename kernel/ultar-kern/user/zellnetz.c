@@ -1,4 +1,4 @@
-// zellnetz – network isolation of cells on the Ultar kernel (docs/integration/zell-netz.md).
+// zellnetz – network isolation of cells on the Ultar kernel (docs/archiv/integration/zell-netz.md).
 //
 //   zellnetz                 every check; verdict line "ZELLNETZ: ALLES OK"
 //   zellnetz lan             the barrier's wider form on a machine in a private network; verdict "ZELLNETZ-LAN: ALLES OK"

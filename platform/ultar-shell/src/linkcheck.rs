@@ -25,7 +25,7 @@ pub enum Verdict {
 
 #[derive(Clone, Debug)]
 pub struct Report {
-    #[allow(dead_code)] // written but never read; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // written but never read; kept, see docs/referenz/WARNUNGEN.md
     pub url: String,
     pub host: String,
     pub verdict: Verdict,

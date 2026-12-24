@@ -7,7 +7,7 @@ Rules for this file (owner, 2026-11-28):
   tests, built, published, goal); what is only planned is marked as a goal. Facts about other systems only where
   they are generally known and stable, and where another system is equal, the page says so.
 * Only what is true today: what works, what is new in development and what is not there yet. Maturity as in
-  docs/PRE-PRODUCTION-READINESS.md (/status/).
+  docs/referenz/NACHWEISE.md (/status/).
 * No link to the customer portal yet; the account binding comes later.
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
@@ -875,7 +875,7 @@ page("why", "why", L("لماذا Ultar OS", "Why Ultar OS", "Warum Ultar OS"),
                        (L("جرّبه بنفسك", "Try it yourself", "Selbst ausprobieren"), "/download/vm/", "")])]}),
 ])
 
-# ---- maturity (docs/PRE-PRODUCTION-READINESS.md, assessment 2026-12-11)
+# ---- maturity (docs/referenz/NACHWEISE.md, assessment 2026-12-11)
 page("status", "products", L("أين يقف Ultar OS", "Where Ultar OS stands", "Wo Ultar OS steht"),
      lead=L("Ultar OS في مرحلة ما قبل الإنتاج: البرمجيات تُحصَّن بشكل منهجي وتُفحص آلياً، وفحص العتاد على Beelink جارٍ منذ 10 ديسمبر 2026. هنا بصدق كم وصلنا.",
             "Ultar OS is in pre-production: the software is being hardened systematically and checked automatically, and the hardware check on the Beelink has been running since 10 December 2026. Here, honestly, is how far we are.",
@@ -1532,8 +1532,8 @@ page("enterprise", "enterprise", L("للمؤسسات والجهات الحكوم
              "body": [("table", [L("ما تريد فحصه", "What you want to check", "Was Sie prüfen möchten"), L("أين", "Where", "Wo")], [
                  [L("الشيفرة المصدرية كاملة", "The complete source code", "Der vollständige Quellcode"), "[GitHub: ultar-os-v2](" + REPO + ")"],
                  [L("بنية الأمان ومصفوفة الإثبات", "Security architecture and evidence matrix", "Sicherheitsarchitektur und Belegmatrix"), L("[بنية الأمان](/security/#evidence)", "[Security architecture](/security/#evidence)", "[Sicherheitsarchitektur](/security/#evidence)")],
-                 [L("نموذج التهديد وسجل الثغرات", "Threat model and vulnerability register", "Bedrohungsmodell und Schwachstellenregister"), "[THREAT-MODEL.md](" + _DOCS + "security/THREAT-MODEL.md) · [VULNERABILITY-REGISTER.md](" + _DOCS + "security/VULNERABILITY-REGISTER.md)"],
-                 [L("الحالة المثبتة بالتاريخ ودرجة الإثبات", "Proven state with date and evidence level", "Belegter Stand mit Datum und Belegstufe"), "[STAND.md](" + _DOCS + "STAND.md) · [TREIBER-STAND.md](" + _DOCS + "TREIBER-STAND.md)"],
+                 [L("نموذج التهديد وسجل الثغرات", "Threat model and vulnerability register", "Bedrohungsmodell und Schwachstellenregister"), "[SICHERHEIT.md](" + _DOCS + "SICHERHEIT.md)"],
+                 [L("الحالة المثبتة بالتاريخ ودرجة الإثبات", "Proven state with date and evidence level", "Belegter Stand mit Datum und Belegstufe"), "[STAND.md](" + _DOCS + "STAND.md) · [HARDWARE.md](" + _DOCS + "HARDWARE.md)"],
                  [L("اختبار الاختراق والمقارنة مع Ubuntu", "Attack test and comparison with Ubuntu", "Angriffstest und Vergleich mit Ubuntu"), L("[اختبار الاختراق](/security/test/) · [لماذا Ultar](/why/)", "[Attack test](/security/test/) · [Why Ultar](/why/)", "[Angriffstest](/security/test/) · [Warum Ultar](/why/)")],
                  [L("العتاد المختبَر", "Tested hardware", "Geprüfte Hardware"), L("[العتاد](/hardware/)", "[Hardware](/hardware/)", "[Hardware](/hardware/)")],
                  [L("سجل الإصدارات", "Release history", "Ausgabenverlauf"), L("[الإصدارات](/releases/)", "[Releases](/releases/)", "[Ausgaben](/releases/)")],

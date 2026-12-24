@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# virtio-gpu (OFFEN-PLAN 4.6, docs/integration/virtio-gpu.md): the kernel's own display driver in QEMU.
+# virtio-gpu (OFFEN-PLAN 4.6, docs/archiv/integration/virtio-gpu.md): the kernel's own display driver in QEMU.
 # Runs (each on the image of ci.sh, booted with OVMF):
 #   virtio-gpu-pci   -vga none -device virtio-gpu-pci: no VGA part, the picture exists only through the driver
 #   virtio-vga       -vga none -device virtio-vga: the firmware's VGA picture is replaced by the driver's scanout

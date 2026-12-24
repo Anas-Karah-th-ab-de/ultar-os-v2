@@ -1,4 +1,4 @@
-# Network service (docs/integration/system-services.md): wired link and its
+# Network service (docs/archiv/integration/system-services.md): wired link and its
 # speed, the Wi-Fi radio and airplane mode through the kernel's radio
 # switches (dev/rfkill: root:radio 0660, group 831), the wish kept below its
 # directory and restored at start. Wi-Fi networks: scan, join open and

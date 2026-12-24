@@ -1,6 +1,6 @@
 //! Kern-Konsole der Testkerne (cargo-Feature `konsole`): Bedienung über serielle Schnittstelle und Tastatur für die
 //! Prüfungen in `tools/kern-test` (`qtest.py`). Der ausgelieferte Kern enthält diese Datei nicht (`konsole_aus.rs`,
-//! docs/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
+//! docs/archiv/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
 
 use crate::driver::{BLOCK, DEVICES, NET};
 use crate::start::{desktop_starten, dhcp, info, iommu_stopp, ip, leerlauf, partitions, INSTALLED};

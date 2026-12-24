@@ -1,6 +1,6 @@
 //! Signing without the service: `ext:` in place of the socket path answers the same request lines
 //! here, with the key of the same role held by the signer program in `ULTAR_SIGNER` (a key service:
-//! AWS KMS in the GitHub delivery, `docs/integration/delivery.md`). The messages are built by
+//! AWS KMS in the GitHub delivery, `docs/archiv/integration/delivery.md`). The messages are built by
 //! [`Request::message`] exactly as the service builds them – the publish scripts and the devices see
 //! no difference. No rate limit and no audit file here: the key service logs every use (CloudTrail).
 

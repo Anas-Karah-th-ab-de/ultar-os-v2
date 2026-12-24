@@ -1,4 +1,4 @@
-//! # ultar-sound – the sound of apps from other systems (`docs/integration/ultar-foreign.md`)
+//! # ultar-sound – the sound of apps from other systems (`docs/archiv/integration/ultar-foreign.md`)
 //!
 //! **Area:** platform (area 5). An app from another system (Linux, Windows through Wine,
 //! Android) plays through ALSA; the Linux area's default ALSA device writes its PCM into

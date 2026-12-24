@@ -1,6 +1,6 @@
 #!/bin/sh
 # Signer program of the GitHub delivery with the owner's signing service (tools/release/sign-dienst.py on the runner
-# `ultar-signer`; docs/integration/delivery.md, "Signing service"). Same protocol as secret-signer.sh, but the keys are
+# `ultar-signer`; docs/archiv/integration/delivery.md, "Signing service"). Same protocol as secret-signer.sh, but the keys are
 # not here: every call goes over the service's Unix socket with the owner's approval, and the service signs only
 # for exactly the approved release files, within the approval's time window.
 #
