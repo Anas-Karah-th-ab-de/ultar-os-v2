@@ -114,6 +114,8 @@ pub struct PageQuestions {
     pub(super) saving: Option<super::page_context::Saving>,
     /// Text for the clipboard (the context menu's "Copy link address").
     pub(super) copy: Option<String>,
+    /// Pasting into the page (`paste.rs`).
+    pub(super) paste: super::paste::Paste,
 }
 
 impl Default for PageQuestions {
@@ -126,6 +128,7 @@ impl Default for PageQuestions {
             context: None,
             saving: None,
             copy: None,
+            paste: super::paste::Paste::default(),
         }
     }
 }

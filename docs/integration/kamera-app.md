@@ -126,6 +126,12 @@ stumm; Nein → stumm, keine zweite Frage), `ultar-audiod` `tests/camera_mic_pro
 fragt nicht erneut; Gegenprobe ohne `app.camera.mic`: nie Aufnahme, keine Frage), `ultar-busd` (Regeln der ausgelieferten
 Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausgelieferten Datei (`app.camera:launcher`):
 `DIENSTE: ALLES OK` (keine Kamera in QEMU, also keine Aufnahme). Am Gerät nicht gelaufen.
+
+QEMU/KVM 24.12.2026 (`tools/kern-test/apps-funktion.sh`, Teil `kamera`, mit der nachgestellten USB-Kamera
+`kamera-usb.py`): App, `ultar-camerad`, Systemdialog und Kerntreiber zusammen – die Frage kommt, nach dem Ja steht das
+Livebild, das Foto liegt als Datei da, nach dem Ende der App ist die Kamera aus. Der Lauf fand, dass die App nach dem Ja
+„not allowed“ meldete, wenn der Dienst für fremde Apps nicht läuft; `ultar-camerad` fragt ihn jetzt nur noch, wenn eine
+fremde App eingerichtet ist (`the_camera_app_does_not_wait_for_the_service_of_other_systems`).
 Schreiber und Strom (Linux, nach dem Zusammenführen 22.12.2026 im Cloud-Container): `ultar-mjpeg`
 `sound_goes_between_the_pictures_and_the_head_names_it`, `the_index_leads_to_pictures_and_sound`,
 `sound_is_a_second_stream_between_the_pictures`; `ultar-camera` `mic::tests` (2: Ersatz-Tonserver mit Status Ok und

@@ -346,7 +346,7 @@ Guarantees and how they are tested:
 | Hostile full frame 1920×1080: 3 app uids × 2 connections, each a window + 8 translucent full-screen popups + 6 translucent full-screen toplevels (`tests/review_bench.rs`) | ≤ 16 ms p99 (thread CPU time) | see integration notes |
 | Hostile full frame 1920×1080: one uid, 8 connections × 63 thin opaque floating windows (`tests/review2_overdraw.rs`) | ≤ 16 ms median (thread CPU time) | see integration notes |
 | Idle | no frame composed, no timer | asserted |
-| Input → photon | ≤ 1 frame interval + app draw time (PC budget 30 ms, §3.6) | not measured on hardware (open) |
+| Input → photon | ≤ 1 frame interval + app draw time (PC budget 30 ms, §3.6) | 23.4 ms mean, 156 ms longest over 76 key presses (QEMU/KVM, loaded machine, 2026-12-24); not measured on hardware |
 
 ## 10. Crash isolation and restart
 

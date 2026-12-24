@@ -75,14 +75,21 @@ pub fn switch_of(key: &str, value: &SettingValue) -> Option<bool> {
     }
 }
 
-/// Asks who is allowed (`None`: one of the two did not answer – then nobody is). With the
-/// global switch off nobody is, without asking.
+/// Asks who is allowed (`None`: the launcher did not answer – then nobody is). The service for
+/// apps from other systems is asked only while such an app is installed; no answer of it means
+/// none of those apps, and says nothing about the system's own (before 24.12.2026 the camera app
+/// had no picture either as long as that service was not there). With the global switch off
+/// nobody is allowed, without asking.
 fn ask(client: &Client, grants: &Grants, on: bool) -> Option<Vec<(u32, String)>> {
     if !on {
         return Some(Vec::new());
     }
     let apps = client.call(&List {}, CALL_WAIT).ok()?.apps;
-    let cameras = client.call(&Cameras {}, CALL_WAIT).ok()?.apps;
+    let foreign = apps.iter().any(|a| a.profile == PROFILE);
+    let cameras = foreign
+        .then(|| client.call(&Cameras {}, CALL_WAIT).ok())
+        .flatten()
+        .map_or_else(Vec::new, |r| r.apps);
     Some(allowed(&apps, &cameras, grants))
 }
 

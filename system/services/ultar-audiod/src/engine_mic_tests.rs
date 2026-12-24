@@ -116,10 +116,11 @@ fn a_clip_of_the_bus_is_played_as_a_prompt_and_reported_done() {
     }));
     let played = r.played();
     assert!(played.len() > 4_000 && played.iter().any(|s| s.abs() > 8_000));
+    // (behind it the card's ring gets its silence, `engine/play.rs`)
+    let sounded = played.iter().rposition(|s| *s != 0).unwrap() + 1;
     assert!(
-        (played.len() as i64 - 9_600).abs() < 1_000,
-        "100 ms at 48 kHz stereo: {}",
-        played.len()
+        (sounded as i64 - 9_600).abs() < 1_000,
+        "100 ms at 48 kHz stereo: {sounded}"
     );
     // no card: the answer is "no"
     let mut n = Rig::without_card("clip2", &[]);

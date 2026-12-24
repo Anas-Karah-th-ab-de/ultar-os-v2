@@ -252,23 +252,30 @@ call = ["camera.apps", "camera.forget"]
 /// The launcher and the service for apps from other systems as the camera service asks them:
 /// the camera app is a system app with this process's user id; no app from another system.
 fn serve_launcher_and_foreign(world: &World) {
-    let uid = ultar_service::effective_uid();
-    world.serve("system.launcher", "launcher", move |request| {
-        let _ = request.respond::<List>(|_| {
-            Ok(ListReply {
-                apps: vec![AppStatus {
-                    app: "camera".into(),
-                    uid,
-                    profile: "app.system".into(),
-                    version: "1".into(),
-                    instances: Vec::new(),
-                    size_bytes: None,
-                }],
-            })
-        });
-    });
+    serve_launcher(world, &[]);
     world.serve("system.foreign", "foreign", move |request| {
         let _ = request.respond::<Cameras>(|_| Ok(CamerasReply { apps: Vec::new() }));
+    });
+}
+
+/// The launcher with the camera app (this process's user id) and the apps `foreign` from other
+/// systems.
+fn serve_launcher(world: &World, foreign: &'static [&'static str]) {
+    let uid = ultar_service::effective_uid();
+    let app = move |id: &str, uid: u32, profile: &str| AppStatus {
+        app: id.into(),
+        uid,
+        profile: profile.into(),
+        version: "1".into(),
+        instances: Vec::new(),
+        size_bytes: None,
+    };
+    world.serve("system.launcher", "launcher", move |request| {
+        let _ = request.respond::<List>(|_| {
+            let mut apps = vec![app("camera", uid, "app.system")];
+            apps.extend(foreign.iter().map(|id| app(id, uid + 1, "app.foreign")));
+            Ok(ListReply { apps })
+        });
     });
 }
 
@@ -468,4 +475,26 @@ fn the_privacy_switch_takes_the_camera_from_every_app() {
     }));
     let _ = service.kill();
     let _ = service.wait();
+}
+
+/// The camera app works while the service for apps from other systems is not there – with and
+/// without such an app installed (found 24.12.2026 in QEMU: "The camera is not allowed" right
+/// after the person's yes).
+#[test]
+fn the_camera_app_does_not_wait_for_the_service_of_other_systems() {
+    for (tag, foreign) in [("alone", &[][..]), ("beside", &["foreign.apk-scan"][..])] {
+        let ids = ["system.camerad", "system.launcher", "app.camera"];
+        let world = World::new(&format!("camerad-{tag}"), NATIVE_POLICY, &ids);
+        let (socket, node) = camera_files(&world);
+        serve_launcher(&world, foreign);
+        let grants = world.dir.join("grants");
+        std::fs::write(&grants, "camera\n").unwrap();
+        let mut service = spawn_with_grants(&world, &socket, &node, &grants);
+        let app = world.client("app.camera");
+        assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+        let (_, status) = connect(&socket);
+        assert_eq!(status, Status::Ok, "{tag}");
+        let _ = service.kill();
+        let _ = service.wait();
+    }
 }

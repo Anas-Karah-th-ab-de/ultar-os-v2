@@ -129,7 +129,7 @@
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
 #       (apps-e2e.sh, APPS: ALLES OK; APPS_E2E=0 skips it – the CI runs it in its own job apps-kern),
 #   7d3. the everyday apps used through the emulated keyboard and pointer: files, crashes, a full partition,
-#       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
+#       a restart, memory, sound, the camera and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7a2. the helper reads and changes documents through the apps' services in their cells, changes only after a
@@ -773,7 +773,8 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | tail -1 || gate_fai
 # USB sound card (audio class 1.0, QEMU usb-audio): the same tone through /dev/ultar/pcm-usb0, paced by the
 # card, without gaps (usb-ton-e2e.sh, USB-TON-E2E: ALLES OK). Recording needs a real card.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | tail -1 || gate_failed
-# Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks
+# Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks; the
+# scripted USB camera (kamera-usb.py) over an isochronous and over a bulk endpoint delivers its pictures
 # (kamera-e2e.sh; KAMERA_USB=<vid>:<pid> passes a real camera in, KAMERA-E2E: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | tail -1 || gate_failed
 # Installer mode: whole-disk nodes only on an installation medium, only for the installer's identity, the

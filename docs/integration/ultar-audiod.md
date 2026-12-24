@@ -27,7 +27,7 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
   reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
 
 Im Abbild (`rootfs/etc/ultar/services/audiod.toml`): Benutzer 823, Gruppe 830, Recht `sound`, Zustand in
-`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.camera:launcher,app.foreign:profile`.
+`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.media:launcher,app.camera:launcher,app.foreign:profile`.
 
 ### Strom-Protokoll (`system/core/ultar-audio-stream`, Crate `ultar-audio-stream`)
 
@@ -180,7 +180,7 @@ seiner Identität (`Policy::may_call(identität, "audio", methode)`), nicht in e
 
 Wer das Recht nicht hat, bekommt `Denied`. Ein reiner Wiedergabe-Client kann nicht aufnehmen, auch
 nicht „im Duplex“. Aktuell: `system.calld` (`audio.call`, `audio.capture`, `audio.ring`), `system.mediad`
-(`audio.play`), `system.voiced` (`audio.capture`, `audio.play`), `app.browser` (`audio.play`).
+(`audio.play`), `system.voiced` (`audio.capture`, `audio.play`), `app.browser` und `app.media` (`audio.play`).
 Beweis: `engine_tests::rights_decide_who_plays_what_and_who_records`,
 `tests/sound_process.rs` (echter Prozess: `app.nobody` verweigert in allen Fällen, Medien-Client
 kann nicht aufnehmen, Bus-Aufruf ohne Recht → `PermissionDenied`).
@@ -193,8 +193,8 @@ Log-Sockets (`0660`) öffnen). Beweis: `engine_tests::a_peer_with_another_user_i
 `audio.ring` hat in `bus-policy.toml` genau `system.calld` (Regel des Anrufdienstes; er spielt den Klingelton als
 Strom der Klasse `ring`, `ultar-call/src/ring.rs`). Beleg Linux (21.12.2026): `tests/shipped_rights.rs` – mit der
 ausgelieferten Regel darf `calld` klingeln, anrufen und aufnehmen, `mediad`, `voiced`, Browser, Telefon-App,
-Verbund und Fremde dürfen nicht klingeln, `mediad` nur spielen. Ein Klingeln über den echten Tonserver mit dem
-echten Anrufdienst ist nicht gelaufen.
+Verbund und Fremde dürfen nicht klingeln, `mediad` nur spielen. Das Klingeln des echten Anrufdienstes über den echten
+Tonserver ist in QEMU/KVM an der Tonkarte belegt (24.12.2026, siehe „Prüfung“), am Gerät nicht.
 
 ### Echo-Unterdrückung (`src/aec.rs`)
 
@@ -251,16 +251,28 @@ Dienstes `launcher`, alle 60 s,
    Ordner der Seitenzelle und leitet ihn mit einem Relay (`media/relay.rs`) unter der Benutzer-ID
    des Browsers an `app.browser.sock` weiter (die Seitenzelle war die des am 21.12.2026 entfernten Servo-Hosts; der
    WPE-Host baut keine Zelle und spielt direkt in `app.browser.sock`).
-Auf dem Ultar-Kern ist der Weg nicht belegt: ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht
-(Prozess-ID 0), wird abgewiesen; eine Seitenzelle mit eigenem Pid-Namensraum braucht dafür eine Lösung.
+Eine Prozess-ID 0 ist eine gültige Antwort des Kerns (der Peer lebt in einem Pid-Namensraum, den `audiod` nicht
+sieht; `ultar_sys` `raw_ucred.rs`, Tests `raw_tests.rs`): entschieden wird nach der Benutzer-ID, die der Kern beim
+`connect` festhält, nie nach der Prozess-ID.
+
+### Stille hinter dem letzten Ton
+
+Die Karte läuft in einem Ring ihres Treibers um (HDA, AC'97: 341 ms), und der Treiber löscht Gespieltes nur beim
+Schreiben. Hinter dem letzten Ton schreibt der Dienst deshalb 400 ms Stille (`engine/play.rs` `TAIL`); vorher
+wiederholte die Karte das letzte Stück jedes Tons dreimal je Sekunde, bis wieder etwas spielte (QEMU 24.12.2026;
+Test `the_cards_ring_is_silent_after_the_last_sound`).
+
+### Medien-App
+
+`app.media:launcher`: der Medienspieler spielt an `app.media.sock` (Regel `audio.play`, keine Aufnahme). Bis zum
+24.12.2026 ging er an den Socket des Browsers und wurde dort wegen seiner anderen Benutzer-ID abgewiesen: **jede
+Datei lief ohne Ton**.
 
 ### Grenzen des Kerns
 
 * `SO_PEERCRED` und Benutzer-IDs gibt es im Ultar-Kern (`cred.rs`, `uds.rs`, Option 17): die
   Prüfung von `audiod` gilt dort wie auf Linux, Anrufe, Medien und Sprachsteuerung behalten ihren
-  Ton. Nur ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht (Prozess-ID 0),
-  wird von `ultar_sys::peer_credentials` abgewiesen, auch mit der richtigen Benutzer-ID; Dienste
-  im selben Namensraum sind nicht betroffen. Ein älterer Kern ohne die Option
+  Ton. Ein älterer Kern ohne die Option
   (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
 * `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
   Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
@@ -277,6 +289,12 @@ Auf dem Ultar-Kern ist der Weg nicht belegt: ein Peer, den der Kern im Pid-Namen
 ## Prüfung
 
 Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
+
+* **QEMU/KVM 24.12.2026** (`tools/kern-test/apps-funktion.sh`, Teil `ton`; emulierte HDA-Karte, QEMU schreibt mit, was
+  sie spielt): aus den Zellen des Starters gemessen, spielt der Browser nur an `app.browser.sock`, die Medien-App nur
+  an `app.media.sock`, die Kamera nimmt ohne Ja nicht auf, der Editor kommt an keinem Socket herein; die Medien-App
+  (421 Hz) und eine Tondatei im Browser (660 Hz, Lese-Engine) sind an der Karte zu hören. Ein Anruf der Modem-Attrappe
+  klingelt an der Karte (1,9 s), nach dem Ende des Anrufs ist sie still (vor der Stille hinter dem letzten Ton: rot).
 
 * `stream` (6 + Kostenmessung): Hello/Antwort, Client, Rückstau.
 * `ultar-audiod --lib` (58 Testfunktionen): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),

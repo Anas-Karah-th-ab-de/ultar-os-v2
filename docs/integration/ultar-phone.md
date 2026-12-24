@@ -190,8 +190,9 @@ page with Back (`Click::ContactClose`, not on the boards). A new contact is chos
 - Vibration: a motor behind an input device with force feedback (mainline phones) is not driven; no
   vibration pattern per contact, no vibration for messages or notifications. Not felt on a device.
 - The ringtone on a real device (speaker, loudness, the `ring` class over music) has not been heard.
-- A camera that streams only over bulk endpoints and uncompressed (YUY2) cameras are not
-  offered (every current USB webcam offers MJPEG over isochronous endpoints).
+- Uncompressed (YUY2) cameras are not offered: the pictures reach the call as MJPEG only (every current USB webcam
+  offers it). A camera that streams over a bulk endpoint works since 2026-12-24 (kernel `gen_xhci/uvc_bulk.rs`, USB
+  driver process `uvc.rs` `Payload`; `kamera-e2e.sh` with the scripted camera `kamera-usb.py bulk`).
 - Arabic texts were written by the agent, not reviewed by a native speaker.
 
 ## Verification

@@ -66,6 +66,8 @@ ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
 # workspace (the Store and ultar-catalog sign with them).
 ed25519-dalek = "2"
 hex = "0.4"
+# ending the lock screen's process in a locked session (examples/desktoptest.rs)
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
 # only its list of areas: every settings://<page> the shell opens must be one of them
 ultar-settings = { path = "../../apps/ultar-settings" }
 

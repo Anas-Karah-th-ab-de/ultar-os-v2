@@ -15,6 +15,9 @@ dialogs and the desktop shell from the shipped service files. When the driver pr
   3b. lets the phone ring twice through the stand-in modem (console line `modem klingeln <number>`): the call band
      of the system dialogs lies over the top of the lock screen; "Decline" ends the first call, "Answer" makes the
      second one active, the band goes each time and the session is still locked,
+  3c. ends the lock screen's process twice while the session is locked (console line `sperre toeten`, OFFEN-PLAN
+     4.16): in no picture meanwhile is the desktop, keys typed in the gap change nothing, ultar-init starts the lock
+     screen again, a wrong password still does not unlock,
   4. types the test password and Enter: authd checks it (Argon2id), the lock screen unlocks, and the
      desktop's bar is back,
 and prints one verdict line, `DESKTOP: ALLES OK` or `DESKTOP: FEHLER <step>`.
@@ -229,6 +232,70 @@ def ring(name, number, colour, answer):
     return None if ok else f"not the lock screen after the call {f}"
 
 
+def pictures(name, count, pause):
+    """`count` screenshots shortly after one another (read only afterwards), with a key between them."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(mon)
+    s.settimeout(10)
+    s.recv(4096)
+    for i in range(count):
+        s.sendall(f"screendump {prefix}-{name}-{i}.ppm\n".encode())
+        time.sleep(pause)
+        s.sendall(b"sendkey 5\n")
+    time.sleep(1)
+    s.close()
+    found = []
+    for i in range(count):
+        path = f"{prefix}-{name}-{i}.ppm"
+        data = open(path, "rb").read() if os.path.exists(path) else b""
+        head = data.split(b"\n", 3)
+        if len(head) == 4:
+            width, height = map(int, head[1].split())
+            if len(head[3]) == width * height * 3:
+                found.append(facts((width, height, head[3])))
+        if os.path.exists(path):
+            os.remove(path)
+    return found
+
+
+def crash(number):
+    """The lock screen's process is killed while the session is locked. Returns what is wrong (None: nothing)."""
+    begin = len(log)
+    p.stdin.write(b"sperre toeten\r")
+    p.stdin.flush()
+    end = time.time() + 20
+    while b"SPERRE: beendet" not in log[begin:]:
+        read_until(rb"(?!)", 0.05)
+        if time.time() > end or b"SPERRE: FEHLER" in log[begin:]:
+            return "the lock screen's process was not ended"
+    seen = pictures(f"absturz{number}", 12, 0.1)
+    if len(seen) < 6:
+        return f"only {len(seen)} pictures while the lock screen was away"
+    open_ = [f for f in seen if f["bar"] >= 0.3]
+    if open_:
+        return f"the desktop showed after the lock screen's end {open_[0]}"
+    end = time.time() + 60
+    while not re.search(rb"SPERRE: wieder da [^\r\n]*[\r\n]", log[begin:]):
+        read_until(rb"(?!)", 0.2)
+        if time.time() > end:
+            return "the lock screen did not come back"
+    ok, f = wait_screen(f"wieder{number}", locked, 60)
+    print(f"screen 3c.{number} (lock screen ended and back; {len(seen)} pictures between, none of the desktop): {f}")
+    if not ok:
+        return f"not the lock screen after its restart {f}"
+    # the sign-in of the new process: a wrong password does not unlock
+    # (the keys typed in the gap may have opened it or not: Escape goes back to the cover first)
+    keys(["esc"])
+    time.sleep(1)
+    keys(["spc"])
+    time.sleep(3)
+    keys(["ctrl-a", "backspace"] + list("2468") + ["ret"])
+    time.sleep(8)
+    s = shot(f"falsch{number}")
+    f = facts(s) if s else None
+    return None if f and locked(f) else f"a wrong password unlocked after the restart {f}"
+
+
 ACK = re.compile(rb"EINGABE: (\d+)")
 
 
@@ -315,10 +382,12 @@ try:
                     elif not stand_in:
                         wrong = (ring("anruf-ablehnen", "0933111222", DANGER, rb"MODEM: frei")
                                  or ring("anruf-annehmen", "0933111333", ACCENT, rb"MODEM: 1 Active"))
+                    if not wrong and not stand_in:
+                        wrong = crash(1) or crash(2)
                     if wrong:
                         verdict = f"DESKTOP: FEHLER {wrong}"
                     else:
-                        time.sleep(5)  # the wait after one failure (1 s, doubling)
+                        time.sleep(12)  # the wait after the failures (1 s, doubling)
                         keys(["ctrl-a", "backspace"] + list(PASSWORD) + ["ret"])
                         ok, f = wait_screen("unlocked", desktop, 180)
                         print(f"screen 4 (unlocked): {f}")
@@ -327,6 +396,10 @@ try:
         if os.environ.get("AFTER"):
             print(f"\n{verdict} (waiting for {os.environ['AFTER']})", flush=True)
             read_until(re.escape(os.environ["AFTER"].encode()), float(os.environ.get("AFTER_WAIT", "600")))
+        times = re.findall(rb"BILD: (\d+) (\d+) (\d+)", log)
+        if times:
+            n, total, most = map(int, times[-1])
+            print(f"input to picture: {n} key presses, mean {total / max(n, 1) / 1000:.1f} ms, longest {most / 1000:.1f} ms")
         if b"PANIK" in log or b"kernel panic" in log.lower():
             verdict = "DESKTOP: FEHLER kernel panic"
 finally:

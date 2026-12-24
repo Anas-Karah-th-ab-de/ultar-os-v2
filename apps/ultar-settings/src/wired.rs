@@ -227,8 +227,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("search.source.characters", "shell"),
     // The names of the files in the person's areas (model/file_search.rs): walked on a worker
     // with the files group the shell reads the desktop folder with, bounded in names, depth
-    // and time; off forgets them. The places of `search.file_places` still wait.
+    // and time; off forgets them. `search.file_places`: only the chosen folders of those areas.
     ("search.source.files", "shell"),
+    ("search.file_places", "shell"),
     // Store results: the Store publishes its verified catalogue in its publish directory
     // (launcher `publishers`), the shell reads it and checks the signature again.
     ("search.source.store", "shell + Store"),
@@ -426,9 +427,6 @@ mod tests {
             // a pointer helper that is not built yet; no screen reader yet
             "accessibility.dwell_click",
             "accessibility.screen_reader",
-            // the person's home folders (0700, the person's own id) as places of the file
-            // search: no service runs as the person
-            "search.file_places",
             // no FITRIM in the kernel; the updater keeps no superseded images
             "storage.trim",
             "storage.clean_old_updates",

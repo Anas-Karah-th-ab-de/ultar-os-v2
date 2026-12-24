@@ -9,6 +9,7 @@
 //! @<n> stand <id>          version, state, pid, restarts and last exit of the instance
 //! @<n> setze <key> <text>  settings.set as the administrator (a text setting)
 //! @<n> ausgabe <id>        the last lines the app wrote (log service)
+//! @<n> protokoll <service> the last records of a service in the log service
 //! @<n> modem <command>     to the stand-in modem (`modemdoppel`, started with the first one)
 //! @<n> sh <command>        a shell line as root (the busybox of `--shell`); its output line by line
 //! @<n> ende                stops everything
@@ -24,6 +25,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{Role, Start, Stop};
+use ultar_bus::messages::log::Query;
 use ultar_bus::messages::settings::{Set, SettingValue};
 use ultar_bus::Client;
 
@@ -134,6 +136,17 @@ fn answer(admin: &Client, sh: Option<&Path>, n: &str, line: &str) -> Result<Stri
                 println!("K{n}| {line}");
             }
             Ok(lines.len().to_string())
+        }
+        "protokoll" => {
+            let query = Query {
+                service: Some(id.into()),
+                ..Query::default()
+            };
+            let reply = admin.call(&query, CALL).map_err(|e| e.to_string())?;
+            for record in reply.records.iter().rev().take(20).rev() {
+                println!("K{n}| {} {:?}", record.key, record.fields);
+            }
+            Ok(reply.records.len().to_string())
         }
         "modem" => modem(rest),
         "sh" => shell(sh, n, rest),

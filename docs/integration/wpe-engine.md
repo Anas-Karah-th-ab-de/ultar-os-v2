@@ -74,8 +74,9 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   eigene `WPEClipboard`; WebKit schreibt hinein, was die Seite kopiert („Kopieren“/„Ausschneiden“, Strg+C). Nach jeder
   Runde der Schleife liest `uw_page_clipboard` den Änderungszähler und meldet neuen Text als Ereignis 18 (`UW_EVENT_COPIED`,
   höchstens 1 000 000 Bytes); der Host gibt ihn als Ereignis 120 (`Copied`, höchstens 60 000 Bytes) an den Browser, der ihn
-  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung – Einfügen aus der Systemablage in die Seite – ist nicht
-  gebaut: WebKit fügt nur ein, was es selbst kopiert hat.
+  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung macht seit 24.12.2026 der
+  Browser (`apps/ultar-web/src/app/paste.rs`): er tippt den Text in das Feld; `EditCommand::Paste` bekommt WebKit nur
+  noch für das, was es selbst kopiert hat.
 - **Schriften für Chinesisch, Japanisch, Koreanisch und Thai.** Die Laufzeit bringt nur DejaVu mit, das Bündel dazu
   Noto (Latein, Arabisch, Hebräisch): WebKit zeichnete für jedes CJK- und Thai-Zeichen ein Kästchen. Seit 21.12.2026 legt
   `web-bundle.sh` `assets/fonts/web/` nach `share/fonts/web` (Droid Sans Fallback für Han/Kana, Nanum Gothic für

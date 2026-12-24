@@ -172,7 +172,7 @@ pub struct Player {
 }
 
 impl Player {
-    /// Fetches with `fetch` and plays; `wake` gets a byte on every change.
+    /// Fetches with `fetch` and plays as the browser; `wake` gets a byte on every change.
     pub fn start(fetch: Fetch, wake: Option<OwnedFd>) -> Player {
         Player::start_with(fetch, wake, &pcm().to_string_lossy())
     }
@@ -182,12 +182,8 @@ impl Player {
         Player::begin(Origin::Fetch(fetch), wake, pcm)
     }
 
-    /// Plays `source` (an open file is read as it plays); `mime` helps to find the format.
-    pub fn open(source: Source, mime: &str, wake: Option<OwnedFd>) -> Player {
-        Player::open_with(source, mime, wake, &pcm().to_string_lossy())
-    }
-
-    /// As [`Player::open`] with another sound card node (tests).
+    /// Plays `source` (an open file is read as it plays) at the sound server's socket `pcm`, the
+    /// one of the app that plays; `mime` helps to find the format.
     pub fn open_with(source: Source, mime: &str, wake: Option<OwnedFd>, pcm: &str) -> Player {
         Player::begin(Origin::Ready(source, mime.to_owned()), wake, pcm)
     }

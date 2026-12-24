@@ -194,7 +194,7 @@ while the start surface or the overview is open and again when its names are old
 finished walk and filters the names in memory, at most six hits. A hit shows its kind's icon and where it lies
 ("Documents › Projekte"); choosing it asks the launcher which app opens its `files://` URI (`launcher.resolve`), starts
 that app on it and remembers it like a file opened on the desktop. Switched off, no walk runs and the names are
-forgotten. `search.file_places` (places to search) is not followed (`settings-wiring.md`, section 2).
+forgotten. `search.file_places` (places to search) is followed since 2026-12-24 (`settings-wiring.md`, section 1).
 
 ### Limits
 

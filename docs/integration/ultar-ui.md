@@ -403,8 +403,10 @@ hides it (toggle button, `pressed` announced). `Debug` of a password field print
   may cut inside a word; no hinting; italic is a slant (`Painter::text_slanted`, the fonts have no italic faces).
 - Other scripts: the font pack of every script found in a text is loaded when it is first shown
   (`font_packs::scripts_of`, `TextEngine::ensure_fonts_for`), not only the one of the language. A script without an
-  installed pack shows missing glyphs. No emoji: the engine looks for the pack `Zsye`, none is shipped, and glyphs
-  have one colour.
+  installed pack shows missing glyphs. Shipped packs since 2026-12-24: symbols and older emoticons (`Zsym`), Thai,
+  Han and Kana, Hangul, Hebrew (`sprachpakete.md`). The full emoji set is the pack `Zsye`; none is shipped, and
+  glyphs have one colour. What no font can draw is not offered in the shell's character search
+  (`font_packs::drawable`).
 - Events: one gesture helper for pictures (`src/touch.rs`: one finger pans, two pinch), used by the PDF reader and
   the picture viewer; widgets themselves take no multi-touch.
 - Whether the accessibility nodes reach a screen reader: unchecked.

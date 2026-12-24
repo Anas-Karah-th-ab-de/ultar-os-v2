@@ -91,12 +91,15 @@ impl<E: WebEngine> Browser<E> {
     /// Text the browser put on the clipboard since the last call ("Copy link address"); the
     /// window offers it to the system's clipboard.
     pub fn take_copy(&mut self) -> Option<String> {
-        self.state.page.copy.take()
+        let page = self.state.page.copy.take();
+        // Ctrl+C and Ctrl+X in a field of the window (the address)
+        page.or_else(|| self.ui.take_copy())
     }
 
     /// What a page copied: the window offers it to the system's clipboard.
     pub(super) fn copied(&mut self, text: String) {
         if !text.is_empty() {
+            self.state.page.paste.copied_by_page(&text);
             self.state.page.copy = Some(text);
         }
     }
@@ -165,6 +168,7 @@ impl<E: WebEngine> Browser<E> {
                     self.save_as(Thing::Link, tab, url);
                 }
             }
+            12 => self.state.page.paste.ask(tab),
             n @ 10..=13 => {
                 let command = EditCommand::ALL[(n - 10) as usize];
                 self.engine.edit(tab, command)?;

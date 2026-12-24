@@ -9528,6 +9528,7 @@ version = "0.9.10"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "toml 0.8.23",
