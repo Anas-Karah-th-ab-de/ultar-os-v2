@@ -904,7 +904,7 @@ an error instead of an `unwrap`. Test `only_root_may_pass_over_the_policy` (red 
 2026-12-24 (branch `offen/w3-fremd`; Linux, real cells on server1): `tools/foreign/windows-e2e.sh` `FOREIGN-WINDOWS-E2E: ALLES OK`
 with the template (Notepad++ 397 MB, 7-Zip 386 MB of data with program; the linked library cannot be written) and
 `WINE-WAYLAND: ALLES OK`: Notepad on the real bridge and compositor (window, larger window, typed text, question when closing).
-On the Ultar kernel Windows programs fail at the moment for another reason: `docs/integration/kern-wine.md`, runs of 2026-12-24.
+On the Ultar kernel (QEMU/KVM) `cmd`, 7-Zip and the installer of Notepad++ run, without a window: `docs/integration/kern-wine.md`, 2026-12-24.
 Before that day no Windows program had a window on a device: Wine's Wayland driver ends without `wp_viewporter`, which the
 bridge did not offer, and the end-to-end test showed the windows through X11 only. `tools/foreign/linux-e2e.sh`
 `FOREIGN-LINUX-E2E: ALLES OK` with the folders.  `sh tools/foreign/test-wine-prefix.sh` (template

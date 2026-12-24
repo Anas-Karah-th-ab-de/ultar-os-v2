@@ -158,14 +158,23 @@ direct map in the upper half (OFFEN-PLAN 3.16).
   it. The lasting fix is on the runner: `sudo usermod -aG kvm ak`, then restart the runner service.
   Unproven: why the ACL disappears (assumption: udev applies the node's rule again on KVM's change events).
 
-### Wine on the kernel, 2026-12-24 (QEMU/KVM on server1, branch `offen/w3-fremd`)
+### Wine on the kernel, 2026-12-24 (QEMU on server1, branch `offen/w3-fremd`)
 
-`foreign-e2e.sh` with an area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1), `MEM=2700`, three runs: `wineboot -i` ends with 0,
-7-Zip's MSI installs with 0, but `wine cmd /c echo`, `7z.exe` and the program of the NSIS installer fail. Every such process first
-gets an access violation reading at its own stack pointer, which lies 2 MiB below the start of its context
-(`rcx=00007ffffe37fb00 rsp=00007ffffe17fc70`), just under the 2 MiB stack Wine reserved. The same with and without the prefix
-template, and the same area works in Linux cells; with `MEM=2700` on 2026-12-23 `cmd` still ran. Cause not found
-(OFFEN-PLAN 3.16). With `MEM=4096` the window `0x7c000000` is closed in QEMU and Wine ends at once (`c0000018`), as before.
+`foreign-e2e.sh`, `MEM=2700`, area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1) with the prefix template:
+
+* **With KVM, kernel of 82bb533e7:** `wine cmd /c echo`, 7-Zip's MSI, `7z.exe i` and the 32-bit NSIS installer of Notepad++ (its
+  64-bit program is in place afterwards) are ok. `wineboot -i` ends with code 1 and leaves a whole prefix, as before (OFFEN-PLAN 3.16),
+  so the script's verdict is `FAIL  Windows programs`: since that day Wine's part counts.
+* **The fault behind it.** A tmpfs did not list its symbolic links (`readdir`), and `rmdir` there took a directory with entries. Wine
+  looks a name up exactly first and then, whatever its case, through the listing: `USER32.dll` was not found where `user32.dll` is a
+  link, as in a prefix from the template. On the kernel before (same area, same test) `7z.exe` and the installer failed with
+  `c0000135`. `isolation/tmpfs.rs` `links_in`, `syscall.rs` `sys_unlink`; checks in `zelltest` ("Verknüpfungen im Verzeichnis gelistet").
+  Not found by this run: how a prefix on `/data` (ext4) behaves, where an app's prefix lies; the ext4 listing is other code.
+* **Without KVM (TCG)** every Windows program dies at its first `iretq` with an access violation at `rsp`: QEMU reads that stack as a
+  kernel access and SMAP refuses it, the effect described below for `lretq`. This is the emulator, not the kernel. The script now uses
+  KVM where it can, else a guest without SMAP (that second way has not been run), and says which.
+* `getdents64` still gives a symbolic link the type of a regular file (`DT_REG` instead of `DT_LNK`).
+* With `MEM=4096` the window `0x7c000000` is closed in QEMU and Wine ends at once (`c0000018`), as before.
 
 ## Open
 
