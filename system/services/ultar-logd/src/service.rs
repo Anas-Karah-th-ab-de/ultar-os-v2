@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::log::{Query, QueryReply, Stats, Troubles, MAX_WAIT_MS, READ_ALL, SERVICE};
+use ultar_bus::messages::log::{Query, QueryReply, Stats, MAX_WAIT_MS, READ_ALL, SERVICE};
 use ultar_bus::{BusError, ErrorCode, Identity, IncomingRequest, Policy};
 use ultar_service::log::confirm::Reply;
 use ultar_service::log::{Level, OwnedValue};
@@ -252,16 +252,6 @@ impl Engine {
                 Ok(_) => {
                     let scope = self.access.scope(request.caller());
                     let _ = request.reply(&self.core.stats(&scope));
-                }
-                Err(code) => {
-                    let _ = request.fail(code);
-                }
-            },
-            // the broker let the caller ask; what it learns is names and numbers only
-            "troubles" => match decode::<Troubles>(&request) {
-                Ok(ask) => {
-                    self.read_kernel(false);
-                    let _ = request.reply(&self.core.troubles(&ask, self.clock.wall_ms()));
                 }
                 Err(code) => {
                     let _ = request.fail(code);

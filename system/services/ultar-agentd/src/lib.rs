@@ -61,7 +61,6 @@ pub mod toolbox_office;
 pub mod toolbox_send;
 pub mod toolbox_store;
 pub mod toolbox_system;
-mod toolbox_problems;
 mod toolbox_tasks;
 mod toolbox_undo;
 pub mod toolbox_update;

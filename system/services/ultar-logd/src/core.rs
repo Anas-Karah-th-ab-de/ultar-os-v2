@@ -399,11 +399,6 @@ impl Core {
         }
     }
 
-    /// Which parts of the system reported warnings and failures, of the records in memory.
-    pub fn troubles(&self, ask: &contract::Troubles, now_ms: u64) -> contract::TroublesReply {
-        crate::troubles::summary(self.ring.after(0), ask, now_ms)
-    }
-
     /// Counters; the per-source table only for readers who see everything.
     pub fn stats(&self, scope: &Scope) -> contract::StatsReply {
         let sources = match scope {

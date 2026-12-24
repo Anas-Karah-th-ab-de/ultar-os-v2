@@ -3,7 +3,7 @@
 //! anything there (`bus-policy.toml`: `tasks.snapshot` and `tasks.services`, nothing else).
 
 use crate::toolbox::{done, BusTools, CALL_TIME};
-use crate::tools::{Call, Outcome};
+use crate::tools::Outcome;
 use ultar_bus::messages::tasks::{Owner, Services, ServicesReply, Snapshot, SnapshotReply, Start};
 
 /// Most processes and services told in one answer.
@@ -111,11 +111,10 @@ impl BusTools<'_> {
     }
 
     /// The tools of this file; `None`: another one.
-    pub(crate) fn run_tasks(&self, name: &str, call: &Call) -> Option<Outcome> {
+    pub(crate) fn run_tasks(&self, name: &str) -> Option<Outcome> {
         match name {
             "processes" => Some(self.processes()),
             "services" => Some(self.services()),
-            "problems" => Some(self.problems(call.arg("hours"))),
             _ => None,
         }
     }

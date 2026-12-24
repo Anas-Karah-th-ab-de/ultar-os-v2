@@ -124,10 +124,6 @@ Paths given to a daemon must be absolute (cwd is `/`).
   source name is never in a record: it is the identity of the connection (kernel credentials → `--uid-map`, the same
   file format as the bus: `1001 = "system.settingsd"`), or fixed per socket. One reader thread per connection,
   ≤ 128 connections, ≤ 4 per source.
-* **Filtered view (since 2026-12-24, OFFEN-PLAN 5.15):** `log.troubles {minutes}` (`src/troubles.rs`) names the parts of the
-  system with records from `Warn` on, of what is in memory: source, message key, worst level, count, last time; at most 32,
-  worst first. Never a field or a text, never an app's record (an app chooses its own keys) and never a line of output. It is
-  its own call, so its right gives neither `log.query` nor `log.read_all`; the helper's tool `problems` uses it.
 * **Confirmed records (since 2026-12-10, remediation plan 5.4, SECURITY-AUDIT S-06):** a frame of wire version 2 asks
   for a confirmation (`ultar_service::log::confirm`). Only a listener started with `--confirm` answers – on the same
   connection, after the record is chained, synced with `fsync` and in the head file, whatever the fsync rule says: stored
