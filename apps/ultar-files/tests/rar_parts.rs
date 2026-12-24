@@ -26,9 +26,13 @@ fn noise(len: usize) -> Vec<u8> {
 
 /// A RAR 5 set of 64 KiB parts (the `rars` writer, Apache-2.0).
 fn parts(data: &[u8]) -> Vec<Vec<u8>> {
+    parts_of(data, 64 * 1024)
+}
+
+fn parts_of(data: &[u8], size: u64) -> Vec<Vec<u8>> {
     let mut b = rars::Builder::new(rars::version::ArchiveVersion::Rar50)
         .store(true)
-        .volume_size(Some(64 * 1024));
+        .volume_size(Some(size));
     b.add_bytes(b"big.bin".to_vec(), data.to_vec(), None, None)
         .unwrap();
     b.add_bytes(b"small.txt".to_vec(), b"hello".to_vec(), None, None)
@@ -66,6 +70,29 @@ fn a_set_of_parts_unpacks_whole_from_any_part() {
             b"hello"
         );
     }
+}
+
+/// The small set of the run on the Ultar kernel (`tools/kern-test/apps-funktion.py`, step "rar"):
+/// checked in, and made anew into `ULTAR_RAR_OUT`.
+#[test]
+fn the_set_of_the_kernel_run_is_whole() {
+    let data = noise(20 * 1024);
+    if let Ok(dir) = std::env::var("ULTAR_RAR_OUT") {
+        for (i, part) in parts_of(&data, 8 * 1024).iter().enumerate() {
+            let name = format!("satz.part{}.rar", i + 1);
+            std::fs::write(std::path::Path::new(&dir).join(name), part).unwrap();
+        }
+    }
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/rar");
+    let root = Root::new();
+    for i in 1..=3 {
+        let name = format!("satz.part{i}.rar");
+        let part = std::fs::read(folder.join(&name)).unwrap();
+        root.write(&format!("documents/{name}"), &part);
+    }
+    let report = unpack(&root, "satz.part1.rar");
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(std::fs::read(root.path("documents/satz/big.bin")).unwrap(), data);
 }
 
 #[test]

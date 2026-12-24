@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 (RAR on the Ultar kernel, damaged archives, branch `offen/prod-datei`, QEMU/KVM and Linux) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-24 (RAR frames in pieces, "Show in folder"; branch `offen/w3-datei`, Linux) · 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 (RAR on the Ultar kernel, damaged archives, branch `offen/prod-datei`, QEMU/KVM and Linux) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -128,6 +128,8 @@ indexing, raw copies of matches) and reads hostile input, so **it never runs ins
   names; a `\` is a separator, so `..\x` is refused too), links are reported and never made, the bounds of
   `archive.rs` (200,000 entries, 64 GiB) hold, a file that fails (checksum, a stop of the program) is
   removed, and a program silent for 60 s or a cancel ends it (`kill` + `wait` when the run is dropped).
+- A frame may arrive in pieces with any pause between them (`rar::Waiting`, 2026-12-24). Before, a pause of a quarter of a
+  second inside a frame – a busy computer – lost what had been read of it, and a sound archive counted as damaged.
 - On the Ultar kernel (QEMU/KVM, 2026-12-23, `apps-funktion.sh` part `funktion`, step `rar`): started from Files' cell,
   a PPMd archive unpacked byte for byte (SHA-256), no process left; a cut archive is said to be damaged and leaves no
   piece of a file. An archive that breaks off (any kind) says "The archive is damaged …" and no longer "A trash record
@@ -275,6 +277,7 @@ Built after the boards `ExplorerStart`, `ExplorerDevice`, `ExplorerTwoSides`, `E
   "Extract all" unpacks into a new folder; a locked archive asks for its password first, a wrong
   one keeps the question open with "Wrong password" under the field (`Dialog::Password(archive,
   entry, wrong)`).
+- **"Show in folder"** in the menu of a recently used file (`files.recent`, 2026-12-24): its folder with the file selected.
 - **"Pin to Start"/"Unpin"** in the menu of one folder (`Command::Pin`, `Effect::TogglePin`).
 
 ### Separated areas, shares, paired devices (UI-10, 2026-12-22; OFFEN-PLAN 9.5, 9.6c, B34)

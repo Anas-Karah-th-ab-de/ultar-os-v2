@@ -431,6 +431,14 @@ def rar(m):
     m.wait(f"not unpacked: {ls(m, folder)} {sums()}", lambda: sums() == want, 40)
     if m.sh("pidof ultar-unrar"):
         raise Fehler("the unpacker still runs")
+    # a set of parts: the unpacker reads the others through the folder Files hands over
+    m.stop("files")
+    m.start("files", "files://downloads")
+    m.click_text("rar-satz", "satz.part1")
+    m.key("ret")
+    whole = "9c4ca77d27ae73a48bd63f77c90ce8059bf56c7cea7686b2247eb8b810077f53"
+    m.wait(f"the set was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
     # damaged: said, nothing left behind
     m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
     m.stop("files")
@@ -441,7 +449,7 @@ def rar(m):
     # what was whole before the break stays (an empty folder here), never a piece of a file
     if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
         raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
 
 
 def terminal(m):
