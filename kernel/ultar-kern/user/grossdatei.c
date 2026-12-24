@@ -12,6 +12,8 @@
 //   grossdatei verify-sync <dir>  reads the file back with the fsynced part
 //   grossdatei offen <dir>    appends without closing, prints "GROSSDATEI: OFFEN" and waits: the
 //                             machine is stopped hard, and the file must be what it was before
+//   grossdatei luecken <dir>  writes into the holes of <dir>/luecken (200 MiB with 1 MiB of data, made by
+//                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
@@ -324,12 +326,66 @@ static int do_held(const char *dir) {
   return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
 }
 
+// A large file with holes (OFFEN-PLAN 3.9): `HOLES` bytes, content only from 100 MiB to 101 MiB. Before
+// 24.12.2026 opening it for writing gave EFBIG.
+#define HOLES ((uint64_t)200 * MB)
+#define DATA_AT ((uint64_t)100 * MB)
+static int zeros(int fd, uint64_t off, size_t len) {
+  if (pread(fd, got, len, off) != (ssize_t)len) return 0;
+  for (size_t i = 0; i < len; i++) if (got[i]) return 0;
+  return 1;
+}
+// places in holes, over the edges of the data, and across the old end; the file ends 5 bytes later
+static const struct { uint64_t at; size_t len; } HOLE_WRITES[] = {
+  {3, 10}, {10 * (uint64_t)MB + 4095, 8194}, {DATA_AT - 5000, 10000}, {DATA_AT + MB - 1, 70000},
+  {150 * (uint64_t)MB, MB}, {HOLES - 95, 100}};
+#define HOLE_WRITES_N (sizeof HOLE_WRITES / sizeof *HOLE_WRITES)
+static int holes_are(int fd) {
+  int ok = 1;
+  for (size_t i = 0; i < HOLE_WRITES_N; i++) ok = same(fd, HOLE_WRITES[i].at, HOLE_WRITES[i].len, 0) && ok;
+  ok = ok && same(fd, DATA_AT, MB, 0) && size_of(fd, 0) == HOLES + 5;
+  return ok && zeros(fd, 13, 9000) && zeros(fd, 10 * (uint64_t)MB, 4095) && zeros(fd, 60 * (uint64_t)MB, MB)
+    && zeros(fd, 151 * (uint64_t)MB, MB) && zeros(fd, HOLES - 95 - 5000, 5000);
+}
+static int do_holes(const char *path) {
+  int fd = open(path, O_RDWR), ok = 1;
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open of a file with holes for writing: %s\n", strerror(errno)), 1;
+  ok = line(size_of(fd, 0) == HOLES && zeros(fd, 0, MB) && same(fd, DATA_AT, MB, 0) && zeros(fd, HOLES - MB, MB), "a file with holes opens for writing") && ok;
+  for (size_t i = 0; i < HOLE_WRITES_N; i++) {
+    gen(HOLE_WRITES[i].at, want, HOLE_WRITES[i].len);
+    ok = pwrite(fd, want, HOLE_WRITES[i].len, HOLE_WRITES[i].at) == (ssize_t)HOLE_WRITES[i].len && ok;
+  }
+  ok = line(ok && holes_are(fd), "written into its holes, the rest stays zero") && ok;
+  // a shared mapping writes into a hole, too
+  uint64_t off = 170 * (uint64_t)MB;
+  unsigned char *m = mmap(0, 65536, PROT_READ | PROT_WRITE, MAP_SHARED, fd, off);
+  int k = m != MAP_FAILED && m[0] == 0;
+  if (k) gen(off, m, 65536), k = msync(m, 65536, MS_SYNC) == 0 && munmap(m, 65536) == 0 && same(fd, off, 65536, 0);
+  ok = line(k, "mapped and written over a hole") && ok;
+  ok = line(fsync(fd) == 0 && holes_are(fd), "stored with fsync") && ok;
+  if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
+  if (!ok) return 1;
+  sync();
+  printf("GROSSDATEI: LUECKEN OK\n");
+  return 0;
+}
+static int do_verify_holes(const char *path) {
+  int fd = open(path, O_RDONLY);
+  int ok = line(fd >= 0 && holes_are(fd) && same(fd, 170 * (uint64_t)MB, 65536, 0), "the file with holes after the hard stop");
+  if (ok) printf("GROSSDATEI: LUECKEN OK\n");
+  return !ok;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
   if (strcmp(argv[1], "held") == 0) return do_held(argv[2]);
+  if (strstr(argv[1], "luecken")) {
+    snprintf(path, sizeof path, "%s/luecken", argv[2]);
+    return argv[1][0] == 'v' ? do_verify_holes(path) : do_holes(path);
+  }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);

@@ -24,6 +24,8 @@
 # every piece must start where the last one ended. Before 11.12.2026 every piece walked over all groups the
 # file had filled already - 256 bitmaps here instead of 52; on the Beelink a 180-GiB file read 1440 bitmaps
 # before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
+# Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
+# across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -90,6 +92,25 @@ if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt 100 ]; then
 fi
 from_disk
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the write onto small groups"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
-cat "$LOGS"/[1-9] "$LOGS/10" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+# 11, 12: a file with holes (before 24.12.2026 opening it for writing gave EFBIG)
+mkdir "$LOGS/src"
+python3 - "$LOGS/src/luecken" <<'PY'
+import struct, sys
+at, size, mib = 100 << 20, 200 << 20, 1 << 20
+with open(sys.argv[1], "wb") as f:
+    f.truncate(size)
+    f.seek(at)
+    # the content grossdatei.c expects there (gen)
+    f.write(b"".join(struct.pack("<Q", (((at // mib) << 32 | i) * 0x9E3779B97F4A7C15) & (1 << 64) - 1) for i in range(mib // 8)))
+PY
+truncate -s 0 "$D"; mke2fs -q -t ext4 -d "$LOGS/src" "$D" 300M
+python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
+step 11 "/bin/grossdatei luecken /data" "GROSSDATEI: LUECKEN OK" "write into the holes of a file"
+step 12 "/bin/grossdatei verify-luecken /data" "GROSSDATEI: LUECKEN OK" "the file with holes after the hard stop"
+from_disk
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after writing into holes"; tail -12 "$LOGS/fsck"; fail=1; }
+SECTORS=$(debugfs -R "stat /luecken" "$D" 2>/dev/null | sed -n 's/.*Blockcount: \([0-9]*\).*/\1/p')
+if [ -z "$SECTORS" ] || [ "$SECTORS" -gt 8192 ]; then echo "FAIL  the holes were filled (${SECTORS:-?} sectors, at most 8192 expected)"; fail=1; fi
+cat "$LOGS"/[1-9] "$LOGS"/1[0-2] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
