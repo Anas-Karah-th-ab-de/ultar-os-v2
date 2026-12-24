@@ -94,7 +94,7 @@ impl App {
     pub fn leave_out_mesh(&mut self) -> Result<(), AppError> {
         self.state.more.without_mesh = true;
         self.apply(Outcome {
-            rebuild: true,
+            rebuild_all: true,
             ..Outcome::default()
         })
     }
