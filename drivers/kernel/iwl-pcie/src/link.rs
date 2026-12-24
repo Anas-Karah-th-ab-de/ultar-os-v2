@@ -42,6 +42,10 @@ impl Wlan {
     /// Authentisierung.
     pub fn connect(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
         self.begin(bssid)?;
+        // WPA3-Enterprise: `netd` verlangt den Schutz der Verwaltungsrahmen in seinem RSN-Element
+        if let Some(a) = self.ap.as_mut() {
+            a.mfp.on = rsn.is_some_and(frame::rsn_wants_mfp);
+        }
         let r = self.authenticate(bssid).and_then(|()| {
             self.note("authenticated");
             self.finish(ssid, rsn)
