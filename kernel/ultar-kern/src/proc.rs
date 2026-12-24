@@ -47,12 +47,11 @@ pub enum FdKind {
     Zero,
     Random,
     /// `no_exec`: opened below a `noexec` mount – may not be mapped executable
-    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs)
-    File { of: Arc<crate::ofile::OpenFile>, path: String, append: bool, write: bool, no_exec: bool },
-    /// `path` ist der Pfad im Dateibaum des Kerns; `view`/`tag`: path as the opening process saw it and the
-    /// view it was opened in (base for *at calls, see isolation::path)
-    /// (the listing is shared between duplicates of the descriptor – a directory can be large)
-    Dir { ents: Arc<Vec<fs::DirEnt>>, pos: usize, path: String, view: String, tag: crate::isolation::ViewTag },
+    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs). It knows
+    /// where the file is now; the path of the `open` is not kept (after a rename it names something else)
+    File { of: Arc<crate::ofile::OpenFile>, append: bool, write: bool, no_exec: bool },
+    /// A directory: its description (listing, position, base for *at calls), shared like a file's (ofile/dir.rs)
+    Dir(Arc<crate::ofile::OpenDir>),
     PipeR(Arc<Pipe>),
     PipeW(Arc<Pipe>),
     Sock(Arc<crate::socket::Handle>),
@@ -80,7 +79,7 @@ pub enum FdKind {
     RawPart(Arc<crate::rawpart::RawFd>),
     /// Anonymous memory object (`memfd_create`) or large file of a disk (bigfile.rs), and the position, shared by
     /// `dup` and `fork` like a file's (until 23.12.2026 every copy had its own: `(head -c 5; cat) < file` read from 0)
-    Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
+    Mem(Arc<crate::memfd::MemObj>, Arc<crate::ofile::MemFile>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
     /// Tunnel interface `/dev/net/tun` (svcdev/tun.rs)
@@ -178,8 +177,8 @@ impl Fd {
             FdKind::Null => FdKind::Null,
             FdKind::Zero => FdKind::Zero,
             FdKind::Random => FdKind::Random,
-            FdKind::File { of, path, append, write, no_exec } => FdKind::File { of: of.clone(), path: path.clone(), append: *append, write: *write, no_exec: *no_exec },
-            FdKind::Dir { ents, pos, path, view, tag } => FdKind::Dir { ents: ents.clone(), pos: *pos, path: path.clone(), view: view.clone(), tag: *tag },
+            FdKind::File { of, append, write, no_exec } => FdKind::File { of: of.clone(), append: *append, write: *write, no_exec: *no_exec },
+            FdKind::Dir(d) => FdKind::Dir(d.clone()),
             FdKind::PipeR(p) => {
                 p.readers.fetch_add(1, Ordering::SeqCst);
                 FdKind::PipeR(p.clone())
@@ -208,7 +207,7 @@ impl Fd {
             FdKind::Fb(f) => FdKind::Fb(f.clone()),
             FdKind::Eingabe(e) => FdKind::Eingabe(e.clone()),
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
-            FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
+            FdKind::Mem(m, d) => FdKind::Mem(m.clone(), d.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
             FdKind::Tun(t) => FdKind::Tun(t.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
@@ -254,9 +253,7 @@ impl Drop for Fd {
                 if of.last() && !of.finish_spool() {
                     crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
                 }
-                if let Some((path, bytes)) = of.take_written() {
-                    fs::store_file(&path, bytes);
-                }
+                let _ = of.store();
             }
             _ => {}
         }

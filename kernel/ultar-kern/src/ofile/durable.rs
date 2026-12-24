@@ -1,0 +1,76 @@
+//! `fsync` and `close`: what was written into an open file is stored.
+//!
+//! On a writable ext4 the blocks are on the medium before `fsync` returns; in the RAM layer or a tmpfs the
+//! data is "durable" only as far as memory is. The disk is written without the process table held (a disk
+//! behind a driver process needs that lock, proc::lend).
+
+use super::{Node, OpenFile};
+use crate::proc::{Fd, FdKind};
+use crate::syscall::with;
+use alloc::sync::Arc;
+
+const EIO: i64 = 5;
+const EBADF: i64 = 9;
+const EINVAL: i64 = 22;
+
+/// `fsync`, `fdatasync`. Pipes and sockets: `EINVAL`.
+pub fn fsync(fd: u64) -> i64 {
+    enum What {
+        File(Arc<OpenFile>),
+        /// Nothing of its own to store: names, modes and owners are durable with the journal.
+        Entry(Arc<Node>),
+        Memory,
+    }
+    let what = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, .. }) => Ok(What::File(of.clone())),
+        Some(FdKind::Dir(d)) => Ok(What::Entry(d.node.clone())),
+        Some(FdKind::Mem(_, d)) => Ok(d.file.clone().map_or(What::Memory, What::Entry)),
+        Some(_) => Err(-EINVAL),
+        None => Err(-EBADF),
+    })
+    .unwrap_or(Err(-EBADF));
+    let done = match what {
+        Err(e) => return e,
+        Ok(What::Memory) => Ok(()),
+        Ok(What::Entry(node)) => entry(&node),
+        Ok(What::File(of)) => file(&of),
+    };
+    done.err().unwrap_or(0)
+}
+
+fn entry(node: &Node) -> Result<(), i64> {
+    if crate::fs::sync_path(&node.last()) { Ok(()) } else { Err(-EIO) }
+}
+
+/// What a mapping changed is part of the file, too (before 24.12.2026 only `msync` stored it).
+fn file(of: &OpenFile) -> Result<(), i64> {
+    if crate::filemap::sync_node(of.node()) == Some(false) {
+        return Err(-EIO);
+    }
+    // a file written to its disk piece by piece: now, not only at close (OFFEN-PLAN 3.9 (b))
+    match of.sync_spooled() {
+        Some(true) => return Ok(()),
+        Some(false) => return Err(-EIO),
+        None => {}
+    }
+    of.store().unwrap_or_else(|| entry(of.node()))
+}
+
+/// The descriptor `f` was closed: a written file is stored by its writers and by the last one that has it
+/// open. An error doing so is the result (`EIO`, `ENOSPC`) – the data is then not on the medium, and the
+/// caller must know.
+pub fn close(mut f: Fd) -> i64 {
+    if !matches!(f.kind, FdKind::File { .. }) {
+        return 0;
+    }
+    // (stored here, not again when the descriptor is dropped)
+    let FdKind::File { of, write, .. } = core::mem::replace(&mut f.kind, FdKind::Null) else { return 0 };
+    drop(f);
+    let last = of.last();
+    // a file written piece by piece becomes the file now
+    if last && !of.finish_spool() {
+        return -EIO;
+    }
+    let stored = if write || last { of.store() } else { None };
+    stored.and_then(Result::err).unwrap_or(0)
+}

@@ -1,71 +1,170 @@
-//! `flock(2)` – advisory whole-file locks, as the system updater uses them to keep a second
-//! instance off its state directory.
+//! `flock(2)` – advisory whole-file locks, as on Linux: the system updater keeps a second instance off its
+//! state directory with one, programs guard their profile or their package database.
 //!
-//! A lock belongs to the thread group (process) that took it and is keyed by the file's path in
-//! the kernel's tree. It ends with `LOCK_UN`, or when the holding process has ended (checked
-//! whenever someone else asks for the lock). Deviation from Linux: closing one descriptor does
-//! not drop the lock while the process lives; shared locks (`LOCK_SH`) are taken as exclusive.
+//! A lock belongs to an open file description (every descriptor `dup` or `fork` made of one `open` shares
+//! it) and lies on the file or directory behind it ([`Node`]) – not on a path: after a rename it is found
+//! under the new name, and a file that took the old name has none. It ends with `LOCK_UN` or when the
+//! last descriptor of the description closes. Several may share it (`LOCK_SH`) or one has it alone
+//! (`LOCK_EX`); without `LOCK_NB` the caller sleeps until it is free, a signal ends the wait.
+//!
+//! Before 24.12.2026 a lock was a path and a process: closing the descriptor kept it, a shared one shut
+//! everybody else out, nobody waited (`EWOULDBLOCK` at once), and it stayed on the name after a rename.
 
-use crate::proc::{FdKind, State, PROCS};
+use crate::memfd::MemObj;
+use crate::ofile::{MemFile, Node, OpenDir, OpenFile};
+use crate::proc::FdKind;
 use crate::syscall::with;
-use alloc::collections::BTreeMap;
-use alloc::string::String;
+use crate::waitkey::{Key, Seen};
+use alloc::sync::{Arc, Weak};
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
 
 const EBADF: i64 = 9;
-const EINVAL: i64 = 22;
 const EWOULDBLOCK: i64 = 11;
+const EINVAL: i64 = 22;
 const ENOLCK: i64 = 37;
 const LOCK_SH: u64 = 1;
 const LOCK_EX: u64 = 2;
 const LOCK_NB: u64 = 4;
 const LOCK_UN: u64 = 8;
-/// Upper bound of locks held at once (each entry is one path).
+/// Upper bound of locks held at once.
 const MAX_LOCKS: usize = 1024;
 
-static LOCKS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
-
-fn alive(tgid: u64) -> bool {
-    PROCS.lock().iter().any(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Exiting | State::Dead))
+/// What a lock lies on.
+#[derive(Clone)]
+enum On {
+    File(Arc<Node>),
+    /// An object of `memfd_create`: a file without a name.
+    Mem(Arc<MemObj>),
 }
 
-/// The `flock` system call. A blocking request on a held lock is answered like `LOCK_NB`
-/// (`EWOULDBLOCK`): the kernel has no wait queue for it, and the caller decides how to retry.
-pub fn sys_flock(fd: u64, op: u64) -> i64 {
-    let target = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { path, .. }) | Some(FdKind::Dir { path, .. }) => Ok((path.clone(), p.tgid)),
+impl On {
+    fn is(&self, other: &On) -> bool {
+        match (self, other) {
+            (On::File(a), On::File(b)) => Arc::ptr_eq(a, b),
+            (On::Mem(a), On::Mem(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+/// The description that has a lock. The lock is gone with it, whoever closes the last descriptor.
+enum By {
+    File(Weak<OpenFile>),
+    Dir(Weak<OpenDir>),
+    Mem(Weak<MemFile>),
+}
+
+impl By {
+    fn there(&self) -> bool {
+        match self {
+            By::File(f) => f.strong_count() > 0,
+            By::Dir(d) => d.strong_count() > 0,
+            By::Mem(m) => m.strong_count() > 0,
+        }
+    }
+
+    fn is(&self, other: &By) -> bool {
+        match (self, other) {
+            (By::File(a), By::File(b)) => a.ptr_eq(b),
+            (By::Dir(a), By::Dir(b)) => a.ptr_eq(b),
+            (By::Mem(a), By::Mem(b)) => a.ptr_eq(b),
+            _ => false,
+        }
+    }
+}
+
+struct Lock {
+    on: On,
+    by: By,
+    shared: bool,
+}
+
+static LOCKS: Mutex<Vec<Lock>> = Mutex::new(Vec::new());
+/// Whether there may be a lock at all (a close asks for nothing else then).
+static ANY: AtomicBool = AtomicBool::new(false);
+
+/// What `flock` answers.
+pub enum Answer {
+    Val(i64),
+    /// Somebody else has it: look again when a lock went.
+    Wait(Seen),
+}
+
+/// The last descriptor of a description closed: whoever waits for a lock looks again.
+pub fn description_gone() {
+    if ANY.load(Ordering::Acquire) {
+        Key::FLOCK.changed(crate::kernspeed::Src::Close);
+    }
+}
+
+fn target(fd: u64) -> Result<(On, By), i64> {
+    with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, .. }) => Ok((On::File(of.node().clone()), By::File(Arc::downgrade(of)))),
+        Some(FdKind::Dir(d)) => Ok((On::File(d.node.clone()), By::Dir(Arc::downgrade(d)))),
+        Some(FdKind::Mem(m, d)) => {
+            let on = d.file.clone().map_or_else(|| On::Mem(m.clone()), On::File);
+            Ok((on, By::Mem(Arc::downgrade(d))))
+        }
         Some(_) => Err(-EINVAL),
         None => Err(-EBADF),
-    });
-    let (path, me) = match target {
-        Some(Ok(t)) => t,
-        Some(Err(e)) => return e,
-        None => return -EBADF,
+    })
+    .unwrap_or(Err(-EBADF))
+}
+
+/// The `flock` system call.
+pub fn sys_flock(fd: u64, op: u64) -> Answer {
+    let (on, by) = match target(fd) {
+        Ok(t) => t,
+        Err(e) => return Answer::Val(e),
     };
+    let shared = match op & !LOCK_NB {
+        LOCK_UN => None,
+        LOCK_SH => Some(true),
+        LOCK_EX => Some(false),
+        _ => return Answer::Val(-EINVAL),
+    };
+    // read before the look at the locks: one that goes right after it still ends the wait
+    let seen = Key::FLOCK.seen();
     let mut locks = LOCKS.lock();
-    match op & !LOCK_NB {
-        LOCK_UN => {
-            if locks.get(&path) == Some(&me) {
-                locks.remove(&path);
-            }
-            0
-        }
-        LOCK_SH | LOCK_EX => match locks.get(&path).copied() {
-            Some(holder) if holder == me => 0,
-            Some(holder) if alive(holder) => -EWOULDBLOCK,
-            held => {
-                if held.is_none() && locks.len() >= MAX_LOCKS {
-                    locks.retain(|_, h| alive(*h));
-                    if locks.len() >= MAX_LOCKS {
-                        return -ENOLCK;
-                    }
-                }
-                // the table is shared by all processes: its nodes belong to the kernel (GRENZTEST
-                // OFFEN-PLAN 3.24: a node grown in a cell stayed charged to the removed cell)
-                crate::heap::kernel(|| locks.insert(path, me));
-                0
-            }
-        },
-        _ => -EINVAL,
+    // the one this description has goes first, also when it asks for the other kind (as on Linux: from
+    // shared to alone is not one step, somebody else may come between)
+    if shared.is_some() && locks.iter().any(|l| l.by.is(&by) && Some(l.shared) == shared) {
+        return Answer::Val(0);
     }
+    let (mut gone, mut i) = (Vec::new(), 0);
+    while i < locks.len() {
+        if locks[i].by.there() && !locks[i].by.is(&by) {
+            i += 1;
+        } else {
+            gone.push(locks.swap_remove(i));
+        }
+    }
+    let freed = !gone.is_empty();
+    let answer = match shared {
+        None => Answer::Val(0),
+        Some(shared) if locks.iter().any(|l| l.on.is(&on) && !(shared && l.shared)) => {
+            if op & LOCK_NB != 0 {
+                Answer::Val(-EWOULDBLOCK)
+            } else {
+                Answer::Wait(seen)
+            }
+        }
+        Some(_) if locks.len() >= MAX_LOCKS => Answer::Val(-ENOLCK),
+        Some(shared) => {
+            // the table is shared by all processes: its room belongs to the kernel (GRENZTEST
+            // OFFEN-PLAN 3.24: a node grown in a cell stayed charged to the removed cell)
+            crate::heap::kernel(|| locks.push(Lock { on, by, shared }));
+            Answer::Val(0)
+        }
+    };
+    ANY.store(!locks.is_empty(), Ordering::Release);
+    drop(locks);
+    // (a node or an object may go with its lock: not under the table)
+    drop(gone);
+    if freed {
+        Key::FLOCK.changed(crate::kernspeed::Src::Close);
+    }
+    answer
 }

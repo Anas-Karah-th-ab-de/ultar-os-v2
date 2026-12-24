@@ -45,7 +45,7 @@ run() { # log, command, [text that ends the run instead of the prompt]
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]
   run "$1" "$2" "${5:-}"
-  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]" "$LOGS/$1" | tail -12; fail=1; }
+  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]\|FEHLER" "$LOGS/$1" | tail -12; fail=1; }
 }
 from_disk() { # the partition as the hard stop left it; its journal first, as at every mount (7.35 a)
   dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
@@ -53,6 +53,8 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 }
 # what rename answers, in memory; on the ext4 the same is part of step 1
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
+# a descriptor, a mapping and a lock stand for the file, whatever its name is by then: on the ext4 (in memory: ci.sh)
+step 0b "/bin/fdtest datei /data" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"

@@ -253,7 +253,20 @@ static int do_open(const char *path) {
 // fsync of a file written piece by piece stores what was written so far (OFFEN-PLAN 3.9 (b)): an
 // append, fsync, more bytes without fsync, then the machine is stopped while the descriptor is open
 #define ADD_SYNC_MORE ((uint64_t)7 * MB + 3)
+// Beside it a small file that only a mapping changed, then fsync (before 24.12.2026 only msync stored that)
+static int small(const char *path, int verify) {
+  char p[600], b[16] = "";
+  snprintf(p, sizeof p, "%s.klein", path);
+  int fd = open(p, verify ? O_RDONLY : O_RDWR | O_CREAT | O_TRUNC, 0600);
+  if (verify) return line(fd >= 0 && read(fd, b, 9) == 9 && !memcmp(b, "abgebildet", 9), "a small file changed through a mapping, fsync, hard stop");
+  if (fd < 0 || write(fd, "----------", 10) != 10 || fsync(fd) != 0) return 0;
+  char *m = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (m == MAP_FAILED) return 0;
+  memcpy(m, "abgebildet", 10);
+  return fsync(fd) == 0;
+}
 static int do_sync(const char *path) {
+  if (!line(small(path, 0), "a small file mapped, changed, fsync")) return 1;
   int fd = open(path, O_WRONLY | O_APPEND);
   if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_APPEND: %s\n", strerror(errno)), 1;
   if (!put(fd, GROWN, ADD_OPEN)) return 1;
@@ -354,6 +367,10 @@ static int do_held(const char *dir) {
   ok = line(fd >= 0 && fill_with(a, 0x22) && rename(a, b) == 0 && fill_with(a, 0x33) && all_is(fd, 0xEE), "replaced while it is read: the reader sees the old one") && ok;
   int now = open(b, O_RDONLY);
   ok = line(now >= 0 && all_is(now, 0x22), "who opens it now sees the new one") && ok;
+  struct stat f, p;
+  ok = line(chmod(b, 0640) == 0 && fstat(now, &f) == 0 && stat(b, &p) == 0 && f.st_ino == p.st_ino && f.st_dev == p.st_dev
+                && (f.st_mode & 07777) == 0640 && f.st_size == (off_t)HELD, "fstat of a large file: the file, its mode and size") && ok;
+  ok = line(fstat(fd, &f) == 0 && f.st_nlink == 0 && f.st_ino != p.st_ino, "fstat of the replaced one: a file without a name") && ok;
   close(fd), close(now), unlink(a), unlink(b);
   return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
 }
@@ -422,6 +439,6 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);
-  if (strcmp(argv[1], "verify-sync") == 0) return do_verify(path, GROWN + ADD_OPEN);
+  if (strcmp(argv[1], "verify-sync") == 0) return !small(path, 1) || do_verify(path, GROWN + ADD_OPEN);
   return do_verify(path, strcmp(argv[1], "verify-append") == 0 ? GROWN : BASE);
 }

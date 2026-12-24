@@ -2,3 +2,4 @@
 #pragma once
 void check(int ok, const char *what);
 void senders(void);
+void files(const char *dir);

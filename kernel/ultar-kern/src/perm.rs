@@ -156,7 +156,7 @@ pub(crate) fn cell_owns(path: &str) -> bool {
 /// A descriptor names its entry by host path; in a cell a change through it (`fchmod`, `fchown`)
 /// needs the entry to be writable in the cell's view, as the path calls check `read_only` – else a
 /// file opened read-only from a read-only mount (or handed in from outside) could be changed.
-fn fd_writable(path: &str) -> Result<(), i64> {
+pub(crate) fn fd_writable(path: &str) -> Result<(), i64> {
     let Some((mnt, root, confined)) = with(|p| (p.g.iso.mnt.clone(), p.g.iso.root.clone(), p.g.iso.confined())) else {
         return Ok(());
     };
@@ -226,6 +226,11 @@ pub fn of(path: &str) -> Option<Attr> {
         return Some(Attr { mode: mode | 0o020, uid, gid: fs::FILES_GROUP });
     }
     Some(Attr { mode, uid, gid })
+}
+
+/// The attributes the table here keeps for `path` (an entry in memory that a process made).
+pub fn in_memory(path: &str) -> Option<Attr> {
+    ATTRS.lock().get(path).copied()
 }
 
 /// Store the attributes of `path`: in the inode on a writable ext4, else in the table.
@@ -377,6 +382,14 @@ pub fn may_remove(path: &str) -> Result<(), i64> {
     }
 }
 
+/// May the caller open again (`acc`, `truncate` as in [`may_open`]) a file without a name that has the
+/// attributes `a` and was last at `path`?
+pub fn may_reopen(a: &Attr, path: &str, acc: u64, truncate: bool) -> bool {
+    let (cred, admin, _) = subject();
+    let want = [R, W, R | W, R | W][(acc & 3) as usize] | if truncate { W } else { 0 };
+    admin && admin_reaches(path, want & W != 0) || allows(a, &at(path, &cred), want)
+}
+
 /// May the caller execute the file at `path`? Even `FILE_ADMIN` needs one execute bit to be set.
 pub fn may_exec(path: &str) -> Result<(), i64> {
     let (cred, admin, _) = subject();
@@ -445,7 +458,8 @@ fn fd_path(fd: u64) -> Result<String, i64> {
         // the file it is now, after a rename too; one without a name never means what stands at its old
         // name now (ofile/gone.rs)
         Some(FdKind::File { of, .. }) => of.path().ok_or(-2),
-        Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
+        Some(FdKind::Dir(d)) => d.node.path().ok_or(-2),
+        Some(FdKind::Mem(_, d)) if d.file.is_some() => d.file.as_ref().and_then(|n| n.path()).ok_or(-2),
         Some(_) => Err(-EINVAL),
         None => Err(-9),
     })

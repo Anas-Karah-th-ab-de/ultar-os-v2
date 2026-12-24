@@ -11,13 +11,11 @@
 //! or fills it up ([`OpenFile::resize`]); a mapping takes its pages from [`OpenFile::pages`]
 //! (`filemap.rs`). Before 23.12.2026 all of these were refused (`ESPIPE`, `EINVAL`, `ENOMEM`).
 
-use super::{Content, OpenFile, Spooled, ENOMEM, ENOSPC, OPEN};
+use super::{node, Content, OpenFile, Spooled, ENOMEM, ENOSPC};
 use crate::fs::piece;
 use crate::proc::FdKind;
-use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::AtomicU64;
 use spin::Mutex;
 
 /// Bytes read from the disk and copied to the caller in one step.
@@ -58,11 +56,7 @@ impl Content {
 /// The content `path` is open with: `Some(Some(_))` a spooled one (to be shared), `Some(None)`
 /// an ordinary one, `None` the path is not open.
 fn open_content(path: &str) -> Option<Option<Arc<Mutex<Content>>>> {
-    let found = {
-        let mut open = OPEN.lock();
-        open.retain(|(_, w)| w.strong_count() > 0);
-        open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())
-    }?;
+    let found = node::open_at(path)?;
     let spooled = found.lock().spool.is_some();
     Some(spooled.then_some(found))
 }
@@ -70,7 +64,7 @@ fn open_content(path: &str) -> Option<Option<Arc<Mutex<Content>>>> {
 /// The existing file at `path` when it lies on a writable ext4 or a removable drive's FAT, is not covered by the RAM
 /// layer and has more than `limit` bytes: opened on its disk (`Err`: it cannot grow piece by
 /// piece – `EFBIG` – or could not be read – `EIO`). `None`: not such a file.
-fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
+fn existing(path: &str, limit: u64) -> Option<Result<(Spooled, Vec<u8>), i64>> {
     if crate::fs::ram_has(path) {
         return None;
     }
@@ -83,10 +77,7 @@ fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
     if size <= limit {
         return None;
     }
-    match grow(mount, &rel)? {
-        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), left: None, spool: Some(spool) }))),
-        Err(e) => Some(Err(e)),
-    }
+    grow(mount, &rel)
 }
 
 /// The file `rel` on the mount `mount` opened to grow at its end: its spool and the bytes of
@@ -105,12 +96,14 @@ impl Content {
         if self.spool.is_none() || !self.dirty {
             return None;
         }
-        let path = self.path.clone()?;
+        let node = self.node.clone();
+        node.path()?;
         let mount = self.spool.as_ref()?.mount;
         if !self.finish() {
             return Some(false);
         }
-        let Some((_, rel)) = piece::target(&path) else { return Some(false) };
+        let _name = node.hold_name();
+        let Some((_, rel)) = node.path().and_then(|p| piece::target(&p)) else { return Some(false) };
         match grow(mount, &rel) {
             Some(Ok((spool, tail))) => {
                 self.spool = Some(spool);
@@ -172,7 +165,8 @@ impl Content {
     /// is cut on its disk and opened again.
     fn cut(&mut self, len: u64) -> Result<(), i64> {
         // a removed file has no name to be stored under
-        let path = self.path.clone().ok_or(-EINVAL)?;
+        let node = self.node.clone();
+        node.path().ok_or(-EINVAL)?;
         let sp = self.spool.as_mut().ok_or(-EIO)?;
         let mount = sp.mount;
         // on a FAT the pieces are cut as they are
@@ -187,6 +181,8 @@ impl Content {
             return Err(-EIO);
         }
         self.spool = None;
+        let _name = node.hold_name();
+        let path = node.path().ok_or(-EINVAL)?;
         let (at, rel) = crate::fs::ext4_target(&path).filter(|t| t.0 == mount).ok_or(-EIO)?;
         let done = crate::fs::with_ext4(at, |x| x.truncate(&rel, len).is_ok() && x.sync()).unwrap_or(false);
         crate::bigfile::forget(&path);
@@ -216,7 +212,7 @@ impl OpenFile {
             if len <= limit {
                 return None;
             }
-            let Some((mount, disk, block)) = c.path.as_deref().and_then(piece::begin) else { return Some(Err(-EFBIG)) };
+            let Some((mount, disk, block)) = c.node.path().as_deref().and_then(piece::begin) else { return Some(Err(-EFBIG)) };
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         let now = c.size();
@@ -244,31 +240,26 @@ impl OpenFile {
     /// written piece by piece right now (any access), or it is an existing file beyond `limit`
     /// bytes opened for writing (`write`). `None`: the caller opens it the ordinary way.
     pub fn open_large(path: &str, write: bool, limit: u64) -> Option<Result<Arc<OpenFile>, i64>> {
-        let describe = |content| Some(Ok(Arc::new(OpenFile { content, pos: AtomicU64::new(0) })));
         match open_content(path) {
-            Some(Some(content)) => return describe(content),
+            Some(Some(content)) => return Some(Ok(OpenFile::of(content))),
             Some(None) => return None,
             None if !write => return None,
             None => {}
         }
         // the disk is read before the table is locked
-        let fresh = match existing(path, limit)? {
-            Ok(c) => crate::heap::kernel(|| Arc::new(Mutex::new(c))),
+        let (spool, tail) = match existing(path, limit)? {
+            Ok(found) => found,
             Err(e) => return Some(Err(e)),
         };
-        let mut open = OPEN.lock();
-        if let Some(other) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
-            // another open of the path came first: its content counts
-            drop(open);
-            let spooled = other.lock().spool.is_some();
-            return if spooled { describe(other) } else { None };
-        }
-        if !crate::mem::try_reserve(&mut open, 1) {
-            return Some(Err(-ENOMEM));
-        }
-        crate::heap::kernel(|| open.push((String::from(path), Arc::downgrade(&fresh))));
-        drop(open);
-        describe(fresh)
+        let mut mine = Some((spool, Arc::new(tail)));
+        let content = node::content_at(path, |node| {
+            let (spool, data) = mine.take().map_or((None, Arc::default()), |(s, d)| (Some(s), d));
+            Content { data, dirty: false, node, spool }
+        });
+        let Some(content) = content else { return Some(Err(-ENOMEM)) };
+        // (another open of the path that came first: its content counts)
+        let spooled = content.lock().spool.is_some();
+        spooled.then(|| Ok(OpenFile::of(content)))
     }
 
     /// Up to `n` bytes from `pos` of a spooled file (`None`: the file is held in memory).
@@ -277,11 +268,11 @@ impl OpenFile {
     }
 }
 
-/// The file behind `fd` of the calling process when it is not held in memory: its description, path,
+/// The file behind `fd` of the calling process when it is not held in memory: its description,
 /// whether it is open for writing and whether it lies on a `noexec` mount.
-pub fn spooled_of(fd: u64) -> Option<(Arc<OpenFile>, String, bool, bool)> {
+pub fn spooled_of(fd: u64) -> Option<(Arc<OpenFile>, bool, bool)> {
     crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, path, write, no_exec, .. }) if of.spooled() => Some((of.clone(), path.clone(), *write, *no_exec)),
+        Some(FdKind::File { of, write, no_exec, .. }) if of.spooled() => Some((of.clone(), *write, *no_exec)),
         _ => None,
     })
     .flatten()
@@ -300,7 +291,7 @@ fn read_source(fd: u64) -> Result<Option<Source>, i64> {
     // one look at the descriptor (the process table is taken once per read)
     crate::syscall::with(|p| match p.fd(fd) {
         Some(d) if super::write_only(d) => Err(-EBADF),
-        Some(crate::proc::Fd { kind: FdKind::File { of, path, .. }, .. }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(path)))),
+        Some(crate::proc::Fd { kind: FdKind::File { of, .. }, .. }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(of.node())))),
         _ => Ok(None),
     })
     .unwrap_or(Ok(None))

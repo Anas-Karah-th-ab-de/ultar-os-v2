@@ -5,6 +5,7 @@ use crate::isolation::path::View;
 use crate::proc::FdKind;
 use crate::syscall::{sys_close, with};
 
+const EIO: i64 = 5;
 const EBADF: i64 = 9;
 const EACCES: i64 = 13;
 const ENOTDIR: i64 = 20;
@@ -49,7 +50,7 @@ pub fn sync_file_range(fd: u64, flags: u64) -> i64 {
     }
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::File { .. }) | Some(FdKind::Mem(..)) => 0,
-        Some(FdKind::Dir { .. }) => -EINVAL,
+        Some(FdKind::Dir(_)) => -EINVAL,
         Some(_) => -ESPIPE,
         None => -EBADF,
     })
@@ -68,8 +69,7 @@ pub fn msync(addr: u64, len: u64, flags: u64) -> i64 {
         return -EINVAL;
     }
     // shared file mappings in the range are written to their files (filemap.rs)
-    crate::filemap::sync_range(addr, (len + 4095) & !4095);
-    0
+    if crate::filemap::sync_range(addr, (len + 4095) & !4095) { 0 } else { -EIO }
 }
 
 /// `fchdir(fd)`: the working directory becomes the directory the descriptor was opened as – only if it
@@ -77,10 +77,10 @@ pub fn msync(addr: u64, len: u64, flags: u64) -> i64 {
 /// caller may search it.
 pub fn fchdir(fd: u64) -> i64 {
     let target = with(|p| {
-        let tag = View::of(&p.g.iso).tag();
+        let view = View::of(&p.g.iso);
         match p.fd(fd).map(|d| &d.kind) {
-            Some(FdKind::Dir { view, path, tag: t, .. }) if *t == tag => Ok((view.clone(), path.clone())),
-            Some(FdKind::Dir { .. }) => Err(-EXDEV),
+            Some(FdKind::Dir(d)) if d.tag == view.tag() => d.place(&view).map(|at| (at, d.node.last())),
+            Some(FdKind::Dir(_)) => Err(-EXDEV),
             Some(_) => Err(-ENOTDIR),
             None => Err(-EBADF),
         }

@@ -9,7 +9,7 @@
 //! pulled out elsewhere) is repaired first. A file larger than the memory it may take is written
 //! piece by piece (`fs_piece.rs`), a large one read page by page (`bigfile.rs`).
 
-use super::{rd, DirEnt, Node};
+use super::{rd, DirEnt, Kind, Node};
 use crate::driver::BLOCK;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -144,7 +144,7 @@ impl Rw {
         let (dir, size) = self.lookup(rel)?;
         if dir {
             let list = self.list(rel.trim_matches('/'))?;
-            return Some(Node::Dir(list.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect()));
+            return Some(Node::Dir(list.into_iter().map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect()));
         }
         if size > MAX_FILE {
             return Some(Node::Dev(super::EIO_NODE));
