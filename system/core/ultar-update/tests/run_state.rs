@@ -1,13 +1,10 @@
 //! A service that ended and was started again since the system started knows what it knew
 //! (OFFEN-PLAN 3.6): the network, the release found, the news told, the share of requests.
 
-#[path = "common/mod.rs"]
 mod common;
-#[path = "common/rig.rs"]
-mod rig;
 
 use common::release;
-use rig::{Published, ADMIN, NET, USER};
+use common::rig::{Published, ADMIN, NET, USER};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::notify::Post;
