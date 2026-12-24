@@ -4,8 +4,10 @@
 //!
 //! * open: right `NET_ADMIN`; one tunnel at a time (`EBUSY`); it ends with the last descriptor, its
 //!   address and routes with it;
-//! * `read`: one IPv4 packet per call, `write` takes one (IPv6 is dropped: the tunnel carries none);
-//! * the interface has no link until it got its address (`static …` to `ultar_ipv4`).
+//! * `read`: one packet per call, `write` takes one – IPv4, and IPv6 while that is switched on and the
+//!   tunnel has an address of it;
+//! * the interface has no link until it got its address (`static …` to `ultar_ipv4`, `tunnel …` to
+//!   `ultar_ipv6`).
 //!
 //! The network layer knows Ethernet only. So the interface plays one: it answers every ARP question
 //! itself, with one made-up neighbour, and strips and adds the frame head.
@@ -42,7 +44,7 @@ const PEER: [u8; 6] = [2, 0, 0x55, 0x4c, 0, 2];
 struct Shared {
     name: String,
     up: AtomicBool,
-    /// IPv4 packets for the program
+    /// packets for the program
     out: Mutex<VecDeque<Vec<u8>>>,
     /// Ethernet frames for the network layer
     inward: Mutex<VecDeque<Vec<u8>>>,
@@ -54,8 +56,12 @@ pub struct TunFd(Mutex<Option<Arc<Shared>>>);
 impl Drop for TunFd {
     fn drop(&mut self) {
         if let Some(t) = self.0.lock().take() {
+            let n = crate::vpn::tunnel();
             crate::vpn::set_tunnel(None);
             drop(remove_net(&t.name));
+            if let Some(n) = n {
+                crate::ip6::forget(n);
+            }
         }
     }
 }
@@ -111,10 +117,11 @@ impl NetDev for Nic {
                     put(&self.shared.inward, a);
                 }
             }
-            Some([8, 0]) => {
+            Some(kind @ ([8, 0] | [0x86, 0xdd])) => {
                 // without the filling of a short frame
                 let p = &f[14..];
-                let Some(p) = crate::firewall::ipv4(p).and_then(|k| p.get(..k.ende)) else { return Ok(()) };
+                let end = if kind[0] == 8 { crate::firewall::ipv4(p).map(|k| k.ende) } else { ultar_ip6::packet::parse(p).map(|h| h.end) };
+                let Some(p) = end.and_then(|e| p.get(..e)) else { return Ok(()) };
                 // waits like a full ring: the network layer keeps the packet (`tx_full`)
                 if !put(&self.shared.out, Vec::from(p)) {
                     return Err(String::from("tunnel full"));
@@ -219,9 +226,14 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<i64> {
         return Some(-EINVAL);
     }
     let Some(p) = get(buf, n as usize) else { return Some(-EFAULT) };
-    // (only while it has its address; another version of IP than 4 goes no further)
-    if p[0] >> 4 == 4 && t.up.load(Ordering::Relaxed) {
-        crate::heap::kernel(|| put(&t.inward, crate::net::eth(MAC, PEER, 0x0800, &p)));
+    let kind = match p[0] >> 4 {
+        4 => 0x0800,
+        6 => crate::ip6::ETHERTYPE,
+        _ => return Some(n as i64),
+    };
+    // (only while it has its address)
+    if t.up.load(Ordering::Relaxed) {
+        crate::heap::kernel(|| put(&t.inward, crate::net::eth(MAC, PEER, kind, &p)));
         crate::socket::poll();
     }
     Some(n as i64)

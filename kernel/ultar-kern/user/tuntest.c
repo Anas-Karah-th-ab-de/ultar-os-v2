@@ -232,6 +232,117 @@ static void broken(void) {
     CHECK(r == EINPROGRESS, "everything over the card again (%s)", err(r));
 }
 
+// ---- IPv6 in the tunnel: with it switched on (`ipv6 an`), and never around a full one
+
+#define SELF6 "fd00:9::2"
+#define FAR6 "2606:4700::1111"
+#define SERVER6 "2001:db8::7"
+
+static int iface6(const char *line) {
+    return put("/sys/class/net/" NAME "/ultar_ipv6", line);
+}
+static int rule(const char *line) {
+    return put("/proc/ultar/firewall", line);
+}
+
+static struct sockaddr_in6 in6(const char *ip, int port) {
+    struct sockaddr_in6 a = {.sin6_family = AF_INET6, .sin6_port = htons(port)};
+    inet_pton(AF_INET6, ip, &a.sin6_addr);
+    return a;
+}
+
+static int send6(const char *ip, int port) {
+    int s = socket(AF_INET6, SOCK_DGRAM, 0);
+    struct sockaddr_in6 a = in6(ip, port);
+    int r = s < 0 ? errno : sendto(s, "x", 1, 0, (void *)&a, sizeof a) == 1 ? 0 : errno;
+    close(s);
+    return r;
+}
+
+static int next6(int tun, unsigned char *b, const char *dst, int ms) {
+    struct in6_addr d;
+    inet_pton(AF_INET6, dst, &d);
+    for (int t = 0; t < ms; t += 20) {
+        ssize_t n = read(tun, b, 2000);
+        if (n >= 40 && b[0] >> 4 == 6 && !memcmp(b + 24, &d, 16)) return (int)n;
+        if (n < 0) usleep(20000);
+    }
+    return 0;
+}
+
+// a packet from the far side to this device; its checksum is written at `at` of the body
+static void into6(int tun, int proto, const unsigned char *body, int n, int at) {
+    unsigned char p[300] = {0x60, 0, 0, 0, 0, n, proto, 64};
+    inet_pton(AF_INET6, FAR6, p + 8), inet_pton(AF_INET6, SELF6, p + 24);
+    memcpy(p + 40, body, n);
+    unsigned pseudo = proto + n;
+    for (int i = 8; i < 40; i += 2) pseudo += p[i] << 8 | p[i + 1];
+    unsigned short c = sum(p + 40, n, pseudo);
+    p[40 + at] = c >> 8, p[41 + at] = c;
+    if (write(tun, p, 40 + n) != 40 + n) CHECK(0, "write into the tunnel");
+}
+
+static void carries6(int tun) {
+    unsigned char p[2000];
+    int s = socket(AF_INET6, SOCK_DGRAM, 0);
+    struct sockaddr_in6 a = in6(FAR6, 7);
+    sendto(s, "frage", 5, 0, (void *)&a, sizeof a);
+    int n = next6(tun, p, FAR6, 3000);
+    char from[50] = "", b[20] = "";
+    inet_ntop(AF_INET6, p + 8, from, sizeof from);
+    CHECK(n == 53 && !strcmp(from, SELF6) && !memcmp(p + 48, "frage", 5), "IPv6: a datagram comes out of the tunnel whole, from %s (%d bytes)", from, n);
+    unsigned char u[15] = {p[42], p[43], p[40], p[41], 0, 15, 0, 0, 'a', 'n', 't', 'w', 'o', 'r', 't'};
+    into6(tun, 17, u, 15, 6);
+    struct pollfd f = {.fd = s, .events = POLLIN};
+    CHECK(poll(&f, 1, 3000) > 0 && recv(s, b, sizeof b - 1, 0) == 7 && !strcmp(b, "antwort"), "IPv6: and the answer goes in");
+    close(s);
+    s = socket(AF_INET6, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    a = in6(FAR6, 80);
+    connect(s, (void *)&a, sizeof a);
+    n = next6(tun, p, FAR6, 3000);
+    CHECK(n >= 64 && p[6] == 6 && p[60] == 2 && (p[62] << 8 | p[63]) == 1360, "IPv6: a SYN offers segments for MTU 1420 (%d)", n >= 64 ? p[62] << 8 | p[63] : 0);
+    close(s);
+    // a port open for the own network: with everything behind the tunnel "on its link", the internet is still not near
+    int l = socket(AF_INET6, SOCK_STREAM, 0);
+    struct sockaddr_in6 any = in6("::", 7202);
+    CHECK(bind(l, (void *)&any, sizeof any) == 0 && listen(l, 1) == 0 && !rule("offen 7202"), "IPv6: a port open for the own network");
+    const unsigned char syn[20] = {0x9c, 0x40, 7202 >> 8, 7202 & 255, 0, 0, 0, 9, 0, 0, 0, 0, 0x50, 2, 0xff, 0xff};
+    into6(tun, 6, syn, 20, 16);
+    CHECK(next6(tun, p, FAR6, 800) == 0, "IPv6: not for the far side of the tunnel");
+    close(l), rule("zu 7202");
+}
+
+static void six(void) {
+    unsigned char p[2000];
+    int tun = -1, r = tunnel(&tun);
+    CHECK(r == 0 && !iface("mtu 1420") && !iface("static " SELF "/24"), "a tunnel for both (%s)", err(r));
+    const char *wrong[] = {"static " SELF6 "/64", "tunnel fe80::2 ::/0", "tunnel " SELF6 " ::/129", "tunnel " SELF, "auto jetzt"};
+    for (int i = 0; i < 5; i++) CHECK(iface6(wrong[i]) == EINVAL, "refused: %s", wrong[i]);
+    CHECK(put("/sys/class/net/eth0/ultar_ipv6", "tunnel " SELF6 " ::/0") == EINVAL, "a card is no tunnel");
+    CHECK(!iface6("tunnel " SELF6 " ::/0") && send6(FAR6, 7) == EAFNOSUPPORT, "its IPv6 address is taken while IPv6 is off");
+    CHECK(!rule("ipv6 an"), "IPv6 on");
+    usleep(400000);
+    carries6(tun);
+    CHECK(!lock("nur " SERVER " 51820") && (r = send6(FAR6, 443)) == 0 && next6(tun, p, FAR6, 3000) == 49, "IPv6: under the lock through the tunnel (%s)", err(r));
+    CHECK(!lock("nur " SERVER6 " 51820"), "a server with an IPv6 address");
+    send6(SERVER6, 51820);
+    CHECK(next6(tun, p, SERVER6, 500) == 0, "IPv6: the packets to the server go around the tunnel");
+    close(tun);
+    usleep(400000);
+    r = send6(FAR6, 443);
+    CHECK(r == ENETUNREACH, "IPv6: the tunnel broke: nothing goes around it (%s)", err(r));
+    CHECK(!lock("aus"), "the lock is open");
+    // a tunnel for one network only, and without an IPv4 address
+    r = tunnel(&tun);
+    CHECK(r == 0 && !iface("mtu 1420") && !iface6("tunnel " SELF6 " fd00:9::/64"), "a tunnel for IPv6 only (%s)", err(r));
+    usleep(200000);
+    CHECK(send6("fd00:9::1", 9) == 0 && next6(tun, p, "fd00:9::1", 3000) == 49, "IPv6: its network goes in");
+    send6(FAR6, 9);
+    CHECK(next6(tun, p, FAR6, 500) == 0, "IPv6: nothing else does");
+    CHECK(!rule("ipv6 aus") && send6("fd00:9::1", 9) == EAFNOSUPPORT, "IPv6 off again");
+    close(tun);
+}
+
 // the first word of the kernel's state, and whether the next start begins locked
 static int state(const char *word, const char *kept) {
     char b[200] = "";
@@ -295,6 +406,7 @@ int main(int argc, char **argv) {
     locked(tun);
     close(tun);
     broken();
+    six();
     printf("TUNTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails != 0;
 }

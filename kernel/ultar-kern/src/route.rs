@@ -93,7 +93,7 @@ fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
 /// die Pakete, die der Tunnel selbst sendet, liefen sonst wieder hinein.
 fn table_for(dst: [u8; 4]) -> Vec<Route> {
     let mut t = table();
-    if crate::vpn::server() == Some(dst) {
+    if crate::vpn::server() == Some(ultar_firewall::Ip::V4(dst)) {
         t.retain(|r| Some(r.nic) != crate::vpn::tunnel());
     }
     t

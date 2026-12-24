@@ -9,6 +9,7 @@ mod auto;
 mod given;
 mod messages;
 mod neighbours;
+mod tunnel;
 
 pub(crate) fn a(s: &str) -> V6 {
     parse_v6(s).unwrap_or_else(|| panic!("{s}"))

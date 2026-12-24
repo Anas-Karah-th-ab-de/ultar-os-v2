@@ -1,7 +1,7 @@
 //! Addresses that are given and not formed here: the one a person set ([`Fixed`]) and the one of a
 //! DHCPv6 server. Both are looked for in the network before they are used, like every other.
 
-use super::{until, Address, Iface, Origin, Router};
+use super::{until, Address, Iface, Origin, Router, Tunnel};
 use crate::addr::{self, Ip, V6};
 use crate::dhcp6::{self, Lease, News};
 use crate::packet::{self, Head};
@@ -24,8 +24,17 @@ pub struct Fixed {
     pub dns: Vec<V6>,
 }
 
+/// What is set at an interface instead of what its network says.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Given {
+    /// the address of a person
+    Fixed(Fixed),
+    /// the interface is a tunnel
+    Tunnel(Tunnel),
+}
+
 /// Whether a device can have `ip` under this name on a network.
-fn unicast(ip: V6) -> bool {
+pub(super) fn unicast(ip: V6) -> bool {
     ip != addr::ANY
         && ip != addr::LOOPBACK
         && !addr::is_multicast(ip)
@@ -56,10 +65,9 @@ pub fn setting(line: &str) -> Option<Option<Fixed>> {
 }
 
 impl Iface {
-    /// A person sets a fixed address, or (`None`) lets the network decide again. The interface
-    /// starts anew.
-    pub fn set_fixed(&mut self, fixed: Option<Fixed>, now: u64, random: &mut dyn FnMut() -> u64) {
-        self.fixed = fixed;
+    /// Something is set, or (`None`) the network decides again. The interface starts anew.
+    pub fn give(&mut self, given: Option<Given>, now: u64, random: &mut dyn FnMut() -> u64) {
+        self.given = given;
         if self.on {
             self.start(self.mac, now, random);
         }
@@ -67,12 +75,15 @@ impl Iface {
 
     /// The fixed address, if one is set.
     pub fn fixed(&self) -> Option<&Fixed> {
-        self.fixed.as_ref()
+        match &self.given {
+            Some(Given::Fixed(f)) => Some(f),
+            _ => None,
+        }
     }
 
     /// Puts the fixed address into the fresh state of a start.
     pub(super) fn apply_fixed(&mut self, now: u64) {
-        let Some(f) = self.fixed.clone() else { return };
+        let Some(f) = self.fixed().cloned() else { return };
         self.prefixes.push((addr::masked(f.ip, f.len), f.len, u64::MAX));
         if let Some(ip) = f.gateway {
             self.routers.push(Router { ip, preference: 0, until: u64::MAX, pass_over: 0 });
@@ -95,7 +106,8 @@ impl Iface {
     /// caller's to check.
     pub fn served(&mut self, h: &Head, data: &[u8], now: u64, random: &mut dyn FnMut() -> u64) {
         // servers and relay agents are on this link, and they answer the one who asked
-        if !self.on || !addr::is_link_local(h.src) || !self.is_own(h.dst) {
+        let mine = self.on && self.tunnel().is_none() && self.is_own(h.dst);
+        if !mine || !addr::is_link_local(h.src) {
             return;
         }
         match self.dhcp.input(data, now, random) {

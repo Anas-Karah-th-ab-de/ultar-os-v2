@@ -3,7 +3,7 @@
 use crate::vpn::{Vpn, Weg};
 use crate::*;
 
-const SERVER: [u8; 4] = [198, 51, 100, 7];
+const SERVER: Ip = Ip::V4([198, 51, 100, 7]);
 
 fn v(z: &str) -> Vpn {
     Vpn::lesen(z).unwrap_or_else(|e| panic!("{z}: {e:?}"))
@@ -24,6 +24,18 @@ fn am_tunnel_vorbei_geht_nur_der_tunnel_selbst() {
     assert!(darf(nur, Weg::Fern, UDP, "198.51.100.7", 51820));
     assert!(!darf(nur, Weg::Fern, TCP, "198.51.100.7", 51820), "nur sein Protokoll");
     assert!(!darf(nur, Weg::Fern, UDP, "198.51.100.7", 53), "nur sein Port");
+}
+
+#[test]
+fn ein_server_mit_ipv6_adresse() {
+    let nur = "nur 2001:db8::7 51820";
+    assert!(darf(nur, Weg::Fern, UDP, "2001:db8::7", 51820));
+    assert!(!darf(nur, Weg::Fern, TCP, "2001:db8::7", 51820), "nur sein Protokoll");
+    assert!(!darf(nur, Weg::Fern, UDP, "2001:db8::8", 51820), "nur seine Adresse");
+    assert!(!darf(nur, Weg::Fern, UDP, "198.51.100.7", 51820));
+    assert!(darf(nur, Weg::Tunnel, TCP, "2606:4700::1111", 443), "IPv6 im Tunnel");
+    assert!(darf(nur, Weg::Nah, TCP, "fe80::20", 631) && !darf(nur, Weg::Fern, TCP, "2606:4700::1111", 443));
+    assert_eq!(v(nur).server(), Ip::parse("2001:db8::7"));
 }
 
 #[test]
@@ -76,11 +88,14 @@ fn zeilen() {
         "weg 198.51.100.7 51820",
         "nur 198.51.100.7 51820",
         "nur 198.51.100.7 51820 namen",
+        "weg 2001:db8::7 51820",
+        "nur fd12:3::1 51820 namen",
     ] {
         assert_eq!(v(z).text(), z);
     }
     for z in ["", "an", "nur", "nur 198.51.100.7", "nur 198.51.100.7 0", "nur 198.51.100.7 70000", "nur 127.0.0.1 5",
-              "nur 0.0.0.0 5", "nur 255.255.255.255 5", "nur a 5", "aus jetzt", "nur ::1 5"] {
+              "nur 0.0.0.0 5", "nur 255.255.255.255 5", "nur a 5", "aus jetzt", "nur ::1 5",
+              "nur :: 5", "nur ff02::1 5", "nur fe80::1 5", "nur ::ffff:198.51.100.7 5", "nur 2001:db8::7 0"] {
         assert!(Vpn::lesen(z).is_err(), "{z}");
     }
 }

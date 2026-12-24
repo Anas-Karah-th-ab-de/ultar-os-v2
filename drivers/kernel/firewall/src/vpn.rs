@@ -21,6 +21,7 @@
 //! gestartete Dienst am Tunnel vorbei.
 
 use crate::{Fehler, Ip, UDP};
+use ultar_ip6::addr;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -57,9 +58,21 @@ pub enum Weg {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Vpn {
     stufe: Stufe,
-    server: Option<([u8; 4], u16)>,
+    server: Option<(Ip, u16)>,
     /// Namensfragen ins eigene Netz sind erlaubt
     namen: bool,
+}
+
+/// Ob ein VPN-Server diese Adresse haben kann: eine einzelne Maschine, nicht das Gerät selbst und
+/// nicht nur am eigenen Kabel (dort nennt erst die Karte dazu die Adresse ganz).
+fn ziel(ip: &Ip) -> bool {
+    match *ip {
+        Ip::V4(a) => !matches!(a[0], 0 | 127 | 224..=255),
+        Ip::V6(a) => {
+            let einzeln = !addr::is_multicast(a) && !addr::is_link_local(a);
+            einzeln && a[0] != 0 && matches!(Ip::from_mapped(a), Ip::V6(_))
+        }
+    }
 }
 
 impl Vpn {
@@ -72,7 +85,7 @@ impl Vpn {
     pub fn lesen(zeile: &str) -> Result<Vpn, Fehler> {
         let w: Vec<&str> = zeile.split_whitespace().collect();
         let server = |ip: &str, port: &str| {
-            let ip = ultar_ip6::parse_v4(ip).filter(|a| !matches!(a[0], 0 | 127 | 224..=255)).ok_or(Fehler::Ziel)?;
+            let ip = Ip::parse(ip).filter(ziel).ok_or(Fehler::Ziel)?;
             let port = port.parse().ok().filter(|p| *p != 0).ok_or(Fehler::Port)?;
             Ok(Some((ip, port)))
         };
@@ -93,7 +106,7 @@ impl Vpn {
     }
 
     /// Die Adresse des VPN-Servers: Pakete an sie gehen nie in den Tunnel.
-    pub fn server(&self) -> Option<[u8; 4]> {
+    pub fn server(&self) -> Option<Ip> {
         self.server.map(|s| s.0)
     }
 
@@ -102,7 +115,7 @@ impl Vpn {
         let name = NAMEN.contains(&port);
         match (self.stufe, weg) {
             (Stufe::Aus, _) | (_, Weg::Tunnel) => true,
-            _ if proto == UDP && self.server.is_some_and(|(ip, p)| Ip::V4(ip) == an && p == port) => true,
+            _ if proto == UDP && self.server == Some((an, port)) => true,
             (Stufe::Dns, _) if name => true,
             (_, Weg::Nah) => !name || self.namen,
             (_, Weg::Fern) => false,
@@ -114,9 +127,9 @@ impl Vpn {
         match (self.stufe, self.server) {
             (Stufe::Start, _) => String::from("start"),
             (Stufe::Dns, _) => String::from("dns"),
-            (s, Some(([a, b, c, d], port))) => {
+            (s, Some((ip, port))) => {
                 let wort = if s == Stufe::Nur { "nur" } else { "weg" };
-                format!("{wort} {a}.{b}.{c}.{d} {port}{}", if self.namen { " namen" } else { "" })
+                format!("{wort} {ip} {port}{}", if self.namen { " namen" } else { "" })
             }
             (_, None) => String::from("aus"),
         }

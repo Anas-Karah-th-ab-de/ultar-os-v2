@@ -19,7 +19,7 @@ use spin::Mutex;
 use ultar_firewall::Ip;
 use ultar_ip6::addr::{self, V6};
 use ultar_ip6::dhcp6::{CLIENT_PORT, SERVER_PORT};
-use ultar_ip6::iface::{self, Iface, Way};
+use ultar_ip6::iface::{self, Given, Iface, Way};
 use ultar_ip6::packet::{self, Head};
 pub use ultar_ip6::ETHERTYPE;
 use ultar_ip6::{HEADER, ICMP6, MIN_MTU};
@@ -72,9 +72,11 @@ pub fn tick() {
     if !on() || now.saturating_sub(last) < 100 || LAST_TICK.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let cards: Vec<(bool, [u8; 6])> = NET.lock().iter().map(|d| (d.link().unwrap_or(true) && !d.detached() && !d.tunnel(), d.mac())).collect();
-    for (n, (link, mac)) in cards.into_iter().enumerate() {
+    let cards: Vec<(bool, bool, [u8; 6])> = NET.lock().iter().map(|d| (d.link().unwrap_or(true) && !d.detached(), d.tunnel(), d.mac())).collect();
+    for (n, (link, tunnel, mac)) in cards.into_iter().enumerate() {
         let out = with(n, |i| {
+            // (a tunnel begins when it is told what it carries)
+            let link = link && tunnel == i.tunnel().is_some();
             if i.running() && (!link || !i.has_mac(mac)) {
                 i.stop();
             }
@@ -101,10 +103,44 @@ fn with<R>(n: usize, f: impl FnOnce(&mut Iface) -> R) -> R {
 /// network says. Kept while IPv6 is off and when the cable is out; the network service sets it
 /// again after a start.
 pub fn control(n: usize, line: &str) -> Result<(), ()> {
-    let fixed = iface::setting(line).ok_or(())?;
-    crate::heap::kernel(|| with(n, |i| i.set_fixed(fixed, now(), &mut random)));
+    let (tunnel, mac) = NET.lock().get(n).map(|d| (d.tunnel(), d.mac())).ok_or(())?;
+    if tunnel {
+        return carry(n, mac, line);
+    }
+    let given = iface::setting(line).ok_or(())?.map(Given::Fixed);
+    crate::heap::kernel(|| with(n, |i| i.give(given, now(), &mut random)));
     tick();
     Ok(())
+}
+
+/// The same for a tunnel (`iface::tunnel`): its address and the networks behind it, in force at
+/// once – nobody else can have the address. A tunnel that takes less than 1280 bytes carries no
+/// IPv6 (RFC 8200 §5).
+fn carry(n: usize, mac: [u8; 6], line: &str) -> Result<(), ()> {
+    let t = iface::tunnel(line).ok_or(())?;
+    if t.is_some() {
+        if crate::net::mtu(n) < MIN_MTU {
+            return Err(());
+        }
+        if let Some(d) = NET.lock().get_mut(n) {
+            d.set_up();
+        }
+    }
+    crate::heap::kernel(|| {
+        with(n, |i| {
+            i.stop();
+            i.give(t.map(Given::Tunnel), now(), &mut random);
+            if on() && i.tunnel().is_some() {
+                i.start(mac, now(), &mut random);
+            }
+        })
+    });
+    Ok(())
+}
+
+/// The tunnel `n` is gone, and what it carried with it.
+pub fn forget(n: usize) {
+    with(n, |i| *i = Iface::default());
 }
 
 /// One received frame of type [`ETHERTYPE`]; `nic`: the card it came from (`None`: the loopback of
@@ -223,17 +259,28 @@ pub fn send(p: &[u8], age: u64, full: &mut Vec<usize>) -> bool {
 }
 
 /// The card a packet from `src` to `dst` leaves through: the one in the zone; the one `src` belongs to
-/// while it reaches `dst`; else the one with `dst` on its link, then the smallest metric.
+/// while it reaches `dst`; else the one that knows `dst` best (on its link or behind the tunnel, the
+/// longest prefix), then the smallest metric. To the server of the VPN never the tunnel: its own
+/// packets would go round in a circle.
 fn card(src: V6, dst: V6) -> Option<usize> {
     if addr::has_zone(dst) {
         return addr::zone(dst);
     }
+    let not = crate::vpn::tunnel().filter(|_| crate::vpn::server() == Some(Ip::V6(dst)));
     let ifs = IFS.lock();
-    let reach = || ifs.iter().enumerate().filter(|(_, i)| i.reaches(dst) && (!i.is_own(src) || !addr::is_link_local(src)));
+    let reach = || ifs.iter().enumerate().filter(|(n, i)| Some(*n) != not && i.reaches(dst) && (!i.is_own(src) || !addr::is_link_local(src)));
     let mine = reach().find(|(_, i)| i.is_own(src)).map(|(n, _)| n);
     mine.or_else(|| {
-        reach().filter(|(_, i)| i.source(dst, now()).is_some()).min_by_key(|(n, i)| (!i.on_link(dst), crate::dhcp::metric(*n))).map(|(n, _)| n)
+        let from = reach().filter(|(_, i)| i.source(dst, now()).is_some());
+        from.min_by_key(|(n, i)| (i.on_link_by(dst).map_or(u8::MAX, |len| 128 - len), crate::dhcp::metric(*n))).map(|(n, _)| n)
     })
+}
+
+/// The card for a packet from `src` (`ANY`: not decided) to `dst`, and whether `dst` is its
+/// neighbour (`vpn.rs`).
+pub fn leaves(src: V6, dst: V6) -> Option<(usize, bool)> {
+    let n = card(src, dst)?;
+    Some((n, IFS.lock().get(n)?.on_link(addr::unzoned(dst))))
 }
 
 /// The address packets to `dst` start from; `None`: no way there.
@@ -261,8 +308,10 @@ pub fn all_own() -> Vec<V6> {
 }
 
 /// Whether `ip` is in the network around this device: only from there an opened port is reachable.
+/// (Behind a tunnel nobody is near: with a full one that would be everybody.)
 pub fn near(ip: V6) -> bool {
-    addr::is_link_local(ip) || addr::is_ula(ip) || IFS.lock().iter().any(|i| i.on_link(ip))
+    let on_link = |i: &Iface| i.tunnel().is_none() && i.on_link(ip);
+    addr::is_link_local(ip) || addr::is_ula(ip) || IFS.lock().iter().any(on_link)
 }
 
 /// Whether `ip` is one of the name servers the network or the person named.
@@ -272,7 +321,12 @@ pub fn is_dns(ip: V6) -> bool {
 
 /// MTU of the way to `dst`, as far as the own link goes.
 pub fn mtu(dst: V6) -> u32 {
-    card(addr::ANY, dst).and_then(|n| IFS.lock().get(n).map(Iface::mtu)).unwrap_or(MIN_MTU)
+    let of = |n: usize| {
+        let ifs = IFS.lock();
+        let i = ifs.get(n)?;
+        Some(if i.tunnel().is_some() { crate::net::mtu(n).max(MIN_MTU) } else { i.mtu() })
+    };
+    card(addr::ANY, dst).and_then(of).unwrap_or(MIN_MTU)
 }
 
 /// Largest datagram to `dst`.

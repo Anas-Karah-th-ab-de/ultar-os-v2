@@ -149,7 +149,11 @@ impl VpnService {
             rx_bytes: stats.rx,
             tx_bytes: stats.tx,
             dns: match (&self.tunnel, active) {
-                (Some(_), Some(c)) => c.dns.iter().map(|d| d.to_string()).collect(),
+                // (a name server nobody can ask would hold up every question)
+                (Some(t), Some(c)) => {
+                    let ok = |d: &&std::net::IpAddr| d.is_ipv4() || t.carries_ipv6();
+                    c.dns.iter().filter(ok).map(|d| d.to_string()).collect()
+                }
                 _ => Vec::new(),
             },
         }
