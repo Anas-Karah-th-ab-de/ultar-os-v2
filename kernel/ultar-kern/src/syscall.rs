@@ -1801,8 +1801,9 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
-    b[28..32].copy_from_slice(&a.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&a.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(a.uid, a.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     // a regular file on ext4: its inode and link count (two names of a hard link are one file)
     if a.mode & 0o170000 == 0o100000 {
         if let Some((ino, links)) = fs::disk_ino_links(host) {
@@ -1925,8 +1926,9 @@ fn stat_gone(g: &crate::ofile::Gone) -> Vec<u8> {
     let mut b = stat_buf(g.attr.mode, g.size, g.ino, 0);
     b[0..8].copy_from_slice(&fs::device_of(&g.path).to_le_bytes());
     b[16..24].copy_from_slice(&0u64.to_le_bytes());
-    b[28..32].copy_from_slice(&g.attr.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&g.attr.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(g.attr.uid, g.attr.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     b
 }
 
@@ -2104,7 +2106,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
                 None => return -ENOENT,
             }
         }
-        Some((tgid, "ns/mnt")) | Some((tgid, "ns/pid")) => match crate::procfs::ns_name(tgid, &loc.host[loc.host.len() - 3..]) {
+        Some((tgid, e @ ("ns/mnt" | "ns/pid" | "ns/user"))) => match crate::procfs::ns_name(tgid, &e[3..]) {
             Some(name) => name,
             None => return -ENOENT,
         },
@@ -4763,13 +4765,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     // namespaces: mount, pid and network exist; a thread cannot get its own
     let new_ns = flags & (calls::CLONE_NEWNS | calls::CLONE_NEWPID);
     let new_net = flags & calls::CLONE_NEWNET != 0;
-    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net) && (thread || flags & THREAD != 0) {
+    let new_user = flags & calls::CLONE_NEWUSER != 0;
+    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net || new_user) && (thread || flags & THREAD != 0) {
         return -EINVAL;
     }
     let child = with(|p| {
         if (new_ns != 0 || new_net) && !p.g.iso.rights.has(Rights::MOUNT) {
             return Err(-EPERM);
         }
+        let user_ns = if new_user { Some(crate::isolation::idmaps::make(&p.g.iso)?) } else { p.g.iso.userns.clone() };
         // pid namespace of the child: a new one, or the one set for children (unshare/setns)
         let child_ns = if thread {
             if !Arc::ptr_eq(p.link.ns(), &p.g.iso.pid_ns_children) {
@@ -4821,6 +4825,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             if new_net {
                 iso.net.ns = crate::isolation::net::new_namespace();
             }
+            iso.userns = user_ns;
             let mut fds: Vec<Option<Fd>> = crate::mem::try_with_capacity(p.g.fds.len()).ok_or(-ENOMEM)?;
             for o in p.g.fds.iter() {
                 fds.push(o.as_ref().map(|d| {
