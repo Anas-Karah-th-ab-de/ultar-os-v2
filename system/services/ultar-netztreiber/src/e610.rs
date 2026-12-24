@@ -160,10 +160,11 @@ impl<'a> Card<'a> {
             card.w(MTA + i * 4, 0);
         }
         // receive: strip CRC (HLREG0 and RDRXCTL alike), send CRC and padding, no loopback, broadcast
+        // and every group (MPE: mDNS, IPv6 neighbour discovery)
         card.w(RXCTRL, 0);
         card.w(HLREG0, (card.r(HLREG0) | 1 | 2 | 1 << 10) & !(1 << 15));
         card.w(RDRXCTL, card.r(RDRXCTL) | 2);
-        card.w(FCTRL, (card.r(FCTRL) | 1 << 10) & !(1 << 8 | 1 << 9));
+        card.w(FCTRL, (card.r(FCTRL) | 1 << 8 | 1 << 10) & !(1 << 9));
         card.rings()?;
         card.interrupts()?;
         if !e610::DEVICES.contains(&device) {

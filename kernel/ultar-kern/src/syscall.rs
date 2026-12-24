@@ -688,7 +688,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
+        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -3626,7 +3626,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         }
         return crate::devices::events::socket(typ, proto);
     }
-    if domain != 2 {
+    let v6 = domain == 10 && crate::ip6::on();
+    if domain != 2 && !v6 {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3634,9 +3635,10 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
-        (2 | 3, 1) => crate::socket::icmp_socket(typ & 0xf == 3),
-        (1, _) => crate::socket::create(false).ok_or(-23),
-        (2, _) => crate::socket::create(true).ok_or(-23),
+        (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
+        (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
+        (1, _) => crate::socket::create(false, v6).ok_or(-23),
+        (2, _) => crate::socket::create(true, v6).ok_or(-23),
         _ => return -93,
     };
     // ENFILE: the socket table is full, or this group holds its share of it
@@ -3794,7 +3796,11 @@ fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
     })
     .unwrap_or(Err(-EBADF));
     match family {
-        Ok(Some(id)) => crate::sockopt::ignored(Family::Inet { stream: crate::socket::kind(id).0 }, level, opt),
+        Ok(Some(id)) => {
+            let stream = crate::socket::kind(id).0;
+            let family = if crate::socket::is_v6(id) { Family::Inet6 { stream } } else { Family::Inet { stream } };
+            crate::sockopt::ignored(family, level, opt)
+        }
         Ok(None) => crate::sockopt::ignored(Family::Unix, level, opt),
         Err(_) if crate::devices::events::is_event_fd(fd) => crate::sockopt::ignored(Family::Kernel, level, opt),
         Err(e) => Err(e),
@@ -3921,8 +3927,7 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
         Some(nid) => {
             if addr != 0 {
                 if let Some((_, (rip, rport))) = crate::socket::names(nid) {
-                    put(addr, &crate::socket::make_addr(rip, rport));
-                    put(lenp, &16u32.to_le_bytes());
+                    put_addr(id, addr, lenp, rip, rport);
                 }
             }
             let h = Arc::new(crate::socket::Handle(nid));
@@ -3936,16 +3941,40 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
     }
 }
 
+/// Writes the address `ip`:`port` as the family of socket `id` shows it to `addr`: at most as many
+/// bytes as `lenp` says there is room for; its whole length then goes to `lenp`.
+fn put_addr(id: usize, addr: u64, lenp: u64, ip: crate::socket::Ip, port: u16) {
+    let a = crate::socket::make_addr(ip, port, crate::socket::is_v6(id));
+    let room = if lenp == 0 { None } else { get(lenp, 4).and_then(|b| crate::le::arr::<4>(&b, 0)) };
+    let room = room.map_or(a.len(), |b| u32::from_le_bytes(b) as usize);
+    put(addr, &a[..room.min(a.len())]);
+    if lenp != 0 {
+        put(lenp, &(a.len() as u32).to_le_bytes());
+    }
+}
+
+/// `setsockopt(IPPROTO_IPV6, IPV6_V6ONLY)` on an internet socket; `None`: another option or descriptor.
+fn sock_only_v6(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    if (level, opt) != (IPPROTO_IPV6, IPV6_V6ONLY) {
+        return None;
+    }
+    let id = sock_id(fd)?;
+    if len < 4 {
+        return Some(-EINVAL);
+    }
+    Some(get(val, 4).map_or(-EFAULT, |b| crate::socket::set_only_v6(id, b != [0; 4])))
+}
+
+const IPPROTO_IPV6: u64 = 41;
+const IPV6_V6ONLY: u64 = 26;
+
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
     // read before the look at the socket: data or an end arriving right after still ends the wait
     let seen = crate::socket::gen(id);
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
-                put(addr, &crate::socket::make_addr(ip, port));
-                if lenp != 0 {
-                    put(lenp, &16u32.to_le_bytes());
-                }
+                put_addr(id, addr, lenp, ip, port);
             }
             sock_done(id, false, Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT }))
         }
@@ -3987,7 +4016,7 @@ const SOCK_PIECE: usize = 1 << 16;
 /// the window yet is sent after the peer's acknowledgement makes room (the call is continued, see
 /// [`Res::Partial`]; nothing fits: wait and repeat). A nonblocking socket returns what fit, or
 /// EAGAIN. A continued call reports the sum, also when the rest fails.
-fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>, dontwait: bool) -> Res {
+fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<(crate::socket::Ip, u16)>, dontwait: bool) -> Res {
     // read before the attempt: an acknowledgement that makes room right after still ends the wait
     let seen = crate::socket::gen(id);
     let (sent, r) = send_pieces(id, buf, first, want, to);
@@ -4019,7 +4048,7 @@ fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 
 /// Send `first`, then further pieces of the caller's `buf` as long as each one went out whole and
 /// less than `want` is sent (a datagram is one piece: it is sent whole or not at all). Returns the
 /// bytes sent and the result of the last attempt when it was an error (otherwise 0).
-fn send_pieces(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>) -> (usize, i64) {
+fn send_pieces(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<(crate::socket::Ip, u16)>) -> (usize, i64) {
     let mut piece = first;
     let mut sent = 0usize;
     loop {
@@ -4213,8 +4242,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
                 off += k;
             }
             if let (Some((ip, port)), true) = (from, name != 0) {
-                put(name, &crate::socket::make_addr(ip, port));
-                put(m + 8, &16u32.to_le_bytes());
+                put_addr(id, name, m + 8, ip, port);
             }
             put(m + 40, &0u64.to_le_bytes());
             put(m + 48, &0u32.to_le_bytes());
@@ -4289,8 +4317,7 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
     if peer && port == 0 {
         return -107;
     }
-    put(addr, &crate::socket::make_addr(ip, port));
-    put(lenp, &16u32.to_le_bytes());
+    put_addr(id, addr, lenp, ip, port);
     0
 }
 
@@ -4302,9 +4329,10 @@ fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let (stream, listens) = crate::socket::kind(id);
     let v: i32 = match (level, opt) {
         (1, 4) => -(crate::socket::pending_error(id) as i32),
-        // SO_TYPE, SO_DOMAIN (AF_INET), SO_PROTOCOL (TCP / UDP)
+        // SO_TYPE, SO_DOMAIN (AF_INET, AF_INET6), SO_PROTOCOL (TCP / UDP)
         (1, 3) => if stream { 1 } else { 2 },
-        (1, 39) => 2,
+        (1, 39) => if crate::socket::is_v6(id) { 10 } else { 2 },
+        (IPPROTO_IPV6, IPV6_V6ONLY) => crate::socket::only_v6(id) as i32,
         (1, 38) => if stream { 6 } else { 17 },
         // SO_ACCEPTCONN
         (1, 30) => listens as i32,

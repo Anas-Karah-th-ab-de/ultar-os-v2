@@ -101,16 +101,6 @@ pub fn seal(src: V6, dst: V6, m: &mut [u8]) {
     }
 }
 
-/// An Ethernet frame around packet `p`.
-pub fn frame(to: [u8; 6], from: [u8; 6], p: &[u8]) -> Vec<u8> {
-    let mut f = Vec::with_capacity(14 + p.len());
-    f.extend_from_slice(&to);
-    f.extend_from_slice(&from);
-    f.extend_from_slice(&crate::ETHERTYPE.to_be_bytes());
-    f.extend_from_slice(p);
-    f
-}
-
 /// "Packet too big" (type 2): the MTU of the way and what the packet it is about was.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TooBig {

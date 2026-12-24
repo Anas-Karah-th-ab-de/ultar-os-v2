@@ -142,6 +142,11 @@ impl Iface {
         self.on
     }
 
+    /// Whether it was started with this Ethernet address (a WLAN card may change it).
+    pub fn has_mac(&self, mac: [u8; 6]) -> bool {
+        self.mac == mac
+    }
+
     /// The packets to send since the last call: Ethernet destination and IPv6 packet.
     pub fn take_out(&mut self) -> Vec<([u8; 6], Vec<u8>)> {
         core::mem::take(&mut self.out)

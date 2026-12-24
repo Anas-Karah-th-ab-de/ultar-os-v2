@@ -50,6 +50,7 @@ mod heap;
 mod bild;
 mod install;
 mod iommu;
+mod ip6;
 mod isolation;
 mod itimer;
 mod power;

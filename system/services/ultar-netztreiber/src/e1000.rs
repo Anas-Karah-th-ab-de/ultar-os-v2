@@ -220,8 +220,8 @@ impl<'a> Card<'a> {
             self.enable_queue(RXDCTL)?;
         }
         self.w(RDT, (RING - 1) as u32);
-        // EN, BAM (broadcast), SECRC (strip the checksum), 2-KB buffers
-        self.w(RCTL, 1 << 1 | 1 << 15 | 1 << 26);
+        // EN, MPE (every group: mDNS, IPv6 neighbour discovery), BAM (broadcast), SECRC (strip the checksum), 2-KB buffers
+        self.w(RCTL, 1 << 1 | 1 << 4 | 1 << 15 | 1 << 26);
         let (lo, hi) = split(self.tx_ring.device_address(0));
         self.w(TDBAL, lo);
         self.w(TDBAH, hi);

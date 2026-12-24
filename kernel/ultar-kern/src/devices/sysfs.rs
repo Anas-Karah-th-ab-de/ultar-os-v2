@@ -132,8 +132,8 @@ pub fn open(path: &str) -> Option<Node> {
     }
 }
 
-const NET_FILES: [&str; 13] = [
-    "address", "carrier", "duplex", "ifindex", "mtu", "operstate", "speed", "type", "uevent", "ultar_driver", "ultar_ipv4", "ultar_link_changes", "ultar_pci",
+const NET_FILES: [&str; 14] = [
+    "address", "carrier", "duplex", "ifindex", "mtu", "operstate", "speed", "type", "uevent", "ultar_driver", "ultar_ipv4", "ultar_ipv6", "ultar_link_changes", "ultar_pci",
 ];
 
 /// Interfaces with a driver (placeholders of unbound devices are left out, as Linux removes them).
@@ -187,6 +187,7 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
         ["ultar_driver"] => format!("{driver}\n"),
         ["ultar_pci"] => format!("{}\n", pci.unwrap_or_else(|| String::from("-"))),
         ["ultar_ipv4"] => crate::net::ipv4_text(n),
+        ["ultar_ipv6"] => crate::ip6::text(n),
         ["ultar_link_changes"] => format!("{}\n", crate::net::link_changes(n)),
         _ => return None,
     };

@@ -160,6 +160,7 @@ pub fn open(path: &str) -> Option<Node> {
                 "dev" => file(crate::net::dev_text(ns)),
                 // TCP sockets of the reader's namespace with their owners (Linux layout)
                 "tcp" => file(crate::socket::tcp_text(ns)),
+                "tcp6" if crate::ip6::on() => file(crate::socket::tcp6_text(ns)),
                 "ultar_routes" if ns == crate::isolation::net::HOST => file(crate::route::text()),
                 _ => None,
             }
