@@ -198,6 +198,7 @@ pub const PERMISSION_NAMES: [(&str, Rights); 10] = [
     ("ui.call-screen", Rights::CALL_SCREEN),
     ("ui.client-header", Rights::CLIENT_HEADER),
     ("ui.clipboard-bridge", Rights::CLIPBOARD_BRIDGE),
+    ("ui.remote-input", Rights::REMOTE_INPUT),
 ];
 
 impl RightsTable {

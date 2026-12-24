@@ -5,7 +5,7 @@
 use super::Compositor;
 use crate::geom::Rect;
 use crate::output::Output;
-use crate::state::{ClientId, INDICATOR_MS};
+use crate::state::{rows_per_piece, Captured, ClientId, INDICATOR_MS};
 use ultar_surface::proto::{Event, OutputId, MAX_CHUNK};
 
 impl Compositor {
@@ -63,59 +63,73 @@ impl Compositor {
         if self.state.locked() {
             return;
         }
-        let ids: Vec<ClientId> = self
+        let ready: Vec<(ClientId, Option<(OutputId, bool)>, u32)> = self
             .state
             .clients
             .iter()
-            .filter(|(_, c)| c.capture.is_some())
-            .map(|(&id, _)| id)
+            .filter(|(_, c)| c.conn.pending() <= MAX_CHUNK)
+            .filter_map(|(&id, c)| {
+                let job = c.capture.as_ref()?;
+                let output = match job.what {
+                    Captured::Output { output, masked } => Some((output, masked)),
+                    Captured::Window { .. } => None,
+                };
+                Some((id, output, job.row))
+            })
             .collect();
-        for id in ids {
-            let Some((output, row)) = self
-                .state
-                .clients
-                .get(&id)
-                .filter(|c| c.conn.pending() <= MAX_CHUNK)
-                .and_then(|c| c.capture)
-            else {
-                continue;
+        for (id, output, row) in ready {
+            let piece = match output {
+                Some(output) => self.output_piece(id, output, row),
+                None => self.state.window_piece(id),
             };
-            let stale = self
-                .state
-                .damage
-                .get(&output)
-                .is_some_and(|d| !d.is_empty());
-            if stale || self.renderer.frame(output.0).is_none() {
-                // Capture what is on screen now (the indicator included).
-                self.render_now();
+            if let Some(piece) = piece {
+                self.state.session.recording_until = self.state.now + INDICATOR_MS;
+                self.state.send(id, piece);
             }
-            let Some(frame) = self.renderer.frame(output.0) else {
-                if let Some(c) = self.state.clients.get_mut(&id) {
-                    c.capture = None;
-                }
-                continue;
-            };
-            let rows = (MAX_CHUNK / (frame.width() as usize * 4)).max(1) as u32;
-            let n = rows.min(frame.height() - row.min(frame.height()));
-            let mut data = frame.to_bytes(Rect::new(0, row as i32, frame.width() as i32, n as i32));
-            // the helper's capture: what is not its to see comes black
-            self.state
-                .mask_capture(id, output, &mut data, frame.width(), row);
-            let last = row + n >= frame.height();
-            let event = Event::CaptureData {
-                output,
-                width: frame.width(),
-                height: frame.height(),
-                row,
-                data,
-                last,
-            };
-            if let Some(c) = self.state.clients.get_mut(&id) {
-                c.capture = if last { None } else { Some((output, row + n)) };
-                c.capture_masked &= !last;
-            }
-            self.state.session.recording_until = self.state.now + INDICATOR_MS;
-            self.state.send(id, event);
         }
+    }
+
+    /// The rows from `row` of what is on `output` now (the indicator included); the capture
+    /// ends with the last, or when the output is gone.
+    fn output_piece(
+        &mut self,
+        id: ClientId,
+        (output, masked): (OutputId, bool),
+        row: u32,
+    ) -> Option<Event> {
+        let stale = self
+            .state
+            .damage
+            .get(&output)
+            .is_some_and(|d| !d.is_empty());
+        if stale || self.renderer.frame(output.0).is_none() {
+            self.render_now();
+        }
+        let Some(frame) = self.renderer.frame(output.0) else {
+            self.state.clients.get_mut(&id)?.capture = None;
+            return None;
+        };
+        let (width, height) = (frame.width(), frame.height());
+        let n = rows_per_piece(width).min(height - row.min(height));
+        let mut data = frame.to_bytes(Rect::new(0, row as i32, width as i32, n as i32));
+        if masked {
+            // the helper's capture: what is not its to see comes black
+            self.state.mask_capture(output, &mut data, width, row);
+        }
+        let last = row + n >= height;
+        let client = self.state.clients.get_mut(&id)?;
+        if last {
+            client.capture = None;
+        } else if let Some(job) = client.capture.as_mut() {
+            job.row = row + n;
+        }
+        Some(Event::CaptureData {
+            output,
+            width,
+            height,
+            row,
+            data,
+            last,
+        })
     }
 }

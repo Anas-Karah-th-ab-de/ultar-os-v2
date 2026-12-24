@@ -109,7 +109,7 @@ fn sample_events() -> Vec<Event> {
         Event::SessionLocked { locked: true },
         Event::WindowList { windows: vec![] },
         Event::WindowList {
-            windows: vec![WindowEntry { app_id: "org.ultar.test.ui".into(), title: "نافذة".into(), mapped: true, shared_memory: true }],
+            windows: vec![WindowEntry { id: 3, app_id: "org.ultar.test.ui".into(), title: "نافذة".into(), mapped: true, shared_memory: true }],
         },
         Event::ShellKey { code: 125, modifiers: Modifiers(Modifiers::SUPER), serial: 9 },
         Event::WindowsChanged { windows: vec![] },

@@ -43,6 +43,7 @@ pub mod server;
 pub mod state;
 pub mod surface;
 mod trusted_file;
+pub mod viewed_frame;
 pub mod wm;
 
 pub use config::{Config, Limits, RightsTable};

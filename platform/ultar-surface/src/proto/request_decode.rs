@@ -178,6 +178,8 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         super::marks::MARK_WINDOW | super::marks::SENSOR_MARKS => super::marks::decode(opcode, r)?,
         super::front_window::REQUEST_OPCODE => Request::FrontWindow,
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
+        super::remote::CAPTURE_WINDOW => super::remote::decode_capture(r)?,
+        super::remote::VIEWER_INPUT => super::remote::decode_input(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,
             light: r.bool()?,

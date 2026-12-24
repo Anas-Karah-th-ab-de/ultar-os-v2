@@ -331,8 +331,12 @@ impl Rights {
     /// read `text/plain;charset=utf-8` and `image/png` and set a selection on
     /// behalf of another device.
     pub const CLIPBOARD_BRIDGE: Rights = Rights(512);
+    /// Show this screen or one window to another device of the person and carry out what is
+    /// done there (`ui.remote-input`, granted only to the screen service of the mesh;
+    /// `proto::remote`).
+    pub const REMOTE_INPUT: Rights = Rights(1024);
     /// Every right.
-    pub const ALL: Rights = Rights(1023);
+    pub const ALL: Rights = Rights(2047);
 
     /// True if every bit of `other` is set.
     pub const fn contains(self, other: Rights) -> bool {

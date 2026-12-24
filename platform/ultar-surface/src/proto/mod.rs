@@ -18,6 +18,7 @@ mod key_helpers;
 mod look;
 mod marks;
 mod outputs;
+mod remote;
 mod request;
 mod request_decode;
 mod shell;
@@ -47,6 +48,7 @@ pub use outputs::{
     SetupRefusal, Transform, MAX_CONNECTOR, MAX_IDENTIFY_MS, MAX_OUTPUT_MODES, MAX_PRODUCT_NAME,
     MAX_PROVISIONAL_MS, MAX_SETUP_OUTPUTS,
 };
+pub use remote::{ViewerInput, MAX_VIEWER_TEXT};
 pub use request::Request;
 use shell::PICKER_FRAME;
 pub use shell::{
