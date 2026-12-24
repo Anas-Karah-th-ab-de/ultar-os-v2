@@ -1,0 +1,51 @@
+# Lizenzpflichten, die kein Programm am Paket ablesen kann. tools/release/lizenzpflichten.py nennt sie vor jeder Lieferung, bis hier
+# `erledigt` steht (Datum und Beleg). Keine Rechtsberatung: was hier steht, hat niemand mit einer Anwältin geprüft.
+#   gilt    für welche Lieferungen (apps, components, update, os) und, wenn genannt, nur mit diesem Teil in der Stückliste (`teil`)
+#   fehlt   was genau zu tun ist        wer  wer es tun kann        entschieden  eine Entscheidung des Inhabers dazu
+
+[[pflicht]]
+name = "Quelltextpaket beim Empfänger"
+lizenz = "GPL-2.0 § 3, LGPL-2.1 § 6, MPL-2.0 § 3.2"
+gilt = ["apps", "components", "update", "os"]
+fehlt = "das Paket nachweise/ultar-quellen.tar liegt in der Lieferung, das Portal bietet es niemandem an"
+wer = "Inhaber (Portal)"
+
+[[pflicht]]
+name = "Neu binden der C-Bibliothek"
+lizenz = "LGPL-2.1 § 6"
+gilt = ["apps", "update", "os"]
+teil = "libc6-dev"
+fehlt = "unsere Programme enthalten glibc fest gebunden; der Empfänger muss sie mit einer geänderten glibc neu binden können: Objektdateien beilegen, dynamisch binden oder eine C-Bibliothek ohne diese Pflicht (musl, MIT)"
+wer = "Inhaber (Entscheidung), danach Bau"
+
+[[pflicht]]
+name = "Weg für geänderte Fassungen auf das Gerät"
+lizenz = "GPL-3.0 § 6, AGPL-3.0 § 6 (Installationsangaben)"
+gilt = ["apps", "components"]
+teil = "ibisOffice|atl|wolfssl"
+fehlt = "eine Anleitung, wie ein Empfänger eine geänderte Fassung dieses Teils auf einem Gerät mit geprüfter Startkette benutzt (eigene Programme, Entwicklerzugang)"
+wer = "Doku, danach Inhaber"
+
+[[pflicht]]
+name = "Eigene Kisten in ibisOffice"
+lizenz = "AGPL-3.0 § 5"
+gilt = ["apps", "update", "os"]
+teil = "ibisOffice"
+fehlt = "sieben eigene Kisten sind in ibisOffice gelinkt; ihr Quelltext gehört zu dessen Quelltext (Variable ULTAR_QUELLEN_EIGENE=ja legt ihn bei)"
+wer = "Inhaber"
+entschieden = "24.12.2026: wird nicht weiter verfolgt (PRODUCTION-ACCEPTANCE.md)"
+
+[[pflicht]]
+name = "Weitergabe der Ubuntu-Pakete"
+lizenz = "je Paket; dazu Canonicals Regeln zu Marken und Weitergabe"
+gilt = ["components"]
+fehlt = "ob der Bereich so weitergegeben werden darf (ubuntu.com/legal/intellectual-property-policy), hat niemand geprüft"
+wer = "Inhaber (rechtliche Prüfung)"
+
+[[pflicht]]
+name = "Lizenztexte des Browser-Bündels"
+lizenz = "LGPL-2.1 (WebKit, GStreamer, FFmpeg)"
+gilt = ["components", "os"]
+teil = "WPE WebKit@buendel"
+fehlt = "die Texte des Buildroot-Laufs (make legal-info) und die Quelltexte; heute trägt keine Lieferung das Bündel"
+wer = "Bau des Bündels"

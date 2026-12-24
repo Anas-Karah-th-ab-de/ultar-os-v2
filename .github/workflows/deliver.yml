@@ -254,9 +254,10 @@ jobs:
           esac
           # what was asked for and the commit: part of what the owner approves, the job `sign` takes it from here
           python3 -c 'import json,os; json.dump({k: os.environ[k.upper()] for k in ("kind","apps","model","runtime","edition","channel")} | {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"]}, open("delivery-in/ultar-build.json","w"), indent=1)'
-      # OFFEN-PLAN 7.34 e/f: which parts are inside (with the single packages of the runtime areas and of this computer) and
-      # the sources of the copyleft parts. Both are covered by the approval and named in the signed provenance (job sign)
-      - name: SBOM and source package of this delivery
+      # OFFEN-PLAN 7.34 e/f: which parts are inside (with the single packages of the runtime areas and of this computer; one more
+      # list for every store package, which travels alone) and the sources of the copyleft parts. All of it is covered by the
+      # approval and named in the signed provenance (job sign). Last, every licence duty that is still open is named
+      - name: SBOM, source package and open licence duties of this delivery
         env:
           # the crates of ours linked into ibisOffice (AGPL) go into the source package only with the owner's yes
           EIGENE: ${{ vars.ULTAR_QUELLEN_EIGENE }}
@@ -272,12 +273,23 @@ jobs:
             [ "$RUNTIME" != android ] || { sbom+=(--android "$D/SOURCES"); quellen+=(--android "$D/SOURCES"); } ;;
           *) sbom+=(--baurechner) ;;
           esac
+          # what is in each store package: made by build-apps.sh beside the package, for an area here
+          mkdir -p out/pakete
+          if [ "$KIND" = apps ]; then cp out/store-staging/*.cdx.json out/pakete/
+          elif [ "$KIND" = components ]; then
+            android=(); [ "$RUNTIME" != android ] || android=(--android "$D/SOURCES")
+            python3 -I tools/ci/paket_sbom.py bereich "$D/component" "$D/linux" out/pakete "${android[@]}"
+          fi
+          for f in out/pakete/*.cdx.json; do [ ! -f "$f" ] || cp "$f" "delivery-in/paket--$(basename "$f")"; done
           [ "$OFFICE" != success ] || quellen+=(--office)
           [ "$EIGENE" != ja ] || quellen+=(--mit-eigenen)
           python3 -I tools/ci/lieferkette.py "${sbom[@]}"
           set -o pipefail
           python3 -I tools/release/quellen.py bauen "$KIND" delivery-in/ultar-quellen.tar "${quellen[@]}" | tee quellen.log
           sed -n 's/^OFFEN /::warning::source package: /p' quellen.log
+          python3 -I tools/release/lizenzpflichten.py delivery-in --md pflichten.md | tee pflichten.log
+          sed -n 's/^OFFEN /::warning::licence duty: /p' pflichten.log
+          cat pflichten.md >>"$GITHUB_STEP_SUMMARY"
       - name: What was built
         run: |
           (cd delivery-in && sha256sum -- * | tee SHA256SUMS)
