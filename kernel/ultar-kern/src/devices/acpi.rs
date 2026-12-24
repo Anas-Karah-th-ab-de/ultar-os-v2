@@ -75,6 +75,15 @@ fn named(devices: Vec<Device>) -> Vec<Listed> {
         .collect()
 }
 
+/// Whether the firmware calls the port `dev`.`func` of the first PCI bus one people plug into from outside.
+pub fn outside(dev: u8, func: u8) -> bool {
+    let root = |path: &str| {
+        let above = path.rsplit_once('.').map_or("", |(above, _)| above);
+        devices().iter().any(|l| l.dev.path == above && l.dev.ids().iter().any(|i| i == "PNP0A08" || i == "PNP0A03"))
+    };
+    devices().iter().any(|l| l.dev.outside && l.dev.function() == Some((dev, func)) && root(&l.dev.path))
+}
+
 fn devices() -> &'static [Listed] {
     FOUND.get().map_or(&[], |f| &f.devices)
 }

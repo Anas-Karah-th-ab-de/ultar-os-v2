@@ -1,7 +1,7 @@
 //! The hot-plug slots: what `ultar_pcie::slot` says is done here – power and light of the slot, setting up what was
 //! put in (`ultar_pcie::baum`), letting go of what leaves (`devices/hotplug.rs`).
 
-use super::{fehler, unwatch, watch_new, zustand, Raum, PORTS};
+use super::{aussen, fehler, unwatch, watch_new, zustand, Raum, PORTS};
 use alloc::vec::Vec;
 use ultar_pcie::baum::{self, Fail};
 use ultar_pcie::cap::{reg, Cap};
@@ -10,6 +10,17 @@ use ultar_pcie::Bdf;
 
 /// Driver processes get this long to end before the slot is switched off all the same.
 const END_MS: u64 = 10_000;
+
+/// What happens to the functions that are let go of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Then {
+    /// They are gone already.
+    Gone,
+    /// They still answer; their slot is switched off.
+    Off,
+    /// They still answer and stay where they are, unused.
+    Stays,
+}
 
 /// Letting go of what is behind a port: begun, waiting for driver processes to end.
 pub(super) struct Abbau {
@@ -86,8 +97,17 @@ pub(super) fn look(now: u64) -> bool {
         if s & ctl::LATCHED != 0 {
             cap.acknowledge(c, reg::SLTCTL, s & ctl::LATCHED);
         }
-        let step = slot.look(now, Look::of(s, l));
+        let l = Look::of(s, l);
+        let step = slot.look(now, l);
         act(&cap, &mut slot, step, now);
+        if !l.present && !l.link {
+            aussen::emptied(cap.at);
+        }
+        match slot.state {
+            State::Up { gone: 0 } if !aussen::may(cap.at) => refuse(&cap, &mut slot, now),
+            State::Failed | State::Off if aussen::came(cap.at) => slot.state = State::Empty,
+            _ => {}
+        }
         soon |= slot.waits();
         if let Some(p) = PORTS.lock().iter_mut().find(|p| p.cap.at == cap.at) {
             soon |= p.leaving.is_some();
@@ -124,6 +144,14 @@ fn leaving(cap: &Cap, now: u64) -> Option<bool> {
     Some(true)
 }
 
+/// What is behind a port to the outside waits for a yes; it stays switched on, and unused.
+fn refuse(cap: &Cap, slot: &mut Slot, now: u64) {
+    let_go(cap, functions(cap), Then::Stays, now);
+    slot.settled(false);
+    light(cap, slot.caps, ctl::LIGHT_OFF);
+    aussen::waits(cap.at);
+}
+
 fn act(cap: &Cap, slot: &mut Slot, step: Step, now: u64) {
     let (n, caps) = (slot.caps.number, slot.caps);
     match step {
@@ -132,6 +160,7 @@ fn act(cap: &Cap, slot: &mut Slot, step: Step, now: u64) {
             crate::kprintln!("[steckplatz] {n}: etwas gesteckt");
             power(cap, caps, true);
         }
+        Step::BringUp if !aussen::may(cap.at) => refuse(cap, slot, now),
         Step::BringUp => {
             let r = bring_up(cap);
             slot.settled(r.is_ok());
@@ -157,12 +186,12 @@ fn act(cap: &Cap, slot: &mut Slot, step: Step, now: u64) {
                 slot.refused();
                 return;
             }
-            let_go(cap, ats, true, now);
+            let_go(cap, ats, Then::Off, now);
         }
         Step::Lost => {
             crate::kprintln!("[steckplatz] {n}: geraet weg");
             power(cap, caps, false);
-            let_go(cap, functions(cap), false, now);
+            let_go(cap, functions(cap), Then::Gone, now);
         }
         Step::GiveUp => {
             crate::kprintln!("[steckplatz] {n}: keine verbindung zum geraet, ausgeschaltet");
@@ -182,18 +211,19 @@ pub(super) fn functions(cap: &Cap) -> Vec<Bdf> {
 }
 
 /// Lets go of the functions `ats` behind the port; [`look`] finishes it when their driver processes have ended.
-pub(super) fn let_go(cap: &Cap, ats: Vec<Bdf>, there: bool, now: u64) {
+pub(super) fn let_go(cap: &Cap, ats: Vec<Bdf>, then: Then, now: u64) {
     if ats.is_empty() {
         return;
     }
-    crate::devices::hotplug::leave(&ats, there);
+    crate::devices::hotplug::leave(&ats, then != Then::Gone);
     if let Some(p) = PORTS.lock().iter_mut().find(|p| p.cap.at == cap.at) {
-        p.leaving = Some(Abbau { ats, since: now, off: there });
+        p.leaving = Some(Abbau { ats, since: now, off: then == Then::Off });
     }
 }
 
 /// Sets up what is behind the port and hands it to the device list.
 fn bring_up(cap: &Cap) -> Result<(), Fail> {
+    aussen::opened(cap.at);
     let found = baum::bring_up(&mut Raum, cap)?;
     let devs = found.iter().filter_map(|f| crate::pci::function(f.at.bus, f.at.dev, f.at.func)).collect();
     found.iter().for_each(|f| fehler::report_on(f.at));

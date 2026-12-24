@@ -223,7 +223,7 @@ fn let_go(port: &Cap, now: u64) {
         slot.map(|s| s.settled(false)).is_some()
     };
     if watched {
-        return steck::let_go(port, ats, false, now);
+        return steck::let_go(port, ats, steck::Then::Gone, now);
     }
     // a port without a slot: nothing comes there again before the next start
     crate::devices::hotplug::leave(&ats, false);

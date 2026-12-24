@@ -31,6 +31,9 @@ pub struct Model {
     pub name: &'static str,
     /// Integrated into the processor (firmware-ready handshake).
     pub integrated: bool,
+    /// Which of the processor's host interfaces (its ports' tunnels end at root ports `2 * number` and the next one,
+    /// [`tunnel_port`]).
+    pub number: u8,
 }
 
 /// Intel host interfaces this driver knows by id.
@@ -39,46 +42,55 @@ pub const MODELS: &[Model] = &[
         device: 0x7ec2,
         name: "Core Ultra 200H USB4 NHI0",
         integrated: true,
+        number: 0,
     },
     Model {
         device: 0x7ec3,
         name: "Core Ultra 200H USB4 NHI1",
         integrated: true,
+        number: 1,
     },
     Model {
         device: 0x7eb2,
         name: "Core Ultra (Meteor Lake-M) USB4 NHI0",
         integrated: true,
+        number: 0,
     },
     Model {
         device: 0xa833,
         name: "Core Ultra 200V USB4 NHI0",
         integrated: true,
+        number: 0,
     },
     Model {
         device: 0xa834,
         name: "Core Ultra 200V USB4 NHI1",
         integrated: true,
+        number: 1,
     },
     Model {
         device: 0x463e,
         name: "Alder Lake USB4 NHI0",
         integrated: true,
+        number: 0,
     },
     Model {
         device: 0x466d,
         name: "Alder Lake USB4 NHI1",
         integrated: true,
+        number: 1,
     },
     Model {
         device: 0x9a1b,
         name: "Tiger Lake USB4 NHI0",
         integrated: true,
+        number: 0,
     },
     Model {
         device: 0x9a1d,
         name: "Tiger Lake USB4 NHI1",
         integrated: true,
+        number: 1,
     },
 ];
 
@@ -132,6 +144,7 @@ mod t {
 
     #[test]
     fn root_ports_behind_the_usb4_ports() {
+        assert_eq!([0x7ec2, 0x7ec3].map(|d| lookup(0x8086, d).unwrap().number), [0, 1]);
         let ports = [0x7ec4, 0x7ec5, 0x7ec6, 0x7ec7].map(|d| tunnel_port(0x8086, d));
         assert_eq!(ports, [Some(0), Some(1), Some(2), Some(3)]);
         // an ordinary root port of the same machine, and the same number of somebody else

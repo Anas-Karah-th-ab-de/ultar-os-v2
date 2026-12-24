@@ -8,8 +8,8 @@
 //!
 //! Start: probing only reads. The rings and the manager start with the console command
 //! `usb4 start`, in the self test, or by themselves when the start partition holds the file
-//! `ultar/usb4` with the word `on`. PCIe tunnels (DMA access for the device) stay off until
-//! `usb4 pcie an`. Plan and state: `docs/integration/usb4.md`.
+//! `ultar/usb4` with the word `on`. A PCIe tunnel (DMA access for the device) is built only for a device a person
+//! said yes to (`usb4_consent.rs`). Plan and state: `docs/integration/usb4.md`.
 
 use crate::driver::{Driver, Result};
 use crate::kprintln;
@@ -21,6 +21,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_usb4::chan::{Chan, Clock};
 use ultar_usb4::cm::{Cm, Policy};
+use ultar_usb4::consent::Access;
 use ultar_usb4::ident;
 use ultar_usb4::nhi::{self, Dma, Link, Regs};
 
@@ -41,7 +42,6 @@ const OPTIN_WINDOW_MS: u64 = 60_000;
 static DOMAINS: Mutex<Vec<Domain>> = Mutex::new(Vec::new());
 static LAST_POLL: AtomicU64 = AtomicU64::new(0);
 static OPTIN_DONE: AtomicBool = AtomicBool::new(false);
-static PCIE: AtomicBool = AtomicBool::new(false);
 /// Domains are to run ([`start`], [`stop`]): one that is bound later starts at once.
 static WANTED: AtomicBool = AtomicBool::new(false);
 
@@ -144,6 +144,8 @@ pub(super) struct Domain {
     pub(super) pci: PciDev,
     pub(super) model: &'static str,
     integrated: bool,
+    /// Which of the processor's host interfaces it is (`None`: one that is not in the processor).
+    pub(super) number: Option<u8>,
     mmio: Mmio,
     pub(super) rings: u16,
     pub(super) run: Option<(KChan, Cm)>,
@@ -153,16 +155,6 @@ pub(super) struct Domain {
 /// Runs `f` with the domains (locked).
 pub(super) fn with_domains<R>(f: impl FnOnce(&mut Vec<Domain>) -> R) -> R {
     f(&mut DOMAINS.lock())
-}
-
-/// PCIe tunnels on or off (also for domains that run already).
-pub fn set_pcie(on: bool) {
-    PCIE.store(on, Ordering::Relaxed);
-    for dom in DOMAINS.lock().iter_mut() {
-        if let Some((chan, cm)) = dom.run.as_mut() {
-            cm.set_pcie(chan, on);
-        }
-    }
 }
 
 impl Driver for Drv {
@@ -224,6 +216,7 @@ impl Driver for Drv {
             pci: d.clone(),
             model,
             integrated,
+            number: ident::lookup(d.vendor, d.device).map(|m| m.number),
             mmio,
             rings,
             run: None,
@@ -299,10 +292,11 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     let mut chan = Chan::new(link, KClock);
     let policy = Policy {
         usb3: true,
-        pcie: PCIE.load(Ordering::Relaxed),
+        pcie: Access::Asked,
         dp: true,
     };
     let mut cm = Cm::new(policy);
+    super::usb4_consent::give(&mut cm);
     if let Err(e) = cm.start(&mut chan) {
         let diag = diagnosis(&mut chan);
         end((chan, cm));
@@ -370,6 +364,7 @@ pub fn poll() {
             }
         }
     }
+    super::usb4_consent::poll(&mut doms);
 }
 
 fn optin() {

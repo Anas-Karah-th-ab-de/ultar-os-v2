@@ -10,6 +10,7 @@
 //! hot plug it could say so only in answer to `_OSC`, a method of its AML code, which this kernel does not
 //! run; the port is taken over then as well (docs/integration/kernel-device-interfaces.md, „PCI hot plug“).
 
+pub mod aussen;
 mod fehler;
 mod steck;
 mod zustand;
@@ -77,6 +78,11 @@ fn on_message(_vector: u8) {
     MESSAGES_SEEN.fetch_add(1, Ordering::Relaxed);
     EVENT.store(true, Ordering::Release);
     crate::apic::wake_waiters();
+}
+
+/// A tunnel came or went, or somebody said yes: the slots are looked at now.
+pub fn nudge() {
+    EVENT.store(true, Ordering::Release);
 }
 
 /// Gives the port `at` its message; the vector, 0 without one.
@@ -220,7 +226,12 @@ pub fn text() -> String {
         let a = p.cap.at;
         let _ = write!(s, "anschluss {:02x}:{:02x}.{} fehlermeldung {} meldung {}", a.bus, a.dev, a.func, if p.aer != 0 { "an" } else { "-" }, if p.vector != 0 { "unterbrechung" } else { "nachfrage" });
         if let Some(slot) = &p.slot {
-            let _ = write!(s, " steckplatz {} {}", slot.caps.number, if p.leaving.is_some() { "geht" } else { steck::word(slot.state) });
+            let word = match slot.state {
+                _ if p.leaving.is_some() => "geht",
+                _ if aussen::list().contains(&(a, false)) => "wartet auf ein ja",
+                state => steck::word(state),
+            };
+            let _ = write!(s, " steckplatz {} {word}", slot.caps.number);
         }
         let _ = writeln!(s);
     }

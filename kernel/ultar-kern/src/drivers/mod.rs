@@ -8,6 +8,7 @@ pub mod nvme;
 pub mod disk_irq;
 pub mod usb4;
 pub mod usb4_cmd;
+pub mod usb4_consent;
 pub mod ps2kbd;
 pub mod ps2maus;
 pub mod nvidia_display;

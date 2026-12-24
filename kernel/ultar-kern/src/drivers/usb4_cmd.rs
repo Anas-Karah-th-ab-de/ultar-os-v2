@@ -31,7 +31,7 @@ pub fn text() -> String {
     if s.is_empty() {
         s += "no USB4 host interface\n";
     }
-    s
+    s + &super::usb4_consent::text()
 }
 
 fn parse(s: &str) -> Option<u64> {
@@ -73,6 +73,21 @@ fn lesen(args: &[&str]) {
     });
 }
 
+/// `usb4 pcie an|fragen|aus`, `usb4 ja|nein <id>` (ids as `usb4` shows them).
+fn consent(what: &str, arg: Option<&str>) {
+    let line = match (what, arg) {
+        ("pcie", Some("an")) => String::from("pcie all"),
+        ("pcie", Some("aus")) => String::from("pcie off"),
+        ("pcie", _) => String::from("pcie ask"),
+        (yes, id) => format!("{} {}", if yes == "ja" { "allow" } else { "forbid" }, id.unwrap_or("-")),
+    };
+    match super::usb4_consent::control(&line, true) {
+        Ok(()) => kprintln!("usb4: {line}"),
+        Err(-16) => kprintln!("usb4: in use, nothing changed"),
+        Err(e) => kprintln!("usb4: {line}: {e}"),
+    }
+}
+
 /// Console command.
 pub fn befehl(args: &[&str]) {
     match args.first().copied() {
@@ -82,13 +97,9 @@ pub fn befehl(args: &[&str]) {
             stop();
             kprintln!("usb4: stopped");
         }
-        Some("pcie") => {
-            let on = matches!(args.get(1).copied(), Some("an" | "on"));
-            super::usb4::set_pcie(on);
-            kprintln!("usb4: PCIe tunnels {}", if on { "on" } else { "off" });
-        }
+        Some(what @ ("pcie" | "ja" | "nein")) => consent(what, args.get(1).copied()),
         Some("lesen") => lesen(&args[1..]),
-        Some(_) => kprintln!("usb4 [status|start|stop|pcie an|aus|lesen ...]"),
+        Some(_) => kprintln!("usb4 [status|start|stop|pcie an|fragen|aus|ja <id>|nein <id>|lesen ...]"),
     }
 }
 
