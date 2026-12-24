@@ -11,8 +11,10 @@ use slow::{World, SLOW};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
-use ultar_ui::event::Key;
+use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::{NodeId, Role};
+use ultar_ui::widgets::Label;
 use ultar_ui::Point;
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -28,6 +30,36 @@ fn opened(tag: &str) -> App {
     app
 }
 
+fn button(app: &mut App, key: &str) -> NodeId {
+    app.ui
+        .a11y_tree()
+        .into_iter()
+        .find(|n| n.role == Role::Button && n.name.as_ref() == Some(&Label::key(key)))
+        .map(|n| n.id)
+        .unwrap_or_else(|| panic!("no button {key}"))
+}
+
+fn down(app: &mut App, pos: Point) {
+    send(app, Event::PointerMove { pos });
+    send(
+        app,
+        Event::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+        },
+    );
+}
+
+fn up(app: &mut App, pos: Point) {
+    send(
+        app,
+        Event::PointerUp {
+            pos,
+            button: PointerButton::Primary,
+        },
+    );
+}
+
 fn click_at(app: &mut App, pos: Point) {
     down(app, pos);
     up(app, pos);
@@ -40,7 +72,6 @@ fn click(app: &mut App, key: &str) {
     click_at(app, Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0));
 }
 
-/// Waits until the change is written and the document shows it.
 fn note(app: &mut App, text: &str) {
     click(app, "pdf.edit.note");
     let area = app.page_area().expect("page area");
