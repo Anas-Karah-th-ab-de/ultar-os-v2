@@ -5,7 +5,7 @@ eingabe-warten.py <esp.img>: starts `weckziel eingabe` on the Ultar kernel in QE
 read, one in poll on /dev/input/event0), types on the emulated PS/2 keyboard through the QEMU monitor and
 takes the time from the key to the line of each thread. Checked: hardly a wake-up while nobody types (before
 24.12.2026 each waiter looked every 8 ms), every key reaches both, the median within one timer tick (10 ms)
-plus what the serial line takes. Environment: SMP (2), QARGS, LAST=1: every core computes meanwhile.
+plus what the serial line takes. Environment: SMP (2), QARGS, EINGABE_LOG (the serial log), LAST=1: every core computes meanwhile.
 Verdict: "EINGABE-WARTEN: ALLES OK"."""
 import os, random, re, select, shutil, socket, statistics, subprocess, sys, tempfile, time
 
@@ -25,6 +25,7 @@ p = subprocess.Popen(
      "-device", "virtio-blk-pci,drive=b", "-serial", "stdio", "-monitor", f"unix:{sock},server,nowait"]
     + os.environ.get("QARGS", "").split(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 buf = b""
+log = open(os.environ.get("EINGABE_LOG", f"{work}/log"), "wb")
 
 
 def until(want, seconds):
@@ -40,7 +41,10 @@ def until(want, seconds):
         if left <= 0 or p.poll() is not None:
             return None
         if select.select([p.stdout], [], [], min(left, 0.5))[0]:
-            buf += os.read(p.stdout.fileno(), 65536)
+            new = os.read(p.stdout.fileno(), 65536)
+            buf += new
+            log.write(new)
+            log.flush()
 
 
 def say(line):
@@ -86,8 +90,7 @@ try:
             if not m:
                 lost += len(left)
                 if lost <= 2:  # what came instead
-                    mon.settimeout(1)
-                    print("      monitor:", mon.recv(4096)[-300:], "\n      guest:", buf[-600:])
+                    print("      guest:", buf[-600:])
                 break
             times[m[1].decode()].append((time.monotonic() - t0) * 1000)
             left.discard(m[1])
