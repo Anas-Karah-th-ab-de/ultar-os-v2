@@ -33,7 +33,9 @@ concurrency:
 jobs:
   vergleich:
     name: Same attacks against Ultar OS and Ubuntu 26.04
-    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # ULTAR_NETZ_RUNNER: a computer whose kernel passes DHCP over a bridge of its own (24.12.2026: green on server1 every
+    # time, never a lease under WSL)
+    runs-on: ${{ fromJSON(vars.ULTAR_NETZ_RUNNER || vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10, the
     # launcher test on the Ultar kernel takes ~15 more
     timeout-minutes: 150
