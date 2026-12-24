@@ -107,6 +107,8 @@ pub enum Role {
     Toplevel(Box<Toplevel>),
     /// A menu or tooltip.
     Popup(Box<Popup>),
+    /// A window or menu of an X11 program.
+    X11(Box<crate::x11::shell::Shown>),
 }
 
 /// The xdg_surface side of a surface.
@@ -178,6 +180,7 @@ impl Surf {
         match &self.role {
             Role::Toplevel(t) => Some(t.native),
             Role::Popup(p) => p.native,
+            Role::X11(x) => Some(x.native),
             _ => None,
         }
     }
@@ -341,6 +344,8 @@ pub struct State {
     pub transfers: crate::transfers::Transfers,
     /// Text fields.
     pub texts: crate::textinput::TextInputs,
+    /// Programs that know only X11.
+    pub x11: crate::x11::X11,
     /// Serials.
     pub serials: Serials,
     /// Start of the clock sent with input events.

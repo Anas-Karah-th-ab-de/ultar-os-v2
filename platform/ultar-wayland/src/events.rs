@@ -85,6 +85,7 @@ fn close(state: &mut State, native: ultar_surface::proto::SurfaceId) {
     match state.objects.surfaces.get(&id).map(|s| &s.role) {
         Some(Role::Toplevel(t)) => t.res.close(),
         Some(Role::Popup(p)) => p.res.popup_done(),
+        Some(Role::X11(x)) => crate::x11::shell::close(state, x.window),
         _ => {}
     }
 }

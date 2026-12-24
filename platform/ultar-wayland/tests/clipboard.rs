@@ -176,7 +176,10 @@ fn served(h: &mut Harness, peer: &mut Peer, pipes: &[OwnedFd]) -> Vec<String> {
                 });
             }
         }
-        for (i, r) in pipes.iter().enumerate().filter(|(i, _)| !done[*i]) {
+        for (i, r) in pipes.iter().enumerate() {
+            if done[i] {
+                continue;
+            }
             let mut buf = [0u8; 256];
             match rustix::io::read(r, &mut buf) {
                 Ok(0) => {

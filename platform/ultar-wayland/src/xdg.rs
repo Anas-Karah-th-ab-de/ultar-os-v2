@@ -223,13 +223,10 @@ pub fn after_commit(state: &mut State, id: &ObjectId) {
 
 /// A window lost its buffer: hidden until it commits anew.
 pub fn unmapped(state: &mut State, id: &ObjectId) {
-    let is_popup = matches!(
-        state.objects.surfaces.get(id).map(|s| &s.role),
-        Some(Role::Popup(_))
-    );
-    if is_popup {
-        crate::popup::unmap(state, id);
-        return;
+    match state.objects.surfaces.get(id).map(|s| &s.role) {
+        Some(Role::Popup(_)) => return crate::popup::unmap(state, id),
+        Some(Role::X11(_)) => return crate::x11::shell::take_down(state, id),
+        _ => {}
     }
     let Some(s) = state.objects.surfaces.get_mut(id) else {
         return;
@@ -256,7 +253,10 @@ pub fn unmapped(state: &mut State, id: &ObjectId) {
 
 /// A native configure arrived for a toplevel.
 pub fn native_configure(state: &mut State, id: &ObjectId, c: Configure) {
-    if let Some(Role::Toplevel(t)) = state.objects.surfaces.get_mut(id).map(|s| &mut s.role) {
+    let role = state.objects.surfaces.get(id).map(|s| &s.role);
+    if matches!(role, Some(Role::X11(_))) {
+        crate::x11::shell::configured(state, id, c);
+    } else if let Some(Role::Toplevel(t)) = state.objects.surfaces.get_mut(id).map(|s| &mut s.role) {
         t.configure = Some(c);
         send_configure(state, id);
     } else if let Some(s) = state.objects.surfaces.get_mut(id) {
@@ -310,6 +310,7 @@ pub fn send_surface_configure(state: &mut State, id: &ObjectId, native: u32) {
 pub fn native_scale(state: &State, id: &ObjectId) -> u32 {
     let of = |id: &ObjectId| match state.objects.surfaces.get(id).map(|s| &s.role) {
         Some(Role::Toplevel(t)) => t.configure.map(|c| c.scale_milli),
+        Some(Role::X11(x)) => x.configure.map(|c| c.scale_milli),
         _ => None,
     };
     let root = match state.objects.surfaces.get(id).map(|s| &s.role) {

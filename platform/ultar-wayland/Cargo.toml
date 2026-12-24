@@ -24,6 +24,8 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "pipe", "process", "net"] }
 wayland-server = { version = "0.31", default-features = false }
 wayland-protocols = { version = "0.32", default-features = false, features = ["server", "unstable", "staging"] }
+# The window manager of the cell's own X server (src/x11; docs/architecture/adr-x11-fremdprogramme.md).
+x11rb = { version = "0.13", default-features = false, features = ["composite", "xfixes"] }
 
 [dev-dependencies]
 # The tests run the compositor in-process (headless) and take its pictures.

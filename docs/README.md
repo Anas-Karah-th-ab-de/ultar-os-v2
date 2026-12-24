@@ -132,6 +132,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `architecture/adr-treiber-benutzermodus.md` | Treiber im Benutzermodus: Weg, Reihenfolge; bis dahin Ring-Prüfung (`ultar-ringe`) |
 | `architecture/adr-wecken-und-ruhe.md` | Wecken, Ruhe, Leichtschlaf für Apps |
 | `architecture/adr-modellpakete.md` | Modellpakete bei der Ersteinrichtung: Gerät erkennen, Stufe vorschlagen, signiert laden (Netz oder USB-Stick), Baustein `ultar-modelpack` |
+| `architecture/adr-x11-fremdprogramme.md` | X11-Programme der Fremd-Apps: ein X-Server je Zelle, Fensterverwaltung in der Brücke, Kiste `x11rb` |
 | `architecture/dienste-bei-bedarf.md` | Dienste starten bei Bedarf (Auslöser) |
 | `architecture/kern-altlast-3.7.md` | Installer, Startseite, Konsole aus dem Kern (S0–S7) |
 

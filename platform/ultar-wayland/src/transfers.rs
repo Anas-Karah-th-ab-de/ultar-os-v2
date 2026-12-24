@@ -112,13 +112,14 @@ pub fn send_request(state: &mut State, transfer: TransferId, mime: &str) {
         o.wanted = true;
         return;
     }
-    let source = match crate::drag::read_by(state, transfer) {
-        Some(dragged) => dragged,
-        None => state.clipboard.selection.clone(),
+    let dragged = crate::drag::read_by(state, transfer);
+    let pipe = match (&dragged, &state.x11.copied) {
+        (None, Some(types)) => from_x11(state, types, mime),
+        _ => dragged
+            .unwrap_or_else(|| state.clipboard.selection.clone())
+            .filter(Resource::is_alive)
+            .and_then(|s| open(state, &s, mime)),
     };
-    let pipe = source
-        .filter(Resource::is_alive)
-        .and_then(|s| open(state, &s, mime));
     // without a source or the type: an empty answer, so nobody waits for it
     state.transfers.outgoing.insert(
         transfer.0,
@@ -138,6 +139,15 @@ fn open(state: &State, source: &WlDataSource, mime: &str) -> Option<OwnedFd> {
     let flags = rustix::pipe::PipeFlags::CLOEXEC | rustix::pipe::PipeFlags::NONBLOCK;
     let (read, write) = rustix::pipe::pipe_with(flags).ok()?;
     source.send(name, write.as_fd());
+    Some(read)
+}
+
+/// The same from the X11 program that copied something of these `types`.
+fn from_x11(state: &State, types: &[String], mime: &str) -> Option<OwnedFd> {
+    let name = crate::types::of_app(types, mime)?;
+    let (read, write) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).ok()?;
+    rustix::fs::fcntl_setfl(&read, rustix::fs::OFlags::NONBLOCK).ok()?;
+    state.x11.give(name, write);
     Some(read)
 }
 

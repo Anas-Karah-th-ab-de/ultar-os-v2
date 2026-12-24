@@ -31,4 +31,5 @@ pub mod textinput;
 pub mod transfers;
 pub mod types;
 pub mod viewport;
+pub mod x11;
 pub mod xdg;

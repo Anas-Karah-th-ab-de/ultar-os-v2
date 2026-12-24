@@ -211,6 +211,7 @@ pub fn keyboard_focus(state: &mut State, native: SurfaceId, focused: bool) {
         state.seat.window_focus = None;
         move_keyboard(state, None);
     }
+    crate::x11::shell::keyboard(state);
 }
 
 /// The newest grabbing popup of a window.

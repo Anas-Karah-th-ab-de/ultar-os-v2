@@ -46,7 +46,8 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         return EXIT_BRIDGE;
     };
     let files = crate::files::Files::start(&dir, windows(&args));
-    let Ok(mut child) = spawn(&args, &dir, files.as_ref()) else {
+    let display = state.x11.listen();
+    let Ok(mut child) = spawn(&args, &dir, files.as_ref(), display) else {
         eprintln!("ultar-wayland: {}", Msg::StartFailed.text(lang));
         return EXIT_START;
     };
@@ -61,6 +62,7 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         // An error here is the poll itself failing; the next round retries.
         let _ = display.dispatch_clients(&mut state);
         native_events(&mut state);
+        crate::x11::pump(&mut state);
         transfers::pump(&mut state);
         let _ = display.flush_clients();
         if state.native_failed {
@@ -124,6 +126,7 @@ fn setup(
         drags: Default::default(),
         transfers: Default::default(),
         texts: Default::default(),
+        x11: Default::default(),
         serials: Serials::default(),
         start: Instant::now(),
         native_failed: false,
@@ -138,16 +141,22 @@ fn spawn(
     args: &Args,
     dir: &std::path::Path,
     files: Option<&crate::files::Files>,
+    display: Option<String>,
 ) -> std::io::Result<Child> {
     let mut cmd = Command::new(&args.program[0]);
+    // Wayland first; X11 for a program that can do nothing else
+    let toolkit = |wayland: &str, x11: &str| match display {
+        Some(_) => format!("{wayland}{x11}"),
+        None => wayland.to_owned(),
+    };
     cmd.args(&args.program[1..])
         .env("XDG_RUNTIME_DIR", dir)
         .env("WAYLAND_DISPLAY", SOCKET_NAME)
         .env("XDG_SESSION_TYPE", "wayland")
-        .env("GDK_BACKEND", "wayland")
-        .env("QT_QPA_PLATFORM", "wayland")
-        .env("SDL_VIDEODRIVER", "wayland")
-        .env("SDL_VIDEO_DRIVER", "wayland")
+        .env("GDK_BACKEND", toolkit("wayland", ",x11"))
+        .env("QT_QPA_PLATFORM", toolkit("wayland", ";xcb"))
+        .env("SDL_VIDEODRIVER", toolkit("wayland", ",x11"))
+        .env("SDL_VIDEO_DRIVER", toolkit("wayland", ",x11"))
         .env("MOZ_ENABLE_WAYLAND", "1")
         .env("CLUTTER_BACKEND", "wayland")
         .env("_JAVA_AWT_WM_NONREPARENTING", "1")
@@ -155,6 +164,9 @@ fn spawn(
         .env_remove("WAYLAND_SOCKET")
         .env_remove(ultar_surface::client::ACTIVATION_ENV)
         .env_remove(ultar_bus::cellfiles::CHANNEL_ENV);
+    if let Some(display) = display {
+        cmd.env("DISPLAY", display);
+    }
     if let Some(files) = files {
         // the channel stays the bridge's; the program finds the portal on its own bus
         cmd.stdin(std::process::Stdio::null()).envs(files.env());
@@ -181,7 +193,8 @@ fn wait(display: &Display<State>, listener: &ListeningSocket, state: &State) {
         PollFd::from_borrowed_fd(listener.as_fd(), PollFlags::IN),
         PollFd::from_borrowed_fd(state.native.client.fd(), PollFlags::IN),
     ];
-    for (fd, write) in extra {
+    let x11 = state.x11.poll_fds().into_iter().map(|fd| (fd, false));
+    for (fd, write) in extra.into_iter().chain(x11) {
         fds.push(PollFd::from_borrowed_fd(
             fd,
             if write { PollFlags::OUT } else { PollFlags::IN },

@@ -165,16 +165,41 @@ fn set_selection(state: &mut State, source: Option<WlDataSource>) {
         source.cancelled();
         return;
     };
-    if let Some(old) = state.clipboard.selection.replace(source) {
+    state.x11.copied = None;
+    offer_to_others(state, Some(source), native, mimes);
+}
+
+/// The compositor's clipboard is the app's now; what the app copied before is no longer asked
+/// for.
+fn offer_to_others(
+    state: &mut State,
+    source: Option<WlDataSource>,
+    serial: u32,
+    mimes: Vec<String>,
+) {
+    if let Some(old) = std::mem::replace(&mut state.clipboard.selection, source) {
         if old.is_alive() {
             old.cancelled();
         }
     }
-    let r = state.native.client.send(&Request::SetSelection {
-        serial: native,
-        mimes,
-    });
+    let r = (state.native.client).send(&Request::SetSelection { serial, mimes });
     state.native_result(r);
+}
+
+/// An X11 program copied something of these `types` (its names): others are offered it, by the
+/// same rule as for every copy.
+pub fn x11_copied(state: &mut State, types: Vec<String>) {
+    let mut mimes = types::for_others(&types);
+    let press = state.serials.fresh_user();
+    let (Some(serial), true, false) =
+        (press, state.seat.window_focus.is_some(), mimes.is_empty())
+    else {
+        return;
+    };
+    mimes.truncate(ultar_surface::proto::MAX_MIMES - 1);
+    mimes.push(crate::x11::OWN_COPY.to_owned());
+    state.x11.copied = Some(types);
+    offer_to_others(state, None, serial, mimes);
 }
 
 impl Dispatch<WlDataOffer, ()> for State {
@@ -198,7 +223,8 @@ impl Dispatch<WlDataOffer, ()> for State {
     }
 }
 
-fn receive(state: &mut State, mime: &str, fd: OwnedFd) {
+/// The app reads `mime` of the compositor's clipboard into `fd`; not allowed, it reads nothing.
+pub fn receive(state: &mut State, mime: &str, fd: OwnedFd) {
     let mime = types::native(mime);
     if !state.clipboard.native_mimes.iter().any(|m| m == mime) {
         return;
@@ -213,7 +239,9 @@ fn receive(state: &mut State, mime: &str, fd: OwnedFd) {
 }
 
 /// The compositor's clipboard changed.
-pub fn native_offer(state: &mut State, mimes: Vec<String>) {
+pub fn native_offer(state: &mut State, mut mimes: Vec<String>) {
+    state.x11.offered(&mimes);
+    mimes.retain(|m| m != crate::x11::OWN_COPY);
     state.clipboard.native_mimes = mimes;
     if let Some(focus) = state
         .seat
