@@ -135,7 +135,12 @@ fn mesh(run: &Run) -> Result<Got, String> {
 pub fn send(run: &Run, b: &Bench) -> Result<(), String> {
     let got = mesh(run)?;
     let device = [("device", "phone-1")];
-    b.wants("send_file", &device, StepOutcome::Failed, "")?;
+    // cancelled, and not failed for another reason: then the launcher says why Files is not there
+    b.wants("send_file", &device, StepOutcome::Failed, "chose no file")
+        .map_err(|e| match super::start(b.admin, "files") {
+            Ok(pid) => format!("{e}; files starts by itself as {pid}"),
+            Err(why) => format!("{e}; {why}"),
+        })?;
     if !held(&got).is_empty() {
         return Err("send_file: a cancelled choice was sent".into());
     }

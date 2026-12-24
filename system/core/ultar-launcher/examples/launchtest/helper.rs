@@ -136,7 +136,7 @@ fn stand_ins(run: &Run, seen: &Arc<Seen>) -> Result<(), String> {
 }
 
 pub(super) struct Bench<'a> {
-    admin: &'a Client,
+    pub(super) admin: &'a Client,
     shell: Client,
     pub(super) seen: Arc<Seen>,
     pub(super) documents: PathBuf,
