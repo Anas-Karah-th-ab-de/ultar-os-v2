@@ -21,6 +21,8 @@
 # the tools of the computer; the next job on this computer takes it after comparing its SHA-256 list, a second job that
 # wants it at the same time waits instead of building it again. Only for a checkout without changes. The Linux area is
 # kept by its build script and used for BEREICH_TAGE days (7); when its mirror does not answer, up to 30.
+# VORBAU_FERTIG=1: what is in $VORBAU is taken as it is (gegenprobe.py builds single pieces with a fault in them); with
+# VORBAU_PROBE=1 the piece `kern` leaves out the shipped kernel (konsole.efi stands for it) and the checks of a shipped one.
 # Exit 0 when every piece is there; 75 when what failed was a download (tools/ci/umgebung.sh), else 1.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -43,12 +45,16 @@ bau_kern() {
   # the build changes no checked-in file (device report 11.12., B4)
   local vorher nachher p
   vorher=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
-  IMG=1 bash scripts/build-kern.sh
+  [ "${VORBAU_PROBE:-0}" = 0 ] || export KERN_KONSOLE=nur
+  # COMPOSITOR_BIN: build-kern.sh puts a compositor into the image that an earlier build left in target/ - the same tree must
+  # give the same image, and the gates bring their own
+  IMG=1 COMPOSITOR_BIN=/keiner bash scripts/build-kern.sh
   nachher=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
   if [ "$vorher" != "$nachher" ]; then
     echo "FAIL  the kernel build changed checked-in files:"; diff <(echo "$vorher") <(echo "$nachher") | grep '^[<>]' | head -10; return 1
   fi
-  cp --remove-destination "$KERNZIEL/x86_64-unknown-uefi/release/ultar-kern.efi" "$1/ultar-kern.efi"
+  if [ "${VORBAU_PROBE:-0}" = 0 ]; then cp --remove-destination "$KERNZIEL/x86_64-unknown-uefi/release/ultar-kern.efi" "$1/ultar-kern.efi"
+  else cp --remove-destination "$KERNZIEL/konsole/ultar-kern.efi" "$1/ultar-kern.efi"; fi
   cp --remove-destination "$KERNZIEL/konsole/ultar-kern.efi" "$1/konsole.efi"
   # the system bus runs on the kernel in the first boot of the gates (BUSCK=<file>: a prebuilt one)
   if [ -z "${BUSCK:-}" ]; then
@@ -220,7 +226,7 @@ auslegen() {
 # the kernel under test is the shipped one: without the laboratory feature ferntest (OFFEN-PLAN 7.1b), without the GPL-2.0
 # DisplayLink driver, without the kernel console, which only the test image's kernel has. Also of a piece from the store
 pruefen() {
-  [ "$1" = kern ] || return 0
+  [ "$1" = kern ] && [ "${VORBAU_PROBE:-0}" = 0 ] || return 0
   FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$2/ultar-kern.efi" || { echo "FAIL  kernel built with ferntest"; return 1; }
   DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh "$2/ultar-kern.efi" || { echo "FAIL  kernel built with displaylink (GPL)"; return 1; }
   bash tools/release/check-kern-konsole.sh "$2/ultar-kern.efi" || { echo "FAIL  kernel built with the console"; return 1; }
@@ -228,6 +234,10 @@ pruefen() {
 stueck() { # <piece>: into $VORBAU/<piece>
   local name=$1 ziel=$VORBAU/$1 key="" platz="" t0=$SECONDS woher=gebaut rc=0
   mkdir -p "$VORBAU"
+  if [ "${VORBAU_FERTIG:-0}" = 1 ]; then
+    [ -f "$ziel/SUMMEN" ] && auslegen "$name" "$ziel" && echo "ok    VORBAU $name: vorgegeben" && return 0
+    echo "FAIL  VORBAU $name: $ziel fehlt"; return 1
+  fi
   [ -z "$LAGER" ] || key=$(schluessel "$name")
   if [ -n "$key" ]; then
     platz=$(platz_im_lager "$name" "$key"); mkdir -p "$(dirname "$platz")"
