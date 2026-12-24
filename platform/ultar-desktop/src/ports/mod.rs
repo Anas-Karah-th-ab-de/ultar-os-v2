@@ -4,6 +4,7 @@
 
 pub mod bus;
 mod bus_calls;
+mod bus_faces;
 mod bus_mesh;
 mod bus_services;
 pub mod services;

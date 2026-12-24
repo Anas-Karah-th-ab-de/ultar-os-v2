@@ -20,6 +20,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Label, Menu, MenuItem, Text, Widget};
@@ -303,12 +304,16 @@ pub(crate) fn muted(
     label: Label,
     size: TypeSize,
 ) -> Result<NodeId, UiError> {
-    ui.add(
-        parent,
-        Text::new(label)
-            .spec(TextSpec::new(size))
-            .color(ColorRole::TextMuted),
-    )
+    let spec = TextSpec::new(size).overflow(Overflow::Wrap);
+    let text = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+    ui.add(parent, text)
+}
+
+/// The summary on a card: two lines at most, the rest cut with "…" (the app page has it whole).
+pub(crate) fn summary(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+    let text = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+    ui.add(parent, text)
 }
 
 /// The kind of the main button on an app page.

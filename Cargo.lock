@@ -9724,6 +9724,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "p256 0.14.0",
  "p384 0.14.0",
+ "png 0.17.16",
  "rsa 0.10.0",
  "rustix 1.1.6",
  "serde",

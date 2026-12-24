@@ -1,15 +1,15 @@
 # Ultar OS – Handbuch
 
-Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
+Stand: 24.12.2026 · geschrieben nach dem Code und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
 
 Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
 
 ## about · Was ist Ultar OS?
-<!-- such: ultar, betriebssystem, system, version, vorabversion, beta, was ist, über -->
+<!-- such: ultar, betriebssystem, system, version, fassung, was ist, über -->
 
 Ultar OS ist ein eigenes Betriebssystem mit eigenem Kern für PCs und Handys. Jede App läuft abgeschottet in ihrer eigenen Zelle, Apps und Aktualisierungen sind signiert, und ein eingebauter Helfer erledigt Aufgaben auf Zuruf. Die Oberfläche spricht Arabisch, Deutsch und Englisch.
 
-Diese Version (0.9.5) ist eine Vorabversion: Die Software ist weitgehend gebaut und automatisch geprüft, die Prüfung auf echter Hardware läuft noch. Die genaue Version steht unter Einstellungen › Über das System.
+Welche Fassung auf deinem Gerät läuft, steht unter Einstellungen › Über das System. Neue Fassungen kommen als signierte Aktualisierung.
 
 Wo dieses Handbuch eine Grenze nennt, ist das ehrlich gemeint: lieber wissen, was noch fehlt, als vergeblich suchen.
 

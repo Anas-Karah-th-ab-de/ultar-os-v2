@@ -10,6 +10,7 @@ pub mod calls;
 pub mod characters;
 pub mod desk_files;
 pub mod drive_name;
+pub mod faces;
 pub mod figure;
 pub mod file_search;
 pub mod helper;

@@ -34,6 +34,7 @@ pub mod pe;
 pub mod service;
 pub mod sources;
 pub mod state;
+pub mod symbol;
 pub mod windows;
 pub mod winread;
 

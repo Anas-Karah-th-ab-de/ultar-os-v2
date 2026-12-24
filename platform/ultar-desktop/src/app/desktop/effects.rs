@@ -414,6 +414,7 @@ impl DesktopApp {
             // region.language changed: every text, the reading direction and the menus.
             self.shell.set_lang(self.shell.d.lang);
             self.look.lang = self.shell.d.lang;
+            self.dress_apps();
         }
         self.look.reduce_motion = v.reduce_motion;
         if let Some(ms) = v.double_click_ms {
@@ -439,10 +440,8 @@ impl DesktopApp {
     fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
         let open = self.shell.d.open;
         let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
-        if let (true, Open::Apps(_) | Open::Start(_) | Open::Overview, Some(link)) =
-            (opening, open, &self.link)
-        {
-            super::read_apps(link, &mut self.shell.d);
+        if opening && matches!(open, Open::Apps(_) | Open::Start(_) | Open::Overview) {
+            self.refresh_apps();
         }
         let built = if open == Open::None {
             None

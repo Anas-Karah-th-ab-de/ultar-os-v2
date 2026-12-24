@@ -1,15 +1,15 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
+Status: 2026-12-24 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
 ## about · What is Ultar OS?
-<!-- such: ultar, operating system, system, version, pre-release, beta, what is, about -->
+<!-- such: ultar, operating system, system, version, what is, about -->
 
 Ultar OS is an operating system of its own, with its own kernel, for PCs and phones. Every app runs sealed off in a cell of its own, apps and updates are signed, and a built-in helper does tasks when you ask. The interface speaks Arabic, German and English.
 
-This version (0.9.5) is a pre-release: the software is largely built and tested automatically, the test on real hardware is still going on. The exact version is under Settings › About.
+Settings › About shows which version runs on your device. New versions arrive as signed updates.
 
 Where this handbook names a limit, it means it: better to know what is still missing than to look for it in vain.
 

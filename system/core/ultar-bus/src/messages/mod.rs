@@ -176,6 +176,7 @@ pub mod firewall;
 pub mod folder_watch;
 pub mod foreign;
 pub mod foreign_android;
+pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
 mod launcher_files;

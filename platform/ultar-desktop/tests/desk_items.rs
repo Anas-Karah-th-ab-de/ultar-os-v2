@@ -19,8 +19,9 @@ use ultar_desktop::shell::{
 };
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
+use ultar_ui::audit;
 use ultar_ui::event::{Event, PointerButton};
-use ultar_ui::geom::{Point, Size};
+use ultar_ui::geom::{Point, Rect, Size};
 use ultar_ui::snapshot::Image;
 use ultar_ui::tokens::ThemeKind;
 
@@ -56,6 +57,45 @@ fn shortcuts(h: &Harness) -> Vec<String> {
         .iter()
         .map(|s| s.app.clone())
         .collect()
+}
+
+/// G1, 24.12.2026: „ersönlicher Ordne“ – a name wider than its cell lost both ends.
+#[test]
+fn the_names_of_the_icons_wrap_and_end_with_an_ellipsis_but_never_lose_their_beginning() {
+    let names = [
+        "Persönlicher Ordner",
+        "USB-Speicher 15,9 MB",
+        "Projekte und Unterlagen aus dem letzten Jahr.txt",
+        "مجلد المستندات الشخصية والصور القديمة",
+        "Donaudampfschifffahrtsgesellschaftskapitän",
+        "a.txt",
+    ];
+    for lang in [Lang::En, Lang::Ar] {
+        let mut h = with_shortcuts(lang, ThemeKind::Dark);
+        let file = |name: &&str| DeskFile {
+            name: (*name).into(),
+            folder: false,
+        };
+        h.shell.d.places.files = names.iter().map(file).collect();
+        let mut view = h.background();
+        let (_, drawn) = audit::record(|| render(&mut view, SCREEN));
+        let problems = audit::problems(&drawn);
+        assert!(problems.is_empty(), "{lang:?}: {problems:?}");
+        for name in names {
+            let shown = |t: &&audit::DrawnText| {
+                let end = |c: char| c == '…' || c == '\u{200E}' || c == '\u{200F}';
+                let text = t.text.trim_end_matches(end).trim_end();
+                !text.is_empty() && name.starts_with(text)
+            };
+            let text = drawn.texts.iter().find(shown);
+            let text = text.unwrap_or_else(|| panic!("{lang:?}: {name} is not there"));
+            assert!((1..=2).contains(&text.lines.len()), "{name}: {text:?}");
+            let (from, to) = (text.area.x - 1.0, text.area.right() + 1.0);
+            let inside = |l: &Rect| l.x >= from && l.right() <= to;
+            assert!(text.lines.iter().all(inside), "{name}: {text:?}");
+            assert_eq!(text.truncated, name.chars().count() > 36, "{name}: {}", text.text);
+        }
+    }
 }
 
 fn with_files() -> Harness {
