@@ -255,6 +255,13 @@ Eine Prozess-ID 0 ist eine gültige Antwort des Kerns (der Peer lebt in einem Pi
 sieht; `ultar_sys` `raw_ucred.rs`, Tests `raw_tests.rs`): entschieden wird nach der Benutzer-ID, die der Kern beim
 `connect` festhält, nie nach der Prozess-ID.
 
+### Stille hinter dem letzten Ton
+
+Die Karte läuft in einem Ring ihres Treibers um (HDA, AC'97: 341 ms), und der Treiber löscht Gespieltes nur beim
+Schreiben. Hinter dem letzten Ton schreibt der Dienst deshalb 400 ms Stille (`engine/play.rs` `TAIL`); vorher
+wiederholte die Karte das letzte Stück jedes Tons dreimal je Sekunde, bis wieder etwas spielte (QEMU 24.12.2026;
+Test `the_cards_ring_is_silent_after_the_last_sound`).
+
 ### Medien-App
 
 `app.media:launcher`: der Medienspieler spielt an `app.media.sock` (Regel `audio.play`, keine Aufnahme). Bis zum
