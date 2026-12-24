@@ -1584,12 +1584,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 enum Again {
                     Path(String),
                     Same(Fd),
-                    NoMemory,
                 }
                 // opening a file again asks its permissions for the new access mode, as on Linux: a
                 // descriptor received write-only is no way to read a file its holder may not read
                 let reopened = with(|p| p.fd(n).and_then(|d| match &d.kind {
-                    FdKind::File { path, .. } => Some(path.clone()),
+                    FdKind::File { of, path, .. } => Some(crate::ofile::host_of(of, path)),
                     _ => None,
                 }))
                 .flatten();
@@ -1600,14 +1599,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 // bytes too)
                 let again = with(|p| {
                     p.fd(n).map(|d| match &d.kind {
-                        FdKind::File { of, path, no_exec, .. } => match crate::ofile::OpenFile::open(path, of.data()) {
-                            Some(of) => Again::Same(Fd {
-                                kind: FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: *no_exec },
-                                cloexec,
-                                flags: flags as u32,
-                            }),
-                            None => Again::NoMemory,
-                        },
+                        FdKind::File { of, path, no_exec, .. } => Again::Same(Fd {
+                            kind: FdKind::File { of: of.again(), path: crate::ofile::host_of(of, path), append, write: acc != 0, no_exec: *no_exec },
+                            cloexec,
+                            flags: flags as u32,
+                        }),
                         FdKind::Dir { path, .. } => Again::Path(path.clone()),
                         _ => Again::Same(d.dup()),
                     })
@@ -1615,7 +1611,6 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 .flatten();
                 match again {
                     None => return -ENOENT,
-                    Some(Again::NoMemory) => return -ENOMEM,
                     Some(Again::Path(h)) => path = h,
                     Some(Again::Same(mut d)) => {
                         d.cloexec = cloexec;
@@ -1910,14 +1905,29 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
     }
 }
 
+/// `struct stat` of an open file without a name: its own attributes, no link.
+fn stat_gone(g: &crate::ofile::Gone) -> Vec<u8> {
+    let mut b = stat_buf(g.attr.mode, g.size, g.ino, 0);
+    b[0..8].copy_from_slice(&fs::device_of(&g.path).to_le_bytes());
+    b[16..24].copy_from_slice(&0u64.to_le_bytes());
+    b[28..32].copy_from_slice(&g.attr.uid.to_le_bytes());
+    b[32..36].copy_from_slice(&g.attr.gid.to_le_bytes());
+    b
+}
+
 fn sys_fstat(fd: u64, buf: u64) -> i64 {
+    // removed or replaced while it is open: this file, not what stands at its name now
+    if let Some(gone) = crate::ofile::gone(fd) {
+        return if put(buf, &stat_gone(&gone)) { 0 } else { -EFAULT };
+    }
     // a file's attributes are looked up after the process lock is released (a look into /proc takes it)
     let b = with(|p| {
         let d = p.fd(fd)?;
         Some(match &d.kind {
             FdKind::Console => Ok(stat_buf(0o020620, 0, 3, (136 << 8) | 0)),
             FdKind::Null | FdKind::Zero | FdKind::Random => Ok(stat_buf(0o020666, 0, 4, (1 << 8) | 3)),
-            FdKind::File { of, path, .. } => Err((path.clone(), 0o100755, of.len())),
+            // renamed since it was opened: the entry it is now
+            FdKind::File { of, path, .. } => Err((crate::ofile::host_of(of, path), 0o100755, of.len())),
             // a memory object: its size, and as many 512-byte blocks as its pages hold (all of it is allocated)
             FdKind::Mem(m, _) => {
                 let mut b = stat_buf(0o100600, m.size(), 13, 0);
@@ -2333,6 +2343,7 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
     }
+    crate::ofile::leaving(&n);
     // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
     if let Some(done) = fs::rename_disk_file(&o, &n) {
@@ -2640,6 +2651,7 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     if let Err(e) = crate::perm::may_remove(&path) {
         return e;
     }
+    crate::ofile::leaving(&path);
     if fs::unlink(&path) {
         crate::perm::forget(&path);
         crate::ofile::removed(&path);

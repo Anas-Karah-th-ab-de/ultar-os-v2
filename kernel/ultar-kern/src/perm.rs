@@ -438,7 +438,10 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
 fn fd_path(fd: u64) -> Result<String, i64> {
     use crate::proc::FdKind;
     with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { path, .. }) | Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
+        // the file it is now, after a rename too; one without a name never means what stands at its old
+        // name now (ofile/gone.rs)
+        Some(FdKind::File { of, .. }) => of.path().ok_or(-2),
+        Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
         Some(_) => Err(-EINVAL),
         None => Err(-9),
     })
