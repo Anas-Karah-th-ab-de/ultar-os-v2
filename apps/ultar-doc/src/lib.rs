@@ -28,6 +28,7 @@ pub mod paint;
 pub mod picture;
 pub mod place;
 pub mod pointer;
+pub mod print;
 pub mod recovery;
 pub mod saving;
 pub mod search;

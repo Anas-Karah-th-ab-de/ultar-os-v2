@@ -17,7 +17,7 @@ impl App {
         let Event::Key { key, modifiers: m } = event else {
             return Ok(());
         };
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         if m.ctrl && !m.alt {
@@ -71,6 +71,7 @@ impl App {
             'n' => self.new_doc(),
             'o' => self.open_other(),
             'f' => self.do_cmd(Cmd::Find),
+            'p' => self.do_cmd(Cmd::Print),
             'a' => {
                 self.doc.select_all();
                 self.moved()
@@ -116,7 +117,7 @@ impl App {
     /// Clipboard text that arrived: the app's own formatted blocks when it is the text copied
     /// here, otherwise plain text.
     pub fn pasted(&mut self, text: &str) -> Result<(), UiError> {
-        if self.ask.is_some() || text.is_empty() {
+        if self.asking() || text.is_empty() {
             return Ok(());
         }
         self.doc.burst_break();

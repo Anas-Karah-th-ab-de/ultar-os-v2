@@ -9660,6 +9660,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9839,7 +9840,9 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
  "ultar-place",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]

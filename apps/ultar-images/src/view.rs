@@ -227,7 +227,7 @@ pub fn outline(
 }
 
 /// The pixel of the unturned picture a point of the turned picture shows.
-fn source(turn: u8, size: (u32, u32), u: u32, v: u32) -> (u32, u32) {
+pub(crate) fn source(turn: u8, size: (u32, u32), u: u32, v: u32) -> (u32, u32) {
     let (w, h) = size;
     match turn % 4 {
         0 => (u, v),

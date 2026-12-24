@@ -19,6 +19,7 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
 mod dialog;
 mod files;
 mod menu;
+mod print;
 mod recovery;
 mod saving;
 mod spell;
@@ -88,6 +89,7 @@ struct Bar {
     /// Undo and redo.
     steps: [Option<NodeId>; 2],
     find: Option<NodeId>,
+    print: Option<NodeId>,
 }
 
 #[derive(Default)]
@@ -113,6 +115,8 @@ struct Tools {
     spell: spell::Spelling,
     /// Another device's entry on the clipboard (the menu says "Paste from …").
     paste_from: Option<PasteFrom>,
+    /// The print dialog (Ctrl+P).
+    print: ultar_printing::Printing,
 }
 
 /// The editor: its tree, the shown document with its text view, and the other tabs.
@@ -256,6 +260,7 @@ impl Editor {
         self.buttons()?;
         self.status()?;
         self.set_menu()?;
+        self.tools.print.rebuilt(&mut self.ui)?;
         self.draw_text()
     }
 
@@ -280,8 +285,12 @@ impl Editor {
                 Some(ui.add(bar, plain("editor.redo"))?),
             ],
             find: Some(ui.add(bar, plain("editor.find"))?),
+            print: None,
         };
         self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
+        if self.tools.print.offered() {
+            self.nodes.bar.print = Some(ui.add(bar, plain("print.open"))?);
+        }
         Ok(())
     }
 
@@ -361,6 +370,7 @@ impl Editor {
             Effect::NextTab(on) => return self.step_tab(on),
             Effect::Find(replace) => return self.open_find(replace),
             Effect::Spell => return self.open_spell(),
+            Effect::Print => return self.open_print(),
             Effect::SaveAs => {
                 let name = self.doc.name().unwrap_or_default();
                 self.flow.pick_then = None;
@@ -392,7 +402,7 @@ impl Editor {
 
     /// A key the widgets did not use (with the text focused, every key comes here).
     pub fn key(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         let Event::Key { key, modifiers } = event else {
@@ -412,12 +422,12 @@ impl Editor {
 
     /// `true` while the text has the keyboard (keys then bypass the widgets).
     pub fn text_focused(&self) -> bool {
-        self.ask.is_none() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+        !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
     }
 
     /// A pointer event (the widgets saw it too): caret, selection and scrolling in the text.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         let Some(node) = self.nodes.text else {
@@ -469,6 +479,10 @@ impl Editor {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? {
+                continue;
+            }
             if self.ask.is_some() {
                 self.dialog_action(&a)?;
                 continue;
@@ -499,6 +513,8 @@ impl Editor {
                 self.after(Effect::Find(false))?;
             } else if node == self.nodes.finder.spell.open {
                 self.after(Effect::Spell)?;
+            } else if node == n.print {
+                self.after(Effect::Print)?;
             } else if node == n.steps[0] {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();

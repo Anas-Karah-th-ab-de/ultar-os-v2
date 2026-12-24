@@ -12,6 +12,7 @@ use crate::port::PrintPort;
 use crate::raster::Drawing;
 use crate::steps::{Done, Made};
 use crate::view::Nodes;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use ultar_bus::messages::print::{Format, Found, PrintJob, Printer};
@@ -87,6 +88,8 @@ pub struct Printing {
     pub(crate) unprintable: bool,
     pub(crate) job: Option<Receiver<Done>>,
     pub(crate) making: Option<Receiver<Made>>,
+    /// The job's data is still on its way out of this process.
+    pub(crate) feeding: Arc<AtomicBool>,
     pub(crate) nodes: Nodes,
 }
 
@@ -204,6 +207,12 @@ impl Printing {
         self.job.is_some() || self.making.is_some()
     }
 
+    /// The printer would get only a part of the document if the app ended now: its window
+    /// stays open (and says so, `print.wait`) until the data is handed over.
+    pub fn holds(&self) -> bool {
+        self.feeding.load(Ordering::SeqCst)
+    }
+
     /// The dialog's message (a key).
     pub fn status(&self) -> Option<&'static str> {
         self.status
@@ -234,6 +243,7 @@ impl Printing {
             self.status = Some("print.loading");
             self.list();
         }
+        self.nodes.before = ui.focused();
         self.build(ui)
     }
 

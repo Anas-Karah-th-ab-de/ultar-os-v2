@@ -8,6 +8,7 @@ use crate::raster;
 use crate::view::Spot;
 use std::io::{ErrorKind, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use ultar_bus::messages::print::{AddOutcome, Found, PrintOutcome, Printer, MAX_COPIES};
@@ -52,6 +53,15 @@ pub fn job_key(outcome: &PrintOutcome) -> &'static str {
         PrintOutcome::Refused => "print.refused",
         PrintOutcome::Busy => "print.busy",
         PrintOutcome::KeyChanged => "print.key_changed",
+    }
+}
+
+/// The job's data is being handed over as long as this lives (also when it is never asked for).
+struct Feeding(Arc<AtomicBool>);
+
+impl Drop for Feeding {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -157,7 +167,10 @@ impl Printing {
             return;
         };
         let made = self.made.clone();
+        self.feeding.store(true, Ordering::SeqCst);
+        let feeding = Feeding(self.feeding.clone());
         let feed: Feed = Box::new(move |out: &mut dyn Write| {
+            let _until_written = feeding;
             let bytes = match made {
                 Some(bytes) => bytes,
                 None => Arc::new((paper.pdf)()?),

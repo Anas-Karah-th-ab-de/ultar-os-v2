@@ -8,10 +8,12 @@ use crate::action::AgentAction;
 use crate::app::App;
 use crate::commands::{self, Class, Cmd};
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::layout::{Flex, MainAlign};
+use ultar_ui::layout::{Flex, MainAlign, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Text, TextField};
+use ultar_ui::widgets::{
+    Button, ButtonVariant, Checkbox, Dialog, Label, Scroll, Text, TextField,
+};
 
 /// What follows once the document is saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -109,7 +111,12 @@ pub struct Nodes {
     pub replace: Option<NodeId>,
     pub replace_all: Option<NodeId>,
     pub picks: Vec<(NodeId, Pick)>,
+    /// The commands of "More"; in a low window they scroll.
+    pub rows: Option<NodeId>,
 }
+
+/// Distance of a dialog from the window's edges, and of its content from its own.
+const MARGIN: f32 = Space::S24.points();
 
 fn preview(s: &str) -> String {
     let t: String = s.chars().take(80).collect();
@@ -138,11 +145,37 @@ impl App {
         let Some(ask) = self.ask.clone() else {
             return Ok(());
         };
+        self.lay_dialog(&ask, None)?;
+        if let Some(high) = self.low_window() {
+            if let Some(dialog) = self.nodes.dialog.take() {
+                self.ui.remove(dialog)?;
+            }
+            self.nodes.picks.clear();
+            self.lay_dialog(&ask, Some(high))?;
+        }
+        if let Some(field) = self.nodes.name_field.or(self.nodes.find_field) {
+            self.ui.focus(field)?;
+        }
+        Ok(())
+    }
+
+    /// The height left for the commands of "More" when the dialog is taller than the window
+    /// (a phone): without it the last ones and "Close" would be out of reach.
+    fn low_window(&mut self) -> Option<f32> {
+        self.ui.layout();
+        let rows = self.ui.rect(self.nodes.rows?)?;
+        let last = self.ui.rect(self.nodes.cancel?)?;
+        let over = last.y + last.h + MARGIN - (self.ui.size().h - MARGIN);
+        (over > 0.0).then_some((rows.h - over).max(MARGIN))
+    }
+
+    /// Lays the question out; `high`: the height of the commands of "More" in a low window.
+    fn lay_dialog(&mut self, ask: &Ask, high: Option<f32>) -> Result<(), UiError> {
         let name = self
             .doc
             .name()
             .unwrap_or_else(|| self.ui.translator().t("doc.untitled").into_owned());
-        let title = match &ask {
+        let title = match ask {
             Ask::Unsaved { .. } => Label::key_with("doc.ask.title", &[("name", &name)]),
             Ask::Outside { .. } => Label::key_with("doc.outside.title", &[("name", &name)]),
             Ask::Name {
@@ -168,13 +201,9 @@ impl App {
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
-        self.dialog_body(dialog, &ask)?;
-        self.dialog_buttons(dialog, &ask)?;
-        self.ui.open_dialog(dialog)?;
-        if let Some(field) = self.nodes.name_field.or(self.nodes.find_field) {
-            self.ui.focus(field)?;
-        }
-        Ok(())
+        self.dialog_body(dialog, ask, high)?;
+        self.dialog_buttons(dialog, ask)?;
+        self.ui.open_dialog(dialog)
     }
 
     fn muted(&mut self, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
@@ -182,7 +211,12 @@ impl App {
             .add(parent, Text::new(label).color(ColorRole::TextMuted))
     }
 
-    fn dialog_body(&mut self, dialog: NodeId, ask: &Ask) -> Result<(), UiError> {
+    fn dialog_body(
+        &mut self,
+        dialog: NodeId,
+        ask: &Ask,
+        high: Option<f32>,
+    ) -> Result<(), UiError> {
         match ask {
             Ask::Unsaved { .. } => {
                 self.muted(dialog, Label::key("doc.ask.message"))?;
@@ -211,7 +245,7 @@ impl App {
             Ask::Find => self.find_body(dialog)?,
             Ask::Color => self.picks(dialog, &TEXT_COLORS, Pick::Text)?,
             Ask::Highlight => self.picks(dialog, &MARKS, Pick::Mark)?,
-            Ask::More => self.more_body(dialog)?,
+            Ask::More => self.more_body(dialog, high)?,
             Ask::Recover { .. } => {
                 self.muted(dialog, Label::key("doc.recover.message"))?;
             }
@@ -296,9 +330,14 @@ impl App {
         Ok(())
     }
 
-    fn more_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
-        let row = self.ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
-        for cmd in commands::more(Class::of(self.ui.size().w)) {
+    fn more_body(&mut self, dialog: NodeId, high: Option<f32>) -> Result<(), UiError> {
+        let sizing = high.map_or(Sizing::AUTO, |h| Sizing::AUTO.with_height(h));
+        let rows = Scroll::new().name(Label::key("doc.more"));
+        let rows = self.ui.add_sized(dialog, rows, sizing)?;
+        self.nodes.rows = Some(rows);
+        let row = self.ui.add(rows, Flex::row().gap(Space::S8).wrap())?;
+        let more = commands::more(Class::of(self.ui.size().w));
+        for cmd in self.offered(more) {
             let id = self.ui.add(
                 row,
                 Button::new(Label::key(commands::key(cmd))).variant(ButtonVariant::Plain),

@@ -31,6 +31,8 @@ pub enum Effect {
     Find(bool),
     /// Check the spelling from the caret on (F7).
     Spell,
+    /// Print the document (Ctrl+P).
+    Print,
     /// Close the tab that is shown (Ctrl+W).
     CloseTab,
     /// The next tab (`true`: Ctrl+Tab, Ctrl+Page Down) or the one before it.
@@ -65,6 +67,7 @@ fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
             'w' => Effect::CloseTab,
             'f' => Effect::Find(false),
             'h' => Effect::Find(true),
+            'p' => Effect::Print,
             'a' => {
                 b.select_all();
                 Effect::Moved

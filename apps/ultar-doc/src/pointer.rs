@@ -83,7 +83,7 @@ impl App {
             self.inp.pointer_state.mods = modifiers;
             return Ok(());
         }
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         match event {

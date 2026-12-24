@@ -43,6 +43,8 @@ pub(crate) struct Nodes {
     pub last: Option<Spot>,
     /// What gets the focus next (a field that just appeared or holds something wrong).
     pub next: Option<Spot>,
+    /// The app's node that had the focus before the dialog opened.
+    pub before: Option<NodeId>,
 }
 
 /// Longest address typed.
@@ -103,7 +105,9 @@ impl Printing {
         let focus = self.nodes.next.take().or(focused).or(self.nodes.last);
         self.drop_dialog(ui);
         if self.paper.is_none() {
-            self.nodes.last = None;
+            let before = std::mem::take(&mut self.nodes).before;
+            // (that node may be gone or have become unavailable meanwhile)
+            before.map(|n| ui.focus(n));
             return Ok(());
         }
         self.lay(ui, None)?;
@@ -129,12 +133,12 @@ impl Printing {
     }
 
     fn drop_dialog(&mut self, ui: &mut Ui) {
-        let last = self.nodes.last;
-        if let Some(dialog) = std::mem::take(&mut self.nodes).dialog {
+        if let Some(dialog) = self.nodes.dialog.take() {
             // it is in this tree: `Printing::rebuilt` forgot the nodes of an older one
             let _ = ui.remove(dialog);
         }
-        self.nodes.last = last;
+        self.nodes.spots.clear();
+        self.nodes.body = None;
     }
 
     /// Lays the dialog out; `high`: the height of the rows in a low window.

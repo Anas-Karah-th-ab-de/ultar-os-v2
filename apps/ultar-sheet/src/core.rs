@@ -26,6 +26,8 @@ pub enum Fx {
     Find,
     /// Open the find-and-replace bar.
     Replace,
+    /// Print the shown sheet.
+    Print,
     /// Put the focus into the formula bar.
     FormulaBar,
 }
@@ -396,6 +398,7 @@ impl Core {
             's' => return Fx::Save,
             'f' => return Fx::Find,
             'h' => return Fx::Replace,
+            'p' => return Fx::Print,
             _ => {}
         }
         self.reveal();

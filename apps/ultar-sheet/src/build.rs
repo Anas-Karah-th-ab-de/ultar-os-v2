@@ -144,6 +144,7 @@ impl SheetApp {
         self.plain(bar, Cmd::New, "sheet.new", false)?;
         self.plain(bar, Cmd::Open, "sheet.open", false)?;
         self.plain(bar, Cmd::SaveAs, "sheet.save_as", false)?;
+        self.print_button(bar)?;
         let name = self
             .core
             .book
@@ -154,6 +155,14 @@ impl SheetApp {
             Text::new(name).color(ColorRole::TextMuted),
             Sizing::grow(1),
         )?;
+        Ok(())
+    }
+
+    /// "Print" (only with a print service).
+    fn print_button(&mut self, bar: NodeId) -> Result<(), UiError> {
+        if self.print.offered() {
+            self.plain(bar, Cmd::Print, "print.open", false)?;
+        }
         Ok(())
     }
 
@@ -213,6 +222,7 @@ impl SheetApp {
             self.plain(bar, Cmd::New, "sheet.new", false)?;
             self.plain(bar, Cmd::Open, "sheet.open", false)?;
             self.plain(bar, Cmd::SaveAs, "sheet.save_as", false)?;
+            self.print_button(bar)?;
         }
         self.plain(bar, Cmd::Italic, "sheet.italic", st.italic)?;
         self.plain(bar, Cmd::Wrap, "sheet.wrap", st.wrap)?;

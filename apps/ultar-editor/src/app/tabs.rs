@@ -320,7 +320,7 @@ impl Editor {
 
     /// The window was asked to close: `Out::Close` now, or after the "save changes?" answer.
     pub fn close_requested(&mut self) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.leave_print()? || self.ask.is_some() {
             return Ok(());
         }
         let (open, running) = self.unsaved(Then::Close);

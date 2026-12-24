@@ -55,13 +55,14 @@ pub enum Cmd {
     PageToggle,
     Find,
     Pdf,
+    Print,
     More,
 }
 
 use Cmd::*;
 
 /// All commands in tool bar order.
-pub const ALL: [Cmd; 46] = [
+pub const ALL: [Cmd; 47] = [
     New,
     Save,
     Undo,
@@ -107,6 +108,7 @@ pub const ALL: [Cmd; 46] = [
     PageBreak,
     Paper,
     Pdf,
+    Print,
     More,
 ];
 
@@ -216,6 +218,7 @@ pub fn key(cmd: Cmd) -> &'static str {
         PageToggle => "doc.page",
         Find => "doc.find",
         Pdf => "doc.pdf",
+        Print => "print.open",
         More => "doc.more",
     }
 }
@@ -282,6 +285,7 @@ impl App {
             SaveAs => return self.ask_file(Then::Stay, Purpose::Save),
             Find => return self.ask_for(Ask::Find),
             Pdf => return self.ask_file(Then::Stay, Purpose::Pdf),
+            Print => return self.open_print(),
             Picture => return self.ask_file(Then::Stay, Purpose::Picture),
             Color => return self.ask_for(Ask::Color),
             Highlight => return self.ask_for(Ask::Highlight),

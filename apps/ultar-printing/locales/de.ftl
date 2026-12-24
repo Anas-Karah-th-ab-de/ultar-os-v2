@@ -45,6 +45,7 @@ print.searching = Drucker im Heimnetz werden gesucht …
 print.found = Im Heimnetz gefunden:
 print.found_none = Kein Drucker hat sich gemeldet. Gib seine Adresse ein.
 print.sent = An den Drucker gesendet
+print.wait = Der Druckauftrag wird noch übergeben – danach kannst du schließen
 print.declined = Nicht gedruckt: abgelehnt
 print.failed = Drucken ist fehlgeschlagen
 print.unreachable = Der Drucker antwortet nicht

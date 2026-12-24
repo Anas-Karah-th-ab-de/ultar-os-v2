@@ -5,23 +5,48 @@
 mod common;
 
 use common::*;
+use std::sync::Arc;
+use ultar_bus::messages::print::{AddOutcome, PrintJob, PrintOutcome, Printer};
 use ultar_doc::commands::{shown, Class, Cmd};
 use ultar_doc::dialogs::Ask;
 use ultar_doc::App;
+use ultar_printing::{Feed, PrintPort};
 
 /// Everything a command can change: the document, the caret, the question, the view, the
 /// status line.
 fn state(app: &App) -> String {
     format!(
-        "{:?}|{:?}|{:?}|{}|{}|{}|{:?}",
+        "{:?}|{:?}|{:?}|{}|{}|{}|{:?}|{}",
         app.doc.document,
         app.doc.cursor,
         app.ask,
         app.doc.zoom,
         app.doc.page_view,
         app.doc.dirty(),
-        app.message
+        app.message,
+        app.printing().0
     )
+}
+
+/// A print service without a printer: enough for its dialog.
+struct NoPrinter;
+
+impl PrintPort for NoPrinter {
+    fn printers(&self) -> Vec<Printer> {
+        Vec::new()
+    }
+
+    fn add(&self, _address: &str) -> AddOutcome {
+        AddOutcome::Declined
+    }
+
+    fn remove(&self, _id: u32) -> Vec<Printer> {
+        Vec::new()
+    }
+
+    fn print(&self, _job: &PrintJob, _feed: Feed) -> PrintOutcome {
+        PrintOutcome::NoPrinter
+    }
 }
 
 /// A wide window with two words typed and ready for `cmd`: what it acts on is there.
@@ -31,6 +56,7 @@ fn ready(cmd: Cmd) -> App {
     type_text(&mut app, "Hello world");
     match cmd {
         Cmd::Redo => press_cmd(&mut app, Cmd::Undo),
+        Cmd::Print => app.set_printer(Some(Arc::new(NoPrinter))).unwrap(),
         Cmd::Normal => press_cmd(&mut app, Cmd::H1),
         Cmd::AlignStart => press_cmd(&mut app, Cmd::AlignCenter),
         Cmd::Outdent => press_cmd(&mut app, Cmd::Indent),
