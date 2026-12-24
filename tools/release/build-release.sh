@@ -29,6 +29,7 @@ fi
 # reproducible release files (P7.1, docs/integration/release.md "Reproducible builds"): the time of the commit for
 # every time stamp, no build paths in the programs (make-vmware.sh sets the rest); tools/ci/reproduzierbar.sh compares
 umask 022
+export ULTAR_BAUPFAD_FEST=1   # the fixed build path or none (scripts/baupfad.sh)
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
 source scripts/baupfad.sh; baupfad_umgebung
 REL=out/release; [ -n "${KEEP_RELEASE:-}" ] || rm -rf "$REL"; mkdir -p "$REL"

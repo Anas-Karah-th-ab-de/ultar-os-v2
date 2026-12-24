@@ -164,6 +164,7 @@ JOBS=${JOBS:-2}
 PROGRAMME=${PROGRAMME:-ultar-init ultar-busd ultar-logd ultar-settingsd ultar-update ultar-pkg}
 CARGO_HOME_ECHT=$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)
 export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
+export ULTAR_BAUPFAD_FEST=1   # the fixed build path or none (scripts/baupfad.sh)
 export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(git -C "$SRC" log -1 --format=%ct)
 # Schalter, die der Kern zur Bauzeit liest (option_env!): nie in einem Release-Bau
 for v in $(env | sed -n 's/^\(ULTAR_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done

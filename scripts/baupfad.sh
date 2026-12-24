@@ -14,8 +14,8 @@ baupfad_cargo() {
   repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
   link=${ULTAR_BAUPFAD:-/tmp/ultar-os-bau}
   # the link of another user (root builds of another checkout on the same computer) cannot be moved in /tmp: a
-  # build nobody compares takes a path of its own; one that is compared (SOURCE_DATE_EPOCH) stops below
-  if [ -z "${ULTAR_BAUPFAD:-}${SOURCE_DATE_EPOCH:-}" ] && [ -L "$link" ] && [ "$(stat -c %u "$link")" != "$(id -u)" ]; then
+  # build nobody compares takes a path of its own; one that is compared (ULTAR_BAUPFAD_FEST=1: release, reproduzierbar.sh) stops below
+  if [ -z "${ULTAR_BAUPFAD:-}${ULTAR_BAUPFAD_FEST:-}" ] && [ -L "$link" ] && [ "$(stat -c %u "$link")" != "$(id -u)" ]; then
     link=$link-$(id -u)
     echo "BAUPFAD: /tmp/ultar-os-bau belongs to another user, building through $link" >&2
   fi
