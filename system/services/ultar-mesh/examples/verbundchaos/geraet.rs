@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use ultar_bus::message::Text;
 use ultar_bus::messages::account_service::{MeshProof, MeshProofReply};
 use ultar_bus::messages::agent::{Answer, Area, Ask, Brain, Step, StepOutcome};
 use ultar_bus::messages::launcher::{
@@ -15,7 +14,9 @@ use ultar_bus::messages::launcher::{
 };
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::IncomingRequest;
-use ultar_bus::{Broker, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
+use ultar_bus::{
+    Broker, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy, Text,
+};
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 /// Who is on the bus: the mesh, the stand-ins, and the two the script speaks as.
