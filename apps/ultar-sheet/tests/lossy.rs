@@ -64,7 +64,7 @@ fn a_file_that_was_handed_over_is_not_written_over() {
     std::fs::write(&path, RICH).unwrap();
     let mut a = app(&d, Lang::En, ThemeKind::Dark, (1280.0, 800.0));
     a.set_picker(true);
-    ctrl(&mut a, 'o');
+    a.run(ultar_sheet::cmd::Cmd::Open).unwrap();
     let mut open = std::fs::OpenOptions::new();
     let chosen = open.read(true).write(true).open(&path).unwrap();
     a.picked_open(chosen, "chosen.xlsx").unwrap();

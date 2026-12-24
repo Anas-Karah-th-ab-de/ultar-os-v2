@@ -8,7 +8,7 @@ xlsxwriter-rich.xlsx  written by xlsxwriter 3.2 (its files follow Excel's own by
 excel-shared.xlsx     the same writer, then the filled column rewritten the way Excel stores it: the formula once with
                       `t="shared"`, the other cells only name its number. NOT saved by Excel.
 libreoffice-rich.xlsx xlsxwriter-rich.xlsx opened and saved by LibreOffice.
-libreoffice-rich.docx a python-docx file with a header, a merged table cell and nested lists, saved by LibreOffice.
+libreoffice-rich.docx a python-docx file with a header, a merged table cell and a list, saved by LibreOffice.
 """
 import re
 import subprocess

@@ -266,7 +266,13 @@ fn what_a_save_would_lose_is_named() {
     for key in ["charts", "comments", "merged_cells", "borders", "hidden"] {
         assert!(office.contains(&key), "{key} missing in {office:?}");
     }
+    for key in ["protection", "outline", "print_setup"] {
+        assert!(!office.contains(&key), "{key} is not in the file: {office:?}");
+    }
     assert!(named.iter().all(|k| xlsx::FEATURES.contains(k)));
+    // a plain table of LibreOffice is no reason for a warning about these
+    let plain = xlsx::lossy_features(&fixture("libreoffice.xlsx"));
+    assert!(!plain.contains(&"protection") && !plain.contains(&"outline"), "{plain:?}");
     // what the model carries is still read, by both writers
     for file in ["xlsxwriter-rich.xlsx", "libreoffice-rich.xlsx"] {
         let wb = xlsx::read(&fixture(file)).unwrap();

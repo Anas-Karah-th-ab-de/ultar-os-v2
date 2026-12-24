@@ -60,9 +60,11 @@ fn of_element(e: &quick_xml::events::BytesStart) -> Option<&'static str> {
         b"dataValidation" => "validation",
         b"hyperlink" => "links",
         b"autoFilter" => "filter",
-        b"sheetProtection" | b"workbookProtection" => "protection",
+        // (LibreOffice writes the element in every file, mostly without any protection)
+        b"sheetProtection" if on(e, b"sheet") => "protection",
+        b"workbookProtection" if on(e, b"lockStructure") => "protection",
         b"definedName" => "names",
-        b"rowBreaks" | b"colBreaks" | b"printOptions" => "print_setup",
+        b"brk" => "print_setup",
         b"sheet" if attr(e, b"state").is_some_and(|s| s != "visible") => "hidden",
         b"col" if on(e, b"hidden") => "hidden",
         b"col" if attr(e, b"outlineLevel").is_some_and(|l| l != "0") => "outline",
@@ -108,9 +110,13 @@ fn of_sheet(xml: &[u8], add: &mut dyn FnMut(&'static str)) {
             }
         });
     }
+    let levels = cells.match_indices(" outlineLevel=\"");
+    if levels.into_iter().any(|(at, word)| !cells[at + word.len()..].starts_with('0')) {
+        add("outline");
+    }
     for (word, key) in [
         (" hidden=\"1\"", "hidden"),
-        (" outlineLevel=\"", "outline"),
+        (" hidden=\"true\"", "hidden"),
         (" t=\"array\"", "array_formulas"),
         (" t=\"dataTable\"", "array_formulas"),
     ] {
@@ -137,7 +143,12 @@ fn of_styles(xml: &[u8], add: &mut dyn FnMut(&'static str)) {
                 look.push_str(&attr(e, b"val").unwrap_or_default());
                 look.push(' ');
             }
-            b"u" | b"strike" | b"vertAlign" if part == b"fonts" => add("fonts"),
+            b"u" | b"strike" | b"vertAlign" if part == b"fonts" => {
+                let value = attr(e, b"val").unwrap_or_default();
+                if !matches!(value.as_str(), "none" | "false" | "0" | "baseline") {
+                    add("fonts");
+                }
+            }
             b"left" | b"right" | b"top" | b"bottom" | b"diagonal"
                 if part == b"borders" && attr(e, b"style").is_some_and(|s| s != "none") =>
             {

@@ -178,7 +178,7 @@ fn a_file_saved_by_libreoffice_is_read_and_written_again() {
 fn a_rich_file_saved_by_libreoffice_is_read_and_its_losses_are_named() {
     let file = include_bytes!("fixtures/libreoffice-rich.docx");
     let lost = docx::lossy_features(file);
-    for key in ["headers_footers", "merged_cells", "list_levels"] {
+    for key in ["headers_footers", "merged_cells"] {
         assert!(lost.contains(&key), "{key} missing in {lost:?}");
     }
     let d = docx::read(file).expect("reads");

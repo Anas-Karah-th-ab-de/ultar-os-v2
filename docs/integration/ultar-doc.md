@@ -114,7 +114,7 @@ Spalten, Listenebenen). Vor dem ersten Überschreiben legt die App eine Kopie
 Das Fixture `word-style.docx` ist von Hand zusammengesetzt
 (`apps/ultar-office/tests/fixtures/make_word_style.py`) und enthält Word-typische Elemente.
 Es wurde nicht von Word exportiert. `libreoffice.docx` und `libreoffice-rich.docx` hat LibreOffice 24.2 gespeichert
-(Kopfzeile, verbundene Zelle, Listenebene; `make_rich.py`). Ein Austausch mit Word ist nicht belegt.
+(Kopfzeile, verbundene Zelle, Liste; `make_rich.py`). Ein Austausch mit Word ist nicht belegt.
 
 ### Speichern über die Systemauswahl
 

@@ -26,13 +26,9 @@ fn noise(len: usize) -> Vec<u8> {
 
 /// A RAR 5 set of 64 KiB parts (the `rars` writer, Apache-2.0).
 fn parts(data: &[u8]) -> Vec<Vec<u8>> {
-    parts_of(data, 64 * 1024)
-}
-
-fn parts_of(data: &[u8], size: usize) -> Vec<Vec<u8>> {
     let mut b = rars::Builder::new(rars::version::ArchiveVersion::Rar50)
         .store(true)
-        .volume_size(Some(size));
+        .volume_size(Some(64 * 1024));
     b.add_bytes(b"big.bin".to_vec(), data.to_vec(), None, None)
         .unwrap();
     b.add_bytes(b"small.txt".to_vec(), b"hello".to_vec(), None, None)
@@ -72,27 +68,26 @@ fn a_set_of_parts_unpacks_whole_from_any_part() {
     }
 }
 
-/// The small set of the run on the Ultar kernel (`tools/kern-test/apps-funktion.py`, step "rar"):
-/// checked in, and made anew into `ULTAR_RAR_OUT`.
+/// The set `tools/kern-test/rar_satz.py` makes for the run on the Ultar kernel is one
+/// this program reads (that script writes the parts itself, without a RAR program).
 #[test]
 fn the_set_of_the_kernel_run_is_whole() {
-    let data = noise(6 * 1024);
-    if let Ok(dir) = std::env::var("ULTAR_RAR_OUT") {
-        for (i, part) in parts_of(&data, 2560).iter().enumerate() {
-            let name = format!("satz.part{}.rar", i + 1);
-            std::fs::write(std::path::Path::new(&dir).join(name), part).unwrap();
-        }
-    }
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/rar");
     let root = Root::new();
-    for i in 1..=3 {
-        let name = format!("satz.part{i}.rar");
-        let part = std::fs::read(folder.join(&name)).unwrap();
-        root.write(&format!("documents/{name}"), &part);
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tools/kern-test/rar_satz.py");
+    let made = std::process::Command::new("python3")
+        .arg(script)
+        .arg(root.path("documents"))
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    for chosen in ["satz.part1.rar", "satz.part3.rar"] {
+        let report = unpack(&root, chosen);
+        assert!(report.failed.is_empty(), "{chosen}: {:?}", report.failed);
     }
-    let report = unpack(&root, "satz.part1.rar");
-    assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(std::fs::read(root.path("documents/satz/big.bin")).unwrap(), data);
+    let whole = std::fs::read(root.path("documents/satz/big.bin")).unwrap();
+    let want: Vec<u8> = (0..6144u32).map(|i| (i * 7 + i / 256) as u8).collect();
+    assert_eq!(whole, want);
 }
 
 #[test]

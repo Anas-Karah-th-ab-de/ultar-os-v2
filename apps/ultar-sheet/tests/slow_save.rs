@@ -78,7 +78,7 @@ fn closing_waits_for_the_save() {
 #[test]
 fn changes_given_up_for_another_workbook_stay_when_none_is_chosen() {
     let (_w, mut a) = opened("sheet-cancel");
-    ctrl(&mut a, 'o');
+    a.run(Cmd::Open).unwrap();
     assert!(matches!(a.question(), Some(Ask::Unsaved(_))));
     let [_, _, discard, _] = a.dialog_nodes();
     click(&mut a, discard.unwrap());
