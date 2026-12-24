@@ -25,6 +25,8 @@ Parts:
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
                the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18)
+   kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
+               picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
@@ -1020,6 +1022,53 @@ def browser_sound(m):
     m.key("ret")
 
 
+# ---- kamera ------------------------------------------------------------------------------------------------------
+
+class Camera:
+    """The scripted USB camera beside QEMU."""
+
+    def __init__(self, prefix, way):
+        self.dir = tempfile.mkdtemp(prefix="ultar-apps-cam-")
+        self.sock, self.log = os.path.join(self.dir, "s"), prefix + "-kamera-usb.log"
+        open(self.log, "w").close()
+        self.p = subprocess.Popen([sys.executable, os.path.join(HERE, "kamera-usb.py"), self.sock, self.log, way])
+        end = time.time() + 10
+        while not os.path.exists(self.sock) and time.time() < end:
+            time.sleep(0.1)
+
+    def args(self):
+        return ["-chardev", f"socket,id=cam,path={self.sock}", "-device", "usb-redir,chardev=cam,bus=xh.0"]
+
+    def said(self, word):
+        with open(self.log, encoding="utf-8") as f:
+            return f.read().count("KAMEMU " + word)
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def camera(m, cam):
+    m.start("camera")
+    m.says("kamera-frage", ["Allow", "camera"], 30)
+    if cam.said("start"):
+        raise Fehler("the camera ran before the person said yes")
+    m.click_text("kamera-ja", "Allow once")
+    m.says("kamera-bild", ["KAMERA"], 30)
+    m.key("spc")
+    folder = AREAS + "/media-pictures/Kamera"
+    m.wait("no photo in the person's pictures", lambda: ls(m, folder).strip(), 20)
+    name = ls(m, folder).split("\n")[0].strip()
+    size = int(m.sh(f"wc -c < '{folder}/{name}'").strip() or 0)
+    head = m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1").split()
+    if size < 5000 or head != ["ff", "d8"]:
+        raise Fehler(f"{name}: {size} octets, begins with {head}")
+    m.must("stop camera")
+    m.wait("the camera is still on after the app ended", lambda: cam.said("stop") >= cam.said("start"), 30)
+    return f"asked, live picture, photo {name} ({size} octets), the camera off after the app ended"
+
+
 # ---- neustart ----------------------------------------------------------------------------------------------------
 
 def again(m):
@@ -1465,6 +1514,19 @@ def main():
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+    if "kamera" in parts:
+        cam = Camera(prefix, "iso")
+
+        def watch(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            step(m, "kamera", "camera", lambda: camera(m, cam))
+
+        try:
+            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+        finally:
+            cam.end()
     if "rechte" in parts:
         manifests = {}
         for app in ids:
