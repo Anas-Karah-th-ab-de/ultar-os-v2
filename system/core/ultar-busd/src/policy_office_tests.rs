@@ -68,8 +68,6 @@ fn the_office_service_gets_exactly_its_part() {
     }
 }
 
-/// The callers of the office service: the helper calls exactly its three methods; nobody else
-/// registers the service or calls it.
 /// OFFEN-PLAN 5.5a: the helper searches the Store's catalogue; there is nothing else to call.
 #[test]
 fn only_the_helper_searches_the_stores_catalogue() {
@@ -87,6 +85,8 @@ fn only_the_helper_searches_the_stores_catalogue() {
     }
 }
 
+/// The callers of the office service: the helper calls exactly its three methods; nobody else
+/// registers the service or calls it.
 #[test]
 fn the_helper_and_nobody_else_calls_the_office_service() {
     let policy = policy();

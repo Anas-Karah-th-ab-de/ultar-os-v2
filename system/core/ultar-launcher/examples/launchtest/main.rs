@@ -274,6 +274,7 @@ fn start(admin: &Client, app: &str) -> Result<u32, String> {
 
 mod checks;
 mod helper;
+mod office_send;
 mod own;
 
 fn stop_init(mut init: Child) -> Result<(), String> {
@@ -314,6 +315,10 @@ fn test(run: &Run) -> Result<(), String> {
 }
 
 fn main() {
+    // started by the launcher as the app `files` of the helper's run
+    if office_send::files_window() {
+        return;
+    }
     let words: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| {
         let index = words.iter().position(|word| word == name)?;
