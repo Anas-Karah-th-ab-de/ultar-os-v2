@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""The window of a program from another system, used as a person uses it, on the Ultar kernel in QEMU
+(foreign-app-kern.sh with HAND=1; OFFEN-PLAN 2.19, 2.20). `foreignapp --hand` installs the program through the
+service and starts it through the launcher; here somebody sits at the machine: keys and pointer go through QEMU's
+emulated USB keyboard and tablet, and what the window shows is read from the screen (tesseract).
+
+   foreign-fenster.py <esp.img> <disk.img> <output prefix> <program file in the machine>
+
+Steps, one line `FENSTER <step>: …` each: the window is on the screen (compared with the empty one) · typed text
+stands in it · a menu opens and goes again · pulled at its corner it gets smaller and larger, and draws itself anew ·
+its own close button ends the program. Last line `FOREIGN-FENSTER: ALLES OK (…)` or `FOREIGN-FENSTER: FEHLER …`.
+Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s)."""
+import importlib.util
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("apps_funktion", os.path.join(HERE, "apps-funktion.py"))
+af = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(af)
+Fehler = af.Fehler
+MARK = af.MARK
+WAIT = float(os.environ.get("WAIT", "1800"))
+# a pixel belongs to the window, not to its shadow, when it differs this much from the empty screen
+EDGE = 24
+
+# What is particular to a program: the words its window shows, the menu to open and a word in it, whether it takes
+# text, and the button that answers the question about text that is not saved.
+PROGRAMS = {
+    "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
+                 "answer": "Don't Save"},
+    "npp": {"words": ["File", "Edit", "Search", "Encoding"], "menu": ("Search", "Replace"), "text": True,
+            "answer": "No"},
+    "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
+           "answer": None},
+}
+
+
+class Tisch(af.Machine):
+    """The machine with the program's window on its screen."""
+
+    def reply(self, pattern, seconds, at=0):
+        """What the driver in the machine answered (a match of `pattern` behind `at`)."""
+        end = time.time() + seconds
+        rx, bad = re.compile(pattern + rb"[^\r\n]*[\r\n]"), re.compile(rb"FOREIGN-APP-KERN: FEHLER[^\r\n]*[\r\n]")
+        while True:
+            if (m := rx.search(self.buf, at)):
+                return m
+            if (m := bad.search(self.buf, at)):
+                raise Fehler(m.group(0).decode("utf-8", "replace").strip())
+            if time.time() > end or not self.pump(0.3) or self.p.poll() is not None:
+                raise Fehler(f"no answer {pattern.decode()}")
+
+    def tell(self, line):
+        """A line to the driver in the machine; where its answer begins."""
+        at = len(self.buf)
+        self.p.stdin.write(line.encode() + b"\r")
+        self.p.stdin.flush()
+        return at
+
+    def frame(self, name):
+        """The window's box: where the screen differs clearly from the empty one."""
+        from PIL import Image, ImageChops
+        now = self.shot(name)
+        pictures = [Image.frombytes("RGB", (s.w, s.h), s.px[:s.w * s.h * 3]) for s in (self.empty, now)]
+        channels = ImageChops.difference(*pictures).split()
+        most = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+        return most.point(lambda v: 255 if v > EDGE else 0).getbbox()
+
+    def still(self, name, seconds, fits):
+        """The window's box as soon as it `fits` and stays the same for a second."""
+        end, last = time.time() + seconds, None
+        while True:
+            box = self.frame(name)
+            if box and box == last and fits(box):
+                return box
+            if time.time() > end:
+                raise Fehler(f"{name}: the window does not come to rest as expected (last {box})")
+            last = box
+            self.pump(1)
+
+    def drag(self, begin, end):
+        """The left button held down from one place to the other, at a person's pace."""
+        self.move(*begin)
+        self.move(*begin)
+        self.events([{"type": "btn", "data": {"down": True, "button": "left"}}])
+        self.pump(0.2)
+        for i in range(1, 13):
+            self.move(*(round(a + (b - a) * i / 12) for a, b in zip(begin, end)))
+        self.pump(0.3)
+        self.events([{"type": "btn", "data": {"down": False, "button": "left"}}])
+        self.pump(0.5)
+
+
+def size(box):
+    return box[2] - box[0], box[3] - box[1]
+
+
+def note(step, text):
+    print(f"FENSTER {step}: {text}", flush=True)
+
+
+def install(m, file):
+    """Installed and started by the driver in the machine; the empty screen is taken before."""
+    if not m.until(af.PROMPT, 180):
+        raise Fehler("no shell prompt")
+    m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang en")
+    m.reply(rb"FOREIGN-APP: rights ok", WAIT)
+    m.empty = m.shot("0-leer")
+    app = m.reply(rb"FOREIGN-APP: HAND (\S+)", 900).group(1).decode()
+    note("start", f"{app} installed and started")
+    return app
+
+
+def appears(m, program):
+    """The program's window (after an installer's own windows): its words are on the screen."""
+    begin, end = time.time(), time.time() + 900
+    while True:
+        m.pump(2)
+        text = m.read("1-fenster")
+        if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
+            break
+        if time.time() > end:
+            raise Fehler(f"the program's window did not come (read: {text[:200]})")
+    box = m.still("1-fenster", 60, lambda b: size(b)[0] > 200 and size(b)[1] > 150)
+    share, _ = m.change(m.empty, m.shot("1-fenster"))
+    note("bild", f"{size(box)[0]}x{size(box)[1]} at {box[0]},{box[1]}, {share:.0%} of the screen, "
+         f"{time.time() - begin:.0f} s after the start")
+    return box
+
+
+def typed(m, program, box):
+    """Text typed into the window stands in it."""
+    m.click((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+    m.pump(1)
+    if program["text"]:
+        m.type(MARK)
+        m.says("2-text", [MARK], 30)
+        note("eingabe", f"“{MARK}” typed and read in the window")
+
+
+def menu(m, program):
+    """A menu opens (a window of its own over the window) and goes with Escape."""
+    title, entry = program["menu"]
+    before = m.shot("3-vorher")
+    m.click_word("3-vorher", title)
+    m.says("3-menue", [entry], 30)
+    m.key("esc")
+    m.key("esc")
+    m.wait("the menu stayed", lambda: m.change(before, m.shot("3-nachher"))[0] < 0.01, 20)
+    note("menue", f"“{title}” opened, “{entry}” read, closed again")
+
+
+def pulled(m, box):
+    """Pulled at its corner the window gets smaller, then larger, and draws itself anew."""
+    sizes = [size(box)]
+    for name, by in (("4-kleiner", (-140, -100)), ("5-groesser", (90, 70))):
+        corner = (box[2] + 3, box[3] + 3)
+        want = (size(box)[0] + by[0], size(box)[1] + by[1])
+        m.drag(corner, (corner[0] + by[0], corner[1] + by[1]))
+        box = m.still(name, 60, lambda b, w=want: abs(size(b)[0] - w[0]) <= 24 and abs(size(b)[1] - w[1]) <= 24)
+        sizes.append(size(box))
+    note("groesse", " → ".join(f"{w}x{h}" for w, h in sizes))
+    return box
+
+
+def closed(m, program, box):
+    """The program's own close button; it ends and its window is gone."""
+    at = m.tell("wer")
+    note("zelle", m.reply(rb"FOREIGN-APP: WER ([^\r\n]*)", 30, at).group(1).decode())
+    m.click(box[2] - 18, box[1] + 18)
+    if program["answer"] and program["text"]:
+        m.pump(3)
+        m.click_text("6-frage", program["answer"])
+    at = m.tell("zu")
+    answer = m.reply(rb"FOREIGN-APP: ZU ([^\r\n]*)", 120, at).group(1).decode()
+    if not answer.startswith("ended"):
+        raise Fehler(f"the program did not end after its window was closed: {answer}")
+    left, _ = m.change(m.empty, m.shot("7-zu"))
+    if left > 0.001:
+        raise Fehler(f"something of the window stayed on the screen ({left:.2%})")
+    note("schliessen", "its own button closed the window and ended the program")
+
+
+def main():
+    img, disk, prefix, file = sys.argv[1:5]
+    os.environ.setdefault("MEM", "4096")
+    name = os.path.basename(file)
+    program = next(p for key, p in PROGRAMS.items() if name.startswith(key))
+    m = Tisch(img, disk, prefix, "restrict=on")
+    try:
+        app = install(m, file)
+        box = appears(m, program)
+        typed(m, program, box)
+        menu(m, program)
+        box = pulled(m, box)
+        closed(m, program, box)
+        at = m.tell("weiter")
+        m.reply(rb"FOREIGN-APP-KERN: ALLES OK", WAIT, at)
+        print(f"FOREIGN-FENSTER: ALLES OK ({app}: window, input, menu, size, closed, removed)")
+        return 0
+    except Fehler as e:
+        try:
+            m.shot("fehler")
+        except (OSError, ValueError):
+            pass
+        print(f"FOREIGN-FENSTER: FEHLER {e}")
+        return 1
+    finally:
+        m.end()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

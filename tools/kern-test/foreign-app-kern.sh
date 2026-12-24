@@ -8,6 +8,10 @@
 # AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux); IMG=<esp
 # image>; SHOT=<png> (default out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
 # Last line: "FOREIGN-APP-KERN: ALLES OK" (and the screenshot to look at) or "FAIL  FOREIGN-APP-KERN".
+# HAND=1: the app is used at the screen as a person uses it (foreign-fenster.py: typed into, a menu, made larger,
+# closed by its own button), FILE=<.deb | .msi | .exe> (default mousepad.deb of the area; Windows programs need an
+# area with the component "windows"), SHOT is then the beginning of the pictures' names. Last line then:
+# "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
 # copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
 set -euo pipefail
@@ -15,7 +19,8 @@ cd "$(dirname "$0")/../.."
 AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ] \
+FILE="${FILE:-$AREA/mousepad.deb}"
+[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$FILE" ] \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -37,10 +42,11 @@ done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
 mkdir -p "$WORK/data/foreign"
 "${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
-cp "$AREA/mousepad.deb" "$WORK/data/mousepad.deb"
+name=$(basename "$FILE")
+cp "$FILE" "$WORK/data/$name"
 # as on a device, the service's area and the package belong to root: the service runs as root without
 # FILE_ADMIN (no DAC override), so a directory owned by the runner's user would refuse its inbox (EACCES)
-"${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/mousepad.deb"
+"${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/$name"
 size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
 # every block group initialised (no uninit_bg/metadata_csum): the kernel's allocator takes free blocks
 # from initialised groups only, and `-d` fills the first ones
@@ -48,9 +54,18 @@ size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
 "${AS_ROOT[@]}" rm -rf "$WORK/data"
 python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
 rm -f "$WORK/data.ext4"
+LOG="${LOG:-$WORK/foreign-app-kern.log}"
+if [ "${HAND:-0}" = 1 ]; then
+  SHOT="${SHOT:-out/foreign-fenster/${name%%[-.]*}}"; mkdir -p "$(dirname "$SHOT")"
+  timeout "${LIMIT:-5400}" python3 tools/kern-test/foreign-fenster.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
+    "/data/$name" > "$LOG" 2>&1 || true
+  grep -aE "^FENSTER " "$LOG" || true
+  if grep -aqiE "kernel panic|PANIK" "$SHOT.log"; then echo "FAIL  FOREIGN-FENSTER (kernel panic)"; exit 1; fi
+  if grep -aq "^FOREIGN-FENSTER: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^FOREIGN-FENSTER: ALLES OK' "$LOG")"; exit 0; fi
+  echo "FAIL  FOREIGN-FENSTER"; tail -20 "$LOG"; tr -d '\r' <"$SHOT.log" | grep -avE "^\s*$" | tail -30; exit 1
+fi
 SHOT="${SHOT:-out/foreign-app-kern.png}"
 mkdir -p "$(dirname "$SHOT")"
-LOG="${LOG:-$WORK/foreign-app-kern.log}"
 timeout 5400 python3 tools/kern-test/foreign-app-qemu.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
   "/bin/foreignapp --bin /bin --deb /data/mousepad.deb --groups --draw ${DRAW:-60} --component /bin/componenttest" > "$LOG" 2>&1 || true
 grep -aE "^(FOREIGN-APP|COMPONENT)" "$LOG" | tr -d '\r' || true
