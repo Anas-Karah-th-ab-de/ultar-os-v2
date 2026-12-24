@@ -131,7 +131,7 @@ fn on_irq(vector: u8) {
 
 /// Zähler aller 10G-Unterbrechungen (für Selbsttest/Protokoll).
 pub fn irq_count() -> u64 {
-    IRQS.lock().iter().map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed)).sum()
+    crate::apic::without_interrupts(|| IRQS.lock().iter().map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed)).sum())
 }
 
 fn r(b: u64, o: u64) -> u32 {
@@ -301,7 +301,7 @@ fn setup_msix(d: &PciDev, m: u64) -> Option<u8> {
     w(m, EITR0, 100 << 3);
     w(m, EIAC, 1); // Ursache Bit 0 quittiert sich selbst
     w(m, EIAM, 1); // Ursache Bit 0 maskiert sich beim Auslösen, Handler schaltet wieder scharf
-    IRQS.lock().push(Irq { vector, mmio: m, count: core::sync::atomic::AtomicU64::new(0) });
+    crate::apic::without_interrupts(|| IRQS.lock().push(Irq { vector, mmio: m, count: core::sync::atomic::AtomicU64::new(0) }));
     w(m, EIMS, 1); // Bit 0 scharf
     Some(vector)
 }
