@@ -73,7 +73,8 @@ Lesen ein ganzes Bild, nur das neueste. Erst wenn ein Programm öffnet, handelt 
 (15 Bilder je Sekunde), wählt die Einstellung, die die verlangte Nutzlast trägt und die der Controller gewährt,
 und hält 64 Übertragungen bereit; nur jede achte meldet sich mit einer Unterbrechung. Ein Bild entsteht aus den
 Nutzlasten bis zum Ende-Bit oder Wechsel der Bildkennung; ein verlorenes Stück, das Fehlerbit, mehr als 1 MiB oder
-kein JPEG-Anfang verwerfen es. Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
+kein JPEG-Anfang verwerfen es. Kameras mit Bulk- statt isochronem Endpunkt gehen seit 24.12.2026 ebenso (`uvc.rs`
+`Payload`: eine Nutzlast über mehrere Übertragungen; wie `gen_xhci/uvc_bulk.rs` im Kerntreiber). Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
 es liest. Abgezogen: abgemeldet, der Knoten verschwindet. Eine Kamera je Controller; der Kerntreiber geht vor.
 
 **Bluetooth (18.12.):** Einen Bluetooth-Controller (Klasse e0/01/01) meldet der Prozess über die Bluetooth-Brücke
@@ -197,8 +198,9 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
   Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. Es fehlt noch
   DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme); erst danach kann der Prozess Vorgabe werden.
 * Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
-  nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
-  C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
+  nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt; am Beelink mit C920 zu prüfen. Der
+  Kerntreiber lief am 24.12.2026 in QEMU gegen eine nachgestellte Kamera (`tools/kern-test/kamera-usb.py` über
+  usbredir, isochron und bulk, `kamera-e2e.sh` mit `KAMERA_EMU`), der Prozess noch nicht. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
 * Tonkarte: Aufnahme nur im Rechner-Test der Umrechnung belegt (QEMUs `usb-audio` hat keinen Eingang); echtes Headset
   am Gerät; höchstens vier Karten zusammen (`svcdev/pci/ton.rs` `MAX_USB`; mehrere zugleich am Gerätegriff nicht geprüft); High-Speed-Karten mit mehreren
   Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 nur mit Rechner-Tests (siehe oben); ein Knoten ohne
