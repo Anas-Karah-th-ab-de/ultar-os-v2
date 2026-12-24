@@ -1,0 +1,142 @@
+ULTAR OS – LIZENZ / LICENCE
+Fassung 1.0, 24.12.2026
+
+Copyright (c) 2026 Mohamad Anas Kara Mohamad (محمد أنس قرة محمد), KM Code Craft
+https://code-craft.tech · info@code-craft.tech
+Alle Rechte vorbehalten. All rights reserved.
+
+SPDX-License-Identifier: LicenseRef-KM-Code-Craft-Proprietary
+
+Verbindlich ist der deutsche Text; der englische ist eine Übersetzung.
+
+
+==============================================================================
+DEUTSCH
+==============================================================================
+
+1. Gegenstand
+   Diese Lizenz gilt für alles in diesem Repository und in den daraus gebauten Fassungen, was KM Code Craft
+   („Rechteinhaber“) gehört: Quell- und Objektcode, Dokumente, Gestaltung, Grafiken, Prüfungen, Bauanleitungen und
+   Modellanpassungen („Werk“). Sie gilt nicht für Teile Dritter (Ziffer 8).
+
+2. Keine Rechte durch Zugang
+   Wer das Werk sehen, laden oder ausführen kann, erhält dadurch kein Recht daran. Jede Nutzung, die hier nicht
+   ausdrücklich erlaubt ist, braucht vorher die Zustimmung des Rechteinhabers in Textform.
+
+3. Quellcode
+   Den Quellcode dürfen nur Personen nutzen, die der Rechteinhaber dazu beauftragt oder denen er es in Textform erlaubt
+   hat, und nur für diesen Zweck. Ohne Zustimmung ist insbesondere nicht erlaubt:
+   a) vervielfältigen, veröffentlichen, weitergeben, vermieten oder öffentlich zugänglich machen;
+   b) bearbeiten, übersetzen oder Teile in andere Werke übernehmen;
+   c) ein Produkt oder einen Dienst daraus bauen oder anbieten.
+
+4. Ausgelieferte Kopien
+   Wer eine Fassung von Ultar OS rechtmäßig vom Rechteinhaber oder mit dessen Zustimmung erhält, darf sie einfach
+   (nicht ausschließlich) auf so vielen Geräten installieren und bestimmungsgemäß benutzen, wie vereinbart ist, ohne
+   Vereinbarung auf einem Gerät. Eine Sicherungskopie ist erlaubt. Weitergeben darf er eine erworbene Kopie nur
+   vollständig, unverändert, mit dieser Lizenz und ohne eine eigene zu behalten. Demo- und Laborfassungen dürfen nicht
+   weitergegeben und nicht im laufenden Betrieb eingesetzt werden.
+
+5. Schutz des Werks
+   Nicht erlaubt ist,
+   a) das Werk zurückzuentwickeln, zu dekompilieren oder zu disassemblieren;
+   b) Signaturen, Startkette, Lizenz- oder Schutzmechanismen zu umgehen oder Schlüssel auszulesen;
+   c) Vermerke über Urheber, Marken und Lizenzen zu entfernen oder zu ändern.
+   Zwingende gesetzliche Rechte bleiben unberührt, insbesondere nach §§ 69d, 69e UrhG.
+
+6. Text und Data Mining, Training von KI
+   Der Rechteinhaber behält sich die Nutzung für Text und Data Mining nach § 44b Abs. 3 UrhG und Art. 4 Abs. 3 der
+   Richtlinie (EU) 2019/790 vor. Das Werk darf ohne Zustimmung nicht zum Trainieren, Anpassen oder Bewerten von
+   KI-Modellen verwendet werden. Werkzeuge, die der Rechteinhaber selbst für seine Arbeit einsetzt, sind nicht gemeint.
+
+7. Geschäftsgeheimnisse und Marken
+   Nicht öffentliche Teile des Werks sind vertraulich und Geschäftsgeheimnisse im Sinne des GeschGehG. Wer Zugang hat,
+   schützt sie angemessen und gibt sie nicht weiter; das gilt auch nach Ende des Zugangs. Frühere Veröffentlichungen
+   einzelner Stände begründen keine Lizenz. „Ultar“, „Ultar OS“, „KM Code Craft“ und die zugehörigen Zeichen dürfen nur
+   mit Zustimmung als Kennzeichen verwendet werden.
+
+8. Teile Dritter
+   Teile Dritter stehen unter ihren eigenen Lizenzen. Diese gehen für diese Teile vor; diese Lizenz schränkt keine
+   Rechte ein, die sie gewähren. Dateien und Pakete nennen ihre Lizenz selbst; ein Verzeichnis steht in
+   tools/ci/fremdbestandteile.toml, in den Lock-Dateien und im ausgelieferten System unter /usr/share/ultar/lizenzen.
+   Soweit eine solche Lizenz für eigene Teile, die damit verbunden sind, etwas anderes verlangt, gilt insoweit jene.
+
+9. Beiträge
+   Wer Code, Texte oder andere Inhalte beiträgt, versichert, dazu berechtigt zu sein, und räumt dem Rechteinhaber daran
+   unwiderruflich, unbefristet, weltweit und übertragbar das ausschließliche Recht ein, sie auf alle bekannten und
+   unbekannten Arten zu nutzen, zu ändern und zu lizenzieren, soweit nichts anderes in Textform vereinbart ist.
+
+10. Ende
+   Verstößt jemand gegen diese Lizenz, enden seine Rechte ohne Kündigung. Er löscht dann alle Kopien und bestätigt das auf
+   Verlangen in Textform. Weitere Ansprüche des Rechteinhabers bleiben bestehen.
+
+11. Gewährleistung und Haftung
+   Für entgeltlich überlassene Fassungen gelten die gesetzlichen Mängelrechte, soweit nichts anderes wirksam vereinbart
+   ist. Unentgeltlich überlassene Fassungen, Demo- und Laborfassungen werden ohne Zusage bestimmter Eigenschaften
+   überlassen. Der Rechteinhaber haftet unbeschränkt bei Vorsatz, grober Fahrlässigkeit, Verletzung von Leben, Körper
+   oder Gesundheit, nach dem Produkthaftungsgesetz und bei übernommenen Garantien. Bei leichter Fahrlässigkeit haftet er
+   nur für die Verletzung wesentlicher Pflichten und begrenzt auf den vorhersehbaren, typischen Schaden; im Übrigen ist
+   die Haftung ausgeschlossen. Für Datenverlust haftet er nur in Höhe des Aufwands, der bei regelmäßiger Sicherung
+   angefallen wäre.
+
+12. Recht
+   Es gilt deutsches Recht ohne das UN-Kaufrecht. Zwingende Verbraucherrechte am Wohnsitz des Nutzers bleiben bestehen.
+   Ist eine Bestimmung unwirksam, bleiben die übrigen wirksam.
+
+
+==============================================================================
+ENGLISH (translation, the German text is binding)
+==============================================================================
+
+1. Subject. This licence covers everything in this repository and in the versions built from it that belongs to KM Code
+   Craft (the "Rights Holder"): source and object code, documents, design, graphics, tests, build instructions and model
+   adaptations (the "Work"). It does not cover parts of others (section 8).
+
+2. No rights by access. Being able to see, download or run the Work gives no right in it. Every use not expressly allowed
+   here needs the prior consent of the Rights Holder in text form.
+
+3. Source code. Only persons whom the Rights Holder has engaged or permitted in text form may use the source code, and
+   only for that purpose. Without consent it is in particular not allowed to (a) copy, publish, pass on, rent out or make
+   it publicly available; (b) modify or translate it or take parts of it into other works; (c) build or offer a product or
+   service from it.
+
+4. Delivered copies. Whoever lawfully receives a version of Ultar OS from the Rights Holder, or with its consent, may
+   install and use it as intended, non-exclusively, on as many devices as agreed, without an agreement on one device. One
+   backup copy is allowed. An acquired copy may be passed on only complete, unchanged, with this licence and without
+   keeping one. Demo and laboratory versions may not be passed on and may not be used in production.
+
+5. Protection of the Work. It is not allowed to (a) reverse engineer, decompile or disassemble the Work; (b) circumvent
+   signatures, the boot chain, licence or protection mechanisms, or extract keys; (c) remove or change notices of authors,
+   trade marks and licences. Mandatory statutory rights remain, in particular under sections 69d and 69e of the German
+   Copyright Act (UrhG).
+
+6. Text and data mining, AI training. The Rights Holder reserves the use for text and data mining under section 44b(3)
+   UrhG and Article 4(3) of Directive (EU) 2019/790. Without consent the Work may not be used to train, adapt or evaluate
+   AI models. Tools the Rights Holder itself uses for its work are not meant.
+
+7. Trade secrets and marks. Non-public parts of the Work are confidential and trade secrets under the German Trade
+   Secrets Act (GeschGehG). Whoever has access protects them appropriately and does not pass them on, also after the
+   access has ended. Earlier publication of individual states grants no licence. "Ultar", "Ultar OS", "KM Code Craft" and
+   the related signs may be used as marks only with consent.
+
+8. Parts of others. Parts of others are under their own licences. For those parts these licences prevail; this licence
+   restricts no right they grant. Files and packages name their licence themselves; lists are in
+   tools/ci/fremdbestandteile.toml, in the lock files and, in the delivered system, under /usr/share/ultar/lizenzen. Where
+   such a licence demands something else for own parts combined with it, that licence applies to that extent.
+
+9. Contributions. Whoever contributes code, texts or other content warrants being entitled to do so and grants the Rights
+   Holder the irrevocable, perpetual, worldwide, transferable and exclusive right to use, change and license it in all
+   known and unknown ways, unless agreed otherwise in text form.
+
+10. End. Whoever breaches this licence loses the rights without notice, deletes all copies and confirms this in text form on
+   request. Further claims of the Rights Holder remain.
+
+11. Warranty and liability. For versions supplied against payment the statutory rights for defects apply unless validly
+   agreed otherwise. Versions supplied free of charge, demo and laboratory versions come without a promise of particular
+   properties. The Rights Holder is liable without limit for intent, gross negligence, injury to life, body or health,
+   under the German Product Liability Act and for guarantees given. For slight negligence it is liable only for breach of
+   essential duties and limited to the foreseeable, typical damage; any other liability is excluded. For loss of data it
+   is liable only up to the effort that would have arisen with regular backups.
+
+12. Law. German law applies, without the UN Sales Convention. Mandatory consumer rights at the user's residence remain. If a
+   provision is invalid, the others remain valid.

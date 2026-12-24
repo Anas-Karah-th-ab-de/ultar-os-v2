@@ -35,7 +35,7 @@ zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bes
 | Punkt | Priorität | Risiko und Auswirkung | Ursache | Abhängig von | Maßnahme |
 |---|---|---|---|---|---|
 | Release-Kandidat | kritisch | Abnahme gilt nur für ausgelieferte Dateien | kein Tag, keine Produktionssignatur | Inhaber | Tag setzen, Abnahme darauf wiederholen |
-| Lizenz | kritisch | Verstoß bei Auslieferung | AGPL-Office in eigenen Teilen, keine Projektlizenz | Inhaber, Anwalt | entscheiden: Quelltext, Lizenz kaufen oder trennen |
+| Lizenz von Ultar Office | hoch | Pflichten der AGPL bei Weitergabe von Ultar Office | eigene Teile sind mit ibisOffice (AGPL-3.0) verbunden | – | Entscheidung des Inhabers vom 24.12.2026: wird nicht weiter verfolgt; betrifft nur die Komponente, nicht das Grundabbild. Projektlizenz: `LICENSE` (24.12.2026, nicht anwaltlich geprüft) |
 | Secure Boot und TPM am G1 | hoch | Schutz der Daten nur nachgebildet belegt | am Gerät ausgeschaltet | Installation am G1 | eigener Lauf mit Wiederherstellungsplan |
 | Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
 | Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | nicht gelaufen | Installation am G1 | Lauf mit Last und Messung |

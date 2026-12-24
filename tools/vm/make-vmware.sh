@@ -285,6 +285,8 @@ if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen"
   [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
   echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
 fi
+# and the licence of Ultar OS itself
+mkdir -p "$R/usr/share/ultar/lizenzen"; cp LICENSE "$R/usr/share/ultar/lizenzen/ULTAR-OS.txt" || fail "LICENSE"
 # the programs link the build computer's C library statically (LGPL)
 host_licence() { # <name> <package> <common licence>: the package's copyright file and the licence it names
   mkdir -p "$R/usr/share/ultar/lizenzen/$1"
