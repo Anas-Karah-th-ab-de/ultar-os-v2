@@ -21,11 +21,14 @@ for f in kernel32.dll msvcp140.dll d3dx9_43.dll own.dll; do
   echo "64 $f" >"$L/x86_64-windows/$f"; echo "32 $f" >"$L/i386-windows/$f"
   cp "$L/x86_64-windows/$f" "$P/$S/"; cp "$L/i386-windows/$f" "$P/$W/"
 done
+X=drive_c/windows/winsxs/amd64_x
+mkdir -p "$P/$X"; cp "$L/x86_64-windows/msvcp140.dll" "$P/$X/"
 echo changed >"$P/$S/own.dll"
 echo 'only here' >"$P/$S/made.ini"
 ULTAR_WINE_LIBS="$L" sh "$HERE/make-prefix.sh" --link "$P" >"$T/out"
 ok "a library Wine brings is a link (64 bit)" [ "$(readlink "$P/$S/kernel32.dll")" = "$L/x86_64-windows/kernel32.dll" ]
 ok "a library Wine brings is a link (32 bit)" [ "$(readlink "$P/$W/kernel32.dll")" = "$L/i386-windows/kernel32.dll" ]
+ok "a runtime library beside the system's is a link" [ -L "$P/$X/msvcp140.dll" ]
 for f in "$S/msvcp140.dll" "$S/d3dx9_43.dll" "$S/own.dll" "$S/made.ini"; do
   ok "stays a file: ${f##*/}" [ -f "$P/$f" -a ! -L "$P/$f" ]
 done

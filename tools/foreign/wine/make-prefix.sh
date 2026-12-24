@@ -12,36 +12,40 @@
 set -eu
 fail() { echo "make-prefix: $*" >&2; exit 1; }
 
-# Files an installer of another program replaces in place (Microsoft's runtime libraries, DirectX
-# extras): they stay real files, writing through a link into the read-only area would fail.
+# Files in system32 and syswow64 an installer of another program replaces in place (Microsoft's
+# runtime libraries, DirectX extras): they stay real files, writing through a link into the
+# read-only area would fail. msvcrt.dll belongs to Windows itself, no installer brings it.
 replaced() {
   case "$1" in
+    msvcrt.dll) return 1 ;;
     msvc*|vcruntime*|vcomp*|concrt*|atl[0-9]*|mfc*|ucrtbase*|api-ms-win*) return 0 ;;
     d3dx*|d3dcompiler*|dxcompiler*|xinput*|x3daudio*|xaudio*|xapofx*|xactengine*|gdiplus*) return 0 ;;
   esac
   return 1
 }
 
-# link_same PREFIX: system32 from Wine's 64-bit libraries, syswow64 from its 32-bit ones.
+# link_same PREFIX: every file below C:\windows that is the same as one of Wine's libraries.
 link_same() {
   libs=''
   for l in ${ULTAR_WINE_LIBS:-/usr/lib/*-linux-gnu/wine /usr/lib/wine}; do
     [ -d "$l/x86_64-windows" ] && { libs=$l; break; }
   done
   [ -n "$libs" ] || fail "Wine's library directory was not found"
-  links=0
-  for pair in system32:x86_64-windows syswow64:i386-windows; do
-    dir="$1/drive_c/windows/${pair%%:*}" from="$libs/${pair#*:}"
-    [ -d "$dir" ] && [ -d "$from" ] || continue
-    for f in "$dir"/*; do
-      name=${f##*/}
-      [ -f "$f" ] && [ ! -L "$f" ] && [ -f "$from/$name" ] || continue
-      ! replaced "$name" || continue
-      cmp -s "$f" "$from/$name" || continue
-      ln -sf "$from/$name" "$f"
+  list="$1/files" links=0
+  find "$1/drive_c/windows" -type f >"$list"
+  while IFS= read -r f; do
+    name=${f##*/}
+    case "$f" in
+      */windows/system32/"$name"|*/windows/syswow64/"$name") ! replaced "$name" || continue ;;
+    esac
+    for from in "$libs/x86_64-windows/$name" "$libs/i386-windows/$name"; do
+      [ -f "$from" ] && cmp -s "$f" "$from" || continue
+      ln -sf "$from" "$f"
       links=$((links + 1))
+      break
     done
-  done
+  done <"$list"
+  rm -f "$list"
   echo "make-prefix: $links files are links into $libs"
 }
 
