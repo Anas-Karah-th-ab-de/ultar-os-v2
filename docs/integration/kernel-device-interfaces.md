@@ -161,7 +161,10 @@ at the start, and the main loop between two programs (`proc::run_all`: `run_one`
 interrupts; the handler needs it, too, as soon as a program reads the pointer (each report is queued in memory). An interrupt that met
 core 0 inside the heap waited, with interrupts off, for a lock its own core held – for good. That fits what was seen: only in a
 session, only while the pointer moved. This also explains the stop while the ports
-were attached. It is a finding from the code; the old design was not run again.
+were attached. Checked in QEMU/KVM on 2026-12-24: with the old
+handler the system ran 60 to 90 s without a freeze (three runs); with the heap's lock held longer on purpose wherever interrupts are
+on (4000 pauses) it stopped within 60 s in two of two runs, and the second design with the same change did not in two of two. That the
+Beelink froze for this reason is therefore likely, not proven on the device.
 
 The second design (`gen_xhci/irq.rs`, 2026-12-21) takes no lock but `REGS`, and that only by trying; the reports are read by the
 timer. One place of the same kind remained and is closed: `msi::dispatch` takes the handler table's lock in the interrupt, so
