@@ -7,7 +7,7 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 
 | Topic | Rule |
 |---|---|
-| Auth | `Authorization: Bearer <token>`. **Account token (AT):** from register/login, valid 30 days, ended by a password change. **Device token (DT):** from device registration / `device/session`, valid 24 hours, bound to one device key, ended at once when that device is removed or replaced or the password changes. "Bearer" below accepts either; "AT" / "DT" mean exactly that kind. "none" = no token needed; a token that is sent anyway is ignored on such endpoints. |
+| Auth | `Authorization: Bearer <token>`. **Account token (AT):** from register/login, valid 30 days, ended by a password change, by its holder (`/v1/account/session/end`) and together with the device that registered with it. **Device token (DT):** from device registration / `device/session`, valid 24 hours, bound to one device key, ended at once when that device is removed or replaced or the password changes. "Bearer" below accepts either; "AT" / "DT" mean exactly that kind. "none" = no token needed; a token that is sent anyway is ignored on such endpoints. |
 | Device values | Public keys (Ed25519, 32 bytes), challenges (32 bytes), challenge ids (16 bytes) and signatures (64 bytes) are base64url without padding. Device ids are 32 characters `a-z2-7`; registrations from before device keys appear as `legacy:<old id>`. What is signed: `docs/DEVICE-IDENTITY.md` §4. |
 | Errors | Every error is `{"error":"<code>"}` with the status below. Codes are stable keys, never display text. Error responses carry `Cache-Control: no-store`. |
 | Bodies | JSON, `Content-Type: application/json`, at most 16 KiB. Request target (path + query) at most 2048 bytes. |
@@ -24,7 +24,7 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 | `auth_required` | 401 | Token missing, malformed, forged or expired (`WWW-Authenticate: Bearer`). |
 | `not_entitled` | 403 | Token valid, but the account has no entitlement for this premium app / gated channel. |
 | `not_found` | 404 | Unknown app, version, channel, release or route; also malformed path identifiers. |
-| `rate_limited` | 429 | Per-client limit exceeded, or the failed-password budget of this client for this account is used up (`ULTRAOS_PASSWORD_FAILURES`, default 20 in 15 minutes; login, password change and recovery start share it), or the account has 200 failures in 15 minutes from all clients (not for a managing device's token); `Retry-After: <seconds>`. |
+| `rate_limited` | 429 | Per-client limit exceeded (requests, or file transfers / WebSockets running at the same time), or the failed-password budget of this client for this account is used up (`ULTRAOS_PASSWORD_FAILURES`, default 20 in 15 minutes; login, password change and recovery start share it), or the account has 200 failures in 15 minutes from all clients (not for a managing device's token); `Retry-After: <seconds>`. |
 | `invalid_request` | 400 | Malformed parameter or body. |
 | `payload_too_large` | 413 | Body over 16 KiB or request target over 2048 bytes. |
 | `range_not_satisfiable` | 416 | Requested byte range lies outside the file. |
@@ -76,6 +76,17 @@ Per process: request head within 10 s, whole request within 30 s (`request_timeo
 `ULTRAOS_MAX_CONNECTIONS` open connections (default 4096) and `ULTRAOS_MAX_CONNECTIONS_PER_PEER`
 per client (default 64, trusted proxies exempt); when full, the oldest idle connection is closed
 to make room.
+
+What runs at the same time, per client address also behind the reverse proxy (since 2026-12-24):
+
+| What | Default | Setting | One too many |
+|---|---|---|---|
+| file transfers | 16 | `ULTRAOS_TRANSFERS_PER_CLIENT` | `rate_limited`, `Retry-After: 10` |
+| WebSockets (`/v1/signal`, `/v1/verbund/relais`) | 256 | `ULTRAOS_SOCKETS_PER_CLIENT` | `rate_limited` instead of the upgrade |
+| bytes per second over all its transfers | 50 MiB | `ULTRAOS_RATE_PER_CLIENT` | the transfers wait |
+| bytes per second of all clients | none | `ULTRAOS_RATE_TOTAL` | the transfers wait |
+
+An answer of which the client takes nothing for 120 s is broken off.
 
 ---
 
@@ -209,6 +220,14 @@ Auth: Bearer (account or device token). `200`: `{"ended":true}` – no new token
 token issued before stops working, the caller's too; the password, the devices and a pending recovery stay, a
 device gets a new token with its key (`/v1/device/session`). Also for portal accounts, which have no password
 here. Signalling sockets are not closed (they are opened with the device key, not with a token).
+Errors: `auth_required`, `portal_required`, `rate_limited`.
+
+### POST `/v1/account/session/end`
+Auth: Bearer. `200`: `{"ended":true}`. Ends the session of the token that asks: an account token alone, a
+device token with every other token of its device (which stays registered and gets a new one with its key).
+The other sessions of the account go on. A device calls it when its person signs out. An account token also
+ends when the device that registered with it is removed or replaced (`/v1/device/remove`, `/replace`, a finished
+recovery): whoever has the lost device has that token.
 Errors: `auth_required`, `portal_required`, `rate_limited`.
 
 ---

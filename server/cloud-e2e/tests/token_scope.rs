@@ -73,8 +73,7 @@ fn token_is_not_forwarded_to_an_external_download_location() {
 fn who_signs_out_leaves_no_token_that_still_works() {
     let s = Stack::start();
     let anna = s.signed_in("anna");
-    let again = s.anonymous().login("anna", "password-123").unwrap();
-    let other = ultar_cloud::Client::new(&s.base(), Some(again));
+    let other = s.again("anna");
     assert!(anna.entitlements().is_ok());
     anna.end_session().unwrap();
     let ended = |c: &ultar_cloud::Client| {
