@@ -87,8 +87,10 @@ fn the_pill_looks_as_designed() {
         let mut h = Harness::with(d, lang, theme);
         let mut screen = blank_of(theme, SCREEN);
         let bar = Size::new(SCREEN.w, 56.0);
-        over(&mut screen, &mut h.bar, bar, (0, (SCREEN.h - 56.0) as i32));
-        over(&mut screen, &mut pill, place.surface, place.offset);
+        let top = (SCREEN.h - 56.0) as i32;
+        over(&mut screen, &mut h.bar, bar, (0, top));
+        let at = (place.offset.0, top + place.offset.1);
+        over(&mut screen, &mut pill, place.surface, at);
         check("view-watched", lang, theme, &screen, &mut problems);
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
