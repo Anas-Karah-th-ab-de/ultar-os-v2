@@ -28,6 +28,6 @@ while [ "$(/bin/busybox date +%s)" -lt "$bis" ]; do /bin/busybox usleep 300; don
 echo LAST-ENDE
 L
 mcopy -o -i "$W/esp.img" "$W/xhci-last.sh" ::/bin/ || exit 1
-truncate -s 32M "$W/stick.img"; mkfs.vfat "$W/stick.img" >/dev/null
+truncate -s 32M "$W/stick.img"
 if timeout 600 python3 tools/kern-test/xhci-kern.py "$W/esp.img" "$W/stick.img" "$LOG" "${SEKUNDEN:-40}"; then echo "XHCI-KERN: ALLES OK"
 else echo "XHCI-KERN: FEHLER ($LOG)"; exit 1; fi
