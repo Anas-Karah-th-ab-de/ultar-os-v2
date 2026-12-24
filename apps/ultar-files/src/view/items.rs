@@ -259,6 +259,10 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         let at = items.len() - 1;
         items.insert(at, share);
     }
+    if s.selected.is_empty() {
+        let hidden = entry(Command::Hidden).checked(s.sides.over.hidden);
+        items.push(hidden.separated());
+    }
     // in the folder of a removable drive: erase and format it
     if crate::update_jobs::drive_shown(s).is_some() {
         items.push(entry(Command::Format).separated());

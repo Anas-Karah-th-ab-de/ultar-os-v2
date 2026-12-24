@@ -365,6 +365,7 @@ files.shared.hint = ما شاركته مع تطبيق أو جهاز مقترن. 
 files.shared.none = لا شيء مشترك.
 files.shared.with = مشترك مع {target}
 files.shared.stop = إيقاف مشاركة «{name}»
+files.cmd.hidden = إظهار الملفات المخفية
 files.cmd.share = مشاركة مع
 files.notice.imported = {count ->
     [zero] لم يُنسخ أي ملف

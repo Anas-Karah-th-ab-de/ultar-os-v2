@@ -1,6 +1,7 @@
 //! The second side of the window and the quick look by Space (see [`crate::panes`]).
 
-use super::{item, list_trash, App};
+use super::pages::shown_items;
+use super::{list_trash, App};
 use crate::action::{Command, Effect, Target};
 use crate::fs::AreaId;
 use crate::update;
@@ -16,9 +17,9 @@ impl App {
         let listed = if p.folder.area == AreaId::Trash {
             list_trash(&self.fs)
         } else {
-            self.fs
-                .list(&p.folder)
-                .map(|v| v.into_iter().map(item).collect())
+            let hidden = self.state.sides.over.hidden;
+            let all = self.fs.list(&p.folder);
+            all.map(|v| shown_items(v, hidden, &mut Vec::new()))
         };
         match listed {
             Ok(items) => {

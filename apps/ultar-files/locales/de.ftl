@@ -325,6 +325,7 @@ files.shared.hint = Was du für eine App oder ein gekoppeltes Gerät freigegeben
 files.shared.none = Nichts ist freigegeben.
 files.shared.with = Freigegeben für {target}
 files.shared.stop = Freigabe von „{name}“ beenden
+files.cmd.hidden = Versteckte Dateien anzeigen
 files.cmd.share = Freigeben für
 files.notice.imported = {count ->
     [one] Eine Datei kopiert

@@ -121,7 +121,9 @@ pub fn target(s: &State) -> Option<Loc> {
 /// Whether handing over `loc` would replace a file that is there ("Save as").
 pub fn replaces(s: &State, loc: &Loc) -> bool {
     let save = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::Save);
-    save && loc.name().is_some_and(|name| s.item(name).is_some())
+    let unseen = &s.sides.over.unseen;
+    let there = |name: &str| s.item(name).is_some() || unseen.iter().any(|n| n == name);
+    save && loc.name().is_some_and(there)
 }
 
 /// "Choose" / "Save here": the choice goes out, or first the question whether the file there is

@@ -1,10 +1,39 @@
 //! The start page, "This device" and the search everywhere of the window (boards
 //! ExplorerStart, ExplorerDevice; `crate::overview`): what they read from the file system.
 
-use super::App;
+use super::{item, App};
+use crate::fs::{Entry, Kind, Loc};
+use crate::model::Item;
 use crate::overview::{self, Page};
 
+/// The items of a listing that are shown; names that begin with a dot only when they are wanted
+/// (`hidden`), else they go to `unseen`.
+pub(super) fn shown_items(all: Vec<Entry>, hidden: bool, unseen: &mut Vec<String>) -> Vec<Item> {
+    let mut shown = Vec::with_capacity(all.len());
+    for e in all {
+        match !hidden && e.name.starts_with('.') {
+            true => unseen.push(e.name),
+            false => shown.push(item(e)),
+        }
+    }
+    shown
+}
+
 impl App {
+    /// Whether `loc` is there and no folder.
+    pub(super) fn is_file(&self, loc: &Loc) -> bool {
+        self.fs.stat(loc).is_ok_and(|e| e.kind != Kind::Folder)
+    }
+
+    /// A choice that was given a file to start with begins in its folder, with the file selected.
+    pub(super) fn start_beside_a_file(&mut self) {
+        let start = self.state.folder.clone();
+        if let (Some(folder), true) = (start.parent(), self.is_file(&start)) {
+            self.state.folder = folder;
+            self.state.selected = start.name().map(str::to_owned).into_iter().collect();
+        }
+    }
+
     /// Reads what the page shown needs: the storages and how full they are, or the hits of
     /// the search everywhere.
     pub(crate) fn reload_pages(&mut self) {

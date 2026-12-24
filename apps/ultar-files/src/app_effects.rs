@@ -95,6 +95,8 @@ impl App {
         let item = self.state.folder.clone();
         if let (Some(parent), Some(name)) = (item.parent(), item.name()) {
             let name = name.to_owned();
+            // (what is asked for by name is shown)
+            self.state.sides.over.hidden |= name.starts_with('.');
             self.state.folder = parent;
             self.reload();
             if self.state.item(&name).is_none() {

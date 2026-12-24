@@ -307,10 +307,9 @@ fn tools(
     if !narrow {
         ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
     }
-    let name = Label::key_with(
-        "files.search",
-        &[("place", &ui.translator().t(title_key(s)))],
-    );
+    let place = super::area_label(s, &s.folder.area);
+    let place = place.resolve(ui.translator()).into_owned();
+    let name = Label::key_with("files.search", &[("place", &place)]);
     let field = SearchField::new(name.clone())
         .placeholder(name)
         .text(&s.search.query);
@@ -386,10 +385,6 @@ fn wide_tools(
         b.mark(preview, Target::Preview);
     }
     Ok(())
-}
-
-fn title_key(s: &State) -> &'static str {
-    s.folder.area.label_key()
 }
 
 /// The picker's bar: what is asked for and where the person is, what the asking app gets,

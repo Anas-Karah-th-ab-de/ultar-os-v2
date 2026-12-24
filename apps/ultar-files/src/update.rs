@@ -437,6 +437,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
+        Command::Hidden => crate::panes::toggle_hidden(s),
         Command::Glance => match sel.into_iter().next() {
             Some(loc) if !s.in_trash() => vec![Effect::Glance(loc)],
             _ => Vec::new(),
@@ -459,15 +460,11 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             [one] if one.reachable => send_to_device(s, &one.id),
             _ => Vec::new(),
         },
-        Command::Eject => match &s.folder.area {
-            AreaId::Drive(_) => s
-                .drives
-                .iter()
-                .find(|d| d.area == s.folder.area)
-                .map(|d| vec![Effect::Eject(d.id.clone())])
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        },
+        Command::Eject => {
+            let drive = s.drives.iter().find(|d| d.area == s.folder.area);
+            let eject = drive.map(|d| Effect::Eject(d.id.clone()));
+            eject.into_iter().collect()
+        }
         _ => Vec::new(),
     }
 }

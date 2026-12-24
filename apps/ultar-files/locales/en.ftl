@@ -325,6 +325,7 @@ files.shared.hint = What you shared with an app or a paired device. Apps get a r
 files.shared.none = Nothing is shared.
 files.shared.with = Shared with {target}
 files.shared.stop = Stop sharing “{name}”
+files.cmd.hidden = Show hidden files
 files.cmd.share = Share with
 files.notice.imported = {count ->
     [one] One file copied

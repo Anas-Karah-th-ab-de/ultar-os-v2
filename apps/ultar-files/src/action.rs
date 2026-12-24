@@ -160,6 +160,8 @@ pub enum Command {
     /// "Share with ▸": the apps and paired devices are the entries of the submenu
     /// (`crate::outer::SHARE_APP`, `SHARE_DEVICE` + index).
     ShareWith,
+    /// Show the items whose name begins with a dot, or hide them again (Ctrl+H).
+    Hidden,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -175,7 +177,7 @@ pub const SHOW_IN_FOLDER: u32 = 900;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 24] = [
+    pub const ALL: [Command; 25] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -200,6 +202,7 @@ impl Command {
         Command::Glance,
         Command::Pin,
         Command::ShareWith,
+        Command::Hidden,
     ];
 
     /// Menu item id.
@@ -239,6 +242,7 @@ impl Command {
             Command::SendToDevice => "files.cmd.send_to_device",
             Command::Pin => "files.cmd.pin",
             Command::ShareWith => "files.cmd.share",
+            Command::Hidden => "files.cmd.hidden",
         }
     }
 }

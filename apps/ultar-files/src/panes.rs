@@ -286,6 +286,14 @@ fn glance_step(s: &mut State, ahead: bool) -> Vec<Effect> {
     }
 }
 
+/// Shows the items whose name begins with a dot, or hides them again: programs keep their state in
+/// such files, they are nobody's documents.
+pub fn toggle_hidden(s: &mut State) -> Vec<Effect> {
+    s.sides.over.hidden = !s.sides.over.hidden;
+    s.selected.retain(|name| !name.starts_with('.'));
+    vec![Effect::Reload, Effect::FocusItems]
+}
+
 /// Keys that must reach Files before the widgets (a list would page with Ctrl+PageDown, a
 /// field would keep F6).
 pub fn is_shortcut(key: Key, m: Modifiers) -> bool {
@@ -308,6 +316,7 @@ pub fn key(s: &mut State, key: Key, m: Modifiers) -> Option<Vec<Effect>> {
             ('t', true) => reopen_tab(s),
             ('w', false) => close_tab(s, current(s)),
             ('d', true) => toggle_dual(s),
+            ('h', false) => toggle_hidden(s),
             _ => return None,
         },
         Key::Tab | Key::PageDown if ctrl => step_tab(s, !m.shift || key == Key::PageDown),

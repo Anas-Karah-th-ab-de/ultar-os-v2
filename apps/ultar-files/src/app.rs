@@ -183,7 +183,13 @@ impl App {
                 self.state.folder = loc;
             }
         }
-        action.filter(|_| pick.is_none())
+        if pick.is_some() {
+            self.start_beside_a_file();
+            return None;
+        }
+        // the address of a file shows its folder with the file selected
+        let file = self.is_file(&self.state.folder);
+        action.or(file.then_some(crate::uri::UriAction::Show))
     }
 
     /// A choice that takes only some places shows only those, and starts in one of them.
@@ -249,16 +255,18 @@ impl App {
 
     /// Lists the folder again (search and thumbnails included).
     pub fn reload(&mut self) {
+        let mut unseen = Vec::new();
+        let hidden = self.state.sides.over.hidden;
         let listed = if self.state.folder.area.is_outer() {
             self.list_outer().map(|v| v.into_iter().map(item).collect())
         } else if self.state.in_trash() {
             list_trash(&self.fs)
         } else {
-            self.fs
-                .list(&self.state.folder)
-                .map(|v| v.into_iter().map(item).collect())
+            let all = self.fs.list(&self.state.folder);
+            all.map(|v| pages::shown_items(v, hidden, &mut unseen))
         };
         let s = &mut self.state;
+        s.sides.over.unseen = unseen;
         match listed {
             Ok(items) => {
                 // pictures made before stay with their unchanged item: looked up by name (one
