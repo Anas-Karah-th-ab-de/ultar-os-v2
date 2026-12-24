@@ -124,7 +124,7 @@ jobs:
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
+        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py && bash tools/ci/test-reste-beenden.sh
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         if: ${{ !cancelled() }}
