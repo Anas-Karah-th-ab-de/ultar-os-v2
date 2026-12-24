@@ -101,7 +101,7 @@ pub fn head(
     ui: &mut Ui,
     b: &mut Built,
     side: NodeId,
-    folder: &Loc,
+    (s, folder): (&State, &Loc),
     front: bool,
 ) -> Result<(), UiError> {
     let flex = Flex::row().cross(CrossAlign::Center).padding(Padding {

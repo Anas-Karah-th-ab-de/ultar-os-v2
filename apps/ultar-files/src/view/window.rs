@@ -3,7 +3,6 @@
 
 use super::{dialogs, items, place_icon, sides, Built, SEARCH, SIDEBAR, TOOLBAR};
 use crate::action::Target;
-use crate::fs::{AreaId, Loc};
 use crate::model::State;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -187,10 +186,10 @@ fn two_sides(
     for first in [true, false] {
         let side = column(ui, first)?;
         if first == d.at_start {
-            sides::head(ui, b, side, &d.pane.folder, false)?;
+            sides::head(ui, b, side, (s, &d.pane.folder), false)?;
             sides::other(ui, b, side, d, s.outside.date_order)?;
         } else {
-            sides::head(ui, b, side, &s.folder, true)?;
+            sides::head(ui, b, side, (s, &s.folder), true)?;
             items::build(ui, b, side, s)?;
         }
     }
