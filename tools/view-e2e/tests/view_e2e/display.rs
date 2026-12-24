@@ -117,6 +117,15 @@ impl Display {
         });
     }
 
+    /// Where the pointer is, and the window it is over.
+    pub fn pointer(&self) -> (f64, f64, String) {
+        self.run(|comp| {
+            let p = &comp.state.pointer;
+            let over = p.focus.and_then(|f| comp.state.surface(f.key));
+            (p.x, p.y, over.map(|s| s.title.clone()).unwrap_or_default())
+        })
+    }
+
     /// What is on the screen.
     pub fn frame(&self) -> Picture {
         self.run(|comp| {
