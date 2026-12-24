@@ -142,6 +142,9 @@ markiert. Belegte, nie geschriebene Blöcke (`fallocate`) gelten als Lücke; sie
 Abschluss zurück. Der Baum selbst (`ext4/tree.rs`) nennt je Eintrag den Ort in der Datei. Der Kern legt selbst keine Lücken an:
 Schreiben hinter das Ende und `ftruncate` füllen weiter mit Nullen.
 
+**`uninit_bg` ohne `metadata_csum` (seit 24.12.2026).** Die Prüfsumme der Gruppendeskriptoren ist dort CRC-16 statt CRC-32C
+(`gd_csum`, `ultar_ext4::crc16`); vorher wurde so ein Dateisystem – auch jedes, das `volumed` selbst anlegt – nur lesend eingehängt.
+
 **Was von der Platte kommt, hält den Kern nicht an (SECURITY-AUDIT K-07).** Satzlängen, Namenslängen, Extents und
 Gruppendeskriptoren sind Fremddaten (ein Stick, eine Karte). Beim Schreiben eines Verzeichnisses sucht
 `ultar_ext4::dirent::slot` den Platz für den neuen Eintrag und `dirent::find` den zu entfernenden Namen; beide
