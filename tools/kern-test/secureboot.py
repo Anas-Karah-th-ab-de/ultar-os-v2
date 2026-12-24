@@ -376,9 +376,13 @@ def sb_auth(loader_sb):
                         "-subj", f"/CN=second {n}/", "-keyout", os.path.join(d2, n + ".key"),
                         "-out", os.path.join(d2, n + ".crt")], check=True, stderr=subprocess.DEVNULL)
     second = [os.path.join(d2, "KEK.key"), os.path.join(d2, "KEK.crt")]
-    neu = os.path.join(W, "loader-auth2.efi")
+    # another build of the loader (time stamp in the PE header): the revocation names the image without its signature,
+    # so the same loader signed by another key would be blocked with it
+    neu, d = os.path.join(W, "loader-auth2.efi"), bytearray(open(os.path.join(W, "loader-labor.efi"), "rb").read())
+    struct.pack_into("<I", d, struct.unpack_from("<I", d, 0x3c)[0] + 8, 0x5EA50000)
+    open(neu + ".in", "wb").write(d)
     subprocess.run(["sbsign", "--key", os.path.join(d2, "db.key"), "--cert", os.path.join(d2, "db.crt"), "--output", neu,
-                    os.path.join(W, "loader-labor.efi")], check=True, stderr=subprocess.DEVNULL)
+                    neu + ".in"], check=True, stderr=subprocess.DEVNULL)
     kern = image("sba-k7.efi", 7)
 
     def starts(name, loader, v):
