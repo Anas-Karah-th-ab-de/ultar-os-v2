@@ -16,6 +16,10 @@ pub trait Transport {
     fn send(&mut self, f: &Frame) -> Result<()>;
     /// The next received frame, if any.
     fn recv(&mut self) -> Option<Result<Frame>>;
+    /// Whether what carries the frames is gone for good: nobody waits for an answer then.
+    fn gone(&mut self) -> bool {
+        false
+    }
 }
 
 /// Time for deadlines and waits.
@@ -100,6 +104,8 @@ pub trait Cfg {
 pub const TIMEOUT_US: u64 = 1_000_000;
 /// Attempts per request (lost frames are retried).
 pub const ATTEMPTS: u32 = 3;
+/// Looks for an answer (10 µs apart) between two looks whether the host interface is still there.
+const GONE_EVERY: u32 = 100;
 
 /// [`Cfg`] over a [`Transport`].
 pub struct Chan<T: Transport, C: Clock> {
@@ -185,14 +191,19 @@ impl<T: Transport, C: Clock> Chan<T, C> {
         for _ in 0..ATTEMPTS {
             self.t.send(&frame)?;
             let end = self.clock.now_us() + self.timeout_us;
+            let mut looks = 0u32;
             loop {
                 if let Some(r) = self.pump(Some((route, addr))) {
                     return r;
+                }
+                if looks % GONE_EVERY == GONE_EVERY - 1 && self.t.gone() {
+                    return Err(Error::Gone);
                 }
                 if self.clock.now_us() >= end {
                     break;
                 }
                 self.clock.delay_us(10);
+                looks += 1;
             }
         }
         Err(Error::Timeout)

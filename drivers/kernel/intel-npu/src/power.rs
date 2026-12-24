@@ -123,6 +123,9 @@ pub fn up(hw: &mut impl Hw, ratios: &Ratios) -> Result<UpReport> {
         wp0_failed: pll::drive(hw, ratios, false).is_err(),
         d0i3_failed: d0i3(hw, false).is_err(),
     };
+    if gone(hw) {
+        return Err(crate::Error::DeviceGone);
+    }
     pll::drive(hw, ratios, true)?;
     host_ss_configure(hw)?;
     hw.rmw(AON_VPU_IDLE_GEN, VPU_IDLE_GEN_EN, 0);
@@ -158,6 +161,24 @@ pub fn down(hw: &mut impl Hw, ratios: &Ratios) -> Result<()> {
     let reset = ip_reset(hw);
     let clock = pll::drive(hw, ratios, false);
     reset.and(clock)
+}
+
+/// Whether nobody answers any more: the state and a fuse of the power unit both read all ones.
+pub fn gone(hw: &mut impl Hw) -> bool {
+    hw.read(VPU_STATUS) == u32::MAX && hw.read(FMIN_FUSE) == u32::MAX
+}
+
+/// Power-down for good (the driver leaves). An NPU that is gone reaches no memory any more either: that counts, and it
+/// is not waited for.
+pub fn halt(hw: &mut impl Hw, ratios: &Ratios) -> Result<()> {
+    if gone(hw) {
+        return Ok(());
+    }
+    let done = down(hw, ratios);
+    if done.is_err() && gone(hw) {
+        return Ok(());
+    }
+    done
 }
 
 /// The hardware version of a powered NPU.
@@ -286,6 +307,39 @@ pub(crate) mod tests {
         assert_eq!(s.writes_to(WP_REQ_PAYLOAD1), [0x0080_0000]);
         assert!(s.first_write(VPU_IP_RESET) < s.first_write(WP_REQ_CMD));
         assert_eq!(s.get(VPU_STATUS), 0);
+    }
+
+    #[test]
+    fn halted_for_good_or_not_confirmed() {
+        let mut s = npu();
+        let r = Ratios::read(&mut s);
+        up(&mut s, &r).unwrap();
+        halt(&mut s, &r).unwrap();
+        assert_eq!(s.get(VPU_STATUS), 0);
+        // the reset of the IP never ends: no confirmation, and the clock goes off all the same
+        let mut s = npu();
+        up(&mut s, &r).unwrap();
+        s.on_write(VPU_IP_RESET, Box::new(|_, _, _| {}));
+        s.writes.clear();
+        assert!(halt(&mut s, &r).is_err());
+        assert_eq!(s.writes_to(WP_REQ_PAYLOAD1), [0x0080_0000]);
+    }
+
+    #[test]
+    fn gone_at_any_moment_power_up_and_down_end_soon() {
+        let mut whole = npu();
+        let r = Ratios::read(&mut whole);
+        up(&mut whole, &r).unwrap();
+        halt(&mut whole, &r).unwrap();
+        for n in 0..whole.reads {
+            let mut s = npu();
+            s.gone_after = Some(n);
+            let before = s.now_us();
+            let _ = up(&mut s, &r);
+            assert_eq!(halt(&mut s, &r), Ok(()), "after {n} reads");
+            let took = s.now_us() - before;
+            assert!(took < 2_000_000, "after {n} reads: {took} us");
+        }
     }
 
     #[test]

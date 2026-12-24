@@ -167,7 +167,7 @@ pub fn stop(npu: &mut Npu) -> Result<(), String> {
         super::irq::disarm(&mut npu.mmio);
         dev.stop(&mut npu.mmio);
         crate::kprintln!("[intel-npu] power-down; highest clock while running: {} MHz", peak_mhz());
-        r = power::down(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
+        r = power::halt(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
         npu.generation += 1;
     }
     RUNNING.store(false, core::sync::atomic::Ordering::Relaxed);

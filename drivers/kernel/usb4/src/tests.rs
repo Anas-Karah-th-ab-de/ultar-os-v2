@@ -342,6 +342,63 @@ fn whole_stack_over_the_host_interface_rings() {
     assert_eq!(regs[&(crate::nhi::RX_RING_BASE + 12)], 0x0100_0008);
 }
 
+/// A running domain over the rings of a host interface, with a dock and its tunnels.
+fn running() -> (Rc<RefCell<SimNhi>>, Chan<Link<NhiRegs, Mem>, NhiClock>, Cm) {
+    let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
+    let mem = |base| Mem { base, bytes: Rc::new(RefCell::new(vec![0u8; ring_bytes(8)])) };
+    let (tx, rx) = (mem(0x1000_0000), mem(0x2000_0000));
+    let nhi = Rc::new(RefCell::new(SimNhi::new(f.clone(), vec![tx.clone(), rx.clone()])));
+    let mut link = Link::new(NhiRegs(nhi.clone()), 8, tx, rx).unwrap();
+    link.start();
+    let mut c = Chan::new(link, NhiClock(nhi.clone()));
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 20_000);
+    nhi.borrow_mut().deliver();
+    cm.poll(&mut c);
+    assert_eq!(cm.tunnels.len(), 2, "{:?}", cm.log);
+    (nhi, c, cm)
+}
+
+#[test]
+fn a_domain_that_is_shut_down_has_no_tunnel_and_no_ring() {
+    let (nhi, mut c, mut cm) = running();
+    assert!(nhi.borrow().rings_on());
+    assert!(cm.shut_down(&mut c));
+    assert!(cm.tunnels.is_empty() && !nhi.borrow().rings_on());
+}
+
+#[test]
+fn a_ring_that_stays_on_is_no_confirmation() {
+    let (nhi, mut c, mut cm) = running();
+    nhi.borrow_mut().stuck = true;
+    assert!(!cm.shut_down(&mut c));
+}
+
+#[test]
+fn gone_at_any_moment_the_teardown_ends_soon() {
+    let whole = {
+        let (nhi, mut c, mut cm) = running();
+        let before = nhi.borrow().accesses;
+        assert!(cm.shut_down(&mut c));
+        let after = nhi.borrow().accesses;
+        after - before
+    };
+    for n in 0..whole {
+        let (nhi, mut c, mut cm) = running();
+        let start = nhi.borrow().fabric.borrow().now;
+        {
+            let mut s = nhi.borrow_mut();
+            s.gone_after = Some(s.accesses + n);
+        }
+        assert!(cm.shut_down(&mut c), "after {n} of {whole}");
+        let took = nhi.borrow().fabric.borrow().now - start;
+        // every request notices it within a millisecond; without that each took three seconds
+        assert!(took < 2_000_000, "after {n}: {took} us");
+    }
+}
+
 #[test]
 fn report_lists_routers_ports_and_tunnels() {
     let (f, mut c) = setup();

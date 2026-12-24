@@ -1,7 +1,8 @@
 //! The connection manager's reactions: hot plug and unplug, the PCIe switch, stopping.
 
-use crate::chan::{Cfg, Notice};
+use crate::chan::{Cfg, Chan, Clock, Notice};
 use crate::cm::Cm;
+use crate::nhi::{Dma, Link, Regs};
 use crate::regs::kind;
 use crate::route::Route;
 use crate::tunnel::{Kind, Tunnel};
@@ -143,5 +144,14 @@ impl Cm {
     /// Tears down every tunnel (driver stops).
     pub fn stop(&mut self, c: &mut impl Cfg) {
         self.drop_where(c, |_| true, &|_| false);
+    }
+
+    /// Takes the domain behind a host interface down: every tunnel, then the rings. `true`: the interface confirmed that
+    /// its rings are off (or is gone), so their memory may go back.
+    pub fn shut_down<R: Regs, M: Dma, C: Clock>(&mut self, c: &mut Chan<Link<R, M>, C>) -> bool {
+        if !c.t.away() {
+            self.stop(c);
+        }
+        c.t.stop()
     }
 }

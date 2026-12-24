@@ -180,15 +180,20 @@ impl<M: Dma> Ring<M> {
         (i + 1) % self.size
     }
 
-    /// Turns the ring off and clears its registers.
-    pub fn stop(&mut self, r: &mut impl Regs) {
+    /// Turns the ring off and clears its registers. `false`: it is still on – then its addresses stay, or it would fetch
+    /// its descriptors from address 0.
+    pub fn stop(&mut self, r: &mut impl Regs) -> bool {
         r.write32(self.options(), 0);
+        if r.read32(self.options()) & RING_ENABLE != 0 {
+            return false;
+        }
         r.write32(self.regs(), 0);
         r.write32(self.regs() + 4, 0);
         r.write32(self.regs() + 8, 0);
         r.write32(self.regs() + 12, 0);
         self.head = 0;
         self.tail = 0;
+        true
     }
 
     /// Programs and enables the ring; a receive ring gets all its buffers posted.
@@ -330,10 +335,16 @@ impl<R: Regs, M: Dma> Link<R, M> {
         self.rx.start(&mut self.regs);
     }
 
-    /// Stops both rings.
-    pub fn stop(&mut self) {
-        self.tx.stop(&mut self.regs);
-        self.rx.stop(&mut self.regs);
+    /// Stops both rings. `true`: the interface shows them off, or it is gone – only then may their memory go back.
+    pub fn stop(&mut self) -> bool {
+        let tx = self.tx.stop(&mut self.regs);
+        let rx = self.rx.stop(&mut self.regs);
+        tx && rx || self.away()
+    }
+
+    /// Whether nobody answers at the interface any more: its capabilities never read all ones.
+    pub fn away(&mut self) -> bool {
+        self.regs.read32(CAPS) == u32::MAX
     }
 
     /// Transmit frames the hardware has not finished.
@@ -354,6 +365,10 @@ impl<R: Regs, M: Dma> crate::chan::Transport for Link<R, M> {
 
     fn recv(&mut self) -> Option<Result<Frame>> {
         self.rx.recv(&mut self.regs)
+    }
+
+    fn gone(&mut self) -> bool {
+        self.away()
     }
 }
 

@@ -42,6 +42,8 @@ static DOMAINS: Mutex<Vec<Domain>> = Mutex::new(Vec::new());
 static LAST_POLL: AtomicU64 = AtomicU64::new(0);
 static OPTIN_DONE: AtomicBool = AtomicBool::new(false);
 static PCIE: AtomicBool = AtomicBool::new(false);
+/// Domains are to run ([`start`], [`stop`]): one that is bound later starts at once.
+static WANTED: AtomicBool = AtomicBool::new(false);
 
 /// BAR 0 of a host interface.
 #[derive(Clone, Copy)]
@@ -173,6 +175,24 @@ impl Driver for Drv {
         ident::matches(d.vendor, d.device, class)
     }
 
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    /// Teardown: the tunnels go (what hangs behind a PCIe tunnel leaves like something pulled out), then the rings.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let mut doms = DOMAINS.lock();
+        let Some(i) = doms.iter().position(|x| x.pci.id() == d.id()) else {
+            return Ok(());
+        };
+        let dom = doms.remove(i);
+        drop(doms);
+        if dom.run.is_some_and(|r| !end(r)) {
+            return Err(String::from("the rings of the host interface stay on"));
+        }
+        Ok(())
+    }
+
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[0]
             .filter(|b| !b.io && b.addr != 0 && b.size >= 0x4_0000)
@@ -200,7 +220,7 @@ impl Driver for Drv {
             "[usb4] {} {model}: {rings} rings, firmware ready {fw}",
             d.id()
         );
-        DOMAINS.lock().push(Domain {
+        let mut dom = Domain {
             pci: d.clone(),
             model,
             integrated,
@@ -208,7 +228,11 @@ impl Driver for Drv {
             rings,
             run: None,
             error: None,
-        });
+        };
+        if WANTED.load(Ordering::Relaxed) {
+            dom.error = start_domain(&mut dom).err();
+        }
+        DOMAINS.lock().push(dom);
         Ok(())
     }
 }
@@ -281,7 +305,7 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     let mut cm = Cm::new(policy);
     if let Err(e) = cm.start(&mut chan) {
         let diag = diagnosis(&mut chan);
-        chan.t.stop();
+        end((chan, cm));
         return Err(format!("host router: {e} ({diag})"));
     }
     for l in &cm.log {
@@ -293,6 +317,7 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
 
 /// Starts every domain; returns one line per domain.
 pub fn start() -> Vec<String> {
+    WANTED.store(true, Ordering::Relaxed);
     let mut out = Vec::new();
     for dom in DOMAINS.lock().iter_mut() {
         let r = start_domain(dom);
@@ -307,12 +332,22 @@ pub fn start() -> Vec<String> {
 
 /// Stops every domain (tunnels down, rings off).
 pub fn stop() {
+    WANTED.store(false, Ordering::Relaxed);
     for dom in DOMAINS.lock().iter_mut() {
-        if let Some((mut chan, mut cm)) = dom.run.take() {
-            cm.stop(&mut chan);
-            chan.t.stop();
+        if dom.run.take().is_some_and(|r| !end(r)) {
+            kprintln!("[usb4] {}: rings not confirmed off, their memory stays", dom.pci.id());
         }
     }
+}
+
+/// Takes a running domain down. `true`: its interface confirmed that the rings are off, their memory went back; else the
+/// memory stays where the interface may still reach it.
+fn end((mut chan, mut cm): (KChan, Cm)) -> bool {
+    let off = cm.shut_down(&mut chan);
+    if !off {
+        core::mem::forget(chan);
+    }
+    off
 }
 
 /// Called from `devices::poll`: hot plug and the opt-in file.

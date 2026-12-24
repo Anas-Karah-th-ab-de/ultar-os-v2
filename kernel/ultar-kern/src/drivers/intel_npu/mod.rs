@@ -52,6 +52,25 @@ impl Driver for Drv {
         d.vendor == ident::VENDOR && ident::known(d.device)
     }
 
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    /// Programs hold job contexts: their buffers are mapped into the NPU.
+    fn in_use(&self, _d: &PciDev) -> bool {
+        DEVICE.lock().as_ref().and_then(|n| n.dev.as_ref()).is_some_and(|d| d.contexts() > 0)
+    }
+
+    /// Teardown: interrupt sources off, the firmware stopped, the IP reset, the clock off; its memory goes back
+    /// ([`run::stop`]), then its message. Programs that still have the node open get "no device".
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let taken = DEVICE.lock().take();
+        BOUND.store(false, core::sync::atomic::Ordering::Relaxed);
+        let done = taken.map_or(Ok(()), |mut npu| run::stop(&mut npu));
+        irq::release(d);
+        done
+    }
+
     fn probe(&self, d: &PciDev) -> Result<()> {
         let model = ident::lookup(d.device).map_err(|e| format!("{e}"))?;
         let mut mmio = hw::Mmio::of(d)?;
