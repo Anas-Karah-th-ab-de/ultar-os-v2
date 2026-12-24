@@ -11,7 +11,8 @@
 #   deliver.sh apps       <upload.zip> <out>                store packages (pack-upload.sh apps)
 #   deliver.sh components <upload.zip> <out>                one runtime component (pack-upload.sh components)
 #   deliver.sh models <id>.modelpack.toml <out>             a model pack's manifest (tools/release/models), signed with
-#                                                           the store key; its parts go on sticks (model-stick.sh)
+#                                                           the store key; the parts beside it go along (modell-holen.py),
+#                                                           without any they go on sticks (model-stick.sh)
 #   deliver.sh update     <upload.zip> <out>                system update (pack-upload.sh update)
 #   deliver.sh os <version> <channel> <notes.json> <out> <file>...   installation media (build-release.sh)
 #
@@ -38,7 +39,7 @@ V=$REPO/tools/release/vps
 GH=$REPO/tools/release/gh-deliver.py
 fail() { echo "DELIVER: FEHLER ($*)" >&2; exit 1; }
 KIND=${1:-}
-[ -n "$KIND" ] || { sed -n '9,14p' "$0"; exit 2; }
+[ -n "$KIND" ] || { sed -n '9,16p' "$0"; exit 2; }
 
 if [ "$KIND" = tools ]; then
   DIR=${2:?the directory for the programs}
@@ -151,8 +152,11 @@ models)
   # the store key, checked against the public key the devices trust (tools/release/keys/store.ed25519)
   "$TOOLS/ultar-modelpack" sign-ext "$T/m/$(basename "$M")" --signer "$ULTAR_SIGNER" --name store \
     --expect "$KEYS/store.ed25519" || fail "signing the manifest"
-  python3 -I "$GH" index models "$T/m" "$OUT" --commit "$COMMIT" ;;
-*) sed -n '9,14p' "$0"; exit 2 ;;
+  # parts (named by their SHA-256) beside the manifest: all of them go into the release, or it stops
+  parts=(); D=$(cd "$(dirname "$M")" && pwd)
+  [ -z "$(find "$D" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}' -print -quit)" ] || parts=(--parts "$D")
+  python3 -I "$GH" index models "$T/m" "$OUT" --commit "$COMMIT" "${parts[@]}" ;;
+*) sed -n '9,16p' "$0"; exit 2 ;;
 esac
 evidence "${OUT:-$3}"
 echo "DELIVER: OK ($KIND -> $(ls "${OUT:-$3}" | wc -l) files, ultar-delivery.json)"
