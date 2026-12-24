@@ -4,7 +4,7 @@
 //! place = Place::of_url(url)            where it should go
 //! addrs = look-up of place.host         by the caller, for every request again
 //! permit = gate.ask(&place, &addrs, now)?     connect to permit.addr, nowhere else
-//! … answer with a redirect: gate.redirect(&place, location, now)? → the next place, from the top
+//! … a redirect as the answer: gate.redirect(&place, location, now)? → the next place, from the top
 //! ```
 //!
 //! `now` is a clock that never goes back (milliseconds since any start): the time of a grant
