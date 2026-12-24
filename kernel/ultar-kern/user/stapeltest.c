@@ -7,6 +7,9 @@
  *    12 MiB deep and dies of SIGSEGV.
  * 2. Thread stack: a 64-KiB stack with a PROT_NONE guard page below it and a marker page below that;
  *    a thread recursing over its end dies of SIGSEGV, the marker stays untouched.
+ * 3. A call may name a buffer in a part of the main stack the program never touched (a large array of a
+ *    function, `read` as its first use): the kernel puts the pages in place as at an access of the program.
+ *    Below the growth area it stays EFAULT.
  * Built-in counter-checks (the test would notice a missing protection): the same runs with the marker
  * page put directly below the growth area by MAP_FIXED, and with the guard page left writable – the
  * marker must then be overwritten. A test that cannot see an overwrite proves nothing.
@@ -162,8 +165,40 @@ static void thread_stack(void) {
     munmap(r, len);
 }
 
+/* pages of the main stack, `mb` MiB below this frame, that nobody but the kernel has touched so far */
+static void kernel_first(const char *who, long mb) {
+    char *deep = (char *)__builtin_frame_address(0) - (mb << 20), text[] = "vom Kern", zero[16] = "x", none[16] = "", what[160];
+    int p[2];
+    ssize_t r = pipe(p) == 0 && write(p[1], text, sizeof text) == sizeof text ? read(p[0], deep, sizeof text) : -2;
+    snprintf(what, sizeof what, "%s: read in einen nie berührten Teil des Hauptstapels (%zd)", who, r);
+    check(what, r == sizeof text && !memcmp(deep, text, sizeof text));
+    r = write(p[1], deep - (1 << 20), sizeof zero);
+    snprintf(what, sizeof what, "%s: write aus einem nie berührten Teil gibt Nullen (%zd)", who, r);
+    check(what, r == sizeof zero && read(p[0], zero, sizeof zero) == sizeof zero && !memcmp(zero, none, sizeof zero));
+    errno = 0;
+    r = write(p[1], "y", 1) == 1 ? read(p[0], (char *)(stack_top() - STACK_MAX - PAGE), 1) : -2;
+    snprintf(what, sizeof what, "%s: read unter den Stapelbereich -> EFAULT", who);
+    check(what, r == -1 && errno == EFAULT);
+    close(p[0]);
+    close(p[1]);
+}
+
+static void kernel_stack_pages(void) {
+    kernel_first("Kern zuerst", 2);
+    fflush(stdout);
+    pid_t c = fork();
+    if (c == 0) {
+        fails = 0;
+        kernel_first("Kern zuerst, im Kind", 5);
+        _exit(fails ? 1 : 0);
+    }
+    int st = 0;
+    check("Kern zuerst: Kind lief durch", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
+    kernel_stack_pages();
     main_stack();
     thread_stack();
     printf("STAPELTEST: %s\n", fails ? "FEHLER" : "ALLES OK");

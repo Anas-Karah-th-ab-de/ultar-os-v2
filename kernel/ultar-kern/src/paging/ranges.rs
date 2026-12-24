@@ -3,7 +3,7 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
 /// The low window (start, end) that holds all of `[va, end)`, if any.
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
@@ -291,6 +291,28 @@ impl AddrSpace {
         self.fault_hint.store(i, Ordering::Relaxed);
         Some((r.2, r.3))
     }
+
+    /// The space of a new program whose main stack ends at `top` and may grow to `room` bytes.
+    pub fn with_stack(mut self, top: u64, room: u64) -> AddrSpace {
+        self.stack = (top - room, top);
+        self
+    }
+
+    /// The main stack grew down to `va`.
+    pub fn grow_stack(&self, va: u64) -> Fault {
+        self.map(va & !0xfff, true, false).map_or(Fault::NoMemory, |_| Fault::Mapped)
+    }
+
+    /// The page at `va` that a call of the process needs and that is not there: as at an access of the program
+    /// itself, one of a reserved range or of the main stack – a program may name a buffer in a part of its
+    /// stack that it never touched (OFFEN-PLAN 3.16: such a `read` gave `EFAULT`).
+    pub(super) fn reach(&self, va: u64) -> Fault {
+        match self.fault_in(va) {
+            Fault::NotReserved if va >= self.stack.0 && va < self.stack.1 => self.grow_stack(va),
+            r => r,
+        }
+    }
+
     /// Whether an own user page lies in `[va, end)`; tables that are absent or the kernel's are skipped
     /// a whole level at a time (a reservation of gigabytes costs a few steps).
     pub(super) fn any_page(&self, va: u64, end: u64) -> bool {

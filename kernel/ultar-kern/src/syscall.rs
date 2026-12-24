@@ -5119,10 +5119,10 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
         p.g.auxv = img.auxv.clone();
-        p.g.space = Some(Arc::new(img.space));
-        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
+        p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
+        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;

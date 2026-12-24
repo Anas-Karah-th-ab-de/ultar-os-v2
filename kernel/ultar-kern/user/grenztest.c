@@ -433,6 +433,7 @@ void positive_tests(void) {
 
 int main(int argc, char **argv) {
     const char *only = argc > 1 ? argv[1] : "";
+    if (!strcmp(only, "warte")) for (;;) pause(); /* list_tests */
     if (access("/bin/hallo-glibc", F_OK) != 0) bin_dir = "/boot/efi/bin";
     long kernel_before = kernel_own(), free_before = free_kb(), tables_before = keyed_num("/proc/ultar/gruppen", "stapeltabellen");
     long bad_before = keyed_num("/proc/ultar/gruppen", "fehlfreigaben");
@@ -451,6 +452,7 @@ int main(int argc, char **argv) {
     if (!*only || !strcmp(only, "stuecke")) piece_tests();
     if (!*only || !strcmp(only, "grenzen")) limit_tests();
     if (!*only || !strcmp(only, "anteile")) share_tests();
+    if (!*only || !strcmp(only, "listen")) list_tests();
     if (!*only || !strcmp(only, "angriffe")) attack_tests();
     if (!*only || !strcmp(only, "dynamik")) dynamic_tests();
     long bad = keyed_num("/proc/ultar/gruppen", "fehlfreigaben"), emergency = keyed_num("/proc/ultar/gruppen", "benutzt");

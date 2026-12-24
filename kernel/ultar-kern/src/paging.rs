@@ -204,6 +204,8 @@ pub struct AddrSpace {
     lazy_end: AtomicU64,
     /// index in `lazy` of the range the last page fault hit (`ranges.rs` `reserved_rights`)
     fault_hint: AtomicUsize,
+    /// the main stack may grow from the second address down to the first ([`AddrSpace::with_stack`])
+    stack: (u64, u64),
     /// shared mappings (`MAP_SHARED` of a memory object, the framebuffer): (start, end, what). Their
     /// pages carry no ownership bit – nothing here frees them; the entry keeps the object alive.
     pub shared: spin::Mutex<alloc::vec::Vec<(u64, u64, crate::memfd::Backing)>>,
@@ -249,7 +251,7 @@ impl AddrSpace {
     pub fn new() -> Option<AddrSpace> {
         let (p, sicht) = sicht::Sicht::neu()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), stack: (0, 0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -456,7 +458,7 @@ impl AddrSpace {
             return Some(pa);
         }
         // Kern greift auf eine reservierte, noch leere Seite zu → jetzt belegen
-        if self.fault_in(va) != Fault::Mapped {
+        if self.reach(va) != Fault::Mapped {
             return None;
         }
         here(self.walk(va)?)

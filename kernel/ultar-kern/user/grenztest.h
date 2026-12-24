@@ -99,5 +99,6 @@ void attack_tests(void);
 void dynamic_tests(void);
 void piece_tests(void);
 void share_tests(void);
+void list_tests(void);
 
 #endif

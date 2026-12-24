@@ -1176,7 +1176,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
     let g = Group {
-        space: Some(Arc::new(img.space)),
+        space: Some(Arc::new(img.space.with_stack(img.stack_top, STACK_MAX))),
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
@@ -2204,10 +2204,7 @@ fn page_in(cr2: u64, absent: bool) -> crate::paging::Fault {
         return s.break_share(cr2);
     }
     match s.fault_in(cr2) {
-        Fault::NotReserved if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match s.map(cr2 & !0xfff, true, false) {
-            Some(_) => Fault::Mapped,
-            None => Fault::NoMemory,
-        },
+        Fault::NotReserved if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => s.grow_stack(cr2),
         r => r,
     }
 }

@@ -43,7 +43,8 @@ impl AddrSpace {
     /// The address space of a child (`fork`): tables of its own, the same pages, copied at the first
     /// write of either side. `None`: no memory for the tables – this side then finds its pages alone again.
     pub fn fork(&self) -> Option<AddrSpace> {
-        let n = AddrSpace::new()?;
+        let mut n = AddrSpace::new()?;
+        n.stack = self.stack;
         {
             let from = self.lazy.lock();
             let mut to = crate::mem::try_with_capacity(from.len())?;
@@ -158,7 +159,7 @@ impl AddrSpace {
             }
             return here(e);
         }
-        if self.fault_in(va) != Fault::Mapped {
+        if self.reach(va) != Fault::Mapped {
             return None;
         }
         here(self.walk(va)?)
