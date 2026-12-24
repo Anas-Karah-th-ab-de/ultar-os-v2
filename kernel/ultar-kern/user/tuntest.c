@@ -196,8 +196,9 @@ static void locked(int tun) {
     char b[20] = "";
     CHECK(connect(c, (void *)&lan, sizeof lan) == 0 && read(c, b, sizeof b - 1) > 0 && strstr(b, "LAN-OK"), "the own network stays reachable");
     close(c);
+    // (the attempt repeats itself after 0.4, 0.8, 1.6 … s)
     long before = held();
-    sleep(5);
+    for (int i = 0; i < 160 && held() == before; i++) usleep(100000);
     CHECK(held() > before && before >= 0, "the attempt from before the lock is held back (%ld, %ld)", before, held());
     close(early);
 }

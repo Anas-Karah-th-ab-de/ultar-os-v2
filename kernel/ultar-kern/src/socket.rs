@@ -1181,6 +1181,7 @@ fn resend_smaller(s: &mut Sock, mss: u32) {
     learn_path_mss(s.rip, mss);
     crate::kprintln!("[tcp] segments of a connection lowered to {mss} bytes (a router said so)");
     if !s.unacked.is_empty() {
+        s.cong.too_big(s.snd_nxt);
         s.resend_first();
     }
 }

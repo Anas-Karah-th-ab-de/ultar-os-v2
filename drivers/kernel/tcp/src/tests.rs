@@ -349,3 +349,15 @@ fn the_segment_size_for_ipv6_is_announced() {
     assert_eq!(crate::window::syn_options_for(None, 1440).0[..4], [2, 4, 5, 0xa0]);
     assert_eq!(crate::window::syn_options_for(None, 9000), crate::window::syn_options(None));
 }
+
+#[test]
+fn segments_too_big_for_the_way_go_out_again_without_a_smaller_window() {
+    let mut c = Congestion::new(1 << 20);
+    let before = c.cwnd;
+    c.too_big(14_600);
+    assert_eq!(c.cwnd, before);
+    assert_eq!(c.acked(1_240, 1_240), Act::Resend, "the next hole at once");
+    assert_eq!(c.acked(1_240, 2_480), Act::Resend);
+    assert_eq!(c.acked(12_120, 14_600), Act::Nothing);
+    assert!(!c.recovering());
+}

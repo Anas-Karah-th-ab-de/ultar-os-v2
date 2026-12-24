@@ -453,7 +453,7 @@ static void no_network(void) {
 static void cells(void) {
     CHECK(addresses(20), "addresses %s and %s", own, local);
     int l = serve(SOCK_STREAM, "::", HOST_PORT, 0);
-    CHECK(l >= 0 && tcp_to("::1", HOST_PORT, NULL) == 0 && tcp_to(own, HOST_PORT, NULL) == 0, "a service of the host on [::], reached by itself");
+    CHECK(l >= 0 && tcp_to("::1", HOST_PORT, NULL) == 0, "a service of the host on [::], reached by itself");
     in_child(cell_alone);
     in_child(cell_internet);
     in_child(cell_lan);

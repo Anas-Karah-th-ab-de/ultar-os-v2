@@ -129,6 +129,16 @@ impl Congestion {
         self.duplicates = 0;
         self.recovery = Some((nxt, Cause::Timeout));
     }
+
+    /// A router said that the segments in flight were too large (RFC 1191 §6.5; the caller sends the
+    /// oldest again, smaller): everything up to `nxt` is lost, each acknowledgement brings the next piece.
+    /// That is no sign of congestion, the window stays.
+    pub fn too_big(&mut self, nxt: u32) {
+        self.duplicates = 0;
+        if self.recovery.is_none() {
+            self.recovery = Some((nxt, Cause::Timeout));
+        }
+    }
 }
 
 /// Half the flight, at least two segments (RFC 5681 (4)).
