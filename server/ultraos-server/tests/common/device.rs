@@ -2,7 +2,7 @@
 //! `docs/DEVICE-IDENTITY.md` §4 built independently of the server code, and the HTTP / WebSocket
 //! steps of the protocol.
 
-use super::{Reply, TestServer};
+use super::{Reply, TestServer, SECRET};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use futures_util::{SinkExt, StreamExt};
@@ -56,6 +56,18 @@ pub fn transcript(
     t.extend_from_slice(&(extra.len() as u16).to_be_bytes());
     t.extend_from_slice(extra);
     t
+}
+
+/// Another session of the account and the time of `token` (a token that is none stays as it is).
+/// Every real device has a token of its own, and takes it along when it leaves the account
+/// (`src/sessions.rs`); the tests hold one token per account and pass it to all their devices.
+fn own_session(token: &str) -> String {
+    use ultraos_server::auth::{issue_session, verify_token_claims};
+    let own = verify_token_claims(&SECRET, token).and_then(|t| {
+        let left = t.expires - ultraos_server::db::now();
+        issue_session(&SECRET, t.account_id, left, t.epoch)
+    });
+    own.unwrap_or_else(|| token.to_owned())
 }
 
 pub struct TestDevice {
@@ -154,8 +166,14 @@ impl TestDevice {
         format!("ultar-device-mesh-v1 {} {proof}", self.public_b64())
     }
 
-    /// Full registration; returns the reply.
+    /// Full registration in the account of `token`, with a session of the device's own; returns
+    /// the reply.
     pub fn register_reply(&self, s: &TestServer, token: &str, name: &str) -> Reply {
+        self.register_with(s, &own_session(token), name)
+    }
+
+    /// Full registration with exactly this token.
+    pub fn register_with(&self, s: &TestServer, token: &str, name: &str) -> Reply {
         let c = self.challenge(s, "register", Some(token));
         let signature = self.sign("ultar-device-register-v1", &c, b"");
         s.post(

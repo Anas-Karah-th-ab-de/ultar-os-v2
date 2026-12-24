@@ -129,6 +129,14 @@ impl TestServer {
         reply.json()["token"].as_str().unwrap().to_string()
     }
 
+    /// Signs in to an account made by [`TestServer::register`]: a session with a token of its own.
+    pub fn sign_in(&self, username: &str) -> String {
+        let body = serde_json::json!({"username": username, "password": "password-123"});
+        let reply = self.post("/v1/account/login", None, &body);
+        assert_eq!(reply.status, 200, "{}", reply.text());
+        reply.json()["token"].as_str().unwrap().to_string()
+    }
+
     pub fn write_file(&self, name: &str, content: &[u8]) -> PathBuf {
         let path = self.dir.path().join(name);
         std::fs::write(&path, content).unwrap();

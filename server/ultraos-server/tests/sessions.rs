@@ -69,17 +69,11 @@ fn the_operator_ends_the_sessions_of_an_account_by_its_name() {
     assert_eq!(rows, 1);
 }
 
-fn sign_in(s: &TestServer, name: &str) -> String {
-    let login = json!({"username": name, "password": "password-123"});
-    let reply = s.post("/v1/account/login", None, &login).json();
-    reply["token"].as_str().unwrap().to_owned()
-}
-
 #[test]
 fn one_session_ends_and_the_others_of_the_account_go_on() {
     let s = TestServer::start();
     let first = s.register("anna");
-    let (second, third) = (sign_in(&s, "anna"), sign_in(&s, "anna"));
+    let (second, third) = (s.sign_in("anna"), s.sign_in("anna"));
     assert_eq!(s.post(END_THIS, None, &json!({})).status, 401);
     let reply = s.post(END_THIS, Some(&second), &json!({}));
     assert_eq!((reply.status, reply.json()), (200, json!({"ended": true})));
@@ -109,12 +103,13 @@ fn a_device_ends_its_own_session_and_comes_back_with_its_key() {
 #[test]
 fn a_removed_device_takes_the_token_of_its_person_with_it() {
     let s = TestServer::start();
-    let (home, lost) = (s.register("anna"), sign_in(&s, "anna"));
+    let (home, lost) = (s.register("anna"), s.sign_in("anna"));
     let (pc, laptop) = (TestDevice::new(1), TestDevice::new(2));
-    pc.register(&s, &home);
-    laptop.register(&s, &lost);
-    // the laptop starts again and enters itself once more, as the account service does
-    laptop.register(&s, &lost);
+    assert_eq!(pc.register_with(&s, &home, "pc").status, 200);
+    // the laptop starts twice and enters itself each time, as the account service does
+    for _ in 0..2 {
+        assert_eq!(laptop.register_with(&s, &lost, "laptop").status, 200);
+    }
     assert!(works(&s, &lost));
     let body = json!({"device_id": laptop.id()});
     let reply = s.post("/v1/device/remove", Some(&pc.session(&s)), &body);

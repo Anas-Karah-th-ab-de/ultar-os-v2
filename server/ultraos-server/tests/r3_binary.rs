@@ -248,7 +248,10 @@ fn device_life(server: &Server) -> Seen {
     let token = text(&a, "token");
     let mut tokens = vec![token.clone()];
     tokens.push(register(server, &mut seen, &phone, &token));
-    tokens.push(register(server, &mut seen, &tablet, &token));
+    // every device has a session of its own; the removed tablet takes its one along (7.9)
+    let (_, second) = post(server, "/v1/account/login", None, &account);
+    tokens.push(text(&second, "token"));
+    tokens.push(register(server, &mut seen, &tablet, &tokens[2].clone()));
     let device_token = sign_in(server, &mut seen, &phone);
     let lost = device_id(&tablet.verifying_key().to_bytes());
     recover(server, &mut seen, &token, &lost);
