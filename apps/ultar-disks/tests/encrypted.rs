@@ -106,7 +106,7 @@ fn a_drive_is_formatted_with_a_password() {
     press(&mut app, Target::Format("kern:usb0-2048".into()));
     let ask = app.ask_state().unwrap().clone();
     assert!(ask.encrypt && ask.locked && ask.name.is_empty());
-    let texts = app.ui.a11y_tree().into_iter().filter_map(|n| n.name);
+    let texts = app.ui.a11y_tree().into_iter().filter_map(|n| n.description);
     let lost = |l: &Label| matches!(l, Label::Key { key, .. } if key == "disks.format.key_lost");
     assert_eq!(texts.filter(lost).count(), 1);
     shot(&mut app, "disks-format-encrypt-en.png");

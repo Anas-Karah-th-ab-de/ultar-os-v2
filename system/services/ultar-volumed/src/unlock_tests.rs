@@ -34,7 +34,7 @@ const DISK: &str = "nvme0n1-4096 2097152 luks1 zu ro\n";
 
 #[test]
 fn the_state_names_every_encrypted_drive_of_the_person_in_front() {
-    let list = format!("{STICK}{DISK}mmcblk0-8192 4096 luks2 offen rw\n");
+    let list = format!("{STICK}{DISK}sd0-8192 4096 luks2 offen rw\n");
     let (root, mut s) = service("state", &list);
     let state = s.state();
     let seen: Vec<_> = (state.encrypted.iter())
@@ -45,7 +45,7 @@ fn the_state_names_every_encrypted_drive_of_the_person_in_front() {
         [
             ("kern:usb0-2048", false, DriveKind::Usb, 1 << 20, false),
             ("kern:nvme0n1-4096", true, DriveKind::Disk, 2 << 20, false),
-            ("kern:mmcblk0-8192", false, DriveKind::Card, 4096, true),
+            ("kern:sd0-8192", false, DriveKind::Card, 4096, true),
         ]
     );
     // nobody in front: nothing is listed, nothing is formatted

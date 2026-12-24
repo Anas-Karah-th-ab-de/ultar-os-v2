@@ -77,7 +77,7 @@ fn opened(image: &File, password: &str) -> Result<Vec<u8>, Error> {
     let mut read = |at: u64, buf: &mut [u8]| Ok(image.read_exact_at(buf, at)?);
     let volume = open_drive(&mut read, password.as_bytes())?;
     let size = image.metadata()?.len() - volume.offset;
-    let mut data = vec![0; size as usize];
+    let mut data = vec![0; size as usize / 4096 * 4096];
     image.read_exact_at(&mut data, volume.offset)?;
     let sectors = Sectors::of(&volume.key).unwrap();
     sectors.decrypt_blocks(0, u64::from(volume.block), &mut data);
