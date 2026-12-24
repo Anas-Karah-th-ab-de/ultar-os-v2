@@ -398,9 +398,10 @@ impl Iface {
         }
         self.routers.retain(|r| r.ip != router || a.lifetime != 0);
         let end = until(now, a.lifetime.into());
+        let room = self.routers.len() < MAX_ROUTERS;
         match self.routers.iter_mut().find(|r| r.ip == router) {
             Some(r) => (r.preference, r.until) = (a.preference, end),
-            None if a.lifetime != 0 && self.routers.len() < MAX_ROUTERS => {
+            None if a.lifetime != 0 && room => {
                 self.routers.push(Router { ip: router, preference: a.preference, until: end, pass_over: 0 });
             }
             None => {}
