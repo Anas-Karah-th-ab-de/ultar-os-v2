@@ -477,8 +477,8 @@ else
 fi
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (treiber-abbau.sh, OFFEN-PLAN 3.20).
 if bash tools/kern-test/treiber-abbau.sh > "${TMPDIR:-/tmp}/treiber-abbau.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-abbau.txt")"; else echo "FAIL  TREIBER-ABBAU"; tail -30 "${TMPDIR:-/tmp}/treiber-abbau.txt"; gate_failed; fi
-# The start log on the screen on request (1.2a), a driver that crashes at every start under ultar-init (7.27), the kernel's xHCI driver with its interrupt and with a controller that gives up (4.7b, 7.18).
-for t in lauter-start init-schleife xhci-kern; do if bash "tools/kern-test/$t.sh" > "${TMPDIR:-/tmp}/$t.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/$t.txt")"; else echo "FAIL  $t"; tail -30 "${TMPDIR:-/tmp}/$t.txt"; gate_failed; fi; done
+# The start log on the screen on request (1.2a), a driver that crashes at every start under ultar-init (7.27), the kernel's xHCI driver with its interrupt and with a controller that gives up (4.7b, 7.18), NVMe and SATA drives that fail or do not answer (7.18).
+for t in lauter-start init-schleife xhci-kern platten-fehler; do if bash "tools/kern-test/$t.sh" > "${TMPDIR:-/tmp}/$t.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/$t.txt")"; else echo "FAIL  $t"; tail -30 "${TMPDIR:-/tmp}/$t.txt"; gate_failed; fi; done
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
 # as it is (tools/kern-test/start-platte.sh).

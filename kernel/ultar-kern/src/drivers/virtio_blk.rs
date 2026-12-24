@@ -100,6 +100,7 @@ impl BlockDev for Disk {
         for (i, chunk) in buf.chunks_mut(64 * 1024).enumerate() {
             let n = chunk.len() as u32;
             let sector = lba + i as u64 * 128;
+            self.settle()?;
             // SAFETY: `req` is this disk's own DMA page (`probe`); the header (16 bytes) and the status
             // byte at 16 lie in it, and no request is in flight (`complete`/`settle` waited for it).
             unsafe {
@@ -108,7 +109,6 @@ impl BlockDev for Disk {
                 core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
                 core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
             }
-            self.settle()?;
             let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
             self.q.kick();
             self.complete(head)?;

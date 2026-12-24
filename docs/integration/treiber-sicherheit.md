@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 24.12.2026 (xHCI im Kern: Abbau und Wiederanlauf, Absturzschleife unter `ultar-init`, vmxnet3-Ringprüfung, Zweig `offen/w3-treiber`, QEMU/KVM) / 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
+Stand: 24.12.2026 (NVMe und AHCI im Kern: Neustart nach Fehler und ausbleibender Antwort; xHCI im Kern: Abbau und Wiederanlauf, Absturzschleife unter `ultar-init`, vmxnet3-Ringprüfung, Zweig `offen/w3-treiber`, QEMU/KVM) / 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -132,8 +132,8 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 
 | Treiber | DMA-Rechte | Zeitgrenzen | Abschalten | Reset/Wiederanlauf | Prüfung mit Fehlern |
 |---|---|---|---|---|---|
-| NVMe (`nvme.rs`) | eigene Domäne, Warteschlangen und Datenpuffer aus `dma_alloc` | CSTS mit CAP.TO, Befehle mit `poll(end)`, Unterbrechung mit Frist (`irqwait.rs`) | kein `remove`; Shutdown-Meldung beim Ausschalten (3 s) | keiner zur Laufzeit (Fehler → E/A-Fehler); Startwächter für die Unterbrechung (`disk_irq.rs`) | QEMU (q35-nvme, Wächter `trying`→`failed`) |
-| AHCI (`gen_ahci.rs`) | eigene Domäne, `dma_alloc` | `wait(cond, ms)` | kein `remove` | Controller-Reset beim Einrichten (Frist); zur Laufzeit keiner | QEMU (q35-ahci) |
+| NVMe (`nvme.rs`) | eigene Domäne, Warteschlangen und Datenpuffer aus `dma_alloc` | CSTS mit CAP.TO, Befehle mit `poll(end)`, Unterbrechung mit Frist (`irqwait.rs`) | `remove` (23.12.2026); Shutdown-Meldung beim Ausschalten (3 s) | keine Antwort → Controller aus und an, Befehl noch einmal; Startwächter für die Unterbrechung (`disk_irq.rs`) | QEMU (q35-nvme, Wächter `trying`→`failed`) |
+| AHCI (`gen_ahci.rs`) | eigene Domäne, `dma_alloc` | `wait(cond, ms)` | `remove` (23.12.2026) | Port-Neustart nach jedem Fehlschlag, ohne Antwort Befehl noch einmal | QEMU (q35-ahci) |
 | virtio blk/net/rng/gpu | eigene Domäne, `dma_alloc`; ACCESS_PLATFORM | `wait`/`wait_for` mit ms; Status-Reset höchstens 10⁶ Lesungen | virtio-net: `remove` (Reset); sonst keiner | keiner | QEMU: `iommu-fehler.sh` (rng: Zugriff außerhalb blockiert und gemeldet, unbestätigtes Austragen → Bus-Master aus) |
 | e1000/e1000e (`gen_intel_eth.rs`) | eigene Domäne, `dma_alloc`; seit 06.12. auch Rückgabe über `dma_free` (vorher am IOMMU vorbei, s. unten) | `wait` mit ms | `remove`: RX/TX aus, Unterbrechungen maskiert, Gerätereset (500 ms) | keiner | QEMU (NETZ e1000/e1000e, Kabel raus/rein) |
 | vmxnet3 | eigene Domäne, `dma_alloc` | Senden mit Frist | `remove` (Reset) | keiner | QEMU (NETZ vmxnet3) |
@@ -175,7 +175,16 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
 * **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es für WLAN-Firmware,
   NPU-Firmware, GPU-Warteschlangen und seit 24.12.2026 für den xHCI (`devices/recover.rs`, höchstens dreimal in zehn Minuten;
-  `kernel-device-interfaces.md`). NVMe, AHCI, HDA und Netz melden Fehler, setzen aber nicht zurück.
+  `kernel-device-interfaces.md`), NVMe und AHCI (nächster Punkt). HDA und Netz melden Fehler, setzen aber nicht zurück.
+* **Platten, die nicht antworten** (seit 24.12.2026): ein Befehl, dessen Frist ablief, gehört noch dem Laufwerk – es kann den
+  Lesepuffer später füllen oder die Daten eines Schreibbefehls erst holen, wenn dort schon die des nächsten stehen. Vorher
+  gaben NVMe und AHCI den Puffer trotzdem weiter: falsche Daten ohne Fehlermeldung waren möglich. Jetzt wird der NVMe-Controller
+  (`nvme/start.rs`: aus, bestätigt, leere Schlangen, an) oder der SATA-Port (`gen_ahci.rs` `port_neu`, notfalls COMRESET) neu gestartet
+  und der Befehl einmal wiederholt, höchstens dreimal in zehn Minuten; bestätigt das Gerät den Halt nicht, schlägt jeder weitere
+  Zugriff fehl, ohne einen Puffer anzufassen. Frist je Befehl 8 s (NVMe, vorher 3) und 10 s (AHCI, vorher 5).
+* **Lesefehler einer SATA-Platte:** der Controller hält danach die Befehlsliste an (AHCI 1.3.1, 6.2.2). Vorher startete sie niemand
+  wieder: nach dem ersten unlesbaren Sektor schlug jeder weitere Zugriff bis zum Neustart fehl. Jetzt wird der Port neu
+  gestartet, nur der eine Zugriff meldet den Fehler.
 * **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
 * **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
   ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Beelink eingeschaltet abgelesen (10.12.2026); dass sie
@@ -186,6 +195,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 ```bash
 cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
 bash tools/kern-test/init-schleife.sh           # QEMU: Absturzschleife eines Treiberdienstes unter ultar-init
+bash tools/kern-test/platten-fehler.sh          # QEMU: unlesbarer Sektor und Laufwerk ohne Antwort, NVMe und SATA
 bash tools/kern-test/xhci-kern.sh               # QEMU: xHCI-Kerntreiber mit Unterbrechung, Controller gibt auf
 bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
 cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 57 Tests, u. a. Fehlerspeicher, Fehlersturm je Zeit, Sperre ohne VT-d
