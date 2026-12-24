@@ -2,6 +2,7 @@
 //! own: the page answers only inside the SSH tunnel (`ssh -L 8080:127.0.0.1:5900 …`, key login)
 //! and only while remote control is on (`sharing.remote_control`, read on every request).
 
+use crate::dienst::Dienst;
 use crate::msg::{FERNBILD_FEHLT, FERN_AUS};
 use crate::steuern;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -14,13 +15,15 @@ const TEXT: &str = "text/plain; charset=utf-8";
 const PNG: &str = "image/png";
 
 /// Answers HTTP/1.1 requests on one tunnelled connection until the browser closes it.
-pub async fn bedienen<S: AsyncRead + AsyncWrite + Unpin>(s: S) {
+pub async fn bedienen<S: AsyncRead + AsyncWrite + Unpin>(s: S, dienst: Dienst) {
     let mut s = BufReader::new(s);
     loop {
         let Some(ziel) = anfrage(&mut s).await else {
             return;
         };
-        let (status, art, rumpf) = antwort(&ziel).await;
+        let Some((status, art, rumpf)) = dienst.fernbild(&ziel).await else {
+            return;
+        };
         let kopf = format!(
             "HTTP/1.1 {status}\r\nContent-Type: {art}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\r\n",
             rumpf.len()
@@ -53,7 +56,9 @@ async fn anfrage<R: AsyncBufReadExt + Unpin>(s: &mut R) -> Option<String> {
     Some(zeile.split_whitespace().nth(1).unwrap_or("/").to_string())
 }
 
-async fn antwort(ziel: &str) -> (&'static str, &'static str, Vec<u8>) {
+/// The answer to a request: status, content type, body. Made by the listening server, which reaches
+/// screen and input ([`crate::dienst`]).
+pub async fn antwort(ziel: &str) -> (&'static str, &'static str, Vec<u8>) {
     if !steuern::fern_erlaubt() {
         return ("403 Forbidden", TEXT, FERN_AUS.as_bytes().to_vec());
     }
