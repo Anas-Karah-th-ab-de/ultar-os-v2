@@ -423,6 +423,7 @@ impl BusTools<'_> {
             .or_else(|| self.run_codewerk(name, call))
             .or_else(|| self.run_docs(name, call))
             .or_else(|| self.run_find(name, call))
+            .or_else(|| self.run_sight(name, call))
             .or_else(|| self.run_tasks(name));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
@@ -444,7 +445,6 @@ impl BusTools<'_> {
             "airplane" => self.airplane(call.arg("on")),
             "media" => self.media(call.arg("button")),
             "screenshot" => self.screenshot(),
-            "see_screen" => self.see_screen(),
             "lock" => self.lock(),
             "help" => Self::help(call.arg("topic")),
             "calculate" => Self::calculate(call.arg("expression")),

@@ -40,6 +40,7 @@ agent.action.web_lookup = البحث في الإنترنت عن: «{arg0}» – 
 agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية ما تعرضه الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات سوداء، ولا يُحفظ شيء)
+agent.action.see_part = السماح للمساعد برؤية جزء من الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات مخفية، ولا يُحفظ شيء)
 agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
 agent.action.file_open = فتح المستند {arg0} في تطبيقه (الصفحة {arg1})
 agent.action.sheet_write = الكتابة في الجدول {arg0} ابتداءً من {arg1}: {arg2} – وحفظه

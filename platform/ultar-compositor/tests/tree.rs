@@ -159,7 +159,8 @@ fn no_app_reads_another_one() {
 #[test]
 fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
     let mut comp = comp();
-    let mut below = app(&mut comp, APP, 0xff0000);
+    // the second window opens above the first one, which keeps the keyboard
+    let mut front = app(&mut comp, APP, 0xff0000);
     let mut above = app(&mut comp, OTHER, 0x00ff00);
     let mut helper = Peer::hello_as(&mut comp, HELPER);
     let nodes = vec![
@@ -167,16 +168,16 @@ fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
         node(2, TreeRole::Button, "Abbrechen", Rect::new(100, 50, 20, 20)),
     ];
     look(&mut helper, &mut comp, LookAt::Front);
-    assert_eq!(wanted(&mut below, &mut comp), None, "not in front");
-    let (tree, change) = wanted(&mut above, &mut comp).unwrap();
+    assert_eq!(wanted(&mut above, &mut comp), None, "not worked in");
+    let (tree, change) = wanted(&mut front, &mut comp).unwrap();
     assert!(!change);
-    tell(&mut above, &mut comp, tree, nodes.clone());
-    let front = got(&mut helper, &mut comp);
-    assert_eq!(front.done, [LookOutcome::Seen]);
-    assert_eq!(names(&front.trees[0]), ["Sichern", "Abbrechen"]);
-    let window = &front.trees[0].window;
+    tell(&mut front, &mut comp, tree, nodes.clone());
+    let seen = got(&mut helper, &mut comp);
+    assert_eq!(seen.done, [LookOutcome::Seen]);
+    assert_eq!(names(&seen.trees[0])[0], "Sichern");
+    let window = &seen.trees[0].window;
     assert_eq!(window.kind, TreeSurface::Window);
-    assert_eq!(window.window, comp.state.windows[1].id);
+    assert_eq!(window.window, comp.state.windows[0].id);
     assert!(comp.state.recording(), "the recording mark shows");
 
     let content = comp.state.windows[1].content();

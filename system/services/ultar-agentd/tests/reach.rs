@@ -26,7 +26,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "capture.focus", "llm.see", "call.text"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.region", "capture.at", "capture.look", "capture.focus", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -109,22 +109,32 @@ struct Bench {
 }
 
 fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{
-        FocusReply, LookOutcome, LookReply, TextOutcome, TextReply,
-    };
-    use ultar_bus::messages::ocr::TextLine;
+    use ultar_bus::messages::capture::{FocusReply, LookOutcome, LookReply};
+    use ultar_bus::messages::capture_sight::{Kind, Node, SeenOutcome, SeenReply, Source, Window};
     let s = seen.clone();
     world.serve("system.stand_in", "capture", move |request| {
         match request.method() {
-            // the screen's text (the compositor blacked out what is not the helper's to see)
-            "text" => {
+            // what the window shows (the compositor left out what is not the helper's to see)
+            "region" => {
                 s.captured.store(true, Ordering::SeqCst);
-                let line = TextLine {
-                    text: "Invoice 42".into(),
-                    ..TextLine::default()
+                let line = Node {
+                    role: "text".into(),
+                    name: "Invoice 42".into(),
+                    ..Node::default()
                 };
-                let outcome = TextOutcome::Lines(vec![line]);
-                let _ = request.reply(&TextReply { outcome });
+                let window = Window {
+                    kind: Kind::Window,
+                    app: "org.ultar.office".into(),
+                    title: "Invoice".into(),
+                    source: Source::Told,
+                    nodes: vec![line],
+                };
+                let outcome = SeenOutcome::Windows(vec![window]);
+                let _ = request.reply(&SeenReply { outcome });
+            }
+            "at" => {
+                let outcome = SeenOutcome::Hidden;
+                let _ = request.reply(&SeenReply { outcome });
             }
             "focus" => {
                 let _ = request.reply(&FocusReply {
