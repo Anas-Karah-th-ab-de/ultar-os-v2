@@ -91,6 +91,14 @@ fn bus_reader(bus: PathBuf) -> std::sync::Arc<ultar_images::text::Reader> {
     })
 }
 
+/// What the window can ask over the bus: the text in the picture, and the printers.
+fn services(app: &mut ImagesApp, bus: PathBuf) -> Result<(), ultar_ui::ui::UiError> {
+    let options = ultar_bus::ClientOptions::named(APP_ID);
+    let printer = ultar_bus::Client::connect(&bus, options).ok();
+    app.set_reader(bus_reader(bus))?;
+    app.set_printer(printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>))
+}
+
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let theme = if o.light {
@@ -110,12 +118,7 @@ fn run(o: Options) -> Result<(), String> {
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = ImagesApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
     if let Some(bus) = o.bus {
-        let options = ultar_bus::ClientOptions::named(APP_ID);
-        let printer = ultar_bus::Client::connect(&bus, options).ok();
-        let printer = printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>);
-        app.set_reader(bus_reader(bus))
-            .and_then(|()| app.set_printer(printer))
-            .map_err(|e| format!("{e:?}"))?;
+        services(&mut app, bus).map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);

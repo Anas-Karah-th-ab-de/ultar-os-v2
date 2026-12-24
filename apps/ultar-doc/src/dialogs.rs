@@ -6,14 +6,12 @@
 
 use crate::action::AgentAction;
 use crate::app::App;
-use crate::commands::{self, Class, Cmd};
+use crate::commands::Cmd;
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::layout::{Flex, MainAlign, Sizing};
+use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{
-    Button, ButtonVariant, Checkbox, Dialog, Label, Scroll, Text, TextField,
-};
+use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Text, TextField};
 
 /// What follows once the document is saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -115,15 +113,26 @@ pub struct Nodes {
     pub rows: Option<NodeId>,
 }
 
-/// Distance of a dialog from the window's edges, and of its content from its own.
-const MARGIN: f32 = Space::S24.points();
-
 fn preview(s: &str) -> String {
     let t: String = s.chars().take(80).collect();
     if s.chars().count() > 80 {
         format!("{t}...")
     } else {
         t
+    }
+}
+
+/// What the assistant wants to change, as the question says it.
+fn agent_words(action: &AgentAction) -> Label {
+    match action {
+        AgentAction::InsertText { text } => {
+            Label::key_with("doc.agent.insert", &[("text", &preview(text))])
+        }
+        AgentAction::Replace { find, repl } => Label::key_with(
+            "doc.agent.replace",
+            &[("find", &preview(find)), ("repl", &preview(repl))],
+        ),
+        _ => Label::key("doc.agent.other"),
     }
 }
 
@@ -157,16 +166,6 @@ impl App {
             self.ui.focus(field)?;
         }
         Ok(())
-    }
-
-    /// The height left for the commands of "More" when the dialog is taller than the window
-    /// (a phone): without it the last ones and "Close" would be out of reach.
-    fn low_window(&mut self) -> Option<f32> {
-        self.ui.layout();
-        let rows = self.ui.rect(self.nodes.rows?)?;
-        let last = self.ui.rect(self.nodes.cancel?)?;
-        let over = last.y + last.h + MARGIN - (self.ui.size().h - MARGIN);
-        (over > 0.0).then_some((rows.h - over).max(MARGIN))
     }
 
     /// Lays the question out; `high`: the height of the commands of "More" in a low window.
@@ -257,17 +256,7 @@ impl App {
                 )?;
             }
             Ask::Agent(a) => {
-                let label = match a {
-                    AgentAction::InsertText { text } => {
-                        Label::key_with("doc.agent.insert", &[("text", &preview(text))])
-                    }
-                    AgentAction::Replace { find, repl } => Label::key_with(
-                        "doc.agent.replace",
-                        &[("find", &preview(find)), ("repl", &preview(repl))],
-                    ),
-                    _ => Label::key("doc.agent.other"),
-                };
-                self.muted(dialog, label)?;
+                self.muted(dialog, agent_words(a))?;
             }
         }
         Ok(())
@@ -326,23 +315,6 @@ impl App {
                 Button::new(Label::key(*key)).variant(ButtonVariant::Plain),
             )?;
             self.nodes.picks.push((id, make(*hex)));
-        }
-        Ok(())
-    }
-
-    fn more_body(&mut self, dialog: NodeId, high: Option<f32>) -> Result<(), UiError> {
-        let sizing = high.map_or(Sizing::AUTO, |h| Sizing::AUTO.with_height(h));
-        let rows = Scroll::new().name(Label::key("doc.more"));
-        let rows = self.ui.add_sized(dialog, rows, sizing)?;
-        self.nodes.rows = Some(rows);
-        let row = self.ui.add(rows, Flex::row().gap(Space::S8).wrap())?;
-        let more = commands::more(Class::of(self.ui.size().w));
-        for cmd in self.offered(more) {
-            let id = self.ui.add(
-                row,
-                Button::new(Label::key(commands::key(cmd))).variant(ButtonVariant::Plain),
-            )?;
-            self.nodes.picks.push((id, Pick::Command(cmd)));
         }
         Ok(())
     }

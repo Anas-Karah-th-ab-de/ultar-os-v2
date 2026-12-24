@@ -23,6 +23,7 @@ pub mod history;
 pub mod i18n;
 pub mod keys;
 pub mod layout;
+mod more;
 pub mod page;
 pub mod paint;
 pub mod picture;
