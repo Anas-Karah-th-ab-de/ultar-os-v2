@@ -14,7 +14,7 @@ const POLICY: &str = r#"
 identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
-subscribe = ["mesh.note", "session.state", "lock.state"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed"]
 call = ["mesh.note_mirror"]
 
 [[rule]]

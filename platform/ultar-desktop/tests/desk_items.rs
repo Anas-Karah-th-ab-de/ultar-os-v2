@@ -97,8 +97,14 @@ fn the_names_of_the_icons_wrap_and_end_with_an_ellipsis_but_never_lose_their_beg
             let (from, to) = (text.area.x - 1.0, text.area.right() + 1.0);
             let inside = |l: &Rect| l.x >= from && l.right() <= to;
             assert!(text.lines.iter().all(inside), "{name}: {text:?}");
-            let whole = ["Persönlicher Ordner", "a.txt"].contains(&name);
+            // shorter than the name only with the ellipsis that says so
+            let whole = plain(&text.text).trim_end() == name;
             assert_eq!(text.truncated, !whole, "{name}: {}", text.text);
+            assert_eq!(text.text.contains('…'), !whole, "{name}: {}", text.text);
+            let short = ["Persönlicher Ordner", "USB-Speicher 15,9 MB", "a.txt"];
+            if lang == Lang::En && short.contains(&name) {
+                assert!(whole, "{name}: {}", text.text);
+            }
         }
     }
 }
