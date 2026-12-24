@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod alarms;
 pub mod carried;
 pub mod lend;
 pub mod nap;
