@@ -202,15 +202,52 @@ def pruefe_deckung(ort):
     tafel = tabelle(("A", 1), ("B", 1), ("C", 1, "lauf=apps"))
     def teil(nr, **z):
         p = os.path.join(ort, f"e{nr}.json")
-        json.dump({"tore": [{"name": n, "zustand": s} for n, s in z.items()]}, open(p, "w"))
+        json.dump({"teil": nr, "rechner": "r", "dauer": 60, "tore": [{"name": n, "zustand": s, "sekunden": 1} for n, s in z.items()]}, open(p, "w"))
         return p
-    def gut(*dateien):
+    def gut(*dateien, uebernommen=0):
         with contextlib.redirect_stdout(io.StringIO()):
-            return tore.deckung(tafel, dateien, "kern") == 0
+            return tore.deckung(tafel, dateien, "kern", uebernommen) == 0
     assert gut(teil(1, A="ok"), teil(2, B="ok"))
     assert not gut(teil(1, A="ok")), "a gate that ran nowhere"
     assert not gut(teil(1, A="ok", B="ok"), teil(2, B="ok")), "a gate in two shares"
     assert not gut(teil(1, A="ok"), teil(2, B="rot"))
+    assert gut(teil(1, A="ok"), uebernommen=1), "a share taken from another run of the same tree"
+    assert not gut(teil(1, A="rot"), uebernommen=1), "what did run must be green"
+
+
+def pruefe_zusammenfassung(ort):
+    """tools/ci/kern-teile.sh over the protocols of the shares, with the real table."""
+    os.makedirs(os.path.join(ort, "out"), exist_ok=True)
+    liste = os.path.join(ort, "liste")
+    with open(liste, "w") as f:
+        subprocess.run(["bash", "tools/kern-test/ci.sh", "--liste", "--roh"], cwd=tore.WURZEL, stdout=f, check=True)
+    namen = [t.name for t in tore.lesen(liste) if t.lauf == "kern"]
+    def lauf(teile, **anders):
+        """teile: per share the gates of its result, or a line of uebernommen.txt, or None: nothing was uploaded"""
+        w = os.path.join(ort, "teile")
+        subprocess.run(["rm", "-rf", w], check=True)
+        for nr, t in enumerate(teile, 1):
+            d = os.path.join(w, f"kernel-logs-{nr}")
+            if isinstance(t, str):
+                os.makedirs(d)
+                open(os.path.join(d, "uebernommen.txt"), "w").write(t)
+            elif t is not None:
+                os.makedirs(os.path.join(d, "tore"))
+                json.dump({"teil": str(nr), "rechner": "r", "dauer": 9, "tore": [{"name": n, "zustand": anders.get("zustand", "ok"), "sekunden": 1} for n in t]},
+                          open(os.path.join(d, "tore/ergebnis.json"), "w"))
+                open(os.path.join(d, "ci-kern.log"), "w").write("".join(f"ok    {n}: ALLES OK\n" for n in t) + ("" if anders.get("stumm") else f"CI-KERN-TEIL {nr}: ALLES OK\n"))
+        p = subprocess.run(["bash", "tools/ci/kern-teile.sh", w, "5"], cwd=tore.WURZEL, capture_output=True, text=True, env={**os.environ, "NACHWEISE": "0"})
+        return p.returncode, p.stdout + p.stderr
+    fuenf = [namen[i::5] for i in range(5)]
+    zug = "im Merge-Zug bestanden: https://example.invalid/runs/7\n"
+    rc, text = lauf(fuenf)
+    assert rc == 0 and "KERN-TEILE: ALLES OK" in text, text
+    for was, teile, anders in (("a share without protocols", [*fuenf[:4], None], {}), ("a gate nowhere", [fuenf[0][1:], *fuenf[1:]], {}),
+                               ("a share without its verdict", fuenf, {"stumm": 1}), ("a red gate", fuenf, {"zustand": "rot"}),
+                               ("taken over without saying from where", [*fuenf[:4], "irgendwoher\n"], {})):
+        rc, text = lauf(teile, **anders)
+        assert rc == 1, f"{was}: {text}"
+    assert lauf([*fuenf[:4], zug])[0] == 0 and lauf([zug] * 5)[0] == 0, "shares the train passed for this tree"
 
 
 def pruefe_abbruch(ort):
@@ -235,7 +272,7 @@ def pruefe_abbruch(ort):
 def main():
     anzahl = pruefe_liste()
     pruefe_teile()
-    for f in (pruefe_urteile, pruefe_nebeneinander, pruefe_deckung, pruefe_abbruch):
+    for f in (pruefe_urteile, pruefe_nebeneinander, pruefe_deckung, pruefe_zusammenfassung, pruefe_abbruch):
         with tempfile.TemporaryDirectory() as ort:
             f(ort)
     print(f"TORE-SELBSTTEST: ALLES OK ({anzahl} Tore in ci.sh; Teile, Urteile, nebeneinander, Deckung, Abbruch)")

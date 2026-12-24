@@ -4,7 +4,9 @@ time and a state (docs/integration/ci.md "Tore"). ci.sh holds the table - one `t
 
   tore.py TABLE [--teil N] [--teile K] [--lauf RUN] [--nur NAME…] [--neben M]    runs them; exit 1 when one is not green
   tore.py TABLE --plan [--teile K] [--neben M]    the shares with their expected minutes; runs nothing
-  tore.py TABLE --deckung FILE…    the results (ergebnis.json) of all shares together: every gate ran exactly once
+  tore.py TABLE --deckung [--uebernommen N] FILE…    the results (ergebnis.json) of all shares together: every gate ran
+                                   exactly once and is green. N shares were not run again, because they passed for this
+                                   very tree in another run (bestanden.sh): what is in no file is then theirs
   tore.py --selbsttest             the rules below with stand-in gates
 
 One line of the table: name, seconds it takes (measured, for the shares only), options:
@@ -360,22 +362,37 @@ def schluss(laeufer, tore, teil, teile, neben):
     return sum(laeufer.zaehlt(x["zustand"]) for x in e) + len(nicht)
 
 
-def deckung(tore, dateien, lauf):
+def deckung(tore, dateien, lauf, uebernommen=0):
     """Every gate of the run stands in exactly one result, and it is green (or off, which full depth has refused already)."""
-    gesehen, schlecht = {}, []
+    gesehen, schlecht, fremd = {}, [], 0
     for d in dateien:
-        for x in json.load(open(d, encoding="utf-8"))["tore"]:
+        e = json.load(open(d, encoding="utf-8"))
+        for x in e["tore"]:
             gesehen.setdefault(x["name"], []).append(x["zustand"])
+        print(f"info  Teil {e['teil']} auf {e['rechner']}: {e['dauer'] / 60:.1f} min, {len(e['tore'])} Tore")
+        neue_sekunden(tore, e)
     soll = [t.name for t in tore if t.lauf == lauf]
     for n in soll:
         z = gesehen.get(n, [])
-        if len(z) != 1 or z[0] not in (GRUEN, AUS):
+        if not z and uebernommen:
+            fremd += 1
+        elif len(z) != 1 or z[0] not in (GRUEN, AUS):
             schlecht.append(f"{n}: {', '.join(z) or 'in keinem Teil gelaufen'}")
     for s in schlecht:
         print(f"FAIL  {s}")
     aus = sum(gesehen.get(n) == [AUS] for n in soll)
-    print(f"TORE-DECKUNG: {'FEHLER' if schlecht else 'ALLES OK'} ({len(soll)} Tore in {len(dateien)} Teilen, {len(soll) - aus - len(schlecht)} gelaufen, {aus} abgeschaltet)")
+    print(f"TORE-DECKUNG: {'FEHLER' if schlecht else 'ALLES OK'} ({len(soll)} Tore in {len(dateien)} Teilen, "
+          f"{len(soll) - aus - fremd - len(schlecht)} gelaufen, {aus} abgeschaltet, {fremd} in {uebernommen} übernommenen Teilen)")
     return 1 if schlecht else 0
+
+
+def neue_sekunden(tore, e):
+    """Gates that take much longer or shorter than ci.sh says: the shares are laid out by those numbers."""
+    sek = {t.name: t.sek for t in tore}
+    for x in e["tore"]:
+        alt = sek.get(x["name"])
+        if alt and x["zustand"] == GRUEN and abs(x["sekunden"] - alt) > max(60, alt / 2):
+            print(f"info  {x['name']}: {x['sekunden']} s, in ci.sh stehen {alt:.0f}")
 
 
 def muster_lesen():
@@ -419,7 +436,8 @@ def main(argv):
         plan([t for t in tore if t.lauf == (lauf or "kern")], teile, neben)
         return 0
     if "--deckung" in argv:
-        return deckung(tore, argv[argv.index("--deckung") + 1:], lauf or "kern")
+        n = int(argument(argv, "--uebernommen", 0))
+        return deckung(tore, [a for a in argv[argv.index("--deckung") + 1:] if a.endswith(".json")], lauf or "kern", n)
     if "--nur" in argv:
         namen = argv[argv.index("--nur") + 1:]
         unbekannt = [n for n in namen if n not in {t.name for t in tore}]

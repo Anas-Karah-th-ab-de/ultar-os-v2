@@ -5,15 +5,16 @@
 # On an own runner: stops on the signing computer (it does no more than today: no build job is added next to the keys),
 # removes the leftovers of the last job (target/ stays: the next build is fast), installs only missing packages.
 # On a hosted runner: installs the missing packages.
-# Exit 1 with one "::error::" line per problem.
+# Exit 1 with one "::error::" line per problem; 75 when a package could not be loaded because the mirror does not answer.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 fail() { echo "::error::bau-rechner: $*"; exit 1; }
+source tools/ci/umgebung.sh
 
 if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
   # the signing service and its key volume (tools/release/sign-dienst-einrichten.sh, sign-schluessel.sh)
   for p in ${BAU_RECHNER_SIGNIER:-/run/ultar-sign /etc/ultar-sign /opt/ultar/schluessel}; do
-    [ ! -e "$p" ] || fail "$(hostname) is the signing computer ($p): take the label of ULTAR_BAU_RUNNER off its runner"
+    [ ! -e "$p" ] || { echo "::error title=Falscher Runner für diesen Job::$(hostname) (${RUNNER_NAME:-no runner name}) is the signing computer ($p): take the label of ULTAR_BAU_RUNNER off its runner"; exit 1; }
   done
   if [ -n "${GITHUB_WORKSPACE:-}" ]; then   # never in somebody's own checkout
     # the nightly kernel chain (stabilitaet.yml) runs on these runners too and builds out/foreign-linux as root: take it
@@ -41,16 +42,10 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
   fi
 fi
 
-missing=()
-for p in "$@"; do
-  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
-done
-if [ "${#missing[@]}" -gt 0 ]; then
-  sudo -n true 2>/dev/null || fail "packages missing and no passwordless sudo: sudo apt-get install ${missing[*]}"
+if [ "$#" -gt 0 ]; then
   [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ] || sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
-  opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o DPkg::Lock::Timeout=300)
-  sudo -n timeout 900 apt-get "${opts[@]}" update -qq || echo "bau-rechner: apt-get update reported a problem - installing with the lists there are"
-  sudo -n env DEBIAN_FRONTEND=noninteractive timeout 900 apt-get "${opts[@]}" install -y -qq --no-install-recommends "${missing[@]}" \
-    || fail "apt-get could not install: ${missing[*]}"
+  rc=0; pakete_holen "$@" || rc=$?
+  [ "$rc" != 75 ] || { echo "::error title=Umgebung, nicht der Code::$(hostname): the package mirror does not answer (see UMGEBUNG above)"; exit 75; }
+  [ "$rc" = 0 ] || fail "packages could not be installed: $*"
 fi
 echo "bau-rechner: ok - $(hostname), $(nproc) processors, $(df -Pk . | awk 'NR == 2 {print int($4 / 1048576)}') GiB free"
