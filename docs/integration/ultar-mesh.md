@@ -84,6 +84,19 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
   the image.
 - Surfaces: `docs/integration/mesh-handoff.md`, `mesh-clipboard.md`, `mesh-calls.md`, `docs/ui/mesh.md`.
 
+### An image without the mesh (`OHNE_VERBUND=1`, 6.6)
+
+For a customer who does not want the mesh on the device at all: `OHNE_VERBUND=1 bash tools/vm/make-vmware.sh`
+(also through `tools/release/build-release.sh`) builds an image without `ultar-mesh`, without `services/mesh.toml`,
+without the two rules for port 47810 in `etc/ultar/firewall`, and Settings starts with `--without mesh` (no page in
+the sidebar or the search; quick settings, menus and dialogs of the shells show the mesh only when its service
+answers). The build ends with an error when anything of it is left (`tools/vm/ohne-verbund.sh`,
+`ohne_verbund_pruefen`). The number 833 and the bus rules of `system.mesh` stay – nobody holds that identity there.
+An update brings what **its** image holds: such a device needs its updates built with the same switch, from a channel
+of its own. "Off" in Settings › Mesh remains the ordinary way: the service is there and listens to nothing.
+Test: `tools/vm/test-ohne-verbund.sh` (lists, configuration, manifest), `ultar-settings` `tests/groups.rs`
+`an_image_without_the_mesh_offers_no_page_for_it`. No such image has been built or started yet.
+
 ### The mesh key is bound to the device identity
 
 Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the mesh does.

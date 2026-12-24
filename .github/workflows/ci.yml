@@ -120,7 +120,7 @@ jobs:
 
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh
+        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         if: ${{ !cancelled() }}

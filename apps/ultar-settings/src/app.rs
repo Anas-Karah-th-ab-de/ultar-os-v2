@@ -90,6 +90,15 @@ impl App {
         Ok(app)
     }
 
+    /// This image has no device mesh: its page is offered nowhere (sidebar, search).
+    pub fn leave_out_mesh(&mut self) -> Result<(), AppError> {
+        self.state.more.without_mesh = true;
+        self.apply(Outcome {
+            rebuild: true,
+            ..Outcome::default()
+        })
+    }
+
     /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
     /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
     pub fn offer_pairing(

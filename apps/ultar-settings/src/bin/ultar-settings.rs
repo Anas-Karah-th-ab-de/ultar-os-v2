@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! ultar-settings [--compositor PATH] [--bus PATH] [--lang ar|en|de] [--light]
-//!                [--area ID] [--catalogs DIR] [--documents DIR]
+//!                [--area ID] [--catalogs DIR] [--documents DIR] [--without mesh]
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET`,
 //! `--catalogs` (service catalogs `<dir>/<service>/<lang>.ftl`) to `$ULTAR_CATALOGS`,
@@ -41,6 +41,8 @@ struct Options {
     bus: Option<PathBuf>,
     lang: Lang,
     light: bool,
+    /// The image has no device mesh.
+    without_mesh: bool,
     area: usize,
     catalogs: Option<PathBuf>,
     documents: Option<PathBuf>,
@@ -61,6 +63,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         bus: env("ULTAR_BUS_SOCKET"),
         lang: Lang::from_env(),
         light: false,
+        without_mesh: false,
         // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else the start page
         area: std::env::var("ULTAR_OPEN_URI")
             .ok()
@@ -84,6 +87,11 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             "--area" => o.area = index_of(&value()?).ok_or(AppError::Usage)?,
             "--catalogs" => o.catalogs = Some(value()?.into()),
             "--documents" => o.documents = Some(value()?.into()),
+            // the image has no such part (OFFEN-PLAN 6.6): no page for it
+            "--without" => match value()?.as_str() {
+                "mesh" => o.without_mesh = true,
+                _ => return Err(AppError::Usage),
+            },
             _ => return Err(AppError::Usage),
         }
     }
@@ -157,6 +165,9 @@ fn run(o: Options) -> Result<(), AppError> {
         ports(&bus, documents, clipboard.clone()),
         o.area.min(AREAS.len() - 1),
     )?;
+    if o.without_mesh {
+        app.leave_out_mesh()?;
+    }
     if !o.light {
         app.apply_stored_theme();
     }

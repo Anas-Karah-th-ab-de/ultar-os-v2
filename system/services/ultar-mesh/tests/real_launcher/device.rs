@@ -11,7 +11,7 @@ use ultar_bus::messages::mesh::{
     HandoffAnswer, HandoffIncoming, MeshState, PairBegin, PairJoin, Peer, SetEnabled,
 };
 use ultar_bus::{Broker, BusError, Call, Client, ClientOptions, ErrorCode};
-use ultar_bus::{FixedIdentity, Identity, Policy, Subscription};
+use ultar_bus::{FixedIdentity, Identity, Policy, TypedSubscription};
 use ultar_svckit::testkit::{is_root, wait_until, Daemon, WAIT};
 
 /// The bus policy of the image.
@@ -233,7 +233,7 @@ impl Device {
     }
 
     /// The person of this device says yes to the next offer; what was asked.
-    pub fn accept(&self, incoming: &Subscription<HandoffIncoming>) -> HandoffIncoming {
+    pub fn accept(&self, incoming: &TypedSubscription<HandoffIncoming>) -> HandoffIncoming {
         let asked = incoming.recv_timeout(WAIT).unwrap();
         let yes = HandoffAnswer {
             offer: asked.offer,
