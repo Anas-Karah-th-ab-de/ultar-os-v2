@@ -39,7 +39,7 @@ for k in $(seq 2 "$KLIENTEN"); do laden "$k" > "$T/k$k" & warten+=($!); done
 wait "${warten[@]}"; ms=$((($(date +%s%N) - von) / 1000000))
 ganz=$(cat "$T"/k[0-9]* | grep -cx "$soll")
 [ "$ganz" = "$KLIENTEN" ]; sagt $? "$ganz von $KLIENTEN Abbildern ganz angekommen, zusammen $((GROESSE * KLIENTEN * 1000 / ms)) MiB/s in $((ms / 1000)) s (unterbrochen und fortgesetzt bei $(($(cat "$T/bis") / 1048576)) MiB)"
-read -r n p95 < <(sort -n "$T/zeiten" | awk '{a[NR]=$1} END{i=int(NR*0.95); if(i<1)i=1; printf "%d %d\n", NR, a[i]*1000}')
+read -r n p95 < <(sort -n "$T/zeiten" | awk '{a[NR]=$1} END{i=int(NR*0.95); if(i<1)i=1; printf "%d %d\n", NR, a[i]*1000+1}')
 [ "$n" -ge 20 ] && [ "$p95" -le "$KATALOG_MS" ]; sagt $? "Katalog währenddessen: $n Anfragen, 95 % unter $p95 ms (Grenze $KATALOG_MS)"
 echo "== Ein Klient mit 20 Verbindungen"
 for i in $(seq 20); do curl -s --max-time 12 -o /dev/null -w '%{http_code} %{size_download}\n' -H "X-Forwarded-For: 198.51.100.77" "$U/v1/update/file/1" & done > "$T/viele"; wait $(jobs -p | grep -vx "$P")
