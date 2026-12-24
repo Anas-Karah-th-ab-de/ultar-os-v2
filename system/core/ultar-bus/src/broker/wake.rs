@@ -7,9 +7,11 @@
 //! "A topic wakes the service": after a permitted publication the service manager is asked
 //! the same way whether a service is woken by that topic (`topic:<name>` in the place of the
 //! service name) – at most once per [`TOPIC_PAUSE`] and topic, whatever the answer, as long
-//! as no service has left since: the one that is gone may be the one the topic is for.
-//! Nothing is kept for it: the woken service gets the value of a retained topic when it
-//! subscribes.
+//! as no service has left since: the one that is gone may be the one the topic is for. A
+//! retained topic that says the same as before asks nothing (a service that was woken itself
+//! publishes its state again). Nothing is kept for it: the woken service gets the value of a
+//! retained topic when it subscribes. Before the service manager is on the bus nobody is
+//! asked: whoever must know what is said that early starts with the system.
 //!
 //! * Only permitted calls wake: the right to call is checked before anything is kept.
 //! * The broker asks with its own identity ([`BROKER_IDENTITY`]) – no connection has it.

@@ -35,7 +35,7 @@ impl VolumeService {
                 kind: kind(Medium::of_linux(&m.volume.device, m.volume.fixed)),
                 label: m.volume.label.clone(),
                 size_bytes: space_of(&m.target).map_or(0, |(total, _)| total),
-                plugged: self.present.plugged(id),
+                plugged: self.memory.present.plugged(id),
             })
             .collect();
         // under the Ultar kernel the drives are the kernel's own mounts below /media (the
@@ -61,7 +61,7 @@ impl VolumeService {
                             label: String::new(),
                             size_bytes: space_of(&self.root.join("media").join(&name))
                                 .map_or(0, |(total, _)| total),
-                            plugged: self.present.plugged(&id),
+                            plugged: self.memory.present.plugged(&id),
                             id,
                             name,
                         }

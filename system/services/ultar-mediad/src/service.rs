@@ -132,4 +132,10 @@ impl Service for MediaService {
             bus.retain(&self.session.state());
         }
     }
+
+    /// A player holds the session (it must report again within its time, and the buttons go to
+    /// it), or sound is exchanged with another device.
+    fn in_use(&self) -> bool {
+        self.session.state().now.is_some() || self.there.in_use()
+    }
 }

@@ -95,19 +95,18 @@ impl Supervisor {
     pub(crate) fn fire_triggers(&mut self, now: Instant) {
         let mut due: Vec<(Trigger, Option<String>, String)> = Vec::new();
         let look = (self.triggers.looked).is_none_or(|at| now.duration_since(at) >= PATH_LOOK);
-        let mut present = Vec::new();
+        let mut present: Vec<PathBuf> = Vec::new();
         for (name, unit) in &self.units {
             for trigger in &unit.spec.life.wake {
                 match trigger {
-                    Trigger::Path(path) if look && !present.contains(path) && path.exists() => {
-                        if !self.triggers.present.contains(path) {
-                            due.push((
-                                trigger.clone(),
-                                None,
-                                format!("by=path path={}", path.display()),
-                            ));
+                    Trigger::Path(path) if look => {
+                        let there = crate::wake::there(path);
+                        let mut new = there.iter().filter(|p| !self.triggers.present.contains(p));
+                        if let Some(new) = new.next() {
+                            let why = format!("by=path path={}", new.display());
+                            due.push((trigger.clone(), Some(name.clone()), why));
                         }
-                        present.push(path.clone());
+                        present.extend(there);
                     }
                     Trigger::Timer(every) => {
                         let key = (name.clone(), *every);

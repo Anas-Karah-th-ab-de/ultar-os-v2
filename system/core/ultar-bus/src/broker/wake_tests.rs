@@ -8,7 +8,7 @@ use crate::error::ErrorCode;
 use crate::message::{decode, encode};
 use crate::messages::init::{Wake, WakeOutcome, WakeReply, BROKER_IDENTITY, WAKE_METHOD};
 use crate::policy::{Policy, Rule};
-use crate::wire::{Envelope, Kind};
+use crate::wire::{Envelope, Kind, FLAG_RETAIN};
 use std::time::Duration;
 
 const APP: u64 = 1;
@@ -317,6 +317,27 @@ fn a_publication_after_a_service_left_asks_again() {
     bench.state.remove_conn(9);
     publish(&mut bench);
     assert!(bench.init.next().is_none());
+}
+
+/// A service that was woken publishes its state again: the same as before is no news.
+#[test]
+fn a_retained_topic_that_says_the_same_wakes_nobody() {
+    let mut bench = Bench::new(Policy::allow_all());
+    let publish = |bench: &mut Bench, value: u8| {
+        let mut event = Envelope::new(Kind::Event, 0)
+            .with_target("mesh.state")
+            .with_payload(1, vec![value; 4]);
+        event.flags = FLAG_RETAIN;
+        bench.feed(APP, event).unwrap();
+        // (whoever left since would be asked for: only the value decides here)
+        bench.state.wake.service_left();
+    };
+    publish(&mut bench, 1);
+    bench.question();
+    publish(&mut bench, 1);
+    assert!(bench.init.next().is_none());
+    publish(&mut bench, 2);
+    bench.question();
 }
 
 #[test]

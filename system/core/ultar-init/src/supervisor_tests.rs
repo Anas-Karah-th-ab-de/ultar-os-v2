@@ -401,6 +401,45 @@ fn a_topic_wakes_its_service_once() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// A drive has no fixed name: a trigger that ends in `*` wakes its service for every new entry
+/// of the folder, not for one that is still there; two services of one path are both woken.
+#[test]
+fn every_new_entry_of_a_folder_wakes_its_services() {
+    let dir = temp("entries");
+    let media = dir.join("media");
+    std::fs::create_dir_all(media.join("disk-0")).unwrap();
+    let file = format!(
+        "exec = \"/bin/true\"\nmanual = true\nrestart = \"on-failure\"\nidle_stop = 60\n\
+         wake = [\"path:{}/usb*\"]",
+        media.display()
+    );
+    let mut sup = supervisor(&dir, vec![spec("one", &file), spec("two", &file)]);
+    let start = Instant::now();
+    let after = |s: u64| start + Duration::from_secs(s);
+    let states = |s: &Supervisor| [s.state_of("one"), s.state_of("two")];
+    let starts = |s: &Supervisor| s.status().iter().map(|u| u.restarts).sum::<u32>();
+    sup.tick(start);
+    assert_eq!(states(&sup), [Some(ServiceState::Stopped); 2], "another name");
+    std::fs::create_dir(media.join("usb0-0")).unwrap();
+    sup.tick(after(3));
+    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    // it is still there: nothing new
+    sup.tick(after(600));
+    assert_eq!(starts(&sup), 0);
+    // a second drive, and the first one put in again
+    std::fs::create_dir(media.join("usb1-0")).unwrap();
+    sup.tick(after(603));
+    assert_eq!(starts(&sup), 2);
+    std::fs::remove_dir(media.join("usb0-0")).unwrap();
+    sup.tick(after(606));
+    std::fs::create_dir(media.join("usb0-0")).unwrap();
+    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    sup.tick(after(609));
+    assert_eq!(starts(&sup), 4);
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
 /// A topic that is published while its service is just ending is not lost: the service is
 /// started once more. One that heard it and went on for a while is not.
 #[test]

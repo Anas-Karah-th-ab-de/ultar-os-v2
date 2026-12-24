@@ -256,18 +256,23 @@ fn publish(
             state.deliver(receiver, frame.clone());
         }
     }
+    // a retained topic that says what it said before is no news to a sleeping service
+    let mut news = true;
     if retain {
         let retained = Retained {
             version: event.version,
             payload: event.payload,
             owner: owner.clone(),
         };
-        state.retained.insert(event.target, retained);
+        let before = state.retained.insert(event.target, retained);
+        news = before.as_ref() != state.retained.get(&topic);
     }
     if wants_ack {
         state.ack(conn, id);
     }
-    super::wake::published(state, rules, &topic, &owner);
+    if news {
+        super::wake::published(state, rules, &topic, &owner);
+    }
     Ok(())
 }
 
