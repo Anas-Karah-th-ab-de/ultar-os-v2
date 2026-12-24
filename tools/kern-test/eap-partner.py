@@ -22,6 +22,43 @@ USER, PASSWORD = "mona@firma.example", "Sesam öffne dich"
 CASES = [("tls", "TLS", ""), ("peap", "PEAP", "auth=MSCHAPV2"), ("ttls", "TTLS", "auth=PAP"), ("ttls", "TTLS", "auth=MSCHAPV2")]
 
 
+class Partner:
+    """The server program: EAPOL frames without their Ethernet header, one line of hex digits each way. Its lines are taken
+    apart here: with a buffered reader `select` would not see a second line that came with the first."""
+
+    def __init__(self, program, *arguments):
+        self.p = subprocess.Popen([program, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        self.rest, self.key, self.refused = b"", None, False
+        while b"BEREIT\n" not in self.rest:
+            more = os.read(self.fileno(), 65536)
+            assert more, "the server program does not start"
+            self.rest += more
+        self.rest = self.rest.split(b"BEREIT\n", 1)[1]
+
+    def fileno(self):
+        return self.p.stdout.fileno()
+
+    def told(self, frame):
+        self.p.stdin.write(frame.hex().encode() + b"\n")
+
+    def says(self):
+        """The frames to send, in order; `key` is set once the server let the device in, `refused` when it said no."""
+        *lines, self.rest = (self.rest + os.read(self.fileno(), 65536)).split(b"\n")
+        frames = []
+        for line in lines:
+            if line.startswith(b"ANGEMELDET"):
+                self.key = line.split()[1].decode()
+            elif line == b"ABGELEHNT":
+                self.refused = True
+            else:
+                frames.append(bytes.fromhex(line.decode()))
+        return frames
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+
+
 def config(work, eap, inner, version):
     phase1 = f"tls_disable_tlsv1_3={int(version == '1.2')}" + (" crypto_binding=2" if eap == "PEAP" else "")
     lines = [f"eap={eap}", f'identity="{USER}"', f'ca_cert="{work}/ca.pem"', 'domain_suffix_match="firma.example"',
@@ -36,8 +73,7 @@ def config(work, eap, inner, version):
 
 def one(program, method, eap, inner, version):
     with tempfile.TemporaryDirectory() as work:
-        server = subprocess.Popen([program, method, version, work], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        assert server.stdout.readline().strip() == "BEREIT"
+        server = Partner(program, method, version, work)
         with open(work + "/w.conf", "w") as f:
             f.write(config(work, eap, inner, version))
         s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x888e))
@@ -46,23 +82,19 @@ def one(program, method, eap, inner, version):
         log = open(work + "/w.log", "w+")
         w = subprocess.Popen(["wpa_supplicant", "-D", "wired", "-i", "eap1", "-c", work + "/w.conf", "-dd", "-K"], stdout=log, stderr=subprocess.STDOUT)
         key, end = None, time.time() + 25
-        while time.time() < end and key is None:
-            ready, _, _ = select.select([s, server.stdout], [], [], 0.5)
+        while time.time() < end and key is None and not server.refused:
+            ready, _, _ = select.select([s, server], [], [], 0.5)
             if s in ready:
                 f, address = s.recvfrom(2000)
                 if address[2] != socket.PACKET_OUTGOING:
-                    server.stdin.write(f[14:].hex() + "\n")
-            if server.stdout in ready:
-                line = server.stdout.readline().strip()
-                if line.startswith("ANGEMELDET"):
-                    key = line.split()[1]
-                elif line == "ABGELEHNT":
-                    break
-                else:
-                    s.send(GROUP + mine + b"\x88\x8e" + bytes.fromhex(line))
+                    server.told(f[14:])
+            if server in ready:
+                for frame in server.says():
+                    s.send(GROUP + mine + b"\x88\x8e" + frame)
+                key = server.key
         time.sleep(1)
         w.kill()
-        server.kill()
+        server.end()
         log.seek(0)
         text = log.read()
         # (the key as wpa_supplicant prints it: "EAP-PEAP: Derived key - hexdump(len=64): ..")
@@ -83,4 +115,5 @@ def main():
     return not good
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

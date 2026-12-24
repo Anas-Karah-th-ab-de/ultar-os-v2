@@ -402,7 +402,16 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     }
     latest::<SessionState>(&shell, "signed out", |s| s.user.is_none())?;
     println!("DIENSTE: signed out behind the lock screen");
-    let off = call(&shell, &PowerOff {}, "power.off")?;
+    off(&shell)
+}
+
+/// The end of a run that signs nobody in (`--cable`).
+pub fn end(run: &Run) -> Result<(), String> {
+    off(&run.client("system.shell")?)
+}
+
+fn off(shell: &Client) -> Result<(), String> {
+    let off = call(shell, &PowerOff {}, "power.off")?;
     if off.outcome != ActionOutcome::Done {
         return Err(format!("power off {:?}", off.outcome));
     }

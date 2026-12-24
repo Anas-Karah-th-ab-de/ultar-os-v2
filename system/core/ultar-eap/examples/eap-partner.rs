@@ -2,7 +2,7 @@
 //! script that is the cable (`tools/kern-test/eap-partner.py`, `tools/kern-test/eap-kabel.py`).
 //!
 //! `eap-partner <tls|peap|ttls> <1.2|1.3> <folder> [--wrong]`: writes its certificates into the folder
-//! (`ca.pem`, `device.pem`, `device.key`), then answers. `ANGEMELDET <key>` and `ABGELEHNT` are lines too.
+//! (`ca.pem`, `device.pem`, `device.key`; `other.pem`: an authority that signed nothing), then answers. `ANGEMELDET <key>` and `ABGELEHNT` are lines too.
 //! `--wrong`: the server expects another password.
 
 #[path = "../tests/partner/mod.rs"]
@@ -37,8 +37,10 @@ fn main() {
         wish.password = "ein anderes".into();
     }
     let c = Certificates::make("radius.firma.example", false);
+    let other = Certificates::make("radius.firma.example", false);
     for (name, text) in [
         ("ca.pem", &c.authority),
+        ("other.pem", &other.authority),
         ("device.pem", &c.device),
         ("device.key", &c.device_key),
     ] {

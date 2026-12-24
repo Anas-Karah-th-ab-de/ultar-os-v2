@@ -13,9 +13,13 @@
 //! Last line: `DIENSTE: ALLES OK` or `DIENSTE: FEHLER <what>`.
 //!
 //! ```text
-//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root]
+//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root] [--cable DIR --method M]
 //! ```
+//!
+//! With `--cable` only the sign-in at a cable is checked (`cable.rs`).
 
+#[path = "cable.rs"]
+mod cable;
 #[path = "helper.rs"]
 mod helper;
 #[path = "rechte.rs"]
@@ -59,7 +63,10 @@ pub fn running(admin: &Client) -> Vec<(String, u32, u32)> {
         .unwrap_or_default()
 }
 
-fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
+/// Where the certificates of the cable's sign-in lie, and the method.
+type Cable = Option<(std::path::PathBuf, String)>;
+
+fn test(run: &Run, group_root: Option<&str>, cable: &Cable) -> Result<(), String> {
     let config = run.layout(group_root).map_err(|e| format!("layout {e}"))?;
     let mut init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
@@ -80,6 +87,10 @@ fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
         }
         println!("DIENSTE: running {:?}", running(&admin));
         rechte::check(&admin)?;
+        if let Some((dir, method)) = cable {
+            cable::check(run, &admin, dir, method)?;
+            return steps::end(run);
+        }
         steps::all(run, &admin)
     })();
     if checked.is_err() {
@@ -107,7 +118,9 @@ fn main() {
         work,
         fake_root,
     };
-    match test(&run, group_root.as_deref()) {
+    let method = value("--method").map_or("peap".into(), |m| m.display().to_string());
+    let cable = value("--cable").map(|d| (d, method));
+    match test(&run, group_root.as_deref(), &cable) {
         Ok(()) => println!("DIENSTE: ALLES OK"),
         Err(what) => println!("DIENSTE: FEHLER {what}"),
     }

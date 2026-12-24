@@ -13,14 +13,14 @@
 # DIENSTE_BIN=<dir> with static builds of the programs and examples/dienstetest (else they are built here).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch"
+PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 if [ -z "${DIENSTE_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-busd -p ultar-logd -p ultar-auth -p ultar-sessiond -p ultar-powerd \
     -p ultar-notifyd -p ultar-calendard -p ultar-audiod -p ultar-mediad -p ultar-netd -p ultar-btd -p ultar-volumed \
-    -p ultar-agentd -p ultar-folderwatch --bins
+    -p ultar-agentd -p ultar-folderwatch -p ultar-eapd --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
     -p ultar-powerd --example dienstetest
   DIENSTE_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
