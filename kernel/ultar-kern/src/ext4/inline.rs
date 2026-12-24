@@ -49,9 +49,12 @@ pub(super) fn cut_entry(data: &mut [u8], end: usize, name: &[u8]) -> Option<u64>
 
 impl Inode {
     /// The first `n` bytes of the content that lies in the inode: zeros behind what is stored (as Linux);
-    /// `None`: the inode is broken.
+    /// `None`: the part of the inode that has them is broken.
     pub(super) fn inline(&self, n: usize) -> Option<Vec<u8>> {
-        let rest = self.rest.as_ref()?;
+        let rest = match &self.rest {
+            None if n <= inline::HEAD => &[][..],
+            rest => rest.as_deref()?,
+        };
         let mut out = crate::mem::try_vec(n)?;
         for (to, from) in out.iter_mut().zip(self.block.iter().chain(rest)) {
             *to = *from;

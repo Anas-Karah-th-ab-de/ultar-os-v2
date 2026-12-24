@@ -4,7 +4,7 @@
 //! for the kernel's own replay – and hold what a `sync` had confirmed.
 
 use crate::driver::{mark, Told, TOLD};
-use crate::writer_tests::{mkfs, scratch, ONE};
+use crate::writer_tests::{mkfs, mkfs_as, scratch, ONE};
 use crate::{disk, set_disk, Ext4};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -226,16 +226,17 @@ fn record(img: &Path, before: Vec<u8>, rounds: usize) -> (Vec<Told>, History) {
     (told, h)
 }
 
-/// `states` cuts at random places of the record of `rounds` rounds on `img`.
+/// `states` cuts at random places of the record of `rounds` rounds on a volume of `kind`.
 fn cuts(
     dir: &Path,
+    kind: &str,
     opts: &[&str],
     rounds: usize,
     states: usize,
     seed: u64,
     flushes: bool,
 ) -> Found {
-    let img = mkfs(dir, opts, "24M", None);
+    let img = mkfs_as(kind, dir, opts, "24M", None);
     let before = std::fs::read(&img).unwrap();
     let (told, h) = record(&img, before.clone(), rounds);
     let mut dice = Dice(seed);
@@ -283,26 +284,35 @@ fn cuts(
     found
 }
 
-fn every_cut_is_whole(tag: &str, opts: &[&str]) {
+fn every_cut_is_whole(tag: &str, kind: &str, opts: &[&str]) {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch(tag);
-    assert_eq!(cuts(&dir, opts, 60, 250, 0x1234_5678_9ABC_DEF1, true), Found::default());
+    let found = cuts(&dir, kind, opts, 60, 250, 0x1234_5678_9ABC_DEF1, true);
+    assert_eq!(found, Found::default());
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_1k() {
-    every_cut_is_whole("cut1k", &["-b", "1024"]);
+    every_cut_is_whole("cut1k", "ext4", &["-b", "1024"]);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_4k() {
-    every_cut_is_whole("cut4k", &["-b", "4096"]);
+    every_cut_is_whole("cut4k", "ext4", &["-b", "4096"]);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_without_checksums() {
-    every_cut_is_whole("cutnosum", &["-b", "1024", "-O", "^metadata_csum,^64bit"]);
+    every_cut_is_whole("cutnosum", "ext4", &["-b", "1024", "-O", "^metadata_csum,^64bit"]);
+}
+
+/// The journal of an ext3 has block numbers itself (until 24.12.2026 it was left aside: every change went
+/// straight to its places).
+#[test]
+fn every_power_cut_leaves_a_whole_ext3() {
+    every_cut_is_whole("cutext3", "ext3", &["-b", "1024"]);
+    every_cut_is_whole("cutext3-4k", "ext3", &["-b", "4096"]);
 }
 
 /// The counter-check of the model: a disk that ignores the flushes loses data in it.
@@ -310,7 +320,7 @@ fn every_power_cut_leaves_a_whole_file_system_without_checksums() {
 fn a_disk_that_ignores_flushes_is_found_out() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch("cutlie");
-    let found = cuts(&dir, &["-b", "1024"], 40, 40, 99, false);
+    let found = cuts(&dir, "ext4", &["-b", "1024"], 40, 40, 99, false);
     assert!(found.linux > 0 && found.own > 0, "{found:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
