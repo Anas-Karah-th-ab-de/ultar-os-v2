@@ -692,7 +692,7 @@ call      = ["account.helper_ticket"]
 
 [[rule]]
 identity  = "app.settings"
-call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
+call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits"]
 subscribe = ["llmcloud.state", "agent.state"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls

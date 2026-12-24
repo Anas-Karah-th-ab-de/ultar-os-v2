@@ -112,7 +112,7 @@
 //! | `llm.cancel` | call | – | language-model service: ends the answers the caller waits for (the helper only) |
 //! | `llm.complete_stream` / `llm.piece` | call / topic | – / no | language-model service: the answer piece by piece while the model writes (the helper only) |
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
-//! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |
+//! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.set_limits`, `llmcloud.complete` | call | – | cloud model |
 //! | `agent.state` | topic | yes | local helper (`ultar-agentd`, see [`agent`]) |
 //! | `agent.operating` | topic | yes | local helper: the app it operates in a step (see [`agent_marks`]) |
 //! | `agent.ask` | call | – | local helper |

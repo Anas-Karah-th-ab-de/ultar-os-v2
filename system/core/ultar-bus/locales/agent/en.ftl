@@ -26,6 +26,7 @@ agent.model.memory = There is too little free memory for the language model now.
 agent.model.resting = The language model rests now because the battery is low or the device is too hot. Connect the charger or let it cool down, then ask again.
 agent.model.too_long = This request is too long for the language model. Ask for a smaller part.
 agent.model.slow = The language model took too long, so I stopped it. Ask again, or more briefly.
+agent.model.limit = The limit for the cloud model is reached, so nothing was sent. It counts anew with the next day or month.
 agent.model.gone = The language model stopped while it was answering. It starts again by itself; ask again in a moment.
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off

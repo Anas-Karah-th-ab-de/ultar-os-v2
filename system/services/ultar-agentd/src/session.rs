@@ -202,6 +202,7 @@ fn trouble_key(trouble: Trouble) -> &'static str {
         Trouble::TooLong => "agent.model.too_long",
         Trouble::Slow => "agent.model.slow",
         Trouble::Gone => "agent.model.gone",
+        Trouble::Limit => "agent.model.limit",
         // still loading after a start, busy, or not known more closely
         Trouble::Other | Trouble::Stopped => "agent.model_silent",
     }

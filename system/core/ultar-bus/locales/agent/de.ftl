@@ -26,6 +26,7 @@ agent.model.memory = Für das Sprachmodell ist gerade zu wenig Speicher frei. Sc
 agent.model.resting = Das Sprachmodell pausiert, weil der Akku fast leer oder das Gerät zu warm ist. Schließe das Ladegerät an oder lass es abkühlen und frage dann noch einmal.
 agent.model.too_long = Diese Anfrage ist zu lang für das Sprachmodell. Frage nach einem kleineren Teil.
 agent.model.slow = Das Sprachmodell hat zu lange gebraucht, deshalb habe ich es angehalten. Frage noch einmal, am besten kürzer.
+agent.model.limit = Die Grenze für das Cloud-Modell ist erreicht, deshalb wurde nichts gesendet. Mit dem nächsten Tag oder Monat zählt sie neu.
 agent.model.gone = Das Sprachmodell ist beim Antworten ausgefallen. Es startet von selbst neu; frage gleich noch einmal.
 agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten

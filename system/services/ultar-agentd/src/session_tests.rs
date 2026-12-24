@@ -93,6 +93,7 @@ fn why_the_model_did_not_answer_is_told() {
         Trouble::TooLong,
         Trouble::Slow,
         Trouble::Gone,
+        Trouble::Limit,
         Trouble::Other,
     ] {
         let model = Broken(trouble);
@@ -107,7 +108,7 @@ fn why_the_model_did_not_answer_is_told() {
         }
         keys.insert(a.text.key);
     }
-    assert_eq!(keys.len(), 8);
+    assert_eq!(keys.len(), 9);
     // a fixed command still works meanwhile
     let mute = answer(
         "mute",

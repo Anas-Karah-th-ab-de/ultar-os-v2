@@ -122,6 +122,7 @@ fn the_person_reads_why_the_model_did_not_answer_and_the_next_request_works() {
         (Trouble::TooLong, "agent.model.too_long"),
         (Trouble::Slow, "agent.model.slow"),
         (Trouble::Gone, "agent.model.gone"),
+        (Trouble::Limit, "agent.model.limit"),
     ] {
         let begun = Instant::now();
         assert_eq!(ask(&b, Next::Fails(trouble)).text.key, key);
