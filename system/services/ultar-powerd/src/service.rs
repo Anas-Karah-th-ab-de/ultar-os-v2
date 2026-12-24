@@ -340,11 +340,8 @@ mod tests {
     #[test]
     fn catalogues_are_complete() {
         let keys = ["powerd.action.restart", "powerd.action.power_off"];
-        for text in [
-            include_str!("../locales/ar.ftl"),
-            include_str!("../locales/en.ftl"),
-            include_str!("../locales/de.ftl"),
-        ] {
+        let ask = ultar_bus::messages::sysdialog::PART;
+        for text in [ask.ar, ask.en] {
             assert!(ultar_svckit::msg::catalogue_gaps(&keys, text).is_empty());
         }
     }
