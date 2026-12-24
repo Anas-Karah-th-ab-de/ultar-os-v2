@@ -375,7 +375,8 @@ fn nothing_is_shown_or_typed_while_the_session_is_locked() {
     locked.take();
     for window in [0, id] {
         click(&mut viewer, &mut comp, window, (40, 40));
-        does(&mut viewer, &mut comp, window, ViewerInput::Text("1".into()));
+        let digit = ViewerInput::Text("1".into());
+        does(&mut viewer, &mut comp, window, digit);
         let enter = ViewerInput::Key {
             code: 28,
             down: true,
@@ -408,7 +409,8 @@ fn what_the_viewer_holds_is_let_go_when_its_client_ends() {
         let press = |code, down| ViewerInput::Key { code, down };
         does(&mut viewer, &mut comp, window_id, press(29, true));
         does(&mut viewer, &mut comp, window_id, press(46, true));
-        does(&mut viewer, &mut comp, window_id, ViewerInput::Move { x, y });
+        let there = ViewerInput::Move { x, y };
+        does(&mut viewer, &mut comp, window_id, there);
         let down = ViewerInput::Button {
             code: LEFT,
             down: true,

@@ -534,7 +534,7 @@ impl State {
         self.pointer.grab = Some(grab);
     }
 
-    fn scroll(&mut self, dx: f64, dy: f64) {
+    pub(super) fn scroll(&mut self, dx: f64, dy: f64) {
         let target = match self.pointer.grab {
             Some(PointerGrab::Implicit(k)) => Some(k),
             _ => self
