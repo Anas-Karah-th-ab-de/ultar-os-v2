@@ -476,11 +476,12 @@ def rar_gross(m, folder):
     peak, bound = (int(m.sh(f"cat {group}/memory.{x}")[0]) >> 20 for x in ("peak", "max"))
     if not 256 < peak < bound:
         raise Fehler(f"memory of the cell: peak {peak} MiB of {bound} MiB")
-    m.must(f"sh rm -r {folder}/gross {folder}/gross.rar")
+    # (a short list: every name in it is read)
+    m.must(f"sh cd {folder} && rm -r gross* alt* satz* defekt*")
     m.stop("files")
-    rar_open(m, "rar-riesig", "riesig.rar")
+    rar_open(m, "rar-mega", "mega.rar")
     m.says("rar-speicher", ["more memory"], 15)
-    m.must(f"sh rm {folder}/riesig.rar")
+    m.must(f"sh rm {folder}/mega.rar")
     return f"a dictionary of 256 MiB unpacked with {peak} of the cell's {bound} MiB, one of 512 MiB refused with its reason"
 
 
