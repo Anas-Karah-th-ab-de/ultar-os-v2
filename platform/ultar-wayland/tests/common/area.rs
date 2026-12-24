@@ -5,7 +5,7 @@
 use super::Harness;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use ultar_compositor::keymap::Layout;
@@ -42,6 +42,16 @@ pub fn area(name: &str) -> Option<String> {
         None => eprintln!("skipped: {name} not set"),
     }
     area
+}
+
+/// The area named by `ULTAR_LINUX_AREA` if `program` is in it, or a word that the test was skipped.
+pub fn area_with(program: &str) -> Option<String> {
+    let area = area("ULTAR_LINUX_AREA")?;
+    let there = Path::new(&area).join(&program[1..]).exists();
+    if !there {
+        eprintln!("skipped: {program} is not in the area");
+    }
+    there.then_some(area)
 }
 
 impl Harness {

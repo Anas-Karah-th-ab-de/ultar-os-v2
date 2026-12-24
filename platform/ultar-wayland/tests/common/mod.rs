@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod area;
+pub mod hand;
 pub mod launcher;
 pub mod native;
 pub mod wl;

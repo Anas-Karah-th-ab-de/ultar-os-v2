@@ -25,6 +25,8 @@ const MAX_TYPES: usize = 64;
 const PATIENCE: Duration = Duration::from_secs(10);
 /// Most pastes of programs that wait at once.
 const MAX_ASKED: usize = 8;
+/// The text type of old programs: Latin-1 (ICCCM 2.6.2).
+const OLD_TEXT: &str = "STRING";
 
 /// Content that is read from a program for another app.
 struct Reading {
@@ -180,7 +182,8 @@ impl Clip {
         reading.data.extend_from_slice(&answer.value);
         if last || reading.data.len() > MAX_CLIPBOARD {
             if let Some(done) = self.reading.pop_front() {
-                write(done.to, done.data);
+                let old = done.name == OLD_TEXT;
+                write(done.to, if old { from_old(done.data) } else { done.data });
             }
         }
         Ok(())
@@ -278,6 +281,8 @@ impl Clip {
         let Some(e) = self.asked.remove(&number) else {
             return Ok(());
         };
+        let old = (e.target == u32::from(AtomEnum::STRING)).then(|| to_old(data));
+        let data = old.as_deref().unwrap_or(data);
         // what the server does not take in one piece is not given (16 MiB, the clipboard's limit)
         let fits = data.len() + 64 < wm.conn.maximum_request_bytes();
         if data.is_empty() || !fits {
@@ -288,6 +293,20 @@ impl Clip {
             .change_property8(replace, to, e.property, e.target, data)?;
         answer(wm, &e, true)
     }
+}
+
+/// A program's old text for everybody else; many programs give UTF-8 there against the rules.
+fn from_old(text: Vec<u8>) -> Vec<u8> {
+    match std::str::from_utf8(&text) {
+        Ok(_) => text,
+        Err(_) => text.iter().map(|b| char::from(*b)).collect::<String>().into(),
+    }
+}
+
+/// Text for a program that asks for the old type: what that does not know is a question mark.
+fn to_old(text: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(text);
+    text.chars().map(|c| u8::try_from(c).unwrap_or(b'?')).collect()
 }
 
 /// Tells the program that asked with `e` whether the content is in its property.
@@ -313,4 +332,16 @@ fn write(to: OwnedFd, data: Vec<u8>) {
         .spawn(move || {
             let _ = std::fs::File::from(to).write_all(&data);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_programs_speak_latin_1() {
+        assert_eq!(from_old(b"Gr\xfc\xdfe".to_vec()), "Grüße".as_bytes());
+        assert_eq!(from_old("Grüße".into()), "Grüße".as_bytes());
+        assert_eq!(to_old("Grüße سلام".as_bytes()), b"Gr\xfc\xdfe ????");
+    }
 }
