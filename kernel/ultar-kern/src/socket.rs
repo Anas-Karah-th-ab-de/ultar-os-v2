@@ -1581,6 +1581,16 @@ pub fn readiness(id: usize) -> (bool, bool) {
     (r, w)
 }
 
+/// Whether an upload could go on over this socket: room for a whole segment. Stricter than being writable: a
+/// peer whose window is shut lets one byte through as the probe (`send_room`), and that is not worth waking a
+/// held program for.
+pub fn takes_segment(id: usize) -> bool {
+    let ss = SOCKS.lock();
+    let Some(s) = ss.get(&id) else { return true };
+    let open = matches!(s.st, Tcp::Established | Tcp::CloseWait);
+    s.udp || s.st == Tcp::Closed || open && s.send_room() >= s.smss as usize
+}
+
 /// What `poll` reports besides reading and writing, as Linux does: POLLERR while an error waits for
 /// `SO_ERROR`, POLLHUP once a TCP connection that had a peer is closed. A non-blocking `connect` learns its
 /// end there: a refused, reset or timed-out attempt is writable *and* in error – writable alone means

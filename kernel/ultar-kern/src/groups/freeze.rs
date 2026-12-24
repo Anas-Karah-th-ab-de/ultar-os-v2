@@ -86,7 +86,7 @@ pub fn waits(g: u16) -> bool {
 
 /// How many of the network sockets `socks` take no data to send now.
 fn full(socks: &[alloc::sync::Arc<crate::socket::Handle>]) -> u32 {
-    socks.iter().filter(|s| !crate::socket::readiness(s.0).1).count() as u32
+    socks.iter().filter(|s| !crate::socket::takes_segment(s.0)).count() as u32
 }
 
 /// Notes when the first alarm of the held group `g` is due. At the start of the sleep, and once more at the

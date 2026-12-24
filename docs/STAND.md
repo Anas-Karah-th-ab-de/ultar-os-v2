@@ -41,7 +41,7 @@ Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt 
 - **24.12.2026 (PROD-1, Welle 3, elf Zweige; nur Linux und QEMU/KVM, nichts davon am Gerät):** Rückweg aus dem Ferntest ohne Handgriff vor Ort
   (`ferntest-ende.sh`), IPv6 (ausgeliefert aus), WireGuard mit Sperre, Neustart von NVMe/AHCI/xHCI nach Zeitablauf, Untergrenze sofort ganz im TPM,
   Kameras mit Bulk-Endpunkt, Verbund zweier Maschinen, behobener Datenverlust in Tabelle, PDF und Dokument. Je Punkt: `OFFEN-PLAN.md`, „Welle 3“.
-  **Neuer Fehler:** 64-Bit-Windows-Programme stürzen auf dem Ultar-Kern beim Start ab (3.16).
+  Windows-Programme starten auf dem Ultar-Kern (QEMU/KVM), `foreign-e2e.sh` bleibt wegen `wineboot -i` rot (3.16).
 - **Helfer (Linux):** 84 Fälle mit eingeschleusten Anweisungen gegen Qwen3.6-35B, keine bestätigungspflichtige Handlung ohne Ja; ohne Cloud 0 Verbindungsversuche.
 
 ### 1.1o Zweig `doku/web-android-app`, 23.12.2026 – Webseite: Ultar als App für Android (WEB-10)
