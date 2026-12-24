@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::filepick::{split_request, Choice, Picked};
-use ultar_bus::messages::launcher::FileSend;
+use ultar_bus::messages::launcher::{FileSend, InstanceState};
 use ultar_bus::messages::mesh::{DeviceKind, SendFile, SendOutcome, Stage, Target};
 use ultar_bus::{Client, ClientOptions, ErrorCode, IncomingRequest};
 
@@ -144,6 +144,9 @@ pub fn send(run: &Run, b: &Bench) -> Result<(), String> {
     if !held(&got).is_empty() {
         return Err("send_file: a cancelled choice was sent".into());
     }
+    // one window of an app at a time: while Files is open the launcher starts no second one
+    let ended = [InstanceState::Stopped, InstanceState::Crashed];
+    super::wait_app(b.admin, "files", &ended)?;
     let photo = b.documents.join(PHOTO).display().to_string();
     put(&b.documents, PHOTO, PICTURE)
         .and_then(|()| put(&b.documents, CHOICE, photo.as_bytes()))
