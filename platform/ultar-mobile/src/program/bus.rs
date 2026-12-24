@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
@@ -429,6 +429,7 @@ impl Link {
             Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
             Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
             Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
+            Effect::ViewStop => c.call(&ViewStop {}, MESH_CALL).map(|_| ()),
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };

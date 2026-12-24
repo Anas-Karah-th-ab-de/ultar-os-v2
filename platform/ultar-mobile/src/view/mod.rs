@@ -14,6 +14,7 @@ pub mod recents;
 pub mod search;
 pub mod signin;
 pub mod signs;
+pub mod watched;
 pub mod wifi;
 
 use crate::click::Click;
@@ -210,6 +211,8 @@ pub enum Part {
     /// The body with room for the bars above and below it (the home screen is the
     /// background behind the bar panels).
     Background,
+    /// Only the pill while another device sees this screen (a surface of its own).
+    Watched,
 }
 
 /// The status bar shows the time (not on the lock screen and the quick settings, which show
@@ -246,6 +249,9 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
         }
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;
+        }
+        if part == Part::Watched {
+            watched::pill(b, root, model)?;
         }
         Ok(())
     })

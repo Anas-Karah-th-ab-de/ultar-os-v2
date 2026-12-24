@@ -47,11 +47,6 @@ identity = "app.*"
 call = ["mesh.set_activity"]
 "#;
 
-/// "Yes" or "no" to an offer of another device.
-fn offer_answer(accept: bool) -> Answer {
-    Answer::Handoff(HandoffDecision::plain(accept))
-}
-
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
     let mut last = Err(BusError::Timeout);
     wait_until(WAIT, || {
@@ -206,8 +201,9 @@ fn desktop_dialog(question: AskHandoff) -> bool {
         view.target(a.node) == Some(&Target::AllowOnce) && a.kind == ActionKind::Activated
     });
     assert!(pressed, "the click reached Accept");
-    let effects = dialogs.answer(offer_answer(true));
-    effects.contains(&DialogEffect::Reply(1, offer_answer(true)))
+    let yes = Answer::Handoff(HandoffDecision::plain(true));
+    let effects = dialogs.answer(yes.clone());
+    effects.contains(&DialogEffect::Reply(1, yes))
 }
 
 /// Both devices on, the phone paired with the desktop by its code.
