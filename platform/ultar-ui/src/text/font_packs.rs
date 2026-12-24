@@ -10,7 +10,8 @@
 //!
 //! Text of another script than the language's (a Hebrew name in an Arabic list) loads that
 //! script's pack too, if it is installed ([`scripts_of`]); without a pack the character shows
-//! as "missing". Emoji are the pack `Zsye`, drawn in the colour of the text.
+//! as "missing". Emoji are the pack `Zsye`, drawn in the colour of the text; symbols and the older
+//! emoticons come with the pack `Zsym`. [`drawable`] tells what can be shown.
 //!
 //! Packs are installed like language packs (signed package, kind `font`, unpacked by the package
 //! system into [`DATA_DIR`]); this module never reads anything the package system did not put
@@ -188,6 +189,35 @@ pub fn load(script: &str) -> Vec<(usize, PackFont)> {
         loaded.push(font);
     }
     out
+}
+
+/// Whether every character of `text` has a glyph in an embedded face or an installed pack (the
+/// variation selectors and joiners between emoji need none). What is offered for choosing –
+/// the characters of the search – is asked here, so that nobody is offered an empty box.
+pub fn drawable(text: &str) -> bool {
+    static KNOWN: Mutex<Vec<(char, bool)>> = Mutex::new(Vec::new());
+    text.chars().all(|ch| {
+        if matches!(ch, '\u{200D}' | '\u{FE0E}' | '\u{FE0F}') {
+            return true;
+        }
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, has)) = known.iter().find(|(c, _)| *c == ch) {
+            return *has;
+        }
+        let has = has_glyph(ch);
+        known.push((ch, has));
+        has
+    })
+}
+
+fn has_glyph(ch: char) -> bool {
+    let has = |bytes: &'static [u8]| {
+        rustybuzz::Face::from_slice(bytes, 0).is_some_and(|f| f.glyph_index(ch).is_some())
+    };
+    super::FontId::ALL.iter().any(|id| has(id.bytes()))
+        || scripts_of(ch)
+            .iter()
+            .any(|script| load(script).iter().any(|(_, font)| has(font.bytes)))
 }
 
 /// The pack file in `slot`, if one was read.

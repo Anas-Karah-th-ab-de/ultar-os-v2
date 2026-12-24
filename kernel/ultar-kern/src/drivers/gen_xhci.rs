@@ -40,6 +40,7 @@ mod pointer;
 mod rndis;
 pub mod uac;
 pub mod uvc;
+mod uvc_bulk;
 pub use hotplug::hotplug;
 
 pub struct Drv;
