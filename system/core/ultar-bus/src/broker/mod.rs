@@ -33,6 +33,7 @@ use crate::wire::DEFAULT_MAX_FRAME;
 pub use observe::{BrokerEvent, BrokerObserver, Operation};
 use state::State;
 use std::io::ErrorKind;
+use std::net::Shutdown;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -142,6 +143,9 @@ pub(crate) struct Shared {
     observer: Option<Arc<dyn BrokerObserver>>,
     live_threads: Mutex<usize>,
     all_done: Condvar,
+    /// Every gate polls `.0`; [`Broker::stop`] shuts `.1` down, which ends their waiting even when
+    /// a socket file is gone (then nobody can connect to wake the gate).
+    pub(crate) wake: (UnixStream, UnixStream),
 }
 
 impl Shared {
@@ -267,7 +271,10 @@ impl BrokerBuilder {
     /// or one listener's peers lock out the others).
     pub fn needs(&self) -> Needs {
         let config = &self.config;
-        let mut needs = Needs::default();
+        let mut needs = Needs {
+            descriptors: 2, // the wake pair
+            ..Needs::default()
+        };
         for spec in &self.listeners {
             let connections = spec.access.connections.unwrap_or(config.max_connections);
             needs.descriptors = needs
@@ -297,6 +304,7 @@ impl BrokerBuilder {
             next_conn: AtomicU64::new(1),
             live_threads: Mutex::new(0),
             all_done: Condvar::new(),
+            wake: UnixStream::pair().map_err(BusError::Io)?,
         });
         let mut broker = Broker {
             shared,
@@ -420,10 +428,8 @@ impl Broker {
         for entry in lock(&self.shared.state).conns.values() {
             entry.control.close_with(ErrorCode::ShuttingDown);
         }
-        for path in &self.paths {
-            // Wakes the gate out of its `poll`.
-            let _ = UnixStream::connect(path);
-        }
+        // Wakes the gates out of their `poll`.
+        let _ = self.shared.wake.1.shutdown(Shutdown::Both);
         for acceptor in self.acceptors.drain(..) {
             let _ = acceptor.join();
         }

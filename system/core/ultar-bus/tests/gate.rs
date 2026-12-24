@@ -67,9 +67,9 @@ fn the_cost_of_a_configuration_is_known_before_the_start() {
         .config(config)
         .listen(&common::socket_path("needs-a"), auth())
         .listen_with_access(&common::socket_path("needs-b"), auth(), own);
-    // (10 + 4 + 1) + (3 + 4 + 1) descriptors, (2 * 10 + 1) + (2 * 3 + 1) threads.
+    // 2 + (10 + 4 + 1) + (3 + 4 + 1) descriptors, (2 * 10 + 1) + (2 * 3 + 1) threads.
     let expected = Needs {
-        descriptors: 23,
+        descriptors: 25,
         threads: 28,
     };
     assert_eq!(builder.needs(), expected);
@@ -101,4 +101,21 @@ fn a_listener_limit_of_its_own_is_enforced() {
             ultar_bus::ErrorCode::LimitExceeded
         ))
     ));
+}
+
+#[test]
+fn a_broker_stops_although_its_socket_file_is_gone() {
+    let _alone = ONE_BROKER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (broker, path) = common::open_broker("gone");
+    std::fs::remove_file(&path).unwrap();
+    let (done, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        broker.shutdown();
+        done.send(()).unwrap();
+    });
+    stopped
+        .recv_timeout(WAIT)
+        .expect("shutdown waits for a gate nobody can wake");
 }
