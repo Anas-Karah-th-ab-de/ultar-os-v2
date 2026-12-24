@@ -766,7 +766,8 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
 }
 
 /// A TCP segment or UDP datagram of either family; the addresses have passed the firewall's look at the
-/// header.
+/// header. `nic`: the card it came from; `None`: this device sent it to itself, over the loopback or to one of
+/// its own addresses. The firewall is for what comes from outside ([`fremd`]).
 pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, body: &[u8]) {
     match proto {
         17 => {
@@ -785,7 +786,7 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rport != 0 && s.rip == src && s.rport == sp);
                 let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
-                if (!antwort && s.ns != ns) || !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
+                if (!antwort && s.ns != ns) || fremd(nic) && !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
                     return; // Brandmauer: niemand hat diesen Port (für diesen Benutzer) geöffnet
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
@@ -819,11 +820,19 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
             }
             let (sp, dp) = (u16::from_be_bytes([body[0], body[1]]), u16::from_be_bytes([body[2], body[3]]));
             if crate::verbund::erlaubt(6, sp, dp) {
-                tcp_in(ns, src, dst, body)
+                tcp_in(ns, nic, src, dst, body)
             }
         }
         _ => {}
     }
+}
+
+/// Whether a packet came from outside. One this device sent to its own address on the network never left it (a
+/// card's frame with such a sender is forged and dropped before, `firewall::von_karte`): a service on that
+/// address is reached from here as on `127.0.0.1`, also on a port that is closed to the outside. Cells do
+/// not come this way: their barrier and `stays` refuse the device's addresses.
+fn fremd(nic: Option<usize>) -> bool {
+    nic.is_some()
 }
 
 /// The socket listening on TCP port `dp` in namespace `ns` for a segment from `src` to `dst`, and its
@@ -832,7 +841,7 @@ fn listener(ss: &BTreeMap<usize, Sock>, ns: u64, src: Ip, dst: Ip, dp: u16) -> O
     ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns && s.bound_for(src, dst)).map(|(k, s)| (*k, s.uid))
 }
 
-fn tcp_in(ns: u64, src: Ip, dst: Ip, seg: &[u8]) {
+fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // a segment shorter than its header, or whose data offset points into the header, is dropped
     let Some(h) = crate::le::arr::<20>(seg, 0) else { return };
     let off = ((h[12] >> 4) as usize * 4).min(seg.len());
@@ -852,10 +861,11 @@ fn tcp_in(ns: u64, src: Ip, dst: Ip, seg: &[u8]) {
     // at the socket after reading its key sees the change or the moved key)
     let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
     let Some(id) = id else {
+        let offen = |l: Option<(usize, u32)>| !fremd(nic) || crate::firewall::eingehend_erlaubt(6, src, dp, l.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }));
         // neue Verbindung an einem lauschenden Socket?
         if fl & SYN != 0 && fl & ACK == 0 {
             let lauscher = listener(&ss, ns, src, dst, dp);
-            if !crate::firewall::eingehend_erlaubt(6, src, dp, lauscher.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
+            if !offen(lauscher) {
                 return; // Brandmauer: still verwerfen – von außen sieht der Port „gefiltert“ aus
             }
             if let Some((lid, _)) = lauscher {
@@ -901,7 +911,7 @@ fn tcp_in(ns: u64, src: Ip, dst: Ip, seg: &[u8]) {
             }
         }
         // ACK auf eine Cookie-Antwort: Verbindung jetzt anlegen
-        if fl & ACK != 0 && fl & (SYN | RST) == 0 && crate::firewall::eingehend_erlaubt(6, src, dp, listener(&ss, ns, src, dst, dp).map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid })) {
+        if fl & ACK != 0 && fl & (SYN | RST) == 0 && offen(listener(&ss, ns, src, dst, dp)) {
             let f = cookie_fenster();
             let gueltig = [f, f.wrapping_sub(1)].iter().any(|&w| ack.wrapping_sub(1) == cookie(src, sp, dp, w));
             if gueltig && ss.len() < MAX_SOCKS {
@@ -940,7 +950,7 @@ fn tcp_in(ns: u64, src: Ip, dst: Ip, seg: &[u8]) {
                 }
             }
         }
-        if fl & RST == 0 && src.is_loopback() {
+        if fl & RST == 0 && !fremd(nic) {
             // unbekannt: nur lokal zurücksetzen – nach außen keine Antwort (verrät nichts)
             let mut t = Sock::new(false);
             t.ns = ns;

@@ -10,11 +10,12 @@
 //! * [`nd`]: messages of neighbour discovery (RFC 4861), read with every check the RFC demands.
 //! * [`iface`]: the state of one interface: addresses with duplicate detection (RFC 4862), random
 //!   interface identifiers that change every day (RFC 8981), routers, prefixes, name servers
-//!   (RFC 8106) and the neighbour table (`neigh`).
+//!   (RFC 8106) and the neighbour table (`neigh`); or the fixed address a person set.
+//! * [`dhcp6`]: the DHCPv6 client (RFC 8415), where the router says there is a server.
 //! * [`guard`]: what the "internet only" barrier of a cell lets through.
 //!
 //! Not here, on purpose: redirects (ignored: any neighbour could send them), fragments (dropped as
-//! for IPv4), DHCPv6, routing headers with work left to do (RFC 5095).
+//! for IPv4), routing headers with work left to do (RFC 5095).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -23,6 +24,7 @@
 extern crate alloc;
 
 pub mod addr;
+pub mod dhcp6;
 pub mod guard;
 pub mod iface;
 pub mod nd;

@@ -406,6 +406,28 @@ static void listener_closed(int port) {
 
 // SO_RCVTIMEO and SO_SNDTIMEO end a blocking call in time; SO_TYPE, SO_ACCEPTCONN, accept on what does not listen, and
 // a thread waiting in accept wakes up when the listener is shut down - all as on Linux
+// This device's own address on the network (finding N-2): a service there is reached from here although no rule opens
+// its port to the outside, also with a datagram, and a port nobody listens on says so at once instead of never.
+static void own_address(const char *address) {
+    char ip[32];
+    snprintf(ip, sizeof ip, "%.*s", (int)strcspn(address, "/"), address);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(47023)};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    int l = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(bind(l, (void *)&a, sizeof a) == 0 && listen(l, 4) == 0 && bind(u, (void *)&a, sizeof a) == 0, "a service on %s:47023, no rule opens it", ip);
+    struct timeval t = {4, 0};
+    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    int r = connect(c, (void *)&a, sizeof a) == 0 ? 0 : errno, s = r ? -1 : accept(l, NULL, NULL);
+    char b[8] = "";
+    CHECK(r == 0 && write(c, "eigen", 5) == 5 && read(s, b, sizeof b) == 5 && !memcmp(b, "eigen", 5), "reached from the device itself (%s)", strerror(r));
+    struct pollfd f = {.fd = u, .events = POLLIN};
+    CHECK(sendto_err(ip, 47023) == 0 && poll(&f, 1, 3000) > 0 && recv(u, b, sizeof b, 0) == 1, "a datagram too");
+    close(c), close(s), close(l), close(u);
+    double began = now_s();
+    r = connect_err(ip, 47024);
+    CHECK(r == ECONNREFUSED && now_s() - began < 2, "a closed port on it: %s after %.2f s", strerror(r), now_s() - began);
+}
+
 static int in_time(double began, double least, double most) { double d = now_s() - began; return d >= least && d <= most; }
 
 static int opt_int(int s, int opt) {
@@ -690,6 +712,7 @@ int main(int argc, char **argv) {
     CHECK(send_whole(3 << 20, 1000, 47020), "TCP: 3 MiB to a reader that waits 1 s (window closes and opens again)");
     listener_closed(47021);
     timeouts(47022);
+    own_address(addr);
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays

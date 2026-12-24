@@ -40,7 +40,7 @@ pub fn ethernet(i: &Interface) -> NetLink {
         gateway: v4.and_then(|v| v.gateway.clone()),
         dns: v4.map(|v| v.dns.clone()).unwrap_or_default(),
         lease_secs: v4.filter(|v| !v.fixed).and_then(|v| v.lease_secs),
-        ipv6: Vec::new(),
+        ipv6: crate::ipv6::in_use(i),
     }
 }
 
@@ -76,7 +76,10 @@ pub fn wifi(iface: Option<&Interface>, link: &WifiLink, radio_on: bool) -> Optio
             Vec::new()
         },
         lease_secs: None,
-        ipv6: Vec::new(),
+        ipv6: iface
+            .filter(|_| connected)
+            .map(crate::ipv6::in_use)
+            .unwrap_or_default(),
     })
 }
 
@@ -179,6 +182,7 @@ mod tests {
             mac: Some("52:54:00:12:34:56".into()),
             driver: Some("gen-intel-eth".into()),
             ipv4,
+            ipv6: None,
         }
     }
 

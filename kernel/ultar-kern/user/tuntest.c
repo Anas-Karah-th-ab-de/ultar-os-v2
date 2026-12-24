@@ -1,6 +1,8 @@
 // tuntest – the tunnel interface /dev/net/tun and the VPN lock (docs/integration/vpn-sperre.md, OFFEN-PLAN 8.5).
 // The program is the VPN itself: it reads what goes into the tunnel and answers as the far side. Verdict line
-// "TUNTEST: ALLES OK". QEMU user network (tools/kern-test/vpn-sperre.sh): device 10.0.2.15, router 10.0.2.2,
+// "TUNTEST: ALLES OK". `tuntest merken`, `tuntest start` and `tuntest offen` are three starts of one machine: the lock is
+// on when it goes off, holds from the first moment of the next start (finding N-3), and is gone once switched off.
+// QEMU user network (tools/kern-test/vpn-sperre.sh): device 10.0.2.15, router 10.0.2.2,
 // name server 10.0.2.3, 10.0.2.100:8080 answers "LAN-OK"; nothing else is needed from outside.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -230,13 +232,48 @@ static void broken(void) {
     CHECK(r == EINPROGRESS, "everything over the card again (%s)", err(r));
 }
 
-int main(void) {
+// the first word of the kernel's state, and whether the next start begins locked
+static int state(const char *word, const char *kept) {
+    char b[200] = "";
+    int fd = open("/sys/kernel/ultar/vpn", O_RDONLY);
+    if (fd < 0 || read(fd, b, sizeof b - 1) < 0) return 0;
+    close(fd);
+    return !strncmp(b, word, strlen(word)) && strstr(b, kept) != NULL;
+}
+
+// one of three starts; no network service runs here: what a program may do before it has spoken
+static int starts(const char *part) {
+    if (!strcmp(part, "merken")) {
+        CHECK(state("aus", "gemerkt nein"), "nothing locked, nothing kept");
+        CHECK(!lock("nur " SERVER " 51820") && state("nur", "gemerkt ja"), "a full tunnel: the lock is kept for the next start");
+    } else if (!strcmp(part, "start")) {
+        CHECK(state("start", "gemerkt ja"), "locked from the start");
+        int r = begin(FAR, 443, NULL);
+        CHECK(r == ENETUNREACH, "nothing leaves (%s)", err(r));
+        r = send_to("10.0.2.3", 53);
+        CHECK(r == ENETUNREACH, "no name is asked for (%s)", err(r));
+        r = begin("10.0.2.100", 8080, NULL);
+        CHECK(r == 0 || r == EINPROGRESS, "the own network is reached (%s)", err(r));
+        CHECK(!lock("aus") && state("aus", "gemerkt nein"), "the service opens it");
+        r = begin(FAR, 443, NULL);
+        CHECK(r == EINPROGRESS, "everything over the card (%s)", err(r));
+    } else {
+        CHECK(state("aus", "gemerkt nein"), "open again at the next start");
+        int r = begin(FAR, 443, NULL);
+        CHECK(r == EINPROGRESS, "everything over the card (%s)", err(r));
+    }
+    printf("TUNTEST-%s: %s\n", part, fails ? "FEHLER" : "ALLES OK");
+    return fails != 0;
+}
+
+int main(int argc, char **argv) {
     int tun = -1, second = -1, r;
     usleep(2000000); // the lease
     for (int i = 0; i < 100 && begin("10.0.2.2", 9, NULL) == ENETUNREACH; i++) usleep(100000);
     // QEMU names no router in a network without a way out: the card gets one, else nothing could go
     // around the tunnel. Nobody has its address: an attempt over it neither succeeds nor ends.
     CHECK(!put("/sys/class/net/eth0/ultar_ipv4", "static 10.0.2.15/24 10.0.2.77 10.0.2.3"), "a default route over the card");
+    if (argc > 1) return starts(argv[1]);
     pid_t c = fork();
     if (c == 0) {
         prctl(PR_ULTAR_RIGHTS_DROP, RIGHT_NET_ADMIN, 0, 0, 0);

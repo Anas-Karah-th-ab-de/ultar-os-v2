@@ -30,6 +30,8 @@ pub enum Domain {
     Accessibility,
     /// Mobile network (modem service).
     Modem,
+    /// Network service: what holds for every network.
+    Network,
     /// System search (desktop shell).
     Search,
     /// Default apps, autostart, app rights (launcher).
@@ -60,7 +62,7 @@ pub enum Domain {
 
 impl Domain {
     /// Every domain.
-    pub const ALL: [Domain; 25] = [
+    pub const ALL: [Domain; 26] = [
         Domain::Display,
         Domain::Appearance,
         Domain::Shell,
@@ -73,6 +75,7 @@ impl Domain {
         Domain::Account,
         Domain::Accessibility,
         Domain::Modem,
+        Domain::Network,
         Domain::Search,
         Domain::Apps,
         Domain::Input,
@@ -103,6 +106,7 @@ impl Domain {
             Domain::Account => "account",
             Domain::Accessibility => "accessibility",
             Domain::Modem => "modem",
+            Domain::Network => "network",
             Domain::Search => "search",
             Domain::Apps => "apps",
             Domain::Input => "input",
@@ -145,6 +149,8 @@ pub enum Panel {
     Account,
     /// Mobile network: data, roaming, network type, access point.
     Mobile,
+    /// Network: what holds for every network (each one's own is kept by the network service).
+    Network,
     /// System search: sources, places, history.
     Search,
     /// Default apps, autostart, removable media, rights per app.
@@ -181,7 +187,7 @@ pub enum Panel {
 
 impl Panel {
     /// Every panel in display order.
-    pub const ALL: [Panel; 27] = [
+    pub const ALL: [Panel; 28] = [
         Panel::Display,
         Panel::Appearance,
         Panel::DesktopBar,
@@ -193,6 +199,7 @@ impl Panel {
         Panel::Privacy,
         Panel::Account,
         Panel::Mobile,
+        Panel::Network,
         Panel::Search,
         Panel::Apps,
         Panel::Pointer,
@@ -225,6 +232,7 @@ impl Panel {
             Panel::Privacy => "privacy",
             Panel::Account => "account",
             Panel::Mobile => "mobile",
+            Panel::Network => "network",
             Panel::Search => "search",
             Panel::Apps => "apps",
             Panel::Pointer => "pointer",
@@ -280,6 +288,7 @@ impl Panel {
             Panel::Privacy => Some(PanelId::Security),
             Panel::Account => Some(PanelId::Accounts),
             Panel::Mobile => Some(PanelId::MobileNetwork),
+            Panel::Network => Some(PanelId::Network),
             Panel::Apps => Some(PanelId::Apps),
             Panel::Pointer => Some(PanelId::Pointer),
             Panel::Keyboard => Some(PanelId::Keyboard),
@@ -308,6 +317,7 @@ impl Panel {
             Panel::Privacy => Domain::Privacy,
             Panel::Account => Domain::Account,
             Panel::Mobile => Domain::Modem,
+            Panel::Network => Domain::Network,
             Panel::Search => Domain::Search,
             Panel::Apps => Domain::Apps,
             Panel::Pointer => Domain::Input,

@@ -7,12 +7,21 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
-LOG="${VPN_LOG:-$(mktemp)}"
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+LOG="${VPN_LOG:-$WORK/log}"; : > "$LOG"
+# part <argument> <verdict line>: one start; the firmware's variables stay from start to start
 # (restrict: what leaves for elsewhere gets no answer at all, so an attempt keeps repeating itself)
-NETDEV="user,id=n,restrict=on,guestfwd=tcp:10.0.2.100:8080-cmd:echo LAN-OK" SMP="${SMP:-2}" WAIT="${WAIT:-120}" \
-  timeout 400 python3 tools/kern-test/qtest.py "$IMG" "/bin/tuntest" > "$LOG" 2>&1 || true
-if grep -aq "^TUNTEST: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
-  echo "ok    VPN-SPERRE ($(grep -ac '^ok ' "$LOG") checks)"; echo "VPN-SPERRE: ALLES OK"
-else
-  grep -aE "^FEHLER " "$LOG" || tail -30 "$LOG"; echo "VPN-SPERRE: FEHLER"; exit 1
-fi
+part() {
+  NETDEV="user,id=n,restrict=on,guestfwd=tcp:10.0.2.100:8080-cmd:echo LAN-OK" SMP="${SMP:-2}" WAIT="${WAIT:-120}" \
+    QTEST_VARS="$WORK/vars.fd" QTEST_KEEP_VARS=1 \
+    timeout 400 python3 tools/kern-test/qtest.py "$IMG" "/bin/tuntest $1" > "$WORK/teil" 2>&1 || true
+  cat "$WORK/teil" >> "$LOG"
+  grep -aq "^$2: ALLES OK" "$WORK/teil" && ! grep -aqiE "kernel panic|PANIK" "$WORK/teil" && return
+  grep -aE "^FEHLER " "$WORK/teil" || tail -30 "$WORK/teil"; echo "VPN-SPERRE: FEHLER ($2)"; exit 1
+}
+cp /usr/share/OVMF/OVMF_VARS_4M.fd "$WORK/vars.fd"
+part "" TUNTEST
+part merken TUNTEST-merken
+part start TUNTEST-start
+part offen TUNTEST-offen
+echo "ok    VPN-SPERRE ($(grep -ac '^ok ' "$LOG") checks)"; echo "VPN-SPERRE: ALLES OK"

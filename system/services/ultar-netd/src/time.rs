@@ -31,28 +31,9 @@ pub fn on_setting(key: &str, value: &ultar_bus::messages::settings::SettingValue
     }
 }
 
-/// Asks the settings service for the setting, until it answered once.
-pub fn read_setting<S: ultar_svckit::Service>(bus: &ultar_svckit::Bus<'_, S>) {
-    // asked at most every half minute: a settings service that is not there must not keep a
-    // helper thread of this service busy
-    static NEXT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-    let Ok(mut next) = NEXT.lock() else { return };
-    if KNOWN.load(Ordering::Relaxed) || next.is_some_and(|at| Instant::now() < at) {
-        return;
-    }
-    *next = Some(Instant::now() + Duration::from_secs(30));
-    drop(next);
-    let _ = bus.later(|client| {
-        let get = ultar_bus::messages::settings::Get {
-            key: KEY.to_owned(),
-        };
-        if let Ok(reply) = client.call(&get, Duration::from_secs(2)) {
-            if let Some(value) = reply.value {
-                on_setting(KEY, &value);
-            }
-        }
-        Box::new(|_: &mut S, _: &ultar_svckit::Bus<'_, S>| {})
-    });
+/// Whether the settings service has said what the setting is.
+pub fn known() -> bool {
+    KNOWN.load(Ordering::Relaxed)
 }
 
 /// The setting `datetime.automatic` (until the settings service said so: on, its default).

@@ -131,6 +131,17 @@ pub(super) fn date_time() -> Vec<SettingDef> {
     ]
 }
 
+pub(super) fn network() -> Vec<SettingDef> {
+    const P: Panel = Panel::Network;
+    vec![
+        // IPv6 (OFFEN-PLAN 3.18): off until it has run on the device; the network service tells
+        // the kernel, which then has addresses, sockets and the same firewall rules for it.
+        SettingDef::flag("network.ipv6", P, false)
+            .scope(Scope::System)
+            .risk(Risk::AdminOnly),
+    ]
+}
+
 pub(super) fn privacy() -> Vec<SettingDef> {
     const P: Panel = Panel::Privacy;
     let switches = vec![
