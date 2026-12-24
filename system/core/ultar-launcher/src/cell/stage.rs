@@ -365,6 +365,10 @@ fn relay_windows(
                     let _ = ultar_sys::set_signal_mask(0);
                     let started = more.command(&plan.program).spawn();
                     ultar_sys::block_signals(MASK).map_err(|_| CellFailure::Setup)?;
+                    if let Err(e) = &started {
+                        // the app's log: the launcher was told that the window comes
+                        eprintln!("ultar-launcher: a further window did not start: {e}");
+                    }
                     windows.extend(started.map(|child| child.id()));
                 }
             }

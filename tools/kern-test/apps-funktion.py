@@ -755,10 +755,10 @@ def pick_beside_files(m):
     m.start("files", "files://documents")
     own = pickers(m)
     m.start("editor")
+    m.click_text("auswahl-neben-vorn", "New document")  # the keys go to the editor, not to Files
     m.key("ctrl+o")
+    m.wait(f"no picker beside Files: {own}", lambda: len(pickers(m)) == len(own) + 1, 15)
     picker(m, "auswahl-neben", ["Choose a file in"])
-    if len(pickers(m)) != len(own) + 1:
-        raise Fehler(f"no picker beside Files: {own} {pickers(m)}")
     m.key("ctrl+2")
     m.pump(0.5)
     m.click_text("auswahl-neben", "auswahl")
