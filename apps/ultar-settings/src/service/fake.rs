@@ -49,9 +49,16 @@ pub struct World {
     pub out: OutWorld,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+    /// What settingsd tells besides the values.
+    pub told: ToldWorld,
+}
+
+/// What settingsd tells besides the values.
+#[derive(Debug, Clone, Default)]
+pub struct ToldWorld {
     /// A language pack came or went since the last poll.
     pub locales_changed: bool,
-    /// settingsd cannot write what was changed (`settings.write_state`).
+    /// It cannot write what was changed (`settings.write_state`).
     pub unsaved: bool,
 }
 
@@ -129,11 +136,11 @@ impl SettingsPort for Fake {
     }
 
     fn locales_changed(&mut self) -> bool {
-        std::mem::take(&mut self.0.borrow_mut().locales_changed)
+        std::mem::take(&mut self.0.borrow_mut().told.locales_changed)
     }
 
     fn unsaved(&mut self) -> bool {
-        self.0.borrow().unsaved
+        self.0.borrow().told.unsaved
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.

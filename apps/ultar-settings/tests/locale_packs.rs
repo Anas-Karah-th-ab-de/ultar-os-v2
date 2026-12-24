@@ -44,12 +44,12 @@ fn the_window_follows_a_pack_that_goes_and_comes_back() {
     std::fs::remove_dir_all(&root).unwrap();
     app.poll().unwrap();
     assert_eq!(app.ui.env().lang, pashto);
-    world.borrow_mut().locales_changed = true;
+    world.borrow_mut().told.locales_changed = true;
     app.poll().unwrap();
     assert_eq!(app.ui.env().lang, Lang::En, "English at once");
     // installed again: the setting still names it
     install(&dir);
-    world.borrow_mut().locales_changed = true;
+    world.borrow_mut().told.locales_changed = true;
     app.poll().unwrap();
     assert_eq!(app.ui.env().lang, pashto);
     let _ = std::fs::remove_dir_all(&root);
