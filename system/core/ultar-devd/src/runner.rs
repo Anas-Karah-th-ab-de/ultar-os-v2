@@ -290,6 +290,11 @@ fn serve(
     };
     daemon.set_access(Box::new(access));
     daemon.set_logger(runtime.logger().clone());
+    if let Err(error) = daemon.ask_through(session.client().clone()) {
+        // nobody is asked then: what waits stays closed, Settings and `udevctl` can still allow it
+        runtime.logger().log(Level::Warn, "devd.asking_failed");
+        log(err, &messages.t_args("devd.daemon.asking-failed", &[("a", Arg::Str(&error.to_string()))]));
+    }
     // A stop signal closes the connection, which ends the blocking wait in `serve`.
     let closer = session.client().clone();
     runtime.lifecycle().on_stop(move || closer.close());

@@ -26,11 +26,15 @@ publish   = ["settings.changed", "settings.pending", "settings.pending_resolved"
 subscribe = ["devices.capabilities", "session.state"]
 call      = ["sysdialog.authenticate"]
 
-# Device service: offers `devices` and publishes its two topics.
+# Device service: offers `devices` and publishes its topics. It asks the person whether a device on a USB4 port may
+# have PCIe (notify.post, its own pressed buttons, withdrawn when the device is pulled); a yes counts only
+# while somebody is signed in (session.state) and the screen is unlocked (lock.state).
 [[rule]]
-identity = "system.devd"
-register = ["devices"]
-publish  = ["devices.capabilities", "devices.driver_state"]
+identity  = "system.devd"
+register  = ["devices"]
+publish   = ["devices.capabilities", "devices.driver_state", "devices.external_state"]
+subscribe = ["session.state", "lock.state", "notify.invoked"]
+call      = ["notify.post", "notify.dismiss", "notify.take_invoked"]
 
 # Update service: offers `update` and is the only one that may publish the
 # progress topic (nobody else can fake "installing" or "restart needed").

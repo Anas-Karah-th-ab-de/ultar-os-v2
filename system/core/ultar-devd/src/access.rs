@@ -2,7 +2,8 @@
 //!
 //! Reading (`devices.list`) and asking for a new search (`devices.rescan`)
 //! are open to every caller the bus policy lets through. Changing which
-//! driver a device uses (`switch`, `rollback`, `clear_quarantine`) and
+//! driver a device uses (`switch`, `rollback`, `clear_quarantine`), which device on a
+//! USB4 port may have PCIe (`allow_external`, `forbid_external`) and
 //! stopping the service (`shutdown`) need the permission `devices.admin`:
 //! a call rule for the pseudo method `admin` of the service `devices` in
 //! the bus policy file. (Review round 1 found that every caller the broker
@@ -69,7 +70,14 @@ impl AdminAccess for Reloadable {
 }
 
 /// Methods of the service `devices` that need `devices.admin`.
-pub const ADMIN_METHODS: [&str; 4] = ["switch", "rollback", "clear_quarantine", "shutdown"];
+pub const ADMIN_METHODS: [&str; 6] = [
+    "switch",
+    "rollback",
+    "clear_quarantine",
+    "shutdown",
+    "allow_external",
+    "forbid_external",
+];
 
 #[cfg(test)]
 mod tests {

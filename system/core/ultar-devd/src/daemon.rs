@@ -17,11 +17,13 @@
 //! **Who may change things:** see [`crate::access`].
 
 use crate::access::{AdminAccess, AllowAll};
+use crate::asking::Asker;
 use crate::builtin::Builtin;
 use crate::bus::convert::{device_info, reason, refusal, refuse, served, unserved_phase};
 use crate::bus::{BusSink, Publisher, UnservedDevice};
 use crate::caps::hardware_hint;
 use crate::depot;
+use crate::external::External;
 use crate::manager::{Config, DeviceManager};
 use crate::ops::QuarantineFilter;
 use crate::store::file::{FileStore, StoreEvent};
@@ -120,6 +122,10 @@ pub struct Daemon {
     pub(crate) logger: Logger,
     /// The kernel's device event counter when the hardware was last read.
     kernel_events: Option<u64>,
+    /// Devices on USB4 ports ([`crate::external`]).
+    pub(crate) external: External,
+    /// How the person is asked about them; `None`: nobody is ([`Daemon::ask_through`]).
+    pub(crate) asker: Option<Asker>,
 }
 
 impl Daemon {
@@ -142,6 +148,7 @@ impl Daemon {
             FileStore::new(&config.state),
             sink.clone(),
         );
+        let external = External::start(&config.root, &config.state);
         let mut daemon = Self {
             manager,
             sink,
@@ -155,6 +162,8 @@ impl Daemon {
             access: Box::new(AllowAll),
             logger: Logger::discard(),
             kernel_events: None,
+            external,
+            asker: None,
         };
         // An unreadable inventory is a notice, not a start failure.
         let _ = daemon.scan();

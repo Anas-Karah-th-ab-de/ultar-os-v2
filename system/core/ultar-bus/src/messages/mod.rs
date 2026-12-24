@@ -163,6 +163,7 @@ pub mod camera;
 pub mod capture;
 pub mod codewerk;
 pub mod contacts;
+pub mod device_external;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;

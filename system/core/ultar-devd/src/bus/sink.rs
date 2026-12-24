@@ -4,6 +4,7 @@ use crate::traits::CapabilitySink;
 use crate::types::{CapabilityChange, ChangeKind};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use ultar_bus::messages::device_external::ExternalDevices;
 use ultar_bus::messages::devices::{
     Availability, Capabilities, Capability, DriverPhase, DriverState,
 };
@@ -20,6 +21,10 @@ pub trait Publisher: Send {
     fn capabilities(&mut self, message: &Capabilities) -> Result<(), BusError>;
     /// Publishes one driver state change (topic `devices.driver_state`).
     fn driver_state(&mut self, message: &DriverState) -> Result<(), BusError>;
+    /// Publishes the devices on USB4 ports (retained topic `devices.external_state`).
+    fn external(&mut self, _message: &ExternalDevices) -> Result<(), BusError> {
+        Ok(())
+    }
 }
 
 impl Publisher for Client {
@@ -28,6 +33,10 @@ impl Publisher for Client {
     }
 
     fn driver_state(&mut self, message: &DriverState) -> Result<(), BusError> {
+        self.publish(message)
+    }
+
+    fn external(&mut self, message: &ExternalDevices) -> Result<(), BusError> {
         self.publish(message)
     }
 }
@@ -44,6 +53,10 @@ impl Publisher for SessionPublisher {
 
     fn driver_state(&mut self, message: &DriverState) -> Result<(), BusError> {
         self.0.client().publish(message)
+    }
+
+    fn external(&mut self, message: &ExternalDevices) -> Result<(), BusError> {
+        self.0.publish_retained(message)
     }
 }
 
@@ -211,6 +224,14 @@ impl BusSink {
         self.inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Publishes the devices on USB4 ports.
+    pub fn external(&self, message: &ExternalDevices) {
+        let mut inner = self.lock();
+        if inner.publisher.external(message).is_err() {
+            inner.errors += 1;
+        }
     }
 
     /// Stops publishing capability sets until [`BusSink::release`]: one operation that
