@@ -3395,7 +3395,7 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
 fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey::Seen {
     use crate::waitkey::{Key, Seen, MAX_WATCH};
     with(|p| {
-        let mut watch = core::mem::take(&mut p.watch);
+        let (mut watch, tgid) = (core::mem::take(&mut p.watch), p.tgid);
         watch.clear();
         // (a descriptor has two keys at most: no push below allocates)
         let whole = fds.len() <= MAX_WATCH / 2 && crate::mem::try_reserve(&mut watch, 2 * fds.len() + 1);
@@ -3403,7 +3403,7 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             watch.extend(first.map(|f| f.slot()));
             for &fd in fds {
                 match p.fd(fd as u64) {
-                    Some(d) => crate::waitkey::keys_of(&d.kind, p.tgid, |k| watch.push(k.slot())),
+                    Some(d) => crate::waitkey::keys_of(&d.kind, tgid, |k| watch.push(k.slot())),
                     // not open (any more): the wait looks again when this process gets a descriptor
                     None => watch.push(p.fd_table_key().slot()),
                 }
