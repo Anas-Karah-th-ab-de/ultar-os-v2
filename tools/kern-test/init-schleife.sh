@@ -54,7 +54,7 @@ fail=0
 want() { # <what> <condition as exit code>
   if [ "$2" = 0 ]; then echo "ok    init-schleife: $1"; else echo "FAIL  init-schleife: $1"; fail=1; fi
 }
-starts=$(grep -ac "dma-fehlersturm - treiberprozess" "$LOG")
+starts=$(grep -aoE "exit zufallsquelle pid=[0-9]+ signal=9" "$LOG" | sort -u | wc -l)
 want "the kernel ended the driver $starts times (ten short runs are the limit)" "$([ "$starts" = 10 ]; echo $?)"
 grep -aq "failed zufallsquelle reason=crash_loop" "$LOG"; want "init gave up on it and said so" $?
 [ "$(grep -ac "\] start herz " "$LOG")" = 1 ] && grep -aqE "exit herz .*signal=15 ran_ms=1[0-9]{5}" "$LOG"; want "the other service went on without a restart" $?
