@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-24 (apps from other systems 9.6d, a picker while Files is open; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-24 (several files at once 9.6d, branch `offen/w4-fremd`, Linux tests) · 2026-12-24 (apps from other systems 9.6d, a picker while Files is open; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -83,6 +83,13 @@ the chosen, existing regular file `O_RDWR` – every folder on the way opened on
 areas. The Files window shows and answers an edit request like a file request. An app asks this way when its
 "save" goes into the file it opened.
 
+**`Purpose::Several`** (`?pick=several`, since 2026-12-24, OFFEN-PLAN 9.6d) is asked only on the files channel of an app
+from another system (`docs/integration/ultar-foreign.md`, "Files of the person"); `launcher.pick` refuses it. Files titles the
+window "Choose files", marks more than one file as everywhere (Ctrl, Shift, the marquee) and enables "Choose" as soon as only
+files are marked, at most 64. It answers with one `Picked` a file and one without a file at the end; the launcher hands
+each one over as soon as it hears of it, as for `Edit`, and the end closes the question. Whoever closes the window
+before chooses nothing.
+
 A file that can only be read (a drive, a file without the right) is handed over `O_RDONLY` for `Edit` too;
 the descriptor says so (`ultar_pick::Kept::read_only`), and `editor`, `doc` and `sheet` save it through "save as".
 
@@ -102,7 +109,7 @@ file travel when the person hands the activity over, save without risking a shor
 file it does not write. All three now go through the launcher, and all three use the same proof.
 
 **The proof is the descriptor.** The launcher remembers which files the person chose **for an app** (at most
-16 each): what `launcher.pick` handed it, and what it was started to open (`launcher.start` with a `files://`
+80 each: 64 of one question and 16 more; the oldest go first): what `launcher.pick` handed it, and what it was started to open (`launcher.start` with a `files://`
 URI – Files, the shell or the mesh asked for it). With `launcher.file_offer`, `save_begin` or `file_discard`
 the app passes its open descriptor (`pass_fd` in its bus rule for exactly these three calls). The launcher
 takes it only if it is a regular file whose device and inode are those of the file the launcher reaches
@@ -217,8 +224,8 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
 
 * Store apps: the shipped policy lets no app but those named above call `launcher.pick`; whether the trusted
   frame is enough to open it to every app that declares it is the owner's decision (9.2d).
-* Apps from other systems: Linux programs reach the picker through the file chooser portal of their cell
-  (`docs/integration/ultar-foreign.md`, "Files of the person"); Windows and Android apps do not yet (9.6d).
+* Apps from other systems: Linux programs reach the picker through the file chooser portal of their cell, Windows
+  programs through a file dialog library of the Linux area (`docs/integration/ultar-foreign.md`, "Files of the person").
 * Not moved to the picker: Ultar Office, whose helper `ultar-office-pick`
   has a window of its own and works on paths in the granted areas (9.2d).
 * A file on a drive is handed over for reading only. A folder is never handed over by `launcher.pick`.

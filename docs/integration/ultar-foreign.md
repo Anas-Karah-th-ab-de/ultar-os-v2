@@ -324,8 +324,8 @@ the area is read-only in the cell, so no app changes what another one sees; the 
 Windows machine id of its own (the template's would let programs of different cells recognise each other).
 Microsoft's runtime libraries and the DirectX extras in `system32`/`syswow64` stay real files, because installers
 overwrite them in place. A template whose Wine is not the area's (its `.update-timestamp` against `wine.inf`), or
-none, means `wineboot -i` as before; there the result counts, not the exit code (the Ultar kernel gives 1 with a
-whole prefix). A prefix that was broken off is made again, one that already holds a program is never deleted.
+none, means `wineboot -i` as before; there the result counts, not the exit code (until 2026-12-24 the Ultar kernel gave 1
+with a whole prefix, `docs/integration/kern-wine.md`). A prefix that was broken off is made again, one that already holds a program is never deleted.
 
 Security notes: Wine's `\\?\unix\` path reaches what the cell sees (the read-only area, its own data, its
 `/tmp`), never the host – the cell is the boundary, the missing `Z:` is tidiness. The installer copy is
@@ -356,9 +356,32 @@ Files window with the system's frame, and it gets the one file the person chose.
   program has saved there and the copy has been quiet for 0.8 s (or the program ends), the content goes back whole
   through `save_begin`/`save_end`. A file that may only be read is read-only for the program too, so that it asks for
   another place. Content that could not be saved is kept in `~/Ultar-unsaved`. The copies go when the program ends.
-* **Not covered.** Windows programs (Wine shows its own dialog and asks no portal) and Android apps (their standard
-  input is the runtime's; ATL has no way to the picker); several files at once (one is given); folders; files over 1 GiB. A
-  program's list of recent files names the copy, which is gone at the next start.
+* **Any size, without waiting** (since 2026-12-24). Copying and bringing back run on a thread of their own
+  (`src/files/worker.rs`): the program's windows go on, and a copy still being made is broken off when the program ends.
+  A file is never held in memory: the kernel copies it (`copy_file_range`), or it goes in pieces of 1 MiB. There is no upper size;
+  a copy that would leave less than 256 MiB free on the disk is not begun, and the program hears that nothing was chosen.
+* **Several files at once** (since 2026-12-24). A program that asks for more than one gets all the person marked, at most 64
+  (`Purpose::Several`, `docs/integration/file-picker.md`): the portal's option `multiple`, a Windows dialog with
+  `OFN_ALLOWMULTISELECT` or `FOS_ALLOWMULTISELECT`. Each is a copy of its own and is brought back on its own.
+* **Not covered.** Android apps (their standard input is the runtime's); folders. A program's list of recent files names the
+  copy, which is gone at the next start.
+
+#### The file dialog of Windows programs (since 2026-12-24)
+
+Wine knows no portal and draws its own dialog, which sees the app's `C:` alone. The Linux area therefore carries its own
+`comdlg32.dll`, 64 and 32 bit (`tools/foreign/wine/pick/comdlg32.c`, about 650 lines of C, built by
+`tools/foreign/wine/make-pick.sh` in the area with Ubuntu's mingw, which is removed again):
+
+* `GetOpenFileName` and `GetSaveFileName` (both character sets) and the objects `FileOpenDialog` and `FileSaveDialog` ask
+  through the Files window. Everything else – colours, fonts, printing, find and replace – is forwarded to Wine's own library, which
+  lies beside it as `cdlgwine.dll`. `ultar-wine-app` puts both in the way of the program (`WINEDLLOVERRIDES`); no file of Wine is changed.
+* The question goes to the bridge as a small file (`C:\ultar\ask\<name>.ask`, `src/files/slips.rs`), looked for four
+  times a second and only for Windows programs; `C:\ultar` is the folder of the copies. What the person chose is a path
+  like `C:\ultar\3\Mein Brief.txt`; a name the program's old character set does not know is given in its short form.
+* It gives a program nothing it could not have asked for itself: the same questions, the same window, the
+  same answer as for a Linux program. A question can only name a purpose and a suggested name.
+* Without the channel, and for a dialog that chooses a **folder**, Wine's own dialog comes as before: no folder is ever handed
+  over. Program parts inside a dialog (`lpfnHook`, own controls) are not shown.
 
 ### Android apps (stage P5)
 

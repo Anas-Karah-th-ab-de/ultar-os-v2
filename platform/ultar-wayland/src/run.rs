@@ -46,8 +46,8 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         return EXIT_BRIDGE;
     };
     let files = crate::files::Files::start(&dir, windows(&args));
-    let display = state.x11.listen();
-    let Ok(mut child) = spawn(&args, &dir, files.as_ref(), display) else {
+    let x11 = state.x11.listen();
+    let Ok(mut child) = spawn(&args, &dir, files.as_ref(), x11) else {
         eprintln!("ultar-wayland: {}", Msg::StartFailed.text(lang));
         return EXIT_START;
     };
@@ -141,13 +141,13 @@ fn spawn(
     args: &Args,
     dir: &std::path::Path,
     files: Option<&crate::files::Files>,
-    display: Option<String>,
+    x11: Option<String>,
 ) -> std::io::Result<Child> {
     let mut cmd = Command::new(&args.program[0]);
     // Wayland first; X11 for a program that can do nothing else
-    let toolkit = |wayland: &str, x11: &str| match display {
-        Some(_) => format!("{wayland}{x11}"),
-        None => wayland.to_owned(),
+    let toolkit = |first: &str, second: &str| match x11 {
+        Some(_) => format!("{first}{second}"),
+        None => first.to_owned(),
     };
     cmd.args(&args.program[1..])
         .env("XDG_RUNTIME_DIR", dir)
@@ -164,12 +164,15 @@ fn spawn(
         .env_remove("WAYLAND_SOCKET")
         .env_remove(ultar_surface::client::ACTIVATION_ENV)
         .env_remove(ultar_bus::cellfiles::CHANNEL_ENV);
-    if let Some(display) = display {
+    if let Some(display) = &x11 {
         cmd.env("DISPLAY", display);
     }
     if let Some(files) = files {
         // the channel stays the bridge's; the program finds the portal on its own bus
-        cmd.stdin(std::process::Stdio::null()).envs(files.env());
+        cmd.envs(files.env());
+        if files.takes_input {
+            cmd.stdin(std::process::Stdio::null());
+        }
     }
     // Fork + exec instead of posix_spawn: the Ultar kernel releases a vfork
     // parent only when the child exits (kernel gap K10, docs/COMPOSITOR.md).

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::launcher::{AppStatus, Install, InstanceState, List};
+use ultar_bus::messages::launcher::{AppStatus, Install, InstanceState, List, Role, Start};
 use ultar_bus::messages::mesh::{
     HandoffAnswer, HandoffIncoming, MeshState, PairBegin, PairJoin, Peer, SetEnabled,
 };
@@ -17,13 +17,14 @@ use ultar_svckit::testkit::{is_root, wait_until, Daemon, WAIT};
 /// The bus policy of the image.
 const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 
-const IDENTITIES: [&str; 6] = [
+const IDENTITIES: [&str; 7] = [
     "system.launcher",
     "system.mesh",
     "system.shell",
     "system.admin",
     "app.files",
     "app.editor",
+    "app.browser",
 ];
 
 pub struct Device {
@@ -31,6 +32,7 @@ pub struct Device {
     pub shell: Client,
     pub files: Client,
     pub editor: Client,
+    pub browser: Client,
     admin: Client,
     launcher: Option<Daemon>,
     _mesh: Daemon,
@@ -123,6 +125,7 @@ impl Device {
             shell: client("system.shell"),
             files: client("app.files"),
             editor: client("app.editor"),
+            browser: client("app.browser"),
             admin: client("system.admin"),
             launcher: None,
             _mesh: mesh,
@@ -154,9 +157,15 @@ impl Device {
         );
     }
 
-    /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
-    /// its own folder: as root it runs in a real cell and reaches nothing else.
+    /// Installs `app`, which opens files in one window.
     pub fn install(&self, app: &str) {
+        self.install_with(app, "schemes = [\"files\"]\n");
+    }
+
+    /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
+    /// its own folder: as root it runs in a real cell and reaches nothing else. `open`: what its
+    /// manifest says about opening.
+    pub fn install_with(&self, app: &str, open: &str) {
         let (private, public) = ultar_pkg::keygen();
         let key = self.dir.join(format!("keys/system/{app}.ed25519"));
         std::fs::write(key, public).unwrap();
@@ -166,7 +175,7 @@ impl Device {
         );
         let text = format!(
             "id = \"{app}\"\nversion = \"1.0.0\"\nkind = \"native\"\nname = \"app.{app}.name\"\n\
-             exec = \"/bin/sh\"\nargs = [\"-c\", \"{run}\"]\n[open]\nschemes = [\"files\"]\n"
+             exec = \"/bin/sh\"\nargs = [\"-c\", \"{run}\"]\n[open]\n{open}"
         );
         let manifest = self.dir.join(format!("{app}.toml"));
         std::fs::write(&manifest, text).unwrap();
@@ -177,6 +186,19 @@ impl Device {
         ultar_pkg::pack_and_sign(&manifest, &source, &package, &private).unwrap();
         let package = package.display().to_string();
         call(&self.admin, &Install { package }).unwrap();
+    }
+
+    /// The person of this device starts `app`, which is to open `uri`.
+    pub fn start(&self, app: &str, uri: Option<&str>) {
+        let start = Start {
+            app: app.to_owned(),
+            role: Role::Ui,
+            activation_token: None,
+            uri: uri.map(str::to_owned),
+            new_window: false,
+        };
+        let reply = call(&self.shell, &start).unwrap();
+        assert_eq!(reply.opened, uri.is_some(), "{app}");
     }
 
     fn app(&self, app: &str) -> Option<AppStatus> {

@@ -5,13 +5,15 @@
 mod common;
 
 use common::launcher::{Choice, Launcher};
+use common::Harness;
 use std::fs::File;
 use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::cellfiles::Ask;
+use ultar_bus::cellfiles::{send_ahead, Ask, ARRIVES, CHANNEL_ENV};
 use ultar_bus::messages::filepick::Purpose;
 use ultar_wayland::files::wire::{field, Msg, Reader, Writer, CALL, ERROR, RETURN, SIGNAL};
 use ultar_wayland::files::Files;
@@ -502,4 +504,32 @@ fn gtk_programs_use_the_portal() {
         checked += 1;
     }
     println!("GTK programs checked: {checked}");
+}
+
+/// The runtime of an Android app reads the system's answers from its standard input; its files
+/// channel comes ahead of them, and both work side by side.
+#[test]
+fn an_android_app_has_its_files_beside_the_lines_of_its_runtime() {
+    let scene = Scene::new("android");
+    let letter = scene.person("Brief.txt", "dear reader");
+    let (launcher, channel) = Launcher::start(vec![Choice::File(letter, true)], true);
+    let (mut system, input) = UnixStream::pair().unwrap();
+    send_ahead(&system, &channel).unwrap();
+    drop(channel);
+    let home = scene.dir.join("home");
+    let runtime = "read -r a; echo \"$a\" >\"$HOME/heard\"; read -r b; test \"$b\" = end";
+    let env = [(CHANNEL_ENV, ARRIVES), ("HOME", home.to_str().unwrap())];
+    let program = ["/bin/sh", "-c", runtime];
+    let input = OwnedFd::from(input).into();
+    let mut h = Harness::start_input("android-files", &program, &env, input);
+    system.write_all(b"granted\n").unwrap();
+    let heard = || std::fs::read_to_string(home.join("heard")).unwrap_or_default();
+    until("the runtime hears the line", || heard() == "granted\n");
+    let mut program = Program::connect(&h.dir.join("run/bus"));
+    let (code, path) = program.choose("OpenFile", None, false);
+    let copy = std::fs::read_to_string(path.unwrap()).unwrap();
+    assert_eq!((code, copy.as_str()), (0, "dear reader"));
+    assert_eq!(launcher.questions(), [(Purpose::Edit, String::new())]);
+    system.write_all(b"end\n").unwrap();
+    assert_eq!(h.exit_code(WAIT), Some(0), "nothing of the lines is lost");
 }

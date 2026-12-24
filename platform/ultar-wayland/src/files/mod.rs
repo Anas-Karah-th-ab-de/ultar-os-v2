@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
-use ultar_bus::cellfiles::{Answer, Ask, Channel, CHANNEL_ENV};
+use ultar_bus::cellfiles::{arrived, Answer, Ask, Channel, ARRIVES, CHANNEL_ENV};
 use worker::{Done, Job, Question, Worker, SAVE_MARK};
 
 /// Name of the bus socket in the runtime directory.
@@ -106,19 +106,26 @@ fn readable(stream: &UnixStream) -> bool {
     poll(&mut fds, Some(&now)).is_ok_and(|n| n > 0)
 }
 
-/// The channel the launcher put on the standard input, if it did.
-fn channel() -> Option<UnixStream> {
-    if std::env::var(CHANNEL_ENV).ok()? != "0" {
-        return None;
+/// The channel the launcher gave: the standard input itself, or a descriptor that comes ahead of
+/// what the program reads there (`false`).
+fn channel() -> Option<(UnixStream, bool)> {
+    let input = std::io::stdin();
+    match std::env::var(CHANNEL_ENV).ok()?.as_str() {
+        "0" => {
+            let own: OwnedFd = input.as_fd().try_clone_to_owned().ok()?;
+            let stream = UnixStream::from(own);
+            stream.peer_addr().ok()?;
+            Some((stream, true))
+        }
+        ARRIVES => Some((arrived(input.as_fd()).ok()?, false)),
+        _ => None,
     }
-    let own: OwnedFd = std::io::stdin().as_fd().try_clone_to_owned().ok()?;
-    let stream = UnixStream::from(own);
-    stream.peer_addr().ok()?;
-    Some(stream)
 }
 
 /// The running service of the cell.
 pub struct Files {
+    /// The channel is the standard input: the program gets none.
+    pub takes_input: bool,
     socket: PathBuf,
     /// Closed to end the thread.
     stop: UnixStream,
@@ -131,7 +138,12 @@ impl Files {
     /// program is a Windows program.
     pub fn start(dir: &Path, windows: bool) -> Option<Self> {
         let home = std::env::var_os("HOME").map(PathBuf::from)?;
-        Self::with(channel()?, dir, &home, windows)
+        let (stream, takes_input) = channel()?;
+        let files = Self::with(stream, dir, &home, windows)?;
+        Some(Self {
+            takes_input,
+            ..files
+        })
     }
 
     /// The same on the channel `stream` with the app's data at `home`.
@@ -152,6 +164,7 @@ impl Files {
             .spawn(move || serve((bus, slips), line, worker, &ended))
             .ok()?;
         Some(Self {
+            takes_input: true,
             socket,
             stop,
             thread,

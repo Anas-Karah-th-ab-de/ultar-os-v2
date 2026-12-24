@@ -88,6 +88,21 @@ impl Harness {
     }
 
     fn launch(name: &str, program: &[&str], env: &[(&str, &str)], config: Config) -> Harness {
+        Harness::launch_with(name, program, env, config, Stdio::inherit())
+    }
+
+    /// Same as [`Harness::start_with`], with `input` as the bridge's standard input.
+    pub fn start_input(name: &str, program: &[&str], env: &[(&str, &str)], input: Stdio) -> Self {
+        Harness::launch_with(name, program, env, Config::default(), input)
+    }
+
+    fn launch_with(
+        name: &str,
+        program: &[&str],
+        env: &[(&str, &str)],
+        config: Config,
+        input: Stdio,
+    ) -> Harness {
         let (dir, sock, comp) = Harness::stage(name, "compositor", config);
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ultar-wayland"));
         cmd.args([
@@ -101,6 +116,7 @@ impl Harness {
         ])
         .args(program)
         .env("ULTAR_LANG", "en")
+        .stdin(input)
         .stdout(Stdio::null());
         for (k, v) in env {
             cmd.env(k, v);
