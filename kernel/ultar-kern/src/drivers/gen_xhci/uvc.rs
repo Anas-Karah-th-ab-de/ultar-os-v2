@@ -9,7 +9,7 @@
 //! * Opening the node negotiates the stream (VS_PROBE / VS_COMMIT, 15 pictures a second), picks the
 //!   smallest alternate setting that carries the camera's payload, configures the endpoint and
 //!   queues [`TDS`] isochronous transfers of one service interval each ("start as soon as
-//!   possible"). Closing selects alternate setting 0 again and drops the endpoint.
+//!   possible"). Closing stops and drops the endpoint, then selects alternate setting 0 again.
 //! * Every completed transfer carries one payload: a UVC header (frame id, end of frame, error)
 //!   and a piece of the JPEG. Pieces are put together until the end of the frame (or the frame id
 //!   changes); a frame with a lost piece or an error bit is dropped. Only the newest finished
@@ -20,8 +20,9 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
+use super::teardown::drop_ep;
 use super::uvc_bulk::{self, Payload, BULK_IN};
-use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP, TRB_NORMAL};
+use super::{config_ep, w32, Hc, TRB_NORMAL};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
@@ -526,24 +527,6 @@ fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
     out
 }
 
-/// Drop endpoint `dci` of `slot` (Configure Endpoint with only its drop flag).
-fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
-    let (inp, out) = (ctx.0, ctx.1);
-    // SAFETY: `inp` is the slot's input context page.
-    unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
-    w32(inp, 1 << dci);
-    w32(inp + 4, 1);
-    let sc = ictx(inp, hc.ctx, 1);
-    for i in 0..4 {
-        w32(sc + i * 4, r32(out + i * 4));
-    }
-    hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
-    if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
-        let (_, _, ring) = hc.rings.remove(i);
-        free_dma_page(ring.base);
-    }
-}
-
 /// The descriptor of camera `id` was closed: stop the stream.
 pub fn close(id: u64) {
     let mut g = super::HC.lock();
@@ -559,11 +542,11 @@ pub fn close(id: u64) {
     };
     if let Some((hci, slot, ctx, vs, dci, alt)) = stop {
         if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
+            drop_ep(hc, slot, ctx, dci);
             match alt.bulk {
                 true => uvc_bulk::stop(hc, slot, alt.ep),
                 false => _ = hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0),
             }
-            drop_ep(hc, slot, ctx, dci);
         }
     }
     STREAMING.store(CAMS.lock().iter().any(|c| c.stream.is_some()), Ordering::Relaxed);

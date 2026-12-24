@@ -6,12 +6,13 @@
 //! driver give their buffers back. The other way round an armed transfer still wrote into a page that was
 //! already somebody else's; behind the IOMMU that is a DMA fault instead.
 
-use super::{bt, cdc_ecm, disk, dl3, irq, pointer, r32, rndis, uac, usbchip, uvc, w32, w64, wait, Hc, HC};
+use super::{bt, cdc_ecm, disk, dl3, free_dma_page, ictx, irq, pointer, r32, rndis, uac, usbchip, uvc, w32, w64, wait, Hc, EV_TRANSFER, HC, TRB_CONFIG_EP};
 use crate::driver::Result;
 use crate::iommu::DmaDev;
 use crate::pci::PciDev;
 
 const TRB_DISABLE_SLOT: u32 = 10;
+const TRB_STOP_EP: u32 = 15;
 /// USBCMD: run, reset. USBSTS: halted, host system error, not ready, host controller error.
 const CMD_RUN: u32 = 1;
 const CMD_RESET: u32 = 2;
@@ -32,6 +33,30 @@ pub(super) fn reset(op: u64) -> bool {
 pub(super) fn free_index() -> usize {
     let used: alloc::vec::Vec<usize> = HC.lock().iter().map(|h| h.index).collect();
     (0..).find(|i| !used.contains(i)).unwrap_or(0)
+}
+
+/// Takes endpoint `dci` of `slot` away: Stop Endpoint, then Configure Endpoint with only its drop flag. Before
+/// the device leaves the alternate setting the endpoint belongs to (as Linux does): with transfers still queued
+/// the controller goes on asking an endpoint the device no longer has. QEMU's iso stream then never started
+/// again or QEMU gave up (`xhci_kick_epctx`; the camera test, 24.12.2026).
+pub(super) fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
+    hc.command(0, (TRB_STOP_EP << 10) | (dci << 16) | (slot << 24));
+    let (inp, out) = (ctx.0, ctx.1);
+    // SAFETY: `inp` is the slot's input context page.
+    unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
+    w32(inp, 1 << dci);
+    w32(inp + 4, 1);
+    let sc = ictx(inp, hc.ctx, 1);
+    for i in 0..4 {
+        w32(sc + i * 4, r32(out + i * 4));
+    }
+    hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
+    // late events of the transfers that were still queued
+    hc.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
+    if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
+        let (_, _, ring) = hc.rings.remove(i);
+        free_dma_page(ring.base);
+    }
 }
 
 /// The device in `slot` goes: the controller lets go of the slot, then everything that belongs to it goes back.
