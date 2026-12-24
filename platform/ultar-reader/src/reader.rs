@@ -300,7 +300,10 @@ impl Reader {
             Some(i) => i.checked_add_signed(by),
             None => Some(0),
         };
-        next.map_or_else(|| self.edge(by), |i| self.go(i, by))
+        match next {
+            Some(i) => self.go(i, by),
+            None => self.edge(by),
+        }
     }
 
     /// The end of the elements in direction `by`: said, with the element it stays on.
