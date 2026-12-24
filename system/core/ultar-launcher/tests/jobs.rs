@@ -71,6 +71,8 @@ impl Drop for Tree {
             let _ = std::fs::remove_dir(self.group(place));
         }
         if self.1 {
+            // the next test may use the tree
+            drop(self.2.take());
             return;
         }
         let _ = std::fs::remove_dir(self.0.join("cells"));
