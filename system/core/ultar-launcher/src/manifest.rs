@@ -98,6 +98,8 @@ struct RawOpen {
     #[serde(default)]
     multi_window: bool,
     #[serde(default)]
+    extra_process: bool,
+    #[serde(default)]
     page_arg: Option<String>,
 }
 
@@ -226,6 +228,9 @@ pub struct Opens {
     pub schemes: Vec<String>,
     /// The app opens more than one window (`[open] multi_window`).
     pub multi_window: bool,
+    /// A further window may be a further process of the app in its running cell
+    /// (`[open] extra_process`, with `multi_window`): it shares its data with the others safely.
+    pub extra_process: bool,
     /// The app takes the page of a URI as an argument (`[open] page_arg`, e.g. `--area`):
     /// a start with `<scheme>://<page>[/...]` appends `<page_arg> <page>` to its program's
     /// arguments (see `open::page`); the URI itself is still handed over as data.
@@ -285,6 +290,7 @@ fn opens(raw: RawOpen) -> Result<Opens, ManifestError> {
     Ok(Opens {
         schemes: crate::open::schemes(raw.schemes)?,
         multi_window: raw.multi_window,
+        extra_process: raw.multi_window && raw.extra_process,
         page_arg: match raw.page_arg {
             Some(a) if crate::open::page_arg_ok(&a) => Some(a),
             Some(_) => return Err(ManifestError::Permission),

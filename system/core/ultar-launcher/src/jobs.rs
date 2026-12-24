@@ -231,6 +231,7 @@ fn limits(rules: &Rules, platform: &Platform) -> CellLimits {
         drop_rights: platform.ultar.then_some(u64::MAX),
         nproc: Some(u64::from(rules.pids)),
         syscalls: platform.ultar.then_some(ultar_sys::sysfilter::Profil::App),
+        more_windows: false,
     }
 }
 

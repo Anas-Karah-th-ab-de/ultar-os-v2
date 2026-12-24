@@ -88,7 +88,7 @@ impl Copies {
     /// whose content never reached the person's file is kept in [`UNSAVED`].
     pub fn new(home: &Path) -> std::io::Result<Self> {
         let root = home.join(FOLDER);
-        let mut copies = Self {
+        let copies = Self {
             home: home.to_owned(),
             root,
             kept: Vec::new(),

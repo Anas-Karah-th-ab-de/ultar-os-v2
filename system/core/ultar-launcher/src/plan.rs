@@ -452,6 +452,7 @@ pub(crate) fn prepare(
             nproc: Some(u64::from(limits.pids)),
             // every app in a cell on the Ultar kernel: the profile "app" (security roadmap S4)
             syscalls: (platform.ultar && cell).then_some(ultar_sys::sysfilter::Profil::App),
+            more_windows: role == Role::Ui && !foreign && manifest.open.extra_process,
         },
         foreign: ForeignBinds::default(),
         program,

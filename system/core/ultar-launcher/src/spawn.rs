@@ -30,6 +30,8 @@ pub struct Spawned {
     back: Option<Back>,
     /// The launcher's end of the cell's files channel ([`Input::Files`]).
     files: Option<UnixStream>,
+    /// The launcher's end of the lines for further windows ([`Input::More`]).
+    more: Option<UnixStream>,
 }
 
 /// What a cell gets as its standard input.
@@ -41,6 +43,8 @@ pub enum Input {
     Relay,
     /// The files channel of an app from another system ([`crate::cellfiles`]).
     Files,
+    /// The lines for further windows of a running app ([`crate::cell::more`]).
+    More,
 }
 
 /// Start of an output line an Android app's runtime writes for the system
@@ -131,13 +135,20 @@ pub fn spawn(
     let (err, err_end) = std::io::pipe()?;
     ultar_sys::set_inherited(&status_end, true)
         .map_err(|e| std::io::Error::from_raw_os_error(e.0))?;
-    let mut files = None;
+    let (mut files, mut more) = (None, None);
     let stdin = match input {
         Input::Null => Stdio::null(),
         Input::Relay => Stdio::piped(),
         Input::Files => {
             let (own, cell) = UnixStream::pair()?;
             files = Some(own);
+            Stdio::from(OwnedFd::from(cell))
+        }
+        Input::More => {
+            let (own, cell) = UnixStream::pair()?;
+            // a cell that reads nothing never holds the launcher up
+            own.set_nonblocking(true)?;
+            more = Some(own);
             Stdio::from(OwnedFd::from(cell))
         }
     };
@@ -161,6 +172,7 @@ pub fn spawn(
         child,
         back,
         files,
+        more,
         status: Lines::new(status),
         out: Lines::new(out),
         err: Lines::new(err),
@@ -221,6 +233,11 @@ impl Spawned {
     /// The launcher's end of the files channel (once).
     pub fn take_files(&mut self) -> Option<UnixStream> {
         self.files.take()
+    }
+
+    /// The launcher's end of the lines for further windows (once).
+    pub fn take_more(&mut self) -> Option<UnixStream> {
+        self.more.take()
     }
 
     /// Process id of stage 1 – the launcher's own child: the only process
