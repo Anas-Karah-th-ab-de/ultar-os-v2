@@ -16,16 +16,21 @@ pub const RUNTIME: [&str; 2] = [
     "/pkg/grafik-laufzeit/lib/ld-linux-x86-64.so.2",
     "/pkg/grafik-laufzeit/lib/libvulkan.so.1",
 ];
-/// Die Rechenschnittstelle der Grafikeinheit; der Kern legt sie nur an, wenn sein Treiber läuft.
-pub const DEVICE: &str = "/dev/dri/renderD128";
 /// Schaltet die Übergabe ab (`0`), z. B. zum Vergleich mit dem Prozessor.
 pub const SWITCH: &str = "ULTAR_LLM_GPU";
 
-/// Soll dieser Start übergeben? `switch`: Wert von [`SWITCH`]; `capable`: kann der Prozessor x86-64-v3
-/// (`cpubuild::capable`, dafür ist der Bau übersetzt)? `there`: gibt es die Datei?
-pub fn wanted(switch: Option<&str>, capable: bool, there: impl Fn(&str) -> bool) -> bool {
-    let files = [BUILD, DEVICE, RUNTIME[0], RUNTIME[1]];
-    switch != Some("0") && capable && files.iter().all(|f| there(f))
+/// Soll dieser Start übergeben? `switch`: Wert von [`SWITCH`]; `capable`: kann der Prozessor
+/// x86-64-v3 (`cpubuild::capable`, dafür ist der Bau übersetzt)? `graphics`: gibt es die
+/// Rechenschnittstelle einer Grafikeinheit (der Kern legt sie nur mit laufendem Treiber an)?
+/// `there`: gibt es die Datei?
+pub fn wanted(
+    switch: Option<&str>,
+    capable: bool,
+    graphics: bool,
+    there: impl Fn(&str) -> bool,
+) -> bool {
+    let files = [BUILD, RUNTIME[0], RUNTIME[1]];
+    switch != Some("0") && capable && graphics && files.iter().all(|f| there(f))
 }
 
 /// Übergibt an den Bau mit Grafikeinheit (gleiche Argumente). Kehrt nur zurück, wenn nicht
@@ -34,9 +39,10 @@ pub fn wanted(switch: Option<&str>, capable: bool, there: impl Fn(&str) -> bool)
 pub fn hand_over(args: &[String]) -> Option<String> {
     use std::os::unix::process::CommandExt;
     let switch = std::env::var(SWITCH).ok();
-    if !wanted(switch.as_deref(), crate::cpubuild::capable(), |f| {
-        Path::new(f).exists()
-    }) {
+    let capable = crate::cpubuild::capable();
+    let graphics = ultar_hal_system::render_node_present();
+    let there = |f: &str| Path::new(f).exists();
+    if !wanted(switch.as_deref(), capable, graphics, there) {
         return None;
     }
     // der andere Bau übergibt nicht noch einmal (er hat die Grafikeinheit selbst)
@@ -53,11 +59,12 @@ mod tests {
 
     #[test]
     fn uebergeben_wird_nur_wo_bau_laufzeit_und_geraet_da_sind_und_der_prozessor_es_kann() {
-        assert!(wanted(None, true, |_| true));
-        assert!(!wanted(Some("0"), true, |_| true));
-        assert!(!wanted(None, false, |_| true));
-        for missing in [BUILD, DEVICE, RUNTIME[0], RUNTIME[1]] {
-            assert!(!wanted(None, true, |f| f != missing), "{missing}");
+        assert!(wanted(None, true, true, |_| true));
+        assert!(!wanted(Some("0"), true, true, |_| true));
+        assert!(!wanted(None, false, true, |_| true));
+        assert!(!wanted(None, true, false, |_| true));
+        for missing in [BUILD, RUNTIME[0], RUNTIME[1]] {
+            assert!(!wanted(None, true, true, |f| f != missing), "{missing}");
         }
     }
 }

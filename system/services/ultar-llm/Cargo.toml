@@ -31,6 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
 ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
+ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 # Modelle laden (Hugging Face / Ollama) – reines Rust mit rustls
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
