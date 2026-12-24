@@ -190,6 +190,14 @@ fn serve_model(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+fn own_model() -> LlmState {
+    LlmState {
+        ready: true,
+        model: "own".into(),
+        class: ModelClass::Small,
+    }
+}
+
 fn bench_with(tag: &str, acts: bool) -> Bench {
     let ids = [
         "system.agentd",
@@ -198,9 +206,11 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         "app.settings",
     ];
     let world = World::new(tag, POLICY, &ids);
-    let seen = Arc::new(Seen::default());
-    seen.acts.store(acts, Ordering::SeqCst);
-    seen.late.store(acts, Ordering::SeqCst);
+    let seen = Arc::new(Seen {
+        acts: acts.into(),
+        late: acts.into(),
+        ..Seen::default()
+    });
     serve_model(&world, &seen);
     serve_capture(&world, &seen);
     serve_call(&world, &seen);
@@ -226,12 +236,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     });
     serve_dialog(&world, &seen);
     let stand_in = world.client("system.stand_in");
-    let state = LlmState {
-        ready: true,
-        model: "own".into(),
-        class: ModelClass::Small,
-    };
-    stand_in.publish(&state).unwrap();
+    stand_in.publish(&own_model()).unwrap();
     let state_dir = world.subdir("agent-state");
     let log = log_sink::LogSink::new(&world.dir);
     let args = [
