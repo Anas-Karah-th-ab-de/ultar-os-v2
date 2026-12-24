@@ -70,6 +70,9 @@ impl AddrSpace {
             }
         }
         rec(self.pml4, 3, 0, f);
+        for (i, &e) in self.sicht.untere().iter().enumerate().filter(|(_, &e)| own(e)) {
+            rec(e & ADDR, 2, (i as u64) << 39, f);
+        }
     }
 
     /// The child's part of [`Self::fork`]: maps the own pages of the parent's table `from`, which begins

@@ -7,9 +7,8 @@
 //!
 //! Aufbau:
 //! * je Adressraum ein 8-KiB-Block: Kern-Sicht (volle Tabelle) und Benutzer-Sicht direkt dahinter
-//!   (`paging.rs` `AddrSpace`). Die Benutzerhälfte teilen sich beide Sichten über dieselben Tabellen;
-//!   eine Tabelle, die Kern- und Benutzereinträge mischt (die Kopien der Kern-Tabellen über den
-//!   niedrigen Benutzerfenstern), hat in der Benutzer-Sicht einen *Schatten* ohne Kerneinträge.
+//!   (`paging.rs` `AddrSpace`). Den oberen Benutzerbereich teilen sich beide Sichten über dieselben Tabellen; was
+//!   ein Programm unter 2 GiB hat, hängt allein in seiner Sicht (`paging/sicht.rs`), die Kern-Sicht behält dort den Speicher.
 //! * Kern-Anteil der Benutzer-Sicht ([`init`], die *Vorlage*): nur die Seiten des Eintrittscodes
 //!   (`trap.rs`, zwischen `ultar_eintritt_anfang` und `_ende`), IDT, GDT, TSS, Doppelfehler-Stapel,
 //!   die Daten je Kern (`percpu.rs`), die Eintrittsstapel und [`ULTAR_KPTI`]. Alle liegen auf eigenen
@@ -233,15 +232,8 @@ pub unsafe fn init() {
     }
     let b = BEREICHE.call_once(bereiche);
     use crate::paging::*;
-    // nur die offenen Fenster (mem::init hat sie festgelegt; später schließen sie höchstens)
-    let leer = (0, 0);
-    let fenster = [
-        (USER_LOW, USER_LOW_END),
-        if big_window() { (BIG_LOW, BIG_END) } else { leer },
-        if win_window() { (WIN_LOW, WIN_END) } else { leer },
-        (USER_HIGH, USER_TOP),
-    ];
-    if b.iter().any(|&(a, e, _)| logik::kollidiert(a, e, &fenster)) {
+    let liegt_in = |fenster: &[(u64, u64)]| b.iter().any(|&(a, e, _)| logik::kollidiert(a, e, fenster));
+    if liegt_in(&[(USER_LOW, USER_LOW_END), (USER_HIGH, USER_TOP)]) {
         FEHLER.call_once(|| "Kern-Anteil liegt in einem Benutzerfenster");
         crate::kprintln!("[schutz] KPTI nicht moeglich: Eintrittsseiten liegen in einem Benutzerfenster");
         return;
@@ -273,6 +265,9 @@ pub unsafe fn init() {
     INVPCID.store(e.kpti_invpcid, Relaxed);
     ULTAR_KPTI.0.noflush.store(if e.kpti_pcid { logik::CR3_NOFLUSH } else { 0 }, Relaxed);
     ULTAR_KPTI.0.an.store(1, Relaxed);
+    // die übrigen Fenster sind offen, gleich was dort im Speicher liegt (`paging/sicht.rs`) – außer der Kern selbst
+    set_big_window(!liegt_in(&[(BIG_LOW, BIG_END)]));
+    set_win_window(!liegt_in(&[(WIN_LOW, WIN_END)]));
     kern_an(crate::percpu::id());
     crate::kprintln!(
         "[schutz] KPTI an: Benutzer-Sicht mit {n} Kernseiten (Eintritt, IDT/GDT/TSS, Stapel je Kern), {}",

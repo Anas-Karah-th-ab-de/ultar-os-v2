@@ -114,8 +114,8 @@ for processes: `0x400000–0x10000000` always, `0x10000000–0x50000000` on mach
 64 KiB against every mapping: 3000 mappings in a few hundred ms instead of many seconds (`fremdtest`). Wine's own
 search still tries 64 KiB at a time from outside; each try is one short call.
 
-**How the rest would be won.** Two ways were looked at; neither is safe as one step of a release wave, because both change
-what every access of the kernel to memory rests on.
+**How the rest is won.** Two ways were looked at. The first is not safe as one step of a release wave: it changes what every
+access of the kernel to memory rests on. The second is built.
 
 1. *The direct map in the upper half* (as Linux). Every place where a physical address is used as a pointer has to go
    through `phys_to_virt` and back: 430 casts in 95 files, and in the drivers the pointer to a buffer **is** the address the
@@ -124,20 +124,21 @@ what every access of the kernel to memory rests on.
    new place, `virt` points there; (d) the kernel image, its stacks and the entry code to the upper half (linker,
    KASLR range, `wx.rs`); (e) the 1:1 map stays only for the start of the other cores and firmware calls. Until (d) nothing
    is won for programs; after it all of the lower half is free and the windows cost no memory.
-2. *Only the program's view* (much smaller, but only with KPTI). With KPTI a process has two tables; the program's one holds
+2. *Only the program's view* – **built with KPTI, 2026-12-24.** With KPTI a process has two tables; the program's one holds
    nothing of the kernel but the entry pages, and the kernel never touches memory at a program's own address (there is no
    `stac` in it, every access goes through `translate`/`writable_page`). So below the upper user area the pages of a
-   program can hang in **its** view alone while the kernel's view keeps the 1:1 map: (a) `AddrSpace::top(va)` names the table to
-   start from, for the five walks in `ranges.rs`, `walk`, `leaf`, `each_own_table` and `Drop`; (b) the shadow tables of
-   `sicht.rs` go, only the entries of the upper area are copied; (c) `low_window` becomes `0x10000–0x80000000`; (d) `mem.rs` keeps no
-   window back, 1 GiB returns to the machine. One condition: the entry pages lie inside the kernel's image, and a program that
-   may map everything else finds them by trying – so the whole range the image can lie in must stay closed, or KASLR is
-   lost. With the image always between 2 and 4 GiB in this mode, programs have all of the lower 2 GiB; its place then
-   has 19.0 bits instead of 19.4. On processors without Meltdown KPTI is off; it would have to be switched on for a device that
-   runs large 32-bit programs (`\ultar\kpti`), at the price measured for `fork` in `kernel-memory-groups.md`, Design 12.
+   program hang in **its** view alone (`paging/sicht.rs`, `AddrSpace::top`) while the kernel's view keeps the 1:1 map. The shadow
+   tables that mixed both are gone. All windows are open on every machine, from 64 KiB on, whatever the firmware keeps
+   there and however little memory there is – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
+   of 256 MiB –, and they cost no memory: with 4 GiB or more 1 GiB returns to the machine (`mem.rs`).
+   Where a processor has no Meltdown, KPTI is off as before; `an` in the file `\ultar\kpti` on the start partition switches it on, at
+   the price measured for `fork` in `kernel-memory-groups.md`, Design 12.
+   *What stays closed:* `0x50000000–0x7c000000` and everything from 2 GiB on. The entry pages lie inside the kernel's image, and a
+   program that got everything else would find them by trying: the whole range the image can lie in stays closed, or KASLR
+   is lost. One piece of nearly 2 GiB would be possible with the image always between 2 and 4 GiB in this mode; its place
+   then has 19.0 bits instead of 19.4 – the owner's decision, not made here.
 
-Recommended order: way 2 first (it also gives Wine its fixed places where the firmware occupies `0x7c000000`, and Android its
-heap on machines below 4 GiB), way 1 when the drivers use a DMA type.
+Way 1 is what frees the rest on every processor; it waits for the DMA type in the drivers.
 
 ### Limits (as of 2026-11-28; WoW64 re-checked 2026-12-15 against `main` 3fe4984c7)
 

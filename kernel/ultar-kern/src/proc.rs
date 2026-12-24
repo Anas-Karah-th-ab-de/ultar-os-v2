@@ -869,7 +869,7 @@ const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 /// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
 fn fixed_brk_limit(brk: u64) -> u64 {
     match crate::paging::low_window(brk, brk) {
-        Some(w) if brk > USER_LOW_END => w.1,
+        Some(w) if brk > USER_LOW_END => w.1.min(brk + (256 << 20)),
         _ => USER_LOW_END,
     }
 }

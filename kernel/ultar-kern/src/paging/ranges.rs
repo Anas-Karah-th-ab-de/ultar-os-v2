@@ -3,12 +3,19 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+
+/// Lowest address a program gets with KPTI (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
+const OWN_LOW: u64 = 0x1_0000;
 
 /// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
 /// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
+/// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there: a
+/// program's pages below the upper user area hang in its own view alone (`sicht.rs`). What lies between and
+/// above them stays closed there too – a program could find the kernel's image by trying which addresses it
+/// does not get (KASLR).
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
-    let first = (USER_LOW, if big_window() { BIG_END } else { USER_LOW_END });
+    let first = (if crate::kpti::an() { OWN_LOW } else { USER_LOW }, if big_window() { BIG_END } else { USER_LOW_END });
     let second = if win_window() { (WIN_LOW, WIN_END) } else { (0, 0) };
     [first, second].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
 }
@@ -27,7 +34,7 @@ impl AddrSpace {
         if low_window(va, va + 1).is_none() {
             return false;
         }
-        let mut t = self.pml4;
+        let mut t = self.top(va);
         for sh in [39u64, 30, 21] {
             let e = tab(t)[((va >> sh) & 511) as usize];
             if e & P == 0 {
@@ -63,7 +70,7 @@ impl AddrSpace {
         drop((lazy, shared));
         prim.sort_unstable_by_key(|r| r.0);
         let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
-        for (lo, hi) in [(USER_LOW, USER_LOW_END), (BIG_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
+        for (lo, hi) in [(OWN_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
             self.page_runs(lo, hi, &mut runs)?;
         }
         // (a run is cut at most once by each of the others)
@@ -104,7 +111,7 @@ impl AddrSpace {
     pub(super) fn page_runs(&self, va: u64, end: u64, out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>) -> Option<()> {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -135,7 +142,7 @@ impl AddrSpace {
     pub fn unmap_range(&self, va: u64, end: u64) {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -154,7 +161,7 @@ impl AddrSpace {
     /// area that hold nothing any more. New mappings go upwards (`vmplace::place`), so without this every
     /// 2 MiB of address space a program ever used kept one page until the program ended (OFFEN-PLAN K-5).
     /// `next`: where the next mapping goes; its table is needed again at once and stays. The low windows
-    /// share tables with the kernel (and have shadows under KPTI, `sicht.rs`) and are bounded: not touched.
+    /// share tables with the kernel and are bounded: not touched.
     /// The caller works in this address space (its table is loaded) and holds its mark.
     pub fn prune(&self, va: u64, end: u64, next: u64) {
         let (mut a, end) = (va.max(USER_HIGH), end.min(USER_TOP));
@@ -210,7 +217,7 @@ impl AddrSpace {
     pub fn drop_anonymous(&self, va: u64, end: u64) {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -323,7 +330,7 @@ impl AddrSpace {
     fn first_page(&self, va: u64, end: u64) -> Option<u64> {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {

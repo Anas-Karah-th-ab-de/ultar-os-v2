@@ -133,12 +133,15 @@ unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     let mut n = 0;
     let (w0, w1) = (crate::paging::WIN_LOW, crate::paging::WIN_END);
     let stack_in_window = s0 < w1 && s1 > w0;
-    let open = !stack_in_window && window_free(boot);
+    // with KPTI no window costs memory: a program's pages there hang in its own view (paging/sicht.rs); `kpti::init`
+    // opens them
+    let own = crate::cpuschutz::entscheidung().kpti;
+    let open = !own && !stack_in_window && window_free(boot);
     crate::paging::set_win_window(open);
     // a closed window stays the kernel's memory
     let (w0, w1) = if open { (w0, w1) } else { (w1, w1) };
     let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
-    let big = !(s0 < b1 && s1 > b0) && big_window_free(boot);
+    let big = !own && !(s0 < b1 && s1 > b0) && big_window_free(boot);
     crate::paging::set_big_window(big);
     let (b0, b1) = if big { (b0, b1) } else { (b1, b1) };
     let mut add = |start: u64, end: u64| {

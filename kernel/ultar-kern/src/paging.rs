@@ -67,11 +67,10 @@ pub fn big_window() -> bool {
     BIG_OK.load(Ordering::Relaxed)
 }
 
-/// Megabytes a process can map below 2 GiB (`/proc/ultar_low_mb`): the start program of the
-/// Android runtime sizes the heap by it.
+/// Megabytes a process can map in one piece below 2 GiB (`/proc/ultar_low_mb`): the start program of
+/// the Android runtime sizes the heap by it.
 pub fn low_room_mb() -> u64 {
-    let big = if big_window() { BIG_END - BIG_LOW } else { 0 };
-    (USER_LOW_END - USER_LOW + big) >> 20
+    low_window(USER_LOW, USER_LOW).map_or(0, |w| w.1.saturating_sub(w.0.max(USER_LOW))) >> 20
 }
 
 /// Whether the firmware framebuffer lies in the second low window (it then stays closed).
@@ -112,12 +111,14 @@ pub fn kernel_pml4() -> u64 {
 pub fn map_identity(start: u64, end: u64, device: bool) {
     // device or firmware memory the kernel reaches in the second low window: the window closes – a
     // process' own pages there would otherwise stand where the kernel expects the device
-    if start < WIN_END && end > WIN_LOW && win_window() {
+    // (not with KPTI: what a program has there hangs in its own view, `sicht.rs`)
+    let shared = !crate::kpti::an();
+    if shared && start < WIN_END && end > WIN_LOW && win_window() {
         set_win_window(false);
         crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x7c000000-0x80000000: Fenster zu");
     }
     // the same for the third low window
-    if start < BIG_END && end > BIG_LOW && big_window() {
+    if shared && start < BIG_END && end > BIG_LOW && big_window() {
         set_big_window(false);
         crate::kprintln!("{}", crate::msg::big_window_closes(start, end));
     }
@@ -282,30 +283,34 @@ impl AddrSpace {
         Some(*e & ADDR)
     }
 
+    /// The entry for the page at `va`, with the tables on the way to it. `None`: no memory for one of them.
     fn leaf(&self, va: u64) -> Option<&'static mut u64> {
         let ix = [((va >> 39) & 511) as usize, ((va >> 30) & 511) as usize, ((va >> 21) & 511) as usize];
-        let mut t = self.pml4;
-        // KPTI: die Benutzer-Sicht geht denselben Weg mit (`paging/sicht.rs`)
-        let mut weg = sicht::Weg::neu(self);
+        let top = self.top(va);
+        let mut t = top;
         for (lvl, &i) in ix.iter().enumerate() {
             let e = &mut tab(t)[i];
-            let huge = lvl == 2 && *e & P != 0 && *e & HUGE != 0;
-            let neu = weg.vorher(self, lvl, *e).ok()?;
-            let Some(child) = Self::next(e, true, lvl == 1) else {
-                if let Some(n) = neu {
-                    crate::mem::free_page(n);
-                }
-                return None;
-            };
-            // a 2-MiB kernel page in a user window gives way to an own table: its translation must not
-            // stay in this core's TLB (it would keep the new user pages unreachable)
-            if huge {
+            let old = *e;
+            // (a kernel table of 4-KiB pages may be one of guard pages; in the user view it holds the entry code)
+            let child = Self::next(e, true, lvl == 1 && top == self.pml4)?;
+            // a kernel page or table in the way gave way to an own table: its translation must not stay in
+            // this core's TLB (it would keep the new user pages unreachable)
+            if old & P != 0 && old & OWN == 0 {
                 crate::kpti::invlpg_benutzer(va);
+                crate::kpti::benutzer_tlb_veraltet();
             }
-            weg.nachher(self, i, *e, child, neu);
+            if lvl == 0 {
+                self.sicht.mitziehen(top, i, *e);
+            }
             t = child;
         }
         Some(&mut tab(t)[(va >> 12) as usize & 511])
+    }
+
+    /// The top table that leads to what the program sees at `va` (`sicht.rs`): below the upper user area
+    /// with KPTI the user view's, everywhere else the kernel view's.
+    fn top(&self, va: u64) -> u64 {
+        self.sicht.top(va).unwrap_or(self.pml4)
     }
 
     /// KPTI: die Benutzer-Sicht (0 ohne KPTI).
@@ -321,6 +326,10 @@ impl AddrSpace {
 
     fn map_inner(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
         let e = self.leaf(va)?;
+        // (a page of the entry code in the user view: no program's, `ranges::low_window` never gives it away)
+        if *e & (P | U) == P {
+            return None;
+        }
         if *e & P != 0 {
             // (the caller writes into the page: never into one another address space maps too, `cow.rs`)
             if *e & OWN != 0 {
@@ -440,7 +449,7 @@ impl AddrSpace {
     }
 
     fn walk(&self, va: u64) -> Option<&'static mut u64> {
-        let mut t = self.pml4;
+        let mut t = self.top(va);
         for sh in [39u64, 30, 21] {
             let e = tab(t)[((va >> sh) & 511) as usize];
             if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -548,8 +557,13 @@ impl Drop for AddrSpace {
             }
         }
         rec(self.pml4, 3);
-        let pml4 = self.pml4;
-        self.sicht.freigeben(pml4);
+        for e in self.sicht.untere() {
+            if *e & P != 0 && *e & OWN != 0 {
+                rec(*e & ADDR, 2);
+                crate::mem::release_page(*e & ADDR);
+            }
+        }
+        self.sicht.freigeben(self.pml4);
         self.free_late();
     }
 }
