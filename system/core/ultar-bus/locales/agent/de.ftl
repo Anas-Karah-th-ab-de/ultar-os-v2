@@ -50,6 +50,9 @@ agent.action.open_app = Die App {arg0} öffnen
 agent.action.store_show = Den Store bei {arg0} öffnen
 agent.action.flow_save = Den Ablauf „{arg0}“ ({arg1}) mit diesen Schritten aufbewahren: {arg2}
 agent.action.flow_run = Den Ablauf „{arg0}“ jetzt ausführen
+agent.action.usual_save = Die offenen Apps als „{arg0}“ merken
+agent.action.start_usual = Die als „{arg0}“ gemerkten Apps öffnen
+agent.action.usual_delete = Die als „{arg0}“ gemerkten Apps vergessen
 agent.action.wifi = WLAN ein- oder ausschalten (an = {arg0})
 agent.action.bluetooth = Bluetooth ein- oder ausschalten (an = {arg0})
 agent.action.airplane = Flugmodus ein- oder ausschalten (an = {arg0})

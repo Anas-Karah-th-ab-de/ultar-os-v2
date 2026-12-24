@@ -21,8 +21,10 @@ use ultar_bus::{Client, ClientOptions, ErrorCode, IncomingRequest};
 
 const OFFER: &str = "files://documents/offer.docx";
 const LETTER: &str = "Dear Amal, the price is 10.";
-/// The file the Files stand-in chooses; while it is not there, the person cancels.
 const PHOTO: &str = "photo.jpg";
+/// Where the Files stand-in reads what the person chooses (the path as the device's services
+/// see it, as the real window answers); while the file is not there, the person cancels.
+const CHOICE: &str = "choice";
 const PICTURE: &[u8] = b"picture";
 const CALL: Duration = Duration::from_secs(30);
 
@@ -40,8 +42,8 @@ pub fn files_window() -> bool {
         return true;
     };
     let areas = std::env::var("ULTAR_AREAS").unwrap_or_else(|_| "/areas".into());
-    let path = format!("{areas}/documents/{PHOTO}");
-    let choice = std::path::Path::new(&path).exists().then(|| Choice {
+    let chosen = std::fs::read_to_string(format!("{areas}/documents/{CHOICE}"));
+    let choice = chosen.ok().map(|path| Choice {
         uri: format!("files://documents/{PHOTO}"),
         path,
         name: PHOTO.into(),
@@ -137,7 +139,10 @@ pub fn send(run: &Run, b: &Bench) -> Result<(), String> {
     if !held(&got).is_empty() {
         return Err("send_file: a cancelled choice was sent".into());
     }
-    put(&b.documents, PHOTO, PICTURE).map_err(|e| format!("{PHOTO} {e}"))?;
+    let photo = b.documents.join(PHOTO).display().to_string();
+    put(&b.documents, PHOTO, PICTURE)
+        .and_then(|()| put(&b.documents, CHOICE, photo.as_bytes()))
+        .map_err(|e| format!("{PHOTO} {e}"))?;
     b.wants("send_file", &device, StepOutcome::Done, "offered to Phone")?;
     let files = held(&got).clone();
     if files != [(PHOTO.to_owned(), PICTURE.to_vec())] {

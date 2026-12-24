@@ -67,6 +67,7 @@ pub mod toolbox_update;
 pub mod tools;
 pub mod undo;
 pub mod untrusted;
+pub mod usual;
 pub mod workshop;
 
 pub use service::AgentService;

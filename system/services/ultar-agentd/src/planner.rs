@@ -243,6 +243,7 @@ pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> 
         "eject" => &["storage"],
         "continue_on" | "send_file" | "ask_device" => &["devices"],
         "flow_run" | "flow_save" | "flow_delete" => &["flows"],
+        "start_usual" => &["flows", "open_app"],
         "task_done" | "task_delete" => &["tasks"],
         "forget" => &["recall"],
         "dismiss_notification" => &["notifications"],

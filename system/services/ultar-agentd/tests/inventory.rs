@@ -70,6 +70,9 @@ const LINES: [Line; 86] = [
     // its one step (`mute`) reaches the sound service
     ("flow_run", &[("name", "Quiet")], C("audio.set_mute")),
     ("flow_delete", &[("name", "Quiet")], Own),
+    ("usual_save", &[("name", "Work")], C("launcher.list")),
+    ("start_usual", &[("name", "Work")], C("launcher.start")),
+    ("usual_delete", &[("name", "Work")], Own),
     (
         "check_project",
         &[("project", APP)],
@@ -359,6 +362,9 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     serve(&world, &seen);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
+    let files = vec!["files".to_owned()];
+    let shelf = ultar_agentd::usual::Shelf::open(&dir);
+    shelf.keep("Work", files).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,

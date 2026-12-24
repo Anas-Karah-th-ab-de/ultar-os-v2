@@ -50,6 +50,9 @@ agent.action.open_app = Open the app {arg0}
 agent.action.store_show = Open the Store at {arg0}
 agent.action.flow_save = Keep the flow "{arg0}" ({arg1}) with these steps: {arg2}
 agent.action.flow_run = Run the flow "{arg0}" now
+agent.action.usual_save = Keep the open apps as "{arg0}"
+agent.action.start_usual = Open the apps kept as "{arg0}"
+agent.action.usual_delete = Forget the apps kept as "{arg0}"
 agent.action.wifi = Switch Wi-Fi on or off (on = {arg0})
 agent.action.bluetooth = Switch Bluetooth on or off (on = {arg0})
 agent.action.airplane = Switch airplane mode on or off (on = {arg0})

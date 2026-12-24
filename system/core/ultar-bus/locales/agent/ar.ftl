@@ -50,6 +50,9 @@ agent.action.open_app = فتح التطبيق {arg0}
 agent.action.store_show = فتح المتجر عند {arg0}
 agent.action.flow_save = حفظ المهمة التلقائية "{arg0}" ({arg1}) بهذه الخطوات: {arg2}
 agent.action.flow_run = تشغيل المهمة التلقائية "{arg0}" الآن
+agent.action.usual_save = حفظ التطبيقات المفتوحة باسم "{arg0}"
+agent.action.start_usual = فتح التطبيقات المحفوظة باسم "{arg0}"
+agent.action.usual_delete = نسيان التطبيقات المحفوظة باسم "{arg0}"
 agent.action.wifi = تشغيل الواي فاي أو إيقافه (تشغيل = {arg0})
 agent.action.bluetooth = تشغيل البلوتوث أو إيقافه (تشغيل = {arg0})
 agent.action.airplane = تشغيل وضع الطيران أو إيقافه (تشغيل = {arg0})
