@@ -18,8 +18,8 @@ cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mcopy -o -i "$W/esp.img" "$TESTKERN" ::/EFI/BOOT/BOOTX64.EFI || { echo "XHCI-KERN: FEHLER (copy into the image)"; exit 1; }
 # a program that sleeps and wakes: core 0 goes between its main loop (interrupts on) and programs all the time
 cat > "$W/xhci-last.sh" <<'L'
-bis=$(($(busybox date +%s) + $1))
-while [ "$(busybox date +%s)" -lt "$bis" ]; do busybox usleep 300; done
+bis=$(($(/bin/busybox date +%s) + $1))
+while [ "$(/bin/busybox date +%s)" -lt "$bis" ]; do /bin/busybox usleep 300; done
 echo LAST-ENDE
 L
 mcopy -o -i "$W/esp.img" "$W/xhci-last.sh" ::/bin/ || exit 1

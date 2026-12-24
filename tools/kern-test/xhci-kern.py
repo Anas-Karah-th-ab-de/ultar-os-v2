@@ -69,7 +69,7 @@ class Vm:
             pass
 
     def usb(self):
-        text = self.run("busybox ls /sys/bus/usb/devices") or ""
+        text = self.run("/bin/busybox ls /sys/bus/usb/devices") or ""
         return sorted(set(re.findall(r"\b1-\d+\b", text)))
 
 
@@ -84,7 +84,7 @@ def check(what, good, more=""):
 
 
 def counts(vm):
-    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+)", vm.run("busybox cat /proc/ultar/geraet") or "")
+    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+)", vm.run("/bin/busybox cat /proc/ultar/geraet") or "")
     return tuple(map(int, m.groups())) if m else None
 
 
@@ -92,7 +92,7 @@ def storm(vm):
     """The pointer moves and keys are typed while a program (xhci-last.sh, in the foreground) sleeps and wakes all the
     time for SECONDS; whether it came to its end, and how many movements there were."""
     start = len(vm.all)
-    vm.p.stdin.write(f"busybox sh /boot/efi/bin/xhci-last.sh {SECONDS:.0f}\r".encode())
+    vm.p.stdin.write(f"/bin/busybox sh /bin/xhci-last.sh {SECONDS:.0f}\r".encode())
     vm.p.stdin.flush()
     vm.read(1)
     end, n = time.time() + SECONDS, 0
@@ -132,7 +132,7 @@ def gives_up(vm):
         if turn <= 3:
             disks = vm.run("platten") or ""
             check(f"the stick is a disk again ({turn})", len(re.findall(r"^\d+: usb\S* .*?[1-9]", disks, re.M)) >= 1)
-    check("the system goes on", (vm.run("busybox echo lebt") or "").count("lebt") == 2)
+    check("the system goes on", (vm.run("/bin/busybox echo lebt") or "").count("lebt") == 2)
 
 
 with tempfile.TemporaryDirectory(prefix="xhci-kern-") as folder:
