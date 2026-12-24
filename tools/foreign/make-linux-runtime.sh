@@ -188,6 +188,10 @@ case " $COMPONENTS " in
     mkdir -p "$TREE/usr/lib/ultar/wine"
     tr -d '\r' <"$HERE/wine/ultar-wine-app" >"$TREE/usr/lib/ultar/wine/ultar-wine-app"
     chmod 0755 "$TREE/usr/lib/ultar/wine/ultar-wine-app"
+    # the prefix every Windows program starts from (else each one carries 1.2 GB of its own)
+    in_chroot sh "$HERE/wine/make-prefix.sh" "$TREE" >"$OUT/wine-prefix.log" 2>&1 \
+      || { tail -20 "$OUT/wine-prefix.log"; fail "the Wine prefix template"; }
+    cat "$OUT/wine-prefix.log"
     ;;
 esac
 if [ -n "${TEST_EXTRA:-}" ]; then
@@ -377,6 +381,8 @@ case " $COMPONENTS " in
   *" windows "*)
     need usr/bin/wine
     need usr/lib/ultar/wine/ultar-wine-app
+    need usr/lib/ultar/wine/prefix/system.reg
+    need usr/lib/ultar/wine/prefix/drive_c/windows/system32/kernel32.dll
     need "usr/lib/$TRIPLET/wine/x86_64-unix/winewayland.so"
     need "usr/lib/$TRIPLET/wine/i386-windows/kernel32.dll"
     # Wine finds its libraries through /proc/self/exe (the cells bring their own /proc)
