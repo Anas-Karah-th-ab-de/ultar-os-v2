@@ -21,6 +21,7 @@ pub mod binding;
 pub mod browse;
 mod browse_service;
 pub mod calls;
+pub mod channel;
 pub mod clip_bridge;
 pub mod clip_image;
 mod clip_service;
