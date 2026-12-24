@@ -79,7 +79,13 @@ fn answer(mut stream: TcpStream, dir: &Path, how: How, asked: &Asked) -> std::io
         _ => usize::MAX,
     };
     let part = name.len() == 64;
-    stream.write_all(&body[..if part { body.len().min(cut) } else { body.len() }])
+    stream.write_all(
+        &body[..if part {
+            body.len().min(cut)
+        } else {
+            body.len()
+        }],
+    )
 }
 
 fn serve(dir: &Path, how: How) -> (Server, Asked) {
@@ -119,7 +125,9 @@ fn bench() -> Bench {
     let public = trusted.join("store.ed25519");
     std::fs::write(&public, hex::encode(key.verifying_key().to_bytes()) + "\n").unwrap();
     std::fs::set_permissions(&public, std::fs::Permissions::from_mode(0o644)).unwrap();
-    let chat: Vec<u8> = (0..3_000_000u32).map(|i| (i * 7 + (i >> 9)) as u8).collect();
+    let chat: Vec<u8> = (0..3_000_000u32)
+        .map(|i| (i * 7 + (i >> 9)) as u8)
+        .collect();
     let part = hex::encode(Sha256::digest(&chat));
     std::fs::write(files.join(&part), &chat).unwrap();
     let body = format!(

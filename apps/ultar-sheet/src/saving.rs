@@ -72,7 +72,9 @@ impl SheetApp {
         match self.core.book.name() {
             Some(name) if file::storable(&name) => name,
             Some(name) => {
-                let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+                let stem = name
+                    .rsplit_once('.')
+                    .map_or(name.as_str(), |(stem, _)| stem);
                 format!("{stem}.xlsx")
             }
             None => format!("{}.xlsx", self.t("sheet.untitled")),

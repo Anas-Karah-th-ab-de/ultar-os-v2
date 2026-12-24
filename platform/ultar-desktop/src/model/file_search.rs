@@ -277,7 +277,10 @@ mod tests {
         std::os::unix::fs::symlink("/etc", root.join("documents/etc")).unwrap();
         let at = |p: &str| root.join(p).display().to_string();
         let found = |places: &[String]| names(&walk(&root, places, Budget::default()));
-        assert_eq!(found(&[at("documents/Projekte")]), ["عقد.docx", "plan.xlsx"]);
+        assert_eq!(
+            found(&[at("documents/Projekte")]),
+            ["عقد.docx", "plan.xlsx"]
+        );
         let index = walk(&root, &[at("documents/Projekte/2026")], Budget::default());
         assert_eq!(
             index.files[0].uri(),
@@ -299,7 +302,10 @@ mod tests {
             "/etc".into(),
             String::new(),
         ] {
-            assert!(found(std::slice::from_ref(&outside)).is_empty(), "{outside}");
+            assert!(
+                found(std::slice::from_ref(&outside)).is_empty(),
+                "{outside}"
+            );
         }
         let _ = std::fs::remove_dir_all(&root);
     }

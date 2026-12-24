@@ -589,6 +589,12 @@ fn an_address_asked_for_while_settings_runs_opens_its_page() {
     assert!(PairJoin::from_link(link).is_some());
     app.open_address(Some(link)).unwrap();
     assert_eq!(app.state.area, area("mesh"));
-    let offered = app.state.status.mesh.offer.as_ref().map(|(join, _)| join.clone());
+    let offered = app
+        .state
+        .status
+        .mesh
+        .offer
+        .as_ref()
+        .map(|(join, _)| join.clone());
     assert_eq!(offered, PairJoin::from_link(link));
 }

@@ -64,7 +64,10 @@ fn a_cache_goes_while_its_app_rests_and_nothing_beside_it() {
     assert_eq!((reply.freed, reply.removed), (750, 1));
     assert!(!data("good").join(".cache").exists());
     let kept = |app: &str, file: &str| std::fs::read(data(app).join(file)).unwrap().len();
-    assert_eq!((kept("good", "letters/one"), kept("evil", "letters/two")), (11, 22));
+    assert_eq!(
+        (kept("good", "letters/one"), kept("evil", "letters/two")),
+        (11, 22)
+    );
     assert!(data("evil").join(".cache").is_symlink());
     assert!(caches(&launcher).is_empty());
 }

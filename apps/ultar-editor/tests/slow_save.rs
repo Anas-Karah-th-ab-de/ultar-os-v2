@@ -42,7 +42,10 @@ fn what_is_typed_while_a_save_runs_stays_unsaved_and_is_saved_next() {
     let started = Instant::now();
     key(&mut e, Key::Char('s'), true);
     type_text(&mut e, "y");
-    assert!(started.elapsed() < SLOW, "the window waited for the launcher");
+    assert!(
+        started.elapsed() < SLOW,
+        "the window waited for the launcher"
+    );
     assert!(e.saving() && e.doc.dirty());
     ended(&mut e);
     assert_eq!(read(&w), "xold");

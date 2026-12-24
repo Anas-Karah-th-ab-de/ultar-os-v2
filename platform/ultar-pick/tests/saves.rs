@@ -38,7 +38,10 @@ fn a_slow_launcher_does_not_hold_the_caller() {
     assert!(saves.running() && saves.ended().is_none());
     assert_eq!(std::fs::read(w.file()).unwrap(), b"old", "not half written");
     // closing waits for it, but only once: then the person is asked after all
-    assert!(!saves.covers(8, 1), "changed since: it does not hold everything");
+    assert!(
+        !saves.covers(8, 1),
+        "changed since: it does not hold everything"
+    );
     assert!(saves.covers(7, 1));
     assert!(!saves.covers(7, 1));
     assert!(saves.again(8, 0));
@@ -71,7 +74,12 @@ fn a_lost_answer_fails_the_save_but_the_next_one_goes_into_the_same_file() {
 fn without_a_launcher_it_is_done_at_once_and_a_new_file_waits_its_turn() {
     let w = World::new("place");
     let mut saves = Saves::default();
-    saves.start(to(Kept::from(open(&w.file())), 3), b"here".to_vec(), 1, true);
+    saves.start(
+        to(Kept::from(open(&w.file())), 3),
+        b"here".to_vec(),
+        1,
+        true,
+    );
     let ended = saves.ended().expect("done at once");
     assert!(ended.result.is_ok() && ended.new && ended.then == 3);
     assert_eq!(std::fs::read(w.file()).unwrap(), b"here");

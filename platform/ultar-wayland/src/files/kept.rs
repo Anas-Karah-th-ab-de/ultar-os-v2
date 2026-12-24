@@ -27,7 +27,8 @@ type Stamp = (u64, u64, i64, i64);
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     let when = (meta.mtime(), meta.mtime_nsec());
-    meta.is_file().then(|| (meta.ino(), meta.size(), when.0, when.1))
+    meta.is_file()
+        .then(|| (meta.ino(), meta.size(), when.0, when.1))
 }
 
 /// Saves whole into the person's file; the new descriptor of that file on success.
@@ -94,7 +95,11 @@ impl Copies {
             kept: Vec::new(),
             last: 0,
         };
-        for entry in std::fs::read_dir(&copies.root).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(&copies.root)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             let folder = entry.path();
             if !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
@@ -119,7 +124,13 @@ impl Copies {
         let _ = std::fs::create_dir_all(&to);
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let free = (1..1000)
-            .map(|n| to.join(if n == 1 { name.to_string() } else { format!("{n} {name}") }))
+            .map(|n| {
+                to.join(if n == 1 {
+                    name.to_string()
+                } else {
+                    format!("{n} {name}")
+                })
+            })
             .find(|p| std::fs::symlink_metadata(p).is_err());
         if let Some(free) = free {
             if std::fs::rename(path, &free).is_ok() {
@@ -142,7 +153,11 @@ impl Copies {
         let path = folder.join(name);
         let flags = fcntl_getfl(&file)?;
         let writable = new || flags & OFlags::RWMODE == OFlags::RDWR;
-        let filled = if new { Ok(()) } else { Self::fill(&mut file, &path) };
+        let filled = if new {
+            Ok(())
+        } else {
+            Self::fill(&mut file, &path)
+        };
         if let Err(e) = filled {
             remove(&folder);
             return Err(e);
@@ -175,7 +190,11 @@ impl Copies {
             return Err(std::io::ErrorKind::FileTooLarge.into());
         }
         let mut options = OpenOptions::new();
-        let mut own = options.write(true).create_new(true).mode(0o600).open(path)?;
+        let mut own = options
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
         copy(file, &mut own).map(drop)
     }
 

@@ -11,7 +11,13 @@ use ultar_bus::{Identity, Pattern};
 fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
     let policy = policy();
     let store = id("app.store");
-    for method in ["free_items", "free", "cache_items", "cache_free", "install_cancel"] {
+    for method in [
+        "free_items",
+        "free",
+        "cache_items",
+        "cache_free",
+        "install_cancel",
+    ] {
         assert!(policy.may_call(&store, "launcher", method), "{method}");
         for other in ["system.shell", "app.settings", "app.files"] {
             assert!(!policy.may_call(&id(other), "launcher", method), "{other}");
@@ -51,10 +57,19 @@ fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
 fn only_settings_takes_an_address_while_it_runs() {
     let policy = policy();
     let topic = Pattern::parse("launcher.opening").unwrap();
-    for who in ["app.settings", "app.camera", "app.acme.notes", "system.mesh"] {
+    for who in [
+        "app.settings",
+        "app.camera",
+        "app.acme.notes",
+        "system.mesh",
+    ] {
         let settings = who == "app.settings";
         let id = id(who);
-        assert_eq!(policy.may_call(&id, "launcher", "take_opening"), settings, "{who}");
+        assert_eq!(
+            policy.may_call(&id, "launcher", "take_opening"),
+            settings,
+            "{who}"
+        );
         assert_eq!(policy.may_subscribe(&id, &topic), settings, "{who}");
         assert!(!policy.may_publish(&id, "launcher.opening"), "{who}");
     }

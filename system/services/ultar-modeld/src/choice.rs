@@ -37,9 +37,7 @@ pub fn next(choice: &Choice, found: &[Found], shown: &[Pack]) -> Step {
     match choice.source {
         Source::Later => return Step::Done("later"),
         // the service asks here only without a server, or once the server offers the pack
-        Source::Net if !found.iter().any(|f| f.server.is_some()) => {
-            return Step::Done(NET_WAITS)
-        }
+        Source::Net if !found.iter().any(|f| f.server.is_some()) => return Step::Done(NET_WAITS),
         Source::Stick | Source::Net if choice.pack.is_empty() => return Step::Done("no-pack"),
         Source::Stick | Source::Net => {}
     }

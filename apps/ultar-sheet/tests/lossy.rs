@@ -41,7 +41,11 @@ fn the_first_save_keeps_the_original_beside_the_file() {
     shot(&mut a, "lossy");
     close_notice(&mut a);
     assert_eq!(a.question(), None);
-    assert_eq!(std::fs::read(&path).unwrap(), RICH, "opening writes nothing");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        RICH,
+        "opening writes nothing"
+    );
     put(&mut a, 1, 1, "11");
     ctrl(&mut a, 's');
     assert!(!a.core.book.dirty());

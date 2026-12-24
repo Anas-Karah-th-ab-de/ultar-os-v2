@@ -407,7 +407,10 @@ mod tests {
         cd.extend([7, 5, 0x82, 2, 0x00, 0x02, 0]);
         let l = layout(&cd).expect("bulk camera");
         let alt = l.alts[0];
-        assert_eq!((l.alts.len(), alt.alt, alt.ep, alt.bulk), (1, 0, 0x82, true));
+        assert_eq!(
+            (l.alts.len(), alt.alt, alt.ep, alt.bulk),
+            (1, 0, 0x82, true)
+        );
         assert_eq!(l.frame, (2, 320, 240));
         assert_eq!(alt_order(&l.alts, 16_384), [alt]);
         cd.extend(settings);

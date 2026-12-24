@@ -33,6 +33,11 @@ fn main() -> ExitCode {
         let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(claude), Arc::new(Compatible)];
         let keys = KeyStore::new(&state, &seal);
         let counter = Counter::new(&state);
-        Ok(LlmCloud::new(keys, ConfigFile::new(&state), counter, providers))
+        Ok(LlmCloud::new(
+            keys,
+            ConfigFile::new(&state),
+            counter,
+            providers,
+        ))
     })
 }

@@ -217,7 +217,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let data = crate::data_dir();
     let desk = BusDesk(client.clone());
     let catalog = crate::ask::Shared::default();
-    crate::ask::serve(client.clone(), Arc::clone(&catalog), ultar_i18n::Lang::from_env());
+    crate::ask::serve(
+        client.clone(),
+        Arc::clone(&catalog),
+        ultar_i18n::Lang::from_env(),
+    );
     let mut watcher = Watcher::new(read_notified(data.as_deref()));
     let mut fetched: Option<Instant> = None;
     // like the window's start: loaded package files left behind for more than a day go

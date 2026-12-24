@@ -92,7 +92,11 @@ mod tests {
             None
         };
         scan.start(&[]);
-        assert_eq!(take(&mut scan, &place), None, "all areas, but one folder is wanted now");
+        assert_eq!(
+            take(&mut scan, &place),
+            None,
+            "all areas, but one folder is wanted now"
+        );
         scan.start(&place);
         assert_eq!(take(&mut scan, &place), Some(1));
         let _ = std::fs::remove_dir_all(&root);

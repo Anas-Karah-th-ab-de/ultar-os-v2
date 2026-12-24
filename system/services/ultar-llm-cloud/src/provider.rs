@@ -125,7 +125,9 @@ const CLAUDE_INPUT: [&str; 3] = [
 fn tokens_of(reply: &Value, input: &[&str], output: &str) -> Tokens {
     let count = |name: &str| reply["usage"][name].as_u64().unwrap_or(0);
     Tokens {
-        input: input.iter().fold(0, |n, name| n.saturating_add(count(name))),
+        input: input
+            .iter()
+            .fold(0, |n, name| n.saturating_add(count(name))),
         output: count(output),
     }
 }

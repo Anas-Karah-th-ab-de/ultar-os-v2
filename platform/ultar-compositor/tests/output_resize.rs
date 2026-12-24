@@ -110,7 +110,10 @@ fn windows_follow_a_smaller_screen() {
     app.draw(&mut comp, SurfaceId(1), 0x33_66_99);
     let now = comp.state.layout.primary().unwrap().logical_rect();
     let maximized = comp.state.windows[0].frame;
-    assert!(maximized.w <= now.w && maximized.h <= now.h, "{maximized:?}");
+    assert!(
+        maximized.w <= now.w && maximized.h <= now.h,
+        "{maximized:?}"
+    );
     for w in &comp.state.windows {
         assert!(w.frame.intersect(&now).is_some(), "{:?} is lost", w.frame);
     }
@@ -129,7 +132,11 @@ fn a_chosen_scale_stays_a_suggested_one_is_suggested_anew() {
     {
         // 3840 pixels on 600 mm: 163 dpi
         let mut s = screen.lock().unwrap();
-        s.output = BackendOutput { width_mm: 600, height_mm: 340, ..sized(3840, 2160) };
+        s.output = BackendOutput {
+            width_mm: 600,
+            height_mm: 340,
+            ..sized(3840, 2160)
+        };
         let new = s.output.clone();
         s.changes.push(Hotplug::Changed(new));
     }

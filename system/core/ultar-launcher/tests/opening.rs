@@ -232,11 +232,15 @@ fn a_running_app_gets_further_windows_in_its_cell() {
     assert!(first.is_ok_and(|r| r.opened && !r.already));
     line("uri=[trash:///short]");
     let text = "settings://a b'$(true)";
-    let second = launcher.start_opening("viewer", Role::Ui, &uri(text)).unwrap();
+    let second = launcher
+        .start_opening("viewer", Role::Ui, &uri(text))
+        .unwrap();
     assert!(second.opened && second.already, "{second:?}");
     let second = line(&format!("uri=[{text}]"));
     assert!(second.contains(" token=4 "), "{second}");
-    let third = launcher.start_opening("viewer", Role::Ui, &new_window()).unwrap();
+    let third = launcher
+        .start_opening("viewer", Role::Ui, &new_window())
+        .unwrap();
     assert!(third.opened && third.already, "{third:?}");
     let third = line("uri=[]");
     // neither the URI nor the token of an earlier window

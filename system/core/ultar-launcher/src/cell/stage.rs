@@ -23,8 +23,8 @@ use crate::platform::{
 };
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::Path;
 use std::os::fd::AsFd;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use ultar_sys::cell::{self as sys_cell, BindMode, Ended, Namespaces, StopSignal};
 use ultar_sys::{Errno, Identity, Resource};

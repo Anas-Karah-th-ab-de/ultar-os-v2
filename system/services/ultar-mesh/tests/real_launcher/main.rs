@@ -64,10 +64,16 @@ fn a_file_chosen_in_files_arrives_through_both_launchers_also_after_one_crashed(
     a.write("documents/bericht.pdf", &bytes);
     let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();
     let place = "files://documents/bericht.pdf";
-    assert!(matches!(send(&a, place, &desk), SendOutcome::Offered { .. }));
+    assert!(matches!(
+        send(&a, place, &desk),
+        SendOutcome::Offered { .. }
+    ));
     // nothing lies there before the person said yes
     let asked = incoming.recv_timeout(WAIT).unwrap();
-    assert_eq!((asked.title.as_str(), asked.size), ("bericht.pdf", Some(700_000)));
+    assert_eq!(
+        (asked.title.as_str(), asked.size),
+        ("bericht.pdf", Some(700_000))
+    );
     assert_eq!(b.downloads(), Vec::<String>::new());
     let yes = ultar_bus::messages::mesh::HandoffAnswer {
         offer: asked.offer,
@@ -82,7 +88,10 @@ fn a_file_chosen_in_files_arrives_through_both_launchers_also_after_one_crashed(
     // first, and the mesh was not started anew
     b.start_launcher();
     a.write("documents/bericht.pdf", b"zweite Fassung");
-    assert!(matches!(send(&a, place, &desk), SendOutcome::Offered { .. }));
+    assert!(matches!(
+        send(&a, place, &desk),
+        SendOutcome::Offered { .. }
+    ));
     b.accept(&incoming);
     arrives(&b, "bericht (2).pdf", b"zweite Fassung");
     arrives(&b, "bericht.pdf", &bytes);
@@ -125,7 +134,9 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
     // this device hears that the other one has the editor now, over the channel that stands
     assert!(wait_until(WAIT, || {
         let known = call(&a.shell, &HandoffTargets).unwrap().targets;
-        known.iter().any(|t| t.device == desk && t.stage == Stage::State)
+        known
+            .iter()
+            .any(|t| t.device == desk && t.stage == Stage::State)
     }));
     // without the person's gesture the launcher hands nothing over
     assert_eq!(call(&a.shell, &over).unwrap(), SendOutcome::NoActivity);
@@ -135,7 +146,10 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
     };
     assert_eq!((target.device, target.stage), (desk, Stage::State));
     let asked = b.accept(&incoming);
-    assert_eq!((asked.app.as_str(), asked.title.as_str()), ("editor", "brief.txt"));
+    assert_eq!(
+        (asked.app.as_str(), asked.title.as_str()),
+        ("editor", "brief.txt")
+    );
     assert_eq!(b.opened("editor"), "files://downloads/brief.txt#line=2");
     arrives(&b, "brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
     assert!(wait_until(WAIT, || {

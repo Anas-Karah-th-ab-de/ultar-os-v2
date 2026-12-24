@@ -111,9 +111,17 @@ mod tests {
     fn a_place_in_the_file_is_no_part_of_its_name() {
         let a = Path::new("/areas");
         let uri = "files://documents/a%23b.txt#line=12";
-        assert_eq!(path_of(uri, a), Some(PathBuf::from("/areas/documents/a#b.txt")));
+        assert_eq!(
+            path_of(uri, a),
+            Some(PathBuf::from("/areas/documents/a#b.txt"))
+        );
         assert_eq!(line_of(uri), Some(11));
-        for none in ["files://d/a.txt", "files://d/a#line=0", "files://d/a#line=x", "files://d/a#b3"] {
+        for none in [
+            "files://d/a.txt",
+            "files://d/a#line=0",
+            "files://d/a#line=x",
+            "files://d/a#b3",
+        ] {
             assert_eq!(line_of(none), None, "{none}");
         }
         // what the editor reports names the line and no file

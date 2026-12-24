@@ -291,7 +291,11 @@ fn ctrl_v_brings_the_systems_clipboard_into_the_pages_field() {
     assert_eq!(page_keys(&b).len(), 2);
     field(&mut b, tab, Some(TEXT));
     ctrl_v(&mut b);
-    assert_eq!(page_keys(&b).len(), 2, "neither press nor release reach the page");
+    assert_eq!(
+        page_keys(&b).len(),
+        2,
+        "neither press nor release reach the page"
+    );
     assert!(b.take_paste() && !b.take_paste(), "asked once");
     b.pasted(Some("Grüße\nمرحبا")).unwrap();
     assert_eq!(typed(&b), "Grüße مرحبا");

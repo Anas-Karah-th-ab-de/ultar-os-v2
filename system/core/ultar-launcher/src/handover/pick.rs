@@ -74,7 +74,13 @@ impl Handover {
             }
         };
         let caller = request.caller().to_owned();
-        self.park(caller, want, (ticket, uri), Asker::Bus(request), start_picker);
+        self.park(
+            caller,
+            want,
+            (ticket, uri),
+            Asker::Bus(request),
+            start_picker,
+        );
     }
 
     /// The same for an app in a cell without a bus ([`crate::cellfiles`]): `purpose` is never a

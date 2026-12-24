@@ -96,7 +96,9 @@ impl<'a, 'input> Parts<'a, 'input> {
     fn of(xml: &'a roxmltree::Document<'input>) -> Self {
         let nodes = xml.descendants();
         Parts {
-            named: nodes.filter_map(|n| Some((n.attribute("id")?, n))).collect(),
+            named: nodes
+                .filter_map(|n| Some((n.attribute("id")?, n)))
+                .collect(),
             counted: HashMap::new(),
         }
     }
@@ -130,7 +132,9 @@ impl<'a, 'input> Parts<'a, 'input> {
 fn names_in<'a>(attribute: &str, value: &'a str) -> impl Iterator<Item = &'a str> {
     let whole = (attribute == "href").then(|| value.trim().strip_prefix('#'));
     let inside = value.split("url(").skip(1).filter_map(|rest| {
-        let rest = rest.trim_start_matches([' ', '"', '\'']).strip_prefix('#')?;
+        let rest = rest
+            .trim_start_matches([' ', '"', '\''])
+            .strip_prefix('#')?;
         rest.split([')', '"', '\'', ' ']).next()
     });
     whole.flatten().into_iter().chain(inside)

@@ -120,24 +120,39 @@ fn client(ip: &str, port: &str) -> u32 {
     let state = PathBuf::from("/tmp/vpnprobe");
     let mut s = VpnService::new("/".into(), state);
     c.check(s.state().available, "the VPN is available");
-    c.check(s.import("probe", &conf) == ImportOutcome::Done, "a tunnel from a .conf file");
+    c.check(
+        s.import("probe", &conf) == ImportOutcome::Done,
+        "a tunnel from a .conf file",
+    );
     // the lease of the card
     std::thread::sleep(Duration::from_secs(4));
     c.check(s.set(true, None) == VpnOutcome::Done, "switched on");
-    c.check(lock() == format!("nur {ip} {port}"), &format!("the lock holds ({})", lock()));
-    c.check(far_answers(Duration::from_secs(20)), "the internet answers through the tunnel");
+    c.check(
+        lock() == format!("nur {ip} {port}"),
+        &format!("the lock holds ({})", lock()),
+    );
+    c.check(
+        far_answers(Duration::from_secs(20)),
+        "the internet answers through the tunnel",
+    );
     // (the numbers of the tunnel are read four times a second)
     let end = Instant::now() + Duration::from_secs(3);
     while s.state().status != VpnStatus::Up && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(100));
     }
-    c.check(s.state().status == VpnStatus::Up, &format!("state {:?}", s.state().status));
+    c.check(
+        s.state().status == VpnStatus::Up,
+        &format!("state {:?}", s.state().status),
+    );
     // the service ends without switching off (crash): the lock stays, the next one restores the tunnel
     drop(s);
     std::thread::sleep(Duration::from_millis(500));
     c.check(refused(), "without the service nothing leaves");
     let mut s = VpnService::new("/".into(), PathBuf::from("/tmp/vpnprobe"));
-    c.check(s.set(true, Some("probe".into())) == VpnOutcome::Done, "the next service brings it back");
+    c.check(
+        s.set(true, Some("probe".into())) == VpnOutcome::Done,
+        "the next service brings it back",
+    );
     c.check(far_answers(Duration::from_secs(20)), "and it carries again");
     c.check(s.set(false, None) == VpnOutcome::Done, "switched off");
     std::thread::sleep(Duration::from_millis(500));
@@ -157,7 +172,10 @@ fn main() {
         }
         ["client", ip, port] => {
             let wrong = client(ip, port);
-            println!("VPNPROBE: {}", if wrong == 0 { "ALLES OK" } else { "FEHLER" });
+            println!(
+                "VPNPROBE: {}",
+                if wrong == 0 { "ALLES OK" } else { "FEHLER" }
+            );
             std::process::exit(i32::from(wrong != 0));
         }
         _ => std::process::exit(2),

@@ -43,7 +43,8 @@ fn a_script_without_a_pack_has_no_glyphs() {
 #[test]
 fn symbols_emoticons_and_thai_have_glyphs() {
     let mut engine = TextEngine::new().unwrap();
-    for text in ["←↑→↓", "☀☂★☎☺♪⚙✈✉✓✗", "❤ 😀😂", "❤\u{FE0F}", "ภาษาไทย"] {
+    for text in ["←↑→↓", "☀☂★☎☺♪⚙✈✉✓✗", "❤ 😀😂", "❤\u{FE0F}", "ภาษาไทย"]
+    {
         for lang in [Lang::En, Lang::Ar] {
             let l = engine.layout(text, &TextStyle::new(16.0, lang), None);
             assert!(!l.glyphs.is_empty());
@@ -60,11 +61,11 @@ fn symbols_emoticons_and_thai_have_glyphs() {
 fn the_image_gets_a_pack_for_every_shipped_script() {
     let out = std::env::temp_dir().join(format!("ultar-ui-packs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../scripts/font-packs.sh"
-    );
-    let made = std::process::Command::new("sh").arg(script).arg(&out).status();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/font-packs.sh");
+    let made = std::process::Command::new("sh")
+        .arg(script)
+        .arg(&out)
+        .status();
     assert!(made.unwrap().success());
     for (name, text) in [
         ("Hebr", SHALOM),
@@ -90,7 +91,10 @@ fn the_image_gets_a_pack_for_every_shipped_script() {
                 assert!(face.glyph_index(ch).is_some(), "{file}: {ch}");
             }
         }
-        assert!(licence && (1..=font_packs::MAX_FILES).contains(&faces), "{name}");
+        assert!(
+            licence && (1..=font_packs::MAX_FILES).contains(&faces),
+            "{name}"
+        );
     }
     let _ = std::fs::remove_dir_all(&out);
 }

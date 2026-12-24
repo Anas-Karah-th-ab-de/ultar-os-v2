@@ -333,7 +333,8 @@ mod tests {
     fn a_peer_that_reads_nothing_never_holds_the_launcher_up() {
         let (_cell, launcher) = pair();
         launcher.stream().set_nonblocking(true).unwrap();
-        let full = (0..100_000).any(|n| answer(launcher.stream(), n, &Answer::Refused, None).is_err());
+        let full =
+            (0..100_000).any(|n| answer(launcher.stream(), n, &Answer::Refused, None).is_err());
         assert!(full);
     }
 }

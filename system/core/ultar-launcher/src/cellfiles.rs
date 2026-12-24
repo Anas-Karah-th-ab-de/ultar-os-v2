@@ -119,9 +119,14 @@ impl Launcher {
             .stack_size(256 * 1024)
             .spawn(move || {
                 let caller = bus_identity(&app);
-                answer_cell(stream, &caller, &launcher.handover, &|purpose, name, asker| {
-                    launcher.pick_for_cell(&caller, purpose, name, asker);
-                });
+                answer_cell(
+                    stream,
+                    &caller,
+                    &launcher.handover,
+                    &|purpose, name, asker| {
+                        launcher.pick_for_cell(&caller, purpose, name, asker);
+                    },
+                );
             });
     }
 

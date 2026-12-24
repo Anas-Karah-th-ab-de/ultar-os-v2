@@ -8,9 +8,7 @@
 use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
 use crate::tools::{Call, Outcome};
 use ultar_bus::messages::launcher::{List, Role, Start};
-use ultar_bus::messages::store::{
-    words_ok, Search, SearchReply, ERROR_NO_CATALOG, ERROR_WORDS,
-};
+use ultar_bus::messages::store::{words_ok, Search, SearchReply, ERROR_NO_CATALOG, ERROR_WORDS};
 use ultar_bus::{BusError, ErrorCode};
 
 /// The tool that looks in the catalogue.

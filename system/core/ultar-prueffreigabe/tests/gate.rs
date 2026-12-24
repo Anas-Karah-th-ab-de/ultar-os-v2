@@ -3,7 +3,9 @@
 
 use std::net::IpAddr;
 use ultar_prueffreigabe::gate::MAX_REDIRECTS;
-use ultar_prueffreigabe::{Denied, Draft, Entry, Gate, Grant, Journal, Net, Place, Target, Verdict};
+use ultar_prueffreigabe::{
+    Denied, Draft, Entry, Gate, Grant, Journal, Net, Place, Target, Verdict,
+};
 
 #[derive(Default)]
 struct Book {
@@ -62,10 +64,17 @@ fn only_the_approved_host_port_and_addresses_pass() {
     assert_eq!(permit.addr.to_string(), "10.0.0.1:8000");
     let mut refused = |url: &str, addrs: &[&str]| {
         let addrs: Vec<IpAddr> = addrs.iter().map(|a| ip(a)).collect();
-        gate.ask(&Place::of_url(url).unwrap(), &addrs, 2).unwrap_err()
+        gate.ask(&Place::of_url(url).unwrap(), &addrs, 2)
+            .unwrap_err()
     };
-    assert_eq!(refused("http://other.test:8000", &["10.0.0.1"]), Denied::Host);
-    assert_eq!(refused("http://a.shop.test:8000", &["10.0.0.1"]), Denied::Host);
+    assert_eq!(
+        refused("http://other.test:8000", &["10.0.0.1"]),
+        Denied::Host
+    );
+    assert_eq!(
+        refused("http://a.shop.test:8000", &["10.0.0.1"]),
+        Denied::Host
+    );
     assert_eq!(refused("http://shop.test:22", &["10.0.0.1"]), Denied::Port);
     // the name leads elsewhere now, wholly or in part (DNS rebinding), or nowhere
     for elsewhere in [
@@ -79,7 +88,10 @@ fn only_the_approved_host_port_and_addresses_pass() {
         assert_eq!(refused("http://shop.test:8000", elsewhere), Denied::Address);
     }
     // an address as host leads only to itself
-    assert_eq!(refused("http://127.0.0.1:9000", &["10.0.0.1"]), Denied::Address);
+    assert_eq!(
+        refused("http://127.0.0.1:9000", &["10.0.0.1"]),
+        Denied::Address
+    );
     assert_eq!(gate.used(), 1, "what is refused does not count as sent");
 }
 
@@ -88,7 +100,9 @@ fn every_redirect_is_checked_as_a_new_target() {
     let mut gate = Gate::open(grant(50, 100), Book::default(), 0);
     let next = gate.redirect(&shop(), "/home", 1).unwrap();
     assert_eq!(next, shop());
-    let own = gate.redirect(&shop(), "http://127.0.0.1:9000/x", 1).unwrap();
+    let own = gate
+        .redirect(&shop(), "http://127.0.0.1:9000/x", 1)
+        .unwrap();
     assert_eq!(own.port, 9000);
     for (location, why) in [
         ("https://evil.example/", Denied::Host),
@@ -98,7 +112,11 @@ fn every_redirect_is_checked_as_a_new_target() {
         ("file:///etc/passwd", Denied::Unreadable),
     ] {
         gate.answered();
-        assert_eq!(gate.redirect(&shop(), location, 1).unwrap_err(), why, "{location}");
+        assert_eq!(
+            gate.redirect(&shop(), location, 1).unwrap_err(),
+            why,
+            "{location}"
+        );
     }
     gate.answered();
     for _ in 0..MAX_REDIRECTS {
@@ -122,7 +140,11 @@ fn pace_number_and_time_are_kept() {
     let mut ask = |now| gate.ask(&shop(), &[ip("10.0.0.1")], now).map(|_| ());
     assert_eq!(ask(5_000 + 599_999), Ok(()));
     assert_eq!(ask(5_000 + 600_000), Err(Denied::Over));
-    assert_eq!(ask(4_000), Err(Denied::Over), "a clock that went back is no more time");
+    assert_eq!(
+        ask(4_000),
+        Err(Denied::Over),
+        "a clock that went back is no more time"
+    );
 }
 
 #[test]
@@ -135,7 +157,10 @@ fn a_stop_from_another_thread_ends_it_for_good() {
     assert!(!running.holds(), "the request under way learns it too");
     let asked = gate.ask(&shop(), &[ip("10.0.0.1")], 2);
     assert_eq!(asked.unwrap_err(), Denied::Stopped);
-    assert_eq!(gate.redirect(&shop(), "/x", 2).unwrap_err(), Denied::Stopped);
+    assert_eq!(
+        gate.redirect(&shop(), "/x", 2).unwrap_err(),
+        Denied::Stopped
+    );
     gate.end(3);
     let last = gate.journal().entries.last().unwrap();
     assert_eq!((last.at_ms, last.verdict), (3, Verdict::Stopped));
@@ -148,7 +173,10 @@ fn what_cannot_be_written_down_does_not_go_out_and_no_secret_is_written() {
     let _ = gate.ask(&shop(), &[ip("10.9.9.9")], 8);
     let _ = gate.redirect(&shop(), "https://evil.example/?token=geheim", 9);
     let book = format!("{:?}", gate.journal().entries);
-    assert!(!book.contains("geheim") && !book.contains("login"), "{book}");
+    assert!(
+        !book.contains("geheim") && !book.contains("login"),
+        "{book}"
+    );
     assert!(book.contains("shop.test:8000") && book.contains("evil.example:443"));
     assert_eq!(gate.journal().entries.len(), 3);
 

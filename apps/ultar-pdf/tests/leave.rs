@@ -139,7 +139,10 @@ fn a_slow_launcher_does_not_hold_the_window_and_closing_waits_for_it() {
     written(&mut app);
     let started = Instant::now();
     app.picked_save(w.kept(), "neu.pdf").expect("save");
-    assert!(started.elapsed() < SLOW, "the window waited for the launcher");
+    assert!(
+        started.elapsed() < SLOW,
+        "the window waited for the launcher"
+    );
     app.close_requested().expect("close");
     assert!(!app.take_out().contains(&Out::Close));
     assert!(pump_until(&mut app, LIMIT, |a| !a.unsaved()));

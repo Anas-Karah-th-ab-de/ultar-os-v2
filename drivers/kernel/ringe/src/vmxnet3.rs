@@ -15,7 +15,10 @@ pub struct Rahmen {
 /// Empfangsabschluss aus den Wörtern 0 und 2: nur ganze Rahmen (Anfang und Ende in einem Puffer) ohne Fehler,
 /// auf einem Platz des Rings (`plaetze`) und nicht länger als sein Puffer.
 pub fn empfang(w0: u32, w2: u32, plaetze: usize, puffer: usize) -> Option<Rahmen> {
-    let r = Rahmen { platz: (w0 & 0xfff) as usize, laenge: (w2 & 0x3fff) as usize };
+    let r = Rahmen {
+        platz: (w0 & 0xfff) as usize,
+        laenge: (w2 & 0x3fff) as usize,
+    };
     let ganz = w0 & (0b11 << 14) == 0b11 << 14 && w2 & (1 << 14) == 0;
     (ganz && r.platz < plaetze && (1..=puffer).contains(&r.laenge)).then_some(r)
 }
@@ -38,14 +41,27 @@ mod tests {
 
     #[test]
     fn platz_hinter_dem_ring_ist_kein_rahmen() {
-        assert_eq!(empfang(GANZ | 31, 60, 32, 2048), Some(Rahmen { platz: 31, laenge: 60 }));
+        assert_eq!(
+            empfang(GANZ | 31, 60, 32, 2048),
+            Some(Rahmen {
+                platz: 31,
+                laenge: 60
+            })
+        );
         assert_eq!(empfang(GANZ | 32, 60, 32, 2048), None);
         assert_eq!(empfang(GANZ | 0xfff, 60, 32, 2048), None);
     }
 
     #[test]
     fn laenge_fehler_und_halbe_rahmen() {
-        for (w0, w2) in [(GANZ, 0), (GANZ, 2049), (GANZ, 0x3fff), (GANZ, 60 | 1 << 14), (1 << 14, 60), (1 << 15, 60)] {
+        for (w0, w2) in [
+            (GANZ, 0),
+            (GANZ, 2049),
+            (GANZ, 0x3fff),
+            (GANZ, 60 | 1 << 14),
+            (1 << 14, 60),
+            (1 << 15, 60),
+        ] {
             assert_eq!(empfang(w0, w2, 32, 2048), None, "{w0:#x} {w2:#x}");
         }
     }
@@ -70,7 +86,9 @@ mod tests {
                 assert!(r.platz < 32 && r.laenge <= 2048);
             }
             let belegt = (x >> 40) as usize % 33;
-            assert!(gesendet(x as u32, (x >> 50) as usize % 32, belegt, 32).is_none_or(|n| n <= belegt));
+            assert!(
+                gesendet(x as u32, (x >> 50) as usize % 32, belegt, 32).is_none_or(|n| n <= belegt)
+            );
         }
     }
 }

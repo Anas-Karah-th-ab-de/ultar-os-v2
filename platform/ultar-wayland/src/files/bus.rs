@@ -79,13 +79,19 @@ impl Bus {
             names: BTreeMap::new(),
             last: 0,
             serial: 0,
-            guid: format!("{:032x}", u128::from(std::process::id()) << 64 | 0x756c_7461),
+            guid: format!(
+                "{:032x}",
+                u128::from(std::process::id()) << 64 | 0x756c_7461
+            ),
         })
     }
 
     /// What to wait for.
     pub fn poll_fds(&self) -> Vec<PollFd<'_>> {
-        let mut fds = vec![PollFd::from_borrowed_fd(self.listener.as_fd(), PollFlags::IN)];
+        let mut fds = vec![PollFd::from_borrowed_fd(
+            self.listener.as_fd(),
+            PollFlags::IN,
+        )];
         for conn in self.conns.values() {
             let Some(stream) = &conn.stream else { continue };
             let write = if conn.output.is_empty() {
@@ -93,7 +99,10 @@ impl Bus {
             } else {
                 PollFlags::OUT
             };
-            fds.push(PollFd::from_borrowed_fd(stream.as_fd(), PollFlags::IN | write));
+            fds.push(PollFd::from_borrowed_fd(
+                stream.as_fd(),
+                PollFlags::IN | write,
+            ));
         }
         fds
     }
@@ -126,7 +135,9 @@ impl Bus {
     pub fn flush(&mut self) {
         let mut gone = Vec::new();
         for (id, conn) in &mut self.conns {
-            let Some(stream) = &mut conn.stream else { continue };
+            let Some(stream) = &mut conn.stream else {
+                continue;
+            };
             while !conn.output.is_empty() {
                 match stream.write(&conn.output) {
                     Ok(n) if n > 0 => drop(conn.output.drain(..n)),

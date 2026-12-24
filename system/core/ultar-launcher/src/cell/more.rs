@@ -91,7 +91,13 @@ mod tests {
     #[test]
     fn a_window_travels_as_one_line() {
         let uri = Some("files://documents/a b%20\u{645}.txt".to_owned());
-        for more in [More { token: 7, uri }, More { token: 0, uri: None }] {
+        for more in [
+            More { token: 7, uri },
+            More {
+                token: 0,
+                uri: None,
+            },
+        ] {
             let line = more.render();
             let (first, rest) = line.as_bytes().split_at(5);
             let mut lines = Lines::default();

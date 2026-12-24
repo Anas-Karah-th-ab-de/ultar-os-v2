@@ -81,7 +81,10 @@ impl Place {
             Some(v6) => {
                 let (host, port) = v6.split_once(']')?;
                 host.parse::<Ipv6Addr>().ok()?;
-                (host, port.strip_prefix(':').or(port.is_empty().then_some("")))
+                (
+                    host,
+                    port.strip_prefix(':').or(port.is_empty().then_some("")),
+                )
             }
             None => match authority.split_once(':') {
                 Some((host, port)) => (host, Some(port)),
@@ -131,8 +134,14 @@ mod tests {
     #[test]
     fn addresses_are_read_one_way_or_not_at_all() {
         for (url, want) in [
-            ("https://Shop.Example./a?b", place("shop.example", 443, true)),
-            ("http://shop.example:8080", place("shop.example", 8080, false)),
+            (
+                "https://Shop.Example./a?b",
+                place("shop.example", 443, true),
+            ),
+            (
+                "http://shop.example:8080",
+                place("shop.example", 8080, false),
+            ),
             ("http://[::1]:81/x", place("::1", 81, false)),
             ("HTTPS://10.0.0.7", place("10.0.0.7", 443, true)),
         ] {
@@ -163,8 +172,14 @@ mod tests {
         let from = Place::of_url("https://shop.example:8443/login").unwrap();
         assert_eq!(from.follow("/home?u=http://x"), Some(from.clone()));
         assert_eq!(from.follow("next"), Some(from.clone()));
-        assert_eq!(from.follow("//evil.example/x"), place("evil.example", 443, true));
-        assert_eq!(from.follow("http://evil.example"), place("evil.example", 80, false));
+        assert_eq!(
+            from.follow("//evil.example/x"),
+            place("evil.example", 443, true)
+        );
+        assert_eq!(
+            from.follow("http://evil.example"),
+            place("evil.example", 80, false)
+        );
         assert_eq!(from.follow("javascript:alert(1)"), None);
         assert_eq!(from.follow("/\\evil.example"), None);
     }

@@ -148,7 +148,10 @@ impl Device {
             last = call(&self.admin, &List {}).err();
             last.is_none()
         };
-        assert!(wait_until(WAIT, answers), "the launcher does not answer: {last:?}");
+        assert!(
+            wait_until(WAIT, answers),
+            "the launcher does not answer: {last:?}"
+        );
     }
 
     /// Installs `app`, a signed package whose window writes the address it opens to `opened` in

@@ -50,12 +50,24 @@ fn a_windows_program_shows_takes_text_and_closes_on_the_real_bridge() {
     assert!(rustix::process::getuid().is_root(), "the view needs root");
     let run = std::env::temp_dir().join(format!("uwl-wine-{}", std::process::id()));
     let run = run.join("run").display().to_string();
-    let view = ["unshare", "--mount", "--pid", "--fork", "--kill-child", "sh", "-c", VIEW, "view"];
+    let view = [
+        "unshare",
+        "--mount",
+        "--pid",
+        "--fork",
+        "--kill-child",
+        "sh",
+        "-c",
+        VIEW,
+        "view",
+    ];
     let program: Vec<&str> = view.into_iter().chain([area.as_str(), &run]).collect();
     let mut h = Harness::start_english("wine", &program, &[]);
     // the first start copies the prefix; the window is Notepad's white page
     let before = h.find(WHITE).0;
-    let shown = h.pump_until(Duration::from_secs(120), |h| h.find(WHITE).0 > before + 40_000);
+    let shown = h.pump_until(Duration::from_secs(120), |h| {
+        h.find(WHITE).0 > before + 40_000
+    });
     h.pump(1500);
     h.shot("wine-notepad");
     assert!(shown, "Notepad's window ({} white pixels)", h.find(WHITE).0);
@@ -80,7 +92,11 @@ fn a_windows_program_shows_takes_text_and_closes_on_the_real_bridge() {
     }
     let typed = h.pump_until(Duration::from_secs(10), |h| ink(h, page) > empty + 60);
     h.shot("wine-notepad-typed");
-    assert!(typed, "the typed text ({empty} -> {} dark pixels)", ink(&h, page));
+    assert!(
+        typed,
+        "the typed text ({empty} -> {} dark pixels)",
+        ink(&h, page)
+    );
     // Alt+F4: Notepad asks about the text; "No" ends it
     h.key(56, true);
     h.tap(62);

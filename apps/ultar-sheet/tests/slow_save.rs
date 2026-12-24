@@ -51,7 +51,10 @@ fn what_is_entered_while_a_save_runs_stays_unsaved() {
     let (w, mut a) = opened("sheet-type");
     let started = Instant::now();
     ctrl(&mut a, 's');
-    assert!(started.elapsed() < SLOW, "the window waited for the launcher");
+    assert!(
+        started.elapsed() < SLOW,
+        "the window waited for the launcher"
+    );
     put(&mut a, 0, 0, "2");
     ended(&mut a);
     assert_eq!(a1(&w), "1");

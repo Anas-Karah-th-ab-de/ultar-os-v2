@@ -52,7 +52,13 @@ fn uri(path: &Path) -> String {
 /// A name as the launcher takes it; what it would refuse is left out of the suggestion.
 fn suggestion(name: &str) -> String {
     let name: String = (name.chars())
-        .map(|c| if "/\\:".contains(c) || c.is_control() { '_' } else { c })
+        .map(|c| {
+            if "/\\:".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
         .take(120)
         .collect();
     let name = name.trim().trim_start_matches('.').trim().to_owned();
@@ -76,7 +82,8 @@ impl Portal {
             (CHOOSER, "OpenFile" | "SaveFile") => return self.ask(bus, msg, member == "SaveFile"),
             (REQUEST, "Close") => {
                 let (path, sender) = (msg.get(field::PATH), msg.get(field::SENDER));
-                self.pending.retain(|_, p| p.handle != path || p.to != sender);
+                self.pending
+                    .retain(|_, p| p.handle != path || p.to != sender);
                 msg.answer(PORTAL_UNIQUE)
             }
             ("org.freedesktop.DBus.Peer", "Ping") => msg.answer(PORTAL_UNIQUE),
@@ -116,7 +123,10 @@ impl Portal {
             return None;
         }
         let (purpose, name) = match new {
-            true => (Purpose::Save, suggestion(option("current_name").unwrap_or(""))),
+            true => (
+                Purpose::Save,
+                suggestion(option("current_name").unwrap_or("")),
+            ),
             false => (Purpose::Edit, String::new()),
         };
         Some(Ask::Pick { id, purpose, name })

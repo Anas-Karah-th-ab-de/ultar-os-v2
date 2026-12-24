@@ -226,9 +226,7 @@ fn a_formula_excel_shares_over_cells_is_a_formula_in_each() {
     let again = xlsx::read(&xlsx::write(&wb).unwrap()).unwrap();
     for wb in [&wb, &again] {
         let raw: Vec<&str> = (0..5).map(|r| wb.sheets[0].get(r, 1)).collect();
-        let formulas = [
-            "=A1*$A$1", "=A2*$A$1", "=A3*$A$1", "=A4*$A$1", "=A5*$A$1",
-        ];
+        let formulas = ["=A1*$A$1", "=A2*$A$1", "=A3*$A$1", "=A4*$A$1", "=A5*$A$1"];
         assert_eq!(raw, formulas);
         assert_eq!(val(wb, 0, "B5"), Value::Num(5.0));
         // Excel's own numbers for formats: a month and a time stay what they are
@@ -267,12 +265,18 @@ fn what_a_save_would_lose_is_named() {
         assert!(office.contains(&key), "{key} missing in {office:?}");
     }
     for key in ["protection", "outline", "print_setup"] {
-        assert!(!office.contains(&key), "{key} is not in the file: {office:?}");
+        assert!(
+            !office.contains(&key),
+            "{key} is not in the file: {office:?}"
+        );
     }
     assert!(named.iter().all(|k| xlsx::FEATURES.contains(k)));
     // a plain table of LibreOffice is no reason for a warning about these
     let plain = xlsx::lossy_features(&fixture("libreoffice.xlsx"));
-    assert!(!plain.contains(&"protection") && !plain.contains(&"outline"), "{plain:?}");
+    assert!(
+        !plain.contains(&"protection") && !plain.contains(&"outline"),
+        "{plain:?}"
+    );
     // what the model carries is still read, by both writers
     for file in ["xlsxwriter-rich.xlsx", "libreoffice-rich.xlsx"] {
         let wb = xlsx::read(&fixture(file)).unwrap();

@@ -375,7 +375,9 @@ fn kill_lock(bus: &Path) -> Result<(), String> {
             .map(|s| s.pid))
     };
     let old = running()?.ok_or("the lock screen does not run")?;
-    let pid = i32::try_from(old).ok().and_then(rustix::process::Pid::from_raw);
+    let pid = i32::try_from(old)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw);
     KILLED.fetch_add(1, Ordering::SeqCst);
     let at = Instant::now();
     rustix::process::kill_process(pid.ok_or("pid 0")?, rustix::process::Signal::KILL)

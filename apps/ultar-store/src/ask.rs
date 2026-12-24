@@ -93,7 +93,9 @@ mod tests {
         assert!(all.len() <= MAX_FOUND);
         // any catalogue language finds it; the name comes in the person's
         let arabic = found(Some(&catalog), &app.name.ar, Lang::En).unwrap().apps;
-        assert!(arabic.iter().any(|a| a.id == app.id && a.name == app.name.en));
+        assert!(arabic
+            .iter()
+            .any(|a| a.id == app.id && a.name == app.name.en));
         let none = found(Some(&catalog), "qqqqzz", Lang::En).unwrap();
         assert!(none.apps.is_empty());
         assert_eq!(found(Some(&catalog), " ", Lang::En), Err(ERROR_WORDS));

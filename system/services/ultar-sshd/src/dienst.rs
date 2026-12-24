@@ -134,10 +134,7 @@ pub struct Kind {
 pub fn starten(tcp: TcpStream, adr: &str) -> io::Result<Kind> {
     let (hier, dort) = StdUnixStream::pair()?;
     hier.set_nonblocking(true)?;
-    let mut c = sitzung::befehl(
-        &std::env::current_exe()?.to_string_lossy(),
-        &crate::heim(),
-    );
+    let mut c = sitzung::befehl(&std::env::current_exe()?.to_string_lossy(), &crate::heim());
     c.arg("verbindung").arg(adr);
     if let Some(d) = crate::WERKZEUG_DIR.get().cloned().flatten() {
         c.env(crate::WERKZEUG_ENV, d);
@@ -228,7 +225,11 @@ async fn antworten(a: &[u8], adr: &str, angemeldet: &mut bool) -> Vec<u8> {
 }
 
 fn ja(ja: bool) -> Vec<u8> {
-    if ja { b"ja".to_vec() } else { b"nein".to_vec() }
+    if ja {
+        b"ja".to_vec()
+    } else {
+        b"nein".to_vec()
+    }
 }
 
 #[cfg(test)]

@@ -193,7 +193,13 @@ mod tests {
 
     #[test]
     fn ranges_are_small_and_start_where_they_say() {
-        for good in ["10.0.0.7", "10.0.0.0/24", "127.0.0.1", "fd00::/120", "203.0.113.8/29"] {
+        for good in [
+            "10.0.0.7",
+            "10.0.0.0/24",
+            "127.0.0.1",
+            "fd00::/120",
+            "203.0.113.8/29",
+        ] {
             assert_eq!(Net::parse(good).unwrap().to_string(), good);
         }
         for bad in [
@@ -222,9 +228,16 @@ mod tests {
 
     #[test]
     fn a_grant_names_everything_and_stays_in_bounds() {
-        let good = draft("Shop.Test", &["10.0.0.0/30", "::1"], &[80..=80, 8000..=8009]);
+        let good = draft(
+            "Shop.Test",
+            &["10.0.0.0/30", "::1"],
+            &[80..=80, 8000..=8009],
+        );
         let grant = good.clone().check().unwrap();
-        assert_eq!(grant.lines(), ["shop.test (10.0.0.0/30, ::1) :80,8000-8009"]);
+        assert_eq!(
+            grant.lines(),
+            ["shop.test (10.0.0.0/30, ::1) :80,8000-8009"]
+        );
         let with = |change: fn(&mut Draft)| {
             let mut d = good.clone();
             change(&mut d);
@@ -234,10 +247,25 @@ mod tests {
         assert_eq!(with(|d| d.rate = MAX_RATE + 1), Bad::Limits);
         assert_eq!(with(|d| d.requests = 0), Bad::Limits);
         assert_eq!(with(|d| d.minutes = MAX_MINUTES + 1), Bad::Limits);
-        assert!(matches!(with(|d| d.targets[0].host = "*.test".into()), Bad::Host(_)));
-        assert!(matches!(with(|d| d.targets.push(d.targets[0].clone())), Bad::Host(_)));
-        assert!(matches!(with(|d| d.targets[0].nets.clear()), Bad::Addresses(_)));
-        assert!(matches!(with(|d| d.targets[0].host = "10.9.9.9".into()), Bad::Addresses(_)));
-        assert!(matches!(with(|d| d.targets[0].ports = vec![0..=80]), Bad::Ports(_)));
+        assert!(matches!(
+            with(|d| d.targets[0].host = "*.test".into()),
+            Bad::Host(_)
+        ));
+        assert!(matches!(
+            with(|d| d.targets.push(d.targets[0].clone())),
+            Bad::Host(_)
+        ));
+        assert!(matches!(
+            with(|d| d.targets[0].nets.clear()),
+            Bad::Addresses(_)
+        ));
+        assert!(matches!(
+            with(|d| d.targets[0].host = "10.9.9.9".into()),
+            Bad::Addresses(_)
+        ));
+        assert!(matches!(
+            with(|d| d.targets[0].ports = vec![0..=80]),
+            Bad::Ports(_)
+        ));
     }
 }

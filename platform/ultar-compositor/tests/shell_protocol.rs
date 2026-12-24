@@ -575,7 +575,11 @@ fn a_key_press_is_measured_to_the_picture_it_causes() {
         app.pump(&mut comp);
     }
     let l = comp.stats.input;
-    println!("input to picture: mean {} µs, max {} µs", l.total_us / l.count, l.max_us);
+    println!(
+        "input to picture: mean {} µs, max {} µs",
+        l.total_us / l.count,
+        l.max_us
+    );
     assert_eq!(l.count, 30);
     // one frame interval (16.7 ms) and the client's drawing; wide for a loaded build machine
     assert!(l.total_us / l.count < 60_000, "{l:?}");

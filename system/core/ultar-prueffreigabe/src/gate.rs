@@ -222,12 +222,7 @@ impl<J: Journal> Gate<J> {
     }
 
     /// May a request go to `place`, whose name leads to `addrs` now?
-    pub fn ask(
-        &mut self,
-        place: &Place,
-        addrs: &[IpAddr],
-        now_ms: u64,
-    ) -> Result<Permit, Denied> {
+    pub fn ask(&mut self, place: &Place, addrs: &[IpAddr], now_ms: u64) -> Result<Permit, Denied> {
         let decided = self
             .known(place, now_ms)
             .and_then(|()| self.address(place, addrs))
@@ -250,12 +245,7 @@ impl<J: Journal> Gate<J> {
 
     /// Where the redirect `location` of an answer from `from` leads, when that is approved too.
     /// The request there is looked up and asked for again.
-    pub fn redirect(
-        &mut self,
-        from: &Place,
-        location: &str,
-        now_ms: u64,
-    ) -> Result<Place, Denied> {
+    pub fn redirect(&mut self, from: &Place, location: &str, now_ms: u64) -> Result<Place, Denied> {
         let next = from.follow(location).ok_or(Denied::Unreadable);
         let decided = next.and_then(|to| {
             if self.redirects >= MAX_REDIRECTS {

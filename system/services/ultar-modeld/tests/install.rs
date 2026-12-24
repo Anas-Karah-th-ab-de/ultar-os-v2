@@ -323,7 +323,10 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
     online[0].server = Some("https://ultar.example/store/v1".into());
     let empty = tmp.path().join("no-media");
     let net = look(&empty, &trusted, &store, &device(), &online);
-    assert_eq!(net.packs[0].place, ultar_bus::messages::model::Place::Server);
+    assert_eq!(
+        net.packs[0].place,
+        ultar_bus::messages::model::Place::Server
+    );
     let wish = choice(Source::Net, "klein-c");
     assert!(matches!(
         next(&wish, &net.found, &net.packs),
@@ -412,7 +415,11 @@ fn a_pack_of_the_server_is_offered_and_installed_after_a_yes() {
         });
         assert!(reached, "{last:?}");
     };
-    until(&|s| s.packs.iter().any(|p| p.place == Place::Server && !p.installed));
+    until(&|s| {
+        s.packs
+            .iter()
+            .any(|p| p.place == Place::Server && !p.installed)
+    });
     let ask = Install {
         id: "klein-s".into(),
     };

@@ -47,7 +47,10 @@ fn what_is_typed_while_a_save_runs_stays_unsaved() {
     let (w, mut a) = opened("doc-type");
     let started = Instant::now();
     chord(&mut a, 's');
-    assert!(started.elapsed() < SLOW, "the window waited for the launcher");
+    assert!(
+        started.elapsed() < SLOW,
+        "the window waited for the launcher"
+    );
     type_text(&mut a, "mehr ");
     ended(&mut a);
     assert_eq!(read(&w), "neu alt");
@@ -89,5 +92,8 @@ fn changes_given_up_for_another_document_stay_when_none_is_chosen() {
     // the person closed the picker without a choice: no answer comes
     assert!(a.doc.dirty(), "the text is still unsaved");
     a.close_requested().unwrap();
-    assert!(matches!(a.ask, Some(Ask::Unsaved { .. })), "and asked about");
+    assert!(
+        matches!(a.ask, Some(Ask::Unsaved { .. })),
+        "and asked about"
+    );
 }

@@ -138,12 +138,7 @@ impl MediaApp {
     }
 
     /// As [`MediaApp::new`], with another sound socket (tests).
-    pub fn with(
-        ui: Ui,
-        areas: PathBuf,
-        uri: Option<&str>,
-        pcm: &str,
-    ) -> Result<MediaApp, UiError> {
+    pub fn with(ui: Ui, areas: PathBuf, uri: Option<&str>, pcm: &str) -> Result<MediaApp, UiError> {
         let mut app = MediaApp {
             ui,
             areas,

@@ -52,7 +52,6 @@ struct Options {
     pair: Option<PairJoin>,
 }
 
-
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut o = Options {

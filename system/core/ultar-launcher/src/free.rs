@@ -256,8 +256,7 @@ impl Launcher {
             let live = lock(&self.core).live(id);
             let mut gone = false;
             for name in programs::leftover_names(*kind, id) {
-                gone |=
-                    root.may_go_name(*kind, id, &name, live) && removal.named(&root, &name);
+                gone |= root.may_go_name(*kind, id, &name, live) && removal.named(&root, &name);
             }
             removed += u32::from(gone);
         }

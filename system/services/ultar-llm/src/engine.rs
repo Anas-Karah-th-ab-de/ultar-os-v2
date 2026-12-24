@@ -259,7 +259,10 @@ pub fn chatml(msgs: &[Msg]) -> String {
 /// `enable_thinking=false` tun. Ein Modell ohne Denkphase bekommt den Prompt unverändert.
 pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> String {
     // schon geschlossen (die Vorlage selbst gibt den leeren Block vor)
-    if ["</think>", "[/THINK]"].iter().any(|end| prompt.trim_end().ends_with(end)) {
+    if ["</think>", "[/THINK]"]
+        .iter()
+        .any(|end| prompt.trim_end().ends_with(end))
+    {
         return prompt;
     }
     // die Vorlage öffnet den Block am Ende (DeepSeek-R1, QwQ): nur schließen
@@ -460,7 +463,10 @@ mod tests {
         let r1 = "<｜User｜>hi<｜Assistant｜>";
         assert_eq!(off(r1, "<think>", "deepseek2"), format!("{r1}{empty}"));
         // GLM: eigene Rollenmarke, mit und ohne Zeilenende
-        for glm in ["[gMASK]<sop><|user|>\nhi<|assistant|>", "<|user|>\nhi<|assistant|>\n"] {
+        for glm in [
+            "[gMASK]<sop><|user|>\nhi<|assistant|>",
+            "<|user|>\nhi<|assistant|>\n",
+        ] {
             assert_eq!(off(glm, "<think>", "glm4moe"), format!("{glm}{empty}"));
         }
         // Mistral: eigene Marken; schon geschlossen bleibt

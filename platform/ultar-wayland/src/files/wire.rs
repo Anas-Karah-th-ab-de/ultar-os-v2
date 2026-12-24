@@ -150,7 +150,10 @@ impl<'a> Reader<'a> {
     pub fn options(&mut self) -> Option<Vec<(&'a str, &'a str)>> {
         let len = self.u32()? as usize;
         self.align(8);
-        let end = self.at.checked_add(len).filter(|e| *e <= self.bytes.len())?;
+        let end = self
+            .at
+            .checked_add(len)
+            .filter(|e| *e <= self.bytes.len())?;
         let mut found = Vec::new();
         while self.at < end {
             self.align(8);
@@ -356,7 +359,12 @@ impl Msg {
         let head = Writer(vec![b'l', self.kind, self.flags, 1]);
         let head = head.u32(self.body.len() as u32).u32(self.serial);
         let mut out = head.array(8, |mut w| {
-            for (code, text) in self.fields.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+            for (code, text) in self
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| !t.is_empty())
+            {
                 w = w.entry();
                 w.0.push(code as u8);
                 w = match code {
@@ -385,9 +393,17 @@ mod tests {
     #[test]
     fn a_message_is_read_as_it_was_written() {
         let options = Writer::default().text("w").array(8, |w| {
-            let w = w.entry().text("current_name").signature("s").text("a b.txt");
+            let w = w
+                .entry()
+                .text("current_name")
+                .signature("s")
+                .text("a b.txt");
             let w = w.entry().text("filters").signature("a(sa(us))");
-            let w = w.array(8, |w| w.entry().text("Text").array(8, |w| w.entry().u32(0).text("*")));
+            let w = w.array(8, |w| {
+                w.entry()
+                    .text("Text")
+                    .array(8, |w| w.entry().u32(0).text("*"))
+            });
             w.entry().text("directory").signature("b").u32(1)
         });
         let mut msg = Msg::signal(":1.2", "x.y", "/a", "i.f", "M").body("sa{sv}", options);
@@ -410,7 +426,9 @@ mod tests {
     fn damaged_bytes_never_do_more_than_end_the_connection() {
         let body = Writer::default().text("a").array(8, |w| {
             let w = w.entry().text("k").signature("a{sv}");
-            w.array(8, |w| w.entry().text("x").signature("v").signature("u").u32(9))
+            w.array(8, |w| {
+                w.entry().text("x").signature("v").signature("u").u32(9)
+            })
         });
         let mut msg = Msg::signal(":1.2", "", "/a", "i.f", "M").body("sa{sv}", body);
         msg.serial = 1;

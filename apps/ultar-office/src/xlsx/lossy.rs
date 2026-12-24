@@ -111,7 +111,10 @@ fn of_sheet(xml: &[u8], add: &mut dyn FnMut(&'static str)) {
         });
     }
     let levels = cells.match_indices(" outlineLevel=\"");
-    if levels.into_iter().any(|(at, word)| !cells[at + word.len()..].starts_with('0')) {
+    if levels
+        .into_iter()
+        .any(|(at, word)| !cells[at + word.len()..].starts_with('0'))
+    {
         add("outline");
     }
     for (word, key) in [

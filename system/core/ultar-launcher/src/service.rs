@@ -178,9 +178,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
         "install" | "install_cancel" | "free_items" | "free" | "cache_items" | "cache_free"
-        | "rollback" => {
-            admins.allows(caller) || admins.allows_store(caller)
-        }
+        | "rollback" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {

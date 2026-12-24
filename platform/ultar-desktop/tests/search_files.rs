@@ -141,7 +141,11 @@ fn the_places_of_settings_reach_the_search() {
     h.shell.d.overview.files = walked("places");
     let places = vec!["/data/ultar/areas/documents/Projekte".to_owned()];
     let list = SettingValue::List(places.clone());
-    apply_setting(&mut h.shell.d, "search.file_places", &SettingValue::Flag(true));
+    apply_setting(
+        &mut h.shell.d,
+        "search.file_places",
+        &SettingValue::Flag(true),
+    );
     assert!(!h.shell.d.overview.files.files.is_empty());
     apply_setting(&mut h.shell.d, "search.file_places", &list);
     assert_eq!(h.shell.d.overview.places, places);

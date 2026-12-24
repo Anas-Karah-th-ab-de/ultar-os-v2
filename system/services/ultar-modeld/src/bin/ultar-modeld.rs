@@ -30,7 +30,11 @@ fn main() -> ExitCode {
                 selection: args.path("selection").map_err(|_| Msg::BadArguments)?,
                 selection_owner: 0,
                 server: match args.option("server") {
-                    Some(url) => Some(Server::new(url).map(|_| url.to_owned()).ok_or(Msg::BadArguments)?),
+                    Some(url) => Some(
+                        Server::new(url)
+                            .map(|_| url.to_owned())
+                            .ok_or(Msg::BadArguments)?,
+                    ),
                     None => None,
                 },
             }))

@@ -20,8 +20,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{AppStatus, InstanceState, List, ListReply, Start, StartReply};
 use ultar_bus::messages::mesh::{
-    HandoffAnswer, HandoffIncoming, HandoffProgress, MeshState, OfferState, PairBegin, PairJoin, Peer,
-    SendFile, SendOutcome, SetEnabled,
+    HandoffAnswer, HandoffIncoming, HandoffProgress, MeshState, OfferState, PairBegin, PairJoin,
+    Peer, SendFile, SendOutcome, SetEnabled,
 };
 use ultar_bus::{Broker, Call, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_bus::{IncomingRequest, TypedSubscription};
@@ -120,7 +120,12 @@ impl Device {
         // the image's rules: the port is open for user 833 only
         or(std::fs::write("/proc/ultar/firewall", FIREWALL), "firewall")?;
         let mut broker = Broker::builder(or(Policy::from_toml_str(POLICY), "policy")?);
-        for who in ["system.mesh", "system.launcher", "system.shell", "app.files"] {
+        for who in [
+            "system.mesh",
+            "system.launcher",
+            "system.shell",
+            "app.files",
+        ] {
             let identity = FixedIdentity::new(or(Identity::new(who), who)?);
             broker = broker.listen_with_mode(&dir.join("bus").join(who), Arc::new(identity), 0o666);
         }
@@ -148,12 +153,16 @@ impl Device {
     }
 
     fn call<C: Call>(&self, client: &Client, call: &C) -> Outcome<C::Reply> {
-        until(C::METHOD, || client.call(call, Duration::from_secs(10)).ok())
+        until(C::METHOD, || {
+            client.call(call, Duration::from_secs(10)).ok()
+        })
     }
 
     fn switch_on(&self) -> Outcome<()> {
         let done = self.call(&self.shell, &SetEnabled { enabled: true })?;
-        done.ok.then_some(()).ok_or("the mesh does not listen".into())
+        done.ok
+            .then_some(())
+            .ok_or("the mesh does not listen".into())
     }
 
     fn peer(&self, what: &str, wanted: impl Fn(&Peer) -> bool) -> Outcome<Peer> {
@@ -179,8 +188,14 @@ impl Device {
         let uri = start.uri.unwrap_or_default();
         let path = uri.strip_prefix("file://").unwrap_or(&uri);
         let bytes = or(std::fs::read(path), path)?;
-        println!("MESHPAAR von {}: {path} ({} Bytes)", incoming.from_name, bytes.len());
-        (bytes == content(size)).then_some(()).ok_or("the bytes differ".into())
+        println!(
+            "MESHPAAR von {}: {path} ({} Bytes)",
+            incoming.from_name,
+            bytes.len()
+        );
+        (bytes == content(size))
+            .then_some(())
+            .ok_or("the bytes differ".into())
     }
 
     fn send(&self, to: &str, name: &str, size: usize) -> Outcome<()> {
@@ -201,8 +216,13 @@ impl Device {
             let over = !matches!(step.state, OfferState::Asked | OfferState::Accepted);
             over.then_some(step.state)
         })?;
-        println!("MESHPAAR {name}: {last:?} nach {} ms", begun.elapsed().as_millis());
-        (last == OfferState::Opened).then_some(()).ok_or(format!("{name}: {last:?}"))
+        println!(
+            "MESHPAAR {name}: {last:?} nach {} ms",
+            begun.elapsed().as_millis()
+        );
+        (last == OfferState::Opened)
+            .then_some(())
+            .ok_or(format!("{name}: {last:?}"))
     }
 }
 
@@ -237,7 +257,9 @@ fn shows() -> Outcome<()> {
 fn takes(code: &str) -> Outcome<()> {
     let device = Device::new("Tasche")?;
     device.switch_on()?;
-    let peer = device.peer("found by its broadcasts", |p| p.name == "Tisch" && p.reachable)?;
+    let peer = device.peer("found by its broadcasts", |p| {
+        p.name == "Tisch" && p.reachable
+    })?;
     println!("MESHPAAR gefunden: {}", peer.name);
     let join = PairJoin {
         device: peer.id.clone(),

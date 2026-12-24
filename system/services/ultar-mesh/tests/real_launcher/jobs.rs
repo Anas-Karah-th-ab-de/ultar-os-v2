@@ -109,7 +109,10 @@ fn a_job_of_a_paired_device_runs_in_a_cell_of_the_real_launcher() {
         args: vec![n.to_string(), areas.clone()],
     });
     let results = compute(&mut phone, jobs.collect());
-    assert!(results.iter().all(|r| r.by == id && r.code == Some(0)), "{results:?}");
+    assert!(
+        results.iter().all(|r| r.by == id && r.code == Some(0)),
+        "{results:?}"
+    );
     for (n, result) in (2..6).zip(&results) {
         // a user of the jobs' own, the person's files are not there
         let square = format!("{} uid=5000", n * n);

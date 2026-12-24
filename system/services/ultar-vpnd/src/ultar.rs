@@ -76,7 +76,11 @@ impl Kernel {
     /// Address, MTU and routes of interface `name`. The kernel's tunnel carries IPv4; what the file says
     /// about IPv6 is left out (the lock keeps IPv6 from going around the tunnel).
     pub fn configure(&self, name: &str, conf: &TunnelConf) -> Result<(), TunnelError> {
-        let file = self.root.join("sys/class/net").join(name).join("ultar_ipv4");
+        let file = self
+            .root
+            .join("sys/class/net")
+            .join(name)
+            .join("ultar_ipv4");
         for line in lines(conf).ok_or(TunnelError::Kernel(NetError::Kernel(EAFNOSUPPORT)))? {
             std::fs::write(&file, line).map_err(io)?;
         }
@@ -155,7 +159,10 @@ mod tests {
         k.looking().unwrap();
         assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "aus");
         k.server(&"198.51.100.7:51820".parse().unwrap()).unwrap();
-        assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "weg 198.51.100.7 51820");
+        assert_eq!(
+            std::fs::read_to_string(control(&r)).unwrap(),
+            "weg 198.51.100.7 51820"
+        );
         let _ = std::fs::remove_dir_all(&r);
     }
 

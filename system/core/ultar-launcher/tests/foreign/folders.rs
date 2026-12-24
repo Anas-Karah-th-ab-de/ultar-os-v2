@@ -69,5 +69,9 @@ pub fn check(world: &World, id: &str, granted: bool, start: impl FnOnce()) {
     // the person's other apps can work on what this one made
     assert_eq!(std::fs::read_to_string(&made).unwrap(), "from the app\n");
     let meta = made.metadata().unwrap();
-    assert_eq!((meta.gid(), meta.mode() & 0o777), (GROUP, 0o660), "{meta:?}");
+    assert_eq!(
+        (meta.gid(), meta.mode() & 0o777),
+        (GROUP, 0o660),
+        "{meta:?}"
+    );
 }

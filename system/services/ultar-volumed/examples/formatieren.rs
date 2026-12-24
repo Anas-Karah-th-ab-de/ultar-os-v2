@@ -17,7 +17,10 @@ fn main() {
         "ext4" => FileSystem::Ext4,
         _ => FileSystem::Fat32,
     };
-    let open = std::fs::OpenOptions::new().read(true).write(true).open(node);
+    let open = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(node);
     let mut drive = open.unwrap();
     let size = drive.seek(SeekFrom::End(0)).unwrap();
     erase_and_format(&mut drive, size, name, false, fs, &mut |_| {}).unwrap();

@@ -73,8 +73,8 @@ fn a_set_of_parts_unpacks_whole_from_any_part() {
 #[test]
 fn the_set_of_the_kernel_run_is_whole() {
     let root = Root::new();
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tools/kern-test/rar_satz.py");
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/kern-test/rar_satz.py");
     let made = std::process::Command::new("python3")
         .arg(script)
         .arg(root.path("documents"))

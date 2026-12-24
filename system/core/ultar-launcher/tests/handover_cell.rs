@@ -50,7 +50,14 @@ fn ticket(w: &World, n: usize) -> (String, String) {
     }
 }
 
-fn pick(w: &World, cell: &mut Channel, n: usize, purpose: Purpose, name: &str, chosen: &Path) -> (Answer, Option<File>) {
+fn pick(
+    w: &World,
+    cell: &mut Channel,
+    n: usize,
+    purpose: Purpose,
+    name: &str,
+    chosen: &Path,
+) -> (Answer, Option<File>) {
     let id = 100 + n as u32;
     let name = name.to_owned();
     cell.ask(&Ask::Pick { id, purpose, name }, None).unwrap();
@@ -82,12 +89,18 @@ fn an_app_without_a_bus_opens_and_saves_the_chosen_file_and_no_other() {
     let mut file = file.unwrap();
     assert_eq!(read(&mut file).unwrap(), b"dear reader");
     // given up: the file stays; whole: it is replaced, and the next save goes on from the copy
-    assert_eq!(save(&mut cell, &file, b"half", false).0, Answer::Saved(false));
+    assert_eq!(
+        save(&mut cell, &file, b"half", false).0,
+        Answer::Saved(false)
+    );
     assert_eq!(std::fs::read(&chosen).unwrap(), b"dear reader");
     let (answer, copy) = save(&mut cell, &file, b"second", true);
     assert_eq!(answer, Answer::Saved(true));
     let copy = copy.unwrap();
-    assert_eq!(save(&mut cell, &copy, b"third", true).0, Answer::Saved(true));
+    assert_eq!(
+        save(&mut cell, &copy, b"third", true).0,
+        Answer::Saved(true)
+    );
     assert_eq!(std::fs::read(&chosen).unwrap(), b"third");
     // a descriptor of a file nobody chose for this app gives nothing
     let foreign = File::open(&other).unwrap();
@@ -97,7 +110,8 @@ fn an_app_without_a_bus_opens_and_saves_the_chosen_file_and_no_other() {
     let shown = File::open(&chosen).unwrap();
     assert_eq!(save(&mut second, &shown, b"x", true).0, Answer::Refused);
     // a save of the first app cannot be ended by the second
-    cell.ask(&Ask::Begin { id: 1 }, Some(shown.as_fd())).unwrap();
+    cell.ask(&Ask::Begin { id: 1 }, Some(shown.as_fd()))
+        .unwrap();
     let (Answer::Copy { ticket }, _) = answered(&mut cell, 1) else {
         panic!("no copy");
     };
@@ -119,20 +133,33 @@ fn save_as_suggests_the_name_and_makes_the_file_the_person_named() {
     let name = "Rechnung 7.txt".to_owned();
     assert_eq!(answer, Answer::Chosen { name });
     let uri = ticket(&w, 0).0;
-    assert!(uri.starts_with("files://documents/Rechnung%207.txt?pick=save"), "{uri}");
+    assert!(
+        uri.starts_with("files://documents/Rechnung%207.txt?pick=save"),
+        "{uri}"
+    );
     let file = file.unwrap();
-    assert_eq!(save(&mut cell, &file, b"7 EUR", true).0, Answer::Saved(true));
+    assert_eq!(
+        save(&mut cell, &file, b"7 EUR", true).0,
+        Answer::Saved(true)
+    );
     assert_eq!(std::fs::read(&new).unwrap(), b"7 EUR");
     // outside the areas, a link: refused as for every app
     let secret = w.dir.join("secret.txt");
     std::fs::write(&secret, b"secret").unwrap();
-    assert_eq!(pick(&w, &mut cell, 1, Purpose::Edit, "", &secret).0, Answer::Refused);
+    assert_eq!(
+        pick(&w, &mut cell, 1, Purpose::Edit, "", &secret).0,
+        Answer::Refused
+    );
     // cancelled
     let (id, purpose, name) = (9, Purpose::Edit, String::new());
     cell.ask(&Ask::Pick { id, purpose, name }, None).unwrap();
     let ticket = ticket(&w, 2).1;
     let (choice, replace) = (None, false);
-    let cancelled = Picked { ticket, choice, replace };
+    let cancelled = Picked {
+        ticket,
+        choice,
+        replace,
+    };
     w.files.publish(&cancelled).unwrap();
     assert_eq!(answered(&mut cell, 9).0, Answer::Cancelled);
 }

@@ -66,7 +66,15 @@ mod tests {
 
     #[test]
     fn picture_names_are_told_by_their_ending() {
-        for name in ["a.png", "b.JPG", "c.jpeg", "d.webp", "صورة.gif", "e.v2.bmp", "f.svg"] {
+        for name in [
+            "a.png",
+            "b.JPG",
+            "c.jpeg",
+            "d.webp",
+            "صورة.gif",
+            "e.v2.bmp",
+            "f.svg",
+        ] {
             assert!(is_picture_name(name), "{name}");
         }
         for name in ["a.txt", "png", ".png", "a.png.zip", "a.svgz", ""] {
