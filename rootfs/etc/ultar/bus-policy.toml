@@ -23,7 +23,10 @@ identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report", "settings.write_state"]
 # session.state: the person in front – whose own values are in effect (OFFEN-PLAN 1.6).
-subscribe = ["devices.capabilities", "session.state"]
+# launcher.owners: whom the apps in the background run for – an app of somebody signed in but not
+# in front gets that person's values. Nobody else may follow it: who uses which app is nobody
+# else's business.
+subscribe = ["devices.capabilities", "session.state", "launcher.owners"]
 call      = ["sysdialog.authenticate"]
 
 # Device service: offers `devices` and publishes its two topics.
@@ -62,7 +65,7 @@ register = ["init"]
 [[rule]]
 identity  = "system.launcher"
 register  = ["launcher"]
-publish   = ["launcher.progress", "launcher.locales", "launcher.opening"]
+publish   = ["launcher.progress", "launcher.locales", "launcher.opening", "launcher.owners"]
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
 call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]

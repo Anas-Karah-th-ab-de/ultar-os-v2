@@ -34,6 +34,8 @@ pub(crate) struct Core {
     pub(crate) defaults: crate::defaults::Defaults,
     /// The autostart list and what was started this session.
     pub(crate) autostart: crate::defaults::Autostart,
+    /// Who is in front and whom each instance runs for (`crate::owners`).
+    pub(crate) people: crate::owners::People,
     /// The downloads clean-up (`storage.clean_downloads`, `_days`) and when it last ran.
     pub(crate) clean: crate::clean::Clean,
     /// The person's look, handed to every app it starts (`crate::look`).
@@ -303,6 +305,7 @@ impl Launcher {
             removing: std::collections::BTreeSet::new(),
             defaults: crate::defaults::Defaults::default(),
             autostart: crate::defaults::Autostart::default(),
+            people: crate::owners::People::default(),
             clean: crate::clean::Clean::default(),
             look: crate::look::Look::default(),
             sizes: crate::size::Sizes::default(),

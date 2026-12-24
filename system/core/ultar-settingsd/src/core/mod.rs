@@ -77,6 +77,17 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// The key it is about.
+    fn key(&self) -> &str {
+        match self {
+            Self::Changed { key, .. } | Self::Pending { key, .. } | Self::Resolved { key, .. } => {
+                key
+            }
+        }
+    }
+}
+
 /// A provisional change waiting for confirmation.
 #[derive(Clone, Debug, PartialEq)]
 struct Pending {
@@ -114,6 +125,8 @@ pub struct Core {
     wall: Arc<dyn WallClock>,
     /// The values the service derives itself (`appearance.theme.effective`).
     derived: derived::Derived,
+    /// The user values in use are those of somebody not in front ([`Core::as_person`]).
+    behind: bool,
 }
 
 impl fmt::Debug for Core {
@@ -168,6 +181,7 @@ impl Core {
             stats: CoreStats::default(),
             wall: Arc::new(SystemWallClock),
             derived: derived::Derived::default(),
+            behind: false,
         };
         core.revert_interrupted()?;
         core.derive_quietly();
@@ -222,6 +236,10 @@ impl Core {
         value: &Value,
         provisional: bool,
     ) -> Result<(), SettingsError> {
+        if self.behind && found.def.scope == Scope::User {
+            // it takes effect when its person comes in front
+            return Ok(());
+        }
         let change = Change {
             key: &found.key,
             template: found.def.key,

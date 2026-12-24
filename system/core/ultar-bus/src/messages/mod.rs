@@ -180,6 +180,7 @@ mod launcher_history;
 mod launcher_jobs;
 mod launcher_opening;
 mod launcher_own;
+mod launcher_owners;
 mod launcher_places;
 mod launcher_space;
 pub mod llm;
@@ -262,6 +263,7 @@ mod tests {
     fn the_reports_for_the_light_sleep_have_valid_names() {
         check_topic::<super::shell::ShellWindows>();
         check_topic::<super::audio::AudioStreams>();
+        check_topic::<super::launcher::Owners>();
     }
 
     #[test]

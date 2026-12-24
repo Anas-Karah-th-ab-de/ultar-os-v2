@@ -51,6 +51,34 @@ fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
     only("audio.streams", "system.audiod");
 }
 
+/// OFFEN-PLAN 1.6: whom the apps in the background run for is told to the settings service alone,
+/// and only the launcher can say it.
+#[test]
+fn only_the_settings_service_hears_whom_an_app_runs_for() {
+    let policy = policy();
+    let topic = Pattern::parse("launcher.owners").unwrap();
+    for who in [
+        "system.settingsd",
+        "system.launcher",
+        "system.shell",
+        "system.agentd",
+        "app.settings",
+        "app.acme.notes",
+    ] {
+        let id = id(who);
+        assert_eq!(
+            policy.may_subscribe(&id, &topic),
+            who == "system.settingsd",
+            "{who}"
+        );
+        assert_eq!(
+            policy.may_publish(&id, "launcher.owners"),
+            who == "system.launcher",
+            "{who}"
+        );
+    }
+}
+
 /// OFFEN-PLAN 6.13 (b): only Settings takes an address while it runs; only the launcher says
 /// that one waits.
 #[test]

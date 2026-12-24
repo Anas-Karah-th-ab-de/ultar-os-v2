@@ -284,6 +284,7 @@ impl Core {
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
             // the app is asked for: it goes on before anything is answered
             i.nap.rouse(Instant::now());
+            self.people.opened(key);
             // a URI or a second window: another process of the app in its running cell, where
             // the app is made for that (`[open] extra_process`)
             let more = opening.uri.is_some() || (opening.new_window && to_open);
@@ -312,6 +313,7 @@ impl Core {
             instance.ends.restarts = instance.ends.restarts.saturating_add(1);
         } else {
             instance.history.reset();
+            self.people.opened(key);
         }
         instance.generation = generation;
         instance.restart = prepared.restart;

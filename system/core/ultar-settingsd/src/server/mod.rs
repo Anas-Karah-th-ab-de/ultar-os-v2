@@ -30,6 +30,7 @@ mod confirm;
 mod convert;
 mod history;
 mod stats;
+mod whose;
 
 use history::{remember, undo, Saver};
 
@@ -48,8 +49,10 @@ enum Input {
     /// A request to `history.record` (never one to `settings`).
     Record(Box<IncomingRequest>),
     Capabilities(devices::Capabilities),
-    /// The person in front changed (`session.state`; `None`: nobody signed in).
-    Person(Option<String>),
+    /// The person in front changed (`session.state`), and who else is signed in.
+    Session(SessionState),
+    /// Whose apps run in the background (`launcher.owners`).
+    Owners(ultar_bus::messages::launcher::Owners),
     Tick(SyncSender<()>),
     /// A request that waited for an administrator's password (`confirm.rs`).
     Confirmed(Box<confirm::Answer>),
@@ -140,6 +143,8 @@ struct Worker {
     confirmed: bool,
     /// The last write failed (`settings.write_state` says so until a write works again).
     write_failed: bool,
+    /// Whose values a caller reads and changes.
+    whose: whose::Whose,
 }
 
 impl Worker {
@@ -188,8 +193,20 @@ impl Worker {
         let mut caller = Caller::new(request.caller(), self.access.as_ref());
         // confirmed in the system dialog for exactly this change (confirm.rs)
         caller.admin |= self.confirmed;
-        let outcome = decode::<C>(&request)
-            .and_then(|call| run(&mut self.core, &caller, call).map_err(|error| error.code()));
+        let behind = self.whose.behind(request.caller()).map(str::to_owned);
+        let outcome = decode::<C>(&request).and_then(|call| {
+            let answer = match &behind {
+                None => run(&mut self.core, &caller, call),
+                Some(person) => self
+                    .core
+                    .as_person(person, |core| run(core, &caller, call))
+                    .and_then(|(answer, notices)| {
+                        self.report(&notices);
+                        answer
+                    }),
+            };
+            answer.map_err(|error| error.code())
+        });
         self.publish_events();
         let _ = match outcome {
             Ok(reply) => request.reply(&reply),
@@ -236,7 +253,8 @@ impl Worker {
                 undo(&mut history, core, caller, call.id)
             }),
             _ => {
-                let entries = history.entries_for(self.core.person());
+                let person = self.whose.behind(request.caller());
+                let entries = history.entries_for(person.or(self.core.person()));
                 self.serve::<HistoryCall>(request, |_, _, _| Ok(HistoryReply { entries }));
             }
         }
@@ -298,16 +316,21 @@ impl Worker {
     /// found is published like the report at the start.
     fn person(&mut self, person: Option<&str>) {
         match self.core.set_person(person) {
-            Ok(notices) if !notices.is_empty() => {
-                let report = StoreReport {
-                    notices: notices.iter().map(store_notice).collect(),
-                };
-                if self.bus.publish(&report).is_err() {
-                    self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
-                }
-            }
-            Ok(_) => {}
+            Ok(notices) => self.report(&notices),
             Err(error) => (self.on_error)(&error),
+        }
+    }
+
+    /// Publishes what loading a file found, if anything.
+    fn report(&self, notices: &[Notice]) {
+        if notices.is_empty() {
+            return;
+        }
+        let report = StoreReport {
+            notices: notices.iter().map(store_notice).collect(),
+        };
+        if self.bus.publish(&report).is_err() {
+            self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -386,7 +409,11 @@ impl Worker {
                     self.core.set_capabilities(updated);
                     self.stats.capability_report_taken();
                 }
-                Input::Person(person) => self.person(person.as_deref()),
+                Input::Session(state) => {
+                    self.person(state.user.as_deref());
+                    self.whose.session = state;
+                }
+                Input::Owners(owners) => self.whose.owners = owners,
                 Input::Tick(done) => {
                     self.tick();
                     let _ = done.send(());
@@ -445,47 +472,17 @@ fn serve_records(recorder: ServiceEndpoint, records: SyncSender<Input>) -> Resul
     .map(|_| ())
 }
 
-/// Hands the device service's capability reports to the service thread. The device
-/// service may not be allowed for this identity, or may start later: the capabilities
-/// given at start hold until then.
-fn follow_capabilities(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
-    let Ok(reports) = bus.subscribe::<devices::Capabilities>() else {
-        return Ok(());
-    };
-    spawn("settingsd-caps", move || loop {
-        match reports.recv() {
-            Ok(report) => {
-                if forward.send(Input::Capabilities(report)).is_err() {
-                    break;
-                }
-            }
-            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
-            Err(_) => break,
-        }
-    })
-    .map(|_| ())
-}
-
-/// Hands the person in front (`session.state`, retained; only the session service may
-/// publish it) to the service thread: the values of the person's scope follow that person
-/// (OFFEN-PLAN 1.6). Without the right to follow it (an older policy) the default file stays in
-/// use for everybody, as before.
-fn follow_person(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
-    let Ok(states) = bus.subscribe::<SessionState>() else {
-        return Ok(());
-    };
-    spawn("settingsd-person", move || loop {
-        match states.recv() {
-            Ok(state) => {
-                if forward.send(Input::Person(state.user)).is_err() {
-                    break;
-                }
-            }
-            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
-            Err(_) => break,
-        }
-    })
-    .map(|_| ())
+/// Hands the reports the service follows to its thread ([`whose::follow`]):
+/// - the device's capabilities – the device service may start later: the ones given at start hold
+///   until then;
+/// - the person in front (`session.state`, retained; only the session service may publish it):
+///   the values of the person's scope follow that person (OFFEN-PLAN 1.6). Without the right to
+///   follow it (an older policy) the default file stays in use for everybody, as before;
+/// - whose apps run in the background ([`whose`]).
+fn follow_reports(bus: &Client, forward: &SyncSender<Input>) -> Result<(), BusError> {
+    whose::follow(bus, "settingsd-caps", forward.clone(), Input::Capabilities)?;
+    whose::follow(bus, "settingsd-person", forward.clone(), Input::Session)?;
+    whose::follow(bus, "settingsd-owners", forward.clone(), Input::Owners)
 }
 
 impl Server {
@@ -522,8 +519,7 @@ impl Server {
         if let Some(recorder) = recorder {
             serve_records(recorder, input.clone())?;
         }
-        follow_capabilities(&bus, input.clone())?;
-        follow_person(&bus, input.clone())?;
+        follow_reports(&bus, &input)?;
         let worker = Worker {
             bus: bus.clone(),
             history: crate::history_store::load(core.dir()),
@@ -537,6 +533,7 @@ impl Server {
             ledger: ultar_bus::messages::sysdialog::grant::Ledger::new(),
             confirmed: false,
             write_failed: false,
+            whose: whose::Whose::default(),
         };
         let thread = spawn("settingsd", move || worker.run(&inputs))?;
         Ok(Server {
