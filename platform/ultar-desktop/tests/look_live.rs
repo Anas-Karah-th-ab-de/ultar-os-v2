@@ -222,7 +222,7 @@ fn the_lock_screen_shows_the_theme_pack_in_use() {
         env.color(ultar_ui::tokens::ColorRole::Ground)
     };
     let own = ground(ultar_ui::tokens::ThemeKind::Dark);
-    let shown = Arc::new(Mutex::new(own));
+    let shown = Arc::new(Mutex::new(None));
     let (options, stop, out) = (w.options(), w.stop.clone(), shown.clone());
     let program = std::thread::spawn(move || {
         let clock = Arc::new(SystemClock::default());
@@ -230,14 +230,16 @@ fn the_lock_screen_shows_the_theme_pack_in_use() {
         app.set_pack_dirs(&[packs.to_str().unwrap()]);
         app.state.locked();
         while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
-            *out.lock().unwrap() = ground(ultar_ui::tokens::ThemeKind::Dark);
+            *out.lock().unwrap() = Some(ground(ultar_ui::tokens::ThemeKind::Dark));
         }
     });
+    let now = shown.clone();
+    w.until("the system's own ground", move || *now.lock().unwrap() == Some(own));
     w.change("appearance.theme_pack", "meer");
     let now = shown.clone();
-    w.until("the pack's ground", move || *now.lock().unwrap() != own);
+    w.until("the pack's ground", move || *now.lock().unwrap() != Some(own));
     w.change("appearance.theme_pack", "ultar");
     let now = shown.clone();
-    w.until("the system's own ground", move || *now.lock().unwrap() == own);
+    w.until("the system's own again", move || *now.lock().unwrap() == Some(own));
     w.end(program);
 }
