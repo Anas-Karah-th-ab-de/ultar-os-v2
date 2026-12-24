@@ -1088,7 +1088,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         Src::Sock(id) => sock_recv(id, buf, n as u64, 0, 0, 0),
         Src::SigFd(m, nb) => {
             // read before the look: a signal sent right after it still ends the wait
-            let seen = crate::waitkey::Key::SIGNAL.seen();
+            let seen = crate::waitkey::Key::signals(proc::current_group()).seen();
             let sig = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
@@ -3403,7 +3403,7 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             watch.extend(first.map(|f| f.slot()));
             for &fd in fds {
                 match p.fd(fd as u64) {
-                    Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
+                    Some(d) => crate::waitkey::keys_of(&d.kind, p.tgid, |k| watch.push(k.slot())),
                     // not open (any more): the wait looks again when this process gets a descriptor
                     None => watch.push(p.fd_table_key().slot()),
                 }

@@ -247,7 +247,7 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {

@@ -60,7 +60,7 @@ Geräts zu erzeugen (Tabelle unten).
 | `accept` (Unix) | Schlüssel des Lauschers | `connect`, `shutdown`, `close` |
 | `read` eventfd | Schlüssel des Zählers | `write` darauf, `close` |
 | `read` timerfd | Schlüssel + Frist | `timerfd_settime` (neu), Zeit, `close` |
-| `read` signalfd | `Key::SIGNAL` + Prüfung im Durchlauf | `signal::send_locked` |
+| `read` signalfd | Schlüssel der Fadengruppe (`Key::signals`, seit 25.12.2026; vorher einer für alle: jedes Prozessende weckte jeden Dienst, am G1 45 Dienste je 3,6-mal in der Sekunde) + Prüfung im Durchlauf | `signal::send_locked` |
 | `read` `/dev/input/event*`, `hci` | `INPUT_NODES` (seit 24.12.2026 ohne Frist) / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |
