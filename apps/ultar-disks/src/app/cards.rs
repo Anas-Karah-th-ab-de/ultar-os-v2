@@ -65,7 +65,7 @@ impl DisksApp {
     /// The card of an encrypted drive that is closed (board DisksLocked): what it is and how
     /// big, "Unlock…", and for one that can be pulled "Format…".
     pub(super) fn closed_card(&mut self, drive: &Encrypted) -> Result<(), UiError> {
-        let name = Label::data(self.closed_name(drive));
+        let name = Label::data(&self.closed_name(drive));
         let card = self.card_head(IconId::Lock, name, Some("disks.encrypted"))?;
         let unlock = Target::Unlock(drive.id.clone());
         let mut buttons = vec![("disks.unlock", unlock, ButtonVariant::Plain)];
