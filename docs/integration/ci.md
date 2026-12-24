@@ -252,6 +252,12 @@ eigener Rechner fiele nicht auf.
   Historie: für den Merge e344c63cb entfallen alle sieben Jobs. **Nicht gelaufen:** ein Lauf auf GitHub, der Vergleich zweier
   verschiedener Rechner, `stabilitaet.yml` und `ui-budgets.yml` auf einem eigenen Runner.
 
+- Unit-Tests eines einzelnen Pull Requests (OFFEN-PLAN 1.11, 24.12.2026): `betroffen.py` gibt mit `pakete` die Kisten aus, die
+  eine Änderung erreicht: die geänderten, alle, die von ihnen abhängen (auch nur für Tests), und jede, deren Quellen einen
+  geänderten Pfad oder einen Ordner oberhalb der Kisten nennen. Ändert sich außerhalb der Kisten etwas, das der Job `test`
+  sieht (rootfs, Werkzeuge, Lockdatei als Ganzes), laufen alle. Zug, `main` und Nacht testen immer alles; Clippy und
+  `cargo check` sehen immer den ganzen Arbeitsbereich. Beispiel: nur `apps/ultar-tasks` → 48 von 153 Kisten. Selbsttest mit
+  sechs Fällen; ein Lauf auf GitHub steht aus, die gesparte Zeit ist nicht gemessen.
 - Zwei Jobs in einem Arbeitsordner (24.12.2026): der Job „System-Apps“ im Lauf 51553013048 endete auf `server1-bau3` ohne ein Wort
   mit 1. Ursache: der abgebrochene Lauf 51550444233 von `vergleich.yml` hatte dort nach dem Abbruch seinen Schritt „Ultar OS“
   noch begonnen (`if: always()`); seine Prozesse liefen elf Minuten weiter (sudo-Protokoll des Rechners bis 10:28:49, eine

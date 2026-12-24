@@ -161,6 +161,7 @@ jobs:
       actions: read   # the last CI runs that passed (gh run list)
     outputs:
       test: ${{ steps.choose.outputs.test }}
+      pakete: ${{ steps.choose.outputs.pakete }}
       design: ${{ steps.choose.outputs.design }}
       static: ${{ steps.choose.outputs.static }}
       sign_chain: ${{ steps.choose.outputs.sign_chain }}
@@ -440,11 +441,21 @@ jobs:
           # Room for the workspace tests that follow (the toolchain is a few GiB).
           rm -rf "$RUNNER_TEMP/werkstatt-rust"
 
+      # A single pull request: the tests of the crates its change reaches (betroffen.py `test_packages`, OFFEN-PLAN 1.11); its
+      # train, main and the nightly run test the whole workspace. Clippy and `cargo check` above always see all of it.
       - name: Tests
+        env:
+          PAKETE: ${{ needs.changes.outputs.tiefe != 'voll' && needs.changes.outputs.pakete || '' }}
         run: |
-          cargo test --locked $WORKSPACE --exclude ultar-shell
+          wahl=$(printf ' %s ' "$PAKETE" | sed 's/ -p ultar-llm / /; s/ -p ultar-shell / /')
+          if [ -z "$PAKETE" ]; then
+            cargo test --locked $WORKSPACE --exclude ultar-shell
+          elif [ -n "${wahl// /}" ]; then
+            echo "tests of the crates this change reaches:$wahl"
+            cargo test --locked $wahl
+          fi
           # The old shell (to be replaced in P5) has tests that share process-wide state: run them one at a time.
-          cargo test --locked -p ultar-shell -- --test-threads=1
+          case " ${PAKETE:--p ultar-shell} " in *" -p ultar-shell "*) cargo test --locked -p ultar-shell -- --test-threads=1 ;; esac
 
   supply-chain:
     # PRE-PRODUCTION-READY P7.6/P7.7 (docs/integration/release.md, "Supply chain"): known vulnerabilities,
