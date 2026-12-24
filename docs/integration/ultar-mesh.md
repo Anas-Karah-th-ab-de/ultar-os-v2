@@ -517,8 +517,9 @@ a folder, a device; a named place or a made-up id as the activity's file). `carg
 -p ultar-desktop -p ultar-agentd`: green.
 - Surfaces, 2026-12-10 (Linux): `ultar-verbund` 4; shell `ultar-desktop` `tests/mesh.rs` 3 and `mesh_clicks.rs` 7;
   Settings `tests/mesh.rs` 11; phone `ultar-mobile` `mesh_e2e` 1, `clicks` 17, `handoff_flow` 1, `dialog_clicks` 5,
-  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run: it needs `ip netns`, the test
-  container has no `ip`.
+  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run then (no `ip`);
+  2026-12-24 on a Linux machine as root 13 of 17: the four that need account and relay fail, because the server asks
+  for the binding v1 does not send (`tools/verbund-chaos/ERGEBNIS.md`).
 
 Counter-checks (each fault built in, the named test red, then taken back):
 

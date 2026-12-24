@@ -142,7 +142,13 @@ impl Device {
             command.arg("--allow-root");
         }
         self.launcher = Some(Daemon(command.stdin(Stdio::null()).spawn().unwrap()));
-        assert!(call(&self.admin, &List {}).is_ok(), "the launcher answers");
+        // a call that still reached the one that crashed fails with it: ask again
+        let mut last = None;
+        let answers = || {
+            last = call(&self.admin, &List {}).err();
+            last.is_none()
+        };
+        assert!(wait_until(WAIT, answers), "the launcher does not answer: {last:?}");
     }
 
     /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
