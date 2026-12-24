@@ -66,7 +66,7 @@ pub(crate) fn debugfs(img: &Path, cmds: &str, write: bool) -> String {
 }
 
 /// Puts the volume at `img` in as the kernel's disk; `f` works on it; the disk goes back to `img`.
-fn on_disk<R>(img: &Path, f: impl FnOnce(&Ext4) -> R) -> R {
+pub(crate) fn on_disk<R>(img: &Path, f: impl FnOnce(&Ext4) -> R) -> R {
     set_disk(std::fs::read(img).unwrap());
     let fs = Ext4::probe(0, 0).expect("probe");
     // changes go through the journal, as in the kernel (none on an image without one)
@@ -297,7 +297,7 @@ fn an_index_it_does_not_know_is_taken_away() {
 }
 
 /// The free block ranges `dumpe2fs` names.
-fn free_blocks(img: &Path) -> Vec<u64> {
+pub(crate) fn free_blocks(img: &Path) -> Vec<u64> {
     let text = run(Command::new("dumpe2fs").arg(img));
     let mut out = Vec::new();
     // the lines of the groups (indented), not the superblock's count

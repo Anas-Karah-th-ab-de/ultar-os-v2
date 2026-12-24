@@ -38,6 +38,9 @@ mod writer_tests;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
 mod hold_tests;
+/// Files with holes written in place (3.9).
+#[cfg(test)]
+mod sparse_tests;
 #[cfg(test)]
 mod journal_tests;
 
