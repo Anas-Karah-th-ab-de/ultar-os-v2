@@ -12,14 +12,15 @@ use device::{call, pair, Device, Setup};
 use std::os::fd::AsFd;
 use ultar_bus::messages::launcher::{FileOffer, FileOfferArm, FileTicket, Role, Start};
 use ultar_bus::messages::mesh::{
-    Activity, HandoffIncoming, HandoffProgress, HandoffSend, OfferState, SendFile, SendOutcome,
-    SetActivity, Stage,
+    Activity, HandoffIncoming, HandoffProgress, HandoffSend, HandoffTargets, OfferState, SendFile,
+    SendOutcome, SetActivity, Stage,
 };
 use ultar_svckit::testkit::{free_port, wait_until, WAIT};
 
 const MESH: &str = "system.mesh";
 
-/// Two paired devices whose launchers have the editor and Files.
+/// Two paired devices. Their launchers know no app when the meshes start, as on a device: there
+/// the image's apps are registered after the launcher, and the mesh starts with the bus.
 fn two(tag: &str) -> (Device, Device, String) {
     let (port_a, port_b) = (free_port(), free_port());
     let b = Device::new(&format!("{tag}-b"), "Desk", port_b, &Setup::default());
@@ -28,11 +29,11 @@ fn two(tag: &str) -> (Device, Device, String) {
         ..Setup::default()
     };
     let a = Device::new(&format!("{tag}-a"), "Lap", port_a, &to_b);
+    let id = pair(&a, &b, "Desk");
     for device in [&a, &b] {
         device.install("editor");
         device.install("files");
     }
-    let id = pair(&a, &b, "Desk");
     (a, b, id)
 }
 
@@ -121,6 +122,11 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
     let over = HandoffSend {
         target: Some(desk.clone()),
     };
+    // this device hears that the other one has the editor now, over the channel that stands
+    assert!(wait_until(WAIT, || {
+        let known = call(&a.shell, &HandoffTargets).unwrap().targets;
+        known.iter().any(|t| t.device == desk && t.stage == Stage::State)
+    }));
     // without the person's gesture the launcher hands nothing over
     assert_eq!(call(&a.shell, &over).unwrap(), SendOutcome::NoActivity);
     call(&a.shell, &FileOfferArm).unwrap();

@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{List, Role, Start};
+use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
     ClipboardSet, Done, HandoffAnswer, HandoffIncoming, HandoffSend, HandoffTargets, MeshState,
@@ -61,8 +61,8 @@ pub struct MeshService {
     pub(crate) net: Option<Net>,
     /// The relay state that was logged last.
     pub(crate) relay_seen: Option<crate::relay::State>,
-    /// The person's files go through the launcher ([`MeshService::with_launcher_files`]).
-    pub(crate) launcher_files: bool,
+    /// What comes from the launcher: the person's files, the installed apps.
+    pub(crate) launcher: crate::apps::FromLauncher,
     /// The folder the person chose for received files ([`crate::inbox`]).
     pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
     last: Option<MeshState>,
@@ -147,7 +147,7 @@ impl MeshService {
             listen,
             net: None,
             relay_seen: None,
-            launcher_files: false,
+            launcher: crate::apps::FromLauncher::default(),
             received_into: Arc::new(crate::inbox::ChosenFolder::load(
                 &state.join(crate::inbox::FILE),
             )),
@@ -195,6 +195,8 @@ impl MeshService {
         if on {
             let effects = self.runtime.set_enabled(true);
             self.host(effects, bus);
+            self.launcher.apps_soon();
+            self.look_for_apps(Instant::now(), bus);
             self.open_net(bus);
             self.start_clip(bus);
             return self.net.is_some();
@@ -475,15 +477,10 @@ impl Service for MeshService {
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
-        if let Ok(list) = bus.call(&List {}, CALL_TIME) {
-            self.runtime
-                .node
-                .set_apps(list.apps.into_iter().map(|a| a.app).collect());
-        }
         // A job of another device runs in a cell of the launcher, or not at all.
         let cell = crate::job_cell::LauncherCell::new(bus.client().clone());
         self.runtime.set_job_cell(Some(Arc::new(cell)));
-        if self.launcher_files {
+        if self.launcher.files {
             let gate = crate::file_gate::LauncherGate::new(bus.client().clone())
                 .with_folder(Arc::clone(&self.received_into));
             // what this service was receiving when it ended last stays hidden no longer
@@ -561,6 +558,7 @@ impl Service for MeshService {
         self.expire_view(now, bus);
         self.note_relay(bus);
         self.look_for_ignore(now, bus);
+        self.look_for_apps(now, bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }
@@ -581,7 +579,7 @@ impl MeshService {
     /// bus; this service needs no folder of the person ([`crate::file_gate`]).
     #[must_use]
     pub fn with_launcher_files(mut self) -> Self {
-        self.launcher_files = true;
+        self.launcher.files = true;
         self
     }
 }

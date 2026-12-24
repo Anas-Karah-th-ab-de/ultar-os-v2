@@ -326,6 +326,11 @@ activity's file sends nothing (`NoActivity`), with or without the gesture.
    opener app, default `files`). `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or
    Declined / Expired (60 s) / Failed.
 
+**The apps a device has** travel in its `hello`. Since 2026-12-24 the mesh asks its launcher while it is switched on
+(every 60 s, every 3 s while the launcher knows none) and tells the linked devices when the list changed
+(`src/apps.rs`). Before, it asked once when it started – with the bus, before the launcher had registered the image's
+apps: the list was empty on a device, every document arrived as a plain file (`File`) and a browser page had no target.
+
 ### Rights
 
 A freshly paired device may: offer activities, offer files (`DEFAULT_RIGHTS` in `src/trust.rs`: `Handoff`,

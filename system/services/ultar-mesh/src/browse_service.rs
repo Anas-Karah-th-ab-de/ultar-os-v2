@@ -88,7 +88,7 @@ impl MeshService {
             path,
         };
         let to = peer.clone();
-        let started = self.launcher_files
+        let started = self.launcher.files
             && bus.later(move |client| {
                 let items = client.call(&call, LAUNCHER_TIME).ok().map(|l| l.items);
                 Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -104,7 +104,7 @@ impl MeshService {
 
     /// A paired device asks for a shared file: the launcher makes a ticket for it.
     fn serve_fetch(&mut self, peer: String, id: u64, path: Vec<String>, bus: &Bus<'_, Self>) {
-        if !self.launcher_files {
+        if !self.launcher.files {
             return;
         }
         let call = PeerTicket {
