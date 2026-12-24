@@ -195,7 +195,8 @@ static void group_kill(void) {
     pid_t bystander = fork();
     if (bystander == 0) for (;;) pause();
     long end = now_ms() + 10000;
-    while ((num_at(G_KILL "/pids.current") < 2 || num_at(G_KILL "/unter/pids.current") < 1) && now_ms() < end) nap_ms(10);
+    /* `pids.current` counts the subgroup too: all three are in place at 3 */
+    while ((num_at(G_KILL "/pids.current") < 3 || num_at(G_KILL "/unter/pids.current") < 1) && now_ms() < end) nap_ms(10);
     check("Ende: cgroup.kill steht im Verzeichnis", access(G_KILL "/cgroup.kill", W_OK) == 0);
     check("Ende: Unsinn -> EINVAL, Wurzel und feste Äste -> EINVAL", put_text(G_KILL "/cgroup.kill", "2") == -EINVAL && put_text(CG "/cgroup.kill", "1") == -EINVAL && put_text(CG "/apps/cgroup.kill", "1") == -EINVAL && put_text(CG "/session/cgroup.kill", "1") == -EINVAL);
     check("Ende: cgroup.kill schreiben", put_text(G_KILL "/cgroup.kill", "1") == 0);

@@ -208,6 +208,8 @@ echo "ok    kernel without console (mark KONSOLE=AUS)"
 # the four checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
+# the last line of a gate that passed, everything of one that did not (before: only its last line, 24.12.2026)
+brief() { local t; t=$(cat); if grep -aq '^FAIL' <<<"$t"; then printf '%s\n' "$t"; else tail -n 1 <<<"$t"; fi; }
 # KERN_TEIL=1..5 runs only that share of the gates (the CI runs the five side by side, about 20 minutes each instead of
 # 95 in a row, 23.12.2026); empty: all of them. Every gate below stands in exactly one share.
 KERN_TEIL="${KERN_TEIL:-}"
@@ -776,14 +778,14 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/dienste-e2e.sh || gate_failed
 IMG=out/ultar-kern-esp.img bash tools/kern-test/telefon-e2e.sh || gate_failed
 # Sound for calls: /dev/ultar/pcm plays and records at the card's pace, the tone reaches the speaker
 # (pcm-e2e.sh, PCM-E2E: ALLES OK).
-IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | tail -1 || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | brief || gate_failed
 # USB sound card (audio class 1.0, QEMU usb-audio): the same tone through /dev/ultar/pcm-usb0, paced by the
 # card, without gaps (usb-ton-e2e.sh, USB-TON-E2E: ALLES OK). Recording needs a real card.
-IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | tail -1 || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | brief || gate_failed
 # Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks; the
 # scripted USB camera (kamera-usb.py) over an isochronous and over a bulk endpoint delivers its pictures
 # (kamera-e2e.sh; KAMERA_USB=<vid>:<pid> passes a real camera in, KAMERA-E2E: ALLES OK).
-IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | tail -1 || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | brief || gate_failed
 # Installer mode: whole-disk nodes only on an installation medium, only for the installer's identity, the
 # boot disk never a target (installer-disk.sh, INSTALLER-DISK: ALLES OK).
 IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/installer-disk.sh | tail -3
