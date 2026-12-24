@@ -70,13 +70,13 @@ fn an_encrypted_drive_is_unlocked_from_its_card() {
     assert!(app.poll().unwrap());
     assert!(button(&app, Target::Eject(stick.into())));
     assert!(!button(&app, Target::Unlock(stick.into())));
-    let says = |app: &DisksApp, key: &str| {
+    let says = |app: &mut DisksApp, key: &str| {
         let names = app.ui.a11y_tree().into_iter().filter_map(|n| n.name);
         let wanted = app.ui.translator().t(key).into_owned();
         let texts = names.map(|l| l.resolve(app.ui.translator()).into_owned());
         texts.filter(|t| *t == wanted).count()
     };
-    assert_eq!(says(&app, "disks.encrypted"), 2, "open and closed ones");
+    assert_eq!(says(&mut app, "disks.encrypted"), 2, "open and closed ones");
 }
 
 /// "Format…" with a password (`disks.format.encrypt`): the service is asked to encrypt, and the
