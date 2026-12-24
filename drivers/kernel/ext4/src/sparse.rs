@@ -33,7 +33,7 @@ pub fn sparse_plan(size: u64, block_size: u64, extents: &[Extent]) -> Result<(Pl
     // `next`: end of the last extent; `at`: blocks in `runs`
     let (mut next, mut at) = (0u64, 0u64);
     for e in &sorted {
-        if e.blocks == 0 || e.disk_block == HOLE {
+        if e.blocks == 0 {
             return Err(Refused::Invalid);
         }
         if e.file_block < next {

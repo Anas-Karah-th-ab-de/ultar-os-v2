@@ -56,9 +56,8 @@ mod tests;
 /// Most blocks of one initialised extent.
 pub const EXTENT_MAX: u64 = 32768;
 
-/// "First disk block" of a run without blocks. Block 0 holds the superblock (or the boot sector), never
-/// the content of a file.
-pub const HOLE: u64 = 0;
+/// "First disk block" of a run without blocks: beyond every disk (ext4 has 48-bit block numbers).
+pub const HOLE: u64 = u64::MAX;
 
 /// Block `skip` of a run from `start` on (a hole has none).
 const fn inside(start: u64, skip: u64) -> u64 {

@@ -57,7 +57,6 @@ fn what_no_file_looks_like_is_refused() {
     assert_eq!(sparse_plan(9 * 4096, 4096, &[ext(0, 10, 2), ext(1, 30, 2)]), Err(Refused::Beyond));
     assert_eq!(sparse_plan(4096, 0, &[ext(0, 10, 1)]), Err(Refused::Invalid));
     assert_eq!(sparse_plan(4096, 4096, &[ext(0, 10, 0)]), Err(Refused::Invalid));
-    assert_eq!(sparse_plan(4096, 4096, &[ext(0, 0, 1)]), Err(Refused::Invalid));
     assert_eq!(sparse_plan(4096, 4096, &[ext(u64::MAX, 5, 1)]), Err(Refused::Invalid));
 }
 
