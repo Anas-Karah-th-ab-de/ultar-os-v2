@@ -146,10 +146,11 @@ int grab(int fd, long mb) {
     return mmap(NULL, mb * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) != MAP_FAILED;
 }
 
+long first_piece;
 long grab_until_refused(int fd, long limit) {
     long mb = 0, piece = limit;
     while (mb < limit) {
-        long cap = free_kb() / 1024 / 16;
+        long cap = first_piece ? first_piece : free_kb() / 1024 / 16;
         if (piece > cap) piece = cap > 0 ? cap : 1;
         if (piece > limit - mb) piece = limit - mb;
         if (grab(fd, piece)) mb += piece;

@@ -77,11 +77,12 @@ int enter_root(const char *small);
 int grab(int fd, long mb);
 /* grab memory until refused, at most `limit` MiB: each piece at most a sixteenth of the free memory
  * (never growing), halved after a refusal down to 1 MiB – the last refusal is exact to 1 MiB, a few
- * hundred mappings cover any machine, and a refused piece reaches only a little past the threshold
- * (pieces of 1 GiB first left a small cell's clone refused at 512 MiB). One mapping per MiB stopped at
+ * hundred mappings cover any machine, and a refused piece reaches only a little past the threshold. One mapping per MiB stopped at
  * the kernel's 65530 mappings (64 GiB) before memory ran short on a machine with more (OFFEN-PLAN 3.25).
  * Returns the MiB granted. */
 long grab_until_refused(int fd, long limit);
+/* MiB of the first piece of grab_until_refused instead of a sixteenth of the free memory (0: that) */
+extern long first_piece;
 /* memory charged to a group path below CG ("" = root) */
 long group_mem(const char *group);
 /* wait until the kernel has released everything of ended cells: `cells` back at `base` bytes and no
