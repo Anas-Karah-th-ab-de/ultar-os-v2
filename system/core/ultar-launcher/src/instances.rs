@@ -22,6 +22,14 @@ use ultar_sys::cell::{send_signal, StopSignal};
 /// Key of an instance.
 pub(crate) type Key = (AppId, Role);
 
+/// How earlier runs of an instance ended.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Ends {
+    /// How often it was started again.
+    pub(crate) restarts: u32,
+    pub(crate) last: Option<Exit>,
+}
+
 /// One instance (app and role).
 #[derive(Debug)]
 pub(crate) struct Instance {
@@ -38,8 +46,7 @@ pub(crate) struct Instance {
     /// When the run began (the restart rules count short runs).
     pub(crate) started: Instant,
     pub(crate) generation: u64,
-    pub(crate) restarts: u32,
-    pub(crate) last_exit: Option<Exit>,
+    pub(crate) ends: Ends,
     pub(crate) history: History,
     pub(crate) requested: bool,
     /// Stopped to start again at once: the app was updated while this run held the version
@@ -63,8 +70,7 @@ impl Instance {
             escalated: 0,
             started: Instant::now(),
             generation,
-            restarts: 0,
-            last_exit: None,
+            ends: Ends::default(),
             history: History::default(),
             requested: false,
             renew: false,
@@ -80,8 +86,8 @@ impl Instance {
             role,
             state: self.state,
             pid: self.pid,
-            restarts: self.restarts,
-            last_exit: self.last_exit,
+            restarts: self.ends.restarts,
+            last_exit: self.ends.last,
         }
     }
 
@@ -303,7 +309,7 @@ impl Core {
             .entry(key.clone())
             .or_insert_with(|| Instance::new(generation, prepared.restart));
         if again {
-            instance.restarts = instance.restarts.saturating_add(1);
+            instance.ends.restarts = instance.ends.restarts.saturating_add(1);
         } else {
             instance.history.reset();
         }
@@ -511,7 +517,7 @@ impl Launcher {
         let next = i
             .history
             .after_end(key.1, i.restart, exit, i.requested || stopping, ran, now);
-        i.last_exit = Some(exit);
+        i.ends.last = Some(exit);
         i.nap.ended();
         i.more = None;
         i.pid = 0;
