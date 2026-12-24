@@ -49,6 +49,7 @@ pub mod runtime;
 pub mod secure;
 pub mod service;
 mod service_relay;
+mod switch;
 pub mod transfer;
 pub mod trust;
 pub mod view;
