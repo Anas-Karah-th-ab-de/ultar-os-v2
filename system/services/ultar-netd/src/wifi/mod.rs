@@ -1,6 +1,6 @@
-//! Wi-Fi networks: scanning, joining open, WPA2-Personal and WPA3-Personal (SAE) networks with the
-//! service's own supplicant (`ultar_netproto::wpa`), DHCP and DNS, saved
-//! networks and automatic reconnection.
+//! Wi-Fi networks: scanning, joining open, WPA2-Personal, WPA3-Personal (SAE) and enterprise
+//! (802.1X) networks with the service's own supplicant (`ultar_netproto::wpa`), DHCP and DNS,
+//! saved networks and automatic reconnection.
 //!
 //! [`core::WifiCore`] is the logic (no threads, time given in ms);
 //! [`worker`] runs it on its own thread next to the kernel sockets, because
@@ -11,10 +11,13 @@ pub mod choose;
 pub mod core;
 pub mod driver;
 mod flags;
+mod handshake;
 mod join;
 mod link;
 mod sae_join;
 pub mod saved;
+mod saved_sign_in;
+pub mod sign_in;
 pub mod worker;
 
 pub use self::core::{Command, Joined, ScanAnswer, Seen, WifiCore};

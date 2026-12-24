@@ -10,6 +10,8 @@ use zeroize::Zeroize;
 
 pub use super::flags::Choice;
 use super::flags::Flags;
+use super::saved_sign_in::SignIns;
+use ultar_bus::messages::net::SignIn;
 
 /// Most networks kept.
 pub const MAX_SAVED: usize = 64;
@@ -60,6 +62,7 @@ pub struct Saved {
     list: Vec<Entry>,
     passwords: Vec<(Vec<u8>, zeroize::Zeroizing<String>)>,
     flags: Flags,
+    sign_ins: SignIns,
 }
 
 impl Saved {
@@ -87,11 +90,13 @@ impl Saved {
             })
             .unwrap_or_default();
         let flags = Flags::load(&path, MAX_SAVED);
+        let sign_ins = SignIns::load(&path, MAX_SAVED);
         Saved {
             path,
             list,
             passwords,
             flags,
+            sign_ins,
         }
     }
 
@@ -117,6 +122,17 @@ impl Saved {
             (ssid.to_vec(), zeroize::Zeroizing::new(password.to_owned())),
         );
         self.save_passwords()
+    }
+
+    /// The sign-in of `ssid`, a network with 802.1X.
+    pub fn sign_in(&self, ssid: &[u8]) -> Option<&SignIn> {
+        self.sign_ins.get(ssid)
+    }
+
+    /// Keeps the sign-in of a network in the list.
+    pub fn remember_sign_in(&mut self, ssid: &[u8], s: &SignIn) -> Result<(), StoreError> {
+        let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
+        self.sign_ins.set(ssid, Some(s), &known)
     }
 
     fn save_passwords(&mut self) -> Result<(), StoreError> {
@@ -222,9 +238,12 @@ impl Saved {
         if self.password(ssid).is_some() {
             self.save_passwords()?;
         }
+        let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
         if self.flags.has(ssid) {
-            let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
             self.flags.set(ssid, Choice::default(), &known)?;
+        }
+        if self.sign_ins.get(ssid).is_some() {
+            self.sign_ins.set(ssid, None, &known)?;
         }
         self.save().map(|()| true)
     }

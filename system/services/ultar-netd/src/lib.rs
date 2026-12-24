@@ -44,6 +44,7 @@ pub mod ipv6;
 pub mod metric;
 pub mod rules;
 pub mod service;
+pub mod sign_in;
 pub mod time;
 pub mod wifi;
 pub mod wired;

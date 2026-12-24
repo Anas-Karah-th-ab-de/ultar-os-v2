@@ -55,6 +55,8 @@ pub struct Ap {
     pub replay: u64,
     /// The key of a finished SAE exchange (then the handshake runs the WPA3 way).
     pub pmk: Option<[u8; 32]>,
+    /// Asks for a sign-in (802.1X), then the handshake with this key management.
+    pub eap: Option<KeyMgmt>,
     /// Sends no name: its beacon has an empty SSID, it answers only a probe for its name.
     pub hidden: bool,
 }
@@ -70,7 +72,9 @@ impl Ap {
     }
 
     fn mgmt(&self) -> KeyMgmt {
-        if self.pmk.is_some() {
+        if let Some(m) = self.eap {
+            m
+        } else if self.pmk.is_some() {
             KeyMgmt::Sae
         } else {
             KeyMgmt::Psk
@@ -97,6 +101,8 @@ pub struct Air {
     pub sae_ap: Option<(Sae, Vec<u8>)>,
     /// Every RSN element the station sent: in an association request, in message 2.
     pub rsn_sent: Vec<Vec<u8>>,
+    /// The server behind an access point with a sign-in.
+    pub server: super::enterprise_tests::Server,
     /// The names the last scan probed for.
     pub probed: Vec<Vec<u8>>,
     /// The kernel has no station (its driver started again and lost the link silently).
@@ -158,7 +164,7 @@ impl Air {
             .iter_mut()
             .find(|a| a.bss.bssid == p.bssid)
             .unwrap();
-        assert_eq!(p.rsn.is_some(), ap.pass.is_some());
+        assert_eq!(p.rsn.is_some(), ap.pass.is_some() || ap.eap.is_some());
         self.rsn_sent.extend(p.rsn.clone());
         let bssid = p.bssid;
         let mut events = vec![WifiEvent::Connected {
@@ -180,9 +186,12 @@ impl Air {
     }
 
     pub fn ap_answer(&mut self, to: [u8; 6], bytes: &[u8]) {
+        if bytes[1] != 3 {
+            return self.server_answer(to, bytes);
+        }
         let f = KeyFrame::parse(bytes).unwrap();
         let ap = self.aps.iter_mut().find(|a| a.bss.bssid == to).unwrap();
-        let pass = ap.pass.unwrap();
+        let pass = ap.pass.unwrap_or_default();
         let ssid = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap();
         let mgmt = ap.mgmt();
         let pmk = match ap.pmk {
@@ -204,7 +213,7 @@ impl Air {
             ap.replay += 1;
             let mut data = ultar_netproto::ie::find_raw(&ap.bss.ies, 48).unwrap();
             data.extend(gtk_kde(1, ap.gtk()));
-            if mgmt == KeyMgmt::Sae {
+            if matches!(mgmt, KeyMgmt::Sae | KeyMgmt::EapSha256) {
                 data.extend(igtk_kde(4, &IGTK));
             }
             let m3 = frame_of(
@@ -446,6 +455,7 @@ pub fn ap(n: u8, ssid: &[u8], mbm: i32, pass: Option<&'static str>, rsn: Option<
         ptk: None,
         replay: 0,
         pmk: None,
+        eap: None,
         hidden: false,
     }
 }

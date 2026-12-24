@@ -1,10 +1,15 @@
 //! The Wi-Fi core: commands of the service, events of the radio, timers.
 
 use super::driver::{IpLayer, WifiDriver};
-use super::join::{Join, Stage};
+use super::join::{Given, Join, Stage};
 use super::link::Link;
 use super::saved::{Choice, Saved};
-use ultar_bus::messages::net::{JoinOutcome, NetOutcome, WifiLink, WifiPhase};
+use super::sign_in::{AtNetwork, SignInAnswer};
+use crate::sign_in::{Helper, Nobody};
+use std::sync::{Arc, Mutex};
+use ultar_bus::messages::net::{
+    JoinOutcome, NetOutcome, SignIn, SignInProblem, WifiLink, WifiPhase,
+};
 use ultar_hal_netlink::nl80211::{signal_percent, Bss, WifiEvent, WifiInterface};
 use ultar_netproto::ie::{self, Security};
 use zeroize::Zeroizing;
@@ -98,6 +103,17 @@ pub enum Command {
     Saved(Reply<Vec<(Vec<u8>, Choice)>>),
     /// "Connect automatically" of a saved network.
     SetAuto(Vec<u8>, bool, Reply<NetOutcome>),
+    /// Join a network that asks for a sign-in (802.1X).
+    JoinSignIn {
+        /// SSID.
+        ssid: Vec<u8>,
+        /// The sign-in.
+        sign_in: Box<SignIn>,
+        /// Save it.
+        remember: bool,
+        /// Where the outcome goes.
+        reply: Reply<SignInAnswer>,
+    },
 }
 
 impl Command {
@@ -108,6 +124,7 @@ impl Command {
             Command::Join { reply, .. } | Command::JoinHidden { reply, .. } => {
                 reply(JoinOutcome::NoDevice)
             }
+            Command::JoinSignIn { reply, .. } => reply((JoinOutcome::NoDevice, None)),
             Command::Saved(r) => r(Vec::new()),
             Command::SetAuto(_, _, r) => r(NetOutcome::NoDevice),
             Command::Disconnect(r) | Command::Forget(_, r) => r(NetOutcome::NoDevice),
@@ -142,6 +159,11 @@ pub struct WifiCore {
     /// a new join, not the end of the new connection.
     pub(super) own_disconnect_until: u64,
     pub(super) random: Random,
+    /// Who does sign-ins (802.1X), and the one under way.
+    pub(super) helper: Box<dyn Helper>,
+    pub(super) at_network: AtNetwork,
+    /// What a sign-in stopped at, for the answer of its join.
+    pub(super) problem: Arc<Mutex<Option<SignInProblem>>>,
 }
 
 impl WifiCore {
@@ -168,9 +190,18 @@ impl WifiCore {
             paused: false,
             own_disconnect_until: 0,
             random,
+            helper: Box::new(Nobody),
+            at_network: AtNetwork::default(),
+            problem: Arc::default(),
         };
         core.find_interface();
         core
+    }
+
+    /// Sign-ins to networks with 802.1X are done by `helper`.
+    pub fn with_helper(mut self, helper: Box<dyn Helper>) -> WifiCore {
+        self.helper = helper;
+        self
     }
 
     fn find_interface(&mut self) {
@@ -220,6 +251,7 @@ impl WifiCore {
             self.scan.since.map(|s| s + SCAN_WAIT_MS),
             self.join.as_ref().map(|j| j.deadline),
             self.join.as_ref().and_then(|j| j.rescan_at),
+            self.sign_in_deadline(),
             self.link
                 .as_ref()
                 .map(|l| l.deadline(self.ip.kernel_dhcp())),
@@ -252,7 +284,7 @@ impl WifiCore {
                 secret,
                 remember,
                 reply,
-            } => self.join_for(ssid, secret, remember, Some(reply), now),
+            } => self.join_for(ssid, secret.into(), remember, Some(reply), now),
             Command::Disconnect(reply) => {
                 let outcome = if self.iface.is_none() {
                     NetOutcome::NoDevice
@@ -280,7 +312,16 @@ impl WifiCore {
                 secret,
                 remember,
                 reply,
-            } => self.begin_join(ssid, secret, remember, Some(reply), Some(security), now),
+            } => {
+                let given = secret.into();
+                self.begin_join(ssid, given, remember, Some(reply), Some(security), now)
+            }
+            Command::JoinSignIn {
+                ssid,
+                sign_in,
+                remember,
+                reply,
+            } => self.join_with(ssid, sign_in, remember, reply, now),
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {
@@ -450,6 +491,7 @@ impl WifiCore {
             self.join_after_scan(now);
         }
         self.rescan_due(now);
+        self.sign_in_due(now);
         if self.join.as_ref().is_some_and(|j| now >= j.deadline) {
             self.join_timed_out(now);
         }
@@ -470,11 +512,19 @@ impl WifiCore {
         let best = self
             .seen()
             .into_iter()
-            .filter(|s| s.known && s.security.joinable() && self.saved.choice(&s.ssid).auto_connect)
+            .filter(|s| self.joins_by_itself(s))
             .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
         if let Some(s) = best {
-            self.join_for(s.ssid, None, false, None, now);
+            self.join_for(s.ssid, Given::Nothing, false, None, now);
         }
+    }
+
+    /// Whether `s` is a saved network this service joins without being asked.
+    pub(super) fn joins_by_itself(&self, s: &Seen) -> bool {
+        let asks = s.security == Security::Enterprise && self.saved.sign_in(&s.ssid).is_some();
+        s.known
+            && (s.security.joinable() || asks)
+            && self.saved.choice(&s.ssid).auto_connect
     }
 
     /// A join or the link succeeded: the pause starts small again.
@@ -503,6 +553,9 @@ impl WifiCore {
     }
 }
 
+#[cfg(test)]
+#[path = "enterprise_tests.rs"]
+mod enterprise_tests;
 #[cfg(test)]
 #[path = "core_fakes.rs"]
 mod fakes;
