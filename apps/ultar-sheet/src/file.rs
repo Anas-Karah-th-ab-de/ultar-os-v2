@@ -183,19 +183,6 @@ pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Opened, Do
     read_bytes(Path::new(name), &bytes)
 }
 
-/// Saves `wb` into the file that was handed over: whole or not at all (the launcher moves
-/// a finished copy onto the file, [`ultar_pick::Kept::save`]).
-pub fn save_into(
-    kept: &mut ultar_pick::Kept,
-    wb: &Workbook,
-    format: Format,
-    active: usize,
-) -> Result<Saved, DocError> {
-    let (bytes, saved) = write_bytes(wb, format, active)?;
-    kept.save(&bytes).map_err(|e| DocError::of(&e))?;
-    Ok(saved)
-}
-
 /// Opens `path`.
 pub fn open(path: &Path) -> Result<Opened, DocError> {
     let size = std::fs::metadata(path).map_err(|e| DocError::of(&e))?.len();

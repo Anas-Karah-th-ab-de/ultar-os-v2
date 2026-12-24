@@ -8,6 +8,7 @@
 //!   through the launcher, which makes a copy beside the file and moves it onto the file
 //!   only when it is whole (`launcher.save_begin`, `save_end`) – a save that breaks off
 //!   leaves the file as it was. A new file the app does not want is removed again.
+//! * [`Saves`] does that on a thread of its own, so the window never waits for the launcher.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
 //!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
@@ -28,8 +29,16 @@ use ultar_bus::messages::launcher::{
 };
 use ultar_bus::{Client, ClientOptions};
 
-/// Longest wait for the launcher when a file is saved or discarded.
-const SAVE_TIME: Duration = Duration::from_secs(5);
+mod apart;
+
+pub use apart::{Ended, Next, Saves};
+
+/// Longest wait for each of the launcher's two answers when a file is saved. It moves the
+/// copy and syncs the folder, which takes a while on a busy or slow storage; the windows
+/// save on a thread of their own ([`Saves`]).
+const SAVE_TIME: Duration = Duration::from_secs(20);
+/// Longest wait for the launcher when a new file is given back (on the window's thread).
+const DISCARD_TIME: Duration = Duration::from_secs(5);
 /// Longest wait for the launcher when the shown file is offered (best effort, on the
 /// window's thread).
 const OFFER_TIME: Duration = Duration::from_millis(300);
@@ -107,6 +116,12 @@ impl Kept {
         let ended = bus.call(&end, SAVE_TIME);
         written?;
         if !ended.is_ok_and(|end| end.saved) {
+            // the answer may have been lost after the copy was moved: then the copy is the
+            // file, and only with it can the next save find its place. The save still
+            // counts as failed, so the document stays unsaved and nothing is claimed.
+            if replaced(&self.file, &copy) {
+                self.file = copy;
+            }
             return Err(refused());
         }
         // the copy is the file now
@@ -118,9 +133,16 @@ impl Kept {
     /// the launcher removes it again, as long as it is empty.
     pub fn discard(self) {
         if let Some(bus) = &self.bus {
-            let _ = bus.call_with_fds(&FileDiscard, &[self.file.as_fd()], SAVE_TIME);
+            let _ = bus.call_with_fds(&FileDiscard, &[self.file.as_fd()], DISCARD_TIME);
         }
     }
+}
+
+/// Whether `copy` took the place of `file`: the old file has no name any more, the copy has.
+fn replaced(file: &File, copy: &File) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let named = |f: &File| f.metadata().map(|m| m.nlink() > 0);
+    matches!((named(file), named(copy)), (Ok(false), Ok(true)))
 }
 
 /// Names the open `file` itself (device and inode), for [`Offering::id`].

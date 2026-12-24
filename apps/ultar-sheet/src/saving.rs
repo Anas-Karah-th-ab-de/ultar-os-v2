@@ -3,6 +3,11 @@
 //! ([`Ask::Outside`]) instead of overwriting silently. A copy of a file with a path goes
 //! beside it under a free name (`name (2).xlsx`); a file that was handed over open has no
 //! place beside it here, so the picker is asked where the copy goes.
+//!
+//! Into a file that was handed over the workbook is saved on a thread of its own
+//! ([`ultar_pick::Saves`]): a launcher or a storage that takes its time never freezes the
+//! window. Until the save has ended the workbook counts as unsaved, and what is entered
+//! meanwhile stays unsaved.
 
 use crate::app::{Out, SheetApp};
 use crate::ask::{Ask, Picking, Then};
@@ -10,6 +15,7 @@ use crate::file::{self, DocError, Format};
 use crate::recover::Recovery;
 use std::path::PathBuf;
 use ultar_office::stamp;
+use ultar_pick::{Ended, Next};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::Label;
 
@@ -19,6 +25,14 @@ impl crate::book::Book {
     pub fn changed_outside(&self) -> bool {
         stamp::changed(self.stamp, self.file_stamp())
     }
+
+    /// The workbook was written as `format`; the next save writes it the same way.
+    fn stored(&mut self, format: Format, saved: &file::Saved) {
+        self.format = match (format, saved.encoding_changed) {
+            (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
+            (f, _) => f,
+        };
+    }
 }
 
 impl SheetApp {
@@ -26,6 +40,9 @@ impl SheetApp {
     /// another program changed the file), then does `then`.
     pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
         self.finish_edit();
+        if (self.waiting.saves).again(self.core.book.version, then.clone()) {
+            return Ok(());
+        }
         if self.core.book.changed_outside() {
             self.ask = Some(Ask::Outside(then));
             return self.rebuild();
@@ -71,23 +88,6 @@ impl SheetApp {
         self.save_to(path, then)
     }
 
-    /// Saves into the open file the workbook lives in (it was handed over by the picker).
-    pub(crate) fn save_kept(&mut self, then: Then) -> Result<(), UiError> {
-        let name = self.core.book.name().unwrap_or_default();
-        let format = self.format_for(std::path::Path::new(&name));
-        let book = &mut self.core.book;
-        let written =
-            file::write_bytes(&book.wb, format, book.active).and_then(|(bytes, saved)| {
-                let kept = book.save_kept(&bytes);
-                kept.map(|()| saved).map_err(|e| DocError::of(&e))
-            });
-        match written {
-            Ok(saved) => self.was_saved(&name, format, &saved, None, then)?,
-            Err(e) => self.say_failed(&name, e),
-        }
-        self.rebuild()
-    }
-
     /// The workbook was written as `format`: its state, the recovery copy (of the file at
     /// `path`, if it has one) and the message follow, then `then`.
     pub(crate) fn was_saved(
@@ -98,14 +98,16 @@ impl SheetApp {
         path: Option<&std::path::Path>,
         then: Then,
     ) -> Result<(), UiError> {
-        self.core.book.format = match (format, saved.encoding_changed) {
-            (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
-            (f, _) => f,
-        };
+        self.core.book.stored(format, saved);
         self.core.book.mark_saved();
         self.core.book.stamp = self.core.book.file_stamp();
         self.upkeep.recovery.clear();
         self.upkeep.recovery = Recovery::new(&self.recovery_path(), path);
+        self.say_saved(name, saved);
+        self.after(then)
+    }
+
+    fn say_saved(&mut self, name: &str, saved: &file::Saved) {
         let key = if saved.values_only {
             "sheet.saved_values"
         } else if saved.encoding_changed.is_some() {
@@ -115,7 +117,6 @@ impl SheetApp {
         };
         self.core.message = Some(Label::key_with(key, &[("name", name)]));
         self.upkeep.title_version = u64::MAX;
-        self.after(then)
     }
 
     pub(crate) fn save_to(&mut self, path: PathBuf, then: Then) -> Result<(), UiError> {
@@ -132,5 +133,127 @@ impl SheetApp {
             Err(e) => self.say_failed(&name, e),
         }
         self.rebuild()
+    }
+}
+
+/// Saving on a thread of its own.
+impl SheetApp {
+    /// Whether a save is under way (the window looks for its end more often).
+    pub fn saving(&self) -> bool {
+        self.waiting.saves.running()
+    }
+
+    /// Whether a save under way holds the workbook as it is: then `then` follows it.
+    pub(crate) fn covered(&mut self, then: Then) -> bool {
+        self.waiting.saves.covers(self.core.book.version, then)
+    }
+
+    /// Saves into the open file the workbook lives in (it was handed over by the picker).
+    pub(crate) fn save_kept(&mut self, then: Then) -> Result<(), UiError> {
+        let name = self.core.book.name().unwrap_or_default();
+        match self.core.book.kept_twin() {
+            Ok(kept) => self.start_save(Next { kept, name, then }, false),
+            Err(e) => {
+                self.say_failed(&name, DocError::of(&e));
+                self.rebuild()
+            }
+        }
+    }
+
+    /// Saves into the new file the person chose; the workbook lives there from then on.
+    pub(crate) fn save_new(&mut self, next: Next<Then>) -> Result<(), UiError> {
+        if self.saving() {
+            self.waiting.saves.wait(next);
+            return Ok(());
+        }
+        if !file::storable(&next.name) {
+            // not a name this app writes: the new file does not stay behind empty
+            self.say_failed(&next.name, DocError::BadName);
+            next.kept.discard_apart();
+            return self.rebuild();
+        }
+        self.start_save(next, true)
+    }
+
+    fn start_save(&mut self, to: Next<Then>, new: bool) -> Result<(), UiError> {
+        let format = self.format_for(std::path::Path::new(&to.name));
+        let book = &self.core.book;
+        match file::write_bytes(&book.wb, format, book.active) {
+            Ok((bytes, saved)) => {
+                self.waiting.storing = Some((format, saved));
+                self.waiting.saves.start(to, bytes, book.version, new);
+            }
+            Err(e) => {
+                self.say_failed(&to.name, e);
+                if new {
+                    to.kept.discard_apart();
+                }
+                return self.rebuild();
+            }
+        }
+        // without a launcher it is done already
+        self.poll_save()
+    }
+
+    /// Takes the end of the save under way, if it has ended, and goes on with what was asked.
+    pub fn poll_save(&mut self) -> Result<(), UiError> {
+        let Some(ended) = self.waiting.saves.ended() else {
+            return Ok(());
+        };
+        let (mut then, again) = (ended.then.clone(), ended.again);
+        let saved = self.save_ended(ended);
+        match &self.ask {
+            // what is asked about is saved now: on with what the person wanted
+            Some(Ask::Unsaved(wanted)) if !self.core.book.dirty() => {
+                then = wanted.clone();
+                self.ask = None;
+                self.rebuild()?;
+            }
+            // another question keeps what was typed into it
+            Some(_) => self.refresh()?,
+            None => self.rebuild()?,
+        }
+        if let Some(next) = self.waiting.saves.next() {
+            return self.save_new(next);
+        }
+        if saved && !self.core.book.dirty() && then != Then::Nothing {
+            self.after(then)?;
+            return self.rebuild();
+        }
+        if saved && self.core.book.dirty() && (again || then != Then::Nothing) {
+            // changed since: what was asked for holds for the workbook as it is now
+            return self.save(then);
+        }
+        Ok(())
+    }
+
+    /// The workbook and the message follow the save; `false`: it failed.
+    fn save_ended(&mut self, ended: Ended<Then>) -> bool {
+        let storing = self.waiting.storing.take();
+        match (ended.result, ended.kept, storing) {
+            (Ok(()), Some(kept), Some((format, saved))) => {
+                self.core.book.keep(kept, &ended.name);
+                self.core.book.stored(format, &saved);
+                self.core.book.stamp = self.core.book.file_stamp();
+                if self.core.book.version == ended.revision {
+                    self.core.book.mark_saved();
+                    self.upkeep.recovery.clear();
+                    self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
+                }
+                self.say_saved(&ended.name, &saved);
+                true
+            }
+            (result, kept, _) => {
+                match kept {
+                    // the new file stays empty: the launcher removes it again
+                    Some(kept) if ended.new => kept.discard_apart(),
+                    Some(kept) => self.core.book.keep(kept, &ended.name),
+                    None => {}
+                }
+                let e = result.err().map_or(DocError::Io, |e| DocError::of(&e));
+                self.say_failed(&ended.name, e);
+                false
+            }
+        }
     }
 }

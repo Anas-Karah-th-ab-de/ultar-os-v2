@@ -135,6 +135,10 @@ pub(crate) struct Waiting {
     pub picking: Option<crate::ask::Picking>,
     /// The picked workbook that is being read.
     pub reading: Option<std::sync::mpsc::Receiver<crate::ask::ReadPick>>,
+    /// The save into a handed-over file that is under way (`crate::saving`).
+    pub saves: ultar_pick::Saves<crate::ask::Then>,
+    /// How that save stores the workbook.
+    pub storing: Option<(crate::file::Format, crate::file::Saved)>,
 }
 
 /// Seconds between two copies for crash recovery.
@@ -288,6 +292,7 @@ impl SheetApp {
                 let mut book = Book::of(o.book, Some(path.clone()), o.format);
                 book.stamp = o.stamp;
                 self.core = Core::new(book);
+                self.waiting.saves.forget();
                 let dir = self.upkeep.recovery.dir().to_owned();
                 self.upkeep.recovery = Recovery::new(&dir, Some(&path));
                 self.state = State::Ready;
@@ -474,7 +479,7 @@ impl SheetApp {
             self.out.push(Out::Close);
             return Ok(());
         }
-        if self.ask.is_none() {
+        if self.ask.is_none() && !self.covered(crate::ask::Then::Close) {
             self.ask = Some(crate::ask::Ask::Unsaved(crate::ask::Then::Close));
             self.rebuild()?;
         }

@@ -166,10 +166,10 @@ impl Book {
         self.kept.as_ref().is_some_and(|(_, k)| k.read_only())
     }
 
-    /// Saves `bytes` into the handed-over file the workbook lives in, whole or not at all.
-    pub fn save_kept(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        match &mut self.kept {
-            Some((_, kept)) => kept.save(bytes),
+    /// Another handle on that file, to save on a thread of its own (`crate::saving`).
+    pub(crate) fn kept_twin(&self) -> std::io::Result<ultar_pick::Kept> {
+        match &self.kept {
+            Some((_, kept)) => kept.twin(),
             None => Err(std::io::ErrorKind::NotFound.into()),
         }
     }

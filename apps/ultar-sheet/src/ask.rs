@@ -14,9 +14,10 @@ use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
 
 /// What happens after a question is answered and the workbook is saved or given up.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Then {
     /// Nothing.
+    #[default]
     Nothing,
     /// The window closes.
     Close,
@@ -206,6 +207,8 @@ impl SheetApp {
     pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
         if !self.waiting.picker {
             self.ask = Some(Ask::Open);
+        } else if self.covered(Then::Pick) {
+            return Ok(());
         } else if self.core.book.dirty() && self.state == State::Ready {
             self.ask = Some(Ask::Unsaved(Then::Pick));
         } else {
@@ -330,6 +333,8 @@ impl SheetApp {
                 let mut book = crate::book::Book::of(opened.book, None, opened.format);
                 book.keep(read.file, &read.name);
                 book.stamp = read.seen;
+                self.waiting.saves.forget();
+                self.upkeep.recovery.clear();
                 self.core = crate::core::Core::new(book);
                 self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
                 self.state = State::Ready;
@@ -353,23 +358,11 @@ impl SheetApp {
             return Ok(());
         };
         self.finish_edit();
-        let format = self.format_for(std::path::Path::new(name));
-        let mut kept = file.into();
-        if !file::storable(name) {
-            // not a name this app writes: the new file does not stay behind empty
-            kept.discard();
-            self.say_failed(name, DocError::BadName);
-            return self.rebuild();
-        }
-        let book = &self.core.book;
-        match file::save_into(&mut kept, &book.wb, format, book.active) {
-            Ok(saved) => {
-                self.core.book.keep(kept, name);
-                self.was_saved(name, format, &saved, None, then)?;
-            }
-            Err(e) => self.say_failed(name, e),
-        }
-        self.rebuild()
+        self.save_new(ultar_pick::Next {
+            kept: file.into(),
+            name: name.to_owned(),
+            then,
+        })
     }
 
     /// The picker handed nothing over though it was asked (no bus, no right).
@@ -399,6 +392,9 @@ impl SheetApp {
             return self.refresh();
         };
         self.waiting.spot = Some(spot);
+        if self.covered(Then::Load(path.clone())) {
+            return Ok(());
+        }
         if self.core.book.dirty() && self.state == State::Ready {
             self.ask = Some(Ask::Unsaved(Then::Load(path)));
             return self.rebuild();
@@ -493,6 +489,12 @@ impl SheetApp {
             }
             _ => Then::Nothing,
         };
+        if then == Then::Pick {
+            // the changes are given up only when another workbook comes: a cancelled picker
+            // leaves them here, still unsaved
+            self.after(then)?;
+            return self.rebuild();
+        }
         self.core.book.mark_saved();
         self.upkeep.recovery.clear();
         match then {
