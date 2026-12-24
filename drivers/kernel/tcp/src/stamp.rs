@@ -15,7 +15,8 @@ const LONGEST_MS: u32 = 60_000;
 /// The clocks of one connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamps {
-    /// added to our clock: random for each connection, so that nobody reads how long this device runs (RFC 7323 §7.1)
+    /// added to our clock: secret and another one for each peer, so that nobody reads how long this device runs
+    /// (RFC 7323 §7.1)
     offset: u32,
     /// the peer's time to echo (`TS.Recent`) and when we heard it
     recent: u32,
@@ -23,7 +24,7 @@ pub struct Stamps {
 }
 
 impl Stamps {
-    /// `offset`: random.
+    /// `offset`: what our clock starts from for this peer.
     pub fn new(offset: u32) -> Stamps {
         Stamps { offset, recent: 0, heard: 0 }
     }

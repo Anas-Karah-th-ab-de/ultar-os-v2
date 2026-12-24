@@ -265,7 +265,7 @@ pub fn too_big(t: &TooBig) {
     let hit = ss.values_mut().find(|s| !s.udp && s.lip == lip && s.rip == rip && (s.lport, s.rport) == t.ports);
     let Some(s) = hit.filter(|s| matches!(s.st, Tcp::Established | Tcp::CloseWait | Tcp::FinWait | Tcp::LastAck)) else { return };
     let on_the_way = t.seq.wrapping_sub(s.snd_una) < s.snd_nxt.wrapping_sub(s.snd_una);
-    if on_the_way && mss < s.smss {
+    if on_the_way && s.payload(mss) < s.smss {
         resend_smaller(s, mss);
     }
 }

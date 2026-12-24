@@ -607,8 +607,48 @@ static int zwei_mode(int port, const char *phase) {
     return fails != 0;
 }
 
+/* nettest senden|holen <address> <port> <KiB>: one transfer with a known content, timed (tcp-verlust.py is the other end:
+ * it answers the bytes sent with their number, and to a number of KiB it sends them) */
+static int transfer(int sending, const char *addr, int port, long kib) {
+    static unsigned char piece[65536];
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    struct timespec t0, t1;
+    long long done = 0, want = kib * 1024LL, right = 1, told = 0;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    inet_pton(AF_INET, addr, &a.sin_addr);
+    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof a) != 0) return printf("UEBERTRAGEN: verbinden errno %d\n", errno), 1;
+    for (unsigned i = 0; i < sizeof piece; i++) piece[i] = i;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    if (sending) {
+        memcpy(piece + sizeof piece - 4, "ENDE", 4);
+        for (long k = 64; k <= kib; k += 64) {
+            piece[sizeof piece - 1] = k < kib ? 'x' : 'E';
+            for (size_t at = 0; at < sizeof piece;) {
+                ssize_t n = send(s, piece + at, sizeof piece - at, 0);
+                if (n <= 0) return printf("UEBERTRAGEN: senden errno %d\n", errno), 1;
+                at += n;
+            }
+            done += sizeof piece;
+        }
+        if (recv(s, &told, 8, MSG_WAITALL) != 8 || told != done) right = 0;
+    } else {
+        long long ask = kib;
+        ssize_t n = send(s, &ask, 8, 0);
+        while ((n = recv(s, piece, sizeof piece, 0)) > 0) {
+            for (ssize_t i = 0; i < n; i += 97) right &= piece[i] == (unsigned char)(done + i);
+            done += n;
+        }
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+    close(s);
+    printf("UEBERTRAGEN: %s %lld %ld ms\n", right && done == want ? "ok" : "falsch", done, ms > 0 ? ms : 1);
+    return !(right && done == want);
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc == 5 && (!strcmp(argv[1], "senden") || !strcmp(argv[1], "holen"))) return transfer(argv[1][0] == 's', argv[2], atoi(argv[3]), atol(argv[4]));
     if (argc >= 4 && !strcmp(argv[1], "zwei")) return zwei_mode(atoi(argv[2]), argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "link")) return link_mode(atoi(argv[2]), argc > 3 ? argv[3] : NULL);
     if (argc < 3) {
