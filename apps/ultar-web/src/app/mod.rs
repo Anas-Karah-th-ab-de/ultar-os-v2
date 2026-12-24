@@ -11,6 +11,7 @@ mod events;
 mod film;
 pub mod handoff;
 mod input;
+pub mod library;
 mod overlay;
 mod page;
 pub mod page_context;

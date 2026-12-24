@@ -44,6 +44,10 @@ pub const MENU_BOOKMARKS: u32 = 12;
 pub const MENU_HISTORY_CLEAR: u32 = 13;
 /// Menu item: keep the shown page, or stop keeping it.
 pub const MENU_BOOKMARK: u32 = 14;
+/// Menu item: the whole history in the library.
+pub const MENU_ALL_HISTORY: u32 = 15;
+/// Menu item: every bookmark in the library.
+pub const MENU_ALL_BOOKMARKS: u32 = 16;
 
 /// The submenus of the browser menu that list pages.
 pub struct Places {

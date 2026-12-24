@@ -1,5 +1,5 @@
-//! Visited pages for the address field's suggestions. Private tabs never add to it. The list
-//! is bounded; the oldest entries go first.
+//! Visited pages, for the address field's suggestions and the library (`app::library`). Private
+//! tabs never add to it. The list is bounded; the oldest entries go first.
 
 use super::store::{self, StoreError};
 use std::path::Path;
@@ -18,6 +18,14 @@ pub struct Entry {
     pub title: String,
     /// Visits.
     pub visits: u32,
+    /// The last visit in seconds since 1970; 0: before the browser kept the time.
+    pub when: u64,
+}
+
+/// Now, in seconds since 1970.
+pub fn now_s() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |d| d.as_secs())
 }
 
 /// The history, most recent last.
@@ -27,8 +35,13 @@ pub struct History {
 }
 
 impl History {
-    /// Records a visit (moves the page to the end).
+    /// Records a visit now (moves the page to the end).
     pub fn visit(&mut self, url: &str, title: &str) {
+        self.visit_at(url, title, now_s());
+    }
+
+    /// Records a visit at `when`.
+    pub fn visit_at(&mut self, url: &str, title: &str, when: u64) {
         if url.is_empty() || url == "about:blank" {
             return;
         }
@@ -43,6 +56,7 @@ impl History {
             url: url.to_string(),
             title: title.to_string(),
             visits: visits.saturating_add(1),
+            when,
         });
     }
 
@@ -78,6 +92,28 @@ impl History {
         self.entries.iter().rev()
     }
 
+    /// The pages whose address or title matches the typed text (every page without one), newest
+    /// first.
+    pub fn matching<'a>(&'a self, typed: &'a str) -> impl Iterator<Item = &'a Entry> {
+        let typed = typed.trim();
+        self.recent().filter(move |e| {
+            e.url.contains(typed) || ultar_i18n::arabic::search_matches(&e.title, typed)
+        })
+    }
+
+    /// Forgets one page; `false` when it was not there.
+    pub fn remove(&mut self, url: &str) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.url != url);
+        self.entries.len() < before
+    }
+
+    /// Forgets the pages visited since `since` (seconds since 1970): a page visited before and
+    /// again since is forgotten too, only its last visit is kept.
+    pub fn forget_since(&mut self, since: u64) {
+        self.entries.retain(|e| e.when < since);
+    }
+
     /// Number of pages.
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -93,20 +129,23 @@ impl History {
         self.entries.clear();
     }
 
-    /// Reads the file (`url  title  visits` lines).
+    /// Reads the file (`url  title  visits  when` lines; without `when` in a file of a browser
+    /// that did not keep the time).
     pub fn load(path: &Path) -> Result<History, StoreError> {
         let mut h = History::default();
         for (n, row) in store::read(path)?.into_iter().enumerate() {
-            let [url, title, visits] = row.as_slice() else {
+            let (url, title, visits, when) = match row.as_slice() {
+                [url, title, visits] => (url, title, visits, "0"),
+                [url, title, visits, when] => (url, title, visits, when.as_str()),
+                _ => return Err(StoreError::Damaged(n + 1)),
+            };
+            let (Ok(visits), Ok(when)) = (visits.parse::<u32>(), when.parse::<u64>()) else {
                 return Err(StoreError::Damaged(n + 1));
             };
-            let visits = visits
-                .parse::<u32>()
-                .map_err(|_| StoreError::Damaged(n + 1))?;
             if crate::url::host_of(url).is_none() {
                 return Err(StoreError::Damaged(n + 1));
             }
-            h.visit(url, title);
+            h.visit_at(url, title, when);
             if let Some(last) = h.entries.last_mut() {
                 last.visits = visits;
             }
@@ -119,7 +158,10 @@ impl History {
         let rows: Vec<Vec<String>> = self
             .entries
             .iter()
-            .map(|e| vec![e.url.clone(), e.title.clone(), e.visits.to_string()])
+            .map(|e| {
+                let (visits, when) = (e.visits.to_string(), e.when.to_string());
+                vec![e.url.clone(), e.title.clone(), visits, when]
+            })
             .collect();
         store::write(path, &rows)
     }
@@ -128,6 +170,31 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file written before the times were kept is read; single pages and the last hour go.
+    #[test]
+    fn times_old_files_and_forgetting_a_part() {
+        let dir = std::env::temp_dir().join(format!("ultar-web-when-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("h.tsv");
+        std::fs::write(&path, "https://old.example/\tAlt\t3\n").unwrap();
+        let mut h = History::load(&path).unwrap();
+        assert_eq!((h.recent().next().unwrap().visits, h.entries[0].when), (3, 0));
+        h.visit_at("https://a.example/", "A", 1_000);
+        h.visit_at("https://b.example/", "B", 5_000);
+        h.save(&path).unwrap();
+        assert_eq!(History::load(&path).unwrap(), h);
+        let found: Vec<&str> = h.matching("").map(|e| e.title.as_str()).collect();
+        assert_eq!(found, ["B", "A", "Alt"]);
+        assert_eq!(h.matching("b.example").count(), 1);
+        h.forget_since(4_000);
+        assert_eq!(h.len(), 2);
+        assert!(h.remove("https://old.example/") && !h.remove("https://old.example/"));
+        assert_eq!(h.recent().next().unwrap().title, "A");
+        std::fs::write(&path, "https://a/\tt\t1\tx\n").unwrap();
+        assert!(History::load(&path).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn visits_suggestions_limits_and_file() {

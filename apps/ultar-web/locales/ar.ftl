@@ -137,3 +137,32 @@ web.menu.zoom = التكبير
 web.menu.zoom_percent = {percent} %
 
 web.paste.cut = النص طويل جداً: أُلصق أوله فقط.
+
+# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+web.menu.history_all = السجل كاملاً…
+web.menu.bookmarks_all = إدارة الإشارات المرجعية…
+web.library.title = المكتبة
+web.library.search = البحث بالاسم أو العنوان
+web.library.today = اليوم
+web.library.yesterday = أمس
+web.library.week = هذا الأسبوع
+web.library.earlier = أقدم من ذلك
+web.library.no_bookmarks = لا إشارات مرجعية بعد
+web.library.not_found = لا توجد صفحة بهذا الاسم أو العنوان
+web.library.more = هناك {count} أخرى؛ ابحث للعثور عليها
+web.library.row = خيارات {name}
+web.library.new_tab = فتح في تبويب جديد
+web.library.copy = نسخ العنوان
+web.library.copied = نُسخ العنوان.
+web.library.rename = تغيير الاسم…
+web.library.name = الاسم
+web.library.save = حفظ
+web.library.cancel = إلغاء
+web.library.removed = أُزيلت الإشارة المرجعية.
+web.library.undo = تراجع
+web.library.forget_page = حذف من السجل
+web.library.span = المدة المراد حذفها
+web.library.span.hour = الساعة الأخيرة
+web.library.span.today = اليوم
+web.library.span.all = كل السجل
+web.library.forget = حذف

@@ -23,6 +23,8 @@ pub enum Overlay {
     Settings(SettingsDialog),
     /// The password vault.
     Vault(crate::chrome::vault::VaultPanel),
+    /// The bookmarks and the history.
+    Library(crate::chrome::library::LibrarySheet),
 }
 
 impl Overlay {
@@ -34,6 +36,7 @@ impl Overlay {
             Overlay::Downloads(p) => Some(p.dialog),
             Overlay::Settings(d) => Some(d.dialog),
             Overlay::Vault(p) => Some(p.dialog),
+            Overlay::Library(p) => Some(p.dialog),
         }
     }
 
@@ -177,6 +180,7 @@ impl<E: WebEngine> Browser<E> {
             Overlay::Downloads(p) => return self.downloads_action(&p, action),
             Overlay::Settings(d) => return self.settings_action(&d, action),
             Overlay::Vault(p) => return self.vault_action(&p, action),
+            Overlay::Library(p) => return self.library_action(&p, action),
         }
         Ok(true)
     }

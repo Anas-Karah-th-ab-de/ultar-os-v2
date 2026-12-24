@@ -137,3 +137,32 @@ web.menu.zoom = Zoom
 web.menu.zoom_percent = {percent} %
 
 web.paste.cut = The text was too long: only its beginning was pasted.
+
+# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+web.menu.history_all = Full history…
+web.menu.bookmarks_all = Manage bookmarks…
+web.library.title = Library
+web.library.search = Search by name or address
+web.library.today = Today
+web.library.yesterday = Yesterday
+web.library.week = This week
+web.library.earlier = Earlier
+web.library.no_bookmarks = No bookmarks yet
+web.library.not_found = No page with this name or address
+web.library.more = {count} more – search to find them
+web.library.row = Options for {name}
+web.library.new_tab = Open in a new tab
+web.library.copy = Copy address
+web.library.copied = Address copied.
+web.library.rename = Rename…
+web.library.name = Name
+web.library.save = Save
+web.library.cancel = Cancel
+web.library.removed = Bookmark removed.
+web.library.undo = Undo
+web.library.forget_page = Delete from history
+web.library.span = Period to delete
+web.library.span.hour = Last hour
+web.library.span.today = Today
+web.library.span.all = Everything
+web.library.forget = Delete

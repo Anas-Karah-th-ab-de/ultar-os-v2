@@ -8,6 +8,7 @@
 //! tab, start page or page, protection state) and otherwise sets states in place, so typing
 //! and focus are never disturbed by page events.
 
+pub mod library;
 pub mod panels;
 pub mod vault;
 

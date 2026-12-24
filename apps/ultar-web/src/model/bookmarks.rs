@@ -22,6 +22,8 @@ pub struct Bookmark {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bookmarks {
     list: Vec<Bookmark>,
+    /// The one removed last and its place, for "undo" (never written).
+    removed: Option<(usize, Bookmark)>,
 }
 
 impl Bookmarks {
@@ -40,9 +42,32 @@ impl Bookmarks {
 
     /// Removes the bookmark of `url`; `false` when there is none.
     pub fn remove(&mut self, url: &str) -> bool {
-        let before = self.list.len();
-        self.list.retain(|b| b.url != url);
-        self.list.len() < before
+        let Some(at) = self.list.iter().position(|b| b.url == url) else {
+            return false;
+        };
+        self.removed = Some((at, self.list.remove(at)));
+        true
+    }
+
+    /// Puts the bookmark removed last back to its place; `false` when there is none, or its
+    /// page was kept again meanwhile.
+    pub fn undo_remove(&mut self) -> bool {
+        match self.removed.take() {
+            Some((at, b)) if !self.has(&b.url) => {
+                self.list.insert(at.min(self.list.len()), b);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Gives the bookmark of `url` another name; without one the page's address is shown.
+    pub fn rename(&mut self, url: &str, title: &str) -> bool {
+        let Some(b) = self.list.iter_mut().find(|b| b.url == url) else {
+            return false;
+        };
+        b.title = title.trim().chars().take(MAX_TITLE).collect();
+        true
     }
 
     /// `true` when `url` is kept.
@@ -111,5 +136,11 @@ mod tests {
         assert!(b.remove("https://a.example/"));
         assert!(!b.remove("https://a.example/"));
         assert_eq!(b.newest().count(), 1);
+        // back at its place, once
+        assert!(b.undo_remove() && !b.undo_remove());
+        assert_eq!(b.newest().last().unwrap().url, "https://a.example/");
+        assert!(b.rename("https://a.example/", "  Bibliothek \n"));
+        assert_eq!(b.newest().last().unwrap().title, "Bibliothek");
+        assert!(!b.rename("https://c.example/", "x"));
     }
 }
