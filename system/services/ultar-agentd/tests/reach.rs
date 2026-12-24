@@ -4,6 +4,7 @@
 //! are open, and what the helper did.
 
 mod log_sink;
+mod stand_ins;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -108,50 +109,6 @@ struct Bench {
     seen: Arc<Seen>,
 }
 
-fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{FocusReply, LookOutcome, LookReply};
-    use ultar_bus::messages::capture_sight::{Kind, Node, SeenOutcome, SeenReply, Source, Window};
-    let s = seen.clone();
-    world.serve("system.stand_in", "capture", move |request| {
-        match request.method() {
-            // what the window shows (the compositor left out what is not the helper's to see)
-            "region" => {
-                s.captured.store(true, Ordering::SeqCst);
-                let line = Node {
-                    role: "text".into(),
-                    name: "Invoice 42".into(),
-                    ..Node::default()
-                };
-                let window = Window {
-                    kind: Kind::Window,
-                    app: "org.ultar.office".into(),
-                    title: "Invoice".into(),
-                    source: Source::Told,
-                    nodes: vec![line],
-                };
-                let outcome = SeenOutcome::Windows(vec![window]);
-                let _ = request.reply(&SeenReply { outcome });
-            }
-            "at" => {
-                let outcome = SeenOutcome::Hidden;
-                let _ = request.reply(&SeenReply { outcome });
-            }
-            "focus" => {
-                let _ = request.reply(&FocusReply {
-                    app: "org.ultar.office".into(),
-                    title: "Invoice".into(),
-                });
-            }
-            // no model that sees pictures here: the picture is taken but nobody describes it
-            "look" => {
-                let outcome = LookOutcome::Failed;
-                let _ = request.reply(&LookReply { outcome });
-            }
-            _ => {}
-        }
-    });
-}
-
 /// The system dialog: notes what it was asked to name, and answers as the person does.
 fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
@@ -222,7 +179,8 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         ..Seen::default()
     });
     serve_model(&world, &seen);
-    serve_capture(&world, &seen);
+    let captured = seen.clone();
+    stand_ins::serve_capture(&world, move || captured.captured.store(true, Ordering::SeqCst));
     serve_call(&world, &seen);
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {

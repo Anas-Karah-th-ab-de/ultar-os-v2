@@ -159,13 +159,8 @@ fn daemon(world: &World, socket: &Path) -> ultar_svckit::testkit::Daemon {
     world.spawn(program, "system.captured", &args)
 }
 
-#[test]
-fn the_helper_gets_texts_and_controls_and_never_a_password() {
-    const IDS: [&str; 4] = ["system.captured", "system.ocrd", "system.agentd", "app.spy"];
-    let world = World::new("sight", POLICY, &IDS);
-    let socket = world.dir.join("compositor.sock");
-    let stop = Arc::new(AtomicBool::new(false));
-    let mut service = daemon(&world, &socket);
+/// The text recognition: every picture says one line.
+fn reader(world: &World) {
     world.serve("system.ocrd", "ocr", |request| {
         let line = TextLine {
             text: "Summe 120,00".into(),
@@ -176,29 +171,62 @@ fn the_helper_gets_texts_and_controls_and_never_a_password() {
         let outcome = ReadOutcome::Lines(vec![line]);
         let _ = request.reply(&ReadReply { outcome });
     });
-    let helper = world.client("system.agentd");
-    assert!(wait_until(WAIT, || {
-        let reply = call(&helper, &Tree {});
-        reply.is_ok_and(|r| r.outcome == SeenOutcome::NoDisplay)
-    }));
-    compositor(socket.clone(), stop.clone());
-    let nothing = SeenOutcome::Nothing;
-    assert!(wait_until(WAIT, || call(&helper, &Tree {})
-        .is_ok_and(|r| r.outcome == nothing)));
-    form(socket.clone());
-    assert!(wait_until(WAIT, || region(&helper).len() == 1));
-    let SeenOutcome::Windows(front) = call(&helper, &Tree {}).unwrap().outcome else {
-        panic!("no window in front");
-    };
-    check_the_form(&front[0]);
-    // the pixel in the middle of the button: the button, and no other control
-    let (x, y, w, h) = find(&front[0], "Sichern").place;
+}
+
+/// A corner of the screen where no window is.
+const CORNER: Region = Region {
+    output: None,
+    part: Part {
+        x: 0,
+        y: 0,
+        w: 5,
+        h: 5,
+    },
+};
+
+/// The pixel in the middle of the button: the button, and no other control.
+fn check_the_button(helper: &Client, form: &Window) {
+    let (x, y, w, h) = find(form, "Sichern").place;
     let point = Some((0, x as u32 + w / 2, y as u32 + h / 2));
-    let SeenOutcome::Windows(there) = call(&helper, &At { point }).unwrap().outcome else {
+    let SeenOutcome::Windows(there) = call(helper, &At { point }).unwrap().outcome else {
         panic!("nothing there");
     };
     assert_eq!(there[0].nodes.last().unwrap().name, "Sichern");
     assert!(there[0].nodes.iter().all(|n| n.name != "Name"));
+}
+
+fn check_nobody_else(spy: &Client) {
+    for refused in [
+        spy.call(&Tree {}, WAIT).err(),
+        spy.call(&At::default(), WAIT).err(),
+        spy.call(&Region::default(), WAIT).err(),
+    ] {
+        let denied = BusError::Remote(ErrorCode::PermissionDenied);
+        assert_eq!(refused.map(|e| e.to_string()), Some(denied.to_string()));
+    }
+}
+
+#[test]
+fn the_helper_gets_texts_and_controls_and_never_a_password() {
+    const IDS: [&str; 4] = ["system.captured", "system.ocrd", "system.agentd", "app.spy"];
+    let world = World::new("sight", POLICY, &IDS);
+    let socket = world.dir.join("compositor.sock");
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut service = daemon(&world, &socket);
+    reader(&world);
+    let helper = world.client("system.agentd");
+    let front = || call(&helper, &Tree {}).map(|r| r.outcome);
+    let is = |wanted: SeenOutcome| wait_until(WAIT, || front().is_ok_and(|o| o == wanted));
+    assert!(is(SeenOutcome::NoDisplay));
+    compositor(socket.clone(), stop.clone());
+    assert!(is(SeenOutcome::Nothing));
+    form(socket.clone());
+    assert!(wait_until(WAIT, || region(&helper).len() == 1));
+    let SeenOutcome::Windows(windows) = front().unwrap() else {
+        panic!("no window in front");
+    };
+    check_the_form(&windows[0]);
+    check_the_button(&helper, &windows[0]);
 
     foreign(socket.clone());
     let mut windows = Vec::new();
@@ -209,26 +237,8 @@ fn the_helper_gets_texts_and_controls_and_never_a_password() {
     let foreign = windows.iter().find(|w| w.title == "Rechnung.exe").unwrap();
     assert_eq!(foreign.source, Source::Read);
     assert_eq!(foreign.nodes[0].name, "Summe 120,00");
-    // a corner of the screen where no window is
-    let corner = Region {
-        output: None,
-        part: Part {
-            x: 0,
-            y: 0,
-            w: 5,
-            h: 5,
-        },
-    };
-    assert_eq!(call(&helper, &corner).unwrap().outcome, SeenOutcome::Nothing);
-    let spy = world.client("app.spy");
-    for refused in [
-        spy.call(&Tree {}, WAIT).err(),
-        spy.call(&At::default(), WAIT).err(),
-        spy.call(&Region::default(), WAIT).err(),
-    ] {
-        let denied = BusError::Remote(ErrorCode::PermissionDenied);
-        assert_eq!(refused.map(|e| e.to_string()), Some(denied.to_string()));
-    }
+    assert_eq!(call(&helper, &CORNER).unwrap().outcome, SeenOutcome::Nothing);
+    check_nobody_else(&world.client("app.spy"));
     assert_eq!(service.terminate(), Some(0));
     stop.store(true, Ordering::SeqCst);
 }
