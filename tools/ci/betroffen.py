@@ -57,7 +57,8 @@ AREAS = (
     ("workflow", [WORKFLOW, "tools/ci/betroffen.py", "tools/ci/umgebung.sh"], EVERY),
     # the pieces of the jobs, each with its own test in `gate`; what they decide about main's jobs no job can show
     ("ci-tests", ["tools/ci/test-*.sh", "tools/ci/zug_bestanden.py", "tools/ci/letzter_erfolg.py", "tools/ci/stabilitaet.py",
-                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256"], frozenset()),
+                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/kern-test/tore_test.py",
+                  "tools/kern-test/test-vorbau.sh", "tools/kern-test/gegenprobe.py", "tools/kern-test/gegenproben.toml"], frozenset()),
     ("ci-qemu", ["tools/ci/bestanden.sh", "tools/ci/protokolle.sh", "tools/ci/kern-teile.sh", "tools/ci/nachweise.py",
                  "tools/ci/reste-beenden.sh"], QEMU),
     ("ci-build", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
@@ -477,6 +478,7 @@ CASES = (
     ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design"}),
     ("design tool", ["tools/design-conformance/static_checks.py"], {"design"}),
     ("other workflow", [".github/workflows/ui-budgets.yml"], set()),
+    ("faults of the weekly counter-check", ["tools/kern-test/gegenproben.toml"], set()),
     ("this workflow", [".github/workflows/ci.yml"], EVERY),
     ("this script", ["tools/ci/betroffen.py"], EVERY),
     ("supply-chain rules", ["deny.toml"], {"supply_chain"}),

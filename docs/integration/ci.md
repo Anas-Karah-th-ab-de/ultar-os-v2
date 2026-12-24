@@ -59,7 +59,7 @@ QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Dat
 `tools/vm/vmware-vm.py`, baut aber keinen Kern; `reproduzierbar.sh` nutzt `tools/vm` im Teil `abbild`.
 
 Bis zum 24.12.2026 zählten die Zeilen „Auslieferung“, „von Hand“, `assets/` und `ocr/` als unbekannt, und `ci.yml` startete als Ganzes jeden
-Job: von den letzten sieben Zügen lief `repro_image` in sechs, nach den neuen Regeln in vier (je einmal wegen fremder Pakete, `reproduzierbar.sh`,
+Job: von den letzten sieben Zügen lief `repro_image` in fünf, nach den neuen Regeln in vier (je einmal wegen fremder Pakete, `reproduzierbar.sh`,
 `bau-wurzel.sh` und `betroffen.py` selbst; nachgerechnet an den Merge-Commits).
 
 Zusätzlich (seit 10.12.2026): eine Änderung an einer Kiste, die die Fuzz-Ziele bauen (Pfadabhängigkeiten von
@@ -106,6 +106,15 @@ im Job `test` `--lauf test`. `ci.sh --tor NAME…` fährt einzelne Tore, `--list
   fehlendes Werkzeug nur „skip“: `STICK-SCHREIBEN` und `FREMD-PLATTEN` liefen nie, `SEAL-E2E` nie ganz, `APPS-FUNKTION` in keinem Job.
 - **Neues Tor:** eine Zeile. Ein Skript in `tools/kern-test/`, das kein Tor hat und das niemand ruft, meldet der Selbsttest
   (`tore.py --selbsttest`), bis es ein Tor oder in `tore_test.py` einen Grund hat.
+
+### Gegenproben
+
+Ein grünes Tor sagt nur etwas, wenn es bei einem Fehler rot wird. `tools/kern-test/gegenproben.toml` kennt je Tor einen Fehler: eine Zeile im
+Quelltext, was sie kaputt macht, und die Worte, mit denen das Tor rot werden muss. `gegenprobe.py --lauf [TOR…]` baut jeden in eine Kopie der Quellen
+(Kern, Treiber, Lader: nebeneinander in eigenen Kopien; Programme: nacheinander im Arbeitsordner, danach zurückgestellt), fährt das Tor und ist rot, wenn
+eines grün blieb oder aus einem anderen Grund rot war. Der Ablauf `gegenprobe.yml` fährt alle einmal in der Woche (Sonntag 06:23 UTC), nie ein Zug;
+Protokolle unter `gegenprobe/<TOR>/ausgabe.txt`. Passt eine Zeile nicht mehr zum Quelltext oder hat ein neues Tor keinen Fehler, warnt der Job `gate`
+(`--pruefen`); der Wochenlauf ist damit rot. Ein neues Tor bekommt seinen Fehler mit in die Liste.
 
 ### Umgebung oder Code
 

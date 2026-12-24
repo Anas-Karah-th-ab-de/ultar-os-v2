@@ -140,6 +140,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           python3 -I tools/kern-test/tore.py --selbsttest
+          # the fault of every gate still fits the sources (built and run by gegenprobe.yml): a warning, mended for that run
+          python3 -I tools/kern-test/gegenprobe.py --selbsttest && python3 -I tools/kern-test/gegenprobe.py --pruefen
           bash tools/kern-test/test-vorbau.sh
           bash tools/ci/test-baupfad.sh && bash tools/ci/test-umgebung.sh && bash tools/kern-test/runner-prep.sh --selbsttest
           bash tools/ci/testlauf.sh --selbsttest && bash tools/fuzz/test-run.sh
