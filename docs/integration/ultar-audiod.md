@@ -27,7 +27,7 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
   reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
 
 Im Abbild (`rootfs/etc/ultar/services/audiod.toml`): Benutzer 823, Gruppe 830, Recht `sound`, Zustand in
-`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.camera:launcher,app.foreign:profile`.
+`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.media:launcher,app.camera:launcher,app.foreign:profile`.
 
 ### Strom-Protokoll (`system/core/ultar-audio-stream`, Crate `ultar-audio-stream`)
 
@@ -180,7 +180,7 @@ seiner Identität (`Policy::may_call(identität, "audio", methode)`), nicht in e
 
 Wer das Recht nicht hat, bekommt `Denied`. Ein reiner Wiedergabe-Client kann nicht aufnehmen, auch
 nicht „im Duplex“. Aktuell: `system.calld` (`audio.call`, `audio.capture`, `audio.ring`), `system.mediad`
-(`audio.play`), `system.voiced` (`audio.capture`, `audio.play`), `app.browser` (`audio.play`).
+(`audio.play`), `system.voiced` (`audio.capture`, `audio.play`), `app.browser` und `app.media` (`audio.play`).
 Beweis: `engine_tests::rights_decide_who_plays_what_and_who_records`,
 `tests/sound_process.rs` (echter Prozess: `app.nobody` verweigert in allen Fällen, Medien-Client
 kann nicht aufnehmen, Bus-Aufruf ohne Recht → `PermissionDenied`).
@@ -251,16 +251,21 @@ Dienstes `launcher`, alle 60 s,
    Ordner der Seitenzelle und leitet ihn mit einem Relay (`media/relay.rs`) unter der Benutzer-ID
    des Browsers an `app.browser.sock` weiter (die Seitenzelle war die des am 21.12.2026 entfernten Servo-Hosts; der
    WPE-Host baut keine Zelle und spielt direkt in `app.browser.sock`).
-Auf dem Ultar-Kern ist der Weg nicht belegt: ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht
-(Prozess-ID 0), wird abgewiesen; eine Seitenzelle mit eigenem Pid-Namensraum braucht dafür eine Lösung.
+Eine Prozess-ID 0 ist eine gültige Antwort des Kerns (der Peer lebt in einem Pid-Namensraum, den `audiod` nicht
+sieht; `ultar_sys` `raw_ucred.rs`, Tests `raw_tests.rs`): entschieden wird nach der Benutzer-ID, die der Kern beim
+`connect` festhält, nie nach der Prozess-ID.
+
+### Medien-App
+
+`app.media:launcher`: der Medienspieler spielt an `app.media.sock` (Regel `audio.play`, keine Aufnahme). Bis zum
+24.12.2026 ging er an den Socket des Browsers und wurde dort wegen seiner anderen Benutzer-ID abgewiesen: **jede
+Datei lief ohne Ton**.
 
 ### Grenzen des Kerns
 
 * `SO_PEERCRED` und Benutzer-IDs gibt es im Ultar-Kern (`cred.rs`, `uds.rs`, Option 17): die
   Prüfung von `audiod` gilt dort wie auf Linux, Anrufe, Medien und Sprachsteuerung behalten ihren
-  Ton. Nur ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht (Prozess-ID 0),
-  wird von `ultar_sys::peer_credentials` abgewiesen, auch mit der richtigen Benutzer-ID; Dienste
-  im selben Namensraum sind nicht betroffen. Ein älterer Kern ohne die Option
+  Ton. Ein älterer Kern ohne die Option
   (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
 * `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
   Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
