@@ -52,7 +52,7 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
 | `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
 | `wp_viewporter` | 1 | a part of the buffer shown at a size of its own (nearest scaling); Wine's Wayland driver needs it (since 2026-12-24) |
-| `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
+| `wl_data_device_manager` | 3 | clipboard both ways (text, HTML, pictures, links, ≤ 8 types, ≤ 16 MiB each) and drag and drop (both below) |
 
 ## Behaviour and limits
 
@@ -73,16 +73,21 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
   8 s; the compositor allows 10 s). Without them the copy is cancelled and the paste returns
   nothing – the compositor is never asked for something it would refuse.
 
-### Drag and drop (`src/drag.rs`, since 2026-12-23)
+### Drag and drop (`src/drag.rs`, inside a window since 2026-12-23, between windows since 2026-12-24)
 
-Inside **one window** of the app (tabs, files in a list, a piece of text), any type: the button is held on that
-window, so the compositor keeps sending the pointer's way to it, and the bridge makes `enter`, `motion`, `leave` and
-`drop` of it. The data goes through a pipe from the app's source to the app's reader and never leaves the cell.
-A drag starts only from a press still held (its serial); it ends without a drop when nobody takes the type or no
-action is agreed, outside the window, with Escape (the app does not get that key) and when the compositor takes the
-pointer. The app's drag picture is not shown. Between two windows and to other apps nothing is dragged: the
-compositor's protocol tells a target only about the finished drop and the source nothing at all, and no system app
-reads such a drop yet.
+Inside the app's own windows and to and from every other window, any type. The bridge hands `start_drag` on to the
+compositor (`StartDrag`, `docs/COMPOSITOR.md` §2b) and makes `enter`, `motion`, `leave` and `drop` of what the compositor
+tells about the surface under the pointer; the types the program accepts become the answer `AcceptDrag`. Data between two
+windows of the app goes through a pipe from its source to its reader and never leaves the cell; from or to another app it
+goes through the compositor, once, after the person let go there. A drag starts only from a press still held (its
+serial); it ends without a drop when nobody takes the type or no action is agreed, over nothing, with Escape (the app does
+not get that key) and with the lock. The app's drag picture is not shown.
+
+### Clipboard (`src/data.rs`, `src/types.rs`, `src/transfers.rs`)
+
+Up to 8 types each way: text under all its usual names, HTML, pictures, links. Several reads at once wait in line (the
+compositor allows one transfer per reader); a read that cannot be answered – nothing there, an unknown type, no focus –
+closes the program's pipe at once, so no program waits for ever.
 
 ### Files of the person (`src/files`, since 2026-12-24)
 
@@ -100,8 +105,6 @@ the channel nothing changes.
   needs the package in the Linux area and, for windows of their own, a window manager in the bridge (`xwayland_shell_v1`,
   placing, focus, clipboard). The other way, one X screen in one window, would work with the bridge as it is, but
   without any window handling. Wine has its own Wayland driver, GTK, Qt, SDL, Firefox and Chromium as well.
-* **Drag between two windows of the app**: a client is told neither where its windows lie nor, during a drag, over which
-  one the pointer is. It needs an event of the compositor's protocol for drags of the same client.
 
 ### Not supported
 
@@ -111,7 +114,7 @@ the channel nothing changes.
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
 * No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
-  no primary selection, no drag and drop between windows, no fractional scale (integer scale,
+  no primary selection, no drag picture, no fractional scale (integer scale,
   nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
 * Popups: shown as native popups of their window, at most 8 per window, nested popups are placed
