@@ -83,10 +83,10 @@ python3 tools/release/release-tor.py stand
 
 | Messgröße | Ziel | Lage am 24.12.2026 |
 |---|---|---|
-| Grüne Läufe auf `main` in Folge | 20 | Serie nach sechs grünen Läufen gebrochen |
+| Grüne Läufe auf `main` in Folge | 20 | Serie nach sechs grünen Läufen gebrochen, danach neu begonnen |
 | Fehlerfreie Nächte in Folge | 14 | 0; alle fünf bisherigen Nachtläufe rot |
 
-Letzte bekannte Ursachen: Reste abgebrochener Läufe auf eigenen Läufern (PR #233) und unstete Prüfungen für Ton und Platten, für die
+Letzte bekannte Ursachen: Reste abgebrochener Läufe auf eigenen Läufern (Behebung mit PR #233) und unstete Prüfungen für Ton und Platten, für die
 Behebungen auf `main` sind.
 
 ## Eintrag ergänzen
