@@ -8,7 +8,7 @@ use common::*;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh_view::{Button, EndReason, RemoteInput, ViewEvent};
 use ultar_remote::app::{Phase, RemoteApp, Wish, WAIT_LIMIT};
-use ultar_remote::port::PortEvent;
+use ultar_remote::port::{FakePort, PortEvent};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::snapshot::{render, Image};
 use ultar_ui::Point;
@@ -234,6 +234,49 @@ fn characters_travel_as_themselves_and_shortcuts_as_key_codes() {
             k(29, false)
         ]
     );
+}
+
+/// Every key is for the other device, Tab and Enter too; the toolbar has the keyboard only
+/// after Ctrl+Alt+Home, until Escape or a press on the picture (which does nothing there).
+#[test]
+fn the_keyboard_is_at_the_other_device_until_the_person_goes_to_the_toolbar() {
+    let (mut app, port) = fresh();
+    let now = Instant::now();
+    assert!(!app.takes_keys(), "no session");
+    running(&mut app, &port, now);
+    assert!(app.takes_keys());
+    let press = |app: &mut RemoteApp, key, both| {
+        let modifiers = Modifiers {
+            ctrl: both,
+            alt: both,
+            ..Modifiers::default()
+        };
+        app.key(Event::Key { key, modifiers }).unwrap();
+    };
+    press(&mut app, Key::Tab, false);
+    let sent = |port: &FakePort| std::mem::take(&mut port.0.borrow_mut().inputs);
+    let k = |code, down| RemoteInput::Key { code, down };
+    assert_eq!(sent(&port), [k(15, true), k(15, false)]);
+    for back in ["escape", "press"] {
+        press(&mut app, Key::Home, true);
+        assert!(!app.takes_keys(), "{back}: the toolbar has it");
+        let first = find(&mut app, "remote.keys");
+        assert_eq!(app.ui.focused(), Some(first));
+        press(&mut app, Key::Enter, false);
+        assert_eq!(sent(&port), [], "{back}");
+        if back == "escape" {
+            press(&mut app, Key::Escape, false);
+        } else {
+            let p = at(&mut app, 20, 20);
+            mouse(&mut app, p, PointerButton::Primary, true);
+            mouse(&mut app, p, PointerButton::Primary, false);
+        }
+        assert!(app.takes_keys(), "{back}");
+        assert_eq!(sent(&port), [], "{back} is for this window");
+    }
+    let p = at(&mut app, 20, 20);
+    mouse(&mut app, p, PointerButton::Primary, true);
+    assert_eq!(sent(&port).len(), 1, "the next press arrives");
 }
 
 /// The person at the other device draws the shown window larger: the picture starts again in

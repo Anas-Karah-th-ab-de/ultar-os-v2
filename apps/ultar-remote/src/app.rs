@@ -1,7 +1,9 @@
 //! The window of the remote view: choose a device, wait for its person to say yes, then the
-//! other screen with a toolbar (stop, full screen, picture quality, send keys). Pointer and
-//! keys over the picture go to the other device. When the session ends the window says why
-//! (refused, stopped, locked, connection lost) and offers to try again.
+//! other screen with a toolbar (stop, full screen, picture quality, send keys). The pointer
+//! over the picture and every key go to the other device, Tab and Enter too; the toolbar has
+//! the keyboard after a click on it or Ctrl+Alt+Home, until Escape or a click on the picture.
+//! When the session ends the window says why (refused, stopped, locked, connection lost) and
+//! offers to try again.
 
 use crate::keys::{self, Combo};
 use crate::picture::{self, Quality, Remote};
@@ -444,12 +446,24 @@ impl RemoteApp {
         }
     }
 
-    /// A pointer event of the window: over the picture it goes to the other device.
+    /// The keys belong to the other device: a session runs and nothing in the toolbar has the
+    /// keyboard.
+    pub fn takes_keys(&self) -> bool {
+        self.phase == Phase::Running && self.ui.focused().is_none()
+    }
+
+    /// A pointer event of the window: over the picture it goes to the other device. A press
+    /// there while the toolbar has the keyboard only gives it back.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         if self.phase != Phase::Running {
             return Ok(());
         }
         match event {
+            Event::PointerDown { pos, .. }
+                if !self.takes_keys() && self.remote_at(pos, false).is_some() =>
+            {
+                return self.rebuild();
+            }
             Event::PointerMove { pos } => {
                 if let Some(at) = self.remote_at(pos, self.mouse.held.is_some()) {
                     if self.mouse.pending != Some(at) {
@@ -495,8 +509,9 @@ impl RemoteApp {
         Ok(())
     }
 
-    /// A key the toolbar did not use, or a character typed as a whole: F11 is the window's own,
-    /// everything else goes to the other device, a character as itself (`keys.rs`).
+    /// A key for the app: F11 and Ctrl+Alt+Home are the window's own, everything else goes to
+    /// the other device, a character as itself (`keys.rs`). While the toolbar has the keyboard
+    /// only Escape, which gives it back.
     pub fn key(&mut self, event: Event) -> Result<(), UiError> {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
@@ -507,10 +522,20 @@ impl RemoteApp {
         if self.phase != Phase::Running {
             return Ok(());
         }
-        if let Some(seq) = keys::sequence(key, modifiers) {
-            for input in seq {
-                self.send(input);
-            }
+        if key == Key::Home && modifiers.ctrl && modifiers.alt {
+            return match self.nodes.keys {
+                Some(first) => self.ui.focus_with_ring(first),
+                None => Ok(()),
+            };
+        }
+        if !self.takes_keys() {
+            return match key {
+                Key::Escape => self.rebuild(),
+                _ => Ok(()),
+            };
+        }
+        for input in keys::sequence(key, modifiers).unwrap_or_default() {
+            self.send(input);
         }
         Ok(())
     }
