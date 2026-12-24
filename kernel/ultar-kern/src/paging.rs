@@ -67,10 +67,18 @@ pub fn big_window() -> bool {
     BIG_OK.load(Ordering::Relaxed)
 }
 
-/// Megabytes a process can map in one piece below 2 GiB (`/proc/ultar_low_mb`): the start program of
-/// the Android runtime sizes the heap by it.
-pub fn low_room_mb() -> u64 {
+/// Megabytes a process can map in one piece below 2 GiB.
+pub fn low_piece_mb() -> u64 {
     low_window(USER_LOW, USER_LOW).map_or(0, |w| w.1.saturating_sub(w.0.max(USER_LOW))) >> 20
+}
+
+/// Megabytes below 2 GiB a program should plan with (`/proc/ultar_low_mb`): the start program of the Android
+/// runtime sizes the heap by it. The largest piece – but with less than 4 GiB of memory no more than the first
+/// window holds, also where KPTI leaves a program all of them: Android asks for 4 GiB, below that the heap stays
+/// small (OFFEN-PLAN 3.22).
+pub fn low_room_mb() -> u64 {
+    let first = (USER_LOW_END - USER_LOW) >> 20;
+    low_piece_mb().min(if crate::mem::large() { u64::MAX } else { first })
 }
 
 /// Whether the firmware framebuffer lies in the second low window (it then stays closed).

@@ -326,7 +326,7 @@ impl Core {
 
 /// What the cell of `key` gets as its standard input; its program is told where it matters.
 fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
-    if relays(key) {
+    if relay::relays(key) {
         spawn::Input::Relay
     } else if crate::cellfiles::has_channel(key) {
         let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();

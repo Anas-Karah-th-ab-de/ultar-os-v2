@@ -227,8 +227,19 @@ static void *low_map(size_t len) {
     return p == MAP_FAILED ? NULL : p;
 }
 
+// With KPTI the pages of a program below 2 GiB hang in its own view alone (kernel, paging/sicht.rs): there the whole
+// first window is open however little memory the machine has.
+static int own_view(void) {
+    char line[16] = "";
+    FILE *f = fopen("/proc/ultar/kpti", "r");
+    int on = f && fgets(line, sizeof line, f) && !strncmp(line, "kpti an", 7);
+    if (f) fclose(f);
+    return on;
+}
+
 // The largest piece below 2 GiB (OFFEN-PLAN 3.16): all of the room but the second window, in one piece. This is
-// what a 32-bit Windows program or a runtime can have at most as long as the kernel's direct map lies there.
+// what a 32-bit Windows program or a runtime can have at most as long as the kernel's direct map lies there. The number
+// in /proc is what a program should plan with: with less than 4 GiB of memory it stays small also with KPTI.
 static void largest_piece_below_2g(void) {
     long room = 0;
     FILE *f = fopen("/proc/ultar_low_mb", "r");
@@ -241,9 +252,10 @@ static void largest_piece_below_2g(void) {
         if (p) munmap(p, mid << 20), fits = mid;
         else no = mid;
     }
+    int own = own_view();
     char what[120];
-    snprintf(what, sizeof what, "largest piece below 2 GiB: %zu MiB of %ld MiB room", fits, room);
-    check(read_ok && (long)fits == room, what);
+    snprintf(what, sizeof what, "largest piece below 2 GiB: %zu MiB of %ld MiB room%s", fits, room, own ? ", own view" : "");
+    check(read_ok && (long)fits == (own ? 1276 : room), what);
 }
 
 // A program with thousands of mappings below 2 GiB gets the next one quickly: the search passes over what is

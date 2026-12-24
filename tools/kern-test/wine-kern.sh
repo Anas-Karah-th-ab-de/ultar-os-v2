@@ -5,6 +5,8 @@
 # at 0x7c000000 for Wine's preloader and KUSER_SHARED_DATA), fault siginfo (si_addr, si_code, REG_CR2),
 # waitid (P_PID, P_ALL, P_PGID, WEXITED|WNOHANG|WNOWAIT), arch_prctl GS kept across switches and fork,
 # sigaltstack with SA_ONSTACK and SS_AUTODISARM, MAP_SHARED on files (coherent with read/write, msync).
+# A second run with KPTI forced and 4 GiB: there QEMU's firmware lies in that window and it is closed without KPTI; with
+# it a program has its pages below 2 GiB in its own view (docs/integration/kern-wine.md, "Room below 4 GiB").
 # IMG=<esp image> (else scripts/build-kern.sh builds one). Verdict line: "WINE-KERN: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -19,12 +21,21 @@ if [ -z "${CPU:-}" ] && { [ "${ULTAR_KVM:-1}" = 0 ] || [ ! -r /dev/kvm ] || [ ! 
   export CPU="max,+smep,-smap"
   echo "wine-kern: TCG, the guest without SMAP (QEMU 8.2 far return, see above)"
 fi
-SMP="${SMP:-2}" WAIT="${WAIT:-180}" timeout 600 python3 tools/kern-test/qtest.py "$IMG" "/bin/winetest" > "$LOG" 2>&1 || true
-grep -aE "^(ok|FEHLER|skip) " "$LOG" || true
-if grep -aq "^WINETEST: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
+S=$(mktemp -d "${TMPDIR:-/tmp}/wine-kern.XXXXXX"); trap 'rm -rf "$S"' EXIT
+cp "$IMG" "$S/kpti.img"; echo an > "$S/an"
+mmd -i "$S/kpti.img" ::/ultar 2>/dev/null || true
+mcopy -o -i "$S/kpti.img" "$S/an" ::/ultar/kpti
+bad=0
+for run in "$IMG 1024 $LOG" "$S/kpti.img 4096 $S/kpti"; do
+  read -r img mem log <<<"$run"
+  SMP="${SMP:-2}" MEM=$mem WAIT="${WAIT:-180}" timeout 600 python3 tools/kern-test/qtest.py "$img" "/bin/winetest" > "$log" 2>&1 || true
+  echo "-- $mem MiB$([ "$log" = "$LOG" ] || echo ", KPTI forced")"
+  grep -aE "^(ok|FEHLER|skip) " "$log" || true
+  if ! grep -aq "^WINETEST: ALLES OK" "$log" || grep -aqiE "kernel panic|PANIK" "$log"; then tail -30 "$log"; bad=1; fi
+done
+if [ "$bad" = 0 ]; then
   echo "WINE-KERN: ALLES OK"
 else
-  tail -30 "$LOG"
   echo "WINE-KERN: FEHLER"
   exit 1
 fi

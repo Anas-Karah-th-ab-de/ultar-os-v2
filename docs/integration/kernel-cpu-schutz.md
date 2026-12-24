@@ -111,12 +111,16 @@ dahinter. Umschalten heißt CR3 Bit 12 setzen/löschen; mit PCID kommt Bit 11 da
   zwischen `ultar_eintritt_anfang` und `ultar_eintritt_ende`, auf eigenen Seiten: alle Einsprünge, `ultar_syscall`,
   Rücksprung), IDT, GDT, TSS, Doppelfehler-Stapel (IST 1), die Daten je Kern (`percpu::CPUS`, für `swapgs`/`gs:`), je
   Kern ein 16-KiB-Eintrittsstapel und die Merker `ULTAR_KPTI` – in QEMU 198 Seiten. Jedes liegt in `kpti::Eigen`
-  (eigene, ganze Seiten), damit kein Nachbar aus den Kerndaten mit abgebildet wird. Kollidiert eine dieser Seiten mit
-  einem offenen Benutzerfenster (gleiche 2-MiB-Seite), bleibt KPTI aus und die Zeile meldet `UNGESCHUETZT`.
-- **Benutzerhälfte in beiden Sichten gleich:** beide zeigen auf dieselben Tabellen der Benutzerseiten. Eine Tabelle,
-  die Kern- und Benutzereinträge mischt (die Kopie der Kern-Tabelle über den niedrigen Fenstern: PML4[0] und ihre
-  Verzeichnisse), hat in der Benutzer-Sicht einen *Schatten*, der aus der Vorlage statt aus der Kern-Tabelle entsteht
-  (`paging/sicht.rs`, nachgezogen in `AddrSpace::leaf`, höchstens 8 je Adressraum). Alle Benutzerabbildungen laufen über `leaf`.
+  (eigene, ganze Seiten), damit kein Nachbar aus den Kerndaten mit abgebildet wird. Liegt eine dieser Seiten im
+  ersten Benutzerfenster oder im oberen Benutzerbereich, bleibt KPTI aus und die Zeile meldet `UNGESCHUETZT`.
+- **Oberer Benutzerbereich (ab 16 TiB) in beiden Sichten gleich:** beide zeigen auf dieselben Tabellen
+  (`Sicht::mitziehen`). **Darunter hängen die Seiten des Programms allein in der Benutzer-Sicht** (`paging/sicht.rs`
+  `Sicht::top`, seit 24.12.2026, OFFEN-PLAN 3.16; vorher zogen „Schattentabellen“ gemischte Tabellen nach, höchstens acht
+  je Adressraum): die Kern-Sicht behält dort ihre 1:1-Abbildung. Der Kern greift nie über eine Benutzeradresse zu, immer
+  über den Rahmen (`translate`, `writable_page`; es gibt kein `stac`), also fehlt ihm nichts. Neben den Eintrittsseiten legt
+  `AddrSpace::next` eine eigene Kopie der Tabelle an; `leaf` lehnt eine vorhandene Seite ohne Benutzer-Bit ab, `Drop` und
+  `fork` gehen auch über diese Hälfte. Folge: die Fenster unter 2 GiB sind auf jeder Maschine offen und kosten keinen
+  Speicher (`kern-wine.md`, „Room below 4 GiB“).
 - **Eintritt** (`trap.rs`): aus dem Benutzermodus legt die CPU den Rahmen auf den Eintrittsstapel (TSS.RSP0 bleibt
   mit KPTI fest darauf); der Einsprung schaltet CR3 auf die Kern-Sicht (mit PCID NOFLUSH) und zieht den Rahmen auf den
   Kernstapel des Fadens (`gs:[8]`) um. `syscall`: Umschalten mit `rsp` als Zwischenregister. Aus dem Kernmodus (NMI,
@@ -233,6 +237,7 @@ OFFEN-PLAN 7.14, 7.15, 7.16.
 
 ## Verlauf
 
+- 24.12.2026: Benutzer-Sicht unter 16 TiB allein für das Programm, Schattentabellen entfallen (Zweig `offen/w4-kern`, 3.16).
 - 21.12.2026: Spekulation je Programm (`PR_SET_SPECULATION_CTRL`, SSBD/STIBP beim Fortsetzen), FSIZE bei
   `ftruncate`/`fallocate`, NICE/RTPRIO und Prüfung fremder Prozesse bei Klasse und Nettigkeit (Zweig
   `offen/sec7-reste`, SEC-7; QEMU/KVM auf dem Bauserver, am Gerät offen).

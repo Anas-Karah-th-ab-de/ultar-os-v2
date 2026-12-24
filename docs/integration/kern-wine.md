@@ -24,7 +24,7 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 |---|---|---|
 | Address wishes | `mmap` takes a free hint; `MAP_FIXED_NOREPLACE` gives that address or `EEXIST` (never another one); `MAP_FIXED` replaces what lies there (pages, reservations, shared mappings); `MAP_32BIT` places below 2 GiB; 64 GiB `MAP_NORESERVE` reservations | winetest placement |
 | Partial `munmap`/`mremap` | a page out of the middle, the rest stays; `mremap` grows in place when the space behind is free (also without `MREMAP_MAYMOVE`, as Linux), else `ENOMEM`/moves; `munmap` and `MAP_FIXED` skip page-table levels without own tables (a 64 GiB range is gone in a few steps) | winetest, fenstertest K13 |
-| Second low window | `0x7c000000–0x80000000` belongs to processes (Wine's preloader at `0x7d400000`, Windows' shared user data at `0x7ffe0000`) when the firmware map holds only free memory there, the framebuffer, the firmware stack and no device memory (PCI BARs, ECAM) lie there; then the kernel never allocates from it. The boot lines say whether it is open (`[speicher] Fenster …`). A lazy page in a low window replaces the kernel's 2 MiB page of that window (the user access meets a present page without the user bit: handled like an absent one, its TLB entry flushed) | winetest, boot line |
+| Second low window | `0x7c000000–0x80000000` belongs to processes (Wine's preloader at `0x7d400000`, Windows' shared user data at `0x7ffe0000`) when the firmware map holds only free memory there, the framebuffer, the firmware stack and no device memory (PCI BARs, ECAM) lie there; then the kernel never allocates from it. The boot lines say whether it is open (`[speicher] Fenster …`). With KPTI it is always open: a program's pages there hang in its own view ("Room below 4 GiB"). A lazy page in a low window replaces the kernel's 2 MiB page of that window (the user access meets a present page without the user bit: handled like an absent one, its TLB entry flushed) | winetest, boot line |
 | Fault information | `si_addr`, `si_code` (`SEGV_MAPERR`/`SEGV_ACCERR`) and `REG_CR2` in the signal frame; a fatal exception other than a page fault logs its error code and the instruction's bytes | winetest |
 | `/proc/<pid>/maps` | the own group's ranges in the Linux layout: reservations, shared mappings, mapped pages outside them, `[stack]`, `[heap]`; glibc's `pthread_getattr_np` (ART's thread stack) finds the main stack | winetest |
 
@@ -108,7 +108,8 @@ for processes: `0x400000–0x10000000` always, `0x10000000–0x50000000` on mach
 `0x7c000000–0x80000000` where the firmware left it free. The first two lie side by side and are one piece since
 2026-12-24: **1276 MiB in one piece** with 4 GiB or more, 252 MiB with less (`fremdtest` measures it in both sizes,
 `fremd-kern.sh`; before, 1024 MiB). Installers and ordinary 32-bit programs fit; one that wants most of the 2 GiB a
-32-bit Windows gives does not.
+32-bit Windows gives does not. `/proc/ultar_low_mb` is what a program should plan with: this piece, but with less than
+4 GiB of memory never more than 252, also where KPTI (below) leaves a program all of it – Android asks for 4 GiB.
 
 **The search** for a place (`MAP_32BIT`) goes once over what is mapped (`AddrSpace::gap_at`) instead of trying every
 64 KiB against every mapping: 3000 mappings in a few hundred ms instead of many seconds (`fremdtest`). Wine's own

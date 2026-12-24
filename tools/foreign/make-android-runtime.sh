@@ -257,10 +257,9 @@ export ATL_UGLY_ENABLE_MICROPHONE=1
 export ULTAR_MIC_ECHO=1
 # permissions and notifications go to the system as lines the launcher passes on
 export ULTAR_ANDROID_LINES=1
-# on the Ultar kernel the room below 2 GiB is small and ART keeps its heap there (twice its size, plus
-# 64 MiB that never move): capped until the
-# kernel's direct map moves to the upper half (docs/integration/ultar-foreign.md). With the kernel's
-# big low window (a machine with 4 GiB or more, /proc/ultar_low_mb) the usual 256 MiB fit.
+# on the Ultar kernel the room below 2 GiB is small on a machine with less than 4 GiB of memory, and ART keeps its
+# heap there (twice its size, plus 64 MiB that never move): capped (docs/integration/ultar-foreign.md). With 4 GiB
+# or more (/proc/ultar_low_mb) the usual 256 MiB fit.
 case "$(uname -r 2>/dev/null)" in
   *ultar-kern*)
     room=$(cat /proc/ultar_low_mb 2>/dev/null || echo 0)

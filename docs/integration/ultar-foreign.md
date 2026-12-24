@@ -1032,13 +1032,13 @@ the barrier of stage P0).
   app's output and ends its reports with `ended memory` instead of `ended` (`ultar-launcher/src/relay.rs`), only for an app
   that ended by itself. On a device with enough memory the notification names the limit of 256 MB. Checked with the
   real service on the real broker (`tests/android_memory.rs`), not with ART.
-* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel and the low window is
-  small (since the 1 GiB window at `0x10000000` exists: `/proc/ultar_low_mb` below 1024, machines under 4 GiB);
-  otherwise ART's usual 256 MiB. It writes the size into the app's log. ART reserves its
-  heap twice below 2 GiB plus 64 MiB that never move: 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB
-  does. **On a machine with less than 4 GiB this stays a small heap – large apps will run out of memory there**
-  until the kernel's direct map moves to the upper half. `fremdtest` reserves what ART reserves for 256 MiB
-  (`heap_below_2g`) in the second run of `fremd-kern.sh` (`MEM=6144`).
+* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel and `/proc/ultar_low_mb` is below
+  1024: a machine with less than 4 GiB of usable memory; otherwise ART's usual 256 MiB. It writes the size into the
+  app's log. ART reserves its heap twice below 2 GiB plus 64 MiB that never move: in the 252 MiB a small machine has
+  there 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB does. **On a machine with less than 4 GiB this stays a
+  small heap – large apps will run out of memory there** – also with KPTI, where the kernel leaves a program all of that
+  room (`kern-wine.md`, "Room below 4 GiB"): the number the kernel gives stays small there, for Android asks for 4 GiB.
+  `fremdtest` reserves what ART reserves (`heap_below_2g`) in all three runs of `fremd-kern.sh` (1 GiB, 6 GiB, 1 GiB with KPTI).
 * Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
   the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
   and executable at once, never an object that came from another process, never a file, the framebuffer or

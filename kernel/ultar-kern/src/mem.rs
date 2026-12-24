@@ -18,7 +18,7 @@
 use crate::buddy::{Buddy, Meta, CACHE, FREE_PAGES, MAX_ORDER, ST_FREE, ST_HEAP, ST_SLAB, ST_USED};
 use crate::efi::Boot;
 use crate::groups::{self, Denied};
-use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 /// Size of a page frame.
 pub const PAGE: u64 = 4096;
@@ -110,13 +110,20 @@ fn window_free(boot: &Boot) -> bool {
     !fb_in && boot.regions().all(|d| d.phys + d.pages * PAGE <= w0 || d.phys >= w1 || crate::efi::usable(d.typ))
 }
 
+/// The machine has 4 GiB of usable memory or more (decided once from the firmware map).
+static LARGE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the machine has 4 GiB of usable memory or more.
+pub fn large() -> bool {
+    LARGE.load(Ordering::Relaxed)
+}
+
 /// Whether the third low window (paging.rs `BIG_LOW`) can open: 4 GiB of memory or more, nothing
 /// but free memory there in the firmware map, and neither the framebuffer nor the kernel's code.
 fn big_window_free(boot: &Boot) -> bool {
     let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
     let code = big_window_free as *const () as usize as u64;
-    let enough = boot.regions().filter(|d| crate::efi::usable(d.typ)).map(|d| d.pages * PAGE).sum::<u64>() >= 4 << 30;
-    enough
+    large()
         && !crate::paging::fb_in_big_window()
         && !(b0..b1).contains(&code)
         && boot.regions().all(|d| d.phys + d.pages * PAGE <= b0 || d.phys >= b1 || crate::efi::usable(d.typ))
@@ -130,6 +137,8 @@ unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     core::arch::asm!("mov {}, rsp", out(reg) rsp);
     let (s0, s1) = ((rsp & !0x1f_ffff).saturating_sub(0x20_0000), (rsp | 0x1f_ffff) + 1);
     let low = crate::paging::USER_LOW_END;
+    let bytes: u64 = boot.regions().filter(|d| crate::efi::usable(d.typ)).map(|d| d.pages * PAGE).sum();
+    LARGE.store(bytes >= 4 << 30, Ordering::Relaxed);
     let mut n = 0;
     let (w0, w1) = (crate::paging::WIN_LOW, crate::paging::WIN_END);
     let stack_in_window = s0 < w1 && s1 > w0;
