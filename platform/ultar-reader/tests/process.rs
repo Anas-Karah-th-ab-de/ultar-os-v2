@@ -306,9 +306,10 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     assert!(said.iter().any(|l| l == "en-us|175|Form, window"), "{said:?}");
     assert!(b.states.recv_timeout(WAIT).unwrap().on);
 
-    // typing: the letter; the password: that it is one, and no letter of it
+    // typing (the compositor starts with the Arabic layout): the letter, in its own voice; the
+    // password: that it is one, and no letter of it
     b.chord(&[35]);
-    let n = b.hears(n - 1, "|h");
+    let n = b.hears(n - 1, "ar|175|ا");
     b.chord(&[TAB]);
     let n = b.hears(n - 1, "Secret, password field");
     b.chord(&[35]);
