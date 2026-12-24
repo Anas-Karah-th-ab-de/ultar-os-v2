@@ -750,6 +750,13 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
         }
         // an echo reply: only to the ping sockets that sent the request (`socket/icmp.rs`)
         1 if body.len() >= 8 && body[0] == 0 && body[1] == 0 => icmp::reply_in(ns, Ip::V4(src), &ip[..tot], body),
+        // "fragmentation needed": the segments of one connection get smaller at once (before 24.12.2026
+        // the message was not read, and a way with a smaller MTU cost two timeouts per destination)
+        1 if nic.is_some() && body.len() >= 8 && body[..2] == [3, 4] && csum(body) == 0 => {
+            if let Some(t) = ultar_ip6::packet::fragmentation_needed(body) {
+                family::too_big(&t);
+            }
+        }
         6 | 17 => transport_in(ns, nic, Ip::V4(src), Ip::V4(dst), kopf.proto, body),
         _ => {}
     }
@@ -1172,6 +1179,7 @@ fn path_mss(ip: Ip, mss: u32) -> u32 {
 fn resend_smaller(s: &mut Sock, mss: u32) {
     s.smss = mss;
     learn_path_mss(s.rip, mss);
+    crate::kprintln!("[tcp] segments of a connection lowered to {mss} bytes (a router said so)");
     if !s.unacked.is_empty() {
         s.resend_first();
     }

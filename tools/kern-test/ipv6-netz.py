@@ -33,6 +33,8 @@ def text(address):
 ROUTER, NEIGHBOUR, DNS, NET = ip("fe80::fe"), ip("2001:db8:1:2::77"), ip("2001:db8:1:2::53"), ip("2606:4700::1111")
 ALL, ANY, PREFIX = ip("ff02::1"), bytes(16), ip("2001:db8:1:2::")
 SMALL_WAY = 1280
+# the same small way over IPv4 ("fragmentation needed"); the guest is .2
+NET4 = socket.inet_aton("10.79.0.1")
 
 
 def checksum(source, target, proto, body):
@@ -48,7 +50,14 @@ def sealed(source, target, proto, body, at):
     return body[:at] + struct.pack(">H", checksum(source, target, proto, body)) + body[at + 2:]
 
 
+def plain_sum(data):
+    return checksum(b"", data, 0, b"")
+
+
 def packet(source, target, proto, body, hops=64):
+    if len(source) == 4:
+        head = struct.pack(">BBHHHBBH", 0x45, 0, 20 + len(body), 1, 0x4000, hops, proto, 0) + source + target
+        return head[:10] + struct.pack(">H", plain_sum(head)) + head[12:] + body
     return struct.pack(">IHBB", 6 << 28, len(body), proto, hops) + source + target + body
 
 
@@ -116,9 +125,9 @@ class Net:
         free.bind(("127.0.0.1", 0))
         self.guest = free.getsockname()
         free.close()
-        self.mac, self.quiet = None, False
+        self.mac, self.mac4, self.quiet = None, None, False
         self.taken, self.probes, self.sources, self.reports, self.told = None, [], set(), 0, 0
-        self.connections, self.back, self.v6_frames, self.known = {}, [], 0, {}
+        self.connections, self.back, self.v6_frames, self.told4 = {}, [], 0, 0
         threading.Thread(target=self.run, daemon=True).start()
 
     def netdev(self):
@@ -127,11 +136,12 @@ class Net:
 
     def send(self, p, source=R_MAC, target=None):
         target = target or self.mac
-        self.sock.sendto((target + source + b"\x86\xdd" + p).ljust(60, b"\0"), self.guest)
+        kind = b"\x86\xdd" if p[0] >> 4 == 6 else b"\x08\x00"
+        self.sock.sendto((target + source + kind + p).ljust(60, b"\0"), self.guest)
 
     def route(self, p):
         """What a router does: to the machine, whatever the sender says."""
-        self.send(p, N_MAC if p[8:24] == NEIGHBOUR else R_MAC)
+        self.send(p, N_MAC if p[8:24] == NEIGHBOUR else R_MAC, self.mac4 if p[0] >> 4 == 4 else None)
 
     def group(self, p, source=R_MAC):
         self.send(p, source, b"\x33\x33" + p[36:40])
@@ -139,6 +149,8 @@ class Net:
     def run(self):
         while True:
             f = self.sock.recv(65536)
+            if f[12:14] in (b"\x08\x06", b"\x08\x00"):
+                self.four(f)
             if f[12:14] != b"\x86\xdd" or len(f) < 54:
                 continue
             self.v6_frames += 1
@@ -159,6 +171,16 @@ class Net:
                     self.route(udp(target, source, 7, struct.unpack(">H", body[:2])[0], body[8:]))
             elif proto == 6:
                 self.tcp(source, target, body, p)
+
+    def four(self, f):
+        """IPv4: only the ARP for the far end and TCP to it, behind a way that takes 1280 bytes."""
+        self.mac4 = f[6:12]
+        if f[12:14] == b"\x08\x06" and f[20:22] == b"\0\1" and f[38:42] == NET4:
+            answer = f[14:20] + b"\0\2" + R_MAC + NET4 + f[22:32]
+            self.sock.sendto((f[6:12] + R_MAC + b"\x08\x06" + answer).ljust(60, b"\0"), self.guest)
+        elif f[12:14] == b"\x08\x00" and f[23] == 6 and f[30:34] == NET4:
+            p = f[14:14 + struct.unpack(">H", f[16:18])[0]]
+            self.tcp(p[12:16], p[16:20], p[20:], p)
 
     def icmp(self, source, target, hops, body):
         if checksum(source, target, 58, body) not in (0, 0xffff):
@@ -192,10 +214,16 @@ class Net:
         sport, dport, seq, ack, off, flags = struct.unpack(">HHIIBB", body[:14])
         self.back.append((source, target, 6, body))
         key = (source, target, sport, dport)
-        if target not in (NET, NEIGHBOUR, ROUTER):
+        if target not in (NET, NEIGHBOUR, ROUTER, NET4):
             return
         if dport == 9000 and len(whole) > SMALL_WAY:
             # a way that takes less: the router says so
+            if len(target) == 4:
+                self.told4 += 1
+                body = struct.pack(">BBHHH", 3, 4, 0, 0, SMALL_WAY) + whole[:28]
+                body = body[:2] + struct.pack(">H", plain_sum(body)) + body[4:]
+                self.route(packet(target, source, 1, body))
+                return
             self.told += 1
             self.route(icmp(ip("2606:4700:ffff::1"), source, struct.pack(">BBHI", 2, 0, 0, SMALL_WAY) + whole[:1232]))
             return
@@ -336,6 +364,9 @@ def main():
                 own = m.group(1)
                 parts["host"] = guest.run("host")
                 parts["zelle"] = guest.run("zelle")
+                guest.start("ipfest 10.79.0.2/24 10.79.0.1")
+                time.sleep(1)
+                parts["vier"] = guest.run("vier") and net.told4 > 0
                 since = guest.start("/bin/ip6test dienst")
                 if guest.wait("DIENST BEREIT", 30, since):
                     found = attacks(net, ip(own), ip(m.group(2)))

@@ -91,6 +91,21 @@ fn a_report_carries_the_router_alert() {
 }
 
 #[test]
+fn fragmentation_needed_names_the_connection() {
+    let mut m = vec![3u8, 4, 0, 0, 0, 0, 5, 0xd4, 0x45, 0, 5, 0xdc, 0, 1, 0x40, 0, 63, 6, 0, 0];
+    m.extend_from_slice(&[192, 168, 1, 2, 9, 9, 9, 9, 0x9c, 0x40, 1, 0xbb, 1, 2, 3, 4]);
+    let t = packet::fragmentation_needed(&m).unwrap();
+    assert_eq!((t.mtu, t.ports, t.seq), (1492, (40000, 443), 0x01020304));
+    assert_eq!((t.src, t.dst), (Ip::V4([192, 168, 1, 2]), Ip::V4([9, 9, 9, 9])));
+    assert_eq!(packet::fragmentation_needed(&m[..m.len() - 1]), None);
+    for (at, v) in [(0, 11), (1, 1), (8, 0x65), (8, 0x44), (8, 0x4f), (15, 1), (17, 17)] {
+        let mut bad = m.clone();
+        bad[at] = v;
+        assert_eq!(packet::fragmentation_needed(&bad), None, "{at}");
+    }
+}
+
+#[test]
 fn too_big_names_the_connection() {
     let mut seg = [0u8; 20];
     seg[..8].copy_from_slice(&[0x9c, 0x40, 1, 0xbb, 1, 2, 3, 4]);
@@ -99,7 +114,7 @@ fn too_big_names_the_connection() {
     m.extend_from_slice(&inner);
     let t = packet::too_big(&m).unwrap();
     assert_eq!((t.mtu, t.ports, t.seq), (1280, (40000, 443), 0x01020304));
-    assert_eq!((t.src, t.dst), (a("2001:db8::1"), a("2606::1")));
+    assert_eq!((t.src, t.dst), (Ip::V6(a("2001:db8::1")), Ip::V6(a("2606::1"))));
     m[8 + 6] = 17;
     assert_eq!(packet::too_big(&m), None, "only TCP");
     assert_eq!(packet::too_big(&m[..40]), None);

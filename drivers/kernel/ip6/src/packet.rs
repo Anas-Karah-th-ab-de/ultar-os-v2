@@ -1,6 +1,6 @@
 //! The IPv6 header, its extension headers, and the checksum of ICMPv6.
 
-use crate::addr::V6;
+use crate::addr::{Ip, V6};
 use crate::{HEADER, ICMP6};
 use alloc::vec::Vec;
 
@@ -101,15 +101,15 @@ pub fn seal(src: V6, dst: V6, m: &mut [u8]) {
     }
 }
 
-/// "Packet too big" (type 2): the MTU of the way and what the packet it is about was.
+/// "Packet too big" (ICMPv6 type 2) or "fragmentation needed" (ICMP type 3, code 4): the MTU of the way and what the packet it is about was.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TooBig {
     /// MTU the router told
     pub mtu: u32,
     /// sender of the packet that did not fit (this device)
-    pub src: V6,
+    pub src: Ip,
     /// its destination
-    pub dst: V6,
+    pub dst: Ip,
     /// its TCP ports
     pub ports: (u16, u16),
     /// its TCP sequence number
@@ -129,9 +129,30 @@ pub fn too_big(m: &[u8]) -> Option<TooBig> {
     }
     Some(TooBig {
         mtu: u32::from_be_bytes([m[4], m[5], m[6], m[7]]),
-        src: first16(&h[8..])?,
-        dst: first16(&h[24..])?,
+        src: Ip::V6(first16(&h[8..])?),
+        dst: Ip::V6(first16(&h[24..])?),
         ports: (u16::from_be_bytes([h[40], h[41]]), u16::from_be_bytes([h[42], h[43]])),
         seq: u32::from_be_bytes([h[44], h[45], h[46], h[47]]),
+    })
+}
+
+/// The same message of IPv4 (RFC 1191), about a TCP segment. An old router names no MTU (0). The
+/// checksum is the caller's to check.
+pub fn fragmentation_needed(m: &[u8]) -> Option<TooBig> {
+    let h: &[u8; 28] = m.first_chunk()?;
+    let p = &m[8..];
+    let tcp: &[u8; 8] = p.get(usize::from(p[0] & 0xf) * 4..)?.first_chunk()?;
+    // the first piece of the packet only: the others carry no ports
+    let first = u16::from_be_bytes([p[6], p[7]]) & 0x1fff == 0;
+    if h[..2] != [3, 4] || p[0] >> 4 != 4 || p[0] & 0xf < 5 || p[9] != 6 || !first {
+        return None;
+    }
+    let ip = |at: usize| Ip::V4([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+    Some(TooBig {
+        mtu: u32::from(u16::from_be_bytes([h[6], h[7]])),
+        src: ip(12),
+        dst: ip(16),
+        ports: (u16::from_be_bytes([tcp[0], tcp[1]]), u16::from_be_bytes([tcp[2], tcp[3]])),
+        seq: u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]]),
     })
 }

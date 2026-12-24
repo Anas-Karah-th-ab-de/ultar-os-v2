@@ -16,6 +16,8 @@ use ultar_ip6::packet::TooBig;
 use ultar_tcp::window as tcpwin;
 
 const AF_INET: u16 = 2;
+/// Smallest MTU believed for an IPv4 way (what every host takes, RFC 791).
+const MIN_MTU4: u32 = 576;
 const AF_INET6: u16 = 10;
 const EBADF: i64 = 9;
 const EINVAL: i64 = 22;
@@ -231,12 +233,17 @@ pub(super) fn cookie_start(g: u64, src: Ip) -> u64 {
     }
 }
 
-/// A router says that a segment did not fit (over IPv6 only the sender can make packets smaller). Anybody
-/// can send this message: it counts only for a connection of ours with exactly these ends, for bytes
-/// that are on their way, and never below the smallest MTU of IPv6.
+/// A router says that a segment did not fit (every IPv4 packet of ours forbids taking it apart, over IPv6
+/// nobody may). Anybody can send this message: it counts only for a connection of ours with exactly
+/// these ends, for bytes that are on their way, and never below what every way carries.
 pub fn too_big(t: &TooBig) {
-    let (lip, rip) = (Ip::V6(t.src), Ip::V6(t.dst));
-    let mss = t.mtu.max(ultar_ip6::MIN_MTU) - ip6::TCP_HEADERS;
+    let (lip, rip) = (t.src, t.dst);
+    let mss = match (rip, t.mtu) {
+        (Ip::V6(_), mtu) => mtu.max(ultar_ip6::MIN_MTU) - ip6::TCP_HEADERS,
+        // an old router names no size
+        (Ip::V4(_), 0) => super::BLACKHOLE_MSS,
+        (Ip::V4(_), mtu) => mtu.max(MIN_MTU4) - 40,
+    };
     let mut ss = SOCKS.lock();
     let hit = ss.values_mut().find(|s| !s.udp && s.lip == lip && s.rip == rip && (s.lport, s.rport) == t.ports);
     let Some(s) = hit.filter(|s| matches!(s.st, Tcp::Established | Tcp::CloseWait | Tcp::FinWait | Tcp::LastAck)) else { return };

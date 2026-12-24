@@ -2,6 +2,7 @@
 //
 //   ip6test aus      switched off there is no socket; switches it on, waits for the address: "ADRESSE <ip>"
 //   ip6test host     sockets, both families on one socket, large transfers, path MTU, outgoing blocks
+//   ip6test vier     the same small way over IPv4 ("fragmentation needed")
 //   ip6test zelle    network namespaces, the barrier in both forms, "no network at all"
 //   ip6test dienst   services for the attacks from outside; "DIENST BEREIT", ends by itself
 //   ip6test ende     switches it off again
@@ -275,23 +276,37 @@ static int ping(const char *ip, unsigned scope) {
     return r;
 }
 
-static void large(void) {
-    // the way there takes 1280 bytes: without "packet too big" nothing larger ever arrives
-    int s = -1, r = tcp_to(NET, 9000, &s);
-    static char b[300000];
+// 100000 bytes over `s` to a far end behind a way that takes 1280 bytes: every larger segment comes back as
+// "too big", and without reading that nothing arrives before two timeouts
+static void small_way(int s, int r) {
+    static char b[100000];
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     size_t k = 0;
-    for (ssize_t w; r == 0 && k < 100000 && (w = write(s, b, 100000 - k)) > 0; k += w);
+    for (ssize_t w; r == 0 && k < sizeof b && (w = write(s, b, sizeof b - k)) > 0; k += w);
     shutdown(s, SHUT_WR);
     int ok = says(s, "BEKOMMEN 100000");
     clock_gettime(CLOCK_MONOTONIC, &t1);
     long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
     CHECK(ok, "100000 bytes over a way with MTU 1280 (%s)", err(r));
-    CHECK(ms < 2500, "without waiting for a timeout (%ld ms)", ms);
+    CHECK(ms < 1000, "without waiting for a timeout (%ld ms)", ms);
     close(s);
+}
+
+static void small_way4(void) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(9000)};
+    inet_pton(AF_INET, "10.79.0.1", &a.sin_addr);
+    int r = connect(s, (void *)&a, sizeof a) == 0 ? 0 : errno;
+    small_way(s, r);
+}
+
+static void large(void) {
+    int s = -1, r = tcp_to(NET, 9000, &s);
+    small_way(s, r);
     r = tcp_to(NET, 9001, &s);
-    k = 0;
+    static char b[300000];
+    size_t k = 0;
     int right = 1;
     for (ssize_t w; r == 0 && (w = read(s, b, sizeof b)) > 0; k += w)
         for (ssize_t i = 0; i < w; i++) right &= (unsigned char)b[i] == (k + i) % 251;
@@ -489,6 +504,8 @@ int main(int argc, char **argv) {
         printf("ADRESSE %s %s\n", own, local);
     } else if (!strcmp(what, "host")) {
         host();
+    } else if (!strcmp(what, "vier")) {
+        small_way4();
     } else if (!strcmp(what, "zelle")) {
         cells();
     } else if (!strcmp(what, "dienst")) {
