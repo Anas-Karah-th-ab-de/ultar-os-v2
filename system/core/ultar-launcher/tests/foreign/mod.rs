@@ -278,3 +278,21 @@ pub fn wait_file(path: &Path, text: &str, limit: Duration) -> String {
 pub fn text(path: &Path) -> String {
     path.display().to_string()
 }
+
+/// An answer with nothing in it.
+pub fn dummy() -> ultar_bus::messages::foreign::Inspected {
+    ultar_bus::messages::foreign::Inspected {
+        source: ultar_bus::messages::foreign::Source::Unknown,
+        name: String::new(),
+        version: String::new(),
+        publisher: String::new(),
+        size_bytes: 0,
+        verified: false,
+        installable: false,
+        suggested: ultar_bus::messages::foreign::Choices::default(),
+        signer: String::new(),
+        refusal: None,
+        not_granted: Vec::new(),
+        asks: Vec::new(),
+    }
+}

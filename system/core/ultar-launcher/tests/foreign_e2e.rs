@@ -266,7 +266,7 @@ fn refusals(s: &Scene) {
     let link = text(&s.world.path("areas/downloads/shadow.deb"));
     assert_ne!(
         std::mem::discriminant(&inspect(&link)),
-        std::mem::discriminant(&InspectOutcome::Found(dummy()))
+        std::mem::discriminant(&InspectOutcome::Found(foreign::dummy()))
     );
     assert_eq!(
         call(&s.files, &install("/etc/passwd")).outcome,
@@ -596,21 +596,4 @@ fn a_linux_program_goes_in_runs_in_its_cell_and_leaves_without_trace() {
     device.stop();
     let _ = std::fs::remove_file("/tmp/ultar-host-marker");
     println!("FOREIGN-LINUX-E2E: ALLES OK");
-}
-
-fn dummy() -> ultar_bus::messages::foreign::Inspected {
-    ultar_bus::messages::foreign::Inspected {
-        source: Source::Unknown,
-        name: String::new(),
-        version: String::new(),
-        publisher: String::new(),
-        size_bytes: 0,
-        verified: false,
-        installable: false,
-        suggested: Choices::default(),
-        signer: String::new(),
-        refusal: None,
-        not_granted: Vec::new(),
-        asks: Vec::new(),
-    }
 }
