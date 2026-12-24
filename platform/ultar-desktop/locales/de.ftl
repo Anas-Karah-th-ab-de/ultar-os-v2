@@ -237,6 +237,7 @@ dialog.auth.password = Kennwort von {user}
 dialog.auth.text = „{app}“ möchte: {action}
 dialog.auth.title = Verwalter-Berechtigung nötig
 dialog.cancel = Abbrechen
+dialog.consent.title = Erlaubst du das?
 dialog.deny = Ablehnen
 dialog.allow = Erlauben
 dialog.deny_video_silent = Nicht erlauben: Video ohne Ton

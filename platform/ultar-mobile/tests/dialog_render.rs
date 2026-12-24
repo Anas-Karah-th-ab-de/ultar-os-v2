@@ -120,6 +120,18 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "open_app",
+                    &[("app", "editor")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
+            }),
+        ),
+        (
             "forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),

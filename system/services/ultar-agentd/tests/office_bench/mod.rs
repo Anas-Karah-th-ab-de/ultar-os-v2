@@ -11,7 +11,7 @@ use ultar_bus::messages::agent::{Answer, Ask, Reach, ACT_KEY};
 use ultar_bus::messages::launcher::{InstanceState, Role, Start, StartReply};
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -23,7 +23,7 @@ publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "ag
            "agent.operating"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "sysdialog.consent", "launcher.start",
         "office.tools", "office.read", "office.change"]
 
 [[rule]]
@@ -162,7 +162,7 @@ pub fn serve_settings(world: &World) {
 pub fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(ask) = request.decode::<Authenticate>() {
+        if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
             let shown = ask.clone();
             let mut asked = s.asked_to_confirm.lock().unwrap();
             asked.push((ask.action.key, ask.action.args));

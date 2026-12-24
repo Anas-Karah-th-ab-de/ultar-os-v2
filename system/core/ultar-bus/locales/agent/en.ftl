@@ -13,6 +13,22 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = Battery: {arg0}%
+agent.tells.battery_charging = Battery: {arg0}%, charging
+agent.tells.no_battery = This device has no battery.
+agent.tells.storage = Free space:
+    {arg0}
+agent.tells.devices = Connected: {arg0}
+    Not connected: {arg1}
+agent.tells.devices_here = Connected: {arg0}
+agent.tells.devices_away = Not connected: {arg0}
+agent.tells.no_devices = No device is paired.
+agent.tells.notes = Your notes:
+    {arg0}
+agent.tells.notes_none = I keep nothing about this.
+agent.tells.tasks = Your tasks:
+    {arg0}
+agent.tells.tasks_none = There are no tasks.
 agent.sources = Sources:
 agent.looked = Looked at:
 agent.reminder = Reminder: {arg0}
@@ -28,6 +44,7 @@ agent.model.too_long = This request is too long for the language model. Ask for 
 agent.model.slow = The language model took too long, so I stopped it. Ask again, or more briefly.
 agent.model.limit = The limit for the cloud model is reached, so nothing was sent. It counts anew with the next day or month.
 agent.model.gone = The language model stopped while it was answering. It starts again by itself; ask again in a moment.
+agent.confirm.data = The helper read text from other sources in this request, so it asks before every change.
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
 agent.action.suspend = Put this device to sleep

@@ -24,7 +24,7 @@ use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
+    AskConsent, AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
@@ -181,6 +181,8 @@ impl DialogApp {
                 self.ask(Question::Print(p), Some(request));
             } else if let Ok(p) = request.decode::<AskForget>() {
                 self.ask_forget(p, request, &caller);
+            } else if let Ok(a) = request.decode::<AskConsent>() {
+                self.ask_consent(a, request, &caller);
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -224,6 +226,16 @@ impl DialogApp {
         }
     }
 
+    /// `sysdialog.consent`: only the helper asks this (bus policy); anyone else is refused here as
+    /// well – their actions need an administrator.
+    fn ask_consent(&mut self, a: AskConsent, request: IncomingRequest, caller: &str) {
+        if ultar_dialog_core::may_ask_consent(caller) {
+            self.ask(Question::Consent(a), Some(request));
+        } else {
+            let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
+        }
+    }
+
     fn refresh_admin(&mut self) {
         if let Some(users) = self.ports.as_ref().and_then(|p| p.users().ok()) {
             self.dialogs.admin = users.into_iter().find(|u| u.admin);
@@ -244,7 +256,7 @@ impl DialogApp {
                     let _ = match answer {
                         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
                         Answer::Authenticate(reply) => call.reply(&reply),
-                        Answer::Keep(_) => call.reply(&PermissionReply {
+                        Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
                             decision: Decision::Deny,
                         }),
                         Answer::BtPair(accept) => call.reply(&PairConfirmReply {
@@ -432,6 +444,7 @@ fn accept(question: Option<&Question>) -> Answer {
         Some(Question::DocSign(_)) => Answer::DocSign(true),
         Some(Question::Print(_)) => Answer::Print(true),
         Some(Question::Forget(_)) => Answer::Forget(true),
+        Some(Question::Consent(_)) => Answer::Consent(true),
         _ => Answer::Permission(Decision::AllowOnce),
     }
 }

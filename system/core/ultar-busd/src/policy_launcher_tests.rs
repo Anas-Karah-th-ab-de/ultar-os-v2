@@ -31,7 +31,7 @@ fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
 }
 
 /// Every identity the policy names, and some it does not.
-fn everyone() -> Vec<Identity> {
+pub(crate) fn everyone() -> Vec<Identity> {
     let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();
     let named = |line: &str| Identity::new(line.strip_prefix("identity")?.split('"').nth(1)?).ok();
     let mut all: Vec<Identity> = text.lines().filter_map(named).collect();

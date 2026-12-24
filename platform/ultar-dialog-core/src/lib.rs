@@ -14,8 +14,8 @@ use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
-    AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
-    MAX_QUEUED,
+    ActionSubject, AskConsent, AskPermission, AuthResult, Authenticate, AuthenticateReply,
+    Decision, ANSWER_WITHIN_MS, MAX_QUEUED,
 };
 
 mod bt;
@@ -30,6 +30,8 @@ pub enum Question {
     Permission(AskPermission),
     /// An administrator's password for an action.
     Authenticate(Authenticate),
+    /// May the helper do this one thing? (`sysdialog.consent`, no password.)
+    Consent(AskConsent),
     /// Pair with a Bluetooth device? (`sysdialog.bt_pair`, asked by the Bluetooth service.)
     BtPair(PairConfirm),
     /// Take what another device offers? (`sysdialog.handoff`, asked by the mesh.)
@@ -59,6 +61,9 @@ pub enum Answer {
     /// Authentication. The grant in it is always made here, when the answer leaves
     /// the queue ([`grant_for`]); one passed in is replaced.
     Authenticate(AuthenticateReply),
+    /// Allow the helper's action (true) or not (false); leaves the queue as
+    /// [`Answer::Authenticate`] with the grant for its subject.
+    Consent(bool),
     /// Keep (true) or revert (false).
     Keep(bool),
     /// Pair (true) or not (false).
@@ -125,6 +130,7 @@ fn safe(question: &Question) -> Answer {
         Question::Authenticate(_) => {
             Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled))
         }
+        Question::Consent(_) => Answer::Consent(false),
         Question::Keep { .. } => Answer::Keep(false),
         Question::BtPair(_) => Answer::BtPair(false),
         Question::Handoff(_) => Answer::Handoff(false),
@@ -145,6 +151,12 @@ fn caller_app(caller: &str) -> Option<&str> {
 /// helper knows"); the helper, a paired device or another app never.
 pub fn may_ask_forget(caller: &str) -> bool {
     caller == "app.settings"
+}
+
+/// The one caller whose actions the person allows without a password: the helper. Everyone
+/// else asks for an administrator ([`Question::Authenticate`]).
+pub fn may_ask_consent(caller: &str) -> bool {
+    caller == "system.agentd"
 }
 
 /// A permission question as the dialog shows it, asked by `caller`.
@@ -171,7 +183,11 @@ pub fn authenticate_from(mut ask: Authenticate, caller: &str) -> Authenticate {
 /// random source) and the time it was issued. Without random numbers nobody can be granted
 /// anything: the answer is [`AuthResult::Unavailable`].
 pub fn grant_for(ask: &Authenticate, result: AuthResult) -> AuthenticateReply {
-    if result != AuthResult::Authorized || ask.subject.is_none() {
+    grant_about(ask.subject.as_ref(), result)
+}
+
+fn grant_about(subject: Option<&ActionSubject>, result: AuthResult) -> AuthenticateReply {
+    if result != AuthResult::Authorized || subject.is_none() {
         return AuthenticateReply::plain(result);
     }
     let mut nonce = [0u8; 16];
@@ -181,7 +197,7 @@ pub fn grant_for(ask: &Authenticate, result: AuthResult) -> AuthenticateReply {
     let issued_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    AuthenticateReply::to(ask, result, nonce, issued_ms)
+    AuthenticateReply::about(subject, result, nonce, issued_ms)
 }
 
 impl Dialogs {
@@ -225,6 +241,15 @@ impl Dialogs {
             (question, &answer)
         {
             let reply = grant_for(ask, reply.result);
+            out.push(DialogEffect::Reply(id, Answer::Authenticate(reply)));
+        } else if let Question::Consent(ask) = question {
+            let allowed = answer == Answer::Consent(true);
+            let result = if allowed {
+                AuthResult::Authorized
+            } else {
+                AuthResult::Cancelled
+            };
+            let reply = grant_about(Some(&ask.subject), result);
             out.push(DialogEffect::Reply(id, Answer::Authenticate(reply)));
         } else {
             out.push(DialogEffect::Reply(id, answer));

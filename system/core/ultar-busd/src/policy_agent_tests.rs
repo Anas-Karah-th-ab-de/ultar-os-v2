@@ -380,3 +380,14 @@ fn only_the_helper_has_the_browser_look_something_up() {
         assert_eq!(offers, other == "app.browser", "{other}");
     }
 }
+
+/// The question without a password (`sysdialog.consent`) is the helper's alone: whatever needs an
+/// administrator can never be asked the easier way.
+#[test]
+fn only_the_helper_asks_for_a_consent_without_a_password() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "sysdialog", "consent");
+        assert_eq!(may, who.as_str() == "system.agentd", "{who}");
+    }
+}

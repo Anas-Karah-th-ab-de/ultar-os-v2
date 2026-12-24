@@ -318,3 +318,31 @@ fn forgetting_needs_the_tap_and_only_settings_may_ask() {
         assert!(!ultar_dialog_core::may_ask_forget(other), "{other}");
     }
 }
+
+/// An ordinary step of the helper (`sysdialog.consent`): "Allow" is a yes with a grant for it,
+/// "Deny" and the dimmed part are none, and there is no password field.
+#[test]
+fn the_helpers_step_is_allowed_or_denied_with_a_tap() {
+    use ultar_bus::messages::sysdialog::{ActionSubject, AskConsent, AuthResult};
+    let step = ActionSubject::new("open_app", &[("app", "editor")]);
+    let ask = Question::Consent(AskConsent {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        subject: step.clone(),
+        why: None,
+    });
+    let mut d = Dialogs::default();
+    for (click, result) in [
+        (DialogClick::Accept, AuthResult::Authorized),
+        (DialogClick::Safe, AuthResult::Cancelled),
+    ] {
+        d.ask(1, ask.clone(), 0);
+        let effects = tap(&mut d, click);
+        let [DialogEffect::Reply(1, Answer::Authenticate(reply))] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(reply.result, result);
+        let digest = reply.grant.map(|g| g.digest);
+        assert_eq!(digest, (click == DialogClick::Accept).then(|| step.digest()));
+    }
+}

@@ -15,7 +15,7 @@ use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
+    AskConsent, AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_dialog_core::{Answer, Question};
@@ -162,6 +162,9 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
     } else if let Ok(p) = request.decode::<AskForget>() {
         // only Settings asks this (bus policy); anyone else is refused here as well
         ultar_dialog_core::may_ask_forget(caller).then_some(Question::Forget(p))
+    } else if let Ok(a) = request.decode::<AskConsent>() {
+        // only the helper asks this; the actions of anyone else need an administrator
+        ultar_dialog_core::may_ask_consent(caller).then_some(Question::Consent(a))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -176,7 +179,7 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
     let _ = match answer {
         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
         Answer::Authenticate(reply) => call.reply(&reply),
-        Answer::Keep(_) => call.reply(&PermissionReply {
+        Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
         Answer::BtPair(accept) => call.reply(&PairConfirmReply {

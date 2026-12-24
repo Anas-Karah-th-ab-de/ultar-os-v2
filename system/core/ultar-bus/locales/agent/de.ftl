@@ -13,6 +13,22 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = Akkustand: {arg0} %
+agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
+agent.tells.no_battery = Dieses Gerät hat keinen Akku.
+agent.tells.storage = Freier Platz:
+    {arg0}
+agent.tells.devices = Verbunden: {arg0}
+    Nicht verbunden: {arg1}
+agent.tells.devices_here = Verbunden: {arg0}
+agent.tells.devices_away = Nicht verbunden: {arg0}
+agent.tells.no_devices = Es ist kein Gerät gekoppelt.
+agent.tells.notes = Deine Notizen:
+    {arg0}
+agent.tells.notes_none = Dazu habe ich mir nichts gemerkt.
+agent.tells.tasks = Deine Aufgaben:
+    {arg0}
+agent.tells.tasks_none = Es gibt keine Aufgaben.
 agent.sources = Quellen:
 agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}
@@ -28,6 +44,7 @@ agent.model.too_long = Diese Anfrage ist zu lang für das Sprachmodell. Frage na
 agent.model.slow = Das Sprachmodell hat zu lange gebraucht, deshalb habe ich es angehalten. Frage noch einmal, am besten kürzer.
 agent.model.limit = Die Grenze für das Cloud-Modell ist erreicht, deshalb wurde nichts gesendet. Mit dem nächsten Tag oder Monat zählt sie neu.
 agent.model.gone = Das Sprachmodell ist beim Antworten ausgefallen. Es startet von selbst neu; frage gleich noch einmal.
+agent.confirm.data = Der Helfer hat in dieser Anfrage Texte aus anderen Quellen gelesen, deshalb fragt er vor jeder Änderung.
 agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten
 agent.action.suspend = Dieses Gerät schlafen legen

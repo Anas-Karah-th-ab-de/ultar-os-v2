@@ -58,6 +58,7 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
         Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
+        Some(Question::Consent(a)) => asker_name(&a.app_name, tr),
         Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
         Some(Question::Print(a)) => asker_name(&a.app_name, tr),
         Some(
@@ -391,6 +392,7 @@ pub fn build(
         Question::Forget(a) => forget(&mut view, root, a)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
+        Question::Consent(a) => super::consent::consent(&mut view, root, a, tr)?,
         Question::Keep { value, .. } => keep(
             &mut view,
             value,

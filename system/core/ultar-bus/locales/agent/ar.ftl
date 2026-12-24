@@ -13,6 +13,22 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = البطارية: {arg0}%
+agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
+agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.
+agent.tells.storage = المساحة الحرة:
+    {arg0}
+agent.tells.devices = متصلة: {arg0}
+    غير متصلة: {arg1}
+agent.tells.devices_here = متصلة: {arg0}
+agent.tells.devices_away = غير متصلة: {arg0}
+agent.tells.no_devices = لا يوجد جهاز مقترن.
+agent.tells.notes = ملاحظاتك:
+    {arg0}
+agent.tells.notes_none = لا أحتفظ بشيء عن هذا.
+agent.tells.tasks = مهامك:
+    {arg0}
+agent.tells.tasks_none = لا توجد مهام.
 agent.sources = المصادر:
 agent.looked = بُحث في:
 agent.reminder = تذكير: {arg0}
@@ -28,6 +44,7 @@ agent.model.too_long = هذا الطلب أطول مما يستوعبه النم
 agent.model.slow = استغرق النموذج اللغوي وقتاً طويلاً فأوقفته. اسأل مرة أخرى، ويفضَّل باختصار.
 agent.model.limit = بلغتَ حدّ استخدام النموذج السحابي، لذلك لم يُرسَل شيء. يبدأ العدّ من جديد مع اليوم أو الشهر التالي.
 agent.model.gone = توقّف النموذج اللغوي أثناء الإجابة. سيعمل من جديد تلقائياً؛ اسأل مرة أخرى بعد قليل.
+agent.confirm.data = قرأ المساعد في هذا الطلب نصوصًا من مصدر آخر، لذلك يسأل قبل كل تغيير.
 agent.action.restart = إعادة تشغيل هذا الجهاز
 agent.action.power_off = إيقاف تشغيل هذا الجهاز
 agent.action.suspend = وضع هذا الجهاز في السكون

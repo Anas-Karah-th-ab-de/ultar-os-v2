@@ -203,3 +203,40 @@ fn a_confirmed_action_gets_a_fresh_grant_bound_to_what_was_shown() {
         )]
     );
 }
+
+/// `sysdialog.consent`: the person allows the helper's ordinary step without a password – with a
+/// grant for exactly that step; "deny", closing and nobody's answer give none. Only the helper
+/// may ask this way: an app whose action needs an administrator never gets the easier question.
+#[test]
+fn an_ordinary_step_of_the_helper_needs_a_yes_and_no_password() {
+    let open = ActionSubject::new("open_app", &[("app", "editor")]);
+    let ask = || {
+        Question::Consent(AskConsent {
+            app_id: "org.ultar.helper".into(),
+            app_name: "helper".into(),
+            subject: open.clone(),
+            why: None,
+        })
+    };
+    let reply = |effects: Vec<DialogEffect>| match effects.as_slice() {
+        [DialogEffect::Reply(_, Answer::Authenticate(reply))] => *reply,
+        other => panic!("{other:?}"),
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, ask(), 0);
+    let yes = reply(d.answer(Answer::Consent(true)));
+    assert_eq!(yes.result, AuthResult::Authorized);
+    assert_eq!(yes.grant.unwrap().digest, open.digest());
+    let denied = AuthenticateReply::plain(AuthResult::Cancelled);
+    d.ask(2, ask(), 0);
+    assert_eq!(reply(d.dismiss()), denied);
+    d.ask(3, ask(), 0);
+    assert_eq!(reply(d.tick(ANSWER_WITHIN_MS)), denied);
+    // an answer of another kind is no yes
+    d.ask(4, ask(), 0);
+    assert_eq!(reply(d.answer(Answer::Permission(Decision::AllowAlways))), denied);
+    assert!(may_ask_consent("system.agentd"));
+    for other in ["system.mesh", "system.shell", "app.settings", "app.store"] {
+        assert!(!may_ask_consent(other), "{other}");
+    }
+}

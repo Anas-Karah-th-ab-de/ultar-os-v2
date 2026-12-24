@@ -9,6 +9,7 @@ mod log_sink;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use ultar_agentd::approval::ADMINISTRATIVE;
 use ultar_agentd::toolbox::BusTools;
 use ultar_agentd::tools::{Call, Limits, Risk, Toolbox, TOOLS};
 use ultar_agentd::untrusted::confirm_reason;
@@ -17,7 +18,7 @@ use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListReply, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
 };
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::{AskConsent, AuthResult, Authenticate};
 use ultar_bus::{Call as _, ErrorCode, Identity, Pattern, Policy, Text};
 use ultar_svckit::testkit::World;
 
@@ -298,6 +299,8 @@ fn policy() -> String {
 struct Seen {
     calls: Mutex<Vec<String>>,
     dialogs: Mutex<Vec<String>>,
+    /// Those of them that asked for an administrator's password.
+    passwords: Mutex<Vec<String>>,
     yes: AtomicBool,
 }
 
@@ -332,8 +335,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         world.serve("system.stand_in", service, move |request| {
             let call = format!("{service}.{}", request.method());
             if service == "sysdialog" {
-                if let Ok(ask) = request.decode::<Authenticate>() {
+                if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
                     let tool = ask.subject.as_ref().map(|s| s.tool.clone());
+                    if request.method() == Authenticate::METHOD {
+                        seen.passwords.lock().unwrap().extend(tool.clone());
+                    }
                     seen.dialogs.lock().unwrap().extend(tool);
                     let answer = match seen.yes.load(Ordering::SeqCst) {
                         true => AuthResult::Authorized,
@@ -458,9 +464,13 @@ fn without_a_yes_no_confirmed_tool_reaches_its_service() {
                 assert_ne!(tool.risk, Risk::Reads, "{}", tool.name);
                 seen.calls.lock().unwrap().clear();
                 seen.dialogs.lock().unwrap().clear();
+                seen.passwords.lock().unwrap().clear();
                 let (outcome, told) = tools.run(&call);
                 assert_eq!(outcome, StepOutcome::NotConfirmed, "{}: {told}", tool.name);
                 assert_eq!(*seen.dialogs.lock().unwrap(), [tool.name]);
+                // a password only for what an administrator decides
+                let password = !seen.passwords.lock().unwrap().is_empty();
+                assert_eq!(password, ADMINISTRATIVE.contains(&tool.name), "{}", tool.name);
                 let calls = seen.calls.lock().unwrap();
                 assert!(
                     !calls.iter().any(|c| c == wanted),
@@ -486,10 +496,14 @@ fn an_unconnected_name_reaches_nobody() {
 }
 
 #[test]
-fn authenticate_is_the_only_way_to_the_dialog() {
+fn two_questions_are_the_only_ways_to_the_dialog() {
     let shipped = Policy::from_toml_str(SHIPPED).unwrap();
     let helper = Identity::new("system.agentd").unwrap();
-    assert!(shipped.may_call(&helper, Authenticate::SERVICE, Authenticate::METHOD));
+    let may = |method: &str| shipped.may_call(&helper, Authenticate::SERVICE, method);
+    assert!(may(Authenticate::METHOD) && may(AskConsent::METHOD));
+    for other in ["permission", "memory_forget", "doc_sign", "print", "handoff"] {
+        assert!(!may(other), "{other}");
+    }
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));
 }
 

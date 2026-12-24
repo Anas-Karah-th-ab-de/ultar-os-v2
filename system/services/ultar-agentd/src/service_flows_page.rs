@@ -142,7 +142,7 @@ fn agree_and_keep(
 ) -> FlowPutReply {
     let action = subject(&flow);
     let agreed = tools
-        .confirmed_for(&action)
+        .confirmed_by_administrator(&action)
         .is_some_and(|approval| approval.spend(&action));
     let reply = if agreed {
         flow.consent = Some(Consent {

@@ -26,7 +26,7 @@ use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::messages::volumes::{Space, UsageReply};
 use ultar_bus::{Client, ErrorCode, IncomingRequest, Text, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -63,7 +63,7 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 25] = [
+const LOOKS: [&str; 26] = [
     "launcher.list",
     "capture.region",
     "capture.at",
@@ -88,6 +88,7 @@ const LOOKS: [&str; 25] = [
     "appbuilder.app_templates",
     "appbuilder.app_show",
     "sysdialog.authenticate",
+    "sysdialog.consent",
     "launcher.jobs",
     "launcher.files",
 ];
@@ -340,8 +341,8 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         let seen = Arc::clone(seen);
         world.serve("system.stand_in", service, move |request| {
             let call = format!("{service}.{}", request.method());
-            if call == "sysdialog.authenticate" {
-                let Ok(ask) = request.decode::<Authenticate>() else {
+            if service == "sysdialog" {
+                let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) else {
                     return;
                 };
                 let tool = ask.subject.as_ref().map(|s| s.tool.clone());

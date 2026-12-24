@@ -725,7 +725,7 @@ call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "c
              "tasks.snapshot", "tasks.services",
              # system updates: the state, and looking for a release (never download, apply or offline)
              "update.status", "update.check",
-             "sysdialog.authenticate", "power.restart", "power.off",
+             "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off",
              # a short message for the person (send_text): only after the person saw the
              # receiver and the exact words in the system dialog and confirmed (S32)
              "call.text",

@@ -27,6 +27,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod activity;
+pub mod approval;
 pub mod audit;
 pub mod brain;
 pub mod bus_thinker;
@@ -43,6 +44,7 @@ mod msg;
 pub mod offer;
 pub mod origin;
 pub mod person;
+pub mod plain;
 pub mod planner;
 pub mod service;
 pub mod session;

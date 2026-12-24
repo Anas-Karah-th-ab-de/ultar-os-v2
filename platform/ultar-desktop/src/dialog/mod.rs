@@ -2,6 +2,7 @@
 //! `ultar-dialog-core` (shared with the phone), the desktop views here.
 
 pub mod call;
+mod consent;
 pub mod handoff;
 pub mod view;
 

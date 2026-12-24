@@ -180,7 +180,7 @@ impl BusTools<'_> {
         if SENSITIVE_PANELS.contains(&panel.as_str()) && !confirmed {
             let action = ActionSubject::new("setting_set", &[("key", key), ("value", shown_value)]);
             if !self
-                .confirmed_for(&action)
+                .confirmed_for(&action, None)
                 .is_some_and(|approval| approval.spend(&action))
             {
                 return (

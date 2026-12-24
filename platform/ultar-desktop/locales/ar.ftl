@@ -237,6 +237,7 @@ dialog.auth.password = كلمة مرور {user}
 dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
+dialog.consent.title = هل تسمح بذلك؟
 dialog.deny = رفض
 dialog.allow = السماح
 dialog.deny_video_silent = عدم السماح: فيديو بلا صوت

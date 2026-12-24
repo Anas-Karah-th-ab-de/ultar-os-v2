@@ -258,6 +258,18 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "send_text",
+                    &[("number", "+49 30 1234567"), ("text", "Bin in zehn Minuten da")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
+            }),
+        ),
+        (
             "dialog-forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),

@@ -17,22 +17,24 @@ for pack in "$SRC"/*/; do
   [ -f "$pack/lang.toml" ] || continue
   mkdir -p "$OUT/$tag"
   cp "$pack"/* "$OUT/$tag/"
-  n=0
-  for ftl in $(git ls-files "*/locales/$tag.ftl"); do
+  n=0 missing=
+  for ftl in $(git ls-files "*/locales/$tag.ftl" "*/locales/*/$tag.ftl"); do
     crate=$(dirname "$(dirname "$ftl")")
     suffix=
     if [ ! -f "$crate/Cargo.toml" ]; then
       # a folder locales/<sub>/ of a crate is the part <package>-<sub> (ultar-bus: agent, foreign)
       suffix=-$(basename "$(dirname "$ftl")")
       crate=$(dirname "$crate")
-      [ -f "$crate/Cargo.toml" ] || continue
     fi
-    case "$crate" in */tests|*/tests/*) continue ;; esac
-    name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
-    [ -n "$name" ] || continue
+    case "$ftl" in */tests/*) continue ;; esac
+    name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" 2>/dev/null | head -1)
+    # texts that would be left out: until 24.12.2026 the parts of ultar-bus were, and the system's questions
+    # („… möchte: Install …“) and the helper's words stood in English on a device in German
+    [ -n "$name" ] || { missing="$missing $ftl"; continue; }
     name=$name$suffix
     cp "$ftl" "$OUT/$tag/$name.ftl"
     n=$((n + 1))
   done
+  [ -z "$missing" ] || { echo "locale pack $tag: no crate for$missing" >&2; exit 1; }
   echo "locale pack $tag: $n parts"
 done

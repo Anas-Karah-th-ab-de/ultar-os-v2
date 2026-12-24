@@ -84,6 +84,7 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::Accept, Some(Question::DocSign(_))) => Answer::DocSign(true),
         (DialogClick::Accept, Some(Question::Print(_))) => Answer::Print(true),
         (DialogClick::Accept, Some(Question::Forget(_))) => Answer::Forget(true),
+        (DialogClick::Accept, Some(Question::Consent(_))) => Answer::Consent(true),
         (DialogClick::AllowOnce, Some(Question::Permission(_))) => {
             Answer::Permission(Decision::AllowOnce)
         }
@@ -107,6 +108,7 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
         Some(Question::Permission(p)) => p.app_name.clone(),
         Some(Question::Authenticate(a)) => a.app_name.clone(),
+        Some(Question::Consent(a)) => a.app_name.clone(),
         Some(Question::DocSign(a)) => a.app_name.clone(),
         Some(Question::Print(a)) => a.app_name.clone(),
         _ => tr.t("mobile.dialog.system").into_owned(),
@@ -129,6 +131,7 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
         Question::Forget(a) => questions::forget(&mut b, a)?,
+        Question::Consent(a) => questions::consent(&mut b, a)?,
         Question::Authenticate(a) => questions::auth(&mut b, body, d, a, now_ms)?,
         Question::Keep { value, .. } => {
             let remaining = entry.deadline_ms.saturating_sub(now_ms);

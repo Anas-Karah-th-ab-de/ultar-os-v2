@@ -11,7 +11,7 @@ use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
 use ultar_bus::messages::mesh_remote::{Act, ACT_TIME};
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
-use ultar_bus::messages::sysdialog::{self, ActionSubject, AuthResult, Authenticate, Grant};
+use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::{Client, Text, TextArg};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
@@ -216,59 +216,12 @@ impl BusTools<'_> {
         }
     }
 
-    /// The person confirms a dangerous action without arguments in the system dialog (an
-    /// administrator's password) and the grant is spent at once; without that nothing happens.
-    pub(crate) fn confirmed(&self, tool: &str) -> bool {
-        let action = ActionSubject::new(tool, &[]);
-        self.confirmed_for(&action)
-            .is_some_and(|approval| approval.spend(&action))
-    }
-
-    /// Asks the person to confirm `action` in the system dialog: the dialog shows the text made
-    /// from `action` (the tool and every argument, verbatim) and answers with a grant bound to
-    /// its digest. `None`: not confirmed. The grant is spent right before the action runs
-    /// ([`Approval::spend`]), with the action as it is then.
-    pub(crate) fn confirmed_for(&self, action: &ActionSubject) -> Option<Approval> {
-        // whoever watches sees that this step waits for the person
-        self.note(&Progress::Waiting(action.tool.clone()));
-        let ask = Authenticate {
-            app_id: APP_ID.to_owned(),
-            app_name: "helper".to_owned(),
-            action: action.text(),
-            subject: Some(action.clone()),
-        };
-        let asked_ms = crate::grant::now_ms();
-        let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
-        let reply = self.client.call(&ask, wait).ok()?;
-        (reply.result == AuthResult::Authorized).then_some(Approval {
-            grant: reply.grant,
-            asked_ms,
-        })
-    }
-
     fn power(&self, tool: &str) -> Outcome {
         let reply = match tool {
             "restart" => self.client.call(&Restart {}, CALL_TIME),
             _ => self.client.call(&PowerOff {}, CALL_TIME),
         };
         done(reply.is_ok_and(|r| r.outcome == ActionOutcome::Done), "")
-    }
-}
-
-/// A confirmation the person gave, not yet used.
-pub(crate) struct Approval {
-    grant: Option<Grant>,
-    asked_ms: u64,
-}
-
-impl Approval {
-    /// Spends the grant for `action`, the action exactly as it runs now: `false` when the
-    /// grant is for another action, used already, older than its question or than a minute.
-    pub(crate) fn spend(self, action: &ActionSubject) -> bool {
-        let now = crate::grant::now_ms();
-        crate::grant::ledger()
-            .spend(self.grant.as_ref(), action, self.asked_ms, now)
-            .is_ok()
     }
 }
 
@@ -351,8 +304,8 @@ impl Toolbox for BusTools<'_> {
             return refused;
         }
         // dangerous in itself, or a change after the request read data from outside (P6.7)
-        if crate::untrusted::confirm_reason(tool, call).is_some() {
-            let approval = self.confirmed_for(&subject_of(tool, call));
+        if let Some(reason) = crate::untrusted::confirm_reason(tool, call) {
+            let approval = self.confirmed_for(&subject_of(tool, call), reason.why());
             // a confirmation that arrives after the person stopped the request counts for
             // nothing; one for another action (or a used one) neither
             let Some(approval) = approval.filter(|_| !self.stopped()) else {

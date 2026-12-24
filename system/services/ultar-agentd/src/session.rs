@@ -127,15 +127,11 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
     let (outcome, told) = run(&call, toolbox, limits, &mut steps);
     // A tool that only looks has something to tell.
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
-    let text = if let Some(key) = tools::fixed_answer(&told) {
-        says(key)
-    } else if reads && outcome == StepOutcome::Done {
-        says("agent.says").with(TextArg::Verbatim(told))
-    } else if limits.read_only && !reads {
+    let text = if limits.read_only && !reads {
         // The person can change that: say where.
         says("agent.act_off")
     } else {
-        says(outcome_key(outcome))
+        result_text(&call, outcome, told)
     };
     (text, steps)
 }
@@ -182,7 +178,8 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
     if let Some(key) = tools::fixed_answer(&told) {
         says(key)
     } else if reads && outcome == StepOutcome::Done {
-        says("agent.says").with(TextArg::Verbatim(told))
+        let plain = crate::plain::said(&call.tool, &told);
+        plain.unwrap_or_else(|| says("agent.says").with(TextArg::Verbatim(told)))
     } else {
         says(outcome_key(outcome))
     }

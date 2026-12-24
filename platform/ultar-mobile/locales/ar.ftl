@@ -150,6 +150,7 @@ mobile.dialog.permission.background = العمل في الخلفية
 mobile.dialog.permission.notifications = الإشعارات
 mobile.dialog.permission.phone = الهاتف
 mobile.dialog.permission.contacts = جهات الاتصال
+mobile.dialog.consent.title = هل تسمح بذلك؟
 mobile.dialog.auth.title = مطلوب إذن المسؤول
 mobile.dialog.auth.text = «{app}» يريد: {action}
 mobile.dialog.auth.password = كلمة مرور {user}

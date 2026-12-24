@@ -237,6 +237,7 @@ dialog.auth.password = Password of {user}
 dialog.auth.text = “{app}” wants to: {action}
 dialog.auth.title = Administrator permission needed
 dialog.cancel = Cancel
+dialog.consent.title = Do you allow this?
 dialog.deny = Deny
 dialog.allow = Allow
 dialog.deny_video_silent = Don't allow: video without sound

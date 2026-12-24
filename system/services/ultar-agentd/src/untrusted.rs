@@ -74,6 +74,11 @@ impl Confirm {
             Self::Data => "data",
         }
     }
+
+    /// What the dialog tells the person beside the action: why a harmless step is asked at all.
+    pub fn why(self) -> Option<ultar_bus::Text> {
+        (self == Self::Data).then(|| ultar_bus::Text::key("agent.confirm.data"))
+    }
 }
 
 /// Whether `call` of `tool` is confirmed by the person first, and why (`None`: it runs).

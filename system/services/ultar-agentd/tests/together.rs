@@ -21,7 +21,7 @@ use ultar_bus::messages::mesh::{
     Done, MeshState, PairBegin, PairJoin, Right, SetEnabled, SetRights,
 };
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{dialog_answer, free_port, wait_until, Daemon, World, WAIT};
 
@@ -139,7 +139,7 @@ fn stand_ins(world: &World, seen: &Seen) {
     // the person in front of the device confirms in the system dialog what the helper shows
     let s = seen.clone();
     world.serve("system.sysdialog", "sysdialog", move |request| {
-        let Ok(asked) = request.decode::<Authenticate>() else {
+        let Ok(asked) = ultar_svckit::testkit::dialog_asked(&request) else {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
         };

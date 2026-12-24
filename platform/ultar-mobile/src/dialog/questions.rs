@@ -9,7 +9,7 @@ use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
-use ultar_bus::messages::sysdialog::{AskPermission, Authenticate};
+use ultar_bus::messages::sysdialog::{AskConsent, AskPermission, Authenticate};
 use ultar_bus::{Text as BusText, TextArg};
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
@@ -17,7 +17,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
-use ultar_ui::tokens::TypeSize;
+use ultar_ui::tokens::{ColorRole, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{ButtonVariant, Label, Progress, Text, TextField};
 
@@ -247,6 +247,24 @@ fn auth_error(d: &Dialogs, now_ms: u64) -> Option<Label> {
         (false, Some(_)) => Some(Label::key("mobile.dialog.auth.wrong")),
         _ => None,
     }
+}
+
+/// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
+pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
+    let tr = b.ui.translator().clone();
+    let action = label_of(&a.subject.text(), &tr).resolve(&tr).into_owned();
+    let app = super::handoff::app_name(&a.app_name, &tr);
+    let args = [("app", app.as_str()), ("action", action.as_str())];
+    let text = Label::key_with("mobile.dialog.auth.text", &args);
+    b.texts(Label::key("mobile.dialog.consent.title"), text)?;
+    if let Some(why) = &a.why {
+        let body = b.body;
+        let why = Text::new(label_of(why, &tr)).spec(super::sheet::SMALL);
+        b.add(body, why.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    }
+    let allow = Some(("mobile.dialog.allow", DialogClick::Accept));
+    b.yes_no(allow, "mobile.dialog.deny")?;
+    Ok(())
 }
 
 /// An administrator's password for an action of an app.
