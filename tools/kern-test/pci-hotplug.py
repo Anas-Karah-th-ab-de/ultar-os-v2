@@ -350,9 +350,9 @@ def heard(wav):
         for x in part:
             a, b = x + k * a - b, a
         return a * a + b * b - k * a * b > 1e12
-    seconds = [tone(at) for at in range(0, len(mono) - rate // 4, rate // 4)]
-    text = "".join("#" if t else "." for t in seconds)
-    check("hda: 440 Hz before the gap and after it", bool(re.search(r"#{8,}\.+#{24,}", text)), text)
+    # (QEMU writes only while a stream runs: the gap is not in the file, but without the restart its end was)
+    seconds = sum(tone(at) for at in range(0, len(mono) - rate // 4, rate // 4)) / 4
+    check("hda: 440 Hz also after the card forgot everything (after 5 of 20 s)", seconds >= 15, f"{seconds} s")
 
 
 PARTS = {"stecken": stecken, "prozess": prozess, "fehler": fehler, "stumm": stumm, "ton": ton}
