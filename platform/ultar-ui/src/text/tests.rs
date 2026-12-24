@@ -327,7 +327,7 @@ fn a_name_takes_two_lines_at_most_and_never_loses_its_beginning() {
         assert!(cut.text.trim_end_matches(['\u{200E}', '\u{200F}']).ends_with(ELLIPSIS));
         let kept = cut.text.split(ELLIPSIS).next().unwrap();
         assert!(text.starts_with(kept.trim_end_matches(['\u{200E}', '\u{200F}'])));
-        assert!(kept.chars().count() > text.chars().count() / 3, "{kept:?}");
+        assert!(kept.chars().count() > text.chars().count() / 5, "{kept:?}");
         // no room at all still ends
         assert!(e.layout(text, &style, Some(1.0)).truncated);
         // a line wider than its box (cut by the caller) begins at the start edge

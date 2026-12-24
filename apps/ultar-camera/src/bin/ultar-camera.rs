@@ -212,6 +212,9 @@ fn run(o: Options) -> Result<(), String> {
             Some(Wish::Open { app, uri }) => open_shot(o.bus.as_deref(), app, uri),
             None => {}
         }
+        // a recording goes on without anybody touching anything; a picture alone does not keep
+        // a forgotten device open
+        window.keep_awake(app.recording()).map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }

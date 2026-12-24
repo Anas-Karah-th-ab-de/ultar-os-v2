@@ -79,7 +79,8 @@ impl TextLayout {
     pub fn line_offset(&self, line: &Line, box_width: f32, align: TextAlign) -> f32 {
         let free = box_width - line.width;
         match (align, self.rtl) {
-            (TextAlign::Center, _) if free >= 0.0 => free / 2.0,
+            // (a box measured from the text may be less than a pixel short)
+            (TextAlign::Center, _) if free > -1.0 => free / 2.0,
             (TextAlign::Center, false) => 0.0,
             (TextAlign::Center, true) => free,
             (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,

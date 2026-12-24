@@ -119,8 +119,20 @@ pub const WIRED: &[(&str, &str)] = &[
     // The screens go dark after this long without input (displayd tells the compositor,
     // `Request::ConfigureIdle`); the next key or pointer event lights them again.
     ("power.screen_off_after", "displayd + compositor"),
-    // A window dragged to an edge docks there or not (`Request::ConfigureWindows`).
+    // Before that the picture is dimmed, and the session is locked after its own time – not
+    // while a film can be seen (`Request::KeepAwake`).
+    ("power.screen_dim_after", "displayd + compositor"),
+    ("privacy.lock.after", "displayd + compositor"),
+    // How windows and workspaces behave (`Request::ConfigureWindows`): docking at the edges,
+    // the window under the pointer, the hot corner, Alt+Tab, the number of workspaces and
+    // the other displays.
     ("windows.edge_snap", "displayd + compositor"),
+    ("windows.focus_mode", "displayd + compositor"),
+    ("windows.hot_corner", "displayd + compositor"),
+    ("windows.switch_current_workspace_only", "displayd + compositor"),
+    ("workspaces.mode", "displayd + compositor + shell"),
+    ("workspaces.count", "displayd + compositor"),
+    ("workspaces.primary_display_only", "displayd + compositor"),
     // The clock from the network: the network service asks a time server once the internet
     // is reached and every six hours, and sets the clock when it is off.
     ("datetime.automatic", "netd"),
@@ -204,6 +216,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("accessibility.bounce_keys", "compositor"),
     ("accessibility.mouse_keys", "compositor"),
     ("keyboard.compose_key", "compositor"),
+    // A resting pointer clicks (`Request::ConfigureDwell`).
+    ("accessibility.dwell_click", "displayd + compositor"),
     // displayd passes these to the compositor too (`Request::ConfigureKeyboard`): the keys
     // that switch the input language and whether every window keeps its own.
     ("keyboard.switch_shortcut", "compositor"),
@@ -432,8 +446,6 @@ mod tests {
             "pointer.touchpad.gestures",
             "pointer.touchpad.tap_to_click",
             "pointer.touchpad.natural_scroll",
-            // a pointer helper that is not built yet; no screen reader yet
-            "accessibility.dwell_click",
             // no FITRIM in the kernel; the updater keeps no superseded images
             "storage.trim",
             "storage.clean_old_updates",
@@ -481,7 +493,6 @@ mod tests {
             "region.format.numbers",
             "power.lid_action",
             "windows.snap_suggest",
-            "workspaces.count",
             "notifications.dnd_schedule.enabled",
             "dock.position",
             "datetime.timezone.automatic",

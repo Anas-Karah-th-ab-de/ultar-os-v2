@@ -89,6 +89,8 @@ struct Surface {
     clip: Clip,
     /// Answers for the operating tree of the window: its own controls, not the page.
     tree: ultar_surface::ui::tree::TreeTeller,
+    /// The compositor was told that a film plays.
+    film: bool,
 }
 
 /// How long ago a press may be for an offer on the clipboard: the compositor takes an offer
@@ -202,6 +204,17 @@ impl Clip {
 }
 
 impl Surface {
+    /// While a film plays in the page the screen stays lit and nothing is locked.
+    fn keep_awake(&mut self, film: bool) -> Result<(), WindowError> {
+        if self.film != film {
+            self.film = film;
+            let surface = self.window.surface();
+            let on = film;
+            self.client.send(&Request::KeepAwake { surface, on })?;
+        }
+        Ok(())
+    }
+
     /// Tells the compositor when a text field begins or ends to be typed in – the address
     /// field, a field of the page – so that its on-screen keyboard shows for it and goes
     /// with it. Without this a device without keys could type nowhere in the browser.
@@ -407,6 +420,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         text_input: None,
         clip: Clip::default(),
         tree: Default::default(),
+        film: false,
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
@@ -438,6 +452,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
             }
         }
         s.announce(browser)?;
+        s.keep_awake(browser.film())?;
         let surface = s.window.surface();
         s.tree.tell(&mut s.client, surface, browser.ui_mut())?;
         s.draw(browser)?;

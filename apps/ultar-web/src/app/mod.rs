@@ -8,6 +8,7 @@ mod actions;
 pub mod activity;
 pub mod ask;
 mod events;
+mod film;
 pub mod handoff;
 mod input;
 mod overlay;
@@ -165,7 +166,7 @@ pub struct Browser<E: WebEngine> {
     overlay: Overlay,
     paths: Option<Paths>,
     handoff: Box<dyn Handoff>,
-    page_size: Option<(TabId, u32, u32)>,
+    page: page::PageView,
     toast_id: u32,
     closed: bool,
     /// The engine host is gone; the window stays ([`Browser::engine_lost`]).
@@ -231,7 +232,7 @@ impl<E: WebEngine> Browser<E> {
             overlay: Overlay::None,
             paths,
             handoff,
-            page_size: None,
+            page: page::PageView::default(),
             toast_id: 0,
             closed: false,
             engine_gone: false,
@@ -355,7 +356,7 @@ impl<E: WebEngine> Browser<E> {
         let view = self.view();
         if self.chrome.update(&mut self.ui, &view)? {
             self.overlay.forget();
-            self.page_size = None;
+            self.page.size = None;
             self.show_page_frame()?;
         }
         self.resize_page()?;

@@ -12,6 +12,7 @@ mod locales;
 mod mesh_toasts;
 mod panels;
 mod relaunch;
+mod settings;
 mod signs;
 mod slow;
 mod topics;

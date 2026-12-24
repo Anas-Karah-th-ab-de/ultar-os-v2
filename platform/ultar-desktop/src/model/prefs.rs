@@ -204,6 +204,8 @@ pub struct Prefs {
     pub dock_size: u16,
     /// `bar.autohide`: the bar hides when the pointer has left it (`model/autohide.rs`).
     pub autohide: bool,
+    /// `workspaces.mode` = `fixed`: none can be added.
+    pub workspaces_fixed: bool,
 }
 
 impl Default for Prefs {
@@ -221,6 +223,7 @@ impl Default for Prefs {
             week_start: None,
             dock_size: DOCK_RANGE.2,
             autohide: false,
+            workspaces_fixed: false,
         }
     }
 }

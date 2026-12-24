@@ -81,11 +81,15 @@ fn the_names_of_the_icons_wrap_and_end_with_an_ellipsis_but_never_lose_their_beg
         let (_, drawn) = audit::record(|| render(&mut view, SCREEN));
         let problems = audit::problems(&drawn);
         assert!(problems.is_empty(), "{lang:?}: {problems:?}");
+        // without the direction marks around data and the ellipsis
+        let plain = |text: &str| {
+            let mark = |c: &char| "…\u{200E}\u{200F}\u{2066}\u{2067}\u{2068}\u{2069}".contains(*c);
+            text.chars().filter(|c| !mark(c)).collect::<String>()
+        };
         for name in names {
             let shown = |t: &&audit::DrawnText| {
-                let end = |c: char| c == '…' || c == '\u{200E}' || c == '\u{200F}';
-                let text = t.text.trim_end_matches(end).trim_end();
-                !text.is_empty() && name.starts_with(text)
+                let text = plain(&t.text);
+                !text.trim().is_empty() && name.starts_with(text.trim_end())
             };
             let text = drawn.texts.iter().find(shown);
             let text = text.unwrap_or_else(|| panic!("{lang:?}: {name} is not there"));

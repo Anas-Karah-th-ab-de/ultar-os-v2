@@ -114,6 +114,8 @@ fn run(o: Options) -> Result<(), String> {
                 .send(&Request::SetState { surface, state })
                 .map_err(|e| e.to_string())?;
         }
+        let film = app.moving();
+        window.keep_awake(film).map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }
