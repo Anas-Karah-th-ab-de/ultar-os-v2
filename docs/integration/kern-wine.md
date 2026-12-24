@@ -160,7 +160,7 @@ direct map in the upper half (OFFEN-PLAN 3.16).
 
 ### Wine on the kernel, 2026-12-24 (QEMU/KVM on server1, branch `offen/w3-fremd`)
 
-`foreign-e2e.sh` with an area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1), `MEM=2700`, four runs: `wineboot -i` ends with 0,
+`foreign-e2e.sh` with an area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1), `MEM=2700`, three runs: `wineboot -i` ends with 0,
 7-Zip's MSI installs with 0, but `wine cmd /c echo`, `7z.exe` and the program of the NSIS installer fail. Every such process first
 gets an access violation reading at its own stack pointer, which lies 2 MiB below the start of its context
 (`rcx=00007ffffe37fb00 rsp=00007ffffe17fc70`), just under the 2 MiB stack Wine reserved. The same with and without the prefix
