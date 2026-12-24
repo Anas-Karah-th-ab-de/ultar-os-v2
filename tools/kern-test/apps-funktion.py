@@ -459,7 +459,32 @@ def rar(m):
     # what was whole before the break stays (an empty folder here), never a piece of a file
     if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
         raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    return ("a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves "
+            "no piece of a file; " + rar_gross(m, folder))
+
+
+def rar_gross(m, folder):
+    """The largest dictionary the unpacker takes (256 MiB, rar_gross.py) fits into the memory of Files' cell beside the
+    app; a larger one is refused with its reason instead of being called damaged, and nothing is ended for memory."""
+    m.stop("files")
+    m.start("files", "files://downloads")
+    m.click_text("rar-gross", "gross.rar")
+    m.key("ret")
+    whole = "ccefbc9323e7d6fb7b9a5dbd0206e2a423a19459ce074059c5ff2554901a8a53"
+    m.wait(f"the large dictionary was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/gross/gross.bin 2>/dev/null")), 120)
+    group = m.sh("find /sys/fs/cgroup -type d | grep -E '/(files|app-files)$' | head -1")[0]
+    peak, bound = (int(m.sh(f"cat {group}/memory.{x}")[0]) >> 20 for x in ("peak", "max"))
+    if not 256 < peak < bound:
+        raise Fehler(f"memory of the cell: peak {peak} MiB of {bound} MiB")
+    m.must(f"sh rm -r {folder}/gross {folder}/gross.rar")
+    m.stop("files")
+    m.start("files", "files://downloads")
+    m.click_text("rar-riesig", "riesig.rar")
+    m.key("ret")
+    m.says("rar-speicher", ["more memory"], 15)
+    m.must(f"sh rm -r {folder}/riesig.rar")
+    return f"a dictionary of 256 MiB unpacked with {peak} of the cell's {bound} MiB, one of 512 MiB refused with its reason"
 
 
 def terminal(m):

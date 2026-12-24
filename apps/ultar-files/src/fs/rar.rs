@@ -47,7 +47,7 @@ fn program() -> Option<PathBuf> {
 /// What a stop of the program means for Files.
 fn error_of(why: Failure) -> FsError {
     match why {
-        Failure::TooLarge => FsError::TooDeep,
+        Failure::TooLarge => FsError::Memory,
         Failure::Io => FsError::Io,
         Failure::BadPassword => FsError::WrongPassword,
         // damaged, locked, wrong password, unsupported: the archive could not be read
@@ -127,8 +127,22 @@ impl Run {
         self.over = !matches!(&frame, Ok(f) if !matches!(f, Frame::Fail(_) | Frame::Done));
         frame.map_err(|_| match stopped {
             true => FsError::Cancelled,
-            false => FsError::BadRecord,
+            false => self.silent_end(),
         })
+    }
+
+    /// Why the program stopped without a last word: the kernel ended it because the memory of
+    /// Files' cell was used up (signal 9, which Files itself sends only on `drop`), or it broke.
+    fn silent_end(&mut self) -> FsError {
+        use std::os::unix::process::ExitStatusExt;
+        let until = Instant::now() + TICK;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(end)) if end.signal() == Some(9) => return FsError::Memory,
+                Ok(None) if Instant::now() < until => std::thread::sleep(TICK / 50),
+                _ => return FsError::BadRecord,
+            }
+        }
     }
 }
 
@@ -201,8 +215,8 @@ impl Read for Data<'_> {
                     self.failed = Some(e);
                     return Err(io::Error::other("unrar: failed"));
                 }
-                Ok(_) | Err(_) => {
-                    self.failed = Some(FsError::BadRecord);
+                broken => {
+                    self.failed = Some(broken.err().unwrap_or(FsError::BadRecord));
                     self.run.over = true;
                     return Err(io::Error::other("unrar: broken frame"));
                 }
@@ -334,10 +348,17 @@ mod tests {
 
     /// A run whose program is the other end of the pair, held by the test.
     fn run() -> (Run, UnixStream) {
+        run_of("true")
+    }
+
+    fn run_of(shell: &str) -> (Run, UnixStream) {
         let (mine, theirs) = UnixStream::pair().unwrap();
         mine.set_read_timeout(Some(TICK)).unwrap();
         let run = Run {
-            child: Command::new("/bin/true").spawn().unwrap(),
+            child: Command::new("/bin/sh")
+                .args(["-c", shell])
+                .spawn()
+                .unwrap(),
             socket: BufReader::with_capacity(1 << 20, mine),
             heard: Instant::now(),
             over: false,
@@ -376,5 +397,29 @@ mod tests {
         program.write_all(b"D\x10\0").unwrap();
         assert_eq!(run.next(&mut || true), Err(FsError::Cancelled));
         assert_eq!(run.next(&mut || false), Err(FsError::BadRecord));
+    }
+    /// OFFEN-PLAN 9.8a: a dictionary above the bound, or an unpacker the kernel ended because the
+    /// cell's memory was used up, is said as that – never as a damaged archive.
+    #[test]
+    fn an_archive_that_needs_too_much_memory_is_not_called_damaged() {
+        assert_eq!(error_of(Failure::TooLarge), FsError::Memory);
+        for (shell, want) in [
+            ("sleep 0.05; kill -9 $$", FsError::Memory),
+            ("sleep 0.05; exit 1", FsError::BadRecord),
+            ("kill -11 $$", FsError::BadRecord),
+        ] {
+            let (mut run, mut program) = run_of(shell);
+            program.write_all(b"D\x10\0").unwrap();
+            drop(program);
+            let mut data = Data {
+                run: &mut run,
+                held: Vec::new(),
+                at: 0,
+                ended: false,
+                failed: None,
+            };
+            assert!(data.read(&mut [0; 16]).is_err());
+            assert_eq!(data.failed, Some(want), "{shell}");
+        }
     }
 }

@@ -94,8 +94,7 @@ impl State {
     /// Whether the app with `uid` shows a window: open and not minimised (also one on another
     /// workspace: the person put it there); on the phone the one in front, the only one seen.
     fn shows_a_window(&self, uid: u32) -> bool {
-        let shown =
-            |w: &&Window| w.mapped && w.state != WindowState::Minimized && !w.framed();
+        let shown = |w: &&Window| w.mapped && w.state != WindowState::Minimized && !w.framed();
         let its = |w: &Window| self.uid_of(w.key.client) == Some(uid);
         let mut windows = self.windows.iter().rev().filter(shown);
         if self.session.shell.phone.on {

@@ -165,6 +165,8 @@ pub enum FsError {
     WrongPassword,
     /// An archive is damaged or of a kind Files cannot read.
     BadArchive,
+    /// Unpacking an archive takes more memory than the app may use.
+    Memory,
 }
 
 impl FsError {
@@ -188,6 +190,7 @@ impl FsError {
             FsError::Io => "files.error.io",
             FsError::WrongPassword => "files.error.wrong_password",
             FsError::BadArchive => "files.error.bad_archive",
+            FsError::Memory => "files.error.memory",
         }
     }
 

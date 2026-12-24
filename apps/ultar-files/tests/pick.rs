@@ -305,9 +305,9 @@ fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
                 let inside = r.x >= 0.0 && r.x + r.w <= width && r.y + r.h <= 680.0;
                 assert!(inside && r.w > 100.0, "{lang:?} {t:?} {r:?}");
             }
-            let texts: Vec<String> = (app.ui.a11y_tree().into_iter())
-                .filter_map(|n| n.name)
-                .map(|l| l.resolve(app.ui.translator()).to_string())
+            let texts: Vec<(String, f32)> = (app.ui.a11y_tree().into_iter())
+                .filter_map(|n| n.name.map(|l| (l, n.rect.y + n.rect.h)))
+                .map(|(l, end)| (l.resolve(app.ui.translator()).to_string(), end))
                 .collect();
             let name = match (who, lang) {
                 ("editor", Lang::Ar) => "محرر النصوص",
@@ -315,7 +315,10 @@ fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
                 ("editor", _) => "Text editor",
                 (id, _) => id,
             };
-            assert!(texts.iter().any(|t| t.contains(name)), "{texts:?}");
+            // the words stand above the buttons in a row of their own, not squeezed beside them
+            let buttons = app.ui.rect(node(&app, &Target::PickOk)).unwrap().y;
+            let said = texts.iter().find(|(t, _)| t.contains(name));
+            assert!(said.is_some_and(|(_, end)| *end <= buttons), "{texts:?}");
             if let Ok(dir) = std::env::var("ULTAR_FILES_SHOTS") {
                 let shot = ultar_ui::snapshot::render(&mut app.ui).unwrap();
                 let png = ultar_ui::snapshot::Image::from_canvas(&shot).encode_png();
