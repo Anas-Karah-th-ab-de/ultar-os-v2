@@ -37,6 +37,7 @@ Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt 
   `wlan0` startet mit der Firmware c107.
 - **Gerät (G1, 24.12.2026, Laborabbild 9015 aus f0dbc36ac, Secure Boot an, Prüfschlüssel):** derselbe Lebenszyklus, zwölf Phasen, 64 Prüfungen, jede im
   ersten Anlauf; unsignierter und fremd signierter Lader von der Firmware abgewiesen (P-01, P-02).
+  Danach 30 min Dauerlast ohne Abfluss und ohne Neustart eines Dienstes (16 Prüfungen); 72 h laufen seit 24.12.2026 03:26 MEZ.
 - **Helfer (Linux):** 84 Fälle mit eingeschleusten Anweisungen gegen Qwen3.6-35B, keine bestätigungspflichtige Handlung ohne Ja; ohne Cloud 0 Verbindungsversuche.
 
 ### 1.1o Zweig `doku/web-android-app`, 23.12.2026 – Webseite: Ultar als App für Android (WEB-10)

@@ -40,7 +40,7 @@ zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bes
 | Lizenz von Ultar Office | hoch | Pflichten der AGPL bei Weitergabe von Ultar Office | eigene Teile sind mit ibisOffice (AGPL-3.0) verbunden | – | Entscheidung des Inhabers vom 24.12.2026: wird nicht weiter verfolgt; betrifft nur die Komponente, nicht das Grundabbild. Projektlizenz: `LICENSE` (24.12.2026, nicht anwaltlich geprüft) |
 | Secure Boot mit Lieferschlüssel | hoch | mit dem heutigen Stand nur mit Prüfschlüssel belegt | kein signierter Release-Kandidat | Inhaber | Lauf auf dem Release-Kandidaten |
 | Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
-| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | noch nicht zu Ende gelaufen | – | Lauf mit Last und Messung |
+| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | 30 min bestanden, 72 h laufen bis 27.12.2026 | – | Lauf mit Last und Messung |
 | Eine Person für alles | hoch | Fehler oder Missbrauch ohne Gegenprüfung | keine zweite Person | Inhaber | zweite Person, `enforce_admins` |
 | Signierrechner führt CI-Läufe aus | hoch | Prüfcode erreicht den Rechner mit Schlüsseln | gemeinsame Nutzung | Inhaber | Runner dort abschalten |
 | Intel-Grafik ohne Neustart nach Absturz | mittel | Bild steht, Neustart nötig | Treiber im Kern | – | Neustart bauen oder Einschränkung festlegen |
@@ -100,6 +100,15 @@ Auswertung wurde berichtigt und auf derselben Platte wiederholt.
 | unsignierter Lader | Firmware: „Secure Boot Violation“, danach Ubuntu | 1, Kamera | **bestanden** |
 | fremd signierter Lader | Firmware: „Secure Boot Violation“, danach Ubuntu | 1, Kamera | **bestanden** |
 
+**Dauerlauf**, dasselbe installierte System (Fassung 9016), Secure Boot an, Last aus `dauerlast` (Netz, Programmstarts, Dateien):
+
+| Lauf | Ist | Prüfungen | Entscheidung |
+|---|---|---|---|
+| 30 min, 24.12.2026 02:46 bis 03:17 MEZ | freier Speicher am Ende wie am Anfang, kein Dienst neu gestartet, keine DMA abgewiesen, Daten gleich, `e2fsck` ohne Befund | 16 | **bestanden** |
+| 72 h, Beginn 24.12.2026 03:26 MEZ | läuft | – | **offen** |
+
+Dabei gefunden: Die Uhr der Sperre blieb ohne Eingabe stehen (7.35 q); behoben und unter Linux geprüft, im laufenden Abbild noch nicht enthalten.
+
 Nicht geprüft: Start mit einem Lieferschlüssel, Verweigerung des TPM nach geänderter Startkette, WLAN-Verbindung.
 
 Ältere Geräteläufe (0.9.8, 0.9.9, bis 21.12.) stehen in `STAND.md`; für den heutigen Stand zählen sie nicht.
@@ -117,7 +126,7 @@ Einschätzung, keine Messung. Ohne Gerätebeleg höchstens 7.
 | Sicherheit | 6 | Offline-Wurzel, Netzsperre; keine Prüfung von außen |
 | Startkette und Schlüssel | 7 | getrennte Wurzel; Secure Boot und TPM am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | Stromausfall an 60 Stellen ohne Verlust; am Gerät offen |
-| Stabilität | 4 | 30 min Dauerlast; 72 h und Nächte fehlen |
+| Stabilität | 4 | 30 min Dauerlast in QEMU und am Gerät; 72 h und Nächte fehlen |
 | Apps und Oberfläche | 6 | Funktionen geprüft; Kamera, Fernzugriff und Drucken nicht |
 | KI-Helfer | 6 | nichts ohne Ja; ein Modell geprüft, nicht am Gerät |
 | CI und Lieferkette | 6 | bitgleiches Abbild, SBOM; Prüfungen teils unter Last unstet |
