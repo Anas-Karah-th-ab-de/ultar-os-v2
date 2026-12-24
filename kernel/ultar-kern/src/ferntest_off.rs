@@ -35,3 +35,23 @@ pub fn nach_absturz() {}
 
 /// Nothing to log, no deadline to check.
 pub fn tick() {}
+
+/// Power-off switches the machine off.
+#[inline(always)]
+pub fn statt_aus() {}
+
+/// A halt stays a halt.
+#[inline(always)]
+pub fn vor_halt() {}
+
+/// No key sequence is looked for.
+#[inline(always)]
+pub fn taste(_code: u16, _unten: bool) {}
+
+/// As [`taste`].
+#[inline(always)]
+pub fn usb_bericht(_alt: &[u8; 8], _neu: &[u8; 8]) {}
+
+/// No test whose end the timer interrupt would watch.
+#[inline(always)]
+pub fn uhr() {}

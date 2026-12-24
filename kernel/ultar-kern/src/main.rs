@@ -259,6 +259,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         if !paging::wx::protect(&rt) {
             console::grafik(false);
             kprintln!("{}", msg::WX_REFUSED);
+            ferntest::vor_halt();
             arch::halt_forever();
         }
         // the image the firmware loaded is not the running one any more (KASLR): wiped, nothing stays

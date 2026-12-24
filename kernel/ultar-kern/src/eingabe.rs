@@ -148,6 +148,7 @@ fn ereignis(art: u8, typ: u16, code: u16, wert: i32) {
 }
 
 fn taste(code: u16, gedrueckt: bool) {
+    crate::ferntest::taste(code, gedrueckt);
     ereignis(TASTATUR, 1, code, gedrueckt as i32);
     ereignis(TASTATUR, 0, 0, 0);
 }
