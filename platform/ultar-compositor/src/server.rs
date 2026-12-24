@@ -414,6 +414,12 @@ impl Compositor {
                 Hotplug::Added(o) => {
                     self.state.layout.add_output(&o);
                 }
+                Hotplug::Changed(o) => {
+                    if !self.state.layout.resize_output(&o) {
+                        self.state.layout.add_output(&o);
+                    }
+                    self.redraw_output(o.hal);
+                }
                 Hotplug::Removed(hal) => {
                     if let Some(id) = self.state.layout.by_hal(hal).map(|o| o.id) {
                         self.state.layout.remove(id);

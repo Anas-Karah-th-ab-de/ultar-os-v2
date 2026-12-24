@@ -41,9 +41,16 @@ fn kopf(cv: &mut Canvas) {
 
 // ------------------------------------------------------------------ Startbild
 
+/// Lauter Start: gibt es diese Datei auf der Startpartition, zeigt auch ein installiertes System bis zur Sitzung das
+/// Protokoll statt des Startbilds. Für einen Rechner ohne serielle Leitung, der beim Start stehen bleibt: die letzte
+/// Zeile auf dem Bildschirm nennt die Stelle (OFFEN-PLAN 1.2a). Ändert sonst nichts, schaltet keinen Schutz ab.
+pub const LAUT_PFAD: &str = "\\ultar\\laut";
+pub static LAUT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Startbild mit Fortschritt (0–100) und Schritt – nur auf dem installierten System (Sprache fest)
 pub fn startbild(prozent: u32, schritt: &str) {
-    if !crate::sprache::FEST.load(core::sync::atomic::Ordering::Relaxed) {
+    let gilt = |a: &core::sync::atomic::AtomicBool| a.load(core::sync::atomic::Ordering::Relaxed);
+    if !gilt(&crate::sprache::FEST) || gilt(&LAUT) {
         return;
     }
     let Some((fb, mut cv)) = leinwand() else { return };

@@ -202,6 +202,27 @@ impl Layout {
         id
     }
 
+    /// The display `b.hal` has another size (and other modes) now. It stays the same output: its
+    /// id, its place, whether it is the primary one; a scale the user chose stays, a suggested one
+    /// is suggested anew. False: there is no such output.
+    pub fn resize_output(&mut self, b: &BackendOutput) -> bool {
+        let Some(o) = self.outputs.iter_mut().find(|o| o.hal == b.hal) else {
+            return false;
+        };
+        let was = self.details.get(&o.id);
+        let old_mm = was.map_or(0, |d| d.width_mm);
+        if o.user_scale_milli == suggested_scale(o.width, old_mm) {
+            o.user_scale_milli = suggested_scale(b.width, b.width_mm);
+            o.scale_milli = o.user_scale_milli;
+        }
+        o.width = b.width;
+        o.height = b.height;
+        o.refresh_millihertz = b.refresh_millihertz.max(1000);
+        self.details.insert(o.id, b.clone());
+        self.arrange();
+        true
+    }
+
     /// Removes a display; another becomes primary if needed.
     pub fn remove(&mut self, id: OutputId) -> bool {
         let before = self.outputs.len();

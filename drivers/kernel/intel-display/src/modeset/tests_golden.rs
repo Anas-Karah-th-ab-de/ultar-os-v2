@@ -50,6 +50,7 @@ fn hdmi_writes_are_unchanged() {
         timing: r.timing,
         plane: r.plane,
         dvi: false,
+        avi: None,
     };
     let lit = modeset_hdmi::enable_hdmi(&mut s, &m);
     let _ = modeset_hdmi::disable(&mut s, m.pipe, m.port);

@@ -5,12 +5,23 @@
 //! an interrupt. The first design took the reports in the handler (`pump_input` in interrupt
 //! context) and froze the Beelink as soon as the pointer moved (04.12.2026).
 //!
+//! Why it froze (found in the code, 24.12.2026; `docs/OFFEN-PLAN.md` 4.7b): system calls run with
+//! interrupts off, but core 0 also runs kernel code with interrupts on – the drivers' probes at the
+//! start, and between two programs the main loop (`proc::run_all`: `run_one` ends with `sti`, then
+//! `syscall::poll_input`, `socket::poll` … until `idle` closes them again). That code allocates all
+//! the time (received frames), and the heap's lock (`heap.rs` `SMALL`) does not close interrupts.
+//! `pump_input` allocates, too, once a program reads the pointer: every report is queued. An
+//! interrupt that met core 0 inside the heap spun for a lock its own core held, with interrupts off:
+//! for good. The timer does not do this – it looks at the input only when it interrupted a program.
+//! So a handler here must not allocate and take no lock that anybody holds with interrupts on: only
+//! `REGS`, and that by trying.
+//!
 //! Whether the interrupt keeps its word is counted by `ultar_zeiger::unterbrechung::Waechter`:
 //! reports found at a tick with an announced interrupt are a delivery, reports found without one
 //! (after interrupts came at all) were missed. Fast polling while somebody types or points stays
 //! (the reading happens at the tick); it is not switched off by deliveries any more.
 //!
-//! Switched on only with `USE_INTERRUPT` in `gen_xhci.rs` (off until a device run shows the second
+//! Switched on only with the kernel feature `xhci-irq` (off until a device run shows the second
 //! design does not freeze: `docs/OFFEN-PLAN.md` 4.7b).
 
 use super::{r32, w32};
@@ -71,12 +82,25 @@ pub(super) fn setup(d: &PciDev, op: u64, rt: u64) -> Result<u8, &'static str> {
         crate::msi::free(vector);
         return Err(e);
     }
-    REGS.lock().push((vector, op, rt));
+    // (interrupts off: the handler of a controller set up before only tries this lock)
+    crate::apic::without_interrupts(|| REGS.lock().push((vector, op, rt)));
     SET_UP.store(true, Ordering::Relaxed);
     w32(rt + IMOD, IMOD_250US);
     w32(rt + IMAN, r32(rt + IMAN) | 0b11);
     w32(op, r32(op) | CMD_INTE);
     Ok(vector)
+}
+
+/// Takes the interrupt off the controller `d` again (its registers at `op`), if it has one.
+pub(super) fn release(d: &PciDev, op: u64) {
+    let had = crate::apic::without_interrupts(|| {
+        let mut regs = REGS.lock();
+        regs.iter().position(|r| r.1 == op).map(|i| regs.swap_remove(i).0)
+    });
+    let Some(vector) = had else { return };
+    w32(op, r32(op) & !CMD_INTE);
+    crate::msi::off(d);
+    crate::msi::free(vector);
 }
 
 fn on_interrupt(vector: u8) {

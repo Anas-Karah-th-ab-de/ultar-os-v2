@@ -38,6 +38,7 @@ pub mod ggtt;
 pub mod gmbus;
 pub mod hotplug;
 pub mod hw;
+pub mod infoframe;
 pub mod init;
 pub mod mode;
 pub mod modelist;

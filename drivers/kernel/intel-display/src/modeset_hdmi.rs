@@ -5,11 +5,12 @@
 //! and `intel_ddi_enable_hdmi` (MIT): Type-C PHY, PLL in TMDS mode on four lanes, transcoder clock,
 //! transcoder function (HDMI or DVI, port width ×4), timings, DDB/watermarks, plane, transcoder on,
 //! then the port: D2D link, drive level, port width, DDI buffer, PHY out of idle.
-//! No infoframes are sent (the sink takes RGB full range, the default); audio and scrambling
-//! (TMDS above 340 MHz, HDMI 2.0 via SCDC) are not done.
+//! An HDMI sink gets the AVI infoframe ([`crate::infoframe`]); audio and scrambling (TMDS above
+//! 340 MHz, HDMI 2.0 via SCDC) are not done.
 
 use crate::error::{Error, Result};
 use crate::hw::Hw;
+use crate::infoframe;
 use crate::mode::{self, Timing, FLAG_PHSYNC, FLAG_PVSYNC};
 use crate::modeset::{self, others_running, prepare_core, tc_connect, tc_disconnect};
 use crate::phy::{c20_hdmi, pll};
@@ -30,6 +31,8 @@ pub struct HdmiModeset {
     pub plane: PlaneConfig,
     /// DVI instead of HDMI (the sink's EDID has no HDMI block).
     pub dvi: bool,
+    /// The AVI infoframe sent with every picture (`None`: none, always so for DVI).
+    pub avi: Option<infoframe::Avi>,
 }
 
 /// Four TMDS lanes (three data, one clock).
@@ -126,6 +129,7 @@ fn enable_port<H: Hw>(hw: &mut H, p: u8, owned: u8) -> Result<()> {
 fn light<H: Hw>(hw: &mut H, m: &HdmiModeset, owned: u8) -> Result<()> {
     pll::enable_hdmi(hw, m.port, owned, m.timing.clock)?;
     hw.write(ddi::clk_sel(m.pipe), ddi::clk_sel_bits(port::phy(m.port)));
+    infoframe::send(hw, m.pipe, m.avi.as_ref().filter(|_| !m.dvi));
     hw.write(ddi::func_ctl(m.pipe), func_bits(m));
     enable_pipe(hw, m)?;
     enable_port(hw, m.port, owned)
@@ -153,6 +157,7 @@ pub fn disable<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
         .wait_clear(pipe(t, regs::TRANSCONF), regs::TRANSCONF_STATE, 100_000)
         .map(|_| ());
     hw.rmw(ddi::func_ctl(t), ddi::FUNC_ENABLE, 0);
+    infoframe::send(hw, t, None);
     let port_off = modeset::disable_port(hw, t, p);
     tc_disconnect(hw, p);
     off.and(port_off)

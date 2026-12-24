@@ -586,6 +586,9 @@ static int teardown(const char *drv, int rounds) {
     if (!dev[0]) return 1;
     long after_first = 0;
     int good = 0;
+    /* bus mastering afterwards as before: a controller without DMA (SMBus) never had it */
+    dev_path(p, sizeof p, dev, "ultar_health");
+    const char *master = file_has(p, "bus_master=on\n") ? "bus_master=on\n" : "bus_master=off\n";
     for (int i = 0; i < rounds; i++) {
         char bind[256], unbind[256], health[256], state[256];
         snprintf(bind, sizeof bind, PCI "/drivers/%s/bind", drv);
@@ -596,7 +599,7 @@ static int teardown(const char *drv, int rounds) {
         if (!file_is(state, "unbound\n") || !file_has(health, "bus_master=off\n")) { say("FEHLER Runde %d: nicht still\n", i); break; }
         if (put(bind, dev) != 0) { say("FEHLER Runde %d: bind: %s\n", i, strerror(errno)); break; }
         slurp(health, b, sizeof b);
-        if (!strstr(b, "probe=ok\n") || strstr(b, "media=failed") || strstr(b, "media=missing") || !strstr(b, "bus_master=on\n")) {
+        if (!strstr(b, "probe=ok\n") || strstr(b, "media=failed") || strstr(b, "media=missing") || !strstr(b, master)) {
             say("FEHLER Runde %d: %s\n", i, b);
             break;
         }

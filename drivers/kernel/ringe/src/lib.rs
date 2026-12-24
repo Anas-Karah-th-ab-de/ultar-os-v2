@@ -14,6 +14,8 @@
 //! * [`e1000`]: Empfangsdeskriptor – DD, EOP, Fehlerbits, Länge;
 //! * [`rtl8169`]: Realtek RTL8169/8168/8111/8101, Empfangsdeskriptor – OWN, FS/LS, Fehlersumme, Länge;
 //! * [`rtl8139`]: Realtek RTL8139, Kopf im Empfangs-Ringpuffer – Status, Länge, Schritt zum nächsten Kopf;
+//! * [`vmxnet3`]: Abschlüsse der VMware-Netzkarte – Ringplatz, Länge, nur Unterwegs-Befindliches;
+//! * [`neustart`]: wie oft ein Gerät, das sich selbst aufgab, zurückgesetzt und neu eingerichtet wird;
 //! * [`uhr`]: Echtzeituhr – sechs Register, die nur zusammen gelten, werden nie über eine Umstellung hinweg gemischt.
 //!
 //! Die Tests in `tests.rs` füttern jede Prüfung zusätzlich mit Zufallswerten (eigener xorshift-Generator,
@@ -24,11 +26,13 @@
 #![deny(missing_docs)]
 
 pub mod e1000;
+pub mod neustart;
 pub mod nvme;
 pub mod rtl8139;
 pub mod rtl8169;
 pub mod uhr;
 pub mod virtq;
+pub mod vmxnet3;
 pub mod xhci;
 
 #[cfg(test)]
