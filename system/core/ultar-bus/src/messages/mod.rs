@@ -67,6 +67,7 @@
 //! | `media.command` | topic | no | media service |
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
+//! | `capture.tree` / `.at` / `.region` | calls | – | the same: texts and controls for the helper |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
 //! | `store.search` | call | – | the Store's background service, asked by the helper (see [`store`]) |
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
@@ -161,6 +162,7 @@ pub mod calendar;
 pub mod call;
 pub mod camera;
 pub mod capture;
+pub mod capture_sight;
 pub mod codewerk;
 pub mod contacts;
 pub mod device_service;
@@ -367,6 +369,9 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::capture::Focus>();
+        check_call::<super::capture_sight::Tree>();
+        check_call::<super::capture_sight::At>();
+        check_call::<super::capture_sight::Region>();
         check_call::<super::ocr::Read>();
         check_call::<super::store::Search>();
         check_call::<super::doc_actions::PdfLook>();

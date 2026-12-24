@@ -40,6 +40,7 @@ agent.action.web_lookup = Look up in the internet: “{arg0}” – exactly thes
 agent.action.send_text = Send a message to {arg0} with exactly these words: “{arg1}”
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Show the helper once what the screen shows (system windows, the on-screen keyboard and notifications stay black; nothing is saved)
+agent.action.see_part = Show the helper once a part of the screen (system windows, the on-screen keyboard and notifications stay hidden; nothing is saved)
 agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
 agent.action.file_open = Open the document {arg0} in its app (page {arg1})
 agent.action.sheet_write = Write into the workbook {arg0} from {arg1} on: {arg2} – and save it

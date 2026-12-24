@@ -146,7 +146,12 @@ fn a_picture_says_its_lines() {
     let tree = ui.a11y_tree();
     let parts: Vec<&A11yNode> = tree.iter().filter(|n| n.id == area).collect();
     assert_eq!(parts[0].role, Role::Document);
-    let says = |n: &A11yNode| n.name.clone().unwrap().resolve(ui.translator()).into_owned();
+    // (data stands between direction marks in the sentence of the language)
+    let plain = |label: &Label| {
+        let text = label.resolve(ui.translator()).into_owned();
+        text.replace(['\u{2068}', '\u{2069}'], "")
+    };
+    let says = |n: &A11yNode| plain(n.name.as_ref().unwrap());
     assert_eq!(says(parts[1]), "السطر الأول");
     assert_eq!((says(parts[2]).as_str(), parts[2].role), ("second line", Role::Text));
     assert_eq!(parts[2].rect.y, place.y + 20.0);
@@ -154,8 +159,7 @@ fn a_picture_says_its_lines() {
     assert_eq!(ui.a11y_caret(parts[1]), None);
     assert!(parts[2].state.focused && !parts[1].state.focused);
     assert_eq!(parts[3].role, Role::Cell);
-    let address = parts[3].description.clone().unwrap();
-    assert_eq!(address.resolve(ui.translator()), "B3");
+    assert_eq!(plain(parts[3].description.as_ref().unwrap()), "B3");
     ui.set_picture_text(area, None).unwrap();
     assert_eq!(node(&mut ui, area, None).role, Role::Image);
     let title = ui.add(root, ultar_ui::widgets::Text::new(Label::data("x")));

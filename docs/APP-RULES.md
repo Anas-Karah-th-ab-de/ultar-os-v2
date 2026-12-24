@@ -151,7 +151,7 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
 - Gefährliche Aktionen (löschen, senden, bezahlen, anrufen) mit Bestätigung oder Rückgängig; Löschen bevorzugt Papierkorb.
 - Kein Element ohne Funktion, keine Funktion ohne sichtbaren Zustand (gedrückt, aktiv, deaktiviert mit Grund).
 - **Symbole** nur aus dem Systemsatz (SVG); App-Symbol nach Symbol-Vorlage (Raster, Ränder, Farbe).
-- Barrierefreiheit: jedes Element hat eine Beschriftung für den Bildschirmleser (i18n-Schlüssel), Reihenfolge der Fokusbewegung logisch, hoher Kontrast und große Schrift brechen das Layout nicht.
+- Barrierefreiheit: jedes Element hat eine Beschriftung für den Bildschirmleser (i18n-Schlüssel), Reihenfolge der Fokusbewegung logisch, hoher Kontrast und große Schrift brechen das Layout nicht. Wer Text selbst zeichnet statt mit Bausteinen (Editor, Terminal, Seite eines Dokuments), sagt die sichtbaren Zeilen mit `Ui::set_picture_text`; ein Kennwortfeld ist immer `TextField` als Kennwort. Der Bedienbaum geht über den Compositor nur an den Bildschirmleser und nach Zustimmung an den Helfer (`docs/COMPOSITOR.md` §2a).
 
 ---
 

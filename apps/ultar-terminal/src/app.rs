@@ -291,6 +291,8 @@ impl Terminal {
             .view
             .render(w, h, &tab.lines, &marks)
             .map_err(|_| UiError::InvalidSize)?;
+        let said = self.view.said((w, h), &tab.lines, &marks);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, frame)
     }
 

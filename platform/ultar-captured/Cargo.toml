@@ -28,3 +28,7 @@ rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 ultar-svckit = { path = "../../system/core/ultar-svckit", features = ["testkit"] }
 ultar-compositor = { path = "../ultar-compositor" }
 png = "0.17"
+# a real window whose operating tree the helper reads (tests/sight.rs)
+ultar-surface = { path = "../ultar-surface" }
+ultar-ui = { path = "../ultar-ui", default-features = false }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }

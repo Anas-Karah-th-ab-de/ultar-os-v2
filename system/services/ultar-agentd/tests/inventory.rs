@@ -46,7 +46,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 90] = [
+const LINES: [Line; 91] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_search", &[("words", "x")], C("store.search")),
@@ -180,7 +180,8 @@ const LINES: [Line; 90] = [
     ("mute", &[("on", "true")], C("audio.set_mute")),
     ("media", &[("button", "next")], C("media.next")),
     ("screenshot", &[], C("capture.screenshot")),
-    ("see_screen", &[], C("capture.text")),
+    ("see_screen", &[], C("capture.region")),
+    ("see_part", &[("where", "pointer")], C("capture.at")),
     ("lock", &[], C("lock.lock")),
     ("notifications", &[], C("notify.list")),
     ("dismiss_notification", &[("id", "1")], C("notify.dismiss")),

@@ -170,7 +170,7 @@ pub fn nodes(ui: &mut Ui) -> Vec<TreeNode> {
         .map(|n| {
             let mut out = TreeNode::new(n.id.to_bits(), role(n.role), place(n));
             let say = |label: Option<&Label>| {
-                label.map_or_else(String::new, |l| l.resolve(ui.translator()).into_owned())
+                label.map_or_else(String::new, |l| spoken(&l.resolve(ui.translator())))
             };
             out.part = n.part.and_then(|p| u32::try_from(p).ok());
             out.states = states(n).with(TreeStates::OFFSCREEN, !ui.a11y_in_view(n));
@@ -186,6 +186,12 @@ pub fn nodes(ui: &mut Ui) -> Vec<TreeNode> {
             out.without_secret()
         })
         .collect()
+}
+
+/// A text without the marks that only order it on the screen (data in a sentence stands
+/// between isolates): what is read, compared and spoken.
+fn spoken(text: &str) -> String {
+    text.replace(ultar_ui::text::is_bidi_control, "")
 }
 
 fn place(n: &A11yNode) -> Rect {
@@ -262,7 +268,8 @@ mod tests {
         assert!(switch.states.has(TreeStates::CHECKED));
         assert_eq!(find(TreeRole::PasswordField).value, "");
         assert!(told.iter().all(|n| !n.value.contains("geheim")));
-        assert!(find(TreeRole::Button).states.has(TreeStates::DISABLED));
+        let save = told.iter().find(|n| n.name == "Sichern").unwrap();
+        assert!(save.states.has(TreeStates::DISABLED));
         let cells: Vec<(&str, &str)> = told
             .iter()
             .filter(|n| n.role == TreeRole::Cell)

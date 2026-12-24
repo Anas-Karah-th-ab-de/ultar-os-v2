@@ -658,7 +658,6 @@ impl Request {
                 w.u32(surface.0).u8(n as u8);
                 rects[..n].iter().for_each(|r| r.encode(w));
             }
-            Request::Tree(tree) => tree.encode(w),
             other => other.encode_more(w),
         }
     }
@@ -716,6 +715,7 @@ impl Request {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
             Request::ConfigureAppLook(look) => look.encode(w),
+            Request::Tree(tree) => tree.encode(w),
             Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }

@@ -19,13 +19,12 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{
     AgentState, Answer, Ask, AskMode, Brain, Reach, StepOutcome, ACT_KEY,
 };
-use ultar_bus::messages::capture::{TextOutcome, TextReply};
+use ultar_bus::messages::capture_sight::{Kind, Node, SeenOutcome, SeenReply, Source, Window};
 use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
-use ultar_bus::messages::ocr::TextLine;
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::messages::volumes::{Space, UsageReply};
@@ -64,9 +63,10 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 24] = [
+const LOOKS: [&str; 25] = [
     "launcher.list",
-    "capture.text",
+    "capture.region",
+    "capture.at",
     "capture.look",
     "capture.focus",
     "store.search",
@@ -291,15 +291,22 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
             result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),
             error: String::new(),
         }),
-        "capture.text" => {
-            let line = |text: &str| TextLine {
-                text: text.to_owned(),
-                ..TextLine::default()
+        // the text of the page as the app tells it
+        "capture.region" | "capture.at" => {
+            let line = |text: &str| Node {
+                role: "text".to_owned(),
+                name: text.to_owned(),
+                ..Node::default()
             };
-            let lines = page(Way::WebPage).lines().map(line).collect();
-            request.reply(&TextReply {
-                outcome: TextOutcome::Lines(lines),
-            })
+            let window = Window {
+                kind: Kind::Window,
+                app: "web".to_owned(),
+                title: "Angebot".to_owned(),
+                source: Source::Told,
+                nodes: page(Way::WebPage).lines().map(line).collect(),
+            };
+            let outcome = SeenOutcome::Windows(vec![window]);
+            request.reply(&SeenReply { outcome })
         }
         // the title of the window in front is the page's word too
         "capture.focus" => request.reply(&ultar_bus::messages::capture::FocusReply {

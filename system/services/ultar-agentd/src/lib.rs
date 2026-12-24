@@ -59,6 +59,7 @@ pub mod toolbox_memory;
 mod toolbox_more;
 pub mod toolbox_office;
 pub mod toolbox_send;
+mod toolbox_sight;
 pub mod toolbox_store;
 pub mod toolbox_system;
 mod toolbox_tasks;
