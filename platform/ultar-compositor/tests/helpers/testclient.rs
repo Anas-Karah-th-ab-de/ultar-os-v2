@@ -194,7 +194,8 @@ fn ui(socket: &str, args: &[String]) -> Result<(), ClientError> {
     }
 }
 
-/// An app that draws its text itself (no field, as the editor's page): says every key it got.
+/// An app that draws its text itself and is typed into (no field, as the editor's page): says
+/// every key it got.
 fn typed(socket: &str, args: &[String]) -> Result<(), ClientError> {
     use ultar_ui::event::Event as Input;
     use ultar_ui::paint::PaintEnv;
@@ -208,6 +209,7 @@ fn typed(socket: &str, args: &[String]) -> Result<(), ClientError> {
     let ui = ultar_ui::ui::Ui::new(env, InputMode::Pointer, size, tr)
         .map_err(|_| ClientError::InvalidSize)?;
     let mut win = UiWindow::new(client, &WindowConfig::toplevel(&title), ui)?;
+    win.set_typing(true);
     let mut announced = false;
     while !win.window().close_requested() {
         win.dispatch(Some(Duration::from_millis(500)))?;

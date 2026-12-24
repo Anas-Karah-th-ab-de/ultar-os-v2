@@ -26,6 +26,10 @@ pub(super) struct AppInput {
     pub(super) held: bool,
     /// Touch contacts (down, move, up, cancel), oldest first.
     pub(super) touch_events: Vec<UiEvent>,
+    /// The app's own text is typed into now (`UiWindow::set_typing`).
+    pub(super) typing: bool,
+    /// A finger touched the window.
+    pub(super) finger: bool,
     /// The app follows the person's look itself (`UiWindow::set_follow_look`).
     pub(super) own_look: bool,
     /// Another device's entry on the clipboard and when the window learnt of it
@@ -81,6 +85,19 @@ impl UiWindow {
     /// app that draws a picture itself (the PDF reader) pans and pinches with them.
     pub fn take_touch_events(&mut self) -> Vec<UiEvent> {
         std::mem::take(&mut self.app.touch_events)
+    }
+
+    /// The app draws its text itself and is typed into now (`on`) or not: the on-screen
+    /// keyboard comes for it as for a text field, once a finger touched the window. What it
+    /// types arrives with [`UiWindow::take_unhandled_keys`].
+    pub fn set_typing(&mut self, on: bool) {
+        self.app.typing = on;
+    }
+
+    /// The kind of text typed into now: the focused field's, or the app's own text.
+    pub(super) fn typed_into(&self) -> Option<u8> {
+        let own = self.app.typing && self.app.finger;
+        text_input::focused(&self.ui).or(own.then_some(text_input::TEXT))
     }
 
     /// An activation token for what the person just did in this window (the last key, button or
@@ -157,6 +174,7 @@ impl UiWindow {
                 | UiEvent::TouchUp { .. }
                 | UiEvent::TouchCancel { .. }
         ) {
+            self.app.finger = true;
             if self.app.touch_events.len() >= MAX_UNHANDLED {
                 self.app.touch_events.remove(0);
             }

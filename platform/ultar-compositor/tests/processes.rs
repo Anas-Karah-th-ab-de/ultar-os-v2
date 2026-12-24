@@ -108,6 +108,17 @@ fn a_key_that_writes_two_letters_reaches_an_app_without_a_field() {
         .filter_map(|l| l.strip_prefix("typed "))
         .collect();
     assert_eq!(typed, ["Char('ش')", "Char('ل')", "Char('ا')"]);
+
+    // the on-screen keyboard comes for its text as for a field, but only for a finger
+    let page = comp.state.windows[0].key;
+    let wanted = |c: &ultar_compositor::Compositor| c.state.surface(page).unwrap().field.kind;
+    assert_eq!(wanted(&comp), None);
+    let (at, screen) = (comp.state.windows[0].content(), (1024.0, 640.0));
+    let raw = |p: i32, of: f64| ((f64::from(p) + 40.5) * 65536.0 / of) as u16;
+    let (x, y) = (raw(at.x, screen.0), raw(at.y, screen.1));
+    comp.inject(&[ev(InputEventKind::TouchDown { slot: 0, x, y })]);
+    comp.inject(&[ev(InputEventKind::TouchUp { slot: 0 })]);
+    assert!(pump_until(&mut comp, WAIT, |c| wanted(c) == Some(0)));
 }
 
 /// What the person opens from an app comes up with the keyboard: the app buys a token with the

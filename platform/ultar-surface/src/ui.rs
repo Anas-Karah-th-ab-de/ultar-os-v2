@@ -276,7 +276,7 @@ impl UiWindow {
     /// Tells the compositor when the focus enters or leaves a text field (the on-screen
     /// keyboard follows it).
     fn announce_text_field(&mut self) -> Result<(), ClientError> {
-        let now = text_input::focused(&self.ui);
+        let now = self.typed_into();
         if now == self.text_input {
             return Ok(());
         }

@@ -116,6 +116,7 @@ struct Turn {
     actions: Vec<Action>,
     keys: Vec<Event>,
     pointer: Vec<Event>,
+    touch: Vec<Event>,
     now: Instant,
 }
 
@@ -141,6 +142,9 @@ fn turn(
     for e in t.pointer {
         app.pointer(e)?;
     }
+    for e in t.touch {
+        app.touch(e, t.now)?;
+    }
     for k in t.keys {
         app.key(k)?;
     }
@@ -165,11 +169,13 @@ fn run(o: Options) -> Result<(), String> {
             actions,
             keys: window.take_unhandled_keys(),
             pointer: window.take_pointer_events(),
+            touch: window.take_touch_events(),
             now: Instant::now(),
         };
         let result = turn(&mut app, &mut size, &mut device, t);
         let wish = app.take_wish();
         FAR.store(app.takes_keys(), Ordering::Relaxed);
+        window.set_typing(app.typing());
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e| format!("{e:?}"))?;
         if let Some(Wish::Fullscreen(on)) = wish {

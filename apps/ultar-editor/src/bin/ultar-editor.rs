@@ -171,6 +171,7 @@ fn turn(
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     TEXT_FOCUSED.store(editor.text_focused(), Ordering::Relaxed);
+    window.set_typing(editor.text_focused()); // the on-screen keyboard, once a finger was there
     let out = editor.take_out();
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     result.map_err(|e| format!("{e:?}"))?;
