@@ -76,7 +76,10 @@ endete der Compositor ohne `/dev/fb0` und mit ihm jede App.
 * **Ein Bildschirm kommt später:** der Treiber, der ihn einschaltet, übernimmt `/dev/fb0`, auch während ein Programm ihn
   offen hält. Kann er die Größe der Ersatzanzeige, nimmt er sie (`erste_groesse`) und der Kern kopiert das stehende Bild
   hinüber: Programme merken nichts. Kann er sie nicht, gilt seine bevorzugte Größe; das `change`-Ereignis von fb0
-  lässt den Compositor die Größe neu lesen (`ultar-hal-gfx` `FbDev::refresh`) und den Ausgang neu anlegen.
+  lässt den Compositor die Größe neu lesen (`ultar-hal-gfx` `FbDev::refresh`, `DisplayEvent::ModeChanged`). Er bleibt derselbe Ausgang
+  (`Hotplug::Changed`, seit 24.12.2026): Nummer, Hauptbildschirm und eine gewählte Skalierung bleiben, Fenster und Leisten
+  folgen. Vorher wurde der Ausgang entfernt und neu angelegt, und Apps sahen kurz keinen Bildschirm
+  (Linux: `platform/ultar-compositor/tests/output_resize.rs`).
 * **Nicht abbildbar:** `mmap` der Ersatzanzeige ist `ENODEV` – eine Abbildung zeigte nach dem Wechsel auf den alten
   Speicher. Der Compositor schreibt dann mit `pwrite` statt mit dem Kopierwerk der GPU und versucht es nach dem
   Wechsel neu.

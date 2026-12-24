@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
+Stand: 24.12.2026 (xHCI im Kern: Abbau und Wiederanlauf, Absturzschleife unter `ultar-init`, vmxnet3-Ringprüfung, Zweig `offen/w3-treiber`, QEMU/KVM) / 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -120,7 +120,9 @@ Der `ping` des Kerns wartete selbst an der Karte auf die Antwort; läuft gleichz
 jede Netzkarte (RTL8139 nach „unsinn“: 14 von 21 Pings ohne Antwort, Karte in Ordnung). Seitdem bekommt jeder wartende Ping
 auch, was `socket::poll` holt (`net.rs` `overheard`). Ohne `alle` (CI) laufen acht Klassen; e1000e, igb, SDHCI und IDE nur mit `alle` (Laufzeit). Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
 192 KiB, ein Treiber hält 200 KiB bis 2 MiB). Die Obergrenze einer Absturzschleife setzt `ultar-init` (zehn kurze Läufe,
-`cargo test -p ultar-init`); im Tor läuft sie nicht. Nicht in der Tabelle: Anzeige, AC'97, Zufallsquelle (eigene Tore), E610, BE200, NPU,
+`cargo test -p ultar-init`); in der VM prüft sie `init-schleife.sh`: ein Treiberdienst, dessen Gerät bei jedem Start außerhalb seiner
+Domäne schreibt, wird zehnmal vom Kern beendet und zurückgesetzt, `ultar-init` gibt auf (`reason=crash_loop`), ein zweiter Dienst läuft ohne
+Neustart weiter, und danach übernimmt ein heiler Treiber das Gerät. Nicht in der Tabelle: Anzeige, AC'97, Zufallsquelle (eigene Tore), E610, BE200, NPU,
 RTL8168 (QEMU hat kein Modell).
 
 ### Kerntreiber im Einzelnen
@@ -138,7 +140,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 | E610 (`gen_ixgbe.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Verbindung neu aushandeln | kein QEMU-Modell; Gerät (VFIO) |
 | WLAN (`gen_iwl`, `iwl_*.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Firmware-Wiederanlauf nach Absturz (`gen_iwl::restart`) | Host 22 Tests (1 Fehlerfall); Gerät |
 | HDA (`gen_hda.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | QEMU (intel-hda) |
-| xHCI + USB-Klassen | **eine** Domäne für alle USB-Geräte des Controllers, `dma_alloc` | `wait_for` mit ms | USB-Geräte: Abbau je Klasse beim Abziehen (`dma_free`); Controller: kein `remove` | Port-Reset; Bluetooth setzt angehaltene Endpunkte zurück (`bt::recover`) | QEMU (Abziehen/Anstecken über den Monitor, GERAETETEST-USB) |
+| xHCI + USB-Klassen | **eine** Domäne für alle USB-Geräte des Controllers, `dma_alloc` | `wait_for` mit ms | USB-Geräte: Abbau je Klasse beim Abziehen (`dma_free`); Controller: `remove` (Halt, Reset, alle Geräte ab) | Controller gibt auf (HSE/HCE) → Reset und Neueinrichtung; Port-Reset; Bluetooth setzt angehaltene Endpunkte zurück (`bt::recover`) | QEMU (Abziehen/Anstecken über den Monitor, GERAETETEST-USB) |
 | USB4 (`usb4.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | Host 22 Tests (3 Fehlerfälle, Tunnel in der Simulation) |
 | Intel-Grafik (`intel_display/`) | eigene Domäne: GuC-/GGTT-Puffer und Seitentabellen aus `dma_alloc`, Programmspeicher über `dma_map`/`dma_unmap` (fail-closed), Stolen Memory über RMRR | Schritt 0,5 s, Stopp 3 s, Auftrag 5 s; vblank mit Frist | GT-Stopp gibt allen Programmspeicher aus der Domäne zurück (`gt_vm::free_all`), dann GuC-Reset; Anzeige: kein `remove` | Auftrag über 5 s → Warteschlange angehalten, Speicherauszug (`gt_hang.rs`); Startwächter | Host 142 (`intel-gt`, 23 Fehlerfälle) + 167 (`intel-display`, 22) |
 | NPU (`intel_npu/`) | eigene Domäne: Firmware-/Kernpuffer aus `dma_alloc`, Programmpuffer über `dma_map`; ein überschriebener alter Eintrag wird ausgetragen, sonst NPU-DMA aus | `Hw::wait` und `wait_job` mit Frist | Abschalten gibt den Speicher zurück (außer Puffern offener Programme) | Firmware-Neustart (0,45 s, Puffer bleiben); Fehlzugriff eines Programms bricht den Auftrag ab; Startwächter | Host 41 (8 Fehlerfälle); Gerät über VFIO (03.12.) |
@@ -155,9 +157,8 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   `picture` (Bildspeicher, den nur die CPU liest).
 * **Zeitgrenzen:** alle 62 `while`/`loop` der Kerntreiber durchgesehen. Warten auf Hardware hat überall eine Frist.
   Ohne Frist sind nur Schleifen über Ringe, deren Ende der Treiber oder ein Zähler des Geräts bestimmt
-  (`vmxnet3` `reap_tx`/`recv`, `ps2maus` `abholen` über die VMware-Hintertür, `iwl_trans` `take`): ein Gerät, das
-  ohne Ende neue Einträge meldet, hielte dort den Kern fest. Bei paravirtuellen Geräten ist der Wirt ohnehin
-  vertrauenswürdig; für echte Geräte ist das ein offener Punkt.
+  (`vmxnet3` `reap_tx`/`recv`, `ps2maus` `abholen` über die VMware-Hintertür): seit 24.12.2026 je Aufruf begrenzt
+  (ein Ring, zwei Ringe, 256 Pakete). `iwl_trans` `take` liest den Schreibzeiger einmal und endet nach höchstens einem Ring.
 * **Ring-Meldungen geprüft** (seit 10.12.2026, Plan 4.4, Crate `drivers/kernel/ringe`): was ein Gerät über einen
   Ring meldet, glaubt der Kern erst nach einer reinen, auf dem Host gefuzzten Prüfung. virtio (`virtio.rs`
   `Queue::poll`): nur Köpfe, die gerade beim Gerät sind, Länge ≤ beschreibbare Puffer, `used.idx` höchstens eine
@@ -166,13 +167,15 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   Abschlusses; späte Abschlüsse früherer Befehle werden übergangen (`nvme::STALE`), unmögliche brechen ab. xHCI
   (`gen_xhci.rs` `pump`): Slot und Endpunkt jedes Ereignisses, höchstens ein Ring je Durchlauf, höchstens 256
   zurückgelegte Ereignisse (`gen_xhci::DROPPED`). e1000/e1000e/ixgbe (`recv`): DD, EOP, Fehlerbits, Länge 1..=Puffer;
-  ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. Nicht geprüft: Deskriptoren aus
-  USB-Steuerübertragungen, AHCI, vmxnet3, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
+  ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. vmxnet3 (seit 24.12.2026, `ultar_ringe::vmxnet3`): Ringplatz und Länge jedes Abschlusses – vorher nahm der Kerntreiber den
+  Platz des Geräts ungeprüft (12 Bit bei 32 Plätzen): ein bösartiger Wirt konnte bis 8 MiB hinter den Puffern lesen lassen. Nicht geprüft: Deskriptoren aus
+  USB-Steuerübertragungen, AHCI, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
   `architecture/adr-treiber-benutzermodus.md`.
-* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-gpu, bochs-vga
+* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-gpu, bochs-vga, SMBus, xHCI
   (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
-* **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
-  NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.
+* **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es für WLAN-Firmware,
+  NPU-Firmware, GPU-Warteschlangen und seit 24.12.2026 für den xHCI (`devices/recover.rs`, höchstens dreimal in zehn Minuten;
+  `kernel-device-interfaces.md`). NVMe, AHCI, HDA und Netz melden Fehler, setzen aber nicht zurück.
 * **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
 * **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
   ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Beelink eingeschaltet abgelesen (10.12.2026); dass sie
@@ -182,6 +185,8 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 
 ```bash
 cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
+bash tools/kern-test/init-schleife.sh           # QEMU: Absturzschleife eines Treiberdienstes unter ultar-init
+bash tools/kern-test/xhci-kern.sh               # QEMU: xHCI-Kerntreiber mit Unterbrechung, Controller gibt auf
 bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
 cargo test --manifest-path drivers/kernel/iommu/Cargo.toml   # 57 Tests, u. a. Fehlerspeicher, Fehlersturm je Zeit, Sperre ohne VT-d
 cargo test --manifest-path drivers/kernel/ringe/Cargo.toml   # Ring-Prüfungen; FUZZ_ITERS/FUZZ_SEED für längere Zufallsläufe (ci.sh: 20 Mio.)
