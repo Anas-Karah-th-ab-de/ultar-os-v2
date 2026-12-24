@@ -155,11 +155,14 @@ fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_hand
     assert!(!e.doc.dirty());
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "xwyone\ntwo\n");
     assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "xone\ntwo\n");
-    // with unsaved changes Ctrl+O asks about them first
+    // with unsaved changes Ctrl+O asks nothing: another file gets a tab of its own
     type_text(&mut e, "z");
     e.take_out();
     key(&mut e, Key::Char('o'), true);
-    assert!(!e.take_out().contains(&Out::PickOpen));
+    assert!(e.take_out().contains(&Out::PickOpen));
+    let file = std::fs::File::open(&chosen).unwrap();
+    e.picked_open(file, "chosen.txt").unwrap();
+    assert_eq!(e.tab_names(), ["• made.txt", "chosen.txt"]);
 }
 
 #[test]

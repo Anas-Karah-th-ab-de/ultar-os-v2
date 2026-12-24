@@ -16,7 +16,7 @@ BAND_JS = r"""(text) => {
   wrap.style.cssText = 'display:inline-block;background:#11151B';
   const band = document.createElement('div');
   band.textContent = text;
-  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:' + (text.startsWith('ENTWURF') ? '#E8B84A' : '#7BC48A') + ';padding:10px 16px;direction:ltr;box-sizing:border-box;width:' + root.offsetWidth + 'px';
+  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:' + (text.toUpperCase().startsWith('ENTWURF') ? '#E8B84A' : '#7BC48A') + ';padding:10px 16px;direction:ltr;box-sizing:border-box;width:' + root.offsetWidth + 'px';
   root.parentNode.insertBefore(wrap, root); wrap.appendChild(band); wrap.appendChild(root);
 }"""
 

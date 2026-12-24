@@ -60,4 +60,14 @@ editor.recover.ok = Wiederherstellen
 editor.recover.discard = Kopie verwerfen
 editor.recover.done = Ungespeicherte Änderungen wiederhergestellt
 
+# Reiter und Sitzung (Tafel EditorTabs, OFFEN-PLAN 11.2)
+editor.tab.new = Neuer Reiter
+editor.tab.close = „{name}“ schließen
+editor.tab.all = Alle Reiter
+editor.tab.unsaved = {name}, nicht gespeichert
+editor.tab.full = Mehr als {n} Dokumente lassen sich hier nicht zugleich öffnen
+editor.ask.many.title = Änderungen speichern?
+editor.ask.many.save = Alle speichern
+editor.session.gone = Nicht wieder geöffnet: {names}
+
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

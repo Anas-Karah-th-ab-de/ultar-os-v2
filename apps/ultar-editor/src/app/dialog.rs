@@ -32,6 +32,7 @@ impl Editor {
             .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
         let title = match ask {
             Ask::Unsaved(_) => Label::key_with("editor.ask.title", &[("name", &name)]),
+            Ask::Many => Label::key("editor.ask.many.title"),
             Ask::Name(_) => Label::key("editor.name.title"),
             Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
             Ask::Find(_) => Label::key("editor.find.title"),
@@ -45,6 +46,12 @@ impl Editor {
             Ask::Unsaved(_) => {
                 self.ui.add(dialog, muted("editor.ask.message"))?;
             }
+            Ask::Many => {
+                for name in self.unsaved_names() {
+                    self.ui.add(dialog, Text::new(Label::data(&name)))?;
+                }
+                self.ui.add(dialog, muted("editor.ask.message"))?;
+            }
             Ask::Outside(_) => {
                 self.ui.add(dialog, muted("editor.outside.message"))?;
             }
@@ -55,7 +62,7 @@ impl Editor {
             Ask::Find(_) => self.find_body(dialog)?,
             Ask::Spell => self.spell_body(dialog)?,
             Ask::Recover => {
-                let of = self.found.as_ref().and_then(|f| f.name.clone());
+                let of = self.keep.found.as_ref().and_then(|f| f.name.clone());
                 let of = of.map_or_else(|| Label::key("editor.untitled"), |n| Label::data(&n));
                 self.ui.add(dialog, Text::new(of))?;
                 self.ui.add(dialog, muted("editor.recover.message"))?;
@@ -77,12 +84,12 @@ impl Editor {
     fn find_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
         let field = |key| TextField::new(Label::key(key)).labelled();
         let find = self.ui.add(dialog, field("editor.find.field"))?;
-        self.ui.set_text(find, &self.find.needle.clone())?;
+        self.ui.set_text(find, &self.tools.find.needle.clone())?;
         let repl = self.ui.add(dialog, field("editor.replace.field"))?;
-        self.ui.set_text(repl, &self.find.repl.clone())?;
-        let case = Checkbox::new(Label::key("editor.find.case"), self.find.match_case);
+        self.ui.set_text(repl, &self.tools.find.repl.clone())?;
+        let case = Checkbox::new(Label::key("editor.find.case"), self.tools.find.match_case);
         self.nodes.finder.case = Some(self.ui.add(dialog, case)?);
-        let regex = Checkbox::new(Label::key("editor.find.regex"), self.find.regex);
+        let regex = Checkbox::new(Label::key("editor.find.regex"), self.tools.find.regex);
         self.nodes.finder.regex = Some(self.ui.add(dialog, regex)?);
         let hits = Text::new(self.hits_label()).color(ColorRole::TextMuted);
         self.nodes.finder.hits = Some(self.ui.add(dialog, hits)?);
@@ -92,10 +99,10 @@ impl Editor {
     }
 
     fn hits_label(&self) -> Label {
-        if self.find.invalid {
+        if self.tools.find.invalid {
             return Label::key("editor.find.invalid");
         }
-        let n = self.find.hits.len().to_string();
+        let n = self.tools.find.hits.len().to_string();
         Label::key_with("editor.find.count", &[("n", &n)])
     }
 
@@ -118,6 +125,10 @@ impl Editor {
             Ask::Unsaved(_) => {
                 self.nodes.ask_discard = Some(button("editor.ask.discard", danger)?);
                 "editor.ask.save"
+            }
+            Ask::Many => {
+                self.nodes.ask_discard = Some(button("editor.ask.discard", danger)?);
+                "editor.ask.many.save"
             }
             Ask::Outside(_) => {
                 self.nodes.ask_discard = Some(button("editor.outside.overwrite", danger)?);
@@ -154,9 +165,9 @@ impl Editor {
     pub(super) fn open_find(&mut self, replace: bool) -> Result<(), UiError> {
         let selected = self.doc.buffer.selected_text();
         if !selected.is_empty() && !selected.contains('\n') {
-            self.find.needle = selected;
+            self.tools.find.needle = selected;
         }
-        self.find.run(&self.doc);
+        self.tools.find.run(&self.doc);
         self.ask = Some(Ask::Find(replace));
         self.rebuild()
     }
@@ -168,15 +179,15 @@ impl Editor {
                 .unwrap_or_default()
                 .to_owned()
         };
-        self.find.needle = text(self.nodes.finder.field);
-        self.find.repl = text(self.nodes.finder.repl);
+        self.tools.find.needle = text(self.nodes.finder.field);
+        self.tools.find.repl = text(self.nodes.finder.repl);
         if let Some(c) = self.nodes.finder.case {
-            self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
+            self.tools.find.match_case = self.ui.is_checked(c).unwrap_or(false);
         }
         if let Some(r) = self.nodes.finder.regex {
-            self.find.regex = self.ui.is_checked(r).unwrap_or(false);
+            self.tools.find.regex = self.ui.is_checked(r).unwrap_or(false);
         }
-        self.find.run(&self.doc);
+        self.tools.find.run(&self.doc);
     }
 
     /// Shows the number of hits and the selected one in the text.
@@ -185,8 +196,7 @@ impl Editor {
             let label = self.hits_label();
             self.ui.set_label(n, label)?;
         }
-        let title = self.title();
-        self.out.push(Out::Title(title));
+        self.titled()?;
         let rows = self.rows();
         self.view.reveal(self.doc.caret().line, rows);
         self.buttons()?;
@@ -206,14 +216,14 @@ impl Editor {
         self.sync_find();
         let mut replaced = None;
         if all {
-            let count = self.find.replace_all(&mut self.doc).to_string();
+            let count = self.tools.find.replace_all(&mut self.doc).to_string();
             replaced = Some(Label::key_with("editor.find.replaced", &[("n", &count)]));
         } else if one {
-            self.find.replace_current(&mut self.doc);
+            self.tools.find.replace_current(&mut self.doc);
         } else {
-            self.find.step(&mut self.doc, next);
+            self.tools.find.step(&mut self.doc, next);
         }
-        self.find.run(&self.doc);
+        self.tools.find.run(&self.doc);
         self.show_hits()?;
         if let (Some(said), Some(n)) = (replaced, self.nodes.finder.hits) {
             // how many were replaced, in the question and afterwards in the status line
@@ -237,6 +247,7 @@ impl Editor {
             ActionKind::Closed if node == self.nodes.dialog => {
                 // Escape: the cancelling button already answered; nothing else stays open
                 self.recover_later();
+                self.stay();
                 self.ask = None;
                 return self.rebuild();
             }
@@ -254,6 +265,7 @@ impl Editor {
         let n = &self.nodes;
         if node == n.ask_cancel {
             self.recover_later();
+            self.stay();
             self.ask = None;
             return self.rebuild();
         }
@@ -262,6 +274,7 @@ impl Editor {
             self.ask = None;
             return match ask {
                 Some(Ask::Unsaved(then)) => self.discarded(then),
+                Some(Ask::Many) => self.give_up(),
                 Some(Ask::Outside(then)) => {
                     self.rebuild()?;
                     self.save_over(then)
@@ -283,6 +296,10 @@ impl Editor {
                 self.ask = None;
                 self.rebuild()?;
                 self.save(then)
+            }
+            Some(Ask::Many) => {
+                self.ask = None;
+                self.save_all()
             }
             Some(Ask::Outside(then)) => {
                 self.ask = None;

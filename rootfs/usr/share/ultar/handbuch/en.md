@@ -295,16 +295,17 @@ A drawn signature proves nothing, the digital one does: other programs show it a
 > Planned: choice lists and option buttons in forms, deleting annotations, finding printers on the network by themselves, printing on both sides and a time stamp for the signature.
 
 ## app-editor · Text editor
-<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->
+<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->
 
 The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Windows-1256, Windows-1252) and line ending (LF/CRLF) when saving. Arabic lines run from right to left, the arrow keys move visibly.
 
+- Every document has a tab: Ctrl+T or “+” opens a new one, Ctrl+Tab switches, Ctrl+W closes. “New” and “Open” take a tab of their own. When there is no room for all, the arrow beside “+” shows the whole list.
+- At the next start the files that were open last are there again, at the place where you were. Unsaved text comes back even after a crash or a power cut (kept every 10 seconds).
 - Open with Ctrl+O through the system picker or from Files; save with Ctrl+S, save as with Ctrl+Shift+S.
-- New, Save, Undo and Redo are buttons; a click puts the cursor, dragging selects.
-- Unsaved changes: questions on closing, New and Open.
+- Find and replace with Ctrl+F and Ctrl+H, also with regular expressions; spelling with F7.
+- All of this is there as a button too; a click puts the cursor, dragging selects.
+- A dot before the name marks unsaved changes. You are asked when you close the tab or the window; with several documents once for all of them.
 - Files that are too big or outside your places are refused with the reason.
-
-> Planned: find and replace, highlighting of source code, tabs, automatic saving, restoring the session and an Open button (on a phone without a keyboard, Open is missing today).
 
 ## app-images · Pictures
 <!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->

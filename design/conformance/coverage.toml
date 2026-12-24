@@ -2219,3 +2219,90 @@ impl = "apps/ultar-phone/src/view/contacts.rs (card, remove dialog) + src/app_co
 test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
 boards = "PhoneContacts:1"
 note = "asks first; calls stay in the history"
+
+# medien-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/medien.py)
+[action."editor.alltabs"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs (in_sight, open_all)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.closing"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
+test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
+boards = "EditorClosing:3"
+note = "Entwurf Welle 4"
+
+[action."editor.find"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/dialog.rs"
+test = "apps/ultar-editor/tests/find.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.new"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/clicks.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.newtab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4; an untouched new document gives its tab"
+
+[action."editor.open"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
+test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (save)"
+test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save.as"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
+test = "apps/ultar-editor/tests/{find,window}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.spell"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-editor/tests/spell.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.step"]
+status = "ok"
+impl = "apps/ultar-editor/src/app.rs (actions)"
+test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
+boards = "EditorClosing:2, EditorTabs:2"
+note = "Entwurf Welle 4"
+
+[action."editor.tab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorClosing:3, EditorTabs:7"
+note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
+
+[action."editor.tabclose"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
+test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
+boards = "EditorClosing:3, EditorTabs:3"
+note = "Entwurf Welle 4; the last tab closes the window"
+
+# medien-w4: Ende

@@ -295,16 +295,17 @@ Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programm
 > Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen, Drucker im Netz von selbst finden, beidseitig drucken und ein Zeitstempel für die Signatur.
 
 ## app-editor · Texteditor
-<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->
+<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->
 
 Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF-16, Windows-1256, Windows-1252) und Zeilenende (LF/CRLF) beim Speichern bei. Arabische Zeilen laufen von rechts nach links, die Pfeiltasten bewegen sich sichtbar.
 
+- Jedes Dokument hat einen Reiter: Strg+T oder „+“ öffnet einen neuen, Strg+Tab wechselt, Strg+W schließt. „Neu“ und „Öffnen“ nehmen einen eigenen Reiter. Haben nicht alle Platz, zeigt der Pfeil neben „+“ die ganze Liste.
+- Beim nächsten Start sind die Dateien, die zuletzt offen waren, wieder da, mit der Stelle, an der du warst. Ungespeicherter Text kommt auch nach einem Absturz oder Stromausfall zurück (gesichert alle 10 Sekunden).
 - Öffnen mit Strg+O über die Systemauswahl oder aus Dateien; Speichern mit Strg+S, Speichern unter mit Strg+Umschalt+S.
-- Neu, Speichern, Rückgängig und Wiederholen sind Knöpfe; Klick setzt die Schreibmarke, Ziehen markiert.
-- Ungespeicherte Änderungen: Fragen bei Schließen, Neu und Öffnen.
+- Suchen und Ersetzen mit Strg+F und Strg+H, auch mit regulären Ausdrücken; Rechtschreibung mit F7.
+- Alles davon gibt es auch als Knopf; Klick setzt die Schreibmarke, Ziehen markiert.
+- Ungespeicherte Änderungen erkennst du am Punkt vor dem Namen. Gefragt wird, wenn du den Reiter oder das Fenster schließt; bei mehreren Dokumenten einmal für alle.
 - Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
-
-> Ziel: Suchen und Ersetzen, Hervorhebung von Quelltext, Reiter, automatisches Sichern, Wiederherstellen der Sitzung und ein Öffnen-Knopf (auf dem Handy ohne Tastatur fehlt Öffnen heute).
 
 ## app-images · Bilder
 <!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr -->

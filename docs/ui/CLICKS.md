@@ -3026,6 +3026,66 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 
+<!-- medien-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`medien.py`), gebaut am 24.12.2026.
+
+## EditorTabs (23)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 2 | • notizen.md | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 3 | رسالة إلى البلدية.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 4 | • مستند جديد | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 5 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 6 | إغلاق Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 7 | notizen.md، غير محفوظ | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 8 | إغلاق notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 9 | رسالة إلى البلدية.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 10 | إغلاق رسالة إلى البلدية.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 11 | علامة تبويب جديدة | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | Entwurf Welle 4 |
+| 12 | كل علامات التبويب | `editor.alltabs` | Shown only when the strip has no room for every tab: the list of all documents, the shown one checked. | Entwurf Welle 4 |
+| 13 | جديد | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | Entwurf Welle 4 |
+| 14 | فتح | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | Entwurf Welle 4 |
+| 15 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 16 | حفظ باسم | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | Entwurf Welle 4 |
+| 17 | تراجع | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 18 | إعادة | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 19 | بحث | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | Entwurf Welle 4 |
+| 20 | الإملاء | `editor.spell` | Checks the spelling from the caret on (F7). | Entwurf Welle 4 |
+| 21 | تصغير | `win.min` | Minimises the window. | board |
+| 22 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 23 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## EditorClosing (21)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 2 | Don't save | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 3 | Save all | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 4 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 5 | Close Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 6 | notizen.md, not saved | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 7 | Close notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 8 | New document, not saved | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 9 | Close New document | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 10 | New tab | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | Entwurf Welle 4 |
+| 11 | New | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | Entwurf Welle 4 |
+| 12 | Open | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | Entwurf Welle 4 |
+| 13 | Save | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 14 | Save as | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | Entwurf Welle 4 |
+| 15 | Undo | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 16 | Redo | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 17 | Find | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | Entwurf Welle 4 |
+| 18 | Spelling | `editor.spell` | Checks the spelling from the caret on (F7). | Entwurf Welle 4 |
+| 19 | Minimize | `win.min` | Minimises the window. | board |
+| 20 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 21 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
+<!-- medien-w4: Ende -->
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

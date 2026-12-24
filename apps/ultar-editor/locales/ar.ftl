@@ -60,4 +60,14 @@ editor.recover.ok = استعادة
 editor.recover.discard = تجاهل النسخة
 editor.recover.done = استُعيدت التغييرات غير المحفوظة
 
+# علامات التبويب والجلسة (اللوحة EditorTabs، OFFEN-PLAN 11.2)
+editor.tab.new = علامة تبويب جديدة
+editor.tab.close = إغلاق «{name}»
+editor.tab.all = كل علامات التبويب
+editor.tab.unsaved = {name}، غير محفوظ
+editor.tab.full = لا يمكن فتح أكثر من {n} مستنداً هنا في الوقت نفسه
+editor.ask.many.title = حفظ التغييرات؟
+editor.ask.many.save = حفظ الكل
+editor.session.gone = لم يُفتح من جديد: {names}
+
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

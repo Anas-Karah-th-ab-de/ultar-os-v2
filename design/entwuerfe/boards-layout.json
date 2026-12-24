@@ -5,5 +5,19 @@
   "w": 1280,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)"
+ },
+ "EditorTabs.dc.html": {
+  "x": 0,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · dunkel · Arabisch: ein Reiter je Dokument (Punkt = ungespeichert, Schließen am Reiter), „+“, „Alle Reiter“ mit der Liste, wenn die Leiste zu schmal ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "EditorClosing.dc.html": {
+  "x": 1040,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

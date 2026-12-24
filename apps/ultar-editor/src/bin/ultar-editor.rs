@@ -113,13 +113,14 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;
-    let copies = ultar_editor::recover::default_dir();
     if let Some(e) = failed {
         editor.open_failed(e).map_err(|e| format!("{e:?}"))?;
-        copies.into_iter().for_each(|dir| editor.keep_copies(dir));
-    } else if let Some(dir) = copies {
-        // unsaved text an earlier window left (a crash, the end of the session)
-        editor.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
+    if let Some(data) = ultar_editor::recover::data_dir() {
+        // the tabs of the last session, and unsaved text a window left (a crash, the end of
+        // the person's session)
+        let restored = editor.restore(&data, o.uri.is_some());
+        restored.map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     Ok((window, editor))
