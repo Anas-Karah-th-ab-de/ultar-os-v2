@@ -24,7 +24,7 @@ impl Openings {
     }
 
     /// The address that waits, if the launcher said so since the last look.
-    pub fn next(&mut self) -> Option<TakeOpeningReply> {
+    pub fn take(&mut self) -> Option<TakeOpeningReply> {
         let waits = self.waits.as_ref()?;
         let mut mine = false;
         while let Ok(Some(said)) = waits.try_recv() {

@@ -130,7 +130,7 @@ fn asked(
     window: &mut UiWindow,
     openings: &mut Openings,
 ) -> Result<Option<String>, ultar_surface::client::ClientError> {
-    let Some(asked) = openings.next() else {
+    let Some(asked) = openings.take() else {
         return Ok(None);
     };
     if let Some(token) = asked.activation_token.filter(|token| *token != 0) {
