@@ -208,7 +208,7 @@ pub fn found(disk: usize, first: u64, sectors: u64) -> Option<String> {
         let dev = bl.get_mut(disk).filter(|d| d.sector_size() == SECTOR as usize && d.beneath().is_none())?;
         let mut head = [0u8; SECTOR as usize];
         dev.read(first, &mut head).ok()?;
-        (alloc::format!("{}-{first}", dev.name().replace([' ', ':', '.'], "-")), (version(&head)?, dev.sectors()))
+        (alloc::format!("{}-{first}", crate::fs::fs_late::plain(&dev.name())), (version(&head)?, dev.sectors()))
     };
     let (version, end) = whole;
     let sectors = if sectors == 0 { end.checked_sub(first)? } else { sectors };
@@ -227,6 +227,11 @@ pub fn found(disk: usize, first: u64, sectors: u64) -> Option<String> {
 /// The partition `name` has another content now (a new file system).
 pub fn forget(name: &str) {
     DRIVES.lock().retain(|d| d.name != name || d.open.is_some());
+}
+
+/// The partition table of `disk` changed: what is still encrypted there is found anew ([`found`]).
+pub fn forget_disk(disk: usize) {
+    DRIVES.lock().retain(|d| d.disk != disk || d.open.is_some());
 }
 
 /// The encrypted partition `name` that is not open.
@@ -287,7 +292,7 @@ fn open(name: &str, skip: u64, step: u64, xts: Xts) -> core::result::Result<(), 
         (d.disk, d.first, d.sectors)
     };
     // (its node is open: the drive is being given a new file system)
-    if held(name) || !there(disk) {
+    if held(name) || crate::rawpart::platte::held(disk) || !there(disk) {
         return Err(if there(disk) { -EBUSY } else { -ENODEV });
     }
     let sectors = sectors.checked_sub(skip).map(|n| n - n % step).filter(|&n| n > 0).ok_or(-EINVAL)?;

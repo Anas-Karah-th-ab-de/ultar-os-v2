@@ -39,12 +39,14 @@ pub(super) struct Steuerung {
     bar: u64,
     /// The drive did not answer: no command before a restart.
     pub(super) haengt: bool,
+    /// The drive erases itself (`pflege.rs`): no command before that is over – a restart would break it off.
+    pub(super) loescht: bool,
     versuche: Versuche,
 }
 
 impl Steuerung {
     pub(super) fn new(bar: u64) -> Steuerung {
-        Steuerung { bar, haengt: false, versuche: Versuche::default() }
+        Steuerung { bar, haengt: false, loescht: false, versuche: Versuche::default() }
     }
 }
 
@@ -122,6 +124,9 @@ impl Nvme {
     /// Runs `auftrag` (commands on the I/O queue); when the drive does not answer, the controller is switched off and
     /// on and `auftrag` runs once more. Without a confirmed restart every access fails and touches no buffer.
     pub(super) fn sicher<T>(&mut self, mut auftrag: impl FnMut(&mut Nvme) -> core::result::Result<T, Ende>) -> Result<T> {
+        if self.steuerung.loescht {
+            return Err("NVMe: the drive erases itself".into());
+        }
         if self.steuerung.haengt {
             self.neustart("still without answer")?;
         }

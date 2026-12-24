@@ -776,6 +776,7 @@ fn raw_node(d: &str) -> Option<Node> {
             if !crate::rawpart::wechsel::names().is_empty() {
                 v.push(DirEnt { name: "wechsel".into(), dir: true, size: 0 });
             }
+            v.push(DirEnt { name: "platte".into(), dir: true, size: 0 });
             if installer {
                 v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
                 v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
@@ -789,7 +790,8 @@ fn raw_node(d: &str) -> Option<Node> {
         "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
         crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
-        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
+        crate::rawpart::platte::DIR => Some(Node::Dir(crate::rawpart::platte::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).or_else(|| crate::rawpart::platte::node(d)).map(Node::Dev),
     }
 }
 
@@ -1403,7 +1405,9 @@ pub fn fat_has(rel: &str) -> bool {
 pub fn mounts() -> Vec<(String, &'static str, bool)> {
     MOUNTS.lock().iter().filter(|(_, m)| !matches!(m, Mnt::Gone)).map(|(p, m)| {
         let (t, rw) = match m {
-            Mnt::Fat(_) => ("vfat", true),
+            // read only – the start partition is written by the kernel itself, a removable drive's FAT is `Rw`. Said
+            // to be writable, the start partition of a built-in disk was a "USB drive" (G1, 24.12.2026)
+            Mnt::Fat(_) => ("vfat", !p.starts_with("/media/")),
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),

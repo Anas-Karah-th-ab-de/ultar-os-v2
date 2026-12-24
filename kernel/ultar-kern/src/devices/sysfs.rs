@@ -20,7 +20,7 @@ const PCI_DEV_FILES: [&str; 13] = [
 const PCI_DRV_FILES: [&str; 6] = ["bind", "uevent", "ultar_enabled", "ultar_origin", "ultar_unbind", "unbind"];
 const USB_DEV_FILES: [&str; 9] = ["bDeviceClass", "bDeviceProtocol", "bDeviceSubClass", "bcdDevice", "busnum", "devnum", "idProduct", "idVendor", "uevent"];
 const USB_IF_FILES: [&str; 5] = ["bInterfaceClass", "bInterfaceNumber", "bInterfaceProtocol", "bInterfaceSubClass", "uevent"];
-const KERNEL_ULTAR: [&str; 10] = ["crypt", "devices", "driver_abi", "drivers", "floor", "laufwerke", "seal", "uevents", "vpn", "wlan"];
+const KERNEL_ULTAR: [&str; 11] = ["crypt", "devices", "driver_abi", "drivers", "floor", "laufwerke", "platten", "seal", "uevents", "vpn", "wlan"];
 
 /// Developer control of the Wi-Fi card (`scan`, `connect`, `disconnect`); `netd` uses nl80211.
 const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
@@ -124,6 +124,7 @@ pub fn open(path: &str) -> Option<Node> {
         ["kernel", "ultar"] => dir(names(&KERNEL_ULTAR), false),
         ["kernel", "ultar", "crypt"] => file(format!("{}\n", crate::crypt::status())),
         ["kernel", "ultar", "laufwerke"] => file(crate::crypt_laufwerk::text()),
+        ["kernel", "ultar", "platten"] => file(crate::rawpart::platte::text()),
         ["kernel", "ultar", "floor"] => file(format!("{}\n", crate::efi::floor::text())),
         ["kernel", "ultar", "seal"] => file(format!("{}\n", crate::crypt::seal_status())),
         ["kernel", "ultar", "vpn"] => file(crate::vpn::text()),

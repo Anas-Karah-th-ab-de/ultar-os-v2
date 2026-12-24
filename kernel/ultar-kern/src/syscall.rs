@@ -1686,6 +1686,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
+            crate::rawpart::platte::DIR => match crate::rawpart::platte::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
             "ptmx" | "pts" => match open_pty(&path, rights) {
                 Ok(k) => k,
                 Err(e) => return e,
@@ -2973,6 +2977,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         return r;
     }
     if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+        return r;
+    }
+    if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
         return r;
     }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {

@@ -89,6 +89,11 @@ pub trait BlockDev: Send {
     fn gone(&self) -> bool {
         false
     }
+    /// Answers one of the few maintenance commands of `rawpart/platte.rs` – what the drive says about itself, erasing
+    /// itself – into `data` (4096 bytes); the bytes put there. `None`: this kind of drive or driver has none.
+    fn pflege(&mut self, _what: crate::rawpart::platte::Pflege, _data: &mut [u8]) -> Option<Result<usize>> {
+        None
+    }
     /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
     /// `None` where the driver does not know one (`/proc/ultar/ident`).
     fn serial(&self) -> Option<String> {
