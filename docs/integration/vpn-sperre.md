@@ -1,6 +1,6 @@
 # Tunnel und VPN-Sperre im Ultar-Kern
 
-Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-firewall`, `ultar-vpnd`); QEMU siehe „Prüfung“; Gerät unbelegt
+Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-firewall`, `ultar-vpnd`); QEMU/KVM (`vpn-sperre.sh`, `vpn-e2e.sh`, 24.12.2026); Gerät unbelegt
 
 ## Zweck
 

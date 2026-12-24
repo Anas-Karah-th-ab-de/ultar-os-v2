@@ -1,6 +1,6 @@
 # IPv6 im Ultar-Kern
 
-Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`); QEMU siehe „Prüfung“; Gerät unbelegt
+Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`); QEMU/KVM (`ipv6-e2e.sh` mit virtio-net und e1000e, 24.12.2026); Gerät unbelegt
 
 ## Zweck
 
@@ -61,8 +61,9 @@ IPv6-Namensserver in `resolv.conf`, zeigt keine IPv6-Adresse), IPv6 im VPN-Tunne
 * Linux: `cargo test` in `drivers/kernel/ip6` (29: Textform, Zonen, Nachrichten, Autokonfiguration gegen einen
   gespielten Router, Nachbarn, 200 000 zufällige Pakete), `firewall` (`tests/ipv6.rs`), `tcp`; alle in `ci.sh`.
 * QEMU: `tools/kern-test/ipv6-e2e.sh` (Urteil `IPV6-E2E: ALLES OK`, in `ci.sh`, ohne root). `ipv6-netz.py` ist das ganze Netz der
-  Maschine: Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
+  Maschine (24.12.2026 mit virtio-net und e1000e, je 95 Prüfungen im Gast): Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
   Sockets, beide Familien, große Übertragungen, Sperren, Namensräume, beide Formen der Sperre, „kein Netz“.
+  Gegenprobe: ohne die Regel „eigenes Netz“ in Sperre und Brandmauer und ohne „zu groß“ fallen genau diese Prüfungen.
 * Gerät: nie gelaufen. WLAN: der Treiber lässt Gruppen durch (`MCAST_FILTER`), IPv6 darüber ist unbelegt.
 
 ## Offen
