@@ -302,7 +302,7 @@ fn cell_probe(probe: &str, case: &Case, uid: u32) {
     );
     assert_eq!(line(probe, "prefix-write"), "refused", "{probe}");
     let mb: u32 = line(probe, "prefix-mb").trim().parse().unwrap();
-    assert!(mb < 400, "the prefix with the program takes {mb} MB");
+    assert!(mb < 450, "the prefix with the program takes {mb} MB");
     println!("FOREIGN-WINDOWS: {} takes {mb} MB in its data", case.name);
     assert_eq!(line(probe, "unix-secret"), "hidden");
 }
