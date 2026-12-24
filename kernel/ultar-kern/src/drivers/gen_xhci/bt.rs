@@ -383,6 +383,11 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
     true
 }
 
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    BTS.lock().iter().any(|b| b.hc == hc && b.open)
+}
+
 /// The device in `slot` left: its controllers go away (open descriptors read `ENODEV`).
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = BTS.lock();

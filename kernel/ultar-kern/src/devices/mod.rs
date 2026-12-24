@@ -12,6 +12,7 @@
 
 pub mod events;
 pub mod platform;
+mod recover;
 pub mod sysfs;
 mod sysfs_char;
 pub mod usb;
@@ -116,12 +117,12 @@ pub fn driver_on(name: &str) -> bool {
 }
 
 /// Why a device cannot be unbound now; `None`: it can.
-pub fn unbind_refusal(drv: &dyn Driver, slots: &Slots) -> Option<&'static str> {
+pub fn unbind_refusal(drv: &dyn Driver, dev: &PciDev, slots: &Slots) -> Option<&'static str> {
     if let Err(why) = drv.can_remove() {
         return Some(why);
     }
     // file systems and mappings hold a block device by its index; nothing tells them to let go
-    slots.block.iter().find_map(|&k| crate::driver::block_holder(k))
+    slots.block.iter().find_map(|&k| crate::driver::block_holder(k)).or_else(|| drv.in_use(dev).then_some("device in use"))
 }
 
 /// State word of a PCI function: `bound`, `unbound`, `failed` or `disabled`.
@@ -162,6 +163,10 @@ fn settle_in<T>(list: &mut Vec<T>, fresh: &[usize], reserved: &[usize]) -> Vec<u
 /// Bind `driver` to the PCI function `name` (`/sys/bus/pci/drivers/<driver>/bind`).
 pub fn bind(drv_name: &str, name: &str) -> Result<(), i64> {
     let _g = CONTROL.lock();
+    bind_locked(drv_name, name)
+}
+
+fn bind_locked(drv_name: &str, name: &str) -> Result<(), i64> {
     let drv = driver(drv_name).ok_or(-ENODEV)?;
     let i = find(name).ok_or(-ENODEV)?;
     let (dev, reserved) = {
@@ -260,18 +265,22 @@ fn unbind_locked(name: &str) -> Result<(), i64> {
         (b.dev.clone(), b.driver.and_then(driver).ok_or(-ENODEV)?, b.slots.clone())
     };
     // (without the list's lock: the look at the disks takes the locks of the file systems)
-    match unbind_refusal(drv, &slots) {
-        Some(why) if why.starts_with("block") => return Err(-EBUSY),
+    match unbind_refusal(drv, &dev, &slots) {
+        Some(why) if why.starts_with("block") || why.starts_with("device") => return Err(-EBUSY),
         Some(_) => return Err(-EOPNOTSUPP),
-        None if drv.in_use(&dev) => return Err(-EBUSY),
         None => {}
     }
-    let gone = crate::heap::kernel(|| (detach(&slots), detach_disks(&slots)));
-    let r = drv.remove(&dev);
+    take_off(name, i, (&dev, drv, &slots))
+}
+
+/// Takes `drv` off device `i` (`name`), whose class entries are `slots`, whatever uses it.
+fn take_off(name: &str, i: usize, (dev, drv, slots): (&PciDev, &'static dyn Driver, &Slots)) -> Result<(), i64> {
+    let gone = crate::heap::kernel(|| (detach(slots), detach_disks(slots)));
+    let r = drv.remove(dev);
     // no more DMA, no more register decoding, whatever state the device is in
     let cmd = dev.r32(0x04);
     dev.w32(0x04, cmd & !0x7);
-    crate::irqwait::unbind(&dev);
+    crate::irqwait::unbind(dev);
     if r.is_ok() {
         drop(gone);
     } else {
@@ -321,7 +330,7 @@ pub fn set_driver_enabled(drv_name: &str, on: bool) -> Result<(), i64> {
     }
     let mine: Vec<(String, PciDev, Slots)> =
         DEVICES.lock().iter().filter(|b| b.driver == Some(drv.name())).map(|b| (pci_name(&b.dev), b.dev.clone(), b.slots.clone())).collect();
-    if mine.iter().any(|(_, dev, slots)| unbind_refusal(drv, slots).is_some() || drv.in_use(dev)) {
+    if mine.iter().any(|(_, dev, slots)| unbind_refusal(drv, dev, slots).is_some()) {
         return Err(-EOPNOTSUPP);
     }
     for (name, _, _) in mine {
@@ -397,6 +406,7 @@ pub fn poll() {
         return;
     }
     usb::poll();
+    recover::poll();
     // file systems of a disk a driver process announced since (a USB stick behind ultar-usbtreiber)
     crate::fs::late_poll();
     // journals of file systems nothing changed on for a moment

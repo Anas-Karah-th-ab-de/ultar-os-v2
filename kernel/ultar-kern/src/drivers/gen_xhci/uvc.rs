@@ -339,6 +339,11 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), cd: &[u8]) ->
     Some(size)
 }
 
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    CAMS.lock().iter().any(|c| c.hc == hc && c.open)
+}
+
 /// The device in `slot` left: its camera goes away (an open descriptor reads `ENODEV`).
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = CAMS.lock();

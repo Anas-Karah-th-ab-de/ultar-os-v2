@@ -280,7 +280,7 @@ pub(super) fn pci_device(n: &str, rest: &[&str]) -> Option<Node> {
         ["ultar_drivers"] => crate::drivers::ALL.iter().filter(|d| d.matches(&b)).map(|d| format!("{}\n", d.name())).collect(),
         ["ultar_unbind"] => match drv.and_then(super::driver) {
             None => String::from("unbound\n"),
-            Some(d) => unbind_word(super::unbind_refusal(d, &slots)),
+            Some(d) => unbind_word(super::unbind_refusal(d, &b, &slots)),
         },
         ["uevent"] => pci_uevent(&b, drv, class),
         _ => return None,

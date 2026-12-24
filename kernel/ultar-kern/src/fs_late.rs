@@ -225,6 +225,7 @@ fn drop_pulled() {
             *p = String::from(NOWHERE);
         }
     }
+    bl.iter_mut().filter(|d| d.gone()).for_each(|d| d.release());
     drop(bl);
     drop(m);
     drop(gone);

@@ -12,6 +12,8 @@
 //!                         machine (`wachhund.rs`)
 //! `testfehler geraet <vvvv:dddd|bb:dd.f> <kind>` – a fault of a device held by a driver process, or of that
 //!                         process (`svcdev/pci/einspeisen.rs`)
+//! `testfehler xhci`     – the first USB controller is told to read memory outside its domain: it gives up
+//!                         (`devices/recover.rs` sets it up again)
 //! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
 /// Whether this kernel is a test kernel with the commands above.
@@ -50,6 +52,7 @@ pub fn geraet(args: &[&str]) -> bool {
             );
             true
         }
+        ["xhci"] => crate::drivers::gen_xhci::give_up(),
         ["geraet", id, art] => crate::start::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
         _ => false,
     }

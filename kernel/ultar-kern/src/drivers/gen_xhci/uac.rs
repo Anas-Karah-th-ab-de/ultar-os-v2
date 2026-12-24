@@ -135,6 +135,11 @@ pub(super) fn attach(
     Some(what)
 }
 
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    CARDS.lock().iter().any(|c| c.hc == hc && c.open)
+}
+
 /// The device in `slot` left: its card goes away (an open descriptor reads `ENODEV`).
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = CARDS.lock();
