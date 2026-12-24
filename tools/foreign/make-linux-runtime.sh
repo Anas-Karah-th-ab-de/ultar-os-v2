@@ -174,7 +174,8 @@ PIN" \
 in_chroot() {
   mount -t proc proc "$TREE/proc"
   set +e
-  ( set -e; "$@" )
+  # a TMPDIR of the build machine does not exist in there (package scripts stop at it)
+  ( set -e; unset TMPDIR; "$@" )
   result=$?
   set -e
   umount "$TREE/proc"
@@ -208,6 +209,7 @@ if [ -n "${TEST_PACKAGE:-}" ]; then
   set +e
   (
     set -e
+    unset TMPDIR
     chroot "$TREE" apt-get install -y -q --no-install-recommends "$TEST_PACKAGE" >"$OUT/test-deps.log" 2>&1
     # its dependencies stay (manually installed), the package itself is installed later by
     # ultar-foreign from the saved file

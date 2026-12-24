@@ -4,6 +4,7 @@
 use super::private;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_sys::cell::{self as sys_cell, BindMode};
 
@@ -20,6 +21,18 @@ const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i
 const EXE: &str = "/opt/ultar-test/setup.exe";
 const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
 const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
+// the prefix every Windows program starts from (tools/foreign/wine/make-prefix.sh), copied as
+// ultar-wine-app does it
+const TEMPLATE: &str = "/usr/lib/ultar/wine/prefix";
+const FROM_TEMPLATE: &[&str] = &[
+    "/usr/bin/cp",
+    "-dR",
+    "--preserve=mode,timestamps",
+    TEMPLATE,
+    "/tmp/wine",
+];
+/// `wineboot -i` makes a prefix of its own beside the template's copy.
+static FRESH: AtomicBool = AtomicBool::new(false);
 const STEPS: [(&[&str], &str, u64); 3] = [
     (&["/usr/bin/wine", "--version"], "wine-", 300),
     (&["/usr/bin/wineboot", "-i"], "", 1500),
@@ -76,7 +89,18 @@ fn run_steps() -> Vec<String> {
     } else {
         &[]
     };
-    for &(program, expect, secs) in STEPS.iter().chain(more).chain(more_exe) {
+    let [version, boot, cmd] = STEPS;
+    let copy = (FROM_TEMPLATE, "", 300);
+    // with a template the programs run from its copy, as on a device; wineboot comes last
+    let template = Path::new(TEMPLATE).exists();
+    let (first, last) = if template {
+        ([version, copy, cmd], Some(boot))
+    } else {
+        ([version, boot, cmd], None)
+    };
+    let steps = first.iter().chain(more).chain(more_exe).chain(&last);
+    for &(program, expect, secs) in steps {
+        FRESH.store(template && program == boot.0, Ordering::Relaxed);
         let why = match run_for(program, secs) {
             Ok(out) if out.contains(expect) => None,
             Ok(out) => Some(tail(&out)),
@@ -205,6 +229,11 @@ fn wine_command(program: &[&str]) -> Command {
     let debug = std::fs::read_to_string("/opt/ultar-test/winedebug")
         .map(|extra| format!("err+all,warn-all,fixme-all,{}", extra.trim()))
         .unwrap_or_else(|_| "err+all,warn-all,fixme-all".into());
+    let prefix = if FRESH.load(Ordering::Relaxed) {
+        "/tmp/wine-boot"
+    } else {
+        "/tmp/wine"
+    };
     let mut command = Command::new(program[0]);
     command
         .args(&program[1..])
@@ -212,7 +241,7 @@ fn wine_command(program: &[&str]) -> Command {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", "/tmp")
         // no TMPDIR: Ubuntu's Wine 10 server breaks with it (as in ultar-wine-app)
-        .env("WINEPREFIX", "/tmp/wine")
+        .env("WINEPREFIX", prefix)
         // Wine's own errors, not its notes about what it does not implement
         .env("WINEDEBUG", debug)
         .env("WINEDLLOVERRIDES", "mscoree,mshtml=")

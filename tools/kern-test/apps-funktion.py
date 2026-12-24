@@ -747,7 +747,36 @@ def pick_setting(m):
     return "the row opened Files, the chosen folder is stored and the row shows it"
 
 
-AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
+def pick_beside_files(m):
+    """Files already runs: until 24.12.2026 no app could ask for a file then (one instance of an app, OFFEN-PLAN 2.7).
+    And a second document reaches the editor that runs."""
+    doc = f"{AREAS}/documents"
+    m.must(f"sh cd {doc} && printf 'neben 1234' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
+    m.start("files", "files://documents")
+    own = pickers(m)
+    m.start("editor")
+    m.key("ctrl+o")
+    picker(m, "auswahl-neben", ["Choose a file in"])
+    if len(pickers(m)) != len(own) + 1:
+        raise Fehler(f"no picker beside Files: {own} {pickers(m)}")
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-neben", "auswahl")
+    m.pump(0.5)
+    press(m, "auswahl-neben-gewaehlt", 0)
+    m.wait("the picker is still there", lambda: pickers(m) == own, 15)
+    m.says("auswahl-neben-offen", ["1234"])
+    if m.state("files")["state"] != "running":
+        raise Fehler("the picker took the open Files window with it")
+    m.must("start editor files://documents/auswahl.txt")
+    m.wait("no second editor", lambda: len(" ".join(m.sh("pidof ultar-editor")).split()) == 2, 15)
+    m.stop("editor")
+    m.wait("a window of the editor is left", lambda: not " ".join(m.sh("pidof ultar-editor")).split(), 10)
+    m.stop("files")
+    return "a file chosen while Files is open, a second document in the running editor, one stop ends both"
+
+
+AUSWAHL = {"editor": pick_editor, "files": pick_beside_files, "settings": pick_setting}
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
