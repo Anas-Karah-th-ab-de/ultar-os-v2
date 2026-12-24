@@ -124,6 +124,11 @@ impl Run {
                     .replace("user = 805\n", "")
                     .replace("\"--config\",", "\"--allow-root\", \"--config\",");
             }
+            if name == "launcher" && self.helper.is_some() {
+                // here the installed apps lie in memory and count for the launcher that wrote them
+                // (some 40 MB for the document apps); on a device they lie on the data disk
+                text = text.replace("\"memory.max\" = \"64M\"", "\"memory.max\" = \"192M\"");
+            }
             std::fs::write(services.join(format!("{name}.toml")), text)?;
         }
         std::fs::write(self.at("etc/bus-policy.toml"), POLICY)?;
