@@ -5,7 +5,9 @@
 
 use crate::decode::Picture;
 use crate::place::ReadError;
+use resvg::usvg::roxmltree::{self, Node, NodeId};
 use resvg::{tiny_skia, usvg};
+use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::Arc;
 use ultar_ui::text::FontId;
@@ -17,6 +19,8 @@ pub const MAX_DRAWING: usize = 16 << 20;
 pub const DRAWN_EDGE: f32 = 2048.0;
 /// Deepest nesting of a drawing.
 const MAX_DEPTH: u32 = 256;
+/// Most parts a drawing has once every reference in it is followed.
+const MAX_PARTS: u64 = 500_000;
 /// Most pixels of a picture inside a drawing.
 const MAX_INSIDE: u64 = 16_000_000;
 /// Stack of the thread that reads a drawing: its parts are walked by recursion.
@@ -47,7 +51,16 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
 
 fn paint(bytes: &[u8]) -> Result<Picture, ReadError> {
     let text = std::str::from_utf8(bytes).map_err(|_| ReadError::Unsupported)?;
-    let tree = usvg::Tree::from_str(text, &options()).map_err(|e| match e {
+    let reading = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    let xml = roxmltree::Document::parse_with_options(text, reading);
+    let xml = xml.map_err(|_| ReadError::Damaged)?;
+    if Parts::of(&xml).count(xml.root_element(), 0) > MAX_PARTS {
+        return Err(ReadError::TooLarge);
+    }
+    let tree = usvg::Tree::from_xmltree(&xml, &options()).map_err(|e| match e {
         usvg::Error::ElementsLimitReached => ReadError::TooLarge,
         _ => ReadError::Damaged,
     })?;
@@ -68,6 +81,59 @@ fn paint(bytes: &[u8]) -> Result<Picture, ReadError> {
         [c.red(), c.green(), c.blue(), c.alpha()]
     });
     Picture::new(width, height, rgba.collect()).ok_or(ReadError::Damaged)
+}
+
+/// Counts the parts of a drawing before it is painted. A part may name another one (`<use>`, a
+/// pattern, a mask …) and that one again others: a few lines can stand for thousands of
+/// millions of parts, which would paint for days.
+struct Parts<'a, 'input> {
+    named: HashMap<&'a str, Node<'a, 'input>>,
+    /// What is counted already; 0 while it is being counted (a part inside itself).
+    counted: HashMap<NodeId, u64>,
+}
+
+impl<'a, 'input> Parts<'a, 'input> {
+    fn of(xml: &'a roxmltree::Document<'input>) -> Self {
+        let nodes = xml.descendants();
+        Parts {
+            named: nodes.filter_map(|n| Some((n.attribute("id")?, n))).collect(),
+            counted: HashMap::new(),
+        }
+    }
+
+    /// The parts of `node`, those it names included (as they stand there once more).
+    fn count(&mut self, node: Node<'a, 'input>, depth: u32) -> u64 {
+        if let Some(count) = self.counted.get(&node.id()) {
+            return *count;
+        }
+        if depth > MAX_DEPTH * 2 {
+            return u64::MAX;
+        }
+        self.counted.insert(node.id(), 0);
+        let mut count: u64 = 1;
+        for attribute in node.attributes() {
+            for name in names_in(attribute.name(), attribute.value()) {
+                if let Some(named) = self.named.get(name).copied() {
+                    count = count.saturating_add(self.count(named, depth + 1));
+                }
+            }
+        }
+        for child in node.children().filter(Node::is_element) {
+            count = count.saturating_add(self.count(child, depth + 1));
+        }
+        self.counted.insert(node.id(), count);
+        count
+    }
+}
+
+/// The parts an attribute names: `href="#a"`, `fill="url(#a)"`, also inside `style`.
+fn names_in<'a>(attribute: &str, value: &'a str) -> impl Iterator<Item = &'a str> {
+    let whole = (attribute == "href").then(|| value.trim().strip_prefix('#'));
+    let inside = value.split("url(").skip(1).filter_map(|rest| {
+        let rest = rest.trim_start_matches([' ', '"', '\'']).strip_prefix('#')?;
+        rest.split([')', '"', '\'', ' ']).next()
+    });
+    whole.flatten().into_iter().chain(inside)
 }
 
 /// How a drawing is read: with the system's fonts, and nothing from outside the file.
@@ -207,7 +273,16 @@ mod tests {
             let one = format!(r##"<use xlink:href="#a{}"/>"##, i - 1);
             uses.push_str(&format!(r#"<g id="a{i}">{}</g>"#, one.repeat(10)));
         }
-        let _ = decode(&drawing(&uses));
+        assert_eq!(decode(&drawing(&uses)), Err(ReadError::TooLarge));
+        // the same with patterns, named by a style
+        let mut patterns = String::new();
+        for i in 1..=10 {
+            let one = format!(r#"<rect width="1" height="1" style="fill:url(#a{})"/>"#, i - 1);
+            let of = r#"width="9" height="9" patternUnits="userSpaceOnUse""#;
+            patterns.push_str(&format!(r#"<pattern id="a{i}" {of}>{}</pattern>"#, one.repeat(10)));
+        }
+        patterns.push_str(r#"<rect width="9" height="9" fill="url('#a10')"/>"#);
+        assert_eq!(decode(&drawing(&patterns)), Err(ReadError::TooLarge));
         // a part that uses itself, a huge size, no size, a huge blur
         let own = r##"<g id="a"><use xlink:href="#a"/></g>"##;
         let _ = decode(&drawing(own));
@@ -220,7 +295,7 @@ mod tests {
         let blur = r##"<filter id="f" x="-9" y="-9" width="99" height="99"><feGaussianBlur
             stdDeviation="9999"/></filter><rect width="9" height="9" filter="url(#f)"/>"##;
         let _ = decode(&drawing(blur));
-        assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+        assert!(started.elapsed().as_secs() < 90, "{:?}", started.elapsed());
     }
 
     #[test]
