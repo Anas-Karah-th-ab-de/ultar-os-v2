@@ -1217,6 +1217,11 @@ jobs:
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
           grep -q "^VMWARE-INPUT-E2E: ALLES OK" out/vmware-input.log
+      - name: An image without the device mesh, built and started (OFFEN-PLAN 6.6; with the programs of the step before)
+        if: matrix.teil.nr == 2 && steps.bestanden.outputs.treffer != 'true'
+        run: |
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH BIN=target/x86_64-unknown-linux-gnu/release bash tools/vm/abbild-ohne-verbund.sh | tee out/ohne-verbund.log
+          grep -q "^ABBILD-OHNE-VERBUND: ALLES OK" out/ohne-verbund.log
 
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text cut to its
       # last 4 MiB); the screenshots of the gate only when the job did not succeed
