@@ -685,26 +685,29 @@ else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
 fi
 # disks of other systems: NTFS and exFAT mounted read-only below /media (OFFEN 9.10e); the script makes the two
-# file systems through loop mounts, so it needs root and the host's ntfs-3g/exfat tools
-if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
-  if SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
+# file systems through loop mounts, so it needs root (or sudo -n, as on the runners) and the host's ntfs-3g/exfat tools;
+# in the CI a missing one is a failure: until 24.12.2026 both gates below were skipped there in every run
+als_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n env PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" "$@"; fi; }
+ohne_tor() { if [ -n "${CI:-}" ]; then echo "FAIL  $1"; gate_failed; else echo "skip  $1"; fi; }
+if als_root true 2>/dev/null && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
+  if als_root env SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
     echo "ok    FREMD-PLATTEN: NTFS and exFAT read-only below /media"
   else
     echo "FAIL  FREMD-PLATTEN"; tail -30 "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" || true; gate_failed
   fi
 else
-  echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
+  ohne_tor "FREMD-PLATTEN (needs root or sudo -n, mkntfs, ntfs-3g and mkfs.exfat)"
 fi
 # removable drives written by the kernel (OFFEN 9.10c, 9.9d): FAT32, exFAT and ext4 sticks, fsck on the host,
 # a hard stop in the middle of writing repaired at the next mount
-if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
-  if SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
+if als_root true 2>/dev/null && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
+  if als_root env SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
     echo "ok    STICK-SCHREIBEN: FAT32, exFAT and ext4 sticks written, fsck clean, hard stop repaired"
   else
     echo "FAIL  STICK-SCHREIBEN"; tail -30 "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" || true; gate_failed
   fi
 else
-  echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
+  ohne_tor "STICK-SCHREIBEN (needs root or sudo -n, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
 { command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh || gate_failed; } # put in, ejected, pulled out, 9.10d
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
