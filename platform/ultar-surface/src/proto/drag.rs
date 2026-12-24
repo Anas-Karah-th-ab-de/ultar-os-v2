@@ -14,9 +14,9 @@ use super::{Event, SurfaceId, TransferId};
 use crate::wire::{Reader, WireError, Writer};
 
 /// Opcode of [`Request::AcceptDrag`](super::Request::AcceptDrag).
-pub const REQUEST_OPCODE: u16 = 72;
+pub const REQUEST_OPCODE: u16 = 77;
 /// Opcode of [`Event::Drag`].
-pub const EVENT_OPCODE: u16 = 50;
+pub const EVENT_OPCODE: u16 = 55;
 
 /// What a client hears of a drag.
 #[derive(Clone, Debug, PartialEq, Eq)]
