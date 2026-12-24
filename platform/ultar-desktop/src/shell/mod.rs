@@ -478,6 +478,10 @@ impl Shell {
                 None => Outcome::none(),
             };
         }
+        // the windows that stay open at a sign-out, restart or power off (`model/leave.rs`)
+        if self.d.leave_pressed(&action) {
+            return Outcome::surfaces();
+        }
         if own_note(id) {
             self.d.notes.dismiss(id);
             // A plugged-in drive's notice opens Files at its place.

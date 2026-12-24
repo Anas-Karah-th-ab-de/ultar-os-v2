@@ -14,6 +14,7 @@ pub mod figure;
 pub mod file_search;
 pub mod helper;
 pub mod history;
+pub mod leave;
 pub mod media;
 pub mod mesh;
 pub mod metrics;

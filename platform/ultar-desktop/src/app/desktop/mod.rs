@@ -255,6 +255,7 @@ impl DesktopApp {
         self.scan_files()?;
         self.sample_metrics();
         self.finish_slow()?;
+        self.leave_due()?;
         self.launch_due(None)?;
         self.relaunch_due()?;
         self.tick_banners()?;

@@ -12,7 +12,7 @@ const SHELL: &str = "org.ultar.shell";
 use crate::shell::{build_bar, build_popup, Effect, Outcome};
 use ultar_bus::messages::display_service::Projection;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Request, Role, SurfaceId};
+use ultar_surface::proto::{Request, Role, SurfaceId, WindowAction};
 
 /// A rebuilt join dialog keeps what was typed: the text moves from the old field (emptied,
 /// its buffer wiped) into the new one.
@@ -119,6 +119,7 @@ impl DesktopApp {
                 }
             }
             Effect::ReadPassage => self.read_passage()?,
+            Effect::Service(call) if call.ends_session() => self.leave(call)?,
             Effect::Service(call) => self.service(call),
             Effect::Layout(index) => {
                 self.host
@@ -259,6 +260,32 @@ impl DesktopApp {
                 d.notes.post_notice(SHELL, "desk.service.failed", now);
             }
         }
+    }
+
+    /// Signing out, restarting or switching off: the windows are asked to close first
+    /// (`model/leave.rs`), as with their close button.
+    fn leave(&mut self, call: &Call) -> Result<(), AppError> {
+        let now = self.now_ms();
+        for window in self.shell.d.leave(call.clone(), now) {
+            self.host.client.send(&Request::WindowAction {
+                window,
+                action: WindowAction::Close,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The call that waited for the windows, once none is left (or the person said "anyway").
+    pub(super) fn leave_due(&mut self) -> Result<(), AppError> {
+        let now = self.now_ms();
+        let (call, told) = self.shell.d.leave_due(now);
+        if let Some(call) = &call {
+            self.service(call);
+        }
+        if call.is_some() || told {
+            self.rebuild(Outcome::surfaces())?;
+        }
+        Ok(())
     }
 
     /// The slow calls that finished: their answers into the state, then a rebuild.
