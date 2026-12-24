@@ -5,7 +5,7 @@
 //! no Arabic vowel marks or tatweel, one form of alef, ya, ta marbuta and hamza carriers, and
 //! once more with letters and digits only ("وايفاي" finds "واي فاي", "wifi" finds "Wi-Fi").
 
-use crate::areas::{PageKind, AREAS, GROUPS};
+use crate::areas::{panel_of, AREAS, GROUPS};
 use crate::state::State;
 use ultar_i18n::Translator;
 
@@ -143,7 +143,7 @@ pub fn area_matches(tr: &Translator, state: &State, index: usize, query: &Query)
 
 /// The rows of area `index` whose label is found by `query` (only rows the page shows).
 fn rows_of(tr: &Translator, state: &State, index: usize, query: &Query) -> Vec<RowHit> {
-    let Some(PageKind::Panel(id)) = AREAS.get(index).map(|a| a.page) else {
+    let Some(id) = AREAS.get(index).and_then(|a| panel_of(a.page)) else {
         return Vec::new();
     };
     state

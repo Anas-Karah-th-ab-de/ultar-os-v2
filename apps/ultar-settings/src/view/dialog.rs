@@ -129,8 +129,6 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             "app.settings.helper.forget.text",
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
-        DialogPurpose::SshKey => ssh_key(),
-        DialogPurpose::NetIpv6(_) => ipv6(),
         DialogPurpose::Fix => fix(state),
         DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
@@ -372,6 +370,11 @@ fn user_add(state: &State) -> Spec {
 }
 
 fn fixed(purpose: DialogPurpose) -> Spec {
+    match purpose {
+        DialogPurpose::SshKey => return ssh_key(),
+        DialogPurpose::NetIpv6(_) => return ipv6(),
+        _ => {}
+    }
     let (title, text, ok, fields, danger): (_, _, _, &[(&str, bool)], _) = match purpose {
         DialogPurpose::FirmwareUsb => (
             "app.settings.dialog.usb",

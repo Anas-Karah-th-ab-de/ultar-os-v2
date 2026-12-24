@@ -307,11 +307,7 @@ impl State {
     /// The settingsd panel whose rows the open page shows: its own, or for a page of a service
     /// the one with its settings.
     pub fn open_panel(&self) -> Option<&'static str> {
-        match self.page() {
-            PageKind::Panel(id) => Some(id),
-            PageKind::Status(crate::areas::StatusKind::Network) => Some("network"),
-            _ => None,
-        }
+        crate::areas::panel_of(self.page())
     }
 
     /// The settingsd panel `id`, if listed.

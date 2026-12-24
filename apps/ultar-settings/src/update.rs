@@ -511,8 +511,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }
-        DialogPurpose::SshKey => developer::dialog_ok(c),
-        DialogPurpose::NetIpv6(n) => network_ipv6::dialog_ok(c, n),
+        page => pages::dialog_ok(c, page),
     }
 }
 

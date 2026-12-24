@@ -2,10 +2,10 @@
 //! ([`Act::OpenPage`]), its back button leads back ([`Act::PageBack`]). What such a page shows
 //! is read here; its clicks are with the page.
 
-use super::{developer, Ctl, Outcome};
+use super::{developer, network_ipv6, Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
-use crate::state::{State, SubPage};
+use crate::state::{DialogPurpose, State, SubPage};
 use ultar_ui::event::ActionKind;
 
 /// Reads what the open page below an area shows (nothing for the others).
@@ -31,6 +31,15 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     };
     super::load_page(c.state, c.ports);
     Outcome::rebuild()
+}
+
+/// The confirming button of a dialog of one of these pages.
+pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
+    match purpose {
+        DialogPurpose::SshKey => developer::dialog_ok(c),
+        DialogPurpose::NetIpv6(n) => network_ipv6::dialog_ok(c, n),
+        _ => Outcome::default(),
+    }
 }
 
 /// The page a `settings://<area>/<page>` address names below its area.

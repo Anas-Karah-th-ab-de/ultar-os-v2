@@ -50,7 +50,7 @@ fn world(state: Option<Ipv6State>) -> Shared {
                 name: "eth0".into(),
                 state: LinkState::Connected,
                 method: AddressMethod::Dhcp,
-                ipv4: Some("192.168.1.20/24".into()),
+                address: Some("192.168.1.20/24".into()),
                 ..NetLink::default()
             }],
             internet: Internet::Connected,
@@ -58,7 +58,7 @@ fn world(state: Option<Ipv6State>) -> Shared {
         });
         w.system.connect.rules.ipv6 = state;
         let panels = w.panels.as_mut().unwrap();
-        panels.push(panel("network", vec![groups_world::flag("network.ipv6")]));
+        panels.push(groups_world::panel("network", vec![groups_world::flag("network.ipv6")]));
     }
     world
 }

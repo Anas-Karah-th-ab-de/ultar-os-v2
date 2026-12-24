@@ -239,6 +239,16 @@ pub fn area_of_uri(uri: &str) -> Option<usize> {
     index_of(rest.split(['/', '?', '#']).next()?)
 }
 
+/// The settingsd panel whose rows a page shows: its own, or for a page of a service the one with
+/// its settings.
+pub fn panel_of(page: PageKind) -> Option<&'static str> {
+    match page {
+        PageKind::Panel(id) => Some(id),
+        PageKind::Status(StatusKind::Network) => Some("network"),
+        _ => None,
+    }
+}
+
 /// Index of the area that shows a page.
 pub fn index_of_page(page: PageKind) -> Option<usize> {
     AREAS.iter().position(|a| a.page == page)
