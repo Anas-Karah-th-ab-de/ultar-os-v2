@@ -277,9 +277,8 @@ fn a_window_with_a_password_field_comes_black_until_the_person_leaves_the_field(
         field(&mut app, &mut comp, None);
         assert!(!seen(&mut shell, &mut comp), "still shown behind the sheet");
         // back in the window, the person goes on to something that is no field
-        shell.send(&Request::ShellFocus {
-            surface: SurfaceId(0),
-        });
+        let window = SurfaceId(0);
+        shell.send(&Request::ShellFocus { surface: window });
         shell.pump(&mut comp);
         field(&mut app, &mut comp, None);
         assert!(seen(&mut shell, &mut comp), "left the field");

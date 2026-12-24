@@ -273,7 +273,7 @@ fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
 /// nothing here; a pack that does not fit is not installed.
 #[test]
 fn the_installers_choice_installs_the_pack_from_the_stick_once() {
-    use ultar_modeld::choice::{mark, next, taken, Step};
+    use ultar_modeld::choice::{next, Step};
     use ultar_modelpack::selection::{Choice, Source};
     let tmp = tempfile::tempdir().unwrap();
     let key = SigningKey::from_bytes(&[5u8; 32]);
@@ -303,10 +303,8 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
         Step::Wait
     ));
     // too little memory: not installed
-    let small = Device {
-        ram_mb: 1000,
-        ..device()
-    };
+    let mut small = device();
+    small.ram_mb = 1000;
     let tight = look(&media, &trusted, &store, &small, &[]);
     assert!(matches!(
         next(&stick, &tight.found, &tight.packs),
@@ -332,8 +330,14 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
         next(&wish, &net.found, &net.packs),
         Step::Install(f) if f.server.is_some()
     ));
-    // once
+}
+
+#[test]
+fn the_installers_choice_is_taken_once() {
+    use ultar_modeld::choice::{mark, taken};
+    let tmp = tempfile::tempdir().unwrap();
     let models = tmp.path().join("models");
+    std::fs::create_dir_all(&models).unwrap();
     assert!(!taken(&models));
     assert!(mark(&models, "stick"));
     assert!(taken(&models));

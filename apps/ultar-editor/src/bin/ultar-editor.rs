@@ -138,14 +138,7 @@ fn turn(
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
     let pasted = window.take_pasted();
-    let from = window
-        .clipboard_origin()
-        .map(|o| ultar_editor::app::PasteFrom {
-            device: o.device,
-            image: o.image,
-            size: o.size,
-            age_s: o.age_s,
-        });
+    let from = paste_from(window);
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     let result = (|| {
         if editor.ui.size() != *size {
@@ -191,6 +184,18 @@ fn turn(
     }
     window.draw().map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Where the text in the clipboard comes from, when that is another device.
+fn paste_from(window: &UiWindow) -> Option<ultar_editor::app::PasteFrom> {
+    window
+        .clipboard_origin()
+        .map(|o| ultar_editor::app::PasteFrom {
+            device: o.device,
+            image: o.image,
+            size: o.size,
+            age_s: o.age_s,
+        })
 }
 
 /// Does what the editor asked of the window; `false` for closing.

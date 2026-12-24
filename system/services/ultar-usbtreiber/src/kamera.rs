@@ -271,11 +271,8 @@ impl Usb<'_> {
                     }
                 }
             }
-            let (iv, kind) = if alt.bulk {
-                (0, BULK_IN)
-            } else {
-                (iso_interval(d.speed, alt.interval), ISO_IN)
-            };
+            let iso = (iso_interval(d.speed, alt.interval), ISO_IN);
+            let (iv, kind) = if alt.bulk { (0, BULK_IN) } else { iso };
             self.endpoint_context(d, (dci, s.ring.page, iv, alt.mps as u32, kind), None);
             let addr = self.c.a.addr(d.inp);
             if self

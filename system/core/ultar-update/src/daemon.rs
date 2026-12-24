@@ -315,20 +315,11 @@ fn run_with<B: BootControl + 'static>(
     ));
     let settings = Arc::new(Mutex::new(UpdateSettings::default()));
     let poster = Arc::new(BusPost(client.clone()));
-    let run_state = Arc::new(
-        args.run_dir
-            .as_deref()
-            .map(RunState::open)
-            .unwrap_or_default(),
-    );
-    let publisher = Arc::new(
-        NotifyingPublisher::new(
-            BusPublisher(client.clone()),
-            poster.clone(),
-            settings.clone(),
-        )
-        .with_run_state(run_state.clone()),
-    );
+    let run_dir = args.run_dir.as_deref();
+    let run_state = Arc::new(run_dir.map(RunState::open).unwrap_or_default());
+    let to_bus = BusPublisher(client.clone());
+    let publisher = NotifyingPublisher::new(to_bus, poster.clone(), settings.clone());
+    let publisher = Arc::new(publisher.with_run_state(run_state.clone()));
     let access = config.access.clone();
     let core = Core::new(engine, cancel.clone(), sources, publisher, access);
     let core = Arc::new(core.with_run_state(run_state.clone()));

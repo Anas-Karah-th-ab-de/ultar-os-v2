@@ -188,8 +188,7 @@ impl BusTools<'_> {
             service: MESH_IDENTITY.to_owned(),
             start: String::new(),
         };
-        let wait = Duration::from_secs(PICK_CALL_SECONDS);
-        let chosen = match self.client.call(&pick, wait) {
+        let chosen = match self.client.call(&pick, Duration::from_secs(PICK_CALL_SECONDS)) {
             Ok(reply) => reply.chosen,
             Err(_) => return done(false, crate::toolbox_send::FILES_BUSY),
         };
@@ -415,10 +414,8 @@ impl BusTools<'_> {
         let elsewhere = self
             .run_system(name, call)
             .or_else(|| self.run_update(name))
-            .or_else(|| {
-                self.run_flows(name, call)
-                    .or_else(|| self.run_usual(name, call))
-            })
+            .or_else(|| self.run_flows(name, call))
+            .or_else(|| self.run_usual(name, call))
             .or_else(|| self.run_memory(name, call))
             .or_else(|| self.run_send(name, call))
             .or_else(|| self.run_store(name, call))

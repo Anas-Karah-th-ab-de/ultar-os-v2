@@ -364,6 +364,21 @@ fn notifies_through_notifyd_while_switched_on() {
     );
 }
 
+/// The state of `ultar-volumed` with one plugged-in drive.
+fn one_drive(id: &str, name: &str, at: &std::path::Path) -> VolumesState {
+    VolumesState {
+        mounted: vec![Mounted {
+            id: id.into(),
+            name: name.into(),
+            uri: format!("file://{}", at.display()),
+            internal: false,
+            ..Mounted::default()
+        }],
+        ejected: Vec::new(),
+        formatting: Vec::new(),
+    }
+}
+
 #[test]
 fn offers_an_update_from_a_plugged_in_drive() {
     let rig = rig2(Ceiling::default());
@@ -375,17 +390,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
     let new = release((0, 7, 1), 2);
     rig.device.write_bundle("update.uup", &new);
     let stick = rig.device.dir.path().join("usb");
-    let mounted = VolumesState {
-        mounted: vec![Mounted {
-            id: "sdb1".into(),
-            name: "STICK".into(),
-            uri: format!("file://{}", stick.display()),
-            internal: false,
-            ..Mounted::default()
-        }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
-    };
+    let mounted = one_drive("sdb1", "STICK", &stick);
     volumed.publish(&mounted).unwrap();
     wait_titles(&notes, "drive offer", |t| t.iter().any(|k| k == USB_KEY));
     // The same drive is not offered again on a later state event.
@@ -421,17 +426,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let other = VolumesState {
-        mounted: vec![Mounted {
-            id: "sdc1".into(),
-            name: "OTHER".into(),
-            uri: format!("file://{}", stick.display()),
-            internal: false,
-            ..Mounted::default()
-        }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
-    };
+    let other = one_drive("sdc1", "OTHER", &stick);
     volumed.publish(&other).unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(notes.titles().iter().filter(|t| *t == USB_KEY).count(), 1);

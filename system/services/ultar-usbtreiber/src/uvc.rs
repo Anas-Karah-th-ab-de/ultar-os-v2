@@ -60,6 +60,17 @@ pub struct Layout {
     pub alts: Vec<Alt>,
 }
 
+/// Setting `alt` with the endpoint descriptor `d` (at least 7 bytes).
+fn setting(alt: u8, d: &[u8], bulk: bool) -> Alt {
+    Alt {
+        alt,
+        ep: d[2],
+        mps: u16::from_le_bytes([d[4], d[5]]),
+        interval: d[6],
+        bulk,
+    }
+}
+
 /// Reads the camera layout from a configuration descriptor (`None`: no MJPEG camera there).
 pub fn layout(cd: &[u8]) -> Option<Layout> {
     let mut l = Layout {
@@ -97,15 +108,7 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
                 let (input, bulk) = (d[2] & 0x80 != 0, d[3] & 3 == 2);
                 let iso = d[3] & 3 == 1 && cur.1 != 0;
                 if input && (iso || bulk) && l.alts.len() < ALTS_MAX {
-                    let mps = u16::from_le_bytes([d[4], d[5]]);
-                    let alt = cur.1;
-                    l.alts.push(Alt {
-                        alt,
-                        ep: d[2],
-                        mps,
-                        interval: d[6],
-                        bulk,
-                    });
+                    l.alts.push(setting(cur.1, d, bulk));
                 }
             }
             _ => {}

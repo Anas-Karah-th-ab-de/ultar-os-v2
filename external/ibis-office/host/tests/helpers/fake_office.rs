@@ -143,8 +143,8 @@ impl Fake {
     }
 }
 
-fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+/// Notes the arguments in the file `FAKE_OFFICE_LOG` names.
+fn note(args: &[String]) {
     if let Some(log) = std::env::var_os("FAKE_OFFICE_LOG") {
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
@@ -154,6 +154,11 @@ fn main() -> std::process::ExitCode {
             let _ = writeln!(file, "{}", args.join("\t"));
         }
     }
+}
+
+fn main() -> std::process::ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    note(&args);
     let mut fake = Fake {
         read_only: false,
         dirs: Vec::new(),

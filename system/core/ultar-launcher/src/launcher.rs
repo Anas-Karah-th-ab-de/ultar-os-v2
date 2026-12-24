@@ -309,15 +309,7 @@ impl Launcher {
         };
         core.write_rights_or_withdraw()?;
         let places = crate::places::Places::of(&core.config);
-        let record = Record::new(Level::Info, "launcher.platform")
-            .flag("ultar", platform.ultar)
-            .flag("ids", platform.ids)
-            .flag("cell", platform.cell)
-            .flag("groups", platform.groups)
-            .flag("net", platform.net)
-            .flag("net_guard", platform.net_guard)
-            .flag("file_binds", platform.file_binds);
-        logger.emit(record);
+        logger.emit(platform_record(&platform));
         Ok(std::sync::Arc::new(Self {
             core: Mutex::new(core),
             wake: Condvar::new(),
@@ -548,4 +540,16 @@ impl Launcher {
         self.note("launcher.uninstalled", id);
         Ok(())
     }
+}
+
+/// What this system offers the launcher, for the log.
+fn platform_record(platform: &Platform) -> Record {
+    Record::new(Level::Info, "launcher.platform")
+        .flag("ultar", platform.ultar)
+        .flag("ids", platform.ids)
+        .flag("cell", platform.cell)
+        .flag("groups", platform.groups)
+        .flag("net", platform.net)
+        .flag("net_guard", platform.net_guard)
+        .flag("file_binds", platform.file_binds)
 }

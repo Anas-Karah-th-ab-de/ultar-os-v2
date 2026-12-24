@@ -556,11 +556,8 @@ fn the_bought_helper_key_answers_through_the_account_server_with_a_ticket_only()
         said.is_some()
     }));
     assert_eq!(said.unwrap().text, "from the helper");
-    assert_eq!(
-        tickets.load(Ordering::SeqCst),
-        2,
-        "a refused ticket is replaced once"
-    );
+    let asked = tickets.load(Ordering::SeqCst);
+    assert_eq!(asked, 2, "a refused ticket is replaced once");
     sent_as_asked(&account.lock().unwrap());
     // the ticket is kept while it lasts
     assert!(call(&agent, &ask()).unwrap().ok);

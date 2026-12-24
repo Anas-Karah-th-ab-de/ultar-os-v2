@@ -55,8 +55,7 @@ pub struct Alt {
     pub mps: u16,
     /// `bInterval`.
     pub interval: u8,
-    /// A bulk endpoint, not an isochronous one.
-    pub bulk: bool,
+    pub bulk: bool, // else isochronous
 }
 
 impl Alt {
@@ -81,8 +80,7 @@ pub struct Layout {
     pub frame: (u8, u16, u16),
     /// The frame of the full picture ([`WANT_FULL`]).
     pub full: (u8, u16, u16),
-    /// Alternate settings with an isochronous IN endpoint, smallest payload first; without one those
-    /// with a bulk IN endpoint.
+    /// Alternate settings with an isochronous IN endpoint (else bulk IN), smallest payload first.
     pub alts: Vec<Alt>,
 }
 
@@ -221,8 +219,7 @@ fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> boo
         }
         return false;
     }
-    // (a bulk camera has only setting 0, and that is selected)
-    if !(alt.bulk && alt.alt == 0) && hc.control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0).is_none() {
+    if !(alt.bulk && alt.alt == 0 /* selected already */) && hc.control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0).is_none() {
         drop_ep(hc, slot, ctx, dci);
         return false;
     }
@@ -562,10 +559,9 @@ pub fn close(id: u64) {
     };
     if let Some((hci, slot, ctx, vs, dci, alt)) = stop {
         if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
-            if alt.bulk {
-                uvc_bulk::stop(hc, slot, alt.ep);
-            } else {
-                hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0);
+            match alt.bulk {
+                true => uvc_bulk::stop(hc, slot, alt.ep),
+                false => _ = hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0),
             }
             drop_ep(hc, slot, ctx, dci);
         }

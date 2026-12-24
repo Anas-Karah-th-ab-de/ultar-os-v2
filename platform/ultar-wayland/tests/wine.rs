@@ -50,18 +50,10 @@ fn a_windows_program_shows_takes_text_and_closes_on_the_real_bridge() {
     assert!(rustix::process::getuid().is_root(), "the view needs root");
     let run = std::env::temp_dir().join(format!("uwl-wine-{}", std::process::id()));
     let run = run.join("run").display().to_string();
-    let view = [
-        "unshare",
-        "--mount",
-        "--pid",
-        "--fork",
-        "--kill-child",
-        "sh",
-        "-c",
-        VIEW,
-        "view",
-    ];
-    let program: Vec<&str> = view.into_iter().chain([area.as_str(), &run]).collect();
+    let program: Vec<&str> = "unshare --mount --pid --fork --kill-child sh -c"
+        .split(' ')
+        .chain([VIEW, "view", area.as_str(), &run])
+        .collect();
     let mut h = Harness::start_english("wine", &program, &[]);
     // the first start copies the prefix; the window is Notepad's white page
     let before = h.find(WHITE).0;
