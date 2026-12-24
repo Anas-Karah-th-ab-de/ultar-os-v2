@@ -267,9 +267,10 @@ fn ucred(peer: Option<Peer>) -> [u8; UCRED] {
     }
 }
 
-/// `struct ucred` of `peer` as process `me` sees it.
+/// `struct ucred` of `peer` as process `me` sees it: in its pid namespace and its user namespace.
 pub fn ucred_for(me: &crate::proc::Proc, peer: Peer) -> [u8; UCRED] {
-    ucred_of(me.link.ns().local(peer.pid).unwrap_or(0) as u32, peer.uid, peer.gid)
+    let (uid, gid) = crate::isolation::idmaps::shown_in(me.g.iso.userns.as_ref(), peer.uid, peer.gid);
+    ucred_of(me.link.ns().local(peer.pid).unwrap_or(0) as u32, uid, gid)
 }
 
 /// The three numbers as `struct ucred`.

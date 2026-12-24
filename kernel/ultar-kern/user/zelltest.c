@@ -251,41 +251,6 @@ static int ext4_main(void) {
     return fails != 0;
 }
 
-/* user namespace (OFFEN-PLAN 3.18, isolation/userns.rs): the id window made general */
-static int put_map(const char *file, const char *text) {
-    int fd = open(file, O_WRONLY);
-    if (fd < 0) return -errno;
-    int r = write(fd, text, strlen(text)) == (ssize_t)strlen(text) ? 0 : -errno;
-    close(fd);
-    return r;
-}
-static int userns_root_in_cell(void) {
-    /* a window [4711, 4711] that may hold id 0 inside a cell, then the namespace and a view of its own */
-    check("userns: Fenster 4711 mit Zellen-root", prctl(0x554c520c, 4711UL | (4711UL << 32), 0, 0, 0) == 0);
-    check("userns: unshare(CLONE_NEWUSER|CLONE_NEWNS)", unshare(CLONE_NEWUSER | CLONE_NEWNS) == 0);
-    check("userns: uid_map vor dem Schreiben = Identitaet", file_is("/proc/self/uid_map", "         0          0 4294967295\n"));
-    check("userns: uid_map mit fremder Kennung (99) -> EPERM", put_map("/proc/self/uid_map", "0 99 1\n") == -EPERM);
-    check("userns: uid_map 0 4711 1", put_map("/proc/self/uid_map", "0 4711 1\n") == 0);
-    check("userns: uid_map nur einmal", put_map("/proc/self/uid_map", "0 4711 1\n") == -EPERM);
-    check("userns: setgroups deny, gid_map 0 4711 1", put_map("/proc/self/setgroups", "deny") == 0 && put_map("/proc/self/gid_map", "0 4711 1\n") == 0);
-    check("userns: uid_map zeigt die Abbildung", file_is("/proc/self/uid_map", "         0       4711          1\n"));
-    check("userns: innen root (setresuid 0)", setresgid(0, 0, 0) == 0 && setresuid(0, 0, 0) == 0 && getuid() == 0);
-    check("userns: keine zweite Ebene (EINVAL)", unshare(CLONE_NEWUSER) == -1 && errno == EINVAL);
-    return 0;
-}
-static int userns_without_right(void) {
-    prctl(0x554c5201, ~0UL, 0, 0, 0); /* every right dropped, SET_ID with it */
-    check("userns: ohne Recht SET_ID -> EPERM", unshare(CLONE_NEWUSER) == -1 && errno == EPERM);
-    return 0;
-}
-static int userns_window_without_root(void) {
-    check("userns: Fenster ohne Zellen-root", prctl(0x554c5208, 20000UL | (20100UL << 32), 0, 0, 0) == 0);
-    check("userns: dann kein Namensraum (EPERM)", unshare(CLONE_NEWUSER) == -1 && errno == EPERM);
-    check("userns: fremde uid_map nicht beschreibbar", put_map(pf("/proc/%d/uid_map", (int)getppid()), "0 20000 1\n") == -EACCES);
-    check("userns: clone(CLONE_NEWUSER) -> EINVAL (nur unshare)", syscall(SYS_clone, 0x10000000 | SIGCHLD, 0, 0, 0, 0) == -1 && errno == EINVAL);
-    return 0;
-}
-
 int main(int argc, char **argv) {
     char mnt_before[64] = "";
     if (argc > 1 && !strcmp(argv[1], "--rechte")) return after_exec();
@@ -305,9 +270,7 @@ int main(int argc, char **argv) {
     if (host_bystander == 0) _exit(idle());
     sub(host_rights);
     sub(host_unshare);
-    sub(userns_root_in_cell);
-    sub(userns_without_right);
-    sub(userns_window_without_root);
+    user_namespaces();
     if (pipe(to_parent) || pipe(to_cell)) return 1;
     cell_pid = syscall(SYS_clone, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, 0, 0, 0, 0);
     if (cell_pid == 0) {

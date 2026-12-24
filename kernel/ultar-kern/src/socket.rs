@@ -271,6 +271,7 @@ fn tcp_table(which: impl Fn(&Sock) -> bool, address: impl Fn(Ip) -> alloc::strin
     let mut t = alloc::string::String::from(
         "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n",
     );
+    let shown = crate::isolation::idmaps::user_names();
     let ss = SOCKS.lock();
     let tcp = ss.values().filter(|k| !k.udp && k.icmp == Icmp::No && which(k));
     for (i, k) in tcp.enumerate() {
@@ -295,7 +296,7 @@ fn tcp_table(which: impl Fn(&Sock) -> bool, address: impl Fn(Ip) -> alloc::strin
             st,
             k.unacked.len(),
             k.rx.len(),
-            k.uid
+            shown(k.uid)
         );
     }
     t
