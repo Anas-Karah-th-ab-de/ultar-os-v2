@@ -42,11 +42,13 @@ mod format_job;
 pub mod jobs;
 mod kernel_drives;
 mod offer;
+mod places;
 mod present;
 mod remount;
 pub mod service;
 pub mod settings;
 mod state;
+pub mod table;
 mod unlock;
 
 pub use service::{space_of, VolumeService};

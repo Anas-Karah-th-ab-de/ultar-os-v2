@@ -55,8 +55,14 @@ pub fn drive(id: &str, name: &str, internal: bool) -> Mounted {
     Mounted {
         id: id.into(),
         name: name.into(),
+        label: name.into(),
+        kind: match internal {
+            true => DriveKind::Disk,
+            false => DriveKind::Usb,
+        },
         uri: format!("file:///media/{name}"),
         internal,
+        read_only: internal,
         ..Mounted::default()
     }
 }
@@ -66,8 +72,9 @@ pub fn card() -> Ejected {
     Ejected {
         id: "sdc1".into(),
         name: "CARD".into(),
-        internal: false,
+        label: "CARD".into(),
         kind: DriveKind::Card,
+        ..Ejected::default()
     }
 }
 
@@ -82,9 +89,9 @@ pub fn state(mounted: Vec<Mounted>, ejected: Vec<Ejected>) -> VolumesState {
 pub fn space(id: &str, total: u64, free: u64) -> Space {
     Space {
         id: id.into(),
-        name: String::new(),
         total_bytes: total,
         free_bytes: free,
+        ..Space::default()
     }
 }
 

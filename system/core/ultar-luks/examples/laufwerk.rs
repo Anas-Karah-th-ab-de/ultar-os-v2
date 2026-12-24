@@ -1,5 +1,6 @@
-//! `laufwerk <befehl> <abbild> …`: the drive side of ultar-luks on image files, for the counter-check
-//! with cryptsetup (tools/kern-test/luks-laufwerke.sh). The passphrase is one line on standard input.
+//! `laufwerk <befehl> <abbild> …`: the drive side of ultar-luks on image files, for the
+//! counter-check with cryptsetup (tools/kern-test/luks-laufwerke.sh). The passphrase is one line on
+//! standard input.
 //!
 //! * `oeffnen <abbild>`: prints `<version> <offset> <block> <key in hex>`;
 //! * `lesen <abbild> <ziel> <bytes>`: the first bytes of the data, decrypted;

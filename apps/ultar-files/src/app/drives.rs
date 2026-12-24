@@ -1,11 +1,30 @@
 //! The drives of the window (`volumes.state`): the mounted ones as places, the encrypted ones
 //! that are closed with "Unlock…" (OFFEN-PLAN 9.9b, 9.6a).
 
-use super::{drive_of, App};
+use super::App;
 use crate::fs::{AreaId, Fs, Loc};
 use crate::model::Drive;
+use crate::service::Mounted;
 use crate::update;
 use std::sync::Arc;
+use ultar_i18n::units::drive_name;
+use ultar_i18n::Translator;
+
+/// The drive `m` as a place, with the name it is shown with.
+fn drive_of(m: &Mounted, tr: &Translator) -> Option<Drive> {
+    let last = m.uri.trim_end_matches('/').rsplit('/').next()?;
+    crate::fs::check_name(last).ok()?;
+    Some(Drive {
+        id: m.id.clone(),
+        name: drive_name(m.kind.word(), &m.label, m.size_bytes, tr),
+        label: m.label.clone(),
+        kind: m.kind,
+        uri: m.uri.trim_end_matches('/').to_owned(),
+        area: AreaId::Drive(last.to_owned()),
+        internal: m.internal,
+        read_only: m.read_only,
+    })
+}
 
 impl App {
     /// Takes a new drive list from the drive service; `true` when it changed.
@@ -18,7 +37,7 @@ impl App {
         }
         let drives: Vec<_> = mounted
             .iter()
-            .filter_map(drive_of)
+            .filter_map(|m| drive_of(m, self.ui.translator()))
             .filter(|d| self.fs.has(&d.area))
             .filter(|d| (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&d.area)))
             .collect();

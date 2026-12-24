@@ -5,7 +5,7 @@ use crate::action::{Command, Effect};
 use crate::app::{running, App};
 use crate::fs::copy::Cancel;
 use crate::fs::undo::Undo;
-use crate::fs::{free_name, AreaId, Fs, FsError, Loc};
+use crate::fs::{free_name, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg};
 use crate::model::{Dialog, JobKind, Notice, Offer};
 use crate::service::bus::STORE;
@@ -55,7 +55,11 @@ impl App {
                     self.unpack(archive, Some((path, Some(into))));
                 }
                 Effect::Format(id, name, wipe) => {
-                    let started = self.ports.volumes.format(&id, &name, wipe).unwrap_or(false);
+                    // it keeps the label it has – never the name it is only shown with
+                    let drive = self.state.drives.iter().find(|d| d.id == id);
+                    let label = drive.map(|d| d.label.clone()).unwrap_or_default();
+                    let started = self.ports.volumes.format(&id, &label, wipe);
+                    let started = started.unwrap_or(false);
                     let more =
                         crate::update_jobs::format_started(&mut self.state, &id, &name, started);
                     if !more.is_empty() {
@@ -79,6 +83,10 @@ impl App {
     pub(crate) fn uri_action(&mut self, action: UriAction) -> Vec<Effect> {
         let cmd = match action {
             UriAction::NewFolder => return update::command(&mut self.state, Command::NewFolder),
+            UriAction::Device => {
+                use crate::overview::{show, Page};
+                return show(&mut self.state, Page::Device);
+            }
             UriAction::Rename => Some(Command::Rename),
             UriAction::Trash => Some(Command::Trash),
             UriAction::Properties => Some(Command::Properties),
@@ -147,10 +155,8 @@ impl App {
             .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
         let choice = match &loc {
             Some(loc) => {
-                let shown = match &loc.area {
-                    AreaId::Drive(d) => d.clone(),
-                    area => self.ui.translator().t(area.label_key()).into_owned(),
-                };
+                let shown = crate::view::area_label(&self.state, &loc.area);
+                let shown = shown.resolve(self.ui.translator()).into_owned();
                 match crate::pick::choice(loc, &self.state.drives, &shown) {
                     Some(choice) => Some(choice),
                     None => {
@@ -449,10 +455,7 @@ impl App {
             .collect();
         let base = PLACES_MENU + s.places.len() as u32;
         items.extend(s.drives.iter().enumerate().map(|(i, d)| {
-            MenuItem::new(
-                base + i as u32,
-                Label::key_with("files.place.drive", &[("name", &d.name)]),
-            )
+            MenuItem::new(base + i as u32, Label::data(&d.name))
         }));
         if s.places.trash {
             items.push(

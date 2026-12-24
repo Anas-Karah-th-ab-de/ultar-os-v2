@@ -59,14 +59,22 @@ pub fn low_space_post(percent: u8) -> Post {
     }
 }
 
-/// The notification that offers a removable drive (`name`) instead of mounting it: one
-/// button ([`MOUNT_ACTION`]) mounts it for the person in front.
+/// `key` with the drive's label; for a drive without one the text that names none.
+fn named(key: &str, label: &str) -> Text {
+    match label.trim() {
+        "" => Text::key(&format!("{key}_plain")),
+        label => Text::key(key).with(TextArg::Verbatim(label.to_owned())),
+    }
+}
+
+/// The notification that offers a removable drive (its label: `name`) instead of mounting it:
+/// one button ([`MOUNT_ACTION`]) mounts it for the person in front.
 pub fn drive_post(name: &str) -> Post {
     Post {
         urgency: Urgency::Normal,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key("volumed.drive.title").with(TextArg::Verbatim(name.to_owned())),
+        title: named("volumed.drive.title", name),
         body: Body::Localized(Text::key("volumed.drive.body")),
         actions: vec![Action {
             id: MOUNT_ACTION.to_owned(),
@@ -94,7 +102,7 @@ pub fn unlock_post(why: UnlockError) -> Post {
     }
 }
 
-/// The notification that says how formatting the drive `name` went.
+/// The notification that says how formatting the drive labelled `name` went.
 pub fn format_post(name: &str, ok: bool) -> Post {
     let (title, body, urgency) = if ok {
         (
@@ -113,7 +121,7 @@ pub fn format_post(name: &str, ok: bool) -> Post {
         urgency,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key(title).with(TextArg::Verbatim(name.to_owned())),
+        title: named(title, name),
         body: Body::Localized(Text::key(body)),
         actions: Vec::new(),
     }
@@ -173,5 +181,10 @@ mod tests {
         assert_eq!(drive.actions.len(), 1);
         assert_eq!(drive.actions[0].id, MOUNT_ACTION);
         assert_eq!(drive.actions[0].label.key, "volumed.drive.mount");
+        // without a label nobody reads the kernel's name of the partition
+        let plain = drive_post("");
+        assert_eq!(plain.title.key, "volumed.drive.title_plain");
+        assert!(plain.title.args.is_empty());
+        assert_eq!(format_post(" ", true).title.key, "volumed.format.done.title_plain");
     }
 }

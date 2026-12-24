@@ -272,7 +272,7 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
         .map(|i| {
-            let label = Label::key_with("files.place.drive", &[("name", &s.drives[i].name)]);
+            let label = Label::data(&s.drives[i].name);
             MenuItem::new(crate::action::SEND_DRIVE + i as u32, label).icon(IconId::Usb)
         })
         .collect();

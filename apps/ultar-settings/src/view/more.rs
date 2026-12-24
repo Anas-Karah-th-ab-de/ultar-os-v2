@@ -125,14 +125,15 @@ fn drives(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )?;
     let count = more.drives.len();
     for (n, drive) in more.drives.iter().enumerate() {
-        let name = if drive.name.is_empty() {
+        let name = if drive.own {
             k("app.settings.storage.internal")
         } else {
-            Label::data(&drive.name)
+            let (kind, total) = (drive.kind.word(), drive.total_bytes);
+            Label::data(&drive_name(kind, &drive.name, total, cx.tr))
         };
         let used = drive.total_bytes.saturating_sub(drive.free_bytes);
         let sizes = [drive.free_bytes, drive.total_bytes, used]
-            .map(|bytes| ultar_i18n::units::format_size(bytes, cx.tr));
+            .map(|bytes| format_size(bytes, cx.tr));
         let (free, total, used_text) = (sizes[0].as_str(), sizes[1].as_str(), sizes[2].as_str());
         let usage = Label::key_with(
             "app.settings.storage.usage",

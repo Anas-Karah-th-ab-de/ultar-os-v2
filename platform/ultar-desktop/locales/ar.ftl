@@ -28,6 +28,14 @@ desk.bar.overview = نظرة عامة
 desk.bar.quick = الإعدادات السريعة
 desk.bar.running = {app} (يعمل)
 desk.bar.search = بحث
+desk.bar.more_drives = {count ->
+    [zero] لا أقراص أخرى
+    [one] قرص آخر
+    [two] قرصان آخران
+    [few] {count} أقراص أخرى
+    [many] {count} قرصاً آخر
+   *[other] {count} قرص آخر
+}
 desk.bar.trash = سلة المحذوفات
 desk.cal.clear = مسح الكل
 desk.cal.day = {day} {month}
@@ -120,6 +128,7 @@ desk.note.now = الآن
 desk.note.update.available = يتوفر تحديث للنظام
 desk.note.update.restart = أعد تشغيل الجهاز لإكمال التحديث
 desk.note.update.usb = عُثر على تحديث على قرص
+desk.note.update.usb.body_plain = ثبّته من «الإعدادات › التحديثات»
 desk.note.update.usb.body = ثبّته من «الإعدادات › التحديثات» ({arg0})
 desk.note.verbatim = {arg0}
 desk.ov.calc = = {value}
@@ -329,12 +338,6 @@ desk.launch.refused.body = لا يستطيع التطبيق فتح هذا الم
 desk.media.title = تم توصيل محرك أقراص قابل للإزالة
 desk.media.body = «{arg0}» جاهز للفتح.
 desk.media.open = فتح
-desk.drive.usb = ذاكرة USB بسعة {size}
-desk.drive.usb.plain = ذاكرة USB
-desk.drive.card = بطاقة ذاكرة بسعة {size}
-desk.drive.card.plain = بطاقة ذاكرة
-desk.drive.disk = قرص بسعة {size}
-desk.drive.disk.plain = قرص
 desk.qs.wired.open = إعدادات الشبكة
 desk.reason.workspaces_full = غير متاح: بلغ عدد مساحات العمل حدّه (8)
 desk.menu.eject = إخراج
@@ -541,6 +544,7 @@ volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. �
 accountd.remote.ring.title = يجري البحث عن هذا الجهاز
 accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
 accountd.remote.message.title = رسالة من مالك هذا الجهاز
+volumed.drive.title_plain = تم توصيل قرص
 volumed.drive.title = تم توصيل محرك الأقراص "{arg0}"
 volumed.unlock.title = لم يُفتح القرص
 volumed.unlock.password = كانت كلمة المرور خاطئة عدة مرات. للمحاولة من جديد افتح قفل القرص في «الأقراص».
@@ -548,8 +552,10 @@ volumed.unlock.unsupported = هو مشفّر بطريقة لا يعرفها أل
 volumed.unlock.memory = يحتاج فتح تشفيره إلى ذاكرة أكثر من المتاح الآن.
 volumed.unlock.no_files = كلمة المرور صحيحة، لكن القرص لا يحوي نظام ملفات يعرفه ألتار.
 volumed.unlock.gone = أُخرج القرص أو لا يمكن قراءته.
+volumed.format.done.title_plain = تمت تهيئة القرص
 volumed.format.done.title = تمت تهيئة محرك الأقراص "{arg0}"
 volumed.format.done.body = هو فارغ وجاهز للاستخدام.
+volumed.format.failed.title_plain = تعذّرت تهيئة القرص
 volumed.format.failed.title = تعذّرت تهيئة محرك الأقراص "{arg0}"
 volumed.format.failed.body = قد يكون محميًا من الكتابة أو تالفًا أو أُخرج. محتواه القديم لم يعد مقروءًا.
 volumed.drive.body = ضمّه لفتح ملفاته.

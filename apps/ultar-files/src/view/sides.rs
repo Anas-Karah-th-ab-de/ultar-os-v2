@@ -4,7 +4,7 @@
 
 use super::{item_icon, items, Built};
 use crate::action::Target;
-use crate::fs::{AreaId, Loc};
+use crate::fs::Loc;
 use crate::model::{Dual, State, ViewMode};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, Padding, Sizing};
@@ -25,22 +25,20 @@ pub const HEAD: f32 = 2.0 * Space::S16.points();
 pub const MAX_TAB_LABEL: usize = 24;
 
 /// The name of a folder as the window shows it.
-pub fn folder_label(loc: &Loc) -> Label {
-    match (&loc.area, loc.name()) {
-        (_, Some(name)) => Label::data(name),
-        (AreaId::Drive(d), None) => Label::key_with("files.place.drive", &[("name", d)]),
-        (AreaId::Separate(app), None) => Label::data(&crate::outer::app_name(app)),
-        (area, None) => Label::key(area.label_key()),
+pub fn folder_label(s: &State, loc: &Loc) -> Label {
+    match loc.name() {
+        Some(name) => Label::data(name),
+        None => super::area_label(s, &loc.area),
     }
 }
 
-fn tab_label(loc: &Loc) -> Label {
+fn tab_label(s: &State, loc: &Loc) -> Label {
     match loc.name() {
         Some(name) if name.chars().count() > MAX_TAB_LABEL => {
             let cut: String = name.chars().take(MAX_TAB_LABEL - 1).collect();
             Label::data(&format!("{cut}…"))
         }
-        _ => folder_label(loc),
+        _ => folder_label(s, loc),
     }
 }
 
@@ -71,7 +69,7 @@ pub fn tab_strip(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<
             strip,
             Card::chip(shown).flex(Flex::row().cross(CrossAlign::Center)),
         )?;
-        let label = tab_label(folder);
+        let label = tab_label(s, folder);
         let mut tab = Button::new(label.clone()).icon(IconId::KindFolder);
         tab.variant = ButtonVariant::Tab(shown);
         let id = ui.add(chip, tab)?;
@@ -124,9 +122,9 @@ pub fn head(
     )?;
     if front {
         let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-        ui.add(bar, Text::new(folder_label(folder)).spec(spec))?;
+        ui.add(bar, Text::new(folder_label(s, folder)).spec(spec))?;
     } else {
-        let name = Button::new(folder_label(folder))
+        let name = Button::new(folder_label(s, folder))
             .icon(IconId::KindFolder)
             .variant(ButtonVariant::Quiet);
         let id = ui.add(bar, name)?;

@@ -122,15 +122,20 @@ fn the_kernels_own_mounts_are_listed_as_read_only_disks() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// OFFEN-PLAN 9.9d: a stick the Ultar kernel mounted writable is the person's drive (not
-/// internal, a USB drive also behind a driver process); counter-check: a read-only disk of
-/// another system stays internal.
+/// OFFEN-PLAN 9.9d: a stick the Ultar kernel mounted is the person's drive (not internal, a USB
+/// drive also behind a driver process); counter-check: a disk of another system stays internal,
+/// also when its mount claims to be writable (befund G1, 24.12.2026).
 #[test]
-fn the_kernels_writable_sticks_are_removable_drives() {
+fn the_kernels_sticks_are_removable_drives() {
     let root = std::env::temp_dir().join(format!("volumed-kern-rw-{}", std::process::id()));
     std::fs::create_dir_all(root.join("proc")).unwrap();
-    let table = "ultar / ext4 ro 0 0\nultar /media/usb0-0 vfat rw 0 0\nultar /media/treiberprozess-3-0 exfat rw 0 0\nultar /media/nvme0-2048 ntfs ro 0 0\n";
+    std::fs::create_dir_all(root.join("sys/kernel/ultar")).unwrap();
+    let table = "ultar / ext4 ro 0 0\nultar /media/usb0-0 vfat rw 0 0\n\
+                 ultar /media/treiberprozess-3-0 exfat rw 0 0\nultar /media/nvme0-2048 vfat rw 0 0\n";
     std::fs::write(root.join("proc/mounts"), table).unwrap();
+    let disks = "platte usb0 1000 512 wechsel frei\nplatte treiberprozess-3 1000 512 wechsel frei\n\
+                 platte nvme0 1000 512 fest frei\n";
+    std::fs::write(root.join("sys/kernel/ultar/platten"), disks).unwrap();
     let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());
     s.user = Some("amal".into());
     let state = s.state();

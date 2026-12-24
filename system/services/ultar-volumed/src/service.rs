@@ -11,7 +11,7 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountOutcome,
+    DriveKind, Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountOutcome,
     MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::messages::volumes_crypt::{Unlock, UnlockReply};
@@ -134,27 +134,25 @@ impl VolumeService {
 
     /// `volumes.usage`: the device's own storage, then the drives of the person in front.
     pub fn usage(&self) -> UsageReply {
-        let place = |id: &str, name: &str, path: &Path| {
+        let place = |id: &str, name: &str, kind: DriveKind, path: &Path| {
             space_of(path).map(|(total_bytes, free_bytes)| Space {
                 id: id.to_owned(),
                 name: name.to_owned(),
                 total_bytes,
                 free_bytes,
+                kind,
             })
         };
-        let mut places: Vec<Space> = place(INTERNAL, "", &self.internal()).into_iter().collect();
-        let mine = self
-            .mounts
-            .iter()
-            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref());
-        places.extend(mine.filter_map(|(id, m)| {
-            let name = if m.volume.label.is_empty() {
-                id
-            } else {
-                &m.volume.label
+        let own = place(INTERNAL, "", DriveKind::Disk, &self.internal());
+        let mut places: Vec<Space> = own.into_iter().collect();
+        for m in self.state().mounted {
+            // (the kernel's own mounts lie below this service's root, the others where it says)
+            let at = match m.id.strip_prefix(KERN) {
+                Some(name) => self.root.join("media").join(name),
+                None => m.uri.trim_start_matches("file://").into(),
             };
-            place(id, name, &m.target)
-        }));
+            places.extend(place(&m.id, &m.label, m.kind, &at));
+        }
         places.truncate(MAX_USAGE);
         UsageReply { places }
     }
@@ -235,6 +233,7 @@ impl VolumeService {
         present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
         let kernel = self.drives.kernel_mounts();
         self.look_at_taken(&kernel);
+        self.present.places.look(&self.drives, &kernel);
         self.see_encrypted();
         let mut ids: Vec<String> = present.iter().map(|v| v.device.clone()).collect();
         ids.extend(kernel.iter().map(|name| kern_id(name)));

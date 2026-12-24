@@ -309,9 +309,12 @@ impl VolumesPort for BusVolumes {
                 .into_iter()
                 .map(|m| Mounted {
                     id: m.id,
-                    name: m.name,
+                    label: m.label,
+                    kind: m.kind,
+                    size_bytes: m.size_bytes,
                     uri: m.uri,
                     internal: m.internal,
+                    read_only: m.read_only,
                 })
                 .collect()
         })

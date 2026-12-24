@@ -48,6 +48,8 @@ impl VolumeService {
                     name: m.name,
                     internal: false,
                     kind: m.kind,
+                    label: m.label,
+                    size_bytes: m.size_bytes,
                 };
                 self.ejected
                     .kernel
@@ -114,8 +116,8 @@ mod tests {
         let shown = Ejected {
             id: "kern:usb0-0".into(),
             name: "usb0-0".into(),
-            internal: false,
             kind: DriveKind::Usb,
+            ..Ejected::default()
         };
         let taken = Taken {
             owner: "amal".into(),

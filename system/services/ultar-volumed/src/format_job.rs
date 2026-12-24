@@ -207,11 +207,8 @@ impl VolumeService {
             let _ = self.drives.mount_by_kernel(name);
             return Err(FormatOutcome::Failed);
         }
-        let label = match request.label.trim() {
-            "" => shown.map_or(name.to_owned(), |m| m.name),
-            label => label.to_owned(),
-        };
-        Ok((node, label))
+        // (no name: the drive has none then, and is shown as what it is and how big)
+        Ok((node, request.label.trim().to_owned()))
     }
 
     /// The same for a drive this service mounted.

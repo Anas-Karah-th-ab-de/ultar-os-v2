@@ -100,8 +100,9 @@ mod tests {
             [Ejected {
                 id: "sdz1".into(),
                 name: "STICK".into(),
-                internal: false,
                 kind: DriveKind::Usb,
+                label: "STICK".into(),
+                ..Ejected::default()
             }]
         );
         // another person in front neither sees nor mounts it

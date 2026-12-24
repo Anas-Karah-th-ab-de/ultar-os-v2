@@ -292,9 +292,6 @@ mobile.dialog.drive.repeat = Repeat the password
 mobile.dialog.drive.encrypt = Encrypt
 mobile.dialog.drive.short = At least {count} characters
 mobile.dialog.drive.different = The two passwords are different
-mobile.dialog.drive.usb = USB drive {size}
-mobile.dialog.drive.card = Memory card {size}
-mobile.dialog.drive.disk = Disk {size}
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = Assistant

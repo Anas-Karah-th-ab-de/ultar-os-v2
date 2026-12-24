@@ -9,20 +9,18 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
-use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::messages::volumes_crypt::{
     AskDrivePassword, DrivePassword, DriveSecret, Encrypted, UnlockOutcome,
 };
 use ultar_bus::Client;
 use ultar_hal_linux::block::Drives;
 use ultar_hal_linux::encrypted::EncryptedPartition;
-use ultar_hal_linux::medium::Medium;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
 
 use crate::crypt::{self, UnlockError};
 use crate::jobs;
-use crate::present::kind;
+use crate::places::drive_of;
 use crate::service::{VolumeService, CALL_TIME};
 use crate::state::{kern_id, KERN};
 
@@ -38,15 +36,6 @@ pub(crate) struct Locked {
     pub(crate) asking: Option<String>,
     /// Drives that were asked for by themselves since they were put in.
     offered: BTreeSet<String>,
-}
-
-/// What the drive is, by the name of its disk; one the kernel writes behind a driver process is
-/// a USB drive (as in [`crate::state`]).
-fn kind_of(e: &EncryptedPartition) -> DriveKind {
-    kind(match Medium::of_kernel_mount(&e.name) {
-        Medium::Fixed if e.writable => Medium::Usb,
-        medium => medium,
-    })
 }
 
 /// Asks the person in front for a drive's password; `None`: cancelled or nobody there.
@@ -80,15 +69,19 @@ impl VolumeService {
         if self.user.is_none() {
             return Vec::new();
         }
+        let disks = self.drives.kernel_disks();
         let seen = self.ejected.crypt.seen.iter();
         seen.filter(|e| e.open || !self.ejected.kernel.contains_key(&e.name))
-            .map(|e| Encrypted {
-                id: kern_id(&e.name),
-                name: e.name.clone(),
-                internal: !e.writable,
-                kind: kind_of(e),
-                size_bytes: e.bytes,
-                open: e.open,
+            .map(|e| {
+                let (kind, internal) = drive_of(&disks, &e.name);
+                Encrypted {
+                    id: kern_id(&e.name),
+                    name: e.name.clone(),
+                    internal,
+                    kind,
+                    size_bytes: e.bytes,
+                    open: e.open,
+                }
             })
             .collect()
     }
@@ -148,7 +141,7 @@ impl VolumeService {
         }
         let question = AskDrivePassword {
             drive: String::new(),
-            kind: kind_of(&drive),
+            kind: drive_of(&self.drives.kernel_disks(), &drive.name).0,
             size_bytes: drive.bytes,
             purpose: DriveSecret::Open,
         };

@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_hal_linux::medium::Medium;
 
+use crate::places::Places;
+
 /// The drives seen at the first look and still there.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Present {
@@ -13,6 +15,8 @@ pub(crate) struct Present {
     looked: bool,
     /// Ids present at the first look that were not pulled since.
     already: BTreeSet<String>,
+    /// What the kernel's places are.
+    pub(crate) places: Places,
 }
 
 impl Present {

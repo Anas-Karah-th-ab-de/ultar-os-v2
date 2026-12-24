@@ -4,24 +4,32 @@ use crate::fs::copy::{Cancel, Policy, Progress};
 use crate::fs::trash::Trashed;
 use crate::fs::undo::UndoStack;
 use crate::fs::{AreaId, Entry, FsError, Kind, Loc};
+use ultar_bus::messages::volumes::DriveKind;
 use ultar_ui::widgets::Preview;
 
 /// Most folders kept in each direction of the history.
 pub const MAX_HISTORY: usize = 64;
 
 /// A mounted drive (`volumes.state`) whose folder the cell shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Drive {
     /// Id for `volumes.eject`.
     pub id: String,
-    /// Label ("USB").
+    /// The name it is shown with: its label, else what it is and how big
+    /// (`ultar_i18n::units::drive_name`, the same everywhere).
     pub name: String,
+    /// The label of its file system; empty: it has none.
+    pub label: String,
+    /// USB drive, memory card or built-in disk.
+    pub kind: DriveKind,
     /// Its URI (`file:///…/NAME`).
     pub uri: String,
     /// Its area.
     pub area: AreaId,
-    /// A read-only partition of a disk built into the computer (another system's).
+    /// It stays in the computer (a built-in disk, the drive the system runs from): no "Eject".
     pub internal: bool,
+    /// Its files can only be read.
+    pub read_only: bool,
 }
 
 /// One shown item.

@@ -91,6 +91,8 @@ pub enum UriAction {
     Send,
     /// The item selected in its folder, nothing else ("Show in folder" of another app).
     Show,
+    /// "This device": every storage and drive (the shell's tile for more drives than it shows).
+    Device,
 }
 
 /// Splits `?action=…` off a `files://` URI (an unknown action is dropped, the place stays).
@@ -108,6 +110,7 @@ pub fn split_action(uri: &str) -> (&str, Option<UriAction>) {
         "new_folder" => UriAction::NewFolder,
         "send" => UriAction::Send,
         "show" => UriAction::Show,
+        "device" => UriAction::Device,
         _ => return (base, None),
     };
     (base, Some(action))
@@ -237,7 +240,7 @@ mod tests {
             name: "STICK".into(),
             uri: "file:///run/ultar/media/u/STICK".into(),
             area: AreaId::Drive("STICK".into()),
-            internal: false,
+            ..Drive::default()
         };
         let ds = [drive.clone()];
         assert_eq!(parse(&drive.uri, &ds), Some(Loc::root(drive.area.clone())));

@@ -41,16 +41,22 @@ impl std::fmt::Display for PortError {
 impl std::error::Error for PortError {}
 
 /// One mounted drive as the drive service reports it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Mounted {
     /// Id for eject.
     pub id: String,
-    /// Label.
-    pub name: String,
+    /// The label of its file system; empty: it has none.
+    pub label: String,
+    /// USB drive, memory card or built-in disk.
+    pub kind: ultar_bus::messages::volumes::DriveKind,
+    /// The size of its file system in bytes.
+    pub size_bytes: u64,
     /// `file://` URI of its folder.
     pub uri: String,
-    /// A partition of a disk built into the computer (another system's), read-only.
+    /// It stays in the computer: not ejected, not formatted.
     pub internal: bool,
+    /// Its files can only be read.
+    pub read_only: bool,
 }
 
 /// An encrypted drive that is put in and closed (`volumes.state`).

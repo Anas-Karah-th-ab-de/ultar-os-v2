@@ -292,9 +292,6 @@ mobile.dialog.drive.repeat = Kennwort wiederholen
 mobile.dialog.drive.encrypt = Verschlüsseln
 mobile.dialog.drive.short = Mindestens {count} Zeichen
 mobile.dialog.drive.different = Die beiden Kennwörter sind verschieden
-mobile.dialog.drive.usb = USB-Speicher {size}
-mobile.dialog.drive.card = Speicherkarte {size}
-mobile.dialog.drive.disk = Datenträger {size}
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = Assistent

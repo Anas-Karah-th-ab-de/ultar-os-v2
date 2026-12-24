@@ -198,27 +198,20 @@ impl DisksApp {
             .map(|(n, _)| *n)
     }
 
+    /// The name of the drive `id` as every app shows it: its label, else what it is and how big
+    /// (an encrypted drive that is closed has no label to read).
     fn name_of(&self, id: &str) -> String {
-        let mounted = self.drives.iter().find(|d| d.id == id).map(|d| &d.name);
-        let ejected = || self.ejected.iter().find(|d| d.id == id).map(|d| &d.name);
-        if let Some(name) = mounted.or_else(ejected) {
-            return name.clone();
+        let shown = |kind: DriveKind, label: &str, bytes| {
+            ultar_i18n::units::drive_name(kind.word(), label, bytes, self.ui.translator())
+        };
+        if let Some(d) = self.drives.iter().find(|d| d.id == id) {
+            return shown(d.kind, &d.label, d.size_bytes);
+        }
+        if let Some(d) = self.ejected.iter().find(|d| d.id == id) {
+            return shown(d.kind, &d.label, d.size_bytes);
         }
         let closed = self.encrypted.iter().find(|e| e.id == id);
-        closed.map_or_else(|| id.to_owned(), |e| self.closed_name(e))
-    }
-
-    /// An encrypted drive that is closed has no name to read: what it is and how big.
-    fn closed_name(&self, e: &Encrypted) -> String {
-        let key = match e.kind {
-            DriveKind::Usb => "disks.closed.usb",
-            DriveKind::Card => "disks.closed.card",
-            DriveKind::Disk => "disks.closed.disk",
-        };
-        let tr = self.ui.translator();
-        let size = ultar_i18n::units::format_size(e.size_bytes, tr);
-        let name = Label::key_with(key, &[("size", &size)]);
-        name.resolve(tr).into_owned()
+        closed.map_or_else(|| id.to_owned(), |e| shown(e.kind, "", e.size_bytes))
     }
 
     /// The encrypted drives that are put in and closed.
@@ -258,6 +251,7 @@ impl DisksApp {
             ejected: self.ejected.clone(),
             formatting: self.formatting.clone(),
             encrypted: self.encrypted.clone(),
+            ..VolumesState::default()
         };
         (state, self.spaces.clone(), self.asking.clone())
     }
@@ -392,12 +386,10 @@ impl DisksApp {
     /// "Format…": only a removable drive is ever asked about (the service refuses others too).
     /// One that has a password now is offered one again.
     fn ask_format(&mut self, id: String) {
-        let closed = self.closed().any(|e| e.id == id);
         let locked = self.encrypted.iter().any(|e| e.id == id);
-        let name = match closed {
-            true => String::new(),
-            false => self.name_of(&id),
-        };
+        // it keeps its label, when it has one that can be read
+        let drive = self.drives.iter().find(|d| d.id == id);
+        let name = drive.map(|d| d.label.clone()).unwrap_or_default();
         self.asking = self.formats(&id).then_some(Ask {
             id,
             name,
@@ -422,6 +414,8 @@ impl DisksApp {
                 name: d.name,
                 internal: d.internal,
                 kind: d.kind,
+                label: d.label,
+                size_bytes: d.size_bytes,
             });
         }
     }

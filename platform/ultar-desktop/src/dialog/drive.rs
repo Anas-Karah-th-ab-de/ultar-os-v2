@@ -4,13 +4,12 @@
 
 use super::view::{button, texts};
 use super::{Dialogs, DriveProblem};
-use crate::model::drive_name::drive_name;
 use crate::view::{Target, View};
 use ultar_bus::messages::auth::MAX_SECRET;
-use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::volumes_crypt::{
     AskDrivePassword, DriveSecret, MAX_DRIVE_NAME, MIN_PASSWORD,
 };
+use ultar_i18n::units::drive_name;
 use ultar_i18n::Translator;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::Space;
@@ -25,13 +24,8 @@ pub(super) fn ask(
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let root = view.ui.root();
-    let drive = Mounted {
-        label: a.drive.chars().take(MAX_DRIVE_NAME).collect(),
-        kind: a.kind,
-        size_bytes: a.size_bytes,
-        ..Mounted::default()
-    };
-    let drive = drive_name(&drive, tr);
+    let label: String = a.drive.chars().take(MAX_DRIVE_NAME).collect();
+    let drive = drive_name(a.kind.word(), &label, a.size_bytes, tr);
     let new = a.purpose == DriveSecret::New;
     let (title, text, field, yes) = match new {
         false => (

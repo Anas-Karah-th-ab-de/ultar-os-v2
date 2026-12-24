@@ -390,11 +390,10 @@ impl TasksApp {
         for space in spaces.iter().filter(|s| s.total_bytes > 0) {
             let tr = self.ui.translator();
             let used = space.total_bytes.saturating_sub(space.free_bytes);
-            let own = space.id == ultar_bus::messages::volumes::INTERNAL || space.name.is_empty();
-            let name = if own {
+            let name = if space.id == ultar_bus::messages::volumes::INTERNAL {
                 tr.t("tasks.perf.storage_own").into_owned()
             } else {
-                space.name.clone()
+                drive_name(space.kind.word(), &space.name, space.total_bytes, tr)
             };
             let (free, total) = (
                 format_size(space.free_bytes, tr),

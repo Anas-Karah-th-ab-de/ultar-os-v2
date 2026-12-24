@@ -19,7 +19,7 @@ use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListRequest, PanelInfo, RiskInfo, Set, SettingValue,
 };
 use ultar_bus::messages::sysdialog::ActionSubject;
-use ultar_bus::messages::volumes::{Eject, EjectOutcome, Usage};
+use ultar_bus::messages::volumes::{DriveKind, Eject, EjectOutcome, Usage, INTERNAL};
 use ultar_bus::{Message, Topic};
 
 /// Panels whose settings the person confirms before the helper changes them.
@@ -271,10 +271,18 @@ impl BusTools<'_> {
             .iter()
             .map(|s| {
                 let gb = |bytes: u64| bytes / 1_000_000_000;
+                // (a drive without a label: what it is, for the model in English)
+                let name = match (s.id.as_str(), s.name.as_str(), s.kind) {
+                    (INTERNAL, _, _) => "this device",
+                    (_, "", DriveKind::Usb) => "USB drive",
+                    (_, "", DriveKind::Card) => "memory card",
+                    (_, "", DriveKind::Disk) => "built-in disk",
+                    (_, label, _) => label,
+                };
                 format!(
                     "{} {}: {} of {} GB free",
                     s.id,
-                    s.name,
+                    name,
                     gb(s.free_bytes),
                     gb(s.total_bytes)
                 )

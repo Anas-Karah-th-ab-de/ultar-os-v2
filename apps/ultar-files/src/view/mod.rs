@@ -107,34 +107,39 @@ pub fn place_icon(area: &AreaId) -> IconId {
 
 /// The icon of a drive: a stick or card that can be pulled, or a disk built into the computer.
 pub fn drive_icon(drive: &crate::model::Drive) -> IconId {
-    if drive.internal {
-        IconId::Disk
-    } else {
+    if drive.kind.removable() {
         IconId::Usb
+    } else {
+        IconId::Disk
     }
 }
 
-/// The name of a drive in the lists; a built-in disk of another system says that it is only
-/// read.
+/// The name of a drive in the lists; one that is only read says so.
 pub fn drive_label(drive: &crate::model::Drive) -> Label {
-    let key = if drive.internal {
-        "files.place.disk"
-    } else {
-        "files.place.drive"
-    };
-    Label::key_with(key, &[("name", &drive.name)])
+    match drive.read_only {
+        true => Label::key_with("files.place.read_only", &[("name", &drive.name)]),
+        false => Label::data(&drive.name),
+    }
+}
+
+/// The name of an area as the window shows it: a drive has the name of its place in the
+/// sidebar, never that of its folder (`usb0-2048`).
+pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
+    match area {
+        AreaId::Drive(folder) => {
+            let drive = s.drives.iter().find(|d| d.area == *area);
+            Label::data(drive.map_or(folder, |d| &d.name))
+        }
+        AreaId::Separate(app) => Label::data(&crate::outer::app_name(app)),
+        area => Label::key(area.label_key()),
+    }
 }
 
 /// What an encrypted drive that is closed is called: its kind and how big it is.
 pub fn closed_label(ui: &Ui, drive: &crate::service::Closed) -> Label {
-    use ultar_bus::messages::volumes::DriveKind;
-    let key = match drive.kind {
-        DriveKind::Usb => "files.locked.usb",
-        DriveKind::Card => "files.locked.card",
-        DriveKind::Disk => "files.locked.disk",
-    };
-    let size = ultar_i18n::units::format_size(drive.size_bytes, ui.translator());
-    Label::key_with(key, &[("size", &size)])
+    let (kind, tr) = (drive.kind.word(), ui.translator());
+    let name = ultar_i18n::units::drive_name(kind, "", drive.size_bytes, tr);
+    Label::data(&name)
 }
 
 /// The icon of an item (by kind and name).

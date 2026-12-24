@@ -8,7 +8,7 @@ use kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use ultar_bus::messages::volumes::{
-    Ejected, FileSystem, Formatting, Mounted, VolumesState, INTERNAL,
+    DriveKind, Ejected, FileSystem, Formatting, Mounted, VolumesState, INTERNAL,
 };
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::Fake;
@@ -250,6 +250,8 @@ fn an_ejected_drive_is_mounted_again_from_its_card() {
     let stick_ejected = Ejected {
         id: "sdb1".into(),
         name: "STICK".into(),
+        label: "STICK".into(),
+        kind: DriveKind::Usb,
         ..Ejected::default()
     };
     fake.borrow_mut().states.push_back(state(

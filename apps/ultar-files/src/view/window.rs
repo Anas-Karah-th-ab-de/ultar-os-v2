@@ -223,7 +223,7 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
         };
         part(
             ui,
-            sides::folder_label(&Loc::root(s.folder.area.clone())),
+            super::area_label(s, &s.folder.area),
             0,
         )?;
         if first > 0 {
@@ -233,7 +233,8 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
             part(ui, Label::data(&s.folder.parts[to]), to + 1)?;
         }
     }
-    ui.add(bar, Text::new(sides::folder_label(&s.folder)).spec(heading))?;
+    let title = Text::new(sides::folder_label(s, &s.folder));
+    ui.add(bar, title.spec(heading))?;
     Ok(())
 }
 
@@ -445,11 +446,8 @@ fn pick_words(
     s: &State,
     pick: &crate::pick::Pick,
 ) -> Result<(), UiError> {
-    let place = match (&s.folder.area, s.folder.name()) {
-        (_, Some(name)) => name.to_owned(),
-        (AreaId::Drive(d), None) => d.clone(),
-        (area, None) => ui.translator().t(area.label_key()).into_owned(),
-    };
+    let place = sides::folder_label(s, &s.folder);
+    let place = place.resolve(ui.translator()).into_owned();
     let ask = Label::key_with(crate::pick::title_key(pick.purpose), &[("place", &place)]);
     ui.add(words, Text::new(ask))?;
     if let Some((key, app)) = crate::pick::said_for(pick) {

@@ -75,7 +75,8 @@ fn a_whole_place_and_a_drive_can_be_chosen() {
     click(&mut app, ok);
     let choice = fake.borrow().picked[0].choice.clone().unwrap();
     assert_eq!(choice.path, "/run/ultar/media/u/USB");
-    assert_eq!(choice.name, "USB");
+    // the name the drive has everywhere, not that of its folder
+    assert_eq!(choice.name, "USB drive");
 }
 
 #[test]

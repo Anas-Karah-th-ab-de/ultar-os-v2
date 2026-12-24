@@ -162,9 +162,9 @@ impl ultar_files::service::VolumesPort for Shared {
 pub fn usb() -> ultar_files::service::Mounted {
     ultar_files::service::Mounted {
         id: "sdb1".into(),
-        name: "USB".into(),
+        kind: ultar_bus::messages::volumes::DriveKind::Usb,
         uri: "file:///run/ultar/media/u/USB".into(),
-        internal: false,
+        ..Default::default()
     }
 }
 

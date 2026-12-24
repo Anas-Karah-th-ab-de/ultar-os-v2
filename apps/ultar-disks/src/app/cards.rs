@@ -4,11 +4,11 @@
 use super::*;
 
 /// The icon of a drive.
-fn icon(internal: bool) -> IconId {
-    if internal {
-        IconId::Disk
-    } else {
+fn icon(kind: DriveKind) -> IconId {
+    if kind.removable() {
         IconId::Usb
+    } else {
+        IconId::Disk
     }
 }
 
@@ -56,8 +56,8 @@ impl DisksApp {
     /// The card of an ejected drive that is still put in: "Mount" where "Eject" was, nothing
     /// to measure.
     pub(super) fn ejected_card(&mut self, drive: &Ejected) -> Result<(), UiError> {
-        let name = Label::data(&drive.name);
-        let card = self.card_head(icon(drive.internal), name, Some("disks.ejected"))?;
+        let name = Label::data(&self.name_of(&drive.id));
+        let card = self.card_head(icon(drive.kind), name, Some("disks.ejected"))?;
         let mount = Target::Mount(drive.id.clone());
         self.card_buttons(card, vec![("disks.mount", mount, ButtonVariant::Plain)])
     }
@@ -65,7 +65,7 @@ impl DisksApp {
     /// The card of an encrypted drive that is closed (board DisksLocked): what it is and how
     /// big, "Unlock…", and for one that can be pulled "Format…".
     pub(super) fn closed_card(&mut self, drive: &Encrypted) -> Result<(), UiError> {
-        let name = Label::data(&self.closed_name(drive));
+        let name = Label::data(&self.name_of(&drive.id));
         let card = self.card_head(IconId::Lock, name, Some("disks.encrypted"))?;
         let unlock = Target::Unlock(drive.id.clone());
         let mut buttons = vec![("disks.unlock", unlock, ButtonVariant::Plain)];
@@ -85,14 +85,14 @@ impl DisksApp {
     /// The card of a mounted drive: the icon and name, its buttons, and how full.
     pub(super) fn card(&mut self, drive: &Mounted) -> Result<(), UiError> {
         let encrypted = self.encrypted.iter().any(|e| e.id == drive.id);
-        let note = match (drive.internal, encrypted) {
+        let note = match (drive.read_only, encrypted) {
             (true, true) => Some("disks.encrypted_read_only"),
             (true, false) => Some("disks.read_only"),
             (false, true) => Some("disks.encrypted"),
             (false, false) => None,
         };
-        let name = Label::data(&drive.name);
-        let card = self.card_head(icon(drive.internal), name, note)?;
+        let name = Label::data(&self.name_of(&drive.id));
+        let card = self.card_head(icon(drive.kind), name, note)?;
         if !drive.internal {
             let eject = Target::Eject(drive.id.clone());
             let format = Target::Format(drive.id.clone());
