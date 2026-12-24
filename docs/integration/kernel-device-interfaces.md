@@ -157,8 +157,10 @@ The shipped kernel polls the USB controllers. With the controller's interrupt th
 pointer moved. **Cause, found in the code on 2026-12-24:** that first handler took the input reports itself
 (`pump_input`). System calls run with interrupts off, but core 0 also runs kernel code with interrupts **on**: the drivers' probes
 at the start, and the main loop between two programs (`proc::run_all`: `run_one` ends with `sti`, then `syscall::poll_input`,
-`socket::poll` … until `idle` closes them). That code takes the same locks (heap, pointers, input nodes). An interrupt that met
-core 0 there waited, with interrupts off, for a lock its own core held – for good. This also explains the stop while the ports
+`socket::poll` … until `idle` closes them). That code allocates all the time (received frames), and the heap's lock does not close
+interrupts; the handler needs it, too, as soon as a program reads the pointer (each report is queued in memory). An interrupt that met
+core 0 inside the heap waited, with interrupts off, for a lock its own core held – for good. That fits what was seen: only in a
+session, only while the pointer moved. This also explains the stop while the ports
 were attached. It is a finding from the code; the old design was not run again.
 
 The second design (`gen_xhci/irq.rs`, 2026-12-21) takes no lock but `REGS`, and that only by trying; the reports are read by the
