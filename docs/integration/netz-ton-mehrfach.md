@@ -18,6 +18,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 | **N2 Automatische Metrik** | Kern | Grundwert nach Verbindungsgeschwindigkeit (Tabelle Windows 10+), Funk mit Aufschlag; folgt der Geschwindigkeit laufend; Zähler je Karte in `/proc/net/dev` |
 | **N3 Wahl im Netzdienst** | `system/services/ultar-netd/src/metric.rs` | Metrik aus Geschwindigkeit, gemessener Rate, „kein Internet hinter dem Router“ (+1000), getaktet (+100), Energiesparen (WLAN +10), fester Wert; Wechsel erst bei 10 Punkten Vorsprung über 10 s, bei Ausfall sofort; die Internet-Prüfung läuft auf der gewählten Karte, ein Fehlschlag zählt 5 Minuten gegen sie |
 | **T1 Ausgabe umschalten** | `ultar-audiod` | `audio.set_output` schaltet den laufenden Tonstrom auf die gewählte Karte; die Ströme der Programme laufen weiter; die Wahl gilt nach einem Neustart wieder |
+| **T2 Gerät für Anrufe und je App** | `ultar-audiod/src/engine/sides.rs`, `src/routes.rs` | seit 24.12.2026: Anrufe (und ihr Klingeln) haben auf Wunsch eine eigene Ausgabe und ein eigenes Mikrofon, eine App eine eigene Ausgabe; mehrere Karten spielen zugleich, jede mit eigenem Mischer. Einstellungen › Ton |
 | **USB-Tonkarten** | Treiber `kernel/ultar-kern/src/drivers/gen_xhci/uac.rs`, Logik `drivers/kernel/uac`, Tonserver `ultar-audiod/src/nodecards.rs` | jede USB-Tonkarte (Audio-Klasse 1.0) hat ihren Knoten `/dev/ultar/pcm-usb<N>`; der Tonserver listet die Knoten als Karten und wendet Lautstärke und Stumm selbst an; reine Mikrofone heißen `mic-usb<N>` |
 
 ### Schnittstellen
@@ -53,9 +54,10 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
   unbekannte Clients mit freier Adresse nach RFC 2131 4.3.2, DECLINE sperrt 10 min, RELEASE gibt frei, der Bereich
   begrenzt die Zahl der Clients). Kein Dienst nutzt ihn. Es fehlen Weiterleiten zwischen Karten mit NAT, der
   Anmelde-Teil eines Zugangspunkts (WPA2/WPA3), der AP-Modus im WLAN-Treiber (4.3f) und Bus/Einstellung.
-* Ton: der Bus kennt eine Ausgabe und eine Aufnahme für alle. T2 (Standard- und Kommunikationsgerät, Gerät je App)
-  ist nicht gebaut. Die Schritte T3–T6 sind in diesem Repository **nicht definiert** (nur als Namen im
-  Projektdokument geführt). USB-Audio-Klasse 2.0 wird seit 21./22.12.2026 gebunden (Taktquellen, 16/24/32 Bit; Rückmeldung asynchroner
+* Ton T2 (24.12.2026): `audio.routes` nennt die Wahl, `audio.set_call_device`, `audio.set_app_output` setzen sie
+  (`ultar-audiod.md`, „Mehrere Ausgaben“). Ein gewähltes Gerät, das nicht steckt, zählt nicht; der Ton läuft dann über die
+  Standardausgabe weiter. Höchstens 4 Ausgaben neben der Standardausgabe zugleich. Die Schritte T3–T6 sind gestrichen
+  (Entscheidung der Sitzung vom 24.12.2026, vom Inhaber änderbar; sie waren in diesem Repository nie definiert). USB-Audio-Klasse 2.0 wird seit 21./22.12.2026 gebunden (Taktquellen, 16/24/32 Bit; Rückmeldung asynchroner
   Ausgaben im Kern und im USB-Treiberprozess), nur mit Rechner-Tests belegt (`usb-treiber.md`).
 
 ## Prüfung
@@ -66,7 +68,8 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
   `netz-e2e.sh` (vier Kartentypen),
   `zell-netz-e2e.sh`; `usb-ton-e2e.sh` (USB-Tonkarten).
 * Linux: Unit-Tests zu N3 (`metric.rs`, seit 21.12.2026 mit `the_power_saver_makes_wifi_dearer_and_cable_wins`) und
-  T1 (Tonserver mit zwei Karten); DHCP-Server `ultar-netproto` `dhcp::server` 7 Tests gegen den eigenen Client des
+  T1 (Tonserver mit zwei Karten); T2 `ultar-audiod --lib` `engine_sides_tests` (7) und `--test routes_process` (2, echter
+  Prozess, 24.12.2026); DHCP-Server `ultar-netproto` `dhcp::server` 7 Tests gegen den eigenen Client des
   Crates (Adresse, Router, Namensserver, Erneuerung, Bereich voll, Freigabe, Ablauf, DECLINE, NAK, anderer Server,
   Müll, falsche Konfiguration; Gegenprobe ohne DECLINE-Sperre rot), 21.12.2026.
 * Gerät (Beelink, 02.12.2026, `docs/TREIBER-STAND.md` B1): USB-Headset spielt und nimmt auf, Kamera- und reines
@@ -78,7 +81,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * siehe OFFEN-PLAN 8.2a – N3-Rest (Rate, mehrere WLAN-Karten).
 * siehe OFFEN-PLAN 8.2b – N4–N6.
 * siehe OFFEN-PLAN 8.1 – Hotspot (N7), nicht begonnen.
-* siehe OFFEN-PLAN 8.2c – Ton T2 und folgende.
+* siehe OFFEN-PLAN 8.2c – Ton T2 am Gerät mit zwei Tonkarten.
 * siehe OFFEN-PLAN 4.1a – Mikrofonwahl speichern (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 * siehe OFFEN-PLAN 1.2b – zwei Netze und Ton-Ausgabe am Gerät prüfen.
 * siehe OFFEN-PLAN 4.3m – Kabel und WLAN zugleich am Gerät (SSH gestört).

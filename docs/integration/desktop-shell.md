@@ -219,8 +219,8 @@ forgotten. `search.file_places` (places to search) is followed since 2026-12-24 
 - **Kept per person beside the shell:** the bar's pinned apps (`bar.json`, since 2026-12-21; no file yet: the
   standard pins), the start surface's pins (`start.json`) and the desktop's shortcuts (`desktop.json`).
 - **Accessibility settings take effect** only where something follows them; large text and high contrast change
-  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); a screen reader does
-  not (OFFEN-PLAN 1.5).
+  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); the screen
+  reader is a service of its own since 2026-12-24 (`ultar-reader.md`), the shell says when it is on without a voice.
 - VPN import (`vpn.import {name, config: Secret}`, refusals with `ConfProblem` + line) and Settings > Network >
   VPN belong to the Settings app (`docs/integration/settings-wiring.md`).
 - `qs.vpn`: disabled with the reason without TUN (`NoTun`) – whether the Ultar kernel has TUN today: unchecked.
