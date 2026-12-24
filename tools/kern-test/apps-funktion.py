@@ -1058,10 +1058,10 @@ def camera(m, cam):
     m.says("kamera-bild", ["KAMERA"], 30)
     m.key("spc")
     folder = AREAS + "/media-pictures/Kamera"
-    m.wait("no photo in the person's pictures", lambda: ls(m, folder).strip(), 20)
-    name = ls(m, folder).split("\n")[0].strip()
-    size = int(m.sh(f"wc -c < '{folder}/{name}'").strip() or 0)
-    head = m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1").split()
+    m.wait("no photo in the person's pictures", lambda: ls(m, folder), 20)
+    name = ls(m, folder)[0].strip()
+    size = int("".join(m.sh(f"wc -c < '{folder}/{name}'")).strip() or 0)
+    head = "".join(m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1")).split()
     if size < 5000 or head != ["ff", "d8"]:
         raise Fehler(f"{name}: {size} octets, begins with {head}")
     m.must("stop camera")
