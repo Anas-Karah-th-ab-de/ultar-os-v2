@@ -1,6 +1,6 @@
 //! The extent tree of a file written anew: the 60 bytes in its inode and the blocks below them.
 
-use super::{crc32c, le32, put16, put32, Ext4, WResult, EXTENT_DEPTH_MAX, EXTENT_NODES_MAX, NO_SPACE};
+use super::{crc32c, put16, put32, Ext4, WResult, EXTENT_DEPTH_MAX, EXTENT_NODES_MAX, NO_SPACE};
 use alloc::vec::Vec;
 use ultar_ext4::{sparse, Runs};
 

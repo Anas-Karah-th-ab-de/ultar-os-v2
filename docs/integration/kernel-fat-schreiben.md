@@ -1,6 +1,6 @@
 # Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
 
-Stand: 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
+Stand: 24.12.2026 (Formatieren, Abziehen hinter einem Treiberprozess, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
 
 ## Zweck
 
@@ -69,8 +69,15 @@ solche, die inzwischen einer anderen gehörten).
 Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
 solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder; bis dahin nennt ihn `/proc/ultar/ausgeworfen`, solange er steckt. Wird er gezogen (kerneigener
 xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an den alten Ort ist `EIO` statt einer Datei
-im Arbeitsspeicher. Ein Stick hinter einem Treiberprozess (`ultar-usbtreiber`) wird beim Einstecken eingehängt, sein Abziehen
-meldet der Kern noch nicht.
+im Arbeitsspeicher. Hinter einem Treiberprozess (`ultar-usbtreiber`) gilt seit 24.12.2026 dasselbe: der Prozess
+meldet das Abziehen (`UPCI_BLK_DETACH`, [block-bruecke.md](block-bruecke.md)); vorher blieb die Einhängung stehen.
+
+**Neues Dateisystem (9.9d, `rawpart/wechsel.rs`).** Ein ausgeworfener, noch steckender Datenträger ist als
+`/dev/ultar/wechsel/<name>` da (`<name>` wie unter `/media`): genau seine Partition, lesen und schreiben. Öffnen darf ihn nur der
+Nutzer des Laufwerksdienstes (828 `volumed`) mit dem Recht MOUNT – root nicht –, einmal zugleich (`EBUSY`); solange er offen
+ist, lehnt `mount` den Ort ab (`EBUSY`). Eingebaute Platten, die Startplatte und Platten des Installers haben keinen solchen Knoten.
+`volumed` hängt für `volumes.format` aus, schreibt FAT32, exFAT oder ext4 und lässt den Kern wieder einhängen
+([volumes-format.md](volumes-format.md)). Die Kennung in der Partitionstabelle bleibt, wie sie war.
 
 **Rechte.** FAT und exFAT kennen keine Besitzer: auf einem beschreibbaren Wechseldatenträger gehört alles root und der
 Dateigruppe 836, die dort schreibt (`fs::persons_drive`, `perm::of`; seit 23.12.2026, vorher nur root). ext4 behält seine Besitzer.
@@ -111,5 +118,5 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 
 ## Offen
 
-- siehe OFFEN-PLAN 9.9d – Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
-- siehe OFFEN-PLAN 9.10d – Abziehen hinter einem Treiberprozess; am Gerät.
+- siehe OFFEN-PLAN 9.9d – Formatieren am Gerät.
+- siehe OFFEN-PLAN 9.10d – Abziehen am Gerät.

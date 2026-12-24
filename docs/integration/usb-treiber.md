@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 24.12.2026 (Abziehen eines Sticks, Zweig `offen/w3-kern`) / 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -50,8 +50,9 @@ im Voraus (`src/eingabe.rs`): seit er eine Platte treiben kann, darf er später 
 höchstens 4 KiB und `SYNCHRONIZE CACHE`. Der wartende Kern lässt den Prozess auf sich laufen; dort darf er nur
 Aufrufe auf dem Handle, auf seiner Ausgabe und auf schon offenen Eingabeknoten machen (`lend::may`). Deshalb
 bedient die Schleife Plattenaufträge zuerst, bleibt der Prozess einfädig und sind die Eingabeknoten vorab offen.
-Abgezogen: die Platte bleibt in der Blockschicht, Aufträge enden sofort mit Fehler; wieder eingesteckt (gleiche
-Größe) geht es weiter.
+Abgezogen (seit 24.12.2026, OFFEN-PLAN 9.10d): der Prozess meldet es dem Kern (`UPCI_BLK_DETACH`), die Einhängungen
+verschwinden, Zugriffe enden sofort mit Fehler; wieder eingesteckt ist es eine neue Platte (vorher blieb die alte stehen und
+lief mit gleicher Größe weiter – auch wenn es ein anderer Stick war).
 
 **Tonkarte (18.12.):** Eine Karte der Audio-Klasse 1.0 (Headset, USB-Lautsprecher, Mikrofon) meldet der Prozess über
 die Tonbrücke an; der Knoten bleibt im Kern: `/dev/ultar/pcm-usb<N>`, ohne Ausgabe `mic-usb<N>` (bis 21.12.2026 nur
