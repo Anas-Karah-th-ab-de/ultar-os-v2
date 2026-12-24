@@ -184,7 +184,8 @@ fn a_running_instance_is_raised_or_the_open_is_refused() {
 fn a_running_app_gets_further_windows_in_its_cell() {
     let mut world = World::new("open-more");
     let collector = Collector::listen(&world.path("out.sock"));
-    let launcher = world.open_default();
+    // a long grace: a window the stop does not reach would hold it up for all of it
+    let launcher = world.open_default_with_grace(20_000);
     let open = format!("{SCHEMES}multi_window = true\nextra_process = true\n");
     launcher
         .install(&world.package_args("viewer", &["window"], &open, true))
@@ -219,7 +220,7 @@ fn a_running_app_gets_further_windows_in_its_cell() {
     let begun = std::time::Instant::now();
     launcher.stop("viewer", Role::Ui).unwrap();
     wait_state(&launcher, "viewer", Role::Ui, &[S::Stopped]);
-    assert!(begun.elapsed() < std::time::Duration::from_secs(2));
+    assert!(begun.elapsed() < std::time::Duration::from_secs(10));
     // and the next start is a fresh one
     let fresh = launcher.start_opening("viewer", Role::Ui, &uri("trash:///short"));
     assert!(fresh.is_ok_and(|r| r.opened && !r.already));

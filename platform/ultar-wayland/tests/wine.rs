@@ -29,7 +29,7 @@ mkdir -p "$1/tmp/home/.ultar-wine"
 printf '%s\n' 'C:\windows\system32\notepad.exe' >"$1/tmp/home/.ultar-wine/program"
 chown -R 20000:20000 "$1/tmp/home"
 exec chroot --userspec=20000:20000 "$1" /usr/bin/env -i PATH=/usr/bin:/bin HOME=/tmp/home \
-  XDG_RUNTIME_DIR=/run WAYLAND_DISPLAY=wayland-0 LANG=en_US.UTF-8 \
+  WINEDEBUG="${ULTAR_WINE_LOG:-err+all,fixme-all}" XDG_RUNTIME_DIR=/run WAYLAND_DISPLAY=wayland-0 LANG=en_US.UTF-8 \
   /usr/lib/ultar/wine/ultar-wine-app portable notepad.exe Notepad
 "#;
 
