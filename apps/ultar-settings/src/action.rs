@@ -147,6 +147,10 @@ pub enum Act {
     NetKeep,
     /// Network page: take the changed address back now.
     NetRevert,
+    /// Network page: "Fixed address…" (IPv6) of wired interface `n`.
+    NetIpv6(usize),
+    /// Network page: an automatic IPv6 address again for wired interface `n`.
+    NetIpv6Auto(usize),
     /// Sound page: the output.
     SoundOutput,
     /// Sound page: the volume of the output.
@@ -159,6 +163,12 @@ pub enum Act {
     SoundApp(usize),
     /// Sound page: the microphone's level (shown, not clicked).
     SoundLevel,
+    /// Sound page: the output of calls.
+    SoundCallOutput,
+    /// Sound page: the microphone of calls.
+    SoundCallInput,
+    /// Sound page: the output of app `n` (in the order shown).
+    SoundAppOutput(usize),
     /// Enter (or replace) the key of the cloud model.
     CloudKey,
     /// Forget the key of the cloud model.
@@ -450,6 +460,11 @@ impl Act {
             Act::SshRemove(_) => "sharing.key.remove",
             Act::CloudRequests => "assistant.cloud.requests",
             Act::CloudTokens => "assistant.cloud.tokens",
+            Act::NetIpv6(_) => "network.ipv6.fixed",
+            Act::NetIpv6Auto(_) => "network.ipv6.auto",
+            Act::SoundCallOutput => "sound.call.output",
+            Act::SoundCallInput => "sound.call.input",
+            Act::SoundAppOutput(_) => "sound.app.output",
             _ => return None,
         })
     }

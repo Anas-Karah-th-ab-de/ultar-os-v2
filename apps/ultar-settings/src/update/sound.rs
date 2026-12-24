@@ -8,7 +8,9 @@ use crate::action::Act;
 use crate::areas::StatusKind;
 use crate::service::connect::AudioCall;
 use crate::service::{PortResult, Ports};
+use crate::state::lines::SoundView;
 use crate::state::State;
+use crate::view::sound_routes::{app_ids, picked};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
@@ -19,6 +21,38 @@ pub fn load(state: &mut State, ports: &mut Ports) {
     sound.outputs = ports.status.devices(false).ok();
     sound.inputs = ports.status.devices(true).ok();
     sound.apps = ports.status.app_streams().ok();
+    sound.routes = ports.status.sound_routes().ok();
+}
+
+/// The apps that began or stopped playing while the page is open.
+pub fn follow(state: &mut State, ports: &mut Ports) {
+    if let Ok(apps) = ports.status.app_streams() {
+        state.status.sound.apps = Some(apps);
+    }
+}
+
+/// The device chosen for calls or for an app: entry `i` of its list.
+fn route(sound: &SoundView, act: Act, i: usize) -> Option<AudioCall> {
+    let routes = sound.routes.clone().unwrap_or_default();
+    let outputs = sound.outputs.as_deref().unwrap_or_default();
+    let inputs = sound.inputs.as_deref().unwrap_or_default();
+    Some(match act {
+        Act::SoundCallOutput => {
+            let output = picked(outputs, routes.call_output.as_deref(), i);
+            AudioCall::CallDevice(output, routes.call_input)
+        }
+        Act::SoundCallInput => {
+            let input = picked(inputs, routes.call_input.as_deref(), i);
+            AudioCall::CallDevice(routes.call_output, input)
+        }
+        Act::SoundAppOutput(n) => {
+            let app = app_ids(sound).get(n)?.clone();
+            let given = routes.apps.iter().find(|a| a.app == app);
+            let output = picked(outputs, given.map(|a| a.output.as_str()), i);
+            AudioCall::AppOutput(app, output)
+        }
+        _ => return None,
+    })
 }
 
 /// The level on the Sound page (watched while it is open, in place); elsewhere the watch ends.
@@ -35,7 +69,14 @@ pub fn poll_level(c: &mut Ctl<'_>) {
 pub fn owns(act: Act) -> bool {
     matches!(
         act,
-        Act::SoundOutput | Act::SoundVolume | Act::SoundMute | Act::SoundInput | Act::SoundApp(_)
+        Act::SoundOutput
+            | Act::SoundVolume
+            | Act::SoundMute
+            | Act::SoundInput
+            | Act::SoundApp(_)
+            | Act::SoundCallOutput
+            | Act::SoundCallInput
+            | Act::SoundAppOutput(_)
     )
 }
 
@@ -63,6 +104,10 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
                 let (app, percent) = (a.app.clone(), v.round().clamp(0.0, 100.0) as u8);
                 return in_place(c, AudioCall::AppVolume(app, percent));
             }
+            None => return Outcome::default(),
+        },
+        (_, Selected(i)) => match route(sound, act, i) {
+            Some(call) => call,
             None => return Outcome::default(),
         },
         _ => return Outcome::default(),

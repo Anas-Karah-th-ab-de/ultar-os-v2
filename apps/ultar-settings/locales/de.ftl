@@ -969,7 +969,7 @@ app.settings.net.trial.reverted = Die neue Adresse wurde nicht behalten: die vor
 app.settings.sound.level = Eingangspegel
 app.settings.sound.level.sub = Sprich, um den Pegel zu sehen. Das Mikrofonzeichen zeigt, dass die Einstellungen zuhören.
 app.settings.sound.apps = Apps
-app.settings.sound.apps.sub = Die Lautstärke jeder App, die gerade spielt.
+app.settings.sound.apps.sub = Die Lautstärke jeder App, die gerade spielt – und mit mehreren Ausgaben, wo sie zu hören ist.
 app.settings.sound.apps.none = Gerade spielt keine App Ton ab.
 app.settings.sound.apps.volume = Lautstärke von {app}
 app.settings.summary.cellular.no_modem = Kein Modem
@@ -1341,3 +1341,38 @@ app.settings.cloud.limit.reached.day = Der Helfer fragt das Cloud-Modell erst mo
 app.settings.cloud.limit.reached.month = Der Helfer fragt das Cloud-Modell erst im nächsten Monat wieder – oder wenn du die Grenze anhebst.
 app.settings.cloud.limit.helper = Anfragen mit dem gekauften Helfer-Schlüssel in diesem Monat
 app.settings.cloud.limit.saved = Die Grenze ist gespeichert.
+
+# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+app.settings.sound.calls = Gespräche
+app.settings.sound.calls.sub = Zum Beispiel ein Kopfhörer für Gespräche, während die Musik in den Lautsprechern bleibt.
+app.settings.sound.calls.output = Ausgabe für Gespräche
+app.settings.sound.calls.input = Mikrofon für Gespräche
+app.settings.sound.calls.input.sub = „Automatisch“ ist das Mikrofon der Ausgabe für Gespräche, wenn sie eines hat, sonst das oben gewählte.
+app.settings.sound.as_output = Wie die Ausgabe in Gebrauch
+app.settings.sound.unplugged = { $device } (nicht angeschlossen)
+app.settings.sound.apps.output = Ausgabe von { $app }
+
+# IPv6 auf der Netzseite (Entwurf Welle 4)
+app.settings.net.ipv6 = IPv6
+app.settings.net.ipv6.sub = Die neueren Adressen des Internets, zusätzlich zu IPv4.
+app.settings.net.ipv6.waiting = Noch keine Adresse
+app.settings.net.ipv6.no_link = Zurzeit besteht keine Verbindung.
+app.settings.net.ipv6.origin.auto = Automatisch · wechselt täglich
+app.settings.net.ipv6.origin.dhcp = Vom Netz vergeben (DHCPv6)
+app.settings.net.ipv6.origin.fixed = Fest
+app.settings.net.ipv6.origin.link = Nur auf dieser Verbindung
+app.settings.net.ipv6.origin.duplicate = Fest, aber ein anderes Gerät hat sie schon: wird nicht benutzt
+app.settings.net.ipv6.fixed = IPv6-Adresse von { $interface }
+app.settings.net.ipv6.fixed.on = Fest eingestellt
+app.settings.net.ipv6.fixed.off = Entscheidet das Netz
+app.settings.net.ipv6.auto = Automatisch
+app.settings.net.ipv6.dialog = Feste IPv6-Adresse
+app.settings.net.ipv6.dialog.text = Ohne Router gilt sie nur im lokalen Netz. Mehrere Namensserver mit Komma trennen (höchstens vier).
+app.settings.net.ipv6.address = Adresse mit Präfix, zum Beispiel 2001:db8::20/64
+app.settings.net.ipv6.router = Router (freiwillig)
+app.settings.net.ipv6.dns = Namensserver (freiwillig)
+app.settings.net.ipv6.use = Verwenden
+app.settings.net.ipv6.saved = Die IPv6-Adresse ist gespeichert.
+app.settings.net.ipv6.error.address = Das ist keine gültige Adresse mit Präfix (1 bis 128).
+app.settings.net.ipv6.error.router = Die Adresse des Routers ist nicht gültig.
+app.settings.net.ipv6.error.dns = Namensserver: höchstens vier IPv6-Adressen.

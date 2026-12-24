@@ -976,7 +976,7 @@ app.settings.net.trial.reverted = لم يُبقَ العنوان الجديد: �
 app.settings.sound.level = مستوى الإدخال
 app.settings.sound.level.sub = تكلّم لترى المستوى. علامة الميكروفون تُبيّن أن الإعدادات تستمع.
 app.settings.sound.apps = التطبيقات
-app.settings.sound.apps.sub = مستوى صوت كل تطبيق يُشغّل صوتًا الآن.
+app.settings.sound.apps.sub = مستوى صوت كل تطبيق يشغّل صوتاً الآن، ومع أكثر من مخرج أين يُسمع.
 app.settings.sound.apps.none = لا يُشغّل أي تطبيق صوتًا الآن.
 app.settings.sound.apps.volume = مستوى صوت {app}
 app.settings.summary.cellular.no_modem = لا يوجد مودم
@@ -1358,3 +1358,38 @@ app.settings.cloud.limit.reached.day = لا يسأل المساعد النموذ
 app.settings.cloud.limit.reached.month = لا يسأل المساعد النموذج السحابي مجدداً إلا في الشهر القادم، أو بعد أن ترفع الحدّ.
 app.settings.cloud.limit.helper = الطلبات بمفتاح المساعد المشترى هذا الشهر
 app.settings.cloud.limit.saved = حُفظ الحدّ.
+
+# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+app.settings.sound.calls = المكالمات
+app.settings.sound.calls.sub = مثلاً سماعة الرأس للمكالمات بينما تبقى الموسيقى في مكبّرات الصوت.
+app.settings.sound.calls.output = مخرج المكالمات
+app.settings.sound.calls.input = ميكروفون المكالمات
+app.settings.sound.calls.input.sub = «تلقائي» هو ميكروفون مخرج المكالمات إن وُجد، وإلا الميكروفون المختار أعلاه.
+app.settings.sound.as_output = كما في المخرج المستخدم
+app.settings.sound.unplugged = { $device } (غير موصول)
+app.settings.sound.apps.output = مخرج { $app }
+
+# IPv6 auf der Netzseite (Entwurf Welle 4)
+app.settings.net.ipv6 = IPv6
+app.settings.net.ipv6.sub = العناوين الأحدث للإنترنت، إلى جانب IPv4.
+app.settings.net.ipv6.waiting = لا عنوان بعد
+app.settings.net.ipv6.no_link = لا يوجد اتصال الآن.
+app.settings.net.ipv6.origin.auto = تلقائي · يتغيّر كل يوم
+app.settings.net.ipv6.origin.dhcp = من الشبكة (DHCPv6)
+app.settings.net.ipv6.origin.fixed = ثابت
+app.settings.net.ipv6.origin.link = داخل هذا الاتصال فقط
+app.settings.net.ipv6.origin.duplicate = ثابت، لكن جهازاً آخر يستخدمه: لا يُستعمل
+app.settings.net.ipv6.fixed = عنوان IPv6 لـ { $interface }
+app.settings.net.ipv6.fixed.on = ثابت، وضعته أنت
+app.settings.net.ipv6.fixed.off = تقرّره الشبكة
+app.settings.net.ipv6.auto = تلقائي
+app.settings.net.ipv6.dialog = عنوان IPv6 ثابت
+app.settings.net.ipv6.dialog.text = اترك الموجّه فارغاً للشبكة المحلية فقط. افصل بين خوادم الأسماء بفاصلة (أربعة على الأكثر).
+app.settings.net.ipv6.address = العنوان مع البادئة، مثل 2001:db8::20/64
+app.settings.net.ipv6.router = الموجّه (اختياري)
+app.settings.net.ipv6.dns = خوادم الأسماء (اختياري)
+app.settings.net.ipv6.use = استخدام
+app.settings.net.ipv6.saved = حُفظ عنوان IPv6.
+app.settings.net.ipv6.error.address = هذا ليس عنواناً صالحاً مع بادئة (1 إلى 128).
+app.settings.net.ipv6.error.router = عنوان الموجّه غير صالح.
+app.settings.net.ipv6.error.dns = خوادم الأسماء: أربعة عناوين IPv6 على الأكثر.

@@ -1,9 +1,9 @@
 //! What the Network, Sound and list-of-areas pages read beside the services' main states:
 //! energy, the mobile line, the address on trial; the sound devices and the apps that play.
 
-use ultar_bus::messages::audio::{AppVolume, Output};
+use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::net::Ipv4Trial;
+use ultar_bus::messages::net::{Ipv4Trial, Ipv6State};
 use ultar_bus::messages::power::PowerState;
 
 /// One-line states and what waits for the person.
@@ -15,6 +15,8 @@ pub struct Lines {
     pub modem: Option<ModemSummary>,
     /// `net.ipv4_trial`: the interface whose address waits for "keep" (Network page).
     pub trial: Option<Ipv4Trial>,
+    /// `net.ipv6` (Network page; `None`: the service does not tell it).
+    pub ipv6: Option<Ipv6State>,
 }
 
 impl Lines {
@@ -33,4 +35,6 @@ pub struct SoundView {
     pub inputs: Option<Vec<Output>>,
     /// `audio.app_streams`: the apps that play now, with their volume.
     pub apps: Option<Vec<AppVolume>>,
+    /// `audio.routes`: the devices of calls and the outputs of apps.
+    pub routes: Option<RoutesReply>,
 }

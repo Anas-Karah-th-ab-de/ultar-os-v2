@@ -130,10 +130,23 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::SshKey => ssh_key(),
+        DialogPurpose::NetIpv6(_) => ipv6(),
         DialogPurpose::Fix => fix(state),
         DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
     }
+}
+
+/// A fixed IPv6 address: with prefix, the router, the name servers.
+fn ipv6() -> Spec {
+    let fields = [
+        ("app.settings.net.ipv6.address", false),
+        ("app.settings.net.ipv6.router", false),
+        ("app.settings.net.ipv6.dns", false),
+    ];
+    let title = "app.settings.net.ipv6.dialog";
+    let text = k("app.settings.net.ipv6.dialog.text");
+    plain(title, text, "app.settings.net.ipv6.use", &fields, false)
 }
 
 /// The line of a public key (an RSA key is far longer than any other text typed here).

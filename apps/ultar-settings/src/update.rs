@@ -19,6 +19,7 @@ mod mesh;
 pub(crate) mod models;
 mod more;
 mod network;
+pub mod network_ipv6;
 pub mod pages;
 mod panel;
 pub mod security;
@@ -119,7 +120,10 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             match kind {
                 crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),
                 crate::areas::StatusKind::Sound => sound::load(state, ports),
-                crate::areas::StatusKind::Network => network::load_trial(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network::load_trial(state, ports);
+                    network_ipv6::load(state, ports);
+                }
                 _ => {}
             }
         }
@@ -215,7 +219,14 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
         PageKind::Drivers | PageKind::Panel("updates") => {
             state.drivers.firmware = ports.update.progress()
         }
-        PageKind::Status(kind) => load_status(state, ports, kind),
+        PageKind::Status(kind) => {
+            load_status(state, ports, kind);
+            match kind {
+                crate::areas::StatusKind::Sound => sound::follow(state, ports),
+                crate::areas::StatusKind::Network => network_ipv6::load(state, ports),
+                _ => {}
+            }
+        }
         PageKind::Mesh => mesh::load(state, ports),
         // the training counts and the test result change while the person speaks
         PageKind::Panel(id) if id == cloud::PANEL => {
@@ -364,6 +375,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
+        a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if flows::owns(a) => flows::handle(c, a, kind),
@@ -500,6 +512,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             flows::dialog_ok(c, purpose)
         }
         DialogPurpose::SshKey => developer::dialog_ok(c),
+        DialogPurpose::NetIpv6(n) => network_ipv6::dialog_ok(c, n),
     }
 }
 

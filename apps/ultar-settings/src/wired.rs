@@ -14,7 +14,8 @@ pub const SHOW_PLANNED: &str = "developer.show_planned_settings";
 /// the account are followed by the display service and the account service as a whole; the
 /// other eight are checked row by row since 28.11.2026 (many of their rows only stored a
 /// value before – now each row either takes effect at once or says that it waits).
-pub const CHECKED_PANELS: [&str; 25] = [
+pub const CHECKED_PANELS: [&str; 26] = [
+    "network",
     "appearance",
     "date_time",
     "desktop_bar",

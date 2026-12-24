@@ -345,13 +345,11 @@ impl Service for AudioService {
             self.sound_call(request);
             return;
         }
-        let Some(request) = self.mic_request(request, bus) else {
-            return;
-        };
-        let Some(request) = self.settings_request(request, bus) else {
-            return;
-        };
-        let Some(request) = self.routes_request(request, bus) else {
+        let request = self
+            .mic_request(request, bus)
+            .and_then(|r| self.settings_request(r, bus))
+            .and_then(|r| self.routes_request(r, bus));
+        let Some(request) = request else {
             return;
         };
         let outcome = match request.method() {
