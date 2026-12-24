@@ -12,8 +12,7 @@ use app::App;
 use device::{call, pair, Device};
 use display::{Display, Picture, SHIFT, TAB};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::Done;
-use ultar_bus::messages::mesh_view::{EndReason, ViewEvent, ViewState, ViewStop};
+use ultar_bus::messages::mesh_view::{EndReason, ViewDone, ViewEvent, ViewState, ViewStop};
 use ultar_compositor::keymap::Layout;
 use ultar_compositor::state::Shown;
 use ultar_remote::picture::Remote;
@@ -184,7 +183,7 @@ fn one_window_is_seen_and_operated_from_the_other_device() {
 /// "Stop" at the desk ends it for both; the next question is answered with no.
 fn stop_and_refuse(desk: &Device, watch: &mut Watch, desk_id: &str) {
     let stop = ViewStop::default();
-    assert_eq!(call(&desk.shell, &stop).unwrap(), Done { ok: true });
+    assert_eq!(call(&desk.shell, &stop).unwrap(), ViewDone { ok: true });
     assert_eq!(watch.ends(), Some(EndReason::Stopped));
     assert!(wait_until(WAIT, || desk.display.shown().is_none()));
     assert_eq!(desk.view_state(), ViewState::default());

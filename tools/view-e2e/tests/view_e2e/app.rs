@@ -1,6 +1,7 @@
 //! An app window of the viewed device: a text field and a button on a green ground.
 
 use crate::display::Display;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -31,6 +32,16 @@ pub struct App {
     stop: Arc<AtomicBool>,
 }
 
+/// The window on the compositor at `socket` (a tree stays in its thread).
+fn open(socket: &Path, title: &str) -> UiWindow {
+    let client = Client::connect(socket, "org.ultar.editor").unwrap();
+    let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
+    let tr = ultar_i18n::Translator::new(Lang::En);
+    let mut ui = Ui::new(env, InputMode::Pointer, Size::new(420.0, 260.0), tr).unwrap();
+    ui.set_background(ColorRole::Success);
+    UiWindow::new(client, &WindowConfig::toplevel(title), ui).unwrap()
+}
+
 fn live(
     mut window: UiWindow,
     seen: &Mutex<Seen>,
@@ -38,7 +49,6 @@ fn live(
     stop: &AtomicBool,
 ) -> Option<()> {
     let ui = window.ui_mut();
-    ui.set_background(ColorRole::Success);
     let root = ui.root();
     let field = ui.add(root, TextField::new(Label::data("Note"))).ok()?;
     let button = ui.add(root, Button::new(Label::data("Save"))).ok()?;
@@ -66,16 +76,12 @@ fn live(
 impl App {
     /// Opens a window titled `title`.
     pub fn open(display: &Display, title: &str) -> App {
-        let client = Client::connect(&display.socket, "org.ultar.editor").unwrap();
-        let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
-        let tr = ultar_i18n::Translator::new(Lang::En);
-        let ui = Ui::new(env, InputMode::Pointer, Size::new(420.0, 260.0), tr).unwrap();
-        let window = UiWindow::new(client, &WindowConfig::toplevel(title), ui).unwrap();
         let seen = Arc::new(Mutex::new(Seen::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let (orders, inbox) = channel();
         let (shared, flag) = (seen.clone(), stop.clone());
-        std::thread::spawn(move || live(window, &shared, &inbox, &flag));
+        let (socket, title) = (display.socket.clone(), title.to_owned());
+        std::thread::spawn(move || live(open(&socket, &title), &shared, &inbox, &flag));
         App { seen, orders, stop }
     }
 

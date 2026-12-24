@@ -129,9 +129,11 @@ impl Display {
     pub fn window(&self, title: &str) -> Option<u32> {
         let title = title.to_owned();
         self.run(move |comp| {
-            let all = &comp.state.windows;
-            let found = all.iter().find(|w| w.mapped && w.title == title);
-            found.map(|w| w.id)
+            let state = &comp.state;
+            let titled = |w: &&Window| {
+                w.mapped && state.surface(w.key).is_some_and(|s| s.title == title)
+            };
+            state.windows.iter().find(titled).map(|w| w.id)
         })
     }
 
