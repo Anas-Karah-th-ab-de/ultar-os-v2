@@ -311,11 +311,15 @@ def empty(icon, title, text, actions=''):
 def key(s):
     """Keyboard key: always a left-to-right island (R20)."""
     return '<kbd dir="ltr" style="font-family: %s; font-size: %s; height: %s; padding: 0 %s; border-radius: %s; border: %s solid %s; display: inline-flex; align-items: center">%s</kbd>' % (FF_MONO, f12, ic_l, s2, r_ctl, HAIR, t.ctl, s)
-def dialog(title, text, actions, width=120, live=''):
-    """Dialog brick: hangs on its parent window and dims only that (section 5.2). First in the focus order."""
+def dialog(title, text, actions, width=120, live='', above_bar=False):
+    """Dialog brick: hangs on its parent window and dims only that (section 5.2). First in the focus order.
+    above_bar: a dialog of the shell itself, centred in the work area above the bar."""
     i = uid('d'); j = uid('d')
-    return '<div style="position: absolute; inset: 0; z-index: 3; background: %s; display: flex; align-items: center; justify-content: center"><div role="alertdialog" aria-modal="true" aria-labelledby="%s" aria-describedby="%s" style="width: %s; border-radius: %s; background: %s; border: %s solid %s; box-shadow: %s; padding: %s; box-sizing: border-box; display: flex; flex-direction: column; gap: %s"><h2 id="%s" style="font-family: %s; font-size: %s; font-weight: %d">%s</h2><div id="%s" style="color: %s">%s</div>%s<div style="display: flex; justify-content: flex-end; gap: %s">%s</div></div></div>' % (
-        t.scrim, i, j, g(width), r_card, t.raised, HAIR, t.line, t.shadow, s5, s4, i, FF_TITLE, f16, w6, tx(title), j, t.mute, tx(text), live, s2, actions)
+    place = 'inset: 0; z-index: 3; background: ' + t.scrim
+    if above_bar:
+        place = '%s"></div><div style="position: absolute; inset-inline: 0; top: 0; bottom: %s; z-index: 3' % (place, bar_h)
+    return '<div style="position: absolute; %s; display: flex; align-items: center; justify-content: center"><div role="alertdialog" aria-modal="true" aria-labelledby="%s" aria-describedby="%s" style="width: %s; border-radius: %s; background: %s; border: %s solid %s; box-shadow: %s; padding: %s; box-sizing: border-box; display: flex; flex-direction: column; gap: %s"><h2 id="%s" style="font-family: %s; font-size: %s; font-weight: %d">%s</h2><div id="%s" style="color: %s">%s</div>%s<div style="display: flex; justify-content: flex-end; gap: %s">%s</div></div></div>' % (
+        place, i, j, g(width), r_card, t.raised, HAIR, t.line, t.shadow, s5, s4, i, FF_TITLE, f16, w6, tx(title), j, t.mute, tx(text), live, s2, actions)
 
 # ---------- shell ----------
 AR = dict(overview='نظرة عامة', quick='الإعدادات السريعة', files='الملفات', browser='المتصفح', terminal='الطرفية', editor='محرر النصوص', store='متجر Ultar', settings='الإعدادات', trash='سلة المحذوفات', apps='كل التطبيقات', minimize='تصغير', maximize='تكبير', close='إغلاق', search='بحث', usb='ذاكرة USB', kbd='لغة الإدخال: العربية', kbds='ع', clock='16:52', date='الأحد 22 تشرين الثاني', cal='التقويم والإشعارات', bar='الشريط', phone='الهاتف')

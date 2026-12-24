@@ -84,7 +84,7 @@ def targets():
     return radiogroup('الجهاز المستلِم', target('KM One', 'محرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه', True) + target('beelink', 'لا يوجد محرر النصوص هناك · يُرسل الملف فقط')
                       + target('ultar-office', 'غير متصل الآن', off=True), column=True)
 begin('MeshSend.dc.html')
-choose = dialog('المتابعة على جهاز آخر', 'أكثر من جهاز يستطيع استلام «notes.txt». اختر واحداً، وسيُسأل صاحبه هناك قبل الفتح.', button('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر') + button('إرسال', 'mesh.send', 'primary', icon='mesh'), live=targets())
+choose = dialog('المتابعة على جهاز آخر', 'أكثر من جهاز يستطيع استلام «notes.txt». اختر واحداً، وسيُسأل صاحبه هناك قبل الفتح.', button('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر') + button('إرسال', 'mesh.send', 'primary', icon='mesh'), live=targets(), above_bar=True)
 out('Ultar OS – الترابط: اختيار الجهاز', W, H, files_window(60, 24) + desk_icons(6) + bottombar(running=(('files', 1),), active='files') + choose, 'Verbund · Sender wählt das Ziel, sobald mehrere Geräte passen (Fenstermenü → „Auf anderem Gerät fortsetzen“)', 10)
 
 # ---------- states ----------

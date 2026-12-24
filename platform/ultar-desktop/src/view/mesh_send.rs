@@ -38,11 +38,8 @@ pub fn build(
         .padding(Padding::all(Space::S24))
         .gap(Space::S16);
     let root = ui.root();
-    let card = ui.add_sized(
-        root,
-        Card::new().floating().flex(flex),
-        Sizing::width(width),
-    )?;
+    // it asks for a decision: the raised look, as every dialog
+    let card = ui.add_sized(root, Card::new().raised().flex(flex), Sizing::width(width))?;
     let mut view = View::new(ui);
     fill(&mut view, card, d, tr)?;
     let height = view.ui.content_size().h;
