@@ -23,6 +23,8 @@ use ultar_ui::widgets::{
 const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
 /// Longest title of a window shown (characters).
 const MAX_TITLE: usize = 40;
+/// Most windows that stand on cards beside the whole screen.
+const MAX_CARDS: usize = 3;
 
 /// A size as people read it: `1.2 MB`, digits 0-9, the unit as data.
 pub fn size_text(bytes: u64) -> String {
@@ -81,10 +83,9 @@ fn app_name(id: &str, tr: &Translator) -> String {
     name.chars().take(64).collect()
 }
 
-/// `text` on one line of a card: a longer title ends with "…" (a second line for each of the
-/// windows would push the buttons off a low screen).
-fn one_line(text: &str) -> String {
-    let mut line: String = text.chars().take(MAX_TITLE).collect();
+/// `text` cut to `most` characters, a longer one ends with "…".
+fn cut(text: &str, most: usize) -> String {
+    let mut line: String = text.chars().take(most).collect();
     if line.len() < text.len() {
         line.truncate(line.trim_end().len());
         line.push('…');
@@ -92,28 +93,37 @@ fn one_line(text: &str) -> String {
     line
 }
 
-/// What the other device may see: the whole screen, or one of the windows (its title, then
-/// its app; a window without a title goes by its app).
+/// A window by its title and its app (`None`: it has no title and goes by its app).
+fn names(w: &ShareWindow, tr: &Translator) -> (Option<String>, String) {
+    let title = Some(w.title.trim()).filter(|t| !t.is_empty());
+    (title.map(|t| cut(t, MAX_TITLE)), app_name(&w.app, tr))
+}
+
+/// What the other device may see: the whole screen, or one of the windows, by its title and
+/// its app. A few stand on cards; more of them one line each, so that the buttons stay on a
+/// low screen.
 fn what_it_sees(
     view: &mut View,
     root: NodeId,
     share: &Share,
     tr: &Translator,
 ) -> Result<(), UiError> {
-    let title = |w: &ShareWindow| -> String {
-        match w.title.trim() {
-            "" => app_name(&w.app, tr),
-            title => one_line(title),
-        }
+    let cards = share.windows.len() <= MAX_CARDS;
+    let line = |w: &ShareWindow| match names(w, tr) {
+        (None, app) => app,
+        (Some(title), _) if cards => title,
+        (Some(title), app) => format!("{} · {}", cut(&title, 26), cut(&app, 18)),
     };
     let mut options = vec![Label::key("dialog.view.screen")];
-    options.extend(share.windows.iter().map(|w| Label::data(&title(w))));
-    let mut group = RadioGroup::new(Label::key("dialog.view.what"), options)
-        .layout(RadioLayout::Cards)
-        .selected(share.index())
-        .detail(0, Label::key("dialog.view.screen.detail"));
-    for (i, w) in share.windows.iter().enumerate() {
-        group = group.detail(i + 1, Label::data(&app_name(&w.app, tr)));
+    options.extend(share.windows.iter().map(|w| Label::data(&line(w))));
+    let mut group = RadioGroup::new(Label::key("dialog.view.what"), options);
+    group = group.selected(share.index());
+    if cards {
+        group = group.layout(RadioLayout::Cards);
+        group = group.detail(0, Label::key("dialog.view.screen.detail"));
+        for (i, w) in share.windows.iter().enumerate() {
+            group = group.detail(i + 1, Label::data(&app_name(&w.app, tr)));
+        }
     }
     let id = view.ui.add(root, group)?;
     view.mark(id, Target::ShareWhat);

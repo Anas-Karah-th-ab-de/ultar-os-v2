@@ -156,23 +156,29 @@ fn the_person_chooses_the_whole_screen_or_one_window() {
     }
 }
 
-/// Five windows with long titles fit the dialog in every language, and Allow and Deny stand
-/// inside it.
+/// However many windows are open and however long their titles are: the dialog fits a low
+/// screen in every language, with Allow and Deny on it, and every window offered is readable.
 #[test]
 fn many_windows_with_long_titles_fit_the_dialog() {
     let long = "Protokoll der Besprechung vom Dienstag über die Lieferung der neuen Geräte.docx";
-    let many = || (1..=9).map(|id| window(id, "org.ultar.doc", long));
-    for lang in [Lang::Ar, Lang::En, Lang::De] {
-        let mut v = built(&asked(many().collect()), lang, ThemeKind::Light);
-        let size = v.ui.size();
-        assert!(size.h <= 720.0, "{lang:?}: {size:?} on a screen of 768");
-        let (_, drawn) = audit::record(|| render(&mut v, size));
-        let problems = audit::problems(&drawn);
-        assert!(problems.is_empty(), "{lang:?}: {problems:?}");
-        for button in [Target::AllowOnce, Target::Deny] {
-            let r = v.ui.rect(v.node(&button).unwrap()).unwrap();
-            assert!(r.x >= 0.0 && r.right() <= size.w, "{lang:?}: {button:?}");
-            assert!(r.y + r.h <= size.h, "{lang:?}: {button:?}");
+    for count in [3, 4, 12] {
+        for lang in [Lang::Ar, Lang::En, Lang::De] {
+            let many = (1..=count).map(|id| window(id, "org.ultar.doc", long));
+            let d = asked(many.collect());
+            let mut v = built(&d, lang, ThemeKind::Light);
+            let size = v.ui.size();
+            assert!(size.h <= 660.0, "{count} {lang:?}: {size:?} on 1280 x 720");
+            let (_, drawn) = audit::record(|| render(&mut v, size));
+            let problems = audit::problems(&drawn);
+            assert!(problems.is_empty(), "{count} {lang:?}: {problems:?}");
+            let titled = |t: &&audit::DrawnText| t.text.contains("Protokoll");
+            let titles = drawn.texts.iter().filter(titled).count();
+            assert_eq!(titles, d.share.windows.len(), "{count} {lang:?}");
+            for button in [Target::AllowOnce, Target::Deny] {
+                let r = v.ui.rect(v.node(&button).unwrap()).unwrap();
+                let inside = r.x >= 0.0 && r.right() <= size.w && r.y + r.h <= size.h;
+                assert!(inside, "{count} {lang:?}: {button:?} {r:?}");
+            }
         }
     }
 }
@@ -188,6 +194,25 @@ fn the_dialog_looks_as_designed() {
         let mut img = blank_of(theme, size);
         over(&mut img, &mut v, size, (0, 0));
         check("dialog-view", lang, theme, &img, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Many windows: one line each.
+#[test]
+fn the_dialog_with_many_windows_looks_as_designed() {
+    let mut problems = Vec::new();
+    for (lang, theme) in VARIANTS {
+        let mut windows = three();
+        windows.push(window(5, "org.ultar.terminal", "anas@ultar: ~/Projekte/ultar-os"));
+        windows.push(window(6, "org.ultar.doc", "Einladung zum Sommerfest im Garten.docx"));
+        let mut d = asked(windows);
+        d.share.choose(4);
+        let mut v = built(&d, lang, theme);
+        let size = v.ui.size();
+        let mut img = blank_of(theme, size);
+        over(&mut img, &mut v, size, (0, 0));
+        check("dialog-view-many", lang, theme, &img, &mut problems);
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

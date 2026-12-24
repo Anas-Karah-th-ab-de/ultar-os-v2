@@ -8,7 +8,7 @@ use ultar_bus::messages::mesh::Stage;
 use ultar_bus::messages::mesh_dialog::HandoffDecision;
 
 /// Most windows offered, the front one first; one further back is brought forward first.
-pub const MAX_WINDOWS: usize = 5;
+pub const MAX_WINDOWS: usize = 8;
 /// Longest wait for the compositor's token; the answer then leaves without it.
 pub const TOKEN_WAIT_MS: u64 = 500;
 
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn the_choice_is_the_screen_until_the_person_takes_a_window() {
         let mut d = asked(Stage::RemoteView);
-        d.share.offer((1..=9).map(window));
+        d.share.offer((1..=12).map(window));
         assert_eq!(d.share.windows.len(), MAX_WINDOWS);
         let yes = HandoffDecision::plain(true);
         assert_eq!(d.accept_offer(), Answer::Handoff(yes));
