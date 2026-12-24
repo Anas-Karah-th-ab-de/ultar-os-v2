@@ -289,7 +289,7 @@ mkdir -p "$T/hf/wer/hoeren" "$T/modell-in"; head -c 3000000 /dev/urandom >"$T/hf
 python3 -I "$R/fake-huggingface.py" "$T/hf" "$T/hf.port" --licence mit --break 700000 >"$T/hf.log" 2>&1 </dev/null &
 GH_PIDS+=($!)
 for _ in $(seq 50); do [ -s "$T/hf.port" ] && break; sleep 0.1; done
-printf 'id = "mini"\ntier = "klein"\nversion = "1"\nram_mb = 10\n[name]\nar = "m"\nen = "m"\nde = "m"\n[[datei]]\nrole = "stt"\nrepo = "wer/hoeren"\npath = "ggml-tiny.bin"\nlicence = "MIT"\n' >"$T/mini.quelle.toml"
+printf 'id = "mini"\ntier = "extra"\nversion = "1"\nram_mb = 10\n[name]\nar = "m"\nen = "m"\nde = "m"\n[[datei]]\nrole = "stt"\nrepo = "wer/hoeren"\npath = "ggml-tiny.bin"\nlicence = "MIT"\n' >"$T/mini.quelle.toml"
 HOLEN=(env "ULTAR_MODELLQUELLE=http://127.0.0.1:$(cat "$T/hf.port")" "ULTAR_MODELPACK=$ULTAR_TOOLS/ultar-modelpack" ULTAR_MODELL_PAUSE=0
   python3 -I "$R/modell-holen.py")
 "${HOLEN[@]}" festlegen "$T/mini.quelle.toml" >/dev/null && "${HOLEN[@]}" holen "$T/mini.quelle.toml" "$T/hf-arbeit" "$T/modell-in" >/dev/null \
