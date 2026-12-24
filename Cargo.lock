@@ -4128,12 +4128,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lz4_flex"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
-
-[[package]]
 name = "lzma-rust2"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10820,25 +10814,6 @@ dependencies = [
  "ultar-hal-pci",
  "ultar-uac",
  "ultar-usbnetz",
-]
-
-[[package]]
-name = "ultar-verbund"
-version = "0.9.10"
-dependencies = [
- "base64 0.22.1",
- "hmac 0.13.0",
- "lz4_flex",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "snow",
- "socket2",
- "tungstenite",
- "ultar-hal-linux",
- "ultar-sprache",
- "ureq 2.12.1",
 ]
 
 [[package]]

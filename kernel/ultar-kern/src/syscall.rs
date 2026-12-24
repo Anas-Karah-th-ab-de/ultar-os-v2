@@ -1649,7 +1649,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
             }
         }
-        if acc != 0 && (path == "/proc/ultar/firewall" || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && path == "/proc/ultar/firewall" && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }

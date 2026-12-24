@@ -41,17 +41,6 @@ if [ -x $UI ]; then
   printf 'exec = "/bin/bash"\nargs = ["-c", "while true; do date > /run/herzschlag; sleep 1; done"]\nrestart = "always"\n' > $R/etc/ultar/services/herzschlag.toml
   printf 'exec = "/bin/bash"\nargs = ["-c", "echo Dienst hallo laeuft unter ultar-init auf dem Ultar-Kern; sleep 2; echo Dienst hallo fertig"]\noneshot = true\nrestart = "never"\n' > $R/etc/ultar/services/hallo.toml
 fi
-# Ultar-Verbund (falls gebaut) samt Bibliotheken
-UV=target/release/ultar-verbund
-if [ -x $UV ]; then
-  cp $UV $R/usr/bin/ultar-verbund
-  for l in $(ldd "$UV" | grep -o '/[^ ]*'); do
-    d=$R$(dirname "$l"); mkdir -p "$d"; cp -L "$l" "$d/" 2>/dev/null || true
-    b=$(basename "$l"); [ -e $R/usr/lib/x86_64-linux-gnu/$b ] || cp -L "$l" $R/usr/lib/x86_64-linux-gnu/
-  done
-  printf 'ultar-kern\n' > $R/etc/hostname
-  mkdir -p $R/etc/ultar/services; { echo 'manual = true'; sed '/^after/d;/^\[cgroup\]/,$d' rootfs/etc/ultar/services/verbund.toml; } > $R/etc/ultar/services/verbund.toml
-fi
 # Büro-Apps als Befehlszeile (udoc, statisch – reines Rust) mit Beispieldateien, falls gebaut
 UD=target/x86_64-unknown-linux-gnu/release/udoc
 if [ -x $UD ]; then

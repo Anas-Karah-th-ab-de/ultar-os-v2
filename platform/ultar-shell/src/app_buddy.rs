@@ -627,12 +627,6 @@ impl App {
                 return self.buddy_show_help(t);
             }
         }
-        // „auf Server: …“ → an das Gerät im Verbund weiterreichen (auch für eingelernte Sprachbefehle)
-        if let Some(geraet) = super::app_cloud::verbund_weiterleiten(&text) {
-            self.buddy.native = true;
-            self.buddy.answer = Some(format!("{} {geraet}", self.t("Sent to")));
-            return;
-        }
         match mind::understand(&text) {
             Some(Intent::Link(u)) => self.buddy_check(u),
             Some(Intent::Tool(c)) => {

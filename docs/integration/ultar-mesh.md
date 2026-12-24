@@ -7,8 +7,8 @@ Status: 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.
 The device mesh: the person's own devices find each other, are paired once with a six-digit code and hand
 work over – an activity ("continue on the other device"), files, the clipboard, computing jobs.
 Mining is not part of it.
-It replaces `system/services/ultar-verbund` (v1), which is still in the tree for the kernel's test disk only
-and is in no release image.
+It replaced `ultar-verbund` (v1), which was removed on 2026-12-24 with its kernel part, its user (852), its ports
+(47800/47801) and its pages in the legacy surface (`docs/legacy/VERBUND.md`).
 
 ## Structure
 
@@ -179,8 +179,7 @@ could enter any key of their own under the account.
   whoever is signed in has a device key – so the statement is required, without a grace period. The
   protocol between mesh and relay has no version number; the versions differ by the field: an old mesh does
   not send it, gets `binding_required` and keeps trying with its pauses (every 30 s at most) until it is
-  updated. A new mesh at an old server is accepted (the server passes over the field). The old service
-  `ultar-verbund` (v1) sends no statement and is refused by the new server.
+  updated. A new mesh at an old server is accepted (the server passes over the field).
 - **One check, three places.** Signed in `ultar-cloud`, checked in the mesh and in the server. The server
   is a workspace of its own without shared code with the device crates (as with the transcripts in
   `identity.rs`), so the order of the bytes is written there once more. A reference value in the tests of

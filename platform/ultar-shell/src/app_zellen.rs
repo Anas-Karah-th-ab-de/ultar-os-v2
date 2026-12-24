@@ -116,12 +116,7 @@ impl App {
             }
             for n in namen {
                 let mut on = erlaubt.contains(&n);
-                let titel = if n == "verbund" {
-                    format!("{n} · {}", self.t("Device cluster"))
-                } else {
-                    n.clone()
-                };
-                if ui.toggle_row(&mut y, &titel, None, &mut on) {
+                if ui.toggle_row(&mut y, &n, None, &mut on) {
                     let _ = zelle(&["netz", if on { "erlauben" } else { "verbieten" }, &n]);
                     crate::sys::memo_clear();
                 }

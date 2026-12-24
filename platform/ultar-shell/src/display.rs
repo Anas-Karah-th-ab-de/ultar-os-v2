@@ -32,7 +32,7 @@ enum Backend {
     },
     /// DECON (Samsung Exynos): ION-Puffer + S3CFB_WIN_CONFIG – der einzige Weg, der auf diesen Panels Bild zeigt
     Decon(crate::decon::Decon),
-    /// kein Anzeigegerät: Bild nur für das Teilen (Ultar-Verbund) – Geräte ohne Bildschirm
+    /// kein Anzeigegerät: das Bild geht nirgendwohin – Geräte ohne Bildschirm
     Virtuell,
 }
 
@@ -55,7 +55,7 @@ pub fn phys_to_logical(rot: u16, px: i32, py: i32, pw: i32, ph: i32) -> (i32, i3
 }
 
 impl Display {
-    /// virtueller Bildschirm (ohne Anzeigegerät), sichtbar über das Teilen im Ultar-Verbund
+    /// virtueller Bildschirm (ohne Anzeigegerät)
     pub fn virtuell(w: u32, h: u32) -> Self {
         Display {
             be: Backend::Virtuell,
@@ -255,8 +255,6 @@ impl Display {
     /// Bild ausgeben. `bright` 0..1 dunkelt per Software ab (wenn keine Hintergrundbeleuchtung steuerbar ist).
     /// Bei DRM wird direkt in den Bildspeicher geschrieben, ohne Zwischenkopie.
     pub fn present(&mut self, src: &[u32], lw: i32, rot: u16, bright: f32) {
-        // Bild teilen (Ultar-Verbund) – kostet nur etwas, wenn wirklich geteilt wird
-        crate::fern::bild(src, lw);
         let (pw, ph) = (self.w as usize, self.h as usize);
         match &mut self.be {
             Backend::Virtuell => {}

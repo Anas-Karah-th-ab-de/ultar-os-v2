@@ -17,7 +17,7 @@ pub const MAX_OPEN: u16 = 1024;
 pub struct FirewallState {
     /// The barrier is up and refuses what is not opened (`standard: alles zu`).
     pub up: bool,
-    /// Ports opened in it (the mesh's two included), at most [`MAX_OPEN`].
+    /// Ports opened in it (the mesh's included), at most [`MAX_OPEN`].
     pub open: u16,
 }
 
@@ -27,16 +27,8 @@ impl FirewallState {
     pub fn parse(text: &str) -> Option<FirewallState> {
         let mut lines = text.lines().map(str::trim);
         let up = lines.next()? == "standard: alles zu";
-        let mut open: u16 = 0;
-        for line in lines.filter(|l| l.starts_with("offen ")) {
-            // the mesh's line names two ports
-            let ports = if line.starts_with("offen verbund ") {
-                2
-            } else {
-                1
-            };
-            open = open.saturating_add(ports).min(MAX_OPEN);
-        }
+        let open = lines.filter(|l| l.starts_with("offen ")).count();
+        let open = u16::try_from(open).unwrap_or(MAX_OPEN).min(MAX_OPEN);
         Some(FirewallState { up, open })
     }
 
@@ -64,8 +56,9 @@ mod tests {
         let closed = "standard: alles zu\nping aus\nverworfen 12\n";
         let state = FirewallState::parse(closed).unwrap();
         assert!(state.closed());
-        let open = "standard: alles zu\noffen tcp 22\noffen verbund udp 47800 tcp 47801\nping an\n";
-        let state = FirewallState::parse(open).unwrap();
+        let mesh = "offen tcp 47810 nutzer 833\noffen udp 47810 nutzer 833\n";
+        let open = format!("standard: alles zu\noffen tcp 22\n{mesh}ping an\n");
+        let state = FirewallState::parse(&open).unwrap();
         assert_eq!(state, FirewallState { up: true, open: 3 });
         assert!(!state.closed());
         assert_eq!(FirewallState::parse(""), None);

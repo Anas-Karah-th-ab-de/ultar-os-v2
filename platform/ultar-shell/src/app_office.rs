@@ -377,7 +377,7 @@ impl App {
         let _ = crate::sys::save("office.toml", &c);
     }
 
-    /// Kann eine Büro-App die Datei öffnen? Dann Bildschirm dafür (Dateien-App, Verbund, Agent)
+    /// Kann eine Büro-App die Datei öffnen? Dann Bildschirm dafür (Dateien-App, Agent)
     pub(super) fn office_screen_for(path: &str) -> Option<Screen> {
         let k = kind_of(path)?;
         if k == 3 {

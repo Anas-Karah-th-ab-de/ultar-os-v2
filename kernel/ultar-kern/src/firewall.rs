@@ -5,8 +5,7 @@
 //!   (kein RST, keine ICMP-Antwort – ein Scanner sieht nur „gefiltert“), außer
 //!   – der Port ist geöffnet (`/proc/ultar/firewall`: `offen 22`, `zu 22`; beim Start aus `/etc/ultar/firewall`),
 //!     mit `nutzer <uid>` nur für einen Socket dieses Benutzers (`socket::Sock::uid`),
-//!   – es ist die Antwort auf eine eigene Verbindung (bestehende TCP-Verbindung, UDP-Gegenstelle, an die gesendet wurde),
-//!   – es sind die Ports des alten Verbunds, er ist AN, und der Socket gehört seinem Dienst (`VERBUND_NUTZER`).
+//!   – es ist die Antwort auf eine eigene Verbindung (bestehende TCP-Verbindung, UDP-Gegenstelle, an die gesendet wurde).
 //! * Ausgehend ist alles erlaubt, was nicht gesperrt ist (`sperre tcp 25`, `sperre ziel 169.254.169.254`):
 //!   `connect` und `sendto` eines Programms an ein gesperrtes Ziel enden mit `EPERM`.
 //! * Ping-Antworten nur, wenn `ping an`; IPv6 nur, wenn `ipv6 an` (`ip6.rs`), offene Ports dort nur für das eigene Netz.
@@ -31,8 +30,8 @@ pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 /// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe
 pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel) -> bool {
     let erlaubt = match src {
-        Ip::V4(a) => eingehend4(proto, a, dport, ziel),
-        // über IPv6 ist ein offener Port nur aus dem eigenen Netz zu erreichen; der alte Verbund spricht nur IPv4
+        Ip::V4(a) => REGELN.lock().eingehend(proto, a, dport, ziel),
+        // über IPv6 ist ein offener Port nur aus dem eigenen Netz zu erreichen
         Ip::V6(a) => {
             let nah = crate::ip6::near(a);
             REGELN.lock().eingehend6(proto, a, nah, dport, ziel)
@@ -44,11 +43,10 @@ pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel) -> bool {
     erlaubt
 }
 
-fn eingehend4(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> bool {
-    if crate::verbund::aktiv() && ultar_firewall::verbund_offen(proto, dport, ziel) {
-        return true;
-    }
-    REGELN.lock().eingehend(proto, src, dport, ziel)
+/// öffnet eine Regel diesen Port? Dort wartet ein Dienst oder kommt noch einer: ein solcher Port wird
+/// keinem Programm als freier gegeben (`socket::give_port`)
+pub fn vergeben(port: u16) -> bool {
+    REGELN.lock().offene().iter().any(|o| o.port == port)
 }
 
 /// darf ein Rahmen, der über eine Netzkarte kam, angesehen werden? (nie mit Loopback-Absender oder
@@ -107,9 +105,6 @@ pub fn befehl(z: &str) -> Result<String, String> {
 
 pub fn text() -> String {
     let mut s = REGELN.lock().text();
-    if crate::verbund::aktiv() {
-        s += &alloc::format!("offen verbund udp {} tcp {} nutzer {}\n", crate::verbund::UDP_PORT, crate::verbund::TCP_PORT, ultar_firewall::VERBUND_NUTZER);
-    }
     s += &alloc::format!("verworfen {}\ngesperrt {}\nbeschaedigt {}\n", VERWORFEN.load(Ordering::Relaxed), GESPERRT.load(Ordering::Relaxed), BESCHAEDIGT.load(Ordering::Relaxed));
     s
 }

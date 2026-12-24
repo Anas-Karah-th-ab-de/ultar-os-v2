@@ -11,7 +11,7 @@
   angriff.py absender <ziel> <iface> <port>   Datagramme mit unmöglichem Absender und Bruchstücke an einen UDP-Port
   angriff.py summen  <ziel> <iface> <tcp> <udp>  SYN und Datagramme mit richtiger, falscher und ohne Prüfsumme
   angriff.py stau    <ziel> <iface> <port>  20 Verbindungen und 10 halboffene an einen Dienst, der nie annimmt und schließt
-  angriff.py verbund <ziel>             Verbindung an TCP 47801 und Datagramme an UDP 47800 (Ports des alten Verbunds)
+  angriff.py verbund <ziel>             Verbindung an TCP 47810 und Datagramme an UDP 47810 (Port des Geräteverbunds)
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -92,7 +92,7 @@ def scan(ziel):
     # UDP-Probe und Ping
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(1.5)
     udp = []
-    for p in (8081, 47800, 53, 67, 123):
+    for p in (8081, 47810, 53, 67, 123):
         try:
             u.sendto(b"probe", (ziel, p)); u.recvfrom(64); udp.append(p)
         except OSError:
@@ -117,7 +117,7 @@ def fuzz(ziel, iface, n):
     arten = {}
     for k in range(n):
         art = random.randrange(12)
-        dp = random.choice([8080, 8081, 47800, 47801, random.randrange(65536)])
+        dp = random.choice([8080, 8081, 47810, random.randrange(65536)])
         if art == 0:      # reiner Zufall
             f = os.urandom(random.randrange(0, 1600))
         elif art == 1:    # IPv4 mit falscher IHL
@@ -143,11 +143,11 @@ def fuzz(ziel, iface, n):
             seg = os.urandom(random.randrange(8, 100))
             f = zm + me + b"\x08\x00" + ip_hdr(src, ziel, random.choice([6, 17]), len(seg), frag=random.choice([0x2000, 0x0001, 0x3fff, 0x1fff])) + seg
         elif art == 8:    # Rundruf-Müll auf den Verbund-Port
-            seg = struct.pack("!HHHH", 47800, 47800, 8 + 200, 0) + os.urandom(200)
+            seg = struct.pack("!HHHH", 47810, 47810, 8 + 200, 0) + os.urandom(200)
             f = b"\xff" * 6 + me + b"\x08\x00" + ip_hdr(src, "255.255.255.255", 17, len(seg)) + seg
         elif art == 9:    # gefälschte JSON-Meldung (überlang, falsche Felder)
             js = b'{"v":1,"k":"' + b"A" * random.randrange(0, 3000) + b'","n":"x","aktiv":true,"p":99999999999}'
-            seg = struct.pack("!HHHH", 47800, 47800, 8 + len(js), 0) + js
+            seg = struct.pack("!HHHH", 47810, 47810, 8 + len(js), 0) + js
             f = b"\xff" * 6 + me + b"\x08\x00" + ip_hdr(src, "255.255.255.255", 17, len(seg)) + seg
         elif art == 10:   # Riesenrahmen
             f = zm + me + b"\x08\x00" + os.urandom(random.randrange(1500, 9000))
@@ -270,8 +270,8 @@ def stau(ziel, iface, port):
 def verbund(ziel):
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     for _ in range(3):
-        u.sendto(b"probe", (ziel, 47800)); time.sleep(0.1)
-    return hallo(ziel, 47801)
+        u.sendto(b"probe", (ziel, 47810)); time.sleep(0.1)
+    return hallo(ziel, 47810)
 
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""

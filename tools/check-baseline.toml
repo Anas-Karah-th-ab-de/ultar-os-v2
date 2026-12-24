@@ -320,36 +320,6 @@ count = 5
 
 [[entry]]
 rule = "paths"
-path = "system/services/ultar-verbund/src/bin/ultar-verbund.rs"
-count = 2
-
-[[entry]]
-rule = "paths"
-path = "system/services/ultar-verbund/src/config.rs"
-count = 1
-
-[[entry]]
-rule = "paths"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 1
-
-[[entry]]
-rule = "paths"
-path = "system/services/ultar-verbund/src/mining.rs"
-count = 2
-
-[[entry]]
-rule = "paths"
-path = "system/services/ultar-verbund/src/ressourcen.rs"
-count = 5
-
-[[entry]]
-rule = "paths"
-path = "system/services/ultar-verbund/src/ton.rs"
-count = 1
-
-[[entry]]
-rule = "paths"
 path = "system/services/ultar-zellen/src/gpu.rs"
 count = 7
 
@@ -797,46 +767,6 @@ count = 9
 rule = "text"
 path = "system/services/ultar-sshd/src/steuern.rs"
 count = 11
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/bildschirm.rs"
-count = 6
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/bin/ultar-verbund.rs"
-count = 26
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 12
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/kanal.rs"
-count = 3
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/mining.rs"
-count = 11
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/planer.rs"
-count = 1
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/web.rs"
-count = 1
-
-[[entry]]
-rule = "text"
-path = "system/services/ultar-verbund/src/weitergeben.rs"
-count = 1
 
 [[entry]]
 rule = "text"
@@ -1525,36 +1455,6 @@ count = 3
 
 [[entry]]
 rule = "size"
-path = "system/services/ultar-verbund/src/bin/ultar-verbund.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 5
-
-[[entry]]
-rule = "size"
-path = "system/services/ultar-verbund/src/mining.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "system/services/ultar-verbund/src/planer.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "system/services/ultar-verbund/src/relay.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "system/services/ultar-verbund/src/web.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "system/services/ultar-zellen/src/bin/zelle.rs"
 count = 2
 
@@ -1780,66 +1680,6 @@ count = 2
 
 [[entry]]
 rule = "unwrap"
-path = "system/services/ultar-verbund/src/bildschirm.rs"
-count = 9
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/bin/ultar-verbund.rs"
-count = 6
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/config.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/dienst.rs"
-count = 36
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/entdeckung.rs"
-count = 3
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/ident.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/kanal.rs"
-count = 2
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/mining.rs"
-count = 3
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/planer.rs"
-count = 17
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/relay.rs"
-count = 12
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/ton.rs"
-count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "system/services/ultar-verbund/src/web.rs"
-count = 3
-
-[[entry]]
-rule = "unwrap"
 path = "system/services/ultar-vpn/src/lib.rs"
 count = 2
 
@@ -2017,11 +1857,6 @@ count = 1
 rule = "linux-calls"
 path = "system/core/ultar-secure/src/udata.rs"
 count = 1
-
-[[entry]]
-rule = "linux-calls"
-path = "system/services/ultar-verbund/src/mining.rs"
-count = 2
 
 [[entry]]
 rule = "linux-calls"

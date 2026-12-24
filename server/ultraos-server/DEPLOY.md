@@ -229,7 +229,7 @@ Kontos weiter, begrenzt Puffer (512 Rahmen je Verbindung, 70 KB je Rahmen, 64 Ve
 Geräteschlüssel eines aktiven Geräts desselben Kontos eingetragen und am Relais angenommen (`API.md` §4,
 `docs/DEVICE-IDENTITY.md` §4.1) – eine erbeutete Relais-Marke allein trägt nichts mehr ein. Beim Ausrollen:
 - **Erst die Geräte, dann der Server.** Ein neuer Verbund läuft auch am alten Server; ein alter Verbund
-  (und der v1-Dienst `ultar-verbund`) wird vom neuen Server mit `binding_required` abgewiesen, bis er
+  wird vom neuen Server mit `binding_required` abgewiesen, bis er
   aktualisiert ist – er fragt dann höchstens alle 30 s erneut.
 - Die Migration auf Schema 4 ergänzt nur die Spalte `verbund_geraete.geraet`. Einträge von vorher bleiben
   zunächst in der Liste und verschwinden, sobald sich ein Gerät ihres Kontos mit Beglaubigung anmeldet.

@@ -1297,10 +1297,6 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
-    if path == "/proc/ultar/verbund" {
-        crate::verbund::proc_schreiben(&data);
-        return Ok(());
-    }
     if path == "/proc/ultar/firewall" {
         for z in core::str::from_utf8(&data).unwrap_or("").lines() {
             let _ = crate::firewall::befehl(z);

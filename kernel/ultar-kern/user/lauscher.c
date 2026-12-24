@@ -94,17 +94,16 @@ static void order(const char *path, const char *line) {
   if (fd >= 0) close(fd);
 }
 
-// the ports of the older device group (UDP 47800, TCP 47801) while it is on, held by user `uid` for `secs` seconds;
-// says what arrives: "VERBUND-<uid> udp|tcp"
+// the device mesh's port (47810, TCP and UDP), opened for its user alone, held by user `uid` for `secs` seconds; says
+// what arrives: "VERBUND-<uid> udp|tcp"
 static void verbund(int uid, int secs) {
   pid_t k = fork();
   if (k == 0) {
     if (uid && setuid(uid)) { perror("setuid"); _exit(1); }
     int t = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in a = {AF_INET, htons(47801), {0}};
-    if (bind(t, (void *)&a, sizeof a) || listen(t, 4)) { perror("tcp 47801"); _exit(1); }
-    a.sin_port = htons(47800);
-    if (bind(u, (void *)&a, sizeof a)) { perror("udp 47800"); _exit(1); }
+    struct sockaddr_in a = {AF_INET, htons(47810), {0}};
+    if (bind(t, (void *)&a, sizeof a) || listen(t, 4)) { perror("tcp 47810"); _exit(1); }
+    if (bind(u, (void *)&a, sizeof a)) { perror("udp 47810"); _exit(1); }
     printf("VERBUND-BEREIT-%d\n", uid); fflush(stdout);
     struct pollfd p[2] = {{t, POLLIN, 0}, {u, POLLIN, 0}};
     for (int i = 0; i < secs * 10; i++) {
@@ -135,12 +134,12 @@ int main(int argc, char **argv) {
   printf("PHASE2\n"); fflush(stdout);
   pid_t s = fork();
   if (s == 0) { stau(30); _exit(0); }
-  // the older device group on: held by root the ports stay invisible, held by its own service (852) they are open
-  order("/proc/ultar/verbund", "an");
+  // the mesh's port as the image opens it (rootfs/etc/ultar/firewall): held by root it stays invisible, held by the
+  // mesh's own user (833) it is open
+  rule("offen 47810 nutzer 833\noffen udp 47810 nutzer 833\n");
   show("/proc/ultar/firewall", -1);
   verbund(0, 14);
-  verbund(852, 14);
-  order("/proc/ultar/verbund", "aus");
+  verbund(833, 14);
   printf("VERBUND-ENDE\n"); fflush(stdout);
   sleep(p2 > 28 ? p2 - 28 : 0);
   show("/proc/meminfo", 2);
