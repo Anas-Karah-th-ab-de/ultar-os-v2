@@ -194,7 +194,7 @@ impl State {
                     self.title_button(key, button);
                 }
             }
-            Some(PointerGrab::Drag(source)) => self.drop_on_pointer(source),
+            Some(PointerGrab::Drag(_)) => self.drop_on_pointer(),
             _ => {}
         }
         self.update_hover();

@@ -246,9 +246,20 @@ impl Ui {
     /// The drop target under `pos` for a drag of `dragged` (never the dragged node or a
     /// node inside it).
     pub(crate) fn drop_target_at(&self, pos: Point, dragged: NodeId) -> Option<NodeId> {
+        self.drop_target_of(pos, |id| !self.is_inside(id, dragged))
+    }
+
+    /// The drop target ([`Ui::set_drop_target`]) under `pos` for data dragged in from another
+    /// window.
+    pub fn drop_target(&mut self, pos: Point) -> Option<NodeId> {
+        self.layout();
+        self.drop_target_of(pos, |_| true)
+    }
+
+    fn drop_target_of(&self, pos: Point, may: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         self.reachable().iter().rev().copied().find(|id| {
             self.nodes[id.index()].drop_target
-                && !self.is_inside(*id, dragged)
+                && may(*id)
                 && !self.is_disabled(*id)
                 && self.visible_at(*id, pos)
         })

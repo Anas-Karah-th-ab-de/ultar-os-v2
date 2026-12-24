@@ -19,7 +19,7 @@ impl State {
         if code == 58 && state == KeyState::Pressed {
             self.keyboard.caps_lock = !self.keyboard.caps_lock;
         }
-        if self.secure_attention(code, state) {
+        if self.secure_attention(code, state) || self.drag_key(code, state) {
             return;
         }
         if self.layout_keys(code, state) {

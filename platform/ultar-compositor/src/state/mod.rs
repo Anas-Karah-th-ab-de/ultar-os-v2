@@ -389,6 +389,7 @@ impl State {
                 .collect(),
             None => return,
         };
+        self.drag_client_gone(client);
         for key in keys {
             self.destroy_surface(key);
         }

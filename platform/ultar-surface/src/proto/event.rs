@@ -419,6 +419,8 @@ pub enum Event {
     SelectionOrigin(Option<super::ClipOrigin>),
     /// Answer to `FrontWindow`: the window the person works in, if the helper may know it.
     FrontWindow(Option<super::FrontWindow>),
+    /// Data is dragged over the client's surface, or its own drag got further (`proto::drag`).
+    Drag(super::DragEvent),
 }
 
 impl Event {
@@ -470,6 +472,7 @@ impl Event {
             Event::AppLook(_) => super::app_look::EVENT_OPCODE,
             Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
             Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
+            Event::Drag(_) => super::drag::EVENT_OPCODE,
         }
     }
 
