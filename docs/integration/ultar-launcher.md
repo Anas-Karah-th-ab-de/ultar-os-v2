@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -733,14 +733,19 @@ Tests in the tree (not run again on 2026-12-05):
   `two_jobs_run_at_once_each_in_a_cell_of_its_own` runs two cells of one launcher); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives
   `EPERM` there.
+* The two findings (6.1a), Ultar kernel in QEMU, 2026-12-24: `fstat` answered by the name a file was opened under, so
+  after `rename` a descriptor showed another file's inode and the launcher refused the second save. Static
+  `handover_apps` on the kernel before the change: `an_app_saves_through_the_launcher_…` and
+  `saving_into_a_file_handed_over_…` red as on the device; with `ofile/gone.rs` both green. The tests that need a
+  link (6 of `handover`, 1 of `handover_apps`) break off there as „NICHT GEPRÜFT“ (`EPERM` in `/tmp`).
 
 ## Open
 
-- see OFFEN-PLAN 6.1a – saving through the launcher on the device: two findings of `tests/handover.rs`.
+- see OFFEN-PLAN 6.1a – the corrected kernel has not run `tests/handover_apps.rs` on the device.
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
-- see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
+- see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device with the turns (Linux: green).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app; store paths and the question untested on the device.
+- see OFFEN-PLAN 2.6b – store paths, the cache folders and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2 – `launcher.pick`: Store apps, Ultar Office, the device.
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.

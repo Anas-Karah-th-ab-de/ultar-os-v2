@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -573,19 +573,17 @@ Branch `offen/fn6-verbund-netz` (Linux, 2026-12-21; `cargo test -p ultar-mesh` w
 - 6.10: `tests/clip_e2e` step 6 (real compositor with a lock screen: copied while locked, pasted after the
   unlock; without the held entry red); 6.9: `ultar-notifyd` `tests/mirror.rs`.
 
-Not run: `ultar-launcher` and `ultar-mesh` as the real services together on the real bus (`--files launcher`
-and `MeshService::start` are covered by no test); Files, helper, shells and apps together as processes; two
-real devices.
+Not run: Files, helper, shells and apps together as processes; two real devices.
 
 ## Open
 
 - see OFFEN-PLAN 6.1b – the link test of `files_gate` on the device (3.13: `symlink()` in `/tmp`).
-- see OFFEN-PLAN 6.1c – launcher and mesh together as real services.
+- see OFFEN-PLAN 6.1c – launcher and mesh together as real services on the device (Linux: `tests/real_launcher/`).
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
 - see OFFEN-PLAN 6.4 – "continue there": Ultar Office, unsaved changes, the place in the file (the dialog is built, the browser reports).
-- see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
-- see OFFEN-PLAN 6.6 – an image without the mesh.
+- see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel and a lent job on the device; nothing is lent in the image.
+- see OFFEN-PLAN 6.6 – no image was built with `OHNE_VERBUND=1` yet.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.

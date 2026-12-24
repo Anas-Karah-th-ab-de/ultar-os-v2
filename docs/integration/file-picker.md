@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -300,7 +300,8 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 
 ## Open
 
-- see OFFEN-PLAN 6.1a – the two findings of `handover` on the device.
+- see OFFEN-PLAN 6.1a – the two findings of `handover` on the device came from the kernel (a descriptor was judged by the
+  name it was opened under, `ultar-launcher.md`); closed on the Ultar kernel in QEMU 2026-12-24, the device run is missing.
 - see OFFEN-PLAN 6.1b, 3.13 – link tests on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 9.1, 9.2a – the same runs on a device.
 - see OFFEN-PLAN 9.2b – the frame in phone mode.
