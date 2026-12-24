@@ -29,10 +29,10 @@ impl Pick {
     /// Whether the area `area` is offered.
     pub fn offers(&self, area: &AreaId) -> bool {
         let name = match area {
-            AreaId::Drive(_) => "removable",
+            AreaId::Drive(_) => "removable".to_owned(),
             other => other.dir_name(),
         };
-        (self.within.as_ref()).is_none_or(|w| w.iter().any(|offered| offered == name))
+        self.within.as_ref().is_none_or(|w| w.contains(&name))
     }
 }
 
