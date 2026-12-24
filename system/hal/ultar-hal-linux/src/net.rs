@@ -173,6 +173,12 @@ impl WifiNegotiated {
 }
 
 impl Interfaces {
+    /// The number of interface `name` (sockets are bound to it by number).
+    pub fn index(&self, name: &str) -> Option<u32> {
+        let file = self.root.join("sys/class/net").join(name).join("ifindex");
+        std::fs::read_to_string(file).ok()?.trim().parse().ok()
+    }
+
     /// What the driver of Wi-Fi interface `name` negotiated (`None`: it does not say).
     pub fn wifi_negotiated(&self, name: &str) -> Option<WifiNegotiated> {
         if name.is_empty() || name.contains(['/', '.']) {

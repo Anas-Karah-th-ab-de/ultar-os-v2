@@ -86,7 +86,8 @@ impl WifiSide {
             ip,
             Saved::load(self.saved.clone()),
             Box::new(|b| getrandom::getrandom(b).is_ok()),
-        );
+        )
+        .with_helper(Box::new(crate::sign_in::OverBus(bus.client().clone())));
         let poster = bus.poster();
         let changed = Box::new(move |link: WifiLink, air: Option<crate::wifi::Joined>| {
             let _ = poster.post(Box::new(move |svc: &mut NetService, bus| {

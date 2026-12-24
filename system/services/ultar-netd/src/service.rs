@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
     Forget, Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, NetworkId,
-    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetIpv6, SetRule, SetWifi, TryIpv4,
-    WifiRadio, Wired, SERVICE,
+    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetIpv6, SetRule, SetWifi,
+    SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -80,6 +80,8 @@ pub struct NetService {
     /// The person's rules for networks (`net.set_rule`).
     rules: Rules,
     ipv6: crate::ipv6::Ipv6Side,
+    /// The sign-in at a cable (802.1X).
+    cable: more::Cables,
     fixed6: crate::ipv6::Fixed,
     /// When the settings service may be asked again (`None`: at once).
     ask_settings: Option<Instant>,
@@ -105,6 +107,7 @@ impl NetService {
             ipv6: crate::ipv6::Ipv6Side::new(&root),
             fixed6: store::load(&state_dir.join(FIXED6)).unwrap_or_default(),
             ask_settings: None,
+            cable: more::Cables::load(&state_dir),
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
@@ -419,49 +422,6 @@ impl NetService {
             bus.log(Record::new(Level::Warn, "netd.not_saved"));
         }
     }
-
-    /// Switches the Wi-Fi radio (and leaves airplane mode when it is switched on).
-    pub fn set_wifi(&mut self, on: bool) -> NetOutcome {
-        let wlan: Vec<_> = self
-            .rfkill
-            .radios()
-            .into_iter()
-            .filter(|r| r.kind == RadioKind::Wlan)
-            .collect();
-        if wlan.is_empty() {
-            return NetOutcome::NoDevice;
-        }
-        if on && wlan.iter().any(|r| r.hard) {
-            return NetOutcome::SwitchOff;
-        }
-        let result = outcome(self.rfkill.set(RadioKind::Wlan, !on));
-        if result == NetOutcome::Done {
-            self.saved.wifi_on = on;
-            if on {
-                self.saved.airplane = false;
-            }
-        }
-        result
-    }
-
-    /// Switches airplane mode: every radio off, or back as wanted before.
-    pub fn set_airplane(&mut self, on: bool) -> NetOutcome {
-        let radios = self.rfkill.radios();
-        if radios.is_empty() {
-            return NetOutcome::NoDevice;
-        }
-        for kind in RADIOS {
-            if !radios.iter().any(|r| r.kind == kind) {
-                continue;
-            }
-            let block = on || (kind == RadioKind::Wlan && !self.saved.wifi_on);
-            if let Err(e) = self.rfkill.set(kind, block) {
-                return outcome(Err(e));
-            }
-        }
-        self.saved.airplane = on;
-        NetOutcome::Done
-    }
 }
 
 impl Service for NetService {
@@ -484,6 +444,7 @@ impl Service for NetService {
             }
         }
         self.wifi.start(bus);
+        self.start_cables(bus);
         self.keep_fixed();
         self.store_fixed(bus);
         self.prober = Some(Prober::start(self.target.clone()));
@@ -549,6 +510,8 @@ impl Service for NetService {
             }),
             m if m == SetRule::METHOD => request.decode::<SetRule>().map(|c| self.set_rule(c.rule)),
             m if m == SetIpv6::METHOD => request.decode::<SetIpv6>().map(|c| self.set_ipv6(&c)),
+            m if m == SetWiredSignIn::METHOD => (request.decode::<SetWiredSignIn>())
+                .map(|c| self.set_wired_sign_in(c.sign_in, bus)),
             _ => return self.other_request(request, bus),
         };
         match result {
@@ -568,6 +531,7 @@ impl Service for NetService {
         // the settings service may have come after this one
         self.read_settings(bus);
         self.follow_ipv6(bus);
+        self.follow_cables();
         if self.trial_due(Instant::now()) {
             bus.log(Record::new(Level::Info, "netd.ipv4_taken_back"));
             self.store_fixed(bus);

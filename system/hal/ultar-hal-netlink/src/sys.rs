@@ -45,6 +45,28 @@ pub fn add_membership(fd: BorrowedFd<'_>, group: u32) -> Result<(), Errno> {
     }
 }
 
+/// Binds a packet socket to interface number `ifindex` for frames of the type `ethertype`.
+pub fn bind_to_link(fd: BorrowedFd<'_>, ifindex: u32, ethertype: u16) -> Result<(), Errno> {
+    // SAFETY: `sockaddr_ll` is plain numbers and an array of bytes: all zero is a valid value.
+    let mut a: libc::sockaddr_ll = unsafe { std::mem::zeroed() };
+    a.sll_family = libc::AF_PACKET as u16;
+    a.sll_protocol = ethertype.to_be();
+    a.sll_ifindex = i32::try_from(ifindex).map_err(|_| Errno::INVAL)?;
+    // SAFETY: `a` is a live local structure of exactly the length passed; `bind` only reads it.
+    let r = unsafe {
+        libc::bind(
+            fd.as_raw_fd(),
+            std::ptr::from_ref(&a).cast(),
+            std::mem::size_of_val(&a) as libc::socklen_t,
+        )
+    };
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(last())
+    }
+}
+
 /// Binds a socket to one interface (`SO_BINDTODEVICE`).
 pub fn bind_to_device(fd: BorrowedFd<'_>, name: &str) -> Result<(), Errno> {
     let mut buf = [0u8; IFNAMSIZ];

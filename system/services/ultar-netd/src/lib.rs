@@ -35,6 +35,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod cable;
 pub mod calls;
 mod calls_saved;
 pub mod dns;

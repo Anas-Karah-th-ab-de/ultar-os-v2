@@ -1,13 +1,17 @@
-//! What the service does beside interfaces and radios: the settings it follows, and IPv6
-//! ([`crate::ipv6`]).
+//! What the service does beside the interfaces: the settings it follows, IPv6 ([`crate::ipv6`]), the
+//! radio switches, and the sign-in at a cable ([`crate::cable`]).
 
-use super::{NetService, FIXED6};
+use super::{outcome, NetService, FIXED6, RADIOS};
+use crate::cable::{CableSide, Wire};
+use crate::sign_in::OverBus;
 use crate::{ipv6, time};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::net::{NetOutcome, SetIpv6};
+use ultar_bus::messages::net::{NetOutcome, SetIpv6, SignIn, WiredSignIn};
 use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_hal::HalError;
-use ultar_hal_linux::net::Interface;
+use ultar_hal_linux::net::{Interface, Ipv4Request};
+use ultar_hal_linux::rfkill::RadioKind;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{store, Bus};
 
@@ -15,7 +19,99 @@ use ultar_svckit::{store, Bus};
 /// keep a helper thread of this service busy.
 const ASK_EVERY: Duration = Duration::from_secs(30);
 
+/// The sign-in at a cable: the thread that does it, and what is kept (0600).
+pub struct Cables {
+    side: CableSide,
+    file: PathBuf,
+    sign_in: Option<SignIn>,
+}
+
+impl Cables {
+    /// The sign-in kept below `dir`.
+    pub fn load(dir: &Path) -> Cables {
+        let file = dir.join("cable-eap");
+        Cables {
+            side: CableSide::default(),
+            sign_in: store::load(&file).ok(),
+            file,
+        }
+    }
+}
+
+/// `aa:bb:cc:dd:ee:ff` as bytes.
+fn mac_of(text: &str) -> Option<[u8; 6]> {
+    let mut mac = [0; 6];
+    let mut parts = text.split(':');
+    for b in &mut mac {
+        *b = u8::from_str_radix(parts.next()?, 16).ok()?;
+    }
+    parts.next().is_none().then_some(mac)
+}
+
 impl NetService {
+    /// The sign-in for cables, if one is kept.
+    pub(super) fn start_cables(&mut self, bus: &Bus<'_, Self>) {
+        self.follow_cables();
+        if self.cable.sign_in.is_some() {
+            self.run_cables(bus);
+        } else {
+            bus.retain(&WiredSignIn::default());
+        }
+    }
+
+    fn run_cables(&mut self, bus: &Bus<'_, Self>) {
+        let poster = bus.poster();
+        let news = Box::new(move |state: WiredSignIn, renew: Option<String>| {
+            let _ = poster.post(Box::new(move |svc: &mut NetService, bus| {
+                bus.retain(&state);
+                if let Some(name) = renew {
+                    // the switch lets this device in only now: ask for the address at once
+                    let _ = svc.interfaces.set_ipv4(&name, &Ipv4Request::Renew);
+                }
+            }));
+        });
+        let helper = Box::new(OverBus(bus.client().clone()));
+        let sign_in = self.cable.sign_in.clone();
+        self.cable.side.sign_in(sign_in, helper, news);
+    }
+
+    /// Tells the thread which cables are plugged in.
+    pub(super) fn follow_cables(&mut self) {
+        let wire = |i: Interface| {
+            Some(Wire {
+                index: self.interfaces.index(&i.name)?,
+                mac: mac_of(i.mac.as_deref()?)?,
+                name: i.name,
+            })
+        };
+        let list = self.interfaces.list().into_iter();
+        let wires = list.filter(|i| !i.wireless && i.up).filter_map(wire);
+        self.cable.side.wires(wires.collect());
+    }
+
+    /// `net.set_wired_sign_in`.
+    pub(super) fn set_wired_sign_in(
+        &mut self,
+        s: Option<SignIn>,
+        bus: &Bus<'_, Self>,
+    ) -> NetOutcome {
+        let file = &self.cable.file;
+        let kept = match &s {
+            Some(s) => store::save(file, s).is_ok(),
+            None => !file.exists() || std::fs::remove_file(file).is_ok(),
+        };
+        if !kept {
+            return NetOutcome::Failed;
+        }
+        let off = s.is_none();
+        self.cable.sign_in = s;
+        self.run_cables(bus);
+        if off {
+            bus.retain(&WiredSignIn::default());
+        }
+        NetOutcome::Done
+    }
+
     /// Asks the settings service for the settings this service follows, until it answered once.
     pub(super) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
         let known = time::known() && self.ipv6.known();
@@ -98,5 +194,48 @@ impl NetService {
             bus.retain(&state);
         }
         list.iter().flat_map(ipv6::dns).collect()
+    }
+
+    /// Switches the Wi-Fi radio (and leaves airplane mode when it is switched on).
+    pub fn set_wifi(&mut self, on: bool) -> NetOutcome {
+        let wlan: Vec<_> = self
+            .rfkill
+            .radios()
+            .into_iter()
+            .filter(|r| r.kind == RadioKind::Wlan)
+            .collect();
+        if wlan.is_empty() {
+            return NetOutcome::NoDevice;
+        }
+        if on && wlan.iter().any(|r| r.hard) {
+            return NetOutcome::SwitchOff;
+        }
+        let result = outcome(self.rfkill.set(RadioKind::Wlan, !on));
+        if result == NetOutcome::Done {
+            self.saved.wifi_on = on;
+            if on {
+                self.saved.airplane = false;
+            }
+        }
+        result
+    }
+
+    /// Switches airplane mode: every radio off, or back as wanted before.
+    pub fn set_airplane(&mut self, on: bool) -> NetOutcome {
+        let radios = self.rfkill.radios();
+        if radios.is_empty() {
+            return NetOutcome::NoDevice;
+        }
+        for kind in RADIOS {
+            if !radios.iter().any(|r| r.kind == kind) {
+                continue;
+            }
+            let block = on || (kind == RadioKind::Wlan && !self.saved.wifi_on);
+            if let Err(e) = self.rfkill.set(kind, block) {
+                return outcome(Err(e));
+            }
+        }
+        self.saved.airplane = on;
+        NetOutcome::Done
     }
 }

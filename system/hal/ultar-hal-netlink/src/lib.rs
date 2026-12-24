@@ -20,6 +20,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod attr;
+pub mod eapol;
 pub mod genl;
 pub mod nl80211;
 pub mod rtnl;

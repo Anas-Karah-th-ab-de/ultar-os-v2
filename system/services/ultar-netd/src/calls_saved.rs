@@ -5,8 +5,8 @@
 use crate::wifi::core::Command;
 use crate::wifi::saved::Choice;
 use ultar_bus::messages::net::{
-    JoinHidden, JoinOutcome, JoinReply, NetReply, Saved, SavedNetwork, SavedReply, SetAutoConnect,
-    WifiSecurity,
+    JoinHidden, JoinOutcome, JoinReply, JoinSignIn, JoinSignInReply, NetReply, Saved, SavedNetwork,
+    SavedReply, SetAutoConnect, WifiSecurity,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_netproto::ie::Security;
@@ -67,6 +67,18 @@ pub fn command(request: IncomingRequest) -> Result<Option<Command>, Box<Incoming
     let method = request.method().to_owned();
     if method == JoinHidden::METHOD {
         return Ok(join_hidden(request));
+    }
+    if method == JoinSignIn::METHOD {
+        let Ok(j) = request.decode::<JoinSignIn>() else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return Ok(None);
+        };
+        let reply = Box::new(move |(outcome, problem)| {
+            let _ = request.reply(&JoinSignInReply { outcome, problem });
+        });
+        let ssid = j.ssid.into_bytes();
+        let command = crate::wifi::sign_in::command(ssid, j.sign_in, j.remember, reply);
+        return Ok(Some(command));
     }
     if method == Saved::METHOD {
         if request.decode::<Saved>().is_err() {
