@@ -233,7 +233,9 @@ impl CaptureService {
         let busy = self.busy.clone();
         let socket = self.compositor.clone();
         let started = bus.later(move |client| {
-            let read = |read: ocr::Read| match read_text(client, &read) {
+            // what is at one point is told at once, or not at all
+            let quick = matches!(place, Where::Point(_));
+            let read = |read: ocr::Read| match (!quick).then(|| read_text(client, &read))? {
                 Some(ReadOutcome::Lines(lines)) => Some(lines),
                 _ => None,
             };

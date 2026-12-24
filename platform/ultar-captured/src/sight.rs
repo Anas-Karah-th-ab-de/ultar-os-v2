@@ -116,38 +116,75 @@ fn output_of(client: &mut Client, wanted: Option<u32>) -> Result<OutputInfo, See
     }
 }
 
+/// Smallest side in pixels from which a picture inside a window is worth reading.
+const PICTURE: (u32, u32) = (200, 100);
+/// Most pictures read for one look.
+const MAX_PICTURES: usize = 3;
+
+/// Reads the text in pictures of the screen, each output taken once.
+struct Pictures<'a, R> {
+    socket: &'a Path,
+    /// The recognition; `None`: this device cannot read.
+    read: R,
+    frames: Vec<(OutputId, Option<Frame>)>,
+    /// How many more may be read.
+    left: usize,
+}
+
+impl<R: Fn(Read) -> Option<Vec<TextLine>>> Pictures<'_, R> {
+    /// The lines of text in `cut` of `output`, as nodes in the screen's pixels.
+    fn lines(&mut self, output: OutputId, cut: Rect) -> Option<Vec<Node>> {
+        self.left = self.left.checked_sub(1)?;
+        let at = self.frames.iter().position(|(id, _)| *id == output);
+        let at = at.unwrap_or_else(|| {
+            let frame = grab_masked(self.socket, Some(output.0)).ok();
+            self.frames.push((output, frame));
+            self.frames.len() - 1
+        });
+        read_lines(self.frames.get(at)?.1.as_ref()?, cut, &self.read)
+    }
+}
+
 /// The windows of `told` for the helper; `read` reads the lines of a picture (`None`: this
-/// device cannot).
+/// device cannot): of a window without a tree, and of the larger pictures inside the others (a
+/// web page, a photo, a scanned page).
 pub fn windows(
     socket: &Path,
     told: Told,
     read: impl Fn(Read) -> Option<Vec<TextLine>>,
 ) -> Vec<Window> {
     let mut room = (MAX_NODES, MAX_TEXT);
-    let mut frames: Vec<(OutputId, Option<Frame>)> = Vec::new();
+    let mut pictures = Pictures {
+        socket,
+        read,
+        frames: Vec::new(),
+        left: MAX_PICTURES,
+    };
     let mut out = Vec::new();
     for tree in &told.trees {
         let Some(kind) = kind(tree.window.kind) else {
             continue;
         };
         let output = told.outputs.iter().find(|o| o.id == tree.window.output);
+        // the window's own place, or the part of it that was asked for
+        let shown = output.and_then(|output| {
+            let place = to_pixels(tree.window.area, output, tree.window.scale_milli);
+            match told.area.filter(|(o, _)| *o == output.id) {
+                Some((_, area)) => intersect(place, area),
+                None => Some(place),
+            }
+        });
         let (source, nodes) = if tree.told {
-            let nodes = tree.nodes.iter().filter_map(|n| node(n, tree, output));
-            (Source::Told, nodes.collect())
+            let mut nodes = Vec::new();
+            for node in tree.nodes.iter().filter_map(|n| node(n, tree, output)) {
+                let picture = picture_of(&node).and_then(|p| intersect(p, shown?));
+                nodes.push(node);
+                let lines = picture.and_then(|p| pictures.lines(tree.window.output, p));
+                nodes.extend(lines.unwrap_or_default());
+            }
+            (Source::Told, nodes)
         } else if kind == Kind::Window {
-            let area = told.area.filter(|(o, _)| *o == tree.window.output);
-            let lines = output.and_then(|output| {
-                let place = window_pixels(tree, output);
-                let cut = area.map_or(Some(place), |(_, area)| intersect(place, area))?;
-                let at = frames.iter().position(|(id, _)| *id == output.id);
-                let at = at.unwrap_or_else(|| {
-                    let frame = grab_masked(socket, Some(output.id.0)).ok();
-                    frames.push((output.id, frame));
-                    frames.len() - 1
-                });
-                read_lines(frames.get(at)?.1.as_ref()?, cut, &read)
-            });
-            match lines {
+            match shown.and_then(|cut| pictures.lines(tree.window.output, cut)) {
                 Some(lines) => (Source::Read, lines),
                 None => (Source::Unread, Vec::new()),
             }
@@ -163,6 +200,13 @@ pub fn windows(
         });
     }
     out
+}
+
+/// Where a node is that shows a picture of some size.
+fn picture_of(node: &Node) -> Option<Rect> {
+    let (x, y, w, h) = node.place;
+    let large = w >= PICTURE.0 && h >= PICTURE.1;
+    (node.role == TreeRole::Image.word() && large).then(|| Rect::new(x, y, w, h))
 }
 
 /// The kinds of surfaces the helper hears of (the compositor tells it no others).
@@ -250,10 +294,6 @@ fn to_pixels(r: Rect, output: &OutputInfo, scale_milli: u32) -> Rect {
         side(r.width),
         side(r.height),
     )
-}
-
-fn window_pixels(tree: &WholeTree, output: &OutputInfo) -> Rect {
-    to_pixels(tree.window.area, output, tree.window.scale_milli)
 }
 
 fn intersect(a: Rect, b: Rect) -> Option<Rect> {
@@ -376,7 +416,7 @@ mod tests {
             height: 4,
             data,
         };
-        let place = window_pixels(&tree(Vec::new(), false), &output());
+        let place = to_pixels(tree(Vec::new(), false).window.area, &output(), 2000);
         assert_eq!(place, Rect::new(2, 2, 4, 2));
         let part = crop(&frame, place).unwrap();
         let first = |i: usize| part.data[i * 4];
@@ -401,6 +441,18 @@ mod tests {
         assert_eq!(lines[0].name, "Rechnung");
         assert_eq!(lines[0].place, (3, 2, 3, 1));
         assert!(read_lines(&frame, place, &|_| None).is_none());
+    }
+
+    #[test]
+    fn only_a_picture_of_some_size_is_read() {
+        let node = |role: &str, w, h| Node {
+            role: role.into(),
+            place: (4, 5, w, h),
+            ..Node::default()
+        };
+        assert_eq!(picture_of(&node("image", 640, 480)), Some(Rect::new(4, 5, 640, 480)));
+        assert_eq!(picture_of(&node("image", 24, 24)), None, "an icon");
+        assert_eq!(picture_of(&node("button", 640, 480)), None);
     }
 
     #[test]

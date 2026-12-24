@@ -18,7 +18,8 @@ use ultar_surface::client::{self, WindowConfig};
 use ultar_surface::proto::Rights;
 use ultar_surface::ui::UiWindow;
 use ultar_svckit::testkit::{wait_until, World, WAIT};
-use ultar_ui::widgets::{Button, Label, Table, TextField};
+use ultar_ui::layout::Sizing;
+use ultar_ui::widgets::{Button, Label, PixelArea, Table, TextField};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -84,6 +85,9 @@ fn form(socket: PathBuf) {
         let table = Table::new(Label::data("Dateien"), columns)
             .rows(vec![vec![Label::data("a.txt"), Label::data("12 KB")]]);
         ui.add(root, table).unwrap();
+        // a picture (a web page, a scan): its text is read from the pixels
+        let area = PixelArea::new(Label::data("Seite"));
+        ui.add_sized(root, area, Sizing::grow(1)).unwrap();
         let client = client::Client::connect(&socket, "org.ultar.form").unwrap();
         let mut win = UiWindow::new(client, &WindowConfig::toplevel("Formular"), ui).unwrap();
         while win.dispatch(Some(Duration::from_millis(20))).is_ok() {}
@@ -135,6 +139,10 @@ fn check_the_form(form: &Window) {
     assert!(!format!("{form:?}").contains("geheim"));
     let cell = form.nodes.iter().find(|n| n.role == "cell" && n.name == "12 KB");
     assert_eq!(cell.unwrap().label, "Größe");
+    let page = form.nodes.iter().position(|n| n.name == "Seite").unwrap();
+    assert_eq!(form.nodes[page].role, "image");
+    let read = &form.nodes[page + 1];
+    assert_eq!((read.role.as_str(), read.name.as_str()), ("text", "Summe 120,00"));
 }
 
 fn daemon(world: &World, socket: &Path) -> ultar_svckit::testkit::Daemon {
