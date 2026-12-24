@@ -321,8 +321,8 @@ fn default_app_select(
     };
     let options = default_options(&cx.state.more, &item.key, current);
     let selected = options.iter().position(|o| o == current).unwrap_or(0);
-    let labels = options.iter().map(|o| Label::data(o)).collect();
-    let select = Select::new(label(&item.label, cx.tr), labels).selected(selected);
+    let labels = options.iter().map(|o| super::names::app(cx.tr, o));
+    let select = Select::new(label(&item.label, cx.tr), labels.collect()).selected(selected);
     cx.act(row, select, Act::PanelItem(index))
 }
 

@@ -337,6 +337,8 @@ pub enum Act {
     CloudRequests,
     /// Cloud model: the most tokens a month.
     CloudTokens,
+    /// Notifications of the open app: its switch `n` ([`crate::view::notify_app::KINDS`]).
+    NotifyApp(usize),
 }
 
 impl Act {
@@ -455,6 +457,8 @@ impl Act {
     fn page_id(self) -> Option<&'static str> {
         Some(match self {
             Act::OpenPage(SubPage::Developer) => "sharing.developer",
+            Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
+            Act::NotifyApp(_) => "notifications.app.set",
             Act::PageBack => "settings.page.back",
             Act::SshAdd => "sharing.key.add",
             Act::SshRemove(_) => "sharing.key.remove",

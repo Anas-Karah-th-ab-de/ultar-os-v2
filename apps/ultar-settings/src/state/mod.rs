@@ -38,6 +38,8 @@ pub enum SubPage {
     HelperMemory,
     /// Sharing › Developer access: the switch and the allowed keys.
     Developer,
+    /// Notifications › an app: what it may do (index into the installed apps).
+    NotifyApp(usize),
 }
 
 /// A row the search led to: shown highlighted for a short while.

@@ -43,6 +43,10 @@ pub const CHECKED_PANELS: [&str; 26] = [
     "emergency",
 ];
 
+/// What the settings of one app about its notifications begin with: they have a page of their
+/// own for each app and are no rows of the panel's page.
+const PER_APP: &str = "notifications.app.";
+
 /// Settings of those panels with an effect: who follows them.
 pub const WIRED: &[(&str, &str)] = &[
     // the developer access (ultar-sshd) refuses its screen, pointer and key commands without it
@@ -140,8 +144,21 @@ pub const WIRED: &[(&str, &str)] = &[
     ("network.ipv6", "netd"),
     // The power mode (quick settings), followed by displayd and the updater as well.
     ("power.mode", "shell + displayd + updated"),
-    // Do not disturb: the shell shows no banners.
-    ("notifications.do_not_disturb", "shell"),
+    // The notification service decides for each notification how it is shown and whether it is
+    // heard (`ultar-notifyd` `rules.rs`), "do not disturb" by hand and by the clock included;
+    // the shells and the lock screens follow what it says.
+    ("notifications.do_not_disturb", "notifyd + shell"),
+    ("notifications.dnd_schedule.enabled", "notifyd"),
+    ("notifications.dnd_schedule.start", "notifyd"),
+    ("notifications.dnd_schedule.end", "notifyd"),
+    ("notifications.lock_screen.show", "notifyd + lock"),
+    ("notifications.lock_screen.show_content", "notifyd + lock"),
+    // for each app on its own page ([`crate::view::notify_app`]), never as a row of the panel
+    ("notifications.app.<id>.enabled", "notifyd"),
+    ("notifications.app.<id>.banner", "notifyd + shell"),
+    ("notifications.app.<id>.sound", "notifyd"),
+    ("notifications.app.<id>.lock_screen", "notifyd + lock"),
+    ("notifications.app.<id>.important", "notifyd"),
     // The phone shell follows the location switch (the desktop has no location source).
     ("privacy.location", "phone shell"),
     // the camera service: off, no app gets pictures and `camera.prepare` says there is no
@@ -329,7 +346,7 @@ pub fn shown_rows(panel: &PanelInfo, planned: bool) -> Vec<(usize, &ItemInfo)> {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, i)| !i.template)
+        .filter(|(_, i)| !i.template && !i.key.starts_with(PER_APP))
         .filter(|(_, i)| planned || takes_effect(&panel.id, &i.key))
         .collect()
 }
@@ -477,6 +494,8 @@ mod tests {
             "region.format.date",
             "power.show_battery_percent",
             "notifications.do_not_disturb",
+            "notifications.dnd_schedule.enabled",
+            "notifications.lock_screen.show_content",
             "desktop.icons.enabled",
             "desktop.icons.size",
             "desktop.icons.start_corner",
@@ -493,7 +512,6 @@ mod tests {
             "region.format.numbers",
             "power.lid_action",
             "windows.snap_suggest",
-            "notifications.dnd_schedule.enabled",
             "dock.position",
             "datetime.timezone.automatic",
         ] {

@@ -23,9 +23,11 @@ pub mod mesh;
 pub mod mesh_cards;
 pub mod metrics;
 mod more;
+pub mod names;
 mod net_ipv4;
 pub mod net_ipv6;
 mod network;
+pub mod notify_app;
 mod pages;
 mod reader;
 pub mod results;
@@ -180,11 +182,15 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Panel("assistant"), SubPage::HelperFlows) => flows::page(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
         (PageKind::Panel("sharing"), SubPage::Developer) => developer::build(cx, content),
+        (PageKind::Panel(notify_app::PANEL), SubPage::NotifyApp(n)) => {
+            notify_app::page(cx, content, n)
+        }
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
             match id {
                 "sharing" => developer::entry(cx, content)?,
                 "accessibility" => reader::keys(cx, content)?,
+                notify_app::PANEL => notify_app::list(cx, content)?,
                 _ => {}
             }
             if id == "assistant" {

@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::net::NetState;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, AREAS};
@@ -123,13 +124,8 @@ fn a_page_opened_from_elsewhere_is_the_marked_one_of_the_sidebar() {
 #[test]
 fn a_link_of_a_page_marks_the_area_it_leads_to() {
     let world = board_world(3, true);
-    {
-        let mut w = world.borrow_mut();
-        let net = w.net.as_mut().expect("network");
-        net.wifi_present = false;
-        net.wifi_link = None;
-        net.networks_supported = false;
-    }
+    // a computer without a Wi-Fi adapter
+    world.borrow_mut().net = Some(NetState::default());
     let size = content_size(1440.0, 900.0);
     let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "wifi");
     activate(&mut app, Act::WifiWired);

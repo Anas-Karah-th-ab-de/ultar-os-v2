@@ -74,7 +74,8 @@ pub(super) fn app_select(
 ) -> Result<(), UiError> {
     let sound = cx.state.status.sound.clone();
     let outputs = sound.outputs.clone().unwrap_or_default();
-    let name = Label::key_with("app.settings.sound.apps.output", &[("app", app)]);
+    let app_name = super::names::app_text(cx.tr, app);
+    let name = Label::key_with("app.settings.sound.apps.output", &[("app", &app_name)]);
     let chosen = output_of(&sound, app);
     let list = select(name, "app.settings.sound.as_output", &outputs, chosen);
     cx.act(row, list, Act::SoundAppOutput(n)).map(|_| ())

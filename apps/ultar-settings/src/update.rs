@@ -20,6 +20,7 @@ pub(crate) mod models;
 mod more;
 mod network;
 pub mod network_ipv6;
+mod notify_app;
 pub mod pages;
 mod panel;
 pub mod security;
@@ -385,6 +386,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if fix::owns(a) => fix::handle(c, a, kind),
         a if pages::owns(a) => pages::handle(c, a, kind),
         a if developer::owns(a) => developer::handle(c, a, kind),
+        a if notify_app::owns(a) => notify_app::handle(c, a, kind),
         _ => Outcome::default(),
     }
 }

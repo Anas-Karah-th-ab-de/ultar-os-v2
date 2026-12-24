@@ -1,7 +1,6 @@
 //! The app: state, services and the widget tree, glued together. Free of compositor and bus
 //! types, so tests drive it with toolkit events and fake services.
 
-use crate::action::Act;
 use crate::error::AppError;
 use crate::service::Ports;
 use crate::state::{State, SubPage};
@@ -13,6 +12,8 @@ use ultar_ui::event::{Action, Event, Response};
 use ultar_ui::tokens::SizeClass;
 use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
+
+mod address;
 
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
@@ -96,58 +97,6 @@ impl App {
         self.state.more.without_mesh = true;
         self.apply(Outcome {
             rebuild_all: true,
-            ..Outcome::default()
-        })
-    }
-
-    /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
-    /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
-    pub fn offer_pairing(
-        &mut self,
-        join: ultar_bus::messages::mesh::PairJoin,
-    ) -> Result<(), AppError> {
-        update::offer_pairing(&mut self.state, join);
-        let out =
-            update::poll_pairing(&mut self.state, std::time::Instant::now()).unwrap_or(Outcome {
-                rebuild: true,
-                ..Outcome::default()
-            });
-        self.apply(out)
-    }
-
-    /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
-    /// it names. An address without a known page changes nothing.
-    pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
-        let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
-            return Ok(());
-        };
-        // what was typed into the search before would leave the asked page out of the sidebar
-        if !std::mem::take(&mut self.state.query).is_empty() {
-            if let Some(field) = self.view.search {
-                let _ = self.ui.set_text(field, "");
-            }
-        }
-        let out = Outcome {
-            nav: true,
-            ..update::open_area(&mut self.state, &mut self.ports, area)
-        };
-        self.apply(out)?;
-        self.open_page(update::pages::of_uri(uri))?;
-        match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
-            Some(join) => self.offer_pairing(join),
-            None => Ok(()),
-        }
-    }
-
-    /// Opens a page below the open area (`settings://<area>/<page>`).
-    pub fn open_page(&mut self, page: SubPage) -> Result<(), AppError> {
-        if page == SubPage::None {
-            return Ok(());
-        }
-        self.state.sub = page;
-        update::load_page(&mut self.state, &mut self.ports);
-        self.apply(Outcome {
-            rebuild: true,
             ..Outcome::default()
         })
     }
@@ -530,6 +479,7 @@ impl App {
     fn apply(&mut self, outcome: Outcome) -> Result<(), AppError> {
         let lang_changed = self.follow_look();
         self.follow_access();
+        let used = self.ui.focused().and_then(|n| self.view.act(n));
         if outcome.rebuild_all || lang_changed {
             view::build(&mut self.ui, &self.state, &mut self.view)?;
         } else if outcome.rebuild {
@@ -549,6 +499,9 @@ impl App {
         }
         if other && (outcome.nav || outcome.rebuild_all) {
             self.marked_area_in_view();
+        }
+        if !other {
+            self.focus_again(used);
         }
         let reopen = (outcome.rebuild || outcome.rebuild_all) && self.state.dialog.is_some();
         if outcome.dialog || reopen {
@@ -577,14 +530,6 @@ impl App {
             let _ = self.ui.set_scroll_offset(main, 0.0);
         }
         true
-    }
-
-    /// The sidebar scrolls to the area that was opened from elsewhere (a link of a page, an
-    /// address): its mark can be below the fold.
-    fn marked_area_in_view(&mut self) {
-        if let Some(item) = self.view.shell.node(Act::Area(self.state.area)) {
-            let _ = self.ui.scroll_into_view(item);
-        }
     }
 
     /// Number of messages shown so far (tests).

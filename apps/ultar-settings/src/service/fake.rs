@@ -107,6 +107,25 @@ fn set_in(panels: &mut [PanelInfo], key: &str, value: SettingValue) -> bool {
             return true;
         }
     }
+    set_first(panels, key, value)
+}
+
+/// As settingsd: the first value of a setting of one app is listed beside its family's row.
+fn set_first(panels: &mut [PanelInfo], key: &str, value: SettingValue) -> bool {
+    let of_family = |family: &str| {
+        let parts = family.split_once("<id>");
+        parts.is_some_and(|(a, b)| {
+            key.len() > a.len() + b.len() && key.starts_with(a) && key.ends_with(b)
+        })
+    };
+    for panel in panels {
+        let family = panel.items.iter().find(|i| i.template && of_family(&i.key));
+        if let Some(mut item) = family.cloned() {
+            (item.key, item.value, item.template) = (key.to_owned(), value, false);
+            panel.items.push(item);
+            return true;
+        }
+    }
     false
 }
 
