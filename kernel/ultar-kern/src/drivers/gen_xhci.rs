@@ -42,7 +42,6 @@ mod rndis;
 mod teardown;
 pub mod uac;
 pub mod uvc;
-mod uvc_bulk;
 pub use hotplug::hotplug;
 pub use teardown::give_up;
 

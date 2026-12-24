@@ -1,7 +1,7 @@
 //! The camera bridge of a device handle (kernel: `svcdev/pci/kamera.rs`): the driver process of a
 //! USB host controller announces the camera behind it, learns whether a program holds
 //! `/dev/ultar/kamera` and which picture it wants, and hands over every finished picture (one
-//! whole JPEG).
+//! whole JPEG, or an uncompressed one behind its head, `ultar_uvc::raw`).
 
 use crate::Device;
 use std::io;
@@ -13,8 +13,8 @@ const UPCI_CAM_DETACH: u64 = 0x5550_431a;
 
 /// Bit of [`Device::wait`]'s mask: a program opened or closed the camera's node.
 pub const CAM_PENDING: u64 = 1 << 60;
-/// Largest picture the kernel takes.
-pub const MAX_PICTURE: usize = 1 << 20;
+/// Largest picture the kernel takes: an uncompressed one of 1280×720 with its head (`ultar_uvc::PICTURE_MAX`).
+pub const MAX_PICTURE: usize = 16 + 1280 * 720 * 2;
 
 /// What a program wants of the camera.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +50,7 @@ impl Device {
         })
     }
 
-    /// Hands the kernel one finished picture (a JPEG, at most [`MAX_PICTURE`] bytes).
+    /// Hands the kernel one finished picture (at most [`MAX_PICTURE`] bytes).
     pub fn cam_deliver(&self, picture: &[u8]) -> io::Result<()> {
         if picture.len() < 4 || picture.len() > MAX_PICTURE {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));

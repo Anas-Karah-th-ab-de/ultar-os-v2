@@ -11,6 +11,9 @@
 //                                for three seconds; the driver compares only what was written, the whole picture about
 //                                once a second, and what stays on the screen are the four quarters. Waits 3 s for the
 //                                screenshot. "ERSATZBILD-SCHADEN: ALLES OK"
+//   ersatzbild zweiter           a second display that comes and goes (virtio-gpu, OFFEN-PLAN 4.6, virtio-gpu.sh): waits for
+//                                /dev/fb1, paints the four quarters, changes to 800x600 and paints them again, then waits
+//                                until it is gone. "ERSATZBILD-ZWEITER: DA <w>x<h>", "… KLEINER", "ERSATZBILD-ZWEITER: ALLES OK"
 // Verdict lines: "ERSATZBILD-START: ALLES OK", "ERSATZBILD-DA: ALLES OK".
 #include <errno.h>
 #include <fcntl.h>
@@ -177,6 +180,61 @@ static int damage(void) {
     return fails != 0;
 }
 
+// paints the four quarters of the display behind `fd`
+static int paints(int fd, unsigned w, unsigned h, unsigned line) {
+    uint32_t *row = malloc(line);
+    int whole = row != 0;
+    for (unsigned y = 0; whole && y < h; y++) {
+        for (unsigned x = 0; x < w; x++) row[x] = colour(x, y, w, h);
+        whole &= pwrite(fd, row, w * 4, (off_t)y * line) == (ssize_t)(w * 4);
+    }
+    free(row);
+    return whole;
+}
+
+// until the kernel sent `what` for fb1 (60 s)
+static int told(int nl, const char *what) {
+    char ev[2048];
+    for (int i = 0; i < 600; i++, usleep(100000)) {
+        for (ssize_t n; (n = recv(nl, ev, sizeof ev - 1, 0)) > 0;) {
+            ev[n] = 0;
+            if (!strncmp(ev, what, strlen(what)) && strstr(ev, "@/devices/virtual/graphics/fb1")) return 1;
+        }
+    }
+    return 0;
+}
+
+static int second(void) {
+    unsigned w = 0, h = 0, line = 0;
+    struct sockaddr_nl a = {.nl_family = AF_NETLINK, .nl_groups = 1};
+    int nl = socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    check(nl >= 0 && bind(nl, (void *)&a, sizeof a) == 0, "uevents can be read");
+    check(open("/dev/fb1", O_RDWR) < 0, "no second display at first");
+    printf("ERSATZBILD-ZWEITER: WARTET\n");
+    fflush(stdout);
+    check(told(nl, "add"), "the kernel sent `add` for fb1");
+    int fd = open("/dev/fb1", O_RDWR);
+    check(fd >= 0 && size_of(fd, &w, &h, &line), "/dev/fb1 has a size");
+    check(paints(fd, w, h, line), "it is painted");
+    sleep(1);
+    printf("ERSATZBILD-ZWEITER: DA %ux%u\n", w, h);
+    fflush(stdout);
+    sleep(4);
+    struct fb_var_screeninfo v;
+    check(!ioctl(fd, FBIOGET_VSCREENINFO, &v), "its mode can be read");
+    v.xres = 800, v.yres = 600;
+    check(!ioctl(fd, FBIOPUT_VSCREENINFO, &v) && size_of(fd, &w, &h, &line) && w == 800 && h == 600, "it changes to 800x600");
+    check(shows("zweiter=", "800x600"), "/proc/ultar/anzeige says so");
+    check(paints(fd, w, h, line), "it is painted again");
+    sleep(1);
+    printf("ERSATZBILD-ZWEITER: KLEINER %ux%u\n", w, h);
+    fflush(stdout);
+    check(told(nl, "remove"), "the kernel sent `remove` for fb1");
+    check(pwrite(fd, &w, 4, 0) < 0 && open("/dev/fb1", O_RDWR) < 0, "/dev/fb1 is gone, a write to it fails");
+    printf("ERSATZBILD-ZWEITER: %s\n", fails ? "FEHLER" : "ALLES OK");
+    return fails != 0;
+}
+
 static int address(void) {
     struct fb_fix_screeninfo x;
     unsigned w, h, line;
@@ -190,8 +248,9 @@ int main(int argc, char **argv) {
     unsigned v, d;
     if (argc >= 2 && !strcmp(argv[1], "adresse")) return address();
     if (argc >= 2 && !strcmp(argv[1], "schaden")) return damage();
+    if (argc >= 2 && !strcmp(argv[1], "zweiter")) return second();
     if (argc >= 2 && !strcmp(argv[1], "start")) return start() < 0 || fails;
     if (argc >= 4 && !strcmp(argv[1], "wechsel") && sscanf(argv[2], "%4x:%4x", &v, &d) == 2) return changes((unsigned long)v << 16 | d, argv + 3);
-    fprintf(stderr, "ersatzbild adresse | start | schaden | wechsel <vvvv:dddd> <driver> [arguments]\n");
+    fprintf(stderr, "ersatzbild adresse | start | schaden | zweiter | wechsel <vvvv:dddd> <driver> [arguments]\n");
     return 2;
 }

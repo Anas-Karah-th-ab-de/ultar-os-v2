@@ -9,7 +9,7 @@
 #  - errors of the link (AER, injected by QEMU): corrected ones are noted, after an uncorrected one the driver starts
 #    again, after a fatal one the link is reset and the card works again; too many: the card is let go of;
 #  - devices that forget what they were told (a test kernel resets them behind the driver's back): network cards,
-#    virtio-blk and HDA sound start again by themselves.
+#    virtio-blk, virtio-gpu and HDA sound start again by themselves.
 # IMG=<start image> (out/ultar-kern-esp.img), TESTKERN=<kernel built with ULTAR_TEST_FEHLER=1> (built here otherwise),
 # OUT=<directory for the logs>, TEILE=<parts> (stecken prozess freigabe fehler stumm ton). Verdict: PCI-HOTPLUG: ALLES OK.
 set -uo pipefail

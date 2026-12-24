@@ -1,6 +1,7 @@
 //! `/dev/ultar/kamera`: the pictures of the first USB camera for the call service
 //! (drivers/gen_xhci/uvc.rs; while the kernel has none, the camera behind a USB driver process,
-//! `svcdev/pci/kamera.rs`): one JPEG (MJPEG frame, maybe without Huffman tables) per read.
+//! `svcdev/pci/kamera.rs`): one picture per read – a JPEG (MJPEG frame, maybe without Huffman tables), or from a camera
+//! without MJPEG an uncompressed one behind a head of 16 octets (`ultar_uvc::raw`).
 //!
 //! * open: right `CAMERA` only; one descriptor at a time (`EBUSY`); no camera: `ENODEV`; the
 //!   camera refuses the stream: `EIO`. Opening starts the stream, the last close stops it;

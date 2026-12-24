@@ -1,7 +1,7 @@
-//! A USB camera (USB Video Class, MJPEG) behind the controller. Its node stays in the kernel
+//! A USB camera (USB Video Class: MJPEG, else YUY2 or NV12) behind the controller. Its node stays in the kernel
 //! (`/dev/ultar/kamera`, `kamera-voll`) behind the camera bridge of the device handle
 //! (`UPCI_CAM_*`); this process negotiates the stream, receives the isochronous or bulk payloads, puts the
-//! pictures together (`ultar_usbtreiber::uvc`) and hands each finished one to the kernel. One
+//! pictures together (`ultar_uvc`, shared with the kernel's driver) and hands each finished one to the kernel. One
 //! camera per controller is served (the bridge has one place).
 //!
 //! * Plugged in: only the descriptors are read and the camera is announced.
@@ -151,6 +151,7 @@ impl Usb<'_> {
         }
         let small = (layout.frame.1, layout.frame.2);
         let full = (layout.full.1, layout.full.2);
+        let kind = layout.kind.name();
         if let Err(e) = self.c.dev.cam_attach(small, full) {
             return Some(format!("kamera (nicht angemeldet: {e})"));
         }
@@ -161,7 +162,7 @@ impl Usb<'_> {
             refused: None,
         });
         Some(format!(
-            "kamera {}x{} (voll {}x{}, mjpeg)",
+            "kamera {}x{} (voll {}x{}, {kind})",
             small.0, small.1, full.0, full.1
         ))
     }
@@ -196,6 +197,7 @@ impl Usb<'_> {
         if want == Wanted::Nothing {
             cam.refused = None;
         }
+        const _: () = assert!(uvc::PICTURE_MAX == ultar_hal_pci::MAX_PICTURE);
         if let Some(pic) = cam.frames.ready.take() {
             if let Err(e) = self.c.dev.cam_deliver(&pic) {
                 ultar_hal_pci::meldung!("usbtreiber: kamera: bild abgelehnt: {e}");
@@ -214,15 +216,16 @@ impl Usb<'_> {
         let Some(cam) = d.camera.as_mut() else { return };
         match started {
             Ok(mut s) => {
-                cam.frames.reset();
+                cam.frames.begin(l.kind, (l.frame.1, l.frame.2));
                 for i in 0..TDS {
                     s.arm(&self.c, i);
                 }
                 self.c.doorbell(d.slot, s.dci);
                 ultar_hal_pci::meldung!(
-                    "usbtreiber: kamera laeuft: {}x{} mjpeg, einstellung {} ({} byte je intervall)",
+                    "usbtreiber: kamera laeuft: {}x{} {}, einstellung {} ({} byte je intervall)",
                     l.frame.1,
                     l.frame.2,
+                    l.kind.name(),
                     s.alt.alt,
                     s.alt.payload()
                 );

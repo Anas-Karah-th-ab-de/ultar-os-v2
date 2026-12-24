@@ -272,7 +272,8 @@ pub mod hid;
 pub mod hub;
 pub mod input;
 pub mod rndis;
-pub mod uvc;
+/// The rules for cameras, shared with the kernel's driver.
+pub use ultar_uvc as uvc;
 
 #[cfg(test)]
 mod tests {

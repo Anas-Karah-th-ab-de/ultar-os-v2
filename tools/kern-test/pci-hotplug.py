@@ -416,6 +416,39 @@ def platte():
         clean(vm, "stumm-virtio-blk")
     finally:
         vm.end(f"{OUT}/stumm-virtio-blk.log")
+    bild()
+
+
+def title(path):
+    """Pixels of the console's title bar (gold line, dark bar) in a screenshot."""
+    try:
+        data = open(path, "rb").read().split(b"\n", 3)[3]
+    except (OSError, IndexError):
+        return 0
+    return sum(data[i:i + 3] in (b"\xc9\xa2\x27", b"\x14\x18\x21") for i in range(0, len(data) - 2, 3))
+
+
+def bild():
+    """A virtio-gpu forgets its queue and its pictures: they are back after a moment."""
+    vm = begin("stumm-virtio-gpu", ["-vga", "none", "-device", "virtio-gpu-pci,id=gpu0,disable-legacy=on,iommu_platform=on"])
+    if vm is None:
+        return
+    try:
+        def shot(n):
+            vm.monitor(f"screendump {WORK}/bild{n}.ppm gpu0", answer=1.0)
+            return title(f"{WORK}/bild{n}.ppm")
+        vm.read(1)
+        before = shot(1)
+        check("virtio-gpu: shows the console before", before > 5000, str(before))
+        start = len(vm.all)
+        vm.run("testfehler stumm 1af4:1050")
+        check("virtio-gpu: started again by itself", wait(vm, "[virtio-gpu] no answer, started again", 15, start))
+        vm.read(2)
+        check("virtio-gpu: the same picture is there again", shot(2) >= before * 9 // 10, str(title(f"{WORK}/bild2.ppm")))
+        check("virtio-gpu: goes on", bool(re.search(r"virtio-gpu=.* ok, .* restarts 1", vm.run("zeige /proc/ultar/anzeige") or "")))
+        clean(vm, "stumm-virtio-gpu")
+    finally:
+        vm.end(f"{OUT}/stumm-virtio-gpu.log")
 
 
 def ton():
