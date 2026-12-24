@@ -1577,7 +1577,7 @@ pub fn readiness(id: usize) -> (bool, bool) {
         return (!s.dgrams.is_empty(), true);
     }
     let r = !s.rx.is_empty() || !s.backlog.is_empty() || s.fin_rcvd || s.st == Tcp::Closed;
-    let w = matches!(s.st, Tcp::Established | Tcp::CloseWait) && s.unacked.len() < 65536 || s.st == Tcp::Closed;
+    let w = matches!(s.st, Tcp::Established | Tcp::CloseWait) && s.send_room() > 0 || s.st == Tcp::Closed;
     (r, w)
 }
 
