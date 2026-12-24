@@ -9,6 +9,7 @@ print.what = {count ->
 }
 print.making = Das Dokument wird vorbereitet …
 print.no_pages = Das Dokument lässt sich nicht drucken
+print.too_long = Das Dokument ist zu lang zum Drucken (mehr als 2000 Seiten)
 print.printer = Drucker
 print.open_way = Unverschlüsselt: Dieser Drucker kann nicht verschlüsseln. Andere Geräte im Netz könnten mitlesen.
 print.copies = Exemplare

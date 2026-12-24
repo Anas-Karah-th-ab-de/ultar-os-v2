@@ -14,11 +14,13 @@
 
 pub mod dialog;
 pub mod i18n;
+pub mod ink;
 pub mod pages;
 pub mod paper;
 pub mod port;
 pub mod raster;
 mod steps;
+pub mod text;
 mod view;
 
 pub use dialog::Printing;

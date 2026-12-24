@@ -44,6 +44,8 @@ pub struct Page {
     w: f32,
     h: f32,
     content: String,
+    /// What was drawn, packed ([`Pdf::settle`]).
+    packed: Option<Vec<u8>>,
     fonts: BTreeSet<usize>,
     images: BTreeSet<usize>,
 }
@@ -285,6 +287,7 @@ impl Pdf {
             w,
             h,
             content: String::new(),
+            packed: None,
             fonts: BTreeSet::new(),
             images: BTreeSet::new(),
         });
@@ -297,6 +300,15 @@ impl Pdf {
 
     pub fn page_count(&self) -> usize {
         self.pages.len()
+    }
+
+    /// Page `i` is finished: it is packed at once, so that a document of many pages takes
+    /// little memory while it grows. Nothing more can be drawn on it.
+    pub fn settle(&mut self, i: usize) {
+        if let Some(p) = self.pages.get_mut(i).filter(|p| p.packed.is_none()) {
+            p.packed = Some(flate(p.content.as_bytes()));
+            p.content = String::new();
+        }
     }
 
     /// One shaped glyph on a page: font number, glyph number, size in point, the pen position
@@ -387,7 +399,9 @@ impl Pdf {
                     id + 1
                 ),
             );
-            w.stream(id + 1, "", &flate(p.content.as_bytes()), true);
+            let content = p.content.as_bytes();
+            let content = p.packed.clone().unwrap_or_else(|| flate(content));
+            w.stream(id + 1, "", &content, true);
         }
         w.trailer(catalog, info)
     }
@@ -494,7 +508,8 @@ fn to_unicode(used: &BTreeMap<u16, String>) -> String {
     let mut s = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
     );
-    let all: Vec<(&u16, &String)> = used.iter().collect();
+    // a glyph that stands for no letter of its own (a mark drawn apart) has no text
+    let all: Vec<(&u16, &String)> = used.iter().filter(|(_, t)| !t.is_empty()).collect();
     for chunk in all.chunks(100) {
         let _ = writeln!(s, "{} beginbfchar", chunk.len());
         for (g, t) in chunk {

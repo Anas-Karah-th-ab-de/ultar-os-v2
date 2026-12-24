@@ -13,6 +13,7 @@ print.what = {count ->
 }
 print.making = جارٍ تجهيز المستند …
 print.no_pages = لا يمكن طباعة هذا المستند
+print.too_long = المستند أطول من أن يُطبع (أكثر من 2000 صفحة)
 print.printer = الطابعة
 print.open_way = غير مشفّر: لا تستطيع هذه الطابعة التشفير. قد تقرأ أجهزة أخرى في الشبكة ما يُرسل.
 print.copies = النسخ

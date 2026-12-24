@@ -9614,6 +9614,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -10537,6 +10538,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]

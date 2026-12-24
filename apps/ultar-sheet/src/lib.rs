@@ -35,6 +35,7 @@ pub mod helper;
 pub mod i18n;
 pub mod input;
 pub mod ops;
+pub mod paper;
 pub mod place;
 pub mod recover;
 pub mod saving;

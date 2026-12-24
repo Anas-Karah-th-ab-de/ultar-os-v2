@@ -6,7 +6,7 @@ use crate::dialog::{ticket, Printing};
 use crate::port::{Feed, PrintPort};
 use crate::raster;
 use crate::view::Spot;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -22,8 +22,11 @@ pub(crate) enum Done {
     Found(Vec<Found>),
 }
 
-/// The document laid out: the PDF and its pages (`None`: it cannot be printed).
-pub(crate) type Made = Option<(Arc<Vec<u8>>, u32)>;
+/// The document laid out: the PDF and its pages, or the message why it cannot be printed.
+pub(crate) type Made = Result<(Arc<Vec<u8>>, u32), &'static str>;
+
+/// The message of a document that cannot be laid out.
+const NO_PAGES: &str = "print.no_pages";
 
 /// The message of a printer that was not added.
 pub fn add_key(outcome: &AddOutcome) -> Option<&'static str> {
@@ -85,10 +88,14 @@ impl Printing {
         let pdf = paper.pdf.clone();
         let work = move || -> Made {
             // a document that cannot be laid out must not take the window with it
-            let bytes = catch_unwind(AssertUnwindSafe(|| pdf())).ok()?.ok()?;
-            let doc = PdfDoc::open_kind(bytes.clone()).ok()?;
-            let pages = u32::try_from(doc.pages()).ok().filter(|n| *n > 0)?;
-            Some((Arc::new(bytes), pages))
+            let made = catch_unwind(AssertUnwindSafe(|| pdf())).map_err(|_| NO_PAGES)?;
+            let bytes = made.map_err(|e| match e.kind() {
+                ErrorKind::FileTooLarge => "print.too_long",
+                _ => NO_PAGES,
+            })?;
+            let doc = PdfDoc::open_kind(bytes.clone()).map_err(|_| NO_PAGES)?;
+            let pages = u32::try_from(doc.pages()).ok().filter(|n| *n > 0);
+            Ok((Arc::new(bytes), pages.ok_or(NO_PAGES)?))
         };
         self.making = beside("print-pages", work);
         if self.making.is_none() {
@@ -172,9 +179,9 @@ impl Printing {
         let mut changed = false;
         if let Some(made) = made.filter(|m| !matches!(m, Err(TryRecvError::Empty))) {
             self.making = None;
-            match made.ok().flatten() {
-                Some((bytes, pages)) => (self.made, self.pages) = (Some(bytes), Some(pages)),
-                None => self.status = Some("print.no_pages"),
+            match made.unwrap_or(Err(NO_PAGES)) {
+                Ok((bytes, pages)) => (self.made, self.pages) = (Some(bytes), Some(pages)),
+                Err(why) => (self.status, self.unprintable) = (Some(why), true),
             }
             changed = true;
         }
@@ -246,7 +253,7 @@ impl Printing {
 
     /// A message of the printers; that the document cannot be laid out stays.
     fn settle(&mut self, status: Option<&'static str>) {
-        if self.status != Some("print.no_pages") {
+        if !self.unprintable {
             self.status = status;
         }
     }

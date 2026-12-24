@@ -83,6 +83,8 @@ pub struct Printing {
     pub(crate) status: Option<&'static str>,
     /// The typed pages are none of the document's.
     pub(crate) wrong: bool,
+    /// The document cannot be laid out: the message about it stays.
+    pub(crate) unprintable: bool,
     pub(crate) job: Option<Receiver<Done>>,
     pub(crate) making: Option<Receiver<Made>>,
     pub(crate) nodes: Nodes,
@@ -222,7 +224,7 @@ impl Printing {
         let waits = self.busy();
         (self.pages, self.made) = (paper.pages, None);
         self.paper = Some(paper);
-        self.wrong = false;
+        (self.wrong, self.unprintable) = (false, false);
         // sides and colour stay as chosen before; the pages are another document's
         (self.choice.copies, self.choice.which) = (1, Which::All);
         self.choice.typed.clear();

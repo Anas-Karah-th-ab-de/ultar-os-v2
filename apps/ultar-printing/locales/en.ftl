@@ -9,6 +9,7 @@ print.what = {count ->
 }
 print.making = Preparing the document …
 print.no_pages = The document cannot be printed
+print.too_long = The document is too long to print (more than 2,000 pages)
 print.printer = Printer
 print.open_way = Not encrypted: this printer cannot encrypt. Other devices on the network could read along.
 print.copies = Copies
