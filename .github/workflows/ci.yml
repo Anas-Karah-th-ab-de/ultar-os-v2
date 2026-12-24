@@ -61,6 +61,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -175,6 +180,11 @@ jobs:
       # schnell: a single pull request; voll: a train (offen/zug-…), a pull request labelled ci-voll, everything else
       tiefe: ${{ steps.spur.outputs.tiefe }}
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
@@ -261,6 +271,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -335,6 +350,11 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_DEV_STRIP: debuginfo
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # keep target/ on the owner's runners (cleaned below)
@@ -434,6 +454,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -489,6 +514,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -544,6 +574,11 @@ jobs:
     # one cold build of every program of the image: about 40 minutes on 4 processors, more on a hosted runner's 2
     timeout-minutes: ${{ matrix.minuten }}
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
@@ -628,6 +663,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
@@ -684,6 +724,11 @@ jobs:
     runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -754,6 +799,11 @@ jobs:
       # installed on purpose, so a crate that pulls in a C library fails here.
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
@@ -844,6 +894,11 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # keep target/ between runs; runner-prep.sh removes the rest
@@ -924,6 +979,11 @@ jobs:
           ERGEBNIS: ${{ needs.kernel-teile.result }}
         run: |
           [ "$ERGEBNIS" = success ] || { echo "::error::the shares of the kernel gates ended with $ERGEBNIS"; exit 1; }
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
@@ -964,6 +1024,11 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
@@ -1066,6 +1131,11 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
@@ -1137,6 +1207,11 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
@@ -1211,6 +1286,11 @@ jobs:
       FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '300' || (needs.changes.outputs.tiefe != 'voll' && '15' || '60') }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
