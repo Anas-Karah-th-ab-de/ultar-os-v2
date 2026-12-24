@@ -22,7 +22,11 @@ pub fn push_hole(runs: &mut Runs, len: u64) {
 ///
 /// When the size ends inside a hole, the last block is not part of the plan (`tail_block` is `None`
 /// although `tail_bytes` is not 0): its bytes are zeros that are written like new ones.
-pub fn sparse_plan(size: u64, block_size: u64, extents: &[Extent]) -> Result<(Plan, Runs), Refused> {
+pub fn sparse_plan(
+    size: u64,
+    block_size: u64,
+    extents: &[Extent],
+) -> Result<(Plan, Runs), Refused> {
     if block_size == 0 {
         return Err(Refused::Invalid);
     }
@@ -89,7 +93,10 @@ pub fn located(runs: &[(u64, u64)]) -> Vec<(u64, u64, u64)> {
 pub fn put_runs(runs: &mut Runs, first: u64, new: &[(u64, u64)]) {
     let end = first + new.iter().map(|r| r.1).sum::<u64>();
     let mut out = Runs::new();
-    let mut add = |start: u64, len: u64| if start == HOLE { push_hole(&mut out, len) } else { push_run(&mut out, start, len) };
+    let mut add = |start: u64, len: u64| match start {
+        HOLE => push_hole(&mut out, len),
+        _ => push_run(&mut out, start, len),
+    };
     let mut at = 0u64;
     let mut placed = false;
     for &(start, len) in runs.iter() {

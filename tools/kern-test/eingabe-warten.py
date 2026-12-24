@@ -2,7 +2,7 @@
 """A program waiting for the keyboard sleeps until a key comes, and gets it at once (OFFEN-PLAN 3.10).
 
 eingabe-warten.py <esp.img>: starts `weckziel eingabe` on the Ultar kernel in QEMU (one thread blocks in
-read, one in poll on /dev/input/event0), types on the emulated PS/2 keyboard through the QEMU monitor and
+read, one in poll on /dev/input/event1, the PS/2 keyboard), types on the emulated PS/2 keyboard through the QEMU monitor and
 takes the time from the key to the line of each thread. Checked: hardly a wake-up while nobody types (before
 24.12.2026 each waiter looked every 8 ms), every key reaches both, the median within one timer tick (10 ms)
 plus what the serial line takes. Environment: SMP (2), QARGS, EINGABE_LOG (the serial log), LAST=1: every core computes meanwhile.

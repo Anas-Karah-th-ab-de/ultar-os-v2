@@ -354,9 +354,9 @@ static int leerlauf(long sec, int idle, long hz) {
 
 // `weckziel eingabe`: a reader waiting for the keyboard sleeps until a key comes (OFFEN-PLAN 3.10)
 static void *key_main(void *arg) {
-    int polls = arg != NULL, fd = open("/dev/input/event0", O_RDONLY | (polls ? O_NONBLOCK : 0));
+    int polls = arg != NULL, fd = open("/dev/input/event1", O_RDONLY | (polls ? O_NONBLOCK : 0));
     struct { uint64_t sec, usec; uint16_t type, code; int32_t value; } e[16];
-    if (fd < 0) fail("event0 nicht offen", -1);
+    if (fd < 0) fail("event1 nicht offen", -1);
     while (fd >= 0) {
         struct pollfd p = {.fd = fd, .events = POLLIN};
         if (polls && poll(&p, 1, -1) != 1) continue;
