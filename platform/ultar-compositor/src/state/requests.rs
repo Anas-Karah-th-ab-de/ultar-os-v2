@@ -46,8 +46,9 @@ impl State {
             | Request::DetectOutputs
             | Request::ConfigurePointer { .. }
             | Request::ConfigureKeyRepeat { .. }
-            | Request::ConfigureIdle { .. }
-            | Request::ConfigureWindows { .. }
+            | Request::ConfigureIdle(_)
+            | Request::ConfigureWindows(_)
+            | Request::ConfigureDwell { .. }
             | Request::ConfigureKeyHelpers { .. }
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
             r @ (Request::ConfigureVisual { .. }
@@ -56,6 +57,7 @@ impl State {
             | Request::ConfigureAppLook(_)
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
+            Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
             Request::Hello { app_id, .. } => {
                 self.hello(client, app_id);
                 Ok(())

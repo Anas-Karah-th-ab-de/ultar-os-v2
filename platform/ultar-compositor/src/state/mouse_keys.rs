@@ -99,7 +99,7 @@ impl State {
     }
 
     /// The pointer's primary-button swap applied to a mouse-keys button.
-    fn mouse_button(&self, code: u16) -> u16 {
+    pub(super) fn mouse_button(&self, code: u16) -> u16 {
         match (self.pointer.swap_buttons, code) {
             (true, BTN_PRIMARY) => BTN_SECONDARY,
             (true, BTN_SECONDARY) => BTN_PRIMARY,

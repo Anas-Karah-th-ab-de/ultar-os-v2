@@ -40,6 +40,7 @@ fn launcher(bus: &Path, asked: Arc<AtomicUsize>, stop: Arc<AtomicBool>) {
     let client = Client::connect(bus, ClientOptions::named("launcher")).unwrap();
     let end = client.register("launcher").unwrap();
     std::thread::spawn(move || {
+        let _connection = client;
         while !stop.load(Ordering::SeqCst) {
             let Ok(request) = end.recv_timeout(Duration::from_millis(50)) else {
                 continue;
@@ -65,6 +66,7 @@ fn foreign_service(bus: &Path, icon: PathBuf, stop: Arc<AtomicBool>) {
     let client = Client::connect(bus, ClientOptions::named("foreign")).unwrap();
     let end = client.register("foreign").unwrap();
     std::thread::spawn(move || {
+        let _connection = client;
         while !stop.load(Ordering::SeqCst) {
             let Ok(request) = end.recv_timeout(Duration::from_millis(50)) else {
                 continue;

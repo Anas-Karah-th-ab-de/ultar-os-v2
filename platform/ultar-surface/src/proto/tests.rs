@@ -150,8 +150,17 @@ fn input_requests() -> Vec<Request> {
             delay_ms: 500,
             per_second: 25,
         },
-        Request::ConfigureIdle { screen_off_s: 300 },
-        Request::ConfigureWindows { edge_snap: false },
+        Request::ConfigureIdle(IdleTimes {
+            screen_off_s: 300,
+            dim_s: 120,
+            lock_s: 300,
+        }),
+        Request::ConfigureWindows(WindowRules::default()),
+        Request::ConfigureDwell { ms: 800 },
+        Request::KeepAwake {
+            surface: SurfaceId(3),
+            on: true,
+        },
         Request::ConfigureVisual {
             zoom: true,
             zoom_percent: 400,

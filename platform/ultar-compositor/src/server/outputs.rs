@@ -40,10 +40,20 @@ impl Compositor {
         self.powered_off = Some(now);
     }
 
-    /// Screens dark without input, lit again by input (`state/idle.rs`): every output of the
+    /// Nobody touched the device (`state/idle.rs`): locked, dimmed, and the screens dark until
+    /// input comes: every output of the
     /// arrangement is switched; a lit one gets a full frame.
     pub(super) fn sync_idle(&mut self) {
-        let Some(on) = self.state.session.manage.idle.due(self.state.now) else {
+        let (now, watching) = (self.state.now, self.state.watching());
+        let due = self.state.session.manage.idle.due(now, watching);
+        if due.lock {
+            self.state.lock();
+        }
+        if let Some(dim) = due.dim {
+            self.state.session.visual.dim = dim;
+            self.state.damage_all();
+        }
+        let Some(on) = due.power else {
             return;
         };
         let outputs: Vec<(ultar_surface::proto::OutputId, u32)> =
