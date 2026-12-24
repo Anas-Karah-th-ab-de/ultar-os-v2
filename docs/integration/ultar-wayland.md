@@ -51,6 +51,7 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `zxdg_decoration_manager_v1` | 1 | server-side by default; an app may draw its own title bar only with the compositor right `CLIENT_HEADER` |
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
 | `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
+| `wp_viewporter` | 1 | a part of the buffer shown at a size of its own (nearest scaling); Wine's Wayland driver needs it (since 2026-12-24) |
 | `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
 
 ## Behaviour and limits
@@ -110,7 +111,7 @@ the channel nothing changes.
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
 * No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
-  no primary selection, no drag and drop between windows, no `wp_viewporter` / fractional scale (integer scale,
+  no primary selection, no drag and drop between windows, no fractional scale (integer scale,
   nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
 * Popups: shown as native popups of their window, at most 8 per window, nested popups are placed
@@ -120,6 +121,10 @@ the channel nothing changes.
   connection (e.g. `wl-copy` serving the clipboard) end with it.
 
 ## Verification
+
+* 2026-12-24 (branch `offen/w3-fremd`): `cargo test -p ultar-wayland` green (Linux), new `viewport.rs`, `files.rs` (with a real
+  GTK 3 program; GTK 4 was not installed) and `wine.rs` (Notepad of the area's Wine, run by
+  `tools/foreign/windows-e2e.sh` on server1: `WINE-WAYLAND: ALLES OK`).
 
 * `cargo test -p ultar-wayland` – unit tests (args, keymap with real libxkbcommon semantics,
   pixels, popup placement) and end-to-end tests: the real compositor (headless, in-process), the

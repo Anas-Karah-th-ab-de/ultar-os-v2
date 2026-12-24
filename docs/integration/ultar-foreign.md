@@ -319,7 +319,7 @@ after the installation; and a new prefix is about
 **The prefix template** (`tools/foreign/wine/make-prefix.sh`, OFFEN-PLAN 2.19). While the area is built, Wine makes
 one prefix as a user without a name (never root) at `/usr/lib/ultar/wine/prefix`; every file below `C:\windows`
 that is the same as one of Wine's own libraries becomes a link to it. `ultar-wine-app` copies the template into the
-app's data at the first start: a prefix takes seconds and the links instead of 1.2 GB. What this does not loosen:
+app's data at the first start: about 370 MB instead of 1.2 GB, in seconds. What this does not loosen:
 the area is read-only in the cell, so no app changes what another one sees; the copy is the app's own, with a
 Windows machine id of its own (the template's would let programs of different cells recognise each other).
 Microsoft's runtime libraries and the DirectX extras in `system32`/`syswow64` stay real files, because installers
@@ -901,7 +901,12 @@ before, it fell back to the open default); test `policy_and_ids`, red with the o
 an error instead of an `unwrap`. Test `only_root_may_pass_over_the_policy` (red without the check); `cargo test
 --locked -p ultar-apps` 5 green (Linux, `main` 1b79a82d).
 
-2026-12-24 (branch `offen/w3-fremd`): see OFFEN-PLAN 2.19, 2.20, 9.6d. `sh tools/foreign/test-wine-prefix.sh` (template
+2026-12-24 (branch `offen/w3-fremd`; Linux, real cells on server1): `tools/foreign/windows-e2e.sh` `FOREIGN-WINDOWS-E2E: ALLES OK`
+with the template (Notepad++ 397 MB, 7-Zip 386 MB of data with program; the linked library cannot be written) and
+`WINE-WAYLAND: ALLES OK`: Notepad on the real bridge and compositor (window, larger window, typed text, question when closing).
+Before that day no Windows program had a window on a device: Wine's Wayland driver ends without `wp_viewporter`, which the
+bridge did not offer, and the end-to-end test showed the windows through X11 only. `tools/foreign/linux-e2e.sh`
+`FOREIGN-LINUX-E2E: ALLES OK` with the folders.  `sh tools/foreign/test-wine-prefix.sh` (template
 and first start with stand-ins for Wine, CI job "gate"); `cargo test -p ultar-wayland --test files` (the bus and the portal by
 hand, saving in place and by renaming, read-only, lost saves, garbage); `cargo test -p ultar-launcher --test handover_cell`
 (the channel against the real hand-over). `foreign_e2e.rs` grants "Documents", reads and writes there, finds every other
