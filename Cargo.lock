@@ -10873,6 +10873,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "ultar-bus",
+ "ultar-ext4grow",
  "ultar-hal",
  "ultar-hal-linux",
  "ultar-luks",

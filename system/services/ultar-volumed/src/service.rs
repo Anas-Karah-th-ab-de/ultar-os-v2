@@ -11,8 +11,8 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    DriveKind, Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountOutcome,
-    MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
+    DriveKind, Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall,
+    MountOutcome, MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::messages::volumes_crypt::{Unlock, UnlockReply};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
