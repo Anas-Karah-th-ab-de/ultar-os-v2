@@ -208,7 +208,7 @@ fi
 # launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
 # tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
 source tools/vm/system-apps.sh
-system_apps "$LANG_CODE" "$EDITION"
+system_apps "" "$EDITION"   # no language: the launcher gives each app the person's
 APPS=$SYSTEM_APPS
 if [ -z "${BIN:-}" ]; then
   # ULTAR_BAUPFAD_TARGET=<dir>: these programs in a target directory of their own. On a runner that keeps target/
