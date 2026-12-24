@@ -12,9 +12,9 @@ use alloc::vec::Vec;
 
 const CSR_HW_IF_CONFIG: u64 = 0x000; // auch CSR_CTXT_INFO_BOOT_CTRL
 const CSR_INT: u64 = 0x008;
-const CSR_INT_MASK: u64 = 0x00c;
-const CSR_GP_CNTRL: u64 = 0x024;
-const CSR_HW_REV: u64 = 0x028;
+pub(crate) const CSR_INT_MASK: u64 = 0x00c;
+pub(crate) const CSR_GP_CNTRL: u64 = 0x024;
+pub(crate) const CSR_HW_REV: u64 = 0x028;
 const CSR_FUNC_SCRATCH: u64 = 0x02c;
 const CSR_UCODE_DRV_GP1_CLR: u64 = 0x05c;
 const CSR_MBOX_SET: u64 = 0x088;
@@ -29,16 +29,16 @@ const CSR_GIO_REG: u64 = 0x03c;
 const GIO_L0S_DISABLED: u32 = 0x2;
 const WFPM_CTRL_REG: u32 = 0xa0_3030;
 const WFPM_AUX_IF_MAC_OWNER: u32 = 0x8000_0000;
-const GP_SW_RESET: u32 = 1 << 31;
+pub(crate) const GP_SW_RESET: u32 = 1 << 31;
 const CSR_INT_COALESCING: u64 = 0x004;
 
 const IF_PCI_OWN_SET: u32 = 0x0040_0000;
 const IF_HAP_WAKE: u32 = 0x0008_0000;
 const AUTO_FUNC_BOOT_ENA: u32 = 1 << 1;
-const GP_MAC_INIT: u32 = 1 << 6;
-const GP_ROM_START: u32 = 1 << 7;
-const GP_MAC_STATUS: u32 = 1 << 20;
-const GP_BZ_MAC_ACCESS_REQ: u32 = 1 << 21;
+pub(crate) const GP_MAC_INIT: u32 = 1 << 6;
+pub(crate) const GP_ROM_START: u32 = 1 << 7;
+pub(crate) const GP_MAC_STATUS: u32 = 1 << 20;
+pub(crate) const GP_BZ_MAC_ACCESS_REQ: u32 = 1 << 21;
 const GP_HW_RF_KILL_SW: u32 = 1 << 27;
 const INT_ALIVE: u32 = 1 << 0;
 const INT_FH_RX: u32 = 1 << 31;
@@ -328,7 +328,12 @@ pub fn fmt_mac(m: &[u8; 6]) -> String {
 pub fn start(fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
     let h = Hw::new();
     let mut log = String::new();
-    let r = power_up(&h, &mut log).and_then(|_| Rx::alloc(&h)).and_then(|rx| {
+    let r = power_up(&h, &mut log).and_then(|_| {
+        // die Karte ist zurückgesetzt: was sie vom letzten Lauf an Speicher kannte, geht zurück
+        crate::platform().dma_reset();
+        Rx::alloc(&h)
+    });
+    let r = r.and_then(|rx| {
         let (q, scratch) = context(&h, fw, &rx, &mut log)?;
         let mut t = Trans::new(Hw::new(), rx, q)?;
         let sku = wait_alive(&mut t, &mut log)?;
@@ -349,6 +354,10 @@ pub fn start(fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
         Ok(t) => (log, Some(t)),
         Err(e) => {
             log += &format!("error {e}\n");
+            // ein gescheiterter Start lässt keine halb laufende Firmware und keinen Speicher zurück
+            if crate::halt::halt(&h) {
+                crate::platform().dma_reset();
+            }
             (log, None)
         }
     }

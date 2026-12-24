@@ -169,9 +169,10 @@ def stecken():
             check(f"{kind}: pulled", pull(vm, 2))
         rounds(vm, "e1000e,netdev=n1", 2, 4, "network card")
         # a USB controller with what is behind it
+        start = len(vm.all)
         check("a USB controller is put in", plug(vm, "qemu-xhci", 1))
         vm.monitor("device_add usb-kbd,bus=d1.0,id=k1")
-        check("a keyboard behind it is found", wait(vm, "PRODUCT", 1, 0) or b"usbhid" in (vm.run("/bin/busybox ls -R /sys/bus/usb/devices", 10) or "").encode())
+        check("a keyboard behind it is found", wait(vm, "device attached (Tastatur", 5, start))
         check("the USB controller is pulled with it", pull(vm, 1))
         clean(vm, "stecken")
     finally:
@@ -226,16 +227,17 @@ def prozess():
 
 
 def fehler():
-    """Errors of the link, injected by QEMU at a card behind a root port."""
-    vm = begin("fehler", port(1) + numbered("h3") + ["-netdev", "user,id=n1", "-device", "e1000e,netdev=n1,bus=rp1,id=c1",
-                                                    *port(2), "-device", "virtio-blk-pci,drive=h3,bus=rp2,id=v1,aer=on,disable-legacy=on,iommu_platform=on"])
+    """Errors of the link, injected by QEMU at cards behind root ports (virtio: QEMU's e1000e cannot turn its reports on)."""
+    more = "aer=on,disable-legacy=on,iommu_platform=on"
+    vm = begin("fehler", port(1) + numbered("h3") + ["-netdev", "user,id=n1", "-device", f"virtio-net-pci,netdev=n1,bus=rp1,id=c1,{more}",
+                                                    *port(2), "-device", f"virtio-blk-pci,drive=h3,bus=rp2,id=v1,{more}"])
     if vm is None:
         return
     works = lambda: "Antwort von" in (vm.run("ping 10.0.2.2") or "")
     try:
         vm.run("ipfest 10.0.2.15/24 10.0.2.2")
         check("the card works before", works())
-        for name, args, text, act in (("corrected", "-c c1 BAD_TLP", "fehler berichtigt: paket beschaedigt (BadTLP)", None),
+        for name, args, text, act in (("corrected", "c1 BAD_TLP", "fehler berichtigt: paket beschaedigt (BadTLP)", None),
                                       ("uncorrected", "c1 COMP_TIME", "fehler nicht berichtigt: antwort blieb aus (CmpltTO)", "treiber neu gestartet"),
                                       ("fatal", "c1 MALF_TLP", "fehler schwer: paket missgebildet (MalfTLP)", "verbindung wird zurueckgesetzt")):
             start = len(vm.all)

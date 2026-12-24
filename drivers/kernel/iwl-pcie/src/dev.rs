@@ -314,6 +314,10 @@ impl Wlan {
 
     /// Einen fertigen Rahmen einreihen: Sendebefehl (`len`, `flags`, `offload`), Kopf, Auffüllung, Rumpf.
     fn tx(&mut self, data: bool, header: &[u8], body: &[u8], flags: u16) -> Result<(), String> {
+        if self.dead {
+            // der Ring gehört einer Firmware, die nicht mehr läuft (und sein Speicher gleich dem nächsten Lauf)
+            return Err(String::from("firmware stopped, restart pending"));
+        }
         let pad = if !header.len().is_multiple_of(4) { 2 } else { 0 };
         let len = (header.len() + body.len()) as u16;
         let mut offload = ((header.len() / 2) as u32) << 8;
@@ -473,6 +477,28 @@ pub fn install(t: Trans) -> Result<Mac, String> {
     }
     *g = Some(w);
     Ok(mac)
+}
+
+/// Die Karte wird abgemeldet (oder ist abgezogen): Zustand weg, nichts darf sie mehr benutzen. Danach legt
+/// `halt::halt` sie still, dann geht ihr Speicher zurück. Eine offene Verbindung endet für ihren Nutzer als getrennt.
+pub fn retire() {
+    let mut g = WLAN.lock();
+    if g.take().is_some_and(|w| w.ap.is_some()) {
+        LEFT.store(true, core::sync::atomic::Ordering::Release);
+    }
+    RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
+    NEXT_RESTART.store(0, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Eine Verbindung endete, weil die Karte ging ([`retire`]).
+static LEFT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Ob das Trennen einer abgemeldeten Karte noch auf seinen Nutzer wartet, und dieses Ereignis.
+pub fn left() -> bool {
+    LEFT.load(core::sync::atomic::Ordering::Acquire)
+}
+pub fn left_event() -> Option<Event> {
+    LEFT.swap(false, core::sync::atomic::Ordering::AcqRel).then_some(Event::Disconnected { reason: 3, by_ap: false })
 }
 
 /// Aus der Netzabfrage des Kerns: Eingetroffenes verarbeiten (ohne zu warten, wenn die Karte belegt ist).

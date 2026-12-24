@@ -309,7 +309,10 @@ fn unbind_locked(name: &str) -> Result<(), i64> {
 /// Takes `drv` off device `i` (`name`), whose class entries are `slots`, whatever uses it.
 fn take_off(name: &str, i: usize, (dev, drv, slots): (&PciDev, &'static dyn Driver, &Slots), how: How) -> Result<(), i64> {
     let gone = crate::heap::kernel(|| (detach(slots), detach_disks(slots, how != How::Unbound)));
-    let r = if how == How::Gone { drv.remove(dev).or(Ok(())) } else { drv.remove(dev) };
+    let r = match drv.remove(dev) {
+        Err(e) if how != How::Gone && !crate::svcdev::pci::by_force(dev) => Err(e),
+        _ => Ok(()),
+    };
     // no more DMA, no more register decoding, whatever state the device is in
     let cmd = dev.r32(0x04);
     dev.w32(0x04, cmd & !0x7);

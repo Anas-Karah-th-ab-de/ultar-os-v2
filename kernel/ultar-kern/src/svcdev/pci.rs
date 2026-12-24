@@ -117,6 +117,7 @@ mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod abbau;
 mod reset;
+pub use reset::by_force;
 mod sturm;
 pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, holds, take_back};
 mod haenger;
