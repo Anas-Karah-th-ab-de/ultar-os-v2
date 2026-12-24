@@ -23,7 +23,7 @@ impl DisksApp {
         }
         // the choices scroll between the title and the buttons when the window is low
         let high = (self.ui.size().h - CHROME).clamp(CHROME, BODY_MAX);
-        let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+        let scroll = Scroll::new().flex(BODY);
         let body = self
             .ui
             .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?;

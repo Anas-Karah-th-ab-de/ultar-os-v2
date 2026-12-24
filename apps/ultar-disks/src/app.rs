@@ -78,6 +78,11 @@ const COMPACT: f32 = 600.0;
 const CHROME: f32 = 220.0;
 /// The scrolling part of the question at most (its content on a wide window).
 const BODY_MAX: f32 = 600.0;
+/// How its content is laid out: the scrollbar has its own room at the end.
+const BODY: Flex = Flex::column().gap(Space::S12).padding(Padding {
+    end: Some(Space::S12),
+    ..Padding::NONE
+});
 
 /// The file systems in the order of the question (board DisksFormat).
 pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];

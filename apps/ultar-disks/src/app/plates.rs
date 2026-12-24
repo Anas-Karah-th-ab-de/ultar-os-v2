@@ -149,13 +149,12 @@ impl DisksApp {
         self.ui.add(head, Icon::new(icon))?;
         let name = Label::data(&self.plate_name(disk));
         self.ui.add_sized(head, heading(name), Sizing::grow(1))?;
-        if disk.system {
-            let badge = Badge::new(Label::key("disks.disk.system"));
-            self.ui.add(head, badge)?;
+        // (a disk its maker gave no name has its size in the name)
+        if !disk.model.trim().is_empty() {
+            let size = format_size(disk.size_bytes, self.ui.translator());
+            self.ui.add(head, muted(Label::data(&size)))?;
         }
-        let size = format_size(disk.size_bytes, self.ui.translator());
-        self.ui.add(head, muted(Label::data(&size)))?;
-        self.health(card, &disk.health)?;
+        self.health(card, disk)?;
         self.work_line(card, disk)?;
         self.table_line(card, disk)?;
         for slice in &disk.slices {
@@ -176,7 +175,8 @@ impl DisksApp {
     }
 
     /// The state a disk says it is in, what is wrong, and the facts behind it.
-    fn health(&mut self, card: NodeId, health: &Health) -> Result<(), UiError> {
+    fn health(&mut self, card: NodeId, disk: &Disk) -> Result<(), UiError> {
+        let health = &disk.health;
         let (tone, key) = condition(health);
         if matches!(health.condition, Condition::Watch | Condition::Failing) {
             let save = Label::key("disks.health.save");
@@ -201,6 +201,10 @@ impl DisksApp {
         ];
         let row = Flex::row().wrap().gap(Space::S12);
         let row = self.ui.add(card, row.cross(CrossAlign::Center))?;
+        if disk.system {
+            let badge = Badge::new(Label::key("disks.disk.system"));
+            self.ui.add(row, badge)?;
+        }
         if matches!(health.condition, Condition::Unknown | Condition::Good) {
             let mut badge = Badge::new(Label::key(key)).tone(tone);
             if health.condition == Condition::Good {

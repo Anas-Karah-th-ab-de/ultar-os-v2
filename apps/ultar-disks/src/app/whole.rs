@@ -45,7 +45,7 @@ impl DisksApp {
         let high = (self.ui.size().h - CHROME).clamp(CHROME, BODY_MAX);
         let body = match q.what {
             What::Create { .. } => {
-                let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+                let scroll = Scroll::new().flex(BODY);
                 let sizing = Sizing::AUTO.with_height(high);
                 self.ui.add_sized(dialog, scroll, sizing)?
             }

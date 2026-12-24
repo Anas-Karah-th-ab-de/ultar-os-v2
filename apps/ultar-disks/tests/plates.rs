@@ -62,7 +62,8 @@ fn disks() -> Vec<Disk> {
         erase: vec![EraseWay::Blocks, EraseWay::Key, EraseWay::Overwrite],
         ..Disk::default()
     };
-    let data = slice(MIB, 55 * GIB, PartRole::Ultar, "ultar-data", Content::Unknown);
+    let (ultar, unknown) = (PartRole::Ultar, Content::Unknown);
+    let data = slice(MIB, 55 * GIB, ultar, "ultar-data", unknown);
     let own = Disk {
         id: "usb0".into(),
         kind: DriveKind::Usb,
@@ -197,11 +198,11 @@ fn a_partition_is_made_in_free_room() {
     typed(&mut app, Target::Size, "1,5");
     assert!(app.ui.error(size).is_none() && !app.ui.is_disabled(go));
     typed(&mut app, Target::Name, "Musik");
+    shot(&mut app, "disks-create-de.png");
     choose(&mut app, Target::FileSystem, 2);
     let node = app.button(&Target::Encrypt).unwrap();
     let kind = ActionKind::Toggled(true);
     app.actions(vec![Action { node, kind }]).unwrap();
-    shot(&mut app, "disks-create-de.png");
     press(&mut app, Target::Change);
     let made = DiskChange::Create {
         start: 101 * GIB,
