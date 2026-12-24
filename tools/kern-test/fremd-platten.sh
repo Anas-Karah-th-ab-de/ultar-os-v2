@@ -66,7 +66,7 @@ SH='for d in /media/vdb-2048 /media/vdc-2048; do echo "ORT $d"; ls "$d"; echo "T
 G=/sys/fs/cgroup/apps/knapp
 SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null; dd bs=65536) 2>/dev/null < \$d/riesig.bin | md5sum\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo \"SPITZE \$(cat $G/memory.peak)\"; echo FERTIG"
 QARGS="-drive file=$T/ntfs.disk,if=none,id=c,format=raw -device virtio-blk-pci,drive=c -drive file=$T/exfat.disk,if=none,id=e,format=raw -device virtio-blk-pci,drive=e" \
-  SMP="${SMP:-2}" WAIT="${WAIT:-400}" timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img \
+  SMP="${SMP:-2}" WAIT="${WAIT:-400}" timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" \
   "cat /proc/mounts" "/bin/busybox sh -c '$SH'" "/bin/busybox sh -c '$SH2'" > "$LOG" 2>&1 || true
 fail=0
 check() { grep -aq "$1" "$LOG" || { echo "FAIL  $2"; fail=1; }; }

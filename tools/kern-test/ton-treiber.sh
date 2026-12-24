@@ -25,13 +25,8 @@ LOG="${TON_TREIBER_LOG:-out/ton-treiber.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ton-treiber.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
 mkdir -p "$(dirname "$LOG")"
-TARGET="${TON_TREIBER_TARGET:-$SCRATCH/target}"
-# the driver and the sound check as static programs (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-tontreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  ton-treiber: driver build"; exit 1; }
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  ton-treiber: pcmtest build"; exit 1; }
-BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; gate_bin ton-treiber "${TON_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-tontreiber
+gate_bin ton-treiber "${TON_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest
 cp "$IMG" "$SCRATCH/esp.img"
 # room for the driver: the CI image also carries the compositor (static, large), which this gate does
 # not use - the image of the CI runner ran full ("Disk full" at mcopy) before it had 128 MiB

@@ -33,8 +33,8 @@ ok()   { echo "ok    $1"; }
 bad()  { echo "FAIL  $1"; fail=1; }
 
 # 1. static ultar-sshd (reines Rust, läuft auf dem Ultar-Kern wie auf dem Handy)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -p ultar-sshd --target x86_64-unknown-linux-gnu >/dev/null
-USSH="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ultar-sshd"
+source tools/kern-test/gate-bin.sh; gate_bin SSH "${CARGO_TARGET_DIR:-target}" -p ultar-sshd
+USSH="$BIN/ultar-sshd"
 
 # 2. fresh TEST key pair – never a real key, regenerated every run
 KEY=$OUT/ssh-e2e-test_ed25519

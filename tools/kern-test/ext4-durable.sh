@@ -19,7 +19,7 @@ debugfs -R "htree_dump /bigdir" "$D" 2>&1 | grep -q "Root node dump" || echo "no
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command
   QARGS="-drive file=$DISK,if=none,id=c,format=raw -device ${EXT4_DEV:-virtio-blk-pci},drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" \
-    timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "$2" > "$1" 2>&1 || true
+    timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "$2" > "$1" 2>&1 || true
 }
 fail=0
 run "$L1" "/bin/ext4test write /data"

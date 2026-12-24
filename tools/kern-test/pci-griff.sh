@@ -24,11 +24,9 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${PCI_LOG:-out/pci-griff.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/pci-griff.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-zufallsquelle \
-  --target x86_64-unknown-linux-gnu --target-dir "$SCRATCH/target" || { echo "FAIL  pci: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin pci "$SCRATCH/target" -p ultar-zufallsquelle
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "$SCRATCH/target/x86_64-unknown-linux-gnu/release/ultar-zufallsquelle" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-zufallsquelle" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1af4:1044\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess

@@ -17,7 +17,8 @@
 # graphical installer both refuse the medium before anything is written.
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
-# ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
+# ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs. Also from
+# vorbau.sh, else built here: KERN_LAB=<efi>, LOADER_LABOR=<efi>, UVERITY_MK=<program>, HOST_BIN=<dir with ultar-modelpack>.
 # Needs what make-vmware.sh needs (qemu-system-x86, ovmf, mtools, dosfstools, e2fsprogs, python3) and openssl.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,11 +28,17 @@ export RUSTC_BOOTSTRAP=1
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fail() { echo "INSTALLER: FEHLER ($*)"; exit 1; }
 # laboratory kernel of the verified start: it trusts the open development key this test signs the system with
-KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
+KERNEL=${KERN_LAB:-}
+if [ -z "$KERNEL" ]; then
+  KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 || { tail -20 "$W/build-kern.log"; fail "kernel build"; }
+  KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
 # laboratory loader: trusts the development key the slot kernel and RESCUE.EFI are signed with below (P3.2/P3.5)
-LOADER_FEATURES=labor env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
-KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
-LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+LOADER=${LOADER_LABOR:-}
+if [ -z "$LOADER" ]; then
+  LOADER_FEATURES=labor env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
+  LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+fi
 PROGRAMS="ultar-init ultar-busd ultar-logd ultar-devd ultar-devd-seat ultar-compositor ultar-installer-ui ultar-firstboot"
 if [ -z "${BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
@@ -53,9 +60,12 @@ cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 # Step 8 › Assistant (boards InstallerModelTier, InstallerModelSource): a small model pack signed with a throw-away key
 # on a "stick" below /media, its public key beside the trusted ones – in this test's tree only. The installer offers
 # its size and the stick as the source; the choice goes into the selection record ([models]).
-cargo build --release -p ultar-modelpack --bin ultar-modelpack >"$W/build-modelpack.log" 2>&1 \
-  || { tail -20 "$W/build-modelpack.log"; fail "ultar-modelpack build"; }
-MP=${CARGO_TARGET_DIR:-target}/release/ultar-modelpack
+if [ -z "${HOST_BIN:-}" ]; then
+  cargo build --release -p ultar-modelpack --bin ultar-modelpack >"$W/build-modelpack.log" 2>&1 \
+    || { tail -20 "$W/build-modelpack.log"; fail "ultar-modelpack build"; }
+  HOST_BIN=${CARGO_TARGET_DIR:-target}/release
+fi
+MP=$HOST_BIN/ultar-modelpack
 openssl genpkey -algorithm ed25519 -out "$W/pack.pem" 2>/dev/null || fail "throw-away key"
 openssl pkey -in "$W/pack.pem" -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n' >"$W/pack.key"
 { openssl pkey -in "$W/pack.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo; } \
@@ -127,7 +137,7 @@ root_owned "$W/system.ext4" "$R"
 bash tools/release/mkverity.sh "$W/system.ext4" 1 --sign-lab >"$W/mkverity.log" 2>&1 || { cat "$W/mkverity.log"; fail "verity area"; }
 # start-image signatures with the development key (uverity-mk was built by mkverity.sh): the slot kernel the
 # installer copies into slot A and the rescue image on the start partition
-VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+VMK=${UVERITY_MK:-${CARGO_TARGET_DIR:-target}/release/uverity-mk}
 cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
 "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version 1 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature"
 "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version 1 --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature"

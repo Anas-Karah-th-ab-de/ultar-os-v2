@@ -71,12 +71,8 @@ for _ in 1 2 3 4 5; do
 done
 [ -n "$LISTENER" ] || { echo "FAIL  usb-treiber: no free port for the host listener"; exit 1; }
 trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-usbtreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: driver build"; exit 1; }
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: pcmtest build"; exit 1; }
-BIN="${USB_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-usbtreiber
+gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest
 cp "$IMG" "$SCRATCH/esp.img"
 # room for the driver: the CI image also carries the compositor (static, large), which this gate does
 # not use - without this the 64 MiB image of the CI runner is full ("Disk full" at mcopy)

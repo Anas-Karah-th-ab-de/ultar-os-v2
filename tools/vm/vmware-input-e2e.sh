@@ -16,7 +16,8 @@
 # avatar, name and password field drawn (Arabic and Latin text), the accessibility menu only on a click and
 # with the names of its switches.
 # VMDK=<disk> uses a built disk (its account's password in VM_PASSWORD_FILE, digits only: the lock screen
-# starts with the Arabic layout); else tools/vm/make-vmware.sh builds one with the test password.
+# starts with the Arabic layout; ULOG_BIN: the program that reads its log); else tools/vm/make-vmware.sh builds one with
+# the test password.
 # Verdict line: "VMWARE-INPUT-E2E: ALLES OK". Logs: out/vmware/input-<run>-<n>.log (+ -log/ on failure).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -36,7 +37,7 @@ if [ -z "${VMDK:-}" ]; then
   VMDK=$OUT/UltarOS-v2/UltarOS-v2.vmdk
   VM_PASSWORD_FILE=$PW
 fi
-ULOG_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ulog"
+ULOG_BIN="${ULOG_BIN:-${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ulog}"
 fail=0
 for run in ${INPUT_RUNS:-usb ps2 usb-hd usb-xga bt}; do
   for n in $(seq 1 "${REPEAT:-1}"); do

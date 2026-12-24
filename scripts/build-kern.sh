@@ -8,6 +8,8 @@
 #   KERN_FEATURES=verity-labor …     → Laborkern des geprüften Starts (Slot ohne Signatur startet ungeprüft,
 #                                      Entwicklungsschlüssel vertraut; nie für ein Release, check-kern-verity.sh)
 #   KERN_FEATURES=displaylink …      → Laborkern mit dem DisplayLink-Treiber (GPL-2.0; nie weitergeben, check-kern-gpl.sh)
+#   KERN_TARGET=target/<name> …      → eigener Zielordner unter kernel/ultar-kern: der übliche Kern bleibt, wie er ist
+#   KERN_KONSOLE=nur …               → nur der Testkern (ohne IMG und RUN; die A/B-Prüfung braucht keinen zweiten)
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
@@ -37,16 +39,19 @@ esac
 # config's rustflags of the target are joined with this one, not replaced
 RETPOLINE=()
 case " ${KERN_FEATURES:-} " in *" retpoline "*) RETPOLINE=(--config 'target.x86_64-unknown-uefi.rustflags=["-Zretpoline"]') ;; esac
-EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
+ZIEL=${KERN_TARGET:-target}
+EFI=$ZIEL/x86_64-unknown-uefi/release/ultar-kern.efi
 # The test image starts a kernel of its own, with the console of the kernel tests (cargo feature `konsole`); it is
 # built first and kept under another name, so that $EFI is always the kernel without it.
-TESTKERN=target/konsole/ultar-kern.efi
+TESTKERN=$ZIEL/konsole/ultar-kern.efi
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then KERN_KONSOLE=1; fi
-if [ "${KERN_KONSOLE:-0}" = 1 ]; then
+[ -z "${KERN_TARGET:-}" ] || export CARGO_TARGET_DIR=$PWD/$ZIEL
+if [ "${KERN_KONSOLE:-0}" != 0 ]; then
   baupfad_cargo kernel/ultar-kern build --locked --release --features "${KERN_FEATURES:+$KERN_FEATURES }konsole" "${RETPOLINE[@]}"
-  mkdir -p target/konsole
+  mkdir -p "$ZIEL/konsole"
   cp --remove-destination "$EFI" "$TESTKERN"
   KONSOLE_TEST=1 bash ../../tools/release/check-kern-konsole.sh "$TESTKERN"
+  [ "$KERN_KONSOLE" != nur ] || { ls -la "$TESTKERN"; exit 0; }
 fi
 baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
 ls -la "$EFI"

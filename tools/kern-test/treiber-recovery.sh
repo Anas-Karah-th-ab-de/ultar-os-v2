@@ -30,12 +30,9 @@ fi
 if FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$TESTKERN" >/dev/null 2>&1; then
   echo "FAIL  treiber-recovery: the release gate takes the test kernel"; exit 1
 fi
-TARGET="${TREIBER_RECOVERY_TARGET:-$SCRATCH/target}"
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-blocktreiber -p ultar-netztreiber -p ultar-usbtreiber \
-  -p ultar-tontreiber -p ultar-zufallsquelle --target x86_64-unknown-linux-gnu --target-dir "$TARGET" \
-  && RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "TREIBER-RECOVERY: FEHLER (driver build)"; exit 1; }
-BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; TARGET="${TREIBER_RECOVERY_TARGET:-$SCRATCH/target}"
+gate_bin treiber-recovery "$TARGET" -p ultar-blocktreiber -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-zufallsquelle
+gate_bin treiber-recovery "$TARGET" -p ultar-call --example pcmtest
 cp "$IMG" "$SCRATCH/esp.img"
 mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true

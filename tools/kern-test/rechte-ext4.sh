@@ -29,7 +29,7 @@ with open(disk, "wb") as f:
     f.seek((total - 33) * 512); f.write(table + header(total - 1, 1, total - 33))
 PY
 QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" WAIT="${WAIT:-60}" \
-  timeout 200 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/rechtetest --ext4 /data" > "$LOG" 2>&1 || true
+  timeout 200 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "/bin/rechtetest --ext4 /data" > "$LOG" 2>&1 || true
 fail=0
 grep -aq "RECHTETEST-EXT4: GESCHRIEBEN" "$LOG" || { echo "FAIL  RECHTETEST-EXT4 (in the machine)"; grep -a "FEHLER" "$LOG"; fail=1; }
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
