@@ -58,6 +58,9 @@ Start on demand: `manual` (not started at boot), `wake` (triggers `call:`, `topi
 `idle_stop` (seconds of quiet after which the service is stopped), `switch` (the one system identity that may switch
 the service with `init.switch`, see `docs/integration/ultar-llm-bus.md`), `editions`, `oneshot`, `restart`, `after`.
 Details: `docs/architecture/dienste-bei-bedarf.md`.
+A `oneshot` unit runs once per start, whatever its end; with `restart = "on-failure"` a failed run is repeated with the usual
+back-off (the app registrations: an app must not be missing until the next start). After a failed step the journal has the last line
+it wrote: `output NAME: …`.
 The journal marks a `oneshot` unit on its lines: `start NAME pid=N one-time step: WHAT` (with a `description`) and
 `exit NAME pid=N code=C ran_ms=T one-time step done[: WHAT]` for every one-time step, so the boot checks
 (`tools/vm/vmware-vm.py`) can tell a step that ended as planned (code 0) from a service that ended.

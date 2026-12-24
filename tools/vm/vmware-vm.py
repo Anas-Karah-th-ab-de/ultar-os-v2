@@ -196,7 +196,7 @@ def check(disk, fmt, controller, prefix):
         # code 0 that is no problem. Any other code or a signal stays a failure.
         # A driver process whose device is not in the machine ends with success and stays off (its
         # definition says so, `restart = "on-failure"`): the virtual machine has no E610. Only code 0.
-        ended = [m.group(0).decode(errors="replace") for m in re.finditer(rb"\[ultar-init[^\]]*\] (refused|exit|failed) [^\r\n]*", vm.buf)
+        ended = [m.group(0).decode(errors="replace") for m in re.finditer(rb"\[ultar-init[^\]]*\] (refused|exit|failed|output) [^\r\n]*", vm.buf)
                  if not ONE_TIME_DONE.search(m.group(0)) and not NO_DEVICE_DONE.search(m.group(0))]
         if ended:
             problems.append("a service was refused or ended: " + "; ".join(ended[:3]))

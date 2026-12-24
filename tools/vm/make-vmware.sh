@@ -364,6 +364,7 @@ description = "registers the system app $id with the launcher (signed package; t
 exec = "/usr/bin/ulaunch"
 args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/$id.uap"]
 oneshot = true
+restart = "on-failure"
 after = ["launcher"]
 # root with file_admin: the administrator's bus socket is root-only (0600, owner busd)
 rights = ["file_admin"]
@@ -394,6 +395,7 @@ description = "registers Ultar Office (@ID@) with the launcher (signed package; 
 exec = "/usr/bin/ulaunch"
 args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/@ID@.uap"]
 oneshot = true
+restart = "on-failure"
 after = ["launcher"]
 rights = ["file_admin"]
 
