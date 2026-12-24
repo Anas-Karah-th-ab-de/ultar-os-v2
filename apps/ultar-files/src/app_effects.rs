@@ -157,8 +157,8 @@ impl App {
             .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
         let choice = match &loc {
             Some(loc) => {
-                let shown = crate::view::area_label(&self.state, &loc.area);
-                let shown = shown.resolve(self.ui.translator()).into_owned();
+                let tr = self.ui.translator();
+                let shown = crate::view::area_name(&self.state, &loc.area, tr);
                 match crate::pick::choice(loc, &self.state.drives, &shown) {
                     Some(choice) => Some(choice),
                     None => {

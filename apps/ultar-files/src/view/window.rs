@@ -307,8 +307,7 @@ fn tools(
     if !narrow {
         ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
     }
-    let place = super::area_label(s, &s.folder.area);
-    let place = place.resolve(ui.translator()).into_owned();
+    let place = super::area_name(s, &s.folder.area, ui.translator());
     let name = Label::key_with("files.search", &[("place", &place)]);
     let field = SearchField::new(name.clone())
         .placeholder(name)

@@ -135,6 +135,14 @@ pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
     }
 }
 
+/// The same as plain text, without the marks that keep its direction: for a sentence and for
+/// another app.
+pub fn area_name(s: &crate::model::State, area: &AreaId, tr: &ultar_i18n::Translator) -> String {
+    let label = area_label(s, area);
+    let name = label.resolve(tr);
+    name.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 /// What an encrypted drive that is closed is called: its kind and how big it is.
 pub fn closed_label(ui: &Ui, drive: &crate::service::Closed) -> Label {
     let (kind, tr) = (drive.kind.word(), ui.translator());

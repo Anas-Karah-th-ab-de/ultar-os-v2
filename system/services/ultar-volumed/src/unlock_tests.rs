@@ -100,10 +100,10 @@ fn a_closed_encrypted_stick_may_be_formatted_a_built_in_one_not() {
         };
         s.ready_kernel(&request, name)
     };
-    // nothing is mounted: nothing to unmount; without a new name it keeps its own
+    // nothing is mounted: nothing to unmount; without a new name it has none (never the kernel's)
     let node = root.join("dev/ultar/wechsel/usb0-2048");
     let taken = ready(&mut s, "usb0-2048");
-    assert_eq!(taken, Ok((node, "usb0-2048".to_owned())));
+    assert_eq!(taken, Ok((node, String::new())));
     let fixed = ready(&mut s, "nvme0n1-4096");
     assert_eq!(fixed, Err(FormatOutcome::Fixed));
     // not while the person is typing its password

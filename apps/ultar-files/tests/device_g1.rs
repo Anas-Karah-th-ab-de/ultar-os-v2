@@ -29,7 +29,9 @@ fn texts(app: &mut App) -> Vec<String> {
     let labels = tree.into_iter().flat_map(|n| [n.name, n.value]);
     let tr = app.ui.translator();
     let texts = labels.flatten().map(|l| l.resolve(tr).into_owned());
-    texts.collect()
+    // (without the marks around a value that keep its direction)
+    let bare = texts.map(|t| t.replace(['\u{2068}', '\u{2069}'], ""));
+    bare.collect()
 }
 
 fn items(app: &App) -> Vec<&str> {
@@ -58,8 +60,8 @@ fn no_text_shows_its_placeholder() {
                     let key = l.key_name();
                     key == Some("files.search")
                 });
-                let label = label.map(|l| l.resolve(app.ui.translator()).into_owned());
-                let said: Vec<String> = label.collect();
+                let tr = app.ui.translator();
+                let said: Vec<_> = label.map(|l| l.resolve(tr).into_owned()).collect();
                 assert!(said.iter().any(|t| t.contains(&shown)), "{lang:?}: {said:?}");
             }
         }

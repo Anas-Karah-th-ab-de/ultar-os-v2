@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(label(&exfat_image(name)), Some((FsKind::Exfat, name.into())));
         let long = "Daten ".repeat(40);
         let kept = label(&ntfs_image(&long)).unwrap();
-        assert_eq!((kept.0, kept.1.chars().count()), (FsKind::Ntfs, 63));
+        assert_eq!((kept.0, kept.1.chars().count()), (FsKind::Ntfs, MAX));
         assert_eq!(label(&ntfs_image("Windows")).unwrap().1, "Windows");
         // without a name there is none
         assert_eq!(label(&exfat_image("")), Some((FsKind::Exfat, String::new())));
