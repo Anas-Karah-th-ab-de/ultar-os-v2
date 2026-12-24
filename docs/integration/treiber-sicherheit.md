@@ -183,8 +183,10 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   und der Befehl einmal wiederholt, höchstens dreimal in zehn Minuten; bestätigt das Gerät den Halt nicht, schlägt jeder weitere
   Zugriff fehl, ohne einen Puffer anzufassen. Frist je Befehl 8 s (NVMe, vorher 3) und 10 s (AHCI, vorher 5).
 * **Lesefehler einer SATA-Platte:** der Controller hält danach die Befehlsliste an (AHCI 1.3.1, 6.2.2). Vorher startete sie niemand
-  wieder: nach dem ersten unlesbaren Sektor schlug jeder weitere Zugriff bis zum Neustart fehl. Jetzt wird der Port neu
-  gestartet, nur der eine Zugriff meldet den Fehler.
+  wieder; nach der Norm schlüge an echter Hardware jeder weitere Zugriff bis zum Neustart fehl (QEMU hält die Liste nicht an, dort
+  gingen die nächsten Zugriffe auch vorher; am Gerät unbelegt, G1 hat kein SATA). Jetzt wird der Port neu gestartet, nur der eine
+  Zugriff meldet den Fehler. QEMU 8.2 stürzt selbst ab, wenn der Port bei laufender Übertragung angehalten wird; `platten-fehler.sh`
+  prüft SATA ohne Antwort deshalb erst ab QEMU 9 (belegt mit 11.0.3).
 * **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
 * **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
   ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Beelink eingeschaltet abgelesen (10.12.2026); dass sie

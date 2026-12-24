@@ -3,9 +3,12 @@
    platten-fehler.py <esp.img> <work dir> <log>
 The start disk is on virtio-blk; beside it an NVMe and a SATA drive (every sector holds its own number). For each:
 1. one unreadable sector (QEMU blkdebug): the read fails, and every read after it is right – not only the next one;
+   (QEMU's AHCI goes on by itself after an error; real controllers stop the command list, AHCI 1.3.1 6.2.2.)
 2. a drive that does not answer (QEMU holds its requests back for longer than the driver waits): the controller or the
-   port is restarted, the command given again, and the data are those of the sector asked for."""
+   port is restarted, the command given again, and the data are those of the sector asked for. Not for SATA before
+   QEMU 9: QEMU 8.2 itself crashes when a port is stopped with a transfer under way."""
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -25,6 +28,12 @@ def image(name):
     return ["-drive", f"if=none,id={name},driver=raw,file.driver=blkdebug,file.config={WORK}/{name}.conf,file.image.filename={WORK}/{name}.img"]
 
 
+def qemu():
+    """The major version of QEMU."""
+    text = subprocess.run(["qemu-system-x86_64", "--version"], capture_output=True, text=True, check=True).stdout
+    return int(re.search(r"version (\d+)", text).group(1))
+
+
 def read(vm, disk, sector, seconds=40):
     """Whether sector `sector` was read with its own content."""
     out = vm.run(f"lesen {disk} {sector}", seconds) or ""
@@ -37,6 +46,9 @@ def disk(vm, name, number, word, wait):
     check(f"{name}: the bad sector is an error", not read(vm, number, BAD))
     good = [n for n in range(BAD + 100, BAD + 110) if read(vm, number, n, 15)]
     check(f"{name}: every read after it is right", len(good) == 10, f"{len(good)} of 10")
+    if name == "ta" and qemu() < 9:
+        print(f"skip  {name}: a drive that does not answer (QEMU {qemu()} crashes when the port is stopped)", flush=True)
+        return
     start = len(vm.all)
     vm.monitor(f"block_set_io_throttle {name} 1 0 0 0 0 0")
     time.sleep(0.5)
