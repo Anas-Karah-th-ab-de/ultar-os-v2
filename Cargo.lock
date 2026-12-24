@@ -9373,6 +9373,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-mjpeg",
  "ultar-uvc",

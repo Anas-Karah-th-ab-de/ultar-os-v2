@@ -2,7 +2,7 @@
 //! endian, and never blocking.
 //!
 //! * [`NodeDevice`]: the running streams of the Ultar kernel (`/dev/ultar/pcm`, kernel
-//!   right `sound`, one holder at a time: this service).
+//!   right `sound`, one holder at a time: this service). It says where its sound is.
 //! * [`FileDevice`]: two plain files, one that everything played is appended to and one
 //!   that is read as the microphone (a regular file at its end reads nothing, like a
 //!   microphone that is quiet). For development and the process tests; no card needed.
@@ -14,6 +14,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use ultar_audio_stream::CARD_RATE;
+use ultar_hal_linux::sound::node::{self, Position};
 use ultar_hal_linux::sound::pcm::{Direction, Pcm};
 
 /// `O_NONBLOCK`.
@@ -29,6 +30,11 @@ pub trait Device: Send {
     /// Reads recorded interleaved stereo samples into `out`; returns how many (0: nothing
     /// recorded yet). `Err` when the card is gone.
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize>;
+    /// Where the card is in both streams, by its own count; `None`: it does not say, and the
+    /// engine goes by the clock of the system.
+    fn position(&mut self) -> Option<Position> {
+        None
+    }
 }
 
 fn bytes_of(samples: &[i16]) -> Vec<u8> {
@@ -140,6 +146,14 @@ impl Device for SplitDevice {
         // a microphone that was pulled out records silence; the sound goes on
         Ok(self.mic.read(out).unwrap_or(0))
     }
+
+    fn position(&mut self) -> Option<Position> {
+        let mut p = self.play.position()?;
+        // (without the microphone's the place in the queue still counts)
+        let mic = self.mic.position().unwrap_or_default();
+        (p.recorded, p.read) = (mic.recorded, mic.read);
+        Some(p)
+    }
 }
 
 impl Device for NodeDevice {
@@ -149,6 +163,10 @@ impl Device for NodeDevice {
 
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
         read_frames(&mut self.file, &mut self.rcarry, out)
+    }
+
+    fn position(&mut self) -> Option<Position> {
+        node::position(&self.file).ok()
     }
 }
 

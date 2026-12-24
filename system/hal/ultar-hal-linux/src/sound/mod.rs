@@ -6,10 +6,12 @@
 //! today) lists none – the service then reports "no device". The sample streams (playback and
 //! capture) are in [`pcm`]. [`ioctl`] and [`pcm_ioctl`] are the ioctls themselves, safe, on
 //! buffers of the kernel structures' sizes – for callers that drive a card in their own way
-//! (the shell's tones and microphone path).
+//! (the shell's tones and microphone path). [`node`] asks the Ultar kernel's own sound node where
+//! its streams are.
 
 mod elem;
 pub mod ioctl;
+pub mod node;
 pub mod pcm;
 pub mod pcm_ioctl;
 

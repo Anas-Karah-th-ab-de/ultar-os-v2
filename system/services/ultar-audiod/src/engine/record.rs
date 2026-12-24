@@ -29,7 +29,9 @@ impl Engine {
         }
     }
 
-    pub(super) fn record(&mut self, far: Vec<f32>) {
+    /// One round of the microphone, `frames` of time long; `far`: what the speaker played
+    /// meanwhile by the clock (a card that says where it is knows it better).
+    pub(super) fn record(&mut self, frames: u64, mut far: Vec<f32>) {
         self.end_revoked();
         let any = self.recorders().next().is_some()
             || !self.echo.bus_users.is_empty()
@@ -41,7 +43,7 @@ impl Engine {
         if self.echo.mic_off {
             // what the card hears meanwhile is thrown away when the switch is on again
             self.card.fresh = true;
-            self.feed_silence(far.len());
+            self.feed_silence(frames as usize);
             return;
         }
         let Some(mic48) = self.read_card() else {
@@ -57,6 +59,9 @@ impl Engine {
             self.echo.mic16.process(&mic48, &mut m16);
         }
         if echo {
+            if let Some(p) = self.card.device.as_mut().and_then(|d| d.position()) {
+                far = self.echo.align.far(&p, mic48.len());
+            }
             self.echo.far16.process(&far, &mut f16);
         }
         for c in &mut self.conns {

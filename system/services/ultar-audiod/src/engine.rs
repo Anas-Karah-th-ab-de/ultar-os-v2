@@ -4,6 +4,7 @@
 //! round of everything and takes the time as an argument, so the tests drive it with a
 //! clock of their own.
 
+use crate::align::Align;
 use crate::conn::{read_some, Conn, Greeted, Phase, Rights};
 use crate::device::Device;
 use crate::mix::Mix;
@@ -31,8 +32,11 @@ use listen::Lis;
 
 /// Frames mixed at once (5 ms).
 pub const PERIOD: usize = 240;
-/// Frames the card's queue is kept at (10 ms): the latency the card adds.
+/// Frames the queue of a card that does not say where it is is kept at (10 ms), by the clock.
 pub const QUEUE: u64 = 480;
+/// Frames the queue of a card that says where it is is kept at (60 ms): the kernel's drivers put
+/// 50 ms of silence in front of the first sound, and a USB card has 48 ms of packets on their way.
+pub const QUEUE_SEEN: u64 = 2880;
 /// The queue a card that does not take more is assumed to hold (200 ms).
 const FULL: u64 = 9600;
 /// Streams open at the same time at most.
@@ -169,8 +173,11 @@ struct CardState {
 }
 
 struct EchoState {
-    /// The mono sound in the card's queue, oldest first: the far end of the echo canceller.
+    /// The mono sound in the card's queue, oldest first: the far end of the echo canceller for a
+    /// card that does not say where it is.
     reference: VecDeque<f32>,
+    /// The same for a card that says so.
+    align: Align,
     mic16: Resampler,
     far16: Resampler,
     bus_users: Vec<String>,
@@ -184,6 +191,14 @@ struct EchoState {
     mic_off: bool,
     /// The volume of apps the person turned down (per mille; the others play at 1000).
     app_gain: Vec<(Holder, u16)>,
+}
+
+impl EchoState {
+    /// The card is another one, or gone: what it played no longer counts.
+    fn forget(&mut self) {
+        self.reference.clear();
+        self.align.clear();
+    }
 }
 
 impl Engine {
@@ -229,6 +244,7 @@ impl Engine {
             },
             echo: EchoState {
                 reference: VecDeque::new(),
+                align: Align::default(),
                 mic16: Resampler::new(CARD_RATE, 16_000),
                 far16: Resampler::new(CARD_RATE, 16_000),
                 bus_users: Vec::new(),
@@ -350,7 +366,7 @@ impl Engine {
         self.accept(now);
         self.pump(now);
         let far = self.play(frames);
-        self.record(far);
+        self.record(frames, far);
         self.finish();
         self.publish_mic();
         self.publish_streams();
@@ -383,14 +399,14 @@ impl Engine {
         self.card.queued = 0;
         self.card.fresh = true;
         self.card.next_open = None;
-        self.echo.reference.clear();
+        self.echo.forget();
     }
 
     fn lose_card(&mut self, now: Instant) {
         self.card.device = None;
         self.stats.card_lost += 1;
         (self.card.queued, self.card.tail) = (0, 0);
-        self.echo.reference.clear();
+        self.echo.forget();
         self.events.push(Event::Card(false));
         self.card.next_open = Some(now + REOPEN);
         // the streams cannot go on: clients see the end and run silent
