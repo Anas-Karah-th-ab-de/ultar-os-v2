@@ -15,6 +15,7 @@ from qemu_konsole import PROMPT, Checks, Vm
 
 IMG, STICK, LOG = sys.argv[1:4]
 SECONDS = float(sys.argv[4]) if len(sys.argv) > 4 else 40
+ENOUGH, ROUNDS = 100, 4
 
 
 def usb(vm):
@@ -49,12 +50,17 @@ def storm(vm):
 
 def interrupt(vm):
     check("the controller has its interrupt", b"interrupt vector" in vm.all)
-    before = counts(vm)
-    done, moved = storm(vm)
-    after = counts(vm) if done else None
-    if check(f"the console answers after {moved} pointer movements in {SECONDS:.0f} s", after is not None) and before:
+    before, after, moved, rounds = counts(vm), None, 0, 0
+    # a busy host runs the guest seldom (88 deliveries in 40 s, 24.12.2026): the pointer moves on until there is enough
+    # to judge, the share of missed reports stays what it is
+    while before and rounds < ROUNDS and (not rounds or after and after[1] - before[1] <= ENOUGH):
+        rounds += 1
+        done, n = storm(vm)
+        moved += n
+        after = counts(vm) if done else None
+    if check(f"the console answers after {moved} pointer movements in {rounds} x {SECONDS:.0f} s", after is not None):
         n, delivered, missed = (b - a for a, b in zip(before, after))
-        check("interrupts came and announced the reports", n > 100 and delivered > 100 and missed * 20 <= delivered,
+        check("interrupts came and announced the reports", n > ENOUGH and delivered > ENOUGH and missed * 20 <= delivered,
               f"{n} interrupts, {delivered} deliveries, {missed} missed")
 
 
