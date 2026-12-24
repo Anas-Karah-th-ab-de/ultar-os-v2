@@ -173,7 +173,7 @@ static void locked(int tun) {
     int r = begin("203.0.113.9", 443, &early);
     CHECK(r == EINPROGRESS, "before the lock: an attempt over the card (%s)", err(r));
     CHECK(!lock("dns"), "lock while the server is looked for");
-    // its SYN goes out again after 0.4 s, without any call of the program
+    // its SYN waits and goes out again without any call of the program
     long before = held();
     usleep(900000);
     CHECK(before >= 0 && held() > before, "the attempt from before the lock is held back (%ld, %ld)", before, held());
@@ -234,8 +234,9 @@ int main(void) {
     int tun = -1, second = -1, r;
     usleep(2000000); // the lease
     for (int i = 0; i < 100 && begin("10.0.2.2", 9, NULL) == ENETUNREACH; i++) usleep(100000);
-    // QEMU names no router in a network without a way out: the card gets one, else nothing could go around the tunnel
-    CHECK(!put("/sys/class/net/eth0/ultar_ipv4", "static 10.0.2.15/24 10.0.2.2 10.0.2.3"), "a default route over the card");
+    // QEMU names no router in a network without a way out: the card gets one, else nothing could go
+    // around the tunnel. Nobody has its address: an attempt over it neither succeeds nor ends.
+    CHECK(!put("/sys/class/net/eth0/ultar_ipv4", "static 10.0.2.15/24 10.0.2.77 10.0.2.3"), "a default route over the card");
     pid_t c = fork();
     if (c == 0) {
         prctl(PR_ULTAR_RIGHTS_DROP, RIGHT_NET_ADMIN, 0, 0, 0);
