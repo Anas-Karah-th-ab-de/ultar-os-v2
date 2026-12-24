@@ -1,0 +1,33 @@
+[package]
+name = "ultar-reader"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Screen reader of Ultar OS: speaks the operating tree of whatever has the keys – windows, system dialogs, the lock screen – and follows its own keys (platform, area 5)"
+
+[lib]
+name = "ultar_reader"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-reader"
+path = "src/bin/ultar-reader.rs"
+
+[dependencies]
+ultar-audio-stream = { path = "../../system/core/ultar-audio-stream" }
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-hal-linux = { path = "../../system/hal/ultar-hal-linux" }
+ultar-service = { path = "../../system/core/ultar-service" }
+ultar-svckit = { path = "../../system/core/ultar-svckit" }
+ultar-surface = { path = "../ultar-surface", default-features = false }
+# the spoken names of roles and states (ui.role.*, ui.state.*)
+ultar-ui = { path = "../ultar-ui", default-features = false }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../system/core/ultar-svckit", features = ["testkit"] }
+# real windows read by the real service (tests/process.rs)
+ultar-hal = { path = "../../system/hal/ultar-hal" }
+ultar-compositor = { path = "../ultar-compositor" }
+ultar-surface = { path = "../ultar-surface" }

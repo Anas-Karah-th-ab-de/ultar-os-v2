@@ -123,6 +123,7 @@ const IDS: [(&str, i64); 41] = [
     ("audiod", 823),
     ("mediad", 824),
     ("captured", 825),
+    ("reader", 877),
     ("ocrd", 845),
     ("netd", 826),
     ("btd", 827),
@@ -149,7 +150,7 @@ const IDS: [(&str, i64); 41] = [
 ];
 
 /// The system services of docs/integration/system-services.md (own socket, own log socket).
-const SYSTEM_SERVICES: [&str; 26] = [
+const SYSTEM_SERVICES: [&str; 27] = [
     "authd",
     "displayd",
     "accountd",
@@ -159,6 +160,7 @@ const SYSTEM_SERVICES: [&str; 26] = [
     "calendard",
     "mediad",
     "captured",
+    "reader",
     "netd",
     "btd",
     "volumed",

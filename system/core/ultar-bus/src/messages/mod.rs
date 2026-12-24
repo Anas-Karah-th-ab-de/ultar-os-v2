@@ -135,6 +135,7 @@
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
 //! | `audio.capture` / `audio.play` | calls | - | the voice service asks the audio service for the microphone stream and plays clips |
+//! | `reader.state` | topic | yes | the screen reader (`ultar-reader`): reads or not, has a voice or not (see [`reader`]) |
 //! | `ssh.state` | topic | yes | developer access's switch (`ultar-sshd schalter`): on, number of keys (see [`ssh`]) |
 //! | `ssh.keys`, `ssh.add_key`, `ssh.remove_key` | call | – | the developer access's key list, changed only after the system dialog's grant |
 //! | `sensor.camera` | topic | yes | camera service: who gets the camera's pictures (see [`sensor`]) |
@@ -209,6 +210,7 @@ pub mod ocr;
 pub mod office;
 pub mod power;
 pub mod print;
+pub mod reader;
 pub mod security;
 pub mod sensor;
 pub mod session;

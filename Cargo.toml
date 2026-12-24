@@ -56,6 +56,7 @@ members = [
     "system/core/ultar-audio-stream",
     "system/services/ultar-mediad",
     "platform/ultar-captured",
+    "platform/ultar-reader",
     "system/services/ultar-netd",
     "system/services/ultar-vpnd",
     "system/services/ultar-btd",

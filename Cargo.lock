@@ -10406,6 +10406,22 @@ name = "ultar-radio"
 version = "0.9.10"
 
 [[package]]
+name = "ultar-reader"
+version = "0.9.10"
+dependencies = [
+ "ultar-audio-stream",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-hal-linux",
+ "ultar-i18n",
+ "ultar-service",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-remote"
 version = "0.9.10"
 dependencies = [

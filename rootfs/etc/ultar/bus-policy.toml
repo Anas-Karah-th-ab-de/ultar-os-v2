@@ -527,6 +527,16 @@ subscribe = ["session.state", "account.users"]
 # the text recognition runs only while a reading needs it: this call wakes it
 call      = ["ocr.read"]
 
+# The screen reader (877, docs/integration/ultar-reader.md): follows its settings, switches itself
+# (Super+Alt+S) and keeps its speed through the narrow right for accessibility.* only, speaks at
+# the sound server (audio.play: the class of prompts). What it reads never goes over the bus.
+[[rule]]
+identity  = "system.reader"
+register  = ["reader"]
+publish   = ["reader.state"]
+subscribe = ["settings.changed"]
+call      = ["settings.get", "settings.accessibility", "settings.set_accessibility", "audio.play"]
+
 # Text recognition service (845): offers `ocr` (a picture in, its lines of text out); calls
 # nobody, subscribes to nothing, keeps nothing.
 [[rule]]
