@@ -11,6 +11,8 @@ name = "ultar_firewall"
 path = "src/lib.rs"
 
 [dependencies]
+# addresses of both families (pure)
+ultar-ip6 = { path = "../ip6" }
 
 # eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
 [workspace]

@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "ultar-firewall"
 version = "0.9.8"
+dependencies = [
+ "ultar-ip6",
+]
+
+[[package]]
+name = "ultar-ip6"
+version = "0.9.8"

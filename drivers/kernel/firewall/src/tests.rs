@@ -20,6 +20,7 @@ fn dienst(nutzer: u32) -> Ziel {
 }
 
 mod aus;
+mod ipv6;
 mod kopf;
 
 #[test]
