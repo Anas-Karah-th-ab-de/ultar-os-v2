@@ -8,6 +8,7 @@ use ultar_bus::messages::auth::UserInfo;
 use ultar_bus::messages::bluetooth::{DeviceKind as BtKind, PairConfirm, PairQuestion};
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::print::Connection;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_dialog_core::{Dialogs, Question};
@@ -111,6 +112,16 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 document: Some("Brief.pdf".into()),
                 pages: 12,
                 copies: 2,
+                connection: Connection::Open,
+            }),
+        ),
+        (
+            "print-key",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                connection: Connection::NewKey,
+                ..Default::default()
             }),
         ),
         (

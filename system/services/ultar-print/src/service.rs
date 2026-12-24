@@ -60,10 +60,11 @@ fn beside<T, R>(
     let reply_later = reply.clone();
     let started = bus.later(move |client| {
         let outcome = work(client);
+        // free before the answer goes out: whoever gets it may ask the next thing at once
+        flag.store(false, Ordering::SeqCst);
         if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
             let _ = request.reply(&reply_later(outcome));
         }
-        flag.store(false, Ordering::SeqCst);
         Box::new(move |_: &mut PrintService, bus: &Bus<'_, PrintService>| {
             bus.log(Record::new(Level::Info, log));
         }) as Done<PrintService>
