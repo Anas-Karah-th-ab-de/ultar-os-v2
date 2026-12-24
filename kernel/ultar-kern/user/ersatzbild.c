@@ -7,6 +7,10 @@
 //                                `change` for fb0. Paints nothing more, stays for 20 s (the screenshot from outside)
 //   ersatzbild adresse           where the picture lies: ERSATZBILD-ADRESSE <physical address> <w> <h> <bytes per line>
 //                                (desktop-qemu.py reads it from outside: there is no screen to photograph)
+//   ersatzbild schaden           virtio-gpu (OFFEN-PLAN 4.6, virtio-gpu.sh): the picture is written a few lines at a time
+//                                for three seconds; the driver compares only what was written, the whole picture about
+//                                once a second, and what stays on the screen are the four quarters. Waits 3 s for the
+//                                screenshot. "ERSATZBILD-SCHADEN: ALLES OK"
 // Verdict lines: "ERSATZBILD-START: ALLES OK", "ERSATZBILD-DA: ALLES OK".
 #include <errno.h>
 #include <fcntl.h>
@@ -133,6 +137,46 @@ static int changes(unsigned long id, char **argv) {
     return fails != 0;
 }
 
+// the driver's looks at the picture so far, and those that compared all of it
+static int looks(unsigned *all, unsigned *whole) {
+    char l[512];
+    int ok = 0;
+    FILE *f = fopen("/proc/ultar/anzeige", "r");
+    while (f && fgets(l, sizeof l, f)) {
+        const char *p = strstr(l, "looks ");
+        ok |= !strncmp(l, "virtio-gpu=", 11) && p && sscanf(p, "looks %u (%u of the whole", all, whole) == 2;
+    }
+    if (f) fclose(f);
+    return ok;
+}
+
+static int damage(void) {
+    unsigned w, h, line, a0 = 0, w0 = 0, a1 = 0, w1 = 0;
+    int fd = open("/dev/fb0", O_RDWR), whole = 1;
+    if (fd < 0 || !size_of(fd, &w, &h, &line) || !looks(&a0, &w0)) {
+        printf("FEHLER /dev/fb0 of virtio-gpu\n");
+        return 1;
+    }
+    uint32_t *row = malloc(line);
+    for (unsigned i = 0, y = 0; i < 300; i++) {
+        // three lines each time, all over the picture; the last pass puts every line in its place
+        for (unsigned n = 0; row && n < h / 100 + 1; n++, y = (y + 1) % h) {
+            for (unsigned x = 0; x < w; x++) row[x] = i < 200 ? i * 0x010305 + x : colour(x, y, w, h);
+            whole &= pwrite(fd, row, w * 4, (off_t)y * line) == (ssize_t)(w * 4);
+        }
+        usleep(10000);
+    }
+    check(whole, "the picture is written a few lines at a time");
+    check(looks(&a1, &w1), "the driver's figures");
+    a1 -= a0, w1 -= w0;
+    printf("--     %u looks, %u of the whole picture\n", a1, w1);
+    check(a1 >= 30 && w1 >= 2 && w1 * 5 <= a1, "only what was written is compared, everything about once a second");
+    printf("ERSATZBILD-SCHADEN: %s\n", fails ? "FEHLER" : "ALLES OK");
+    fflush(stdout);
+    sleep(3);
+    return fails != 0;
+}
+
 static int address(void) {
     struct fb_fix_screeninfo x;
     unsigned w, h, line;
@@ -145,8 +189,9 @@ static int address(void) {
 int main(int argc, char **argv) {
     unsigned v, d;
     if (argc >= 2 && !strcmp(argv[1], "adresse")) return address();
+    if (argc >= 2 && !strcmp(argv[1], "schaden")) return damage();
     if (argc >= 2 && !strcmp(argv[1], "start")) return start() < 0 || fails;
     if (argc >= 4 && !strcmp(argv[1], "wechsel") && sscanf(argv[2], "%4x:%4x", &v, &d) == 2) return changes((unsigned long)v << 16 | d, argv + 3);
-    fprintf(stderr, "ersatzbild adresse | start | wechsel <vvvv:dddd> <driver> [arguments]\n");
+    fprintf(stderr, "ersatzbild adresse | start | schaden | wechsel <vvvv:dddd> <driver> [arguments]\n");
     return 2;
 }
