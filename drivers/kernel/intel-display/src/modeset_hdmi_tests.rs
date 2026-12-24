@@ -19,6 +19,7 @@ fn request(timing: Timing, dvi: bool) -> HdmiModeset {
             format: XRGB8888,
         },
         dvi,
+        avi: Some(infoframe::avi(&timing, true)),
     }
 }
 
@@ -46,6 +47,24 @@ fn lights_1080p60_over_hdmi() {
         p.regs.get(&(0, c20::VDR_SERDES_RATE)).copied().unwrap_or(0) & c20::SERDES_MASK,
         0
     );
+}
+
+#[test]
+fn an_hdmi_sink_gets_the_avi_infoframe_a_dvi_sink_none() {
+    let (mut s, _sink) = engine();
+    let _phy = crate::phy::sim_phy::attach(&mut s, TC4);
+    enable_hdmi(&mut s, &request(fhd(), false)).unwrap();
+    assert_eq!(s.get(infoframe::ctl(0)), infoframe::ENABLE_AVI);
+    // type, version, length, the hole; then checksum and data
+    assert_eq!(s.get(infoframe::avi_data(0)), 0x000d_0282);
+    let sum = u32::from(infoframe::avi(&fhd(), true)[3]);
+    assert_eq!(s.get(infoframe::avi_data(0) + 4), 0x0828_1200 | sum);
+    assert_eq!(s.get(infoframe::avi_data(0) + 8), 16);
+    // off with the output, so that a DVI or DP picture on this pipe has none
+    disable(&mut s, 0, TC4).unwrap();
+    assert_eq!(s.get(infoframe::ctl(0)), 0);
+    enable_hdmi(&mut s, &request(fhd(), true)).unwrap();
+    assert_eq!(s.get(infoframe::ctl(0)), 0);
 }
 
 #[test]

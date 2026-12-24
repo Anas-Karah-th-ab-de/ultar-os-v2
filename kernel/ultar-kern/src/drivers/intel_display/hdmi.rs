@@ -4,6 +4,7 @@
 
 use super::device::{Device, Output, PipeRt};
 use ultar_intel_display::dp::dpcd;
+use ultar_intel_display::infoframe;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modeset_hdmi::{self, HdmiModeset};
 use ultar_intel_display::plane::PlaneConfig;
@@ -18,6 +19,8 @@ pub enum Link {
     Hdmi {
         /// DVI instead of HDMI.
         dvi: bool,
+        /// The sink follows the RGB range the infoframe names.
+        range: bool,
     },
 }
 
@@ -48,6 +51,7 @@ impl Device {
             let e = pr.edid?;
             return Some(Link::Hdmi {
                 dvi: !edid::has_hdmi_block(&e),
+                range: edid::rgb_range_selectable(&e),
             });
         }
         None
@@ -64,7 +68,7 @@ impl Device {
     ) -> Result<(), Error> {
         match link {
             Link::Dp(caps) => self.modeset_dp_plane(p, o, timing, cfg, caps),
-            Link::Hdmi { dvi } => self.modeset_hdmi(p, o, timing, cfg, dvi),
+            Link::Hdmi { dvi, range } => self.modeset_hdmi(p, o, timing, cfg, (dvi, range)),
         }
     }
 
@@ -75,7 +79,7 @@ impl Device {
         o: Output,
         timing: Timing,
         cfg: PlaneConfig,
-        dvi: bool,
+        (dvi, range): (bool, bool),
     ) -> Result<(), Error> {
         if !self.plat.can_modeset() {
             return Err(Error::NotSupported("mode set on this display generation"));
@@ -91,6 +95,7 @@ impl Device {
             timing,
             plane: cfg,
             dvi,
+            avi: (!dvi).then(|| infoframe::avi(&timing, range)),
         };
         let old = rt
             .plane
@@ -98,6 +103,7 @@ impl Device {
             .map(|plane| HdmiModeset {
                 timing: rt.timing,
                 plane,
+                avi: (!dvi).then(|| infoframe::avi(&rt.timing, range)),
                 ..new
             });
         if rt.active && old.is_none() {
