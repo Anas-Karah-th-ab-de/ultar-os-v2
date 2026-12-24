@@ -32,6 +32,11 @@ fn styles_num_fmts(x: &[u8]) -> HashMap<u32, String> {
     map
 }
 
+/// Whether a switch like `<b/>` is on: without a value it is, `val="0"` turns it off.
+fn set(e: &BytesStart) -> bool {
+    !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"))
+}
+
 /// The fonts of `styles.xml`: (bold, italic, text colour 0xRRGGBB).
 fn styles_fonts(x: &[u8], theme: &Theme) -> Vec<(bool, bool, Option<u32>)> {
     let mut r = Reader::from_reader(x);
@@ -51,8 +56,8 @@ fn styles_fonts(x: &[u8], theme: &Theme) -> Vec<(bool, bool, Option<u32>)> {
                     cur = (false, false, None);
                     fresh = true;
                 }
-                b"b" if in_fonts => cur.0 = true,
-                b"i" if in_fonts => cur.1 = true,
+                b"b" if in_fonts => cur.0 = set(e),
+                b"i" if in_fonts => cur.1 = set(e),
                 b"color" if in_fonts => cur.2 = theme.ink(e),
                 _ => {}
             },
@@ -62,8 +67,8 @@ fn styles_fonts(x: &[u8], theme: &Theme) -> Vec<(bool, bool, Option<u32>)> {
                     cur = (false, false, None);
                     fresh = false;
                 }
-                b"b" if in_fonts => cur.0 = true,
-                b"i" if in_fonts => cur.1 = true,
+                b"b" if in_fonts => cur.0 = set(e),
+                b"i" if in_fonts => cur.1 = set(e),
                 b"color" if in_fonts => cur.2 = theme.ink(e),
                 _ => {}
             },
