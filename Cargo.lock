@@ -9919,6 +9919,7 @@ dependencies = [
  "ultar-hal",
  "ultar-launcher",
  "ultar-pick",
+ "ultar-pkg",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
