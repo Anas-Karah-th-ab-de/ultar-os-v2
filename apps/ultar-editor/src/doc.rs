@@ -339,7 +339,12 @@ impl Doc {
     }
 
     /// The handle a save ended with: a save replaces the file, the next one needs the new one.
+    /// Another file than before, though the save failed (the launcher's answer was lost after
+    /// it moved the copy), is this document's own text, not a change from outside.
     pub(crate) fn refresh_kept(&mut self, kept: ultar_pick::Kept) {
+        if self.kept.as_ref().and_then(|k| k.key()) != kept.key() {
+            self.stamp = Stamp::of_file(kept.file());
+        }
         self.kept = Some(kept);
     }
 

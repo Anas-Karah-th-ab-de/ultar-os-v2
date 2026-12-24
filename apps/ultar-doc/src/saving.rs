@@ -41,6 +41,16 @@ impl Doc {
         self.lossy.clear();
     }
 
+    /// The handle a save ended with: a save replaces the file, the next one needs the new one.
+    /// Another file than before, though the save failed (the launcher's answer was lost after
+    /// it moved the copy), is this document's own text, not a change from outside.
+    fn refresh_kept(&mut self, kept: Kept) {
+        if self.kept.as_ref().and_then(|k| k.key()) != kept.key() {
+            self.stamp = Stamp::of_file(kept.file());
+        }
+        self.kept = Some(kept);
+    }
+
     /// The document as it was at `revision` is in its open file now; what changed since then
     /// stays unsaved.
     pub(crate) fn landed(&mut self, revision: u64) {
@@ -249,7 +259,7 @@ impl App {
                     // the app has no address for the place the person chose
                     self.open_uri = None;
                 } else {
-                    self.doc.kept = Some(kept);
+                    self.doc.refresh_kept(kept);
                 }
                 self.doc.landed(ended.revision);
                 if !self.doc.dirty() {
@@ -263,7 +273,7 @@ impl App {
                 let e = result.err().map_or(DocError::Io, |e| DocError::of(&e));
                 match kept {
                     Some(kept) if ended.new => kept.discard_apart(),
-                    Some(kept) => self.doc.kept = Some(kept),
+                    Some(kept) => self.doc.refresh_kept(kept),
                     None => {}
                 }
                 self.message = Some(self.reason("doc.save_failed", &ended.name, e));

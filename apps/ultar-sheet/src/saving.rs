@@ -299,7 +299,16 @@ impl SheetApp {
                 match kept {
                     // the new file stays empty: the launcher removes it again
                     Some(kept) if ended.new => kept.discard_apart(),
-                    Some(kept) => self.core.book.keep(kept, &ended.name),
+                    Some(kept) => {
+                        // another file than before (the launcher's answer was lost after it
+                        // moved the copy) is this workbook's own, not a change from outside
+                        let book = &mut self.core.book;
+                        let moved = book.shared_key() != kept.key();
+                        book.keep(kept, &ended.name);
+                        if moved {
+                            book.stamp = book.file_stamp();
+                        }
+                    }
                     None => {}
                 }
                 let e = result.err().map_or(DocError::Io, |e| DocError::of(&e));
