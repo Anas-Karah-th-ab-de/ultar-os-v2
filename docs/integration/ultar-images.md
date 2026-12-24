@@ -34,7 +34,8 @@ buttons in thumb reach (before: four buttons in one bar, the German words were c
 ## Behaviour and limits
 
 - Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF, WebP, BMP, ICO,
-  TIFF (its first page) and SVG (UTF-8; not `.svgz`).
+  TIFF (its first page) and SVG (UTF-8; not `.svgz`). While it runs another picture opens in a second window, a process of
+  its own in the same cell (`[open] extra_process`, OFFEN-PLAN 2.7, since 2026-12-24); the app stores nothing the two could spoil.
 - Animations (GIF, WebP, APNG) play as often as the file says (`decode::film`; at most 128 MiB of pictures and 2000 of
   them, else the first picture stands); with "less motion" (`accessibility.reduce_motion`) they stand still.
 - Touch: one finger moves the picture, two pinch it; the point between the fingers stays between them.

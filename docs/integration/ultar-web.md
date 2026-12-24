@@ -97,6 +97,13 @@ Breaking for exhaustive matches in other crates: new variants `Widget::Picture`,
 
 ## Behaviour and limits
 
+### A link while the browser runs (OFFEN-PLAN 2.7, 2026-12-24)
+
+A link another app, the search or another device opens comes to the browser that runs and gets a tab in front; the wish for another
+window (middle click in the dock) gets an empty tab. The profile – history, cookies, passwords – belongs to one process, so
+there is never a second one: the launcher says `launcher.opening`, the browser fetches the address with `launcher.take_opening`
+and takes the focus with the token that came along. Only `http` and `https` arrive (the manifest's `[open] schemes`).
+
 ### Questions of the page (OFFEN-PLAN 2.10b, 2026-12-21)
 
 A page never draws over the browser: the engine reports what it asks and the browser shows it as its own

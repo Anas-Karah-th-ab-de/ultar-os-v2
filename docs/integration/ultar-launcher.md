@@ -72,7 +72,7 @@ user's file areas for system apps (§8).
 | `cache_items {}` / `cache_free {apps}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{app, bytes}]}` (≤ 256) / `{freed, removed}` – the cache folders of apps that do not run |
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
-| `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
+| `take_opening {}` · topic `launcher.opening {app}` | app.settings, app.browser | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -89,11 +89,14 @@ kept version, or with one that no longer fits, is 4 (`launcher.error.no_previous
 
 ### An address for an app that runs (6.13 b, 2026-12-24, `src/openings.rs`)
 
-An app whose manifest says `[open] running = true` (Settings) gets an address also while it runs: `start` with a
-URI keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
+An app whose manifest says `[open] running = true` (Settings, the browser) gets an address also while it runs: `start` with a
+URI, or with the wish for another window, keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
 the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
-the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
-`ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
+the front with the action's token. The browser (2.7) opens a tab for a link; its profile – history, cookies, passwords – belongs
+to one process, so it never gets a second one. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
+`ultar-settings/tests/mesh.rs`, `ultar-web/tests/clicks.rs`, `ultar-busd` `policy_launcher_tests.rs`; from another device
+`ultar-mesh/tests/real_launcher` (what is handed over opens also in an app that runs there; before, it ended as "failed" at the
+sender).
 
 ### Compositor rights – a file, not a bus lookup
 
@@ -434,15 +437,18 @@ starts. A fresh instance gets it **as data** in `ULTAR_OPEN_URI` (never on the c
 followed by the launcher); `opened = true`.
 
 **A running app** (OFFEN-PLAN 2.7). With `[open] multi_window = true` and `extra_process = true` (`files`, `editor`,
-`terminal`, `media`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
+`terminal`, `media`; since 2026-12-24 also `doc`, `sheet`, `pdf`, `images`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
 `already` and `opened`. The launcher writes one line (token and URI) to the standard input of the cell's first process –
 its own code, `cell/more.rs`, `stage.rs` –, which starts the program as another child: same user, view, rights, limits,
 network and call filter, since it is the confined process itself that starts it. At most 8 further processes; the token
 and URI of an earlier window are not passed on; a stop reaches all of them, and the instance ends with the last one. The
 new process has the look and language of the first start. The key says that the app shares its data safely between
-processes (the editor locks its recovery copies); `sheet` and `web` have not been checked for that and do not have it. For
-every other app a URI for a running instance is refused with `12`, and `new_window` reports the running window
-(`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
+processes: `editor`, `doc` and `sheet` hold their recovery copies under a lock of their own process (`ultar-office` `slots.rs`; until
+2026-12-24 a second workbook or document overwrote the copy of the first), the PDF reader reads its list of recent files anew before
+it writes it, `images` keeps nothing. **Memory:** each window is a process with its own copy of everything, so each brings `memory_mb`
+of the manifest to the app's group, up to the most of its profile; the room grows with the windows asked for and goes back when the
+app has ended. For every other app a URI for a running instance is refused with `12`, and `new_window` reports the running
+window (`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
 
 **Revoke is fail-closed** (review L-4): a revoke first stops the app's instances, then stores; if the compositor's
 file cannot be written it is **withdrawn** (absent = no app has a `ui.*` right) and the error reported; a grant
@@ -660,8 +666,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 * A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
   stop escalation then ends the cell.
 * Exit codes 129–192 of an app read as signals (`128+n`, like a shell).
-* A URI or second window for a running app without `extra_process` is error `12` (Settings, PDF, documents, sheets,
-  images, browser).
+* A URI or second window for a running app with neither `extra_process` nor `running` is error `12` (the phone, the camera,
+  drives, tasks, the manual, the remote view, the Store, the App Builder).
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not

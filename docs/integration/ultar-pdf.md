@@ -87,6 +87,9 @@ Standard-App: `Kind::Documents` hat im Starter den Standard `documents`, der kei
 antwortet der Starter mit der System-App des Dateityps (`system_app_of_uri`: `.pdf` → `pdf`). Eine von der Person
 gewählte, installierte Standard-App gewinnt.
 
+Läuft der PDF-Leser schon, öffnet ein weiteres Dokument ein zweites Fenster, einen eigenen Prozess in derselben Zelle (OFFEN-PLAN
+2.7, seit 24.12.2026, `[open] extra_process`). Die Liste der zuletzt geöffneten Dateien liest jeder Prozess vor dem Schreiben neu.
+
 ### Bedienung
 
 | Aktion | Tasten / Geste |
