@@ -150,3 +150,21 @@ fn ac97_change_of_entry_between_the_two_registers() {
     };
     assert!(ac97_look(civ, || full) < crate::RING as u32);
 }
+
+#[test]
+fn the_place_of_the_streams_is_told_in_frames_and_a_late_writer_lands_behind_the_silence() {
+    use crate::{place, Pos, LEAD};
+    let at = |hw, sw| {
+        let mut p = Pos::default();
+        (p.hw, p.sw) = (hw, sw);
+        p
+    };
+    // 60 ms queued; 10 ms of the microphone wait
+    assert_eq!(
+        place(at(19_200, 30_720), at(19_200, 17_280)),
+        [7_680, 4_800, 4_800, 4_320]
+    );
+    // the writer fell behind: what comes next sounds after the silence put in front of it
+    let [next, played, ..] = place(at(19_200, 9_600), Pos::default());
+    assert_eq!((next - played, played), (LEAD / 4, 4_800));
+}

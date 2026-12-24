@@ -19,6 +19,7 @@ pub mod irq;
 mod neustart;
 mod strom;
 pub use neustart::{mute, watch};
+pub use strom::Position;
 use strom::Ring;
 
 pub struct Drv;
@@ -514,6 +515,14 @@ pub fn pcm_writable() -> bool {
     match HDA.lock().as_mut() {
         Some(h) => h.pcm_writable(),
         None => super::gen_ac97::pcm_writable(),
+    }
+}
+
+/// Where the open streams are (`None`: no card).
+pub fn pcm_position() -> Option<Position> {
+    match HDA.lock().as_mut() {
+        Some(h) => Some(h.pcm_position()),
+        None => super::gen_ac97::pcm_position(),
     }
 }
 

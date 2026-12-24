@@ -11,6 +11,7 @@ const UPCI_SND_FETCH: u64 = 0x5550_430d;
 const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 const UPCI_SND_STATE: u64 = 0x5550_430f;
 const UPCI_SND_DETACH: u64 = 0x5550_4316;
+const UPCI_SND_POSITION: u64 = 0x5550_432d;
 /// Bits 16–19 of a request: the process's own number of the card (kernel `svcdev/pci/ton.rs`).
 const CARD_SHIFT: u64 = 16;
 
@@ -106,6 +107,24 @@ impl Device {
         self.ioctl(
             card_req(UPCI_SND_DELIVER, card)?,
             data.as_ptr() as u64 | (data.len() as u64) << 48,
+        )
+        .map(|_| ())
+    }
+}
+
+impl Device {
+    /// Says where the card is, in frames since the streams started: the place the next frame
+    /// written gets, played, recorded, handed over (or lost). The kernel answers `PCM_POSITION` of
+    /// the node with it (echo cancellation of a call).
+    pub fn snd_position(&self, place: [u64; 4]) -> io::Result<()> {
+        self.snd_position_n(0, place)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_position_n(&self, card: u8, place: [u64; 4]) -> io::Result<()> {
+        self.ioctl(
+            card_req(UPCI_SND_POSITION, card)?,
+            place.as_ptr() as u64,
         )
         .map(|_| ())
     }

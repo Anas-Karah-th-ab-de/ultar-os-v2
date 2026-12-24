@@ -37,6 +37,8 @@ pub trait Card {
     fn in_read(&mut self, out: &mut [u8]) -> usize;
     /// Output: bytes the card passed since the start, as of the last [`Card::out_room`].
     fn played(&self) -> u64;
+    /// Where output and input are ([`ultar_tontreiber::place`]), as of the last looks.
+    fn place(&self) -> [u64; 4];
 }
 
 impl Card for hda::Controller<'_> {
@@ -63,6 +65,10 @@ impl Card for hda::Controller<'_> {
     }
     fn played(&self) -> u64 {
         self.out.pos.hw
+    }
+    fn place(&self) -> [u64; 4] {
+        let inn = self.inn.as_ref().map(|s| s.pos).unwrap_or_default();
+        ultar_tontreiber::place(self.out.pos, inn)
     }
 }
 
@@ -133,7 +139,9 @@ fn pump(dev: &Device, c: &mut dyn Card, buf: &mut [u8], moved: &mut Moved) -> io
         dev.snd_deliver(&buf[..n])?;
         moved.recorded += n as u64;
     }
-    Ok(())
+    // a look at the output right before: the kernel counts on from now
+    c.out_room();
+    dev.snd_position(c.place())
 }
 
 /// Waits for interrupts and the kernel's nudges until the device or the handle fails (`look`: the

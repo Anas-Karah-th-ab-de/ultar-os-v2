@@ -45,6 +45,7 @@ pub const KEEP: usize = 64 * 1024;
 
 #[path = "uac_takt.rs"]
 mod takt;
+pub use takt::position;
 use takt::{clock_ranges, set_rate, Fb};
 
 /// One running direction of a card.
@@ -62,6 +63,10 @@ struct Dir {
     queue: VecDeque<u8>,
     /// Transfers completed, with an error, packets without sound to play (silence sent).
     seen: [u32; 3],
+    /// For the position: playing, frames of the card in all packets queued so far and in each one
+    /// that is on its way; recording, frames (48 kHz) kept so far.
+    moved: u64,
+    packet: [u32; TDS],
     /// The feedback endpoint of an asynchronous output.
     fb: Option<Fb>,
 }
@@ -170,6 +175,8 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     if have < len {
         d.seen[2] += 1;
     }
+    d.packet[i] = (len / frame) as u32;
+    d.moved += u64::from(d.packet[i]);
     let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, start as soon as possible
     d.trb[i] = ring.push(
@@ -202,6 +209,7 @@ fn keep(d: &mut Dir, i: usize, got: usize) {
     d.resampler.run(&frames, &mut system);
     let mut bytes = Vec::new();
     conv::bytes_of(&system, &mut bytes);
+    d.moved += (bytes.len() / SYSTEM_FRAME) as u64;
     // a reader that fell behind loses the oldest part, never the newest
     let over = (d.queue.len() + bytes.len()).saturating_sub(KEEP);
     d.queue.drain(..over.min(d.queue.len()));
@@ -298,6 +306,8 @@ fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
         trb: [0; TDS],
         queue: VecDeque::with_capacity(room + 4096),
         seen: [0; 3],
+        moved: 0,
+        packet: [0; TDS],
         fb: None,
     }
 }

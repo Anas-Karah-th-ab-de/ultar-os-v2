@@ -27,10 +27,13 @@ use std::io;
 use ultar_hal_pci::MAX_SOUND_IO;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
-use ultar_uac::pace::{feedback_rate, interval_us, Pacer};
+use ultar_uac::pace::{interval_us, Pacer};
 use ultar_uac::v2;
-use ultar_uac::SYSTEM_RATE;
+use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 use ultar_usbtreiber::{iso_interval, trb, Event};
+
+#[path = "ton_ort.rs"]
+mod ort;
 
 /// Isochronous transfer block; its flags: interrupt on completion, interrupt on a short packet,
 /// start as soon as possible.
@@ -72,6 +75,10 @@ struct Dir {
     queue: VecDeque<u8>,
     /// Transfers completed, lost or with an error, packets of silence sent.
     seen: [u32; 3],
+    /// For the place of the stream: playing, frames of the card in every packet queued so far and
+    /// in each packet; recording, frames (48 kHz) that came so far.
+    moved: u64,
+    frames: Vec<u32>,
     /// Asynchronous output: the card's feedback endpoint.
     fb: Option<Fb>,
 }
@@ -100,36 +107,10 @@ impl Dir {
             inflight: VecDeque::new(),
             queue: VecDeque::new(),
             seen: [0; 3],
+            moved: 0,
+            frames: vec![0; tds],
             fb: None,
         }
-    }
-
-    /// A feedback transfer ended: the rate the card asks for, then queued again.
-    fn feedback(&mut self, c: &Controller, slot: u32, e: &Event) {
-        let rate = self.choice.rate;
-        let Some(fb) = self.fb.as_mut() else { return };
-        let Some(at) = fb.inflight.iter().position(|t| t.0 == e.param) else {
-            if matches!(e.code(), UNDERRUN | OVERRUN) {
-                c.doorbell(slot, fb.dci);
-            }
-            return;
-        };
-        for k in 0..=at {
-            let Some((_, i)) = fb.inflight.pop_front() else {
-                break;
-            };
-            if k == at && e.ok() {
-                let got = fb.packet.saturating_sub(e.left() as usize);
-                let mut b = vec![0u8; got.min(FB_SLOT)];
-                if c.a.read(fb.page + i * FB_SLOT, &mut b) {
-                    if let Some(asked) = feedback_rate(&b, fb.high_speed) {
-                        self.pacer.follow(rate, asked);
-                    }
-                }
-            }
-            fb.arm(c, i);
-        }
-        c.doorbell(slot, fb.dci);
     }
 
     /// Bytes of the largest packet: one per service interval, times the high-speed multiplier.
@@ -161,6 +142,8 @@ impl Dir {
         if have < len {
             self.seen[2] += 1;
         }
+        self.frames[i] = (len / frame) as u32;
+        self.moved += u64::from(self.frames[i]);
         let at = self.place(i);
         c.a.write(at, &b[..len]);
         let control = TRB_ISOCH << 10 | IOC | SIA;
@@ -199,6 +182,7 @@ impl Dir {
         );
         let mut bytes = Vec::new();
         conv::bytes_of(&system, &mut bytes);
+        self.moved += (bytes.len() / SYSTEM_FRAME) as u64;
         // when the kernel takes nothing the oldest part goes, never the newest
         let over = (out.len() + bytes.len()).saturating_sub(KEEP);
         out.drain(..over.min(out.len()));
@@ -313,6 +297,7 @@ impl Sound {
             }
         }
         self.recorded.clear();
+        self.tell_place(c);
     }
 }
 

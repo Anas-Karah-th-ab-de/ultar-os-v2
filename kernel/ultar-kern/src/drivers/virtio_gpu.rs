@@ -303,6 +303,12 @@ pub fn poll() {
     }
 }
 
+/// Test kernels only (`testfehler stumm`): the device is reset behind the driver's back and forgets its queue and
+/// its pictures.
+pub fn mute(d: &PciDev) -> bool {
+    Transport::new(d).is_ok_and(|t| t.reset())
+}
+
 /// The device stopped answering.
 fn help() {
     let Some(mut guard) = GPU.try_lock() else { return };

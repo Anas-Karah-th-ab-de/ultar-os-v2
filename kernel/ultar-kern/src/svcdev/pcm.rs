@@ -8,6 +8,11 @@
 //! * `read`: the recorded sound that is there (whole frames); nothing: waits, or `EAGAIN`;
 //!   a codec without microphone or line in records nothing (`read` waits for ever / `EAGAIN`);
 //! * `poll`: `POLLIN` when recorded sound waits, `POLLOUT` when the output has room;
+//! * `ioctl` [`PCM_POSITION`]: where the sound is (four `u64` in frames since the node was opened:
+//!   the place the next frame written gets, played, recorded, read). `written - played` is the sound
+//!   still to come, `recorded - read` what waits for a `read`; `played - recorded` says which frame
+//!   the speaker played while the microphone heard a given one (echo cancellation). `EAGAIN`: a
+//!   driver process has not said it yet;
 //! * the last close stops the streams.
 //!
 //! `/dev/ultar/pcm-usb<N>`: the same for USB sound card N (drivers/gen_xhci/uac.rs: headsets,
@@ -24,8 +29,8 @@
 //! * `read`: `EINVAL`.
 
 use super::pci::ton;
-use super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV};
-use crate::drivers::gen_hda::{self, PcmError};
+use super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV, ENOTTY};
+use crate::drivers::gen_hda::{self, PcmError, Position};
 use crate::drivers::gen_xhci::uac::{self, UacError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
@@ -35,6 +40,8 @@ use alloc::sync::Arc;
 pub const NODE: &str = "ultar/pcm";
 /// Name below `/dev/` of the mono switch.
 pub const MONO_NODE: &str = "ultar/pcm-mono";
+/// `ioctl` of the streams: where they are, `[u64; 4]` (see [`Position`]).
+pub const PCM_POSITION: u64 = 0x5550_5001;
 /// Largest single transfer (≈ 0.34 s).
 const MAX_IO: usize = 64 * 1024;
 
@@ -259,4 +266,36 @@ pub fn ready(f: &PcmFd) -> (bool, bool) {
         Card::Bridge(i) => (ton::readable(i), ton::writable(i)),
         _ => (gen_hda::pcm_readable(), gen_hda::pcm_writable()),
     }
+}
+
+/// Where the streams of `card` are, or the error of the call.
+fn position(card: Card) -> Result<Position, i64> {
+    match card {
+        Card::Switch => Err(-ENOTTY),
+        Card::Usb(id) => {
+            uac::poll();
+            uac::position(id).map_err(|_| -ENODEV)
+        }
+        Card::Bridge(i) if !ton::present(i) => Err(-ENODEV),
+        Card::Bridge(i) => ton::position(i).ok_or(-EAGAIN),
+        Card::Kernel => gen_hda::pcm_position().ok_or(-ENODEV),
+    }
+}
+
+/// `ioctl` on the node; `None` if `fd` is not it.
+pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
+    let (_, card) = handle(fd)?;
+    if req != PCM_POSITION {
+        return Some(-ENOTTY);
+    }
+    let p = match position(card) {
+        Ok(p) => p,
+        Err(e) => return Some(e),
+    };
+    let mut out = [0u8; 32];
+    for (to, word) in out.chunks_exact_mut(8).zip([p.written, p.played, p.recorded, p.read]) {
+        to.copy_from_slice(&word.to_le_bytes());
+    }
+    let done = with(|p| proc::write_user(p.space(), arg, &out)).unwrap_or(false);
+    Some(if done { 0 } else { -EFAULT })
 }

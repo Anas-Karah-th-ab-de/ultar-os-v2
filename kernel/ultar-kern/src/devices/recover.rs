@@ -43,8 +43,11 @@ pub fn mute(bdf: (u8, u8, u8)) -> bool {
     }
     let found = DEVICES.lock().iter().find(|b| (b.dev.bus, b.dev.dev, b.dev.func) == bdf).and_then(|b| Some((b.dev.clone(), driver(b.driver?)?)));
     let Some((dev, drv)) = found else { return false };
-    if drv.name() == "gen-hda" {
-        return crate::drivers::gen_hda::mute();
+    // their `remove` lets go of more than the device
+    match drv.name() {
+        "gen-hda" => return crate::drivers::gen_hda::mute(),
+        "virtio-gpu" => return crate::drivers::virtio_gpu::mute(&dev),
+        _ => {}
     }
     drv.can_remove().is_ok() && drv.remove(&dev).is_ok()
 }

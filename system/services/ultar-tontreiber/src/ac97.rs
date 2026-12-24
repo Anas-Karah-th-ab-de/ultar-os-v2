@@ -208,6 +208,10 @@ impl Card for Ac97<'_> {
         self.pos.hw
     }
 
+    fn place(&self) -> [u64; 4] {
+        ultar_tontreiber::place(self.pos, Pos::default())
+    }
+
     fn in_read(&mut self, _out: &mut [u8]) -> usize {
         0
     }

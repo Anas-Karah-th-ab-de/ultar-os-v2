@@ -25,6 +25,28 @@ const AHEAD: u64 = 38_400;
 const TAG_OUT: u8 = 1;
 const TAG_IN: u8 = 2;
 
+/// Where the sound of the open streams is, in frames since the node was opened (`PCM_POSITION`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Position {
+    /// The place the next frame written gets; silence the driver put in between counts.
+    pub written: u64,
+    /// Played by the card, which goes on with silence while nobody writes.
+    pub played: u64,
+    /// Recorded by the card.
+    pub recorded: u64,
+    /// Taken by the reader, and lost because it came too late.
+    pub read: u64,
+}
+
+impl Position {
+    /// From the bytes of an output `(hw, sw)` and an input `(hw, sw)`; a writer behind the card
+    /// lands [`LEAD`] bytes in front of it.
+    pub(in crate::drivers) fn of_rings(out: (u64, u64), inn: (u64, u64)) -> Self {
+        let written = if out.1 < out.0 { out.0 + LEAD } else { out.1 };
+        Self { written: written / 4, played: out.0 / 4, recorded: inn.0 / 4, read: inn.1 / 4 }
+    }
+}
+
 /// One ring and where the controller and the program are in it (counted from the start).
 pub(super) struct Ring {
     /// Stream descriptor registers.
@@ -193,6 +215,16 @@ impl Hda {
         let (from, passed) = self.out.advance();
         self.out.zero(from, passed);
         self.out.sw < self.out.hw + AHEAD
+    }
+
+    /// Where both streams are now.
+    pub(super) fn pcm_position(&mut self) -> Position {
+        self.pcm_writable(); // follows the output and clears what was played
+        let inn = self.inn.as_mut().map_or((0, 0), |r| {
+            r.ready();
+            (r.hw, r.sw)
+        });
+        Position::of_rings((self.out.hw, self.out.sw), inn)
     }
 
     /// Way into the input: an audio input (ADC) and a pin with input (microphone first, then
