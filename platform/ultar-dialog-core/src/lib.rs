@@ -273,7 +273,9 @@ impl Dialogs {
             .iter()
             .any(|e| matches!(e.question, Question::Authenticate(_)))
         {
+            // the check and the wrong password belonged to that question, not to the next one
             self.checking = false;
+            self.wrong_until = None;
         }
         late.iter()
             .flat_map(|e| self.finish_with(e.id, safe(&e.question), &e.question))
