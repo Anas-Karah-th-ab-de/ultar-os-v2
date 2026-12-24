@@ -107,6 +107,7 @@ fn transfer(
         "UPDATE devices SET state=3, epoch=epoch+1 WHERE id=?1",
         [old.row],
     )?;
+    crate::sessions::end_of_device(tx, old.row)?;
     let device_row = insert_active(tx, old.account_id, public_key, name, now, new.standing)?;
     let number = match number {
         Some(n) => {

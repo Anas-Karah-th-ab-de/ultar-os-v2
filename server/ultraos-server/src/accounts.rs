@@ -75,7 +75,7 @@ pub struct Credentials {
 }
 
 fn session(st: &AppState, account_id: i64, epoch: i64) -> Result<Json<Value>, ApiError> {
-    let token = auth::issue_token_epoch(&st.secret, account_id, TOKEN_TTL_SECS, epoch)
+    let token = auth::issue_session(&st.secret, account_id, TOKEN_TTL_SECS, epoch)
         .ok_or(ApiError::Internal)?;
     Ok(Json(json!({ "account_id": account_id, "token": token })))
 }

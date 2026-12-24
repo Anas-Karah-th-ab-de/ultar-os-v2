@@ -6,6 +6,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 use rand::Rng;
+use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +15,7 @@ use ultraos_server::guard::ProxyNet;
 use ultraos_server::msg::{self, Lang};
 use ultraos_server::ratelimit::BucketConfig;
 use ultraos_server::{cli, db::Db, device_auth, files::FileStore, AppState, Config};
+use ultraos_server::{load, server, status};
 
 /// Log writer that never reports failure. If stderr is closed or full, log lines are dropped
 /// instead of turning into errors inside request handling.
@@ -74,15 +76,52 @@ fn limit_from_env(key: &str, bucket: &mut BucketConfig) {
     }
 }
 
+/// Reads a setting; a malformed value is reported and the default stays in force.
+fn apply<T>(key: &str, parse: impl Fn(&str) -> Option<T>, target: &mut T) {
+    let Ok(text) = std::env::var(key) else { return };
+    match parse(&text) {
+        Some(value) => *target = value,
+        None => tracing::warn!(event = "ignored_setting", key = %key),
+    }
+}
+
+/// How many connections may be open, and what may run for one client.
+fn load_from_env(config: &mut Config) {
+    apply(
+        "ULTRAOS_MAX_CONNECTIONS_PER_PEER",
+        server::parse_max_connections_per_peer,
+        &mut config.max_connections_per_peer,
+    );
+    apply(
+        "ULTRAOS_MAX_CONNECTIONS",
+        server::parse_max_connections,
+        &mut config.max_connections,
+    );
+    let load = &mut config.load;
+    apply(
+        "ULTRAOS_TRANSFERS_PER_CLIENT",
+        load::parse_count,
+        &mut load.transfers_per_client,
+    );
+    apply(
+        "ULTRAOS_SOCKETS_PER_CLIENT",
+        load::parse_count,
+        &mut load.sockets_per_client,
+    );
+    apply(
+        "ULTRAOS_RATE_PER_CLIENT",
+        load::parse_rate,
+        &mut load.rate_per_client,
+    );
+    apply(
+        "ULTRAOS_RATE_TOTAL",
+        load::parse_rate,
+        &mut load.rate_total,
+    );
+}
+
 /// Device identity settings; a malformed value is reported and the default stays in force.
 fn devices_from_env(devices: &mut device_auth::DeviceConfig) {
-    fn apply<T>(key: &str, parse: impl Fn(&str) -> Option<T>, target: &mut T) {
-        let Ok(text) = std::env::var(key) else { return };
-        match parse(&text) {
-            Some(value) => *target = value,
-            None => tracing::warn!(event = "ignored_setting", key = %key),
-        }
-    }
     apply(
         "ULTRAOS_SERVER_NAME",
         device_auth::normalize_server_name,
@@ -128,21 +167,7 @@ fn config_from_env(secret: [u8; 32]) -> Config {
     limit_from_env("ULTRAOS_LIMIT_DOWNLOAD", &mut config.limits.download);
     limit_from_env("ULTRAOS_LIMIT_AUTH", &mut config.limits.auth);
     devices_from_env(&mut config.devices);
-    if let Ok(text) = std::env::var("ULTRAOS_MAX_CONNECTIONS_PER_PEER") {
-        match ultraos_server::server::parse_max_connections_per_peer(&text) {
-            Some(n) => config.max_connections_per_peer = n,
-            None => tracing::warn!(
-                event = "ignored_setting",
-                key = "ULTRAOS_MAX_CONNECTIONS_PER_PEER"
-            ),
-        }
-    }
-    if let Ok(text) = std::env::var("ULTRAOS_MAX_CONNECTIONS") {
-        match ultraos_server::server::parse_max_connections(&text) {
-            Some(n) => config.max_connections = n,
-            None => tracing::warn!(event = "ignored_setting", key = "ULTRAOS_MAX_CONNECTIONS"),
-        }
-    }
+    load_from_env(&mut config);
     portal_from_env(&mut config.portal);
     helper_from_env(&mut config.helper);
     config
@@ -202,10 +227,34 @@ fn portal_from_env(portal: &mut ultraos_server::portal::PortalConfig) {
     }
 }
 
+/// Where the operator's status is served (`ULTRAOS_STATUS_BIND`, loopback only; `off`: nowhere).
+fn status_addr() -> Option<SocketAddr> {
+    let text = env_or("ULTRAOS_STATUS_BIND", "127.0.0.1:8081");
+    let addr = status::parse_bind(&text);
+    if addr.is_none() && text.trim() != "off" {
+        tracing::warn!(event = "ignored_setting", key = "ULTRAOS_STATUS_BIND");
+    }
+    addr
+}
+
+/// Serves the status beside the service. A port that is taken costs the status, not the service.
+async fn serve_status(state: Arc<AppState>) {
+    let Some(addr) = status_addr() else { return };
+    match tokio::net::TcpListener::bind(addr).await {
+        Ok(listener) => {
+            tokio::spawn(status::serve(listener, state));
+        }
+        Err(e) => tracing::warn!(event = "status_not_served", error = %e),
+    }
+}
+
 fn admin(lang: Lang, args: &[String]) -> ExitCode {
     let database = env_or("ULTRAOS_DB", "ultraos.sqlite");
     let files = FileStore::new(env_or("ULTRAOS_FILES", "ultraos-files"));
-    let done = match cli::run_offline(args, std::path::Path::new(&database), &files) {
+    let nowhere = SocketAddr::from(([127, 0, 0, 1], 0));
+    let asked = cli::run_status(args, status_addr().unwrap_or(nowhere));
+    let offline = || cli::run_offline(args, std::path::Path::new(&database), &files);
+    let done = match asked.or_else(offline) {
         Some(done) => done,
         None => match Db::open(&database) {
             Ok(db) => cli::run(args, &db, &files),
@@ -215,10 +264,13 @@ fn admin(lang: Lang, args: &[String]) -> ExitCode {
     match done {
         Ok(outcome) => {
             println!("{}", msg::render(lang, outcome.key, &outcome.args));
+            for key in &outcome.attention {
+                println!("  {}", msg::render(lang, key, &[]));
+            }
             for line in outcome.lines {
                 println!("  {line}");
             }
-            ExitCode::SUCCESS
+            ExitCode::from(u8::from(!outcome.attention.is_empty()))
         }
         Err(e) => {
             eprintln!("{}", msg::render(lang, e.message_key(), &[e.detail()]));
@@ -251,6 +303,7 @@ async fn run_server(lang: Lang) -> ExitCode {
     });
     let bound = listener.local_addr().map(|a| a.to_string()).unwrap_or(addr);
     tracing::info!(event = "listening", addr = %bound);
+    serve_status(state.clone()).await;
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
     };

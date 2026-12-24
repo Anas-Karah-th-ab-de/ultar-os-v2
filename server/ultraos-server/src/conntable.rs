@@ -141,6 +141,11 @@ impl ConnTable {
         self.lock().conns.len()
     }
 
+    /// How many connections may be open.
+    pub fn most(&self) -> usize {
+        self.max_total
+    }
+
     /// True when no connection is open.
     pub fn is_empty(&self) -> bool {
         self.len() == 0

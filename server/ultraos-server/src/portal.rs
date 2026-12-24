@@ -290,9 +290,8 @@ pub async fn sign_in(
         |r| r.get(0),
     )?;
     tracing::info!(event = "portal_sign_in", linked);
-    let token =
-        crate::auth::issue_token_epoch(&st.secret, account_id, accounts::TOKEN_TTL_SECS, epoch)
-            .ok_or(ApiError::Internal)?;
+    let token = crate::auth::issue_session(&st.secret, account_id, accounts::TOKEN_TTL_SECS, epoch)
+        .ok_or(ApiError::Internal)?;
     Ok(Json(json!({
         "account_id": account_id,
         "token": token,

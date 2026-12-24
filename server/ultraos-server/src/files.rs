@@ -10,6 +10,7 @@
 
 use crate::conditional::{self, ByteRange};
 use crate::error::ApiError;
+use crate::load::{Kind, Load, Place};
 use crate::search::valid_sha256;
 use axum::body::{Body, Bytes};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
@@ -18,7 +19,9 @@ use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::io::{self, Read, Write};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 const CHUNK: usize = 64 * 1024;
@@ -80,6 +83,16 @@ pub struct FileTarget {
     pub gated: bool,
 }
 
+/// The client a file goes to: its transfer is counted and paced ([`crate::load`]).
+pub struct Receiver<'a> {
+    /// The headers of its request.
+    pub headers: &'a HeaderMap,
+    /// Its address, as the guard determined it.
+    pub ip: IpAddr,
+    /// Where its transfer is entered.
+    pub load: &'a Arc<Load>,
+}
+
 /// The directory of stored files.
 #[derive(Debug, Clone)]
 pub struct FileStore {
@@ -90,6 +103,11 @@ impl FileStore {
     /// Uses `dir` as the store. The directory is created on first import.
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Self { dir: dir.into() }
+    }
+
+    /// The directory.
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// The path of the file with the given digest, or [`FileError::InvalidName`].
@@ -144,11 +162,11 @@ impl FileStore {
     /// `If-None-Match`, `If-Range`), a redirect for an open pre-store item, or `not_found`.
     pub async fn deliver(
         &self,
-        headers: &HeaderMap,
+        to: &Receiver<'_>,
         target: &FileTarget,
     ) -> Result<Response, ApiError> {
         if target.stored {
-            return self.serve(headers, target).await;
+            return self.serve(to, target).await;
         }
         let url = &target.legacy_url;
         let external =
@@ -164,11 +182,12 @@ impl FileStore {
             .into_response())
     }
 
-    async fn serve(&self, headers: &HeaderMap, target: &FileTarget) -> Result<Response, ApiError> {
+    /// The stored file, open, and its length – the one on record, or nothing is sent.
+    async fn open(&self, target: &FileTarget) -> Result<(tokio::fs::File, u64), ApiError> {
         let path = self
             .path_for(&target.sha256)
             .map_err(|_| ApiError::NotFound)?;
-        let mut file = match tokio::fs::File::open(&path).await {
+        let file = match tokio::fs::File::open(&path).await {
             Ok(f) => f,
             Err(e) => {
                 tracing::error!(event = "stored_file_missing", sha256 = %target.sha256, error = %e);
@@ -180,28 +199,22 @@ impl FileStore {
             tracing::error!(event = "stored_file_size_mismatch", sha256 = %target.sha256);
             return Err(ApiError::Internal);
         }
+        Ok((file, len))
+    }
+
+    async fn serve(&self, to: &Receiver<'_>, target: &FileTarget) -> Result<Response, ApiError> {
+        let (mut file, len) = self.open(target).await?;
         let etag = format!("\"{}\"", target.sha256);
-        let mut common = HeaderMap::new();
-        common.insert(
-            header::ETAG,
-            HeaderValue::from_str(&etag).map_err(|_| ApiError::Internal)?,
-        );
-        common.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-        let cache = if target.gated {
-            conditional::CACHE_PRIVATE
-        } else {
-            conditional::CACHE_REVALIDATE
-        };
-        common.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-        common.insert(header::VARY, HeaderValue::from_static("authorization"));
-        if conditional::none_match_hits(headers, &etag) {
+        let mut common = file_headers(&etag, target.gated)?;
+        if conditional::none_match_hits(to.headers, &etag) {
             return Ok((StatusCode::NOT_MODIFIED, common).into_response());
         }
-        let (status, start, end) = match conditional::requested_range(headers, &etag, len) {
+        let (status, start, end) = match conditional::requested_range(to.headers, &etag, len) {
             ByteRange::Unsatisfiable => return Err(ApiError::RangeNotSatisfiable { size: len }),
             ByteRange::Full => (StatusCode::OK, 0, len.saturating_sub(1)),
             ByteRange::Partial { start, end } => (StatusCode::PARTIAL_CONTENT, start, end),
         };
+        let place = to.load.enter(to.ip, Kind::Transfer)?;
         let count = if len == 0 { 0 } else { end - start + 1 };
         if status == StatusCode::PARTIAL_CONTENT {
             let value = format!("bytes {start}-{end}/{len}");
@@ -218,28 +231,47 @@ impl FileStore {
             HeaderValue::from_static("application/octet-stream"),
         );
         common.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
-        Ok((status, common, stream_body(file, count)).into_response())
+        Ok((status, common, stream_body(file, count, place)).into_response())
     }
 }
 
-/// Streams exactly `count` bytes from `file` in bounded chunks (constant memory per download).
-fn stream_body(file: tokio::fs::File, count: u64) -> Body {
-    let stream = futures_util::stream::unfold((file, count), |(mut file, left)| async move {
+/// The headers of every answer about a stored file.
+fn file_headers(etag: &str, gated: bool) -> Result<HeaderMap, ApiError> {
+    let cache = if gated {
+        conditional::CACHE_PRIVATE
+    } else {
+        conditional::CACHE_REVALIDATE
+    };
+    let etag = HeaderValue::from_str(etag).map_err(|_| ApiError::Internal)?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::ETAG, etag);
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    headers.insert(header::VARY, HeaderValue::from_static("authorization"));
+    Ok(headers)
+}
+
+/// Streams exactly `count` bytes from `file` in bounded chunks (constant memory per download),
+/// as fast as `place` lets them go; the place is given back when the body is gone.
+fn stream_body(file: tokio::fs::File, count: u64, place: Place) -> Body {
+    let start = (file, count, place);
+    let stream = futures_util::stream::unfold(start, |(mut file, left, place)| async move {
         if left == 0 {
             return None;
         }
         let want = usize::try_from(left).unwrap_or(CHUNK).min(CHUNK);
         let mut buf = vec![0u8; want];
         match file.read(&mut buf).await {
-            Ok(0) => Some((
-                Err(io::Error::from(io::ErrorKind::UnexpectedEof)),
-                (file, 0),
-            )),
+            Ok(0) => {
+                let short = io::Error::from(io::ErrorKind::UnexpectedEof);
+                Some((Err(short), (file, 0, place)))
+            }
             Ok(n) => {
                 buf.truncate(n);
-                Some((Ok(Bytes::from(buf)), (file, left - n as u64)))
+                place.send(n).await;
+                Some((Ok(Bytes::from(buf)), (file, left - n as u64, place)))
             }
-            Err(e) => Some((Err(e), (file, 0))),
+            Err(e) => Some((Err(e), (file, 0, place))),
         }
     });
     Body::from_stream(stream)

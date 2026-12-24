@@ -4,10 +4,12 @@
 //!   closed. (The whole request, body included, has [`crate::guard::REQUEST_TIMEOUT`].)
 //! * At most `max_connections` connections are open, at most `max_connections_per_peer` per
 //!   client; when full, the oldest idle connection gives way ([`crate::conntable`]).
+//! * A client that takes nothing of its answer for [`STALL`] is hung up on: a download that
+//!   nobody reads would otherwise hold its connection, file and place for good.
 //!
 //! The reverse proxy in front has limits of its own; these hold without it.
 
-use crate::conntable::{BusyGuard, ConnTable, Slot};
+use crate::conntable::{BusyGuard, Slot};
 use crate::AppState;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -18,9 +20,10 @@ use hyper_util::service::TowerToHyperService;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tower::ServiceExt;
 
@@ -30,6 +33,10 @@ pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 pub const DEFAULT_MAX_CONNECTIONS: usize = 4096;
 /// Connections of one client (IPv4 address or IPv6 /64) when not configured.
 pub const DEFAULT_MAX_CONNECTIONS_PER_PEER: usize = 64;
+/// A client that takes nothing of its answer for this long is hung up on.
+pub const STALL: Duration = Duration::from_secs(120);
+/// How often that is looked at.
+const STALL_CHECK: Duration = Duration::from_secs(10);
 /// Pause after a failed `accept` (for example: no file descriptors left).
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 
@@ -49,10 +56,55 @@ pub fn parse_max_connections_per_peer(text: &str) -> Option<usize> {
         .filter(|n| (1..=1_000_000).contains(n))
 }
 
+/// When the connection last asked for more of the answer it sends. It asks as soon as the client
+/// has taken what was there, so silence means a client that does not read.
+#[derive(Clone)]
+struct Flow {
+    since: Instant,
+    /// Milliseconds after `since`; 0: no answer is being sent.
+    asked: Arc<AtomicU64>,
+}
+
+impl Flow {
+    fn new() -> Self {
+        Self {
+            since: Instant::now(),
+            asked: Arc::default(),
+        }
+    }
+
+    fn now(&self) -> u64 {
+        u64::try_from(self.since.elapsed().as_millis()).map_or(u64::MAX, |ms| ms.max(1))
+    }
+
+    fn moves(&self) {
+        self.asked.store(self.now(), Ordering::SeqCst);
+    }
+
+    /// Resolves when an answer has stood still for `limit`.
+    async fn stalled(&self, limit: Duration, check: Duration) {
+        let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+        loop {
+            tokio::time::sleep(check).await;
+            let asked = self.asked.load(Ordering::SeqCst);
+            if asked != 0 && self.now().saturating_sub(asked) >= limit {
+                return;
+            }
+        }
+    }
+}
+
 /// A response body that keeps its connection marked busy until it is sent or dropped.
 struct TrackedBody {
     inner: Body,
+    flow: Flow,
     _busy: BusyGuard,
+}
+
+impl Drop for TrackedBody {
+    fn drop(&mut self) {
+        self.flow.asked.store(0, Ordering::SeqCst);
+    }
 }
 
 impl http_body::Body for TrackedBody {
@@ -63,6 +115,7 @@ impl http_body::Body for TrackedBody {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        self.flow.moves();
         Pin::new(&mut self.inner).poll_frame(cx)
     }
 
@@ -77,14 +130,18 @@ impl http_body::Body for TrackedBody {
 
 async fn connection(stream: TcpStream, peer: SocketAddr, app: axum::Router, slot: Slot) {
     let app = app.layer(Extension(ConnectInfo(peer)));
-    let busy = slot.busy.clone();
+    let (busy, flow) = (slot.busy.clone(), Flow::new());
+    let sending = flow.clone();
     let service = tower::service_fn(move |request: hyper::Request<Incoming>| {
         let (app, guard) = (app.clone(), BusyGuard::new(busy.clone()));
+        let flow = sending.clone();
         async move {
             let response = app.oneshot(request).await?;
+            flow.moves();
             let tracked = response.map(|inner| {
                 Body::new(TrackedBody {
                     inner,
+                    flow,
                     _busy: guard,
                 })
             });
@@ -102,6 +159,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, app: axum::Router, slot
     tokio::select! {
         _ = served => {}
         () = slot.evict.notified() => {}
+        () = flow.stalled(STALL, STALL_CHECK) => tracing::info!(event = "answer_not_taken"),
     }
 }
 
@@ -114,11 +172,7 @@ pub async fn serve<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    let table = Arc::new(ConnTable::new(
-        state.connections.0,
-        state.connections.1,
-        state.trusted_proxies.clone(),
-    ));
+    let table = state.load.conns.clone();
     let app = crate::router(state);
     tokio::pin!(shutdown);
     loop {
@@ -145,6 +199,23 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn only_an_answer_that_stands_still_ends_the_wait() {
+        let (limit, check) = (Duration::from_millis(80), Duration::from_millis(5));
+        let flow = Flow::new();
+        let waits = |f: Flow| async move {
+            let end = Duration::from_millis(400);
+            tokio::time::timeout(end, f.stalled(limit, check))
+                .await
+                .is_ok()
+        };
+        assert!(!waits(flow.clone()).await, "no answer is being sent");
+        flow.moves();
+        assert!(waits(flow.clone()).await, "the client reads nothing");
+        flow.asked.store(0, Ordering::SeqCst);
+        assert!(!waits(flow).await, "the answer has ended");
+    }
 
     #[test]
     fn connection_caps_from_text() {

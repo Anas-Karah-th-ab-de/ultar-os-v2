@@ -130,10 +130,22 @@ pub fn client_ip(
         .unwrap_or(peer)
 }
 
-/// The middleware. Applied to the whole router.
+/// The middleware. Applied to the whole router; every answer is counted for the operator.
 pub async fn guard(
     State(st): State<Arc<AppState>>,
     peer: Option<ConnectInfo<SocketAddr>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let peer = peer.map(|c| c.0.ip());
+    let response = guarded(&st, peer, request, next).await;
+    st.load.counters.answered(response.status());
+    response
+}
+
+async fn guarded(
+    st: &AppState,
+    peer: Option<IpAddr>,
     mut request: Request,
     next: Next,
 ) -> Response {
@@ -147,11 +159,7 @@ pub async fn guard(
         return ApiError::PayloadTooLarge.into_response();
     }
     let class = class_for(&path);
-    let ip = client_ip(
-        peer.map(|c| c.0.ip()),
-        request.headers(),
-        &st.trusted_proxies,
-    );
+    let ip = client_ip(peer, request.headers(), &st.trusted_proxies);
     request.extensions_mut().insert(ClientAddr(ip));
     if let Some(class) = class {
         if let Decision::Limited { retry_after_secs } = st.limiter.check(ip, class) {
