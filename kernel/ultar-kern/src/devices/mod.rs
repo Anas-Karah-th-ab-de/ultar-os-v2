@@ -94,7 +94,10 @@ impl NetDev for Detached {
 /// Run a driver's probe and note which class entries it created.
 pub fn probe_with_slots(drv: &dyn Driver, d: &PciDev) -> (DrvResult<()>, Slots) {
     let (n0, b0) = (NET.lock().len(), BLOCK.lock().len());
-    // the device's IOMMU domain: own DMA buffers only, or the whole RAM for a driver not converted yet
+    // the device's IOMMU domain (own DMA buffers only), and the entry that names it is right
+    if !crate::iommu::ready(crate::iommu::DmaDev::of(d)) {
+        return (Err(String::from("its IOMMU domain is not confirmed (locked, fail-closed)")), Slots::default());
+    }
     crate::iommu::attach(d, drv.name());
     let r = drv.probe(d);
     let (n1, b1) = (NET.lock().len(), BLOCK.lock().len());

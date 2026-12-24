@@ -96,7 +96,7 @@ fn device_domains(
         );
         let slpt = build_slpt(&own, levels)?;
         let space = space_of(&own);
-        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, space, driver: None }, own));
+        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, want: [0; 4], space, driver: None }, own));
     }
     Some(out)
 }
@@ -145,7 +145,8 @@ fn device_table(shared: u64, domains: &mut [Domain], remap: bool) -> Option<u64>
         } else {
             hw::Interrupts::Pass
         };
-        write_dte(req, hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq));
+        d.want = hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq);
+        write_dte(req, d.want);
         d.ctx = devtab + req as u64 * hw::DTE_BYTES;
     }
     Some(devtab)

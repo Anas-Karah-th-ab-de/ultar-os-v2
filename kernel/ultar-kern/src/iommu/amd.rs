@@ -170,6 +170,13 @@ pub(super) fn flush_domain(domain: u16) -> Result<(), Unconfirmed> {
     unit::on_every_unit(&[hw::inval_domain(domain)])
 }
 
+/// Has every unit drop what it cached of the device behind the device table entry at `at` (its entry, its
+/// interrupt table) and the pages of the domains `dids`.
+pub(super) fn flush_device(at: u64, dids: [u16; 2]) -> Result<(), Unconfirmed> {
+    let id = ((at - DEVTAB.load(Ordering::Relaxed)) / hw::DTE_BYTES) as u16;
+    unit::on_every_unit(&[hw::inval_dte(id), hw::inval_irt(id), hw::inval_domain(dids[0]), hw::inval_domain(dids[1])])
+}
+
 /// The status of every unit and the events since the last look (after the drivers started and
 /// after `iommu probe`).
 pub(super) fn report() {

@@ -128,6 +128,7 @@ fn device_domains(
                 did,
                 slpt,
                 ctx: 0,
+                want: [0; 4],
                 space: space_of(&own),
                 driver: None,
             },

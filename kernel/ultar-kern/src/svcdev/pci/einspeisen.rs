@@ -9,6 +9,7 @@
 //! * `unsinn`   - every DMA buffer of the device is overwritten with random words (rings, completions, data),
 //!                then the driver is woken: what a broken or hostile device would report
 //! * `dma-weg`  - the buffers leave the device's page table: its next DMA faults at the IOMMU for real
+//! * `domaene`  - the device's entry names the domain of another device (`iommu/kontext.rs` must find it)
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
@@ -69,6 +70,12 @@ pub fn ausloesen(bdf: (u8, u8, u8), art: &str) -> bool {
         "dma-weg" => {
             let pages = crate::iommu::hide_buffers(dev);
             crate::kprintln!("[testfehler] {pages} dma-seiten aus der tabelle des geraets genommen");
+            report(slot, 0);
+        }
+        "domaene" => {
+            if !crate::iommu::point_elsewhere(dev) {
+                return false;
+            }
             report(slot, 0);
         }
         _ => return false,

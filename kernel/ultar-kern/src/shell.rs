@@ -502,6 +502,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 // fail-closed check: a buffer whose IOTLB invalidation counts as unconfirmed is held
                 kprintln!("{}", crate::iommu::check_quarantine());
             }
+            if args.first().copied() == Some("domaene") {
+                // the entry of virtio-rng names a foreign table: found and put right (OFFEN-PLAN 7.27)
+                kprintln!("{}", crate::iommu::check_domain());
+            }
             if args.first().copied() == Some("umleitung") {
                 // interrupt remapping: virtio-rng sends a message with its own / a foreign entry /
                 // the old format (one foreign or old per start: the host then drops the device)
@@ -571,7 +575,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
         "testfehler" if crate::testfehler::AN => {
             if !crate::testfehler::geraet(&args) && !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
-                kprintln!("testfehler panik|kstapel|wachhund|schleife|stand|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg");
+                kprintln!("testfehler panik|kstapel|wachhund|schleife|stand|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg|domaene");
             }
         }
         "neustart" | "reboot" => {

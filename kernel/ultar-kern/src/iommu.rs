@@ -31,10 +31,12 @@ mod dmar;
 mod domains;
 mod fault;
 pub mod ir;
+mod kontext;
 mod qi;
 mod stopp;
 mod tables;
 pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, each_buffer, hide_buffers, isolates, text, DmaDev};
+pub use kontext::{check_domain, point_elsewhere, ready};
 pub use stopp::{keep, lift_after_reset, stop_device, stopped};
 pub use ultar_iommu::stop::Why;
 use dmar::{owner, units};
@@ -155,8 +157,9 @@ struct Domain {
     func: u8,
     did: u16,
     slpt: u64,
-    /// Physical address of the device's context entry (set by `build_root`).
+    /// Physical address of the device's context entry (set by `build_root`) and the words the kernel wrote there.
     ctx: u64,
+    want: [u64; 4],
     /// The pages of `slpt` with their users: the RMRR of the device and its DMA buffers.
     space: ultar_iommu::space::Space,
     /// Driver bound last (`attach`).
@@ -586,6 +589,7 @@ pub fn faults() -> u64 {
 /// Kern 0 has nothing to do: the faults the fault event took are evaluated (cheap when none).
 pub fn idle() {
     fault::work();
+    kontext::watch();
 }
 
 /// Ob der DMA-Schutz vollständig aktiv ist – jede Einheit übersetzt (für Protokoll/Selbsttest).

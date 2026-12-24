@@ -78,6 +78,17 @@ pub fn dma_fehler(bus: u8, dev: u8, func: u8) {
     crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
 }
 
+/// The device `bus:dev.func` worked with the domain of another one (`iommu/kontext.rs`, the entry is right again):
+/// what it read and wrote meanwhile nobody knows, so the driver process holding it ends and the teardown resets it.
+/// Called like [`dma_sturm`].
+pub fn falsche_domaene(bus: u8, dev: u8, func: u8) {
+    let Some((_, tgid)) = slot_of((bus, dev, func)) else { return };
+    let cmd = crate::pci::read32(bus, dev, func, 4) & 0xffff;
+    crate::pci::write32(bus, dev, func, 4, cmd & !(1 << 2));
+    crate::kprintln!("[pci-griff] {bus:02x}:{dev:02x}.{func}: falsche domaene - treiberprozess {tgid} wird beendet");
+    crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
+}
+
 /// The IOMMU stopped the device `bus:dev.func` for a fault storm: the driver process holding it ends.
 /// Called by the fault evaluation outside interrupts (`proc::waechter` on core 0 of the scheduler, console `iommu`), never under the process table's lock.
 pub fn dma_sturm(bus: u8, dev: u8, func: u8) {
