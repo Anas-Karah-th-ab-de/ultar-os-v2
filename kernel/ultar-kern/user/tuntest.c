@@ -206,8 +206,8 @@ static void locked(int tun) {
     struct sockaddr_in card = in4("10.0.2.15", 0), far = in4(FAR, 443);
     before = held();
     r = bind(c, (void *)&card, sizeof card) == 0 ? 0 : errno;
-    if (r == 0) connect(c, (void *)&far, sizeof far);
-    CHECK(r == 0 && held() > before && next(tun, p, FAR, 200) == 0, "one bound to the card's address is held back (%ld, %ld)", before, held());
+    int e = connect(c, (void *)&far, sizeof far) == 0 ? 0 : errno, inside = next(tun, p, FAR, 200);
+    CHECK(r == 0 && held() > before && inside == 0, "one bound to the card's address is held back (%ld, %ld; %s, %s, %d)", before, held(), err(r), err(e), inside);
     close(c);
 }
 
