@@ -25,7 +25,7 @@ use crate::jobs::Jobs;
 use crate::offer::Offer;
 use crate::present::Present;
 use crate::settings::StorageSettings;
-use crate::state::kern_id;
+use crate::state::{kern_id, KERN};
 
 /// How often the drives are looked at.
 pub const TICK: Duration = Duration::from_secs(2);
