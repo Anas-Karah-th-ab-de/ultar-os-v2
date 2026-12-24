@@ -57,12 +57,13 @@ pub fn text() -> String {
     alloc::format!("{}\nangehalten {}\n", s.text(), HELD.load(Ordering::Relaxed))
 }
 
-/// Which way a packet to `ip` takes.
-fn way(ip: Ip) -> Weg {
+/// Which way a packet to `ip` takes; `from`: its sender, if it has one already. A connection stays on the card
+/// its address belongs to (`route::lookup_from`): one from before the tunnel goes on around it.
+fn way(from: Option<[u8; 4]>, ip: Ip) -> Weg {
     let near = |yes: bool| if yes { Weg::Nah } else { Weg::Fern };
     match ip {
         Ip::V4(a) if a == [255; 4] || a[0] & 0xf0 == 224 => Weg::Nah,
-        Ip::V4(a) => match crate::route::lookup(a) {
+        Ip::V4(a) => match from.map_or_else(|| crate::route::lookup(a), |f| crate::route::lookup_from(f, a)) {
             Some(h) if Some(h.nic) == tunnel() => Weg::Tunnel,
             Some(h) => near(h.via == a),
             None => Weg::Fern,
@@ -72,12 +73,16 @@ fn way(ip: Ip) -> Weg {
     }
 }
 
-/// May a packet of `proto` go to `ip`:`port`?
+/// May a new packet of `proto` go to `ip`:`port`?
 pub fn allows(proto: u8, ip: Ip, port: u16) -> bool {
+    check(proto, None, ip, port)
+}
+
+fn check(proto: u8, from: Option<[u8; 4]>, ip: Ip, port: u16) -> bool {
     if !LOCKED.load(Ordering::Relaxed) || ip.is_loopback() || crate::socket::own(ip) {
         return true;
     }
-    let way = way(ip);
+    let way = way(from, ip);
     let yes = STATE.lock().erlaubt(way, proto, ip, port);
     if !yes {
         HELD.fetch_add(1, Ordering::Relaxed);
@@ -96,5 +101,6 @@ pub fn allows_packet(to: Ip, p: &[u8]) -> bool {
         (6 | 17, Some(b)) => u16::from_be_bytes(b),
         _ => 0,
     };
-    allows(proto, to, port)
+    let from = if to.is_v6() { None } else { crate::le::arr::<4>(p, 12) };
+    check(proto, from, to, port)
 }

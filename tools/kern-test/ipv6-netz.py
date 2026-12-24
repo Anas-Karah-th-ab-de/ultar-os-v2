@@ -222,6 +222,8 @@ class Net:
         sport, dport, seq, ack, off, flags = struct.unpack(">HHIIBB", body[:14])
         self.back.append((source, target, 6, body))
         key = (source, target, sport, dport)
+        if os.environ.get("IPV6_TRACE") and dport == 9000:
+            print(f"[trace] {time.time():.3f} seq {seq} ack {ack} flags {flags} packet {len(whole)}", flush=True)
         if target not in (NET, NEIGHBOUR, ROUTER, NET4):
             return
         if dport == 9000 and len(whole) > SMALL_WAY:
@@ -365,7 +367,8 @@ def main():
                 return 1
             before = net.v6_frames
             time.sleep(3)
-            silent = net.v6_frames == 0 and before == 0
+            # (counted from the prompt on: the firmware may have spoken IPv6 before)
+            silent = net.v6_frames == before
             parts["aus"] = guest.run("aus") and silent
             m = guest.wait(r"ADRESSE (\S+) (\S+)", 1)
             if m:
