@@ -275,10 +275,11 @@ pub fn run_offline(
 ) -> Option<Result<Outcome, CliError>> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (key, done) = match words.as_slice() {
-        ["backup", dir] => (
-            "backup.made",
-            backup::create(database, files, Path::new(dir)),
-        ),
+        ["backup", dir, before @ ..] if before.len() <= 1 => {
+            let before = before.first().map(Path::new);
+            let made = backup::create(database, files, Path::new(dir), before);
+            ("backup.made", made)
+        }
         ["backup-check", dir] => ("backup.whole", backup::check(Path::new(dir))),
         ["restore", dir] => (
             "backup.restored",

@@ -1,0 +1,9 @@
+[Unit]
+Description=Ultar-Cloud Server: nachsehen, ob alles läuft (DEPLOY.md §9)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ultraos-wache
+StateDirectory=ultraos-wache
+TimeoutStartSec=2min

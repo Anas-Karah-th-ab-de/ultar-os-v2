@@ -1,0 +1,8 @@
+[Unit]
+Description=Ultar-Cloud Server: Sicherung von Datenbank und Dateien (DEPLOY.md §9)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ultraos-sicherung
+Nice=15
+IOSchedulingClass=idle

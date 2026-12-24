@@ -66,7 +66,8 @@ const USAGE_AR: &str = "الاستخدام:
   ultraos-server admin publish-release <وصف.json> <ملف-الصورة>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <مستخدم>
-  ultraos-server admin backup|backup-check|restore <مجلد>";
+  ultraos-server admin backup <مجلد> [<مجلد النسخة السابقة>]
+  ultraos-server admin backup-check|restore <مجلد>";
 const USAGE_EN: &str = "Usage:
   ultraos-server                                   run the server
   ultraos-server admin status
@@ -80,7 +81,8 @@ const USAGE_EN: &str = "Usage:
   ultraos-server admin publish-release <meta.json> <image-file>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <username>
-  ultraos-server admin backup|backup-check|restore <directory>";
+  ultraos-server admin backup <directory> [<directory of the backup before>]
+  ultraos-server admin backup-check|restore <directory>";
 const USAGE_DE: &str = "Aufruf:
   ultraos-server                                   Server starten
   ultraos-server admin status
@@ -94,7 +96,8 @@ const USAGE_DE: &str = "Aufruf:
   ultraos-server admin publish-release <meta.json> <Abbilddatei>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <Benutzer>
-  ultraos-server admin backup|backup-check|restore <Ordner>";
+  ultraos-server admin backup <Ordner> [<Ordner der Sicherung davor>]
+  ultraos-server admin backup-check|restore <Ordner>";
 
 /// All messages: key, then Arabic, English, German.
 pub const MESSAGES: &[(&str, [&str; 3])] = &[

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# ultraos-sicherung – tägliche Sicherung des Servers (Zeitgeber ultraos-sicherung.timer): anlegen, prüfen, alte weg.
+# Sicherungen teilen sich gleiche Dateien: die Abbilder und Pakete liegen einmal zusätzlich auf der Platte, nicht einmal
+# je Tag. Letzte Zeile „SICHERUNG: OK <Ordner>“; eine unvollständige oder beschädigte Sicherung endet mit 1, und dann
+# wird keine ältere gelöscht. Einstellungen in /etc/ultraos/betrieb.env:
+#   ADMIN             Verwaltungsbefehl (Container: "docker exec ultar_server ultraos-server admin")
+#   SICHERUNGEN       Ordner, wie der Server ihn sieht; SICHERUNGEN_HIER: wie dieses Skript ihn sieht (Container: Volume)
+#   BEHALTEN          so viele bleiben (14)
+#   BRINGEN           Befehl, der den Ordner außer Haus bringt, verschlüsselt (DEPLOY.md §9); leer: nur auf dieser Platte
+set -euo pipefail
+B=${BETRIEB:-/etc/ultraos/betrieb.env}; [ ! -r "$B" ] || . "$B"
+ADMIN=${ADMIN:-/usr/local/bin/ultraos-admin}
+DORT=${SICHERUNGEN:-/var/lib/ultraos/sicherungen}; HIER=${SICHERUNGEN_HIER:-$DORT}; BEHALTEN=${BEHALTEN:-14}
+[[ "$BEHALTEN" =~ ^[1-9][0-9]*$ ]] || { echo "SICHERUNG: FEHLER (BEHALTEN=$BEHALTEN)"; exit 1; }
+if [ ! -d "$HIER" ]; then # gehört dem Benutzer des Dienstes, sonst schreibt er nicht hinein
+  mkdir -p "$HIER"; chown --reference="$(dirname "$HIER")" "$HIER"; chmod 700 "$HIER"
+fi
+fertige() { find "$HIER" -mindepth 2 -maxdepth 2 -name backup.json -printf '%h\n' | sed 's|.*/||' | sort; }
+davor=$(fertige | tail -1); neu=$(date +%Y-%m-%d_%H%M%S)
+# shellcheck disable=SC2086 # ADMIN ist ein Befehl mit Wörtern
+$ADMIN backup "$DORT/$neu" ${davor:+"$DORT/$davor"} || { echo "SICHERUNG: FEHLER (unvollständig: $HIER/$neu)"; exit 1; }
+# shellcheck disable=SC2086
+$ADMIN backup-check "$DORT/$neu" || { echo "SICHERUNG: FEHLER (beschädigt: $HIER/$neu)"; exit 1; }
+if [ -n "${BRINGEN:-}" ]; then "$BRINGEN" "$HIER/$neu" || { echo "SICHERUNG: FEHLER (nicht außer Haus: $HIER/$neu)"; exit 1; }; fi
+fertige | head -n "-$BEHALTEN" | while read -r alt; do rm -rf "${HIER:?}/${alt:?}"; done
+# was ein Abbruch übrig ließ
+find "$HIER" -mindepth 1 -maxdepth 1 -type d -mtime +1 ! -exec test -e '{}/backup.json' \; -exec rm -rf '{}' +
+echo "SICHERUNG: OK $HIER/$neu"

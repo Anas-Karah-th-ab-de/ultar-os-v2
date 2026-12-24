@@ -135,3 +135,27 @@ fn a_file_the_store_lost_is_named_and_the_rest_is_kept() {
     let (code, text) = said(&admin(new.path(), &["restore", target.to_str().unwrap()]));
     assert_eq!((code, text.as_str()), (0, "Backup restored: 1 accounts, 1 files."));
 }
+
+#[test]
+fn a_later_backup_shares_the_files_of_the_one_before_but_not_with_the_store() {
+    use std::os::unix::fs::MetadataExt;
+    let (s, out, _, sha256) = backed_up();
+    let names = ["b1", "b2", "b3"].map(|b| out.path().join(b).display().to_string());
+    let later = |to: &str, before: &str| said(&admin(s.dir.path(), &["backup", to, before]));
+    let made = (0, "Backup made: 1 accounts, 1 files.".to_owned());
+    assert_eq!(later(&names[1], &names[0]), made);
+    let file = |b: usize| Path::new(&names[b]).join("files").join(&sha256);
+    let inode = |path: &Path| std::fs::metadata(path).unwrap().ino();
+    assert_eq!(inode(&file(0)), inode(&file(1)), "one file for both");
+    let live = s.dir.path().join("files").join(&sha256);
+    assert_ne!(inode(&file(1)), inode(&live), "never the running store's own");
+
+    // the older one goes, the later one stays whole
+    std::fs::remove_dir_all(&names[0]).unwrap();
+    let check = |b: usize| said(&admin(out.path(), &["backup-check", &names[b]])).0;
+    assert_eq!(check(1), 0);
+    // damaged in the backup before: copied anew from the store
+    std::fs::write(file(1), b"other bytes").unwrap();
+    assert_eq!((check(1), later(&names[2], &names[1])), (1, made));
+    assert_eq!(check(2), 0);
+}
