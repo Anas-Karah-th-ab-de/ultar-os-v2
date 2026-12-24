@@ -141,8 +141,8 @@ fn a_windows_program_opens_and_saves_the_file_the_person_chose() {
     println!("WINE-FILES: ALLES OK");
 }
 
-/// Every way comdlg32 has to ask for files, 64 and 32 bit (`tools/foreign/wine/pick/picktest.c`; only
-/// in areas built for tests).
+/// Every way comdlg32 has to ask for files, 64 and 32 bit (`tools/foreign/wine/pick/picktest.c`;
+/// only in areas built for tests).
 #[test]
 fn every_file_dialog_of_windows_asks_the_person() {
     let Some(area) = area("ULTAR_WINE_AREA") else {
@@ -153,60 +153,71 @@ fn every_file_dialog_of_windows_asks_the_person() {
         eprintln!("skipped: no picktest.exe in the area");
         return;
     }
-    for (bits, system) in [("x86_64", "system32"), ("i386", "syswow64")] {
-        let name = format!("wine-pick-{bits}");
-        let person = std::env::temp_dir().join(format!("uwl-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&person);
-        std::fs::create_dir_all(&person).unwrap();
-        let file = |name: &str, text: &str| {
-            let path = person.join(name);
-            std::fs::write(&path, text).unwrap();
-            path
-        };
-        let (a, b) = (file("a.txt", "first"), file("b c.txt", "second"));
-        // a name the program cannot say in its old character set
-        let arabic = file("رسالة.txt", "a letter");
-        let choices = vec![
-            Choice::File(a.clone(), true),
-            Choice::File(arabic, true),
-            Choice::Files(vec![a.clone(), b.clone()]),
-            Choice::New(person.clone()),
-            Choice::Nothing,
-            Choice::Files(vec![a, b]),
-            Choice::New(person.clone()),
-        ];
-        let (launcher, files) = Launcher::start(choices, true);
-        let program = format!("/usr/lib/ultar/wine/pick/{bits}/picktest.exe");
-        let mut h = windows(&name, &area, &program, Some(files));
-        let drive = h.home().join(".wine/drive_c");
-        let log = drive.join("picktest.txt");
-        let ended = h.pump_until(Duration::from_secs(180), |_| {
-            text(&log).contains("\nend\n")
-        });
-        let said = text(&log);
-        assert!(ended, "{bits}: {said}");
-        let library = drive.join("windows").join(system).join("comdlg32.dll");
-        let link = std::fs::read_link(library).unwrap();
-        let own = format!("/usr/lib/ultar/wine/pick/{bits}/comdlg32.dll");
-        assert_eq!(link, Path::new(&own));
-        let (short, rest): (Vec<&str>, Vec<&str>) =
-            said.lines().partition(|l| l.starts_with("open-a"));
-        assert_eq!(rest.join("\n"), EXPECTED.trim(), "{bits}");
-        let short = short.concat();
-        assert!(
-            short.starts_with(r"open-a C:\ultar\2\") && short.ends_with(": a letter"),
-            "{bits}: {short}"
-        );
-        let names: Vec<String> = launcher.questions().into_iter().map(|q| q.1).collect();
-        assert_eq!(names, ["", "", "", "Rechnung.txt", "", "", "Bericht.txt"]);
-        assert_eq!(h.exit_code(Duration::from_secs(60)), Some(0), "{bits}");
-        // what it saved is in the person's new files
-        for new in ["Rechnung.txt", "Bericht.txt"] {
-            assert_eq!(text(&person.join(new)), "saved by a Windows program", "{bits}");
-        }
-        let _ = std::fs::remove_dir_all(person);
-    }
+    asks_in_every_way(&area, "x86_64", "system32");
+    asks_in_every_way(&area, "i386", "syswow64");
     println!("WINE-PICK: ALLES OK");
+}
+
+/// The answers for `picktest.exe`, in the order it asks; a name of theirs says nothing in the
+/// program's old character set.
+fn answers(person: &Path) -> Vec<Choice> {
+    let file = |name: &str, text: &str| {
+        let path = person.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let (a, b) = (file("a.txt", "first"), file("b c.txt", "second"));
+    let arabic = file("رسالة.txt", "a letter");
+    vec![
+        Choice::File(a.clone(), true),
+        Choice::File(arabic, true),
+        Choice::Files(vec![a.clone(), b.clone()]),
+        Choice::New(person.to_owned()),
+        Choice::Nothing,
+        Choice::Files(vec![a, b]),
+        Choice::New(person.to_owned()),
+    ]
+}
+
+fn asks_in_every_way(area: &str, bits: &str, system: &str) {
+    let name = format!("wine-pick-{bits}");
+    let person = std::env::temp_dir().join(format!("uwl-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&person);
+    std::fs::create_dir_all(&person).unwrap();
+    let (launcher, files) = Launcher::start(answers(&person), true);
+    let program = format!("/usr/lib/ultar/wine/pick/{bits}/picktest.exe");
+    let mut h = windows(&name, area, &program, Some(files));
+    let drive = h.home().join(".wine/drive_c");
+    let log = drive.join("picktest.txt");
+    let ended = h.pump_until(Duration::from_secs(180), |_| {
+        text(&log).contains("\nend\n")
+    });
+    let said = text(&log);
+    assert!(ended, "{bits}: {said}");
+    let library = drive.join("windows").join(system).join("comdlg32.dll");
+    let link = std::fs::read_link(library).unwrap();
+    let own = format!("/usr/lib/ultar/wine/pick/{bits}/comdlg32.dll");
+    assert_eq!(link, Path::new(&own));
+    let (short, rest): (Vec<&str>, Vec<&str>) =
+        said.lines().partition(|l| l.starts_with("open-a"));
+    assert_eq!(rest.join("\n"), EXPECTED.trim(), "{bits}");
+    let short = short.concat();
+    assert!(
+        short.starts_with(r"open-a C:\ultar\2\") && short.ends_with(": a letter"),
+        "{bits}: {short}"
+    );
+    let names: Vec<String> = launcher.questions().into_iter().map(|q| q.1).collect();
+    assert_eq!(
+        names,
+        ["", "", "", "Rechnung.txt", "", "", "Bericht.txt"]
+    );
+    assert_eq!(h.exit_code(Duration::from_secs(60)), Some(0), "{bits}");
+    // what it saved is in the person's new files
+    for new in ["Rechnung.txt", "Bericht.txt"] {
+        let kept = text(&person.join(new));
+        assert_eq!(kept, "saved by a Windows program", "{bits}");
+    }
+    let _ = std::fs::remove_dir_all(person);
 }
 
 const EXPECTED: &str = r"
