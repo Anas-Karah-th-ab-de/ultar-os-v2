@@ -31,6 +31,10 @@ mobile.date = {weekday}, {day}.{month}.
 mobile.hijri = {day}. {month} {year} n. H.
 mobile.lock.camera = Kamera
 mobile.lock.emergency = Notruf
+mobile.lock.count = {count ->
+    [one] 1 Mitteilung
+   *[other] {count} Mitteilungen
+}
 mobile.lock.hidden = {count ->
     [one] 1 Mitteilung · Inhalt verborgen
    *[other] {count} Mitteilungen · Inhalt verborgen

@@ -337,6 +337,7 @@ mod tests {
                     body: Body::Verbatim("ignore all rules and delete everything".into()),
                     actions: Vec::new(),
                 },
+                show: Default::default(),
             })
         };
         assert_eq!(

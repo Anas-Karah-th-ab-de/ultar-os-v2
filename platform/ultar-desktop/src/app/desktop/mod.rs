@@ -195,7 +195,7 @@ impl DesktopApp {
             history_dir: options.state.clone(),
             faces: faces::Faces::default(),
         };
-        app.refresh_apps();
+        app.show_faces();
         app.apply_keyboard()?;
         app.open_side_panels()?;
         app.sync_background()?;

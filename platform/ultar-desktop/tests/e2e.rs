@@ -571,6 +571,7 @@ fn banners_wait_under_the_pointer_and_esc_closes_the_newest_first() {
             timestamp_ms: clock.0.load(Ordering::SeqCst),
             sender: "app.org.ultar.files".into(),
             post,
+            show: Default::default(),
         };
         bus.publish(&posted).unwrap();
     };

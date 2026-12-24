@@ -121,6 +121,7 @@ impl Desktop {
                     button(ANYWAY, "desk.leave.anyway"),
                 ],
             },
+            show: Default::default(),
         });
         self.notes.show_banner(NOTE, now);
     }

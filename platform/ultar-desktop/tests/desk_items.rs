@@ -97,7 +97,8 @@ fn the_names_of_the_icons_wrap_and_end_with_an_ellipsis_but_never_lose_their_beg
             let (from, to) = (text.area.x - 1.0, text.area.right() + 1.0);
             let inside = |l: &Rect| l.x >= from && l.right() <= to;
             assert!(text.lines.iter().all(inside), "{name}: {text:?}");
-            assert_eq!(text.truncated, name.chars().count() > 36, "{name}: {}", text.text);
+            let whole = ["Persönlicher Ordner", "a.txt"].contains(&name);
+            assert_eq!(text.truncated, !whole, "{name}: {}", text.text);
         }
     }
 }

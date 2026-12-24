@@ -204,6 +204,7 @@ pub fn board_notes(d: &mut Desktop, lang: Lang) {
             timestamp_ms: BOARD_MS - 10_000,
             sender: format!("app.{app}"),
             post,
+            show: Default::default(),
         });
         d.notes.show_banner(id, BOARD_MS);
     }

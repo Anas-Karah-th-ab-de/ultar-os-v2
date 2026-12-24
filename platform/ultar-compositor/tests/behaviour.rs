@@ -167,9 +167,9 @@ fn a_film_that_can_be_seen_keeps_the_device_awake() {
     w.wait(200 * S);
     assert_eq!(idle(&w), (true, true));
     // no client speaks for the window of another, and an app may not set the times
-    w.shell.send(&watch(true));
-    w.shell.pump(&mut w.comp);
-    assert_eq!(w.shell.error(), Some(ErrorCode::UnknownObject));
+    w.lock.send(&watch(true));
+    w.lock.pump(&mut w.comp);
+    assert_eq!(w.lock.error(), Some(ErrorCode::UnknownObject));
     w.app.send(&times(0, 0, 0));
     w.app.pump(&mut w.comp);
     assert_eq!(w.app.error(), Some(ErrorCode::Permission));

@@ -6,7 +6,6 @@
 use super::{AppError, Options};
 use crate::host::{Host, HostEvent};
 use crate::lock::{view, LockEffect, LockState, Stage};
-use crate::model::notes::Notes;
 use crate::model::time::{Clock, LocalTime, SystemClock};
 use crate::ports::bus::BusPorts;
 use crate::ports::AuthPort;
@@ -20,7 +19,6 @@ use ultar_bus::messages::call::CallState;
 use ultar_bus::messages::lock::{Lock, LockReply, SERVICE};
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::net::NetState;
-use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
@@ -42,8 +40,7 @@ pub struct LockApp {
     pub(super) surface: Option<SurfaceId>,
     pub(super) ports: Option<BusPorts>,
     endpoint: Option<ServiceEndpoint>,
-    posted: Option<TypedSubscription<Posted>>,
-    notes: Notes,
+    notes: ultar_lock_core::notes::Follow,
     /// Open checks and questions.
     pub(super) pending: Pending,
     pub(super) clock: Arc<dyn Clock>,
@@ -114,7 +111,7 @@ impl LockApp {
             .and_then(|p| Client::connect(p, ClientOptions::named(APP_ID)).ok());
         let endpoint = client.as_ref().and_then(|c| c.register(SERVICE).ok());
         let host = Host::connect(&options.compositor, APP_ID)?;
-        let posted = client.as_ref().and_then(|c| c.subscribe::<Posted>().ok());
+        let notes = ultar_lock_core::notes::Follow::new(client.as_ref());
         let feeds = Feeds::new(client.as_ref());
         let theme = if options.light {
             ThemeKind::Light
@@ -131,8 +128,7 @@ impl LockApp {
             surface: None,
             ports: client.map(BusPorts::new),
             endpoint,
-            posted,
-            notes: Notes::default(),
+            notes,
             pending: Pending {
                 waiting: Vec::new(),
                 verify: None,
@@ -225,10 +221,7 @@ impl LockApp {
     }
 
     fn bus(&mut self) -> Result<(), AppError> {
-        while let Some(Ok(Some(p))) = self.posted.as_ref().map(|s| s.try_recv()) {
-            self.notes.add(p);
-        }
-        let mut changed = false;
+        let mut changed = self.notes.poll();
         while let Some(Ok(Some(p))) = self.feeds.power.as_ref().map(|s| s.try_recv()) {
             self.state.svc.power_off = p.power_off && !p.needs_admin;
             self.state.svc.restart = p.restart && !p.needs_admin;
@@ -546,7 +539,7 @@ impl LockApp {
     /// Shows the current stage (or removes the surface when hidden).
     pub(super) fn show(&mut self) -> Result<(), AppError> {
         self.state.caps_lock = self.host.caps_lock();
-        self.state.notes = self.notes.counts_by_app();
+        self.state.notes = self.notes.waiting();
         let now = self.clock.now_ms();
         self.clock_shown = self.local_min(now);
         let time = LocalTime::at(now, self.offset_s(now));

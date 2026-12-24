@@ -103,10 +103,11 @@ impl Link {
             any = true;
         }
         while let Some(Ok(Some(p))) = self.posted.as_ref().map(|s| s.try_recv()) {
-            let id = p.id;
+            let (id, banner) = (p.id, p.show.banner);
             d.notes.add(p);
-            // A banner unless "do not disturb" is on or the notifications are open anyway.
-            if !d.values.dnd && d.open != crate::model::Open::Calendar {
+            // A banner where the person's settings allow one (the notification service says
+            // so: the app's switches, "do not disturb") and the list is not open anyway.
+            if banner && d.open != crate::model::Open::Calendar {
                 d.notes.show_banner(id, now);
             }
             any = true;

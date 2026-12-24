@@ -38,11 +38,16 @@ pub(super) fn read_apps(link: &Link, d: &mut Desktop) {
 }
 
 impl DesktopApp {
-    /// Reads the launcher's apps again and asks for the faces of foreign programs.
+    /// Reads the launcher's apps again.
     pub(super) fn refresh_apps(&mut self) {
         if let Some(link) = &self.link {
             read_apps(link, &mut self.shell.d);
         }
+        self.show_faces();
+    }
+
+    /// Names and draws the apps that were read and asks for the faces of foreign programs.
+    pub(super) fn show_faces(&mut self) {
         self.dress_apps();
         let foreign = |a: &crate::model::apps::AppInfo| a.id.starts_with("foreign.");
         let any = self.shell.d.catalog.iter().any(foreign);

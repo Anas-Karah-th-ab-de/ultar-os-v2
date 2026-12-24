@@ -31,6 +31,14 @@ mobile.date = {weekday}، {day}.{month}.
 mobile.hijri = {day} {month} {year} هـ
 mobile.lock.camera = الكاميرا
 mobile.lock.emergency = طوارئ
+mobile.lock.count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 mobile.lock.hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي

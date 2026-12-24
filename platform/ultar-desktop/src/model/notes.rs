@@ -109,6 +109,7 @@ impl Notes {
                 body: Body::Localized(body),
                 actions: Vec::new(),
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
     }
@@ -170,6 +171,7 @@ impl Notes {
                     label: Text::key("desk.media.open"),
                 }],
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
     }
@@ -199,6 +201,7 @@ impl Notes {
                 body: Body::Localized(body),
                 actions,
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
     }
@@ -327,18 +330,6 @@ impl Notes {
     pub fn can_undo(&self, now: u64) -> bool {
         self.undo.as_ref().is_some_and(|(_, until)| now < *until)
     }
-
-    /// For the lock screen: per app the number of notifications, no content.
-    pub fn counts_by_app(&self) -> Vec<(String, usize)> {
-        let mut out: Vec<(String, usize)> = Vec::new();
-        for n in &self.list {
-            match out.iter_mut().find(|(a, _)| *a == n.app_id) {
-                Some((_, c)) => *c += 1,
-                None => out.push((n.app_id.clone(), 1)),
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]
@@ -359,6 +350,7 @@ mod tests {
                 actions: Vec::new(),
             },
             sender: format!("app.{app}"),
+            show: Default::default(),
         }
     }
 
@@ -373,8 +365,6 @@ mod tests {
         n.add(posted(69, "a"));
         assert_eq!(n.list().len(), MAX_NOTES);
         assert!(n.dismiss(69) && !n.dismiss(69));
-        let counts = n.counts_by_app();
-        assert_eq!(counts.iter().map(|c| c.1).sum::<usize>(), MAX_NOTES - 1);
         n.clear(100);
         assert!(n.list().is_empty() && n.can_undo(100));
         assert!(!n.undo(100 + UNDO_MS));

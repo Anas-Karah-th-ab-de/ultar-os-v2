@@ -207,6 +207,7 @@ pub mod modem;
 pub mod net;
 pub mod notify;
 pub mod notify_mirror;
+pub mod notify_show;
 pub mod ocr;
 pub mod office;
 pub mod power;

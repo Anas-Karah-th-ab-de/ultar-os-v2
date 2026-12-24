@@ -274,6 +274,7 @@ fn message_from(sender: String) -> Posted {
             body: Body::Empty,
             actions: Vec::new(),
         },
+        show: Default::default(),
     }
 }
 

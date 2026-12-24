@@ -1,6 +1,6 @@
 //! The lock screen's cover: the large dot-matrix clock with the date and the Hijri date, the
-//! waiting notifications (only the app's name and the count – never its id, the content
-//! stays hidden while locked), torch · unlock · camera, the emergency call, and the line
+//! waiting notifications (only the app's name and the count – never its id; the text only where
+//! the person allows it on the lock screen), torch · unlock · camera, the emergency call, and the line
 //! "Encrypted · start chain checked" only when the system proved both (UI plan §3.3, S25). Fed by the shell model ([`body`]) and by
 //! the phone's lock program ([`cover`]).
 
@@ -11,7 +11,11 @@ use crate::model::apps::App;
 use crate::model::quick::Toggle;
 use crate::model::time::LocalTime;
 use crate::model::Mobile;
+use crate::program::bus_map::text_of;
 use std::collections::BTreeMap;
+use ultar_bus::messages::notify::Body;
+use ultar_i18n::Translator;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -28,8 +32,8 @@ pub const CLOCK_HEIGHT: f32 = 64.0;
 pub struct Cover<'a> {
     /// Now.
     pub now: Option<LocalTime>,
-    /// Waiting notifications per app identifier.
-    pub counts: Vec<(String, usize)>,
+    /// Waiting notifications per app.
+    pub waiting: Vec<Waiting>,
     /// The torch: `None` without a camera light, else whether it is on.
     pub torch: Option<bool>,
     /// The installed apps (names and icons of the notification cards).
@@ -50,9 +54,10 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     for n in &m.notes {
         *counts.entry(n.app.clone()).or_default() += 1;
     }
+    let waiting = counts.iter().map(|(app, n)| Waiting::of(app, *n));
     let c = Cover {
         now: m.now,
-        counts: counts.into_iter().collect(),
+        waiting: waiting.collect(),
         torch: m.hardware.torch.then(|| m.quick.is_on(Toggle::Torch)),
         apps: &m.launcher.apps,
         camera: true,
@@ -120,7 +125,8 @@ fn secure_line(b: &mut Builder<'_>, parent: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
-/// One card per app with waiting notifications: the app, the count, "content hidden".
+/// One card per app with waiting notifications: the app, and the count ("content hidden") or,
+/// where the person allows it, the newest one's text.
 fn notes(b: &mut Builder<'_>, parent: NodeId, c: &Cover<'_>) -> Result<(), UiError> {
     let list = b.flex(
         parent,
@@ -129,7 +135,8 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, c: &Cover<'_>) -> Result<(), UiErr
             .padding(Padding::symmetric(Space::S4, Space::S16)),
         Sizing::grow(0),
     )?;
-    for (app_id, count) in &c.counts {
+    for waiting in &c.waiting {
+        let app_id = &waiting.app_id;
         // B6: the app's name from the catalog, never its id
         let (icon, name) = match c.apps.iter().find(|a| &a.id == app_id) {
             Some(app) => (app.icon, super::app_label(app)),
@@ -145,11 +152,30 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, c: &Cover<'_>) -> Result<(), UiErr
         let col = b.flex(card, Flex::column(), Sizing::grow(1))?;
         let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         b.add(col, Text::new(name).spec(spec), Sizing::AUTO)?;
-        let n = i64::try_from(*count).unwrap_or(i64::MAX);
-        let hidden = Label::key_count("mobile.lock.hidden", "count", n);
-        b.add(col, small(hidden), Sizing::AUTO)?;
+        for line in note_lines(waiting, b.ui.translator()) {
+            b.add(col, small(line), Sizing::AUTO)?;
+        }
     }
     Ok(())
+}
+
+/// What a card says below the app's name.
+fn note_lines(waiting: &Waiting, tr: &Translator) -> Vec<Label> {
+    let n = i64::try_from(waiting.count).unwrap_or(i64::MAX);
+    let Some((title, body)) = &waiting.newest else {
+        return vec![Label::key_count("mobile.lock.hidden", "count", n)];
+    };
+    let body = match body {
+        Body::Empty => None,
+        Body::Localized(text) => text_of(text, tr),
+        Body::Verbatim(text) => Some(text.clone()),
+    };
+    let texts = text_of(title, tr).into_iter().chain(body);
+    let mut lines: Vec<Label> = texts.map(|t| Label::data(&t)).collect();
+    if waiting.count > 1 || lines.is_empty() {
+        lines.push(Label::key_count("mobile.lock.count", "count", n));
+    }
+    lines
 }
 
 /// Torch at the start, unlock in the middle, camera at the end; the swipe hint below.

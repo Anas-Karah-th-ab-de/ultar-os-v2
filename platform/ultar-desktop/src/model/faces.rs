@@ -9,8 +9,7 @@ use ultar_i18n::Lang;
 use ultar_ui::icon::{family, own, IconId};
 use ultar_ui::widgets::Preview;
 
-/// Prefix of the launcher's ids of programs from other systems (`foreign.deb-mousepad`).
-const FOREIGN: &str = "foreign.";
+pub use ultar_ui::icon::family::name_of_id;
 
 /// Width, height and straight-alpha RGBA of a symbol.
 pub type Pixels = (u16, u16, Vec<u8>);
@@ -28,14 +27,9 @@ pub struct Face {
     pub pixels: Option<Pixels>,
 }
 
-/// The system a program comes from, as the word of its kind of package in the id.
-fn package_kind(id: &str) -> Option<&str> {
-    id.strip_prefix(FOREIGN)?.split('-').next()
-}
-
 /// The sign of the system the program `id` comes from (`None`: no program of another system).
 pub fn origin(id: &str) -> Option<IconId> {
-    Some(match package_kind(id)? {
+    Some(match family::package_kind(id)? {
         "exe" | "msi" => IconId::Windows,
         "apk" => IconId::Android,
         _ => IconId::Package,
@@ -46,19 +40,6 @@ pub fn origin(id: &str) -> Option<IconId> {
 pub fn sign(id: &str) -> Option<IconId> {
     let own = family::app_symbol(id).map(|(_, sign)| sign);
     own.or_else(|| origin(id))
-}
-
-/// A readable name made from an id nothing names yet: its last part, without the kind of
-/// package of a program from another system.
-pub fn name_of_id(id: &str) -> String {
-    let last = id.rsplit('.').next().unwrap_or(id);
-    let short = match package_kind(id) {
-        Some(kind) => last.strip_prefix(kind).map_or(last, |r| r.trim_start_matches('-')),
-        None => last,
-    };
-    let mut name: String = short.chars().take(1).flat_map(char::to_uppercase).collect();
-    name.extend(short.chars().skip(1));
-    name
 }
 
 fn category(word: &str) -> Category {

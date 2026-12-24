@@ -298,6 +298,10 @@ lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
 lock.notes = Benachrichtigungen
+lock.notes_count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 lock.notes_hidden = {count ->
     [one] 1 Benachrichtigung · Inhalt verborgen
    *[other] {count} Benachrichtigungen · Inhalt verborgen

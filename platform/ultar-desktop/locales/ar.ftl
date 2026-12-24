@@ -298,6 +298,14 @@ lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
 lock.notes = الإشعارات
+lock.notes_count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 lock.notes_hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي

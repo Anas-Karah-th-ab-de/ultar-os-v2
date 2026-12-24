@@ -298,6 +298,10 @@ lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
 lock.notes = Notifications
+lock.notes_count = {count ->
+    [one] 1 notification
+   *[other] {count} notifications
+}
 lock.notes_hidden = {count ->
     [one] 1 notification · content hidden
    *[other] {count} notifications · content hidden

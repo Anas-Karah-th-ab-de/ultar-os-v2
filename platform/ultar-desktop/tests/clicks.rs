@@ -391,6 +391,7 @@ fn calendar(a: &str) -> bool {
                 }],
             },
             sender: format!("app.{app}"),
+            show: Default::default(),
         });
     }
     let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);

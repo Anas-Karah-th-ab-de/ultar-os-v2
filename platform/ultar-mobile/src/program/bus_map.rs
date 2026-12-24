@@ -245,6 +245,7 @@ mod tests {
                 category: notify::Category::Call,
                 actions: Vec::new(),
             },
+            show: Default::default(),
         };
         let n = note_from(&p, &tr, 0);
         assert_eq!(
