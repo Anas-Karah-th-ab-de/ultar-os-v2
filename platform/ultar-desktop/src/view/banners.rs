@@ -25,7 +25,7 @@ pub fn build(
     screen: Size,
     tr: &Translator,
 ) -> Result<Option<(View, Placement)>, UiError> {
-    let shown = d.notes.banners(now.0);
+    let shown = d.banners(now.0);
     if shown.is_empty() {
         return Ok(None);
     }

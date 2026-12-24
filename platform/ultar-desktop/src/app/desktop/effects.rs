@@ -405,6 +405,7 @@ impl DesktopApp {
         }
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 

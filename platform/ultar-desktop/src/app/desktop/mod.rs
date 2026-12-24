@@ -14,6 +14,7 @@ mod relaunch;
 mod signs;
 mod slow;
 mod topics;
+mod watched;
 
 use super::keyboard;
 use super::{primary, AppError, Options};
@@ -59,6 +60,8 @@ struct BannerSurface {
     toasts: mesh_toasts::ToastSurface,
     /// The helper's figure above every window.
     figure: figure::FigureSurface,
+    /// The pill while another device sees this screen.
+    watched: watched::WatchedSurface,
 }
 
 /// The running shell.
@@ -209,6 +212,7 @@ impl DesktopApp {
         app.open_side_panels()?;
         app.sync_background()?;
         app.sync_figure()?;
+        app.sync_watched()?;
         app.follow_displays();
         Ok(app)
     }

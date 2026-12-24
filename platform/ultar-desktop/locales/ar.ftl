@@ -659,6 +659,10 @@ desk.signs.screen = الشاشة يراها: { $who }
 desk.signs.viewing = شاشة جهاز آخر تُعرض هنا: { $who }
 desk.signs.stop_what = إيقاف – { $what }
 desk.signs.privacy = الخصوصية والأمان…
+desk.watched.title = يشاهد { $who } الآن
+desk.watched.screen = الشاشة كاملة
+desk.watched.window = نافذة واحدة
+desk.watched.stop = إيقاف
 desk.lock.secured = مشفّر · سلسلة الإقلاع مُتحقَّق منها
 desk.lock.ssh = الوصول عبر SSH مُفعَّل
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)

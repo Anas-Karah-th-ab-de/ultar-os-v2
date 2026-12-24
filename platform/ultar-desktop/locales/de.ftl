@@ -655,6 +655,10 @@ desk.signs.screen = Bildschirm gesehen von: { $who }
 desk.signs.viewing = Hier angezeigt: Bildschirm von { $who }
 desk.signs.stop_what = Beenden – { $what }
 desk.signs.privacy = Datenschutz & Sicherheit …
+desk.watched.title = { $who } sieht zu
+desk.watched.screen = Ganzer Bildschirm
+desk.watched.window = Ein Fenster
+desk.watched.stop = Beenden
 desk.lock.secured = Verschlüsselt · Startkette geprüft
 desk.lock.ssh = SSH-Zugang ist an
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)

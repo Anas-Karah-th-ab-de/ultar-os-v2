@@ -28,6 +28,7 @@ pub mod sound;
 pub mod start;
 pub mod start_parts;
 pub mod wallpaper;
+pub mod watched;
 pub mod wifi;
 
 use crate::model::quick::{PowerMode, TileId};
@@ -278,6 +279,8 @@ pub enum Target {
     MeshSendCancel,
     /// The mesh's toasts (the toolkit's toast reports its button and closing here).
     MeshToasts,
+    /// Remote view: the pill's "Stop" (another device sees this screen).
+    WatchedStop,
     /// Desktop background: an icon (home folder, drive, app shortcut, desktop folder item).
     Desk(crate::model::places::DeskItem),
     /// Desktop background, system display: the value of a gauge (changed in place).

@@ -34,6 +34,9 @@ impl DesktopApp {
         if self.is_figure(id) {
             return self.on_figure(kind);
         }
+        if let Some(outcome) = super::watched::on_watched(&target, kind) {
+            return outcome;
+        }
         if self.banners.surface.is_some_and(|(b, _)| b == id) {
             return self.on_banner(&target, kind);
         }
