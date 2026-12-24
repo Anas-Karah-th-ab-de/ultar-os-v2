@@ -149,18 +149,23 @@ fn keys_end(read: &mut Reader<'_>) -> u64 {
 /// data stays, and nobody can read it any more – the passphrase opens nothing. Answers how many
 /// bytes were overwritten.
 pub fn destroy_keys(drive: &mut File, size: u64) -> Result<u64, Error> {
+    destroy_keys_at(drive, 0, size)
+}
+
+/// The same for the volume that begins at byte `start` of a disk.
+pub fn destroy_keys_at(drive: &mut File, start: u64, size: u64) -> Result<u64, Error> {
     let end = {
         let mut from = &*drive;
         let mut read = |at: u64, buf: &mut [u8]| -> Result<(), Error> {
             use std::io::Read;
-            from.seek(SeekFrom::Start(at))?;
+            from.seek(SeekFrom::Start(start.saturating_add(at)))?;
             Ok(from.read_exact(buf)?)
         };
         keys_end(&mut read).min(size)
     };
     let mut piece = vec![0u8; 1 << 20];
     for random in [true, false] {
-        drive.seek(SeekFrom::Start(0))?;
+        drive.seek(SeekFrom::Start(start))?;
         let mut at = 0;
         while at < end {
             let n = (end - at).min(piece.len() as u64) as usize;

@@ -32,6 +32,8 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     tr.add_part(&ultar_bus::messages::tasks::PART)?;
     // the settings service's question before a setting only an administrator may change
     tr.add_part(&ultar_bus::messages::settings::PART)?;
+    // the drive service's question before a disk is changed as a whole (9.9c)
+    tr.add_part(&ultar_bus::messages::volumes_disks::PART)?;
     Ok(tr)
 }
 

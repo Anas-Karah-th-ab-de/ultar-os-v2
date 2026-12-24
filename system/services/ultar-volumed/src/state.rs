@@ -51,9 +51,9 @@ impl VolumeService {
             mounted,
             boot,
             ejected: self.ejected_drives(),
-            formatting: self.formatting.iter().cloned().collect(),
+            formatting: self.doing.formatting.iter().cloned().collect(),
             encrypted: self.encrypted_drives(),
-            work: None,
+            work: self.doing.change.clone().filter(|_| self.user.is_some()),
         }
     }
 

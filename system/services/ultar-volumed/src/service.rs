@@ -15,12 +15,14 @@ use ultar_bus::messages::volumes::{
     MountOutcome, MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::messages::volumes_crypt::{Unlock, UnlockReply};
+use ultar_bus::messages::volumes_disks::{ChangeDisk, ChangeReply, Disks, DisksReply};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
 use ultar_hal_linux::block::{Drives, Volume};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
+use crate::disk_job::Doing;
 use crate::jobs::Jobs;
 use crate::offer::Offer;
 use crate::present::Present;
@@ -62,8 +64,16 @@ pub struct VolumeService {
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
     pub(crate) jobs: Jobs,
-    /// The drive being erased and formatted (one at a time) and how far it is.
-    pub(crate) formatting: Option<ultar_bus::messages::volumes::Formatting>,
+    /// What is being done with a drive or a disk (one thing at a time).
+    pub(crate) doing: Doing,
+}
+
+/// Answers the call `C` with what `how` makes of it; one that cannot be read is said to be so.
+fn answer<C: Call>(request: IncomingRequest, how: impl FnOnce(&C) -> C::Reply) {
+    let _ = match request.decode::<C>() {
+        Ok(call) => request.reply(&how(&call)),
+        Err(_) => request.fail(ErrorCode::BadPayload),
+    };
 }
 
 /// Size and free bytes (for a person without special rights) of the file system at `path`.
@@ -117,7 +127,7 @@ impl VolumeService {
             settings: StorageSettings::default(),
             settings_known: false,
             jobs: Jobs::default(),
-            formatting: None,
+            doing: Doing::default(),
         }
     }
 
@@ -227,6 +237,7 @@ impl VolumeService {
     }
 
     pub(crate) fn scan(&mut self, bus: &Bus<'_, Self>) {
+        self.look_at_disks(bus);
         // the drives that can be pulled, and the partitions of other systems on the built-in
         // disks (read-only)
         let mut present = self.drives.volumes();
@@ -266,6 +277,34 @@ impl VolumeService {
         self.mount_new(&present, bus);
         self.look_at_encrypted(bus);
         self.publish(bus);
+    }
+
+    /// `volumes.mount`; an encrypted drive is asked for its password.
+    fn mount_wanted(&mut self, id: &str, bus: &Bus<'_, Self>) -> MountOutcome {
+        let kernel = self.mount_kernel(id);
+        let outcome = kernel.unwrap_or_else(|| self.mount_again(id, bus));
+        if outcome == MountOutcome::Asked {
+            self.unlock(id, bus);
+        }
+        outcome
+    }
+
+    /// `volumes.disks`, answered by a helper thread: a disk that sleeps takes seconds.
+    fn tell_disks(&self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.decode::<Disks>().is_err() {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        }
+        let (someone, drives) = (self.user.is_some(), self.drives.clone());
+        // (no helper is free: the caller's call ends with its time)
+        let _ = bus.later(move |_| {
+            let disks = match someone {
+                true => crate::disks::list(&drives),
+                false => Vec::new(),
+            };
+            let _ = request.reply(&DisksReply { disks });
+            Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
+        });
     }
 
     pub(crate) fn eject(&mut self, id: &str) -> EjectOutcome {
@@ -318,61 +357,35 @@ impl Service for VolumeService {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
-        if request.method() == Usage::METHOD {
-            let _ = match request.decode::<Usage>() {
-                Ok(_) => request.reply(&self.usage()),
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() == Format::METHOD {
-            let _ = match request.decode::<Format>() {
-                Ok(f) => {
-                    let outcome = self.format(&f, bus);
-                    request.reply(&FormatReply { outcome })
-                }
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() == Unlock::METHOD {
-            let _ = match request.decode::<Unlock>() {
-                Ok(u) => {
-                    let outcome = self.unlock(&u.id, bus);
-                    request.reply(&UnlockReply { outcome })
-                }
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() == MountCall::METHOD {
-            let _ = match request.decode::<MountCall>() {
-                Ok(m) => {
-                    let kernel = self.mount_kernel(&m.id);
-                    let outcome = kernel.unwrap_or_else(|| self.mount_again(&m.id, bus));
-                    if outcome == MountOutcome::Asked {
-                        self.unlock(&m.id, bus);
-                    }
-                    let sent = request.reply(&MountReply { outcome });
-                    self.publish(bus);
-                    sent
-                }
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() != Eject::METHOD {
-            let _ = request.fail(ErrorCode::UnknownMethod);
-            return;
-        }
-        match request.decode::<Eject>() {
-            Ok(e) => {
-                let outcome = self.eject(&e.id);
-                let _ = request.reply(&EjectReply { outcome });
+        match request.method() {
+            Usage::METHOD => answer(request, |_: &Usage| self.usage()),
+            Format::METHOD => answer(request, |f: &Format| FormatReply {
+                outcome: self.format(f, bus),
+            }),
+            Unlock::METHOD => answer(request, |u: &Unlock| UnlockReply {
+                outcome: self.unlock(&u.id, bus),
+            }),
+            MountCall::METHOD => {
+                answer(request, |m: &MountCall| MountReply {
+                    outcome: self.mount_wanted(&m.id, bus),
+                });
                 self.publish(bus);
             }
-            Err(_) => {
-                let _ = request.fail(ErrorCode::BadPayload);
+            Eject::METHOD => {
+                answer(request, |e: &Eject| EjectReply {
+                    outcome: self.eject(&e.id),
+                });
+                self.publish(bus);
+            }
+            Disks::METHOD => self.tell_disks(request, bus),
+            ChangeDisk::METHOD => {
+                let who = request.caller().to_owned();
+                answer(request, |c: &ChangeDisk| ChangeReply {
+                    outcome: self.change_disk(c, &who, bus),
+                });
+            }
+            _ => {
+                let _ = request.fail(ErrorCode::UnknownMethod);
             }
         }
     }

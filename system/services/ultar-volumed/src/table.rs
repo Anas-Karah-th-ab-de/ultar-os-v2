@@ -16,6 +16,11 @@ use ultar_slots::layout;
 /// Entries of a table made here, as every tool makes them.
 const ENTRIES: u32 = 128;
 const ENTRY: usize = 128;
+/// Mark in the attributes of a partition this system made: bit 50, one of those whose meaning is up
+/// to the type, and no type gives it one. On a built-in disk the kernel writes the file system of
+/// such a partition (`kernel/ultar-kern/src/fs_late.rs`, `own`); what others made there it only
+/// reads.
+const OWN: u64 = 1 << 50;
 /// Name of the partition that marks an Ultar installation medium.
 const MEDIUM: &str = "ULTAR-INSTALL";
 
@@ -86,7 +91,7 @@ pub struct Part {
 }
 
 /// What is at the start of a disk.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Table {
     /// No partition table.
     None,
@@ -397,6 +402,7 @@ impl Gpt {
         let entry = self.entry(index.ok_or(TableError::Entry)?);
         entry.fill(0);
         build_entry(entry, kind, unique, first, first + sectors - 1, name);
+        entry[48..56].copy_from_slice(&OWN.to_le_bytes());
         Ok(())
     }
 

@@ -22,6 +22,11 @@
 //! it is asked to, and destroys the keys of one that was encrypted (OFFEN-PLAN 9.9b, 9.6a;
 //! docs/integration/volumes-crypt.md).
 //!
+//! `volumes.disks` lists the disks as a whole – partitions, state, ways to erase them – and
+//! `volumes.disk_change` changes one: only after an administrator confirmed exactly that change in
+//! the system dialog, and never the disk the system lies on (OFFEN-PLAN 9.9a, 9.9c, 9.13;
+//! docs/integration/volumes-disks.md).
+//!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
 //! `storage.automount` off offers a drive with a "Mount" button instead of mounting it.
@@ -34,6 +39,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod crypt;
+mod disk_job;
+mod disk_plan;
+mod disks;
 pub mod exfat;
 pub mod ext4;
 mod follow;
@@ -52,6 +60,7 @@ pub mod settings;
 mod state;
 pub mod table;
 mod unlock;
+pub mod window;
 
 pub use service::{space_of, VolumeService};
 pub use settings::StorageSettings;

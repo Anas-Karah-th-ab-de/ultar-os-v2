@@ -337,10 +337,12 @@ call      = ["launcher.resolve", "launcher.start"]
 
 # Drives app: the drive list and how full they are, eject, mount an ejected drive again,
 # erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts
-# again only a drive it ejected for the person in front).
+# again only a drive it ejected for the person in front). It alone lists the disks as a whole and
+# asks for a change of one (volumes.disk_change): volumed does it only after an administrator
+# confirmed exactly that change in the system dialog, and never to the system's own disk.
 [[rule]]
 identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format", "volumes.unlock"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format", "volumes.unlock", "volumes.disks", "volumes.disk_change"]
 subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
@@ -599,13 +601,14 @@ call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settin
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"
 # button (notify.post, its own invoked buttons via notify.invoked/take_invoked, withdrawn
 # with notify.dismiss) and warns once when the data partition runs low (notify.post). It alone
-# asks the person for the password of an encrypted drive (sysdialog.drive_password).
+# asks the person for the password of an encrypted drive (sysdialog.drive_password), and an
+# administrator before it changes a disk as a whole (sysdialog.authenticate).
 [[rule]]
 identity  = "system.volumed"
 register  = ["volumes"]
 publish   = ["volumes.state"]
 subscribe = ["session.state", "account.users", "settings.changed", "notify.invoked"]
-call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked", "sysdialog.drive_password"]
+call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked", "sysdialog.drive_password", "sysdialog.authenticate"]
 
 # Device mesh (833): offers `mesh`, publishes its state, the incoming offers and their
 # progress; lists and starts apps for what arrives, asks the person through the system

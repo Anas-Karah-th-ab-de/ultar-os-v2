@@ -87,6 +87,8 @@ fn hand_over(
 /// A new encrypted volume on a drive: what is written goes to the drive encrypted.
 pub struct Sealed<'a> {
     drive: &'a mut File,
+    /// Where on the drive the volume's data begin (behind its header).
+    data: u64,
     sectors: Sectors,
     key: Key,
     /// Bytes of the volume (the drive without the header).
@@ -105,15 +107,26 @@ impl<'a> Sealed<'a> {
         password: &str,
         params: &Params,
     ) -> IoResult<Sealed<'a>> {
+        Sealed::at(drive, (0, size), password, params)
+    }
+
+    /// The same in the partition of `size` bytes that begins at byte `start` of a disk.
+    pub fn at(
+        drive: &'a mut File,
+        (start, size): (u64, u64),
+        password: &str,
+        params: &Params,
+    ) -> IoResult<Sealed<'a>> {
         if size < MIN_SIZE {
             return Err(ErrorKind::InvalidInput.into());
         }
         let made = ultar_luks::format(password.as_bytes(), params).map_err(Error::other)?;
         let mut head = made.metadata;
         head.resize(DATA_OFFSET as usize, 0);
-        drive.write_all_at(&head, 0)?;
+        drive.write_all_at(&head, start)?;
         Ok(Sealed {
             drive,
+            data: start + DATA_OFFSET,
             sectors: Sectors::from_key(&made.key),
             key: made.key,
             size: (size - DATA_OFFSET) / BLOCK as u64 * BLOCK as u64,
@@ -140,7 +153,7 @@ impl<'a> Sealed<'a> {
             let at = *number * BLOCK as u64;
             let mut sealed = **bytes;
             self.sectors.encrypt(at / SECTOR, &mut sealed);
-            self.drive.write_all_at(&sealed, DATA_OFFSET + at)?;
+            self.drive.write_all_at(&sealed, self.data + at)?;
         }
         if let Some(held) = &mut self.held {
             held.2 = false;
@@ -155,7 +168,7 @@ impl<'a> Sealed<'a> {
             let mut bytes = Box::new([0u8; BLOCK]);
             if !fresh {
                 let at = number * BLOCK as u64;
-                self.drive.read_exact_at(&mut bytes[..], DATA_OFFSET + at)?;
+                self.drive.read_exact_at(&mut bytes[..], self.data + at)?;
                 self.sectors.decrypt(at / SECTOR, &mut bytes[..]);
             }
             self.held = Some((number, bytes, false));
@@ -197,7 +210,7 @@ impl Write for Sealed<'_> {
             self.held = None;
             let mut sealed = data[..whole].to_vec();
             self.sectors.encrypt(self.at / SECTOR, &mut sealed);
-            self.drive.write_all_at(&sealed, DATA_OFFSET + self.at)?;
+            self.drive.write_all_at(&sealed, self.data + self.at)?;
             self.at += whole as u64;
             return Ok(whole);
         }
@@ -235,10 +248,15 @@ impl Seek for Sealed<'_> {
 /// Destroys the keys of the volume on `drive`, when it holds one: whatever was encrypted with
 /// them can never be read again.
 pub fn destroy(drive: &mut File, size: u64) -> IoResult<()> {
+    destroy_at(drive, 0, size)
+}
+
+/// The same for the partition of `size` bytes that begins at byte `start` of a disk.
+pub fn destroy_at(drive: &mut File, start: u64, size: u64) -> IoResult<()> {
     let mut head = [0u8; 8];
-    drive.read_exact_at(&mut head, 0)?;
+    drive.read_exact_at(&mut head, start)?;
     if ultar_luks::version(&head).is_some() {
-        ultar_luks::destroy_keys(drive, size).map_err(Error::other)?;
+        ultar_luks::destroy_keys_at(drive, start, size).map_err(Error::other)?;
     }
     Ok(())
 }

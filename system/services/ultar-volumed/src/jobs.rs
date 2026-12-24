@@ -5,6 +5,7 @@
 //! the launcher's (it owns the person's file areas).
 
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency};
+use ultar_bus::messages::volumes_disks::WorkState;
 use ultar_bus::{Text, TextArg};
 
 use crate::crypt::UnlockError;
@@ -100,6 +101,25 @@ pub fn unlock_post(why: UnlockError) -> Post {
         body: Body::Localized(Text::key(body)),
         actions: Vec::new(),
     }
+}
+
+/// The notification about a change of a disk that ended so; `erases`: all of it was to be erased,
+/// which takes hours – then the end is said in any case, else only when it did not work.
+pub fn disk_post(end: WorkState, erases: bool) -> Option<Post> {
+    let (title, urgency) = match end {
+        WorkState::Done if erases => ("volumed.disk.erased", Urgency::Normal),
+        WorkState::InUse => ("volumed.disk.in_use", Urgency::Normal),
+        WorkState::Failed => ("volumed.disk.failed", Urgency::High),
+        _ => return None,
+    };
+    Some(Post {
+        urgency,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key(&format!("{title}.title")),
+        body: Body::Localized(Text::key(&format!("{title}.body"))),
+        actions: Vec::new(),
+    })
 }
 
 /// The notification that says how formatting the drive labelled `name` went.

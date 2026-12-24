@@ -15,6 +15,26 @@ pub const ALIGN: u64 = 1 << 20;
 /// The smallest partition that is made: every file system fits into it.
 pub const MIN_PART: u64 = 64 << 20;
 
+/// What the administrator is asked before a change (`ActionSubject::tool`, a text key of [`PART`]).
+/// Every question names the disk (`disk`: what its maker calls it) and its size (`size`).
+pub const CONFIRM_TABLE: &str = "volumes.confirm.new_table";
+/// See [`CONFIRM_TABLE`]: and the new partition (`part`) with its size (`part_size`).
+pub const CONFIRM_CREATE: &str = "volumes.confirm.create";
+/// See [`CONFIRM_TABLE`]: and the partition (`part`) with its size (`part_size`).
+pub const CONFIRM_DELETE: &str = "volumes.confirm.delete";
+/// See [`CONFIRM_TABLE`]: and the partition (`part`) with its new name (`name`).
+pub const CONFIRM_RENAME: &str = "volumes.confirm.rename";
+/// See [`CONFIRM_TABLE`]: and the partition (`part`) with its new size (`part_size`).
+pub const CONFIRM_GROW: &str = "volumes.confirm.grow";
+/// See [`CONFIRM_TABLE`]: the disk erases itself.
+pub const CONFIRM_ERASE: &str = "volumes.confirm.erase";
+/// See [`CONFIRM_TABLE`]: every sector is overwritten.
+pub const CONFIRM_OVERWRITE: &str = "volumes.confirm.overwrite";
+
+/// The texts of these questions for the system dialog: Arabic and English built in, others from the
+/// language pack's part.
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-volumes", "locales/volumes");
+
 /// `volumes.disks` – the disks of the computer. Only for a signed-in person.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Disks {}
@@ -377,6 +397,32 @@ mod tests {
             let ask = ChangeDisk { disk, what };
             let back = decode::<ChangeDisk>(&encode(&ask).unwrap()).unwrap();
             assert_eq!(back, ask);
+        }
+    }
+
+    #[test]
+    fn every_question_has_its_text() {
+        let questions = [
+            (CONFIRM_TABLE, 2),
+            (CONFIRM_CREATE, 4),
+            (CONFIRM_DELETE, 4),
+            (CONFIRM_RENAME, 4),
+            (CONFIRM_GROW, 4),
+            (CONFIRM_ERASE, 2),
+            (CONFIRM_OVERWRITE, 2),
+        ];
+        for (lang, file) in [
+            ("ar", include_str!("../../locales/volumes/ar.ftl")),
+            ("en", include_str!("../../locales/volumes/en.ftl")),
+            ("de", include_str!("../../locales/volumes/de.ftl")),
+        ] {
+            for (key, args) in questions {
+                let text = file.lines().find(|l| l.starts_with(&format!("{key} =")));
+                let text = text.unwrap_or_else(|| panic!("{lang}: {key}"));
+                for i in 0..args {
+                    assert!(text.contains(&format!("{{arg{i}}}")), "{lang}: {key} {i}");
+                }
+            }
         }
     }
 

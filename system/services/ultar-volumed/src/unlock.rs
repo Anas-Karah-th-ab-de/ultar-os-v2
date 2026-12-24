@@ -123,9 +123,10 @@ impl VolumeService {
         next.map(|e| e.name.clone())
     }
 
-    /// A drive is being formatted, or a password is being asked.
+    /// A drive is being formatted, a password is being asked, or a disk is being changed.
     pub(crate) fn busy_with_drives(&self) -> bool {
-        self.formatting.is_some() || self.ejected.crypt.asking.is_some()
+        let asking = self.ejected.crypt.asking.is_some();
+        self.doing.formatting.is_some() || asking || self.changing()
     }
 
     /// `volumes.unlock`: asks for the password of the closed encrypted drive `id` and opens it.

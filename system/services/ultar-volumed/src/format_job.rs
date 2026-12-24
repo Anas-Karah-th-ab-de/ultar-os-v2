@@ -87,7 +87,7 @@ impl Work {
 fn tell(poster: &Poster<VolumeService>, percent: u8) {
     let _ = poster.post(Box::new(
         move |service: &mut VolumeService, bus: &Bus<'_, VolumeService>| {
-            if let Some(f) = service.formatting.as_mut() {
+            if let Some(f) = service.doing.formatting.as_mut() {
                 f.percent = percent;
             }
             service.publish(bus);
@@ -222,7 +222,7 @@ impl VolumeService {
         if mount.volume.fixed {
             return Err(FormatOutcome::Fixed);
         }
-        if self.formatting.is_some() {
+        if self.doing.formatting.is_some() {
             return Err(FormatOutcome::Busy);
         }
         match self.drives.unmount(&mount.target) {
@@ -244,7 +244,7 @@ impl VolumeService {
 
     /// Starts the work on the unmounted drive `id`.
     fn start_format(&mut self, id: &str, work: Work, bus: &Bus<'_, Self>) -> FormatOutcome {
-        self.formatting = Some(Formatting {
+        self.doing.formatting = Some(Formatting {
             id: id.to_owned(),
             label: crate::format::kept_label(work.fs, &work.label),
             fs: work.fs,
@@ -275,7 +275,7 @@ impl VolumeService {
         result: Result<(), FormatError>,
         bus: &Bus<'_, Self>,
     ) {
-        self.formatting = None;
+        self.doing.formatting = None;
         self.failed.retain(|d| d != id);
         if let Some(name) = id.strip_prefix(KERN) {
             // (pulled out meanwhile, or nothing on it the kernel knows: no such place then)
@@ -329,7 +329,7 @@ mod tests {
         assert_eq!(ready(&mut s, "kern:nvme0-2048"), Err(FormatOutcome::Fixed));
         // nothing is mounted at that place here: the unmount fails and nothing is written
         assert_eq!(ready(&mut s, "kern:usb0-0"), Err(FormatOutcome::Failed));
-        s.formatting = Some(Formatting {
+        s.doing.formatting = Some(Formatting {
             id: "kern:usb1-0".into(),
             label: String::new(),
             fs: FileSystem::Fat32,

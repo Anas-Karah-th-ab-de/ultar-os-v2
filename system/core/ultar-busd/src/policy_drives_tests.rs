@@ -34,6 +34,23 @@ fn only_the_drive_service_asks_for_the_password_of_a_drive() {
 }
 
 #[test]
+fn only_the_drives_app_asks_for_a_change_of_a_disk_and_volumed_asks_an_administrator() {
+    let policy = policy();
+    for name in OTHERS {
+        for method in ["disks", "disk_change"] {
+            let may = policy.may_call(&id(name), "volumes", method);
+            assert_eq!(may, name == "app.disks", "{name} {method}");
+        }
+    }
+    let volumed = id("system.volumed");
+    assert!(policy.may_call(&volumed, "sysdialog", "authenticate"));
+    // the app itself cannot ask the administrator, nor say that one agreed
+    let app = id("app.disks");
+    assert!(!policy.may_call(&app, "sysdialog", "authenticate"));
+    assert!(!policy.may_register(&app, "sysdialog"));
+}
+
+#[test]
 fn a_drive_is_unlocked_from_files_and_from_drives() {
     let policy = policy();
     for name in OTHERS {
