@@ -432,6 +432,7 @@ impl App {
             .iter()
             .filter_map(drive_of)
             .filter(|d| self.fs.has(&d.area))
+            .filter(|d| (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&d.area)))
             .collect();
         let gone = matches!(&self.state.folder.area, AreaId::Drive(_))
             && !drives.iter().any(|d| d.area == self.state.folder.area);

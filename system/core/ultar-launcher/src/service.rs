@@ -33,7 +33,7 @@ use crate::open::Opening;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::filepick::Picked;
+use ultar_bus::messages::filepick::{with_places, Picked};
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
@@ -307,11 +307,20 @@ fn show_file(
     request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
 }
 
-/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
-pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
+/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`);
+/// `own`: only the caller's own writable areas are offered.
+pub(crate) fn start_picker(
+    launcher: &Arc<Launcher>,
+    caller: &str,
+    (uri, own): (&str, bool),
+) -> bool {
+    let mut uri = launcher.announce_picker(caller, PICKER_APP, uri);
+    if own {
+        uri = with_places(&uri, &launcher.writable_places(caller));
+    }
     let opening = Opening {
         token: None,
-        uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
+        uri: Some(uri),
         new_window: true,
     };
     let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
@@ -330,7 +339,8 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         match picks.recv() {
             Ok(picked) => {
                 launcher.picker_done(&picked.ticket);
-                launcher.handover.picked(&picked);
+                let shown = |caller: &str, host: &str| launcher.shown_to(caller, host);
+                launcher.handover.picked(&picked, &shown);
             }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
             Err(_) => return,
@@ -409,9 +419,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
             }
-            return launcher
-                .handover
-                .answer(request, &|uri| start_picker(launcher, &caller, uri));
+            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
+            return launcher.handover.answer(request, &start);
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {

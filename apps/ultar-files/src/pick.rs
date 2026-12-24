@@ -20,6 +20,20 @@ pub struct Pick {
     pub name: String,
     /// A choice this window asks for itself (no requester, nothing goes to the launcher).
     pub local: Option<Local>,
+    /// The only places offered: names of areas and `removable` for the drives, as the launcher
+    /// named them for an app that can use no other place (`None`: all).
+    pub within: Option<Vec<String>>,
+}
+
+impl Pick {
+    /// Whether the area `area` is offered.
+    pub fn offers(&self, area: &AreaId) -> bool {
+        let name = match area {
+            AreaId::Drive(_) => "removable",
+            other => other.dir_name(),
+        };
+        (self.within.as_ref()).is_none_or(|w| w.iter().any(|offered| offered == name))
+    }
 }
 
 /// What a folder choice of the window itself is for.
@@ -45,6 +59,7 @@ pub fn choose_folder(s: &mut State, local: Local) -> Vec<Effect> {
         asker: None,
         name: String::new(),
         local: Some(local),
+        within: None,
     });
     crate::update::go(s, start)
 }
@@ -81,7 +96,7 @@ pub fn local_chosen(local: Local, to: Loc) -> Vec<Effect> {
 /// and never a link (it could point anywhere).
 pub fn target(s: &State) -> Option<Loc> {
     let pick = s.outside.pick.as_ref()?;
-    if s.in_trash() || s.error.is_some() {
+    if s.in_trash() || s.error.is_some() || !pick.offers(&s.folder.area) {
         return None;
     }
     match pick.purpose {
@@ -194,6 +209,7 @@ mod tests {
             asker: None,
             name: String::new(),
             local: None,
+            within: None,
         });
         for (name, kind) in [
             ("a.pdf", Kind::File),
@@ -245,6 +261,25 @@ mod tests {
         s.error = None;
         s.outside.pick = None;
         assert_eq!(target(&s), None);
+    }
+
+    /// An app that works with paths can use nothing outside its own areas (OFFEN-PLAN 9.2d).
+    #[test]
+    fn a_place_that_is_not_offered_is_no_answer() {
+        let mut s = state(Purpose::Save);
+        let within = |s: &mut State, names: &[&str]| {
+            let names = names.iter().map(|n| (*n).to_owned()).collect();
+            let pick = s.outside.pick.as_mut().unwrap();
+            (pick.name, pick.within) = ("neu.docx".into(), Some(names));
+        };
+        within(&mut s, &["documents", "removable"]);
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Drive("USB".into()));
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Pictures);
+        assert_eq!(target(&s), None);
+        within(&mut s, &["media-pictures"]);
+        assert!(target(&s).is_some());
     }
 
     #[test]

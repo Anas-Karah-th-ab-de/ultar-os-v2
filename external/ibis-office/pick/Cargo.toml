@@ -18,6 +18,7 @@ path = "src/main.rs"
 ultar-ui = { path = "../../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../../platform/ultar-surface", features = ["ui"] }
 ultar-i18n = { path = "../../../system/core/ultar-i18n" }
+ultar-bus = { path = "../../../system/core/ultar-bus" }
 
 [dev-dependencies]
 # snapshot: headless renders to PNG (tests/screens.rs)

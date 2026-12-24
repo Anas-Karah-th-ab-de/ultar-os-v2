@@ -223,6 +223,11 @@ pub struct Pick {
     /// Where the window starts: a `files://` place without a query; for
     /// [`Purpose::Save`] its last part is the name to suggest. Empty: the documents.
     pub start: String,
+    /// The app works with paths in the areas of its own manifest (Ultar Office): a choice its
+    /// cell shows is answered with [`PickReply::path`], without a descriptor. For
+    /// [`Purpose::Save`] only places of its own areas are offered and the launcher makes no
+    /// file; any other existing file comes as a descriptor for reading. (Version 2)
+    pub by_path: bool,
 }
 
 /// Reply to [`Pick`]; with a choice, beside the open descriptor.
@@ -230,6 +235,9 @@ pub struct Pick {
 pub struct PickReply {
     /// The shown name of what was chosen (data); `None`: cancelled – no descriptor.
     pub name: Option<String>,
+    /// [`Pick::by_path`] only: the chosen file as the caller's cell shows it (`/areas/…`), when
+    /// it lies in an area the caller's manifest declares; no descriptor then. (Version 2)
+    pub path: Option<String>,
 }
 
 /// `launcher.file_offer`, with **one descriptor**: the app offers the file it shows for
@@ -332,12 +340,15 @@ macro_rules! launcher_call {
         launcher_call!($call, $method, $reply, 1);
     };
     ($call:ty, $method:literal, $reply:ty, $version:literal) => {
+        launcher_call!($call, $method, $reply, $version, 1);
+    };
+    ($call:ty, $method:literal, $reply:ty, $version:literal, $reply_version:literal) => {
         impl Message for $call {
             // 2 for `file_receive`: the folder of the received file was added (10.12.2026)
             const VERSION: u16 = $version;
         }
         impl Message for $reply {
-            const VERSION: u16 = 1;
+            const VERSION: u16 = $reply_version;
         }
         impl Call for $call {
             const SERVICE: &'static str = SERVICE;
@@ -350,7 +361,8 @@ macro_rules! launcher_call {
 launcher_call!(FileSend, "file_send", FileSendReply);
 launcher_call!(FileReceive, "file_receive", FileReceiveReply, 2);
 launcher_call!(FileKeep, "file_keep", FileKeepReply);
-launcher_call!(Pick, "pick", PickReply);
+// 2 for `pick` and its reply: choices of an app that works with paths (24.12.2026)
+launcher_call!(Pick, "pick", PickReply, 2, 2);
 launcher_call!(FileTicket, "file_ticket", Ticket);
 launcher_call!(PickTicket, "pick_ticket", PickTicketReply);
 launcher_call!(PickPlace, "pick_place", PickPlaceReply);

@@ -148,7 +148,8 @@ impl Launcher {
             id: asker.id,
         });
         let queued = self.starter.run(Box::new(move || {
-            let start = |uri: &str| crate::service::start_picker(&launcher, &caller, uri);
+            let start =
+                |uri: &str, own| crate::service::start_picker(&launcher, &caller, (uri, own));
             let handover = &launcher.handover;
             handover.pick_from_cell(&caller, (purpose, &name), asker, &start);
         }));

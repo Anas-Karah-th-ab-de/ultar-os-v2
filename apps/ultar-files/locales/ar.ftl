@@ -386,3 +386,4 @@ files.asker.images = الصور
 files.asker.camera = الكاميرا
 files.asker.settings = الإعدادات
 files.asker.browser = المتصفح
+files.asker.office-suite = Ultar Office

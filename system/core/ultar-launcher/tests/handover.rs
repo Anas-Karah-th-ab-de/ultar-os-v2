@@ -107,7 +107,8 @@ fn without_the_bus_right_no_file_is_handed_over() {
     assert!(denied(w.mesh.call_with_fds(
         &Pick {
             purpose: Purpose::File,
-            start: String::new()
+            start: String::new(),
+            by_path: false,
         },
         &[],
         WAIT

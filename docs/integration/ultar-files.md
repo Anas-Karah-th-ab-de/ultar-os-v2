@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-24 (RAR frames in pieces, "Show in folder"; branch `offen/w3-datei`, Linux) · 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 (RAR on the Ultar kernel, damaged archives, branch `offen/prod-datei`, QEMU/KVM and Linux) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-24 (`--select`, large RAR dictionaries; branch `offen/w4-dateien`, Linux) · 2026-12-24 (RAR frames in pieces, "Show in folder"; branch `offen/w3-datei`, Linux) · 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 (RAR on the Ultar kernel, damaged archives, branch `offen/prod-datei`, QEMU/KVM and Linux) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -163,8 +163,10 @@ than "could not be unpacked", locked archives in "Show contents" when the list i
 - From a desktop icon (2026-12-23, OFFEN-PLAN 6.1d): "Send to…" in the shell's menu (`desk_items.rs`, shown while there
   is a drive or a paired device that takes files) opens `files://desktop/<name>?action=send`. Files selects the item
   and opens the targets as a menu; the address itself sends nothing, the person chooses (`tests/send.rs`).
-- The binary knows no `--select <file>`. The browser starts Files that way for "show in folder"
-  (`apps/ultar-web/src/app/handoff.rs`); what Files does with the unknown argument: unchecked.
+- `ultar-files --select <file>` (2026-12-24) and the address `files://<area>/…?action=show` open the file's folder with the
+  file selected and scrolled into view (`uri.rs` `show`, `app/selection.rs` `reveal_selected`); a file that is gone is said
+  (`files.notice.gone`), a path outside the areas is a wrong call. Apps in a cell cannot start another program: they ask
+  `launcher.show_file` (`file-picker.md`). Tests: `tests/show.rs`.
 
 ### Tabs, two sides, the look by Space (2026-12-16, after rustyfiles)
 

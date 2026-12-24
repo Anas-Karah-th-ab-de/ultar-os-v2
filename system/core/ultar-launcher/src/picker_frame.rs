@@ -8,7 +8,7 @@ use crate::launcher::{lock, Launcher};
 use crate::open::Opening;
 use crate::rightsfile::bus_identity;
 use std::sync::{Arc, Mutex};
-use ultar_bus::messages::filepick::{split_asker, split_request, with_asker};
+use ultar_bus::messages::filepick::{split_asker, split_places, split_request, with_asker};
 use ultar_bus::messages::launcher::{FileShown, Role};
 use ultar_bus::ErrorCode;
 
@@ -103,7 +103,7 @@ impl Launcher {
     /// announced to the compositor and gets the asking app's id. Whatever id the caller wrote
     /// itself is dropped; any other address stays as it is.
     pub(crate) fn announce_picker(&self, caller: &str, files: &str, uri: &str) -> String {
-        let (uri, _) = split_asker(uri);
+        let (uri, _) = split_asker(split_places(uri).0);
         let (_, Some((_, ticket))) = split_request(uri) else {
             return uri.to_owned();
         };

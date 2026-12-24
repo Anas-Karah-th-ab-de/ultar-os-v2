@@ -155,6 +155,7 @@ impl App {
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
+        let (uri, within) = ultar_bus::messages::filepick::split_places(uri);
         let (uri, asker) = ultar_bus::messages::filepick::split_asker(uri);
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
@@ -165,7 +166,9 @@ impl App {
                 asker: asker.map(str::to_owned),
                 name: String::new(),
                 local: None,
+                within: within.map(|w| w.into_iter().map(str::to_owned).collect()),
             });
+            self.only_offered();
         }
         let (uri, action) = crate::uri::split_action(uri);
         if let Some(mut loc) = crate::uri::parse(uri, &self.state.drives) {
@@ -175,9 +178,27 @@ impl App {
                     pick.name = loc.parts.pop().unwrap_or_default();
                 }
             }
-            self.state.folder = loc;
+            if (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&loc.area)) {
+                self.state.folder = loc;
+            }
         }
         action.filter(|_| pick.is_none())
+    }
+
+    /// A choice that takes only some places shows only those, and starts in one of them.
+    fn only_offered(&mut self) {
+        let Some(pick) = &self.state.outside.pick else {
+            return;
+        };
+        self.state.places.areas.retain(|a| pick.offers(a));
+        self.state.drives.retain(|d| pick.offers(&d.area));
+        if !pick.offers(&self.state.folder.area) {
+            let first = (self.state.places.areas.first().cloned())
+                .or_else(|| self.state.drives.first().map(|d| d.area.clone()));
+            if let Some(area) = first {
+                self.state.folder = Loc::root(area);
+            }
+        }
     }
 
     /// Uses `clock` instead of the system clock (tests).

@@ -47,6 +47,7 @@ impl Desk {
             "system.launcher",
             "app.files",
             "app.browser",
+            "app.office-suite",
             "app.store.good",
             "app.store.other",
         ] {
@@ -62,7 +63,7 @@ impl Desk {
         let text = world.config_text(accept, tree.as_deref())
             + &format!("areas_root = \"{}\"\n", areas.display());
         let launcher = world.open(&text);
-        for area in ["documents", "downloads"] {
+        for area in ["documents", "downloads", "media-pictures"] {
             std::fs::create_dir_all(areas.join(area)).unwrap();
         }
         let admins = Arc::new(Mutex::new(Admins::load(Some(std::path::Path::new(POLICY)))));
@@ -111,6 +112,46 @@ impl Desk {
         path
     }
 
+    /// The app `client` asks by path; the person takes `file` (below the areas) in the Files
+    /// window: the answer, the address Files was started with and the file.
+    fn chooses(
+        &self,
+        client: &Client,
+        (purpose, start): (Purpose, &str),
+        file: &str,
+    ) -> (Answer, String, PathBuf) {
+        let call = Pick {
+            purpose,
+            start: start.to_owned(),
+            by_path: true,
+        };
+        let (asking, before) = (client.clone(), self.out.of("app-files").len());
+        let waiting = std::thread::spawn(move || asking.call_with_fds(&call, &[], WAIT));
+        let deadline = std::time::Instant::now() + WAIT;
+        while self.out.of("app-files").len() == before {
+            assert!(std::time::Instant::now() < deadline, "Files");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let line = self.out.of("app-files").pop().unwrap();
+        let (_, uri) = line.split_once("uri=[").unwrap();
+        let (uri, _) = uri.split_once(']').unwrap();
+        let (_, ticket) = uri.split_once("ticket=").unwrap();
+        let (ticket, _) = ticket.split_once('&').unwrap();
+        let place = self.world.path("areas").join(file);
+        let choice = Choice {
+            uri: format!("files://{file}"),
+            path: place.display().to_string(),
+            name: file.rsplit('/').next().unwrap().to_owned(),
+        };
+        let picked = Picked {
+            ticket: ticket.to_owned(),
+            choice: Some(choice),
+            replace: false,
+        };
+        self.client("app.files").publish(&picked).unwrap();
+        (waiting.join().unwrap(), uri.to_owned(), place)
+    }
+
     /// The address Files was started with that contains `part`.
     fn files_address(&self, part: &str) -> String {
         let line = self.out.wait_for("app-files", part).expect("Files");
@@ -132,8 +173,12 @@ impl Drop for Desk {
 type Answer = Result<(PickReply, Vec<std::os::fd::OwnedFd>), BusError>;
 
 fn ask(client: &Client, purpose: Purpose) -> Answer {
-    let start = String::new();
-    client.call_with_fds(&Pick { purpose, start }, &[], WAIT)
+    let call = Pick {
+        purpose,
+        start: String::new(),
+        by_path: false,
+    };
+    client.call_with_fds(&call, &[], WAIT)
 }
 
 /// The launcher joins the bus a moment later: until then nobody answers `ask`.
@@ -191,6 +236,50 @@ fn an_app_of_the_store_gets_exactly_the_file_the_person_chose() {
     assert_eq!((reply.name.as_deref(), fds.len()), (Some("letter.txt"), 1));
     let file = std::fs::File::from(fds.remove(0));
     saves_into_that_file_alone(&good, file, (&letter, &beside));
+}
+
+/// Ultar Office works with paths (OFFEN-PLAN 9.2d): a file of its own areas is named to it as its
+/// cell shows it, a new one is offered there only and made by nobody else; any other file comes
+/// open for reading, as for every app.
+#[test]
+fn an_app_that_works_with_paths_learns_the_place_only_in_its_own_areas() {
+    let desk = Desk::new("pick-path");
+    let grants = "[permissions]\nfiles = [\"documents:rw\", \"downloads\", \"trash:rw\"]\n\
+                  bus = [\"launcher.pick\"]\n";
+    desk.app("office-suite", grants, (true, true));
+    let office = desk.client("app.office-suite");
+    joined(|| ask(&office, Purpose::Folder).err());
+    let choose = |purpose, start: &str, file: &str| desk.chooses(&office, (purpose, start), file);
+    // "save as": only the writable areas are offered, the place is named, nothing is made
+    let start = "files://documents/Brief.docx";
+    let (answer, uri, place) = choose(Purpose::Save, start, "documents/Brief.docx");
+    assert!(uri.ends_with("&for=office-suite&in=documents"), "{uri}");
+    let (reply, fds) = answer.unwrap();
+    assert_eq!((reply.name.as_deref(), fds.len()), (Some("Brief.docx"), 0));
+    let shown = reply.path.unwrap();
+    assert!(shown.ends_with("areas/documents/Brief.docx"), "{shown}");
+    assert!(!place.exists(), "the app makes its file itself");
+    let (answer, ..) = choose(Purpose::Save, start, "media-pictures/Brief.docx");
+    let refused = BusError::Remote(ErrorCode::Service(ERROR_INVALID));
+    assert_eq!(answer.unwrap_err().to_string(), refused.to_string());
+    // "open": every place is offered; a file outside the own areas comes open, without a place
+    desk.write("documents/Brief.docx", b"letter");
+    let (answer, uri, _) = choose(Purpose::Edit, "", "documents/Brief.docx");
+    assert!(uri.ends_with("&for=office-suite"), "{uri}");
+    let (reply, fds) = answer.unwrap();
+    let shown = reply.path.unwrap();
+    assert!(shown.ends_with("areas/documents/Brief.docx") && fds.is_empty());
+    desk.write("media-pictures/a.png", b"picture");
+    let (answer, ..) = choose(Purpose::File, "", "media-pictures/a.png");
+    let (reply, mut fds) = answer.unwrap();
+    assert_eq!((reply.name.as_deref(), reply.path), (Some("a.png"), None));
+    let mut file = std::fs::File::from(fds.remove(0));
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"picture");
+    assert!(file.write_all(b"x").is_err(), "for reading only");
+    let (answer, ..) = choose(Purpose::Edit, "", "documents/gone.docx");
+    assert!(answer.is_err());
 }
 
 /// The app reads the file it got and saves into it, whole; another file of the same folder is not

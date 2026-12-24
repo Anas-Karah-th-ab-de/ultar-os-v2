@@ -342,3 +342,4 @@ files.asker.images = Bilder
 files.asker.camera = Kamera
 files.asker.settings = Einstellungen
 files.asker.browser = Browser
+files.asker.office-suite = Ultar Office

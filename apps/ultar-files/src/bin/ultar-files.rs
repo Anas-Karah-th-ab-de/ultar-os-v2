@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
-use ultar_bus::messages::filepick::{split_asker, split_request, Purpose};
+use ultar_bus::messages::filepick::{split_asker, split_places, split_request, Purpose};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
@@ -156,7 +156,7 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
 /// app it asks for.
 fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
     let (uri, asker) = uri.map_or((None, None), |u| {
-        let (uri, asker) = split_asker(u);
+        let (uri, asker) = split_asker(split_places(u).0);
         (Some(uri), asker)
     });
     let key = match uri.and_then(|u| split_request(u).1) {
@@ -205,7 +205,7 @@ fn run(o: Options) -> Result<(), String> {
     let ui = empty_ui(env, o.lang)?;
     let ticket = (o.uri.as_deref())
         .filter(|_| !o.desktop)
-        .and_then(|u| split_request(split_asker(u).0).1)
+        .and_then(|u| split_request(split_asker(split_places(u).0).0).1)
         .map(|(_, ticket)| ticket);
     let mut window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
     let mesh = bus.clone();
