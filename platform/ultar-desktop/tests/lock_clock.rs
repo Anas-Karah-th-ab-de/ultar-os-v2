@@ -79,7 +79,9 @@ fn the_clock_goes_on_without_any_input() {
     });
     // The first configures build the screen again too: only afterwards it is quiet.
     let quiet = Instant::now();
-    until(&mut comp, "quiet", || quiet.elapsed() > Duration::from_secs(2));
+    until(&mut comp, "quiet", || {
+        quiet.elapsed() > Duration::from_secs(2)
+    });
     let before = shown.load(Ordering::SeqCst);
     clock.0.fetch_add(20_000, Ordering::SeqCst);
     until(&mut comp, "the next minute", || {

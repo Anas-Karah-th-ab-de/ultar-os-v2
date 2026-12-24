@@ -211,8 +211,7 @@ impl LockApp {
         let now = self.clock.now_ms();
         let waiting = self.state.stage == Stage::SignIn && self.state.wait_ms(now) > 0;
         // The clock (G1 24.12.2026: it stood at the minute of the last input).
-        let minute =
-            self.state.stage != Stage::Hidden && self.local_min(now) != self.clock_shown;
+        let minute = self.state.stage != Stage::Hidden && self.local_min(now) != self.clock_shown;
         if waiting || self.wait_shown || minute || self.state.emergency.sos_active() {
             self.show()?;
         }
