@@ -3,6 +3,7 @@
 
 pub mod client;
 pub mod config;
+pub mod cpubuild;
 pub mod engine;
 pub mod gpubuild;
 pub mod guide;
