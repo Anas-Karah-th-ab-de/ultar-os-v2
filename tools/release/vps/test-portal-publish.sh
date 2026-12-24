@@ -296,6 +296,25 @@ log_has $A5 "removed app files" || fail "removal: no line"
 [ ! -e "$T/web/v1/files-1.0.1.uap" ] || fail "the removed app's package is still in the set"
 [ "$(live_components | cut -d' ' -f1 | sort | tr '\n' ' ')" = "foreign.linux-programs foreign.windows-programs " ] || fail "removal dropped a component"
 check_live "app removed"
+# … a component goes the same way; the Linux area not while a part of it stays; an unknown one is refused
+A8=00000000-0000-7000-8000-0000000000a8; A9=00000000-0000-7000-8000-0000000000a9
+A10=00000000-0000-7000-8000-0000000000b0
+one_app editor 2.0.2
+request $A8 apps "$(build $A8 "${ONE[@]}" "remove.list=foreign.linux-programs")"
+request $A9 apps "$(build $A9 "${ONE[@]}" "remove.list=foreign.android-apps")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A8)" = False ] && log_has $A8 "is needed by foreign.windows-programs" || fail "the area went: $(log_of $A8)"
+[ "$(ok_of $A9)" = False ] && log_has $A9 "foreign.android-apps is not a component" || fail "unknown component: $(log_of $A9)"
+[ "$(live_apps)" = "editor=editor-2.0.1.uap" ] || fail "a refused component removal changed the set: $(live_apps)"
+gone=$(python3 -I "$D/component-catalog.py" files "$T/web/v1/ultar-catalog.toml" | grep windows | head -1)
+[ -n "$gone" ] && [ -f "$T/web/v1/$gone" ] || fail "no file of the component to remove"
+request $A10 apps "$(build $A10 "${ONE[@]}" "remove.list=foreign.windows-programs")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A10)" = True ] || fail "component removal: $(log_of $A10)"
+log_has $A10 "removed component foreign.windows-programs" || fail "component removal: no line"
+[ "$(live_components | cut -d' ' -f1 | sort | tr '\n' ' ')" = "foreign.linux-programs " ] || fail "component removal: $(live_components)"
+[ ! -e "$T/web/v1/$gone" ] || fail "the removed component's file is still in the set"
+check_live "component removed"
 # at most 5 sets are kept, v1's among them
 [ "$(ls "$T/store/releases" | wc -l)" = 5 ] || fail "sets kept: $(ls "$T/store/releases" | wc -l)"
 [ -z "$(ls -A "$T/queue")" ] && [ -z "$(ls -A "$T/work")" ] || fail "queue or work directory not empty"
