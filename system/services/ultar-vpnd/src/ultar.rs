@@ -17,7 +17,8 @@ use ultar_hal_netlink::NetError;
 const ROUTER: &str = "192.0.0.8";
 const EAFNOSUPPORT: i32 = 97;
 
-fn control(root: &Path) -> PathBuf {
+/// The kernel's lock below `root`.
+pub fn control(root: &Path) -> PathBuf {
     root.join("sys/kernel/ultar/vpn")
 }
 

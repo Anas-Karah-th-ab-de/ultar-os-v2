@@ -231,7 +231,8 @@ impl russh::server::Handler for Verbindung {
         s.channel_success(id)?;
         let pty = self.pty.get(&id).cloned();
         let gruss = format!(
-            "Ultar OS – Entwickler-Zugang ({}). „ultar-hilfe“ zeigt die eingebauten Befehle.\r\n",
+            "{} – Entwickler-Zugang ({}). „ultar-hilfe“ zeigt die eingebauten Befehle.\r\n",
+            ultar_brand::PRODUCT,
             if pty.is_some() {
                 "Terminal"
             } else {

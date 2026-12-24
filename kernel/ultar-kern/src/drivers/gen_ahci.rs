@@ -333,7 +333,7 @@ impl Driver for Drv {
                 continue;
             }
             let Some((clb, ctba, data)) = port_init(DmaDev::of(d), p) else {
-                crate::kprintln!("[ahci] Port {i}: lässt sich nicht anhalten");
+                crate::kprintln!("[ahci] Port {i}: bleibt nicht stehen");
                 continue;
             };
             // Signatur kommt mit dem ersten FIS vom Gerät (erst nach FRE gültig)

@@ -7,7 +7,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
-use ultar_bus::messages::launcher::{FileOfferArm, PickTicket, PICK_CALL_SECONDS};
+use ultar_bus::messages::launcher::{FileOfferArm, PickTicket};
 use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, Piece, Trouble, LOAD_TIME};
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
@@ -180,7 +180,7 @@ impl BusTools<'_> {
 
     /// The helper names no file: the person chooses it in the Files window, and the
     /// launcher's ticket for that choice is all the mesh gets. While the window is open
-    /// (up to [`PICK_CALL_SECONDS`]) the card says that the helper waits for the person
+    /// (up to `PICK_WAIT`) the card says that the helper waits for the person
     /// (OFFEN-PLAN 5.12); a request the person stopped meanwhile sends nothing.
     fn send_file(&self, device: &str) -> Outcome {
         self.note(&Progress::Waiting(SEND_FILE.to_owned()));
@@ -188,10 +188,7 @@ impl BusTools<'_> {
             service: MESH_IDENTITY.to_owned(),
             start: String::new(),
         };
-        let chosen = match self
-            .client
-            .call(&pick, Duration::from_secs(PICK_CALL_SECONDS))
-        {
+        let chosen = match self.client.call(&pick, crate::toolbox_send::PICK_WAIT) {
             Ok(reply) => reply.chosen,
             Err(_) => return done(false, crate::toolbox_send::FILES_BUSY),
         };

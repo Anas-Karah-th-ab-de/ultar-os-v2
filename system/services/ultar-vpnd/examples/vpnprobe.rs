@@ -7,9 +7,10 @@
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
 use std::net::UdpSocket;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::vpn::{ImportOutcome, VpnOutcome, VpnStatus};
+use ultar_vpnd::ultar::control;
 use ultar_vpnd::VpnService;
 
 const SERVER: [u8; 32] = [0x11; 32];
@@ -98,7 +99,7 @@ fn far_answers(wait: Duration) -> bool {
 }
 
 fn lock() -> String {
-    let text = std::fs::read_to_string("/sys/kernel/ultar/vpn").unwrap_or_default();
+    let text = std::fs::read_to_string(control(Path::new("/"))).unwrap_or_default();
     text.lines().next().unwrap_or("?").to_owned()
 }
 

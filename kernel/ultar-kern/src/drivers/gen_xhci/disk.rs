@@ -103,7 +103,7 @@ impl UsbDisk {
         }
         let mut cap = [0u8; 16];
         cap[0] = 0x25;
-        d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("Kapazität: {e}"))?;
+        d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("READ CAPACITY: {e}"))?;
         // SAFETY: `d.buf` is the disk's 17-page DMA buffer; READ CAPACITY put its 8 bytes there and
         // completed; the slice is dropped before the next transfer.
         let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };
@@ -111,7 +111,7 @@ impl UsbDisk {
         d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
         d.sectors = last + 1;
         if d.bsize == 0 || d.bsize > 4096 {
-            return Err(format!("Blockgröße {}", d.bsize));
+            return Err(format!("Sektoren zu {} Byte", d.bsize));
         }
         Ok(d)
     }
@@ -208,7 +208,7 @@ impl UsbDisk {
         let csw = cbw + 512;
         hc.transfer_msc(self.slot, self.din, csw, 13, 2000).ok_or("CSW")?;
         if r32(csw) != 0x5342_5355 {
-            return Err("CSW ungültig".into());
+            return Err("CSW falsch".into());
         }
         // SAFETY: the 13-byte CSW at `cbw + 512` (same DMA page) was received; byte 12 is bStatus.
         let status = unsafe { *((csw + 12) as *const u8) };

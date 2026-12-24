@@ -118,7 +118,8 @@ impl Device {
             or(std::fs::set_permissions(path, open), "mode")?;
         }
         // the image's rules: the port is open for user 833 only
-        or(std::fs::write("/proc/ultar/firewall", FIREWALL), "firewall")?;
+        let rules = Path::new("/").join("proc/ultar/firewall");
+        or(std::fs::write(rules, FIREWALL), "firewall")?;
         let mut broker = Broker::builder(or(Policy::from_toml_str(POLICY), "policy")?);
         for who in [
             "system.mesh",

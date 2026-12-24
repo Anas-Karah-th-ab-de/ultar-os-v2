@@ -12,6 +12,9 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 ultar-settings = { path = "../../apps/ultar-settings" }
+# (tests/editor_saves.rs: a document of the editor over the launcher's hand-over)
+ultar-editor = { path = "../../apps/ultar-editor" }
+ultar-pick = { path = "../../platform/ultar-pick" }
 ultar-displayd = { path = "../../platform/ultar-displayd" }
 ultar-desktop = { path = "../../platform/ultar-desktop" }
 ultar-launcher = { path = "../../system/core/ultar-launcher" }
