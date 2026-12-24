@@ -40,6 +40,8 @@ case $PHASE in
     summe; W=/boot/efi/ultar/dauerlast; [ -f $W ] || sag "FEHLER $W fehlt"
     read -r minuten schritt < "$P/dauer-minuten"
     $W $minuten $schritt > $L/dauerlast.txt 2>&1 & pid=$!
+    # Dienste, die erst bei Bedarf laufen und wieder enden, sind kein Ausfall
+    sag "BEI_BEDARF $(for f in /etc/ultar/services/*.toml; do grep -q '^wake' "$f" && sed -n 's|^exec *= *".*/\([^/"]*\)".*|\1|p' "$f"; done | tr '\n' ' ')"
     tick=0
     while kill -0 $pid 2>/dev/null; do
       if [ $((tick % (schritt / 10))) = 0 ]; then
