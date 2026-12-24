@@ -20,6 +20,12 @@
 # The QEMU jobs (kernel-teile, installer, apps-kern, vmware-input) are runs of one table, tools/kern-test/ci.sh: its gates
 # run side by side in each job, everything they need is built once per computer (tools/kern-test/vorbau.sh, the store
 # ~/.cache/ultar-ci-vorbau), and a gate that did not run is red (docs/integration/ci.md "Tore", OFFEN-PLAN 1.11, 7.28).
+# Two places for the jobs without QEMU on the owner's computers (docs/integration/ci.md "Kleiner Platz"; 24.12.2026: `changes`
+# had waited up to 12 minutes, the summary `kernel` up to 84, behind long builds). The short jobs (a minute or two: gate, changes,
+# supply-chain, static, the comparing and summing ones, result) take ULTAR_KLEIN_RUNNER, or the build runners when there is no
+# small one, and then nothing long runs there: the long builds take the build runners only when the short jobs have a place of
+# their own, else ULTAR_NETZ_RUNNER (the QEMU runners beside them, not the signing computer). tools/ci/binaerdateien.py
+# holds the list of the short jobs.
 name: CI
 
 on:
@@ -61,7 +67,7 @@ env:
 jobs:
   gate:
     name: Format and repository rules
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -120,7 +126,7 @@ jobs:
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/binaerdateien.py
+        run: python3 -I tools/ci/binaerdateien.py --selbsttest && python3 -I tools/ci/binaerdateien.py
 
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
@@ -165,7 +171,7 @@ jobs:
   # output; an output that is missing counts as "run" (`!= 'false'`), and if this job fails, `CI result` fails.
   changes:
     name: Choose the jobs from the change
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -283,7 +289,7 @@ jobs:
     name: Signing chain (staging run, throw-away keys)
     needs: changes
     if: needs.changes.outputs.sign_chain != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -359,7 +365,7 @@ jobs:
     if: needs.changes.outputs.test != 'false'
     # the owner's build runners: target/ stays between runs, 16 processors instead of 2, no hosted minutes; needs no QEMU
     # and held one of the QEMU runners for 20 to 33 minutes until 24.12.2026. Without the variable a hosted runner
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       # The workspace's debug test binaries outgrew the hosted runner's disk (rustc/ld: "No space left on
@@ -494,7 +500,7 @@ jobs:
     name: Supply chain (advisories, licences, SBOM)
     needs: changes
     if: needs.changes.outputs.supply_chain != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -548,14 +554,15 @@ jobs:
   # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/integration/release.md "Reproducible builds"): the release
   # kernel, the release loader and a set of static programs (with a signed .uap) are built twice from this commit,
   # in two directories with another umask, time zone, language and CARGO_HOME path; every SHA-256 must match and no
-  # build path may be inside. The whole system image on two runners: reproducible-image below.
+  # build path may be inside. In a train also the steps of the system image twice, from one set of its programs (what a
+  # change of tools/vm can break; tools/ci/betroffen.py). The whole image on two computers: reproducible-image below.
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
     needs: changes
     # not when reproducible-image runs: its builders build kernel, loader and every program of the image on two
     # runners and compare every file – this job's check and more
     if: needs.changes.outputs.reproducible != 'false' && needs.changes.outputs.repro_image != 'true'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -570,7 +577,9 @@ jobs:
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
       - name: Computer of this job (own build runner or hosted; packages)
-        run: bash tools/ci/bau-rechner.sh build-essential binutils
+        run: >-
+          bash tools/ci/bau-rechner.sh build-essential binutils
+          ${{ needs.changes.outputs.tiefe == 'voll' && 'mtools dosfstools qemu-utils e2fsprogs xz-utils zip cmake clang libclang-dev pkg-config' || '' }}
 
       - name: Rust toolchain (rust-src for the UEFI builds)
         run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rust-src
@@ -587,7 +596,15 @@ jobs:
           restore-keys: repro-${{ runner.os }}-
 
       - name: Build twice and compare
-        run: JOBS=4 bash tools/ci/reproduzierbar.sh kern lader programme
+        run: |
+          JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )) bash tools/ci/reproduzierbar.sh kern lader programme
+
+      - name: The steps of the system image twice, from the programs the QEMU jobs test
+        if: needs.changes.outputs.tiefe == 'voll'
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/vorbau.sh programme
+          JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )) BIN=$PWD/out/vorbau/programme/bin bash tools/ci/reproduzierbar.sh abbild
 
   # The system image on two builders (PRE-PRODUCTION-REMEDIATION-PLAN 6.2, SECURITY-AUDIT S-14; docs/integration/
   # release.md "Reproducible builds"): builders a and b, each on its own runner of the release environment (Ubuntu
@@ -610,12 +627,12 @@ jobs:
           - { builder: a, variante: a, teile: kern lader abbild, minuten: 150 }
           - { builder: b, variante: b, teile: kern lader abbild, minuten: 150 }
           - { builder: c, variante: b, teile: kern lader, minuten: 60 }
-    # a: the owner's build runner. b: a second computer of the owner (ULTAR_BAU2_RUNNER); without one, and every Sunday
+    # a: a place for long builds. b: a second computer of the owner (ULTAR_BAU2_RUNNER); without one, and every Sunday
     # night (`fremd`), GitHub's: a computer nobody here administers. c: kernel and loader on another Ubuntu.
     runs-on: >-
-      ${{ fromJSON(matrix.builder == 'a' && (vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"')
+      ${{ fromJSON(matrix.builder == 'a' && (vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"')
       || matrix.builder == 'b' && (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU2_RUNNER || '"ubuntu-24.04"')
-      || (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU_RUNNER || '"ubuntu-22.04"')) }}
+      || (needs.changes.outputs.fremd != 'true' && (vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER) || '"ubuntu-22.04"')) }}
     # one cold build of every program of the image: about 40 minutes on 4 processors, more on a hosted runner's 2
     timeout-minutes: ${{ matrix.minuten }}
     steps:
@@ -657,7 +674,7 @@ jobs:
         if: runner.environment == 'github-hosted' && matrix.builder != 'c'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/bau-wurzel.tar.zst
+          path: ~/bau-wurzel.tar
           key: bau-wurzel-${{ hashFiles('tools/ci/bau-wurzel.sh') }}
 
       # a and b in the same pinned Ubuntu 24.04 (tools/ci/bau-wurzel.sh), whatever Ubuntu their computers run; c in the
@@ -679,7 +696,7 @@ jobs:
           if [ "$BUILDER" = c ]; then bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
           else
             W=$HOME/.cache/ultar-bau-wurzel
-            if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then bash tools/ci/bau-wurzel.sh bauen "$W" "$HOME/bau-wurzel.tar.zst"
+            if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then bash tools/ci/bau-wurzel.sh bauen "$W" "$HOME/bau-wurzel.tar"
             else bash tools/ci/bau-wurzel.sh bauen "$W"; fi
             bash tools/ci/bau-wurzel.sh starten "$W" bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
           fi
@@ -716,7 +733,7 @@ jobs:
     needs: [changes, reproducible-image]
     # also after a failed builder: its list tells how far it came
     if: ${{ !cancelled() && needs.reproducible-image.result != 'skipped' }}
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -780,7 +797,7 @@ jobs:
     name: Design conformance (artboards vs. implementation)
     needs: changes
     if: needs.changes.outputs.design != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -851,7 +868,7 @@ jobs:
     name: Static aarch64 build
     needs: changes
     if: needs.changes.outputs.static != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       TARGET: aarch64-unknown-linux-musl
@@ -1027,7 +1044,7 @@ jobs:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
     needs: [changes, kernel-teile]
     if: always() && needs.changes.outputs.kernel != 'false' && needs.changes.result == 'success'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - name: Every share passed
@@ -1282,7 +1299,7 @@ jobs:
     name: Fuzzing (cargo-fuzz, coverage-guided)
     needs: changes
     if: needs.changes.outputs.fuzz != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 85
     env:
       # cargo-fuzz needs a nightly compiler (-Zsanitizer); pinned like the stable one
@@ -1364,7 +1381,7 @@ jobs:
     needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, reproducible-image,
             reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz]
     if: always()
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: Every job that had to run passed

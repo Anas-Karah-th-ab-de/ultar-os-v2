@@ -1,7 +1,11 @@
 # Ultar OS – frame budgets of the UI toolkit (docs/PLAN.md §3.6: 8 ms PC incl. 4K, 16 ms
 # phone), enforced on every change of ultar-ui, the design tokens or this workflow.
 #
-# On the owner's build runner (ULTAR_BAU_RUNNER) or a hosted one; both share their processors.
+# The budgets run on every such change (half a minute). The A/B benchmark against the old toolkit builds both twice and waits
+# for a quiet computer, 1 to 46 minutes for each of its two builds: until 24.12.2026 every push took both build runners with
+# it and the CI's own first jobs waited behind them (OFFEN-PLAN 1.11). Now: every night on main when something here changed
+# since the last night it passed, "Run workflow", or a pull request with the label ci-ab; one build after the other.
+# On the owner's runners or a hosted one; all share their processors.
 # Shared runners are too noisy for single frames: here the MEDIAN of every
 # measurement is asserted against the budget (ULTAR_PERF_STAT=median). The 99th percentile –
 # the figure of the plan – is asserted by the same tests without the variable, on a quiet
@@ -15,12 +19,15 @@ on:
   pull_request:
     branches: [main]
     paths: [platform/ultar-ui/**, design/tokens.toml, assets/fonts/**, .github/workflows/ui-budgets.yml]
+  schedule:
+    - cron: "7 1 * * *"   # before the nightly CI (02:17) and the stability runs (03:41)
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-budgets-${{ github.ref }}
+  group: ui-budgets-${{ github.event_name == 'schedule' && 'nacht' || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -32,7 +39,8 @@ env:
 jobs:
   budgets:
     name: Frame budgets (release, median)
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    if: github.event_name != 'schedule'
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -50,9 +58,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh build-essential pkg-config
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -75,10 +81,15 @@ jobs:
     # opt-level 3 everywhere – the build in which helpers that only run fast when inlined
     # across units show up (review round 6).
     name: A/B benchmark (${{ matrix.profile }})
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci-ab')
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    permissions:
+      contents: read
+      actions: read   # the last night that passed
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - profile: workspace
@@ -98,15 +109,30 @@ jobs:
         with:
           fetch-depth: 0
           clean: false
+      # a night without a change of the toolkit since the last night that passed measures the same bytes again
+      - name: Anything to measure?
+        id: noetig
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ja=true
+          if [ "$EVENT" = schedule ]; then
+            alt=$(gh run list -R "$GITHUB_REPOSITORY" -w ui-budgets.yml -b main -e schedule -s success -L 1 --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
+            if [ -n "$alt" ] && git diff --quiet "$alt" HEAD -- platform/ultar-ui design/tokens.toml assets/fonts tools/ui-bench Cargo.lock .github/workflows/ui-budgets.yml; then ja=false; fi
+            echo "since ${alt:-the beginning}: $ja"
+          fi
+          echo "ja=$ja" >> "$GITHUB_OUTPUT"
       - name: Computer of this job (own build runner or hosted; packages)
+        if: steps.noetig.outputs.ja == 'true'
         run: bash tools/ci/bau-rechner.sh build-essential pkg-config
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
+        if: steps.noetig.outputs.ja == 'true'
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
 
       - name: A/B benchmark against a5eb384
+        if: steps.noetig.outputs.ja == 'true'
         env:
           AB_WORK: ${{ runner.temp }}/ab
         run: |

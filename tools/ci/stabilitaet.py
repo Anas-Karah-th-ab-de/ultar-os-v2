@@ -4,7 +4,9 @@
 The kernel gates print one line each: `ok    NAME: ...` or `FAIL  NAME ...` (skips are not counted).
 This tool reads the output of several runs and says, per gate, how many runs it passed. A gate that
 failed in some runs but not in all is unstable ("wackelt"): that is what the nightly run of
-.github/workflows/stabilitaet.yml is for. A gate that failed in every run is plainly red.
+.github/workflows/stabilitaet.yml is for. A gate that failed in every run is plainly red. A gate that failed on its
+surroundings ("FAIL  NAME: UMGEBUNG, nicht der Code: …", tools/kern-test/tore.py) says nothing about itself: the run is
+counted in a column of its own, and a gate that no run measured is red as well ("nicht gemessen").
 
   stabilitaet.py LOG...              table (Markdown) on stdout; exit 1 if any gate failed in any run
   stabilitaet.py --json OUT LOG...   also writes the counts as JSON (for the next nights' comparison)
@@ -13,8 +15,10 @@ failed in some runs but not in all is unstable ("wackelt"): that is what the nig
 import json
 import re
 import sys
+import tempfile
 
 LINE = re.compile(r"^(ok|FAIL)\s+(.*)$")
+UMGEBUNG = ": UMGEBUNG, nicht der Code"
 GROUP = re.compile(r"\s*\(([^()]*)\)")
 
 
@@ -36,8 +40,11 @@ def read(path):
             if not m:
                 continue
             name = gate(m.group(2))
+            if UMGEBUNG in line:
+                seen.setdefault(name, None)
+                continue
             # a gate seen twice in one run (a retry, a summary) counts as failed if any line failed
-            seen[name] = seen.get(name, True) and m.group(1) == "ok"
+            seen[name] = seen.get(name) is not False and m.group(1) == "ok"
     return seen
 
 
@@ -45,16 +52,17 @@ def table(runs):
     names = sorted({n for r in runs for n in r})
     rows, bad = [], 0
     for n in names:
-        ran = [r[n] for r in runs if n in r]
+        ran = [r[n] for r in runs if r.get(n) is not None]
+        umgebung = sum(n in r and r[n] is None for r in runs)
         passed = sum(ran)
-        state = "stabil" if passed == len(ran) else ("rot" if passed == 0 else "wackelt")
+        state = "nicht gemessen" if not ran else "stabil" if passed == len(ran) else ("rot" if passed == 0 else "wackelt")
         bad += state != "stabil"
-        rows.append((state != "stabil", n, passed, len(ran), state))
+        rows.append((state != "stabil", n, passed, len(ran), umgebung, state))
     rows.sort(key=lambda r: (not r[0], r[1]))
     out = [f"Tore: {len(names)}, Läufe: {len(runs)}, nicht stabil: {bad}", "",
-           "| Tor | bestanden | Läufe | Zustand |", "|---|---|---|---|"]
-    out += [f"| {n} | {p} | {t} | {s} |" for _, n, p, t, s in rows]
-    return "\n".join(out), bad, {n: [sum(r[n] for r in runs if n in r), sum(n in r for r in runs)] for n in names}
+           "| Tor | bestanden | Läufe | an der Umgebung gescheitert | Zustand |", "|---|---|---|---|---|"]
+    out += [f"| {n} | {p} | {t} | {u or '–'} | {s} |" for _, n, p, t, u, s in rows]
+    return "\n".join(out), bad, {n: [p, t] for _, n, p, t, _, _ in rows}
 
 
 def selbsttest():
@@ -65,6 +73,10 @@ def selbsttest():
         "PCI-GRIFF (flr)": "PCI-GRIFF (flr)",
         "intel-display unit tests (123 passed)": "intel-display unit tests",
         "ZELLTEST: ALLES OK": "ZELLTEST",
+        "SECUREBOOT: ALLES OK (118 checks) [494 s]": "SECUREBOOT",
+        "SECUREBOOT: Code 1 [402 s]": "SECUREBOOT",
+        "PCI-GRIFF: ALLES OK (3 checks) (flr) [9 s]": "PCI-GRIFF (flr)",
+        "PCI-GRIFF (flr): nach 1800 s abgebrochen [1800 s]": "PCI-GRIFF (flr)",
     }
     for text, want in cases.items():
         got = gate(text)
@@ -73,8 +85,18 @@ def selbsttest():
             return 1
     runs = [{"A": True, "B": True}, {"A": True, "B": False}, {"A": False}]
     text, bad, counts = table(runs)
-    if bad != 2 or counts != {"A": [2, 3], "B": [1, 2]} or "| A | 2 | 3 | wackelt |" not in text:
+    if bad != 2 or counts != {"A": [2, 3], "B": [1, 2]} or "| A | 2 | 3 | – | wackelt |" not in text:
         print("selbsttest: table falsch\n" + text)
+        return 1
+    # as tore.py writes it: the lines of a red gate are set in and are no gates; a broken computer is no unstable gate
+    with tempfile.NamedTemporaryFile("w", suffix=".txt") as f:
+        f.write("ok    A: ALLES OK [3 s]\nFAIL  B: Code 1 [9 s]\n    ok    inner: fine\n    FAIL  inner: not fine\n"
+                "FAIL  C: UMGEBUNG, nicht der Code: Spiegel antwortet nicht [70 s]\n")
+        f.flush()
+        got = read(f.name)
+    text, bad, counts = table([got, {"A": True, "B": False, "C": None}])
+    if got != {"A": True, "B": False, "C": None} or bad != 2 or "| C | 0 | 0 | 2 | nicht gemessen |" not in text:
+        print(f"selbsttest: Umgebung falsch\n{got}\n{text}")
         return 1
     print("stabilitaet.py selbsttest: ok")
     return 0
