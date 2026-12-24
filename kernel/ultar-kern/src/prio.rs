@@ -28,14 +28,11 @@ pub fn turn() -> u64 {
     TURNS.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
 }
 
-/// Whether the ready thread `a` goes before `b`, both of class `class`: the one whose group is further behind
-/// its share (`groups/share.rs`; not asked among real-time threads), within a group the one that had a
-/// processor longer ago.
-pub fn ahead(a: &Proc, b: &Proc, class: usize) -> bool {
-    if class == 0 || a.g.res == b.g.res {
-        return a.tune.turn < b.tune.turn;
-    }
-    crate::groups::share::before(a.g.res, b.g.res)
+/// Whether the ready thread `a` goes before `b`, both of class `class`, at look `look` of the scheduler: the one
+/// whose group is further behind its share (`groups/share.rs`; not asked among real-time threads); within a
+/// group, and between groups that stand alike, the one that had a processor longer ago.
+pub fn ahead(a: &Proc, b: &Proc, class: usize, look: u64) -> bool {
+    crate::groups::share::order(a.g.res, b.g.res, class as u8, look).then(a.tune.turn.cmp(&b.tune.turn)).is_lt()
 }
 
 impl Tune {

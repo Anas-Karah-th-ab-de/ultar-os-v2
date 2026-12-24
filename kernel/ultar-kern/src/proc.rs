@@ -487,6 +487,13 @@ impl Proc {
     pub fn space_mut(&mut self) -> &AddrSpace {
         self.g.space.as_ref().unwrap()
     }
+    /// Processor time this thread had: counted for the thread, its process, its owner and its group, whose
+    /// place in line and whose `cpu.max` follow from it (`groups/share.rs`). The one place that books it.
+    fn booked(&mut self, ran: u64, in_kernel: u64) {
+        self.tune.run += ran;
+        crate::acct::book(&mut self.g, ran, in_kernel);
+        crate::groups::share::ran(self.g.res, self.tune.class(), ran);
+    }
     pub fn fd(&mut self, n: u64) -> Option<&mut Fd> {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
@@ -1274,12 +1281,18 @@ fn run_one() -> Option<bool> {
         let space_of = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
         let mut busy: [(u64, usize); crate::arch::MAXCPU] = [(0, 0); crate::arch::MAXCPU];
         let mut busy_n = 0;
+        // (the same pass tells the order of the groups who wants a processor now, groups/share.rs)
+        let look = crate::groups::share::look();
         for p in ps.iter() {
             if let State::Running(c) = p.state {
                 if c != cpu && busy_n < busy.len() {
                     busy[busy_n] = (p.tgid, space_of(p));
                     busy_n += 1;
                 }
+            }
+            let waits = p.state == State::Ready;
+            if (waits || matches!(p.state, State::Running(_))) && !crate::groups::share::stands_still(p.g.res) {
+                crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
             }
         }
         let busy = &busy[..busy_n];
@@ -1300,7 +1313,7 @@ fn run_one() -> Option<bool> {
             // (a thread whose sibling works in the kernel on another core is passed: `nap`)
             if !held && !nap::blocked(&ps[i]) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
-                if first[class].is_none_or(|f| crate::prio::ahead(&ps[i], &ps[f], class)) {
+                if first[class].is_none_or(|f| crate::prio::ahead(&ps[i], &ps[f], class, look)) {
                     first[class] = Some(i);
                 }
             }
@@ -1315,9 +1328,6 @@ fn run_one() -> Option<bool> {
             return Some(nap::vain(raced));
         };
         ps[i].tune.turn = crate::prio::turn();
-        if !fair && ps[i].tune.class() != 0 {
-            crate::groups::share::served(ps[i].g.res);
-        }
         if let Some(st) = ps[i].killed {
             let t = ps[i].tgid;
             end_group(&mut ps, t, st);
@@ -1400,8 +1410,7 @@ fn run_one() -> Option<bool> {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
             left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
-            p.tune.run += ran;
-            crate::acct::book(&mut p.g, ran, in_kernel);
+            p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
             }
@@ -1825,7 +1834,7 @@ pub fn bury() {
     crate::filemap::settle();
 }
 
-/// How deep ends are nested right now ([`end_group`]; under the lock of `PROCS`), and the deepest.
+/// How deep ends are nested right now ([`end_group`]; under the lock of `PROCS`).
 static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
@@ -2027,8 +2036,7 @@ fn book_lap(me: u64) -> (Option<i32>, bool) {
         .iter_mut()
         .find(|p| p.pid == me)
         .map(|p| {
-            p.tune.run += ran;
-            crate::acct::book(&mut p.g, ran, in_kernel);
+            p.booked(ran, in_kernel);
             crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::share::stands_still(p.g.res))
         })
