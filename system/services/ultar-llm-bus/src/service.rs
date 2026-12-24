@@ -23,7 +23,10 @@ use ultar_svckit::{Bus, Service};
 
 /// How often the model service is asked what it can do.
 pub const TICK: Duration = Duration::from_secs(10);
-/// How long the model may take for one short answer.
+/// How long after switching the model service on its first answer is waited for.
+const UP_TIME: Duration = Duration::from_secs(10);
+/// How long the model may take for one short answer, once it is loaded (loading:
+/// `ultar_bus::messages::llm::LOAD_TIME`).
 pub const THINK_TIME: Duration = Duration::from_secs(110);
 
 /// How long the model may take for an answer of `max_tokens`: [`THINK_TIME`], longer for a long
@@ -136,7 +139,22 @@ impl LlmBus {
                 // not done: asked again with the next look
                 service.switched = done.then_some(on);
                 service.look(bus);
+                if done && on {
+                    Self::look_when_up(service.backend.clone(), bus);
+                }
             })
+        });
+    }
+
+    /// The model service was just switched on: looks again as soon as it answers, not only with
+    /// the next tick – a question asked right away finds the model (OFFEN-PLAN 11.24 a).
+    fn look_when_up(backend: Backend, bus: &Bus<'_, Self>) {
+        let _ = bus.later(move |_| {
+            let end = std::time::Instant::now() + UP_TIME;
+            while !backend.answers() && std::time::Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Box::new(|service: &mut Self, bus: &Bus<'_, Self>| service.look(bus))
         });
     }
 

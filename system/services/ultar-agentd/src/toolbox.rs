@@ -8,7 +8,7 @@ use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
 use ultar_bus::messages::launcher::{FileOfferArm, PickTicket, PICK_CALL_SECONDS};
-use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, Piece, Trouble};
+use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, Piece, Trouble, LOAD_TIME};
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
 use ultar_bus::messages::mesh_model::Think;
@@ -23,7 +23,7 @@ pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
 const REMOTE_TIME: Duration = Duration::from_secs(155);
 /// The bus identity of the service that sends files to the person's devices.
 const MESH_IDENTITY: &str = "system.mesh";
-/// How long a model may take for one answer.
+/// How long a model may take for one answer; this device's model also gets [`LOAD_TIME`].
 pub const THINK_TIME: Duration = Duration::from_secs(125);
 /// How long a long answer in the workshop may take: the model service's time for 4096 tokens
 /// (`ultar-llm-bus` `think_time`, 410 s) and the way there and back.
@@ -490,7 +490,7 @@ impl Thinker for BusThinker<'_> {
             max_tokens,
             stream: next_stream(),
         };
-        self.heard(self.streamed(&ask, wait, show))
+        self.heard(self.streamed(&ask, wait + LOAD_TIME, show))
     }
 
     fn trouble(&self) -> Trouble {
@@ -575,7 +575,7 @@ impl<'a> BusThinker<'a> {
                     prompt,
                     max_tokens,
                 };
-                self.heard(self.client.call(&ask, wait))
+                self.heard(self.client.call(&ask, wait + LOAD_TIME))
             }
             Brain::Cloud => {
                 let ask = CloudComplete {

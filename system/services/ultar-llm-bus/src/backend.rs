@@ -2,12 +2,11 @@
 //! the service's own interface). Why there is no answer is told apart ([`Trouble`], OFFEN-PLAN
 //! 5.1e): the service names it, or its connection ended, or the time is over.
 
+pub use crate::until::Until;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::llm::{LlmState, ModelClass, Trouble, MAX_ANSWER};
 
@@ -132,43 +131,6 @@ fn cut(text: &str, max: usize) -> &str {
     &text[..end]
 }
 
-/// How often a waiting answer looks whether its caller stopped it.
-const LOOK_AROUND: Duration = Duration::from_millis(200);
-
-/// How long an answer may take, and whether its caller stopped it meanwhile.
-#[derive(Clone, Debug)]
-pub struct Until {
-    end: Instant,
-    stop: Arc<AtomicBool>,
-}
-
-impl Until {
-    /// At most `wait` from now; `stop` ends it earlier.
-    pub fn new(wait: Duration, stop: &Arc<AtomicBool>) -> Self {
-        Self {
-            end: Instant::now() + wait,
-            stop: Arc::clone(stop),
-        }
-    }
-
-    /// At most `wait` from now.
-    pub fn within(wait: Duration) -> Self {
-        Self::new(wait, &Arc::default())
-    }
-
-    /// The time for the next read (`Err`: it is over).
-    fn next(&self) -> Result<Duration, Trouble> {
-        if self.stop.load(Ordering::SeqCst) {
-            return Err(Trouble::Stopped);
-        }
-        let left = self.end.checked_duration_since(Instant::now());
-        match left.filter(|d| !d.is_zero()) {
-            Some(left) => Ok(left.min(LOOK_AROUND)),
-            None => Err(Trouble::Slow),
-        }
-    }
-}
-
 /// The reply of the model service, read line by line or to its end; every read ends when the
 /// time is over or the caller stopped the answer.
 struct Reply {
@@ -208,6 +170,27 @@ impl Reply {
                 Ok(n) => all.extend_from_slice(&some[..n]),
                 Err(e) if waits(&e) => {}
                 Err(_) => return Err(Trouble::Gone),
+            }
+        }
+    }
+
+    /// Waits for the first byte of the reply; while `loading` says the model still loads, the
+    /// time for thinking does not run.
+    fn begun(&mut self, loading: &dyn Fn() -> bool) -> Result<(), Trouble> {
+        let mut looked = Instant::now();
+        loop {
+            let wait = self.until.next()?;
+            let _ = self.reader.get_ref().get_ref().set_read_timeout(Some(wait));
+            match self.reader.fill_buf() {
+                Ok(_) => return Ok(()),
+                Err(e) if waits(&e) => {}
+                Err(_) => return Err(Trouble::Gone),
+            }
+            if looked.elapsed() >= self.until.look_every() {
+                if loading() {
+                    self.until.still_loading();
+                }
+                looked = Instant::now();
             }
         }
     }
@@ -319,6 +302,17 @@ impl Backend {
         Ok(Reply { reader, until })
     }
 
+    /// The model service is loading a model right now.
+    fn loading(&self) -> bool {
+        let health = self.get("/health");
+        health.is_some_and(|h| h["engine"].as_str() == Some("loading"))
+    }
+
+    /// Whether the model service answers at all (it was just switched on).
+    pub fn answers(&self) -> bool {
+        self.get("/health").is_some()
+    }
+
     fn request(
         &self,
         method: &str,
@@ -406,6 +400,7 @@ impl Backend {
         body["chat_template_kwargs"] = json!({"enable_thinking": false});
         let path = "/v1/chat/completions";
         let mut reply = self.send("POST", path, &body.to_string(), until)?;
+        reply.begun(&|| self.loading())?;
         let (status, events) = reply.head()?;
         if status == 200 && events {
             return read_events(&mut reply, words);
@@ -436,7 +431,10 @@ impl Backend {
         let model = model.ok_or(Trouble::Missing)?;
         let body = see_body(&model, system, prompt, jpeg, max_tokens);
         let path = "/v1/chat/completions";
-        let reply = self.request("POST", path, &body.to_string(), until)?;
+        let mut reply = self.send("POST", path, &body.to_string(), until)?;
+        reply.begun(&|| self.loading())?;
+        let (status, _) = reply.head()?;
+        let reply = reply.json(status)?;
         let text = cut(content_of(&reply), MAX_ANSWER);
         (!text.is_empty())
             .then(|| text.to_owned())
