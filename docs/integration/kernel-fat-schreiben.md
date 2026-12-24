@@ -98,7 +98,7 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
   Datei alt oder neu; Gegenprobe: ohne Reparatur findet `fsck` an manchen Stellen Schäden. Ein schmutziger Stick
   mit verlorener Kette wird beim Einhängen repariert (Gegenprobe: `fsck` sah den Schaden). Zerstörte Datenträger
   (60 Runden mit 200 zufälligen Bytes in den ersten 2 MiB) enden mit einer Antwort, nie einem Abbruch.
-- QEMU: `tools/kern-test/stick-schreiben.sh` (Schritt 5p3 in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
+- QEMU: `tools/kern-test/stick-schreiben.sh` (Tor STICK-SCHREIBEN in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
   `fsck.exfat`): drei USB-Sticks (FAT32, exFAT, ext4) hinter `qemu-xhci`, Schreiben in der Maschine,
   `fsck` und Rücklesen auf dem Wirt, harter Stopp mitten im Schreiben, Reparatur beim nächsten Start.
   Lauf 21.12.2026 (Builder, Ultar-Kern aus `scripts/build-kern.sh`): „STICK-SCHREIBEN: ALLES OK“ – alle drei
