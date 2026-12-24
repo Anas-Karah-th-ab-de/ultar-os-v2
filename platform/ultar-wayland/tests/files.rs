@@ -357,3 +357,36 @@ fn garbage_ends_only_its_own_connection() {
     }
     assert_eq!(other.choose("OpenFile", None, false), (1, None));
 }
+
+/// Real toolkits (GTK 3 and 4 through PyGObject on Xvfb): their native chooser comes to the
+/// portal, opens the copy and saves into it as GIO does. Without them the test says so.
+#[test]
+fn gtk_programs_use_the_portal() {
+    let run = |program: &str, args: &[&str], env: &[(&str, String)]| {
+        let mut command = std::process::Command::new(program);
+        command.args(args).envs(env.iter().map(|(k, v)| (k, v)));
+        command.env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
+        let out = command.output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/files_gtk.py");
+    let mut checked = 0;
+    for version in ["3.0", "4.0"] {
+        let probe = format!("import gi; gi.require_version('Gtk', '{version}'); from gi.repository import Gtk; print('there')");
+        let there = run("python3", &["-c", &probe], &[]).is_some_and(|o| o.contains("there"));
+        if !there || run("xvfb-run", &["--help"], &[]).is_none() {
+            eprintln!("skipped: GTK {version} (python3-gi, xvfb-run) not here");
+            continue;
+        }
+        let scene = Scene::new(&format!("gtk{version}"));
+        let person = scene.person("Mein Brief.txt", "dear reader");
+        let mut scene = scene.serve(Choice::File(person.clone(), true), true);
+        let env = scene.files.as_ref().unwrap().env();
+        let out = run("xvfb-run", &["-a", "python3", script, version], &env).unwrap();
+        assert!(out.contains("Mein Brief.txt dear reader\nsaved"), "GTK {version}: {out}");
+        scene.files.take().unwrap().finish();
+        assert_eq!(text(&person), "saved by GTK", "GTK {version}");
+        checked += 1;
+    }
+    println!("GTK programs checked: {checked}");
+}

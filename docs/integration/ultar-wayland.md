@@ -1,6 +1,6 @@
 # ultar-wayland – the Wayland bridge for foreign apps
 
-Status: 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
+Status: 2026-12-24 (files of the person, assessment of dmabuf, Xwayland and drags between windows; branch `offen/w3-fremd`, Linux) / 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
 
 ## Purpose
 
@@ -82,6 +82,25 @@ action is agreed, outside the window, with Escape (the app does not get that key
 pointer. The app's drag picture is not shown. Between two windows and to other apps nothing is dragged: the
 compositor's protocol tells a target only about the finished drop and the source nothing at all, and no system app
 reads such a drop yet.
+
+### Files of the person (`src/files`, since 2026-12-24)
+
+When the launcher gives the bridge the files channel (`ULTAR_FILES_FD=0`, a socket as standard input), it offers the
+program a session bus of its own with the file chooser portal and keeps the copies of the chosen files; the program gets
+`/dev/null` as standard input. Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
+the channel nothing changes.
+
+### Assessed and not built (2026-12-24, OFFEN-PLAN 3.21)
+
+* **`zwp_linux_dmabuf`**: nobody could fill such a buffer. The cells have no render node (on purpose: it would open the
+  graphics driver to foreign code) and Mesa in them is set to its software renderer; the compositor has no import either.
+  It makes sense only together with a decision to give foreign apps a GPU.
+* **Xwayland**: possible without weakening the cell, since an X server per cell shows an app only its own windows. It
+  needs the package in the Linux area and, for windows of their own, a window manager in the bridge (`xwayland_shell_v1`,
+  placing, focus, clipboard). The other way, one X screen in one window, would work with the bridge as it is, but
+  without any window handling. Wine has its own Wayland driver, GTK, Qt, SDL, Firefox and Chromium as well.
+* **Drag between two windows of the app**: a client is told neither where its windows lie nor, during a drag, over which
+  one the pointer is. It needs an event of the compositor's protocol for drags of the same client.
 
 ### Not supported
 
