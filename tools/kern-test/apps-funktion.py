@@ -1071,7 +1071,11 @@ def camera(m, cam):
     if cam.said("start"):
         raise Fehler("the camera ran before the person said yes")
     m.click_text("kamera-ja", "Allow once")
-    m.says("kamera-bild", ["KAMERA"], 30)
+    try:
+        m.says("kamera-bild", ["KAMERA"], 30)
+    except Fehler as e:
+        said = " / ".join(m.must("protokoll system.camerad")[1][-6:])
+        raise Fehler(f"{e} (camerad: {said})") from e
     m.key("spc")
     folder = AREAS + "/media-pictures/Kamera"
     m.wait("no photo in the person's pictures", lambda: ls(m, folder), 20)
