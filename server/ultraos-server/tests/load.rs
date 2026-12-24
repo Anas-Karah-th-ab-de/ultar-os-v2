@@ -58,7 +58,8 @@ fn one_client_runs_so_many_downloads_and_not_one_more() {
 
     let as_one = [("x-forwarded-for", "192.0.2.1")];
     let refused = s.get_with(&path, &as_one);
-    assert_eq!((refused.status, refused.error_code()), (429, "rate_limited".to_owned()));
+    assert_eq!(refused.status, 429);
+    assert_eq!(refused.error_code(), "rate_limited");
     assert_eq!(refused.header("retry-after"), Some("10"));
     // everything else still works for it, and another client is not touched
     assert_eq!(s.get_with("/v1/store/catalog", &as_one).status, 200);
@@ -91,7 +92,8 @@ fn one_client_holds_so_many_sockets_and_not_one_more() {
     let (head, _) = open("/v1/signal", "2001:db8:0:1::1");
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
     drop((calls, relay));
-    until("the places of the sockets", || s.state.load.running().1 <= 1);
+    let sockets = || s.state.load.running().1;
+    until("the places of the sockets", || sockets() <= 1);
 }
 
 struct Server {

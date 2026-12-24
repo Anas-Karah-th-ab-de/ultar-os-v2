@@ -3,7 +3,7 @@
 
 use crate::clock::Clock;
 use axum::http::StatusCode;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Minutes that count as "lately".
@@ -11,7 +11,7 @@ const MINUTES: usize = 5;
 const MINUTE_MS: u64 = 60_000;
 
 /// Answers by kind.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     /// All answers.
     pub answers: u64,
