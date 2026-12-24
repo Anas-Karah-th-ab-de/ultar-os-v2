@@ -125,14 +125,19 @@ impl Desk {
             start: start.to_owned(),
             by_path: true,
         };
-        let (asking, before) = (client.clone(), self.out.of("app-files").len());
+        let started = || {
+            let mut lines = self.out.of("app-files");
+            lines.retain(|l| l.contains("uri=["));
+            lines
+        };
+        let (asking, before) = (client.clone(), started().len());
         let waiting = std::thread::spawn(move || asking.call_with_fds(&call, &[], WAIT));
         let deadline = std::time::Instant::now() + WAIT;
-        while self.out.of("app-files").len() == before {
+        while started().len() == before {
             assert!(std::time::Instant::now() < deadline, "Files");
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let line = self.out.of("app-files").pop().unwrap();
+        let line = started().pop().unwrap();
         let (_, uri) = line.split_once("uri=[").unwrap();
         let (uri, _) = uri.split_once(']').unwrap();
         let (_, ticket) = uri.split_once("ticket=").unwrap();
