@@ -215,6 +215,7 @@ struct Bench {
     settings: Settings,
     heard: Arc<Mutex<Vec<(Class, usize)>>>,
     pressed: Arc<AtomicUsize>,
+    socket: PathBuf,
     states: ultar_bus::TypedSubscription<ReaderState>,
     _app: Client,
     stop: Arc<AtomicBool>,
@@ -231,8 +232,6 @@ impl Bench {
         let stop = Arc::new(AtomicBool::new(false));
         let keys = compositor(socket.clone(), stop.clone());
         assert!(wait_until(WAIT, || socket.exists()));
-        let pressed = Arc::new(AtomicUsize::new(0));
-        form(socket.clone(), pressed.clone());
         let (program, log) = voice(&dir);
         let heard = sound(&speaker);
         let settings = Settings::start(&world);
@@ -253,7 +252,8 @@ impl Bench {
             log,
             settings,
             heard,
-            pressed,
+            pressed: Arc::default(),
+            socket,
             states,
             _app: app,
             stop,
@@ -272,6 +272,16 @@ impl Bench {
         let there = || self.said().iter().skip(from).any(|l| l.contains(line));
         assert!(wait_until(WAIT, there), "{line:?} not in {:?}", self.said());
         self.said().len()
+    }
+
+    /// Super+Alt+S until the reader is there and takes it. (The compositor gives the key to the
+    /// first client with the right; here every client has it, so the reader connects first.)
+    fn switch_on_by_key(&self) {
+        let on = || {
+            self.chord(&[SUPER, ALT, 31]);
+            wait_until(Duration::from_secs(1), || !self.said().is_empty())
+        };
+        assert!(wait_until(WAIT, on), "the key switches it on");
     }
 
     /// Presses `keys` together, the last one last.
@@ -299,8 +309,11 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(b.said().is_empty(), "switched off it says nothing");
 
-    b.settings.switch(true);
+    b.switch_on_by_key();
     b.hears(0, "Screen reader on");
+    let on = || b.settings.values.lock().unwrap().0;
+    assert!(wait_until(WAIT, on), "the setting follows the key");
+    form(b.socket.clone(), b.pressed.clone());
     let n = b.hears(0, "Name, text field, empty");
     let said = b.said();
     assert!(said.iter().any(|l| l == "en-us|175|Form, window"), "{said:?}");
@@ -328,11 +341,9 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     let stored = || b.settings.values.lock().unwrap().1 == 110;
     assert!(wait_until(WAIT, stored));
 
-    // off by the key, and nothing is said of what happens then
-    b.chord(&[SUPER, ALT, 31]);
+    // off by the setting, and nothing is said of what happens then
+    b.settings.switch(false);
     let n = b.hears(n - 1, "Screen reader off");
-    let off = || !b.settings.values.lock().unwrap().0;
-    assert!(wait_until(WAIT, off), "the setting follows the key");
     b.chord(&[TAB]);
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(b.said().len(), n, "{:?}", b.said());
