@@ -48,7 +48,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 
 | Bereich | Werkzeuge (★ = die Person bestätigt vorher) |
 |---|---|
-| Apps | `list_apps`, `open_app`, `close_app`★, `store_show` (Store bei einer App oder den Aktualisierungen öffnen); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
+| Apps | `list_apps`, `open_app`, `close_app`★, `store_show` (Store bei einer App oder den Aktualisierungen öffnen); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `win_analyze`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
 | Einstellungen | `settings_panels`, `settings_list`, `setting_get`, `setting_set` (heikle Bereiche ★) |
 | Netz | `network_status`, `wifi`, `bluetooth`, `airplane` |
 | Ton | `sound_status`, `set_volume`, `mute`, `media` |
@@ -118,7 +118,7 @@ der Dienst lehnt dann nach der Bestätigung ab.
 | `app_show` | `appbuilder.app_show` | keine | App-Builder |
 | `workshop` | Sitzung selbst | keine | Code-Werkstatt |
 | `code_start`, `rebuild_start` | `codewerk.act` | nach Daten von außen | Code-Werkstatt |
-| `code_files`, `code_read`, `code_search`, `win_inspect` | `codewerk.act` | keine | Code-Werkstatt |
+| `code_files`, `code_read`, `code_search`, `win_inspect`, `win_analyze` | `codewerk.act` | keine | Code-Werkstatt |
 | `code_write`, `code_edit`, `code_test`, `code_build`, `rebuild_note`, `rebuild_compare` | `codewerk.act` | keine (nur im Projekt) | Code-Werkstatt |
 | `settings_panels`, `settings_list`, `setting_get` | `settings.list` | keine | – |
 | `setting_set` | `settings.set` | heikle immer, sonst nach Daten von außen | – |

@@ -76,6 +76,8 @@ pub fn act(place: &Place, tool: &str, args: &[(String, String)]) -> (bool, Strin
         "win_inspect" => {
             rebuild::read_program(place, a.get("file")).map(|(p, _)| rebuild::summary(&p))
         }
+        "win_analyze" => rebuild::read_program(place, a.get("file"))
+            .map(|(prog, bytes)| crate::analyze::report(&prog, &bytes, a.get("part"))),
         "rebuild_start" => rebuild::start(place, a.get("file"), a.get("name")),
         "rebuild_note" => rebuild::note(place, a.get("order"), a.get("part"), a.get("text")),
         "rebuild_compare" => rebuild::compare(

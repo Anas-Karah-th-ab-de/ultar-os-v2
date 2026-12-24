@@ -13,19 +13,25 @@ Werkzeuge der Werkstatt-Stufen W3 und W5 (`docs/WERKSTATT-PLAN.md`):
 - **W5 Nachbau einer Windows-App (statischer Teil):** ein Windows-Programm lesen, ohne es zu starten (Imports,
   Dialoge, Menüs, Zeichenketten, Version, .NET, Packer), daraus einen Auftrag mit Beschreibung, Bauplan für
   `ultar-appkit` und Testliste anlegen, Erkenntnisse festhalten und Ausgaben von Original und Nachbau vergleichen.
+- **Reverse Engineering (`win_analyze`):** dasselbe Programm für die Analyse aufschlüsseln – Abschnitte mit ihren
+  Rechten (r/w/x) und der Entropie (nahe 8,0 heißt gepackt/verschlüsselt), importierte Bibliotheken und Funktionen
+  sowie die Exporte einer DLL, die lesbaren Zeichenketten in den Bytes und eine schlichte Einordnung dessen, was die
+  Importe erlauben (fremder Prozessspeicher, Debugger-Abwehr, Verschlüsselung, Netz, Selbststart). Nur lesend: nichts
+  wird entpackt, entschlüsselt, verändert oder ausgeführt; eine gepackte Datei wird als gepackt gemeldet.
 
 ## Aufbau
 
 | Teil | Ort | Aufgabe |
 |---|---|---|
-| Nachricht `codewerk.act` | `system/core/ultar-bus/src/messages/codewerk.rs` | ein Aufruf `Act{tool,args}` → `Done{ok,text}`; 12 Werkzeuge, höchstens 8 Argumente zu je 64 KiB, Antwort höchstens 12 KiB, Wartezeit 20 min |
+| Nachricht `codewerk.act` | `system/core/ultar-bus/src/messages/codewerk.rs` | ein Aufruf `Act{tool,args}` → `Done{ok,text}`; 13 Werkzeuge, höchstens 8 Argumente zu je 64 KiB, Antwort höchstens 12 KiB, Wartezeit 20 min |
 | Dienstprogramm | `apps/ultar-codewerk/src/bin/ultar-codewerk-agent.rs` | `[service]` der App, wird vom Helfer geweckt, endet nach 120 s ohne Anfrage |
 | Orte | `src/place.rs` | nur `files://documents/...`, ohne Verweise; Projekte unter `Dokumente/Apps/<name>`, Aufträge unter `Dokumente/Werkstatt/<name>` |
 | Projekt | `src/project.rs`, `vorlage/` | Vorlage aus Logik (`src/lib.rs` mit zwei Tests) und Fenster (`src/main.rs`, `ultar-ui`); `Cargo.toml` und `ultar-app.toml` schreibt der Dienst |
 | Richter | `src/rules.rs` | welche Dateien und welche Wörter erlaubt sind (siehe unten) |
 | Dateien | `src/files.rs` | `code_files`, `code_read` (200 Zeilen, nummeriert), `code_write`, `code_edit` (genau eine Stelle), `code_search` (40 Treffer) |
 | Bau | `src/bau.rs`, `src/run.rs` | `cargo --offline --release --jobs 4`, Fehler als `datei:zeile: error[...]` (höchstens 12), Bau 15 min, Tests je 60 s |
-| Windows-Programm | `src/pe.rs`, `src/pe_res.rs` | PE32/PE32+ ohne Ausführen: Sektionen, Imports, Ressourcen (Dialoge, Menüs, Zeichenketten, Version), .NET, Packer-Hinweise |
+| Windows-Programm | `src/pe.rs`, `src/pe_res.rs` | PE32/PE32+ ohne Ausführen: Sektionen (mit Rechten und Entropie), Imports, Exporte, Einsprung, Signatur-Hinweis, Ressourcen (Dialoge, Menüs, Zeichenketten, Version), .NET, Packer-Hinweise |
+| Reverse Engineering | `src/analyze.rs`, `src/strings.rs` | `win_analyze`: Übersicht oder `imports`/`exports`/`sections`/`strings`; Import-Triage, Zeichenketten (ASCII und UTF-16); nur beschreibend |
 | Nachbau | `src/rebuild.rs`, `src/compare.rs` | Auftrag: `karte.json`, `beschreibung.md`, `bauplan.json` (Schritte für `ultar-appkit`), `tests.md`, `stand.json`; Vergleich mit Zahl-/Datumsnormalisierung |
 | Werkzeugkette | `tools/werkstatt/make-rust-toolchain.sh`, `sdk-crates.py` | rustc/cargo 1.97.0 (Host musl), rust-std musl, rust-lld, musl-Lader und libgcc_s aus Alpine (alles SHA-256-gepinnt; mit `ULTAR_DL_CACHE` nur einmal geladen, abgebrochene Downloads werden fortgesetzt), SDK-Crates und ihre Abhängigkeiten vendored; 731 MB, 5677 Einträge |
 | Paket | `apps/ultar-codewerk/prepare-payload.sh`, `tools/release/apps.list`, `tools/release/catalog/km-code-craft.codewerk.toml` | Werkzeugkette nach `/app/rust`; ohne Werkzeugkette wird der Store ohne dieses Paket gebaut (Ausgang 77) |
