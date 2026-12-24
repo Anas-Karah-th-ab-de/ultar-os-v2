@@ -201,6 +201,8 @@ else:
         d.update(tool("app", f"{out}/ultar-app.log"))
     except OSError:
         pass
+    # which services run after the start and what each may do: the start protocol against the service files
+    d.update(tool("ultar-innen", f"{out}/ultar-serial.log", "rootfs/etc/ultar/services"))
 json.dump(d, open(f"{out}/{sysname}.json", "w"), indent=1, ensure_ascii=False)
 s = d["scan_vorher"]
 print(f"{sysname}: TCP offen {s.get('tcp_offen')}, RST {s.get('tcp_geschlossen_rst')}, Ping {s.get('ping')}, "
