@@ -27,10 +27,11 @@ try:
         d = open(f"{work}/b.ppm", "rb").read().split(b"\n", 3)
         if len(d) < 4: continue
         w, h = map(int, d[1].split()); px = d[3]
-        row = lambda y: {px[(y * w + x) * 3:(y * w + x) * 3 + 3] for x in range(0, w)}
         pictures += 1
-        bar += bytes.fromhex("141821") in row(4) and bytes.fromhex("c9a227") in b"".join(row(y).pop() for y in range(10, 60) if len(row(y)) == 1)
-        lines += sum(len(row(y)) > 1 for y in range(60, h // 3)) > 40
+        top = px[:w * 3 * 64]
+        count = lambda rgb: sum(top[i:i + 3] == bytes.fromhex(rgb) for i in range(0, len(top), 3))
+        bar += count("c9a227") >= 2 * w and count("141821") >= 8 * w
+        lines += sum(len({px[(y * w + x) * 3:(y * w + x) * 3 + 3] for x in range(w)}) > 1 for y in range(64, h // 3)) > 40
 finally:
     p.kill(); p.wait()
 print(f"{pictures} pictures during the start, {bar} with the console's title bar, {lines} with text in the upper third")

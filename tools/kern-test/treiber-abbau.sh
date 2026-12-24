@@ -25,7 +25,7 @@ D="$D -device virtio-blk-pci,drive=lvirtio,$V -device nvme,drive=lnvme,serial=ab
 D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex,audiodev=stumm -device virtio-gpu-pci,$V"
 D="$D -device sdhci-pci -device sd-card,drive=lsd -device piix3-ide,id=pide -device ide-hd,bus=pide.0,drive=lide -device AC97,audiodev=stumm"
 D="$D -device qemu-xhci,id=uv -drive file=$W/voll-usb.img,if=none,id=vollusb,format=raw -device usb-storage,bus=uv.0,drive=vollusb"
-D="$D -device qemu-xhci,id=ux -device usb-kbd,bus=ux.0,port=1 -device usb-hub,bus=ux.0,port=2 -device usb-mouse,bus=ux.0,port=2.1"
+D="$D -device qemu-xhci,id=ux,p2=8,p3=8 -device usb-kbd,bus=ux.0,port=1 -device usb-hub,bus=ux.0,port=2 -device usb-mouse,bus=ux.0,port=2.1"
 D="$D -device usb-storage,bus=ux.0,port=3,drive=lusb -device usb-audio,bus=ux.0,port=4,audiodev=stumm -netdev user,id=un -device usb-net,bus=ux.0,port=5,netdev=un"
 i=0; for n in "virtio-net-pci,$V" e1000 rtl8139 vmxnet3; do i=$((i + 1)); D="$D -netdev user,id=a$i -device $n,netdev=a$i"; done
 set --
