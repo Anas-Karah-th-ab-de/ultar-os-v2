@@ -54,7 +54,7 @@ def interrupt(vm):
     after = counts(vm) if done else None
     if check(f"the console answers after {moved} pointer movements in {SECONDS:.0f} s", after is not None) and before:
         n, delivered, missed = (b - a for a, b in zip(before, after))
-        check("interrupts came and announced the reports", n > 100 and delivered > 20 and missed <= max(3, delivered // 20),
+        check("interrupts came and announced the reports", n > 100 and delivered > 100 and missed * 20 <= delivered,
               f"{n} interrupts, {delivered} deliveries, {missed} missed")
 
 
