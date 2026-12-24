@@ -289,6 +289,24 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
+/// `launcher.job_stop`: ends a job of the caller.
+fn job_stop(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<JobStop>(|stop| {
+        let stopped = launcher.job_stop(&caller, stop.job);
+        Ok(JobStopReply { stopped })
+    })
+}
+
+/// `launcher.show_file`: Files opens in the folder of one of the caller's own files.
+fn show_file(
+    request: IncomingRequest,
+    launcher: &Arc<Launcher>,
+) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
+}
+
 /// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
 pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
     let opening = Opening {
@@ -399,17 +417,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);
         }
-        "show_file" => {
-            let caller = request.caller().to_owned();
-            request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
-        }
-        "job_stop" => {
-            let caller = request.caller().to_owned();
-            request.respond::<JobStop>(|stop| {
-                let stopped = launcher.job_stop(&caller, stop.job);
-                Ok(JobStopReply { stopped })
-            })
-        }
+        "show_file" => show_file(request, launcher),
+        "job_stop" => job_stop(request, launcher),
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher, None),

@@ -136,6 +136,15 @@ fn ask(client: &Client, purpose: Purpose) -> Answer {
     client.call_with_fds(&Pick { purpose, start }, &[], WAIT)
 }
 
+/// The launcher joins the bus a moment later: until then nobody answers `ask`.
+fn joined(ask: impl Fn() -> Option<BusError>) {
+    let deadline = std::time::Instant::now() + WAIT;
+    while matches!(ask(), Some(BusError::Remote(ErrorCode::UnknownService))) {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 fn denied<T>(answer: Result<T, BusError>) -> bool {
     matches!(answer, Err(BusError::Remote(ErrorCode::PermissionDenied)))
 }
@@ -148,15 +157,7 @@ fn an_app_of_the_store_gets_exactly_the_file_the_person_chose() {
     let declares = "[permissions]\nbus = [\"launcher.pick\"]\n";
     desk.app("store.good", declares, (false, false));
     let good = desk.client("app.store.good");
-    // the launcher joins the bus a moment later: until then nobody answers
-    let deadline = std::time::Instant::now() + WAIT;
-    while matches!(
-        ask(&good, Purpose::Edit),
-        Err(BusError::Remote(ErrorCode::UnknownService))
-    ) {
-        assert!(std::time::Instant::now() < deadline);
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    joined(|| ask(&good, Purpose::Edit).err());
     assert!(denied(ask(&good, Purpose::Edit)), "no window");
     desk.open("store.good");
     // counter-check: an app with a window whose manifest does not declare the call
@@ -188,13 +189,22 @@ fn an_app_of_the_store_gets_exactly_the_file_the_person_chose() {
     desk.client("app.files").publish(&picked).unwrap();
     let (reply, mut fds) = waiting.join().unwrap().unwrap();
     assert_eq!((reply.name.as_deref(), fds.len()), (Some("letter.txt"), 1));
-    let mut file = std::fs::File::from(fds.remove(0));
+    let file = std::fs::File::from(fds.remove(0));
+    saves_into_that_file_alone(&good, file, (&letter, &beside));
+}
+
+/// The app reads the file it got and saves into it, whole; another file of the same folder is not
+/// its own.
+fn saves_into_that_file_alone(
+    good: &Client,
+    mut file: std::fs::File,
+    (letter, beside): (&PathBuf, &PathBuf),
+) {
     let mut text = String::new();
     file.read_to_string(&mut text).unwrap();
     assert_eq!(text, "dear reader");
-    // it saves into that file, whole; another file of the same folder is not its own
     let proof = |f: &std::fs::File| good.call_with_fds(&SaveBegin, &[f.as_fd()], WAIT);
-    let stranger = std::fs::File::open(&beside).unwrap();
+    let stranger = std::fs::File::open(beside).unwrap();
     assert!(proof(&stranger).is_err());
     let (begun, mut copy) = proof(&file).unwrap();
     let mut copy = std::fs::File::from(copy.remove(0));
@@ -202,8 +212,8 @@ fn an_app_of_the_store_gets_exactly_the_file_the_person_chose() {
     let ticket = begun.ticket;
     let end = SaveEnd { ticket, keep: true };
     assert!(good.call(&end, WAIT).unwrap().saved);
-    assert_eq!(std::fs::read(&letter).unwrap(), b"changed");
-    assert_eq!(std::fs::read(&beside).unwrap(), b"not chosen");
+    assert_eq!(std::fs::read(letter).unwrap(), b"changed");
+    assert_eq!(std::fs::read(beside).unwrap(), b"not chosen");
 }
 
 #[test]
@@ -218,14 +228,7 @@ fn a_file_of_the_apps_own_area_is_shown_in_its_folder_and_no_other() {
         let place = place.to_owned();
         browser.call(&ShowFile { place }, WAIT)
     };
-    let deadline = std::time::Instant::now() + WAIT;
-    while matches!(
-        show("/areas/downloads/none"),
-        Err(BusError::Remote(ErrorCode::UnknownService))
-    ) {
-        assert!(std::time::Instant::now() < deadline);
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    joined(|| show("/areas/downloads/none").err());
     let link = desk.world.path("areas/downloads/link.txt");
     std::os::unix::fs::symlink(desk.world.path("areas/documents/letter.txt"), link).unwrap();
     std::fs::create_dir(desk.world.path("areas/downloads/folder")).unwrap();
