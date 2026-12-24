@@ -8,6 +8,7 @@ use super::link::Link;
 use super::{AppError, DesktopApp};
 use crate::model::faces::{dress, Face};
 use crate::model::Desktop;
+use crate::ports::LauncherPort;
 use crate::shell::Outcome;
 use std::sync::mpsc::{channel, Receiver};
 

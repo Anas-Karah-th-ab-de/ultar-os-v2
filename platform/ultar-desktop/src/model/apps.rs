@@ -12,7 +12,7 @@ pub const MAX_APPS: usize = 256;
 pub const MAX_BAR_TILES: usize = 16;
 
 /// How an app is named.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AppName {
     /// A catalog key of the base system (`desk.app.files`).
     Key(String),

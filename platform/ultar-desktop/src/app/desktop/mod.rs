@@ -21,7 +21,6 @@ use super::{primary, AppError, Options};
 use crate::host::{Host, HostEvent};
 use crate::model::time::{Clock, SystemClock};
 use crate::model::{Desktop, Open, Shape};
-use crate::ports::LauncherPort;
 use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;

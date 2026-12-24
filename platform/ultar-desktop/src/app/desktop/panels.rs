@@ -84,7 +84,7 @@ fn desk_mark(d: &crate::model::Desktop) -> u64 {
     // the room the background leaves for the dock
     d.prefs.dock_size.hash(&mut h);
     for app in &d.catalog {
-        (&app.id, app.icon as u32).hash(&mut h);
+        (&app.id, app.icon, &app.name).hash(&mut h);
     }
     h.finish()
 }
