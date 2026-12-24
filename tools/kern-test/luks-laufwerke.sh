@@ -3,14 +3,13 @@
 # without root: what cryptsetup makes in both versions of LUKS – key lengths, hashes, key derivations, encryption
 # blocks, a second passphrase – opens with ultar-luks with the very same key, offset and block; a wrong passphrase and
 # an old cipher do not; a drive ultar-luks makes opens with cryptsetup; destroyed keys open nothing and leave the data.
-# With DM=1 (needs sudo, luks-interop.sh) the decrypted data is compared with dm-crypt's as well.
+# With DM=<program> (luks-interop.sh: it writes a file through dm-crypt, as root) the data itself is compared as well.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 cargo build --locked --release -q -p ultar-luks --example laufwerk
 TOOL="${CARGO_TARGET_DIR:-$PWD/target}/release/examples/laufwerk"
 W=$(mktemp -d)
-MAP="ultar-luks-l$$"
-trap '[ -z "${DM:-}" ] || sudo -n cryptsetup close "$MAP" 2>/dev/null || true; rm -rf "$W"' EXIT
+trap 'rm -rf "$W"' EXIT
 PASS="laufwerk-kennwort-1"
 printf '%s' "$PASS" >"$W/pass"
 fail() { echo "FAIL  LUKS-LAUFWERKE ($*)"; exit 1; }
@@ -30,9 +29,8 @@ check() {
   [ "$(cut -d' ' -f2- <<<"$said")" = "$offset ${block:-512} $key" ] || fail "$name: $said, not $offset ${block:-512} $key"
   if echo falsch | "$TOOL" oeffnen "$img" 2>/dev/null; then fail "$name: a wrong passphrase opens it"; fi
   if [ -n "${DM:-}" ]; then
-    sudo -n cryptsetup open --key-file "$W/pass" "$img" "$MAP"
     head -c 6291456 /dev/urandom >"$W/data"
-    sudo -n tee "/dev/mapper/$MAP" <"$W/data" >/dev/null; sudo -n cryptsetup close "$MAP"
+    "$DM" "$img" "$W/pass" "$W/data" || fail "$name: dm-crypt"
     echo "$PASS" | "$TOOL" lesen "$img" "$W/back" 6291456
     cmp "$W/data" "$W/back" || fail "$name: other data than dm-crypt"
   fi
