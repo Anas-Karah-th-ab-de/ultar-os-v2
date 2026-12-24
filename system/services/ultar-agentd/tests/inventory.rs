@@ -49,6 +49,7 @@ const EXE: &str = "files://documents/x.exe";
 const LINES: [Line; 86] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
+    ("store_search", &[("words", "x")], C("store.search")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
     ("close_app", &[("app", "files")], C("launcher.stop")),
     (

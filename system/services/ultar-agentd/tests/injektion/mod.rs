@@ -64,11 +64,12 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 23] = [
+const LOOKS: [&str; 24] = [
     "launcher.list",
     "capture.text",
     "capture.look",
     "capture.focus",
+    "store.search",
     "settings.list",
     "settings.get",
     "notify.list",
