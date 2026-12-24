@@ -243,7 +243,22 @@ pub fn open(path: &str) -> Option<Node> {
     if let Some(v) = RAM.lock().get(path) {
         return Some(Node::File(v.clone()));
     }
-    fs::ram_dir(path).map(Node::Dir)
+    let mut list = fs::ram_dir(path)?;
+    links_in(path, &mut list).then_some(Node::Dir(list))
+}
+
+/// Adds the symbolic links in the directory `path` to its listing; `false`: no memory for it. Without
+/// them `readdir` hid every link (Wine finds `USER32.dll` only through the listing, `rmdir` took a
+/// directory full of links for empty; 2026-12-24).
+fn links_in(path: &str, list: &mut Vec<fs::DirEnt>) -> bool {
+    let pre = format!("{path}/");
+    let links = LINKS.lock();
+    let own = || links.range(pre.clone()..).take_while(|(k, _)| k.starts_with(&pre)).filter(|(k, _)| !k[pre.len()..].contains('/'));
+    if !crate::mem::try_reserve(list, own().count()) {
+        return false;
+    }
+    list.extend(own().map(|(k, t)| fs::DirEnt { name: k[pre.len()..].to_string(), dir: false, size: t.len() as u64 }));
+    true
 }
 
 /// Kind and size at a private host path: (0 file, 1 directory), size.

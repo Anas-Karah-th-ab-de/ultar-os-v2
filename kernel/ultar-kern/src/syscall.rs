@@ -2640,6 +2640,10 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     if let Err(e) = crate::perm::may_remove(&path) {
         return e;
     }
+    // a tmpfs would drop the directory's own entry and keep what is in it
+    if dir && crate::isolation::tmpfs::is_private(&path) && dir_has_entries(&path) {
+        return -ENOTEMPTY;
+    }
     if fs::unlink(&path) {
         crate::perm::forget(&path);
         crate::ofile::removed(&path);
