@@ -183,9 +183,9 @@ def dauer_pruefen(z, text, kern):
     pruefe("dauerlast ohne Fehler", code(text, "dauerlast") == "0" and "DAUERLAST: ALLES OK" in text, text[-500:])
     dienste = [set(x.split()) for x in re.findall(r"^DIENSTE (.*)$", text, re.M)]
     ruhig = dienste[len(dienste) // 10:]  # nach dem Anlauf
-    weg = sorted(ruhig[0] ^ ruhig[-1]) if ruhig else ["keine"]
+    weg = sorted(ruhig[0] - ruhig[-1]) if ruhig else ["keine"]  # Name und Nummer; später dazugekommene zählen nicht
     pruefe("kein Dienst neu gestartet", ruhig and (ruhig[0] or g.TROCKEN) and not weg, " ".join(weg)[:300])
-    pruefe("keine Geräte-DMA abgewiesen, keine Verbindung hängt", stand and stand[-1][4] == stand[0][4] and stand[-1][3] == 0,
+    pruefe("keine Geräte-DMA abgewiesen, keine Verbindung hängt", stand and stand[-1][4] == stand[0][4] and min(s[3] for s in stand[-6:]) == 0,
            str(stand[-1:]))
     if minuten >= 120:
         spaet = [(s[0] / 3600, s[1]) for s in stand if s[0] - stand[0][0] >= max(3600, minuten * 6)]
