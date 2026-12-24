@@ -48,7 +48,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         match arg.as_str() {
             "--compositor" => o.compositor = Some(args.next()?.into()),
             "--areas" => o.areas = args.next()?.into(),
-            // the bus: only for the system's picker ("Add a subtitle file…")
+            // the bus: only for the system's picker ("Open…", "Add a subtitle file…")
             "--bus" => o.bus = Some(args.next()?.into()),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
@@ -77,7 +77,8 @@ fn run(o: Options) -> Result<(), String> {
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = MediaApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
-    app.set_picker(ultar_pick::Picker::connect(o.bus.as_deref(), APP_ID));
+    app.set_picker(ultar_pick::Picker::connect(o.bus.as_deref(), APP_ID))
+        .map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
     let mut full = false;

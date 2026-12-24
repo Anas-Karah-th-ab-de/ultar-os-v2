@@ -235,7 +235,7 @@ impl Editor {
             }
             let tab = &self.shelf.tabs[self.shelved(*i)];
             let waiting = tab.waiting.as_ref().and_then(|e| e.path.as_deref());
-            let at = waiting.and_then(crate::locate::identity_at);
+            let at = waiting.and_then(ultar_place::locate::identity_at);
             at.or_else(|| tab.doc.identity()) == Some(id)
         })
     }

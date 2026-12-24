@@ -24,7 +24,6 @@ pub mod doc;
 pub mod find;
 pub mod i18n;
 pub mod keys;
-pub mod locate;
 pub mod place;
 pub mod recover;
 pub mod session;

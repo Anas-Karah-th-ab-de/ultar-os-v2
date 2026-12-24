@@ -27,7 +27,8 @@ extra_process = true
 [permissions]
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
 # the person chose there (bus-policy.toml, rule app.editor). Without a bus entry the cell has no bus at all.
-bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+# print.*: the print dialog.
+bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
 # The user's places: open and save text files (the cell binds each at /areas/<name>).
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"

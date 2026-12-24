@@ -1,13 +1,15 @@
 //! Where a file that was handed over open lies among the person's places the app has itself:
 //! the picker gives the document and its name, no path. The app may open what lies in its own
-//! areas anyway; knowing the place there lets the next start bring the tab back. The file is
-//! recognised by its identity (device and inode), never by its name alone. A file outside the
-//! app's areas is not found – it has to be chosen again.
+//! areas anyway; knowing the place there lets the editor bring the tab back at the next start
+//! and the media player go on with the other files of the folder. The file is recognised by its
+//! identity (device and inode), never by its name alone. A file outside the app's areas is not
+//! found.
 
+use crate::Place;
 use std::fs::File;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 /// Most entries looked at (a home folder with a source tree in it is not searched to its end).
 const MOST: usize = 50_000;
@@ -44,7 +46,7 @@ impl Search {
                 let _ = tell.send(path);
             }
         };
-        let thread = std::thread::Builder::new().name("editor-locate".into());
+        let thread = std::thread::Builder::new().name("locate".into());
         let started = thread.spawn(work).is_ok();
         Search {
             answer: started.then_some(answer),
@@ -60,6 +62,27 @@ impl Search {
         }
         self.place.as_deref()
     }
+
+    /// The search goes on.
+    pub fn busy(&mut self) -> bool {
+        self.place();
+        let open = self.answer.as_ref().map(Receiver::try_recv);
+        matches!(open, Some(Err(TryRecvError::Empty)))
+    }
+}
+
+/// The names from the area down to the file at `path`; `None` when it does not lie in an area.
+pub fn place_in(areas: &Path, path: &Path) -> Option<Place> {
+    let below = path.strip_prefix(areas).ok()?;
+    let mut names: Vec<String> = below
+        .components()
+        .map(|c| c.as_os_str().to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let name = names.pop()?;
+    (!names.is_empty()).then_some(Place {
+        folder: names,
+        name,
+    })
 }
 
 /// The file with the identity `id` called `name` below `areas`; the folders nearest to the top
@@ -97,7 +120,7 @@ mod tests {
 
     #[test]
     fn a_handed_over_file_is_found_by_what_it_is_and_only_in_the_areas() {
-        let d = std::env::temp_dir().join(format!("ultar-editor-locate-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("ultar-place-locate-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let areas = d.join("areas");
         std::fs::create_dir_all(areas.join("documents/deep/deeper")).unwrap();
@@ -115,6 +138,12 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(search.place(), Some(wanted.as_path()));
+        assert!(!search.busy());
+        let place = place_in(&areas, &wanted).unwrap();
+        assert_eq!(place.folder, ["documents", "deep", "deeper"]);
+        assert_eq!(place.name, "a.txt");
+        assert_eq!(place_in(&areas, &areas.join("a.txt")), None, "in no area");
+        assert_eq!(place_in(&areas, &d.join("b.txt")), None);
         // outside the areas, or behind a link into them: not found
         let outside = d.join("b.txt");
         std::fs::write(&outside, "x").unwrap();

@@ -2,7 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
-use crate::app_state::{Asking, Inside, Listing, Sound, Subs};
+use crate::app_state::{Asking, Listing, Sound, Subs};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ use ultar_playback::player::{Player, Status};
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{EmptyState, Label, PixelArea};
@@ -51,6 +51,8 @@ pub enum Command {
     SaveName,
     /// Closes the question for the name; nothing is saved.
     SaveCancel,
+    /// Asks for a file to play in the system's picker (`media.open`).
+    Open,
 }
 
 impl Command {
@@ -101,7 +103,7 @@ pub struct MediaApp {
     pub(crate) place: Option<Place>,
     pub(crate) siblings: Vec<String>,
     pub(crate) player: Option<Player>,
-    failed: Option<OpenError>,
+    pub(crate) failed: Option<OpenError>,
     /// The subtitles of the video.
     pub(crate) subs: Subs,
     /// The play list and the saved lists of the folder.
@@ -166,62 +168,6 @@ impl MediaApp {
         }
         app.rebuild()?;
         Ok(app)
-    }
-
-    /// Opens `place` (the play list's entries, `app_more`).
-    pub(crate) fn reopen(&mut self, place: Place) {
-        self.open(place);
-    }
-
-    fn open(&mut self, place: Place) {
-        // the old player's threads stop when it is dropped
-        (self.player, self.failed) = (None, None);
-        self.subs.cues.clear();
-        // the search in the file before ends
-        self.subs.inside = None;
-        self.seen = Seen::default();
-        match files::open(&self.areas, &place) {
-            Ok(files::Opened {
-                source,
-                siblings,
-                cues,
-                tracks,
-                lists,
-            }) => {
-                let mime = files::mime_of(&place.name);
-                (self.siblings, self.subs.cues) = (siblings, cues);
-                self.subs.track = (!tracks.is_empty()).then_some(0);
-                self.subs.tracks = tracks;
-                if files::is_matroska_name(&place.name) {
-                    self.subs.inside = Inside::look(source.clone());
-                }
-                let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
-                // a saved list goes on while its files play, also those of folders below it
-                let entry = self.listing.entry(&place);
-                let follows = entry.is_some_and(|e| self.listing.list.names.contains(&e));
-                if moved && !follows {
-                    self.listing.chosen = None;
-                }
-                if self.listing.chosen.is_none() {
-                    self.listing.saved = lists;
-                }
-                // the folder's list is kept while it is the same (the round of random order too)
-                if self.listing.chosen.is_none()
-                    && (moved || self.listing.list.names != self.siblings)
-                {
-                    let names = self.siblings.clone();
-                    let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
-                    self.listing.list = crate::playlist::PlayList::of(names);
-                    (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
-                }
-                let player = Player::open_with(source, mime, None, &self.pcm);
-                player.set_volume(self.sound.volume);
-                player.set_muted(self.sound.muted);
-                self.player = Some(player);
-            }
-            Err(e) => self.failed = Some(e),
-        }
-        self.place = Some(place);
     }
 
     /// The file's name, its number among the media files of its folder, and how many.
@@ -300,8 +246,13 @@ impl MediaApp {
                 .as_ref()
                 .is_some_and(|p| files::is_video_name(&p.name)),
             Command::Fullscreen => self.seen.has_picture,
-            Command::Save => self.place.is_some() && !self.listing.list.names.is_empty(),
+            // (a file whose folder is not known has no place for a list beside it)
+            Command::Save => {
+                let folder = self.place.as_ref().is_some_and(|p| !p.folder.is_empty());
+                folder && !self.listing.list.names.is_empty()
+            }
             Command::SaveName | Command::SaveCancel => self.listing.naming.is_some(),
+            Command::Open => self.can_ask(),
         }
     }
 
@@ -363,6 +314,9 @@ impl MediaApp {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if modifiers.ctrl && !modifiers.alt && matches!(key, Key::Char('o' | 'O')) {
+            return self.command(Command::Open);
+        }
         if modifiers.ctrl || modifiers.alt {
             return Ok(());
         }
@@ -400,7 +354,7 @@ impl MediaApp {
 
     /// Takes what the player did since the last call; `true`: the window has to be painted.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.take_picked()? || self.take_inside()? {
+        if self.take_picked()? || self.take_inside()? || self.take_place()? {
             return Ok(true);
         }
         let Some(player) = &self.player else {
@@ -495,9 +449,14 @@ impl MediaApp {
         }
         let name = self.place.as_ref().map_or("", |p| p.name.as_str());
         match self.status() {
-            None => Some(
-                state(Label::key("media.empty.title")).message(Label::key("media.empty.message")),
-            ),
+            None => {
+                let message = if self.can_ask() {
+                    "media.empty.choose"
+                } else {
+                    "media.empty.message"
+                };
+                Some(state(Label::key("media.empty.title")).message(Label::key(message)))
+            }
             Some(Status::Loading(_)) => Some(state(Label::key("media.loading"))),
             Some(Status::Unsupported(format) | Status::FetchFailed(format)) => Some(failed(
                 Label::key_with("media.error.unsupported", &[("format", &format)]),
@@ -521,7 +480,13 @@ impl MediaApp {
         let root = self.ui.root();
         match self.middle() {
             Some(state) => {
-                self.ui.add_sized(root, state, Sizing::grow(1))?;
+                // icon, words and button stay together in the middle of the room left
+                let middle = Flex::column()
+                    .main(MainAlign::Center)
+                    .cross(CrossAlign::Stretch);
+                let middle = self.ui.add_sized(root, middle, Sizing::grow(1))?;
+                let state = self.ui.add(middle, state)?;
+                self.open_button(state)?;
             }
             None => {
                 let area = PixelArea::new(Label::key("media.video"));

@@ -103,6 +103,7 @@ impl MediaApp {
     /// The commands of the boards MediaVideo/MediaMusic; `true` when `command` was one.
     pub(crate) fn extra(&mut self, command: Command) -> Result<bool, UiError> {
         match command {
+            Command::Open => self.ask_file(),
             Command::Mute => {
                 self.sound.muted = !self.sound.muted;
                 if let Some(p) = &self.player {
@@ -245,7 +246,7 @@ impl MediaApp {
     fn open_place(&mut self, place: Place) -> Result<(), UiError> {
         let (chosen, saved) = (self.listing.chosen.clone(), self.listing.saved.clone());
         let list = self.listing.list.clone();
-        self.reopen(place);
+        self.open(place);
         // opening a file of the list keeps the list
         (self.listing.chosen, self.listing.list) = (chosen, list);
         self.listing.saved = saved;

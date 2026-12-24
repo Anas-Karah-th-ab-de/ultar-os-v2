@@ -3084,6 +3084,59 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 20 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
 | 21 | Close | `win.close` | Closes the window (Alt+F4). | board |
 
+## PrintDialog (16)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | نسخة أقل | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 2 | نسخة أكثر | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 3 | الطابعة | `print.printer` | The printer, one of those the person added. A printer that cannot encrypt is named as such below. | Entwurf Welle 4 |
+| 4 | الصفحات | `print.pages` | All pages, the one the window shows, or a selection; hidden for a document of one page. | Entwurf Welle 4 |
+| 5 | الصفحات، مثلًا 1-3, 5 | `print.range` | The pages of the selection as people write them (1-3, 5); pages that are not there are said below the field and nothing is printed. | Entwurf Welle 4 |
+| 6 | على الوجهين | `print.sides` | Off, turned over the long edge (as a book) or the short edge (as a pad). What the printer cannot do is greyed with the reason. | Entwurf Welle 4 |
+| 7 | اللون | `print.color` | In colour, or black and white; a printer without colour has only the second. | Entwurf Welle 4 |
+| 8 | أضف طابعة | `print.add` | Shows the field for the address and searches the home network; the system dialog asks before a printer is added. | Entwurf Welle 4 |
+| 9 | أزل الطابعة | `print.remove` | Forgets the chosen printer. | Entwurf Welle 4 |
+| 10 | إلغاء | `print.cancel` | Closes the dialog; nothing is printed. | Entwurf Welle 4 |
+| 11 | اطبع | `print.send` | Sends the job; the system dialog asks first and names the app, document, printer, pages and copies. | Entwurf Welle 4 |
+| 12 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 13 | طباعة | `print.open` | Opens the print dialog for the document as it is shown, changes included (Ctrl+P). Only where the print service is there. | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | board |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## PrintDialogPhone (11)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | One copy fewer | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 2 | One copy more | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 3 | Printer | `print.printer` | The printer, one of those the person added. A printer that cannot encrypt is named as such below. | Entwurf Welle 4 |
+| 4 | Pages | `print.pages` | All pages, the one the window shows, or a selection; hidden for a document of one page. | Entwurf Welle 4 |
+| 5 | Pages, for example 1-3, 5 | `print.range` | The pages of the selection as people write them (1-3, 5); pages that are not there are said below the field and nothing is printed. | Entwurf Welle 4 |
+| 6 | Both sides | `print.sides` | Off, turned over the long edge (as a book) or the short edge (as a pad). What the printer cannot do is greyed with the reason. | Entwurf Welle 4 |
+| 7 | Colour | `print.color` | In colour, or black and white; a printer without colour has only the second. | Entwurf Welle 4 |
+| 8 | Add printer | `print.add` | Shows the field for the address and searches the home network; the system dialog asks before a printer is added. | Entwurf Welle 4 |
+| 9 | Remove printer | `print.remove` | Forgets the chosen printer. | Entwurf Welle 4 |
+| 10 | Cancel | `print.cancel` | Closes the dialog; nothing is printed. | Entwurf Welle 4 |
+| 11 | Print | `print.send` | Sends the job; the system dialog asks first and names the app, document, printer, pages and copies. | Entwurf Welle 4 |
+
+## PrintKey (2)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `print.refuse` | System dialog: nothing is sent, the kept key stays (has the focus; no answer counts as this). | Entwurf Welle 4 |
+| 2 | Trust the new key | `print.trust` | System dialog: the printer shows another key than when it was added. Only after this is anything sent, and the new key is kept. | Entwurf Welle 4 |
+
+## MediaEmpty (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فتح… | `media.open` | Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played. | Entwurf Welle 4 |
+| 2 | تصغير | `win.min` | Minimises the window. | board |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
 <!-- medien-w4: Ende -->
 
 ## Spec additions needed

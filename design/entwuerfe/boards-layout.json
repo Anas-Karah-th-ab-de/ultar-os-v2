@@ -19,5 +19,33 @@
   "w": 960,
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialog.dc.html": {
+  "x": 0,
+  "y": 1680,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog · dunkel · Arabisch: Drucker, Exemplare, Seiten mit Auswahl, beidseitig, Farbe; Hinweis, wenn der Drucker nicht verschlüsseln kann (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialogPhone.dc.html": {
+  "x": 1040,
+  "y": 1680,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog am Handy · hell · Englisch: verschlüsselter Drucker (kein Hinweis), Seiten, die es nicht gibt, werden am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintKey.dc.html": {
+  "x": 1480,
+  "y": 1680,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaEmpty.dc.html": {
+  "x": 0,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

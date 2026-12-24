@@ -2,10 +2,10 @@
 //! for single lines), its file, and saving through a temporary file and a rename.
 
 use crate::colors::Colors;
-use crate::locate::{self, Search};
 use std::path::{Path, PathBuf};
 use ultar_office::code::Buffer;
 use ultar_office::stamp::{self, Stamp};
+use ultar_place::locate::{self, Search};
 use ultar_textview::{Pos, Source};
 use ultar_ui::tokens::ColorRole;
 

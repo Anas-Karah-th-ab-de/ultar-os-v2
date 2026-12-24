@@ -319,13 +319,9 @@ Known limit: text recognition is tested with test data, not yet on real hardware
 ## app-media · Media
 <!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
 
-Media plays music and videos: play, pause, seek with the slider, jumps and keys. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
 
-Media plays video only as H.264 in MP4. What cannot be played names the reason.
-
-Known limits: the app has no volume control of its own – use the system volume (quick settings). Videos of the camera (Motion-JPEG in AVI) are not played by Media yet.
-
-> Planned: volume in the app, saved playlists, shuffle and repeat, playing camera videos.
+Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
 <!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
@@ -663,7 +659,7 @@ Open Settings › Sound › "Solve a problem". It checks: is there a sound card,
 
 - Quick: in the quick settings pull the slider up and choose the right output device with the arrow (for example headphones instead of speakers).
 - Check the volume per app under Settings › Sound.
-- The Media app has no control of its own; the system volume holds there.
+- In the Media app check the slider at the bottom and “Mute” (M); they hold for this app only.
 - No sound card: plug in a USB headset or check Settings › Drivers and hardware.
 
 ## fix-bluetooth · A Bluetooth device does not connect
@@ -702,7 +698,7 @@ Word processor, spreadsheet and text editor offer the automatically saved versio
 
 If an app does not open or save a file, it names the reason – read it first. Usually the format is not supported, the file is damaged, the place is not allowed or the drive is full; what helps in each case is below.
 
-- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video only as H.264/MP4. Ultar Office opens more formats.
+- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. Ultar Office opens more formats.
 - "damaged": the file is broken; try a copy or the automatically saved version.
 - "not allowed": the app may not use this place; open through the system picker ("Open", Ctrl+O) or from Files.
 - Saving fails: is the drive full or write-protected? Use "Save as" to save to another place.
@@ -712,9 +708,7 @@ Careful: if another program changed the file while it was open, "Save" overwrite
 ## fix-media · A video or music does not play
 <!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
 
-Media plays video only as H.264 in MP4; other formats, the camera's AVI videos too, it declines and names the reason. If there is no sound, check the system volume – the app has no control of its own (see "No sound"). Subtitles only appear if the .srt file lies next to the video.
-
-> Planned: playing camera videos in Media.
+Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). Subtitles come from a file next to the video (.srt, .vtt, .ass), from the video file itself, or with “Add a subtitle file…”.
 
 ## fix-storage · Storage full
 <!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->

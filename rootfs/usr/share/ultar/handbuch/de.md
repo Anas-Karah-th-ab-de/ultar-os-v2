@@ -319,13 +319,9 @@ Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardwa
 ## app-media · Medien
 <!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
 
-Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
 
-Video spielt Medien nur als H.264 in MP4. Was sich nicht abspielen lässt, nennt den Grund.
-
-Bekannte Grenzen: Die App hat keinen eigenen Lautstärkeregler – nutze die Lautstärke des Systems (Schnelleinstellungen). Videos der Kamera (Motion-JPEG in AVI) spielt Medien noch nicht ab.
-
-> Ziel: Lautstärke in der App, gespeicherte Wiedergabelisten, Zufall und Wiederholen, Kamera-Videos abspielen.
+Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
 <!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
@@ -663,7 +659,7 @@ Sag dem Helfer dabei möglichst genau, was du getan hast und welche Meldung kam.
 
 - Schnell: In den Schnelleinstellungen den Regler hochziehen und über den Pfeil das richtige Ausgabegerät wählen (zum Beispiel Kopfhörer statt Lautsprecher).
 - Lautstärke je App unter Einstellungen › Ton prüfen.
-- Die App Medien hat keinen eigenen Regler; dort gilt die Lautstärke des Systems.
+- In der App Medien den Regler unten und „Stumm“ (M) prüfen; er gilt nur für diese App.
 - Keine Tonkarte: ein USB-Headset anschließen oder Einstellungen › Treiber und Hardware prüfen.
 
 ## fix-bluetooth · Bluetooth-Gerät verbindet nicht
@@ -702,7 +698,7 @@ Textverarbeitung, Tabellenkalkulation und Texteditor bieten nach einem Absturz d
 
 Öffnet oder speichert eine App eine Datei nicht, nennt sie den Grund – lies ihn zuerst. Meist ist das Format nicht unterstützt, die Datei beschädigt, der Ort nicht erlaubt oder das Laufwerk voll; was jeweils hilft, steht unten.
 
-- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video nur als H.264/MP4. Ultar Office öffnet mehr Formate.
+- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Ultar Office öffnet mehr Formate.
 - „beschädigt“: Die Datei ist kaputt; eine Kopie oder die automatisch gesicherte Fassung versuchen.
 - „nicht erlaubt“: Die App darf diesen Ort nicht; über die Systemauswahl („Öffnen“, Strg+O) oder aus Dateien öffnen.
 - Speichern scheitert: Ist das Laufwerk voll oder schreibgeschützt? Mit „Speichern unter“ an einen anderen Ort sichern.
@@ -712,9 +708,7 @@ Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, �
 ## fix-media · Video oder Musik spielt nicht
 <!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
 
-Medien spielt Video nur als H.264 in MP4; andere Formate, auch die AVI-Videos der Kamera, lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe die Lautstärke des Systems – die App hat keinen eigenen Regler (siehe „Kein Ton“). Untertitel erscheinen nur, wenn die .srt-Datei neben dem Video liegt.
-
-> Ziel: Kamera-Videos in Medien abspielen.
+Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Untertitel kommen aus einer Datei neben dem Video (.srt, .vtt, .ass), aus der Videodatei selbst oder über „Untertiteldatei hinzufügen…“.
 
 ## fix-storage · Speicher voll
 <!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->

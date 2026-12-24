@@ -2267,7 +2267,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (save)"
 test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorTabs:1, PrintDialog:1"
 note = "Entwurf Welle 4"
 
 [action."editor.save.as"]
@@ -2304,5 +2304,103 @@ impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
 test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
 boards = "EditorClosing:3, EditorTabs:3"
 note = "Entwurf Welle 4; the last tab closes the window"
+
+[action."media.open"]
+status = "ok"
+impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
+test = "apps/ultar-media/tests/open.rs"
+boards = "MediaEmpty:1"
+note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
+
+[action."print.add"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (search, add)"
+test = "apps/ultar-pdf/tests/print.rs, system/services/ultar-print/tests/{process,secure}.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.cancel"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (act)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.color"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.copies"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (copies)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:2, PrintDialogPhone:2"
+note = "Entwurf Welle 4"
+
+[action."print.open"]
+status = "ok"
+impl = "apps/ultar-{editor,doc,sheet,images,pdf}/src (print.rs, app/print.rs, app_print.rs)"
+test = "apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1"
+note = "Entwurf Welle 4; changes not saved yet are printed too"
+
+[action."print.pages"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (parts, ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.printer"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (rows)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.range"]
+status = "ok"
+impl = "apps/ultar-printing/src/pages.rs (parse)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/pages.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; European, Arabic and Persian digits"
+
+[action."print.refuse"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
+
+[action."print.remove"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (forget)"
+test = "system/services/ultar-print/tests/process.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.send"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (print)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.sides"]
+status = "ok"
+impl = "apps/ultar-printing/src/raster.rs (back), apps/ultar-office/src/pwg.rs (Turn)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/raster.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; the backs as PWG 5102.4 asks"
+
+[action."print.trust"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs, system/services/ultar-print/src/work.rs (trust)"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
 
 # medien-w4: Ende

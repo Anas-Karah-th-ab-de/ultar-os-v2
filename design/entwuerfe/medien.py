@@ -23,6 +23,20 @@ NEW = {
     'editor.find': ('Find and replace (Ctrl+F, Ctrl+H), also with regular expressions.', '11.2'),
     'editor.spell': ('Checks the spelling from the caret on (F7).', '11.2'),
     'editor.closing': ('The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay.', '11.2'),
+    'media.open': ('Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played.', '9.7a'),
+    'print.open': ('Opens the print dialog for the document as it is shown, changes included (Ctrl+P). Only where the print service is there.', '11.20'),
+    'print.printer': ('The printer, one of those the person added. A printer that cannot encrypt is named as such below.', '11.20'),
+    'print.copies': ('One copy fewer or more, 1 to 99.', '11.20'),
+    'print.pages': ('All pages, the one the window shows, or a selection; hidden for a document of one page.', '11.20'),
+    'print.range': ('The pages of the selection as people write them (1-3, 5); pages that are not there are said below the field and nothing is printed.', '11.20'),
+    'print.sides': ('Off, turned over the long edge (as a book) or the short edge (as a pad). What the printer cannot do is greyed with the reason.', '11.20'),
+    'print.color': ('In colour, or black and white; a printer without colour has only the second.', '11.20'),
+    'print.add': ('Shows the field for the address and searches the home network; the system dialog asks before a printer is added.', '11.20'),
+    'print.remove': ('Forgets the chosen printer.', '11.20'),
+    'print.cancel': ('Closes the dialog; nothing is printed.', '11.20'),
+    'print.send': ('Sends the job; the system dialog asks first and names the app, document, printer, pages and copies.', '11.20'),
+    'print.trust': ('System dialog: the printer shows another key than when it was added. Only after this is anything sent, and the new key is kept.', '11.20'),
+    'print.refuse': ('System dialog: nothing is sent, the kept key stays (has the focus; no answer counts as this).', '11.20'),
 }
 BOARDS = {}
 
@@ -93,6 +107,62 @@ def EditorClosing():
                  live=names + sub('Changes are lost if you don’t save.'))
     done_('Text editor', MW, MH, editor([('Einkauf.txt', False), ('notizen.md', True, True), ('New document', False, True)], ['x# Notizen', '', '- **eins**', '- zwei'], ask),
           'Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle')
+
+
+# ---------- 11.20 Drucken ----------
+def prow(name, control):
+    """One row of the print dialog: the name at the start, its control."""
+    return f'<div style="display: flex; flex-wrap: wrap; align-items: center; gap: {s2}"><span style="width: {g(24)}; flex: none">{tx(name)}</span>{control}</div>'
+
+
+def printing(what_, printer, note_, pages, sides, color, rng='', error=''):
+    copies = (f'<span style="display: flex; align-items: center; gap: {s2}">' + button('−', 'print.copies', name=L('نسخة أقل', 'One copy fewer')) + f'<span>{ltr("2")}</span>'
+              + button('+', 'print.copies', name=L('نسخة أكثر', 'One copy more')) + '</span>')
+    rows = (muted(what_) + prow(L('الطابعة', 'Printer'), select(printer, L('الطابعة', 'Printer'), 'print.printer')) + (muted(note_) if note_ else '')
+            + prow(L('النسخ', 'Copies'), copies) + prow(L('الصفحات', 'Pages'), select(pages, L('الصفحات', 'Pages'), 'print.pages')))
+    if rng:
+        rows += field(L('الصفحات، مثلًا 1-3, 5', 'Pages, for example 1-3, 5'), 'print.range', value=rng, error=error, direction='ltr')
+    rows += (prow(L('على الوجهين', 'Both sides'), select(sides, L('على الوجهين', 'Both sides'), 'print.sides')) + prow(L('اللون', 'Colour'), select(color, L('اللون', 'Colour'), 'print.color'))
+             + f'<div style="display: flex; flex-wrap: wrap; gap: {s2}">' + button(L('أضف طابعة', 'Add printer'), 'print.add') + button(L('أزل الطابعة', 'Remove printer'), 'print.remove') + '</div>')
+    return dialog(L('طباعة', 'Print'), '', button(L('إلغاء', 'Cancel'), 'print.cancel') + button(L('اطبع', 'Print'), 'print.send', 'primary'),
+                  live=f'<div style="display: flex; flex-direction: column; gap: {s3}">{rows}</div>')
+
+
+@board('11.20')
+def PrintDialog():
+    begin_('PrintDialog')
+    ask = printing('عقد الإيجار.docx · 12 صفحة', 'Brother MFC-L2750DW', 'غير مشفّر: لا تستطيع هذه الطابعة التشفير. قد تقرأ أجهزة أخرى في الشبكة ما يُرسل.', 'تحديد', 'القلب على الحافة الطويلة', 'أبيض وأسود', '1-3, 5')
+    tools = bar(button('حفظ', 'editor.save') + button('طباعة', 'print.open'))
+    paper = f'<div style="flex: 1; background: {t.surface}; padding: {s6}">{tx("عقد الإيجار")}</div>'
+    done_('المستند', MW, 172, appwindow('عقد الإيجار.docx – المستند', column(tools, paper), overlay=ask),
+          'Druckdialog · dunkel · Arabisch: Drucker, Exemplare, Seiten mit Auswahl, beidseitig, Farbe; Hinweis, wenn der Drucker nicht verschlüsseln kann')
+
+
+@board('11.20')
+def PrintDialogPhone():
+    begin_('PrintDialogPhone', 'light', False)
+    ask = printing('Notes.txt · 4 pages', 'Office printer', '', 'Selection', 'Off', 'In colour', '9', 'Enter pages from 1 to 4, for example 1-3, 5')
+    done_('Print', PW, PH, f'<div style="position: absolute; inset: 0; background: {t.ground}">{ask}</div>',
+          'Druckdialog am Handy · hell · Englisch: verschlüsselter Drucker (kein Hinweis), Seiten, die es nicht gibt, werden am Feld gesagt')
+
+
+@board('11.20')
+def PrintKey():
+    begin_('PrintKey', 'dark', False)
+    ask = dialog('“Office printer” identifies itself differently than before',
+                 'The printer at 192.168.178.20 has another key than when it was added. After a reset or a replacement that is normal; but it can also be a foreign device. Nothing has been sent so far.',
+                 button('Cancel', 'print.refuse') + button('Trust the new key', 'print.trust', 'danger'))
+    done_('Ultar OS', MW, MH, f'<div style="position: absolute; inset: 0; background: {t.ground}">{ask}</div>',
+          'Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus')
+
+
+# ---------- 9.7a Medien: leeres Fenster ----------
+@board('9.7a')
+def MediaEmpty():
+    begin_('MediaEmpty')
+    done_('الوسائط', MW, MH, appwindow('الوسائط', f'<div style="flex: 1; display: flex; align-items: center; justify-content: center; background: {t.ground}">'
+          + empty('media', 'لا شيء للتشغيل', 'افتح ملف صوت أو فيديو – من هنا أو من «الملفات».', button('فتح…', 'media.open', 'primary')) + '</div>'),
+          'Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen')
 
 
 # ---------- Anschluss an entwuerfe.py ----------

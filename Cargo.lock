@@ -9660,6 +9660,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-place",
  "ultar-printing",
  "ultar-surface",
  "ultar-textview",
@@ -10053,6 +10054,7 @@ dependencies = [
 name = "ultar-media"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-pick",
  "ultar-place",

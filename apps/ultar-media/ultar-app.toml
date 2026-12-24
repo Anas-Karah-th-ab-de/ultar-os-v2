@@ -26,7 +26,7 @@ multi_window = true
 extra_process = true
 
 [permissions]
-# launcher.pick: "Add a subtitle file…" is chosen in the Files window.
+# launcher.pick: "Open…" and "Add a subtitle file…" are chosen in the Files window.
 # audio.play: sound through the sound server's socket for this app
 # (/run/ultar/audio/app.media.sock): no kernel right, the card belongs to ultar-audiod
 bus         = ["launcher.pick", "audio.play"]
