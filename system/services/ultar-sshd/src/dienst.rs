@@ -2,9 +2,10 @@
 //! server's answers.
 //!
 //! The server keeps the rights ([`crate::sitzung::DIENST_RECHTE`]), the folder with the key list,
-//! screen and input; the connection's process has none of them. Over a socket pair it can ask three
+//! screen and input; the connection's process has none of them. Over a socket pair it can ask four
 //! things: whether a public key is allowed, for the output of a built-in command (`kernlog`, `info`,
-//! the remote control), and for a page of the remote picture. The last two are answered only once an
+//! the remote control), for a page of the remote picture, and to end what a program of a channel has
+//! left behind (processes of the session user only). The last three are answered only once an
 //! allowed key has signed in, and the remote control only while its switch is on, as before. The
 //! server does not see the signature itself: a connection's process that was taken over **before**
 //! the sign-in can claim one if it knows an allowed public key, and then reaches the built-in
@@ -30,6 +31,7 @@ const ANGEBOT: u8 = b'?';
 const ANMELDUNG: u8 = b'!';
 const BEFEHL: u8 = b'b';
 const FERNBILD: u8 = b'f';
+const BAUM: u8 = b'e';
 /// Longest request (a command line, a key) and answer (a screenshot).
 const ANFRAGE_MAX: u32 = 64 << 10;
 const ANTWORT_MAX: u32 = 64 << 20;
@@ -102,6 +104,13 @@ impl Dienst {
             String::from_utf8_lossy(text).into_owned(),
             u32::from_be_bytes(*code),
         ))
+    }
+
+    /// Ends the program `pid` of a channel with all it started ([`sitzung::baum_beenden`]). A process
+    /// without a right signals only its descendants, and a background job whose parent has ended is
+    /// not one any more: the server does it.
+    pub async fn baum_beenden(&self, pid: i32) {
+        self.fragen(BAUM, &[pid.to_string().as_bytes()]).await;
     }
 
     /// Status, content type and body of a page of the remote picture.
@@ -203,6 +212,12 @@ async fn antworten(a: &[u8], adr: &str, angemeldet: &mut bool) -> Vec<u8> {
                 Ok(Some((t, code))) => [&code.to_be_bytes()[..], t.as_bytes()].concat(),
                 _ => Vec::new(),
             }
+        }
+        BAUM if *angemeldet => {
+            if let Some(pid) = text.parse().ok().filter(|p| *p > 1) {
+                let _ = tokio::task::spawn_blocking(move || sitzung::baum_beenden(pid)).await;
+            }
+            Vec::new()
         }
         FERNBILD if *angemeldet => {
             let (status, art, rumpf) = fernbild::antwort(text).await;

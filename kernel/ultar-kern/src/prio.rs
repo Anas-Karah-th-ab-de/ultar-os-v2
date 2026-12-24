@@ -108,6 +108,7 @@ struct Caller {
     tgid: u64,
     euid: u32,
     darf: bool,
+    fenster: Option<crate::cred::IdWindow>,
     nice: u64,
     rtprio: u64,
 }
@@ -117,6 +118,7 @@ fn caller() -> Option<Caller> {
         tgid: p.tgid,
         euid: p.g.iso.outward_cred().euid(),
         darf: p.g.iso.rights.has(crate::isolation::rights::Rights::MANAGE_GROUPS),
+        fenster: p.g.iso.ids,
         nice: p.g.rlim.weich(crate::rlimit::NICE),
         rtprio: p.g.rlim.weich(crate::rlimit::RTPRIO),
     })
@@ -125,7 +127,8 @@ fn caller() -> Option<Caller> {
 /// May `c` change thread `p` at all (`rlimit::regel::fremd_erlaubt`)?
 fn owner_ok(c: &Caller, p: &Proc) -> bool {
     let t = p.g.iso.outward_cred();
-    crate::rlimit::regel::fremd_erlaubt(p.tgid == c.tgid, c.euid, t.uid[0], t.euid(), c.darf)
+    let darf = c.darf && crate::cred::reaches(c.fenster.as_ref(), &t.uid);
+    crate::rlimit::regel::fremd_erlaubt(p.tgid == c.tgid, c.euid, t.uid[0], t.euid(), darf)
 }
 
 /// `setpriority(PRIO_PROCESS, id, nice)`: another owner's thread is `EPERM`; lower than `RLIMIT_NICE`

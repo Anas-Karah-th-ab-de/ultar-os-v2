@@ -287,6 +287,9 @@ pub fn sys_mount(source: u64, target: u64, fstype: u64, flags: u64, data: u64) -
     // proc mounted on a directory there shows the kernel's /proc for every process, as on Linux (ART in
     // the Android area: chroot, then `mount -t proc proc /proc`, then dalvikvm reads /proc/self/…)
     if iso.mnt.is_initial() {
+        if iso.ids.is_some_and(|w| w.files) {
+            return -EPERM;
+        }
         let proc_fs = ustr(fstype).is_some_and(|t| t == "proc") && flags & (MS_BIND | MS_REMOUNT) == 0;
         if proc_fs {
             match dir_in_ns(&iso, target, true) {
@@ -334,6 +337,9 @@ pub fn sys_umount(target: u64, flags: u64) -> i64 {
         return -EPERM;
     }
     if iso.mnt.is_initial() {
+        if iso.ids.is_some_and(|w| w.files) {
+            return -EPERM;
+        }
         let named = dir_in_ns(&iso, target, flags & UMOUNT_NOFOLLOW == 0);
         // (never "done" for a drive the caller does not reach: its stick would be pulled out mounted)
         if let (Err(e), Some(true)) = (&named, ustr(target).map(|t| t.starts_with("/media/"))) {

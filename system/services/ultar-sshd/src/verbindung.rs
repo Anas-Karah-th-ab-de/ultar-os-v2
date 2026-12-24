@@ -87,8 +87,12 @@ impl Verbindung {
     /// Serves a channel until its program and all it started has ended.
     fn bedienen(&self, ch: Channel<Msg>, l: Lauf) {
         let (zeit, laeuft) = (self.zeit.clone(), self.laeuft.clone());
+        let (dienst, pid) = (self.dienst.clone(), l.pid);
         tokio::spawn(async move {
             crate::bedienen(ch, l, zeit).await;
+            // what the program left in the background ends with the channel: a later session could
+            // not end it
+            dienst.baum_beenden(pid).await;
             drop(laeuft);
         });
     }

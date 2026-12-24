@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -35,6 +36,7 @@
 #define PR_ULTAR_ID_WINDOW_CELL_ROOT_GET 0x554c520d
 #define R_MOUNT 0x1UL
 #define R_KILL_ANY 0x10UL
+#define R_MANAGE_GROUPS 0x80UL
 #define R_LOAD_DRIVER 0x4UL
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
@@ -365,6 +367,58 @@ static int window_bounds_files(void) {
     return fails != f0;
 }
 
+/* the launcher's rights inside its window (V-06): mount only in a namespace of its own, memory groups only
+ * below apps and cells, limits and priority only of the window's users */
+#define CG "/sys/fs/cgroup"
+static int put_text(const char *path, const char *text) {
+    int fd = open(path, O_WRONLY);
+    if (fd < 0) return -1;
+    int n = (int)write(fd, text, strlen(text)), e = errno;
+    close(fd);
+    errno = e;
+    return n < 0 ? -1 : 0;
+}
+
+static int window_bounds_launcher(void) {
+    int f0 = fails;
+    char pid[24];
+    pid_t root = getppid();
+    struct rlimit rl = {64, 64};
+    check("Starterfenster: gesetzt", syscall(SYS_prctl, PR_ULTAR_ID_WINDOW, 20000UL | 50015UL << 32, 0, 0, 0) == 0 && syscall(SYS_prctl, PR_ULTAR_ID_WINDOW_FILES, 0, 0, 0, 0) == 0);
+    denied("Starterfenster: im ersten Namensraum einhängen", mount("proc", "/tmp", "proc", 0, NULL), EPERM);
+    denied("Starterfenster: im ersten Namensraum aushängen", umount2("/media/rt", 0), EPERM);
+    denied("Starterfenster: Gruppe unter system anlegen", mkdir(CG "/system/rt-v06", 0755), EPERM);
+    denied("Starterfenster: Grenze von system ändern", put_text(CG "/system/memory.max", "max"), EPERM);
+    denied("Starterfenster: Grenze von apps selbst ändern", put_text(CG "/apps/memory.max", "max"), EPERM);
+    denied("Starterfenster: system anhalten", put_text(CG "/system/cgroup.freeze", "0"), EPERM);
+    denied("Starterfenster: größte Pipe des Systems ändern", put_text("/proc/sys/fs/pipe-max-size", "1048576"), EPERM);
+    denied("Starterfenster: Grenze eines Prozesses von root ändern", syscall(SYS_prlimit64, root, RLIMIT_NOFILE, &rl, NULL), EPERM);
+    denied("Starterfenster: Vorrang eines Prozesses von root ändern", setpriority(PRIO_PROCESS, root, 5), EPERM);
+    check("Starterfenster: Gruppe unter apps anlegen", mkdir(CG "/apps/rt-v06", 0755) == 0);
+    check("Starterfenster: ihre Grenze setzen", put_text(CG "/apps/rt-v06/memory.max", "33554432") == 0);
+    snprintf(pid, sizeof pid, "%d", (int)root);
+    denied("Starterfenster: einen Prozess von root hineinlegen", put_text(CG "/apps/rt-v06/cgroup.procs", pid), EPERM);
+    pid_t c = fork();
+    if (c == 0) {
+        if (setresuid(20001, 20001, 20001) != 0) _exit(1);
+        for (;;) pause();
+    }
+    usleep(50000);
+    snprintf(pid, sizeof pid, "%d", (int)c);
+    check("Starterfenster: einen App-Prozess hineinlegen", put_text(CG "/apps/rt-v06/cgroup.procs", pid) == 0);
+    check("Starterfenster: seine Grenze und seinen Vorrang ändern", syscall(SYS_prlimit64, c, RLIMIT_NOFILE, &rl, NULL) == 0 && setpriority(PRIO_PROCESS, c, 5) == 0);
+    int st = -1;
+    kill(c, SIGKILL);
+    waitpid(c, &st, 0);
+    check("Starterfenster: die leere Gruppe entfernen", rmdir(CG "/apps/rt-v06") == 0);
+    c = syscall(SYS_clone, CLONE_NEWNS | SIGCHLD, 0, 0, 0, 0);
+    if (c == 0) _exit(mount("tmpfs", "/tmp", "tmpfs", 0, "size=65536,mode=0755") == 0 && umount2("/tmp", 0) == 0 ? 0 : 1);
+    st = -1;
+    waitpid(c, &st, 0);
+    check("Starterfenster: im eigenen Namensraum ein- und aushängen", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    return fails != f0;
+}
+
 static void file_window_tests(void) {
     int fd;
     const char *files[] = {"/tmp/rt-v15/root", "/tmp/rt-v15/person", "/tmp/rt-v15/sitzung", "/tmp/rt-v15/zu/drin", "/tmp/rt-v15/heim/drin"};
@@ -397,6 +451,7 @@ static void window_tests(void) {
     as_with(30000, 30000, 0, R_SET_ID | R_MOUNT, window_no_cell_root_later);
     cell_root_tests();
     file_window_tests();
+    as_with(805, 805, 0, R_MOUNT | R_SET_ID | R_KILL_ANY | R_FILE_ADMIN | R_MANAGE_GROUPS, window_bounds_launcher);
     unlink("/tmp/rt-fenster");
 }
 

@@ -595,8 +595,7 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
                 }
                 Some(_) => {}
                 None => {
-                    // Gegenseite weg: das Programm beenden, mit allem, was es gestartet hat
-                    sitzung::baum_beenden(l.pid);
+                    // Gegenseite weg: der Aufrufer beendet das Programm mit allem, was es gestartet hat
                     return;
                 }
             },
@@ -629,9 +628,6 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
     }
     let _ = schreiben.eof().await;
     let _ = schreiben.close().await;
-    // was das Programm im Hintergrund zurückließ, endet mit dem Kanal: eine spätere Sitzung
-    // könnte es nicht beenden (der Kern erlaubt Signale nur an eigene Nachfahren)
-    sitzung::baum_beenden(l.pid);
 }
 
 async fn text_senden(channel: Channel<Msg>, text: String, code: u32) {
