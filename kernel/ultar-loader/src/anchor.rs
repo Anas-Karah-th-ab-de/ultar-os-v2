@@ -13,7 +13,9 @@
 
 use crate::floor::{Floor, Found};
 
-/// Most counter increments in one start; the rest follows at the next start ([`decide`] catches up).
+/// Most counter increments in one start. A TPM floor further behind is not counted up but anchored anew
+/// ([`raise`]): release numbers begin at 9010, counted up a new device would have needed 141 starts, and
+/// until then a cleared variable store would have lowered its floor.
 pub const MAX_INCREMENTS: u64 = 64;
 
 /// One NV index as found.
@@ -91,7 +93,7 @@ pub struct Provision {
 pub enum Action {
     /// Nothing.
     None,
-    /// Increment the counter until the TPM's floor reaches this (at most [`MAX_INCREMENTS`] now).
+    /// Increment the counter until the TPM's floor reaches this ([`raise`]).
     Raise(u64),
     /// Create or repair the indices.
     Provision(Provision),
@@ -159,12 +161,16 @@ pub fn decide(var: Var, tpm: Tpm) -> Plan {
             let v = if let Var::Value(v) = var { v } else { 0 };
             let f = t.max(v);
             let restore = (var == Var::Missing || v < t).then_some(t);
-            let action = if t < f {
-                Action::Raise(f)
-            } else {
-                Action::None
+            // behind means: the variable holds `f`, so a cut while the base is replaced finds it
+            let action = match raise(c, b, f, true) {
+                Raise::Nothing => Action::None,
+                Raise::Increment(_) => Action::Raise(f),
+                Raise::Anew(p) => Action::Provision(p),
             };
-            let note = restore.map_or(Note::None, Note::Restored);
+            let note = match action {
+                Action::Provision(p) => Note::Anchored(p.floor),
+                _ => restore.map_or(Note::None, Note::Restored),
+            };
             plan(Floor::Known(f), restore, action, note)
         }
         // new device: the variable is written first, so that a cut during provisioning finds it
@@ -196,6 +202,68 @@ fn provision(floor: u64, counter: Index, base: Index) -> Provision {
         // a locked base can only be replaced
         undefine_base: matches!(base, Index::Foreign | Index::Value(_)),
         define_base: base != Index::Open,
+    }
+}
+
+/// One command of [`Provision`]; each is complete or not done, the power can go between any two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// `TPM2_NV_UndefineSpace` of the counter.
+    UndefineCounter,
+    /// `TPM2_NV_UndefineSpace` of the base.
+    UndefineBase,
+    /// `TPM2_NV_DefineSpace` of the counter.
+    DefineCounter,
+    /// `TPM2_NV_Increment`: the counter gets its first value.
+    Increment,
+    /// `TPM2_NV_DefineSpace` of the base.
+    DefineBase,
+    /// `TPM2_NV_Write` of `counter − floor` into the base.
+    WriteBase,
+    /// `TPM2_NV_WriteLock` of the base.
+    LockBase,
+}
+
+impl Provision {
+    /// The commands in the order the loader sends them.
+    pub fn steps(self) -> impl Iterator<Item = Step> {
+        [
+            (self.undefine_counter, Step::UndefineCounter),
+            (self.undefine_base, Step::UndefineBase),
+            (self.define_counter, Step::DefineCounter),
+            (self.increment, Step::Increment),
+            (self.define_base, Step::DefineBase),
+            (true, Step::WriteBase),
+            (true, Step::LockBase),
+        ]
+        .into_iter()
+        .filter_map(|(wanted, step)| wanted.then_some(step))
+    }
+}
+
+/// How the TPM's floor gets up to a target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Raise {
+    /// It is there or above.
+    Nothing,
+    /// This many increments.
+    Increment(u64),
+    /// Too far for increments: the base is replaced.
+    Anew(Provision),
+}
+
+/// How a TPM with `counter` and `base` gets to the floor `target`. `stored`: the variable holds `target`.
+/// Without it the base stays, whatever the distance: cut between two commands, neither half would hold a
+/// floor.
+pub fn raise(counter: u64, base: u64, target: u64, stored: bool) -> Raise {
+    match increments(counter, base, target, u64::MAX) {
+        0 => Raise::Nothing,
+        n if n > MAX_INCREMENTS && stored => Raise::Anew(provision(
+            target,
+            Index::Value(counter),
+            Index::Value(base),
+        )),
+        n => Raise::Increment(n.min(MAX_INCREMENTS)),
     }
 }
 

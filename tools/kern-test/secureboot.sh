@@ -28,7 +28,7 @@
 #   signed kernel itself), an unsigned and a foreign-db-signed release loader are refused by the firmware, the signed
 #   medium starts its kernel, the medium as built (no Authenticode) is refused.
 # KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, sb_lebenszyklus, release_chain, rollback,
-# system_floor, tpm, tpm_fault, tpm_anchor) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
+# system_floor, tpm, tpm_fault, tpm_anchor, floor_cut) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
 # target/secureboot-lab, sb.sh lab-keys, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

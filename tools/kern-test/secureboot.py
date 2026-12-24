@@ -15,6 +15,7 @@ import json, os, re, shutil, struct, subprocess, sys, time, hashlib, zlib
 
 import startbild as sb  # same argv[1], argv[2]: work dir and uverity-mk
 import tpmnv
+import tpmschnitt
 
 W, MK, KEYS = sys.argv[1], sys.argv[2], sys.argv[3]
 SB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "secureboot", "sb.sh")
@@ -53,8 +54,9 @@ SB_SMP = os.environ.get("SB_SMP", "2")
 SB_ENV = dict(os.environ, ULTAR_KVM=os.environ.get("SB_KVM", "0"))
 
 
-def boot_once(img, vars_, until, code, secure, tpm, timeout):
-    """One QEMU start of `img`: (serial log, True when QEMU ended by itself before `until` appeared)."""
+def boot_once(img, vars_, until, code, secure, tpm, timeout, started=None):
+    """One QEMU start of `img`: (serial log, True when QEMU ended by itself before `until` appeared). `started` is
+    called with the process."""
     args = ["qemu-system-x86_64", "-machine", "q35,smm=on" if secure else "q35", "-m", "1024",
             "-smp", SB_SMP, "-cpu", "max", "-display", "none", "-no-reboot",
             "-serial", "stdio", "-nic", "none",
@@ -66,6 +68,8 @@ def boot_once(img, vars_, until, code, secure, tpm, timeout):
         args += ["-chardev", f"socket,id=chrtpm,path={tpm}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
                  "-device", "tpm-tis,tpmdev=tpm0"]
     p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=SB_ENV)
+    if started:
+        started(p)
     os.set_blocking(p.stdout.fileno(), False)
     log, end, pat, ended = b"", time.time() + timeout, re.compile(until.encode()), False
     # OVMF prints its boot option within seconds; under KVM with 8 processors it once stayed silent for the
@@ -749,6 +753,90 @@ def tpm_anchor(vars_sb, loader_sb):
               f"{first / 1000:.0f} ms, again (fingerprint only) {again / 1000:.0f} ms (QEMU TCG)")
 
 
+def cut_boot(img, vars_, st, cut, timeout=120):
+    """A start whose power goes after the `cut`-th TPM command that changes NV memory (tpmschnitt.py):
+    (the commands carried out, True when the cut was reached, serial log)."""
+    os.makedirs(st, exist_ok=True)
+    sock = os.path.join(st, "sock")
+    for _ in range(4):
+        for s in (sock, sock + ".tpm"):
+            if os.path.exists(s):
+                os.unlink(s)
+        sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
+                               f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        qemu = []
+        try:
+            for _ in range(300):
+                if os.path.exists(sock) or sw.poll() is not None:
+                    break
+                time.sleep(0.1)
+            cutter = tpmschnitt.with_cut(sock, cut, lambda: qemu[0].kill())
+            log, ended = boot_once(img, vars_, r"\[boot\] slot [ab]|no system slot", CODE_SB, True, sock, timeout,
+                                   qemu.append)
+            cutter.close()
+        finally:
+            sw.kill()
+            sw.wait()
+        if cutter.done or not firmware_reset(img, log, ended):
+            break
+    return cutter.seen, cutter.done, log
+
+
+def floor_cut(vars_sb, loader_sb):
+    """The power goes between any two TPM commands of the loader (OFFEN-PLAN 7.26): the next start repairs what is
+    half made, starts the confirmed kernel, and an older one is refused. Three starts that change the TPM: a new device
+    whose first release is 9010 (the base is replaced, not counted up), the next release (increments), and an anchor
+    whose counter was removed."""
+    if not shutil.which("swtpm"):
+        print("skip  power cut while the floor rises (swtpm missing)")
+        return
+    k1, k2, old = image("c-k1.efi", 9010), image("c-k2.efi", 9012), image("c-old.efi", 9009)
+    img1 = sb.build("c1", loader_sb, k1, sb.KERNEL, sb.table())
+    img2 = sb.build("c2", loader_sb, k2, sb.KERNEL, sb.table())
+    imgo = sb.build("c3", loader_sb, old, old, sb.table(a="bs", b="bs"))
+    empty_v, empty_st = shutil.copy(vars_sb, os.path.join(W, "c-vars0.fd")), os.path.join(W, "c-tpm0")
+    used_v, used_st = shutil.copy(empty_v, os.path.join(W, "c-vars1.fd")), os.path.join(W, "c-tpm1")
+    log = tpm_boot(img1, used_v, r"\[boot\] slot a", used_st)
+    t = tpm_floor_of(used_st)
+    check("floor cut: a new device has 9010 in the TPM after its first confirmed start", t is not None
+          and t["floor"] == 9010 and floor_var(used_v) == (3, 9010), f"{t} {floor_var(used_v)} {log[-300:]}")
+    lost_v, lost_st = shutil.copy(used_v, os.path.join(W, "c-vars2.fd")), os.path.join(W, "c-tpm2")
+    shutil.copytree(used_st, lost_st, ignore=shutil.ignore_patterns("sock*", ".lock"))
+    with tpmnv.Tpm(lost_st) as tp:
+        tp.remove_one(tpmnv.COUNTER)
+    for what, img, v0, st0, version, wanted in (
+            ("new device", img1, empty_v, empty_st, 9010, 9), ("next release", img2, used_v, used_st, 9012, 2),
+            ("counter removed", img2, lost_v, lost_st, 9012, 8)):
+        floor_cut_at_each(what, img, imgo, v0, st0, version, wanted)
+
+
+def floor_cut_at_each(what, img, imgo, v0, st0, version, wanted):
+    """`floor_cut` for one start: cut at 0, 1, 2 … until it runs to its end; `wanted` = the commands it has."""
+    bad, cuts, seen = [], 0, []
+    for cut in range(100):
+        v, st = os.path.join(W, "c-vars.fd"), os.path.join(W, "c-tpm")
+        shutil.rmtree(st, ignore_errors=True)
+        shutil.copy(v0, v)
+        if os.path.isdir(st0):
+            shutil.copytree(st0, st, ignore=shutil.ignore_patterns("sock*", ".lock"))
+        seen, done, log = cut_boot(img, v, st, cut)
+        if not done:
+            break
+        cuts += 1
+        stored = (floor_var(v) or (0, 0))[1]
+        if stored == version:  # confirmed before the cut: an older kernel must not start any more
+            log = tpm_boot(imgo, v, r"\[boot\] slot [ab]|no system slot", st)
+            if "[boot] slot" in log or not older(log, "kernel-a"):
+                bad.append(f"cut {cut} after {seen}: an older kernel started: {log[-300:]}")
+        log = tpm_boot(img, v, r"\[boot\] slot a|no system slot", st)
+        t = tpm_floor_of(st)
+        if "[boot] slot a" not in log or floor_var(v) != (3, version) or not t or t["floor"] != version:
+            bad.append(f"cut {cut} after {seen}: {t} {floor_var(v)} {log[-300:]}")
+    check(f"floor cut, {what}: {cuts} cuts, each next start has floor {version} in both halves, older refused",
+          not bad and cuts == wanted + 1, f"cuts {cuts}, wanted {wanted + 1}, commands {seen}; " + " | ".join(bad))
+
+
 def run():
     vars_sb = os.path.join(W, "vars-sb.fd")
     subprocess.run(["bash", SB, "vars", KEYS, vars_sb], check=True, stdout=subprocess.DEVNULL)
@@ -760,7 +848,8 @@ def run():
                        ("release_chain", lambda: release_chain(vars_sb)), ("rollback", rollback),
                        ("system_floor", system_floor), ("tpm", lambda: tpm(vars_sb, loader_sb)),
                        ("tpm_fault", lambda: tpm_fault(vars_sb, loader_sb)),
-                       ("tpm_anchor", lambda: tpm_anchor(vars_sb, loader_sb))):
+                       ("tpm_anchor", lambda: tpm_anchor(vars_sb, loader_sb)),
+                       ("floor_cut", lambda: floor_cut(vars_sb, loader_sb))):
         if not only or name in only:
             part()
     n, bad_n = len(sb.RESULTS), sb.RESULTS.count(False)

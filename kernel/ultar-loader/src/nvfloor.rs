@@ -5,7 +5,7 @@
 
 use crate::firmware::{self, Tcg2};
 use crate::uefi::{self, FileError, Handle, Pages};
-use ultar_loader::anchor::{self, Action, Index, Note, Provision, Tpm, Var};
+use ultar_loader::anchor::{self, Action, Index, Note, Provision, Raise, Step, Tpm, Var};
 use ultar_loader::floor::{self, Floor};
 use ultar_loader::image::{self as img, ImageError};
 use ultar_loader::msg_anker::{self, Line};
@@ -93,38 +93,46 @@ fn read_index(tcg: *mut Tcg2, index: u32, kind: Kind) -> Result<Index, Failed> {
     }
 }
 
-/// Creates or repairs the indices as `p` says.
+/// Creates, repairs or replaces the indices as `p` says.
 fn provision(tcg: *mut Tcg2, p: Provision) -> Result<Anchor, Failed> {
-    if p.undefine_counter {
-        command(tcg, tpm::undefine(COUNTER), "nv-undefine")?;
+    let (mut counter, mut base) = (0, 0);
+    for step in p.steps() {
+        match step {
+            Step::UndefineCounter => command(tcg, tpm::undefine(COUNTER), "nv-undefine")?,
+            Step::UndefineBase => command(tcg, tpm::undefine(BASE), "nv-undefine")?,
+            Step::DefineCounter => {
+                command(tcg, tpm::define(COUNTER, tpm::COUNTER_ATTRS), "nv-define")?;
+            }
+            Step::Increment => command(tcg, tpm::increment(COUNTER), "nv-increment")?,
+            Step::DefineBase => command(tcg, tpm::define(BASE, tpm::BASE_ATTRS), "nv-define")?,
+            Step::WriteBase => {
+                counter = read_value(tcg, COUNTER)?;
+                base = counter.wrapping_sub(p.floor);
+                command(tcg, tpm::write(BASE, base), "nv-write")?;
+            }
+            Step::LockBase => command(tcg, tpm::write_lock(BASE), "nv-write-lock")?,
+        }
     }
-    if p.undefine_base {
-        command(tcg, tpm::undefine(BASE), "nv-undefine")?;
-    }
-    if p.define_counter {
-        command(tcg, tpm::define(COUNTER, tpm::COUNTER_ATTRS), "nv-define")?;
-    }
-    if p.increment {
-        command(tcg, tpm::increment(COUNTER), "nv-increment")?;
-    }
-    let counter = read_value(tcg, COUNTER)?;
-    if p.define_base {
-        command(tcg, tpm::define(BASE, tpm::BASE_ATTRS), "nv-define")?;
-    }
-    let base = counter.wrapping_sub(p.floor);
-    command(tcg, tpm::write(BASE, base), "nv-write")?;
-    command(tcg, tpm::write_lock(BASE), "nv-write-lock")?;
     Ok(Anchor { tcg, counter, base })
 }
 
 impl Anchor {
-    /// Increments the counter until the TPM's floor is `target` (at most `anchor::MAX_INCREMENTS`
-    /// in this start; the next start goes on, `anchor::decide`).
-    pub fn raise(&mut self, target: u64) {
-        let n = anchor::increments(self.counter, self.base, target, anchor::MAX_INCREMENTS);
-        if n == 0 {
-            return;
-        }
+    /// Brings the TPM's floor to `target` (`anchor::raise`); `stored`: the variable holds it already.
+    pub fn raise(&mut self, target: u64, stored: bool) {
+        let n = match anchor::raise(self.counter, self.base, target, stored) {
+            Raise::Nothing => return,
+            Raise::Increment(n) => n,
+            Raise::Anew(p) => {
+                match provision(self.tcg, p) {
+                    Ok(a) => {
+                        *self = a;
+                        say_number(Line::Anchored, target);
+                    }
+                    Err(f) => say_failed(f),
+                }
+                return;
+            }
+        };
         for _ in 0..n {
             if let Err(f) = command(self.tcg, tpm::increment(COUNTER), "nv-increment") {
                 say_failed(f);
@@ -192,7 +200,7 @@ pub fn start(buf: &mut [u8]) -> (Floor, Option<Anchor>) {
     };
     let mut anchor = anchor;
     if let (Action::Raise(target), Some(a)) = (plan.action, anchor.as_mut()) {
-        a.raise(target);
+        a.raise(target, true);
     }
     (plan.floor, anchor)
 }
