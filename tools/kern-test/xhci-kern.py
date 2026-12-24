@@ -69,7 +69,7 @@ class Vm:
             pass
 
     def usb(self):
-        text = self.run("run /bin/busybox ls /sys/bus/usb/devices") or ""
+        text = self.run("busybox ls /sys/bus/usb/devices") or ""
         return sorted(set(re.findall(r"\b1-\d+\b", text)))
 
 
@@ -84,13 +84,17 @@ def check(what, good, more=""):
 
 
 def counts(vm):
-    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+)", vm.run("run /bin/busybox cat /proc/ultar/geraet") or "")
+    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+)", vm.run("busybox cat /proc/ultar/geraet") or "")
     return tuple(map(int, m.groups())) if m else None
 
 
 def storm(vm):
-    """The pointer moves and keys are typed for SECONDS while a program sleeps and wakes all the time."""
-    vm.run("run /bin/busybox sh -c 'while :; do busybox usleep 300; done' &", 10)
+    """The pointer moves and keys are typed while a program (xhci-last.sh, in the foreground) sleeps and wakes all the
+    time for SECONDS; whether it came to its end, and how many movements there were."""
+    start = len(vm.all)
+    vm.p.stdin.write(f"busybox sh /boot/efi/bin/xhci-last.sh {SECONDS:.0f}\r".encode())
+    vm.p.stdin.flush()
+    vm.read(1)
     end, n = time.time() + SECONDS, 0
     while time.time() < end:
         vm.monitor(*(f"mouse_move {1 if (n + k) % 2 else -1} 1" for k in range(4)))
@@ -98,14 +102,14 @@ def storm(vm):
             vm.monitor("sendkey shift")
         n += 4
         vm.read(0.004)
-    return n
+    return vm.read(60, re.compile(rb"LAST-ENDE\r?\n(?s:.*)ultar-kern:[^\n>]*> $"), start), n
 
 
 def interrupt(vm):
     check("the controller has its interrupt", b"interrupt vector" in vm.all)
     before = counts(vm)
-    moved = storm(vm)
-    after = counts(vm)
+    done, moved = storm(vm)
+    after = counts(vm) if done else None
     if check(f"the console answers after {moved} pointer movements in {SECONDS:.0f} s", after is not None) and before:
         n, delivered, missed = (b - a for a, b in zip(before, after))
         check("interrupts came and announced the reports", n > 100 and delivered > 100 and missed == 0,
@@ -128,7 +132,7 @@ def gives_up(vm):
         if turn <= 3:
             disks = vm.run("platten") or ""
             check(f"the stick is a disk again ({turn})", len(re.findall(r"^\d+: usb\S* .*?[1-9]", disks, re.M)) >= 1)
-    check("the system goes on", "lebt" in (vm.run("run /bin/busybox echo lebt | busybox cat") or ""))
+    check("the system goes on", (vm.run("busybox echo lebt") or "").count("lebt") == 2)
 
 
 with tempfile.TemporaryDirectory(prefix="xhci-kern-") as folder:
