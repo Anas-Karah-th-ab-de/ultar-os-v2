@@ -258,10 +258,19 @@ impl Surface {
         Ok(())
     }
 
-    /// Offers `text` on the system's clipboard (dropped when the compositor would refuse it).
-    fn offer(&mut self, text: String) -> Result<(), WindowError> {
-        if let Some(request) = self.clip.offer(text, Instant::now()) {
+    /// What was copied goes to the system's clipboard (dropped when the compositor would refuse
+    /// it); what is to be pasted is asked for.
+    fn clipboard<E: WebEngine>(&mut self, browser: &mut Browser<E>) -> Result<(), WindowError> {
+        let copied = browser.take_copy();
+        if let Some(request) = copied.and_then(|text| self.clip.offer(text, Instant::now())) {
             self.client.send(&request)?;
+        }
+        if browser.take_paste() {
+            match self.clip.read(Instant::now()) {
+                Some(request) => self.client.send(&request)?,
+                // what the page copied itself is still pasted
+                None => browser.pasted(None)?,
+            }
         }
         Ok(())
     }
@@ -471,16 +480,7 @@ pub fn run<E: WebEngine>(
             .tick(s.started.elapsed().as_millis() as u64)
             .map_err(WindowError::from);
         survive(browser, r)?;
-        if let Some(text) = browser.take_copy() {
-            s.offer(text)?;
-        }
-        if browser.take_paste() {
-            match s.clip.read(Instant::now()) {
-                Some(request) => s.client.send(&request)?,
-                // what the page copied itself is still pasted
-                None => browser.pasted(None)?,
-            }
-        }
+        s.clipboard(browser)?;
         s.announce(browser)?;
         let surface = s.window.surface();
         s.tree.tell(&mut s.client, surface, browser.ui_mut())?;
