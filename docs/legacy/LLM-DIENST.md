@@ -65,6 +65,7 @@ Das `ultar-llm` im Abbild läuft auf jedem PC; llama.cpp rechnet darin nur mit S
 Bau für x86-64-v3 (`scripts/build-ultar-llm-avx2.sh` → `/usr/lib/ultar/llm-avx2`, im Release-Bau über `LLM_AVX2_DIR`).
 `serve` übergibt an ihn, wenn Prozessor und Kern AVX2 tragen (`src/cpubuild.rs`; nach der Grafikeinheit gefragt);
 `ULTAR_LLM_AVX2=0` schaltet das ab. `ultar-llm version` nennt den Bau (`AVX2`).
+Welcher Bau am Gerät wirklich rechnet, prüft `tools/helfer/geraet-modell.sh` (über SSH, liest nur und stellt eine Frage).
 
 ## Rechenkern `infer` (eigener Rechenweg auf der Grafik, seit 13.12.2026)
 Der Bau mit Grafikeinheit (`gpu-vulkan`, `scripts/build-ultar-llm-gpu.sh`) enthält zusätzlich den eigenen
