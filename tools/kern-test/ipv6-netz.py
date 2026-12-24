@@ -96,19 +96,20 @@ class Tcp:
             self.una = max(self.una, ack)
         if data or flags & 1:
             self.early[seq] = (data, flags & 1)
-        # what came ahead of a gap waits until it is closed, as at every receiver
+        # what came ahead of a gap waits until it is closed, as at every receiver (pieces may overlap)
         ended = False
-        while self.rcv in self.early:
-            piece, last = self.early.pop(self.rcv)
-            self.rcv += len(piece)
-            self.taken += len(piece)
-            ended = ended or last
-            if last:
+        for at in sorted(self.early):
+            piece, last = self.early[at]
+            if at > self.rcv:
                 break
-        if ended:
-            self.rcv += 1
-            if self.ports[0] == 9000:
-                self.out, self.end = b"BEKOMMEN %d\n" % self.taken, True
+            del self.early[at]
+            new = max(0, at + len(piece) - self.rcv)
+            self.rcv += new
+            self.taken += new
+            if last and at + len(piece) == self.rcv:
+                ended, self.rcv = True, self.rcv + 1
+        if ended and self.ports[0] == 9000:
+            self.out, self.end = b"BEKOMMEN %d\n" % self.taken, True
         if data or flags & 1:
             self.say(16)
         self.give()
