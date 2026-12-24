@@ -174,10 +174,12 @@ fn one_window_is_seen_and_operated_from_the_other_device() {
 
     // still there after the time the desk's person had for an answer
     std::thread::sleep(LONG.saturating_sub(begun.elapsed()));
+    watch.look();
+    assert_eq!(watch.ended, None);
+    assert_eq!(desk.view_state(), watched);
     laptop.display.press(&[SHIFT], TAB);
     types(&laptop, &app, &SALAM_LA[..1], "سلام لاس");
     assert!(wait_until(WAIT, || watch.sees(&desk.display, id)));
-    assert_eq!(watch.ended, None);
 
     stop_and_refuse(&desk, &mut watch, &desk_id);
 }
