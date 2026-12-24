@@ -44,6 +44,9 @@ fn spec(name: &str, body: &str) -> ServiceSpec {
     ServiceSpec::parse(body, name).unwrap()
 }
 
+/// A service that sleeps until it is called, and does not stay when nobody needs it.
+const SLEEPS: &str = "restart = \"on-failure\"\nwake = [\"call:x\"]\nidle_stop = 60";
+
 fn supervisor(dir: &std::path::Path, specs: Vec<ServiceSpec>) -> Supervisor {
     let env = Environment {
         launcher: fake_launcher(dir),
@@ -470,13 +473,16 @@ fn a_one_time_step_says_so_on_its_exit_line() {
                 "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 3\"]\noneshot = true",
             ),
             spec("daemon", "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 0\"]"),
+            spec("sleeper", &format!("exec = \"/bin/true\"\n{SLEEPS}")),
+            spec("faulty", &format!("exec = \"/bin/false\"\n{SLEEPS}")),
+            spec("ended", &format!("exec = \"/bin/sleep\"\nargs = [\"30\"]\n{SLEEPS}")),
         ],
     );
     let seen = std::rc::Rc::clone(&lines);
     sup.journal = Box::new(move |line| seen.borrow_mut().push(line.to_owned()));
     assert!(drive(&mut sup, |_| {
         let l = lines.borrow();
-        ["named", "plain", "broken", "daemon"]
+        ["named", "plain", "broken", "daemon", "sleeper", "faulty"]
             .iter()
             .all(|n| l.iter().any(|x| x.starts_with(&format!("exit {n} "))))
     }));
@@ -510,8 +516,14 @@ fn a_one_time_step_says_so_on_its_exit_line() {
         "{}",
         exit_of("daemon")
     );
+    // a service that ends because nobody needs it is at rest; a failure of it is one, and so
+    // is not what the service manager itself ended
+    assert!(exit_of("sleeper").ends_with(" at rest"), "{}", exit_of("sleeper"));
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
+    for name in ["daemon", "faulty", "ended"] {
+        assert!(!exit_of(name).contains("rest"), "{}", exit_of(name));
+    }
 }
 
 #[test]

@@ -39,11 +39,13 @@ publish  = ["devices.capabilities", "devices.driver_state"]
 # settings (settings.get, settings.changed) and maps them onto its policy under
 # the ceiling of update.conf; it notifies through notifyd (notify.post) and
 # watches the mounted drives (volumes.state) to offer an update from a stick.
+# net.state says whether the connection is metered: the automatic run waits on
+# a metered one.
 [[rule]]
 identity = "system.updated"
 register = ["update"]
 publish  = ["update.progress"]
-subscribe = ["settings.changed", "volumes.state"]
+subscribe = ["settings.changed", "volumes.state", "net.state"]
 call     = ["settings.ping", "devices.ping", "settings.get", "notify.post"]
 
 # Service manager (ultar-init): offers `init` (status and control of the

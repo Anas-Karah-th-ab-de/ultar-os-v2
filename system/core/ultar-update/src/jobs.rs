@@ -198,16 +198,21 @@ impl<B: BootControl> Core<B> {
         let _ = write_atomic(&self.next_check_path(), format!("{due}\n").as_bytes());
     }
 
-    /// True when an automatic run is due: none is on record, the recorded time has come, or
-    /// the record lies further ahead than one interval (clock was set back, or damage).
+    /// True when an automatic run is due.
     pub fn automatic_due(&self, interval_secs: u64) -> bool {
+        self.automatic_due_at(interval_secs) <= self.clock.now_unix()
+    }
+
+    /// When the next automatic run is due; 0 when none is on record or the record lies further
+    /// ahead than one interval (clock was set back, or damage).
+    pub(crate) fn automatic_due_at(&self, interval_secs: u64) -> u64 {
         let recorded = read_bounded(&self.next_check_path(), 32)
             .ok()
             .flatten()
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .and_then(|text| text.trim().parse::<u64>().ok());
-        let now = self.clock.now_unix();
-        recorded.is_none_or(|due| now >= due || due - now > interval_secs)
+        let latest = self.clock.now_unix().saturating_add(interval_secs);
+        recorded.filter(|due| *due <= latest).unwrap_or(0)
     }
 
     /// Runs the automatic job now if no operation is running.

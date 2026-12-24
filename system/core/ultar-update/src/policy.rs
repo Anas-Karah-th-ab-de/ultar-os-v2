@@ -75,6 +75,22 @@ impl Policy {
         }
     }
 
+    /// Whether a part of the window that begins between `from` and `until` (seconds since 1970)
+    /// is over within `length` seconds – whoever looks only every `length` seconds misses it.
+    /// Without a window nothing passes.
+    pub fn passes_within(&self, from: u64, until: u64, length: u64) -> bool {
+        const DAY: u64 = 86_400;
+        let Some((start, end)) = self.window.filter(|(start, end)| start != end) else {
+            return false;
+        };
+        let (start, end) = (u64::from(start) * 60, u64::from(end) * 60);
+        let after = |of: u64, at: u64| (of + DAY - at % DAY) % DAY;
+        if self.in_window(from) {
+            return after(end, from) < length;
+        }
+        from + after(start, from) <= until && after(end, start) < length
+    }
+
     /// May automatic work run now? `metered`: what the network service reported
     /// (`None` = unknown, treated as metered).
     pub fn automatic_allowed(&self, now: u64, metered: Option<bool>) -> Result<(), AutoBlock> {
@@ -253,11 +269,25 @@ mod tests {
         assert!(!day.in_window(at(0, 59)));
         assert!(day.in_window(at(1, 0)));
         assert!(!day.in_window(at(2, 0)));
+        // a look every hour: a long window is seen, a short one could pass between two looks
+        let hour = 3600;
+        let missed = |p: &Policy, now: u64| p.passes_within(now, now + hour, hour);
+        assert!(!missed(&night, at(22, 30)) && !missed(&night, at(23, 0)));
+        assert!(missed(&night, at(4, 1)), "its last hour");
+        assert!(!missed(&night, at(12, 0)));
+        let short = Policy {
+            window: Some((23 * 60 + 50, 10)),
+            ..Policy::default()
+        };
+        assert!(!missed(&short, at(22, 49)) && missed(&short, at(22, 50)));
+        assert!(missed(&short, at(23, 50)) && missed(&short, at(0, 9)));
+        assert!(!missed(&short, at(0, 10)));
         let same = Policy {
             window: Some((7, 7)),
             ..Policy::default()
         };
         assert!(same.in_window(at(15, 0)));
+        assert!(!missed(&same, at(15, 0)) && !missed(&Policy::default(), at(15, 0)));
     }
 
     #[test]

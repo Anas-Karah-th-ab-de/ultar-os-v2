@@ -2,7 +2,7 @@
 //! bus together.
 
 use crate::bootctl::BootControl;
-use crate::busfront::{serve, BusPublisher};
+use crate::busfront::{serve_while_needed, BusPublisher};
 use crate::clock::SystemClock;
 use crate::commit::BootOutcome;
 use crate::config::{BootStore, ConfigError, DaemonConfig};
@@ -10,12 +10,13 @@ use crate::engine::{Engine, Environment};
 use crate::error::UpdateError;
 use crate::fault::CancelFlag;
 use crate::filectl::FileBootControl;
-use crate::follow::{follow_settings, follow_volumes};
+use crate::follow::{follow_network, follow_settings, follow_volumes};
 use crate::fsutil::{create_private_dir, read_bounded};
 use crate::health::{BusHealth, FsSpace, HealthCheck};
 use crate::net::HttpSource;
 use crate::notify::{BusPost, NotifyingPublisher};
 use crate::partctl::PartitionBootControl;
+use crate::rest::Rest;
 use crate::runstate::RunState;
 use crate::service::{Core, SourceFactory};
 use crate::settings::UpdateSettings;
@@ -25,7 +26,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::{BusError, Client, ClientOptions};
+use ultar_bus::messages::net::NetState;
+use ultar_bus::{BusError, Client, ClientOptions, ServiceEndpoint};
+use ultar_svckit::quiet::Quiet;
 
 /// Environment variable with the bus socket path (used when `--socket` is absent).
 pub const SOCKET_ENV: &str = "ULTAR_BUS_SOCKET";
@@ -167,6 +170,8 @@ impl SourceFactory for ServerSources {
 
 /// The timer wakes at least this often (seconds) to see whether an automatic run is due.
 pub const TIMER_WAKE: u64 = 5 * 60;
+/// How long the first automatic run waits for the person's settings.
+const SETTINGS_WAIT: Duration = Duration::from_secs(30);
 
 /// Takes the exclusive lock of the state directory (file `lock` in it, created with the
 /// directory if needed). A second daemon on the same state gets [`UpdateError::Busy`] and
@@ -232,6 +237,8 @@ pub struct Hooks<'a> {
     /// Called when the record of the running slot named another version than the running image and was
     /// written again from the image ([`Engine::adopt_running_image`]): the recorded version, the image's.
     pub adopted: &'a dyn Fn(Version, Version),
+    /// Called when the service ends because nobody needed it (see [`crate::rest`]).
+    pub left: &'a dyn Fn(),
     /// Registers what has to happen on a stop signal. Returns `false` when the stop has
     /// already begun (the action is then not registered and the daemon ends at once).
     pub on_stop: &'a dyn Fn(Box<dyn FnOnce() + Send>) -> bool,
@@ -251,8 +258,8 @@ fn register_stop(hooks: &Hooks<'_>, cancel: &Arc<CancelFlag>, client: &Client) -
     registered
 }
 
-/// Runs the daemon until the bus connection ends or a stop is requested through
-/// [`Hooks::on_stop`]. A stop ends a running operation at its next checkpoint without clean-up
+/// Runs the daemon until nobody needs it ([`crate::rest`]), the bus connection ends or a stop is
+/// requested through [`Hooks::on_stop`]. A stop ends a running operation at its next checkpoint without clean-up
 /// (the same as a power loss, which every step survives), then closes the bus connection.
 pub fn run(args: &DaemonArgs, hooks: Hooks<'_>) -> Result<(), DaemonError> {
     let config = load_config(&args.config)?;
@@ -339,48 +346,62 @@ fn run_with<B: BootControl + 'static>(
     if cancel.is_stopping() {
         return Ok(());
     }
-    let endpoint = client.register(crate::contract::SERVICE)?;
+    let notes = (settings, poster, run_state);
+    let endpoint = start_followers(core.clone(), &client, config, notes)?;
     (hooks.ready)(outcome);
-    let notes = (poster, run_state);
-    start_followers(core.clone(), client.clone(), config, settings, notes);
     start_timer(core.clone(), u64::from(config.check_interval_minutes) * 60);
-    serve(core, endpoint);
+    let rest = Rest::new(client, Quiet::from_env());
+    if serve_while_needed(core, endpoint, Some(rest)) {
+        (hooks.left)();
+    }
     Ok(())
 }
 
-/// Spawns the threads that follow the person's settings (mapped onto the policy under the
-/// ceiling) and the mounted drives (the offer of an update from a stick). The shared settings
-/// gate the notifications and the drive offer.
+/// Offers the service on the bus and spawns the threads that follow the person's settings
+/// (mapped onto the policy under the ceiling), the network and the mounted drives (the offer of
+/// an update from a stick). The shared settings gate the notifications and the drive offer.
+/// What settings and network say now is known before the first call is answered.
 fn start_followers<B: BootControl + 'static>(
     core: Arc<Core<B>>,
-    client: Client,
+    client: &Client,
     config: &DaemonConfig,
-    settings: Arc<Mutex<UpdateSettings>>,
-    (poster, run_state): (Arc<BusPost>, Arc<RunState>),
-) {
+    (settings, poster, run_state): (Arc<Mutex<UpdateSettings>>, Arc<BusPost>, Arc<RunState>),
+) -> Result<ServiceEndpoint, DaemonError> {
+    let network = client.subscribe::<NetState>();
     follow_settings(
-        core,
+        core.clone(),
         client.clone(),
         config.ceiling.clone(),
         settings.clone(),
     );
+    let endpoint = client.register(crate::contract::SERVICE)?;
+    // (without the right to it, `update.network` is what says whether the network is metered)
+    if let Ok(states) = network {
+        follow_network(core, states);
+    }
     follow_volumes(
-        client,
+        client.clone(),
         config.access.offline_roots.clone(),
         settings,
         poster,
         run_state,
     );
+    Ok(endpoint)
 }
 
-/// The timer thread lives as long as the process. It wakes often and asks whether a run is
-/// due; the due time is stored on disk, so short uptimes do not starve the check.
+/// The timer thread lives as long as the process. It wakes often (and at once when the network
+/// becomes usable) and asks whether a run is due; the due time is stored on disk, so short
+/// uptimes do not starve the check.
 fn start_timer<B: BootControl + 'static>(core: Arc<Core<B>>, interval: u64) {
     let _ = std::thread::Builder::new()
         .name("update-timer".into())
-        .spawn(move || loop {
-            let _ = core.tick_if_due(interval);
-            std::thread::sleep(Duration::from_secs(interval.min(TIMER_WAKE)));
+        .spawn(move || {
+            core.alarm.wait_settled(SETTINGS_WAIT);
+            loop {
+                let _ = core.tick_if_due(interval);
+                core.alarm
+                    .wait(Duration::from_secs(interval.min(TIMER_WAKE)));
+            }
         });
 }
 

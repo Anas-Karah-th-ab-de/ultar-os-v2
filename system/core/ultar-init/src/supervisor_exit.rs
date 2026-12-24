@@ -3,7 +3,7 @@
 use super::{signal_group, signal_leftovers, Shutdown, Supervisor, FLUSH_WAIT};
 use crate::launch::LaunchFailure;
 use crate::spec::Restart;
-use crate::unit::{PipeNews, Run, UnitState};
+use crate::unit::{PipeNews, Run, Unit, UnitState};
 use nix::sys::signal::Signal;
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
@@ -27,6 +27,20 @@ fn after_failure(restart: Restart, pause: Option<Duration>, now: Instant) -> Uni
             until: now + crate::unit::MAX_BACKOFF,
         },
         (None, _) => UnitState::Failed,
+    }
+}
+
+/// What the exit line says about an end that belongs to the plan (the boot checks let only
+/// these end with code 0): a one-time step is done, with its description when it has one; a
+/// service that nobody needs is at rest until something wakes it.
+fn end_mark(unit: &Unit, exit: Exit) -> String {
+    let life = &unit.spec.life;
+    let by_itself = unit.state == UnitState::Running && exit == Exit::Code(0);
+    match &life.description {
+        Some(what) if life.oneshot => format!(" one-time step done: {what}"),
+        None if life.oneshot => " one-time step done".to_owned(),
+        _ if by_itself && life.idle_stop.is_some() => " at rest".to_owned(),
+        _ => String::new(),
     }
 }
 
@@ -95,24 +109,16 @@ impl Supervisor {
             crate::groups::remove(group);
         }
         let ran = now.saturating_duration_since(run.since);
-        // every one-time step says so on its exit line (the boot checks let only these end
-        // with code 0), with its description when it has one
-        let step = self
-            .units
-            .get(&name)
-            .filter(|unit| unit.spec.life.oneshot)
-            .map(|unit| match &unit.spec.life.description {
-                Some(what) => format!(" one-time step done: {what}"),
-                None => " one-time step done".to_owned(),
-            })
-            .unwrap_or_default();
+        let unit = self.units.get(&name);
+        let mark = unit.map(|unit| end_mark(unit, exit)).unwrap_or_default();
+        let step = unit.is_some_and(|unit| unit.spec.life.oneshot);
         self.note(&format!(
-            "exit {name} pid={pid} {} ran_ms={}{step}",
+            "exit {name} pid={pid} {} ran_ms={}{mark}",
             exit_word(exit),
             ran.as_millis()
         ));
         // why a step failed: its journal lies on the device, this line is on every console log
-        if let (true, false, Some(last)) = (exit != Exit::Code(0), step.is_empty(), run.last_line) {
+        if let (true, true, Some(last)) = (exit != Exit::Code(0), step, run.last_line) {
             self.note(&format!("output {name}: {last}"));
         }
         self.decide(&name, exit, ran, now);
