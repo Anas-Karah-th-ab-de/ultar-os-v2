@@ -454,7 +454,7 @@ impl Driver for Drv {
             st
         };
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         let mut nic = Nic { name: name.clone(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default(), e610, link_cache: core::sync::atomic::AtomicU32::new(0), link_asked: core::sync::atomic::AtomicU64::new(0) };
         let verb = if link { format!("steht ({mbit} Mbit/s)") } else { format!("fehlt – Schleifentest: {}", nic.schleifentest()) };
         // Bei MSI-X: hat die Schleife/der Verkehr Unterbrechungen ausgelöst? (Beleg der Zustellung)

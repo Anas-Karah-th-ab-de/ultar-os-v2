@@ -11,6 +11,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{fence, Ordering};
+use ultar_ringe::wache::{Wache, NETZ_MS};
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -87,6 +88,8 @@ struct Nic {
     tx_comp: Ring,
     tx_bufs: u64,
     tx_busy: usize,
+    /// Frames handed over, and the watch over the ones under way ([`NetDev::stuck`]).
+    sent: (u64, Wache),
     rx: [Ring; 2],
     rx_bufs: [u64; 2],
     rx_comp: Ring,
@@ -279,12 +282,12 @@ impl Driver for Drv {
 
         let link = cmd(vd, CMD_GET_LINK);
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         crate::kprintln!(
             "[vmxnet3] {name}: MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {} ({} Mbit/s)",
             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], if link & 1 != 0 { "steht" } else { "fehlt" }, link >> 16
         );
-        nl.push(Box::new(Nic { name, pt, vd, mac, tx, tx_comp, tx_bufs, tx_busy: 0, rx, rx_bufs, rx_comp, qd, tx_data, shared }));
+        nl.push(Box::new(Nic { name, pt, vd, mac, tx, tx_comp, tx_bufs, tx_busy: 0, sent: (0, Wache::default()), rx, rx_bufs, rx_comp, qd, tx_data, shared }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -364,8 +367,14 @@ impl NetDev for Nic {
         fence(Ordering::SeqCst);
         self.tx.advance();
         self.tx_busy += 1;
+        self.sent.0 += 1;
         w(self.pt, PT_TXPROD, self.tx.next as u32);
         Ok(())
+    }
+    fn stuck(&mut self, now: u64) -> bool {
+        self.reap_tx();
+        let link = cmd(self.vd, CMD_GET_LINK);
+        link == u32::MAX || self.sent.1.blick(now, link & 1 != 0 && self.tx_busy > 0, self.sent.0 - self.tx_busy as u64, NETZ_MS)
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         // (at most both rings' worth of unusable completions per call, see `reap_tx`)

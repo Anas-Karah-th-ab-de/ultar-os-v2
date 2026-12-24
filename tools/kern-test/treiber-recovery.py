@@ -141,7 +141,7 @@ class Klasse:
         seen = vm.log[at:].decode("utf-8", "replace")
         if art == "haengt" and "haengt (" not in seen:
             self.fail(f"{art}: der kern hat den haengenden treiber nicht beendet")
-        if art == "domaene" and not ("falsche domaene (fremde tabelle) - eintrag wiederhergestellt" in seen and gone):
+        if art == "domaene" and not (vm.wait(b"falsche domaene (fremde tabelle) - eintrag wiederhergestellt", 5, at) and gone):
             self.fail(f"{art}: der kern hat die falsche domaene nicht gefunden")
         if gone:
             how = "Kern beendet" if " haengt (" in seen or "wird beendet" in seen else "Treiber bricht ab" if art in ("unsinn", "dma-weg") else "beendet"

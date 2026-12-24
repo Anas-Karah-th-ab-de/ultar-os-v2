@@ -73,7 +73,7 @@ fn small_bar_alone(d: &PciDev, i: usize, page: u64) -> bool {
     let touches = |b: &crate::pci::Bar| !b.io && b.size != 0 && b.addr < page + 4096 && b.addr + b.size > page;
     crate::driver::DEVICES.lock().iter().all(|other| {
         let same = (other.dev.bus, other.dev.dev, other.dev.func) == (d.bus, d.dev, d.func);
-        other.dev.bars.iter().enumerate().all(|(j, b)| (same && j == i) || !b.as_ref().is_some_and(touches))
+        other.gone || other.dev.bars.iter().enumerate().all(|(j, b)| (same && j == i) || !b.as_ref().is_some_and(touches))
     })
 }
 

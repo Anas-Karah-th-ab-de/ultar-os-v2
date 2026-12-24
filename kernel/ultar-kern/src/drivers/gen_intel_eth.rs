@@ -5,11 +5,11 @@
 //! Auftrag: werkstatt/auftraege/intel-eth.md · Status: ausgeschrieben, in QEMU (e1000, e1000e) geprüft.
 
 use ultar_ringe::e1000::Empfang;
+use ultar_ringe::wache::{fertige, Wache, NETZ_MS};
 use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
-use alloc::format;
 use alloc::string::String;
 
 pub struct Drv;
@@ -63,6 +63,10 @@ struct Nic {
     /// Receive check (DD, EOP, error bits, length; a frame split over descriptors is dropped whole).
     rx_check: ultar_ringe::e1000::Rx,
     tx_next: usize,
+    /// Frames handed over and finished, and the watch over them ([`NetDev::stuck`]).
+    sent: u64,
+    done: u64,
+    watch: Wache,
 }
 
 /// Register `o` of the NIC: `b` is always its BAR0 (`mmio`, mapped uncached by the PCI scan) and
@@ -180,12 +184,12 @@ impl Driver for Drv {
         let status = r(m, STATUS);
         let speed = link_speed(status);
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         crate::kprintln!(
             "[intel-eth] {name}: {:04x} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {} {}",
             d.device, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], if link { "steht" } else { "fehlt" }, speed
         );
-        nl.push(Box::new(Nic { name, mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default() }));
+        nl.push(Box::new(Nic { name, mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, rx_check: Default::default(), sent: 0, done: 0, watch: Wache::default() }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -199,7 +203,7 @@ impl Driver for Drv {
         w(m, TCTL, 0);
         w(m, IMC, 0xffff_ffff);
         w(m, CTRL, r(m, CTRL) | (1 << 26));
-        if !wait(|| r(m, CTRL) & (1 << 26) == 0, 500) {
+        if !wait(|| r(m, CTRL) & (1 << 26) == 0 || r(m, CTRL) == u32::MAX, 500) {
             return Err(String::from("reset did not finish"));
         }
         Ok(())
@@ -260,9 +264,15 @@ impl NetDev for Nic {
         // Länge, CMD = EOP | IFCS | RS, Status löschen
         dw(d + 8, n as u64 | ((1u64 | 2 | 8) << 24));
         self.tx_next = (i + 1) % N;
+        self.sent += 1;
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         w(self.mmio, TDT, self.tx_next as u32);
         Ok(())
+    }
+    fn stuck(&mut self, now: u64) -> bool {
+        let status = r(self.mmio, STATUS);
+        self.done = fertige(self.done, self.sent, N, |i| dr::<u8>(self.tx_ring + i as u64 * 16 + 12) & 1 != 0);
+        status == u32::MAX || self.watch.blick(now, status & 2 != 0 && self.done < self.sent, self.done, NETZ_MS)
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let i = self.rx_next;

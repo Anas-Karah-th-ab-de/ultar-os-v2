@@ -1,0 +1,16 @@
+[package]
+name = "ultar-acpi"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "ACPI for the Ultar kernel as far as it goes without running AML: table headers and checksums, who handles PCIe errors (HEST), and the devices the firmware describes (DSDT/SSDT read as data: names, ids, addresses) - pure, no_std, bounded"
+
+[lib]
+name = "ultar_acpi"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

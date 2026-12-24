@@ -1,8 +1,8 @@
 //! „Falsche Domäne“ (OFFEN-PLAN 7.27): der Eintrag, der ein Gerät auf seine Seitentabelle zeigt, gegen das,
 //! was der Kern dort geschrieben hat (`ultar_iommu::kontext`, host-getestet). Zeigt er auf eine fremde Tabelle,
 //! erreicht das Gerät die Puffer eines anderen Geräts und seine eigenen nicht mehr; ohne Vergleich fiele das nur
-//! auf, wenn dabei ein DMA-Fehler entsteht. Verglichen wird vor jedem Binden ([`ready`]), bei jedem DMA-Fehler
-//! ([`on_fault`]) und einmal je Sekunde für alle Geräte ([`watch`]).
+//! auf, wenn dabei ein DMA-Fehler entsteht. Verglichen wird vor jedem Binden ([`ready`]), wenn ein Treiberprozess das
+//! Gerät zurückgibt ([`returned`]), bei jedem DMA-Fehler ([`on_fault`]) und einmal je Sekunde für alle Geräte ([`watch`]).
 //!
 //! Ein falscher Eintrag wird durch den richtigen ersetzt, und jede Einheit verwirft, was sie davon zwischengespeichert
 //! hat; bestätigt eine das nicht, bleibt das Gerät bis zum Neustart gestoppt (fail-closed). Hält ein Treiberprozess
@@ -30,7 +30,7 @@ fn read(at: u64) -> u64 {
 }
 
 /// Writes the words `e` at `at`, first word 0 (not present) until the others stand.
-fn write(at: u64, e: &[u64]) {
+pub(super) fn write(at: u64, e: &[u64]) {
     // SAFETY: as in `read`; the caller holds the lock of the domains.
     let put = |i: usize, v: u64| unsafe { core::ptr::write_volatile((at + i as u64 * 8) as *mut u64, v) };
     put(0, 0);
@@ -85,6 +85,11 @@ fn restore(d: &Domain) -> Result<(), Unconfirmed> {
     forget(d.ctx, [d.did, named])
 }
 
+/// Puts the entry of a device in force that was plugged in (`neu.rs`); `true`: every unit confirmed it.
+pub(super) fn enter(d: &Domain) -> bool {
+    restore(d).is_ok()
+}
+
 /// One device found wrong: what was wrong and whether every unit confirmed the right entry.
 type Finding = (DmaDev, Wrong, bool);
 
@@ -98,7 +103,12 @@ fn look(which: impl Fn(&Domain) -> bool) -> Vec<Finding> {
 }
 
 /// Reports a finding; a device no unit confirmed stops, a driver process that holds it ends.
-fn act(&(dev, w, confirmed): &Finding) {
+fn act(f: &Finding) {
+    tell(f);
+    crate::svcdev::pci::falsche_domaene(f.0.bus, f.0.dev, f.0.func);
+}
+
+fn tell(&(dev, w, confirmed): &Finding) {
     FOUND.fetch_add(1, Ordering::Relaxed);
     let (b, d, f) = (dev.bus, dev.dev, dev.func);
     crate::kprintln!(
@@ -109,7 +119,6 @@ fn act(&(dev, w, confirmed): &Finding) {
     if !confirmed {
         stop_device(dev, Why::Unconfirmed);
     }
-    crate::svcdev::pci::falsche_domaene(b, d, f);
 }
 
 fn on() -> bool {
@@ -122,6 +131,14 @@ pub fn ready(dev: DmaDev) -> bool {
     let found = if on() { look(|d| (d.bus, d.dev, d.func) == (dev.bus, dev.dev, dev.func)) } else { Vec::new() };
     found.iter().for_each(act);
     found.iter().all(|f| f.2)
+}
+
+/// `dev` goes back to the kernel (its driver process ended, or ends right now because the device failed): its entry is
+/// right before its buffers are freed – with a wrong one they would leave a domain the device is not in.
+pub fn returned(dev: DmaDev) {
+    if on() {
+        look(|d| (d.bus, d.dev, d.func) == (dev.bus, dev.dev, dev.func)).iter().for_each(tell);
+    }
 }
 
 /// A DMA fault of `bus:dev.func`: `true` when its entry was wrong (now restored, reported).

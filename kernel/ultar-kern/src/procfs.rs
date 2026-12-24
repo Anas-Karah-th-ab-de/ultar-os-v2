@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pcie", "acpi", "pci-griffe", "ausgeworfen", "absturz"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -60,6 +60,9 @@ pub fn open(path: &str) -> Option<Node> {
             "ext4" => file(crate::ext4::cache_text()),
             // DMA protection: every device's domain and what it maps (OFFEN-PLAN 7.12)
             "iommu" => file(crate::iommu::text()),
+            "pcie" => file(crate::pcie::text()),
+            // the firmware's tables and the devices they describe
+            "acpi" => file(crate::devices::acpi::text()),
             // devices driven by driver processes (svcdev/pci.rs)
             "pci-griffe" => file(crate::svcdev::pci::text()),
             // ejected drives that are still put in (fs_late.rs)

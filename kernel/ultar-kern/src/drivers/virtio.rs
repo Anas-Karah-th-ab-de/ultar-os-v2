@@ -170,6 +170,28 @@ impl Transport {
         Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0, writable: vec![0; size as usize], out: vec![None; size as usize] })
     }
 
+    /// Tells the device its queue `q` again after a reset and [`Transport::negotiate`]: empty, in its old pages.
+    pub fn again(&self, q: &mut Queue) -> crate::driver::Result<()> {
+        let c = self.common;
+        w16(c + 22, q.idx);
+        if r16(c + 24) < q.size {
+            return Err(alloc::format!("Warteschlange {} fehlt", q.idx));
+        }
+        w16(c + 24, q.size);
+        for page in [q.desc, q.avail, q.used] {
+            // SAFETY: a ring page of this queue (`dma_alloc`); the device was reset and uses none of them.
+            unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE as usize) };
+        }
+        (q.last_used, q.free_head) = (0, 0);
+        q.writable.fill(0);
+        q.out.fill(None);
+        w64(c + 32, q.desc);
+        w64(c + 40, q.avail);
+        w64(c + 48, q.used);
+        w16(c + 28, 1);
+        Ok(())
+    }
+
     /// Device reset (status 0): the device stops using every queue. `false`: it did not confirm.
     pub fn reset(&self) -> bool {
         w8(self.common + 20, 0);

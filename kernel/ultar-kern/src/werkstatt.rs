@@ -31,7 +31,7 @@ pub fn norm(class: u8, sub: u8, pif: u8, vendor: u16) -> (&'static str, &'static
 pub fn missing() -> alloc::vec::Vec<String> {
     let devs = DEVICES.lock();
     let mut out = alloc::vec::Vec::new();
-    for b in devs.iter().filter(|b| b.driver.is_none()) {
+    for b in devs.iter().filter(|b| b.driver.is_none() && !b.gone) {
         let d = &b.dev;
         let (kind, spec) = norm(d.class, d.subclass, d.prog_if, d.vendor);
         if kind == "bruecke" {

@@ -2,7 +2,7 @@
 //! plays 2 s of a 440 Hz tone through the output ring at the pace of the card and records at the
 //! same time. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered).
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
-//! nothing; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
+//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
 //! – the card must play it on both – and switches it off again).
 
 use std::io::{Read, Write};
@@ -13,6 +13,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let output_only = args.iter().any(|a| a == "--output-only");
     let mono = args.iter().any(|a| a == "--mono");
+    let seconds = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--sekunden="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(2);
     let node = args
         .iter()
         .find(|a| !a.starts_with("--"))
@@ -30,7 +35,7 @@ fn main() {
     let (mut written, mut recorded) = (0usize, 0usize);
     let start = Instant::now();
     let mut buf = vec![0u8; 16384];
-    while start.elapsed() < Duration::from_secs(2) {
+    while start.elapsed() < Duration::from_secs(seconds) {
         let at = written % tone.len();
         let end = (at + 7680).min(tone.len());
         if let Ok(n) = f.write(&tone[at..end]) {

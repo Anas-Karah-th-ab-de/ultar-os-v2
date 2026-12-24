@@ -70,6 +70,7 @@ pub(in super::super) fn build(
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_unity));
     LEVELS.store(levels, Ordering::Relaxed);
+    super::super::neu::note(DOMAIN_IDS, 0);
     let ram = ram_regions(boot);
     let ranges = normalized(ram.iter().copied().chain(all_unity.iter().copied()).collect(), levels);
     Some(Built { devtab, dids, own: n, edges, ranges, ram_n: ram.len(), unity: regions.len(), top_mib: crate::mem::top(boot) >> 20 })

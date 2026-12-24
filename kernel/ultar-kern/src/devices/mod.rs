@@ -10,9 +10,11 @@
 //!
 //! The PCI device table is `driver::DEVICES`; this module changes it only under [`CONTROL`].
 
+pub mod acpi;
 pub mod events;
+pub mod hotplug;
 pub mod platform;
-mod recover;
+pub mod recover;
 pub mod sysfs;
 mod sysfs_char;
 pub mod usb;
@@ -52,12 +54,19 @@ pub static CONTROL: Mutex<()> = Mutex::new(());
 /// Drivers turned off through `ultar_enabled`: they bind nothing until turned on again.
 static OFF: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
-/// The place of a block device whose driver was unbound: every access fails.
-struct DetachedDisk(String);
+/// The place of a block device whose driver was unbound: every access fails. `pulled`: it was plugged out, what is
+/// mounted from it goes ([`BlockDev::gone`]), and nothing takes its place again.
+struct DetachedDisk {
+    name: String,
+    pulled: bool,
+}
 
 impl BlockDev for DetachedDisk {
     fn name(&self) -> String {
-        self.0.clone()
+        self.name.clone()
+    }
+    fn gone(&self) -> bool {
+        self.pulled
     }
     fn sectors(&self) -> u64 {
         0
@@ -140,7 +149,7 @@ pub fn state(b: &crate::driver::Bound) -> &'static str {
 
 /// Index of the PCI function called `name` in `DEVICES`.
 fn find(name: &str) -> Option<usize> {
-    DEVICES.lock().iter().position(|b| pci_name(&b.dev) == name)
+    DEVICES.lock().iter().position(|b| !b.gone && pci_name(&b.dev) == name)
 }
 
 /// Put the entries a new probe appended (`fresh`) into the places the device had before
@@ -190,11 +199,14 @@ fn bind_locked(drv_name: &str, name: &str) -> Result<(), i64> {
         }
         (b.dev.clone(), b.slots.clone())
     };
-    // a disk keeps its name as it keeps its index
-    let names = |i: &usize| BLOCK.lock().get(*i).map(|b| b.name());
-    *crate::driver::OLD_NAMES.lock() = crate::heap::kernel(|| reserved.block.iter().filter_map(names).collect());
+    // a disk and a network card keep their names as they keep their index
+    let disks = |i: &usize| BLOCK.lock().get(*i).map(|b| b.name());
+    let cards = |i: &usize| NET.lock().get(*i).map(|b| b.name());
+    *crate::driver::OLD_NAMES.lock() = crate::heap::kernel(|| reserved.block.iter().filter_map(disks).collect());
+    *crate::driver::OLD_NET.lock() = crate::heap::kernel(|| reserved.net.iter().filter_map(cards).collect());
     let (r, fresh) = crate::heap::kernel(|| probe_with_slots(drv, &dev));
     crate::driver::OLD_NAMES.lock().clear();
+    crate::driver::OLD_NET.lock().clear();
     let slots = crate::heap::kernel(|| settle(fresh, &reserved));
     let ok = r.is_ok();
     {
@@ -239,15 +251,33 @@ fn detach(slots: &Slots) -> Vec<Box<dyn NetDev>> {
     gone
 }
 
+/// How a driver loses its device.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// Taken off it (sysfs, a restart): its disks may come back to their places.
+    Unbound,
+    /// The device leaves for good and still answers.
+    Leaves,
+    /// The device is gone: it confirms nothing any more, and reaches no memory either.
+    Gone,
+}
+
 /// The same for the block devices of a device ([`crate::driver::block_holder`] said that nothing holds them).
-fn detach_disks(slots: &Slots) -> Vec<Box<dyn BlockDev>> {
+fn detach_disks(slots: &Slots, pulled: bool) -> Vec<Box<dyn BlockDev>> {
     let mut bl = BLOCK.lock();
     let mut gone: Vec<Box<dyn BlockDev>> = Vec::new();
     for &s in &slots.block {
         if let Some(e) = bl.get_mut(s) {
             let name = e.name();
-            gone.push(core::mem::replace(e, Box::new(DetachedDisk(name))));
+            if pulled {
+                hotplug::outside_left(&name);
+            }
+            gone.push(core::mem::replace(e, Box::new(DetachedDisk { name, pulled })));
         }
+    }
+    drop(bl);
+    if pulled && !gone.is_empty() {
+        crate::driver::LEFT.fetch_add(gone.len(), core::sync::atomic::Ordering::AcqRel);
     }
     gone
 }
@@ -273,13 +303,13 @@ fn unbind_locked(name: &str) -> Result<(), i64> {
         Some(_) => return Err(-EOPNOTSUPP),
         None => {}
     }
-    take_off(name, i, (&dev, drv, &slots))
+    take_off(name, i, (&dev, drv, &slots), How::Unbound)
 }
 
 /// Takes `drv` off device `i` (`name`), whose class entries are `slots`, whatever uses it.
-fn take_off(name: &str, i: usize, (dev, drv, slots): (&PciDev, &'static dyn Driver, &Slots)) -> Result<(), i64> {
-    let gone = crate::heap::kernel(|| (detach(slots), detach_disks(slots)));
-    let r = drv.remove(dev);
+fn take_off(name: &str, i: usize, (dev, drv, slots): (&PciDev, &'static dyn Driver, &Slots), how: How) -> Result<(), i64> {
+    let gone = crate::heap::kernel(|| (detach(slots), detach_disks(slots, how != How::Unbound)));
+    let r = if how == How::Gone { drv.remove(dev).or(Ok(())) } else { drv.remove(dev) };
     // no more DMA, no more register decoding, whatever state the device is in
     let cmd = dev.r32(0x04);
     dev.w32(0x04, cmd & !0x7);
@@ -408,8 +438,11 @@ pub fn poll() {
     if crate::svcdev::pci::block::on_driver() {
         return;
     }
+    crate::testfehler::poll();
     usb::poll();
     recover::poll();
+    // hot-plug slots and errors of PCI Express
+    crate::pcie::poll();
     // file systems of a disk a driver process announced since (a USB stick behind ultar-usbtreiber)
     crate::fs::late_poll();
     // journals of file systems nothing changed on for a moment

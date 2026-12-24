@@ -232,7 +232,7 @@ pub(crate) fn geraet_adresse(text: &str) -> Option<(u8, u8, u8)> {
         return Some((u8::from_str_radix(a, 16).ok()?, u8::from_str_radix(dev, 16).ok()?, func.parse::<u8>().ok()?));
     }
     let (v, d) = (u16::from_str_radix(a, 16).ok()?, u16::from_str_radix(rest, 16).ok()?);
-    crate::driver::DEVICES.lock().iter().find(|b| b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
+    crate::driver::DEVICES.lock().iter().find(|b| !b.gone && b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
 }
 
 /// `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`: stops the DMA of a device as the kernel does after a fault

@@ -118,7 +118,7 @@ use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod abbau;
 mod reset;
 mod sturm;
-pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene};
+pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, holds, take_back};
 mod haenger;
 pub use haenger::watch;
 pub mod einspeisen;
@@ -329,7 +329,7 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         return -EINVAL;
     }
     let (bus, dev, func) = ((bdf >> 8) as u8, (bdf >> 3 & 0x1f) as u8, (bdf & 7) as u8);
-    let Some(d) = crate::driver::DEVICES.lock().iter().find(|b| b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func).map(|b| b.dev.clone()) else {
+    let Some(d) = crate::driver::DEVICES.lock().iter().find(|b| !b.gone && b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func).map(|b| b.dev.clone()) else {
         return -ENODEV;
     };
     if !with(|p| p.g.iso.devices.is_some_and(|w| w.allows(&d))).unwrap_or(false) {
@@ -362,16 +362,10 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         if held.contains(&(bus, dev, func)) {
             return -EBUSY;
         }
-        let Some(slot) = ({
-            let mut used = SLOT_USED.lock();
-            let s = used.iter().position(|u| !u);
-            if let Some(s) = s {
-                used[s] = true;
-            }
-            s
-        }) else {
-            return -EBUSY;
-        };
+        let mut used = SLOT_USED.lock();
+        let Some(slot) = used.iter().position(|u| !u) else { return -EBUSY };
+        used[slot] = true;
+        drop(used);
         held.push((bus, dev, func));
         PENDING[slot].store(0, Ordering::Release);
         FIRED[slot].store(0, Ordering::Relaxed);

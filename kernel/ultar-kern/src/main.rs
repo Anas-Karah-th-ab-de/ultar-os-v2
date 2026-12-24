@@ -86,6 +86,7 @@ mod paging;
 mod panik;
 mod percpu;
 mod pci;
+mod pcie;
 mod perm;
 mod pipe;
 mod proc;
@@ -328,6 +329,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
+    devices::acpi::init(boot.rsdp);
+    pcie::start();
     grafik::ersatz_einrichten();
     // disk controllers handed to a driver process: the driver the kernel carries starts now,
     // before the disks are read (proc/carried.rs)

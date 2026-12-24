@@ -1,7 +1,7 @@
 //! `/sys/bus` and `/sys/kernel`: the device list, the driver register and their control files in
 //! the Linux sysfs layout (plus `ultar_*` files where Linux has nothing). See the module above.
 
-use super::{platform, usb};
+use super::{acpi, platform, usb};
 use crate::driver::DEVICES;
 use crate::fs::{DirEnt, Node};
 use alloc::format;
@@ -48,11 +48,11 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 fn pci_names() -> Vec<String> {
-    DEVICES.lock().iter().map(|b| super::pci_name(&b.dev)).collect()
+    DEVICES.lock().iter().filter(|b| !b.gone).map(|b| super::pci_name(&b.dev)).collect()
 }
 
 fn pci_index(name: &str) -> Option<usize> {
-    DEVICES.lock().iter().position(|b| super::pci_name(&b.dev) == name)
+    DEVICES.lock().iter().position(|b| !b.gone && super::pci_name(&b.dev) == name)
 }
 
 /// USB devices and their interfaces (`1-2`, `1-2:1.0`).
@@ -89,12 +89,16 @@ pub fn open(path: &str) -> Option<Node> {
     let rest = path.strip_prefix("/sys/")?;
     let p: Vec<&str> = rest.split('/').filter(|c| !c.is_empty()).collect();
     match p.as_slice() {
-        ["bus"] => dir(names(&["pci", "platform", "usb"]), true),
+        ["bus"] => dir(names(&["acpi", "pci", "platform", "usb"]), true),
         ["bus", "pci"] => Some(Node::Dir(alloc::vec![
             DirEnt { name: String::from("devices"), dir: true, size: 0 },
             DirEnt { name: String::from("drivers"), dir: true, size: 0 },
             DirEnt { name: String::from("drivers_probe"), dir: false, size: 0 },
         ])),
+        ["bus", "acpi"] => dir(names(&["devices"]), true),
+        ["bus", "acpi", "devices"] => dir(acpi::names(), true),
+        ["bus", "acpi", "devices", n] => acpi::node(n, None),
+        ["bus", "acpi", "devices", n, f] => acpi::node(n, Some(f)),
         ["bus", "usb" | "platform"] => dir(names(&["devices", "drivers"]), true),
         ["bus", "pci", "drivers_probe"] => file(String::new()),
         ["bus", "pci", "devices"] => dir(pci_names(), true),
@@ -412,7 +416,7 @@ fn platform_device(n: &str, rest: &[&str]) -> Option<Node> {
 /// `/sys/kernel/ultar/devices`: `bus name ids class subsystem driver state probe`, `-` for none.
 fn device_table() -> String {
     let mut s = String::new();
-    for b in DEVICES.lock().iter() {
+    for b in DEVICES.lock().iter().filter(|b| !b.gone) {
         let d = &b.dev;
         let probe = if b.driver.is_some() { "ok" } else if b.error.is_some() { "failed" } else { "none" };
         s += &format!(

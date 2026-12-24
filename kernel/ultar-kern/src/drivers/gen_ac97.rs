@@ -201,7 +201,7 @@ impl Driver for Drv {
         };
         w8(nabm, PO_CR, 0);
         w8(nabm, PO_CR, CR_RESET);
-        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0, 100) {
+        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0 || r8(nabm, PO_CR) == u8::MAX, 100) {
             return Err("bus master does not stop".into());
         }
         if let Some(a) = card {

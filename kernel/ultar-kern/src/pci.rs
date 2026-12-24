@@ -61,7 +61,6 @@ pub fn read32x(b: u8, d: u8, f: u8, off: u16) -> Option<u32> {
 }
 
 /// Erweiterter Konfigurationsraum schreiben; `false` ohne ECAM.
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
 pub fn write32x(b: u8, d: u8, f: u8, off: u16, v: u32) -> bool {
     match ecam_addr(b, d, f, off) {
         Some(a) => {
@@ -259,6 +258,41 @@ fn probe_bars(b: u8, d: u8, f: u8) -> [Option<Bar>; 6] {
     bars
 }
 
+/// The function at `b:d.f` as its configuration space describes it; `None`: nothing answers.
+pub fn function(b: u8, d: u8, f: u8) -> Option<PciDev> {
+    let id = read32(b, d, f, 0);
+    if id & 0xffff == 0xffff {
+        return None;
+    }
+    let cls = read32(b, d, f, 0x08);
+    let htype = read8(b, d, f, 0x0e) & 0x7f;
+    let sub = read32(b, d, f, 0x2c);
+    Some(PciDev {
+        bus: b,
+        dev: d,
+        func: f,
+        vendor: id as u16,
+        device: (id >> 16) as u16,
+        class: (cls >> 24) as u8,
+        subclass: (cls >> 16) as u8,
+        prog_if: (cls >> 8) as u8,
+        rev: cls as u8,
+        subsys_vendor: if htype == 0 { sub as u16 } else { 0 },
+        subsys: if htype == 0 { (sub >> 16) as u16 } else { 0 },
+        bars: if htype == 0 {
+            // während der Größenbestimmung Dekodierung aus (sonst kurzzeitig falsche Adressen am Bus)
+            let cmd = read32(b, d, f, 0x04);
+            write32(b, d, f, 0x04, cmd & !0x3);
+            let r = probe_bars(b, d, f);
+            write32(b, d, f, 0x04, cmd);
+            r
+        } else {
+            [None; 6]
+        },
+        driver: None,
+    })
+}
+
 pub fn scan() -> Vec<PciDev> {
     let mut out = Vec::new();
     for b in 0..=255u8 {
@@ -266,40 +300,11 @@ pub fn scan() -> Vec<PciDev> {
             let hdr = read8(b, d, 0, 0x0e);
             let funcs = if hdr & 0x80 != 0 { 8 } else { 1 };
             for f in 0..funcs {
-                let id = read32(b, d, f, 0);
-                if id & 0xffff == 0xffff {
-                    if f == 0 {
-                        break;
-                    }
-                    continue;
+                match function(b, d, f) {
+                    Some(x) => out.push(x),
+                    None if f == 0 => break,
+                    None => {}
                 }
-                let cls = read32(b, d, f, 0x08);
-                let htype = read8(b, d, f, 0x0e) & 0x7f;
-                let sub = read32(b, d, f, 0x2c);
-                out.push(PciDev {
-                    bus: b,
-                    dev: d,
-                    func: f,
-                    vendor: id as u16,
-                    device: (id >> 16) as u16,
-                    class: (cls >> 24) as u8,
-                    subclass: (cls >> 16) as u8,
-                    prog_if: (cls >> 8) as u8,
-                    rev: cls as u8,
-                    subsys_vendor: if htype == 0 { sub as u16 } else { 0 },
-                    subsys: if htype == 0 { (sub >> 16) as u16 } else { 0 },
-                    bars: if htype == 0 {
-                        // während der Größenbestimmung Dekodierung aus (sonst kurzzeitig falsche Adressen am Bus)
-                        let cmd = read32(b, d, f, 0x04);
-                        write32(b, d, f, 0x04, cmd & !0x3);
-                        let r = probe_bars(b, d, f);
-                        write32(b, d, f, 0x04, cmd);
-                        r
-                    } else {
-                        [None; 6]
-                    },
-                    driver: None,
-                });
             }
         }
     }

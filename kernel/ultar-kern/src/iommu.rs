@@ -20,8 +20,7 @@
 //! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).
 //! "Schutz an" ([`active`]) gilt nur, wenn jede Einheit übersetzt.
 //!
-//! Unterbrechungs-Umleitung bleibt aus: die MSI (`msi`) behalten das einfache Format. Nur die
-//! DMA-Umleitung wird eingeschaltet.
+//! Die Unterbrechungen leitet [`ir`] um; ein im Betrieb angestecktes Gerät bekommt seine Domäne in [`neu`].
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 
@@ -32,11 +31,13 @@ mod domains;
 mod fault;
 pub mod ir;
 mod kontext;
+mod neu;
 mod qi;
 mod stopp;
 mod tables;
 pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, each_buffer, hide_buffers, isolates, text, DmaDev};
-pub use kontext::{check_domain, point_elsewhere, ready};
+pub use kontext::{check_domain, point_elsewhere, ready, returned};
+pub use neu::add_device;
 pub use stopp::{keep, lift_after_reset, stop_device, stopped};
 pub use ultar_iommu::stop::Why;
 use dmar::{owner, units};

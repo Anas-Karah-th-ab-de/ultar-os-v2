@@ -14,6 +14,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use ultar_ringe::rtl8139::{einordnen, Kopf};
+use ultar_ringe::wache::{fertige, Wache, NETZ_MS};
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -70,6 +71,10 @@ struct Nic {
     /// Sendeplatz belegt, Gerät noch nicht fertig.
     tx_busy: [bool; TX_SLOTS],
     restarts: u64,
+    /// Rahmen übergeben und fertig, und die Wache darüber ([`NetDev::stuck`]).
+    sent: u64,
+    done: u64,
+    watch: Wache,
 }
 
 /// Register `o` des Geräts: `b` ist sein Speicher-BAR (vom PCI-Scan ungepuffert abgebildet, 256 Byte),
@@ -173,13 +178,13 @@ impl Driver for Drv {
         w16(m, BMCR, (1 << 12) | (1 << 9));
         let link = wait(|| r16(m, BMSR) & (1 << 2) != 0, 1500);
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         crate::kprintln!(
             "[rtl8139] {name}: {:04x}:{:04x} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {}",
             d.vendor, d.device, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
             if link { if r8(m, MSR) & (1 << 3) != 0 { "steht 10 Mbit/s" } else { "steht 100 Mbit/s" } } else { "fehlt" }
         );
-        nl.push(Box::new(Nic { name, mmio: m, mac, rx, tx, cur: 0, tx_next: 0, tx_busy: [false; TX_SLOTS], restarts: 0 }));
+        nl.push(Box::new(Nic { name, mmio: m, mac, rx, tx, cur: 0, tx_next: 0, tx_busy: [false; TX_SLOTS], restarts: 0, sent: 0, done: 0, watch: Wache::default() }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -191,7 +196,7 @@ impl Driver for Drv {
         w16(m, IMR, 0);
         w8(m, CR, 0);
         w8(m, CR, CR_RST);
-        if !wait(|| r8(m, CR) & CR_RST == 0, 500) {
+        if !wait(|| r8(m, CR) & CR_RST == 0 || r8(m, CR) == u8::MAX, 500) {
             return Err(String::from("reset did not finish"));
         }
         Ok(())
@@ -260,7 +265,14 @@ impl NetDev for Nic {
         w32(m, tsd, n.max(60) as u32);
         self.tx_busy[i] = true;
         self.tx_next = (i + 1) % TX_SLOTS;
+        self.sent += 1;
         Ok(())
+    }
+    fn stuck(&mut self, now: u64) -> bool {
+        let m = self.mmio;
+        let link = r16(m, BMSR);
+        self.done = fertige(self.done, self.sent, TX_SLOTS, |i| r32(m, TSD0 + i as u64 * 4) & (TSD_OWN | TSD_TOK | TSD_TABT | TSD_TUN) != 0);
+        link == u16::MAX || self.watch.blick(now, link & (1 << 2) != 0 && self.done < self.sent, self.done, NETZ_MS)
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let m = self.mmio;

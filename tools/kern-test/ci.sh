@@ -289,7 +289,8 @@ fi
 echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passed' | head -1))"
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
 # pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
-# pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
+# pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric) and
+# PCI Express logic (hot-plug slots, setting up what is plugged in, errors; a simulated tree)
 # and the block runs of ext4 files read and written piece by piece (drivers/kernel/ext4)
 # and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
@@ -300,7 +301,7 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and IPv6: neighbour discovery, autoconfiguration, the barrier (drivers/kernel/ip6)
 # and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 # and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw; do
+for crate in intel-gt intel-npu usb4 pcie uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi

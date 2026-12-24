@@ -89,6 +89,20 @@ pub fn falsche_domaene(bus: u8, dev: u8, func: u8) {
     crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
 }
 
+/// The kernel needs the device back (it leaves its slot, or what leads to it failed): the driver process that holds it
+/// ends, its handle's teardown lets go of the device ([`holds`]). `false`: nobody holds it. Called like [`dma_sturm`].
+pub fn take_back(bdf: (u8, u8, u8)) -> bool {
+    let Some((_, tgid)) = slot_of(bdf) else { return false };
+    crate::kprintln!("[pci-griff] {:02x}:{:02x}.{}: geraet geht an den kern zurueck - treiberprozess {tgid} wird beendet", bdf.0, bdf.1, bdf.2);
+    crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
+    true
+}
+
+/// Whether a handle still holds the device.
+pub fn holds(bdf: (u8, u8, u8)) -> bool {
+    super::HELD.lock().contains(&bdf)
+}
+
 /// The IOMMU stopped the device `bus:dev.func` for a fault storm: the driver process holding it ends.
 /// Called by the fault evaluation outside interrupts (`proc::waechter` on core 0 of the scheduler, console `iommu`), never under the process table's lock.
 pub fn dma_sturm(bus: u8, dev: u8, func: u8) {
