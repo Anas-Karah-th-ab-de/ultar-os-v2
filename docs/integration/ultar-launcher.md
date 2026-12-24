@@ -202,6 +202,10 @@ through `ultar_pkg::open_stream_revoked` in pieces of 64 KiB; the largest packag
 service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). Peak on Linux: 8.7 MiB for a package
 of 72 MiB, the program itself included (`tests/large_package.rs`
 `a_package_above_the_memory_group_needs_little_memory`, bound 32 MiB, measured in a process of its own by `VmHWM`).
+On the Ultar kernel the group also pays for what the kernel holds of the file being read and written: packages of 80
+and of 160 MiB go in with the same peak of 49.3 MiB of the 64, no request refused (QEMU/KVM 2026-12-24, second boot of
+`tools/kern-test/launcher-e2e.sh`; the same day before the two kernel changes in `kernel-memory-groups.md`, "Written
+files and the group's room", 82 MiB for the larger one – above the limit).
 
 `ultar_pkg::verify*` (`upkg verify`) and, since 2026-12-24, `info` and `install_at` (`upkg install`, `ultar-cloud`)
 read in pieces too: `install_at` unpacks like the launcher (only directories and regular files, `PayloadLimits::APP`)
