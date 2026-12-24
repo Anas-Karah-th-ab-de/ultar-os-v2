@@ -41,7 +41,8 @@ pub const CHOICE_METHOD: &str = "choice";
 pub const TICKET_SECONDS: u64 = 60;
 /// Most tickets that may be waiting to be used at once.
 pub const MAX_TICKETS: usize = 16;
-/// Most files the launcher remembers as chosen for one app (the oldest is forgotten).
+/// Most files one app may offer for handing over; the launcher remembers as many as chosen for
+/// the app, and those of one choice of several (`filepick::MAX_SEVERAL`) – the oldest is forgotten.
 pub const MAX_CHOSEN: usize = 16;
 /// Most files that may be offered at once, by all apps together.
 pub const MAX_OFFERS: usize = 64;

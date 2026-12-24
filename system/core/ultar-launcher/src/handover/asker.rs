@@ -15,6 +15,12 @@ pub struct CellAsker {
 }
 
 impl CellAsker {
+    /// The same question once more, for another answer to it (`None`: no descriptor is free).
+    pub(crate) fn again(&self) -> Option<Self> {
+        let (stream, id) = (self.stream.try_clone().ok()?, self.id);
+        Some(Self { stream, id })
+    }
+
     /// Answers; `false`: the cell is gone or reads nothing.
     pub fn say(&self, what: &Answer, file: Option<&File>) -> bool {
         answer(&self.stream, self.id, what, file.map(AsFd::as_fd)).is_ok()

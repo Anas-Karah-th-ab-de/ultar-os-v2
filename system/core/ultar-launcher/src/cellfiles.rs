@@ -143,16 +143,13 @@ impl Launcher {
             return;
         }
         let (launcher, caller) = (Arc::clone(self), caller.to_owned());
-        let lost = asker.stream.try_clone().map(|stream| CellAsker {
-            stream,
-            id: asker.id,
-        });
+        let lost = asker.again();
         let queued = self.starter.run(Box::new(move || {
             let start = |uri: &str| crate::service::start_picker(&launcher, &caller, uri);
             let handover = &launcher.handover;
             handover.pick_from_cell(&caller, (purpose, &name), asker, &start);
         }));
-        if let (false, Ok(lost)) = (queued, lost) {
+        if let (false, Some(lost)) = (queued, lost) {
             lost.say(&Answer::Refused, None);
         }
     }

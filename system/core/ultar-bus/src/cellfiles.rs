@@ -22,7 +22,8 @@ pub const FRAME: usize = 384;
 /// What the bridge asks. `id` comes back with the answer.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Ask {
-    /// The person shall choose a file (`File`, `Edit`, or `Save` with a suggested name).
+    /// The person shall choose a file (`File`, `Edit`, or `Save` with a suggested name), or
+    /// several (`Several`: one [`Answer::Chosen`] each, then [`Answer::Cancelled`]).
     Pick {
         /// Number of the question.
         id: u32,
@@ -55,7 +56,7 @@ pub enum Answer {
         /// Its name, never its place.
         name: String,
     },
-    /// The person chose nothing.
+    /// The person chose nothing, or nothing more.
     Cancelled,
     /// The copy to write into; its descriptor comes along.
     Copy {

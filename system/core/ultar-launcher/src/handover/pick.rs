@@ -37,9 +37,12 @@ impl Handover {
                 }
                 _ => Err(Refusal::Invalid.code()),
             },
-            // no folder is ever handed over
+            // no folder is ever handed over; the answer carries one file
             _ => match decoded::<Pick>(request)? {
-                call if call.purpose == Purpose::Folder => Err(Refusal::Invalid.code()),
+                Pick {
+                    purpose: Purpose::Folder | Purpose::Several,
+                    ..
+                } => Err(Refusal::Invalid.code()),
                 call => Ok((Want::Descriptor(call.purpose), call.start)),
             },
         }
@@ -140,6 +143,7 @@ impl Handover {
                 ticket: ticket.clone(),
                 want,
                 asker,
+                given: 0,
                 until: now + Duration::from_secs(PICK_SECONDS),
             });
         }
@@ -150,10 +154,48 @@ impl Handover {
         }
     }
 
+    /// One file of a choice of several ([`Purpose::Several`]): the cell that waits with this
+    /// ticket gets it and goes on waiting, until Files says that this was all. One that cannot
+    /// be handed over is left out. `false`: not such a choice, or its end.
+    fn one_of_several(&self, picked: &Picked) -> bool {
+        let Some(choice) = &picked.choice else {
+            return false;
+        };
+        let (caller, cell) = {
+            let mut picks = lock(&self.picks);
+            let waiting = picks.iter_mut().find(|w| w.ticket == picked.ticket);
+            let Some(waiting) = waiting else {
+                return false;
+            };
+            let (Want::Descriptor(Purpose::Several), Asker::Cell(cell)) =
+                (&waiting.want, &waiting.asker)
+            else {
+                return false;
+            };
+            waiting.given += 1;
+            let again = cell.again().filter(|_| waiting.given <= MAX_SEVERAL);
+            let Some(cell) = again else {
+                return true;
+            };
+            (waiting.caller.clone(), cell)
+        };
+        let place = self.place_of(&choice.path);
+        let opened = place.map(|p| (self.open_for(Purpose::Several, &p, false), p));
+        if let Some((Ok((file, _)), place)) = opened {
+            self.remember(&caller, &place, false);
+            let name = place.name;
+            cell.say(&ultar_bus::cellfiles::Answer::Chosen { name }, Some(&file));
+        }
+        true
+    }
+
     /// What Files said (`files.picked`): the caller that waits with this ticket gets the
     /// chosen file as an open descriptor (or a ticket for its sender), or "cancelled".
     /// Any other ticket is ignored.
     pub fn picked(&self, picked: &Picked) {
+        if self.one_of_several(picked) {
+            return;
+        }
         let Some(waiting) = self.take_pick(&picked.ticket) else {
             return;
         };
