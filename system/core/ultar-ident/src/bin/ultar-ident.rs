@@ -16,9 +16,10 @@
 //! machine without one keeps it in a file of root alone.
 //!
 //! `--group <gid>`: the copy in the run folder becomes readable by that group (`0640`; the app
-//! launcher's group `ident`, which derives the per-app ids). `--boot`: the start goes on whatever happens – other
-//! hardware and errors are reported on standard error, the exit code stays 0 (services ordered
-//! after this step wait for its success; the launcher starts apps without a per-app id then).
+//! launcher's group `ident`, which derives the per-app ids). `--boot`: the start goes on whatever
+//! happens – other hardware and errors are reported on standard error, the exit code stays 0
+//! (services ordered after this step wait for its success; the launcher starts apps without a
+//! per-app id then).
 //!
 //! Exit codes: 0 ok, 1 usage/invalid, 2 i/o error, 3 anchors say "other hardware" (not stored).
 
@@ -161,7 +162,11 @@ fn publish(paths: &Paths, options: &Publish) -> io::Result<ExitCode> {
     )?;
     publish_serial(paths)?;
     println!("anchors={}", verdict.line());
-    println!("secret={}", if origin == Origin::Plain { "plain" } else { "tpm" });
+    let kept = match origin {
+        Origin::Plain => "plain",
+        _ => "tpm",
+    };
+    println!("secret={kept}");
     Ok(match verdict {
         AnchorCheck::Foreign(_) if !accept => ExitCode::from(3),
         _ => ExitCode::SUCCESS,

@@ -53,7 +53,10 @@ fn one_key_per_tpm_from_the_first_start_on() {
         let sw = start(&one);
         let mut tpm = sw.tpm();
         clear(&mut tpm);
-        let first = obtain(&mut Cut { tpm: &mut tpm, left });
+        let first = obtain(&mut Cut {
+            tpm: &mut tpm,
+            left,
+        });
         assert!(first.is_err(), "cut after {left}: {first:?}");
         drop(sw);
         let key = obtain(&mut start(&one).tpm()).unwrap();

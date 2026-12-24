@@ -1,6 +1,6 @@
-//! The book of a production line: one line per device, each carrying the digest of everything before
-//! it, so no entry can be changed or taken out unnoticed. A number is written here, on the disk,
-//! before a certificate with it exists; a device that comes twice gets its old number.
+//! The book of a production line: one line per device, each carrying the digest of everything
+//! before it, so no entry can be changed or taken out unnoticed. A number is written here, on the
+//! disk, before a certificate with it exists; a device that comes twice gets its old number.
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
@@ -78,10 +78,10 @@ impl Book {
                 .and_then(entry)
                 .ok_or_else(|| wrong(format!("{FILE}, line {n}: not an entry")))?;
             if line.trim_end() != format!("{entry} {}", seal(&book.text, entry)) {
-                return Err(wrong(format!("{FILE}, line {n}: changed, or one before it")));
+                return Err(wrong(format!("{FILE}, line {n}: changed, or one before")));
             }
             if let Some(e) = book.twice(&found) {
-                return Err(wrong(format!("{FILE}, line {n}: {} is there twice", e.serial)));
+                return Err(wrong(format!("{FILE}, line {n}: {} twice", e.serial)));
             }
             book.text.push_str(line);
             book.entries.push(found);
@@ -91,9 +91,10 @@ impl Book {
 
     /// An entry with the number or the key of `new`.
     fn twice(&self, new: &Certificate) -> Option<&Certificate> {
+        let (model, number) = (new.serial.model(), new.serial.number());
         self.entries.iter().find(|e| {
-            e.key == new.key
-                || e.serial.model() == new.serial.model() && e.serial.number() == new.serial.number()
+            let serial = &e.serial;
+            e.key == new.key || serial.model() == model && serial.number() == number
         })
     }
 

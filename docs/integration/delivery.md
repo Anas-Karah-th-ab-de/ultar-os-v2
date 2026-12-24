@@ -314,7 +314,11 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   changed file never reaches the stick. Qwen4 cut with `tools/llm-modelpack.sh` (manifest
   `tools/release/models/qwen4-35b-a3b-ud-q4_k_xl.modelpack.toml`).
 
-* Evidence per package (**Linux**, server1, 2026-12-24, throw-away keys): @@LIEFER@@
+* Evidence per package (**Linux**, server1, 2026-12-24, throw-away keys): `test-deliver.sh` `ALLES OK`; the store index keeps a
+  package's own SBOM and provenance over releases that only carry it and drops them with it, an app and an area are checked alone.
+  Refused: a changed area or package, an SBOM without signature, the provenance of another package, a package without SBOM, an SBOM
+  made from other files. Counter-checks, each red: evidence of carried packages lost, files not compared with the SBOM, signature not
+  asked.
 * Evidence (**Linux**, server3, 2026-12-23, throw-away keys): `test-deliver.sh` `ALLES OK` with 12 new refusals (changed package, SBOM or
   provenance, missing signature, added or missing file, provenance of another delivery, foreign key, fingerprint or commit, delivery
   without SBOM, build of another commit: all refused); `CHAIN=delivery sign-chain-staging.sh` `ALLES OK` (update and media);

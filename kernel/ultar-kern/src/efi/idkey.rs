@@ -1,7 +1,8 @@
-//! 32 bytes that only this machine's TPM holds (`ultar_loader::idkey`, OFFEN-PLAN 7.17): asked for once, while the
-//! firmware still runs, and given out in `/proc/ultar/ident_key` to root alone (`0400`, perm.rs). `ultar-ident`
-//! encrypts the installation secret on `/data` under them (docs/DEVICE-IDENTITY.md §12 "At rest"). They never reach
-//! the log; a machine without a TPM, or one whose TPM refuses, has an empty file and starts as before.
+//! 32 bytes that only this machine's TPM holds (`ultar_loader::idkey`, OFFEN-PLAN 7.17): asked for
+//! once, while the firmware still runs, and given out in `/proc/ultar/ident_key` to root alone
+//! (`0400`, perm.rs). `ultar-ident` encrypts the installation secret on `/data` under them
+//! (docs/DEVICE-IDENTITY.md §12 "At rest"). They never reach the log; a machine without a TPM, or
+//! one whose TPM refuses, has an empty file and starts as before.
 
 use super::floor::firmware_tpm;
 use super::SystemTable;
@@ -18,7 +19,8 @@ static KEY: Mutex<Option<[u8; LEN]>> = Mutex::new(None);
 /// What the TPM said: 0 none there, 1 key, 2 foreign index, 3 refused.
 static STATE: AtomicU8 = AtomicU8::new(0);
 
-/// Asks the TPM. Not from an installation medium: nothing is defined in a TPM before Ultar lives on the machine.
+/// Asks the TPM. Not from an installation medium: nothing is defined in a TPM before Ultar lives
+/// on the machine.
 ///
 /// # Safety
 /// Firmware phase; `st` as the firmware passed it.
@@ -40,7 +42,7 @@ pub(super) unsafe fn firmware_phase(st: *mut SystemTable) {
 pub fn melden() {
     match STATE.load(Ordering::Relaxed) {
         1 => crate::kprintln!("[tpm] device key for the installation secret"),
-        2 => crate::kprintln!("[tpm] NV index of the device key holds something else - installation secret not bound"),
+        2 => crate::kprintln!("[tpm] foreign NV index - installation secret not bound"),
         3 => crate::kprintln!("[tpm] no device key (refused) - installation secret not bound"),
         _ => {}
     }
@@ -49,7 +51,7 @@ pub fn melden() {
 /// Contents of the file: 64 hexadecimal digits, or nothing.
 pub fn text() -> String {
     match *KEY.lock() {
-        Some(key) => key.iter().map(|b| format!("{b:02x}")).chain([String::from("\n")]).collect(),
+        Some(key) => key.iter().map(|b| format!("{b:02x}")).collect::<String>() + "\n",
         None => String::new(),
     }
 }

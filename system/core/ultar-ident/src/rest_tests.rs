@@ -51,7 +51,8 @@ fn an_older_installation_keeps_its_code_and_loses_the_plain_file_one_start_later
     // the older system in the other slot can still start with it
     assert!(state.join("secret").exists());
     let second = obtain(&state, Some(&key(1))).unwrap();
-    assert_eq!((second.origin, code(&second)), (Origin::Sealed, code(&before)));
+    assert_eq!(second.origin, Origin::Sealed);
+    assert_eq!(code(&second), code(&before));
     assert_eq!(files(&state), ["anchors.A", "secret.A.tpm"]);
 }
 

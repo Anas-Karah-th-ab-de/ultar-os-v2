@@ -1,6 +1,7 @@
 //! `/proc/ultar/ident`: feste Merkmale der Hardware als Zeilen `art=wert` – System-UUID und
 //! Seriennummern aus SMBIOS, die festen MAC-Adressen der Netzkarten und die Seriennummern der fest
-//! eingebauten Platten (NVMe, SATA; mit Absicht nicht USB, SD und virtio-blk, `BlockDev::serial`). `ultar-ident` (system/core/ultar-ident, `AnchorSet::from_kernel`) speichert davon nur
+//! eingebauten Platten (NVMe, SATA; mit Absicht nicht USB, SD und virtio-blk, `BlockDev::serial`).
+//! `ultar-ident` (system/core/ultar-ident, `AnchorSet::from_kernel`) speichert davon nur
 //! verschlüsselte Prüfwerte. Die Rohwerte sind Seriennummern: die Datei ist nur für root lesbar
 //! (Modus 0400, perm.rs) und steht nie in `/proc/ultar/geraet`. Platzhalter der Firmware filtert
 //! `ultar-ident` selbst. Eine IMEI kennt der Kern nicht (kein Modem-Treiber im Kern).

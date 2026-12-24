@@ -176,14 +176,21 @@ pub fn check(certificate: &str, roots: &[Key]) -> Result<Certificate, Refusal> {
     if certificate.len() > MAX_TEXT {
         return Err(Refusal::Form);
     }
-    let (line, device) = certificate.trim_end().split_once('\n').ok_or(Refusal::Form)?;
+    let (line, device) = certificate
+        .trim_end()
+        .split_once('\n')
+        .ok_or(Refusal::Form)?;
     let line = Line::check(line, roots)?;
     let mut words = words(device, DEVICE)?;
-    let serial = words.next().and_then(SerialNumber::parse).ok_or(Refusal::Form)?;
+    let serial = words
+        .next()
+        .and_then(SerialNumber::parse)
+        .ok_or(Refusal::Form)?;
     let key = key(words.next())?;
     let made = number(words.next())?;
     let signature = signature(&mut words)?;
-    if !holds(&line.key, &device_message(&line.key, &key, made, &serial), &signature) {
+    let message = device_message(&line.key, &key, made, &serial);
+    if !holds(&line.key, &message, &signature) {
         return Err(Refusal::Signature);
     }
     if !line.allows(&serial, made) {
@@ -199,7 +206,8 @@ impl Maker {
     /// The device key of the machine with this TPM; the same after "erase everything", another one
     /// after the TPM was cleared.
     pub fn of(tpm: &TpmKey) -> Self {
-        Self(SigningKey::from_bytes(&tpm.derive("ultar-km-device-key-v1")))
+        let seed = tpm.derive("ultar-km-device-key-v1");
+        Self(SigningKey::from_bytes(&seed))
     }
 
     /// The device's public key.
@@ -210,7 +218,8 @@ impl Maker {
     /// What the device hands to the production line: its key, signed by itself.
     pub fn request(&self) -> String {
         let signature = self.0.sign(&statement(REQUEST, &[&self.key()]));
-        format!("{REQUEST} {} {}\n", hex(&self.key()), hex(&signature.to_bytes()))
+        let signature = hex(&signature.to_bytes());
+        format!("{REQUEST} {} {signature}\n", hex(&self.key()))
     }
 
     /// Whether the certificate is this machine's.
@@ -222,7 +231,8 @@ impl Maker {
 
     /// The device's answer to somebody's `challenge`: proves that this machine holds the key.
     pub fn prove(&self, challenge: &str) -> String {
-        hex(&self.0.sign(&proof_message(&self.key(), challenge)).to_bytes())
+        let message = proof_message(&self.key(), challenge);
+        hex(&self.0.sign(&message).to_bytes())
     }
 }
 
@@ -246,7 +256,8 @@ fn proof_message(key: &Key, challenge: &str) -> Vec<u8> {
 /// Whether `proof` is the certified device's answer to `challenge`.
 pub fn check_proof(certificate: &Certificate, challenge: &str, proof: &str) -> Result<(), Refusal> {
     let signature = signature(&mut proof.trim().split(' '))?;
-    holds(&certificate.key, &proof_message(&certificate.key, challenge), &signature)
+    let message = proof_message(&certificate.key, challenge);
+    holds(&certificate.key, &message, &signature)
         .then_some(())
         .ok_or(Refusal::Signature)
 }
@@ -260,7 +271,9 @@ fn holds(key: &Key, message: &[u8], signature: &Signature) -> bool {
 /// The words after the label `label`: exactly one space between them, nothing else.
 fn words<'a>(line: &'a str, label: &str) -> Result<Split<'a, char>, Refusal> {
     let mut words = line.split(' ');
-    (words.next() == Some(label)).then_some(words).ok_or(Refusal::Form)
+    (words.next() == Some(label))
+        .then_some(words)
+        .ok_or(Refusal::Form)
 }
 
 fn key(word: Option<&str>) -> Result<Key, Refusal> {

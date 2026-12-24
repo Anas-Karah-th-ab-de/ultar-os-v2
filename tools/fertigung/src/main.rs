@@ -1,21 +1,25 @@
-//! `ultar-fertigung` – the production line of KM devices (OFFEN-PLAN 7.17; `docs/DEVICE-IDENTITY.md` §12
-//! "Manufacturer certificate").
+//! `ultar-fertigung` – the production line of KM devices (OFFEN-PLAN 7.17;
+//! `docs/DEVICE-IDENTITY.md` §12 "Manufacturer certificate").
 //!
 //! ```text
-//! ultar-fertigung keygen --out <secret file>              a root or line key (0600, never overwritten); prints its public half
-//! ultar-fertigung line --root <key> --key <public> --model KM1 --from 1 --until 500 --days 90 --out <line.cert>
-//!                                                         offline: what the root allows this production line
-//! ultar-fertigung device --line <key> --cert <line.cert> --roots <dir> --revision A0 --book <dir> --request <file>
-//!                        --out <device.km>                at the line: the next number and the certificate for one
-//!                                                         device (`ultar-ident request` on it, then `accept`)
+//! ultar-fertigung keygen --out <secret file>
+//!         a root or line key (0600, never overwritten); prints its public half
+//! ultar-fertigung line --root <key> --key <public> --model KM1 --from 1 --until 500 --days 90
+//!                      --out <line.cert>
+//!         offline: what the root allows this production line
+//! ultar-fertigung device --line <key> --cert <line.cert> --roots <dir> --revision A0
+//!                        --book <dir> --request <file> --out <device.km>
+//!         at the line: the next number and the certificate for one device
+//!         (`ultar-ident request` on it, then `accept`)
 //! ultar-fertigung check --roots <dir> --certificate <device.km> [--question <text> --proof <hex>]
-//!                                                         a buyer: does it come from KM, is this the device
-//!                                                         (`ultar-ident prove <text>` on it)
-//! ultar-fertigung book --roots <dir> --book <dir>         every entry and every certificate of the book
+//!         a buyer: does it come from KM, is this the device (`ultar-ident prove <text>` on it)
+//! ultar-fertigung book --roots <dir> --book <dir>
+//!         every entry and every certificate of the book
 //! ```
-//! <key>: a secret file of `keygen`, or `ext:<name>` for a key service or token (`ultar-signer`). The root's steps
-//! belong to a computer without a network: `tools/release/key-ceremony.sh geraete-wurzel`, `geraete-linie`.
-//! Exit code 0 only when everything held; the last line says `FERTIGUNG: …`.
+//! <key>: a secret file of `keygen`, or `ext:<name>` for a key service or token (`ultar-signer`).
+//! The root's steps belong to a computer without a network: `tools/release/key-ceremony.sh`
+//! (`geraete-wurzel`, `geraete-linie`). Exit code 0 only when everything held; the last line says
+//! `FERTIGUNG: …`.
 
 mod book;
 
@@ -54,7 +58,8 @@ impl Options {
 
     fn number<T: std::str::FromStr>(&self, name: &str) -> Result<T, String> {
         let text = self.get(name)?;
-        text.parse().map_err(|_| format!("{name} {text}: not a number"))
+        text.parse()
+            .map_err(|_| format!("{name} {text}: not a number"))
     }
 
     fn text(&self, name: &str) -> Result<String, String> {
@@ -81,7 +86,8 @@ impl Options {
                 return Err(format!("{path}: readable by others (chmod 600)"));
             }
             let mut text = String::new();
-            file.read_to_string(&mut text).map_err(|e| format!("{path}: {e}"))?;
+            file.read_to_string(&mut text)
+                .map_err(|e| format!("{path}: {e}"))?;
             unhex(text.trim()).ok_or_else(|| format!("{path}: not a key of keygen"))
         })
     }
@@ -94,7 +100,11 @@ fn now() -> u64 {
 
 /// A new file; an existing one is never replaced.
 fn write_new(path: &str, text: &str, mode: u32) -> Result<(), String> {
-    let new = OpenOptions::new().write(true).create_new(true).mode(mode).open(path);
+    let new = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path);
     new.and_then(|mut f| {
         f.write_all(text.as_bytes())?;
         f.sync_all()
@@ -145,7 +155,10 @@ fn device(o: &Options) -> Answer {
     let key = maker::check_request(&o.text("--request")?).map_err(|e| e.to_string())?;
     let mut book = Book::open(Path::new(o.get("--book")?)).map_err(|e| e.to_string())?;
     let known = book.of(&key).cloned();
-    if let Some(text) = known.as_ref().and_then(|c| fs::read_to_string(book.certificate(&c.serial)).ok()) {
+    let given = known
+        .as_ref()
+        .and_then(|c| fs::read_to_string(book.certificate(&c.serial)).ok());
+    if let Some(text) = given {
         return hand_over(o, &roots, &text, "again");
     }
     let new = match known {
@@ -167,7 +180,8 @@ fn device(o: &Options) -> Answer {
     if book.of(&key).is_none() {
         book.add(new.clone()).map_err(|e| e.to_string())?;
     }
-    let text = maker::issue(&line, &line_text, &new, |m| signer.sign(m)).map_err(|e| e.to_string())?;
+    let text = maker::issue(&line, &line_text, &new, |m| signer.sign(m))
+        .map_err(|e| e.to_string())?;
     let kept = book.certificate(&new.serial);
     write_new(&kept.to_string_lossy(), &text, 0o644)?;
     hand_over(o, &roots, &text, "new")
@@ -184,10 +198,13 @@ fn check(o: &Options) -> Answer {
     let found = maker::check(&o.text("--certificate")?, &o.roots()?).map_err(|e| e.to_string())?;
     let serial = &found.serial;
     if o.0.contains_key("--question") {
-        maker::check_proof(&found, o.get("--question")?, o.get("--proof")?).map_err(|e| e.to_string())?;
+        maker::check_proof(&found, o.get("--question")?, o.get("--proof")?)
+            .map_err(|e| e.to_string())?;
         return Ok(format!("{serial}: from KM, and this is the device"));
     }
-    Ok(format!("{serial}: certificate from KM; the device itself is not asked (--question)"))
+    Ok(format!(
+        "{serial}: certificate from KM; the device itself is not asked (--question)"
+    ))
 }
 
 fn whole_book(o: &Options) -> Answer {
@@ -200,7 +217,10 @@ fn whole_book(o: &Options) -> Answer {
             return Err(format!("{}: does not match the book", path.display()));
         }
     }
-    Ok(format!("{} devices in the book, every certificate holds", book.entries.len()))
+    Ok(format!(
+        "{} devices in the book, every certificate holds",
+        book.entries.len()
+    ))
 }
 
 fn main() -> ExitCode {
@@ -212,7 +232,7 @@ fn main() -> ExitCode {
         Some("check") => check,
         Some("book") => whole_book,
         _ => {
-            eprintln!("usage: ultar-fertigung keygen|line|device|check|book --… (see the source header)");
+            eprintln!("usage: ultar-fertigung keygen|line|device|check|book --… (source header)");
             return ExitCode::from(2);
         }
     };

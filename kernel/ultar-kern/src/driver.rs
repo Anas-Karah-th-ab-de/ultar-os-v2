@@ -84,9 +84,10 @@ pub trait BlockDev: Send {
     fn gone(&self) -> bool {
         false
     }
-    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe Identify Controller,
-    /// ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and SD, which move from one machine to
-    /// another, and for virtio-blk, whose number the host makes up: none of them says which machine this is.
+    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe
+    /// Identify Controller, ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and
+    /// SD, which move from one machine to another, and for virtio-blk, whose number the host makes
+    /// up: none of them says which machine this is.
     fn serial(&self) -> Option<String> {
         None
     }

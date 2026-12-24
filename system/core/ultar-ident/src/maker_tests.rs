@@ -89,7 +89,8 @@ fn a_line_gives_only_what_the_root_allowed() {
         (123, 2001, false),
     ] {
         let got = check(&issued(&device, number, made), &[public(ROOT)]);
-        assert_eq!(got.err(), (!want).then_some(Refusal::Range), "{number} {made}");
+        let want = (!want).then_some(Refusal::Range);
+        assert_eq!(got.err(), want, "{number} {made}");
     }
     let mut other = certificate(&device, 123, 1500);
     other.serial = SerialNumber::new("KM2", "A0", 123).unwrap();
@@ -141,7 +142,9 @@ fn the_statements_stay_the_same() {
     // no label begins another one
     let labels = [LINE, DEVICE, REQUEST, PROOF].map(|l| format!("{l}\0"));
     for (i, a) in labels.iter().enumerate() {
-        assert!(labels.iter().enumerate().all(|(j, b)| i == j || !b.starts_with(a)));
+        for (j, b) in labels.iter().enumerate() {
+            assert!(i == j || !b.starts_with(a));
+        }
     }
 }
 
