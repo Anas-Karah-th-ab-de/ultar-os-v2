@@ -110,6 +110,10 @@ sich mit um; die Wahl bleibt in `app:data/night` für den nächsten Start). Nur 
 (das Panel mit Seiten und Gliederung liegt auf der Startseite, im Arabischen rechts). Das Panel
 gibt es nur in der Klasse Wide (ab 1024 px), Compact und Medium haben die ganze Breite für die Seite.
 
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zeilen mit Text der Seite;
+  ein Scan ohne Text bleibt ein Bild, das die Texterkennung liest (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
+
 ### Zustände
 
 Kein Datei, Laden, beschädigt, Passwort nötig, nicht unterstützt (Verschlüsselung, die hayro nicht

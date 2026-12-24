@@ -939,7 +939,7 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 - siehe OFFEN-PLAN 5.1a–f – Modell als Vorgabe, wachsende Antwort am Gerät, `ultar-llm` im Abbild, Bau für die
   Grafikeinheit, Nachdenken abschalten, `/pkg` beim Start.
-- siehe OFFEN-PLAN 5.2a, 5.2b – Vertrag `sight.*`, Bild-Modell am Gerät; „Text scannen“ in weiteren Apps.
+- siehe OFFEN-PLAN 5.2a, 5.2b – Bild-Modell am Gerät; „Text scannen“ in weiteren Apps.
 - siehe OFFEN-PLAN 5.3a–c – Ringe (Tafel), Vorschläge (Tafeln), Nachschlagen über das echte Netz.
 - siehe OFFEN-PLAN 5.4 – Gestalt der Karten, Handy-Blatt für freie Fragen (Tafeln), Figur bei ausgeblendeter Leiste.
 - siehe OFFEN-PLAN 5.5a, 5.5b – Werkzeuge für den Store; `updates`, `update_check`, `drivers` am Gerät fragen.
@@ -953,6 +953,7 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 ## Verlauf
 
+- 24.12.2026: Welle 4 – `see_screen` aus dem Bedienbaum der Fenster, `see_part` (5.2a).
 - 24.12.2026: Welle 3 – Laden des Modells abwarten (11.24 a), Kennwortfelder in Apps und `capture.focus` (5.2a),
   `store_search` (5.5a), „Gewohnt“ ohne Oberfläche (5.3b), Office und `send_file` in `helfer-e2e.sh` (5.9, 5.12).
 - 23.12.2026: PROD-1, zweite Welle – wachsende Antwort (5.1b), alles Gemerkte je Person (5.3a), Reiter „Markierung“

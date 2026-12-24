@@ -155,9 +155,10 @@ Limits that are part of the truth:
   `llm.state`); it cannot install a model. A class with none installed leaves the model
   service's own pick, and the state still tells what is really there.
 - `assistant.see_screen`: the consent is asked for every look (`sysdialog.authenticate`,
-  the trusted system dialog). The helper then gets the text of the screen (`capture.text`,
-  `docs/integration/texterkennung.md`), masked by the compositor; with a local vision model also a description
-  of the masked picture (`capture.look` → `llm.see`, never to a cloud model). Nothing is saved. The tool is not
+  the trusted system dialog). The helper then gets the texts and controls of the windows (`capture.region`,
+  `docs/integration/ultar-agentd.md`), without what the compositor masks; where there are none and a local vision
+  model is there, also a description of the masked picture (`capture.look` → `llm.see`, never to a cloud model).
+  Nothing is saved. The tool is not
   even named to the model while the switch is off – except when the person asks about the screen themselves
   (Super+Shift+H, screen tab): then it looks once, after the same dialog.
 - `assistant.figure` (default on, follower: the shell): the helper's floating figure above every window.

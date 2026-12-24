@@ -62,6 +62,9 @@ Grenzen:
 - Profile sind Farbschemata und Schriftgröße, keine eigenen Startbefehle oder Umgebungen.
 - Das Fenster ist nur für Tablet, Laptop und Rechner (`form.modes = ["desktop"]`).
 
+**Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zeilen des Rasters und die Zeile der
+Schreibmarke (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test `tests/window.rs`.
+
 ## Prüfung
 
 | Datei | Inhalt |

@@ -59,6 +59,9 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 
 ## Verhalten und Grenzen
 
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zellen mit Inhalt,
+  jede mit ihrer Adresse, und die Schreibmarke in der gewählten (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
 - **Dateien**: `.xlsx` und `.csv` (UTF-8 und Windows-1256; Trennzeichen und Zeilenende werden beim
   Öffnen erkannt und beim Speichern beibehalten), Neu, Speichern, Speichern unter, Frage bei
   ungespeicherten Änderungen, atomares Speichern (Temp-Datei + Umbenennen), Grenze 64 MiB
