@@ -12,6 +12,7 @@
 //! This module is the model's side: what the service says about the Linux area, which
 //! entries count as installed, and which can be installed without taking a part away.
 
+pub mod check;
 pub mod fetch;
 pub mod install;
 #[cfg(feature = "bus")]

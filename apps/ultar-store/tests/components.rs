@@ -493,3 +493,43 @@ fn a_requirement_is_a_link_only_when_the_catalogue_offers_it() {
     let cmds = s.store.act(StoreAction::Install("firefox".into()));
     assert!(matches!(cmds.as_slice(), [Command::Install { app, .. }] if app == "firefox"));
 }
+
+/// `ultar-store --component-check` (OFFEN-PLAN 2.21a): the window's own way, said in lines.
+#[test]
+fn the_device_check_says_what_is_offered_and_whether_it_was_installed() {
+    let check = |be: &ScriptedBackend, entry: Option<&str>| {
+        let mut lines = Vec::new();
+        let fine = ultar_store::component::check::run(be, entry, &mut |line| lines.push(line));
+        (fine, lines)
+    };
+    let be = ScriptedBackend::with_catalog(Ok(offered()));
+    be.set_runtime(Some(none()));
+    let (fine, lines) = check(&be, None);
+    assert!(fine);
+    assert_eq!(lines[0], "BEREICH: keiner windows=0 android=0");
+    let linux = "BAUSTEIN foreign.linux-programs: angeboten, 26.04-20261201, 700 MiB";
+    assert_eq!((lines.len(), lines[1].as_str()), (4, linux));
+
+    // the service refuses: named, and nothing counts as installed
+    let declined = StoreError::Backend(BackendError::Component(ComponentError::Declined));
+    be.installs(LINUX, Err(declined.clone()));
+    let (fine, lines) = check(&be, Some(LINUX));
+    let end = format!("EINBAU {LINUX}: {}", declined.message_key());
+    assert!(!fine && lines.last() == Some(&end), "{lines:?}");
+    let (fine, lines) = check(&be, Some("foreign.unknown"));
+    assert!(!fine && lines.last().unwrap().contains("nicht begonnen"));
+
+    // done and confirmed by the service's own state
+    be.installs(LINUX, Ok(()));
+    be.set_runtime_after_install(area("26.04-20261201", false, false));
+    let (fine, lines) = check(&be, Some(LINUX));
+    let end = format!("EINBAU {LINUX}: OK");
+    assert!(fine && lines.last() == Some(&end), "{lines:?}");
+    assert!(lines.contains(&"BEREICH: 26.04-20261201 windows=0 android=0".to_owned()));
+
+    // a server without components, and one that does not answer
+    let (fine, lines) = check(&ScriptedBackend::with_catalog(Ok(catalog(&[]))), None);
+    assert!(!fine && lines.last().unwrap().starts_with("BAUSTEINE: "));
+    let (fine, lines) = check(&ScriptedBackend::empty(), None);
+    assert!(!fine && lines.iter().any(|l| l.starts_with("KATALOG: store.error.")));
+}

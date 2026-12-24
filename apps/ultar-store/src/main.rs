@@ -60,6 +60,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         print!("{}", ultar_store::online_https::check(&url));
         return Ok(());
     }
+    let mut words = std::env::args().skip(1);
+    if words.any(|arg| arg == "--component-check") {
+        return component_check(words);
+    }
     let lang = Lang::from_env();
     let translator = i18n::full_translator(lang)?;
     // the person's theme, accent and text size, handed over by the app launcher
@@ -102,6 +106,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         cancel,
     };
     event_loop(&mut win, &mut store, &mut hits, &wires, &mut auto)
+}
+
+/// The device check of the runtime components ([`ultar_store::component::check`],
+/// `tools/foreign/geraet-bausteine.sh`): `[--as UID:GID] [entry]`. With `--as` a shell of root
+/// starts it again as the Store's own user, by which the bus and the service know the Store.
+fn component_check(
+    mut words: impl Iterator<Item = String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let first = words.next();
+    if first.as_deref() == Some("--as") {
+        use std::os::unix::process::CommandExt;
+        let user = words.next().unwrap_or_default();
+        let (uid, gid) = user.split_once(':').ok_or("--as UID:GID")?;
+        let mut again = std::process::Command::new(std::env::current_exe()?);
+        again.arg("--component-check").args(words);
+        let ended = again.uid(uid.parse()?).gid(gid.parse()?).status()?;
+        std::process::exit(ended.code().unwrap_or(1));
+    }
+    let source = ultar_store::source::from_env();
+    let backend = SystemBackend::new(source, bus_socket().map(PathBuf::from))?;
+    let mut say = |line: String| println!("{line}");
+    let fine = ultar_store::component::check::run(&backend, first.as_deref(), &mut say);
+    std::process::exit(i32::from(!fine))
 }
 
 /// The wires to the backend worker.
