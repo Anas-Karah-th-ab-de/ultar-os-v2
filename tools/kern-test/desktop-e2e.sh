@@ -5,7 +5,9 @@
 # the screenshots
 # (tools/kern-test/desktop-qemu.py); while it is locked the phone rings (the shipped call service with a stand-in
 # modem): the band with the caller is over the lock screen, "Decline" and "Answer" reach the modem, the session
-# stays locked (OFFEN-PLAN 7.4). Verdict line: "DESKTOP: ALLES OK".
+# stays locked (OFFEN-PLAN 7.4). Then its process is killed twice: the session stays locked, the lock screen comes
+# back and still wants the password (4.16). Also prints the time from a key press to the picture.
+# Verdict line: "DESKTOP: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # DESK_BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd-seat, ultar-authd,
 # ultar-compositor, ultar-lock, ultar-sysdialog, ultar-desktop, ultar-calld, examples/desktoptest and
@@ -43,6 +45,7 @@ SMP="${SMP:-2}" MEM="${MEM:-1536}" ACCEL="${DESK_ACCEL:-tcg}" timeout 1500 pytho
 if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
 if grep -aq "^DESKTOP: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    DESKTOP: ALLES OK${DESK_LABEL:+ ($DESK_LABEL)}"
+  grep -a "^input to picture" "$LOG" || true
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^screen|desktoptest:" "$LOG"; fi
 else
   echo "FAIL  DESKTOP${DESK_LABEL:+ ($DESK_LABEL)}"; grep -aE "DESKTOP|desktoptest|screen [0-9]|ultar-init|refused|exit " "$LOG" | tail -40; exit 1

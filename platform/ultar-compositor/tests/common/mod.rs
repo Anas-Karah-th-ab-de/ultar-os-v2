@@ -186,6 +186,13 @@ impl Peer {
         std::mem::take(&mut self.events)
     }
 
+    /// The key events heard since the last call (the configure events stay).
+    pub fn take_keys(&mut self) -> usize {
+        let before = self.events.len();
+        self.events.retain(|e| !matches!(e, Event::Key { .. }));
+        before - self.events.len()
+    }
+
     pub fn last_configure(&self, surface: SurfaceId) -> Option<Configure> {
         self.events.iter().rev().find_map(|e| match e {
             Event::Configure(c) if c.surface == surface => Some(*c),
