@@ -4,6 +4,7 @@
 
 use crate::chan::{Cfg, Chan};
 use crate::cm::{Cm, Policy};
+use crate::consent::{Access, Waiting};
 use crate::ctl::{ErrorCode, Space};
 use crate::error::Error;
 use crate::hopid::fixed;
@@ -27,7 +28,7 @@ fn setup() -> (Fab, Chan<SimLink, SimLink>) {
 
 const DEFAULT: Policy = Policy {
     usb3: true,
-    pcie: false,
+    pcie: Access::Asked,
     dp: true,
 };
 
@@ -142,7 +143,7 @@ fn dp_is_set_up(f: &Fab, d: usize) {
 fn unplug_tears_everything_down() {
     let (f, mut c) = setup();
     let mut cm = Cm::new(Policy {
-        pcie: true,
+        pcie: Access::Always,
         ..DEFAULT
     });
     cm.start(&mut c).unwrap();
@@ -176,25 +177,100 @@ fn unplug_tears_everything_down() {
     assert_eq!(t, vec![(Kind::Usb3, 13), (Kind::Pcie, 9)]);
 }
 
+/// Whether router `d` of the simulation has its PCIe adapter on.
+fn pcie_on(f: &Fab, d: usize) -> bool {
+    adp(f, d, 8, 0x39) & proto::PE != 0
+}
+
 #[test]
-fn pcie_only_on_request() {
+fn pcie_only_after_a_yes_to_this_device() {
     let (f, mut c) = setup();
     let mut cm = Cm::new(DEFAULT);
     cm.start(&mut c).unwrap();
     let d = add_dock(&f, false);
+    let uid = f.borrow().routers[d].uid();
     f.borrow_mut().plug(0, 1, d, 10_000);
     cm.poll(&mut c);
+    assert!(!pcie_on(&f, d) && f.borrow().hop(0, 8, fixed::PCIE) == [0, 0]);
+    let want = Waiting { route: Route(1), uid, vendor: 0x8087, device: 0x5786 };
+    assert_eq!(cm.waiting(), [want]);
+    assert!(cm.log.iter().any(|l| l.contains("pcie waits for a yes")));
+    // a yes to another device changes nothing
+    assert!(cm.allow(&mut c, uid ^ 1) && !pcie_on(&f, d));
+    assert!(cm.allow(&mut c, uid));
+    assert!(pcie_on(&f, d) && cm.waiting().is_empty());
+    // pulled and put in at another port: it is known
+    f.borrow_mut().unplug(0, 1);
+    cm.poll(&mut c);
+    let again = add_dock(&f, false);
+    f.borrow_mut().routers[again].set_uid(uid);
+    f.borrow_mut().plug(0, 3, again, 10_000);
+    cm.poll(&mut c);
+    assert!(pcie_on(&f, again) && cm.waiting().is_empty());
+    // a no takes the tunnel away, the others stay
+    cm.forbid(&mut c, uid);
+    assert!(!pcie_on(&f, again) && cm.tunnels.iter().any(|t| t.kind == Kind::Usb3));
+    assert_eq!(cm.waiting().len(), 1);
+}
+
+#[test]
+fn a_device_behind_one_nobody_allowed_waits_for_both() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let (first, second) = (add_dock(&f, false), add_dock(&f, false));
+    let ids = [first, second].map(|r| f.borrow().routers[r].uid());
+    f.borrow_mut().plug(0, 1, first, 10_000);
+    cm.poll(&mut c);
+    f.borrow_mut().plug(first, 3, second, 10_000);
+    cm.poll(&mut c);
+    assert_eq!(cm.waiting().len(), 2);
+    // (this dock has no PCIe port of its own to lead further: only its own functions come)
+    cm.allow(&mut c, ids[1]);
+    assert!(!pcie_on(&f, first) && !pcie_on(&f, second), "its way leads through one without a yes");
+    cm.allow(&mut c, ids[0]);
+    assert!(pcie_on(&f, first));
+    cm.forbid(&mut c, ids[0]);
     assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
-    assert_eq!(f.borrow().hop(0, 8, fixed::PCIE), [0, 0]);
-    cm.set_pcie(&mut c, true);
-    assert!(cm
-        .tunnels
-        .iter()
-        .any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, 8)));
-    assert_ne!(adp(&f, d, 8, 0x39) & proto::PE, 0);
-    cm.set_pcie(&mut c, false);
-    assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
-    assert_eq!(adp(&f, d, 8, 0x39) & proto::PE, 0);
+}
+
+#[test]
+fn a_device_without_an_id_cannot_be_allowed() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    for id in [0, u64::MAX] {
+        let d = add_dock(&f, false);
+        f.borrow_mut().routers[d].set_uid(id);
+        f.borrow_mut().plug(0, 1, d, 10_000);
+        cm.poll(&mut c);
+        assert!(!cm.allow(&mut c, id) && !pcie_on(&f, d));
+        f.borrow_mut().unplug(0, 1);
+        cm.poll(&mut c);
+    }
+    // and the list ends
+    assert!((1..200).filter(|u| cm.allow(&mut c, *u)).count() == crate::consent::ALLOWED_MOST);
+}
+
+#[test]
+fn for_everybody_or_for_nobody() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(Policy { pcie: Access::Never, ..DEFAULT });
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, false);
+    let uid = f.borrow().routers[d].uid();
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    cm.poll(&mut c);
+    assert!(cm.waiting().is_empty(), "nobody is asked");
+    cm.allow(&mut c, uid);
+    assert!(!pcie_on(&f, d));
+    cm.set_access(&mut c, Access::Asked);
+    assert!(pcie_on(&f, d), "the yes from before counts");
+    cm.forbid(&mut c, uid);
+    cm.set_access(&mut c, Access::Always);
+    assert!(pcie_on(&f, d));
+    cm.set_access(&mut c, Access::Asked);
+    assert!(!pcie_on(&f, d) && cm.waiting().len() == 1);
 }
 
 #[test]

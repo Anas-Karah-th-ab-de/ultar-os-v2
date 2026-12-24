@@ -46,6 +46,8 @@ pub struct Router {
     pub upstream: u8,
     /// USB4 version of the router (0x10 = 1.0, 0x20 = 2.0).
     pub usb4v: u8,
+    /// Its unique id (0: it named none).
+    pub uid: u64,
     /// Adapters that exist (inactive ones are left out).
     pub adapters: Vec<Adapter>,
 }
@@ -93,12 +95,18 @@ impl Router {
             device: (h[0] >> 16) as u16,
             upstream: router::upstream(h[1]),
             usb4v: (h[4] >> 24) as u8,
+            uid: 0,
             adapters: Vec::new(),
         })
     }
 
-    /// Reads every adapter (after the router was configured).
+    /// Reads the unique id and every adapter (after the router was configured).
     pub fn read_adapters(&mut self, c: &mut impl Cfg) -> Result<()> {
+        let id = c.read(self.route, Space::Router, 0, router::CS_7, 2)?;
+        self.uid = match (id[0] as u64) | (id[1] as u64) << 32 {
+            u64::MAX => 0,
+            uid => uid,
+        };
         let cs1 = c.read1(self.route, Space::Router, 0, router::CS_1)?;
         self.adapters.clear();
         for num in 1..=router::max_adapter(cs1) {

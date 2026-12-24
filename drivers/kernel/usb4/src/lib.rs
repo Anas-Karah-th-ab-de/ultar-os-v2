@@ -34,6 +34,7 @@ extern crate alloc;
 
 pub mod chan;
 pub mod cm;
+pub mod consent;
 mod cm_events;
 pub mod crc;
 pub mod ctl;

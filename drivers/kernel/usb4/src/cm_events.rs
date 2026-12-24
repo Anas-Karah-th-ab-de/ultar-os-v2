@@ -1,4 +1,4 @@
-//! The connection manager's reactions: hot plug and unplug, the PCIe switch, stopping.
+//! The connection manager's reactions: hot plug and unplug, stopping.
 
 use crate::chan::{Cfg, Chan, Clock, Notice};
 use crate::cm::Cm;
@@ -63,7 +63,7 @@ impl Cm {
     }
 
     /// Tears down tunnels matching `pick`; routers in `gone` are not written.
-    fn drop_where(
+    pub(crate) fn drop_where(
         &mut self,
         c: &mut impl Cfg,
         pick: impl Fn(&Tunnel) -> bool,
@@ -91,18 +91,7 @@ impl Cm {
 
     /// A router and everything below it is gone.
     fn remove(&mut self, c: &mut impl Cfg, top: Route) {
-        let below = |r: Route| {
-            let mut x = r;
-            loop {
-                if x == top {
-                    return true;
-                }
-                match x.parent() {
-                    Some((p, _)) => x = p,
-                    None => return false,
-                }
-            }
-        };
+        let below = |r: Route| r.is_below(top);
         let gone: Vec<Route> = self.routers.keys().copied().filter(|&r| below(r)).collect();
         self.drop_where(c, |t| gone.iter().any(|&r| t.touches(r)), &below);
         for r in gone {
@@ -112,32 +101,6 @@ impl Cm {
         }
         if self.policy.dp {
             self.dp_tunnels(c);
-        }
-    }
-
-    /// Turns PCIe tunnels on (builds them for every router) or off.
-    pub fn set_pcie(&mut self, c: &mut impl Cfg, on: bool) {
-        self.policy.pcie = on;
-        if !on {
-            self.drop_where(c, |t| t.kind == Kind::Pcie, &|_| false);
-            return;
-        }
-        let children: Vec<Route> = self
-            .routers
-            .keys()
-            .copied()
-            .filter(|&r| r != Route::HOST)
-            .collect();
-        for ch in children {
-            if let Some((parent, p)) = ch.parent() {
-                self.simple_tunnel(
-                    c,
-                    Kind::Pcie,
-                    (parent, p),
-                    ch,
-                    (kind::PCIE_DOWN, kind::PCIE_UP),
-                );
-            }
         }
     }
 

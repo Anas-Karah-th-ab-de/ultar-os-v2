@@ -43,6 +43,18 @@ impl Route {
         Some((Route(self.0 & !(0xff << shift)), port))
     }
 
+    /// Whether this router is `top` or hangs somewhere behind it.
+    pub fn is_below(self, top: Route) -> bool {
+        let mut at = self;
+        while at != top {
+            match at.parent() {
+                Some((p, _)) => at = p,
+                None => return false,
+            }
+        }
+        true
+    }
+
     /// Low dword as the packet header carries it.
     pub fn lo(self) -> u32 {
         self.0 as u32
