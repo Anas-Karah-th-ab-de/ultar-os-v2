@@ -461,8 +461,8 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
   (design §4) and, since 2026-12-24, the lists that grow with the number of processes or epoll entries (§8). Still
   forced (served from the reserve / emergency heap, a panic only if those are exhausted or
   too fragmented for the block): FAT/ext4 metadata reads up to 64 KiB (one block, a superblock, a group
-  descriptor or inode table block – forced on purpose since 2026-12-06, see below), the dynamic loader's file.
-  Larger FAT/ext4 reads (file data, whole directories) can be refused. The panic handler itself is unchanged.
+  descriptor or inode table block – forced on purpose since 2026-12-06, see below).
+  Larger FAT/ext4 reads (file data – a program and its dynamic loader too –, whole directories) can be refused. The panic handler itself is unchanged.
 * Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
   `unshare()` of namespaces does not create a group – only `clone` does.
 * `memory.max` cannot be set below the current use (`EBUSY`); there is no swap. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
