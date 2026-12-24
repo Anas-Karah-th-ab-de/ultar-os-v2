@@ -407,7 +407,12 @@ int main(int argc, char **argv) {
         if (z < 0) _exit(3);
         if (z == 0) _exit(cell(seed, batches, calls, mode));
         int zs = 0;
-        _exit(waitpid(z, &zs, 0) == z && WIFEXITED(zs) ? WEXITSTATUS(zs) : 4);
+        pid_t w = waitpid(z, &zs, 0);
+        if (w == z && WIFEXITED(zs)) _exit(WEXITSTATUS(zs));
+        // which end pid 1 of the cell took: the exit code alone does not say it
+        printf("info   pid 1 der Zelle: waitpid %d (errno %d), Status %#x, Durchgang nach %ld Aufrufen\n", (int)w, w < 0 ? errno : 0, zs, progress[1]);
+        fflush(stdout);
+        _exit(4);
     }
     int st = 0, fail = 0;
     if (c < 0 || waitpid(c, &st, 0) != c) { printf("FEHLER Zelle nicht gestartet/abgewartet\n"); fail = 1; }
