@@ -271,7 +271,7 @@ pub fn too_big(t: &TooBig) {
 }
 
 /// [`super::tcp_text`] for the `AF_INET6` sockets (`/proc/net/tcp6`).
-pub fn tcp6_text(ns: u64) -> String {
+pub fn tcp6_text(ns: u64) -> Option<String> {
     super::tcp_table(|k| k.v6 && k.ns == ns && k.icmp == Icmp::No, |ip| {
         ip.to_mapped().chunks(4).fold(String::new(), |t, w| t + &alloc::format!("{:08X}", u32::from_ne_bytes([w[0], w[1], w[2], w[3]])))
     })

@@ -227,7 +227,8 @@ static int busy_cell(long go_fd) {
         int st = -1;
         ok = k > 0 && waitpid(k, &st, 0) == k && st == 0;
     }
-    ok = ok && eat(6) != NULL;
+    /* (its own alone: the pages of this program it shares with its parent since the fork, which pays for them) */
+    ok = ok && eat(7) != NULL;
     if (write(cell_ready, "r", 1) != 1 || read((int)go_fd, &b, 1) < 0) return 8;
     return ok ? 0 : 1;
 }
@@ -247,7 +248,7 @@ static void cell_group(void) {
     long mem = num_at(pf("%s/memory.current", dir));
     say("       (Gruppe der Zelle: %s, %ld KiB, %ld Prozess(e))\n", dir + strlen(CG), mem >> 10, num_at(pf("%s/pids.current", dir)));
     check("Zelle: eigene Gruppe unter `cells` entsteht von selbst und nennt den Prozess", num_at(pf("%s/cgroup.procs", dir)) == c && num_at(pf("%s/pids.current", dir)) == 1);
-    check("Zelle: ihr Speicher (6 MiB + Dateien + Rohr) ist in ihrer Gruppe und in `cells` gezählt", mem >= 7 * MB + 24 * 65536 && group_mem("/cells") >= base + mem);
+    check("Zelle: ihr Speicher (7 MiB + Dateien + Rohr) ist in ihrer Gruppe und in `cells` gezählt", mem >= 7 * MB + 24 * 65536 && group_mem("/cells") >= base + mem);
     check("Zelle: wirksame Prozessgrenze = ein Achtel der Maschine", num_at(pf("%s/ultar.pids.effective", dir)) == num_at(CG "/ultar.pids.effective") / 8 && num_at(CG "/cells/ultar.pids.effective") == num_at(CG "/ultar.pids.effective") / 2);
     check("Zelle: Grenze von aussen setzen (memory.max der Zellengruppe)", put_text(pf("%s/memory.max", dir), "64M") == 0);
     int st = -1;

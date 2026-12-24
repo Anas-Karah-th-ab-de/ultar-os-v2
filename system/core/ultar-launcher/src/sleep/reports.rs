@@ -6,8 +6,10 @@
 //! The safe side, always: what is not known keeps everything awake. A report that is no
 //! checked set, one that cannot be read, lost messages, a lost connection and a broker that
 //! came back (it forgot what it retained) all end in [`Launcher::sleep_forget`] – no cell
-//! sleeps until **both** reports arrived again. Where cells are not put to sleep
-//! (`[sleep] enabled = false`, as shipped) nothing is subscribed at all.
+//! sleeps until **both** reports arrived again. When the shell or the sound server ends, the
+//! broker says so and drops its report (`Topic::WITH_SENDER`): every cell wakes and none
+//! sleeps until the next one reported ([`Launcher::sleep_lost`]). Where cells are not put to
+//! sleep (`[sleep] enabled = false`, as shipped) nothing is subscribed at all.
 
 use super::Seen;
 use crate::launcher::Launcher;
@@ -28,18 +30,27 @@ fn link_of(client: &Client) -> Option<u64> {
     client.is_connected().then(|| client.generation())
 }
 
-/// Hands every waiting message of `sub` to `take` (`None`: something arrived that cannot be
-/// used, or messages were lost); `false` when the subscription ended.
-fn each<T: Topic>(sub: Option<&TypedSubscription<T>>, mut take: impl FnMut(Option<T>)) -> bool {
+/// What came out of a subscription.
+enum Came<T> {
+    Report(T),
+    /// The sender ended, and its report with it.
+    Ended,
+    /// Something that cannot be used, or messages were lost.
+    Unusable,
+}
+
+/// Hands everything that waits at `sub` to `take`; `false` when the subscription ended.
+fn each<T: Topic>(sub: Option<&TypedSubscription<T>>, mut take: impl FnMut(Came<T>)) -> bool {
     let Some(sub) = sub else {
         return true;
     };
     loop {
         match sub.try_recv() {
-            Ok(Some(message)) => take(Some(message)),
+            Ok(Some(message)) => take(Came::Report(message)),
             Ok(None) => return true,
             Err(BusError::Closed) => return false,
-            Err(_) => take(None),
+            Err(BusError::SenderGone(_)) => take(Came::Ended),
+            Err(_) => take(Came::Unusable),
         }
     }
 }
@@ -68,21 +79,15 @@ impl Reports {
             self.link = link;
             launcher.sleep_forget();
         }
-        let pass = |seen: Seen, apps: Option<Vec<String>>| match apps {
-            Some(apps) => launcher.sleep_report(seen, &apps),
-            None => launcher.sleep_forget(),
-        };
-        let windows = each(self.windows.as_ref(), |m| {
-            pass(
-                Seen::Windows,
-                m.filter(ShellWindows::is_valid).map(|m| m.apps),
-            );
+        let windows = each(self.windows.as_ref(), |came| match came {
+            Came::Report(m) if m.is_valid() => launcher.sleep_report(Seen::Windows, &m.apps),
+            Came::Ended => launcher.sleep_lost(Seen::Windows),
+            Came::Report(_) | Came::Unusable => launcher.sleep_forget(),
         });
-        let sound = each(self.sound.as_ref(), |m| {
-            pass(
-                Seen::Sound,
-                m.filter(AudioStreams::is_valid).map(|m| m.apps),
-            );
+        let sound = each(self.sound.as_ref(), |came| match came {
+            Came::Report(m) if m.is_valid() => launcher.sleep_report(Seen::Sound, &m.apps),
+            Came::Ended => launcher.sleep_lost(Seen::Sound),
+            Came::Report(_) | Came::Unusable => launcher.sleep_forget(),
         });
         windows && sound
     }

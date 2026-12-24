@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use ultar_bus::{BusError, Client, ClientOptions, ErrorCode, ServiceEndpoint, Topic};
+use ultar_bus::{BusError, Client, ClientOptions, ErrorCode, Keep, ServiceEndpoint, Topic};
 
 /// Most retained topics one session remembers.
 pub const MAX_RETAINED_TOPICS: usize = 64;
@@ -131,6 +131,7 @@ fn with_retry<T>(
 struct Retained {
     version: u16,
     payload: Vec<u8>,
+    keep: Keep,
 }
 
 struct Shared {
@@ -153,9 +154,9 @@ impl Shared {
             .collect();
         let mut failed = 0;
         for (topic, value) in values {
-            let sent = self
-                .client
-                .publish_raw(&topic, value.version, true, value.payload, true);
+            let sent =
+                self.client
+                    .publish_kept(&topic, value.version, value.keep, value.payload, true);
             match sent {
                 Ok(()) => self.republished.fetch_add(1, Ordering::Relaxed),
                 Err(_) => {
@@ -165,6 +166,15 @@ impl Shared {
             };
         }
         failed
+    }
+}
+
+/// How the broker keeps a value of `T` this session remembers (also of a topic that is not
+/// declared as kept: whoever hands it over here wants that).
+fn kept<T: Topic>() -> Keep {
+    match Keep::of::<T>() {
+        Keep::No => Keep::Last,
+        keep => keep,
     }
 }
 
@@ -258,6 +268,16 @@ impl BusSession {
         version: u16,
         payload: Vec<u8>,
     ) -> Result<(), BusError> {
+        self.remember_kept(topic, version, Keep::Last, payload)
+    }
+
+    fn remember_kept(
+        &self,
+        topic: &str,
+        version: u16,
+        keep: Keep,
+        payload: Vec<u8>,
+    ) -> Result<(), BusError> {
         if !ultar_bus::is_valid_name(topic) {
             return Err(BusError::InvalidName);
         }
@@ -265,24 +285,34 @@ impl BusSession {
         if !retained.contains_key(topic) && retained.len() >= MAX_RETAINED_TOPICS {
             return Err(BusError::Remote(ErrorCode::LimitExceeded));
         }
-        retained.insert(topic.to_owned(), Retained { version, payload });
+        let value = Retained {
+            version,
+            payload,
+            keep,
+        };
+        retained.insert(topic.to_owned(), value);
         Ok(())
     }
 
     /// Typed form of [`Self::remember_raw`].
     pub fn remember<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        self.remember_raw(T::TOPIC, T::VERSION, ultar_bus::encode(message)?)
+        self.remember_kept(
+            T::TOPIC,
+            T::VERSION,
+            kept::<T>(),
+            ultar_bus::encode(message)?,
+        )
     }
 
     /// Publishes a retained value and remembers it. The value is
     /// remembered even when publishing fails right now (broker away): it
     /// goes out with the next connection.
     pub fn publish_retained<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        let payload = ultar_bus::encode(message)?;
-        self.remember_raw(T::TOPIC, T::VERSION, payload.clone())?;
+        let (payload, keep) = (ultar_bus::encode(message)?, kept::<T>());
+        self.remember_kept(T::TOPIC, T::VERSION, keep, payload.clone())?;
         self.shared
             .client
-            .publish_raw(T::TOPIC, T::VERSION, true, payload, true)
+            .publish_kept(T::TOPIC, T::VERSION, keep, payload, true)
     }
 
     /// Retained values published again after reconnections, since start.

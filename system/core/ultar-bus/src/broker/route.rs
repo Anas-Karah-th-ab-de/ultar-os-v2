@@ -7,7 +7,7 @@ use crate::error::ErrorCode;
 use crate::fds::Fds;
 use crate::policy::Policy;
 use crate::topic::{is_valid_name, is_valid_segment_name, Pattern};
-use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN};
+use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, FLAG_WITH_SENDER};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -224,19 +224,10 @@ fn publish(
         }
         return Ok(());
     }
-    let receivers: Vec<ConnId> = state
-        .conns
-        .iter()
-        .filter(|(_, entry)| {
-            entry
-                .subscriptions
-                .iter()
-                .any(|(_, p)| p.matches(&envelope.target))
-        })
-        .map(|(id, _)| *id)
-        .collect();
+    let receivers = state.receivers(&envelope.target);
     let (id, topic) = (envelope.id, envelope.target.clone());
     let retain = envelope.flags & FLAG_RETAIN != 0;
+    let with = (envelope.flags & FLAG_WITH_SENDER != 0).then_some(conn);
     let owner = state
         .conns
         .get(&conn)
@@ -260,6 +251,7 @@ fn publish(
             version: event.version,
             payload: event.payload,
             owner: owner.clone(),
+            with,
         };
         state.retained.insert(event.target, retained);
     }

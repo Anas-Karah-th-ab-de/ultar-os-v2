@@ -18,7 +18,7 @@
 use crate::buddy::{Buddy, Meta, CACHE, FREE_PAGES, MAX_ORDER, ST_FREE, ST_HEAP, ST_SLAB, ST_USED};
 use crate::efi::Boot;
 use crate::groups::{self, Denied};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 /// Size of a page frame.
 pub const PAGE: u64 = 4096;
@@ -110,13 +110,20 @@ fn window_free(boot: &Boot) -> bool {
     !fb_in && boot.regions().all(|d| d.phys + d.pages * PAGE <= w0 || d.phys >= w1 || crate::efi::usable(d.typ))
 }
 
+/// The machine has 4 GiB of usable memory or more (decided once from the firmware map).
+static LARGE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the machine has 4 GiB of usable memory or more.
+pub fn large() -> bool {
+    LARGE.load(Ordering::Relaxed)
+}
+
 /// Whether the third low window (paging.rs `BIG_LOW`) can open: 4 GiB of memory or more, nothing
 /// but free memory there in the firmware map, and neither the framebuffer nor the kernel's code.
 fn big_window_free(boot: &Boot) -> bool {
     let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
     let code = big_window_free as *const () as usize as u64;
-    let enough = boot.regions().filter(|d| crate::efi::usable(d.typ)).map(|d| d.pages * PAGE).sum::<u64>() >= 4 << 30;
-    enough
+    large()
         && !crate::paging::fb_in_big_window()
         && !(b0..b1).contains(&code)
         && boot.regions().all(|d| d.phys + d.pages * PAGE <= b0 || d.phys >= b1 || crate::efi::usable(d.typ))
@@ -130,15 +137,20 @@ unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     core::arch::asm!("mov {}, rsp", out(reg) rsp);
     let (s0, s1) = ((rsp & !0x1f_ffff).saturating_sub(0x20_0000), (rsp | 0x1f_ffff) + 1);
     let low = crate::paging::USER_LOW_END;
+    let bytes: u64 = boot.regions().filter(|d| crate::efi::usable(d.typ)).map(|d| d.pages * PAGE).sum();
+    LARGE.store(bytes >= 4 << 30, Ordering::Relaxed);
     let mut n = 0;
     let (w0, w1) = (crate::paging::WIN_LOW, crate::paging::WIN_END);
     let stack_in_window = s0 < w1 && s1 > w0;
-    let open = !stack_in_window && window_free(boot);
+    // with KPTI no window costs memory: a program's pages there hang in its own view (paging/sicht.rs); `kpti::init`
+    // opens them
+    let own = crate::cpuschutz::entscheidung().kpti;
+    let open = !own && !stack_in_window && window_free(boot);
     crate::paging::set_win_window(open);
     // a closed window stays the kernel's memory
     let (w0, w1) = if open { (w0, w1) } else { (w1, w1) };
     let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
-    let big = !(s0 < b1 && s1 > b0) && big_window_free(boot);
+    let big = !own && !(s0 < b1 && s1 > b0) && big_window_free(boot);
     crate::paging::set_big_window(big);
     let (b0, b1) = if big { (b0, b1) } else { (b1, b1) };
     let mut add = |start: u64, end: u64| {
@@ -247,7 +259,30 @@ pub fn alloc_pages(n: usize) -> Option<u64> {
 /// ([`crate::heap::context`]). Policy applies: `None` means refused, the reason is in
 /// [`crate::heap::last_denial`].
 pub fn alloc_page() -> Option<u64> {
+    let a = take_page()?;
+    // SAFETY: as in `alloc_pages`.
+    unsafe { core::ptr::write_bytes(a as *mut u8, 0, PAGE as usize) };
+    Some(a)
+}
+
+/// As [`alloc_page`], with the bytes of the user page `from` (a copy on write, `paging/cow.rs`).
+pub fn alloc_copy(from: u64) -> Option<u64> {
+    let a = take_page()?;
+    // SAFETY: `a` was just taken from the allocator, `from` is a used page the caller maps: two
+    // different whole frames, identity-mapped.
+    unsafe { core::ptr::copy_nonoverlapping(from as *const u8, a as *mut u8, PAGE as usize) };
+    Some(a)
+}
+
+/// A page for a process with whatever it held before: the caller fills all of it at once.
+fn take_page() -> Option<u64> {
     let g = crate::heap::context();
+    // (what must not fail, `heap::undo`: from the kernel reserve, like a small kernel object)
+    if crate::percpu::me().undo != 0 {
+        let a = BUDDY.lock().take(1, 0, false, ST_USED, g)?;
+        groups::charge_forced(g, PAGE);
+        return Some(a);
+    }
     // tests only: a refusal injected into a marked process's system call (zuteilfehler.rs)
     if crate::zuteilfehler::jetzt() {
         return None;
@@ -263,14 +298,58 @@ pub fn alloc_page() -> Option<u64> {
         note_refused(1);
         return None;
     };
-    // SAFETY: as in `alloc_pages`.
-    unsafe { core::ptr::write_bytes(a as *mut u8, 0, PAGE as usize) };
     Some(a)
+}
+
+/// The count of further address spaces that map the used page `pa` (`buddy::Meta`, `order`). `None`: not a
+/// page of the allocator.
+fn sharers(pa: u64) -> Option<&'static AtomicU8> {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *mut Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    if meta.is_null() || pa < base || (pa - base) / PAGE >= pages {
+        return None;
+    }
+    // SAFETY: the index was checked against the array, which lives for ever. The byte belongs to those who
+    // map the page as long as it is used; the allocator set it to 0 when it handed the page out and reads
+    // it again once the last of them gave the page back (`release_page`).
+    Some(unsafe { AtomicU8::from_ptr(core::ptr::addr_of_mut!((*meta.add(((pa - base) / PAGE) as usize)).order)) })
+}
+
+/// One more address space maps the user page `pa` (the caller's does already). `false`: as many as can be
+/// counted (255 more) do – the caller makes a copy.
+pub fn share_page(pa: u64) -> bool {
+    sharers(pa).is_some_and(|n| n.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1)).is_ok())
+}
+
+/// Whether another address space maps the user page `pa` as well. `false` stays so while the caller maps
+/// it: only somebody who maps a page shares it. (Acquire: what the last other one read, it read before.)
+pub fn page_shared(pa: u64) -> bool {
+    sharers(pa).is_some_and(|n| n.load(Ordering::Acquire) != 0)
+}
+
+/// An address space gives the user page `pa` back: the last one frees it.
+#[track_caller]
+pub fn release_page(pa: u64) {
+    let left = sharers(pa).is_some_and(|n| n.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1)).is_ok());
+    if !left {
+        free_page(pa);
+    }
 }
 
 /// One zeroed page for the kernel's own page tables: forced.
 pub fn alloc_page_kernel() -> Option<u64> {
     alloc_pages(1)
+}
+
+/// The group the used page `pa` is charged to. The caller holds the page (what it says about any other page may
+/// be old).
+pub fn owner(pa: u64) -> Option<u16> {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    if meta.is_null() || pa < base || (pa - base) / PAGE >= pages {
+        return None;
+    }
+    // SAFETY: the index was checked against the array's size; the record of a used page stays as it is.
+    let m = unsafe { meta.add(((pa - base) / PAGE) as usize).read() };
+    (m.state == ST_USED).then_some(m.owner)
 }
 
 /// Give a page from [`alloc_page`] back.

@@ -1,11 +1,13 @@
 # Texts of the service for apps from other systems (ultar-foreign): the system dialog and the
 # surfaces that show its jobs load them. Arabic is the reference.
 foreign.confirm.install = تثبيت «{arg0}» ({arg1}). هذا البرنامج من نظام آخر ولم تفحصه KM Code Craft. سيعمل معزولاً في خليته الخاصة، الشبكة: {arg2}، المجلدات: {arg3}.
+foreign.confirm.install.small = تثبيت «{arg0}» ({arg1}). هذا البرنامج من نظام آخر ولم تفحصه KM Code Craft. سيعمل معزولاً في خليته الخاصة، الشبكة: {arg2}، المجلدات: {arg3}. تحتاج تطبيقات أندرويد إلى 4 غيغابايت من الذاكرة المتاحة، ولدى هذا الجهاز أقل: ستعمل التطبيقات الصغيرة، وقد تتوقف الكبيرة.
 foreign.confirm.archive = تثبيت الحزمة «{arg0}» من مصادر منطقة لينكس. سيعمل البرنامج معزولاً في خليته الخاصة، الشبكة: {arg2}، المجلدات: {arg3}.
 foreign.confirm.update = تحديث حزم منطقة لينكس من مصادرها الموقّعة.
 foreign.confirm.runtime = تثبيت المكوّن «برامج لينكس» (الإصدار {arg0}، موقّع من {arg1}) كمنطقة لينكس. تعمل فيها برامج لينكس، كلٌّ منها معزول في خليته الخاصة.
 foreign.confirm.runtime.windows = تثبيت المكوّن «برامج ويندوز» (منطقة لينكس مع Wine، الإصدار {arg0}، موقّع من {arg1}). تعمل فيها برامج لينكس وويندوز، كلٌّ منها معزول في خليته الخاصة.
 foreign.confirm.runtime.android = تثبيت المكوّن «تطبيقات أندرويد» (منطقة لينكس مع بيئة تشغيل أندرويد، الإصدار {arg0}، موقّع من {arg1}). تعمل فيها تطبيقات أندرويد وبقية برامج المنطقة، كلٌّ منها معزول في خليته الخاصة.
+foreign.confirm.runtime.android.small = تثبيت المكوّن «تطبيقات أندرويد» (منطقة لينكس مع بيئة تشغيل أندرويد، الإصدار {arg0}، موقّع من {arg1}). تعمل فيها تطبيقات أندرويد وبقية برامج المنطقة، كلٌّ منها معزول في خليته الخاصة. تحتاج تطبيقات أندرويد إلى 4 غيغابايت من الذاكرة المتاحة، ولدى هذا الجهاز أقل: ستعمل التطبيقات الصغيرة، وقد تتوقف الكبيرة.
 foreign.confirm.change = السماح لـ«{arg0}» بالمزيد. هذا البرنامج من نظام آخر ولم تفحصه KM Code Craft، الشبكة: {arg2}، المجلدات: {arg3}.
 foreign.source.deb = حزمة لينكس
 foreign.source.exe = برنامج ويندوز
@@ -52,5 +54,9 @@ foreign.android.sms = الرسائل القصيرة
 foreign.android.sensors = حساسات الجسم
 foreign.android.notifications = الإشعارات
 foreign.android.note = {arg0}
+foreign.android.open = فتح
+foreign.android.memory = توقّف «{arg0}»: لم تكفِ الذاكرة.
+foreign.android.memory.small = تحتاج تطبيقات أندرويد إلى 4 غيغابايت من الذاكرة المتاحة. لدى هذا الجهاز أقل، لذلك يحصل كل تطبيق على 64 ميغابايت فقط.
+foreign.android.memory.usual = احتاج التطبيق إلى أكثر من 256 ميغابايت، وهو أقصى ما يحصل عليه تطبيق أندرويد هنا.
 foreign.android.asks = قد يطلب أثناء التشغيل: {arg0}.
 foreign.android.unavailable = غير متاح لتطبيقات أندرويد في هذا الإصدار

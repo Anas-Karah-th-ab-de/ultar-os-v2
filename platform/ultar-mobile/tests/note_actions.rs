@@ -6,8 +6,9 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::notify::OPEN_APP;
 use ultar_mobile::click::Click;
-use ultar_mobile::model::Note;
+use ultar_mobile::model::{Note, WinAction, Window};
 use ultar_mobile::Effect;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
@@ -52,6 +53,45 @@ fn a_notification_shows_its_buttons_named_with_its_title() {
     // counter-check: the sample's notifications have no actions, so no buttons
     assert!(a.built().node(&Click::NoteAction(1, 0)).is_none());
     assert!(a.built().node(&Click::NoteAction(2, 0)).is_none());
+}
+
+/// "Open" (`notify::OPEN_APP`, a notification of an Android app): the app's window comes to
+/// the front, and an app without one is started – the launcher lets a held app go on by both.
+#[test]
+fn the_open_button_opens_the_app_and_tells_its_sender() {
+    const CHAT: &str = "foreign.apk-chat";
+    let press = |windows: Vec<Window>| {
+        let mut m = sample(false);
+        m.windows = windows;
+        m.notes.insert(
+            0,
+            Note {
+                id: 9,
+                app: CHAT.into(),
+                title: "رسالة".into(),
+                body: "مرحبا".into(),
+                time: "16:40".into(),
+                actions: vec![(OPEN_APP.into(), "فتح".into())],
+            },
+        );
+        let mut a = app(Lang::Ar, ThemeKind::Dark, m);
+        tap(&mut a, &Click::Status);
+        let effects = tap(&mut a, &Click::NoteAction(9, 0));
+        assert!(a.model.notes.iter().all(|n| n.id != 9));
+        effects
+    };
+    let told = Effect::Invoke(9, OPEN_APP.into());
+    let start = Effect::Launch(CHAT.into());
+    assert_eq!(press(Vec::new()), vec![told.clone(), start]);
+    let put_away = Window {
+        id: 5,
+        app: CHAT.into(),
+        title: "رسائل".into(),
+        minimized: true,
+        focused: false,
+    };
+    let front = Effect::Window(5, WinAction::Activate);
+    assert_eq!(press(vec![put_away]), vec![told, front]);
 }
 
 #[test]

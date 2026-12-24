@@ -174,8 +174,8 @@ static void kpti(void) {
     size_t len = 64 << 20;
     char *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     for (size_t o = 0; p != MAP_FAILED && o < len; o += 4096) p[o] = 1;
-    /* MAP_32BIT: in einem niedrigen Fenster (unter 2 GiB): dort mischt eine Tabelle Kern- und Benutzereinträge,
-       die Benutzer-Sicht hat davon einen eigenen Schatten (paging.rs `leaf`) */
+    /* MAP_32BIT: in einem niedrigen Fenster (unter 2 GiB): dort hat das Programm seine Seiten allein in der
+       Benutzer-Sicht, die Kern-Sicht behält den Speicher (paging/sicht.rs) */
     char *lo = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
     check("kpti: mmap im niedrigen Fenster", lo != MAP_FAILED && (unsigned long)lo < 0x80000000UL);
     if (lo != MAP_FAILED) memset(lo, 2, 1 << 20);

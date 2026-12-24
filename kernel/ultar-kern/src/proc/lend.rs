@@ -288,8 +288,7 @@ fn ready(ps: &[Box<Proc>], pid: u64) -> core::result::Result<usize, Step> {
 fn note(ps: &mut [Box<Proc>], me: u64, mark: crate::paging::mark::Parked) -> Saved {
     let (ran, sys) = crate::acct::off();
     let thread = ps.iter_mut().find(|p| me != 0 && p.pid == me).map(|t| {
-        t.tune.run += ran;
-        crate::acct::book(&mut t.g, ran, sys);
+        t.booked(ran, sys);
         (t.tls, kstack_top(t), t.g.space.clone(), t.tgid, t.g.iso.cred.euid(), t.g.iso.rights.bits(), t.spek)
     });
     // SAFETY: reads this core's FS/GS base MSRs - the waiting thread's values; no memory is touched.
@@ -348,7 +347,8 @@ fn step(pid: u64, end: u64) -> Step {
             return Step::Elsewhere;
         }
         let mut fr = (*ps[i].frame).clone();
-        match crate::signal::deliver(&mut ps[i], &mut fr) {
+        let res = ps[i].g.res;
+        match crate::heap::scope(res, || crate::signal::deliver(&mut ps[i], &mut fr)) {
             Ok(_) => *ps[i].frame = fr,
             Err(sig) => {
                 let t = ps[i].tgid;
@@ -384,8 +384,7 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     if let Some(p) = ps.iter_mut().find(|p| p.pid == pid) {
         p.on_cpu = false;
         parent = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
-        p.tune.run += ran;
-        crate::acct::book(&mut p.g, ran, in_kernel);
+        p.booked(ran, in_kernel);
         if p.state == State::Running(cpu) {
             p.make_ready();
         }

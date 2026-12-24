@@ -259,18 +259,18 @@ const MAX_SOCKS: usize = 4096;
 /// the bytes in memory read as a number of this machine, ports in hex, Linux's state numbers, the
 /// creator's user id). The browser's gate reads it to serve only its own user (`ultar-hal-system`
 /// `tcp_peers`).
-pub fn tcp_text(ns: u64) -> alloc::string::String {
+pub fn tcp_text(ns: u64) -> Option<alloc::string::String> {
     tcp_table(|k| !k.v6 && k.ns == ns, |ip| match ip {
         Ip::V4(a) => alloc::format!("{:08X}", u32::from_ne_bytes(a)),
         Ip::V6(_) => alloc::string::String::new(),
     })
 }
 
-fn tcp_table(which: impl Fn(&Sock) -> bool, address: impl Fn(Ip) -> alloc::string::String) -> alloc::string::String {
+/// `None`: no memory for the table.
+fn tcp_table(which: impl Fn(&Sock) -> bool, address: impl Fn(Ip) -> alloc::string::String) -> Option<alloc::string::String> {
     use core::fmt::Write;
-    let mut t = alloc::string::String::from(
-        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n",
-    );
+    let mut t = crate::trybuf::Text::new();
+    let _ = writeln!(t, "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode");
     let ss = SOCKS.lock();
     let tcp = ss.values().filter(|k| !k.udp && k.icmp == Icmp::No && which(k));
     for (i, k) in tcp.enumerate() {
@@ -298,7 +298,7 @@ fn tcp_table(which: impl Fn(&Sock) -> bool, address: impl Fn(Ip) -> alloc::strin
             k.uid
         );
     }
-    t
+    t.done()
 }
 
 /// Sockets one group below `apps`/`cells` may hold (the rest of the table stays for the others)
@@ -1489,6 +1489,11 @@ pub enum Recv {
     Eof,
     Wait,
     Err(i64),
+}
+
+/// Bytes the next receive finds at most (of a datagram: the first one).
+pub fn waiting(id: usize) -> usize {
+    SOCKS.lock().get(&id).map_or(0, |s| if s.udp { s.dgrams.front().map_or(0, |d| d.2.len()) } else { s.rx.len() })
 }
 
 pub fn recv(id: usize, max: usize, peek: bool) -> Recv {

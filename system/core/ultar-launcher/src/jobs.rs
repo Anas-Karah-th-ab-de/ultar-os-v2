@@ -203,6 +203,9 @@ fn group_name(place: u32) -> String {
     format!("job-{place}")
 }
 
+/// Share of a busy machine (`cpu.weight`) of a computing job beside other cells and jobs: half.
+const WEIGHT: &str = "50";
+
 /// The memory group of the cell at `place`, with nothing in it: what a cell before left
 /// there is ended first – never a second one beside it.
 fn group(config: &Config, rules: &Rules, place: u32) -> Result<PathBuf, LaunchError> {
@@ -211,6 +214,7 @@ fn group(config: &Config, rules: &Rules, place: u32) -> Result<PathBuf, LaunchEr
     let limits = BTreeMap::from([
         ("memory.max".to_owned(), rules.memory_bytes.to_string()),
         ("pids.max".to_owned(), rules.pids.to_string()),
+        ("cpu.weight".to_owned(), WEIGHT.to_owned()),
     ]);
     let prepared = GroupTree::detect(tree).prepare(Slice::Cells, &group_name(place), &limits);
     let Ok(Some(prepared)) = prepared else {

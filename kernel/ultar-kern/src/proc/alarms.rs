@@ -7,7 +7,7 @@ use super::{FdKind, Proc, State, Wait, PROCS};
 fn wait_ends(p: &Proc) -> Option<u64> {
     let State::Blocked(w) = p.state else { return None };
     match w {
-        Wait::Sleep(t) | Wait::Futex(_, t) | Wait::Poll(_, t) => Some(t).filter(|&t| t != 0),
+        Wait::Sleep(t) | Wait::Futex(_, t, _) | Wait::Poll(_, t) => Some(t).filter(|&t| t != 0),
         _ => None,
     }
 }

@@ -18,6 +18,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 static int failures;
@@ -221,6 +222,69 @@ static void heap_below_2g(void) {
     check(fits, what);
 }
 
+static void *low_map(size_t len) {
+    void *p = mmap(NULL, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_32BIT, -1, 0);
+    return p == MAP_FAILED ? NULL : p;
+}
+
+// With KPTI the pages of a program below 2 GiB hang in its own view alone (kernel, paging/sicht.rs): there the whole
+// first window is open however little memory the machine has.
+static int own_view(void) {
+    char line[16] = "";
+    FILE *f = fopen("/proc/ultar/kpti", "r");
+    int on = f && fgets(line, sizeof line, f) && !strncmp(line, "kpti an", 7);
+    if (f) fclose(f);
+    return on;
+}
+
+// The largest piece below 2 GiB (OFFEN-PLAN 3.16): all of the room but the second window, in one piece. This is
+// what a 32-bit Windows program or a runtime can have at most as long as the kernel's direct map lies there. The number
+// in /proc is what a program should plan with: with less than 4 GiB of memory it stays small also with KPTI.
+static void largest_piece_below_2g(void) {
+    long room = 0;
+    FILE *f = fopen("/proc/ultar_low_mb", "r");
+    int read_ok = f && fscanf(f, "%ld", &room) == 1;
+    if (f) fclose(f);
+    size_t fits = 0, no = 2048;
+    while (no - fits > 1) {
+        size_t mid = (fits + no) / 2;
+        void *p = low_map(mid << 20);
+        if (p) munmap(p, mid << 20), fits = mid;
+        else no = mid;
+    }
+    int own = own_view();
+    char what[120];
+    snprintf(what, sizeof what, "largest piece below 2 GiB: %zu MiB of %ld MiB room%s", fits, room, own ? ", own view" : "");
+    check(read_ok && (long)fits == (own ? 1276 : room), what);
+}
+
+// A program with thousands of mappings below 2 GiB gets the next one quickly: the search passes over what is
+// there once instead of trying every 64 KiB against every mapping.
+static void many_below_2g(void) {
+    enum { N = 3000 };
+    static char *at[N];
+    struct timespec a, b;
+    int made = 0, apart = 1;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    for (; made < N; made++) {
+        // (every second one with other rights: neighbours stay ranges of their own)
+        at[made] = low_map(4096);
+        if (!at[made] || (made & 1 && mprotect(at[made], 4096, PROT_READ | PROT_WRITE))) break;
+        apart &= ((unsigned long)at[made] & 0xffff) == 0;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    long ms = (b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000;
+    // each at a place of its own, the lowest that was free
+    for (int i = 1; i < made; i++) apart &= at[i] > at[i - 1];
+    char *hole = made > 100 ? at[100] : NULL;
+    if (hole) munmap(hole, 4096);
+    apart &= hole && low_map(4096) == (void *)hole;
+    for (int i = 0; i < made; i++) munmap(at[i], 4096);
+    char what[120];
+    snprintf(what, sizeof what, "%d mappings below 2 GiB in %ld ms, each at the lowest free 64 KiB", made, ms);
+    check(made == N && apart && ms < 2000, what);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--raise-usr1") == 0) return child_raise(SIGUSR1);
     if (argc > 1 && strcmp(argv[1], "--raise-usr2") == 0) return child_raise(SIGUSR2);
@@ -231,6 +295,8 @@ int main(int argc, char **argv) {
     descriptors();
     terminals();
     heap_below_2g();
+    largest_piece_below_2g();
+    many_below_2g();
     if (failures == 0)
         printf("FREMDTEST: ALLES OK\n");
     else

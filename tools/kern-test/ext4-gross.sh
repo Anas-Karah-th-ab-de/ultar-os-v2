@@ -26,6 +26,8 @@
 # before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
+# Step 13 (run after 2): the pages of the file that was read go before a program is ended at `memory.max`,
+# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7).
 # Needs: mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -55,6 +57,7 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
+step 13 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"
 step 4 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "verify the grown file after the hard stop"
 from_disk

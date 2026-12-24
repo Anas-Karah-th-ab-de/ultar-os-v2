@@ -25,6 +25,9 @@ pub const DEFAULT_MAX_FRAME: u32 = 1 << 20;
 pub const FLAG_RETAIN: u8 = 0b0000_0001;
 /// Envelope flag: the sender wants a `Response` acknowledging the event.
 pub const FLAG_ACK: u8 = 0b0000_0010;
+/// Envelope flag beside [`FLAG_RETAIN`]: the kept value ends with the connection that sent
+/// it. On an event from the broker: the value of this topic ended that way (no payload).
+pub const FLAG_WITH_SENDER: u8 = 0b0000_0100;
 /// Envelope flag bits: number of open descriptors that travel with the frame.
 pub const FLAG_FD_COUNT: u8 = 0b0111_0000;
 /// Most open descriptors one envelope carries.

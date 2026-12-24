@@ -178,7 +178,9 @@ pub fn as_erlaubt(p: &crate::proc::Proc, mehr: u64) -> bool {
         return true;
     }
     let Some(sp) = p.g.space.as_ref() else { return true };
-    let jetzt: u64 = sp.ranges().iter().map(|r| r.1 - r.0).sum();
+    // (no memory for the list of ranges: there is none for a larger address space either)
+    let Some(bereiche) = sp.ranges() else { return false };
+    let jetzt: u64 = bereiche.iter().map(|r| r.1 - r.0).sum();
     jetzt.saturating_add(mehr) <= grenze
 }
 

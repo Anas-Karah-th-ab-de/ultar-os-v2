@@ -38,7 +38,7 @@ pub(crate) use reports::Reports;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::Role;
+use ultar_bus::messages::launcher::{Rest, Role};
 
 /// `grace_s` when the file names none.
 const DEFAULT_GRACE_S: u64 = 30;
@@ -150,6 +150,11 @@ impl Nap {
 
     pub(crate) fn asleep(&self) -> bool {
         self.mind.asleep()
+    }
+
+    /// How the cell rests and how often data woke it; `None`: it is never put to sleep.
+    pub(crate) fn rest(&self) -> Option<(Rest, u32)> {
+        self.group.as_ref().map(|_| self.mind.rest())
     }
 
     fn thaw(&mut self, dir: &Path, done: Outcome) -> Outcome {

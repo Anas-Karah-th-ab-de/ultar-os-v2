@@ -156,6 +156,15 @@ pub fn set_critical() {
     EMERGENCY.store(true, Ordering::Relaxed);
 }
 
+/// Memory was taken back (`reclaim.rs`): whether nobody has to be ended any more.
+pub fn recovered() -> bool {
+    let enough = crate::mem::free_bytes() >= critical();
+    if enough {
+        EMERGENCY.store(false, Ordering::Relaxed);
+    }
+    enough
+}
+
 /// Whether the kernel must end a process now to get memory back.
 pub fn must_kill() -> bool {
     EMERGENCY.load(Ordering::Relaxed) || crate::mem::free_bytes() < critical()

@@ -262,7 +262,7 @@ pub fn info() {
     } else {
         kprintln!("{}", crate::msg::WINDOW_CLOSED);
     }
-    kprintln!("{}", crate::msg::big_window(crate::paging::big_window(), crate::paging::low_room_mb()));
+    kprintln!("{}", crate::msg::big_window(crate::paging::big_window(), crate::paging::low_piece_mb()));
 }
 
 pub fn dhcp() {

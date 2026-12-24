@@ -120,6 +120,8 @@
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
+#   5r. fork without a copy at once (fork-kopie.sh, FORK-KOPIE: ALLES OK; OFFEN-PLAN 3.16): forktest with and without
+#       KPTI, the time of a fork of 500 MiB,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK); in
@@ -741,6 +743,8 @@ if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > 
 else
   echo "FAIL  SYSFUZZ"; tail -40 "$FLOG" || true; gate_failed
 fi
+# fork shares its pages and copies them at the first write, with and without KPTI (forktest, OFFEN-PLAN 3.16)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/fork-kopie.sh | brief || gate_failed
 # Resource groups: the test brings the machine to its memory limits on purpose, so it gets its own boots
 # (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log).
 for mem in ${GRENZ_MEM:-512 2048}; do
