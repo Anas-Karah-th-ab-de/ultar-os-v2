@@ -9,9 +9,7 @@
 //!   something to read (looked at when the network or a socket reported anything, at most every
 //!   100 ms). The same moment a `change` event of the subsystem `ultar-group` goes out to the
 //!   listeners of device events, with `GROUP=<path>`. It is said once per sleep.
-//!   The same when a connection that took nothing more from the program (its send queue was full, or it was
-//!   still being set up) takes data again: an upload goes on instead of standing still until something
-//!   arrives. And when an alarm of a held process is due: a sleep, a wait with a time limit or a timer
+//!   The same when an alarm of a held process is due: a sleep, a wait with a time limit or a timer
 //!   (`timerfd`) that still had at least [`ALARM_MS`] to run when the group was put to sleep. Shorter
 //!   waits are a program's housekeeping (a blinking cursor, a look every second): they end when the
 //!   group goes on, else nothing would ever stay asleep.
@@ -25,8 +23,6 @@ const HELD: u8 = 1;
 const WAITS: u8 = 2;
 /// A wait that has at least this long to go when its group is put to sleep is an alarm (ms).
 pub const ALARM_MS: u64 = 60_000;
-/// Most connections of each held group that took no data to send at once, since it is held.
-static FULL: [AtomicU32; MAX_GROUPS] = [const { AtomicU32::new(0) }; MAX_GROUPS];
 /// When the first alarm of each held group is due (ms since start, 0: none), and the earliest of all.
 static ALARM: [AtomicU64; MAX_GROUPS] = [const { AtomicU64::new(0) }; MAX_GROUPS];
 static NEXT_ALARM: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -54,7 +50,6 @@ pub fn set(g: u16, on: bool) -> Result<(), GroupError> {
             COUNT.fetch_add(1, Ordering::Relaxed);
             ALARM[g as usize % MAX_GROUPS].store(0, Ordering::Relaxed);
             note_alarm(g);
-            FULL[g as usize % MAX_GROUPS].store(full(&crate::heap::kernel(|| crate::proc::connections_in(g)).0), Ordering::Relaxed);
             // what waits in its connections already is told at the next look
             SEEN.store(u64::MAX, Ordering::Relaxed);
         }
@@ -78,15 +73,9 @@ pub fn held(g: u16) -> bool {
     COUNT.load(Ordering::Relaxed) != 0 && chain(g).any(own)
 }
 
-/// Whether data waits on a connection of the held group `g`, one of them takes data again, or an alarm of it is
-/// due (`ultar.wake`).
+/// Whether data waits on a connection of the held group `g`, or an alarm of it is due (`ultar.wake`).
 pub fn waits(g: u16) -> bool {
     bits(g).load(Ordering::Relaxed) & WAITS != 0
-}
-
-/// How many of the network sockets `socks` take no data to send now.
-fn full(socks: &[alloc::sync::Arc<crate::socket::Handle>]) -> u32 {
-    socks.iter().filter(|s| !crate::socket::readiness(s.0).1).count() as u32
 }
 
 /// Notes when the first alarm of the held group `g` is due. At the start of the sleep, and once more at the
@@ -139,10 +128,7 @@ pub fn look() {
             NEXT_ALARM.fetch_min(due, Ordering::Relaxed);
         }
         let (socks, pipes) = crate::heap::kernel(|| crate::proc::connections_in(g));
-        // a connection that was full takes data again
-        let now_full = full(&socks);
-        let sends = now_full < FULL[g as usize % MAX_GROUPS].fetch_max(now_full, Ordering::Relaxed);
-        let data = sends || rings(g, now) || socks.iter().any(|s| crate::socket::readiness(s.0).0) || pipes.iter().any(|p| !p.buf.lock().is_empty() || p.write_closed());
+        let data = rings(g, now) || socks.iter().any(|s| crate::socket::readiness(s.0).0) || pipes.iter().any(|p| !p.buf.lock().is_empty() || p.write_closed());
         crate::heap::kernel(|| drop((socks, pipes)));
         if data && bits(g).fetch_or(WAITS, Ordering::Relaxed) == HELD {
             let path = super::files::path_of(g);
