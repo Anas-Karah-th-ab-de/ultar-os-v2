@@ -41,7 +41,9 @@ unverändert. Adresse, MTU (`mtu <n>`, nur für einen Tunnel) und Wege kommen ü
 
 * Linux: `ultar-firewall` `tests/vpn.rs`, `ultar-vpnd` `ultar.rs` (3 Tests).
 * QEMU: `tools/kern-test/vpn-sperre.sh` (Urteil `VPN-SPERRE: ALLES OK`, in `ci.sh`, ohne root): `tuntest.c` spielt das VPN.
-* Mit einem echten WireGuard-Server unter dem Ultar-Kern und am Gerät: nicht gelaufen.
+* QEMU: `tools/kern-test/vpn-e2e.sh` (Urteil `VPN-E2E: ALLES OK`, in `ci.sh`, ohne root): der Dienst selbst gegen eine echte
+  WireGuard-Gegenstelle auf dem Wirt (`examples/vpnprobe.rs`), mit Absturz des Dienstes dazwischen.
+* Gerät: nicht gelaufen.
 
 ## Offen
 

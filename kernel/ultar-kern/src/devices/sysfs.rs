@@ -184,7 +184,8 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
         ["speed"] => format!("{}\n", speed.map_or(-1, |s| s as i64)),
         ["duplex"] => String::from(if up && speed.is_some() { "full\n" } else { "unknown\n" }),
         ["mtu"] => format!("{}\n", crate::net::mtu(n)),
-        ["type"] => String::from("1\n"),
+        // Ethernet; a tunnel has no hardware (ARPHRD_NONE, as on Linux: the network service passes it over)
+        ["type"] => String::from(if driver == "tun" { "65534\n" } else { "1\n" }),
         ["ifindex"] => format!("{}\n", n + 2),
         ["uevent"] => format!("INTERFACE={name}\nIFINDEX={}\n", n + 2),
         ["ultar_driver"] => format!("{driver}\n"),

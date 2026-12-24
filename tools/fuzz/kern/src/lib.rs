@@ -54,7 +54,7 @@ pub mod genl;
 
 /// What rtnl.rs and genl.rs take from the rest of the kernel.
 pub mod netlink;
-pub use netlink::{dhcp, drivers, ip6, isolation, pipe, proc, route};
+pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
 
 /// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
 /// bytes come from a USB device.

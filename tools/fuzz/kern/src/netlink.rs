@@ -145,6 +145,13 @@ pub mod isolation {
 }
 
 /// The addresses of the cards (`dhcp.rs`).
+/// `net.rs`: the MTU of an interface.
+pub mod net {
+    pub fn mtu(_n: usize) -> u32 {
+        1500
+    }
+}
+
 /// `ip6.rs`: one address and one router.
 pub mod ip6 {
     pub fn on() -> bool {
