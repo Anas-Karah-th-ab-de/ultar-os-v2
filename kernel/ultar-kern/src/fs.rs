@@ -310,8 +310,8 @@ pub fn mount() {
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
-        // with ext4 is their drive below /media (fs_rw::removable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::removable(e.1.disk)))
+        // with ext4 is their drive below /media (fs_rw::writable), never the system
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -340,8 +340,8 @@ pub fn mount() {
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
-        // a removable drive's ext4 is written (the person's stick); other systems' disks never
-        let rw = fs_rw::removable(x.disk) && x.open_rw();
+        // a removable drive's ext4 is written (the person's stick), and one this system made; other systems' never
+        let rw = fs_rw::writable(x.disk, x.part) && x.open_rw();
         crate::kprintln!("[fs] ext4 auf {w} als {at}{}", if rw { "" } else { " (nur lesen)" });
         let _ = name;
         m.push((at, Mnt::Ext4(x, rw)));
@@ -1167,6 +1167,12 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let m = MOUNTS.lock();
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
+        // a drive of the person's: whose a file was on another computer says nothing here – the files group has the
+        // owner's rights, as on FAT (`persons_drive`); before, nobody could store anything on a stick with ext4
+        Mnt::Ext4(x, true) if p.starts_with("/media/") => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| {
+            let mode = i.mode as u32;
+            (mode | mode >> 3 & 0o070, i.uid, FILES_GROUP)
+        }),
         Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
         // the installation medium's files (`Fat::overwrite`): root's and the installer's group, nobody
         // else's – the installer (uid 840) blackens the password of the remote installation's spec, and

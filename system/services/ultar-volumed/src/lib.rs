@@ -39,9 +39,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod crypt;
-mod disk_job;
+pub mod disk_job;
 mod disk_plan;
-mod disks;
+pub mod disks;
 pub mod exfat;
 pub mod ext4;
 mod follow;

@@ -83,15 +83,21 @@ pub fn removable(disk: usize) -> bool {
     name.strip_prefix("usb").is_some_and(numeric) || name.strip_prefix("sd").is_some_and(numeric) || crate::svcdev::pci::block::removable(disk)
 }
 
+/// Whether the file system at sector `start` of `disk` is written: on a removable disk, or in a partition this system
+/// made on a built-in one (`fs_late::own`). What other systems made there is only read.
+pub fn writable(disk: usize, start: u64) -> bool {
+    removable(disk) || super::fs_late::own(disk, start)
+}
+
 impl Rw {
     /// The block device this one lies on.
     pub fn disk(&self) -> usize {
         self.disk
     }
-    /// The writable FAT or exFAT volume at sector `start` of a removable `disk` (repaired first
+    /// The writable FAT or exFAT volume at sector `start` of `disk` ([`writable`]; repaired first
     /// when it is marked dirty); the line for the log.
     pub fn probe(disk: usize, start: u64) -> Option<(Rw, &'static str, bool)> {
-        if !removable(disk) {
+        if !writable(disk, start) {
             return None;
         }
         let mut part = Part { disk, start };

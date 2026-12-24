@@ -26,17 +26,34 @@ pub fn seen_at_start() {
 /// file system on the whole disk.
 fn starts(disk: usize) -> Vec<(u64, u64)> {
     let mut out = vec![(0, 0)];
-    let Some(h) = rd(disk, 1, 1).filter(|h| &h[0..8] == b"EFI PART") else {
-        out.extend(mbr(disk));
-        return out;
-    };
-    let (lba, cnt, esz) = (le32(&h, 72) | le32(&h, 76) << 32, le32(&h, 80).min(128) as usize, le32(&h, 84) as usize);
-    let Some(table) = Some(esz).filter(|e| gpt_entry_size_ok(*e)).and_then(|e| rd(disk, lba, (cnt * e).div_ceil(512))) else { return out };
-    for e in table.chunks_exact(esz).take(cnt).filter(|e| e[..16].iter().any(|&x| x != 0)) {
-        let (first, last) = (le32(e, 32) | le32(e, 36) << 32, le32(e, 40) | le32(e, 44) << 32);
-        out.push((first, (last + 1).saturating_sub(first)));
+    match gpt(disk) {
+        Some(parts) => out.extend(parts.into_iter().map(|(first, sectors, _)| (first, sectors))),
+        None => out.extend(mbr(disk)),
     }
     out
+}
+
+/// The partitions of a GPT: first sector, sectors, attributes. `None`: `disk` has none.
+fn gpt(disk: usize) -> Option<Vec<(u64, u64, u64)>> {
+    let h = rd(disk, 1, 1).filter(|h| &h[0..8] == b"EFI PART")?;
+    let (lba, cnt, esz) = (le32(&h, 72) | le32(&h, 76) << 32, le32(&h, 80).min(128) as usize, le32(&h, 84) as usize);
+    let table = Some(esz).filter(|e| gpt_entry_size_ok(*e)).and_then(|e| rd(disk, lba, (cnt * e).div_ceil(512)));
+    let Some(table) = table else { return Some(Vec::new()) };
+    let used = table.chunks_exact(esz).take(cnt).filter(|e| e[..16].iter().any(|&x| x != 0));
+    let part = |e: &[u8]| {
+        let (first, last) = (le32(e, 32) | le32(e, 36) << 32, le32(e, 40) | le32(e, 44) << 32);
+        (first, (last + 1).saturating_sub(first), le32(e, 48) | le32(e, 52) << 32)
+    };
+    Some(used.map(part).collect())
+}
+
+/// Bit 50 of a partition's attributes: this system made it (`ultar-volumed`, `table.rs`, OFFEN-PLAN 9.9c).
+const OWN: u64 = 1 << 50;
+
+/// Whether this system made the partition that begins at sector `p` of `disk`: its file system is written on a
+/// built-in disk too, where those of other systems are only read.
+pub fn own(disk: usize, p: u64) -> bool {
+    gpt(disk).is_some_and(|all| all.iter().any(|(first, _, how)| *first == p && how & OWN != 0))
 }
 
 /// The primary partitions of an MBR in sector 0 (`0x55aa`), without empty, protective (`0xee`) and
@@ -72,10 +89,10 @@ pub fn poll() {
 }
 
 /// The file system at sector `p` of `disk`: the mount, its type and how it is mounted. A removable drive's
-/// is written (`fs_rw::removable`).
+/// is written, and one this system made (`fs_rw::writable`).
 fn probe(disk: usize, p: u64, sectors: u64) -> Option<(Mnt, &'static str, &'static str)> {
     if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
-        let rw = super::fs_rw::removable(disk) && x.open_rw();
+        let rw = super::fs_rw::writable(disk, p) && x.open_rw();
         return Some((Mnt::Ext4(x, rw), "ext4", if rw { "writable" } else { "nur lesen" }));
     }
     if let Some((x, kind, repaired)) = super::fs_rw::Rw::probe(disk, p) {

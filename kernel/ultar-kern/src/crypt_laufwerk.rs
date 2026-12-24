@@ -247,9 +247,9 @@ pub fn locked_names() -> Vec<String> {
 /// [`CONTROL`]: one line for each encrypted partition whose disk is there – name, bytes, `luks1`/`luks2`, `zu`/`offen`
 /// and whether it is written once it is open (`rw`, `ro`).
 pub fn text() -> String {
-    let all: Vec<_> = DRIVES.lock().iter().map(|d| (d.name.clone(), d.disk, d.sectors, d.version, d.open.is_some())).collect();
-    all.into_iter().filter(|d| there(d.1)).fold(String::new(), |all, (name, disk, sectors, version, open)| {
-        let how = if crate::fs::fs_rw::removable(disk) { "rw" } else { "ro" };
+    let all: Vec<_> = DRIVES.lock().iter().map(|d| (d.name.clone(), d.disk, d.first, d.sectors, d.version, d.open.is_some())).collect();
+    all.into_iter().filter(|d| there(d.1)).fold(String::new(), |all, (name, disk, first, sectors, version, open)| {
+        let how = if crate::fs::fs_rw::writable(disk, first) { "rw" } else { "ro" };
         all + &alloc::format!("{name} {} luks{version} {} {how}\n", sectors * SECTOR, if open { "offen" } else { "zu" })
     })
 }
@@ -296,7 +296,7 @@ fn open(name: &str, skip: u64, step: u64, xts: Xts) -> core::result::Result<(), 
         return Err(if there(disk) { -EBUSY } else { -ENODEV });
     }
     let sectors = sectors.checked_sub(skip).map(|n| n - n % step).filter(|&n| n > 0).ok_or(-EINVAL)?;
-    let write = crate::fs::fs_rw::removable(disk);
+    let write = crate::fs::fs_rw::writable(disk, first);
     let view = Arc::new(View { inner: disk, first: first + skip, sectors, step, write, xts: Mutex::new(Some(xts)), gone: AtomicBool::new(false) });
     let index = take_place(name, &view);
     if crate::fs::fs_late::mount_view(name, index, sectors) == 0 {

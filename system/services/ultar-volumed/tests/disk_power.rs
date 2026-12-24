@@ -9,17 +9,37 @@ use ultar_volumed::table::{apply, read, Disk, Gpt, Part, Step, Table, LINUX_FILE
 const MIB: u64 = 2048;
 const SECTORS: u64 = 64 * MIB;
 
-/// A disk in memory: only its first and last MiB hold something here.
+/// Bytes at both ends of the disk that hold the tables.
+const EDGE: usize = 64 << 10;
+
+/// A disk in memory: its two ends, nothing between them.
 #[derive(Clone)]
 struct Memory(Vec<u8>);
 
+impl Memory {
+    fn new() -> Memory {
+        Memory(vec![0; 2 * EDGE])
+    }
+
+    /// Where the byte `at` of the disk is kept.
+    fn place(at: u64) -> usize {
+        let back = SECTORS * 512 - EDGE as u64;
+        match at.checked_sub(back) {
+            Some(behind) => EDGE + behind as usize,
+            None => at as usize,
+        }
+    }
+}
+
 impl Disk for Memory {
     fn read(&self, at: u64, buf: &mut [u8]) -> IoResult<()> {
-        buf.copy_from_slice(&self.0[at as usize..][..buf.len()]);
+        buf.copy_from_slice(&self.0[Memory::place(at)..][..buf.len()]);
         Ok(())
     }
     fn write(&mut self, at: u64, data: &[u8]) -> IoResult<()> {
-        self.0[at as usize..][..data.len()].copy_from_slice(data);
+        let at = Memory::place(at);
+        assert!(at >= EDGE || at + data.len() <= EDGE, "between the tables");
+        self.0[at..][..data.len()].copy_from_slice(data);
         Ok(())
     }
     fn flush(&mut self) -> IoResult<()> {
@@ -80,7 +100,7 @@ fn cut_everywhere(disk: &Memory, steps: &[Step], old: Option<&[Part]>, new: &[Pa
 
 #[test]
 fn a_power_cut_leaves_the_old_or_the_new_partitions() {
-    let mut disk = Memory(vec![0; (SECTORS * 512) as usize]);
+    let mut disk = Memory::new();
     let mut t = Gpt::new(512, SECTORS, [7; 16]);
     let mut tried = cut_everywhere(&disk, &t.steps(true), None, &[]);
     apply(&mut disk, &t.steps(true)).unwrap();
@@ -111,7 +131,7 @@ fn a_power_cut_leaves_the_old_or_the_new_partitions() {
 /// Counter-check: written in place, without the order of the copies, a cut loses the partitions.
 #[test]
 fn without_the_order_a_cut_loses_the_table() {
-    let mut disk = Memory(vec![0; (SECTORS * 512) as usize]);
+    let mut disk = Memory::new();
     let mut t = Gpt::new(512, SECTORS, [7; 16]);
     t.create((MIB, MIB), LINUX_FILES, [1; 16], "eins").unwrap();
     apply(&mut disk, &t.steps(true)).unwrap();

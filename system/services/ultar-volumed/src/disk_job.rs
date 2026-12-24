@@ -125,6 +125,25 @@ fn wait(disk: &File, how: SelfErase, progress: &mut dyn FnMut(u8)) -> Result<(),
 }
 
 impl Job {
+    /// What `wish` comes to; `Err`: it is not begun.
+    fn of(drives: &Drives, wish: &ChangeDisk) -> Result<Job, ChangeOutcome> {
+        let all = drives.kernel_disks();
+        let disk = all.disk(&wish.disk).ok_or(ChangeOutcome::Unknown)?;
+        if disk.system {
+            return Err(ChangeOutcome::System);
+        }
+        let look = Look::at(drives, disk);
+        let slices = look.slices(drives, &all);
+        Ok(Job {
+            table: planned(&look, &slices, &wish.what)?,
+            subject: subject(&look, &slices, &wish.what),
+            what: wish.what.clone(),
+            drives: drives.clone(),
+            password: None,
+            look,
+        })
+    }
+
     /// From the question to the end; `tell` gets every step in between.
     fn run(
         mut self,
@@ -300,6 +319,22 @@ impl Job {
     }
 }
 
+/// Does a change at once, without the question the service asks before (`examples/platten.rs`: the
+/// tests on the Ultar kernel).
+pub fn change_now(
+    drives: &Drives,
+    wish: &ChangeDisk,
+    password: Option<Secret>,
+    progress: &mut dyn FnMut(u8),
+) -> Result<WorkState, ChangeOutcome> {
+    let mut job = Job::of(drives, wish)?;
+    job.password = password;
+    Ok(match job.change(progress) {
+        Ok(()) => WorkState::Done,
+        Err(state) => state,
+    })
+}
+
 /// Unmounts everything that lies on the disk `name`.
 fn unmount(drives: &Drives, all: &KernelDisks, name: &str) -> Result<(), WorkState> {
     for place in all.places_on(name) {
@@ -352,29 +387,6 @@ impl VolumeService {
         matches!(state, Some(WorkState::Asking | WorkState::Running(_)))
     }
 
-    /// What `wish` comes to; `Err`: it is not begun.
-    fn job(&self, wish: &ChangeDisk) -> Result<Job, ChangeOutcome> {
-        let all = self.drives.kernel_disks();
-        let disk = all.disk(&wish.disk).filter(|_| self.user.is_some());
-        let disk = disk.ok_or(ChangeOutcome::Unknown)?;
-        if disk.system {
-            return Err(ChangeOutcome::System);
-        }
-        if self.busy_with_drives() {
-            return Err(ChangeOutcome::Busy);
-        }
-        let look = Look::at(&self.drives, disk);
-        let slices = look.slices(&self.drives, &all);
-        Ok(Job {
-            table: planned(&look, &slices, &wish.what)?,
-            subject: subject(&look, &slices, &wish.what),
-            what: wish.what.clone(),
-            drives: self.drives.clone(),
-            password: None,
-            look,
-        })
-    }
-
     /// `volumes.disk_change`, asked by `caller`.
     pub(crate) fn change_disk(
         &mut self,
@@ -382,7 +394,13 @@ impl VolumeService {
         caller: &str,
         bus: &Bus<'_, Self>,
     ) -> ChangeOutcome {
-        let job = match self.job(wish) {
+        if self.user.is_none() {
+            return ChangeOutcome::Unknown;
+        }
+        if self.busy_with_drives() {
+            return ChangeOutcome::Busy;
+        }
+        let job = match Job::of(&self.drives, wish) {
             Ok(job) => job,
             Err(outcome) => return outcome,
         };

@@ -190,7 +190,7 @@ impl Look {
 }
 
 /// Every disk of the computer, the built-in ones first.
-pub(crate) fn list(drives: &Drives) -> Vec<Disk> {
+pub fn list(drives: &Drives) -> Vec<Disk> {
     let all = drives.kernel_disks();
     let looks = all.disks.iter().map(|d| Look::at(drives, d));
     let mut disks: Vec<Disk> = looks.map(|look| look.shown(drives, &all)).collect();
