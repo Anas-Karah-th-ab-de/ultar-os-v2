@@ -5,7 +5,7 @@
 //! A service is never changed without the system dialog: the task service asks an
 //! administrator there, the window only says what came of it.
 
-use crate::model::{self, StartupItem, Tab};
+use crate::model::{self, Hold, Row, StartupItem, Tab};
 use crate::port::Tasks;
 use crate::view::{Nodes, Target};
 use ultar_bus::messages::tasks::{Outcome, Process, ServiceAction, ServicesReply, SnapshotReply};
@@ -62,6 +62,8 @@ pub struct TasksApp {
     pub ui: Ui,
     pub(crate) port: Box<dyn Tasks>,
     pub(crate) heard: Heard,
+    /// The process table's rows, in their order.
+    pub(crate) rows: Vec<Row>,
     pub(crate) chosen: Chosen,
     pub(crate) asking: Option<Ask>,
     pub(crate) notice: Option<Notice>,
@@ -91,6 +93,7 @@ impl TasksApp {
             ui,
             port,
             heard: Heard::default(),
+            rows: Vec::new(),
             chosen: Chosen {
                 sort: (2, false),
                 ..Chosen::default()
@@ -132,17 +135,33 @@ impl TasksApp {
 
     /// The processes as the table shows them (sorted, searched).
     pub fn shown_processes(&self) -> Vec<Process> {
-        let mut all = self
-            .heard
-            .snapshot
-            .as_ref()
-            .map(|s| s.processes.clone())
-            .unwrap_or_default();
-        model::sort_processes(&mut all, self.chosen.sort.0, self.chosen.sort.1);
-        model::filtered(&all, &self.chosen.filter)
-            .into_iter()
-            .cloned()
-            .collect()
+        self.rows.iter().map(|r| r.process.clone()).collect()
+    }
+
+    /// The rows of the process table.
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// How far the rows of the process table may move now.
+    fn hold(&self) -> Hold {
+        let under = self.ui.hovered().and_then(|node| self.nodes.target(node));
+        if matches!(under, Some(Target::Table | Target::List)) {
+            Hold::Places
+        } else if self.chosen.pid.is_some() {
+            Hold::Order
+        } else {
+            Hold::Free
+        }
+    }
+
+    /// Puts what was last read into the process table's rows.
+    fn arrange(&mut self, hold: Hold) {
+        let now = self.heard.snapshot.as_ref();
+        let now = now.map_or(&[][..], |s| s.processes.as_slice());
+        let before = std::mem::take(&mut self.rows);
+        let (sort, filter) = (self.chosen.sort, &self.chosen.filter);
+        self.rows = model::arrange(before, now, sort, filter, hold);
     }
 
     /// The services as the table shows them.
@@ -166,7 +185,10 @@ impl TasksApp {
     /// Asks the services how things stand (what the shown tab needs).
     fn ask(&mut self) {
         match self.chosen.tab {
-            Tab::Processes => self.heard.snapshot = self.port.snapshot(),
+            Tab::Processes => {
+                self.heard.snapshot = self.port.snapshot();
+                self.arrange(self.hold());
+            }
             Tab::Performance => {
                 self.heard.snapshot = self.port.snapshot();
                 self.heard.spaces = self.port.usage();
@@ -176,11 +198,25 @@ impl TasksApp {
     }
 
     /// Asks again and shows it (the binary does this every few seconds). A table keeps its
-    /// place, its selection and the focus: only its rows are replaced.
+    /// place, its selection and the focus: only its rows are replaced. The order of the
+    /// processes holds while the pointer lies over them or one is chosen ([`Hold`]): what a
+    /// click hits is what stood there when the person aimed.
     pub fn refresh(&mut self) -> Result<(), UiError> {
         self.ask();
         if self.chosen.tab == Tab::Performance || !self.update_rows()? {
             self.rebuild()?;
+        }
+        Ok(())
+    }
+
+    /// One turn of the window's loop: what the person did, then a waiting answer, then (when
+    /// `due`) a new reading. What was done comes first: it names a row by its place, and the
+    /// new reading may put another process there.
+    pub fn turn(&mut self, actions: Vec<Action>, due: bool) -> Result<(), UiError> {
+        self.actions(actions)?;
+        self.poll()?;
+        if due {
+            self.refresh()?;
         }
         Ok(())
     }
@@ -195,10 +231,13 @@ impl TasksApp {
                 (Target::Tabs, ActionKind::Selected(i)) => self.choose_tab(Tab::at(i))?,
                 (Target::Search, ActionKind::TextChanged) => {
                     self.chosen.filter = self.ui.text(action.node)?.to_owned();
+                    self.arrange(Hold::Free);
                     self.update_rows()?;
                 }
                 (Target::Table, ActionKind::Sorted(column, ascending)) => {
+                    // (the person asks for the new order, also with the pointer on the header)
                     self.chosen.sort = (column, ascending);
+                    self.arrange(Hold::Free);
                     self.update_rows()?;
                 }
                 (Target::Table, ActionKind::Selected(row)) => self.take_row(Some(row))?,
@@ -220,6 +259,7 @@ impl TasksApp {
         self.chosen.tab = tab;
         self.asking = None;
         self.notice = None;
+        self.rows.clear();
         self.ask();
         self.rebuild()
     }
@@ -229,7 +269,8 @@ impl TasksApp {
         let before = self.chosen.clone();
         match self.chosen.tab {
             Tab::Processes => {
-                self.chosen.pid = row.and_then(|r| self.shown_processes().get(r).map(|p| p.pid));
+                let row = row.and_then(|r| self.rows.get(r)).filter(|r| !r.ended);
+                self.chosen.pid = row.map(|r| r.process.pid);
             }
             Tab::Services => {
                 let name = row.and_then(|r| self.shown_services().get(r).map(|s| s.name.clone()));
@@ -250,28 +291,43 @@ impl TasksApp {
     fn press(&mut self, target: Target) -> Result<(), UiError> {
         match target {
             Target::End => {
-                let pid = self.chosen.pid;
-                let p =
-                    pid.and_then(|pid| self.shown_processes().into_iter().find(|p| p.pid == pid));
-                self.asking = p.map(|p| Ask::End {
+                let row = self.chosen_row().map(|r| &r.process);
+                self.asking = row.map(|p| Ask::End {
                     pid: p.pid,
-                    name: p.name,
+                    name: p.name.clone(),
                 });
                 self.notice = None;
             }
             Target::Cancel => self.asking = None,
             Target::Confirm => self.confirm(),
             Target::Service(action) => self.service(action),
-            Target::Tabs | Target::Search | Target::Table => {}
+            Target::Tabs | Target::Search | Target::Table | Target::List => {}
         }
         self.rebuild()
+    }
+
+    /// The row of the chosen process.
+    pub(crate) fn chosen_row(&self) -> Option<&Row> {
+        let pid = self.chosen.pid?;
+        self.rows.iter().find(|r| r.process.pid == pid && !r.ended)
+    }
+
+    /// Whether the process of the question still runs: the person may have thought about it
+    /// for long, and its pid may belong to another program by now.
+    fn still_runs(&mut self, pid: u32, name: &str) -> bool {
+        let now = self.port.snapshot();
+        now.is_none_or(|s| s.processes.iter().any(|p| p.pid == pid && p.name == name))
     }
 
     /// The question was answered "End".
     fn confirm(&mut self) {
         match self.asking.take() {
             Some(Ask::End { pid, name }) => {
-                let outcome = self.port.end(pid);
+                let outcome = if self.still_runs(pid, &name) {
+                    self.port.end(pid)
+                } else {
+                    Outcome::Gone
+                };
                 let name = match &outcome {
                     Outcome::IsService(service) => service.clone(),
                     _ => name,

@@ -20,14 +20,20 @@ pub enum PathError {
     TooManyLinks,
     /// A directory descriptor from another view was used as the base.
     OtherView,
+    /// `/proc/self/fd/N` as a directory of the path, and descriptor N is none.
+    NotDir,
+    /// The directory behind a descriptor was removed, or moved out of the view.
+    Gone,
 }
 
 impl PathError {
-    /// Linux error number (negative): `ELOOP` or `EXDEV`.
+    /// Linux error number (negative): `ELOOP`, `EXDEV`, `ENOTDIR` or `ENOENT`.
     pub fn errno(self) -> i64 {
         match self {
             PathError::TooManyLinks => -40,
             PathError::OtherView => -18,
+            PathError::NotDir => -20,
+            PathError::Gone => -2,
         }
     }
 }
@@ -108,6 +114,33 @@ impl View {
         self.walk_with(base, path, follow_last, true)
     }
 
+    /// The directory behind the entry at the components `parts` when that is `fd/N`, `cwd` or `root` of the
+    /// calling process in `/proc`: links that lead to the directory itself, as Linux follows them, not to
+    /// the text they read as. `None`: another entry, or a descriptor that is not open. A descriptor opened
+    /// in another view is no way into it, as for a relative path (`openat`).
+    fn behind(&self, parts: &[String]) -> Option<Result<String, PathError>> {
+        let fd = matches!(parts, [.., fd, n] if fd == "fd" && n.bytes().all(|b| b.is_ascii_digit()));
+        if !fd && !matches!(parts.last().map(String::as_str), Some("cwd" | "root")) {
+            return None;
+        }
+        let host = self.locate(parts).host;
+        let (_, entry) = crate::procfs::pid_entry(&host).filter(|e| e.0 == crate::proc::current_group())?;
+        match entry {
+            "root" => return Some(Ok(String::from("/"))),
+            "cwd" => return crate::syscall::with(|p| Ok(p.g.cwd.clone())),
+            _ => {}
+        }
+        let n = entry.strip_prefix("fd/")?.parse::<u64>().ok()?;
+        crate::syscall::with(|p| {
+            p.fd(n).map(|d| match &d.kind {
+                crate::proc::FdKind::Dir(d) if d.tag == self.tag => d.place(self).map_err(|_| PathError::Gone),
+                crate::proc::FdKind::Dir(_) => Err(PathError::OtherView),
+                _ => Err(PathError::NotDir),
+            })
+        })
+        .flatten()
+    }
+
     /// [`Self::walk`] with links resolved here (`links_here`) or purely lexical.
     fn walk_with(&self, base: &str, path: &str, follow_last: bool, links_here: bool) -> Result<Loc, PathError> {
         let mut parts: Vec<String> = Vec::new();
@@ -125,10 +158,20 @@ impl View {
                 }
                 _ => parts.push(c),
             }
+            let last = todo.iter().all(|c| c.is_empty() || c == ".");
+            match self.behind(&parts) {
+                Some(Ok(dir)) if !last || follow_last => {
+                    parts = dir.split('/').filter(|c| !c.is_empty()).map(String::from).collect();
+                    continue;
+                }
+                // (the entry itself, its last name in the path: the caller deals with it)
+                Some(Err(e)) if !last => return Err(e),
+                _ => {}
+            }
             if !links_here {
                 continue;
             }
-            if todo.iter().all(|c| c.is_empty() || c == ".") && !follow_last {
+            if last && !follow_last {
                 break;
             }
             let here = self.locate(&parts);

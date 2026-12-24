@@ -4,14 +4,11 @@
 //!
 //! The app id towards the bus and the compositor.
 
-use std::time::Duration;
 use ultar_bus::messages::mesh::{Activity, SetActivity};
 use ultar_bus::Client;
 
 /// App id towards compositor and bus (the launcher knows it as `pdf`).
 pub const APP_ID: &str = "org.ultar.pdf";
-/// Longest wait for a mesh call (best effort; failures are ignored).
-const TIMEOUT: Duration = Duration::from_millis(300);
 
 /// Tells the mesh what is open; `uri` ends with `#page=N` so the page travels with it,
 /// `file` is the launcher's offer of the document's file (`ultar_pick::offer`; the reader
@@ -40,7 +37,7 @@ pub fn report(
     let set = SetActivity {
         activity: Some(activity),
     };
-    let _ = bus.call(&set, TIMEOUT);
+    let _ = bus.tell(&set);
     *reported = Some(key);
 }
 

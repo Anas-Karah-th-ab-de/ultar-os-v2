@@ -289,7 +289,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             match crate::fs::open(&p) {
                 Some(crate::fs::Node::Dir(v)) => {
                     for e in v {
-                        if e.dir {
+                        if e.kind == crate::fs::Kind::Dir {
                             kprintln!("  {}/", e.name);
                         } else {
                             kprintln!("  {:<28} {:>10}", e.name, e.size);

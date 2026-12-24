@@ -32,6 +32,7 @@ tasks.state.waiting = waiting
 tasks.state.backoff = restarting soon
 tasks.state.done = done
 tasks.state.crashed = crashed
+tasks.process.ended = ended
 tasks.start.boot = With the system
 tasks.start.demand = When needed
 tasks.start.unknown = Unknown

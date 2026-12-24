@@ -14,6 +14,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod acting;
+pub mod activities;
 mod apps;
 pub mod arrived;
 pub mod audio_link;

@@ -1,6 +1,6 @@
 # ADR: Aufruf weckt Dienst, Ruhe beendet Dienst
 
-Stand: 24.12.2026 (Meldungen enden mit ihrem Sender, `launcher.rests`, „Öffnen“ weckt, Messskript; Zweig `offen/w4-kern`; Wecker einer angehaltenen Gruppe, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
+Stand: 24.12.2026 (Meldungen enden mit ihrem Sender, `launcher.rests`, „Öffnen“ weckt, Messskript; Zweig `offen/w4-kern`; Auslöser im letzten Augenblick, Ruhe während eines Halters, Zweig `offen/w4-kernb`; Wecker einer angehaltenen Gruppe, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
 
 Status: **angenommen; Stufe 1 gebaut; Leichtschlaf für Apps wird ausgeschaltet ausgeliefert (`rootfs/etc/ultar/launcher.toml`, `[sleep] enabled = false`) – `docs/OFFEN-PLAN.md` 3.2, 3.6, 1.2b** · gehört zu
 [dienste-bei-bedarf.md](dienste-bei-bedarf.md)
@@ -37,13 +37,15 @@ Vier Arten (03.12.2026):
 | Auslöser | Weckt, wenn | Wer bemerkt es |
 |---|---|---|
 | `call:<Bus-Dienst>` | jemand den Dienst ruft und niemand ihn anbietet | Vermittler (Abschnitt 2) |
-| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`) |
+| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`); ist seitdem ein Dienst gegangen, fragt er bei der nächsten Veröffentlichung sofort – der Gegangene hört das Thema nicht mehr selbst |
 | `path:<absoluter Pfad>` | der Pfad erscheint (Gerät gesteckt); beim Systemstart vorhanden zählt als erschienen | Dienstverwalter, sieht alle 2 s nach |
 | `timer:<n>s\|m\|h` | die Zeit um ist (10 s bis 7 Tage; zählt ab Systemstart, dann ab jedem Auslösen) | Dienstverwalter |
 
 Ein Thema weckt, ohne dass etwas aufbewahrt wird: der geweckte Dienst bekommt den Wert eines **behaltenen** Themas beim
 Abonnieren; ein Ereignis eines nicht behaltenen Themas ist vorbei, bevor er zuhört. Ein laufender Dienst wird von
-Thema, Pfad und Zeit nicht noch einmal gestartet. Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
+Thema, Pfad und Zeit nicht noch einmal gestartet – außer er endet innerhalb von 2 s nach dem Auslöser mit Erfolg: dann war
+er schon am Gehen und hat ihn nicht mehr gehört, und der Verwalter startet ihn gleich noch einmal (`Unit::wanted`, seit
+24.12.2026; vorher ging ein Auslöser in diesem Augenblick verloren, bei `timer:1h` für eine Stunde). Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
 Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
 dauernd gehalten wird (`restart` nicht `always`/`essential`).
 
@@ -67,7 +69,13 @@ Ohne Dienstverwalter am Bus (Tests, Werkzeuge) ändert sich nichts: unbekannt bl
 
 Ein Dienst mit `idle_stop` gilt als **gebraucht**, solange ein Aufruf läuft, Arbeit auf einem Hilfsfaden läuft, oder er
 es selbst sagt (`Service::in_use` – offener Tonstrom, laufende Aufnahme, eine Verbindung, die er für ein Programm
-hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach).
+hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach). Die Ruhe beginnt, wenn
+der Gebrauch **endet**; solange er dauert, sieht die Schleife nur zu ihren Ticks nach (seit 24.12.2026: vorher lief sie ohne
+Pause, sobald ein Halter oder ein Hilfsfaden länger brauchte als `idle_stop` – 5 Millionen Durchläufe in 2 s, Prüfung
+`ultar-svckit/tests/held.rs`; ausgeliefert betraf das einen langen Druck- oder Lesevorgang).
+
+Was der nächste Start wissen muss, legt der Dienst in `Service::leaving` unter `/run/ultar/<dienst>` ab. Ein Programm mit
+eigener Schleife (`updated`, `sysdialog`) benutzt dieselben Teile von Hand: `quiet::Quiet` und `quiet::give_back`.
 
 Gehen verliert keinen Aufruf: Der Dienst gibt **zuerst den Namen zurück** und wartet auf die Bestätigung des
 Vermittlers (`Client::release`); alles, was vorher unterwegs war, wird noch beantwortet; macht ihn ein später Aufruf
@@ -181,4 +189,7 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
 `ultar-init` Dienstdatei und Verwalter mit echten Prozessen (wecken, gehender Dienst kommt wieder, Herunterfahren) ·
 `ultar-svckit` Ruhezeit · Ende-zu-Ende mit echtem Vermittler und echtem `ultar-ocrd`: Aufruf startet, zweiter Aufruf
 ohne Neustart, nach 5 s Ruhe sauberes Ende, nächster Aufruf weckt wieder.
+Seit 24.12.2026 dazu: Veröffentlichung direkt nach dem Gehen eines Dienstes (`ultar-bus` `wake_tests.rs`), Auslöser in der
+letzten Sekunde eines Dienstes (`ultar-init` `supervisor_tests.rs`), Halter über die Ruhezeit hinaus (`ultar-svckit` `tests/held.rs`);
+jede Prüfung ist ohne die Änderung rot.
 **Nicht geprüft:** am Gerät/in der VM mit echtem `init` als PID 1; Verhalten unter Speicherdruck.

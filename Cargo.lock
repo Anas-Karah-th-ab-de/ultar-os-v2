@@ -10792,6 +10792,7 @@ dependencies = [
  "ultar-service",
  "ultar-signer",
  "ultar-slots",
+ "ultar-svckit",
  "ureq 3.5.2",
 ]
 

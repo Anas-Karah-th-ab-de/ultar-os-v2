@@ -14,6 +14,7 @@ use crate::fault::CancelFlag;
 use crate::health::HealthCheck;
 use crate::history::{self, HistoryKind};
 use crate::policy::Policy;
+use crate::rest::Alarm;
 use crate::runstate::RunState;
 use crate::source::UpdateSource;
 use std::collections::VecDeque;
@@ -120,6 +121,7 @@ pub struct Core<B: BootControl> {
     running: AtomicBool,
     pub(crate) guard: Mutex<Guard>,
     pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) alarm: Alarm,
     run_state: Arc<RunState>,
 }
 
@@ -174,6 +176,7 @@ impl<B: BootControl> Core<B> {
             access,
             state_dir,
             running: AtomicBool::new(false),
+            alarm: Alarm::default(),
             run_state: Arc::default(),
         };
         core.refresh(&lock(&core.engine), None);
@@ -334,9 +337,9 @@ impl<B: BootControl> Core<B> {
         if !privileged && !guard.admit_unprivileged(now) {
             return Err(UpdateError::RateLimited);
         }
-        self.running
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .map_err(|_| UpdateError::Busy)?;
+        if !self.take_slot() {
+            return Err(UpdateError::Busy);
+        }
         if !privileged {
             guard.recent.push_back(now);
             let recent = guard.recent.iter().copied().collect();
@@ -346,6 +349,18 @@ impl<B: BootControl> Core<B> {
         // A cancel request that arrived after the previous job had ended belongs to nobody.
         self.cancel.reset();
         Ok(())
+    }
+
+    /// Takes the single operation slot; `false` when an operation runs.
+    pub(crate) fn take_slot(&self) -> bool {
+        self.running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    /// Whether an operation runs (or was accepted).
+    pub fn is_busy(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
     }
 
     /// Gives the operation slot back without running a job.
@@ -416,9 +431,21 @@ impl<B: BootControl> Core<B> {
         if self.access.network_identity.as_deref() != Some(caller) {
             return Err(UpdateError::PermissionDenied);
         }
-        lock(&self.snapshot).metered = Some(metered);
-        self.keep();
+        self.connection(Some(metered));
         Ok(())
+    }
+
+    /// What is known about the connection now: metered or not, or nothing (`None`: no way out,
+    /// or nobody said). A connection that became unmetered lets a waiting automatic run start.
+    pub fn connection(&self, metered: Option<bool>) {
+        let before = std::mem::replace(&mut lock(&self.snapshot).metered, metered);
+        if before == metered {
+            return;
+        }
+        self.keep();
+        if metered == Some(false) {
+            self.alarm.ring();
+        }
     }
 
     /// The stored policy.

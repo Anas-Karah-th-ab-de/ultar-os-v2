@@ -2,12 +2,13 @@
 //! the service's first look (the built-in disks, a stick left in over a restart) is not
 //! "plugged" and gets no notice in the shell; one that appears later is, until it is pulled.
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_hal_linux::medium::Medium;
 
 /// The drives seen at the first look and still there.
-#[derive(Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub(crate) struct Present {
     /// The first look happened.
     looked: bool,

@@ -124,6 +124,7 @@ fn unregister(state: &mut State, conn: ConnId, envelope: &Envelope) -> Result<()
     if let Some(entry) = state.conns.get_mut(&conn) {
         entry.services.retain(|service| *service != envelope.target);
     }
+    state.wake.service_left();
     state.ack(conn, envelope.id);
     Ok(())
 }
@@ -246,6 +247,8 @@ fn publish(
             state.deliver(receiver, frame.clone());
         }
     }
+    // a retained topic that says what it said before is no news to a sleeping service
+    let mut news = true;
     if retain {
         let retained = Retained {
             version: event.version,
@@ -253,12 +256,15 @@ fn publish(
             owner: owner.clone(),
             with,
         };
-        state.retained.insert(event.target, retained);
+        let before = state.retained.insert(event.target, retained);
+        news = before.as_ref() != state.retained.get(&topic);
     }
     if wants_ack {
         state.ack(conn, id);
     }
-    super::wake::published(state, rules, &topic, &owner);
+    if news {
+        super::wake::published(state, rules, &topic, &owner);
+    }
     Ok(())
 }
 

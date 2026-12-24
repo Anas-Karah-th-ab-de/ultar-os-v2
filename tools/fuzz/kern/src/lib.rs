@@ -41,6 +41,12 @@ mod hold_tests;
 /// Files with holes written in place (3.9).
 #[cfg(test)]
 mod sparse_tests;
+/// ext2, ext3 and what an ext4 has from there (3.9).
+#[cfg(test)]
+mod old_tests;
+/// Content in the inode, and features the writer does not know (3.9).
+#[cfg(test)]
+mod inline_tests;
 #[cfg(test)]
 mod journal_tests;
 
@@ -224,13 +230,18 @@ pub mod msg {
     pub const EXT4_IS_DIR: &str = "is a directory";
     pub const EXT4_NOT_EMPTY: &str = "directory not empty";
     pub const EXT4_FRAGMENTED: &str = "fragmented";
-    pub const EXT4_INLINE: &str = "inline data";
+    pub const EXT4_TOO_BIG: &str = "too big";
     pub const EXT4_BAD_NAME: &str = "bad name";
-    pub const EXT4_NOT_DENSE: &str = "not dense";
+    pub const EXT4_SEALED: &str = "sealed";
+    pub const EXT4_NOT_FILE: &str = "no file";
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
     pub const EXT4_ENCRYPTED: &str = "encrypted directory";
 
+    /// A feature the writer does not know.
+    pub fn ext4_feature_refused(disk: usize, what: &str) -> alloc::string::String {
+        alloc::format!("disk {disk}: {what}")
+    }
     /// The journal cannot be used.
     pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
         alloc::format!("journal {disk}: {why}")

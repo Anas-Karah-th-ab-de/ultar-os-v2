@@ -2,15 +2,26 @@
 //! their end, changed piece by piece (OFFEN-PLAN 3.9): made by `mke2fs -d` and `debugfs fallocate`,
 //! compared byte for byte with a copy in memory, checked by `e2fsck`.
 
-use crate::writer_tests::{debugfs, e2fsck, free_blocks, mkfs, on_disk, scratch, ONE};
+use crate::writer_tests::{debugfs, e2fsck, free_blocks, mkfs_as, on_disk, scratch, ONE};
 use crate::Ext4;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 const KIB: usize = 1024;
 
-/// `mke2fs` volume with the file `luecken.bin`: the written `parts` of a file of `size` bytes; its content.
+/// An ext4 with the file `luecken.bin`: the written `parts` of a file of `size` bytes; its content.
 fn volume(dir: &Path, bs: &str, size: usize, parts: &[(usize, usize)]) -> (PathBuf, Vec<u8>) {
+    volume_as("ext4", dir, bs, size, parts)
+}
+
+/// [`volume`] of another `kind`.
+fn volume_as(
+    kind: &str,
+    dir: &Path,
+    bs: &str,
+    size: usize,
+    parts: &[(usize, usize)],
+) -> (PathBuf, Vec<u8>) {
     let src = dir.join("src");
     std::fs::create_dir_all(&src).unwrap();
     let f = std::fs::File::create(src.join("luecken.bin")).unwrap();
@@ -23,7 +34,7 @@ fn volume(dir: &Path, bs: &str, size: usize, parts: &[(usize, usize)]) -> (PathB
         f.write_all_at(&model[at..at + len], at as u64).unwrap();
     }
     f.sync_all().unwrap();
-    (mkfs(dir, &["-b", bs], "32M", Some(&src)), model)
+    (mkfs_as(kind, dir, &["-b", bs], "32M", Some(&src)), model)
 }
 
 /// What the file reads as, by the ordinary way.
@@ -69,14 +80,15 @@ fn change(fs: &Ext4, model: &mut Vec<u8>, writes: &[(usize, Vec<u8>)]) {
     same(&content(fs), model, "when it is stored");
 }
 
-/// Writes into holes, across their edges, over data and behind the end, in 1- and 4-KiB blocks.
+/// Writes into holes, across their edges, over data and behind the end, in 1- and 4-KiB blocks, with
+/// extents and with block numbers.
 #[test]
 fn a_file_with_holes_is_changed_in_place() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    for bs in ["1024", "4096"] {
-        let dir = scratch(&format!("luecken-{bs}"));
+    for (kind, bs) in [("ext4", "1024"), ("ext4", "4096"), ("ext3", "1024"), ("ext2", "4096")] {
+        let dir = scratch(&format!("luecken-{kind}-{bs}"));
         let parts = [(64 * KIB, 40 * KIB), (1024 * KIB, 100 * KIB), (3000 * KIB, 8 * KIB)];
-        let (img, mut model) = volume(&dir, bs, 5000 * KIB + 77, &parts);
+        let (img, mut model) = volume_as(kind, &dir, bs, 5000 * KIB + 77, &parts);
         let before = free_blocks(&img).len();
         // nothing changed: nothing taken
         on_disk(&img, |fs| same(&content(fs), &model, "as mke2fs made it"));
@@ -159,26 +171,34 @@ fn unwritten_blocks_are_a_hole() {
 #[test]
 fn a_file_with_holes_is_cut() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = scratch("luecken-kurz");
-    let parts = [(40 * KIB, 60 * KIB), (800 * KIB, 100 * KIB)];
-    let (img, mut model) = volume(&dir, "4096", 1500 * KIB + 5, &parts);
-    for len in [1500 * KIB + 5, 1500 * KIB + 1, 1200 * KIB + 9, 850 * KIB + 3, 300 * KIB + 1, 50 * KIB + 7, 0] {
-        on_disk(&img, |fs| {
-            fs.truncate("luecken.bin", len as u64).unwrap();
-            model.truncate(len);
-            same(&content(fs), &model, "cut");
-        });
-        e2fsck(&img, &["-fn"]);
+    for (kind, bs) in [("ext4", "4096"), ("ext3", "4096"), ("ext3", "1024")] {
+        let dir = scratch("luecken-kurz");
+        let parts = [(40 * KIB, 60 * KIB), (800 * KIB, 100 * KIB)];
+        let (img, mut model) = volume_as(kind, &dir, bs, 1500 * KIB + 5, &parts);
+        for len in [1500 * KIB + 5, 1500 * KIB + 1, 1200 * KIB + 9, 850 * KIB + 3, 300 * KIB + 1, 50 * KIB + 7, 0] {
+            on_disk(&img, |fs| {
+                fs.truncate("luecken.bin", len as u64).unwrap();
+                model.truncate(len);
+                same(&content(fs), &model, "cut");
+            });
+            e2fsck(&img, &["-fn"]);
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Many random writes, stored in between: every state is the model, e2fsck stays clean.
 #[test]
 fn random_writes_into_a_file_with_holes() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    random_writes("ext4");
+    random_writes("ext3");
+}
+
+fn random_writes(kind: &str) {
     let dir = scratch("luecken-zufall");
-    let (img, mut model) = volume(&dir, "1024", 3000 * KIB + 1, &[(500 * KIB, 9 * KIB), (2000 * KIB, 700 * KIB)]);
+    let parts = [(500 * KIB, 9 * KIB), (2000 * KIB, 700 * KIB)];
+    let (img, mut model) = volume_as(kind, &dir, "1024", 3000 * KIB + 1, &parts);
     let mut seed = 0x2026_1224u64;
     let mut next = |n: usize| {
         seed ^= seed << 13;

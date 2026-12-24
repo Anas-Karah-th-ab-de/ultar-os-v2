@@ -22,6 +22,8 @@ pub enum Target {
     Search,
     /// The table of the shown tab.
     Table,
+    /// The place around the table (its scroll bar).
+    List,
     /// "End" under the process table.
     End,
     /// A service button.
@@ -120,6 +122,7 @@ impl TasksApp {
     ) -> Result<NodeId, UiError> {
         let root = self.ui.root();
         let scroll = self.ui.add_sized(root, Scroll::new(), Sizing::grow(1))?;
+        self.nodes.mark(scroll, Target::List);
         let mut table = Table::new(
             Label::key(name),
             columns.iter().map(|c| Label::key(*c)).collect(),
@@ -162,13 +165,9 @@ impl TasksApp {
             .text(&self.chosen.filter);
         let node = self.ui.add_sized(line, field, Sizing::grow(1))?;
         self.nodes.mark(node, Target::Search);
-        let shown = self.shown_processes();
-        let row = self
-            .chosen
-            .pid
-            .and_then(|pid| shown.iter().position(|p| p.pid == pid));
-        let refs: Vec<&_> = shown.iter().collect();
-        let (rows, _) = model::process_rows(&refs, self.ui.translator());
+        let row = self.chosen_row().cloned();
+        let row = row.and_then(|row| self.rows.iter().position(|r| *r == row));
+        let (rows, _) = model::process_rows(&self.rows, self.ui.translator());
         let sort = Some(self.chosen.sort);
         let table = self.table("tasks.processes", &PROCESS_COLUMNS, sort, (rows, row))?;
         self.fill_processes(table)?;
@@ -176,15 +175,14 @@ impl TasksApp {
         self.buttons(&[("tasks.end", Target::End, ButtonVariant::Danger, chosen)])
     }
 
-    /// Puts the rows in (keyed by pid: the selection follows its process). A process that is
+    /// Puts the rows in (keyed by the process: the selection follows it). A process that is
     /// gone takes its selection with it.
     fn fill_processes(&mut self, table: NodeId) -> Result<(), UiError> {
-        let shown = self.shown_processes();
-        let refs: Vec<&_> = shown.iter().collect();
-        let (rows, keys) = model::process_rows(&refs, self.ui.translator());
+        let (rows, keys) = model::process_rows(&self.rows, self.ui.translator());
         self.ui.set_table_rows_keyed(table, rows, keys)?;
         let row = self.ui.selected_rows(table)?.first().copied();
-        self.chosen.pid = row.and_then(|r| shown.get(r)).map(|p| p.pid);
+        let row = row.and_then(|r| self.rows.get(r)).filter(|r| !r.ended);
+        self.chosen.pid = row.map(|r| r.process.pid);
         Ok(())
     }
 

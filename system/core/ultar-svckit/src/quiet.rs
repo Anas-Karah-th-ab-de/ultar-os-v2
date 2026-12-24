@@ -11,11 +11,15 @@
 //! (`Client::release`), every call that was already on its way is answered, and only then
 //! the program ends with success. A call that comes after the name is gone wakes the
 //! service again (broker and service manager see to that).
+//!
+//! A program with a loop of its own (the updater, the system dialogs) uses [`Quiet`] and
+//! [`give_back`] for the same.
 
 use crate::serve::{feed, Bus, Input, Service};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use ultar_bus::{Client, IncomingRequest, ServiceEndpoint};
 use ultar_service::log::{Level, Record};
 
 /// Environment variable with the seconds of quiet after which the service leaves.
@@ -26,19 +30,21 @@ pub const IDLE_RANGE: std::ops::RangeInclusive<u64> = 5..=86_400;
 const DRAIN: Duration = Duration::from_millis(150);
 
 /// When the service was last needed and how much quiet it may have.
-pub(crate) struct Quiet {
+#[derive(Debug)]
+pub struct Quiet {
     after: Option<Duration>,
     last: Instant,
 }
 
 impl Quiet {
     /// From [`IDLE_ENV`] (absent or out of range: never leaves).
-    pub(crate) fn from_env() -> Self {
+    pub fn from_env() -> Self {
         let seconds = std::env::var(IDLE_ENV).ok().and_then(|v| v.parse().ok());
         Self::new(seconds)
     }
 
-    pub(crate) fn new(seconds: Option<u64>) -> Self {
+    /// `seconds` of quiet, from now on (`None` or out of range: never leaves).
+    pub fn new(seconds: Option<u64>) -> Self {
         Self {
             after: seconds
                 .filter(|s| IDLE_RANGE.contains(s))
@@ -47,13 +53,14 @@ impl Quiet {
         }
     }
 
-    /// The service was needed just now.
-    pub(crate) fn used(&mut self, now: Instant) {
+    /// The service was needed just now. Whoever finds it in use when the quiet is over says so
+    /// too: the wait below is nothing from then on, and its loop would run without a pause.
+    pub fn used(&mut self, now: Instant) {
         self.last = now;
     }
 
     /// The loop's wait, shortened to the moment the quiet is over.
-    pub(crate) fn wait(&self, wait: Duration, now: Instant) -> Duration {
+    pub fn wait(&self, wait: Duration, now: Instant) -> Duration {
         match self.after {
             Some(after) => wait.min((self.last + after).saturating_duration_since(now)),
             None => wait,
@@ -61,10 +68,27 @@ impl Quiet {
     }
 
     /// Whether the quiet is over.
-    pub(crate) fn due(&self, now: Instant) -> bool {
+    pub fn due(&self, now: Instant) -> bool {
         self.after
             .is_some_and(|after| now.saturating_duration_since(self.last) >= after)
     }
+}
+
+/// Gives the name `service` back and hands every call that was still on its way to `late`; how
+/// many those were. `None`: the broker did not confirm, the name is still held.
+pub fn give_back(
+    client: &Client,
+    endpoint: &ServiceEndpoint,
+    service: &str,
+    mut late: impl FnMut(IncomingRequest),
+) -> Option<usize> {
+    client.release(service).ok()?;
+    let mut calls = 0;
+    while let Ok(request) = endpoint.recv_timeout(DRAIN) {
+        calls += 1;
+        late(request);
+    }
+    Some(calls)
 }
 
 /// Tries to leave: `true` when the service gave its name back and nothing is left to do;
@@ -96,6 +120,7 @@ pub(crate) fn leave<S: Service>(
         }
     }
     if !service.in_use() {
+        service.leaving();
         let word = if late { "after_late_calls" } else { "quiet" };
         bus.logger.emit(
             Record::new(Level::Info, "svc.leave")

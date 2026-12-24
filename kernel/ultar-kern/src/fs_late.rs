@@ -153,7 +153,7 @@ pub fn unmount(at: &str) -> Result<(), i64> {
     if !at.starts_with("/media/") {
         return Err(-EINVAL);
     }
-    if crate::ofile::open_below(at) || crate::bigfile::open_below(at) || crate::filemap::mapped_below(at) {
+    if crate::ofile::open_below(at) {
         return Err(-EBUSY);
     }
     let gone = {

@@ -10,6 +10,7 @@
 
 mod calls;
 mod clean;
+mod size;
 mod zero;
 pub use calls::{create, fallocate};
 pub use clean::clean_pages;
@@ -243,66 +244,6 @@ impl MemObj {
         }
         runs.lock().insert(i, base);
         true
-    }
-
-    /// Shrinking a GPU buffer to `want` pages: its runs beyond go back whole (their pages become
-    /// holes); a run the new end cuts is refused.
-    fn drop_runs(&self, pages: &mut [u64], want: usize) -> Result<(), i64> {
-        let Some(runs) = &self.runs else { return Ok(()) };
-        let mut runs = runs.lock();
-        if runs.keys().any(|s| *s < want && want < s + RUN_PAGES) {
-            return Err(-EBUSY);
-        }
-        let gone: Vec<(usize, u64)> = runs.range(want..).map(|(s, b)| (*s, *b)).collect();
-        for (start, base) in gone {
-            runs.remove(&start);
-            pages[start..start + RUN_PAGES].fill(HOLE);
-            crate::mem::free_run(base, RUN_PAGES as u64);
-        }
-        Ok(())
-    }
-
-    /// `ftruncate`: grow with holes or shrink.
-    pub fn set_size(&self, len: u64) -> Result<(), i64> {
-        if len > MAX_BYTES {
-            return Err(-EFBIG);
-        }
-        let mut pages = self.pages.lock();
-        let now = self.size();
-        let seals = self.seals();
-        if len < now && seals & SEAL_SHRINK != 0 || len > now && seals & SEAL_GROW != 0 {
-            return Err(-EPERM);
-        }
-        let want = len.div_ceil(4096) as usize;
-        if want < pages.len() && self.maps.load(Ordering::SeqCst) > 0 {
-            // a page another process can still reach is never given back
-            return Err(-EBUSY);
-        }
-        let more = want.saturating_sub(pages.len());
-        if pages.try_reserve(more).is_err() {
-            return Err(-ENOMEM);
-        }
-        if pages.len() < want {
-            pages.resize(want, HOLE);
-        }
-        if want < pages.len() {
-            self.drop_runs(&mut pages, want)?;
-        }
-        while pages.len() > want {
-            if let Some(p) = pages.pop().filter(|p| *p != HOLE) {
-                crate::mem::free_page(p);
-            }
-        }
-        // the bytes of a partly used last page beyond the new end read as zero again
-        if len % 4096 != 0 {
-            if let Some(&last) = pages.last().filter(|p| **p != HOLE) {
-                let from = (len % 4096) as usize;
-                // SAFETY: `last` is a page of this object, identity-mapped in the kernel; the range lies in it.
-                unsafe { core::ptr::write_bytes((last + from as u64) as *mut u8, 0, 4096 - from) };
-            }
-        }
-        self.size.store(len, Ordering::SeqCst);
-        Ok(())
     }
 
     /// `F_ADD_SEALS`.

@@ -30,7 +30,7 @@
 //! layer only knows yes/no).
 
 use super::{high, share, GroupError, APPS, CELLS, MAX_NAME, NO_LIMIT, ROOT, SESSION, SYSTEM};
-use crate::fs::{DirEnt, Node};
+use crate::fs::{DirEnt, Kind, Node};
 use crate::isolation::rights::Rights;
 use crate::trybuf::Text;
 use alloc::format;
@@ -171,11 +171,11 @@ fn file_text(g: u16, file: &str) -> Option<String> {
 
 /// Node at a path of the tree (or `/sys`, `/sys/fs`).
 pub fn open(path: &str) -> Option<Node> {
-    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt { name: String::from(name), dir: true, size: 0 }]);
+    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt { name: String::from(name), kind: Kind::Dir, size: 0 }]);
     match path {
         "/sys" => {
-            let mut v = alloc::vec![DirEnt { name: String::from("fs"), dir: true, size: 0 }];
-            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt { name: String::from(*n), dir: true, size: 0 }));
+            let mut v = alloc::vec![DirEnt { name: String::from("fs"), kind: Kind::Dir, size: 0 }];
+            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::Dir, size: 0 }));
             return Some(Node::Dir(v));
         }
         "/sys/fs" => return Some(dir("cgroup")),
@@ -184,11 +184,11 @@ pub fn open(path: &str) -> Option<Node> {
     match resolve(path)? {
         (g, Some(file)) => file_text(g, file).map(|s| Node::File(Arc::new(s.into_bytes()))),
         (g, None) => {
-            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::File, size: 0 }).collect();
             super::for_children(g, |c| {
                 let mut buf = [0u8; MAX_NAME];
                 let n = super::name(c, &mut buf);
-                v.push(DirEnt { name: String::from_utf8_lossy(&buf[..n]).into_owned(), dir: true, size: 0 });
+                v.push(DirEnt { name: String::from_utf8_lossy(&buf[..n]).into_owned(), kind: Kind::Dir, size: 0 });
             });
             Some(Node::Dir(v))
         }

@@ -8,7 +8,7 @@ use crate::error::ErrorCode;
 use crate::message::{decode, encode};
 use crate::messages::init::{Wake, WakeOutcome, WakeReply, BROKER_IDENTITY, WAKE_METHOD};
 use crate::policy::{Policy, Rule};
-use crate::wire::{Envelope, Kind};
+use crate::wire::{Envelope, Kind, FLAG_RETAIN};
 use std::time::Duration;
 
 const APP: u64 = 1;
@@ -277,6 +277,67 @@ fn a_publication_asks_the_service_manager_about_its_topic_once_in_a_while() {
     let asked = bench.question();
     let wake: Wake = decode(&asked.payload).unwrap();
     assert_eq!(wake.service, "mesh.peer");
+}
+
+/// A service that has left does not hear its topics any more: the publication right after it
+/// asks at once, not only when the pause of the topic is over.
+#[test]
+fn a_publication_after_a_service_left_asks_again() {
+    let mut bench = Bench::new(Policy::allow_all());
+    let publish = |bench: &mut Bench| {
+        let event = Envelope::new(Kind::Event, 0).with_target("mesh.peer");
+        bench.feed(APP, event).unwrap();
+    };
+    publish(&mut bench);
+    let asked = bench.question();
+    bench.answer(&asked, WakeOutcome::Coming);
+    let _ocr = bench.arrive();
+    publish(&mut bench);
+    assert!(
+        bench.init.next().is_none(),
+        "it runs and hears the topic itself"
+    );
+    // it gives its name back …
+    bench
+        .feed(OCR, Envelope::new(Kind::Unregister, 2).with_target("ocr"))
+        .unwrap();
+    publish(&mut bench);
+    bench.question();
+    publish(&mut bench);
+    assert!(bench.init.next().is_none(), "once, not for every one");
+    // … or just goes away
+    bench
+        .feed(OCR, Envelope::new(Kind::Register, 3).with_target("ocr"))
+        .unwrap();
+    bench.state.remove_conn(OCR);
+    publish(&mut bench);
+    bench.question();
+    // a connection that offers nothing changes nothing
+    let _other = add_conn(&mut bench.state, 9, "system.other", 4);
+    bench.state.remove_conn(9);
+    publish(&mut bench);
+    assert!(bench.init.next().is_none());
+}
+
+/// A service that was woken publishes its state again: the same as before is no news.
+#[test]
+fn a_retained_topic_that_says_the_same_wakes_nobody() {
+    let mut bench = Bench::new(Policy::allow_all());
+    let publish = |bench: &mut Bench, value: u8| {
+        let mut event = Envelope::new(Kind::Event, 0)
+            .with_target("mesh.state")
+            .with_payload(1, vec![value; 4]);
+        event.flags = FLAG_RETAIN;
+        bench.feed(APP, event).unwrap();
+        // (whoever left since would be asked for: only the value decides here)
+        bench.state.wake.service_left();
+    };
+    publish(&mut bench, 1);
+    bench.question();
+    publish(&mut bench, 1);
+    assert!(bench.init.next().is_none());
+    publish(&mut bench, 2);
+    bench.question();
 }
 
 #[test]

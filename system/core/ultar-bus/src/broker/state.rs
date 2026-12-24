@@ -119,6 +119,7 @@ pub(crate) struct ConnEntry {
 }
 
 /// Last value of a retained topic.
+#[derive(PartialEq, Eq)]
 pub(crate) struct Retained {
     pub(crate) version: u16,
     pub(crate) payload: Vec<u8>,
@@ -307,6 +308,9 @@ impl State {
         }
         self.wake.forget_caller(conn);
         self.end_with(conn);
+        if !entry.services.is_empty() {
+            self.wake.service_left();
+        }
     }
 
     /// The connection `conn` is gone: the kept values that end with it go, and who

@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-21 (ext4 paragraph: branch `offen/fn3-kern`; laboratory kernels and the floor, `LAB_ROLLBACK_INDEX`: branch `offen/hw13-geraet-teil2`, device G1) / 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-24 (`flock` as on Linux, branch `offen/w4-kernb`) / 2026-12-21 (ext4 paragraph: branch `offen/fn3-kern`; laboratory kernels and the floor, `LAB_ROLLBACK_INDEX`: branch `offen/hw13-geraet-teil2`, device G1) / 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -303,9 +303,11 @@ loader's two shared functions, for tests and VMs without the loader).
   or run for aarch64. A30 / vendor boot loaders: no backend.
 * On Linux (`/dev/disk/by-partlabel` as `partition_dir`) the read-back after `fsync` may come from the page
   cache; only the Ultar kernel guarantees an uncached read-back.
-* `flock` deviation: the lock is tied to the process, released at `LOCK_UN` or process end, not at the close of
-  one descriptor; shared = exclusive; a blocking request returns `EWOULDBLOCK`. vfork/posix_spawn release at exec
-  is described in `kernel-process-wakeups.md`.
+* `flock` is as on Linux since 2026-12-24 (`kernel-ext4.md`, "Ein Deskriptor steht für die Datei"): the lock belongs to
+  the open description (shared by `dup` and `fork`, gone with its last close) and lies on the file, whatever its name is
+  by then; `LOCK_SH` beside `LOCK_SH`; without `LOCK_NB` it waits. Before, it was tied to the process and the path, shared
+  was exclusive, and waiting returned `EWOULDBLOCK`. vfork/posix_spawn release at exec is described in
+  `kernel-process-wakeups.md`.
 * **Kernel ext4 durability.** The ext4 writer builds checksummed extent trees as deep as a file needs (up to
   the 1024 tree blocks its own reader walks), allocates from BLOCK_UNINIT groups (bitmap derived like the
   Linux kernel: superblock backup, descriptors, flex_bg metadata, padding – also with `meta_bg` and
