@@ -57,7 +57,7 @@ AREAS = (
     ("workflow", [WORKFLOW, "tools/ci/betroffen.py", "tools/ci/umgebung.sh"], EVERY),
     # the pieces of the jobs, each with its own test in `gate`; what they decide about main's jobs no job can show
     ("ci-tests", ["tools/ci/test-*.sh", "tools/ci/zug_bestanden.py", "tools/ci/letzter_erfolg.py", "tools/ci/stabilitaet.py",
-                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/kern-test/tore_test.py",
+                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/ci/unsafe*", "tools/kern-test/tore_test.py",
                   "tools/kern-test/test-vorbau.sh", "tools/kern-test/gegenprobe.py", "tools/kern-test/gegenproben.toml"], frozenset()),
     ("ci-qemu", ["tools/ci/bestanden.sh", "tools/ci/protokolle.sh", "tools/ci/kern-teile.sh", "tools/ci/nachweise.py",
                  "tools/ci/reste-beenden.sh"], QEMU),
@@ -80,7 +80,7 @@ AREAS = (
     # ultar-check: gate, its own tests and the size budgets of the static job; no crate depends on it
     ("rules", ["tools/ultar-check/", "tools/check-baseline.toml", "tools/check-layers.toml", "tools/budgets.toml"],
      frozenset({"test", "static"})),
-    ("supply-chain", ["deny.toml", "tools/ci/laufzeit_sbom.py"], frozenset({"supply_chain"})),
+    ("supply-chain", ["deny.toml", "tools/ci/laufzeit_sbom.py", "tools/ci/paket_sbom.py"], frozenset({"supply_chain"})),
     # also writes the licence texts of the image (tools/vm/make-vmware.sh)
     ("licence texts", ["tools/ci/lieferkette.py", "tools/ci/fremdbestandteile.toml"],
      frozenset({"supply_chain", "vmware", "reproducible"})),

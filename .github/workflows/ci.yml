@@ -128,6 +128,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/binaerdateien.py --selbsttest && python3 -I tools/ci/binaerdateien.py
 
+      - name: Every `unsafe` with its risk class, read by a second person or counted as unread (OFFEN-PLAN 7.23, R-07)
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/unsafe_liste.py --selbsttest && python3 -I tools/ci/unsafe_liste.py --pruefen
+
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && python3 -I tools/ci/paket_sbom.py --selbsttest && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
