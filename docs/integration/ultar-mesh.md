@@ -577,7 +577,7 @@ Branch `offen/fn6-verbund-netz` (Linux, 2026-12-21; `cargo test -p ultar-mesh` w
 Two machines, Ultar kernel in QEMU (6.2; `tools/kern-test/verbund-zwei.sh`, a step of `ci.sh`; driver
 `examples/meshpaar.rs`), 2026-12-24: each boots the kernel, `ultar-mesh` runs as its own user behind the image's
 firewall and bus policy, both hang in one virtual network. They find each other by broadcast, pair with the code, a
-3 MB file arrives, the channel comes back after a break and a second file arrives; of 3443 frames between them none
+3 MB file arrives, the mesh on one of them is killed and started again and a second file arrives without a new code; of 3443 frames between them none
 holds the plain text. `VERBUND-ZWEI: ALLES OK`. Not in it: the account server, a relay, Wi-Fi, real hardware.
 
 Not run: Files, helper, shells and apps together as processes; two real devices.
