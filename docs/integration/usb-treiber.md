@@ -150,7 +150,7 @@ beim nächsten Anmelden wieder übernommen.
 
 ## Prüfung
 
-`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (in `tools/kern-test/ci.sh` als 5o6):
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (Tor in `tools/kern-test/ci.sh`):
 QEMU `qemu-xhci` hinter `intel-iommu` mit Remapping, `usb-kbd` und `usb-mouse`; `usb-treiber.py` spielt über den
 QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 

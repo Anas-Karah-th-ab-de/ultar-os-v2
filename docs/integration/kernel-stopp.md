@@ -24,7 +24,7 @@ ohne in einer Neustart-Schleife zu enden, und ein neuer Systembereich gilt nach 
 | Lesen | `/proc/ultar/absturz` (`procfs.rs`, root `0400` in `perm.rs`), Konsolenbefehl `absturz` (`shell.rs`, nur Testkern) | Protokoll des letzten Stopps |
 | Fehler auf Bestellung | `testfehler.rs`, Konsolenbefehl `testfehler panik\|kstapel\|wachhund\|schleife` | nur im Testkern (`ULTAR_TEST_FEHLER=1` beim Bau) |
 | Stapel-Lücke | `vmplace.rs::STACK_GAP` | 1 MiB unter dem Wachstumsbereich des Hauptstapels bleibt frei |
-| Tests | `tools/kern-test/panik-test.sh`, `kernel/ultar-kern/user/stapeltest.c` | in `tools/kern-test/ci.sh` als letzter Schritt (8c, `PANIK_TEST=0` überspringt) |
+| Tests | `tools/kern-test/panik-test.sh`, `kernel/ultar-kern/user/stapeltest.c` | Tor `PANIK-TEST` in `tools/kern-test/ci.sh` (`PANIK_TEST=0` schaltet es ab) |
 
 ## Verhalten und Grenzen
 
@@ -100,7 +100,7 @@ einer `PROT_NONE`-Seite; der Kern hält sie ein.
 
 ## Prüfung
 
-`tools/kern-test/panik-test.sh` (in `ci.sh` als 8c), QEMU 8.2 TCG, 09.12.2026: `PANIK-TEST: ALLES OK (25 checks)`.
+`tools/kern-test/panik-test.sh` (Tor in `ci.sh`), QEMU 8.2 TCG, 09.12.2026: `PANIK-TEST: ALLES OK (25 checks)`.
 
 - Ausgelieferter Kern: `testfehler` unbekannt, `absturz` = `-`, `stapeltest` (10 Prüfungen): Adresswunsch und
   `MAP_FIXED_NOREPLACE` in der Lücke abgelehnt, Hauptstapel 12 MiB tief → SIGSEGV, Markierseite unter der Lücke

@@ -177,8 +177,8 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    marker asks for the installer session, boots it with an empty NVMe disk on VMware-like hardware and drives
    `ultar-installer-ui` by keys through the QEMU monitor (all 16 steps incl. typing the account step), presses
    **Restart** on the last step, waits for the machine to restart and then starts the installed disk alone:
-   `ultar-firstboot` creates the account, the check service lists it. It runs by default in
-   `ci.sh` (`INSTALLER_E2E=0` skips it) and as its own GitHub job (`installer`, about 15 minutes under TCG).
+   `ultar-firstboot` creates the account, the check service lists it. Gate `INSTALLER` of
+   `ci.sh`, run by the GitHub job `installer` together with the ways it can go wrong (`ci.sh --lauf installer`).
    The test's account check needs a right to read the account file
    (mode 0600, owner authd) – it has the right `file_admin`, like `ultar-firstboot`. The VMware machine for the installation: `INSTALLER_IMG=1 tools/vm/make-vmware.sh` writes `out/vmware/UltarOS-v2-installer.zip` (medium as SATA disk, empty NVMe target, README); GitHub workflow `Installer image` builds it on demand.
 2. **Encryption with a passphrase.** Rule "keine eigene Krypto": every primitive is a
@@ -389,7 +389,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
 
 All in QEMU, none on a device:
 
-* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; in `ci.sh`, `INSTALLER_E2E=0` skips it; GitHub job
+* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; `ci.sh --lauf installer`, GitHub job
   `installer`) – the whole installation driven by keys, restart, first start with the account; expects 9 stored
   values. When the job fails, the serial logs are an artifact of the run (`installer-logs`; the job `kernel`:
   `kernel-logs-1` to `kernel-logs-5`).
