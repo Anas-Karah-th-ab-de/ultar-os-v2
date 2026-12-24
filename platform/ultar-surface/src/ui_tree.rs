@@ -268,7 +268,8 @@ mod tests {
         assert!(switch.states.has(TreeStates::CHECKED));
         assert_eq!(find(TreeRole::PasswordField).value, "");
         assert!(told.iter().all(|n| !n.value.contains("geheim")));
-        assert!(find(TreeRole::Button).states.has(TreeStates::DISABLED));
+        let save = told.iter().find(|n| n.name == "Sichern").unwrap();
+        assert!(save.states.has(TreeStates::DISABLED));
         let cells: Vec<(&str, &str)> = told
             .iter()
             .filter(|n| n.role == TreeRole::Cell)

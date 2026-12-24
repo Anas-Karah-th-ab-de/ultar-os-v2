@@ -25,6 +25,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.captured"
 register = ["capture"]
+subscribe = ["session.state", "account.users"]
 call = ["ocr.read"]
 
 [[rule]]
