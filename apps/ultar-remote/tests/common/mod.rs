@@ -155,3 +155,17 @@ pub fn check_state(a: &mut RemoteApp, tag: &str) {
         ultar_ui::snapshot::write_atomic(&path, &png).unwrap();
     }
 }
+
+/// An event of the person as the window brings it (`UiWindow`): a key goes to the app at once
+/// while the other device has the keyboard, else to the widget tree first; the pointer to both.
+pub fn does(app: &mut RemoteApp, event: Event) {
+    if let Event::Key { .. } = event {
+        if app.takes_keys() || !app.ui.handle(event).consumed {
+            app.key(event).unwrap();
+        }
+        return;
+    }
+    let actions = app.ui.handle(event).actions;
+    app.actions(actions, Instant::now()).unwrap();
+    app.pointer(event).unwrap();
+}

@@ -449,11 +449,12 @@ impl RemoteApp {
     /// The keys belong to the other device: a session runs and nothing in the toolbar has the
     /// keyboard.
     pub fn takes_keys(&self) -> bool {
-        self.phase == Phase::Running && self.ui.focused().is_none()
+        let focus = self.ui.focused();
+        self.phase == Phase::Running && (focus.is_none() || focus == self.nodes.picture)
     }
 
     /// A pointer event of the window: over the picture it goes to the other device. A press
-    /// there while the toolbar has the keyboard only gives it back.
+    /// there that closed a menu of the toolbar does only that.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         if self.phase != Phase::Running {
             return Ok(());

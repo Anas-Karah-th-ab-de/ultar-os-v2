@@ -236,47 +236,54 @@ fn characters_travel_as_themselves_and_shortcuts_as_key_codes() {
     );
 }
 
-/// Every key is for the other device, Tab and Enter too; the toolbar has the keyboard only
-/// after Ctrl+Alt+Home, until Escape or a press on the picture (which does nothing there).
+/// Every key is for the other device, Tab and Enter too, also after a click there; the toolbar
+/// has the keyboard only after Ctrl+Alt+Home, until Escape or a press on the picture.
 #[test]
 fn the_keyboard_is_at_the_other_device_until_the_person_goes_to_the_toolbar() {
     let (mut app, port) = fresh();
     let now = Instant::now();
     assert!(!app.takes_keys(), "no session");
     running(&mut app, &port, now);
-    assert!(app.takes_keys());
-    let press = |app: &mut RemoteApp, key, both| {
+    let tap = |app: &mut RemoteApp, key, both| {
         let modifiers = Modifiers {
             ctrl: both,
             alt: both,
             ..Modifiers::default()
         };
-        app.key(Event::Key { key, modifiers }).unwrap();
+        does(app, Event::Key { key, modifiers });
     };
-    press(&mut app, Key::Tab, false);
+    let press = |app: &mut RemoteApp| {
+        let pos = at(app, 20, 20);
+        let button = PointerButton::Primary;
+        does(app, Event::PointerDown { pos, button });
+        does(app, Event::PointerUp { pos, button });
+    };
     let sent = |port: &FakePort| std::mem::take(&mut port.0.borrow_mut().inputs);
-    let k = |code, down| RemoteInput::Key { code, down };
-    assert_eq!(sent(&port), [k(15, true), k(15, false)]);
-    for back in ["escape", "press"] {
-        press(&mut app, Key::Home, true);
-        assert!(!app.takes_keys(), "{back}: the toolbar has it");
-        let first = find(&mut app, "remote.keys");
-        assert_eq!(app.ui.focused(), Some(first));
-        press(&mut app, Key::Enter, false);
-        assert_eq!(sent(&port), [], "{back}");
-        if back == "escape" {
-            press(&mut app, Key::Escape, false);
-        } else {
-            let p = at(&mut app, 20, 20);
-            mouse(&mut app, p, PointerButton::Primary, true);
-            mouse(&mut app, p, PointerButton::Primary, false);
+    let tab = [15, 15].map(|code| RemoteInput::Key { code, down: true });
+    for click_first in [false, true] {
+        if click_first {
+            press(&mut app);
+            assert_eq!(sent(&port).len(), 2, "down and up");
         }
-        assert!(app.takes_keys(), "{back}");
-        assert_eq!(sent(&port), [], "{back} is for this window");
+        tap(&mut app, Key::Tab, false);
+        assert_eq!(sent(&port)[0], tab[0], "{click_first}");
     }
-    let p = at(&mut app, 20, 20);
-    mouse(&mut app, p, PointerButton::Primary, true);
-    assert_eq!(sent(&port).len(), 1, "the next press arrives");
+    // the menu of the toolbar: opened by keyboard, closed by Escape, left by Escape
+    tap(&mut app, Key::Home, true);
+    assert_eq!(app.ui.focused(), Some(find(&mut app, "remote.keys")));
+    tap(&mut app, Key::Enter, false);
+    tap(&mut app, Key::Escape, false);
+    assert!(!app.takes_keys(), "the menu closed, the toolbar has it still");
+    tap(&mut app, Key::Escape, false);
+    assert!(app.takes_keys());
+    // a press on the picture that closes the menu does only that
+    tap(&mut app, Key::Home, true);
+    tap(&mut app, Key::Enter, false);
+    press(&mut app);
+    assert!(app.takes_keys());
+    assert_eq!(sent(&port), []);
+    press(&mut app);
+    assert_eq!(sent(&port).len(), 2, "the next one arrives");
 }
 
 /// The person at the other device draws the shown window larger: the picture starts again in
