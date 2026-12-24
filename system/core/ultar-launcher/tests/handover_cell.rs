@@ -181,13 +181,17 @@ fn several_chosen_files_come_one_after_the_other_and_only_a_cell_may_ask_for_the
     for path in [&paths[0], &secret, &paths[1], &paths[2]] {
         w.files.publish(&World::chose(&ticket, path)).unwrap();
     }
-    for (n, path) in paths.iter().enumerate() {
+    let mut files = Vec::new();
+    for n in 0..3 {
         let (answer, file) = answered(&mut cell, 4);
         let name = format!("{n}.txt");
         assert_eq!(answer, Answer::Chosen { name });
-        let mut file = file.unwrap();
-        assert_eq!(read(&mut file).unwrap(), n.to_string().as_bytes());
-        assert_eq!(save(&mut cell, &file, b"new", true).0, Answer::Saved(true));
+        files.push(file.unwrap());
+    }
+    // each is a file of its own: read and saved like a single one
+    for (n, (path, file)) in paths.iter().zip(&mut files).enumerate() {
+        assert_eq!(read(file).unwrap(), n.to_string().as_bytes());
+        assert_eq!(save(&mut cell, file, b"new", true).0, Answer::Saved(true));
         assert_eq!(std::fs::read(path).unwrap(), b"new");
     }
     let end = || Picked {

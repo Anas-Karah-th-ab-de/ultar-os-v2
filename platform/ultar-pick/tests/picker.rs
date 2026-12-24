@@ -58,7 +58,7 @@ fn world(tag: &str) -> World {
                     let _ = request.reply(&PickReply { name: None });
                     return;
                 }
-                (_, "files://refuse/") | (Purpose::Folder, _) => {
+                (_, "files://refuse/") | (Purpose::Folder | Purpose::Several, _) => {
                     let _ = request.fail(ErrorCode::Service(1));
                     return;
                 }

@@ -11,6 +11,7 @@ use crate::policy::{History, Next};
 use crate::spawn::{self, Events, Handshake, START_DEADLINE};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{ARRIVES, CHANNEL_ENV};
 use ultar_bus::messages::foreign::AndroidLine;
 use ultar_bus::messages::launcher::{
     Exit, InstanceState, InstanceStatus, Role, StartReply, StopReply,
@@ -332,7 +333,7 @@ impl Core {
 /// What the cell of `key` gets as its standard input, and where in it the files channel is.
 fn input_of(key: &Key, more_windows: bool) -> (spawn::Input, Option<&'static str>) {
     if relays(key) {
-        (spawn::Input::Relay, Some(ultar_bus::cellfiles::ARRIVES))
+        (spawn::Input::Relay, Some(ARRIVES))
     } else if crate::cellfiles::has_channel(key) {
         (spawn::Input::Files, Some("0"))
     } else if more_windows {
@@ -354,10 +355,8 @@ impl Launcher {
             Err(answer) => return answer,
         };
         let (input, files) = input_of(&key, prepared.plan.limits.more_windows);
-        if let Some(place) = files {
-            let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
-            prepared.env.push((name, place.to_owned()));
-        }
+        let files = files.map(|place| (CHANNEL_ENV.to_owned(), place.to_owned()));
+        prepared.env.extend(files);
         let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
         let Ok(mut spawned) = spawned else {
             self.ended(
@@ -570,9 +569,8 @@ mod relay_tests {
     #[test]
     fn every_app_of_another_system_has_a_way_to_the_persons_files() {
         let input = |id: &str, role, more| input_of(&(AppId::new(id).unwrap(), role), more);
-        let arrives = ultar_bus::cellfiles::ARRIVES;
         let of_android = input("foreign.apk-chat", Role::Ui, false);
-        assert_eq!(of_android, (spawn::Input::Relay, Some(arrives)));
+        assert_eq!(of_android, (spawn::Input::Relay, Some(ARRIVES)));
         for id in ["foreign.deb-mousepad", "foreign.exe-notepad"] {
             let way = input(id, Role::Ui, false);
             assert_eq!(way, (spawn::Input::Files, Some("0")), "{id}");

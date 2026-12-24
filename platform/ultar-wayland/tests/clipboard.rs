@@ -19,8 +19,8 @@ const FROM_APP: &str = "مرحبا from wayland";
 const FROM_PEER: &str = "سلام from ultar";
 
 /// The app's window (big) and the peer's (small, on top).
-fn setup() -> (Harness, App, Peer) {
-    let mut h = Harness::start("clip", &["sleep", "30"]);
+fn setup(name: &str) -> (Harness, App, Peer) {
+    let mut h = Harness::start(name, &["sleep", "30"]);
     let mut app = App::connect(&mut h);
     app.input();
     let _win = app.window(&mut h, "Clip", (500, 360), BLUE);
@@ -106,7 +106,7 @@ fn app_reads(h: &mut Harness, peer: &mut Peer, r: &OwnedFd) -> String {
 
 #[test]
 fn clipboard_both_ways() {
-    let (mut h, mut app, mut peer) = setup();
+    let (mut h, mut app, mut peer) = setup("clip-both");
 
     // App → compositor → peer: Alt+Tab and a key press give the peer the
     // focus and a fresh user action.
@@ -200,7 +200,7 @@ fn served(h: &mut Harness, peer: &mut Peer, pipes: &[OwnedFd]) -> Vec<String> {
 
 #[test]
 fn pictures_and_html_travel_too() {
-    let (mut h, mut app, mut peer) = setup();
+    let (mut h, mut app, mut peer) = setup("clip-types");
     // an app offers what others can read and names of its own world
     let types = ["TARGETS", "text/html", "image/png"];
     let source = app_copies(&mut h, &mut app, &types);
@@ -227,7 +227,7 @@ fn pictures_and_html_travel_too() {
 
 #[test]
 fn an_app_that_reads_two_types_at_once_gets_both() {
-    let (mut h, mut app, mut peer) = setup();
+    let (mut h, mut app, mut peer) = setup("clip-two");
     let spot = h.spot(GREEN).expect("the other window is visible");
     h.click(spot.0, spot.1);
     h.tap(30);
