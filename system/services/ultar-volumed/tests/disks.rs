@@ -7,7 +7,6 @@ mod bench;
 
 use bench::*;
 use std::os::unix::fs::FileExt;
-use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::volumes::FileSystem;
 use ultar_bus::messages::volumes_disks::{
@@ -15,7 +14,7 @@ use ultar_bus::messages::volumes_disks::{
 };
 use ultar_svckit::testkit::{wait_until, WAIT};
 use ultar_volumed::growth;
-use ultar_volumed::table::Disk;
+use ultar_volumed::table::{apply, Disk, Gpt};
 
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
@@ -141,16 +140,17 @@ fn a_disk_that_was_swapped_meanwhile_is_left_alone() {
     let b = Bench::new("plattentausch");
     b.put_in(&[("usb0", 256 * MIB, "wechsel frei")]);
     assert_eq!(b.done("usb0", DiskChange::NewTable), WorkState::Done);
-    let mine = b.bytes("usb0");
-    let image = Arc::new(b.image("usb0"));
+    let mut image = b.image("usb0");
     b.meanwhile(move || {
-        // the same size, another table
-        image.write_all_at(&[0x5A; 16], 512 + 56).unwrap();
+        // of the same size, with a table of its own
+        let other = Gpt::new(512, 256 * MIB / 512, [9; 16]);
+        apply(&mut image, &other.steps(true)).unwrap();
     });
     let wish = create(MIB, 64 * MIB, "x", FileSystem::ExFat);
     assert_eq!(b.done("usb0", wish), WorkState::Failed);
-    let now = b.bytes("usb0");
-    assert!(now[568..584] == [0x5A; 16] && now[4096..] == mine[4096..]);
+    assert_eq!(b.bytes("usb0")[568..584], [9; 16]);
+    let left = b.disk("usb0").slices;
+    assert!(left.iter().all(|s| s.role == PartRole::Free), "{left:?}");
     assert!(b.posts().contains("volumed.disk.failed"));
 }
 
