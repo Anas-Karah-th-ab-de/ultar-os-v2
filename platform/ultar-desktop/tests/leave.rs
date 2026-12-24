@@ -171,12 +171,21 @@ impl World {
     fn click(&mut self, target: &Target, share: f32) {
         let shown = |s: &Seen| s.places.iter().any(|(t, ..)| t == target);
         self.until(&format!("{target:?}"), shown);
-        let place = {
+        let (popup, r) = {
             let seen = self.seen.lock().unwrap();
             let (_, popup, r) = seen.places.iter().find(|(t, ..)| t == target).unwrap();
-            let at = self.layer(*popup).expect("its surface");
-            (at.x + r.x + r.w * share, at.y + r.y + r.h / 2.0)
+            (*popup, *r)
         };
+        // the shell has placed it; its surface may still be on its way
+        let start = Instant::now();
+        let at = loop {
+            if let Some(at) = self.layer(popup) {
+                break at;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "its surface");
+            self.pump(10);
+        };
+        let place = (at.x + r.x + r.w * share, at.y + r.y + r.h / 2.0);
         let abs = |v: f32, size: u32| ((v / size as f32) * 65536.0).clamp(0.0, 65535.0) as u16;
         let (x, y) = (abs(place.0, W), abs(place.1, H));
         self.input(InputEventKind::PointerAbsolute { x, y });
