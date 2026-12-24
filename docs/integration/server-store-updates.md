@@ -150,11 +150,15 @@ This is a developer's review, **not an audit**. No external party has tested thi
 1. TLS termination with the adjusted Caddy configuration, verified on a staging host (header and
    idle timeouts, body limit, `Range`/`ETag` and WebSockets through the proxy). If a CDN sits in
    front: forward the real client address and close the origin to everything else (DEPLOY.md §4).
-2. Backups of database and file store, off-site, with a tested restore.
+2. Backups of database and file store, off-site, with a tested restore. *(2026-12-24: `admin backup`,
+   `backup-check`, `restore` built and tested, `src/backup.rs`, `tests/backup.rs`; open: the daily run, off-site.)*
 3. Monitoring and alerting: health, 5xx and 429 rates, disk space, certificate expiry.
 4. An external penetration test (authentication, signalling, relay, public endpoints).
 5. Bandwidth and connection limits per client at the proxy or firewall.
-6. Per-account login throttling or lockout; a way to end sessions (password change, logout).
+6. Per-account login throttling or lockout; a way to end sessions (password change, logout). *(Built: failed
+   passwords are budgeted per account and client, `src/pwguard.rs`, `tests/password_budget.rs`; a password change and,
+   since 2026-12-24, `POST /v1/account/sessions/end` and `admin sessions-end` end every token, `src/sessions.rs`,
+   `tests/sessions.rs`. Not rolled out; no button on the device or in the portal yet.)*
 
 ### Limits
 

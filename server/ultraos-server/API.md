@@ -204,6 +204,13 @@ stops working; a pending recovery is dropped; devices stay registered (notice `p
 Errors: `auth_required`, `invalid_credentials`, `invalid_request`, `rate_limited` (client limit of
 class auth, or the account's failed-password budget).
 
+### POST `/v1/account/sessions/end`
+Auth: Bearer (account or device token). `200`: `{"ended":true}` – no new token. Every account token and device
+token issued before stops working, the caller's too; the password, the devices and a pending recovery stay, a
+device gets a new token with its key (`/v1/device/session`). Also for portal accounts, which have no password
+here. Signalling sockets are not closed (they are opened with the device key, not with a token).
+Errors: `auth_required`, `portal_required`, `rate_limited`.
+
 ---
 
 ## 3p. Portal (only the company portal; header `x-ultar-portal: <assertion use=service act=…>`, 60 s)

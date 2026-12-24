@@ -23,6 +23,7 @@
 pub mod accounts;
 pub mod admin;
 pub mod auth;
+pub mod backup;
 pub mod catalog;
 pub mod challenge;
 mod challenge_purge;
@@ -58,6 +59,7 @@ pub mod ratelimit;
 pub mod remote;
 pub mod search;
 pub mod server;
+pub mod sessions;
 pub mod signal;
 pub mod store_api;
 pub mod updates;
@@ -248,6 +250,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(accounts::account_entitlements),
         )
         .route("/v1/account/password", post(accounts::account_password))
+        .route("/v1/account/sessions/end", post(sessions::end_all))
         .route("/v1/device/challenge", post(device_api::challenge))
         .route("/v1/device/register", post(device_api::register))
         .route("/v1/device/session", post(device_api::session))
