@@ -23,8 +23,8 @@ Kernel (`kernel/ultar-kern/src/rawpart.rs`, `fs.rs`, `perm.rs`, `syscall.rs`, `p
 - Open needs the right `raw_device` **and** the installer's identity (euid 840 or group 840); root without the
   group is refused. The target disks are never mounted in installer mode (only the medium's file systems).
 - Session: a marker line `session=init` makes the kernel start ultar-init with `/proc/cmdline` =
-  `ultar.profile=installer` (new file); `session=console` gives the kernel console (tests);
-  without a line the kernel says that it has no installer of its own and the console follows (until 05.12.2026
+  `ultar.profile=installer` (new file); `session=console` gives the kernel console (only a test kernel has one, since 23.12.2026);
+  without a line the kernel says that it has no installer of its own; the two keys restart and power off follow (until 05.12.2026
   the kernel's own installer ran here).
 - Test `tools/kern-test/installer-disk.sh` + `user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in `ci.sh`):
   normal start with two disks has no nodes and no profile; installer start has exactly one target, the medium
@@ -166,7 +166,7 @@ name under `disk`. It is a **test tool**: no product image carries it, people in
 no compositor, no bus. Lines: `[install-headless] step=…`, `written N %`, `installed: A/B layout, 7
 partitions, slot A active` or `failed: …` (each line one write, never a value from the spec). The kernel's own
 installer is gone (05.12.2026, `docs/architecture/kern-altlast-3.7.md` section 6): a medium without a
-`session=` line gets a line on the console and the kernel console. `tools/vm/make-vmware.sh` (the machine with a
+`session=` line gets a line on the screen that says so, then the two keys restart and power off (a test kernel: its console). `tools/vm/make-vmware.sh` (the machine with a
 preset account) runs `ultar-install-headless` on the build computer, straight into the disk file.
 
 ## Behaviour and limits
