@@ -32,7 +32,7 @@ background  = true
 # The helper's tools (APP-RULES §9), offered as `codewerk.act`; packing, signing and installing
 # a project is the App-Builder's, confirmed by the person.
 [agent]
-actions     = ["code_start", "code_files", "code_read", "code_write", "code_edit", "code_search", "code_test", "code_build", "win_inspect", "rebuild_start", "rebuild_note", "rebuild_compare"]
+actions     = ["code_start", "code_files", "code_read", "code_write", "code_edit", "code_search", "code_test", "code_build", "win_inspect", "win_analyze", "rebuild_start", "rebuild_note", "rebuild_compare"]
 confirm     = []
 
 [service]

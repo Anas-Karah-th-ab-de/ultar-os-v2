@@ -29,9 +29,9 @@ pub const MAX_ARG: usize = 64 * 1024;
 /// Longest answer text.
 pub const MAX_TEXT: usize = 12 * 1024;
 
-/// Every tool of the service. `code_*` program an app (W3), `win_inspect` and `rebuild_*`
+/// Every tool of the service. `code_*` program an app (W3), `win_inspect`, `win_analyze` and `rebuild_*`
 /// study a Windows program and keep the rebuild order (W5).
-pub const TOOLS: [&str; 12] = [
+pub const TOOLS: [&str; 13] = [
     "code_start",
     "code_files",
     "code_read",
@@ -41,6 +41,7 @@ pub const TOOLS: [&str; 12] = [
     "code_test",
     "code_build",
     "win_inspect",
+    "win_analyze",
     "rebuild_start",
     "rebuild_note",
     "rebuild_compare",

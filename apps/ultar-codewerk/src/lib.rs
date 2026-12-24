@@ -7,12 +7,16 @@
 //! * [`pe`] / [`pe_res`] read a Windows program without running it; [`rebuild`] keeps the
 //!   rebuild order (map, description, build plan, comparisons); [`compare`] decides whether an
 //!   output of the rebuild equals the original's.
+//! * [`analyze`] reports a Windows program for reverse engineering (sections with entropy,
+//!   imports and exports, strings, a triage of what its imports allow); [`strings`] finds the
+//!   printable text in its bytes. Both only describe; nothing is unpacked, patched or run.
 //! * [`agent`] is the door on the bus (`codewerk.act`), served by `ultar-codewerk-agent`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod agent;
+pub mod analyze;
 pub mod bau;
 pub mod compare;
 pub mod files;
@@ -23,3 +27,4 @@ pub mod project;
 pub mod rebuild;
 pub mod rules;
 pub mod run;
+pub mod strings;

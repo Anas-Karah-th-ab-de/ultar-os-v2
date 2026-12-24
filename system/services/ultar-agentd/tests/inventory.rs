@@ -46,7 +46,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 85] = [
+const LINES: [Line; 86] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
@@ -127,6 +127,7 @@ const LINES: [Line; 85] = [
     ("code_test", &[("project", APP)], C("codewerk.act")),
     ("code_build", &[("project", APP)], C("codewerk.act")),
     ("win_inspect", &[("file", EXE)], C("codewerk.act")),
+    ("win_analyze", &[("file", EXE)], C("codewerk.act")),
     (
         "rebuild_start",
         &[("file", EXE), ("name", "x")],
