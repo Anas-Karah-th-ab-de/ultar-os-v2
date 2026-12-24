@@ -61,9 +61,13 @@ impl DisksApp {
         Ok(())
     }
 
-    /// The two choices of the question: the file system and the way of erasing (on a phone
-    /// as rows without their second line).
-    fn choices(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
+    /// The choice of a file system, with what reads it (on a phone as rows without that line).
+    pub(super) fn fs_choice(
+        &mut self,
+        body: NodeId,
+        chosen: FileSystem,
+        compact: bool,
+    ) -> Result<(), UiError> {
         let mut fs = RadioGroup::new(
             Label::key("disks.format.fs"),
             FILE_SYSTEMS
@@ -81,9 +85,16 @@ impl DisksApp {
                 fs = fs.detail(i, Label::key(fs_what(*f)));
             }
         }
-        let chosen = FILE_SYSTEMS.iter().position(|f| *f == ask.fs).unwrap_or(0);
+        let chosen = FILE_SYSTEMS.iter().position(|f| *f == chosen).unwrap_or(0);
         let fs = self.ui.add(body, fs.selected(chosen))?;
         self.buttons.push((fs, Target::FileSystem));
+        Ok(())
+    }
+
+    /// The choices of the question: the file system, the way of erasing (on a phone as rows
+    /// without their second line), whether it gets a password.
+    fn choices(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
+        self.fs_choice(body, ask.fs, compact)?;
         let erase = RadioGroup::new(
             Label::key("disks.format.erase"),
             vec![

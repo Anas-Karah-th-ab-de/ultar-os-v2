@@ -13,18 +13,34 @@ fn icon(kind: DriveKind) -> IconId {
 }
 
 impl DisksApp {
-    /// A card with its head (the icon, the name and a muted note); returns the card.
+    /// The page of the drives: the device's own storage, then a card for each drive.
+    pub(super) fn drives_page(&mut self) -> Result<(), UiError> {
+        self.own_card()?;
+        for drive in self.drives.clone() {
+            self.card(&drive)?;
+        }
+        let closed: Vec<Encrypted> = self.closed().cloned().collect();
+        for drive in &closed {
+            self.closed_card(drive)?;
+        }
+        for drive in self.ejected.clone() {
+            self.ejected_card(&drive)?;
+        }
+        Ok(())
+    }
+
+    /// A card with its head (the icon, the name and a muted note) in the list; returns the card.
     fn card_head(
         &mut self,
         icon: IconId,
         name: Label,
         note: Option<&str>,
     ) -> Result<NodeId, UiError> {
-        let root = self.ui.root();
+        let list = self.list;
         let pad = Padding::symmetric(Space::S16, Space::S12);
         let card = self
             .ui
-            .add(root, Flex::column().gap(Space::S8).padding(pad))?;
+            .add(list, Flex::column().gap(Space::S8).padding(pad))?;
         let head = self
             .ui
             .add(card, Flex::row().gap(Space::S12).cross(CrossAlign::Center))?;
@@ -55,7 +71,7 @@ impl DisksApp {
 
     /// The card of an ejected drive that is still put in: "Mount" where "Eject" was, nothing
     /// to measure.
-    pub(super) fn ejected_card(&mut self, drive: &Ejected) -> Result<(), UiError> {
+    fn ejected_card(&mut self, drive: &Ejected) -> Result<(), UiError> {
         let name = Label::data(&self.name_of(&drive.id));
         let card = self.card_head(icon(drive.kind), name, Some("disks.ejected"))?;
         let mount = Target::Mount(drive.id.clone());
@@ -64,7 +80,7 @@ impl DisksApp {
 
     /// The card of an encrypted drive that is closed (board DisksLocked): what it is and how
     /// big, "Unlock…", and for one that can be pulled "Format…".
-    pub(super) fn closed_card(&mut self, drive: &Encrypted) -> Result<(), UiError> {
+    fn closed_card(&mut self, drive: &Encrypted) -> Result<(), UiError> {
         let name = Label::data(&self.name_of(&drive.id));
         let card = self.card_head(IconId::Lock, name, Some("disks.encrypted"))?;
         let unlock = Target::Unlock(drive.id.clone());
@@ -77,13 +93,13 @@ impl DisksApp {
     }
 
     /// The card of the device's own storage: how full it is.
-    pub(super) fn own_card(&mut self) -> Result<(), UiError> {
+    fn own_card(&mut self) -> Result<(), UiError> {
         let card = self.card_head(IconId::Device, Label::key("disks.own"), None)?;
         self.space(card, INTERNAL)
     }
 
     /// The card of a mounted drive: the icon and name, its buttons, and how full.
-    pub(super) fn card(&mut self, drive: &Mounted) -> Result<(), UiError> {
+    fn card(&mut self, drive: &Mounted) -> Result<(), UiError> {
         let encrypted = self.encrypted.iter().any(|e| e.id == drive.id);
         let note = match (drive.read_only, encrypted) {
             (true, true) => Some("disks.encrypted_read_only"),

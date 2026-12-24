@@ -45,17 +45,26 @@ impl Place {
 }
 
 /// The size in bytes of the ext4 file system whose first 4096 bytes are `head`; `None`: none, or
-/// one that cannot be enlarged here (its own checks are `ultar-ext4grow`'s).
+/// one of a kind that cannot be enlarged here. While it is mounted its marks say "in use": whether
+/// it is ready is asked once nothing uses it ([`ready`]).
 pub fn size_of(head: &[u8]) -> Option<u64> {
     size(head.get(SUPER..2 * SUPER)?)
+}
+
+/// Whether the file system that begins at byte `start` can be enlarged now: of the right kind,
+/// cleanly unmounted, nothing left in its journal.
+pub fn ready(disk: &dyn Disk, start: u64) -> IoResult<bool> {
+    let mut sb = [0; SUPER];
+    disk.read(start + SUPER as u64, &mut sb)?;
+    let recover = sb[0x60] & 4 != 0;
+    Ok(size(&sb).is_some() && sb[0x3A] & 3 == 1 && !recover)
 }
 
 /// The same from the superblock.
 fn size(sb: &[u8]) -> Option<u64> {
     let word = |at: usize| u32::from_le_bytes([sb[at], sb[at + 1], sb[at + 2], sb[at + 3]]);
     let resizable = word(0x5C) & 0x10 != 0 && word(0x64) & 0x400 != 0;
-    let clean = sb[0x3A] & 3 == 1 && word(0x60) & 4 == 0;
-    if sb[56..58] != [0x53, 0xEF] || word(0x18) > 6 || !resizable || !clean {
+    if sb[56..58] != [0x53, 0xEF] || word(0x18) > 6 || !resizable {
         return None;
     }
     let high = if word(0x60) & 0x80 != 0 { word(0x150) } else { 0 };

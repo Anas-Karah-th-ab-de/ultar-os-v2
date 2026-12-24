@@ -7,6 +7,7 @@ use ultar_bus::messages::volumes::{
     DriveKind, Ejected, FileSystem, Format, MountOutcome, Mounted, Space, VolumesState, INTERNAL,
 };
 use ultar_bus::messages::volumes_crypt::UnlockOutcome;
+use ultar_bus::messages::volumes_disks::{ChangeDisk, ChangeOutcome, Disk};
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::{Drives, Fake};
 use ultar_i18n::Lang;
@@ -37,6 +38,15 @@ impl Drives for Shared {
     }
     fn format(&mut self, request: &Format) -> bool {
         self.0.borrow_mut().format(request)
+    }
+    fn ask_disks(&mut self) {
+        self.0.borrow_mut().ask_disks();
+    }
+    fn disks(&mut self) -> Option<Option<Vec<Disk>>> {
+        self.0.borrow_mut().disks()
+    }
+    fn change(&mut self, wish: &ChangeDisk) -> ChangeOutcome {
+        self.0.borrow_mut().change(wish)
     }
 }
 

@@ -239,6 +239,10 @@ impl Job {
             }
             DiskChange::Rename { .. } => self.put(disk, false)?,
             DiskChange::Grow { start, size_bytes } => {
+                // (looked at first: the partition must not grow around a file system that cannot)
+                if !growth::ready(disk, *start).map_err(io)? {
+                    return Err(FormatError::Format);
+                }
                 self.put(disk, false)?;
                 let place = Place {
                     start: *start,

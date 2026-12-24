@@ -62,6 +62,7 @@ cat "$T/kopf.sh" - > "$T/zwei.sh" <<EOS
 \$p liste
 \$b grep /media/ /proc/mounts
 \$p person /media/\$n-2048 sechs
+\$p person /media/\$n-819200 acht
 \$p entsperren \$u-2048 falsch
 \$p entsperren \$u-2048 $WORT
 \$b cat /media/\$u-2048/person.txt; echo
@@ -98,7 +99,9 @@ with open(d, "rb") as f, open(out, "wb") as o:
 PY
 }
 tabelle() { command -v sgdisk >/dev/null || { echo "note  no sgdisk here"; return; }
-  sgdisk -v "$1" 2>&1 | grep -q "No problems found" && ok "$2: sgdisk -v finds nothing" || { bad "$2: sgdisk"; sgdisk -v "$1" | head; }; }
+  # (an empty disk has no problems either: the table must have been read from it)
+  sgdisk -v "$1" > "$T/sgdisk" 2>&1; ! grep -qi "creating new gpt" "$T/sgdisk" && grep -q "No problems found" "$T/sgdisk" \
+    && ok "$2: sgdisk -v finds nothing" || { bad "$2: sgdisk"; head "$T/sgdisk"; }; }
 
 lauf eins
 sagt eins "^PLATTEN: tabelle [^ ]+ Err\(System\)" "the disk the system runs from is refused"
@@ -130,7 +133,8 @@ if command -v cryptsetup >/dev/null; then
 fi
 grep -aq "fuenf" "$T/stick.img" && bad "the person's word stands on the stick in the clear" || ok "the word is nowhere on the stick in the clear"
 
-# the ext4 partition without this system's mark: as another system would have made it
+# the exFAT partition without this system's mark: as another system would have made it (not the ext4: without the A/B
+# start of an installed system an unknown ext4 of a built-in disk becomes the root, `fs::mount`)
 python3 - "$T/nvme.img" <<'PY'
 import struct, sys, zlib
 f = open(sys.argv[1], "r+b"); size = f.seek(0, 2); last = size // 512 - 1
@@ -139,17 +143,18 @@ for lba in (1, last):
     f.seek(lba * 512); h = bytearray(f.read(512))
     n, sz, at = le(h, 80, 4), le(h, 84, 4), le(h, 72, 8)
     f.seek(at * 512); t = bytearray(f.read(n * sz))
-    first = min((i for i in range(n) if any(t[i * sz:i * sz + 16])), key=lambda i: le(t, i * sz + 32, 8))
-    t[first * sz + 48:first * sz + 56] = bytes(8)
+    [one] = [i for i in range(n) if le(t, i * sz + 32, 8) == 819200]
+    t[one * sz + 48:one * sz + 56] = bytes(8)
     h[88:92] = struct.pack("<I", zlib.crc32(bytes(t))); h[16:20] = bytes(4)
     h[16:20] = struct.pack("<I", zlib.crc32(bytes(h[:le(h, 12, 4)])))
     f.seek(at * 512); f.write(t); f.seek(lba * 512); f.write(h)
 PY
 tabelle "$T/nvme.img" "NVMe without the mark"
 lauf zwei
-sagt zwei "^ultar /media/nvme[^ ]+-2048 ext4 ro" "what another system made is only read"
-sagt zwei "^ultar /media/nvme[^ ]+-819200 exfat rw" "what this one made is still written"
-sagt zwei "^PLATTEN: person /media/nvme[^ ]+-2048 sechs Err" "nobody writes on the first"
+sagt zwei "^ultar /media/nvme[^ ]+-2048 ext4 rw" "what this system made is still written"
+sagt zwei "^ultar /media/nvme[^ ]+-819200 exfat ro" "what another one made is only read"
+sagt zwei "^PLATTEN: person /media/nvme[^ ]+-2048 sechs Ok" "a person writes on the first"
+sagt zwei "^PLATTEN: person /media/nvme[^ ]+-819200 acht Err" "and not on the second"
 sagt zwei "^PLATTEN: entsperren usb[^ ]+ falsch Err\(Password\)" "a wrong password opens nothing"
 sagt zwei "^PLATTEN: entsperren usb[^ ]+ $WORT Ok\(\(\)\)" "the right one opens the stick after the restart"
 sagt zwei "^fuenf" "and the file from before is there"

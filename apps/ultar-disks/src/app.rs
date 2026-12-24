@@ -4,12 +4,15 @@
 //! cent in a dialog while it runs (board DisksFormatProgress); an ejected drive that is still
 //! put in is mounted again; an encrypted one is opened with its password, which the system
 //! dialog asks for (board DisksLocked). Gold is not used: nothing here is the one main action,
-//! and the erase is red.
+//! and the erase is red. A second page shows the disks as a whole ([`plates`]).
 
+use crate::change::{Question, What};
 use crate::port::Drives;
 
 mod cards;
+mod plates;
 mod question;
+mod whole;
 use ultar_bus::messages::volumes::{
     DriveKind, Ejected, FileSystem, Format, Formatting, MountOutcome, Mounted, Space as Usage,
     VolumesState, INTERNAL,
@@ -22,12 +25,28 @@ use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Checkbox, Dialog, EmptyState, Icon, InfoBar, Label, Progress,
-    RadioGroup, RadioLayout, Scroll, Text, TextField, Tone,
+    RadioGroup, RadioLayout, Scroll, Tabs, Text, TextField, Tone,
 };
 
 /// What a button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
+    /// The pages of the window: the drives, the disks as a whole (`disks.page`).
+    Page,
+    /// What can be done with the partition at this place of this disk (`disks.part.menu`).
+    Part(String, u64),
+    /// Ask about a new partition in the free room at this place (`disks.part.create`).
+    Create(String, u64),
+    /// Ask whether to set up this disk anew (`disks.disk.table`).
+    Table(String),
+    /// Ask how to erase this disk for good (`disks.disk.erase`).
+    Wipe(String),
+    /// The question about a disk: the size of a partition (`disks.change.size`).
+    Size,
+    /// The question about a disk: how it is erased, a radio group (`disks.erase.way`).
+    Way,
+    /// The question about a disk: yes – an administrator is asked then (`disks.change.go`).
+    Change,
     /// Eject the drive with this id.
     Eject(String),
     /// Mount the ejected drive with this id again.
@@ -135,12 +154,18 @@ pub struct DisksApp {
     background: Vec<String>,
     notice: Option<Notice>,
     buttons: Vec<(NodeId, Target)>,
+    /// The disks as a whole, the second page.
+    plates: plates::Plates,
+    /// The scrolling list of the page shown.
+    list: NodeId,
 }
 
 impl DisksApp {
     /// A window on the drive service `port`.
     pub fn new(ui: Ui, port: Box<dyn Drives>) -> Result<DisksApp, UiError> {
         let mut app = DisksApp {
+            list: ui.root(),
+            plates: plates::Plates::default(),
             ui,
             port,
             drives: Vec::new(),
@@ -176,6 +201,11 @@ impl DisksApp {
     /// The question about formatting, as it stands.
     pub fn ask_state(&self) -> Option<&Ask> {
         self.asking.as_ref()
+    }
+
+    /// The question about a disk, as it stands.
+    pub fn change_state(&self) -> Option<&Question> {
+        self.plates.asking.as_ref()
     }
 
     /// The drive whose progress dialog is shown, with how far it is.
@@ -226,6 +256,9 @@ impl DisksApp {
         self.ejected = state.ejected;
         self.encrypted = state.encrypted;
         self.formatting = state.formatting;
+        // (a change of a disk that goes on or ended: the disks are looked at again)
+        self.plates.work = state.work;
+        self.ask_plates();
         let running: Vec<String> = self.formatting.iter().map(|f| f.id.clone()).collect();
         self.background.retain(|id| running.contains(id));
     }
@@ -237,6 +270,7 @@ impl DisksApp {
             self.take(state);
         }
         self.spaces = self.port.usage();
+        self.ask_plates();
         // a question about a drive that is gone is gone too
         if self.asking.as_ref().is_some_and(|a| !self.formats(&a.id)) {
             self.asking = None;
@@ -277,8 +311,10 @@ impl DisksApp {
             Some(state) => {
                 self.take(state);
                 self.ask();
+                self.take_plates();
                 self.rebuild().map(|()| true)
             }
+            None if self.take_plates() => self.rebuild().map(|()| true),
             None => Ok(false),
         }
     }
@@ -290,7 +326,18 @@ impl DisksApp {
             let Some((node, target)) = hit.cloned() else {
                 continue;
             };
+            if self.plates.asking.is_some() && !matches!(action.kind, ActionKind::Activated) {
+                self.change_edited(node, &target, &action.kind)?;
+                continue;
+            }
             match (target, action.kind) {
+                (Target::Page, ActionKind::Selected(i)) => self.turn_to(i == 1)?,
+                (Target::Part(disk, start), ActionKind::Activated) => {
+                    self.part_menu(node, &disk, start)?;
+                }
+                (Target::Part(disk, start), ActionKind::MenuChosen(entry)) => {
+                    self.part_chosen(&disk, start, entry)?;
+                }
                 (Target::Name, ActionKind::TextChanged) => self.named(node)?,
                 (Target::Name, ActionKind::Submitted) => self.press(Target::Go)?,
                 (Target::FileSystem, ActionKind::Selected(i)) => {
@@ -315,6 +362,16 @@ impl DisksApp {
             }
         }
         Ok(())
+    }
+
+    /// Shows the disks as a whole, or the drives.
+    fn turn_to(&mut self, disks: bool) -> Result<(), UiError> {
+        self.plates.open = disks;
+        self.notice = None;
+        self.ask_plates();
+        self.take_plates();
+        self.rebuild()?;
+        self.ui.set_scroll_offset(self.list, 0.0)
     }
 
     /// The name was typed: kept, and what does not fit is said under the field (no rebuild:
@@ -371,13 +428,25 @@ impl DisksApp {
                 };
             }
             Target::Format(id) => self.ask_format(id),
-            Target::Cancel => self.asking = None,
+            Target::Create(disk, start) => {
+                if let Some(most) = self.free_room(&disk, start) {
+                    self.ask_change(&disk, What::Create { start, most });
+                }
+            }
+            Target::Table(disk) => self.ask_change(&disk, What::Table),
+            Target::Wipe(disk) => self.ask_change(&disk, What::Erase),
+            Target::Change => return self.change_go(),
+            Target::Cancel => {
+                self.asking = None;
+                self.plates.asking = None;
+            }
             Target::Background => {
                 if let Some(id) = self.progress().map(|f| f.id.clone()) {
                     self.background.push(id);
                 }
             }
             Target::Name | Target::FileSystem | Target::Erase | Target::Encrypt => {}
+            Target::Page | Target::Part(..) | Target::Size | Target::Way => {}
             Target::Go => self.go(),
         }
         self.rebuild()
@@ -430,7 +499,11 @@ impl DisksApp {
             let hit = self.buttons.iter().find(|(n, _)| *n == node);
             hit.map(|(_, target)| target.clone())
         });
+        let offset = self.ui.scroll_offset(self.list).ok();
         self.build()?;
+        if let Some(offset) = offset {
+            self.ui.set_scroll_offset(self.list, offset)?;
+        }
         // after "Eject" the focus goes to "Mount" of the same drive, and back
         let swapped = |target: &Target| match target {
             Target::Eject(id) => Some(Target::Mount(id.clone())),
@@ -462,22 +535,35 @@ impl DisksApp {
         }
         // the question comes first: below several drives it fell under the window's edge on
         // a phone (OFFEN-PLAN 11.6)
-        if let Some(id) = self.asking.clone() {
+        if let Some(q) = self.plates.asking.clone() {
+            self.change_question(&q)?;
+        } else if let Some(id) = self.asking.clone() {
             self.question(&id)?;
         } else if let Some(f) = self.progress().cloned() {
             self.running(&f)?;
         }
-        self.own_card()?;
-        for drive in self.drives.clone() {
-            self.card(&drive)?;
+        let root = self.ui.root();
+        let pages = vec![Label::key("disks.page.drives"), Label::key("disks.page.disks")];
+        let tabs = Tabs::new(Label::key("disks.page"), pages);
+        let tabs = tabs.selected(usize::from(self.plates.open));
+        let tabs = self.ui.add(root, tabs)?;
+        self.buttons.push((tabs, Target::Page));
+        let content = Flex::column().gap(Space::S8);
+        let content = match self.plates.open {
+            true => content.gap(Space::S16).padding(Padding::all(Space::S16)),
+            false => content,
+        };
+        let scroll = Scroll::new().flex(content.cross(CrossAlign::Stretch));
+        self.list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
+        match self.plates.open {
+            true => self.plates_page(self.list)?,
+            false => self.drives_page()?,
         }
-        let closed: Vec<Encrypted> = self.closed().cloned().collect();
-        for drive in &closed {
-            self.closed_card(drive)?;
-        }
-        for drive in self.ejected.clone() {
-            self.ejected_card(&drive)?;
-        }
+        self.notice_line()
+    }
+
+    /// The line below the list that says what happened.
+    fn notice_line(&mut self) -> Result<(), UiError> {
         if let Some((key, name)) = self.notice.clone() {
             let root = self.ui.root();
             let pad = Padding::symmetric(Space::S16, Space::S8);

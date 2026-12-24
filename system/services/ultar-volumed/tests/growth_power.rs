@@ -9,7 +9,7 @@ use std::io::Result as IoResult;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use ultar_volumed::growth::{finish, grow, size_of, unfinished, Place};
+use ultar_volumed::growth::{finish, grow, ready, size_of, unfinished, Place};
 use ultar_volumed::table::Disk;
 
 const MIB: u64 = 1 << 20;
@@ -299,6 +299,29 @@ fn a_files_content_is_no_record() {
         assert!(!unfinished(&disk, PLACE));
         assert!(!finish(&mut disk, PLACE).unwrap());
         assert!(disk.asked.is_empty(), "nothing was written");
+    }
+}
+
+/// One that is mounted, or was not unmounted cleanly, has a size and is not ready.
+#[test]
+fn one_in_use_is_not_ready() {
+    let Some(image) = image("benutzt", &[]) else {
+        return;
+    };
+    let mut disk = Noted::new(&image.file, Sectors::new());
+    assert!(ready(&disk, START).unwrap());
+    let mut sb = [0; 512];
+    disk.read(START + 1024, &mut sb).unwrap();
+    for (at, bit) in [(0x60, 4), (0x3A, 2)] {
+        let mut used = sb;
+        used[at] |= bit;
+        disk.write(START + 1024, &used).unwrap();
+        assert!(!ready(&disk, START).unwrap());
+        let mut head = [0; 4096];
+        disk.read(START, &mut head).unwrap();
+        assert_eq!(size_of(&head), Some(OLD));
+        disk.asked.clear();
+        assert!(!grow(&mut disk, PLACE).unwrap() && disk.asked.is_empty());
     }
 }
 
