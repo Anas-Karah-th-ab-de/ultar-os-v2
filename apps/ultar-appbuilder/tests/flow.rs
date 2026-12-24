@@ -252,6 +252,10 @@ fn the_buttons_of_the_window_start_their_step() {
 /// the person used, also when it was disabled while the step ran.
 #[test]
 fn the_keyboard_stays_where_the_person_works() {
+    use ultar_appbuilder::i18n;
+    use ultar_i18n::Lang;
+    use ultar_ui::paint::PaintEnv;
+    use ultar_ui::tokens::{InputMode, ThemeKind};
     let tmp = tempfile::tempdir().unwrap();
     let dir = project(tmp.path(), MANIFEST);
     let mut ui = ultar_ui::ui::Ui::new(
