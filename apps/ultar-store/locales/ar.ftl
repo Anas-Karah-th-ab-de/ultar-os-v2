@@ -31,6 +31,7 @@ store.badge.installed = مثبَّت
 store.badge.not-installed = غير مثبَّت
 store.badge.update = تحديث متوفّر
 store.badge.chosen = اختير عند التثبيت
+store.badge.preparing = جارٍ التحضير…
 store.badge.running = جارٍ التثبيت…
 store.chosen.title = { $count } من المكوّنات المختارة عند التثبيت لم تُثبَّت بعد
 store.chosen.message = هي مميَّزة في الأسفل. افتح مكوّنًا لتثبيته مع صلاحياته.

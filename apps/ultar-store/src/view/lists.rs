@@ -3,7 +3,7 @@
 //! the app page and the states; these follow their language: list rows,
 //! badges, token spacing, every action bound.
 
-use super::{app_name, chrome, loc_label, muted, rows, size_text, spacer, HitMap};
+use super::{app_name, chrome, loc_label, muted, paragraph, rows, size_text, spacer, HitMap};
 use crate::action::StoreAction;
 use crate::error::StoreError;
 use crate::state::{Area, Store};
@@ -167,10 +167,7 @@ pub(crate) fn updates_page(
         .collect();
     updates_head(ui, body, store, updates.len(), hits)?;
     if updates.is_empty() {
-        ui.add(
-            body,
-            Text::new(Label::key("store.updates.none")).color(ColorRole::TextMuted),
-        )?;
+        muted(ui, body, Label::key("store.updates.none"), TypeSize::S15)?;
         return Ok(());
     }
     // what is new, in the words of whoever published this edition (the catalogue's `[news]`)
@@ -182,14 +179,13 @@ pub(crate) fn updates_page(
         muted(ui, body, loc_label(news, ui), TypeSize::S15)?;
     }
     // what people fear about updates, answered where they decide
-    ui.add(
-        body,
-        Text::new(Label::key("store.updates.keep-data")).color(ColorRole::TextMuted),
-    )?;
+    let keep = Label::key("store.updates.keep-data");
+    muted(ui, body, keep, TypeSize::S15)?;
     // (an update started here that failed: until 23.12.2026 only the app's own page said so)
     let failed = |a: &&crate::catalog::CatalogApp| super::app_page::failed_reason(store, &a.id);
     if let Some(reason) = updates.iter().find_map(failed) {
-        ui.add(body, Text::new(Label::key(reason)).color(ColorRole::Danger))?;
+        let reason = paragraph(Label::key(reason), TypeSize::S15, ColorRole::Danger);
+        ui.add(body, reason)?;
     }
     let list = ui.add_sized(
         body,
@@ -291,10 +287,7 @@ pub(crate) fn install_file_page(
         None => Vec::new(),
     };
     if files.is_empty() {
-        ui.add(
-            body,
-            Text::new(Label::key("store.file.empty")).color(ColorRole::TextMuted),
-        )?;
+        muted(ui, body, Label::key("store.file.empty"), TypeSize::S15)?;
         return Ok(());
     }
     let list = ui.add_sized(
@@ -331,10 +324,7 @@ pub(crate) fn offline_sources_page(
     )?;
     muted(ui, body, Label::key("store.offline.desc"), TypeSize::S15)?;
     if store.catalog.sources.is_empty() {
-        ui.add(
-            body,
-            Text::new(Label::key("store.offline.none")).color(ColorRole::TextMuted),
-        )?;
+        muted(ui, body, Label::key("store.offline.none"), TypeSize::S15)?;
         return Ok(());
     }
     let list = ui.add_sized(

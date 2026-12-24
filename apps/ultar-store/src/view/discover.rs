@@ -1,13 +1,13 @@
 //! The Discover area (board Store): "Components by Ultar" at the top, the
 //! grid of app cards, the category section and the run-time-size note.
 
-use super::{chrome, is_compact, rows, HitMap};
+use super::{chrome, is_compact, muted, rows, HitMap};
 use crate::action::StoreAction;
 use crate::state::Store;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::tokens::{Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, EmptyState, InfoBar, Label, List, Scroll, Text, Tone, Widget,
@@ -63,10 +63,7 @@ pub(crate) fn discover_page(
     )?;
     categories_chips(ui, body, store, hits)?;
     // Run-time-size note (board last line).
-    ui.add(
-        body,
-        Text::new(Label::key("store.note.discover")).color(ColorRole::TextMuted),
-    )?;
+    muted(ui, body, Label::key("store.note.discover"), TypeSize::S15)?;
     Ok(())
 }
 
@@ -99,10 +96,7 @@ pub(crate) fn section_head(
         Text::new(Label::key(title)).spec(TextSpec::title(TypeSize::S17)),
     )?;
     if let Some(desc) = desc {
-        ui.add(
-            head,
-            Text::new(Label::key(desc)).color(ColorRole::TextMuted),
-        )?;
+        muted(ui, head, Label::key(desc), TypeSize::S15)?;
     }
     Ok(())
 }

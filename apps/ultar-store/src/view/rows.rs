@@ -1,13 +1,14 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, app_sign, icon_by_name, loc_label, muted, HitMap};
+use super::{app_name, app_sign, icon_by_name, loc_label, one_line, HitMap};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, ListItem, Text, Tone};
 
@@ -33,18 +34,14 @@ pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
     }
 }
 
-/// While this app is installed or updated its pill names the running part with its percent
-/// ([`super::percent_label`]) – or, without
-/// a number (no signed size, or the system's part of the work), that it is in progress.
+/// While this app is installed or updated its pill names the running part
+/// ([`super::running_label`]).
 fn running_badge(store: &Store, id: &str) -> Option<Badge> {
     let op = store.operation.as_ref()?;
     if op.kind == crate::state::OpKind::Remove {
         return None;
     }
-    let label = match super::running_progress(store, id)? {
-        Some(share) => super::percent_label(store, share),
-        None => Label::key("store.badge.running"),
-    };
+    let label = super::running_label(store, super::running_progress(store, id)?);
     Some(Badge::new(label).tone(Tone::Accent))
 }
 
@@ -101,12 +98,9 @@ pub(crate) fn card_of(
     hits.bind(header, StoreAction::Open(app.id.clone()));
     let details = Label::key_with("store.aria.details", &[("name", &resolved(&app.name, ui))]);
     ui.set_accessible_name(header, Some(details))?;
-    muted(
-        ui,
-        body,
-        loc_label(&app.summary, ui),
-        ultar_ui::tokens::TypeSize::S13,
-    )?;
+    // One line; the app's page has the whole text.
+    let summary = one_line(loc_label(&app.summary, ui), TextSpec::new(TypeSize::S13));
+    ui.add(body, summary.color(ColorRole::TextMuted))?;
     // Footer: badge, size (`—` = run time), Open / Update.
     let footer = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(footer, badge_for(store, &app.id))?;

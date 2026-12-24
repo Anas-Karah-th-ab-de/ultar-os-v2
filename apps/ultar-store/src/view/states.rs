@@ -312,11 +312,11 @@ pub(crate) fn remove_dialog(
         ui.root(),
         Dialog::new(Label::key_with("store.remove.dialog", &[("name", &name)])).alert(),
     )?;
-    ui.add(
-        dialog,
-        Text::new(Label::key("store.remove.dialog.desc")).color(ColorRole::TextMuted),
-    )?;
-    let row = ui.add(dialog, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    let desc = Label::key("store.remove.dialog.desc");
+    muted(ui, dialog, desc, TypeSize::S15)?;
+    // One below the other: side by side the three answers are wider than the dialog, and
+    // "Cancel" was the one that fell out of it.
+    let row = ui.add(dialog, Flex::column().gap(Space::S8))?;
     let keep = ui.add(
         row,
         Button::new(Label::key("store.remove.keep-data")).variant(ButtonVariant::Danger),

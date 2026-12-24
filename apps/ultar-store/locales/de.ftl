@@ -26,6 +26,7 @@ store.badge.installed = Installiert
 store.badge.not-installed = Nicht installiert
 store.badge.update = Update verfügbar
 store.badge.chosen = Bei der Installation gewählt
+store.badge.preparing = Wird vorbereitet…
 store.badge.running = Wird installiert…
 store.chosen.title = { $count } bei der Installation gewählte Komponenten sind noch nicht installiert
 store.chosen.message = Sie sind unten markiert. Öffne eine Komponente, um sie mit ihren Rechten zu installieren.
