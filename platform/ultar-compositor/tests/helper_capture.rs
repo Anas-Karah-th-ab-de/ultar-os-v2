@@ -207,3 +207,59 @@ fn an_app_without_the_capture_right_cannot_ask_for_the_helpers_capture() {
     p.pump(&mut comp);
     assert_eq!(p.error(), Some(ultar_surface::proto::ErrorCode::Permission));
 }
+
+/// OFFEN-PLAN 5.2a: a window whose password field is typed in comes black, also after the
+/// helper's own sheet took the keyboard; it is seen again once the person types elsewhere in it.
+#[test]
+fn a_window_with_a_password_field_comes_black_until_the_person_leaves_the_field() {
+    let mut comp = compositor(config_all(), &[(800, 600)]);
+    let mut shell = shell_with_figure(&mut comp);
+    let mut app = Peer::hello(&mut comp);
+    let window = app.window(&mut comp, 1, 0xff0000);
+    comp.render_now();
+    let place = comp.state.windows[0].content();
+    let field = |app: &mut Peer, comp: &mut Compositor, kind: Option<u8>| {
+        app.send(&Request::TextInput {
+            surface: window,
+            enabled: kind.is_some(),
+            purpose: kind.unwrap_or(0),
+        });
+        app.pump(comp);
+    };
+    let seen = |shell: &mut Peer, comp: &mut Compositor| {
+        let request = Request::CaptureMasked {
+            output: OutputId(0),
+        };
+        let frame = captured(shell, comp, request);
+        at(&frame, place.x + 2, place.y + place.h - 4) != 0
+    };
+    assert!(seen(&mut shell, &mut comp), "no field");
+    field(&mut app, &mut comp, Some(0));
+    assert!(seen(&mut shell, &mut comp), "a plain text field");
+    for secret in [2, 3] {
+        field(&mut app, &mut comp, Some(secret));
+        assert!(!seen(&mut shell, &mut comp), "password or PIN {secret}");
+        // the helper's sheet takes the keyboard: the app reports its field gone
+        let sheet = Request::ShellFocus {
+            surface: SurfaceId(2),
+        };
+        shell.send(&sheet);
+        shell.pump(&mut comp);
+        field(&mut app, &mut comp, None);
+        assert!(!seen(&mut shell, &mut comp), "still shown behind the sheet");
+        // back in the window, the person goes on to something that is no field
+        shell.send(&Request::ShellFocus {
+            surface: SurfaceId(0),
+        });
+        shell.pump(&mut comp);
+        field(&mut app, &mut comp, None);
+        assert!(seen(&mut shell, &mut comp), "left the field");
+    }
+    // the person's own screenshot is not touched
+    field(&mut app, &mut comp, Some(2));
+    let whole = Request::Capture {
+        output: OutputId(0),
+    };
+    let whole = captured(&mut shell, &mut comp, whole);
+    assert_ne!(at(&whole, place.x + 2, place.y + place.h - 4), 0);
+}

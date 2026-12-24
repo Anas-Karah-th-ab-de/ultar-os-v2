@@ -236,8 +236,9 @@ impl State {
                 purpose,
             } => {
                 let key = self.own_surface(client, surface)?;
+                let typing = self.text_target() == Some(key);
                 if let Some(s) = self.surface_mut(key) {
-                    s.text_input = enabled.then_some(purpose);
+                    s.field.set(enabled.then_some(purpose), typing);
                 }
                 self.update_ime();
                 Ok(())
