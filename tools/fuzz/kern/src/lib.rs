@@ -24,6 +24,11 @@ mod kern {
 #[rustfmt::skip]
 pub mod devnum;
 
+/// How the kernel reads the first line of a script (`script.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/script.rs"]
+#[rustfmt::skip]
+pub mod script;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
