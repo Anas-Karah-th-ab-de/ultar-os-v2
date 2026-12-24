@@ -19,7 +19,7 @@ pub struct Identity {
     /// It is an NVMe disk (else ATA).
     pub nvme: bool,
     /// Degrees Celsius from which it calls itself hot.
-    hot: Option<i16>,
+    pub hot: Option<i16>,
 }
 
 fn u16_at(b: &[u8], at: usize) -> u16 {
