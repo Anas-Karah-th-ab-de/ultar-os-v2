@@ -37,11 +37,76 @@ fn processes_sort_by_every_column_and_search_by_name_or_owner() {
 }
 
 #[test]
+fn equal_processes_stand_by_name_and_pid_whichever_way_it_is_sorted() {
+    let all = [
+        process(9, "b", Owner::System, 0, 1),
+        process(4, "a", Owner::System, 0, 1),
+        process(7, "a", Owner::System, 0, 1),
+        process(2, "c", Owner::System, 5, 1),
+    ];
+    let pids = |ascending| {
+        let mut list = all.to_vec();
+        sort_processes(&mut list, 2, ascending);
+        list.iter().map(|p| p.pid).collect::<Vec<_>>()
+    };
+    assert_eq!(pids(false), [2, 4, 7, 9]);
+    assert_eq!(pids(true), [4, 7, 9, 2]);
+}
+
+#[test]
+fn held_rows_keep_their_order_or_their_places() {
+    let sort = (2, false);
+    let first = [
+        process(1, "one", Owner::System, 30, 1),
+        process(2, "two", Owner::System, 20, 1),
+        process(3, "three", Owner::System, 10, 1),
+    ];
+    // turned around; "two" is gone and its pid belongs to another program; "four" is new
+    let later = [
+        process(1, "one", Owner::System, 0, 1),
+        process(3, "three", Owner::System, 90, 1),
+        process(2, "other", Owner::System, 50, 1),
+        process(4, "four", Owner::System, 99, 1),
+    ];
+    let shown = arrange(Vec::new(), &first, sort, "", Hold::Free);
+    let look = |hold| {
+        let rows = arrange(shown.clone(), &later, sort, "", hold);
+        let look = |r: &Row| (r.process.name.clone(), r.ended);
+        rows.iter().map(look).collect::<Vec<_>>()
+    };
+    let list = |l: &[(&str, bool)]| -> Vec<(String, bool)> {
+        l.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect()
+    };
+    let free = [("four", false), ("three", false), ("other", false), ("one", false)];
+    assert_eq!(look(Hold::Free), list(&free));
+    let order = [("one", false), ("three", false), ("four", false), ("other", false)];
+    assert_eq!(look(Hold::Order), list(&order));
+    let places = [
+        ("one", false),
+        ("two", true),
+        ("three", false),
+        ("four", false),
+        ("other", false),
+    ];
+    assert_eq!(look(Hold::Places), list(&places));
+    // the values are the new ones, and a held row that ended goes with the next free look
+    let held = arrange(shown, &later, sort, "", Hold::Places);
+    assert_eq!(held[0].process.cpu_permille, 0);
+    assert_eq!(arrange(held, &later, sort, "", Hold::Free).len(), 4);
+}
+
+#[test]
 fn rows_carry_pids_as_keys_and_shares_in_the_persons_numbers() {
     let tr = crate::i18n::translator(Lang::Ar);
-    let p = process(42, "x", Owner::System, 125, 2048);
-    let (rows, keys) = process_rows(&[&p], &tr);
-    assert_eq!(keys, vec![42]);
+    let row = |name: &str, ended| Row {
+        process: process(42, name, Owner::System, 125, 2048),
+        ended,
+    };
+    let (rows, keys) = process_rows(&[row("x", false), row("y", true)], &tr);
+    assert_eq!(keys[0] & 0xffff_ffff, 42);
+    // the same pid under another name is another process
+    assert_ne!(keys[0], keys[1]);
+    assert_eq!(rows[1][2], Label::key("tasks.process.ended"));
     assert_eq!(rows[0].len(), PROCESS_COLUMNS.len());
     let shown = percent(125, &tr);
     assert!(shown.contains('٪') && !shown.contains("tasks."), "{shown}");

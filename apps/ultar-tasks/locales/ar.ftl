@@ -32,6 +32,7 @@ tasks.state.waiting = تنتظر
 tasks.state.backoff = ستُعاد قريبًا
 tasks.state.done = انتهت
 tasks.state.crashed = تعطّلت
+tasks.process.ended = انتهت
 tasks.start.boot = مع النظام
 tasks.start.demand = عند الحاجة
 tasks.start.unknown = غير معروف

@@ -85,18 +85,15 @@ fn run(o: Options) -> Result<(), String> {
             return Ok(());
         }
         std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                size = app.ui.size();
-                app.rebuild()?;
-            }
-            if asked.elapsed() >= REFRESH {
-                asked = Instant::now();
-                app.refresh()?;
-            }
-            app.poll()?;
-            app.actions(actions)
-        })();
+        let due = asked.elapsed() >= REFRESH;
+        if due {
+            asked = Instant::now();
+        }
+        let mut result = app.turn(actions, due);
+        if result.is_ok() && app.ui.size() != size {
+            size = app.ui.size();
+            result = app.rebuild();
+        }
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
         window.draw().map_err(|e| e.to_string())?;
