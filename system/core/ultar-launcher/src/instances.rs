@@ -55,7 +55,7 @@ pub(crate) struct Instance {
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
     /// Where further windows are asked for, while the cell takes them ([`crate::cell::more`]).
-    pub(crate) more: Option<std::os::unix::net::UnixStream>,
+    pub(crate) more: Option<crate::open::Further>,
     /// The light sleep of this run (`crate::sleep`).
     pub(crate) nap: crate::sleep::Nap,
 }
@@ -368,7 +368,9 @@ impl Launcher {
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
         self.serve_cell(&key, spawned.take_files());
-        self.takes_more(&key, generation, spawned.take_more());
+        if let Some(cell) = spawned.take_more() {
+            self.takes_more(&key, generation, cell, prepared.room);
+        }
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
             Handshake::Failed(_) | Handshake::Lost => None,

@@ -806,7 +806,10 @@ identity  = "app.browser"
 # (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
 # launcher.save_*: "Save image as…" writes the picture into the file the person chose there,
 # whole or not at all, with the open file as the proof (as the editor below)
-call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end"]
+# launcher.take_opening: a link another app opened while the browser runs (OFFEN-PLAN 2.7);
+# launcher.opening says only that one waits
+call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.take_opening"]
+subscribe = ["launcher.opening"]
 pass_fd   = ["launcher.save_begin"]
 
 # Every app may say what the person is doing in it (what a handoff continues).

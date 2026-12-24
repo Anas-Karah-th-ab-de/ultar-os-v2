@@ -203,10 +203,42 @@ fn a_running_app_that_takes_addresses_gets_them() {
     assert_eq!(taken.uri.as_deref(), Some("settings://wifi"));
     assert_eq!(taken.activation_token, Some(4));
     assert_eq!(launcher.take_opening("app.viewer"), nothing, "once");
-    // an undeclared scheme stays refused, a second window too
+    // an undeclared scheme stays refused; one window only: a second one is the first one raised
     let refused = launcher.start_opening("viewer", Role::Ui, &uri("http://x"));
     assert!(matches!(refused, Err(LaunchError::Invalid)));
+    let raised = launcher
+        .start_opening("viewer", Role::Ui, &new_window())
+        .unwrap();
+    assert!(raised.already && !raised.opened, "{raised:?}");
     assert_eq!(launcher.take_opening("app.viewer"), nothing);
+    launcher.stop("viewer", Role::Ui).unwrap();
+    wait_state(&launcher, "viewer", Role::Ui, &[S::Stopped]);
+}
+
+/// OFFEN-PLAN 2.7: an app of one process (the browser: its profile belongs to one) that has more
+/// windows or tabs hears of both, an address and the wish for another window.
+#[test]
+fn a_running_app_of_one_process_hears_that_another_window_is_wanted() {
+    let mut world = World::new("open-one-process");
+    let launcher = world.open_default();
+    let open = format!("{SCHEMES}multi_window = true\nrunning = true\n");
+    launcher
+        .install(&world.package("viewer", "1.0.0", &open, true))
+        .unwrap();
+    let first = launcher.start("viewer", Role::Ui, None).unwrap();
+    for (opening, heard) in [
+        (new_window(), "trash:"),
+        (uri("settings://wifi"), "settings://wifi"),
+    ] {
+        let reply = launcher
+            .start_opening("viewer", Role::Ui, &opening)
+            .unwrap();
+        assert!(reply.opened && reply.already, "{reply:?}");
+        assert_eq!(reply.pid, first.pid);
+        let taken = launcher.take_opening("app.viewer");
+        assert_eq!(taken.uri.as_deref(), Some(heard));
+        assert_eq!(taken.activation_token, opening.token);
+    }
     launcher.stop("viewer", Role::Ui).unwrap();
     wait_state(&launcher, "viewer", Role::Ui, &[S::Stopped]);
 }

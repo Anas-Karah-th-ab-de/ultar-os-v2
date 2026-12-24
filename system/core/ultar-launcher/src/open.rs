@@ -7,7 +7,10 @@ use crate::error::LaunchError;
 use crate::instances::{Instance, Key};
 use crate::launcher::{app_id, lock, Core, Launcher};
 use crate::manifest::ManifestError;
+use crate::plan::Room;
 use std::fmt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use ultar_bus::messages::launcher::MAX_URI;
 use ultar_bus::messages::launcher::{InstanceState, Role, StartReply};
@@ -127,14 +130,41 @@ pub fn check(uri: &str, schemes: &[String]) -> Result<(), UriError> {
     Ok(())
 }
 
+/// Where further windows of a running app are asked for ([`crate::cell::more`]), and the memory
+/// they get.
+#[derive(Debug)]
+pub(crate) struct Further {
+    cell: UnixStream,
+    /// The app's memory group.
+    group: Option<PathBuf>,
+    room: Room,
+    /// Windows asked for since the app started, the first one included. The launcher does not
+    /// learn which of them are closed: the room grows and goes back when the app ends.
+    pub(crate) windows: u64,
+}
+
+impl Further {
+    /// Another window is another process with its own copy of everything: with the room of one
+    /// window the kernel would end the app at the third or fourth, unsaved work and all.
+    fn make_room(&mut self) {
+        self.windows = (self.windows + 1).min(crate::cell::more::MAX_MORE as u64 + 1);
+        if let Some(group) = &self.group {
+            let bytes = self.room.of(self.windows).to_string();
+            let _ = std::fs::write(group.join("memory.max"), bytes);
+        }
+    }
+}
+
 impl Instance {
     /// Asks the running cell for a further window; `false`: it takes none.
     pub(crate) fn open_more(&mut self, opening: &Opening) -> bool {
         use std::io::Write;
         let running = matches!(self.state, InstanceState::Starting | InstanceState::Running);
-        let Some(cell) = self.more.as_mut().filter(|_| running) else {
+        let Some(further) = self.more.as_mut().filter(|_| running) else {
             return false;
         };
+        further.make_room();
+        let cell = &mut further.cell;
         let more = crate::cell::more::More {
             token: opening.token.unwrap_or(0),
             uri: opening.uri.clone(),
@@ -169,17 +199,19 @@ impl Core {
 }
 
 impl Launcher {
-    /// The cell of `key` takes further windows over `more`.
-    pub(crate) fn takes_more(
-        &self,
-        key: &Key,
-        generation: u64,
-        more: Option<std::os::unix::net::UnixStream>,
-    ) {
+    /// The cell of `key` takes further windows over `cell`; `room`: the memory of one.
+    pub(crate) fn takes_more(&self, key: &Key, generation: u64, cell: UnixStream, room: Room) {
         let mut core = lock(&self.core);
         let instance = core.instances.get_mut(key);
         if let Some(i) = instance.filter(|i| i.generation == generation) {
-            i.more = more;
+            // the role's group lies in the app's, which has the limits (`plan.rs`)
+            let group = i.group.as_ref().and_then(|role| role.parent());
+            i.more = Some(Further {
+                cell,
+                group: group.map(Path::to_owned),
+                room,
+                windows: 1,
+            });
         }
     }
 
@@ -240,6 +272,39 @@ mod tests {
         assert!(page_arg_ok("--area"));
         assert!(!page_arg_ok("area") && !page_arg_ok("---x") && !page_arg_ok("--"));
         assert!(!page_arg_ok("--a=b"));
+    }
+
+    /// Without it the kernel ended the app at the third or fourth window (`memory_mb` is what one
+    /// takes), with everything unsaved in the others.
+    #[test]
+    fn every_further_window_brings_its_memory_up_to_the_most_of_the_profile() {
+        let group = std::env::temp_dir().join(format!("ultar-open-room-{}", std::process::id()));
+        std::fs::create_dir_all(&group).unwrap();
+        let limit = || std::fs::read_to_string(group.join("memory.max")).unwrap_or_default();
+        let (cell, _other) = UnixStream::pair().unwrap();
+        let mut app = Instance::new(1, None);
+        assert!(!app.open_more(&Opening::default()), "no cell that takes any");
+        app.more = Some(Further {
+            cell,
+            group: Some(group.clone()),
+            room: Room {
+                each: 120,
+                most: 300,
+            },
+            windows: 1,
+        });
+        for expected in ["240", "300", "300"] {
+            assert!(app.open_more(&Opening::default()));
+            assert_eq!(limit(), expected);
+        }
+        // a stopped app gets neither a window nor memory
+        std::fs::remove_file(group.join("memory.max")).unwrap();
+        app.state = InstanceState::Stopping;
+        assert!(!app.open_more(&Opening::default()));
+        assert_eq!(limit(), "");
+        let _ = std::fs::remove_dir_all(&group);
+        let small = Room { each: 512, most: 1 };
+        assert_eq!((small.of(0), small.of(4)), (512, 512), "never below one's own");
     }
 
     fn declared() -> Vec<String> {
