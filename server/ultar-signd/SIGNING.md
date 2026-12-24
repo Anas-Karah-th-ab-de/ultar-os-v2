@@ -66,10 +66,13 @@ with their second factor. The portal's own user is **not** in `ultar-publish` an
      name, so app ids stay bound to the publisher), add `revoke <old hex key>` to
      `rootfs/etc/ultar/trusted-keys/revoked.list`, and ship it with the next system update. Until a
      device has that update it only trusts the old key – so publish the update signed with the
-     **update key** first, then re-sign the store with the new key. Note: the launcher binds an
-     installed app to its signer key; apps already installed under the old key need the launcher's
-     key-change path (open point in docs/integration/ultar-launcher.md). Faster than an update: the
-     signed list of §5.
+     **update key** first, then re-sign the store with the new key. The launcher binds an installed
+     app to its signer key: before the old **store** key is deleted, let it hand over to the new one
+     (`upkg-handover km-code-craft <old key file> <new public key file>`) and ship the output in the same
+     update as `rootfs/etc/ultar/trusted-keys/km-code-craft.handover` – without it the installed store
+     apps cannot be updated any more (docs/integration/ultar-launcher.md, "A publisher's new key"). The
+     **system** key needs none: its apps change with the image. Faster than an update: the signed list
+     of §5.
    * **os:** publish the new `ultar-allowed-signers` (both keys for a transition period, with
      `valid-before`/`valid-after` options), and announce it on the website.
 4. Re-sign and republish (`publish-store.sh`), check the audit log.

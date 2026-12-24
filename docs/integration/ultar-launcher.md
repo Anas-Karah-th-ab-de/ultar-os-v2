@@ -226,6 +226,20 @@ unpacking; there nothing has changed yet, what was unpacked is removed, and the 
 installed. Within one pass over the package nothing stops, so the end of a large package's pass is waited for. Callers:
 those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_nothing_…`).
 
+### A publisher's new key (`ultar_pkg::handover`, OFFEN-PLAN 2.7, 2026-12-24)
+
+An app is its id and the key that signed it. The new key of a publisher counts as the same signer only with a hand-over
+the **old key signed**, otherwise it is another app (decision of the session of 2026-12-24, the owner may change it).
+`upkg-handover <publisher> <old private key file> <new public key file>` prints it; it goes into the image as
+`/etc/ultar/trusted-keys/<publisher>.handover` beside the publisher's keys (several changes one after the other; the
+launcher follows them up to 32 steps). It makes no key trusted: the new key must be a trusted key of that publisher like
+every other, so a stolen old key gains nothing by signing one. It leads in one direction (the old key cannot update the
+app again), it counts also when the old key is revoked by now (an app whose signer is revoked starts again with the
+update of the new key), and `rollback` over the change needs it too. The app keeps its user id, data and grants. System
+apps are not covered: their key changes with the verified image (`install.rs` `may_replace_system`). Tests:
+`ultar-pkg` `handover.rs` (3), `tests/review_round2.rs` `a_new_key_takes_over_only_with_a_hand_over_of_the_old_one`,
+`tests/rollback.rs` `the_way_back_leads_over_a_key_change_that_was_handed_over`.
+
 ### The version before an update (`src/previous.rs`, OFFEN-PLAN 2.13)
 
 - **Kept:** after an update of an app with a program directory (not an app of another system, not the same version
@@ -236,7 +250,7 @@ those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_
   held moves in when its last instance ended (`programs::drop_old`, at start `programs::recover`); a container that
   never got its program goes at start. The next update replaces it; uninstalling removes it.
 - **Back:** `rollback` only to that version, only when the app does not run, only when the kept signer is the installed
-  version's signer (full identity; an entry of state format 2 by its short id) and is not revoked now; the kept manifest
+  version's signer (full identity; an entry of state format 2 by its short id) or handed over to it, and is not revoked now; the kept manifest
   is parsed and admitted by its profile again and must name the app and the record's version, and every program it
   names must be in `program/`. The swap is that of an installation (`programs::stage_tree`, `Staged::swap`); the app
   keeps its user id, data and – as far as the version before declares them – its grants. The version replaced is not
@@ -633,8 +647,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   mapping, not through a bind) and `schutztest` (`mprotect` of a copy); an app's own try from `/data` runs on Linux only.
 * Without a pid namespace (`accept_missing cell`, development only) ending a cell kills the app but not processes
   the app started.
-* Key rotation: an app id stays bound to its first signer for ever (also after uninstall); a new key of the same
-  publisher needs a signed hand-over that does not exist yet.
+* Key change without a hand-over (the old key is lost): the app of the new key is another app; an app id stays bound
+  to its signer, also after uninstall.
 * A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
   stop escalation then ends the cell.
 * Exit codes 129–192 of an app read as signals (`128+n`, like a shell).

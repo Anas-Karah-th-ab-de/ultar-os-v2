@@ -348,7 +348,8 @@ impl Launcher {
         let (kept, program) = load(&root, id).ok_or(none)?;
         if kept.profile != installed.profile
             || kept.profile == ProfileName::Foreign
-            || !same_signer(&installed.signer, &kept.signer)
+            || !(same_signer(&installed.signer, &kept.signer)
+                || crate::install::handed_over(&config, id, &kept.signer, &installed.signer))
             || kept.version == installed.version
         {
             return Err(none);
