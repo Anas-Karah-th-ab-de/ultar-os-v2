@@ -509,6 +509,9 @@ pub enum Request {
         /// The shape.
         shape: super::CursorShape,
     },
+    /// The operating tree of windows: an app's answer, the helper's look, the screen reader
+    /// (`proto::tree`).
+    Tree(super::TreeRequest),
 }
 
 impl Request {
@@ -586,6 +589,7 @@ impl Request {
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
+            Request::Tree(tree) => tree.opcode(),
             _ => 0,
         }
     }
@@ -654,6 +658,7 @@ impl Request {
                 w.u32(surface.0).u8(n as u8);
                 rects[..n].iter().for_each(|r| r.encode(w));
             }
+            Request::Tree(tree) => tree.encode(w),
             other => other.encode_more(w),
         }
     }

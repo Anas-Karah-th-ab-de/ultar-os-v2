@@ -331,8 +331,18 @@ impl Rights {
     /// read `text/plain;charset=utf-8` and `image/png` and set a selection on
     /// behalf of another device.
     pub const CLIPBOARD_BRIDGE: Rights = Rights(512);
+    /// Reads the operating tree of the surface that has the keys, all the time and with the
+    /// lock screen and the system dialogs (`ui.screen-reader`, only the screen reader;
+    /// `proto::tree`). Password fields never have a value.
+    pub const SCREEN_READER: Rights = Rights(1024);
+    /// One look at the operating tree of what is visible, for the helper (`ui.sight`, only
+    /// the capture service; `proto::tree`).
+    pub const SIGHT: Rights = Rights(2048);
     /// Every right.
-    pub const ALL: Rights = Rights(1023);
+    pub const ALL: Rights = Rights(4095);
+    /// Not a right: the compositor asks for operating trees, and a client may say that it
+    /// tells them (`TreeRequest::Tell`). Every `Welcome` carries it.
+    pub const TREES: Rights = Rights(1 << 31);
 
     /// True if every bit of `other` is set.
     pub const fn contains(self, other: Rights) -> bool {

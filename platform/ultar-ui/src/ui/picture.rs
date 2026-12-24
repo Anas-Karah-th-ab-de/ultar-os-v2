@@ -3,7 +3,7 @@
 use super::{NodeId, Ui, UiError};
 use crate::canvas::Canvas;
 use crate::geom::{PixelRect, Rect};
-use crate::widgets::Widget;
+use crate::widgets::{PictureText, Widget};
 use std::rc::Rc;
 
 impl Ui {
@@ -67,6 +67,32 @@ impl Ui {
             area.height().max(0) as f32 / s + 1.0,
         );
         self.damage(changed.intersect(&rect));
+        Ok(())
+    }
+
+    /// Says what picture `id` shows as text (`None`: nothing that can be read): a screen
+    /// reader and the helper get its lines instead of the pixels. The application says it
+    /// again whenever it draws other text.
+    pub fn set_picture_text(
+        &mut self,
+        id: NodeId,
+        text: Option<PictureText>,
+    ) -> Result<(), UiError> {
+        let node = self.node_mut(id)?;
+        let Widget::PixelArea(picture) = &mut node.widget else {
+            return Err(UiError::WrongWidget {
+                node: id,
+                expected: "picture",
+            });
+        };
+        let same = match (&picture.text, &text) {
+            (Some(old), Some(new)) => **old == *new,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            picture.text = text.map(Rc::new);
+        }
         Ok(())
     }
 

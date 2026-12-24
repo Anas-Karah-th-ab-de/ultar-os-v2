@@ -80,6 +80,8 @@ pub enum Role {
     Banner,
     /// A cell of a table row (named by its column header).
     Cell,
+    /// Text an app draws itself into a picture (`Ui::set_picture_text`): its lines follow.
+    Document,
 }
 
 /// Parts of the accessibility tree are numbered per node; these bases keep the numbers of
@@ -96,7 +98,7 @@ pub const TOAST_PARTS: usize = 1 << 29;
 
 impl Role {
     /// All roles.
-    pub const ALL: [Role; 36] = [
+    pub const ALL: [Role; 37] = [
         Role::Group,
         Role::Text,
         Role::Image,
@@ -133,6 +135,7 @@ impl Role {
         Role::Navigation,
         Role::Banner,
         Role::Cell,
+        Role::Document,
     ];
 
     /// Catalog key of the role's spoken name.
@@ -174,6 +177,7 @@ impl Role {
             Role::Navigation => "ui.role.navigation",
             Role::Banner => "ui.role.banner",
             Role::Cell => "ui.role.cell",
+            Role::Document => "ui.role.document",
         }
     }
 }

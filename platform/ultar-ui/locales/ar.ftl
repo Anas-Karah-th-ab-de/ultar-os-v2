@@ -49,6 +49,7 @@ ui.role.tree_item = عنصر الشجرة
 ui.role.navigation = تنقّل
 ui.role.banner = شريط العنوان
 ui.role.cell = خلية
+ui.role.document = مستند
 ui.state.checked = محدَّد
 ui.state.unchecked = غير محدَّد
 ui.state.mixed = محدَّد جزئيًا
