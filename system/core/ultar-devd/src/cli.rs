@@ -297,6 +297,15 @@ fn print_external(out: &mut dyn Write, messages: &Messages, reply: &ExternalDevi
     }
 }
 
+/// Allows a device on a USB4 port, or takes that back.
+fn consent(bus: &Client, id: String, yes: bool) -> Result<Option<Refusal>, BusError> {
+    Ok(if yes {
+        bus.call(&AllowExternal { id }, CALL_TIMEOUT)?.refused
+    } else {
+        bus.call(&ForbidExternal { id }, CALL_TIMEOUT)?.refused
+    })
+}
+
 /// Runs one command against a connected bus and prints the result.
 pub fn execute(
     bus: &Client,
@@ -345,20 +354,13 @@ pub fn execute(
             print_external(out, messages, &bus.call(&External {}, CALL_TIMEOUT)?);
             EXIT_OK
         }
-        Command::Consent { id, yes } => {
-            let id = id.clone();
-            let refused_by = match yes {
-                true => bus.call(&AllowExternal { id }, CALL_TIMEOUT)?.refused,
-                false => bus.call(&ForbidExternal { id }, CALL_TIMEOUT)?.refused,
-            };
-            match refused_by {
-                Some(refusal) => refused(out, messages, &refusal),
-                None => {
-                    line(out, &messages.t("devd.cli.done"));
-                    EXIT_OK
-                }
+        Command::Consent { id, yes } => match consent(bus, id.clone(), *yes)? {
+            Some(refusal) => refused(out, messages, &refusal),
+            None => {
+                line(out, &messages.t("devd.cli.done"));
+                EXIT_OK
             }
-        }
+        },
         Command::Shutdown => {
             bus.call(&Shutdown {}, CALL_TIMEOUT)?;
             line(out, &messages.t("devd.cli.shutdown"));

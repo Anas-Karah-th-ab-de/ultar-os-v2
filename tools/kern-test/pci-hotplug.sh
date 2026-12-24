@@ -4,12 +4,14 @@
 #  - hot-plug slots (QEMU pcie-root-port, native hot plug): a drive, a network card, a USB controller, a bridge with a
 #    card behind it put in while the system runs – set up by the kernel (buses, windows, registers, an IOMMU domain),
 #    driven, taken out in order after the button, pulled without a word, put in again; nothing stays behind;
+#  - a port to the outside (USB4, OFFEN-PLAN 4.10; the test names one in an ACPI table): nothing behind it is used before
+#    a yes, the yes ends with the device, a no waits for open files; the port the system started through is open;
 #  - errors of the link (AER, injected by QEMU): corrected ones are noted, after an uncorrected one the driver starts
 #    again, after a fatal one the link is reset and the card works again; too many: the card is let go of;
 #  - devices that forget what they were told (a test kernel resets them behind the driver's back): network cards,
 #    virtio-blk and HDA sound start again by themselves.
 # IMG=<start image> (out/ultar-kern-esp.img), TESTKERN=<kernel built with ULTAR_TEST_FEHLER=1> (built here otherwise),
-# OUT=<directory for the logs>, TEILE=<parts> (stecken prozess fehler stumm ton). Verdict: PCI-HOTPLUG: ALLES OK.
+# OUT=<directory for the logs>, TEILE=<parts> (stecken prozess freigabe fehler stumm ton). Verdict: PCI-HOTPLUG: ALLES OK.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 OUT="${OUT:-out/pci-hotplug}"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)

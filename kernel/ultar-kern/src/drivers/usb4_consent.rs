@@ -4,8 +4,8 @@
 //!
 //! `/sys/kernel/ultar/usb4` lists what waits and what is allowed; written to it (right `device_consent`: the device service, which
 //! asks the person and remembers the answer): `allow <id>`, `forbid <id>`, `pcie ask`, `pcie off`. An id is the device's
-//! (16 hexadecimal digits) or, for something the firmware connected, the port's address (`00:07.0`). Every change of
-//! what waits is announced (`change`, subsystem `usb4`).
+//! (16 hexadecimal digits) or, for something the firmware connected, the port's address (`00:07.0`). `start` starts the
+//! manager. Every change of what waits is announced (`change`, subsystem `usb4`).
 //!
 //! A no, or a stricter level, first lets go of what is in use behind the tunnel - file systems written out, drivers
 //! off -, then the tunnel goes. While something there is in use the no is refused (`EBUSY`) and nothing changes.
@@ -172,6 +172,10 @@ fn id(t: &str) -> Option<Id> {
 /// A write to the control file; `every`: the level "all" as well (the console, checks on the bench).
 pub fn control(text: &str, every: bool) -> Result<(), i64> {
     match text.split_whitespace().collect::<Vec<_>>().as_slice() {
+        ["start"] => {
+            super::usb4::start().iter().for_each(|l| crate::kprintln!("[usb4] {l}"));
+            Ok(())
+        }
         ["pcie", "ask"] => level(Access::Asked),
         ["pcie", "off"] => level(Access::Never),
         ["pcie", "all"] if every => level(Access::Always),

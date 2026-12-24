@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Devices that come, go and fail while the system runs (pci-hotplug.sh, OFFEN-PLAN 3.20, 7.18).
-   pci-hotplug.py <esp.img> <work dir> <log dir> [stecken] [prozess] [fehler] [stumm] [ton]"""
+   pci-hotplug.py <esp.img> <work dir> <log dir> [stecken] [prozess] [freigabe] [fehler] [stumm] [ton]"""
 import math
 import os
 import re
 import struct
 import sys
 import time
+import uuid
 from qemu_konsole import PROMPT, Checks, Vm
 
 IMG, WORK, OUT = sys.argv[1:4]
@@ -231,6 +232,108 @@ def prozess():
         vm.end(f"{OUT}/prozess.log")
 
 
+def aml(op, body):
+    """A block of AML with its length in front."""
+    n = len(body)
+    size = bytes([n + 1]) if n < 0x3f else bytes([0x40 | (n + 2) & 0xF, n + 2 >> 4])
+    return op + size + body
+
+
+def outside(dev):
+    """A table that calls the port at device `dev` of the first bus one people plug into from outside, as a machine with
+    USB4 does (_DSD of its root port)."""
+    def package(*items):
+        return aml(b"\x12", bytes([len(items)]) + b"".join(items))
+    group = uuid.UUID("efcc06cc-73ac-4bc3-bff0-76143807c389").bytes_le
+    says = package(package(b"\x0dExternalFacingPort\0", b"\x01"), package(b"\x0dUID\0", b"\x00"))
+    dsd = b"\x08_DSD" + package(aml(b"\x11", b"\x0a\x10" + group), says)
+    adr = b"\x08_ADR\x0c" + (dev << 16).to_bytes(4, "little")
+    with open(f"{WORK}/aussen.aml", "wb") as f:
+        f.write(aml(b"\x10", b"\\\x2e_SB_PCI0" + aml(b"\x5b\x82", b"TRP0" + adr + dsd)))
+    return ["-acpitable", f"sig=SSDT,rev=2,oem_id=ULTAR,oem_table_id=AUSSEN,data={WORK}/aussen.aml"]
+
+
+CONTROL = "/sys/kernel/ultar/usb4"
+
+
+def consent(vm, line):
+    """Writes `line` where the device service writes a person's answer; whether the kernel took it."""
+    return "error" not in (vm.run(f'/bin/busybox sh -c "echo {line} > {CONTROL}"') or "error")
+
+
+def says(vm, line):
+    return line in re.sub(r" *\r?\n", "\n", vm.run(f"/bin/busybox cat {CONTROL}") or "").split("\n")
+
+
+def passes(vm, dev):
+    """Bus mastering of the port at `dev`: whether what is behind it reaches memory (read past the kernel)."""
+    ecam = int(re.search(rb"ECAM bei (0x[0-9a-f]+)", vm.all).group(1), 16)
+    said = vm.monitor(f"xp /1hx {ecam + (dev << 15) + 4:#x}", answer=0.5)
+    return bool(int(re.findall(r": (0x[0-9a-f]+)", said)[-1], 16) & 4)
+
+
+def freigabe():
+    """A port to the outside (USB4 docks): nothing behind it is used before somebody said yes, neither what the firmware
+    found there nor what is plugged in; a yes ends with the device, and is not taken back under an open file."""
+    at, card, disk = 0x15, "e1000e,netdev=n1", "nvme,drive=h5,serial=fuenf"
+    vm = begin("freigabe", outside(at) + port(1, f",addr={at:#x}") + ["-netdev", "user,id=n1", "-device", f"{card},bus=rp1,id=c1"] + fat16("h5"))
+    if vm is None:
+        return
+    try:
+        added = re.compile(rb"\[devices\] \S+ added \(bound\)")
+        check("outside: what the firmware found there stays out", b"anschluss nach aussen" in vm.all and b"1 geraet(e) dahinter bleiben aussen vor" in vm.all)
+        check("outside: no driver, not in the list", "10d3" not in (vm.run("zeige /sys/kernel/ultar/devices") or "10d3"))
+        vm.read(1.5)
+        check("outside: it waits, and somebody is told", says(vm, "port 00:15.0 waits") and "usb4 WAITS=1" in (vm.run("zeige /sys/kernel/ultar/uevents") or ""))
+        check("outside: nothing passes the port", not passes(vm, at))
+        check("outside: nonsense is refused", not any(consent(vm, w) for w in ("allow 00:16.0", "allow x", "pcie all", "pcie", "yes")))
+        start = len(vm.all)
+        check("yes: taken", consent(vm, "allow 00:15.0"))
+        check("yes: the card is set up and bound", vm.read(20, added, start) and passes(vm, at) and says(vm, "port 00:15.0 on"))
+        vm.run("ipfest 10.0.2.15/24 10.0.2.2")
+        check("yes: it reaches the network", pings(vm))
+        start = len(vm.all)
+        check("no: the card is let go of", consent(vm, "forbid 00:15.0") and vm.read(15, re.compile(rb"\[devices\] \S+ removed"), start))
+        vm.read(1.5)
+        check("no: it waits again, nothing passes", says(vm, "port 00:15.0 waits") and not passes(vm, at))
+        start = len(vm.all)
+        check("yes again: it is back", consent(vm, "allow 00:15.0") and vm.read(20, added, start) and pings(vm))
+        # the yes was for what was there
+        check("pulled", pull(vm, 1) and not says(vm, "port 00:15.0 on"))
+        start = len(vm.all)
+        vm.monitor(f"device_add {disk},bus=rp1,id=d1")
+        check("another device waits", wait(vm, "wartet auf ein ja", 15, start) and not vm.read(3, added, start) and says(vm, "port 00:15.0 waits"))
+        start = len(vm.all)
+        check("off: nobody is asked, no yes counts", consent(vm, "pcie off") and not says(vm, "port 00:15.0 waits") and not consent(vm, "allow 00:15.0"))
+        check("ask: it waits", consent(vm, "pcie ask") and says(vm, "port 00:15.0 waits"))
+        check("yes: the drive is there, its file system is mounted", consent(vm, "allow 00:15.0") and wait(vm, "als /media/ext0-0", 25, start))
+        vm.run('/bin/busybox sh -c "(sleep 6; echo spaet) > /media/ext0-0/OFFEN.TXT &"')
+        check("no: refused while a file is open there", not consent(vm, "forbid 00:15.0") and says(vm, "port 00:15.0 on"))
+        vm.read(8)
+        check("no: after it is closed", consent(vm, "forbid 00:15.0") and wait(vm, "/media/ext0-0: ausgehaengt", 15, start))
+        vm.read(1)
+        check("the file is on the drive", fat16_file("h5", b"OFFEN   TXT") == b"spaet\n", str(fat16_file("h5", b"OFFEN   TXT")))
+        start = len(vm.all)
+        vm.run("usb4 pcie an")
+        check("the bench's level: comes up without a question", vm.read(20, added, start))
+        clean(vm, "freigabe")
+    finally:
+        vm.end(f"{OUT}/freigabe.log")
+    startweg()
+
+
+def startweg():
+    """The system started from a disk behind a port to the outside: that port is open, or it could not start."""
+    vm = Vm(IMG, WORK, NATIVE + outside(0x15), boot=["pcie-root-port,id=rp1,chassis=1,slot=1,addr=0x15", "-device", "nvme,drive=b,serial=start,bus=rp1"])
+    try:
+        check("startweg: the kernel starts from a disk behind a port to the outside", vm.read(120, PROMPT, 0))
+        check("startweg: the port is open, the disk is there", b"offen: das system kam von dort" in vm.all and bool(disks(vm)))
+        check("startweg: no to the disk the system runs from is refused", not consent(vm, "forbid 00:15.0") and says(vm, "port 00:15.0 on"))
+        clean(vm, "startweg")
+    finally:
+        vm.end(f"{OUT}/startweg.log")
+
+
 def fehler():
     """Errors of the link, injected by QEMU at cards behind root ports (virtio: QEMU's e1000e cannot turn its reports on)."""
     more = "aer=on,disable-legacy=on,iommu_platform=on"
@@ -355,7 +458,7 @@ def heard(wav):
     check("hda: 440 Hz also after the card forgot everything (after 5 of 20 s)", seconds >= 15, f"{seconds} s")
 
 
-PARTS = {"stecken": stecken, "prozess": prozess, "fehler": fehler, "stumm": stumm, "ton": ton}
+PARTS = {"stecken": stecken, "prozess": prozess, "freigabe": freigabe, "fehler": fehler, "stumm": stumm, "ton": ton}
 for part in sys.argv[4:] or PARTS:
     PARTS[part]()
 sys.exit(1 if check.failed else 0)
