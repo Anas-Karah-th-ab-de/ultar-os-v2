@@ -1,7 +1,8 @@
-//! The switch of the mesh (`mesh.set_enabled`): off until the person switches it on, and kept in the
-//! service's state (`switch`). After a restart of the device, or of this service when it was ended by
-//! a fault, the mesh is as the person left it. Until 2026-12-24 nobody kept it: the mesh was off after
-//! every start, and paired devices never saw each other again until somebody thought of the switch.
+//! The switch of the mesh (`mesh.set_enabled`): off until the person switches it on, and kept in
+//! the service's state (`switch`). After a restart of the device, or of this service when a fault
+//! ended it, the mesh is as the person left it. Until 2026-12-24 nobody kept it: the mesh was off
+//! after every start, and paired devices never saw each other again until somebody thought of the
+//! switch.
 
 use crate::net::Net;
 use crate::secure::Keys;
