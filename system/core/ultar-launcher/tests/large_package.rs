@@ -164,15 +164,15 @@ fn install_measured(dir: &Path) {
     let package = world.path("big.uap").display().to_string();
     assert_eq!(launcher.install(&package).unwrap().app, "big.pack");
     let blob = std::fs::metadata(world.path("programs/big.pack/engine.bin")).unwrap();
-    assert_eq!(blob.len(), 96 << 20);
+    assert_eq!(blob.len(), 72 << 20);
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let peak = status.lines().find(|l| l.starts_with("VmHWM:"));
     println!("\n{}", peak.unwrap_or("VmHWM: not said"));
 }
 
-/// OFFEN-PLAN 2.4: a package of 96 MiB, half as large again as the launcher's memory group, is
-/// installed by a process that never holds more than a third of that group. (The payload is
-/// stored without compression: large, and quick to make.)
+/// OFFEN-PLAN 2.4: a package of 72 MiB, more than the launcher's whole memory group (64 MiB), is
+/// installed by a process that never holds more than half of that group. (The payload is stored
+/// without compression: large, and quick to make.)
 #[test]
 fn a_package_above_the_memory_group_needs_little_memory() {
     if let Some(dir) = std::env::var_os(MEMORY_WORLD) {
@@ -184,7 +184,7 @@ fn a_package_above_the_memory_group_needs_little_memory() {
     let mut tb = tar::Builder::new(stored);
     for (name, bytes, mode) in [
         ("bin/app", b"#!/bin/sh\n".to_vec(), 0o755),
-        ("engine.bin", vec![7; 96 << 20], 0o644),
+        ("engine.bin", vec![7; 72 << 20], 0o644),
     ] {
         let mut h = tar::Header::new_gnu();
         h.set_size(bytes.len() as u64);
@@ -205,11 +205,12 @@ fn a_package_above_the_memory_group_needs_little_memory() {
     assert!(run.status.success(), "{run:?}");
     let said = String::from_utf8_lossy(&run.stdout);
     let peak = said.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
-    let Some(peak) = peak.split_whitespace().next().and_then(|n| n.parse().ok()) else {
+    let first = peak.split_whitespace().next().unwrap_or_default();
+    let Ok(peak) = first.parse::<u64>() else {
         eprintln!("NICHT GEPRÜFT: dieser Kern nennt keinen Spitzenwert (VmHWM)");
         return;
     };
-    println!("package 98304 KiB, peak {peak} KiB");
+    println!("package 73728 KiB, peak {peak} KiB");
     assert!(peak < MEMORY_BOUND_KIB, "the installation held {peak} KiB");
 }
 

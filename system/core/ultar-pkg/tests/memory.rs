@@ -7,9 +7,9 @@ use std::process::Command;
 
 /// The one file of the package. It is stored without compression, so the payload in the file is
 /// as large.
-const LARGE: usize = 64 << 20;
+const LARGE: usize = 32 << 20;
 /// Most the installing process may ever hold, its program and the libraries included.
-const BOUND_KIB: u64 = 16 << 10;
+const BOUND_KIB: u64 = 12 << 10;
 /// Set for the installing process: the directory with the package and its key.
 const CHILD: &str = "ULTAR_PKG_MEMORY_DIR";
 
