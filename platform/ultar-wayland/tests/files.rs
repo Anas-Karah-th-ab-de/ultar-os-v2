@@ -121,7 +121,12 @@ impl Program {
         let mut stream = UnixStream::connect(socket).unwrap();
         stream.set_read_timeout(Some(WAIT)).unwrap();
         // as GDBus greets
-        for (say, hear) in [("\0AUTH\r\n", "REJECTED"), ("AUTH EXTERNAL 30\r\n", "OK "), ("NEGOTIATE_UNIX_FD\r\n", "ERROR")] {
+        let greeting = [
+            ("\0AUTH\r\n", "REJECTED"),
+            ("AUTH EXTERNAL 30\r\n", "OK "),
+            ("NEGOTIATE_UNIX_FD\r\n", "ERROR"),
+        ];
+        for (say, hear) in greeting {
             stream.write_all(say.as_bytes()).unwrap();
             let mut line = Vec::new();
             while !line.ends_with(b"\r\n") {
@@ -134,7 +139,8 @@ impl Program {
         stream.write_all(b"BEGIN\r\n").unwrap();
         let (input, name) = (Vec::new(), String::new());
         let mut program = Self { stream, input, serial: 0, name };
-        let hello = program.call("org.freedesktop.DBus", ["/", "org.freedesktop.DBus", "Hello"], "", Writer::default());
+        let bus = "org.freedesktop.DBus";
+        let hello = program.call(bus, ["/", bus, "Hello"], "", Writer::default());
         program.name = Reader::new(&hello.body).text().unwrap().to_owned();
         program
     }
@@ -152,7 +158,8 @@ impl Program {
         }
     }
 
-    fn send(&mut self, to: &str, [path, interface, member]: [&str; 3], sig: &str, body: Writer) -> u32 {
+    fn send(&mut self, to: &str, what: [&str; 3], sig: &str, body: Writer) -> u32 {
+        let [path, interface, member] = what;
         self.serial += 1;
         let mut msg = Msg::signal("", to, path, interface, member).body(sig, body);
         (msg.kind, msg.flags, msg.serial) = (CALL, 0, self.serial);
@@ -171,7 +178,12 @@ impl Program {
     }
 
     /// Asks the chooser; the end of the request: its code and the path of the file.
-    fn choose(&mut self, member: &str, name: Option<&str>, directory: bool) -> (u32, Option<PathBuf>) {
+    fn choose(
+        &mut self,
+        member: &str,
+        name: Option<&str>,
+        directory: bool,
+    ) -> (u32, Option<PathBuf>) {
         let body = Writer::default().text("").text("Open").array(8, |w| {
             let w = w.entry().text("handle_token").signature("s").text("t1");
             let w = w.entry().text("directory").signature("b").u32(u32::from(directory));
@@ -261,7 +273,7 @@ fn a_file_only_to_read_cannot_be_saved_and_the_program_sees_that() {
     let mut scene = scene.serve(Choice::File(person.clone(), false), true);
     let path = scene.program().choose("OpenFile", None, false).1.unwrap();
     assert_eq!(text(&path), "fixed");
-    let mode = |p: &Path| std::os::unix::fs::PermissionsExt::mode(&p.metadata().unwrap().permissions()) & 0o777;
+    let mode = |p: &Path| std::os::unix::fs::MetadataExt::mode(&p.metadata().unwrap()) & 0o777;
     assert_eq!((mode(&path), mode(path.parent().unwrap())), (0o400, 0o500));
     scene.files.take().unwrap().finish();
     assert_eq!(scene.asked.lock().unwrap().len(), 1, "no save was tried");
@@ -312,7 +324,8 @@ fn the_programs_of_the_cell_find_each_other_and_no_other_portal() {
     };
     assert_eq!((request(&mut first), request(&mut second)), (1, 3));
     // a call of the second reaches the first, and its answer comes back
-    let serial = second.send("org.example.App", ["/a", "org.example", "Open"], "s", Writer::default().text("x"));
+    let open = ["/a", "org.example", "Open"];
+    let serial = second.send("org.example.App", open, "s", Writer::default().text("x"));
     let call = loop {
         let msg = first.next();
         if msg.kind == CALL {
@@ -340,7 +353,8 @@ fn the_programs_of_the_cell_find_each_other_and_no_other_portal() {
     };
     assert_eq!(version(&mut second, CHOOSER), RETURN);
     assert_eq!(version(&mut second, "org.freedesktop.portal.OpenURI"), ERROR);
-    let gone = second.call("org.freedesktop.Notifications", ["/", "x.y", "Z"], "", Writer::default());
+    let other = "org.freedesktop.Notifications";
+    let gone = second.call(other, ["/", "x.y", "Z"], "", Writer::default());
     assert_eq!(gone.kind, ERROR);
 }
 
@@ -372,7 +386,10 @@ fn gtk_programs_use_the_portal() {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/files_gtk.py");
     let mut checked = 0;
     for version in ["3.0", "4.0"] {
-        let probe = format!("import gi; gi.require_version('Gtk', '{version}'); from gi.repository import Gtk; print('there')");
+        let probe = format!(
+            "import gi; gi.require_version('Gtk', '{version}')\n\
+             from gi.repository import Gtk; print('there')"
+        );
         let there = run("python3", &["-c", &probe], &[]).is_some_and(|o| o.contains("there"));
         if !there || run("xvfb-run", &["--help"], &[]).is_none() {
             eprintln!("skipped: GTK {version} (python3-gi, xvfb-run) not here");

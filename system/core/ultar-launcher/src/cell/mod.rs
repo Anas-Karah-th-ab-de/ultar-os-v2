@@ -207,6 +207,9 @@ pub struct CellLimits {
 }
 
 impl CellLimits {
+    /// The options of [`CellLimits::push_args`].
+    const OPTIONS: [&'static str; 5] = ["--tmp", "--drop", "--nproc", "--syscalls", "--more"];
+
     fn push_args(&self, args: &mut Vec<String>) {
         args.extend(["--tmp".into(), self.tmp_bytes.to_string()]);
         if let Some(mask) = self.drop_rights {
@@ -487,9 +490,7 @@ impl CellPlan {
                 "--publish" | "--app" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
-                "--tmp" | "--drop" | "--nproc" | "--syscalls" | "--more" => {
-                    plan.limits.set(option, value)?;
-                }
+                o if CellLimits::OPTIONS.contains(&o) => plan.limits.set(option, value)?,
                 o if ForeignBinds::OPTIONS.contains(&o) => plan.foreign.set(option, path()?)?,
                 _ => return None,
             }

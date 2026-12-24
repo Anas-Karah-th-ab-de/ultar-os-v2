@@ -109,7 +109,8 @@ pub fn answer_cell(
 
 impl Launcher {
     /// Serves the channel of the app `key` on a thread of its own, which ends with the cell.
-    pub(crate) fn serve_cell(self: &Arc<Self>, key: &Key, stream: UnixStream) {
+    pub(crate) fn serve_cell(self: &Arc<Self>, key: &Key, stream: Option<UnixStream>) {
+        let Some(stream) = stream else { return };
         let launcher = Arc::clone(self);
         let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str()).to_owned();
         // without the thread the channel closes: the bridge says "not available"

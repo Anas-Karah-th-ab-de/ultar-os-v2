@@ -302,31 +302,9 @@ impl Bus {
         let answer = msg.answer(BUS);
         let w = Writer::default;
         let answer = match member {
-            "Hello" => {
-                let me = unique(id);
-                if let Some(conn) = self.conns.get_mut(&id) {
-                    conn.hello = true;
-                }
-                self.send(answer.body("s", w().text(&me)));
-                let path = "/org/freedesktop/DBus";
-                let acquired = Msg::signal(BUS, &me, path, BUS, "NameAcquired");
-                self.send(acquired.body("s", w().text(&me)));
-                return self.owner_changed(&me, "", &me);
-            }
+            "Hello" => return self.greet(id, answer),
             "RequestName" => return self.request_name(id, &text, answer),
-            "ReleaseName" => {
-                let mine = self.names.get(&text) == Some(&id);
-                let code = match self.names.contains_key(&text) {
-                    _ if mine => 1,
-                    true => 3,
-                    false => 2,
-                };
-                if mine {
-                    self.names.remove(&text);
-                    self.owner_changed(&text, &unique(id), "");
-                }
-                answer.body("u", w().u32(code))
-            }
+            "ReleaseName" => answer.body("u", w().u32(self.release_name(id, &text))),
             "AddMatch" => {
                 let conn = self.conns.get_mut(&id);
                 if let Some(conn) = conn.filter(|c| c.matches.len() < MAX_MATCHES) {
@@ -355,14 +333,7 @@ impl Bus {
             }
             "StartServiceByName" if self.owner(&text).is_some() => answer.body("u", w().u32(2)),
             "ListNames" | "ListActivatableNames" => {
-                let own = [BUS.to_owned(), PORTAL.to_owned()].into_iter();
-                let names: Vec<String> = match member {
-                    "ListNames" => own
-                        .chain(self.names.keys().cloned())
-                        .chain(self.conns.keys().map(|id| unique(*id)))
-                        .collect(),
-                    _ => own.collect(),
-                };
+                let names = self.known_names(member == "ListNames");
                 answer.body("as", w().texts(names.iter().map(String::as_str)))
             }
             "GetId" => answer.body("s", w().text(&self.guid)),
@@ -376,6 +347,41 @@ impl Bus {
             }
         };
         self.send(answer);
+    }
+
+    fn greet(&mut self, id: u32, answer: Msg) {
+        let me = unique(id);
+        if let Some(conn) = self.conns.get_mut(&id) {
+            conn.hello = true;
+        }
+        let name = || Writer::default().text(&me);
+        self.send(answer.body("s", name()));
+        let acquired = Msg::signal(BUS, &me, "/org/freedesktop/DBus", BUS, "NameAcquired");
+        self.send(acquired.body("s", name()));
+        self.owner_changed(&me, "", &me);
+    }
+
+    /// The bus and the portal, and with `all` whoever is there now.
+    fn known_names(&self, all: bool) -> Vec<String> {
+        let mut names = vec![BUS.to_owned(), PORTAL.to_owned()];
+        if all {
+            names.extend(self.names.keys().cloned());
+            names.extend(self.conns.keys().map(|id| unique(*id)));
+        }
+        names
+    }
+
+    /// 1: released, 2: nobody has it, 3: another one has it.
+    fn release_name(&mut self, id: u32, name: &str) -> u32 {
+        match self.names.get(name) {
+            None => 2,
+            Some(owner) if *owner != id => 3,
+            Some(_) => {
+                self.names.remove(name);
+                self.owner_changed(name, &unique(id), "");
+                1
+            }
+        }
     }
 
     fn request_name(&mut self, id: u32, name: &str, answer: Msg) {

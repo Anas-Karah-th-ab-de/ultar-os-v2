@@ -328,7 +328,7 @@ impl Launcher {
             handover,
             running: crate::cancel::Running::default(),
             frames: crate::picker_frame::Frames::default(),
-            starter: crate::cellfiles::Starter::default(),
+            starter: Default::default(),
             places,
         }))
     }

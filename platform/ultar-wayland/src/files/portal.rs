@@ -123,7 +123,13 @@ impl Portal {
     }
 
     /// The person chose `name`, open as `file`.
-    pub fn chosen(&mut self, bus: &mut Bus, copies: &mut Copies, id: u32, (name, file): (&str, File)) {
+    pub fn chosen(
+        &mut self,
+        bus: &mut Bus,
+        copies: &mut Copies,
+        id: u32,
+        (name, file): (&str, File),
+    ) {
         let Some(new) = self.pending.get(&id).map(|p| p.new) else {
             // the program gave the request up: the file is closed unread
             return;

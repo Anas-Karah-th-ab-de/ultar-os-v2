@@ -323,6 +323,21 @@ impl Core {
     }
 }
 
+/// What the cell of `key` gets as its standard input; its program is told where it matters.
+fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
+    if relays(key) {
+        spawn::Input::Relay
+    } else if crate::cellfiles::has_channel(key) {
+        let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
+        prepared.env.push((name, "0".to_owned()));
+        spawn::Input::Files
+    } else if prepared.plan.limits.more_windows {
+        spawn::Input::More
+    } else {
+        spawn::Input::Null
+    }
+}
+
 impl Launcher {
     pub(crate) fn start_key(
         self: &Arc<Self>,
@@ -334,16 +349,7 @@ impl Launcher {
             Ok(reserved) => reserved,
             Err(answer) => return answer,
         };
-        let input = match () {
-            () if relays(&key) => spawn::Input::Relay,
-            () if crate::cellfiles::has_channel(&key) => {
-                let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
-                prepared.env.push((name, "0".to_owned()));
-                spawn::Input::Files
-            }
-            () if prepared.plan.limits.more_windows => spawn::Input::More,
-            () => spawn::Input::Null,
-        };
+        let input = input_of(&key, &mut prepared);
         let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
         let Ok(mut spawned) = spawned else {
             self.ended(
@@ -355,9 +361,7 @@ impl Launcher {
         };
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
-        if let Some(files) = spawned.take_files() {
-            self.serve_cell(&key, files);
-        }
+        self.serve_cell(&key, spawned.take_files());
         self.takes_more(&key, generation, spawned.take_more());
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
