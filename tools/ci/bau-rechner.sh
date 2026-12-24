@@ -16,7 +16,14 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
     [ ! -e "$p" ] || fail "$(hostname) is the signing computer ($p): take the label of ULTAR_BAU_RUNNER off its runner"
   done
   if [ -n "${GITHUB_WORKSPACE:-}" ]; then   # never in somebody's own checkout
+    # the nightly kernel chain (stabilitaet.yml) runs on these runners too and builds out/foreign-linux as root: take it
+    # over first, `git clean` could not remove it (24.12.2026: every job red until then); as runner-prep.sh does
+    if [ -d out ] && [ -n "$(find out ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+      sudo -n chown -hR "$(id -u):$(id -g)" out && echo "bau-rechner: took over root-owned files under out/"
+    fi
     git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
+    rm -rf out
+    [ ! -e out ] || fail "out/ of an earlier run cannot be removed"
     limit=${TARGET_MAX_GB:-80}
     used=$(du -sk target kernel/ultar-kern/target 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
     if [ "${used:-0}" -gt "$limit" ]; then

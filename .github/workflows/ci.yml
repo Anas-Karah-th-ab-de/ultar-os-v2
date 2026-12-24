@@ -177,6 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          clean: false   # an own runner may hold root-owned files of the nightly chain
           fetch-depth: 2   # a pull request's merge commit and its first parent, the tip of main
 
       # Trains (docs/integration/ci.md "Merge-Zug"): the QEMU jobs take 1-2 hours of the owner's runners. Finished
@@ -628,6 +629,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # an own runner may hold root-owned files of the nightly chain
 
       - name: Nothing of an earlier run
         run: rm -rf out/repro
@@ -922,6 +925,8 @@ jobs:
         run: |
           [ "$ERGEBNIS" = success ] || { echo "::error::the shares of the kernel gates ended with $ERGEBNIS"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # an own runner may hold root-owned files of the nightly chain
       - name: Every PASS of the readiness table backed by its gate in this run (OFFEN-PLAN 7.30 a)
         # only with the protocols of all five shares: a share taken from the result cache leaves none
         if: needs.changes.outputs.tiefe == 'voll'

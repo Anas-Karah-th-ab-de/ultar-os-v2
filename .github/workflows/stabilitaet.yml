@@ -73,6 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          clean: false   # an own runner may hold root-owned files of the nightly chain
           ref: main
       - name: Did the runs start?
         if: needs.lauf.result == 'skipped'
