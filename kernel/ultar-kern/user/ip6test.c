@@ -217,6 +217,12 @@ static void loopback(void) {
     close(a), close(c), close(l);
     r = tcp_to("::1", 1, NULL);
     CHECK(r == ECONNREFUSED, "a closed port on ::1: %s", err(r));
+    // this device's own address: no rule opens the port to the outside, from here it is reached (finding N-2)
+    l = serve(SOCK_STREAM, "::", 7105, 0), r = tcp_to(own, 7105, NULL);
+    CHECK(l >= 0 && r == 0, "a service on its own public address, from the device itself (%s)", err(r));
+    r = tcp_to(own, 7106, NULL);
+    CHECK(r == ECONNREFUSED, "a closed port on it: %s", err(r));
+    close(l);
 }
 
 // an address of the other family on a socket for both

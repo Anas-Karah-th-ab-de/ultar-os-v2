@@ -78,7 +78,9 @@ included) on the port means closed, and the service needs no `net_admin`. The de
 way for uid 850 (`start.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
 (before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Since
 2026-12-22 also dropped: a sender nobody can be (`0.0.0.0/8`, multicast, reserved, broadcast) or that is this device's
-own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). A socket bound to
+own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). The rules are for what
+comes from outside: what the device sends to its own network address reaches a service there without `offen`, like
+over the loopback (2026-12-24, finding N-2; a cell is refused before, `zell-netz.md`). A socket bound to
 `127.0.0.0/8` gets nothing sent to another address, even on an opened port (`gebunden_fuer`). Outbound is open
 by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lifted with `entsperre …`): `connect`
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo

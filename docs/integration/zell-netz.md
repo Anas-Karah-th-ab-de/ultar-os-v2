@@ -1,6 +1,6 @@
 # Network isolation of cells
 
-Status: 2026-12-24 (IPv6 side of the barrier: `ipv6.md`, branch `offen/w3-netz`) / 2026-12-23 (barrier with the local network, branch `offen/prod-fremd`, QEMU/KVM) / 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
+Status: 2026-12-24 (own address from the device itself, branch `offen/w4-netz`; IPv6 side of the barrier: `ipv6.md`, branch `offen/w3-netz`) / 2026-12-23 (barrier with the local network, branch `offen/prod-fremd`, QEMU/KVM) / 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
 
 ## Purpose
 
@@ -82,8 +82,10 @@ a namespace's loopback has no traffic counters.
   forms of the barrier cover it; the /48 around the device counts as the local network (`ipv6.md`).
 * `/proc/net` (the socket list) is not filtered per namespace: a cell can read the host's socket table
   (addresses and ports, no data).
-* The host answers a connection to its own non-loopback address on a closed port silently (no reset): a cell's
-  listener is not reached, the connector waits for its timeout (old behaviour, unchanged).
+* The host reaches its own services under its own non-loopback address like under `127.0.0.1`, also on a port the
+  firewall keeps closed to the outside: such a packet never left the device (finding N-2, 2026-12-24). A port nobody
+  listens on – a cell's listener is none for the host – answers with a reset (`ECONNREFUSED`); before that date the
+  firewall dropped both silently and the connector waited for its timeout.
 * A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
 * LAN access exists for apps from other systems (the switch "local network"); store apps (`app.standard`) have no
   such permission, system apps keep the host network.
