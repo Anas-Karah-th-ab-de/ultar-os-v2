@@ -229,6 +229,14 @@ def sitzung_vorbereiten(z, stunden, schluessel):
     kopieren(z, zeile + "\n", "::/ultar/geraet/schluessel.pub")
 
 
+def pruefkennwort():
+    """Zufallskennwort des Prüfkontos: gemerkt (0600, bis „aufraeumen“), damit „sitzung“ den Desktop entsperren kann."""
+    pw = "p" + os.urandom(9).hex() + "-Zx"
+    with open(os.open(os.path.join(g.ABLAGE, "kennwort"), os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+        f.write(pw)
+    return pw
+
+
 def phase(name, neustart, stunden=0, schluessel=None):
     z = g.lade()
     offen = [p for p in g.PHASEN if p not in z["erledigt"]]
@@ -241,7 +249,7 @@ def phase(name, neustart, stunden=0, schluessel=None):
         raise Abbruch(f"TPM kurz vor der Sperre ({tpm['sperrzaehler']} von {tpm['sperre_ab']}): warten oder zurücksetzen")
     protokoll(f"PHASE {name}: vorbereiten; " + json.dumps(g.zustand(z)))
     if name == "installieren":
-        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw="p" + os.urandom(9).hex() + "-Zx"))
+        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw=pruefkennwort()))
     elif name == "reparieren":
         pruefdateien_weg(z)
         stick_schreiben(z, name, "stick-n1.img", REPARATUR)
@@ -270,7 +278,7 @@ def aufraeumen():
         pruefdateien_weg(z)
     except Abbruch as e:
         protokoll(f"Prüfdateien: {e}")
-    for name in ("schluessel", "lauf.json"):
+    for name in ("schluessel", "kennwort", "lauf.json"):
         pfad = os.path.join(g.ABLAGE, name)
         if os.path.exists(pfad):
             os.unlink(pfad)

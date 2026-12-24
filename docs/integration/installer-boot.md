@@ -221,7 +221,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      layout it does not know is left as it is.
    - Tests: unit tests of ultar-luks; `tools/kern-test/luks-interop.sh` (cryptsetup 2.7 and dm-crypt read
      what ultar-luks writes and the reverse); `tools/kern-test/crypt-data.sh` (the kernel decrypts what
-     dm-crypt encrypted and the reverse, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
+     dm-crypt encrypted and the reverse, once with AES-NI and once on a processor without it, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
      the serial console: wrong passphrase refused, right one mounts `/data`, nothing echoed); installer
      `installs_encrypted_data_as_luks2`; the graphical screen in QEMU (crypt-data.sh part 3: drawn on
      the framebuffer, keys through the PS/2 keyboard, wrong passphrase refused, right one mounts
@@ -493,6 +493,7 @@ After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 6 min): cop
 `sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most
 six hours, so that a person elsewhere, or a script, can use the desktop and look at it; scripts put into `auftrag` in the session's
 home run as root. The session ends with the file `ende` there or with the deadline; switch, key and remote control are taken back.
+The test account `pruefer` has a random password; it lies in `kennwort` beside the run's log (0600) until `aufraeumen`.
 
 **No hand at the machine** (`kernel/ultar-kern/src/ferntest.rs`, laboratory kernel only, while the deadline is armed): Ctrl+Alt+Del three times within
 5 s ends the run in order: record to `ultar/kernlog.txt`, `ende.txt` beside `pruefung.txt`, file systems settled, then the end the flag file asks
