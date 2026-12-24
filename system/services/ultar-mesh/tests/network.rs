@@ -2,11 +2,14 @@
 mod common;
 use common::net::{addr, dev, dir, has, jobs_dir, linked, pair, paired, until};
 use std::net::SocketAddr;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{Activity, DeviceKind, OfferState, Right, SendOutcome};
 use ultar_mesh::compute::{Job, LOCAL};
-use ultar_mesh::net::Net;
+use ultar_mesh::net::{Net, NetEvent, ANNOUNCE_EVERY};
 use ultar_mesh::node::Effect;
+use ultar_mesh::secure::Keys;
+use ultar_svckit::testkit::free_port;
 
 #[test]
 fn a_document_continues_on_the_other_device_over_the_network() {
@@ -260,6 +263,40 @@ fn two_devices_that_dial_each_other_at_once_keep_one_channel() {
         paired(d[0], d[1]) && paired(d[1], d[0])
     });
     std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Two devices that know each other's address: the first one's dial comes too early, so the
+/// second one opens the channel. When the first dials again, that channel stays – a call or a
+/// remote view runs over it – and no second one comes into being at either end.
+#[test]
+fn a_late_dial_to_a_linked_device_leaves_the_channel_alone() {
+    let here = |port| SocketAddr::from(([127, 0, 0, 1], port));
+    let (a, b) = (free_port(), free_port());
+    let start = |own, other| {
+        let (events, arrived) = mpsc::channel();
+        let net = Net::start(Keys::generate().unwrap(), here(own), None, events).unwrap();
+        net.connect(here(other));
+        (net, arrived)
+    };
+    let (_first, at_first) = start(a, b);
+    std::thread::sleep(Duration::from_millis(200));
+    let (_second, at_second) = start(b, a);
+    let (mut up, mut down) = ([0, 0], [0, 0]);
+    let mut kept = Vec::new();
+    let end = Instant::now() + 3 * ANNOUNCE_EVERY;
+    while Instant::now() < end {
+        for (i, arrived) in [&at_first, &at_second].into_iter().enumerate() {
+            match arrived.recv_timeout(Duration::from_millis(20)) {
+                Ok(NetEvent::Up { sender, .. }) => {
+                    up[i] += 1;
+                    kept.push(sender);
+                }
+                Ok(NetEvent::Down { .. }) => down[i] += 1,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!((up, down), ([1, 1], [0, 0]), "channels opened and ended");
 }
 
 /// The account service withdraws this device's binding (signed out, removed from the

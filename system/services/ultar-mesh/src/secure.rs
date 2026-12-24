@@ -21,6 +21,8 @@ pub enum ChannelError {
     Io(std::io::Error),
     /// The other side did not follow the protocol, or the keys are wrong.
     Protocol,
+    /// A channel to that device stands already ([`open_new`]).
+    Linked,
 }
 
 impl From<std::io::Error> for ChannelError {
@@ -165,24 +167,36 @@ pub struct Channel {
     pub hash: [u8; 32],
 }
 
+/// Asked about the key of the device a connection reached: `true` when a channel to it stands
+/// already.
+pub type Linked<'a> = &'a dyn Fn(&[u8]) -> bool;
+
 /// Runs the handshake on a TCP connection (`initiator`: this side connected).
 pub fn open(stream: TcpStream, keys: &Keys, initiator: bool) -> Result<Channel, ChannelError> {
-    stream.set_nodelay(true)?;
-    let writer = stream.try_clone()?;
-    open_on(
-        Box::new(Tcp(writer)),
-        Box::new(Tcp(stream)),
-        keys,
-        initiator,
-    )
+    open_new(stream, keys, initiator, &|_| false)
 }
 
-/// Runs the handshake on any connection that carries whole messages.
+/// Like [`open`]; a connection of this side to a device that is `linked` ends before that
+/// device learns who called: its standing channel stays, with all that runs over it.
+pub fn open_new(
+    stream: TcpStream,
+    keys: &Keys,
+    initiator: bool,
+    linked: Linked<'_>,
+) -> Result<Channel, ChannelError> {
+    stream.set_nodelay(true)?;
+    let writer = stream.try_clone()?;
+    let (tx, rx) = (Box::new(Tcp(writer)), Box::new(Tcp(stream)));
+    open_on(tx, rx, keys, initiator, linked)
+}
+
+/// Runs the handshake on any connection that carries whole messages ([`open_new`]).
 pub fn open_on(
     mut tx: Box<dyn Tx>,
     mut rx: Box<dyn Rx>,
     keys: &Keys,
     initiator: bool,
+    linked: Linked<'_>,
 ) -> Result<Channel, ChannelError> {
     rx.limit(Some(HANDSHAKE_TIME));
     let builder = Builder::new(PATTERN.parse()?).local_private_key(&keys.private)?;
@@ -195,6 +209,11 @@ pub fn open_on(
     let mut mine = initiator;
     while !noise.is_handshake_finished() {
         if mine {
+            // the other side proved its key and does not know this one yet
+            if initiator && noise.get_remote_static().is_some_and(linked) {
+                tx.close();
+                return Err(ChannelError::Linked);
+            }
             let n = noise.write_message(&[], &mut buffer)?;
             tx.send(&buffer[..n])?;
         } else {

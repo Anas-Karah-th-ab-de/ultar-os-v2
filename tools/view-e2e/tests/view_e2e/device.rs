@@ -61,15 +61,15 @@ pub struct Device {
 }
 
 impl Device {
-    /// `ports`: its own and the other device's (its own also tells the tests apart).
-    pub fn new(name: &str, ports: (u16, u16), layout: Layout) -> Device {
+    /// `port`: its own (it also tells the tests apart); `peer`: the device it connects to.
+    pub fn new(name: &str, (port, peer): (u16, Option<u16>), layout: Layout) -> Device {
         let tokens = [
             "system.mesh",
             "system.screend",
             "system.shell",
             "system.notifyd",
         ];
-        let tag = format!("view-e2e-{name}-{}", ports.0);
+        let tag = format!("view-e2e-{name}-{port}");
         let world = World::with_programs(&tag, SHIPPED, &tokens, &[DIALOG, VIEWER]);
         world.serve("system.notifyd", "notify", |request| {
             let _ = request.reply(&PostReply { id: 1 });
@@ -77,16 +77,17 @@ impl Device {
         let socket = world.dir.join("compositor.sock");
         let display = Display::start(&socket, layout);
         let (state, inbox) = (world.subdir("state"), world.subdir("inbox"));
-        let (port, peer) = (ports.0.to_string(), format!("127.0.0.1:{}", ports.1));
-        let mesh = [
+        let port = port.to_string();
+        let peer = peer.map(|p| format!("127.0.0.1:{p}"));
+        let mut mesh = vec![
             ["--state", state.to_str().unwrap()],
             ["--inbox", inbox.to_str().unwrap()],
             ["--name", name],
             ["--kind", "desktop"],
             ["--port", &port],
             ["--announce", "off"],
-            ["--peer", &peer],
         ];
+        mesh.extend(peer.iter().map(|p| ["--peer", p.as_str()]));
         let screen = ["--compositor", socket.to_str().unwrap()];
         let start = |bin: &str, who: &str, args: &[&str]| {
             world.spawn(program(bin).to_str().unwrap(), who, args)

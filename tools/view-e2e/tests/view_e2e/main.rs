@@ -129,8 +129,8 @@ fn types(viewer: &Device, app: &App, codes: &[u16], text: &str) {
 
 fn two_devices() -> (Device, Device, String) {
     let (a, b) = (free_port(), free_port());
-    let desk = Device::new("Desk", (a, b), Layout::English);
-    let laptop = Device::new("Laptop", (b, a), Layout::Arabic);
+    let desk = Device::new("Desk", (a, None), Layout::English);
+    let laptop = Device::new("Laptop", (b, Some(a)), Layout::Arabic);
     desk.world.person_in_front(Some("anas"));
     let desk_id = pair(&laptop, &desk, ("Laptop", "Desk"));
     (desk, laptop, desk_id)

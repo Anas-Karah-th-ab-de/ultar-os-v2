@@ -12,7 +12,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Port of the announcements (UDP) and, by default, of the channels (TCP).
 pub const PORT: u16 = 47_810;
@@ -20,6 +20,9 @@ pub const PORT: u16 = 47_810;
 pub const ANNOUNCE_EVERY: Duration = Duration::from_secs(2);
 const CONNECT_TIME: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(300);
+/// A channel that has stood this long is not the twin of a dial under way now
+/// (`Runtime::handle` keeps one of two twins).
+const SETTLED: Duration = Duration::from_secs(1);
 
 /// Where a device announces itself.
 #[derive(Clone, Copy, Debug)]
@@ -108,7 +111,8 @@ struct Shared {
     events: mpsc::Sender<NetEvent>,
     stop: AtomicBool,
     links: AtomicU64,
-    linked: Mutex<Vec<String>>,
+    /// The devices with an open channel, one entry per channel, and since when.
+    linked: Mutex<Vec<(String, Instant)>>,
     /// Known addresses (`--peer`) with the device found there, once a channel was open.
     peers: Mutex<BTreeMap<SocketAddr, Option<String>>>,
     /// Known addresses with a dial or an open channel of this device right now.
@@ -122,14 +126,36 @@ pub struct Net {
     relay: Option<Arc<Relay>>,
 }
 
+impl Shared {
+    /// A channel to `id` is open.
+    fn is_linked(&self, id: &str) -> bool {
+        let linked = self.linked.lock();
+        linked.map_or(true, |l| l.iter().any(|(i, _)| i == id))
+    }
+
+    /// A channel to the device with this key stands. Noted for the known address `at` it was
+    /// dialed at, so that address is not dialed again while the channel stands.
+    fn stands(&self, key: &[u8], at: Option<SocketAddr>) -> bool {
+        let id = device::id_of(key);
+        let settled = |(i, since): &(String, Instant)| *i == id && since.elapsed() >= SETTLED;
+        let stands = self.linked.lock().is_ok_and(|l| l.iter().any(settled));
+        if let (Some(at), Ok(mut peers)) = (at, self.peers.lock()) {
+            peers.insert(at, Some(id));
+        }
+        stands
+    }
+}
+
 fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool, at: Option<SocketAddr>) {
-    if let Ok(channel) = secure::open(stream, &shared.keys, initiator) {
+    let linked = |key: &[u8]| shared.stands(key, at);
+    if let Ok(channel) = secure::open_new(stream, &shared.keys, initiator, &linked) {
         run(shared, channel, initiator, at, false);
     }
 }
 
 fn serve_on(shared: &Arc<Shared>, halves: Halves, initiator: bool) {
-    if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator) {
+    let linked = |key: &[u8]| shared.stands(key, None);
+    if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator, &linked) {
         run(shared, channel, initiator, None, true);
     }
 }
@@ -153,7 +179,7 @@ fn run(
     }
     let link = shared.links.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut linked) = shared.linked.lock() {
-        linked.push(peer.clone());
+        linked.push((peer.clone(), Instant::now()));
     }
     let up = NetEvent::Up {
         peer: peer.clone(),
@@ -178,7 +204,7 @@ fn run(
         open = shared.events.send(event).is_ok();
     }
     if let Ok(mut linked) = shared.linked.lock() {
-        if let Some(at) = linked.iter().position(|p| p == &peer) {
+        if let Some(at) = linked.iter().position(|(p, _)| p == &peer) {
             linked.remove(at);
         }
     }
@@ -239,8 +265,7 @@ fn redial_known(shared: &Arc<Shared>) {
             Err(_) => return,
         };
         for (addr, id) in peers {
-            let linked =
-                id.is_some_and(|id| shared.linked.lock().map_or(true, |l| l.contains(&id)));
+            let linked = id.is_some_and(|id| shared.is_linked(&id));
             if !linked && !shared.stop.load(Ordering::SeqCst) {
                 dial_known(shared, addr);
             }
@@ -272,7 +297,7 @@ fn discover(shared: Arc<Shared>, socket: UdpSocket, announce_to: SocketAddr, por
             continue;
         };
         // The device with the smaller id connects, so two devices open one channel.
-        let known = shared.linked.lock().map_or(true, |l| l.contains(&other.id));
+        let known = shared.is_linked(&other.id);
         if device::is_id(&other.id) && shared.id < other.id && !known {
             dial(&shared, SocketAddr::new(from.ip(), other.port));
         }
@@ -285,7 +310,7 @@ fn relay_dial(shared: &Arc<Shared>, relay: &Arc<Relay>) {
     while !shared.stop.load(Ordering::SeqCst) {
         for key in relay.devices() {
             let id = device::id_of(&key);
-            let known = shared.linked.lock().map_or(true, |l| l.contains(&id));
+            let known = shared.is_linked(&id);
             if shared.id < id && !known {
                 if let Some(halves) = relay.open(&key) {
                     let shared = shared.clone();
