@@ -283,6 +283,11 @@ Datei lief ohne Ton**.
 
 Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 
+* **QEMU/KVM 24.12.2026** (`tools/kern-test/apps-funktion.sh`, Teil `ton`; emulierte HDA-Karte, QEMU schreibt mit, was
+  sie spielt): aus den Zellen des Starters gemessen, spielt der Browser nur an `app.browser.sock`, die Medien-App nur
+  an `app.media.sock`, die Kamera nimmt ohne Ja nicht auf, der Editor kommt an keinem Socket herein; die Medien-App
+  (421 Hz) und eine Tondatei im Browser (660 Hz, Lese-Engine) sind an der Karte zu hören.
+
 * `stream` (6 + Kostenmessung): Hello/Antwort, Client, Rückstau.
 * `ultar-audiod --lib` (58 Testfunktionen): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
   Aufnahme (Verteilung an Clients mit eigener Rate), Rechte, Engine (Ströme mehrerer Programme,
