@@ -46,7 +46,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 86] = [
+const LINES: [Line; 90] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_search", &[("words", "x")], C("store.search")),
