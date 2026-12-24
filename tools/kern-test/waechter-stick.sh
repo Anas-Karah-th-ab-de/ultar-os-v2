@@ -19,8 +19,9 @@ for n in 1 2; do
     WAIT=60 timeout 200 python3 tools/kern-test/qtest.py "$S/platte.img" "zeige /proc/mounts" > "$S/log.$n" 2>&1
   grep -aqF "[disk-irq] nvme: auto" "$S/log.$n"; check "start $n uses the guarded driver" $?
   grep -aqF "start guard: start confirmed" "$S/log.$n"; check "start $n is confirmed" $?
-  [ "$(word platte)" = auto ]; check "start $n: the start partition says auto (is $(word platte))" $?
-  [ "$(word stick)" = trying ]; check "start $n: the stick is left alone (is $(word stick))" $?
+  a=$(word platte); b=$(word stick)
+  [ "$a" = auto ]; check "start $n: the start partition says auto (is $a)" $?
+  [ "$b" = trying ]; check "start $n: the stick is left alone (is $b)" $?
 done
 [ "$fail" = 0 ] && { echo "WAECHTER-STICK: ALLES OK"; exit 0; }
 grep -aE "disk-irq|\[fs\]" "$S/log.1" | head -20; echo "WAECHTER-STICK: FEHLER"; exit 1
