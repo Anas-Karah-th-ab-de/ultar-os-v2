@@ -144,7 +144,7 @@ fn screens() -> Vec<(&'static str, Store)> {
 
 /// Controls that stick out of the window (beyond half a point), or of the open question; in a
 /// question all of them are visible at once.
-fn outside(scene: &Scene, size: Size) -> Vec<String> {
+fn outside(scene: &mut Scene, size: Size) -> Vec<String> {
     let tree = scene.ui.a11y_tree();
     let modal = |n: &&A11yNode| matches!(n.role, Role::Dialog | Role::AlertDialog);
     let dialog = tree.iter().find(modal).map(|n| n.rect);
@@ -172,7 +172,7 @@ fn nothing_is_cut_off_and_every_control_is_in_reach() {
                 let found = audit::problems(&drawn).into_iter().map(|p| p.to_string());
                 let place = format!("{what} ({lang:?}, {})", size.w);
                 problems.extend(found.map(|p| format!("{place}: {p}")));
-                let lost = outside(&scene, size);
+                let lost = outside(&mut scene, size);
                 problems.extend(lost.into_iter().map(|p| format!("{place}: {p}")));
             }
         }
