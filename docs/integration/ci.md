@@ -88,6 +88,10 @@ auf 30 Tage hoch und nennt den Platz der Artefakte (Ende mit 1 über 2000); Selb
 | `ULTAR_STABIL_RUNNER` | `stabilitaet.yml` (sonst `ULTAR_BAU_RUNNER`) | nach Plan gar nicht: die Nacht zählt als nicht gemessen und ist rot; „Run workflow“ läuft gehostet |
 | `ULTAR_QEMU_RUNNER` | wie bisher QEMU-Jobs, `test`, `vergleich.yml`, Teile von Ultar Office | gehostet |
 
+- **Vor dem Auschecken:** Der Nachtlauf (`stabilitaet.yml`) fährt die Kernkette auch auf den Bau-Runnern und baut
+  `out/foreign-linux` als root. Jeder Job auf eigenen Runnern übernimmt solche Dateien deshalb in einem Schritt **vor**
+  `actions/checkout`; danach reicht es nicht, weil das Auschecken ohne `.git` alles löscht, auch mit `clean: false`
+  (24.12.2026: dadurch fast alle Bau-Jobs rot).
 - **Nicht auf dem Signierrechner:** der erste Schritt jedes Bau-Jobs (`tools/ci/bau-rechner.sh`) bricht ab, wenn der Rechner
   den Signierdienst oder seinen Schlüsselordner trägt. Das Label `qemu-8` taugt darum nicht für `ULTAR_BAU_RUNNER`: es liegt
   auch auf den Runnern des Signierrechners. Dort läuft nichts Zusätzliches.
