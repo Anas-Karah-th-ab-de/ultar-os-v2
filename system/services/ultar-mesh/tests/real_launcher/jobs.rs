@@ -90,6 +90,8 @@ fn a_job_of_a_paired_device_runs_in_a_cell_of_the_real_launcher() {
     let d = dir("echt-rechnen");
     let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
     let id = meet(&mut phone, &pc, port);
+    // the computer writes the pairing down a moment after the phone has it
+    pc.peer(|p| p.paired);
     let rights = SetRights {
         device: phone.rt.node.id().to_owned(),
         rights: vec![Right::Handoff, Right::Files, Right::Compute],

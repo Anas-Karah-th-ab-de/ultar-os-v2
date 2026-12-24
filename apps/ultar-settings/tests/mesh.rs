@@ -12,6 +12,7 @@ use ultar_settings::service::mesh::FAKE_CODE;
 use ultar_settings::state::{DialogPurpose, SubPage};
 use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Size;
 
 fn peer(id: &str, name: &str, kind: DeviceKind, paired: bool) -> Peer {
     let mut peer = Peer::new(id, name, kind);
