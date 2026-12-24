@@ -25,7 +25,7 @@ pub const BAR_POSITION: &str = "bar.layout";
 pub const DOCK_SIZE: &str = "dock.size";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 45] = [
+pub const FOLLOWED: [&str; 46] = [
     "region.language",
     "region.first_weekday",
     keys::THEME_EFFECTIVE,
@@ -54,6 +54,7 @@ pub const FOLLOWED: [&str; 45] = [
     "search.source.store",
     "search.source.settings",
     "search.source.files",
+    "search.file_places",
     "search.source.calculator",
     "search.source.commands",
     "search.source.characters",
@@ -215,7 +216,7 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
         {
             d.values.double_click_ms = Some(*v as u16);
         }
-        (k, SettingValue::Flag(on)) if d.overview.sources.set(k, *on) => {}
+        (k, v) if d.overview.follow(k, v) => {}
         ("display.night_light.enabled", SettingValue::Flag(on)) => d.values.night = *on,
         ("power.mode", SettingValue::Text(t)) => {
             if let Some(m) = PowerMode::parse(t) {

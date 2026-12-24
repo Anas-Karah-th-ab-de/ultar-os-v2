@@ -544,7 +544,7 @@ mod tests {
         // Without the Arabic variants only the exact spelling matches.
         assert!(find("الملفات", &ar, "search.arabic_variants").contains(&files));
         assert!(!find("المِلفات", &ar, "search.arabic_variants").contains(&files));
-        // A key the search does not follow is refused (the places of the file search).
+        // The places of the file search are no switch (`OverviewState::follow`).
         assert!(!Sources::default().set("search.file_places", false));
     }
 }
