@@ -49,8 +49,9 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 8] = [
+pub const FOREIGN_WORDS: [&str; 9] = [
     "see_screen",
+    "see_part",
     "office_read",
     "file_read",
     "file_search",

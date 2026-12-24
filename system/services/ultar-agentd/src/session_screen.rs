@@ -11,12 +11,12 @@ use ultar_bus::{Text, TextArg};
 
 /// How the screen's text and a picture's description become the answer without a model.
 fn screen_text(told: &str) -> Text {
-    use crate::toolbox_more::{FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
+    use crate::toolbox_sight::{for_person, FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
     let text = told.split(PICTURE).next().unwrap_or_default();
     // a line on the screen may read like the helper's own: only the last one is
     let text = text.rsplit_once(FRONT).map_or(text, |(text, _)| text);
     match text.strip_prefix(SCREEN_TEXT) {
-        Some(lines) => says("agent.screen.text").with(TextArg::Verbatim(lines.to_owned())),
+        Some(lines) => says("agent.screen.text").with(TextArg::Verbatim(for_person(lines))),
         None if text == NO_TEXT => says("agent.screen.empty"),
         None => says("agent.says").with(TextArg::Verbatim(told.to_owned())),
     }

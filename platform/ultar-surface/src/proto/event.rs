@@ -421,9 +421,16 @@ pub enum Event {
     FrontWindow(Option<super::FrontWindow>),
     /// Data is dragged over the client's surface, or its own drag got further (`proto::drag`).
     Drag(super::DragEvent),
+    /// The operating tree of windows: wanted from an app, told to the helper or the screen
+    /// reader (`proto::tree`).
+    Tree(super::TreeEvent),
 }
 
 impl Event {
+    /// The highest opcode this library knows. A later compositor may send more: a client
+    /// passes them over.
+    pub const LAST: u16 = super::drag::EVENT_OPCODE;
+
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
         match self {
@@ -473,6 +480,7 @@ impl Event {
             Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
             Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
             Event::Drag(_) => super::drag::EVENT_OPCODE,
+            Event::Tree(tree) => tree.opcode(),
         }
     }
 

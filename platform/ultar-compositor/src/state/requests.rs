@@ -60,6 +60,7 @@ impl State {
                 self.hello(client, app_id);
                 Ok(())
             }
+            Request::Tree(tree) => self.tree_request(client, tree),
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
             Request::DestroySurface { surface } => {
                 let key = self.own_surface(client, surface)?;

@@ -181,6 +181,9 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             surface: surface(r)?,
             accept: r.bool()?,
         },
+        super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST => {
+            Request::Tree(super::TreeRequest::decode(opcode, r)?)
+        }
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,

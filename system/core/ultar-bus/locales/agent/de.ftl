@@ -40,6 +40,7 @@ agent.action.web_lookup = Im Internet nachschlagen: „{arg0}“ – genau diese
 agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben schwarz; nichts wird gespeichert)
+agent.action.see_part = Dem Helfer einmal einen Teil des Bildschirms zeigen (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben verborgen; nichts wird gespeichert)
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.action.file_open = Das Dokument {arg0} in seiner App öffnen (Seite {arg1})
 agent.action.sheet_write = In die Tabelle {arg0} ab {arg1} schreiben: {arg2} – und speichern

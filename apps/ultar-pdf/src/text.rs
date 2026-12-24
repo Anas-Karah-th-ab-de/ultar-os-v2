@@ -99,6 +99,18 @@ impl PageText {
         out.into_iter().map(|(_, b)| b).collect()
     }
 
+    /// The lines of the page in reading order: the numbers of their first and last word.
+    pub fn runs(&self) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for (i, line) in self.lines.iter().enumerate() {
+            match out.last_mut() {
+                Some((_, last)) if self.lines[*last] == *line => *last = i,
+                _ => out.push((i, i)),
+            }
+        }
+        out
+    }
+
     /// The whole page text.
     pub fn all(&self) -> String {
         if self.words.is_empty() {

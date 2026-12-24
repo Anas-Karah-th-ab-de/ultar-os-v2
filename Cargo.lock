@@ -9420,9 +9420,11 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-compositor",
+ "ultar-i18n",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
+ "ultar-ui",
 ]
 
 [[package]]

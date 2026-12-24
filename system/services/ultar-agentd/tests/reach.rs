@@ -4,6 +4,7 @@
 //! are open, and what the helper did.
 
 mod log_sink;
+mod stand_ins;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +27,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "capture.focus", "llm.see", "call.text"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.region", "capture.at", "capture.look", "capture.focus", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -108,40 +109,6 @@ struct Bench {
     seen: Arc<Seen>,
 }
 
-fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{
-        FocusReply, LookOutcome, LookReply, TextOutcome, TextReply,
-    };
-    use ultar_bus::messages::ocr::TextLine;
-    let s = seen.clone();
-    world.serve("system.stand_in", "capture", move |request| {
-        match request.method() {
-            // the screen's text (the compositor blacked out what is not the helper's to see)
-            "text" => {
-                s.captured.store(true, Ordering::SeqCst);
-                let line = TextLine {
-                    text: "Invoice 42".into(),
-                    ..TextLine::default()
-                };
-                let outcome = TextOutcome::Lines(vec![line]);
-                let _ = request.reply(&TextReply { outcome });
-            }
-            "focus" => {
-                let _ = request.reply(&FocusReply {
-                    app: "org.ultar.office".into(),
-                    title: "Invoice".into(),
-                });
-            }
-            // no model that sees pictures here: the picture is taken but nobody describes it
-            "look" => {
-                let outcome = LookOutcome::Failed;
-                let _ = request.reply(&LookReply { outcome });
-            }
-            _ => {}
-        }
-    });
-}
-
 /// The system dialog: notes what it was asked to name, and answers as the person does.
 fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
@@ -212,7 +179,8 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         ..Seen::default()
     });
     serve_model(&world, &seen);
-    serve_capture(&world, &seen);
+    let captured = seen.clone();
+    stand_ins::serve_capture(&world, move || captured.captured.store(true, Ordering::SeqCst));
     serve_call(&world, &seen);
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {
