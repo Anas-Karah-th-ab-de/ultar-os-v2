@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-24 (`launcher.file_used` 11.24 c; branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -73,6 +73,7 @@ user's file areas for system apps (§8).
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
 | `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
+| topic `launcher.file_used {app, uri, name, gone}` | system.shell alone hears it | an app got a file of the person's areas ("Files that apps opened" below) |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -94,6 +95,15 @@ URI keeps it, publishes `launcher.opening` with the app's id – never the addre
 the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
 the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
 `ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
+
+### Files that apps opened (11.24 c, 2026-12-24, `src/handover/used.rs`, `src/openings.rs` `say_used`)
+
+The launcher says on `launcher.file_used` which file an app got: it was started with it, or the person chose it in the
+picker to open, to edit or to save into. The shell's "Recent" shows it beside its own openings. The launcher knows place
+and name itself, no app reports anything. Only an app that opens files by its manifest (`[open] schemes` has `files`)
+counts, so an attachment chosen in the browser is no opened file; Files itself, a folder, a file that is not there and a
+file on a drive are not said. A new file that "save as" made and that was discarded again is said once more with
+`gone`: the shell forgets it. Tests `tests/file_used.rs`, `ultar-busd` `only_the_shell_hears_which_files_are_opened`.
 
 ### Compositor rights – a file, not a bus lookup
 

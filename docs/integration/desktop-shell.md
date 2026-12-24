@@ -255,7 +255,10 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the bar's pinned apps are kept per person beside the shell
   (`<state>/<person>/bar.json`, effect `Effect::BarPins` after every pin change; `model::places`
   `the_bar_pins_survive_a_restart`, `tests/desk.rs`); a start from the bar goes into "Recent" (`tests/start.rs`
-  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start); the shell follows `launcher.locales`
+  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start), since 2026-12-24 also a file an app
+  opened or saved (`launcher.file_used`, `model/history.rs` `file_used`: one entry however its address was written;
+  nothing while `search.history` is off; `tests/e2e_files.rs` `a_file_an_app_opened_is_remembered_and_kept`); the shell
+  follows `launcher.locales`
   and leaves a removed language pack at once (`a_removed_language_pack_falls_back_at_once`); large text and high
   contrast change what the toolkit draws (`tests/access.rs` `large_text_and_high_contrast_change_what_is_drawn`).
   Not run in QEMU or on the device.
