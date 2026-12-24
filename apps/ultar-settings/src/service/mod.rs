@@ -1,6 +1,7 @@
 //! The services behind the app, as ports (traits) – the only place with bus calls is
 //! [`bus`]. Tests and the conformance suite drive the app through [`fake`].
 
+pub mod asking;
 pub mod bus;
 pub mod cloud;
 pub mod connect;
@@ -14,6 +15,7 @@ pub mod mesh;
 pub mod models;
 pub mod openings;
 pub mod picker;
+pub mod ssh;
 pub mod system;
 /// The updater's contract (`ultar_bus::messages::update`, before 1.4 a copy in this app).
 pub use ultar_bus::messages::update as update_contract;

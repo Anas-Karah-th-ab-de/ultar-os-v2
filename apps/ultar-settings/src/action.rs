@@ -1,6 +1,7 @@
 //! What a clickable element means (the action ids of `docs/ui/CLICKS.md`) and the registry
 //! that maps widget nodes to them.
 
+use crate::state::SubPage;
 use ultar_bus::messages::account_service::AccountService;
 use ultar_ui::ui::NodeId;
 
@@ -314,6 +315,18 @@ pub enum Act {
     Troubleshoot,
     /// The fix of check `n` of the problem solver.
     FixStep(usize),
+    /// Opens a page below the open area (its row on the area's page).
+    OpenPage(SubPage),
+    /// From such a page back to its area.
+    PageBack,
+    /// Developer access: "Allow a key…".
+    SshAdd,
+    /// Developer access: take back key `n` (in the order shown).
+    SshRemove(usize),
+    /// Cloud model: the most requests a day.
+    CloudRequests,
+    /// Cloud model: the most tokens a month.
+    CloudTokens,
 }
 
 impl Act {
@@ -424,6 +437,19 @@ impl Act {
             Act::MemoryCancel => "assistant.memory.cancel",
             Act::MemoryForget(_) => "assistant.memory.forget",
             Act::MemoryForgetAll => "assistant.memory.clear",
+            _ => return self.page_id(),
+        })
+    }
+
+    /// The id of an element of the pages below an area (drafts of wave 4).
+    fn page_id(self) -> Option<&'static str> {
+        Some(match self {
+            Act::OpenPage(SubPage::Developer) => "sharing.developer",
+            Act::PageBack => "settings.page.back",
+            Act::SshAdd => "sharing.key.add",
+            Act::SshRemove(_) => "sharing.key.remove",
+            Act::CloudRequests => "assistant.cloud.requests",
+            Act::CloudTokens => "assistant.cloud.tokens",
             _ => return None,
         })
     }

@@ -153,6 +153,32 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         return Ok(());
     }
     let card = cx.ui.add(content, Card::new())?;
+    rows(cx, card, id, &shown)
+}
+
+/// The rows of `keys` of panel `id` on a page of their own (those its page would show), in the
+/// order of `keys`.
+pub(crate) fn rows_of(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    id: &str,
+    keys: &[&str],
+) -> Result<(), UiError> {
+    let listed = cx.state.shown_rows(id);
+    let shown: Vec<(usize, ItemInfo)> = keys
+        .iter()
+        .filter_map(|key| listed.iter().find(|(_, item)| item.key == *key))
+        .map(|(i, item)| (*i, (*item).clone()))
+        .collect();
+    rows(cx, card, id, &shown)
+}
+
+fn rows(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    id: &str,
+    shown: &[(usize, ItemInfo)],
+) -> Result<(), UiError> {
     let count = shown.len();
     for (n, (index, item)) in shown.iter().enumerate() {
         // Without the developer option only rows that take effect are listed; with it, a

@@ -1,5 +1,6 @@
 //! The app's state: pure data, changed only by [`crate::update`].
 
+pub mod developer;
 pub mod display;
 pub mod flows;
 pub mod foreign;
@@ -18,7 +19,7 @@ pub use display::{DisplayEntry, DisplayMode, DisplayState};
 pub use more::MoreState;
 
 /// A page below an area page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SubPage {
     /// The area itself.
     #[default]
@@ -35,6 +36,8 @@ pub enum SubPage {
     HelperFlows,
     /// Settings › Assistant › "What the helper knows" (notes and tasks).
     HelperMemory,
+    /// Sharing › Developer access: the switch and the allowed keys.
+    Developer,
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -167,6 +170,8 @@ pub enum DialogPurpose {
     FlowSteps,
     /// The routine `n`: trigger and steps, Delete.
     FlowOpen(usize),
+    /// Developer access: the line of a public key.
+    SshKey,
 }
 
 /// An open dialog.

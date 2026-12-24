@@ -122,10 +122,24 @@ impl App {
         };
         let out = update::open_area(&mut self.state, &mut self.ports, area);
         self.apply(out)?;
+        self.open_page(update::pages::of_uri(uri))?;
         match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
             Some(join) => self.offer_pairing(join),
             None => Ok(()),
         }
+    }
+
+    /// Opens a page below the open area (`settings://<area>/<page>`).
+    pub fn open_page(&mut self, page: SubPage) -> Result<(), AppError> {
+        if page == SubPage::None {
+            return Ok(());
+        }
+        self.state.sub = page;
+        update::load_page(&mut self.state, &mut self.ports);
+        self.apply(Outcome {
+            rebuild: true,
+            ..Outcome::default()
+        })
     }
 
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).
@@ -347,7 +361,8 @@ impl App {
             };
             update::poll_level(&mut c);
             let forgot = update::poll_forget(&mut c);
-            [update::poll_join(&mut c), forgot]
+            let page = update::pages::poll(&mut c);
+            [update::poll_join(&mut c), forgot, page]
         };
         for out in answers.into_iter().flatten() {
             self.apply(out)?;

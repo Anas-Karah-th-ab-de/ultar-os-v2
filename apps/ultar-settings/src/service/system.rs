@@ -38,6 +38,8 @@ pub struct Drive {
 
 /// Users, apps and drives.
 pub trait SystemPort {
+    /// The developer access (Sharing › Developer access).
+    fn ssh(&mut self) -> &mut dyn super::ssh::SshPort;
     /// The local users.
     fn users(&mut self) -> PortResult<Vec<LocalUser>>;
     /// Adds a user of `kind` (the Users page proposes `users.new_kind`); the users afterwards.
@@ -77,6 +79,7 @@ pub struct BusSystem {
     client: Client,
     /// `auto_login_possible` of the account service's last answer.
     auto_login: bool,
+    ssh: super::ssh::BusSsh,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -101,6 +104,7 @@ impl BusSystem {
     /// The services reached through `client`.
     pub fn new(client: Client) -> BusSystem {
         BusSystem {
+            ssh: super::ssh::BusSsh::new(&client),
             client,
             auto_login: false,
         }
@@ -123,6 +127,10 @@ impl BusSystem {
 }
 
 impl SystemPort for BusSystem {
+    fn ssh(&mut self) -> &mut dyn super::ssh::SshPort {
+        &mut self.ssh
+    }
+
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
         let reply = call(&self.client, &users::ListUsers {}, CALL_TIMEOUT);
         self.users_of(reply)

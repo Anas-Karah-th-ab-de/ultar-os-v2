@@ -6,6 +6,7 @@ mod account;
 pub mod back;
 mod bluetooth;
 mod cloud;
+mod developer;
 mod display;
 mod drivers;
 mod find;
@@ -18,6 +19,7 @@ mod mesh;
 pub(crate) mod models;
 mod more;
 mod network;
+pub mod pages;
 mod panel;
 pub mod security;
 mod sound;
@@ -142,6 +144,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             state.status.audio = Some(audio);
         }
     }
+    pages::load(state, ports);
     report_page(state);
 }
 
@@ -373,6 +376,8 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),
+        a if pages::owns(a) => pages::handle(c, a, kind),
+        a if developer::owns(a) => developer::handle(c, a, kind),
         _ => Outcome::default(),
     }
 }
@@ -494,6 +499,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }
+        DialogPurpose::SshKey => developer::dialog_ok(c),
     }
 }
 

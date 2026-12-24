@@ -3,10 +3,10 @@
 //! Only Settings may ask (`agent.memory*` in the bus policy); the words are the person's own
 //! data and are shown as text.
 
+use super::asking::Asking;
 use super::bus::call;
 use super::fake::Shared;
 use super::{PortError, PortResult};
-use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 use ultar_bus::messages::agent_memory::{
     AskForget, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, MemoryList, MAX_ENTRY,
@@ -53,7 +53,7 @@ fn edited(reply: PortResult<MemoryEdited>) -> PortResult<()> {
 pub struct BusMemory {
     client: Client,
     /// The question in the system dialog that waits for the person.
-    asking: Option<Receiver<PortResult<bool>>>,
+    asking: Asking<bool>,
 }
 
 impl std::fmt::Debug for BusMemory {
@@ -67,7 +67,7 @@ impl BusMemory {
     pub fn new(client: &Client) -> BusMemory {
         BusMemory {
             client: client.clone(),
-            asking: None,
+            asking: Asking::default(),
         }
     }
 }
@@ -91,31 +91,18 @@ impl MemoryPort for BusMemory {
     }
 
     fn ask_forget(&mut self, entry: Option<String>) -> PortResult<()> {
-        if self.asking.is_some() {
+        if self.asking.busy() {
             return Err(PortError::Refused(Text::key("app.settings.memory.asking")));
         }
-        let (tx, rx) = std::sync::mpsc::channel();
         let client = self.client.clone();
         let wait = Duration::from_millis(CALL_TIMEOUT_MS);
-        std::thread::Builder::new()
-            .name("memory-forget".into())
-            .spawn(move || {
-                let answer = call(&client, &AskForget { entry }, wait).map(|r| r.forget);
-                let _ = tx.send(answer);
-            })
-            .map_err(|_| PortError::Failed)?;
-        self.asking = Some(rx);
-        Ok(())
+        self.asking.begin("memory-forget", move || {
+            call(&client, &AskForget { entry }, wait).map(|r| r.forget)
+        })
     }
 
     fn forget_answer(&mut self) -> Option<PortResult<bool>> {
-        let answer = match self.asking.as_ref()?.try_recv() {
-            Ok(answer) => answer,
-            Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err(PortError::Failed),
-        };
-        self.asking = None;
-        Some(answer)
+        self.asking.answer()
     }
 }
 

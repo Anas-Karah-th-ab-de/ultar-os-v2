@@ -26,6 +26,8 @@ pub(super) struct Spec {
     pub(super) prefill: Option<String>,
     /// A second choice beside the confirming button ([`Act::DialogAlt`]).
     pub(super) alt: Option<&'static str>,
+    /// Longest text of a field (bytes).
+    max: usize,
 }
 
 pub(super) fn plain(
@@ -43,6 +45,7 @@ pub(super) fn plain(
         danger,
         prefill: None,
         alt: None,
+        max: MAX_FIELD,
     }
 }
 
@@ -126,9 +129,25 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             "app.settings.helper.forget.text",
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
+        DialogPurpose::SshKey => ssh_key(),
         DialogPurpose::Fix => fix(state),
         DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
+    }
+}
+
+/// The line of a public key (an RSA key is far longer than any other text typed here).
+fn ssh_key() -> Spec {
+    let field = [("app.settings.developer.add.field", false)];
+    Spec {
+        max: ultar_bus::messages::ssh::MAX_KEY_LINE,
+        ..plain(
+            "app.settings.developer.add.title",
+            k("app.settings.developer.add.text"),
+            "app.settings.developer.add.ok",
+            &field,
+            false,
+        )
     }
 }
 
@@ -431,7 +450,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
             (Some(text), 0) => TextField::new(k(key)).text(text),
             _ => TextField::new(k(key)).direction(TextDirection::Ltr),
         };
-        let f = ui.add(id, field.labelled().max_len(MAX_FIELD))?;
+        let f = ui.add(id, field.labelled().max_len(s.max))?;
         view.page.add(f, Act::DialogField(i));
         view.dialog_fields.push(f);
     }

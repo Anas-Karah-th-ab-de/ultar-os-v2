@@ -1306,3 +1306,55 @@ app.settings.memory.nowhere = لا يحفظ المساعد شيئاً على ه�
 app.settings.memory.error.gone = هذا الإدخال لم يعد موجوداً.
 app.settings.memory.asking = سؤال آخر ينتظر جوابك في نافذة النظام.
 app.settings.memory.error.text = النص فارغ أو طويل جداً (سطر واحد، 400 بايت على الأكثر).
+
+# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+app.settings.page.back = رجوع
+app.settings.developer.title = وصول المطوّر
+app.settings.developer.sub = سطر أوامر عبر الشبكة (SSH) لمن سُمح لمفتاحه فقط.
+app.settings.developer.entry.sub = المفاتيح التي يحقّ لها تسجيل الدخول من بعيد (SSH)
+app.settings.developer.open = إدارة المفاتيح
+app.settings.developer.access = الوصول
+app.settings.developer.state.off = متوقف
+app.settings.developer.state.no_key = مفعّل لكنه مغلق: لا يوجد مفتاح مسموح به
+app.settings.developer.state.on = { $count ->
+    [one] مفعّل · مفتاح واحد مسموح به
+    [two] مفعّل · مفتاحان مسموح بهما
+    [few] مفعّل · { $count } مفاتيح مسموح بها
+   *[other] مفعّل · { $count } مفتاحاً مسموحاً به
+}
+app.settings.developer.keys = المفاتيح المسموح بها
+app.settings.developer.keys.sub = لا تسجيل دخول بكلمة مرور. قارن البصمة بالجهاز الآخر قبل السماح.
+app.settings.developer.keys.none = لا يوجد مفتاح بعد
+app.settings.developer.keys.none.sub = بلا مفتاح يبقى الوصول مغلقاً حتى لو كان مفعّلاً.
+app.settings.developer.key.unnamed = مفتاح بلا اسم
+app.settings.developer.key.fixed = من النظام
+app.settings.developer.key.fixed.sub = جاء هذا المفتاح مع صورة النظام ولا يمكن سحبه هنا.
+app.settings.developer.key.remove = إزالة
+app.settings.developer.add = السماح بمفتاح…
+app.settings.developer.add.title = السماح بمفتاح
+app.settings.developer.add.text = الصق المفتاح العام للجهاز الآخر (سطر واحد يبدأ بـ ssh-ed25519 مثلاً). لا تلصق المفتاح الخاص أبداً. بعدها يسأل النظام عن كلمة مرور مسؤول.
+app.settings.developer.add.field = المفتاح العام
+app.settings.developer.add.ok = السماح
+app.settings.developer.added = سُمح بالمفتاح.
+app.settings.developer.removed = أُزيل المفتاح.
+app.settings.developer.asking = بانتظار التأكيد في حوار النظام
+app.settings.developer.asking.sub = لا تتغيّر القائمة إلا بعد أن يؤكّد مسؤول هذا التغيير بالذات.
+app.settings.developer.note = الإيقاف لا يسأل أحداً ويغلق كل جلسة خلال ثوانٍ. تعرض شاشة القفل أن الوصول مفعّل.
+app.settings.developer.unavailable = لا يتوفر وصول المطوّر على هذا الجهاز
+app.settings.developer.error.bad_key = هذا ليس مفتاحاً عاماً. ينبغي أن يكون سطراً واحداً يبدأ بنوع المفتاح.
+app.settings.developer.error.unknown_key = لم يعد هذا المفتاح في القائمة.
+app.settings.developer.error.known = هذا المفتاح مسموح به من قبل.
+app.settings.developer.error.full = القائمة ممتلئة (64 مفتاحاً على الأكثر).
+app.settings.developer.error.not_confirmed = لم يؤكّد أحد التغيير. بقي كل شيء كما كان.
+app.settings.developer.error.storage = تعذّرت كتابة القائمة.
+app.settings.cloud.limit.requests = الطلبات اليوم
+app.settings.cloud.limit.tokens = الرموز هذا الشهر
+app.settings.cloud.limit.of = { $used } من { $most } كحدّ أقصى
+app.settings.cloud.limit.used = { $used } · بلا حدّ
+app.settings.cloud.limit.none = بلا حدّ
+app.settings.cloud.limit.choose = الحدّ الأقصى
+app.settings.cloud.limit.reached = بلغت الحدّ الذي وضعته
+app.settings.cloud.limit.reached.day = لا يسأل المساعد النموذج السحابي مجدداً إلا غداً، أو بعد أن ترفع الحدّ.
+app.settings.cloud.limit.reached.month = لا يسأل المساعد النموذج السحابي مجدداً إلا في الشهر القادم، أو بعد أن ترفع الحدّ.
+app.settings.cloud.limit.helper = الطلبات بمفتاح المساعد المشترى هذا الشهر
+app.settings.cloud.limit.saved = حُفظ الحدّ.

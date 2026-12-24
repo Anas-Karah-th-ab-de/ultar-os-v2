@@ -1291,3 +1291,53 @@ app.settings.memory.nowhere = Der Assistent speichert auf diesem Gerät nichts.
 app.settings.memory.error.gone = Diesen Eintrag gibt es nicht mehr.
 app.settings.memory.asking = Eine andere Frage wartet im Systemdialog auf Ihre Antwort.
 app.settings.memory.error.text = Der Text ist leer oder zu lang (eine Zeile, höchstens 400 Byte).
+
+# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+app.settings.page.back = Zurück
+app.settings.developer.title = Entwicklerzugang
+app.settings.developer.sub = Eine Kommandozeile über das Netz (SSH) – nur für erlaubte Schlüssel.
+app.settings.developer.entry.sub = Welche Schlüssel sich aus der Ferne anmelden dürfen (SSH)
+app.settings.developer.open = Schlüssel verwalten
+app.settings.developer.access = Zugang
+app.settings.developer.state.off = Aus
+app.settings.developer.state.no_key = Eingeschaltet, aber zu: Es ist kein Schlüssel erlaubt
+app.settings.developer.state.on = { $count ->
+    [one] An · 1 Schlüssel erlaubt
+   *[other] An · { $count } Schlüssel erlaubt
+}
+app.settings.developer.keys = Erlaubte Schlüssel
+app.settings.developer.keys.sub = Eine Anmeldung mit Kennwort gibt es nicht. Vor dem Erlauben den Fingerabdruck mit dem anderen Gerät vergleichen.
+app.settings.developer.keys.none = Noch kein Schlüssel
+app.settings.developer.keys.none.sub = Ohne Schlüssel bleibt der Zugang zu, auch wenn er eingeschaltet ist.
+app.settings.developer.key.unnamed = Schlüssel ohne Namen
+app.settings.developer.key.fixed = Aus dem System
+app.settings.developer.key.fixed.sub = Dieser Schlüssel gehört zum Systemabbild und lässt sich hier nicht entfernen.
+app.settings.developer.key.remove = Entfernen
+app.settings.developer.add = Schlüssel erlauben…
+app.settings.developer.add.title = Schlüssel erlauben
+app.settings.developer.add.text = Den öffentlichen Schlüssel des anderen Geräts einfügen (eine Zeile, zum Beispiel ab ssh-ed25519). Nie den privaten Schlüssel. Danach fragt das System nach dem Kennwort eines Verwalters.
+app.settings.developer.add.field = Öffentlicher Schlüssel
+app.settings.developer.add.ok = Erlauben
+app.settings.developer.added = Der Schlüssel ist erlaubt.
+app.settings.developer.removed = Der Schlüssel ist entfernt.
+app.settings.developer.asking = Wartet auf die Bestätigung im Systemdialog
+app.settings.developer.asking.sub = Die Liste ändert sich erst, wenn ein Verwalter genau diese Änderung bestätigt hat.
+app.settings.developer.note = Ausschalten fragt nicht und schließt jede Sitzung binnen Sekunden. Der Sperrbildschirm zeigt, wenn der Zugang an ist.
+app.settings.developer.unavailable = Dieses Gerät hat keinen Entwicklerzugang
+app.settings.developer.error.bad_key = Das ist kein öffentlicher Schlüssel. Erwartet wird eine Zeile, die mit der Art des Schlüssels beginnt.
+app.settings.developer.error.unknown_key = Diesen Schlüssel gibt es in der Liste nicht mehr.
+app.settings.developer.error.known = Dieser Schlüssel ist schon erlaubt.
+app.settings.developer.error.full = Die Liste ist voll (höchstens 64 Schlüssel).
+app.settings.developer.error.not_confirmed = Niemand hat die Änderung bestätigt. Alles bleibt, wie es war.
+app.settings.developer.error.storage = Die Liste ließ sich nicht schreiben.
+app.settings.cloud.limit.requests = Anfragen heute
+app.settings.cloud.limit.tokens = Token in diesem Monat
+app.settings.cloud.limit.of = { $used } von höchstens { $most }
+app.settings.cloud.limit.used = { $used } · ohne Grenze
+app.settings.cloud.limit.none = Ohne Grenze
+app.settings.cloud.limit.choose = Höchstens
+app.settings.cloud.limit.reached = Deine Grenze ist erreicht
+app.settings.cloud.limit.reached.day = Der Helfer fragt das Cloud-Modell erst morgen wieder – oder wenn du die Grenze anhebst.
+app.settings.cloud.limit.reached.month = Der Helfer fragt das Cloud-Modell erst im nächsten Monat wieder – oder wenn du die Grenze anhebst.
+app.settings.cloud.limit.helper = Anfragen mit dem gekauften Helfer-Schlüssel in diesem Monat
+app.settings.cloud.limit.saved = Die Grenze ist gespeichert.

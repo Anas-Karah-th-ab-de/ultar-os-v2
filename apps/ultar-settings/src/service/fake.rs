@@ -530,13 +530,16 @@ pub type SecurityWorld = (
 /// The updater's progress: phase key, error key.
 pub type UpdateProgress = (String, Option<String>);
 
-/// The fake account service's side of the Users page beyond the list of users.
+/// The fake account service's side of the Users page beyond the list of users, and the
+/// developer access.
 #[derive(Debug, Clone, Default)]
 pub struct AccountsWorld {
     /// The pictures sent for users: (user, bytes).
     pub pictures: Vec<(String, Vec<u8>)>,
     /// Automatic sign-in can take effect (encrypted data partition, unlocked at start).
     pub auto_login_possible: bool,
+    /// The developer access and its keys.
+    pub ssh: super::ssh::SshWorld,
 }
 
 #[path = "fake_system.rs"]

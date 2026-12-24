@@ -6,7 +6,8 @@ use super::{ask, close, dialog_error, fields, Ctl, Outcome};
 use crate::action::Act;
 use crate::service::{PortResult, Ports};
 use crate::state::{DialogPurpose, State};
-use ultar_bus::messages::llm_cloud::Configure;
+use crate::view::cloud_limits::{choices, REQUESTS, TOKENS};
+use ultar_bus::messages::llm_cloud::{Configure, Limits};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
@@ -29,6 +30,8 @@ pub fn owns(act: Act) -> bool {
             | Act::CloudProvider
             | Act::CloudModel
             | Act::CloudAddress
+            | Act::CloudRequests
+            | Act::CloudTokens
             | Act::HelperForget
     )
 }
@@ -77,6 +80,34 @@ fn model(c: &mut Ctl<'_>, index: usize) -> Outcome {
     done(c, result)
 }
 
+/// Another limit for the person's own key: choice `index` of the row `act`.
+fn limit(c: &mut Ctl<'_>, act: Act, index: usize) -> Outcome {
+    let now = c.state.status.cloud.clone().unwrap_or_default().limits;
+    let mut limits = now;
+    if act == Act::CloudRequests {
+        let offered = choices(&REQUESTS, now.day_requests);
+        limits.day_requests = offered.get(index).copied().unwrap_or(now.day_requests);
+    } else {
+        let offered = choices(&TOKENS, now.month_tokens);
+        limits.month_tokens = offered.get(index).copied().unwrap_or(now.month_tokens);
+    }
+    if limits == now {
+        return Outcome::default();
+    }
+    set_limits(c, limits)
+}
+
+fn set_limits(c: &mut Ctl<'_>, limits: Limits) -> Outcome {
+    let result = c.ports.cloud.set_limits(limits);
+    let saved = result.is_ok();
+    let mut out = done(c, result);
+    if saved {
+        let said = ultar_bus::Text::key("app.settings.cloud.limit.saved");
+        out.toast = Some((Tone::Success, said));
+    }
+    out
+}
+
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     match (act, kind) {
@@ -86,6 +117,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::HelperForget, ActionKind::Activated) => ask(c.state, DialogPurpose::HelperForget),
         (Act::CloudProvider, ActionKind::Selected(i)) => provider(c, i),
         (Act::CloudModel, ActionKind::Selected(i)) => model(c, i),
+        (Act::CloudRequests | Act::CloudTokens, ActionKind::Selected(i)) => limit(c, act, i),
         _ => Outcome::default(),
     }
 }

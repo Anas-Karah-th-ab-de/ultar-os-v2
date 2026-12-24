@@ -8,7 +8,9 @@ mod about;
 mod account;
 pub mod bluetooth;
 mod cloud;
+pub mod cloud_limits;
 mod crumbs;
+pub mod developer;
 mod dialog;
 mod display;
 mod display_rows;
@@ -23,6 +25,7 @@ pub mod metrics;
 mod more;
 mod net_ipv4;
 mod network;
+mod pages;
 pub mod results;
 pub use more::has_top;
 pub(crate) mod panel;
@@ -173,8 +176,12 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Account, _) => account::build(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperFlows) => flows::page(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
+        (PageKind::Panel("sharing"), SubPage::Developer) => developer::build(cx, content),
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
+            if id == "sharing" {
+                developer::entry(cx, content)?;
+            }
             if id == "assistant" {
                 helper::build(cx, content)?;
                 flows::entry(cx, content)?;

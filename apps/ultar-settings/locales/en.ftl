@@ -1291,3 +1291,53 @@ app.settings.memory.nowhere = The assistant keeps nothing on this device.
 app.settings.memory.error.gone = This entry no longer exists.
 app.settings.memory.asking = Another question is waiting for your answer in the system dialog.
 app.settings.memory.error.text = The words are empty or too long (one line, at most 400 bytes).
+
+# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+app.settings.page.back = Back
+app.settings.developer.title = Developer access
+app.settings.developer.sub = A command line over the network (SSH) – only for allowed keys.
+app.settings.developer.entry.sub = Which keys may sign in remotely (SSH)
+app.settings.developer.open = Manage keys
+app.settings.developer.access = Access
+app.settings.developer.state.off = Off
+app.settings.developer.state.no_key = Switched on but closed: no key is allowed
+app.settings.developer.state.on = { $count ->
+    [one] On · 1 key allowed
+   *[other] On · { $count } keys allowed
+}
+app.settings.developer.keys = Allowed keys
+app.settings.developer.keys.sub = There is no sign-in with a password. Compare the fingerprint with the other device before allowing it.
+app.settings.developer.keys.none = No key yet
+app.settings.developer.keys.none.sub = Without a key the access stays closed, even when it is switched on.
+app.settings.developer.key.unnamed = Key without a name
+app.settings.developer.key.fixed = From the system
+app.settings.developer.key.fixed.sub = This key came with the system image and cannot be removed here.
+app.settings.developer.key.remove = Remove
+app.settings.developer.add = Allow a key…
+app.settings.developer.add.title = Allow a key
+app.settings.developer.add.text = Paste the other device's public key (one line, for example starting with ssh-ed25519). Never the private key. The system then asks for an administrator's password.
+app.settings.developer.add.field = Public key
+app.settings.developer.add.ok = Allow
+app.settings.developer.added = The key is allowed.
+app.settings.developer.removed = The key is removed.
+app.settings.developer.asking = Waiting for the confirmation in the system dialog
+app.settings.developer.asking.sub = The list changes only after an administrator has confirmed exactly this change.
+app.settings.developer.note = Switching off asks nobody and closes every session within seconds. The lock screen shows when the access is on.
+app.settings.developer.unavailable = This device has no developer access
+app.settings.developer.error.bad_key = This is not a public key. It must be one line that starts with the kind of key.
+app.settings.developer.error.unknown_key = This key is no longer in the list.
+app.settings.developer.error.known = This key is allowed already.
+app.settings.developer.error.full = The list is full (64 keys at most).
+app.settings.developer.error.not_confirmed = Nobody confirmed the change. Everything stays as it was.
+app.settings.developer.error.storage = The list could not be written.
+app.settings.cloud.limit.requests = Requests today
+app.settings.cloud.limit.tokens = Tokens this month
+app.settings.cloud.limit.of = { $used } of at most { $most }
+app.settings.cloud.limit.used = { $used } · no limit
+app.settings.cloud.limit.none = No limit
+app.settings.cloud.limit.choose = At most
+app.settings.cloud.limit.reached = Your limit is reached
+app.settings.cloud.limit.reached.day = The assistant asks the cloud model again tomorrow – or once you raise the limit.
+app.settings.cloud.limit.reached.month = The assistant asks the cloud model again next month – or once you raise the limit.
+app.settings.cloud.limit.helper = Requests with the bought helper key this month
+app.settings.cloud.limit.saved = The limit is saved.
