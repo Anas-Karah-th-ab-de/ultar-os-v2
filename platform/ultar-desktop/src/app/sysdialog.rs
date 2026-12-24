@@ -371,10 +371,12 @@ impl DialogApp {
             return Vec::new();
         };
         let mut take = |target: Target| {
-            let field = view.node(&target);
-            let text = field.and_then(|f| view.ui.text(f).map(str::to_owned));
-            field.map(|f| view.ui.set_text(f, ""));
-            Secret::new(text.unwrap_or_default())
+            let Some(field) = view.node(&target) else {
+                return Secret::default();
+            };
+            let text = view.ui.text(field).unwrap_or_default().to_owned();
+            let _ = view.ui.set_text(field, "");
+            Secret::new(text)
         };
         let (first, second) = (take(Target::Password), take(Target::PasswordAgain));
         self.dialogs.submit_drive_password(first, &second)
