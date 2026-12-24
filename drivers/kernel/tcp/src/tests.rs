@@ -346,6 +346,6 @@ fn udp_over_ipv6_needs_its_checksum() {
 
 #[test]
 fn the_segment_size_for_ipv6_is_announced() {
-    assert_eq!(window::syn_options_for(None, 1440).0[..4], [2, 4, 5, 0xa0]);
-    assert_eq!(window::syn_options_for(None, 9000), window::syn_options(None));
+    assert_eq!(crate::window::syn_options_for(None, 1440).0[..4], [2, 4, 5, 0xa0]);
+    assert_eq!(crate::window::syn_options_for(None, 9000), crate::window::syn_options(None));
 }
