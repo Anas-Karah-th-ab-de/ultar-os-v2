@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod folders;
+
 use crate::common::{World, WAIT};
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
