@@ -20,7 +20,7 @@ use ultar_service::{Lifecycle, StopCause};
 use ultar_sys::cell::PROC;
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
-const WORK: &str = "/tmp/fa";
+pub const WORK: &str = "/tmp/fa";
 /// The compositor socket where the bridge looks for it (its default).
 const UI_DIR: &str = "/run/ultar/ui";
 const FOREIGN_ROOT: &str = "/data/foreign";
@@ -43,6 +43,8 @@ pub struct Args {
     pub draw: u64,
     /// The driver works the app on the screen.
     pub hand: bool,
+    /// The app attacks its cell.
+    pub attack: bool,
     /// The language of the title bars.
     pub lang: String,
 }
@@ -60,6 +62,7 @@ impl Args {
             groups: words.iter().any(|w| w == "--groups"),
             draw: value("--draw").map_or(Some(60), |d| d.parse().ok())?,
             hand: words.iter().any(|w| w == "--hand"),
+            attack: words.iter().any(|w| w == "--attack"),
             lang: value("--lang").unwrap_or_else(|| "ar".into()),
         })
     }

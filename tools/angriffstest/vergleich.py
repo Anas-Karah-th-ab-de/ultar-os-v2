@@ -9,7 +9,8 @@ Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md,
   vergleich.py ultar-innen <serial.log> <service files>  Ultar's services after the start and what each may do
   vergleich.py selbsttest
   vergleich.py app     <log>                  the lines of the same attacking program (ultar-launcher-testapp
-                                              attack): Ultar's app cell (launcher-e2e.sh) or Ubuntu's user
+                                              attack): Ultar's app cell (launcher-e2e.sh), the cell of a Linux
+                                              program there (foreign-app-kern.sh ATTACK=1) or Ubuntu's user
   vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md>   both runs side by side
 
 The attacker side runs in the attacker's network namespace as root and prints one JSON line, like angriff.py.
@@ -239,6 +240,24 @@ def app(path):
     return {"app": {"angriffe": res, "forks": int(forks[-1]) if forks else None} if res else None}
 
 
+def app_tabelle(eigene, fremd, ubuntu):
+    """The table of the same program in three places: Ultar's cell of a native app, its cell of a Linux program of
+    another system, and Ubuntu's user (each the "app" part of a run, or None)"""
+    seiten = [(d or {}).get("angriffe", {}) for d in (eigene, fremd, ubuntu)]
+
+    def att(d, name):
+        r = d.get(name)
+        if r is None:
+            return "–"
+        return "abgewehrt" if r["blockiert"] else "gelungen" + (f" ({', '.join(r['was'])})" if r["was"] else "")
+    rows = [f"| {label} | " + " | ".join(att(d, name) for d in seiten) + " |"
+            for name, label in APP_ROWS if any(name in d for d in seiten)]
+    if not rows:
+        return []
+    return ["", "| Dasselbe angreifende Programm | Ultar: App | Ultar: Linux-Programm (Fremd-App) | Ubuntu: Programm der Person |",
+            "|---|---|---|---|"] + rows
+
+
 def bericht(ultar_path, ubuntu_path, out_json, out_md):
     a, b = json.load(open(ultar_path)), json.load(open(ubuntu_path))
 
@@ -261,6 +280,7 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
             "offen_nachher": s2.get("tcp_offen", []),
             "innen": r.get("innen"),
             "app": r.get("app"),
+            "app_fremd": r.get("app_fremd"),
             "system": r.get("system", ""),
         }
     U, B = ext(a), ext(b)
@@ -298,17 +318,28 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
             ("Ubuntu innen: Setuid-Programme", "–", str(len(bi.get("setuid_dateien", [])))),
             ("Ubuntu innen: Systemaufruf-Filter für Nutzerprogramme (Seccomp)", "–", bi.get("seccomp_nutzer", "?")),
         ]
-    ua, ba = (U.get("app") or {}).get("angriffe", {}), (B.get("app") or {}).get("angriffe", {})
-
-    def att(d, name):
-        r = d.get(name)
-        if r is None:
-            return "–"
-        return "abgewehrt" if r["blockiert"] else "gelungen" + (f" ({', '.join(r['was'])})" if r["was"] else "")
-    rows += [(f"App-Angriff: {label}", att(ua, name), att(ba, name)) for name, label in APP_ROWS if name in ua or name in ba]
     md = ["| Prüfung | Ultar | Ubuntu |", "|---|---|---|"] + [f"| {r[0]} | {r[1]} | {r[2]} |" for r in rows]
+    md += app_tabelle(U["app"], U["app_fremd"], B["app"])
     open(out_md, "w").write("\n".join(md) + "\n")
     print("\n".join(md))
+
+
+def selbsttest_app():
+    """the attacking program's lines from three logs in one table"""
+    with tempfile.TemporaryDirectory() as t:
+        def seite(text):
+            log = os.path.join(t, "app.log")
+            open(log, "w").write(text)
+            return app(log)["app"]
+        eigene = seite("LAUNCHER: evil: ATTACK mount blocked\r\nLAUNCHER: evil: ATTACK fork_bomb blocked\r\nx FORKS 9\r\n")
+        fremd = seite("FREMD: ATTACK mount blocked\r\nFREMD: ATTACK fork_bomb ESCAPED 64\r\nFREMD: FORKS 64\r\n")
+        ubuntu = seite("VI app ATTACK mount blocked\nVI app ATTACK network ESCAPED 4711\n")
+    assert (eigene["forks"], fremd["forks"], ubuntu["forks"]) == (9, 64, None)
+    zeilen = app_tabelle(eigene, fremd, ubuntu)[3:]
+    assert zeilen == ["| Netzdienst ohne Erlaubnis erreichen | – | – | gelungen (4711) |",
+                      "| 64 Prozesse starten | abgewehrt | gelungen (64) | – |",
+                      "| Dateisystem einhängen | abgewehrt | abgewehrt | abgewehrt |"], zeilen
+    assert app_tabelle(None, None, None) == []
 
 
 def selbsttest():
@@ -343,6 +374,7 @@ if __name__ == "__main__":
     if not a:
         sys.exit(__doc__)
     if a[0] == "selbsttest":
+        selbsttest_app()
         selbsttest()
         sys.exit(0)
     if a[0] == "bericht":

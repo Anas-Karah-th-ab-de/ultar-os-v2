@@ -12,6 +12,9 @@
 # closed by its own button), FILE=<.deb | .msi | .exe> (default mousepad.deb of the area; Windows programs need an
 # area with the component "windows"), SHOT is then the beginning of the pictures' names. Last line then:
 # "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
+# ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
+# tools/angriffstest compares its lines "FREMD: ATTACK …" with those of a native app and of Ubuntu). Last line then:
+# "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
 # copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
 set -euo pipefail
@@ -20,7 +23,7 @@ AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
 FILE="${FILE:-$AREA/mousepad.deb}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$FILE" ] \
+[ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}" = 1 ]; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -28,14 +31,26 @@ if [ -z "${APP_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target x86_64-unknown-linux-gnu \
     -p ultar-compositor --bin ultar-compositor -p ultar-wayland --bin ultar-wayland \
     -p ultar-foreign --bin ultar-foreign --example componenttest \
-    -p ultar-launcher --bin ultar-launcher --example foreignapp
+    -p ultar-launcher --bin ultar-launcher --bin ultar-launcher-testapp --example foreignapp
   APP_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
 WORK=$(mktemp -d); trap '"${AS_ROOT[@]}" rm -rf "$WORK"' EXIT
 truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
-for b in ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest; do
+PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest"
+if [ "${ATTACK:-0}" = 1 ]; then
+  # the attacking program as a package like any other: what it is to do and what it says lie in its own home
+  PROGRAMS="$PROGRAMS ultar-launcher-testapp"
+  P="$WORK/paket"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
+  cp "$APP_BIN/ultar-launcher-testapp" "$P/usr/bin/ultar-angriff"; strip "$P/usr/bin/ultar-angriff"
+  printf 'Package: ultar-angriff\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: attack\n' \
+    >"$P/DEBIAN/control"
+  printf '[Desktop Entry]\nType=Application\nName=Angriff\nExec=/usr/bin/ultar-angriff attack --args %s --report %s\n' \
+    /data/attack.args /data/attack.txt >"$P/usr/share/applications/ultar-angriff.desktop"
+  FILE="$WORK/ultar-angriff.deb"; dpkg-deb --root-owner-group --build "$P" "$FILE" >/dev/null; rm -rf "$P"
+fi
+for b in $PROGRAMS; do
   cp "$APP_BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true
   mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
 done
@@ -63,6 +78,17 @@ if [ "${HAND:-0}" = 1 ]; then
   if grep -aqiE "kernel panic|PANIK" "$SHOT.log"; then echo "FAIL  FOREIGN-FENSTER (kernel panic)"; exit 1; fi
   if grep -aq "^FOREIGN-FENSTER: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^FOREIGN-FENSTER: ALLES OK' "$LOG")"; exit 0; fi
   echo "FAIL  FOREIGN-FENSTER"; tail -20 "$LOG"; tr -d '\r' <"$SHOT.log" | grep -avE "^\s*$" | tail -30; exit 1
+fi
+if [ "${ATTACK:-0}" = 1 ]; then
+  SMP="${SMP:-2}" MEM="${MEM:-3072}" WAIT="${WAIT:-2400}" timeout 3000 python3 tools/kern-test/foreign-app-qemu.py \
+    "$WORK/esp.img" "$WORK/disk.img" "$WORK/none.png" "/bin/foreignapp --bin /bin --file /data/$name --groups --attack" \
+    > "$LOG" 2>&1 || true
+  grep -aE "^FREMD" "$LOG" | tr -d '\r' || true
+  if grep -aiqE "kernel panic|PANIK" "$LOG"; then echo "FAIL  FOREIGN-ANGRIFF (kernel panic)"; exit 1; fi
+  if grep -aq "^FOREIGN-ANGRIFF: ALLES OK" "$LOG" && grep -aq "FOREIGN-APP-KERN: ALLES OK" "$LOG"; then
+    echo "ok    $(grep -a '^FOREIGN-ANGRIFF: ALLES OK' "$LOG" | tr -d '\r')"; exit 0
+  fi
+  echo "FAIL  FOREIGN-ANGRIFF"; tr -d '\r' <"$LOG" | grep -avE "^\s*$" | tail -40; exit 1
 fi
 SHOT="${SHOT:-out/foreign-app-kern.png}"
 mkdir -p "$(dirname "$SHOT")"

@@ -11,15 +11,18 @@
 //! ```text
 //! foreignapp --bin DIR --deb FILE [--groups] [--draw SECONDS] [--component PROGRAM]
 //! foreignapp --bin DIR --file FILE --hand [--groups] [--lang LANG]
+//! foreignapp --bin DIR --file FILE --attack [--groups]
 //! ```
 //!
-//! With `--file` any program file of another system is installed (`.deb`, `.msi`, `.exe`), and
-//! with `--hand` the driver works the app on the screen (`hand.rs`, `foreign-fenster.py`).
+//! With `--file` any program file of another system is installed (`.deb`, `.msi`, `.exe`), with
+//! `--hand` the driver works the app on the screen (`hand.rs`, `foreign-fenster.py`), and with
+//! `--attack` the package holds the attacking program of the launcher's test (`attack.rs`).
 //!
 //! Runs as root. `DIR` holds the static `ultar-launcher`, `ultar-foreign`,
 //! `ultar-compositor` and `ultar-wayland`; the data disk holds the Linux area at
 //! `/data/foreign/linux`.
 
+mod attack;
 mod hand;
 mod world;
 
@@ -224,17 +227,25 @@ fn remove(world: &World, settings: &ultar_bus::Client, apps: &[String]) {
 
 fn main() {
     let args = Args::parse().unwrap_or_else(|| {
-        println!("foreignapp --bin DIR --deb|--file FILE [--groups] [--draw SECONDS | --hand]");
+        println!(
+            "foreignapp --bin DIR --deb|--file FILE [--groups] [--draw SECONDS | --hand | --attack]"
+        );
         std::process::exit(2)
     });
     let world = World::start(&args).unwrap_or_else(|e| fail(&format!("setup: {e}")));
     let settings = world.client("app.settings");
     service_ready(&settings);
     let (uid, apps) = install(&world);
-    run_and_stop(&world, uid, &args);
+    let attacked = args.attack.then(|| attack::run(&world, uid, &args));
+    if attacked.is_none() {
+        run_and_stop(&world, uid, &args);
+    }
     remove(&world, &settings, &apps);
     world.stop();
     // the component „Linux-Programme“ as the service installs it, on this kernel
     component_test();
+    if let Some(said) = attacked {
+        println!("FOREIGN-ANGRIFF: ALLES OK ({said})");
+    }
     println!("FOREIGN-APP-KERN: ALLES OK");
 }

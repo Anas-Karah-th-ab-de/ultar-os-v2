@@ -14,7 +14,8 @@
 #           (ubuntu-innen.py: listening sockets, processes and their users, set-uid programs, system call filter).
 # Then the same attacking program on both (APP=0: not): ultar-launcher-testapp, the malicious app of the launcher
 # test - on Ultar as a store app in its cell on the Ultar kernel (tools/kern-test/launcher-e2e.sh, shipped launcher
-# settings), on Ubuntu as an ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
+# settings) and as a Linux program of another system from a package (foreign-app-kern.sh ATTACK=1), on Ubuntu as an
+# ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
 # "vergleich.sh ultar|ubuntu instanz" only starts the system on that network and waits (a test instance for an
 # attack of one's own, tools/angriffstest/prompt.md): attacker shell `sudo ip netns exec vgk1 bash`.
 # Needs root or sudo -n (bridge, tap, the namespace); QEMU runs as the caller. ACCEL=kvm|tcg (default: kvm when
@@ -179,6 +180,10 @@ if [ "$SYS" = ultar ] && [ "${APP:-1}" = 1 ]; then
   t=$(date +%s)
   LOG="$OUT/ultar-app.log" VERBOSE=1 bash tools/kern-test/launcher-e2e.sh >"$OUT/ultar-app.out" 2>&1
   echo "$(( $(date +%s) - t )) s  app ($(tail -1 "$OUT/ultar-app.out"))"
+  # and once more as a Linux program of another system (OFFEN-PLAN 7.22 a): from a package, in the cell of such an app
+  t=$(date +%s)
+  LOG="$OUT/ultar-fremd.log" ATTACK=1 bash tools/kern-test/foreign-app-kern.sh >"$OUT/ultar-fremd.out" 2>&1
+  echo "$(( $(date +%s) - t )) s  fremd-app ($(tail -1 "$OUT/ultar-fremd.out"))"
 fi
 
 # ---- one file per system
@@ -200,10 +205,11 @@ if sysname == "ubuntu":
     d.update(tool("innen", f"{out}/ubuntu-serial.log"))
     d.update(tool("app", f"{out}/ubuntu-serial.log"))
 else:
-    try:
-        d.update(tool("app", f"{out}/ultar-app.log"))
-    except OSError:
-        pass
+    for key, log in (("app", "ultar-app.log"), ("app_fremd", "ultar-fremd.log")):
+        try:
+            d[key] = tool("app", f"{out}/{log}").get("app")
+        except OSError:
+            pass
     # which services run after the start and what each may do: the start protocol against the service files
     d.update(tool("ultar-innen", f"{out}/ultar-serial.log", "rootfs/etc/ultar/services"))
 json.dump(d, open(f"{out}/{sysname}.json", "w"), indent=1, ensure_ascii=False)
