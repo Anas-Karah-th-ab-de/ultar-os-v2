@@ -104,6 +104,12 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
   relativen Pfaden erlaubt – keine Verweise, keine Geräte. Den Compositor findet die App über
   `ULTAR_COMPOSITOR`, Sprache und Aussehen über `ULTAR_LANG`, `ULTAR_THEME` …; Startargumente sind dafür
   nicht nötig. Nur Apps, die Teil des Abbilds sind, nennen ein Programm des Systems (`/usr/bin/…`).
+- **Was die App am Bus darf**, steht nur in `[permissions] bus`: `dienst.methode` oder `dienst.*` (sie ruft das),
+  `fd:dienst.methode` (… und gibt eine offene Datei mit), `hears:thema` (sie abonniert es), `tells:thema` (sie
+  veröffentlicht es), `offers:dienst` (sie bietet ihn an); höchstens 256 Einträge. Die Regeln der eigenen Apps in
+  `rootfs/etc/ultar/bus-policy.toml` macht `python3 tools/bus-regeln.py` daraus; von Hand wird dort für eine App
+  mit Manifest nichts geschrieben (Test `ultar-launcher/tests/app_manifests.rs`). Was jede App darf (Regel `app.*`:
+  Benachrichtigungen, Stand der Aktualisierung …), braucht keinen Eintrag, ein leeres `bus` aber heißt: kein Bus.
 - Profil der Zelle: System-Apps `app.system`, Fremd-Apps `app.standard` (UMBAU-PLAN §3.7). Eine App kann ihr Profil nie selbst erweitern.
 - Jedes Recht braucht im Store-Eintrag eine arabische Begründung „wofür“.
 - **Offen:** `ultar-pkg::Manifest` hat heute nur `permissions`/`services` als Liste. Die Felder `form`, `needs`, `agent`, `limits` müssen ergänzt werden, bevor die erste App nach diesen Regeln paketiert wird.

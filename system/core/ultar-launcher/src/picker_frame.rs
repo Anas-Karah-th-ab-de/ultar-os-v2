@@ -61,7 +61,7 @@ impl Launcher {
         let declared = crate::foreign::is_foreign_id(&id)
             || core
                 .manifest(&id)
-                .is_ok_and(|m| (m.bus.iter()).any(|c| c == "launcher.pick" || c == "launcher.*"));
+                .is_ok_and(|m| crate::busnames::calls(&m.bus, "launcher.pick"));
         let window = (core.instances.iter())
             .any(|((app, role), i)| *app == id && *role == Role::Ui && i.state.is_active());
         declared && window

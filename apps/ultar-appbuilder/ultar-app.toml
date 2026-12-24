@@ -24,7 +24,7 @@ optional    = []
 # a launcher call (the launcher checks the signature and asks for an administrator).
 # `appbuilder`: the service program below offers the agent actions to the local helper as
 # `app.km-code-craft.appbuilder`; who may call it is the bus policy's matter (the helper only).
-bus         = ["launcher.install", "appbuilder"]
+bus         = ["launcher.install", "offers:appbuilder"]
 files       = ["documents:rw", "app:data:rw"]
 network     = "none"
 # Needed for the [service] program; it does not stay (see below).

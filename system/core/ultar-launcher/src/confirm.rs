@@ -138,7 +138,7 @@ pub fn widens(old: &Manifest, new: &Manifest) -> bool {
     !new.declared.within(old.declared)
         || (new.network_allowed && !old.network_allowed)
         || (new.lan && !old.lan)
-        || more(&new.bus, &old.bus)
+        || crate::busnames::more(&new.bus, &old.bus)
         || more(&new.files, &old.files)
         || new.kernel_rights & !old.kernel_rights != 0
         || (new.camera && !old.camera)

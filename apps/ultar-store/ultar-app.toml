@@ -33,6 +33,33 @@ schemes     = ["store"]
 # the Store puts into the person's Downloads area; the service `foreign` takes them from
 # there (foreign.runtime_update), checks them against the device's built-in keys and asks an
 # administrator itself. The Store only reads the area's state (foreign.runtime_state).
+# The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
+# launcher to list, start, install and uninstall. The launcher
+# still verifies every package signature itself; the store never touches packages or cells
+# directly. It holds `launcher.store`, not `launcher.admin` (OFFEN-PLAN 2.11): the launcher
+# installs a new app, an update that wants more than the installed version, and removes
+# any app only after an administrator confirmed it in the system dialog
+# (sysdialog.authenticate, asked by the launcher); an update without new rights goes
+# through without a question.
+# It follows updates.auto_apps (and the shared updates.metered / updates.window.*
+# rules) to install available app updates by itself, and reads net.state to know
+# whether the connection is metered. Exactly those settings, nothing else.
+# Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
+# and posts the update notification with the rights every app has (notify.post,
+# notify.take_invoked, topic notify.invoked: rule app.* above).
+# Runtime components („Linux programs“, „Windows programs“, „Android apps“) come from the
+# Store as two downloaded files: it reads the Linux area's state (foreign.runtime_state),
+# asks the foreign service to install from those files (foreign.runtime_update – the service
+# checks them against the device's built-in keys and asks an administrator itself) and
+# follows that job (foreign.progress). Nothing else of the foreign service.
+# When an installation has no room it asks the launcher what the launcher itself can free
+# (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
+# items freed (launcher.free), likewise the cache folders of apps that do not run
+# (launcher.cache_items, launcher.cache_free); it follows the launcher's part of an installation
+# (launcher.progress).
+# The app page shows the versions the launcher installed (launcher.history) and goes back to
+# the kept version before the last update (launcher.rollback) – the launcher asks an
+# administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 bus         = [
     "launcher.list",
     "launcher.start",
@@ -49,7 +76,8 @@ bus         = [
     "settings.get",            # updates.auto_apps, updates.metered, updates.window.*, updates.notify
     "foreign.runtime_state",   # which runtime components are installed
     "foreign.runtime_update",  # hand a downloaded component to the service
-]
+               "offers:store", "hears:settings.changed", "hears:net.state", "hears:foreign.progress",
+               "hears:launcher.progress"]
 # app:data – the saved error report and the verified catalogue cache;
 # downloads – the two files of a runtime component, where the service `foreign` looks for them;
 # removable – a stick with a signed catalogue (the page "Offline sources"), read-only

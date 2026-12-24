@@ -17,7 +17,7 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_ARGS: usize = 32;
 /// Longest argument or path.
 pub const MAX_TEXT: usize = 256;
-/// Most bus calls or file areas a manifest declares.
+/// Most file areas a manifest declares.
 pub const MAX_NAMES: usize = 64;
 
 /// Why a manifest was refused.
@@ -258,7 +258,7 @@ pub struct Manifest {
     pub declared: PermissionSet,
     /// `network = "allowed"` (for system apps granted at installation).
     pub network_allowed: bool,
-    /// Bus calls it declares.
+    /// What it does on the bus ([`crate::busnames`]).
     pub bus: Vec<String>,
     /// File areas it declares.
     pub files: Vec<String>,
@@ -436,7 +436,7 @@ impl Manifest {
             service,
             declared,
             network_allowed,
-            bus: name_list(raw.permissions.bus)?,
+            bus: crate::busnames::list(raw.permissions.bus)?,
             files: name_list(raw.permissions.files)?,
             kernel_rights: kernel_rights(&raw.permissions.kernel)
                 .ok_or(ManifestError::Permission)?,

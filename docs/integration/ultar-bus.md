@@ -27,7 +27,7 @@ daemon crate `system/core/ultar-busd` (arguments, shipped policy, app identities
 | Client | `src/client/` (`mod.rs`, `link.rs`, `subscription.rs`, `service.rs`, `kept.rs`) |
 | Frames with descriptors | `src/fds.rs` |
 | Daemon `ultar-busd` | `system/core/ultar-busd/src/` (`main.rs`, `args.rs`, `apps.rs`, `budget.rs`, `enforce.rs`, `tokens.rs`); message table ar/en/de in `ultar-bus/src/msg.rs` |
-| Shipped policy | `rootfs/etc/ultar/bus-policy.toml` |
+| Shipped policy | `rootfs/etc/ultar/bus-policy.toml`; the rules of apps with a manifest are made by `tools/bus-regeln.py` ([ultar-launcher.md](ultar-launcher.md), "Bus identity per app") |
 
 Dependencies: `serde` (derive), `postcard` (`alloc` only; pulls `cobs` → `thiserror`, all pure Rust). Dev only: `toml`.
 No tokio, no libc, no `unsafe` (`#![forbid(unsafe_code)]`). Static build verified:

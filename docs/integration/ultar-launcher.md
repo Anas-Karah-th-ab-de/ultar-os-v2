@@ -118,11 +118,16 @@ and a revoke stops the app (a connected client keeps the rights of its `Hello`).
   and re-reads the map when it changed (`ultar-busd/src/apps.rs`: ids outside the range, `system.*`/`app.shared`
   names, a foreign or writable file → nobody). The policy then applies per app id (`app.settings`, `app.files`,
   `app.store`, `app.phone`, `app.km-code-craft.appbuilder`, plus `app.*`); an app without declarations has
-  neither the socket nor a line. The test `tests/app_manifests.rs`
-  `what_the_policy_gives_an_app_its_manifest_declares` keeps the two together (2026-12-23: editor, PDF reader,
-  documents and media declared nothing and had no bus at all – "Open", "Save as", printing and signing did
-  nothing). Limit: the manifest's `bus` list is a declaration, the policy is the
-  rule – policy rules are written by hand, not generated from `bus` ∩ grants (store apps get only `app.*`).
+  neither the socket nor a line.
+* **One place for an app's bus rights** (OFFEN-PLAN 2.7, 2026-12-24): the manifest's `bus` list. Its entries say what
+  the app does with a name (`src/busnames.rs`: a call, `fd:` a call with an open file, `hears:`, `tells:`, `offers:`;
+  at most 256), and `tools/bus-regeln.py` makes the rules of the system's own apps in `bus-policy.toml` from them
+  (section `# >>> Rules of the apps`). A rule somebody wrote by hand for an app with a manifest is taken over with
+  `--uebernehmen`. The test `tests/app_manifests.rs` `an_app_may_do_on_the_bus_exactly_what_its_manifest_declares`
+  reads both files itself and compares them (2026-12-23: editor, PDF reader, documents and media declared nothing and
+  had no bus at all – "Open", "Save as", printing and signing did nothing). An update asks an administrator when its
+  list holds more than the installed one; an entry without a kind (manifests before 2026-12-24) covers every use of
+  its name. Limit: an app of another publisher gets the rule `app.*` and no rule of its own, whatever it declares.
 
 ### Wiring
 

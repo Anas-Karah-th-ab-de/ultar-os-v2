@@ -24,7 +24,7 @@ multi_window = false
 # The mesh: the devices (mesh.state), ask a device to show its screen, send the pointer and
 # keys, end the session, and the session's picture (mesh.view). The viewed device decides:
 # its person says yes first, and only a paired device with the right "control" may ask.
-bus         = ["mesh.view_start", "mesh.view_input", "mesh.view_stop", "mesh.state", "mesh.view"]
+bus         = ["mesh.view_start", "mesh.view_input", "mesh.view_stop", "hears:mesh.state", "hears:mesh.view"]
 network     = "none"
 background  = false
 

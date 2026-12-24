@@ -30,7 +30,7 @@ network     = "none"
 # The bus: only the service program below uses it. It offers the service `office` to the local
 # helper as `app.office-suite`; who may call it is the bus policy's matter
 # (rootfs/etc/ultar/bus-policy.toml: the helper only).
-bus         = ["office"]
+bus         = ["offers:office"]
 # Needed for the [service] program; it does not stay (see below).
 background  = true
 
