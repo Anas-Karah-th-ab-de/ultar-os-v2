@@ -269,6 +269,7 @@ files.contents.beside = Wähle einen Eintrag, um ihn allein herauszuziehen, oder
 files.start = Start
 files.start.pinned = Angeheftet
 files.start.recent = Zuletzt benutzt
+files.start.show = Im Ordner zeigen
 files.start.none = Hier erscheinen die Dateien, die du öffnest.
 files.start.hint = Start ist die erste Seite des Fensters. Nirgends wird ein Pfad getippt: der Pfad besteht aus Knöpfen; Strg+L macht ihn nur bei Bedarf zum Feld.
 files.device = Dieses Gerät

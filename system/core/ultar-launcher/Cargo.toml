@@ -45,6 +45,8 @@ name = "foreignapp"
 path = "examples/foreignapp/main.rs"
 
 [dev-dependencies]
+# (tests/handover_apps.rs: a document of the editor over the real launcher)
+ultar-editor = { path = "../../../apps/ultar-editor" }
 # The stand-in system dialog of the helper's run in QEMU (examples/launchtest/helper.rs), the
 # session service's stored state (examples/appstest).
 ultar-svckit = { path = "../ultar-svckit", features = ["testkit"] }

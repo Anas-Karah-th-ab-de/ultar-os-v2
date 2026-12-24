@@ -9929,6 +9929,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-brand",
  "ultar-bus",
+ "ultar-editor",
  "ultar-i18n",
  "ultar-ident",
  "ultar-init",
