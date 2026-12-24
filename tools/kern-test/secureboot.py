@@ -248,10 +248,10 @@ def esl(kind, owner, data):
     return guid_bin(kind) + struct.pack("<III", 28 + 16 + len(data), 0, 16 + len(data)) + guid_bin(owner) + data
 
 
-def auth(name, vendor, attrs, body, key, crt):
+def auth(name, vendor, attrs, body, key, crt, day=19):
     """EFI_VARIABLE_AUTHENTICATION_2 + body: PKCS#7 (detached, SHA-256, no attributes) of name (UTF-16) ||
     vendor GUID || attributes || time stamp || body, signed with key/crt."""
-    stamp = struct.pack("<HBBBBBBIhBB", 2026, 12, 19, 0, 0, 0, 0, 0, 0, 0, 0)
+    stamp = struct.pack("<HBBBBBBIhBB", 2026, 12, day, 0, 0, 0, 0, 0, 0, 0, 0)
     data = name.encode("utf-16-le") + guid_bin(vendor) + struct.pack("<I", attrs) + stamp + body
     sig = subprocess.run(["openssl", "cms", "-sign", "-binary", "-noattr", "-md", "sha256", "-outform", "DER",
                           "-signer", crt, "-inkey", key], input=data, capture_output=True, check=True).stdout
@@ -331,6 +331,90 @@ def sb_lebenszyklus(loader_sb):
 
 
 KERNEL_UP = r"Ultar-Kern \d|\[w\^x\]"
+
+
+GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+SECURITY_VIOLATION = 1 << 63 | 26
+
+
+def hand_over(name, vars_, updates, signed):
+    """A start of sb-auth.efi with `updates` = [(variable, attributes, auth file content)]: what the firmware's
+    SetVariable answered to each (None: no answer)."""
+    prog = os.path.join(W, "sb-auth.efi")
+    if signed:
+        prog = authenticode(prog, os.path.join(W, "sb-auth-sb.efi"))
+    img = sb.build(name, prog, sb.KERNEL, sb.KERNEL, sb.table())
+    off, _ = sb.part(img, "ULTAR-EFI")
+    lines = []
+    for i, (var, attrs, data) in enumerate(updates):
+        f = os.path.join(W, name, f"u{i}.bin")
+        open(f, "wb").write(data)
+        subprocess.run(["mcopy", "-i", f"{img}@@{off}", f, f"::/EFI/ULTAR/U{i}.BIN"], check=True)
+        lines.append(f"{var} {attrs:x} U{i}.BIN\n")
+    txt = os.path.join(W, name, "auth.txt")
+    open(txt, "w").write("".join(lines))
+    subprocess.run(["mcopy", "-i", f"{img}@@{off}", txt, "::/EFI/ULTAR/AUTH.TXT"], check=True)
+    log = boot(img, vars_, r"SB-AUTH: all done", code=CODE_SB, secure=True, timeout=120)
+    got = dict(re.findall(r"SB-AUTH: U(\d+)\.BIN ([0-9a-f]{16})", log))
+    return [int(got[str(i)], 16) if str(i) in got else None for i in range(len(updates))]
+
+
+def sb_auth(loader_sb):
+    """OFFEN-PLAN 7.26: the same life cycle with signed updates through the firmware's own SetVariable (sb-auth.efi),
+    which checks signature, signer and time stamp: enrolment in setup mode, then with Secure Boot on an added db key
+    and a revocation signed by KEK; a foreign key, a missing signature and an older time stamp are refused."""
+    g = open(os.path.join(KEYS, "owner.guid")).read().strip()
+    pair = lambda n: [os.path.join(KEYS, n + ".key"), os.path.join(KEYS, n + ".crt")]
+    der = lambda crt: subprocess.run(["openssl", "x509", "-in", crt, "-outform", "DER"], capture_output=True, check=True).stdout
+    entry = lambda crt: esl(CERT_X509, g, der(crt))
+    attrs, append = 0x27, 0x67
+    # keys of someone else: the same names, another owner
+    d2 = os.path.join(W, "fremd")
+    os.makedirs(d2, exist_ok=True)
+    for n in ("KEK", "db"):
+        subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "30",
+                        "-subj", f"/CN=second {n}/", "-keyout", os.path.join(d2, n + ".key"),
+                        "-out", os.path.join(d2, n + ".crt")], check=True, stderr=subprocess.DEVNULL)
+    second = [os.path.join(d2, "KEK.key"), os.path.join(d2, "KEK.crt")]
+    neu = os.path.join(W, "loader-auth2.efi")
+    subprocess.run(["sbsign", "--key", os.path.join(d2, "db.key"), "--cert", os.path.join(d2, "db.crt"), "--output", neu,
+                    os.path.join(W, "loader-labor.efi")], check=True, stderr=subprocess.DEVNULL)
+    kern = image("sba-k7.efi", 7)
+
+    def starts(name, loader, v):
+        img = sb.build(name, loader, kern, sb.KERNEL, sb.table())
+        return boot(img, v, r"Access Denied|Security Violation|\[boot\] slot a", code=CODE_SB, secure=True, timeout=240)
+
+    v = shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", os.path.join(W, "sba-vars.fd"))
+    # db and KEK before PK: setting PK ends the setup mode (the order of `sb.sh auth`)
+    got = hand_over("sba1", v, [
+        ("db", attrs, auth("db", IMAGE_SECURITY_DB, attrs, entry(pair("db")[1]), *pair("KEK"))),
+        ("KEK", attrs, auth("KEK", GLOBAL_VARIABLE, attrs, entry(pair("KEK")[1]), *pair("PK"))),
+        ("PK", attrs, auth("PK", GLOBAL_VARIABLE, attrs, entry(pair("PK")[1]), *pair("PK")))], signed=False)
+    check("SB .auth: setup mode takes db, KEK and PK as signed updates", got == [0, 0, 0], str(got))
+    log = starts("sba2-ohne", os.path.join(W, "loader-labor.efi"), v)
+    check("SB .auth: ... from then on an unsigned loader is refused", firmware_refused(log) and "[boot]" not in log, log[-300:])
+    log = starts("sba3-mit", loader_sb, v)
+    check("SB .auth: ... and the db-signed one starts", "[boot] slot a" in log, log[-300:])
+    revoke = esl(CERT_SHA256, g, authenticode_sha256(loader_sb))
+    got = hand_over("sba4", v, [
+        ("dbx", append, auth("dbx", IMAGE_SECURITY_DB, append, revoke, *second)),
+        ("db", append, auth("db", IMAGE_SECURITY_DB, append, entry(os.path.join(d2, "db.crt")), *second)),
+        ("db", attrs, auth("db", IMAGE_SECURITY_DB, attrs, entry(os.path.join(d2, "db.crt")), *pair("KEK"), day=1)),
+        ("PK", attrs, auth("PK", GLOBAL_VARIABLE, attrs, entry(second[1]), *second)),
+        ("db", append, revoke)], signed=True)
+    check("SB .auth: foreign KEK (dbx, db), older time stamp, foreign PK and a bare list are refused",
+          len(got) == 5 and None not in got and 0 not in got and got[:4] == [SECURITY_VIOLATION] * 4, str([x and hex(x) for x in got]))
+    log = starts("sba5-noch", loader_sb, v)
+    check("SB .auth: ... nothing changed, the loader still starts", "[boot] slot a" in log, log[-300:])
+    got = hand_over("sba6", v, [
+        ("db", append, auth("db", IMAGE_SECURITY_DB, append, entry(os.path.join(d2, "db.crt")), *pair("KEK"), day=20)),
+        ("dbx", append, auth("dbx", IMAGE_SECURITY_DB, append, revoke, *pair("KEK"), day=20))], signed=True)
+    check("SB .auth: a second db key and a revocation signed by KEK are taken", got == [0, 0], str(got))
+    log = starts("sba7-alt", loader_sb, v)
+    check("SB .auth: ... the revoked loader is refused", firmware_refused(log) and "[boot]" not in log, log[-300:])
+    log = starts("sba8-neu", neu, v)
+    check("SB .auth: ... the loader signed by the added key starts", "[boot] slot a" in log, log[-300:])
 
 
 def efi_from(disk, part, path, dst):
@@ -845,6 +929,7 @@ def run():
     only = [p for p in os.environ.get("SB_NUR", "").split(",") if p]
     for name, part in (("secure_boot", lambda: secure_boot(vars_sb, loader_sb)),
                        ("sb_lebenszyklus", lambda: sb_lebenszyklus(loader_sb)),
+                       ("sb_auth", lambda: sb_auth(loader_sb)),
                        ("release_chain", lambda: release_chain(vars_sb)), ("rollback", rollback),
                        ("system_floor", system_floor), ("tpm", lambda: tpm(vars_sb, loader_sb)),
                        ("tpm_fault", lambda: tpm_fault(vars_sb, loader_sb)),
