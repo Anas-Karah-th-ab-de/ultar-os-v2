@@ -60,6 +60,15 @@ ultar-llm serve --model mock:          # Test-Engine ohne Modell (Schnittstellen
   (mit systemd-Dienst `ultar-llm.service` bzw. Nutzer-Dienst). Modelle nach `/var/lib/ultar/models`.
 - Grafikkarte: Features `gpu-vulkan` / `gpu-cuda` (dann nicht mehr vollständig statisch). Standard ist CPU.
 
+## AVX2 (seit 24.12.2026, OFFEN-PLAN 3.17)
+Das `ultar-llm` im Abbild läuft auf jedem PC; llama.cpp rechnet darin nur mit SSE2. Daneben liegt der ebenso statische
+Bau für x86-64-v3 (`scripts/build-ultar-llm-avx2.sh` → `/usr/lib/ultar/llm-avx2`, im Release-Bau über `LLM_AVX2_DIR`).
+`serve` übergibt an ihn, wenn Prozessor und Kern AVX2 tragen (`src/cpubuild.rs`; nach der Grafikeinheit gefragt);
+`ULTAR_LLM_AVX2=0` schaltet das ab. `ultar-llm version` nennt den Bau (`AVX2`).
+Gemessen am 24.12.2026 unter Linux (WSL, i9-10885H, 6 Fäden, neben laufenden Bauten, Gemma 3 4B Q4_K_M, je zwei Läufe):
+Einlesen 1,0–1,4 → 6,2 Token/s, Erzeugen 0,25–0,30 → 0,50–0,62 Token/s; am Gerät noch nicht gemessen.
+Welcher Bau am Gerät wirklich rechnet, prüft `tools/helfer/geraet-modell.sh` (über SSH, liest nur und stellt eine Frage).
+
 ## Rechenkern `infer` (eigener Rechenweg auf der Grafik, seit 13.12.2026)
 Der Bau mit Grafikeinheit (`gpu-vulkan`, `scripts/build-ultar-llm-gpu.sh`) enthält zusätzlich den eigenen
 Rechenweg `ultar-infer` (Feature `infer`; Fachdokument `docs/integration/ultar-infer.md`, Abschnitt „Im Dienst“).

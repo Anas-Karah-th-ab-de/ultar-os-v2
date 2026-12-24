@@ -73,6 +73,9 @@ pub enum Trouble {
     Gone,
     /// The caller stopped the answer ([`CancelAnswers`]).
     Stopped,
+    /// The limit for the person's own key at a provider is reached (`llmcloud.set_limits`);
+    /// nothing was sent.
+    Limit,
 }
 
 impl Trouble {

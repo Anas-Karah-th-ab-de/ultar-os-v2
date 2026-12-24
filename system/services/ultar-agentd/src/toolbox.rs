@@ -423,7 +423,7 @@ impl BusTools<'_> {
             .or_else(|| self.run_codewerk(name, call))
             .or_else(|| self.run_docs(name, call))
             .or_else(|| self.run_find(name, call))
-            .or_else(|| self.run_tasks(name));
+            .or_else(|| self.run_tasks(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
 

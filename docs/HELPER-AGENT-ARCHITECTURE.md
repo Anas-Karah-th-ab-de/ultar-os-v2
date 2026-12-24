@@ -80,7 +80,7 @@ Lizenz, vor einer Auslieferung mit einem Produkt rechtlich zu klären)**.
 |---|---|---|
 | MCP | Ein MCP-Server ist ein fremdes Programm mit eigenen Werkzeugen. Der Helfer darf keine Programme starten; nötig sind ein eigener Dienst in einer Zelle, ein Bus-Vertrag, eine Freigabe je Server und Werkzeug und die Behandlung aller Antworten als Daten von außen | Entscheidung des Inhabers, dann `ultar-mcpd` mit `rmcp` (nur Client, stdio) |
 | Browser bedienen | braucht eine Fernsteuer-Schnittstelle in Ultar Web und eine Bestätigung vor Absenden, Kauf und Anmeldung | WebDriver von WPE prüfen |
-| Protokolle lesen | `log.read_all` zeigt freien Text aller Dienste | Entscheidung: gefilterte Sicht (Stufe ab Warnung, ohne Text) |
+| Protokolle lesen | `log.read_all` zeigt freien Text aller Dienste | **gefilterte Sicht gebaut (24.12.2026):** `log.troubles` und das Werkzeug `problems` – ab Warnung, nur Dienst, Schlüssel, Anzahl, Zeit; das Recht am Bus (eine Zeile in `bus-policy.toml`) bestätigt der Inhaber mit dem Zusammenführen |
 | Dienst neu starten | `tasks.service` verlangt schon die Bestätigung einer verwaltenden Person | Entscheidung, ob der Helfer fragen darf |
 | Prüfmodus für Anwendungen | eigener Dienst; die Freigabe des Ziels, Grenzen und Abbruch müssen vor dem ersten Werkzeug stehen | OFFEN-PLAN 5.16 |
 | Wahl des Modells nach Schwierigkeit | es ist nur ein Modell geladen; zwei brauchen zusammen Speicher und teilen sich die Bandbreite | nach 5.1a |

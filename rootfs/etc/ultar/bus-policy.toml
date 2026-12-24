@@ -694,7 +694,7 @@ call      = ["account.helper_ticket"]
 
 [[rule]]
 identity  = "app.settings"
-call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
+call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits"]
 subscribe = ["llmcloud.state", "agent.state"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
@@ -721,6 +721,9 @@ call      = ["capture.text", "capture.look", "launcher.list", "launcher.start", 
              "devices.list",
              # what runs and how busy the device is (read only: never tasks.end or tasks.service)
              "tasks.snapshot", "tasks.services",
+             # which parts reported warnings or failures: names and numbers, no record of the log (never
+             # log.query or log.read_all; docs/integration/ultar-service-logd.md)
+             "log.troubles",
              # system updates: the state, and looking for a release (never download, apply or offline)
              "update.status", "update.check",
              "sysdialog.authenticate", "power.restart", "power.off",

@@ -283,6 +283,27 @@ refused "a delivery without SBOM" "ultar-sbom.cdx.json missing" env ULTAR_BEILAG
 sed 's/"commit": "[0-9a-f]*"/"commit": "0000"/' "$ULTAR_BEILAGEN/ultar-build.json" >"$T/ohne/ultar-build.json"; cp "$ULTAR_BEILAGEN/ultar-sbom.cdx.json" "$T/ohne/"
 refused "a build of another commit" "the build is of commit" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x7"
 
+echo "== a model pack: fetched from a stand-in Hugging Face, cut, signed, published with its parts (OFFEN-PLAN 5.14d)"
+pub store >"$ULTAR_KEYS/store.ed25519"
+mkdir -p "$T/hf/wer/hoeren" "$T/modell-in"; head -c 3000000 /dev/urandom >"$T/hf/wer/hoeren/ggml-tiny.bin"
+python3 -I "$R/fake-huggingface.py" "$T/hf" "$T/hf.port" --licence mit --break 700000 >"$T/hf.log" 2>&1 </dev/null &
+GH_PIDS+=($!)
+for _ in $(seq 50); do [ -s "$T/hf.port" ] && break; sleep 0.1; done
+printf 'id = "mini"\ntier = "extra"\nversion = "1"\nram_mb = 10\n[name]\nar = "m"\nen = "m"\nde = "m"\n[[datei]]\nrole = "stt"\nrepo = "wer/hoeren"\npath = "ggml-tiny.bin"\nlicence = "MIT"\n' >"$T/mini.quelle.toml"
+HOLEN=(env "ULTAR_MODELLQUELLE=http://127.0.0.1:$(cat "$T/hf.port")" "ULTAR_MODELPACK=$ULTAR_TOOLS/ultar-modelpack" ULTAR_MODELL_PAUSE=0
+  python3 -I "$R/modell-holen.py")
+"${HOLEN[@]}" festlegen "$T/mini.quelle.toml" >/dev/null && "${HOLEN[@]}" holen "$T/mini.quelle.toml" "$T/hf-arbeit" "$T/modell-in" >/dev/null \
+  || fail "modell-holen.py"
+printf '{"kind": "models", "model": "mini", "commit": "%s", "run": "1"}\n' "${GITHUB_SHA:-$(git rev-parse HEAD)}" >"$T/modell-in/ultar-build.json"
+liefere_modell() { ULTAR_BEILAGEN=$T/modell-in bash "$R/deliver.sh" models "$T/modell-in/mini.modelpack.toml" "$1"; }
+liefere_modell "$T/mod" >"$T/mod.log" 2>&1 && "${GHD[@]}" publish "$T/mod" >>"$T/mod.log" 2>&1 || { cat "$T/mod.log"; fail "deliver.sh models"; }
+TEIL=$(sha256sum "$T/hf/wer/hoeren/ggml-tiny.bin" | cut -d' ' -f1)
+[ "$(idx "$T/mod/ultar-delivery.json" "[d['tag'], d['models']['complete'], d['files']['ultar-models/$TEIL']['size']]")" = "['models-mini-1', True, 3000000]" ] \
+  || fail "the index of the model pack"
+ok "models-mini-1: manifest signed with the store key, its part in the release, evidence checked"
+printf x >>"$T/modell-in/$TEIL"
+refused "a model pack with a changed part" "has other bytes" liefere_modell "$T/mod2"
+
 echo "== refusals"
 apps_zip "$T/a4.zip" files:1.2.0
 mkdir -p "$T/other-trust/trusted-keys"; openssl rand -hex 32 >"$T/other-trust/trusted-keys/km-code-craft.ed25519"

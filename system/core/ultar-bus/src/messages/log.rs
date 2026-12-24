@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `log.query` | call | any identity the policy grants `log.query`; it sees **its own** records only |
 //! | `log.read_all` | permission (never called) | an identity granted this call rule sees the records of all sources |
+//! | `log.troubles` | call | as granted: warnings and failures of the system by name and number, **without** any record's fields or text |
 //! | `log.stats` | call | as `log.query`; the per-source table only with `log.read_all` |
 //!
 //! "Follow" is a query with `wait_ms > 0`: the service answers as soon as a
@@ -125,6 +126,59 @@ impl Call for Query {
     type Reply = QueryReply;
 }
 
+/// Most entries of one [`TroublesReply`].
+pub const MAX_TROUBLES: usize = 32;
+
+/// `log.troubles` – which parts of the system reported warnings and failures lately. For a reader
+/// that may know that something goes wrong but not read the log.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Troubles {
+    /// Only the last minutes (0: everything the service has in memory).
+    pub minutes: u32,
+}
+
+/// One message key of one part of the system.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Trouble {
+    /// The part (`system.audiod`, `kernel`, `logd`); never an app.
+    pub service: String,
+    /// The message key.
+    pub key: String,
+    /// The worst level seen, 3 (warning) to 5 (critical).
+    pub level: u8,
+    /// How often.
+    pub count: u32,
+    /// When last, milliseconds since 1970.
+    pub last_ms: u64,
+}
+
+/// Answer to [`Troubles`], worst and newest first.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct TroublesReply {
+    /// The time of the answer, milliseconds since 1970.
+    pub now_ms: u64,
+    /// How far back the answer reaches.
+    pub from_ms: u64,
+    /// At most [`MAX_TROUBLES`].
+    pub troubles: Vec<Trouble>,
+    /// How many more there are.
+    pub more: u32,
+}
+
+impl Message for Troubles {
+    const VERSION: u16 = 1;
+}
+
+impl Message for TroublesReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for Troubles {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "troubles";
+    type Reply = TroublesReply;
+}
+
 /// `log.stats` – state of the log service.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Stats {}
@@ -191,7 +245,7 @@ mod tests {
     #[test]
     fn names_are_valid_and_messages_round_trip() {
         assert!(is_valid_name(SERVICE));
-        for method in [Query::METHOD, Stats::METHOD, READ_ALL] {
+        for method in [Query::METHOD, Stats::METHOD, Troubles::METHOD, READ_ALL] {
             assert!(is_valid_segment_name(method));
         }
         let reply = QueryReply {

@@ -62,6 +62,55 @@ pub struct CloudState {
     /// model answers through the account server, without a key of the person.
     #[serde(default)]
     pub helper_until: u64,
+    /// What was asked today and this month.
+    #[serde(default)]
+    pub usage: Usage,
+    /// How much the person's own key may be used.
+    #[serde(default)]
+    pub limits: Limits,
+}
+
+/// What the cloud model was asked (days and months in UTC). The tokens are those the provider
+/// stated; one that states none leaves them at 0.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Usage {
+    /// Requests with the person's key today.
+    pub day_requests: u32,
+    /// Requests with the person's key this month.
+    pub month_requests: u32,
+    /// Tokens read for them this month.
+    pub month_input_tokens: u64,
+    /// Tokens written for them this month.
+    pub month_output_tokens: u64,
+    /// Requests with the account's bought helper key this month.
+    pub month_helper_requests: u32,
+}
+
+/// The most the person's own key may be used; 0 means no limit. The bought helper key is paid
+/// already and has none here.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Limits {
+    /// Requests a day.
+    pub day_requests: u32,
+    /// Tokens a month (read and written).
+    pub month_tokens: u64,
+}
+
+impl Default for Limits {
+    /// Far above what a person asks, low enough that a program running wild ends the same day.
+    fn default() -> Self {
+        Self {
+            day_requests: 500,
+            month_tokens: 5_000_000,
+        }
+    }
+}
+
+/// `llmcloud.set_limits` – how much the person's own key may be used.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct SetLimits {
+    /// The new limits.
+    pub limits: Limits,
 }
 
 /// `llmcloud.configure` – choose provider, address and model. Another provider or address
@@ -110,7 +159,7 @@ pub enum Refusal {
     Storage,
 }
 
-/// Answer to [`SetKey`], [`ClearKey`] and [`Configure`].
+/// Answer to [`SetKey`], [`ClearKey`], [`Configure`] and [`SetLimits`].
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Saved {
     /// Done.
@@ -154,12 +203,16 @@ impl Saved {
 }
 
 impl Message for CloudState {
-    const VERSION: u16 = 1;
+    // 2: usage and limits
+    const VERSION: u16 = 2;
 }
 impl Message for SetKey {
     const VERSION: u16 = 1;
 }
 impl Message for Configure {
+    const VERSION: u16 = 1;
+}
+impl Message for SetLimits {
     const VERSION: u16 = 1;
 }
 impl Message for ClearKey {
@@ -192,6 +245,12 @@ impl Call for ClearKey {
 impl Call for Configure {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "configure";
+    type Reply = Saved;
+}
+
+impl Call for SetLimits {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "set_limits";
     type Reply = Saved;
 }
 

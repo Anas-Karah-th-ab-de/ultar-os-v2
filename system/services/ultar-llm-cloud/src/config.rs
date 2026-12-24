@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::llm_cloud::Limits;
 
 /// The choice.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -16,6 +17,9 @@ pub struct Config {
     /// Model id (empty: a small one of the provider).
     #[serde(default)]
     pub model: String,
+    /// How much the person's own key may be used.
+    #[serde(default)]
+    pub limits: Limits,
 }
 
 /// Where the choice is kept.

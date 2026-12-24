@@ -15,6 +15,7 @@ use ultar_bus::messages::model::{
 };
 use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Authenticate};
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_modelpack::net::Server;
 use ultar_modelpack::source::Found;
 use ultar_modelpack::store::Store;
 use ultar_svckit::{Bus, Service};
@@ -23,6 +24,11 @@ use ultar_svckit::{Bus, Service};
 pub const TICK: Duration = Duration::from_secs(2);
 /// Every this many ticks without a job the drives are looked at again.
 pub const LOOK_EVERY: u32 = 3;
+/// Every this many ticks the server is asked again for its packs (an hour), and after an
+/// attempt that failed (a minute).
+pub const ASK_EVERY: u32 = 1800;
+/// See [`ASK_EVERY`].
+pub const ASK_AGAIN: u32 = 30;
 /// How long the administrator has to answer.
 pub const CONFIRM_TIME: Duration = Duration::from_secs(180);
 /// The identity the system dialog names.
@@ -41,6 +47,9 @@ pub struct Paths {
     pub selection: Option<PathBuf>,
     /// Who must own that record (root; tests: the test's user).
     pub selection_owner: u32,
+    /// The store server's address (`None`: packs only from drives; the service then needs no
+    /// network and the shipped file gives it none).
+    pub server: Option<String>,
 }
 
 /// The model packs on the bus.
@@ -51,6 +60,10 @@ pub struct ModelD {
     published: Option<ModelState>,
     progress: Shared,
     ticks: u32,
+    /// The server's packs, as it last listed them.
+    online: Vec<Found>,
+    /// Tick at which the server is asked next; `None`: it is being asked.
+    ask_at: Option<u32>,
 }
 
 /// The size for the question, in gigabytes with one decimal.
@@ -59,8 +72,11 @@ pub fn size_text(bytes: u64) -> String {
     format!("{}.{} GB", tenths / 10, tenths % 10)
 }
 
-/// The name of the drive a pack lies on (the folder below the mount points).
+/// The name of the drive a pack lies on (the folder below the mount points), or the server's.
 pub fn drive_of(found: &Found) -> String {
+    if let Some(server) = found.server.as_deref().and_then(Server::new) {
+        return server.host().to_owned();
+    }
     let drive = found.dir.parent().and_then(|d| d.file_name());
     drive.map_or_else(|| "USB".to_owned(), |d| d.to_string_lossy().into_owned())
 }
@@ -98,6 +114,8 @@ impl ModelD {
             published: None,
             progress: Shared::default(),
             ticks: 0,
+            online: Vec::new(),
+            ask_at: Some(0),
         }
     }
 
@@ -128,6 +146,7 @@ impl ModelD {
             &self.paths.trusted,
             &self.store(),
             &device,
+            &self.online,
         );
         self.found = found;
         self.state.packs = packs;
@@ -259,19 +278,57 @@ impl ModelD {
         }
     }
 
+    /// Asks the server for its packs when it is time, in the background.
+    fn ask_server(&mut self, bus: &Bus<'_, Self>) {
+        let due = self.ask_at.is_some_and(|at| self.ticks >= at);
+        let Some(server) = self.paths.server.as_deref().and_then(Server::new) else {
+            return;
+        };
+        if !due || self.busy() {
+            return;
+        }
+        let trusted = self.paths.trusted.clone();
+        let asked = bus.later(move |_| {
+            let packs = server.packs(&trusted);
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                let wait = if packs.is_ok() { ASK_EVERY } else { ASK_AGAIN };
+                service.ask_at = Some(service.ticks.saturating_add(wait));
+                // without an answer the last list stays: its packs are signed all the same
+                if let Ok((found, _)) = packs {
+                    service.online = found;
+                }
+                if !service.busy() {
+                    service.look();
+                    service.follow_choice();
+                }
+                service.publish(bus);
+            })
+        });
+        if asked {
+            self.ask_at = None;
+        }
+    }
+
     /// The installer's choice, once: the pack from the installation stick is installed when the
     /// stick is there ([`crate::choice`]).
     fn follow_choice(&mut self) {
         let Some(path) = self.paths.selection.clone() else {
             return;
         };
-        if self.busy() || crate::choice::taken(&self.paths.models) {
+        let models = &self.paths.models;
+        let waits = self.paths.server.is_some() && crate::choice::waits_for_server(models);
+        if self.busy() || (crate::choice::taken(models) && !waits) {
             return;
         }
         let Some(choice) = ultar_modelpack::selection::read(&path, self.paths.selection_owner)
         else {
             return;
         };
+        let offered = |f: &Found| f.server.is_some() && f.manifest.id == choice.pack;
+        let net = choice.source == ultar_modelpack::selection::Source::Net;
+        if net && self.paths.server.is_some() && !self.found.iter().any(offered) {
+            return; // not asked yet, no network, or not there yet
+        }
         let how = match crate::choice::next(&choice, &self.found, &self.state.packs) {
             crate::choice::Step::Wait => return,
             crate::choice::Step::Done(how) => how,
@@ -308,6 +365,7 @@ impl Service for ModelD {
     fn start(&mut self, bus: &Bus<'_, Self>) {
         self.look();
         self.follow_choice();
+        self.ask_server(bus);
         self.publish(bus);
     }
 
@@ -331,6 +389,9 @@ impl Service for ModelD {
                 if !self.busy() {
                     self.look();
                 }
+                // the person looks: the server is asked now, not in an hour
+                self.ask_at = self.ask_at.map(|_| 0);
+                self.ask_server(bus);
                 self.publish(bus);
                 Started {
                     ok: true,
@@ -356,6 +417,7 @@ impl Service for ModelD {
             self.look();
             self.follow_choice();
         }
+        self.ask_server(bus);
         self.publish(bus);
     }
 }
@@ -376,6 +438,7 @@ mod tests {
         let d = ModelD::new(Paths {
             selection: None,
             selection_owner: 0,
+            server: None,
             media: "/nowhere".into(),
             trusted: "/nowhere".into(),
             models: "/nowhere".into(),
