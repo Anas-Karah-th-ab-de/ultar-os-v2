@@ -97,11 +97,7 @@ impl DesktopApp {
                 // service may be missing or refuse).
                 let locked = self.link.as_ref().is_some_and(|l| l.ports.lock().is_ok());
                 if !locked {
-                    let now = self.now_ms();
-                    self.shell
-                        .d
-                        .notes
-                        .post_notice(SHELL, "desk.service.failed", now);
+                    self.say("desk.service.failed");
                 }
             }
             Effect::Workspace(index) => {
@@ -133,6 +129,12 @@ impl DesktopApp {
         Ok(())
     }
 
+    /// The shell's own notice `key`.
+    fn say(&mut self, key: &str) {
+        let now = self.now_ms();
+        self.shell.d.notes.post_notice(SHELL, key, now);
+    }
+
     /// Keeps the search history beside the shell: save it when `search.history` is on,
     /// delete it when off (nothing is stored then).
     fn keep_history(&mut self) {
@@ -157,8 +159,7 @@ impl DesktopApp {
             Some(Ok(None)) => "desk.desk.no_app",
             _ => "desk.service.failed",
         };
-        let now = self.now_ms();
-        self.shell.d.notes.post_notice(SHELL, key, now);
+        self.say(key);
         Ok(())
     }
 
