@@ -75,10 +75,8 @@ case $PHASE in
   sitzung)
     mkdir -p $Z $H/auftrag; cp /boot/efi/ultar/geraet/schluessel.pub $Z/authorized_keys; : > $Z/an; rm -f $Z/aus
     chmod 700 $Z $H $H/auftrag; chmod 600 $Z/*; chown -R 850:850 $Z; chown -R 851:851 $H
-    usettings set sharing.remote_control true --socket $BUS >> $E 2>&1
-    S=/data/ultar/settings/system.toml
-    grep -q '"sharing.remote_control" *= *true' $S 2>/dev/null || echo '"sharing.remote_control" = true' >> $S
-    ablegen
+    fern() { usettings --socket $BUS --lang en set sharing.remote_control $1 >> $E 2>&1; sag "ENDE fern $?"; }
+    fern true; ablegen
     while [ ! -e $H/ende ]; do  # <name>.sh -> <name>.txt, dann <name>.rc
       for a in $H/auftrag/*.sh; do
         [ -f "$a" ] || continue
@@ -87,7 +85,7 @@ case $PHASE in
       done
       sleep 1
     done
-    zu; sed -i '/"sharing.remote_control"/d' $S; summe; sag "SITZUNG beendet" ;;
+    zu; fern false; summe; sag "SITZUNG beendet" ;;
   abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"

@@ -268,7 +268,7 @@ def werte(name):
     elif name == "geraet":
         geraet_pruefen(text, kern)
     elif name == "sitzung":
-        pruefe("Sitzung ordentlich beendet, Zugang wieder zu", "SITZUNG beendet" in text, text[-300:])
+        pruefe("Sitzung ordentlich beendet, Zugang wieder zu", "SITZUNG beendet" in text and text.count("ENDE fern 0") == 2, text[-300:])
         pruefe("Kern ohne Halt", kern and not re.search(r"(?i)kernel panic|kernel stop|PANIK", kern), kern[-300:])
     if name in ("update", "probe", "dauer", "geraet", "sitzung"):  # der Start davor endete ordentlich
         pruefe("kein Treiber hält den vorigen Start für abgebrochen", "did not finish" not in kern,
