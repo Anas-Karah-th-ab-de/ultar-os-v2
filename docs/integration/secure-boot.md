@@ -236,6 +236,8 @@ The root of the start-image signature is a separate offline key (`release.md`, "
   starts); sealing anything to PCR 9 and remote attestation (the measurement is only recorded,
   OFFEN-PLAN P3.1). A device whose firmware keeps Microsoft's keys still starts any Microsoft-signed boot program (shim,
   GRUB) – own keys only help when the owner replaces PK/KEK/db.
+* A revocation in `dbx` names the image without its signature: the same loader signed by a new `db` key is blocked with the old
+  one. Rotating `db` and revoking a loader therefore needs a new build of the loader (`sb_auth`, 2026-12-24).
 * Clearing the keys in the firmware setup (physical access) turns Secure Boot off; that is outside this protection.
 
 ## Verification
