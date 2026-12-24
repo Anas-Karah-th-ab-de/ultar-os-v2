@@ -77,13 +77,13 @@ Das Wartehinweis-Fenster am Telefon dauert 65 s (die Frage dort endet nach 60 s)
 
 ### Benannte Abweichungen von den Tafeln
 
-1. **Gerätekarten:** `ultar-ui` hat kein Karten-Layout mit Gerätesymbol (Polster 8, Haken am Ende); die Karten
-   sind 69/67/67 statt 61,6/59,6/59,6 px hoch. Die Tests nennen genau diese Kästen (Rechner 5, Telefon 4).
-   Behebung: kleines, rein additives Layout im Werkzeugkasten – Entscheidung steht aus.
-2. **Touch-Ziele:** die Knöpfe am Telefon sind ≥ 44 px hoch (Tafel: 32 px in 44-px-Zeile).
-3. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
+1. **Gerätekarten und Touch-Ziele: keine Abweichung mehr** (24.12.2026). Die Tafeln `MeshSend`, `CompactMeshSend`
+   und `CompactMeshIncoming` zeigen die Karten des Werkzeugkastens, wie sie gebaut sind (69/67/67 px, ohne
+   Gerätesymbol), und die 44-px-Knöpfe des Telefons; die Konformanztests vergleichen jeden Kasten und kennen keine
+   Ausnahme. Entscheidung der Sitzung vom 24.12.2026, vom Inhaber änderbar: Die gebauten Maße gelten, die Tafel folgt.
+2. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
    gehört `apps/ultar-settings`, nicht diesem Paket.
-4. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
+3. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
    Knopf der Karte in den letzten Apps decken den Eintritt ab.
 
 Eine Aktivität mit Datei geht nur über das Angebot der App und die Geste der Person
