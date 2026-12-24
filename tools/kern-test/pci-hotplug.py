@@ -63,6 +63,11 @@ def read(vm, disk, sector):
     return sector.to_bytes(4, "big").hex() in re.sub(r"[^0-9a-f]", "", out.split("\n", 1)[-1].lower())
 
 
+def pings(vm):
+    """The router answers (the console says „keine Antwort von“ when it does not)."""
+    return bool(re.search(r"(?m)^Antwort von 10\.0\.2\.2 in \d+ ms", vm.run("ping 10.0.2.2") or ""))
+
+
 def disks(vm):
     return {name: int(number) for number, name in re.findall(r"(?m)^(\d+): (\S+?):? ", vm.run("platten") or "")}
 
@@ -163,7 +168,7 @@ def stecken():
             check(f"{kind}: put in and bound", plug(vm, f"{card},netdev=n1", 2))
             if kind == "e1000e":
                 vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-            check(f"{kind}: reaches the network", "Antwort von" in (vm.run("ping 10.0.2.2") or ""))
+            check(f"{kind}: reaches the network", pings(vm))
             name = re.search(r"eth\d+", vm.run("/bin/busybox ls /sys/class/net") or "")
             check(f"{kind}: is eth0", bool(name) and name.group(0) == "eth0")
             check(f"{kind}: pulled", pull(vm, 2))
@@ -191,7 +196,7 @@ def bruecke():
         vm.monitor("stop", "device_add pcie-pci-bridge,id=br,bus=rp3", "device_add e1000,id=c1,bus=br,addr=1,netdev=n1", "cont")
         check("a bridge and the card behind it are found", vm.read(20, re.compile(rb"\[devices\] \S+ added \(bound\)[\s\S]*\[devices\] \S+ added \(bound\)"), start))
         vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-        check("the card behind the bridge reaches the network", "Antwort von" in (vm.run("ping 10.0.2.2") or ""))
+        check("the card behind the bridge reaches the network", pings(vm))
         check("both are pulled", pull(vm, 3) and vm.all[start:].count(b" removed") == 2)
         clean(vm, "bruecke")
     finally:
@@ -209,7 +214,7 @@ def prozess():
             vm.run("treiberprozess /bin/ultar-netztreiber 8086:fffc -- --e1000")
             check(f"process, {how}: the driver is ready", "NETZPROZ-WARTE: ALLES OK" in (vm.run("/bin/netzproz warte 8086:fffc", 40) or ""))
             vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-            check(f"process, {how}: reaches the network", "Antwort von" in (vm.run("ping 10.0.2.2") or ""))
+            check(f"process, {how}: reaches the network", pings(vm))
             start = len(vm.all)
             if how == "button":
                 vm.monitor("device_del d1")
@@ -233,10 +238,9 @@ def fehler():
                                                     *port(2), "-device", f"virtio-blk-pci,drive=h3,bus=rp2,id=v1,{more}"])
     if vm is None:
         return
-    works = lambda: "Antwort von" in (vm.run("ping 10.0.2.2") or "")
     try:
         vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-        check("the card works before", works())
+        check("the card works before", pings(vm))
         for name, args, text, act in (("corrected", "c1 BAD_TLP", "fehler berichtigt: paket beschaedigt (BadTLP)", None),
                                       ("uncorrected", "c1 COMP_TIME", "fehler nicht berichtigt: antwort blieb aus (CmpltTO)", "treiber neu gestartet"),
                                       ("fatal", "c1 MALF_TLP", "fehler schwer: paket missgebildet (MalfTLP)", "verbindung wird zurueckgesetzt")):
@@ -248,7 +252,7 @@ def fehler():
             else:
                 check(f"{name}: nothing is started again", b"works again" not in vm.all[start:])
             vm.read(1)
-            check(f"{name}: the card works", works() or works())
+            check(f"{name}: the card works", pings(vm) or pings(vm))
         disk = [n for k, n in disks(vm).items() if k.startswith("vd")][-1]
         check("the drive reads before", read(vm, disk, 77))
         start = len(vm.all)
@@ -279,13 +283,13 @@ def stumm():
             continue
         try:
             vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-            check(f"{kind}: works before", "Antwort von" in (vm.run("ping 10.0.2.2") or ""))
+            check(f"{kind}: works before", pings(vm))
             check(f"{kind}: forgets", "testfehler panik" not in (vm.run(f"testfehler stumm {ident}") or "testfehler panik"))
             start = len(vm.all)
-            check(f"{kind}: is dead at first", "Antwort von" not in (vm.run("ping 10.0.2.2") or ""))
+            check(f"{kind}: is dead at first", not pings(vm))
             good = False
             for _ in range(12):
-                if good := "Antwort von" in (vm.run("ping 10.0.2.2") or ""):
+                if good := pings(vm):
                     break
                 vm.read(1)
             check(f"{kind}: works again by itself, same name and address", good and b"works again" in vm.all[start:])

@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 24.12.2026 (NVMe und AHCI im Kern: Neustart nach Fehler und ausbleibender Antwort; xHCI im Kern: Abbau und Wiederanlauf, Absturzschleife unter `ultar-init`, vmxnet3-Ringprüfung, Zweig `offen/w3-treiber`, QEMU/KVM) / 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
+Stand: 24.12.2026 (Abmelden aller Kerntreiber, Neustart stiller Netzkarten, von virtio-blk und HDA, PCIe-Fehler, falsche Domäne: Zweig `offen/w4-treiber`, QEMU/TCG und Host-Tests; NVMe und AHCI im Kern: Neustart nach Fehler und ausbleibender Antwort; xHCI im Kern: Abbau und Wiederanlauf, Absturzschleife unter `ultar-init`, vmxnet3-Ringprüfung, Zweig `offen/w3-treiber`, QEMU/KVM) / 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -104,7 +104,7 @@ jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng)
 | virtio-net | ok | ok | Kern | Treiber | Treiber | +8 KiB |
 | e1000e, igb | ok | ok | Kern | Treiber | Treiber | 0, +12 KiB |
 | RTL8139 | ok | ok | Kern | heilt | Kern (`dma_fehler`, siehe unten) | +4 KiB |
-| vmxnet3 | ok | ok | Kern | Treiber | Treiber | +12 KiB |
+| vmxnet3 | ok | ok | Kern | wie e1000 | Treiber | +12 KiB |
 | HDA | ok | ok | Kern | heilt | Treiber | +32 KiB |
 
 **DMA-Fehler, die der Treiber nicht merkt (7.27):** die RTL8139 meldet Rahmen als gesendet, auch wenn ihr Zugriff an der IOMMU
@@ -134,18 +134,18 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 |---|---|---|---|---|---|
 | NVMe (`nvme.rs`) | eigene Domäne, Warteschlangen und Datenpuffer aus `dma_alloc` | CSTS mit CAP.TO, Befehle mit `poll(end)`, Unterbrechung mit Frist (`irqwait.rs`) | `remove` (23.12.2026); Shutdown-Meldung beim Ausschalten (3 s) | keine Antwort → Controller aus und an, Befehl noch einmal; Startwächter für die Unterbrechung (`disk_irq.rs`) | QEMU (q35-nvme, Wächter `trying`→`failed`) |
 | AHCI (`gen_ahci.rs`) | eigene Domäne, `dma_alloc` | `wait(cond, ms)` | `remove` (23.12.2026) | Port-Neustart nach jedem Fehlschlag, ohne Antwort Befehl noch einmal | QEMU (q35-ahci) |
-| virtio blk/net/rng/gpu | eigene Domäne, `dma_alloc`; ACCESS_PLATFORM | `wait`/`wait_for` mit ms; Status-Reset höchstens 10⁶ Lesungen | virtio-net: `remove` (Reset); sonst keiner | keiner | QEMU: `iommu-fehler.sh` (rng: Zugriff außerhalb blockiert und gemeldet, unbestätigtes Austragen → Bus-Master aus) |
-| e1000/e1000e (`gen_intel_eth.rs`) | eigene Domäne, `dma_alloc`; seit 06.12. auch Rückgabe über `dma_free` (vorher am IOMMU vorbei, s. unten) | `wait` mit ms | `remove`: RX/TX aus, Unterbrechungen maskiert, Gerätereset (500 ms) | keiner | QEMU (NETZ e1000/e1000e, Kabel raus/rein) |
+| virtio blk/net/rng/gpu | eigene Domäne, `dma_alloc`; ACCESS_PLATFORM | `wait`/`wait_for` mit ms; Status-Reset höchstens 10⁶ Lesungen | blk, net, gpu: `remove` (Reset, bestätigt); rng: keiner | blk: keine Antwort in 10 s → Gerät zurückgesetzt, Auftrag wiederholt (`virtio_blk.rs` `neustart`); net: steht oder vergisst alles → neu gebunden (`NetDev::stuck`); sonst keiner | QEMU: `iommu-fehler.sh` (rng: Zugriff außerhalb blockiert und gemeldet, unbestätigtes Austragen → Bus-Master aus) |
+| e1000/e1000e (`gen_intel_eth.rs`) | eigene Domäne, `dma_alloc`; seit 06.12. auch Rückgabe über `dma_free` (vorher am IOMMU vorbei, s. unten) | `wait` mit ms | `remove`: RX/TX aus, Unterbrechungen maskiert, Gerätereset (500 ms) | 10 s kein Rahmen fertig oder Register lesen Einsen → Reset und neu gebunden, gleicher Name und Adresse | QEMU (NETZ e1000/e1000e, Kabel raus/rein) |
 | vmxnet3 | eigene Domäne, `dma_alloc` | Senden mit Frist | `remove` (Reset) | keiner | QEMU (NETZ vmxnet3) |
-| E610 (`gen_ixgbe.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Verbindung neu aushandeln | kein QEMU-Modell; Gerät (VFIO) |
-| WLAN (`gen_iwl`, `iwl_*.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | kein `remove` | Firmware-Wiederanlauf nach Absturz (`gen_iwl::restart`) | Host 22 Tests (1 Fehlerfall); Gerät |
-| HDA (`gen_hda.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | QEMU (intel-hda) |
+| E610 (`gen_ixgbe.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | `remove` (`ultar_ixgbe::halt`): Ringe aus, Zugriffe beendet, Reset, Karte an ihre Firmware zurück | Verbindung neu aushandeln; steht die Karte, wie e1000 | kein QEMU-Modell; Karte aus Registern (14 Host-Tests); Gerät (VFIO) |
+| WLAN (`gen_iwl`, `iwl_*.rs`) | eigene Domäne, `dma_alloc` | alle Warteschleifen mit Frist | `remove` (`ultar_iwl_pcie::halt`): Verbindung endet, Zugriffe bestätigt aus, Reset, Speicher zurück | Firmware-Wiederanlauf nach Absturz (`gen_iwl::restart`), seit 24.12.2026 ohne Speicherverlust (vorher blieben je Wiederanlauf alle Puffer des alten Laufs liegen) | Karte aus Registern mit spielender Firmware (Start, Befehle, Absturz, Abmelden); Gerät |
+| HDA (`gen_hda.rs`) | eigene Domäne, `dma_alloc` | mit Frist | `remove` (Ströme an, `CRST`) | laufende Ausgabe steht 1 s → Karte an Ort neu eingerichtet, das Programm spielt weiter (`gen_hda/neustart.rs`) | QEMU (intel-hda) |
 | xHCI + USB-Klassen | **eine** Domäne für alle USB-Geräte des Controllers, `dma_alloc` | `wait_for` mit ms | USB-Geräte: Abbau je Klasse beim Abziehen (`dma_free`); Controller: `remove` (Halt, Reset, alle Geräte ab) | Controller gibt auf (HSE/HCE) → Reset und Neueinrichtung; Port-Reset; Bluetooth setzt angehaltene Endpunkte zurück (`bt::recover`) | QEMU (Abziehen/Anstecken über den Monitor, GERAETETEST-USB) |
-| USB4 (`usb4.rs`) | eigene Domäne, `dma_alloc` | mit Frist | kein `remove` | keiner | Host 22 Tests (3 Fehlerfälle, Tunnel in der Simulation) |
-| Intel-Grafik (`intel_display/`) | eigene Domäne: GuC-/GGTT-Puffer und Seitentabellen aus `dma_alloc`, Programmspeicher über `dma_map`/`dma_unmap` (fail-closed), Stolen Memory über RMRR | Schritt 0,5 s, Stopp 3 s, Auftrag 5 s; vblank mit Frist | GT-Stopp gibt allen Programmspeicher aus der Domäne zurück (`gt_vm::free_all`), dann GuC-Reset; Anzeige: kein `remove` | Auftrag über 5 s → Warteschlange angehalten, Speicherauszug (`gt_hang.rs`); Startwächter | Host 142 (`intel-gt`, 23 Fehlerfälle) + 167 (`intel-display`, 22) |
-| NPU (`intel_npu/`) | eigene Domäne: Firmware-/Kernpuffer aus `dma_alloc`, Programmpuffer über `dma_map`; ein überschriebener alter Eintrag wird ausgetragen, sonst NPU-DMA aus | `Hw::wait` und `wait_job` mit Frist | Abschalten gibt den Speicher zurück (außer Puffern offener Programme) | Firmware-Neustart (0,45 s, Puffer bleiben); Fehlzugriff eines Programms bricht den Auftrag ab; Startwächter | Host 41 (8 Fehlerfälle); Gerät über VFIO (03.12.) |
+| USB4 (`usb4.rs`) | eigene Domäne, `dma_alloc` | mit Frist | `remove`: Tunnel ab, Ringe aus und so zurückgelesen | keiner | Host 25 Tests (6 Fehlerfälle, auch Verschwinden an jeder Stelle) |
+| Intel-Grafik (`intel_display/`) | eigene Domäne: GuC-/GGTT-Puffer und Seitentabellen aus `dma_alloc`, Programmspeicher über `dma_map`/`dma_unmap` (fail-closed), Stolen Memory über RMRR | Schritt 0,5 s, Stopp 3 s, Auftrag 5 s; vblank mit Frist | GT-Stopp gibt allen Programmspeicher aus der Domäne zurück (`gt_vm::free_all`), dann Reset der ganzen GT; Anzeige: `remove` (24.12.2026): Bildwege zurück auf die Fläche der Firmware oder aus, nur bestätigt freie Puffer gehen zurück | Auftrag über 5 s → Warteschlange angehalten, Speicherauszug (`gt_hang.rs`); Startwächter | Host 142 (`intel-gt`, 23 Fehlerfälle) + 167 (`intel-display`, 22) |
+| NPU (`intel_npu/`) | eigene Domäne: Firmware-/Kernpuffer aus `dma_alloc`, Programmpuffer über `dma_map`; ein überschriebener alter Eintrag wird ausgetragen, sonst NPU-DMA aus | `Hw::wait` und `wait_job` mit Frist | Abschalten gibt den Speicher zurück (außer Puffern offener Programme); `remove`: IP-Reset und Takt aus bestätigt, solange kein Programm sie benutzt | Firmware-Neustart (0,45 s, Puffer bleiben); Fehlzugriff eines Programms bricht den Auftrag ab; Startwächter | Host 41 (8 Fehlerfälle); Gerät über VFIO (03.12.) |
 | NVIDIA (`nvidia/`, `nvidia_display.rs`) | eigene Domäne, `dma_alloc` | mit Frist | – (nur Erkennung, schreibt kein Register) | – | Code |
-| SD-Karte (`gen_sdhci.rs`) | kein DMA (PIO) | mit Frist | kein `remove` | Controller-Reset beim Einrichten | – |
+| SD-Karte (`gen_sdhci.rs`) | kein DMA (PIO) | mit Frist | `remove` (Reset, Karte stromlos) | Controller-Reset beim Einrichten | – |
 
 * **Lücke vom 06.12. geschlossen:** `gen_intel_eth` gab seine Ringe und Puffer (aus `dma_alloc`) beim Abbau mit
   `mem::free_run` zurück – die Seiten blieben in der Domäne des Geräts eingetragen und gingen trotzdem an den
@@ -171,11 +171,18 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   Platz des Geräts ungeprüft (12 Bit bei 32 Plätzen): ein bösartiger Wirt konnte bis 8 MiB hinter den Puffern lesen lassen. Nicht geprüft: Deskriptoren aus
   USB-Steuerübertragungen, AHCI, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
   `architecture/adr-treiber-benutzermodus.md`.
-* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-gpu, bochs-vga, SMBus, xHCI
-  (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
+* **Abschalten zur Laufzeit** (Kerntreiber, `kernel-device-interfaces.md`, Teardown) gibt es seit 24.12.2026 für jeden Treiber eines Geräts mit
+  Funktion; ohne sind nur virtio-rng, die Brücken und die reine NVIDIA-Erkennung. Bestätigt ein Gerät das Stilllegen nicht, setzt der Kern es über
+  PCIe zurück (`svcdev/pci/reset.rs` `by_force`); hilft auch das nicht, bleiben seine Puffer für immer in seiner Domäne.
 * **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es für WLAN-Firmware,
-  NPU-Firmware, GPU-Warteschlangen und seit 24.12.2026 für den xHCI (`devices/recover.rs`, höchstens dreimal in zehn Minuten;
-  `kernel-device-interfaces.md`), NVMe und AHCI (nächster Punkt). HDA und Netz melden Fehler, setzen aber nicht zurück.
+  NPU-Firmware, GPU-Warteschlangen, xHCI (`devices/recover.rs`, höchstens dreimal in zehn Minuten; `kernel-device-interfaces.md`), NVMe und
+  AHCI (nächster Punkt) und seit 24.12.2026 für die Netzkarten, virtio-blk und HDA. Vorher füllte eine Karte, die nichts mehr sendete, ihren Ring,
+  bis der Rechner neu gestartet wurde.
+* **Geräte ohne QEMU-Modell** (E610/ixgbe, BE200, USB4, NPU, Intel-Grafik) prüft die CI seit 24.12.2026 an Karten aus Registern
+  (`sim.rs` der Kisten in `drivers/kernel`), die auch verweigern, hängen oder nach jedem einzelnen Zugriff verschwinden: Start und Abbau enden immer in
+  begrenzter Zeit, und Speicher geht nur nach einer Bestätigung zurück. Das ersetzt keine Prüfung am Gerät.
+* **Reste alter Rahmen auf der Leitung (behoben 24.12.2026):** E610 und ixgbe, im Kern und als Prozess, schickten Rahmen unter 60 Byte mit der Länge 60 ab,
+  ohne die fehlenden Bytes zu füllen; dort standen Reste eines älteren Rahmens. Jetzt Nullen, wie bei allen anderen Karten.
 * **Platten, die nicht antworten** (seit 24.12.2026): ein Befehl, dessen Frist ablief, gehört noch dem Laufwerk – es kann den
   Lesepuffer später füllen oder die Daten eines Schreibbefehls erst holen, wenn dort schon die des nächsten stehen. Vorher
   gaben NVMe und AHCI den Puffer trotzdem weiter: falsche Daten ohne Fehlermeldung waren möglich. Jetzt wird der NVMe-Controller
@@ -187,7 +194,10 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   gingen die nächsten Zugriffe auch vorher; am Gerät unbelegt, G1 hat kein SATA). Jetzt wird der Port neu gestartet, nur der eine
   Zugriff meldet den Fehler. QEMU 8.2 stürzt selbst ab, wenn der Port bei laufender Übertragung angehalten wird; `platten-fehler.sh`
   prüft SATA ohne Antwort deshalb erst ab QEMU 11 (belegt mit 11.0.3, dazwischen nicht probiert).
-* **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
+* **PCIe:** Fehlermeldungen (AER) werden seit 24.12.2026 ausgewertet, benannt, gezählt und behoben (Treiber neu, Verbindung zurückgesetzt, sonst abgemeldet), Steckplätze zur
+  Laufzeit benutzt; `kernel-device-interfaces.md`, „PCI hot plug“ und „PCI Express errors“.
+* **Falsche Domäne (7.27, 24.12.2026):** der Eintrag, der ein Gerät auf seine Seitentabelle zeigt, wird vor jedem Binden, beim Zurückgeben, bei jedem DMA-Fehler und
+  einmal je Sekunde mit dem Geschriebenen verglichen (`iommu/kontext.rs`, `iommu.md`); ein falscher wird ersetzt, der Treiberprozess endet.
 * **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
   ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Beelink eingeschaltet abgelesen (10.12.2026); dass sie
   dort eine fremde Nachricht abweist, ist nicht belegt.
@@ -197,6 +207,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
 ```bash
 cargo run --locked -p ultar-check -- dma        # keine Seite am IOMMU vorbei (Teil von `all` in der CI)
 bash tools/kern-test/init-schleife.sh           # QEMU: Absturzschleife eines Treiberdienstes unter ultar-init
+bash tools/kern-test/pci-hotplug.sh             # QEMU: Stecken, Abziehen, PCIe-Fehler, Karten, die alles vergessen
 bash tools/kern-test/platten-fehler.sh          # QEMU: unlesbarer Sektor und Laufwerk ohne Antwort, NVMe und SATA
 bash tools/kern-test/xhci-kern.sh               # QEMU: xHCI-Kerntreiber mit Unterbrechung, Controller gibt auf
 bash tools/kern-test/iommu-fehler.sh            # QEMU mit intel-iommu: IOMMU-FEHLER: ALLES OK (Teil von ci.sh)
