@@ -81,6 +81,18 @@ impl World {
         }
     }
 
+    /// The world another process made in `dir` (its keys are there, their private halves are not).
+    pub fn made_in(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_path_buf(),
+            system_key: String::new(),
+            store_key: String::new(),
+            store_pub: String::new(),
+            launcher: None,
+            timer: None,
+        }
+    }
+
     /// A path in the world.
     pub fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)

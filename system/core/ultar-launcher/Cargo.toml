@@ -52,6 +52,9 @@ ultar-svckit = { path = "../ultar-svckit", features = ["testkit"] }
 ultar-pick = { path = "../../../platform/ultar-pick" }
 # The clean-up tests ask for the person's own id (and, as root, another owner's).
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
+# tests/large_package.rs: a package that is large in the file and quick to make (stored, not compressed).
+tar = "0.4"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dependencies]
 # Walking an app's folders without following links (src/size.rs); random tickets (getrandom,

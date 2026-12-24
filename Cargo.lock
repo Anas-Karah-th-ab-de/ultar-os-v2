@@ -9925,9 +9925,11 @@ dependencies = [
 name = "ultar-launcher"
 version = "0.9.10"
 dependencies = [
+ "flate2",
  "rustix 1.1.6",
  "serde",
  "sha2 0.10.9",
+ "tar",
  "toml 0.8.23",
  "ultar-audio-stream",
  "ultar-brand",
