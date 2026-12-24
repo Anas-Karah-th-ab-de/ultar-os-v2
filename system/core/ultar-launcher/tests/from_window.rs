@@ -154,7 +154,11 @@ impl Desk {
             replace: false,
         };
         self.client("app.files").publish(&picked).unwrap();
-        (waiting.join().unwrap(), uri.to_owned(), place)
+        let answer = waiting.join().unwrap();
+        // the picker ends once it has answered
+        self.launcher.stop("files", Role::Ui).unwrap();
+        wait_state(&self.launcher, "files", Role::Ui, &[S::Stopped]);
+        (answer, uri.to_owned(), place)
     }
 
     /// The address Files was started with that contains `part`.
