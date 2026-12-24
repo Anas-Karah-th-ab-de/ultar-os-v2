@@ -53,6 +53,10 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   Pforte braucht `/proc/net/tcp`; der Ultar-Kern hat es seit 15.12.2026 (`fdtest` „tcp:“, QEMU/KVM).
 - Tracking-Schutz: `FILTER_LISTS="<easylist> <easyprivacy>"` für `web-pc.sh`; ohne Listen keine Filterliste im
   Bündel (so am 15.12. gebaut).
+- `prctl` (24.12.2026, am Quelltext von 2.54 und am Maschinencode von JavaScriptCore, GLib, GStreamer und glibc
+  nachgesehen, OFFEN-PLAN 7.33): gerufen werden `PR_SET_NAME`, `PR_GET_NAME` und `PR_SET_DUMPABLE`, die der Kern kennt, und
+  `PR_SET_VMA` (Namen für Speicherbereiche), dessen `EINVAL` WebKit nicht liest. Die Probe der Engine nach seccomp
+  (`PR_SET_SECCOMP`) bekommt `EINVAL` und meldet „system calls are not filtered“. Ein Lauf mit dem Bündel steht aus.
 - Unter dem Ultar-Kern (21.12.2026, QEMU/KVM, Abbild aus `make-vmware.sh` mit diesem Bündel und `DISK_MIB=8192` –
   mit den voreingestellten 4096 MiB lehnt der Installer mangels Platz ab): der Browser, aus der Leiste geöffnet, startet
   die volle Engine (`ultar-web-engine: WPE WebKit for UltarWeb/0.9.10`, `ultar-web: full engine started`) und endet mit
