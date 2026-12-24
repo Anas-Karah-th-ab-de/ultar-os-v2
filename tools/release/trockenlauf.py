@@ -8,7 +8,7 @@ GitHub runs, in a clean clone of the commit. Evidence: out/trockenlauf/<stage>.t
   trockenlauf.py --selbsttest               the rules here, and every step of the workflows is one this tool can judge
 
   nummer        one version number everywhere; the next free candidate tag
-  tor           the release gate as both workflows ask it (needs GH_TOKEN and GITHUB_REPOSITORY; reads only)
+  tor           the release gate as both workflows ask it (GH_TOKEN and GITHUB_REPOSITORY, or the login of `gh`; reads only)
   release       every step of release.yml as the tag would run it, in the pinned Ubuntu 24.04 tree (tools/ci/bau-wurzel.sh)
                 with the packages the workflow installs; it publishes into a stand-in `gh`: candidate, version, version again
   signierkette  every step of the CI job "Signing chain": update and media, store, approvals, the root's ceremony, the
@@ -266,8 +266,8 @@ def nummer(p, _):
 
 
 def tor(p, _):
-    if not os.environ.get("GH_TOKEN") or not os.environ.get("GITHUB_REPOSITORY"):
-        raise Offen("GH_TOKEN und GITHUB_REPOSITORY fehlen (Leserecht genügt)")
+    if not os.environ.get("GH_TOKEN") and (not shutil.which("gh") or subprocess.run(["gh", "auth", "status"], capture_output=True).returncode):
+        raise Offen("kein GH_TOKEN und keine Anmeldung von gh (Leserecht genügt)")
     sha = git("rev-parse", "HEAD")
     r = subprocess.run([sys.executable, "-I", "tools/release/release-tor.py", "lieferung", sha, "os", "beta"], cwd=ROOT, capture_output=True, text=True)
     p.lauf([sys.executable, "-I", "tools/release/release-tor.py", "stand", sha], "Zähler (release-tor.py stand)", cwd=ROOT)

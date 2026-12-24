@@ -3,8 +3,8 @@
 7.28, 7.29).
 
   release-tor.py lieferung <sha> <kind> <channel>
-      Whether a commit may be signed and handed out: asks GitHub (GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL) for
-      the runs of `ci.yml` on `main` and exits 1 with the reason unless
+      Whether a commit may be signed and handed out: asks GitHub (GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL; on a person's
+      computer without them the login of `gh`, repository from the clone's origin) for the runs of `ci.yml` on `main` and exits 1 with the reason unless
         * the newest run on `main` of exactly this commit is finished and green (a run of a pull request with the
           same commit does not count: it skips the QEMU jobs);
         * for the kinds `os` and `update` the kernel chain really ran in it (a change of documents alone gives a
@@ -56,9 +56,28 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 VERSION_TAG = re.compile(r"^v\d+\.\d+\.\d+(-rc\d+)?$")
 
 
+def repository() -> str:
+    """owner/name: from the workflow, else from the clone's origin."""
+    if os.environ.get("GITHUB_REPOSITORY"):
+        return os.environ["GITHUB_REPOSITORY"]
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url)
+    if not found:
+        sys.exit("release-tor: GITHUB_REPOSITORY=<owner>/<name> is not set and origin is not on GitHub")
+    return found[1]
+
+
 def github(path: str) -> dict:
+    if not os.environ.get("GH_TOKEN"):   # the token stays with `gh`
+        try:
+            r = subprocess.run(["gh", "api", f"repos/{repository()}/{path}"], capture_output=True, text=True)
+        except FileNotFoundError:
+            sys.exit("release-tor: neither GH_TOKEN nor the program gh")
+        if r.returncode:
+            sys.exit(f"release-tor: gh api: {(r.stderr or r.stdout).strip()[:300]}")
+        return json.loads(r.stdout)
     api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
-    req = urllib.request.Request(f"{api}/repos/{os.environ['GITHUB_REPOSITORY']}/{path}", headers={
+    req = urllib.request.Request(f"{api}/repos/{repository()}/{path}", headers={
         "Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)

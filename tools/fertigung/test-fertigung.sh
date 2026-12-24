@@ -90,6 +90,6 @@ zeremonie geraete-linie "$W/offline" "$LINIE" KM1 201 209 0 >/dev/null; sleep 2;
 nein "abgelaufene Linie" "allowed" linie 4 "$W/g4.km"
 chmod 644 "$W/linie.secret"; nein "Linienschlüssel, den andere lesen können" "readable by others" linie 4 "$W/g4.km"
 gut "das Buch stimmt, jede Urkunde hält" "$FW" book --roots "$ROOTS" --book "$W/buch"
-sed -i '2s/A0-000102/A0-000107/' "$W/buch/book.txt"
+sed -i -E '2s/( [0-9a-f]{64}) /\1 9/' "$W/buch/book.txt"   # another day
 nein "geändertes Buch" "changed" "$FW" book --roots "$ROOTS" --book "$W/buch"
 if [ "$fail" = 0 ]; then echo "FERTIGUNG-TEST: ALLES OK ($n checks)"; else echo "FERTIGUNG-TEST: FEHLER"; exit 1; fi
