@@ -522,7 +522,7 @@ static int state(const char *line, int seconds) {
 }
 
 // how many addresses it named
-static int addresses(void) {
+static int stated(void) {
     int n = 0;
     for (const char *a = t; (a = strstr(a, "\naddress=")); a++) n++;
     return n;
@@ -559,7 +559,7 @@ static void by_hand(void) {
     for (int i = 0; i < 5; i++) CHECK(setting(wrong[i]) == EINVAL, "refused: %s", wrong[i]);
     CHECK(!setting("static " FIXED "/64 fe80::fe 2001:db8:1:2::53,2606:4700::1111"), "a fixed address");
     CHECK(state("address=" FIXED "/64 preferred static\n", 10) && state("mode=static\n", 0), "in use");
-    CHECK(!state(" dhcp\n", 0) && addresses() == 2, "beside the link-local one the only address");
+    CHECK(!state(" dhcp\n", 0) && stated() == 2, "beside the link-local one the only address");
     CHECK(state("dns=2606:4700::1111\n", 0) && internet() && internet_from(FIXED), "the internet from it");
     CHECK(!setting("auto") && addresses(20) && strcmp(own, FIXED), "what the network says again: %s", own);
 }
