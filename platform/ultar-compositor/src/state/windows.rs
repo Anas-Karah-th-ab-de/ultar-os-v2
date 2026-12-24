@@ -409,6 +409,7 @@ impl State {
         }
         self.layers.retain(|k| *k != key);
         self.shell_surface_gone(key);
+        self.drag_surface_gone(key);
         let charge = self.surface(key).map_or(0, |s| s.charge());
         if let Some(c) = self.clients.get_mut(&key.client) {
             c.surfaces.remove(&key.surface);

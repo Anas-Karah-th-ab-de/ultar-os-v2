@@ -292,7 +292,7 @@ impl State {
             .is_some_and(|p| p >> 24 >= HIT_ALPHA)
     }
 
-    fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
+    pub(super) fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
         let content = match self.window_index(key) {
             Some(i) => self.windows[i].content(),
             None => self.layer_rect(key)?,
@@ -351,7 +351,7 @@ impl State {
                 frame,
             }) => self.drag_resize(key, edges, start, frame),
             Some(PointerGrab::Button { key, button }) => self.hover_button(key, Some(button)),
-            Some(PointerGrab::Drag(_)) => {}
+            Some(PointerGrab::Drag(_)) => self.drag_motion(),
             None => self.update_hover(),
         }
     }
