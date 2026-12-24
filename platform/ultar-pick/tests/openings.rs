@@ -5,7 +5,6 @@
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use ultar_bus::messages::launcher::{OpeningWaits, TakeOpening, TakeOpeningReply};
 use ultar_bus::{Broker, Client, ClientOptions, Identity, Policy, TokenIdentity};
 use ultar_pick::Openings;
