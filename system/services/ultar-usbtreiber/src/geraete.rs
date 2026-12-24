@@ -574,6 +574,11 @@ impl<'a> Usb<'a> {
         if d.net.is_some() {
             let _ = self.c.dev.net_link(false, 0);
         }
+        if d.store.is_some() && self.store_attached {
+            // the kernel unmounts what was on it; the next stick is a new disk
+            self.store_attached = false;
+            let _ = self.c.dev.blk_detach();
+        }
         let functions = self.functions_gone(&d);
         self.command(0, trb::DISABLE_SLOT << 10 | d.slot << 24);
         self.c.a.w64(self.c.dcbaa + d.slot as usize * 8, 0);

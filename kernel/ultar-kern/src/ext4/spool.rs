@@ -213,13 +213,29 @@ impl Ext4 {
         for (start, len) in map_blocks(&sp.runs, first, count).ok_or(EXT4_READ)? {
             let n = len as usize * bs;
             if start == HOLE {
-                let new = self.write_runs_mode(&blocks[at..at + n], false)?;
-                put_runs(&mut sp.runs, first + (at / bs) as u64, &new);
-                sp.filled.extend(new);
+                self.fill_hole(sp, first + (at / bs) as u64, &blocks[at..at + n])?;
             } else {
                 self.put_data(start, &blocks[at..at + n])?;
             }
             at += n;
+        }
+        Ok(())
+    }
+
+    /// Gives the hole from file block `first` on the content `data` (whole blocks). Blocks of zeros stay a
+    /// hole: a shared mapping writes back every page it holds, also those that were only read.
+    fn fill_hole(&self, sp: &mut Spool, first: u64, data: &[u8]) -> WResult<()> {
+        let mut at = first;
+        let blocks: Vec<&[u8]> = data.chunks(self.bs as usize).collect();
+        let empty = |b: &&[u8]| b.iter().all(|&x| x == 0);
+        for same in blocks.chunk_by(|a, b| empty(a) == empty(b)) {
+            if !empty(&same[0]) {
+                let from = (at - first) as usize * self.bs as usize;
+                let new = self.write_runs_mode(&data[from..from + same.len() * self.bs as usize], false)?;
+                put_runs(&mut sp.runs, at, &new);
+                sp.filled.extend(new);
+            }
+            at += same.len() as u64;
         }
         Ok(())
     }

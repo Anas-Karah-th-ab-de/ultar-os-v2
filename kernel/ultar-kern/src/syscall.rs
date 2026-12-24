@@ -1675,6 +1675,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                     Err(e) => return e,
                 }
             }
+            crate::rawpart::wechsel::DIR => match crate::rawpart::wechsel::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
             "ptmx" | "pts" => match open_pty(&path, rights) {
                 Ok(k) => k,
                 Err(e) => return e,

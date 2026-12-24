@@ -101,6 +101,21 @@ fn a_file_with_holes_is_changed_in_place() {
     }
 }
 
+/// Zeros written into a hole take no room (a shared mapping writes back pages it only read).
+#[test]
+fn zeros_leave_a_hole_a_hole() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("luecken-null");
+    let (img, mut model) = volume(&dir, "4096", 2000 * KIB, &[(0, 8 * KIB)]);
+    let before = free_blocks(&img).len();
+    let mut data = vec![0u8; 400 * KIB];
+    data[100 * KIB] = 1;
+    on_disk(&img, |fs| change(fs, &mut model, &[(1000 * KIB, data)]));
+    e2fsck(&img, &["-fn"]);
+    assert_eq!(before - free_blocks(&img).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A write that is not stored leaves the file and the free blocks as they were.
 #[test]
 fn an_unfinished_write_into_a_hole_leaves_nothing() {

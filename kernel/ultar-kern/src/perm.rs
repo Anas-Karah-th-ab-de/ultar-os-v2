@@ -198,6 +198,10 @@ pub fn of(path: &str) -> Option<Attr> {
             let mode = if path == "/dev/ultar/medium" { 0o440 } else { 0o660 };
             return Some(Attr { mode: S_IFBLK | mode, uid: 0, gid: crate::rawpart::INSTALLER_ID });
         }
+        // an ejected drive (rawpart/wechsel.rs): the drive service's alone
+        if path.starts_with("/dev/ultar/wechsel/") {
+            return Some(Attr { mode: S_IFBLK | 0o600, uid: crate::rawpart::wechsel::VOLUMED_ID, gid: 0 });
+        }
         // a terminal's slave: its owner's, group tty, like devpts' mode=0620
         if let Some(owner) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse().ok()).and_then(crate::pty::owner) {
             return Some(Attr { mode: S_IFCHR | 0o620, uid: owner, gid: 5 });
