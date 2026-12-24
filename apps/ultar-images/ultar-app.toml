@@ -18,8 +18,8 @@ required    = []
 optional    = []
 
 [open]
-# files://<area>/<path> – a picture of the user (Files opens .png, .jpg, .gif, .webp, .bmp, .ico
-# with it: the default app of the kind "photos").
+# files://<area>/<path> – a picture of the user (Files opens .png, .jpg, .gif, .webp, .bmp, .ico,
+# .tif, .svg with it: the default app of the kind "photos").
 schemes      = ["files"]
 multi_window = true
 

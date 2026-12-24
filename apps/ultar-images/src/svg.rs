@@ -1,0 +1,249 @@
+//! A drawing (SVG) as pixels, set by `resvg`. The file is hostile input: its size, its depth and
+//! the picture it is painted into are bounded. It reaches nothing outside itself – no address and
+//! no other file is ever opened, whatever it names; pictures inside it (`data:`) are taken when
+//! they are small enough. Its text is set in the system's own fonts.
+
+use crate::decode::Picture;
+use crate::place::ReadError;
+use resvg::{tiny_skia, usvg};
+use std::io::Cursor;
+use std::sync::Arc;
+use ultar_ui::text::FontId;
+
+/// Largest drawing read (it is text).
+pub const MAX_DRAWING: usize = 16 << 20;
+/// The longer edge a drawing is painted with: it has no pixels of its own, and a small one stays
+/// sharp when it is made larger. One that names a larger size is painted smaller.
+pub const DRAWN_EDGE: f32 = 2048.0;
+/// Deepest nesting of a drawing.
+const MAX_DEPTH: u32 = 256;
+/// Most pixels of a picture inside a drawing.
+const MAX_INSIDE: u64 = 16_000_000;
+/// Stack of the thread that reads a drawing: its parts are walked by recursion.
+const STACK: usize = 32 << 20;
+
+/// Whether `bytes` look like a drawing: an `<svg` near the start of a text.
+pub fn is_drawing(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(8192)];
+    let text = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let first = text.iter().find(|b| !b.is_ascii_whitespace());
+    first == Some(&b'<') && text.windows(4).any(|w| w == b"<svg")
+}
+
+/// Paints the drawing in `bytes`.
+pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
+    if bytes.len() > MAX_DRAWING {
+        return Err(ReadError::TooLarge);
+    }
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new()
+            .name("svg".into())
+            .stack_size(STACK);
+        let painting = thread.spawn_scoped(scope, || paint(bytes));
+        let painting = painting.map_err(|_| ReadError::TooLarge)?;
+        painting.join().unwrap_or(Err(ReadError::Damaged))
+    })
+}
+
+fn paint(bytes: &[u8]) -> Result<Picture, ReadError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| ReadError::Unsupported)?;
+    let tree = usvg::Tree::from_str(text, &options()).map_err(|e| match e {
+        usvg::Error::ElementsLimitReached => ReadError::TooLarge,
+        _ => ReadError::Damaged,
+    })?;
+    let size = tree.size();
+    let longer = size.width().max(size.height());
+    if !(longer.is_finite() && longer > 0.0) {
+        return Err(ReadError::Damaged);
+    }
+    let scale = DRAWN_EDGE / longer;
+    let edge = |length: f32| (length * scale).round().clamp(1.0, DRAWN_EDGE) as u32;
+    let (width, height) = (edge(size.width()), edge(size.height()));
+    let mut canvas = tiny_skia::Pixmap::new(width, height).ok_or(ReadError::TooLarge)?;
+    let to_canvas = tiny_skia::Transform::from_scale(scale, scale);
+    resvg::render(&tree, to_canvas, &mut canvas.as_mut());
+    // tiny-skia keeps the colours multiplied by their opacity, the viewer does not
+    let rgba = canvas.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    });
+    Picture::new(width, height, rgba.collect()).ok_or(ReadError::Damaged)
+}
+
+/// How a drawing is read: with the system's fonts, and nothing from outside the file.
+fn options() -> usvg::Options<'static> {
+    let mut fonts = usvg::fontdb::Database::new();
+    for font in [
+        FontId::Latin,
+        FontId::LatinBold,
+        FontId::Arabic,
+        FontId::ArabicBold,
+        FontId::Mono,
+        FontId::MonoBold,
+    ] {
+        fonts.load_font_source(usvg::fontdb::Source::Binary(Arc::new(font.bytes())));
+    }
+    let (sans, mono) = (FontId::Latin.family(), FontId::Mono.family());
+    fonts.set_serif_family(sans);
+    fonts.set_sans_serif_family(sans);
+    fonts.set_cursive_family(sans);
+    fonts.set_fantasy_family(sans);
+    fonts.set_monospace_family(mono);
+    usvg::Options {
+        font_family: sans.to_owned(),
+        fontdb: Arc::new(fonts),
+        max_depth: MAX_DEPTH,
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, data, _| inside(data)),
+            // a file or an address: never opened
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    }
+}
+
+/// A picture inside the drawing, when it is one the viewer knows and small enough (its size is
+/// read before anything is decoded). A drawing inside the drawing is not taken.
+fn inside(data: Arc<Vec<u8>>) -> Option<usvg::ImageKind> {
+    let reader = image::ImageReader::new(Cursor::new(data.as_slice()));
+    let reader = reader.with_guessed_format().ok()?;
+    let format = reader.format()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    if u64::from(width) * u64::from(height) > MAX_INSIDE {
+        return None;
+    }
+    match format {
+        image::ImageFormat::Png => Some(usvg::ImageKind::PNG(data)),
+        image::ImageFormat::Jpeg => Some(usvg::ImageKind::JPEG(data)),
+        image::ImageFormat::Gif => Some(usvg::ImageKind::GIF(data)),
+        image::ImageFormat::WebP => Some(usvg::ImageKind::WEBP(data)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg"
+        xmlns:xlink="http://www.w3.org/1999/xlink" width="20" height="10">"#;
+
+    fn drawing(inner: &str) -> Vec<u8> {
+        format!("<?xml version=\"1.0\"?>\n{HEAD}{inner}</svg>").into_bytes()
+    }
+
+    /// The pixel at a part (0..1) of the width and height.
+    fn at(p: &Picture, x: f32, y: f32) -> [u8; 4] {
+        let (x, y) = (p.width as f32 * x, p.height as f32 * y);
+        let i = (y as usize * p.width as usize + x as usize) * 4;
+        [p.rgba[i], p.rgba[i + 1], p.rgba[i + 2], p.rgba[i + 3]]
+    }
+
+    fn inked(p: &Picture) -> usize {
+        p.rgba.chunks_exact(4).filter(|c| c[3] > 0).count()
+    }
+
+    #[test]
+    fn a_drawing_is_painted_sharp_with_what_it_leaves_open() {
+        let bytes = drawing(
+            r##"<rect width="10" height="10" fill="#c00"/>
+            <rect x="10" width="5" height="10" fill="#00f" fill-opacity="0.5"/>"##,
+        );
+        assert!(is_drawing(&bytes) && !is_drawing(b"a text about <svg"));
+        let p = crate::decode::decode(&bytes).unwrap();
+        assert_eq!((p.width, p.height), (2048, 1024));
+        assert_eq!(at(&p, 0.2, 0.5), [204, 0, 0, 255]);
+        // half open: the full colour, half the opacity
+        let half = at(&p, 0.6, 0.5);
+        assert!(half[2] > 250 && (126..=129).contains(&half[3]), "{half:?}");
+        assert_eq!(at(&p, 0.9, 0.5)[3], 0);
+        assert_eq!(crate::decode::film(&bytes), None);
+    }
+
+    #[test]
+    fn its_text_is_set_in_latin_and_arabic() {
+        for text in ["Ultar", "\u{645}\u{631}\u{62d}\u{628}\u{627}"] {
+            let look = r#"x="1" y="8" font-size="6" font-family="Arial""#;
+            let line = format!("<text {look}>{text}</text>");
+            let p = decode(&drawing(&line)).unwrap();
+            assert!(inked(&p) > 2000, "{text}: {}", inked(&p));
+        }
+    }
+
+    #[test]
+    fn nothing_outside_the_file_is_opened() {
+        let dir = std::env::temp_dir().join(format!("ultar-svg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let red = dir.join("red.png");
+        let png = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]));
+        png.save(&red).unwrap();
+        for href in [
+            red.display().to_string(),
+            format!("file://{}", red.display()),
+        ] {
+            let image = format!(r#"<image width="20" height="10" xlink:href="{href}"/>"#);
+            assert_eq!(inked(&decode(&drawing(&image)).unwrap()), 0, "{href}");
+        }
+        // an entity from outside is no way out either
+        let path = red.display();
+        let entity = format!(
+            r#"<!DOCTYPE svg [<!ENTITY x SYSTEM "file://{path}">]>
+            {HEAD}<text y="8">&x;</text></svg>"#
+        );
+        let read = decode(entity.as_bytes());
+        assert!(read.is_err() || inked(&read.unwrap()) == 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hostile_drawings_end_with_an_error_and_in_time() {
+        let started = std::time::Instant::now();
+        // deep nesting
+        let deep = format!("{}{}", "<g>".repeat(200_000), "</g>".repeat(200_000));
+        assert!(decode(&drawing(&deep)).is_err());
+        // each part uses the one before it ten times: ten thousand million at the end
+        let mut uses = String::from(r#"<rect id="a0" width="1" height="1"/>"#);
+        for i in 1..=10 {
+            let one = format!(r##"<use xlink:href="#a{}"/>"##, i - 1);
+            uses.push_str(&format!(r#"<g id="a{i}">{}</g>"#, one.repeat(10)));
+        }
+        let _ = decode(&drawing(&uses));
+        // a part that uses itself, a huge size, no size, a huge blur
+        let own = r##"<g id="a"><use xlink:href="#a"/></g>"##;
+        let _ = decode(&drawing(own));
+        for size in [r#"width="1e30" height="1""#, r#"width="0" height="0""#, ""] {
+            let odd = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {size}></svg>"#);
+            if let Ok(p) = decode(odd.as_bytes()) {
+                assert!(p.width <= 2048 && p.height <= 2048);
+            }
+        }
+        let blur = r##"<filter id="f" x="-9" y="-9" width="99" height="99"><feGaussianBlur
+            stdDeviation="9999"/></filter><rect width="9" height="9" filter="url(#f)"/>"##;
+        let _ = decode(&drawing(blur));
+        assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn damaged_drawings_never_panic() {
+        let good = drawing(
+            r##"<defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>
+            <clipPath id="c"><circle cx="5" cy="5" r="4"/></clipPath></defs>
+            <path d="M1 1L9 9A3 3 0 0 1 5 2z" fill="url(#g)" clip-path="url(#c)"/>
+            <text x="2" y="8" font-size="4">abc</text>"##,
+        );
+        assert!(decode(&good).is_ok());
+        for cut in (0..good.len()).step_by(17) {
+            assert!(decode(&good[..cut]).is_err(), "cut at {cut}");
+        }
+        let mut seed = 0x9e37_79b9_u32;
+        for _ in 0..120 {
+            let mut bad = good.clone();
+            for _ in 0..3 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let at = seed as usize % bad.len();
+                bad[at] = 32 + ((seed >> 24) as u8 % 95);
+            }
+            let _ = decode(&bad);
+        }
+    }
+}
