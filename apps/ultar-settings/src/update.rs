@@ -336,13 +336,7 @@ pub fn load_panels(state: &mut State, ports: &mut Ports) {
 /// Handles one toolkit action of `node`.
 pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
     if Some(node) == c.view.nav {
-        return match kind {
-            ActionKind::Selected(i) => match c.view.nav_areas.get(i) {
-                Some(&area) => open_area(c.state, c.ports, area),
-                None => Outcome::default(),
-            },
-            _ => Outcome::default(),
-        };
+        return from_sidebar(c, kind);
     }
     let Some(act) = c.view.act(node) else {
         return Outcome::default();
@@ -395,13 +389,29 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
     }
 }
 
-/// Opens an area (sidebar click, search result).
+/// An item of the sidebar was chosen; the list marked it itself.
+fn from_sidebar(c: &mut Ctl<'_>, kind: ActionKind) -> Outcome {
+    let ActionKind::Selected(i) = kind else {
+        return Outcome::default();
+    };
+    match c.view.nav_areas.get(i) {
+        Some(&area) => Outcome {
+            nav: false,
+            ..open_area(c.state, c.ports, area)
+        },
+        None => Outcome::default(),
+    }
+}
+
+/// Opens an area (sidebar click, search result, link of a page, address); the sidebar marks it,
+/// whoever asked.
 pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     if area >= AREAS.len() {
         return Outcome::default();
     }
     let was_list = state.compact_list;
-    if state.area != area {
+    let other = state.area != area;
+    if other {
         state.prev_area = Some(state.area);
     }
     state.area = area;
@@ -413,6 +423,7 @@ pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     Outcome {
         rebuild_all: was_list,
         rebuild: true,
+        nav: other,
         ..Outcome::default()
     }
 }

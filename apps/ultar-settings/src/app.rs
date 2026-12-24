@@ -1,6 +1,7 @@
 //! The app: state, services and the widget tree, glued together. Free of compositor and bus
 //! types, so tests drive it with toolkit events and fake services.
 
+use crate::action::Act;
 use crate::error::AppError;
 use crate::service::Ports;
 use crate::state::{State, SubPage};
@@ -120,7 +121,16 @@ impl App {
         let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
             return Ok(());
         };
-        let out = update::open_area(&mut self.state, &mut self.ports, area);
+        // what was typed into the search before would leave the asked page out of the sidebar
+        if !std::mem::take(&mut self.state.query).is_empty() {
+            if let Some(field) = self.view.search {
+                let _ = self.ui.set_text(field, "");
+            }
+        }
+        let out = Outcome {
+            nav: true,
+            ..update::open_area(&mut self.state, &mut self.ports, area)
+        };
         self.apply(out)?;
         self.open_page(update::pages::of_uri(uri))?;
         match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
@@ -533,9 +543,12 @@ impl App {
                 view::page_failed(&mut self.ui, &mut self.view)?;
             }
         }
-        self.top_of_a_new_page();
+        let other = self.top_of_a_new_page();
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
+        }
+        if other && (outcome.nav || outcome.rebuild_all) {
+            self.marked_area_in_view();
         }
         let reopen = (outcome.rebuild || outcome.rebuild_all) && self.state.dialog.is_some();
         if outcome.dialog || reopen {
@@ -553,15 +566,24 @@ impl App {
 
     /// Another page (area or sub-page) starts at its top: the scroll of the page it was opened
     /// from stayed in the content container, and a sub-page opened from far down showed its
-    /// middle (board CompactHelperMemory).
-    fn top_of_a_new_page(&mut self) {
+    /// middle (board CompactHelperMemory). `true` when it is another page.
+    fn top_of_a_new_page(&mut self) -> bool {
         let page = (self.state.area, self.state.sub);
         if page == self.shown {
-            return;
+            return false;
         }
         self.shown = page;
         if let Some(main) = self.view.main {
             let _ = self.ui.set_scroll_offset(main, 0.0);
+        }
+        true
+    }
+
+    /// The sidebar scrolls to the area that was opened from elsewhere (a link of a page, an
+    /// address): its mark can be below the fold.
+    fn marked_area_in_view(&mut self) {
+        if let Some(item) = self.view.shell.node(Act::Area(self.state.area)) {
+            let _ = self.ui.scroll_into_view(item);
         }
     }
 
