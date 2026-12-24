@@ -15,6 +15,17 @@ pub struct Built {
     pub targets: HashMap<NodeId, Target>,
     /// The project field.
     pub project: Option<NodeId>,
+    /// What the person operates: it has the keyboard again after the window was built anew,
+    /// also when its button was disabled in between.
+    pub focus: Option<Target>,
+}
+
+impl Built {
+    /// The node of `target`.
+    pub fn node(&self, target: Target) -> Option<NodeId> {
+        let mut nodes = self.targets.iter();
+        nodes.find(|(_, t)| **t == target).map(|(id, _)| *id)
+    }
 }
 
 fn status_label(s: &State) -> Label {
@@ -34,8 +45,29 @@ fn status_label(s: &State) -> Label {
     }
 }
 
-/// Builds the whole window for `s`.
+/// Builds the window anew for `s`; the keyboard stays where the person had it in `before`.
+pub fn rebuild(ui: &mut Ui, s: &State, before: &Built) -> Result<Built, UiError> {
+    let held = ui.focused().and_then(|id| before.targets.get(&id).copied());
+    let mut built = fill(ui, s)?;
+    built.focus = held.or(before.focus);
+    if let Some(node) = built.focus.and_then(|t| built.node(t)) {
+        // a disabled button cannot have it: nothing has it until the next building
+        let _ = ui.focus(node);
+    }
+    Ok(built)
+}
+
+/// Builds the whole window for `s`, the keyboard in the project field.
 pub fn build(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
+    let mut built = fill(ui, s)?;
+    if let Some(project) = built.project {
+        ui.focus(project)?;
+        built.focus = Some(Target::Project);
+    }
+    Ok(built)
+}
+
+fn fill(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
     ui.clear();
     ui.set_root_flex(
         Flex::column()
@@ -79,9 +111,6 @@ pub fn build(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
         ui.add(root, Text::new(label).color(ColorRole::TextMuted))?;
     }
     key_card(ui, root, s)?;
-    if let Some(project) = b.project {
-        ui.focus(project)?;
-    }
     Ok(b)
 }
 

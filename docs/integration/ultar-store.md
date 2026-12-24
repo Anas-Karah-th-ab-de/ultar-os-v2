@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-24 (`store.search` for the helper, branch `offen/w3-helfer`, Linux) · 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -129,6 +129,12 @@ updated" keeps "Show" only. The phone shell shows a notification's buttons since
   version (`restart = "always"`).
 
 Logic: `src/watch.rs` (pure, tests `tests/watch.rs`), bus side: `src/service.rs`.
+
+The same service answers the helper's `store.search` (OFFEN-PLAN 5.5a, `src/ask.rs`, contract
+`ultar_bus::messages::store`): up to eight apps of the catalogue it has loaded that fit some words, found with the
+window's own search, named in the person's language. It loads nothing for a question (`ERROR_NO_CATALOG` until the first
+look, about 90 s after the sign-in) and has no call that installs, updates or removes. Bus policy: `app.store` registers
+`store`, only `system.agentd` calls `store.search` (`tests/ask_bus.rs`).
 
 ## Behaviour and limits
 
