@@ -39,7 +39,9 @@ Geräts zu erzeugen (Tabelle unten).
    genau dann, wenn sich ein Summand ändert. `pipe.rs` meldet jede Änderung des Puffers selbst (`Pipe::changed`).
 4. **Netz darunter:** Ein Warten auf ein Ereignis wird nach 1 s auch ohne Ereignis einmal nachgesehen
    (`proc::RECHECK_MS`, Zähler `nachschau`). Eine Änderung, die keine Quelle meldet, kostet dann eine Sekunde, nicht
-   das Programm.
+   das Programm. Findet die Nachschau nichts, wartet die nächste desselben Aufrufs doppelt so lange, höchstens 32 s
+   (seit 24.12.2026: am G1 weckte sie in Ruhe 210-mal je Sekunde, bei 600 wartenden Fäden). Der dritte Wert hinter
+   `nachschau` zählt Aufrufe, die nur eine Nachschau beendet hat: dauerhaft über null heißt, einer Quelle fehlt die Meldung.
 5. **Wer weckt den Kern?** Der Weckdurchlauf läuft, wenn ein Kern durch den Planer kommt. Meldet ein Kern ein
    Ereignis und kehrt ohne eigenen Durchlauf in den Benutzercode zurück, weckt er **einen** schlafenden Kern
    (`nap::event`/`to_user`, IPI `VEC_WAKE`); blockiert er gleich danach selbst (Aufruf und Warten auf die Antwort),
@@ -107,6 +109,5 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- OFFEN-PLAN 3.10 – Rest: Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
-  05.12.2026 (TCP/UDP je Socket, Konsole, epoll) am Gerät nachmessen.
+- OFFEN-PLAN 3.10 – Rest: Ruhe am Gerät mit der wachsenden Nachschau nachmessen (`geraet-kern.sh`).
 - OFFEN-PLAN 3.11 – Weck-IPI am Gerät nachmessen.

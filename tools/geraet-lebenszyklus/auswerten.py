@@ -3,6 +3,7 @@
 
   auswerten.py PHASE           „ok“/„FAIL“ je Prüfung; nur ohne FAIL gibt vorbereiten.py die nächste Phase frei
   auswerten.py geraet          die Messungen am Gerät (vorbereiten.py geraet)
+  auswerten.py sitzung         das Ende der Sitzung (vorbereiten.py sitzung)
   auswerten.py dauer           der Dauerlauf (vorbereiten.py dauer)
   auswerten.py bericht         alle Ergebnisse des Laufs
 
@@ -259,14 +260,17 @@ def werte(name):
         lief(z, text, "a", n + 1)
         pruefe("Konto noch da", "KONTO 1" in text)
         daten_pruefen(z)
-    elif name == "dauer":
-        lief(z, text, "a", n + 1)
+    elif name in g.WEITERE:
+        lief(z, text, "a", n + 1 if "abschluss" in z["erledigt"] else n)
+    if name == "dauer":
         dauer_pruefen(z, text, kern)
         daten_pruefen(z)
     elif name == "geraet":
-        lief(z, text, "a", n + 1)
         geraet_pruefen(text, kern)
-    if name in ("update", "probe", "dauer", "geraet"):  # der Start davor endete ordentlich
+    elif name == "sitzung":
+        pruefe("Sitzung ordentlich beendet, Zugang wieder zu", "SITZUNG beendet" in text and text.count("ENDE fern 0") == 2, text[-300:])
+        pruefe("Kern ohne Halt", kern and not re.search(r"(?i)kernel panic|kernel stop|PANIK", kern), kern[-300:])
+    if name in ("update", "probe", "dauer", "geraet", "sitzung"):  # der Start davor endete ordentlich
         pruefe("kein Treiber hält den vorigen Start für abgebrochen", "did not finish" not in kern,
                " / ".join(re.findall(r"^.*did not finish.*$", kern, re.M))[:300])
     tpm = g.tpm_lesen()
@@ -274,7 +278,7 @@ def werte(name):
     g.eintrag_loeschen()
     gut = all(ERGEBNIS)
     if gut:
-        z["erledigt"].append(name)
+        z["erledigt"] += [name] if name in g.PHASEN else []
     z["vorbereitet"] = None if gut else name
     g.sichere(z)
     fertig = gut and z["erledigt"] == g.PHASEN

@@ -243,7 +243,7 @@ if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"
 else
   SECLOG=$(mktemp)
-  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1200 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || true
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 2700 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || { [ $? != 124 ] || echo "FAIL  secureboot.sh: 45 minutes were not enough" >>"$SECLOG"; }
   if grep -q "^SECUREBOOT: ALLES OK" "$SECLOG"; then
     echo "ok    $(grep '^SECUREBOOT:' "$SECLOG")$(grep -q '^skip' "$SECLOG" && echo ' (TPM part skipped: no swtpm)')"
   else

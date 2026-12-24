@@ -826,7 +826,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         }
     }
     // offene Signale vor der Rückkehr zustellen
-    if let Some(Err(sig)) = with(|p| crate::signal::deliver(p, f)) {
+    let over = |p: &mut Proc| {
+        proc::syscall_done(p);
+        crate::signal::deliver(p, f)
+    };
+    if let Some(Err(sig)) = with(over) {
         proc::exit_current(sig);
     }
 }
@@ -844,8 +848,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
     }
     match crate::svcdev::hci::sys_read(fd, buf, n) {
         Some(crate::svcdev::hci::Io::Val(v)) => return Res::Val(v),
-        // the driver polls: look again in 8 ms or when something happens
-        Some(crate::svcdev::hci::Io::Block) => return Res::Block(Wait::Poll(crate::waitkey::Key::BLUETOOTH.seen(), crate::arch::uptime_ms() + 8)),
+        // a record, a halted endpoint and the controller's end move the key (`gen_xhci::pump_input`, `svcdev/pci/hci.rs`)
+        Some(crate::svcdev::hci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, 0)),
         None => {}
     }
     if let Some(r) = crate::svcdev::uinput::sys_read(fd) {
@@ -3158,16 +3162,11 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
         // A sound stream and a camera move with time (their blocking reads look every 4 to 5 ms). Input
         // devices need no look: core 0 asks them at every tick, idle or not (`eingabe::pumpen`,
         // `gen_xhci::pump_input`), and an event moves `waitkey::Key::INPUT_NODES`; the 8-ms look they had
-        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). A Bluetooth
-        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
-        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
-        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
-        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
-            if h.bridged() {
-                continue;
-            }
-        }
-        if let Some(Fd { kind: FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
+        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). Bluetooth
+        // controllers need none either: the same pump, or the bridge of a driver process, moves
+        // `waitkey::Key::BLUETOOTH` with every packet; the 8-ms look woke `ultar-btd` 135 times a second
+        // while idle (G1 24.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
                 best = dl;
@@ -4910,6 +4909,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             io_done: 0,
             watch: Vec::new(),
             blocked_at: 0,
+            looks: (0, false),
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)

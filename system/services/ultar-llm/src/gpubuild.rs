@@ -3,8 +3,9 @@
 //! Der Dienst im System ist statisch gebaut und rechnet auf dem Prozessor – er läuft auf jedem
 //! Gerät, auch ohne ein einziges Paket. Der Bau mit Vulkan (`--features gpu-vulkan`) braucht die
 //! Laufzeit der Grafikeinheit aus dem Paket `grafik-laufzeit` (eigener Lader, eigene C-Bibliothek,
-//! Vulkan-Lader, Mesa) und liegt deshalb als zweites Programm im System. Ist das Paket da,
-//! übergibt der Dienst beim Start an diesen Bau; sonst rechnet er selbst.
+//! Vulkan-Lader, Mesa) und liegt deshalb als zweites Programm im System. Beides bringt das Abbild mit
+//! (`tools/vm/make-vmware.sh`, `GPU_RUNTIME`). Übergeben wird nur auf einem Rechner, der etwas davon hat:
+//! eine Grafikeinheit mit Rechenschnittstelle und ein Prozessor, für den der Bau übersetzt ist.
 
 use std::path::Path;
 
@@ -15,12 +16,16 @@ pub const RUNTIME: [&str; 2] = [
     "/pkg/grafik-laufzeit/lib/ld-linux-x86-64.so.2",
     "/pkg/grafik-laufzeit/lib/libvulkan.so.1",
 ];
+/// Die Rechenschnittstelle der Grafikeinheit; der Kern legt sie nur an, wenn sein Treiber läuft.
+pub const DEVICE: &str = "/dev/dri/renderD128";
 /// Schaltet die Übergabe ab (`0`), z. B. zum Vergleich mit dem Prozessor.
 pub const SWITCH: &str = "ULTAR_LLM_GPU";
 
-/// Soll dieser Start übergeben? `switch`: Wert von [`SWITCH`]; `there`: gibt es die Datei?
-pub fn wanted(switch: Option<&str>, there: impl Fn(&str) -> bool) -> bool {
-    switch != Some("0") && there(BUILD) && RUNTIME.iter().all(|f| there(f))
+/// Soll dieser Start übergeben? `switch`: Wert von [`SWITCH`]; `capable`: kann der Prozessor x86-64-v3
+/// (`cpubuild::capable`, dafür ist der Bau übersetzt)? `there`: gibt es die Datei?
+pub fn wanted(switch: Option<&str>, capable: bool, there: impl Fn(&str) -> bool) -> bool {
+    let files = [BUILD, DEVICE, RUNTIME[0], RUNTIME[1]];
+    switch != Some("0") && capable && files.iter().all(|f| there(f))
 }
 
 /// Übergibt an den Bau mit Grafikeinheit (gleiche Argumente). Kehrt nur zurück, wenn nicht
@@ -28,7 +33,8 @@ pub fn wanted(switch: Option<&str>, there: impl Fn(&str) -> bool) -> bool {
 #[cfg(unix)]
 pub fn hand_over(args: &[String]) -> Option<String> {
     use std::os::unix::process::CommandExt;
-    if !wanted(std::env::var(SWITCH).ok().as_deref(), |f| {
+    let switch = std::env::var(SWITCH).ok();
+    if !wanted(switch.as_deref(), crate::cpubuild::capable(), |f| {
         Path::new(f).exists()
     }) {
         return None;
@@ -46,11 +52,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uebergeben_wird_nur_wenn_bau_und_laufzeit_da_sind_und_nichts_dagegen_steht() {
-        assert!(wanted(None, |_| true));
-        assert!(!wanted(Some("0"), |_| true));
-        assert!(!wanted(None, |f| f != BUILD));
-        assert!(!wanted(None, |f| f != RUNTIME[1]));
-        assert!(!wanted(None, |_| false));
+    fn uebergeben_wird_nur_wo_bau_laufzeit_und_geraet_da_sind_und_der_prozessor_es_kann() {
+        assert!(wanted(None, true, |_| true));
+        assert!(!wanted(Some("0"), true, |_| true));
+        assert!(!wanted(None, false, |_| true));
+        for missing in [BUILD, DEVICE, RUNTIME[0], RUNTIME[1]] {
+            assert!(!wanted(None, true, |f| f != missing), "{missing}");
+        }
     }
 }

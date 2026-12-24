@@ -20,6 +20,9 @@ warte() { # Text in `uupdate status`, höchstens 300 s
   done
   uupdate status --socket $BUS --lang en >> $E 2>&1; sag "NICHT $1"; return 1
 }
+Z=/data/ultar/entwickler; H=/data/ultar/entwickler-heim
+zu() { rm -rf $Z/an $Z/authorized_keys $H/auftrag $H/ende; }  # der Zugang einer Sitzung, auch einer abgebrochenen
+zu
 sag "PHASE $PHASE"; sag "SLOT $(cat /proc/ultar/boot_slot)"; sag "VERSUCH $(cat /proc/ultar/boot_trial)"
 sag "VERITY $(grep -E 'zustand|fassung' /proc/ultar/verity | tr '\n' ' ')"; sag "KERN $(cat /proc/version 2>/dev/null)"
 sag "DATEN $(cat /sys/kernel/ultar/crypt) $(cat /sys/kernel/ultar/seal | tr '\n' ' ')"
@@ -69,6 +72,20 @@ case $PHASE in
     done
     [ -x $G/avxtest ] && { sag "SKRIPT avxtest"; $G/avxtest 2>&1 | tail -n 3 >> $E; sag "ENDE avxtest"; }
     [ -x $G/grossdatei ] && { sag "SKRIPT grossdatei"; $G/grossdatei names /data 2>&1 | tail -n 5 >> $E; sag "ENDE grossdatei"; } ;;
+  sitzung)
+    mkdir -p $Z $H/auftrag; cp /boot/efi/ultar/geraet/schluessel.pub $Z/authorized_keys; : > $Z/an; rm -f $Z/aus
+    chmod 700 $Z $H $H/auftrag; chmod 600 $Z/*; chown -R 850:850 $Z; chown -R 851:851 $H
+    fern() { usettings --socket $BUS --lang en set sharing.remote_control $1 >> $E 2>&1; sag "ENDE fern $?"; }
+    fern true; ablegen
+    while [ ! -e $H/ende ]; do  # <name>.sh -> <name>.txt, dann <name>.rc
+      for a in $H/auftrag/*.sh; do
+        [ -f "$a" ] || continue
+        b=${a%.sh}; mv "$a" "$b.lauf"
+        (sh "$b.lauf" > "$b.txt" 2>&1; r=$?; chown 851:851 "$b.txt"; echo $r > "$b.rc") &
+      done
+      sleep 1
+    done
+    zu; fern false; summe; sag "SITZUNG beendet" ;;
   abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"
