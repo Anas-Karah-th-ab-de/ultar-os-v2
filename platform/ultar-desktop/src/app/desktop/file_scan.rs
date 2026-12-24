@@ -82,7 +82,7 @@ mod tests {
         std::fs::write(root.join("documents/b.txt"), "x").unwrap();
         let mut scan = FileScan::new(Some(root.clone()));
         let place = vec![root.join("documents/A").display().to_string()];
-        let mut take = |scan: &mut FileScan, places: &[String]| {
+        let take = |scan: &mut FileScan, places: &[String]| {
             while scan.running.is_some() {
                 if let Some(index) = scan.finished(places) {
                     return Some(index.files.len());

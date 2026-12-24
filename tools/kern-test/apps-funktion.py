@@ -1015,6 +1015,22 @@ def plays(m, wav, hz, start):
     return f"{hz} Hz at the sound card"
 
 
+def rings(m, wav):
+    """An incoming call rings at the card (the call service through the sound server, class `ring`) until it ends."""
+    modem(m, "ende", rb"MODEM: (BEREIT|frei)")
+    m.pump(2)
+    before = apps_geraete.heard(wav, None)
+    modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
+    m.wait("no ringtone at the sound card", lambda: apps_geraete.heard(wav, None) >= before + 1.5, 30)
+    modem(m, "ende", rb"MODEM: frei")
+    m.pump(2)
+    ended = apps_geraete.heard(wav, None)
+    m.pump(6)
+    if apps_geraete.heard(wav, None) > ended + 0.3:
+        raise Fehler("it rings on after the call ended")
+    return f"{ended - before:.1f} s of ringtone at the sound card, silent after the call"
+
+
 def browser_sound(m):
     m.start("browser")
     m.key("ctrl+l")
@@ -1510,6 +1526,7 @@ def main():
             m.pump(12)
             step(m, "ton", "media", lambda: plays(m, prefix + "-ton.wav", 421, lambda: m.start(
                 "media", "files://media-music/ton.wav")))
+            step(m, "ton", "phone", lambda: rings(m, prefix + "-ton.wav"))
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))

@@ -5,7 +5,8 @@ import struct
 
 
 def heard(path, hz):
-    """Seconds in which `hz` is what the card played (in steps of 0.1 s): well above its neighbours."""
+    """Seconds in which `hz` is what the card played (in steps of 0.1 s): well above its neighbours; `None`: any
+    sound."""
     with open(path, "rb") as f:
         raw = f.read()
     # QEMU finishes the header only on a clean exit; the fixed 44 octets are read directly
@@ -26,7 +27,7 @@ def heard(path, hz):
         part = mono[at:at + step]
         if max(map(abs, part)) < 1000:
             continue
-        if power(part, hz) > 20 * max(power(part, hz * 0.7), power(part, hz * 1.4), 1.0):
+        if hz is None or power(part, hz) > 20 * max(power(part, hz * 0.7), power(part, hz * 1.4), 1.0):
             found += 1
     return found / 10
 
