@@ -899,7 +899,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 Some(obj) => Direct::Shared(obj, of.pos()),
                 None => Direct::File(of.data(), of.pos()),
             },
-            Some(FdKind::Mem(m, pos)) => Direct::Mem(m.clone(), *pos),
+            Some(FdKind::Mem(m, pos)) => Direct::Mem(m.clone(), pos.load(Ordering::SeqCst)),
             _ => Direct::No,
         };
         match direct {
@@ -960,8 +960,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     return Src::Done(-EFAULT);
                 }
                 if at.is_none() {
-                    if let Some(FdKind::Mem(_, pos)) = p.fd(fd).map(|d| &mut d.kind) {
-                        *pos += bytes.len() as u64;
+                    if let Some(FdKind::Mem(_, pos)) = p.fd(fd).map(|d| &d.kind) {
+                        pos.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     }
                 }
                 return Src::Done(bytes.len() as i64);
@@ -1308,9 +1308,9 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         match &mut d.kind {
             FdKind::Console => Out::Echo,
             FdKind::Null | FdKind::Zero | FdKind::Random => Out::Done(data.len()),
-            FdKind::Mem(m, pos) => match m.write(*pos, &data) {
+            FdKind::Mem(m, pos) => match m.write(pos.load(Ordering::SeqCst), &data) {
                 Ok(k) => {
-                    *pos += k as u64;
+                    pos.fetch_add(k as u64, Ordering::SeqCst);
                     Out::Done(k)
                 }
                 Err(e) => Out::Res(Res::Val(e)),
@@ -1467,6 +1467,11 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
         let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
         return crate::eingabe::fb_schreiben(i, off, &data);
     }
+    // a memory object: the position is shared with other processes and is not touched
+    if let Some(Some(m)) = with(|p| match p.fd(fd).map(|d| &d.kind) { Some(FdKind::Mem(m, _)) => Some(m.clone()), _ => None }) {
+        let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
+        return m.write(off, &data).map_or_else(|e| e, |k| k as i64);
+    }
     // sonst: Position merken, schreiben, zurücksetzen
     let alt = with(|p| match p.fd(fd).map(|d| &mut d.kind) {
         Some(FdKind::File { of, append, .. }) if !*append => {
@@ -1474,7 +1479,6 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
             of.set_pos(off);
             Some(a)
         }
-        Some(FdKind::Mem(_, pos)) => Some(core::mem::replace(pos, off)),
         _ => None,
     })
     .flatten();
@@ -1482,7 +1486,6 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     let r = sys_write(fd, buf, n);
     with(|p| match p.fd(fd).map(|d| &mut d.kind) {
         Some(FdKind::File { of, .. }) => of.set_pos(alt),
-        Some(FdKind::Mem(_, pos)) => *pos = alt,
         _ => {}
     });
     r
@@ -1653,7 +1656,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
     let big = if acc == 0 && !creat && !trunc && !dironly { crate::bigfile::open(&path) } else { None };
     if let Some(obj) = big {
-        return with(|p| p.add_fd(Fd { kind: FdKind::Mem(obj, 0), cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
+        return with(|p| p.add_fd(Fd { kind: FdKind::Mem(obj, Arc::new(AtomicU64::new(0))), cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
     }
     let kind = match fs::open(&path) {
         Some(_) if creat && excl => return -EEXIST,
@@ -1982,7 +1985,7 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
             FdKind::Mem(m, pos) => {
                 let base = match wh {
                     0 => 0,
-                    1 => *pos as i64,
+                    1 => pos.load(Ordering::SeqCst) as i64,
                     2 => m.size() as i64,
                     _ => return -EINVAL,
                 };
@@ -1990,7 +1993,7 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
                 if n < 0 {
                     return -EINVAL;
                 }
-                *pos = n as u64;
+                pos.store(n as u64, Ordering::SeqCst);
                 n
             }
             FdKind::Null | FdKind::Zero | FdKind::Random => 0,

@@ -437,3 +437,35 @@ fn fassung_1_wird_weiter_gelesen() {
     d.lesen(&mut m, &Xor, 9, &mut b, &mut []).unwrap();
     assert_eq!(b, data);
 }
+
+/// Eine gebrauchte Platte: an der Stelle der Marken steht, was früher dort lag. Jedes Muster, auch „erste
+/// Hälfte leer, zweite nicht“ und umgekehrt, zählt als schon beschrieben, und die neuen Daten kommen auf die
+/// Platte (Installation auf der gebrauchten NVMe des G1, 23.12.2026: „Überprüfung nach dem Schreiben“).
+#[test]
+fn auf_einer_gebrauchten_platte_kommt_alles_an() {
+    let halb = |a: u8, b: u8| [[a; MARKE], [b; MARKE]].concat();
+    for (name, eintrag) in [
+        ("vorn leer", halb(0, 0x41)),
+        ("hinten leer", halb(0x41, 0)),
+        ("voll", halb(0x41, 0x42)),
+        ("leer", halb(0, 0)),
+    ] {
+        let (mut m, d) = neu();
+        let n = d.sektoren();
+        for g in 0..n / JE_GRUPPE {
+            let at = marken_sektor(g * JE_GRUPPE) as usize * SEKTOR;
+            for e in m.s[at..at + JE_GRUPPE as usize * EINTRAG].chunks_exact_mut(EINTRAG) {
+                e.copy_from_slice(&eintrag);
+            }
+        }
+        // am Stück, dann ein Teil einer Gruppe, dann noch einmal über alles
+        for (lba, sektoren, start) in [(0, n, 3), (JE_GRUPPE + 2, 3, 50), (0, n, 90)] {
+            let data = muster(start, sektoren as usize);
+            schreib(&d, &mut m, lba, &data).unwrap();
+            let mut back = vec![0u8; data.len()];
+            d.lesen(&mut m, &Xor, lba, &mut back, &mut [])
+                .unwrap_or_else(|e| panic!("{name}, ab {lba}: {e:?}"));
+            assert!(back == data, "{name}, ab {lba}");
+        }
+    }
+}

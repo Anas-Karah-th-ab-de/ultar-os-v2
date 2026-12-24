@@ -90,6 +90,52 @@ def code(text, wort):
     return m and m.group(1)
 
 
+def bereiche(text):
+    """„5, 7-9, …“ -> [(5, 5), (7, 9), …]"""
+    return [(int(a), int(b or a)) for a, b in re.findall(r"(\d+)(?:-(\d+))?", text)]
+
+
+def ohne(viele, weg):
+    """Die Bereiche `viele` ohne die Blöcke der Bereiche `weg` (beide geordnet)."""
+    aus, i = [], 0
+    for a, b in viele:
+        while i < len(weg) and weg[i][1] < a:
+            i += 1
+        k = i
+        while a <= b and k < len(weg) and weg[k][0] <= b:
+            if weg[k][0] > a:
+                aus.append((a, weg[k][0] - 1))
+            a = max(a, weg[k][1] + 1)
+            k += 1
+        if a <= b:
+            aus.append((a, b))
+    return aus
+
+
+def ungenutzt(block, inode):
+    """Kein Inhalt: keiner Datei zugeordnet (Sicherungen des Superblocks), nie benutzter Teil des Journals (8), Kopien der
+    für ein Wachsen freigehaltenen Gruppentabelle (7) außerhalb der ersten Gruppe – die dort liest e2fsck."""
+    return inode in ("<block not found>", "8") or inode == "7" and block >= 32768
+
+
+def unlesbar_benutzt(klar):
+    """Blöcke, deren Prüfsumme nicht stimmt (lebenslauf, <klar>.unlesbar) und die einer Datei gehören. Auf einer gebrauchten
+    Platte sind alle nie geschriebenen Blöcke so; freie Blöcke, Bitmaps und Inode-Tabellen (die liest e2fsck, soweit sie
+    gelten) und was `ungenutzt` nennt, zählen nicht."""
+    with open(klar + ".unlesbar") as f:
+        schlecht = bereiche(f.read())
+    text = subprocess.run(["dumpe2fs", klar], capture_output=True, text=True).stdout
+    weg = [b for zeile in re.findall(r"^  Free blocks: ([\d, -]*)$", text, re.M) for b in bereiche(zeile)]
+    weg += [b for zeile in re.findall(r"^  (?:Block bitmap|Inode bitmap|Inode table) at (\d+(?:-\d+)?)", text, re.M)
+            for b in bereiche(zeile)]
+    rest = [str(n) for a, b in ohne(schlecht, sorted(weg)) for n in range(a, b + 1)]
+    treffer = []
+    for i in range(0, len(rest), 2000):
+        aus = subprocess.run(["debugfs", "-R", "icheck " + " ".join(rest[i:i + 2000]), klar], capture_output=True, text=True).stdout
+        treffer += [z for z in (zeile.split("\t") for zeile in aus.splitlines()[1:]) if not ungenutzt(int(z[0]), z[1])]
+    return len(schlecht), treffer
+
+
 def daten_pruefen(z):
     ziel, _ = g.waechter(z)
     (at, n, _), = g.gpt(ziel)["ultar-data"]
@@ -98,9 +144,13 @@ def daten_pruefen(z):
         klar = os.path.join(d, "daten.ext4")
         r = subprocess.run([werkzeug, "entschluesseln", ziel, str(at), str(n), os.path.join(g.ABLAGE, "schluessel"), klar],
                            capture_output=True, text=True)
-        pruefe("jede Blockprüfsumme der Datenpartition stimmt", r.returncode == 0, r.stderr[-300:])
+        pruefe("Datenpartition entschlüsselt", r.returncode == 0, r.stderr[-300:])
         if r.returncode:
             return
+        # erst das Journal, wie bei jedem Einhängen (7.35 a)
+        subprocess.run(["e2fsck", "-y", "-E", "journal_only", klar], capture_output=True)
+        n, treffer = unlesbar_benutzt(klar)
+        pruefe("jede Blockprüfsumme benutzter Blöcke stimmt", not treffer, f"{treffer[:5]} von {n} Bereichen")
         f = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True)
         pruefe("e2fsck ohne Befund", f.returncode == 0, (f.stdout + f.stderr)[-400:])
         subprocess.run(["debugfs", "-R", f"rdump /lebenslauf {d}", klar], capture_output=True)

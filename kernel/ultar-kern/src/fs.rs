@@ -588,8 +588,16 @@ impl Fat {
     /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (the caller keeps
     /// the RAM layer's copy); `Some(false)`: a write failed.
     fn overwrite_in_place(&self, rel: &str, data: &[u8]) -> Option<bool> {
-        let (dir, size, _) = self.lookup(rel)?;
-        if !self.overwrite || dir || size != data.len() as u64 {
+        if !self.overwrite {
+            return None;
+        }
+        // what follows stays in memory only: said, or a report on the medium ends without a word (G1, 23.12.2026)
+        let Some((dir, size, _)) = self.lookup(rel) else {
+            crate::kprintln!("[fs] {rel}: not found on the installation medium, kept in memory");
+            return None;
+        };
+        if dir || size != data.len() as u64 {
+            crate::kprintln!("[fs] {rel}: {size} bytes on the installation medium, {} to write: kept in memory", data.len());
             return None;
         }
         Some(self.overwrite(rel, data) && crate::driver::flush_dev(&mut BLOCK.lock(), self.disk).is_ok())
@@ -1311,7 +1319,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
         return r;
     }
     if let Some(written) = medium_overwrite(path, &data) {
-        crate::kprintln!("[fs] {path}: in place on the installation medium ({} bytes)", data.len());
+        crate::kprintln!("[fs] {path}: in place on the installation medium ({} bytes){}", data.len(), if written { "" } else { " FAILED" });
         tmpfs::discard(path);
         return if written { Ok(()) } else { Err(-EIO) };
     }

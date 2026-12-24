@@ -122,3 +122,8 @@ Der Kern-Test braucht `rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf 
 [Dokumente des Vorgängers](docs/legacy/)
 
 © KM Code Craft · Mohamad Anas Kara Mohamad · [code-craft.tech](https://code-craft.tech)
+
+## Lizenz
+
+Geschlossene Lizenz, alle Rechte vorbehalten: [LICENSE](LICENSE). Zugang zum Repository gibt kein Recht am Code. Teile Dritter stehen unter ihren
+eigenen Lizenzen; sie stehen in `tools/ci/fremdbestandteile.toml` und im ausgelieferten System unter `/usr/share/ultar/lizenzen`.

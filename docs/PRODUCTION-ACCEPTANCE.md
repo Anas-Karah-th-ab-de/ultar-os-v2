@@ -8,7 +8,7 @@ Abschlussbericht zum Auftrag PROD-1 des Inhabers. Aufgaben und Sperren stehen in
 ## A. Gesamtstatus
 
 **`NOT PRODUCTION READY`** (Abschnitt F). Der Code ist in QEMU und unter Linux weit geprüft. Auf dem Referenzgerät ist der heutige Stand
-nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-Kandidaten gibt es nicht.
+zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bestanden (Abschnitt D), mit Laborkern und ohne Secure Boot. Einen Release-Kandidaten gibt es nicht.
 
 ## B. Erledigt (23.12.2026)
 
@@ -26,6 +26,7 @@ nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-
 | Store | Installieren, Aktualisieren, Entfernen, Fremdes abweisen; vorher scheiterte jede Installation | 5 | d949cddbd | `apps-funktion.sh` Teil `laden` | QEMU/KVM |
 | Helfer | 84 eingeschleuste Anweisungen, ohne Ja geschah nichts | 6 | c97d91ec2 | `injektion.sh`, ein Modell | Linux |
 | Lieferkette | SBOM, signierte Herkunft, Quelltextpaket | 7 | 246bc53db | Lieferprobe, Wegwerfschlüssel | Linux |
+| Lebenszyklus am Gerät | Installation, Update, Rückfall, Rettung, Reparatur; fünf Fehler gefunden und behoben | 0 | 4f9594c70 | `tools/geraet-lebenszyklus/`, 64 Prüfungen | G1 |
 | Abbild | auf zwei Rechnern bitgleich | 7, 0 | ef44146df | CI-Lauf 51325448289 | CI |
 | Zusammenführung | Zug 1 mit allen Pflichtprüfungen grün auf `main` | 0 | cc082070e | CI-Läufe 51325448289, 51338956463 | CI |
 
@@ -33,10 +34,8 @@ nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-
 
 | Punkt | Priorität | Risiko und Auswirkung | Ursache | Abhängig von | Maßnahme |
 |---|---|---|---|---|---|
-| Installation am G1 | kritisch | kein Kunde könnte installieren | unbekannt; in QEMU nicht nachstellbar | Zugang zum Gerät | neues Medium, Protokoll auf dem Stick auswerten |
-| Update, Rückfall, Rettung am G1 | kritisch | Gerät könnte nach Update ausfallen | nie gelaufen | Installation am G1 | zwölf Phasen mit `tools/geraet-lebenszyklus/` |
 | Release-Kandidat | kritisch | Abnahme gilt nur für ausgelieferte Dateien | kein Tag, keine Produktionssignatur | Inhaber | Tag setzen, Abnahme darauf wiederholen |
-| Lizenz | kritisch | Verstoß bei Auslieferung | AGPL-Office in eigenen Teilen, keine Projektlizenz | Inhaber, Anwalt | entscheiden: Quelltext, Lizenz kaufen oder trennen |
+| Lizenz von Ultar Office | hoch | Pflichten der AGPL bei Weitergabe von Ultar Office | eigene Teile sind mit ibisOffice (AGPL-3.0) verbunden | – | Entscheidung des Inhabers vom 24.12.2026: wird nicht weiter verfolgt; betrifft nur die Komponente, nicht das Grundabbild. Projektlizenz: `LICENSE` (24.12.2026, nicht anwaltlich geprüft) |
 | Secure Boot und TPM am G1 | hoch | Schutz der Daten nur nachgebildet belegt | am Gerät ausgeschaltet | Installation am G1 | eigener Lauf mit Wiederherstellungsplan |
 | Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
 | Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | nicht gelaufen | Installation am G1 | Lauf mit Last und Messung |
@@ -61,9 +60,34 @@ Server3 und G1 sind dasselbe Gerät (Beelink GTi15 Ultra); es gibt keinen zweite
 | Abbild | Laborfassung 9014 aus 13842d1df, Stick 7df083bb0fd2a1b8…, Kern ed1b6fa46861e6ce… |
 | Schritte | Stick starten, Installation ohne Bedienung abwarten, danach Bedienung über USB-Tastatur |
 | Soll | Installation auf die Ultar-Platte, Rückkehr zu Ubuntu |
-| Ist | Lader und Installer starten, Anzeige und Tastatur gehen; die Installation begann nicht, nach „Abbrechen“ blieb der Bildschirm leer |
-| Wiederholung | keine |
+| Ist | Kern und System richtig geschrieben, die Prüfung danach scheiterte an Prüfmarken einer früheren Nutzung (7.35 i); nach „Abbrechen“ blieb der Bildschirm leer |
+| Wiederholung | zweiter Lauf (9014 aus 36d4ca06e, Stick 6168a13c08b781a9…): derselbe Fehler; Hinweis und Neustart gehen |
 | Entscheidung | **nicht bestanden** |
+
+Dritter Lauf, dasselbe Gerät, Paket 9014 aus fefe7f11e, Stick 1ee79cb5ae75ae7a…, Kern 209256d3a70bcc72…, Beginn 23.12.2026 21:35 UTC:
+
+| Phase | Ist | Entscheidung |
+|---|---|---|
+| installieren | sieben Partitionen, Slot a, `/data` verschlüsselt, Satz für das TPM; 6 Prüfungen | **bestanden** |
+| erststart | Verity geprüft, `/data` mit dem TPM geöffnet, Daten geschrieben; 6 Prüfungen | **bestanden** |
+| update | Lesefehler nach 84 MiB des Bündels: Speichergrenze des Dienstes (7.35 m); Daten unverändert, `e2fsck` nach dem Journal ohne Befund | **nicht bestanden** |
+
+Vierter Lauf (Paket aus 38be8022a, Stick f5b6ecf985fb687a…, Kern 1900fd16b4ae26a8…): installieren und erststart bestanden, update am selben Byte
+nicht bestanden. Fünfter Lauf, Paket 9014 aus 4f9594c70, Stick 1e57736bda714814…, Kern e115555ca59d081d…, 24.12.2026 00:03 bis 00:51 MEZ:
+
+| Phase | Ist | Prüfungen | Entscheidung |
+|---|---|---|---|
+| installieren | Platte neu, Slot a, `/data` verschlüsselt über die ganze Platte | 6 | **bestanden** |
+| erststart | Verity, `/data` mit dem TPM geöffnet | 6 | **bestanden** |
+| update, probe | 9015 vom Stick eingespielt, gestartet, bestätigt | 12 | **bestanden** |
+| defekt, defekt-1 bis -3 | defektes System startet nicht, nach drei Versuchen läuft das alte | 15 | **bestanden** |
+| rueckkehr | altes System in Ordnung, ältere Fassung abgelehnt | 7 | **bestanden** |
+| rettung | beide Kerne beschädigt, Rettungsabbild startet | 2 | **bestanden** |
+| reparieren | System neu, Daten bleiben | 6 | **bestanden** |
+| abschluss | Daten gleich, Konto da, `e2fsck` ohne Befund | 10 | **bestanden** (zweite Auswertung, siehe unten) |
+
+Die erste Auswertung von abschluss meldete einen Fehler: nie geschriebene Kopien der freigehaltenen Gruppentabelle (Inode 7) zählten als Inhalt. Die
+Auswertung wurde berichtigt und auf derselben Platte wiederholt. Wiederholung des ganzen Laufs: keine.
 
 Ältere Geräteläufe (0.9.8, 0.9.9, bis 21.12.) stehen in `STAND.md`; für den heutigen Stand zählen sie nicht.
 
@@ -76,7 +100,7 @@ Einschätzung, keine Messung. Ohne Gerätebeleg höchstens 7.
 | Architektur | 7 | klare Trennung von Kern, Diensten und Apps; Grafik im Kern |
 | Kernel | 6 | viele Tore grün; drei schwere Fehler erst an diesem Tag gefunden |
 | Hardware und Treiber | 5 | Neustart nach Fehlern in QEMU; nur ein Gerätetyp |
-| Installation, Update, Wiederherstellung | 4 | QEMU vollständig, Gerät nicht bestanden |
+| Installation, Update, Wiederherstellung | 7 | QEMU vollständig, Gerät einmal ganz bestanden, ohne Secure Boot |
 | Sicherheit | 6 | Offline-Wurzel, Netzsperre; keine Prüfung von außen |
 | Startkette und Schlüssel | 6 | getrennte Wurzel; Secure Boot am Gerät mit diesem Stand offen |
 | Datensicherheit | 7 | Stromausfall an 60 Stellen ohne Verlust; am Gerät offen |

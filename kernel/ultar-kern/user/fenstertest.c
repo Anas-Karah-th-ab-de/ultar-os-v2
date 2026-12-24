@@ -80,6 +80,15 @@ static void memfd_checks(void) {
     char b[16] = {0};
     check("K1 fallocate vergrößert (Modus 0), KEEP_SIZE ändert nichts", fallocate(fd, 0, 0, 12288) == 0 && fallocate(fd, FALLOC_FL_KEEP_SIZE, 0, 65536) == 0 && fstat(fd, &st) == 0 && st.st_size == 12288 && st.st_blocks * 512 >= 12288 && ftruncate(fd, 10000) == 0);
     check("K1 read liest das Geschriebene", read(fd, b, 7) == 7 && memcmp(b, "Fenster", 7) == 0 && lseek(fd, 0, SEEK_END) == 10000);
+    /* one description, one position: dup and fork share it, pwrite leaves it alone */
+    int two = dup(fd);
+    check("K1 dup teilt die Position", two >= 0 && lseek(two, 4096, SEEK_SET) == 4096 && read(fd, b, 3) == 3 && lseek(two, 0, SEEK_CUR) == 4099);
+    pid_t reader = fork();
+    if (reader == 0) _exit(read(fd, b, 4) == 4 && memcmp(b, "ster", 4) == 0 ? 0 : 1);
+    int rs = -1;
+    check("K1 fork teilt die Position", reader > 0 && waitpid(reader, &rs, 0) == reader && rs == 0 && lseek(fd, 0, SEEK_CUR) == 4103);
+    check("K1 pwrite lässt die Position", pwrite(two, "F", 1, 4096) == 1 && lseek(fd, 0, SEEK_CUR) == 4103);
+    close(two);
     char *m = mmap(NULL, 12288, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     check("K3 mmap MAP_SHARED", m != MAP_FAILED);
     if (m == MAP_FAILED) return;

@@ -16,7 +16,9 @@
 //!
 //! Every line starts with `LEBEN`. `entschluesseln` writes the plain file system out of an encrypted
 //! `ultar-data` (every checksum of a block checked) with the master key: for `e2fsck` and the sums on the
-//! host. Test tooling only.
+//! host. A block that does not match stays a hole, and its number (4 KiB blocks, `FIRST-LAST` per line) stands in
+//! `OUT.unlesbar`: on a used disk every block Ultar never wrote is one of them, only the caller knows which blocks
+//! the file system uses. Test tooling only.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -229,6 +231,72 @@ impl ultar_integritaet::Platte for Segment<'_> {
     }
 }
 
+/// A piece of the segment read in one go: checking its blocks one by one costs no command each.
+struct Piece<'a> {
+    first: u64,
+    bytes: &'a [u8],
+}
+
+impl ultar_integritaet::Platte for Piece<'_> {
+    fn lesen(
+        &mut self,
+        sektor: u64,
+        buf: &mut [u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
+        let at = (sektor - self.first) as usize * 512;
+        let from = self.bytes.get(at..at + buf.len());
+        buf.copy_from_slice(from.ok_or(ultar_integritaet::Plattenfehler)?);
+        Ok(())
+    }
+    fn schreiben(&mut self, _: u64, _: &[u8]) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Err(ultar_integritaet::Plattenfehler)
+    }
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(()) // only read
+    }
+}
+
+/// Block numbers as `FIRST-LAST` per line, neighbours joined.
+fn ranges(mut blocks: Vec<u64>) -> String {
+    blocks.sort_unstable();
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for b in blocks {
+        match runs.last_mut() {
+            Some((_, last)) if *last + 1 == b => *last = b,
+            _ => runs.push((b, b)),
+        }
+    }
+    runs.iter().map(|(a, b)| format!("{a}-{b}\n")).collect()
+}
+
+/// The piece `part` from sector `lba` on, one of whose blocks does not match: each block for itself. Those that do
+/// not match are zeros afterwards; their numbers.
+fn block_by_block(
+    integ: &ultar_integritaet::Integritaet,
+    image: &File,
+    base: u64,
+    xts: &ultar_luks::pruefsumme::Xts<'_>,
+    lba: u64,
+    part: &mut [u8],
+) -> std::io::Result<Vec<u64>> {
+    let first = ultar_integritaet::daten_sektor(lba);
+    let mut bytes = vec![0u8; part.len() / 512 / 16 * 17 * 512];
+    image.read_exact_at(&mut bytes, base + first * 512)?;
+    let mut bad = Vec::new();
+    for (i, block) in part.chunks_mut(4096).enumerate() {
+        let mut seg = Piece {
+            first,
+            bytes: &bytes,
+        };
+        let at = lba + i as u64 * 8;
+        if integ.lesen(&mut seg, xts, at, block, &mut []).is_err() {
+            block.fill(0);
+            bad.push(at / 8);
+        }
+    }
+    Ok(bad)
+}
+
 fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(), String> {
     let text = |e: std::io::Error| e.to_string();
     let base = at.parse::<u64>().map_err(|e| e.to_string())? + ultar_luks::DATA_OFFSET;
@@ -244,42 +312,46 @@ fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(
     let integ = ultar_luks::pruefsumme::oeffnen(&key, &head).ok_or("no head for this key")?;
     let sectors = ultar_luks::Sectors::from_key(&key);
     let end = integ.sektoren().min(bytes / 512);
+    let bad_file = format!("{out}.unlesbar");
     let out = File::create(out).map_err(text)?;
     out.set_len(end * 512).map_err(text)?;
     // a device's partition has hundreds of GiB, most of them never written: several readers, and zeros
     // stay holes in the file
     let next = std::sync::atomic::AtomicU64::new(0);
-    let reader = || -> Result<(), String> {
+    let reader = || -> Result<Vec<u64>, String> {
+        let mut bad = Vec::new();
         let mut buf = vec![0u8; PIECE as usize * 512];
         let mut scratch = vec![0u8; ultar_integritaet::platz_lesen(0, PIECE)];
         loop {
             let lba = next.fetch_add(PIECE, std::sync::atomic::Ordering::Relaxed);
             if lba >= end {
-                return Ok(());
+                return Ok(bad);
             }
             let part = &mut buf[..(end - lba).min(PIECE) as usize * 512];
-            let mut seg = Segment(&image, base);
-            integ
-                .lesen(
-                    &mut seg,
-                    &ultar_luks::pruefsumme::Xts(&sectors),
-                    lba,
-                    part,
-                    &mut scratch,
-                )
-                .map_err(|e| format!("sector {lba}: {e:?}"))?;
+            let xts = ultar_luks::pruefsumme::Xts(&sectors);
+            let whole = integ.lesen(&mut Segment(&image, base), &xts, lba, part, &mut scratch);
+            match whole {
+                Ok(()) => {}
+                Err(ultar_integritaet::Fehler::Manipuliert(_)) => {
+                    bad.extend(
+                        block_by_block(&integ, &image, base, &xts, lba, part).map_err(text)?,
+                    );
+                }
+                Err(e) => return Err(format!("sector {lba}: {e:?}")),
+            }
             if part.iter().any(|b| *b != 0) {
                 out.write_all_at(part, lba * 512).map_err(text)?;
             }
         }
     };
-    std::thread::scope(|s| {
+    let bad = std::thread::scope(|s| {
         let readers: Vec<_> = (0..8).map(|_| s.spawn(reader)).collect();
         readers
             .into_iter()
             .map(|r| r.join().unwrap_or_else(|_| Err("reader ended".to_owned())))
-            .fold(Ok(()), Result::and)
-    })
+            .collect::<Result<Vec<_>, String>>()
+    })?;
+    std::fs::write(bad_file, ranges(bad.concat())).map_err(text)
 }
 
 fn main() -> ExitCode {

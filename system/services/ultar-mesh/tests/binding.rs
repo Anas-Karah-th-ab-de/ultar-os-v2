@@ -569,6 +569,11 @@ fn an_ended_or_withdrawn_binding_closes_the_channel() {
     phone.rt.set_binding_file(Some(file.clone()));
     pair(&mut phone, &mut pc);
     assert!(paired(&pc, &phone));
+    // the code alone pairs them; the phone's binding is a frame of its own and may come after it
+    let kept = d.join("trust-pc.bound");
+    until(&mut [&mut phone, &mut pc], "binding kept", |_| {
+        kept.exists()
+    });
     // counter-check: before the end nothing is closed
     assert!(pc.rt.check_bindings(end - 1).is_empty());
     assert!(paired(&pc, &phone) && linked(&pc, &phone));

@@ -907,7 +907,14 @@ struct UsbDisk {
     fenster: Vec<(u64, Vec<u8>)>,
     /// Set when the device left its port ([`disk_left`]); its slot may belong to another device then.
     left: alloc::sync::Arc<core::sync::atomic::AtomicBool>,
+    /// The device refused SYNCHRONIZE CACHE: it has no cache of its own, nothing to flush.
+    no_flush: bool,
 }
+
+/// A command the device ended with status 1 (CSW), the transport in order.
+const REFUSED: &str = "SCSI-Status 1";
+/// SYNCHRONIZE CACHE (10).
+const SYNC_CACHE: u8 = 0x35;
 
 /// The attached USB disks: controller, slot, their `left`.
 type Attached = (usize, u32, alloc::sync::Arc<core::sync::atomic::AtomicBool>);
@@ -934,7 +941,7 @@ impl UsbDisk {
     fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default() };
+        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
             if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
@@ -975,6 +982,21 @@ impl UsbDisk {
                 Ok(n) => return Ok(n),
                 Err(e) => last = e,
             }
+            // the command came to its end and the device refused it: the transport is in order, so no reset
+            // (Bulk-Only 5.3.3), only the reason is fetched, which also ends the condition. SYNCHRONIZE CACHE is
+            // not asked again: the stick of G1 has no such command and was reset three times per write (23.12.2026)
+            if last == REFUSED {
+                let sense = self.sense(hc);
+                if cb[0] == SYNC_CACHE {
+                    if !self.no_flush {
+                        crate::kprintln!("[usb-disk] {}: no cache to flush (sense {:02x}/{:02x})", self.name, sense.0, sense.1);
+                    }
+                    self.no_flush = true;
+                    return Err(last);
+                }
+                last = format!("{REFUSED}, sense {:02x}/{:02x}", sense.0, sense.1);
+                continue;
+            }
             if hc.gone(self.slot) {
                 return Err("Geraet abgezogen".into());
             }
@@ -983,6 +1005,22 @@ impl UsbDisk {
             hc.recover(self.slot, self.dout);
         }
         Err(last)
+    }
+
+    /// REQUEST SENSE: (sense key, additional sense code); (0xff, 0xff) when the device gives none. The data
+    /// part of the buffer is as before afterwards: a refused write is tried again from it.
+    fn sense(&mut self, hc: &mut Hc) -> (u8, u8) {
+        let mut kept = [0u8; 18];
+        // SAFETY: the first 18 bytes of the disk's own 68-KiB DMA buffer; no transfer is under way.
+        unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, kept.as_mut_ptr(), kept.len()) };
+        let r = self.scsi_once(hc, &[3, 0, 0, 0, 18, 0], 18, true);
+        let mut reply = [0u8; 18];
+        // SAFETY: as above; the transfer has ended.
+        unsafe {
+            core::ptr::copy_nonoverlapping(self.buf as *const u8, reply.as_mut_ptr(), reply.len());
+            core::ptr::copy_nonoverlapping(kept.as_ptr(), self.buf as *mut u8, kept.len());
+        }
+        if r.is_ok_and(|n| n >= 14) { (reply[2] & 15, reply[12]) } else { (0xff, 0xff) }
     }
 
     /// One SCSI command: CBW → Daten (im Puffer) → CSW
@@ -1012,10 +1050,11 @@ impl UsbDisk {
         }
         // SAFETY: the 13-byte CSW at `cbw + 512` (same DMA page) was received; byte 12 is bStatus.
         let status = unsafe { *((csw + 12) as *const u8) };
-        if status != 0 {
-            return Err(format!("SCSI-Status {status}"));
+        match status {
+            0 => Ok(got),
+            1 => Err(REFUSED.into()),
+            _ => Err(format!("CSW: phase error ({status})")),
         }
-        Ok(got)
     }
 
     fn rw(&mut self, write: bool, lba: u64, n: usize) -> core::result::Result<(), String> {
@@ -1121,12 +1160,15 @@ impl BlockDev for UsbDisk {
     /// FAT/exFAT/ext4 of a removable drive, `fs_rw.rs`). A stick that refuses the command (SCSI
     /// status, no cache of its own) has nothing to flush; a failed transfer is an error.
     fn flush(&mut self) -> Result<()> {
-        let cb = [0x35u8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        if self.no_flush {
+            return Ok(());
+        }
+        let cb = [SYNC_CACHE, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         let mut g = HC.lock();
         let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
         match self.scsi(hc, &cb, 0, false) {
             Ok(_) => Ok(()),
-            Err(e) if e.starts_with("SCSI-Status") => Ok(()),
+            Err(e) if e == REFUSED => Ok(()),
             Err(e) => Err(e),
         }
     }

@@ -316,6 +316,7 @@ def image_findings(tree, parts, lock_names):
             bad.append(f"UEBERSICHT.txt: {t['name']} fehlt")
         bad += [f"{t['name']}: teile/{f.replace('/', '_')} fehlt" for f in t.get("texte", [])
                 if not text(base / "teile" / f.replace("/", "_"))]
+    bad += [] if text(base / "ULTAR-OS.txt") else ["ULTAR-OS.txt (LICENSE) fehlt"]
     bad += [f"glibc/{f} fehlt" for f in ("copyright", "LGPL-2.1") if not text(base / "glibc" / f)]
     for what, texts in BEDINGT:
         if any(tree.glob(what)):
@@ -334,7 +335,7 @@ def image_selftest(tmp):
     tree = Path(tmp)
     base = tree / "usr/share/ultar/lizenzen"
     part = {"name": "F", "ort": "abbild", "texte": ["a/OFL.txt"]}
-    for f, content in (("rust-kisten.txt", "x 1 | MIT | q\n"), ("UEBERSICHT.txt", "F 1\n"), ("teile/a_OFL.txt", "t"),
+    for f, content in (("rust-kisten.txt", "x 1 | MIT | q\n"), ("UEBERSICHT.txt", "F 1\n"), ("teile/a_OFL.txt", "t"), ("ULTAR-OS.txt", "t"),
                        ("glibc/copyright", "t"), ("glibc/LGPL-2.1", "t")):
         (base / f).parent.mkdir(parents=True, exist_ok=True)
         (base / f).write_text(content)

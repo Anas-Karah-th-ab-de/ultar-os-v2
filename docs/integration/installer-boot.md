@@ -215,9 +215,9 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      ext4 grows into it with `system/core/ultar-ext4grow` (offline like resize2fs: new groups
      BLOCK_UNINIT/INODE_UNINIT, reserved descriptor blocks, resize inode, backups) – plain or through the
      decrypted view of the LUKS2 segment. The kernel's ext4 writer also takes inodes of
-     INODE_UNINIT groups. Growth is bounded by the reserved descriptor blocks (1024 times the medium's
-     data file system with mke2fs defaults, 512 GiB for the 512 MiB image); a layout it does not know is
-     left as it is.
+     INODE_UNINIT groups. Growth is bounded by the reserved descriptor blocks: 8 TiB (`resize=` in
+     `make-vmware.sh`; until 23.12.2026 mke2fs' default, 512 GiB, so a 930-GiB disk was used by half); a
+     layout it does not know is left as it is.
    - Tests: unit tests of ultar-luks; `tools/kern-test/luks-interop.sh` (cryptsetup 2.7 and dm-crypt read
      what ultar-luks writes and the reverse); `tools/kern-test/crypt-data.sh` (the kernel decrypts what
      dm-crypt encrypted and the reverse, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
@@ -474,16 +474,18 @@ server) makes two sticks and the update bundles from one laboratory medium; `vor
 PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve phases. Before every write a guard stops the
 run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
 of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
-Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends in
+Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays (Ubuntu first, entries set by hand unchanged; entries the firmware makes itself, marked `0000424f`, may come and go); every start ends in
 order when its check script is done, else after a limit by itself (`ferntest`, a cold restart) – since 2026-12-23 also the installing and repairing stick (20 min; its own start kernel is
 the laboratory's, the kernel log goes to `ultar/kernlog.txt` on `ULTAR-INSTALL`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
 and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
 image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
-`/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **First run on G1 (2026-12-23):** the phase
-`installieren` stopped on step 1 of the graphical installer, nothing was written; cause open. The same stick (full medium
-of `make-vmware.sh`, 9014, this spec, `encrypt = labor`) installs in QEMU from USB with a foreign NVMe first and an old or
-an installed encrypted Ultar second (swtpm). The next stick carries `ultar-fern.log` and the kernel log.
+`/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **Runs on G1 (2026-12-23):** the first two
+ended in `installieren`: everything was written, but the check after it met block marks of an earlier use of the disk
+(`ultar-integritaet`, OFFEN-PLAN 7.35 i; in QEMU only with a used disk, `USED=1 installer-e2e.sh`). The third and
+fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (package 9014 of 4f9594c70, Secure Boot off) passed
+all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
+the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 
 ## Open
 

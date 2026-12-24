@@ -285,6 +285,8 @@ if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen"
   [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
   echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
 fi
+# and the licence of Ultar OS itself
+mkdir -p "$R/usr/share/ultar/lizenzen"; cp LICENSE "$R/usr/share/ultar/lizenzen/ULTAR-OS.txt" || fail "LICENSE"
 # the programs link the build computer's C library statically (LGPL)
 host_licence() { # <name> <package> <common licence>: the package's copyright file and the licence it names
   mkdir -p "$R/usr/share/ultar/lizenzen/$1"
@@ -562,9 +564,9 @@ cat >"$W/mke2fs.conf" <<'CONF'
 		inode_ratio = 65536
 	}
 CONF
-mkext4() { # label source-dir image size
+mkext4() { # label source-dir image size [more -E options]
   MKE2FS_CONFIG=$W/mke2fs.conf mke2fs -q -t ext4 -L "$1" -U "$(fixed_uuid "$1")" \
-    -E "hash_seed=$(fixed_uuid "$1-hash"),no_copy_xattrs" -d "$2" "$3" "$4"
+    -E "hash_seed=$(fixed_uuid "$1-hash"),no_copy_xattrs${5:+,$5}" -d "$2" "$3" "$4"
 }
 # every service of rootfs whose program is in the tree is in the tree too: a program without its service never runs
 # (14.12.2026 on G1: ultar-netztreiber without netztreiber-e610 – no LAN; ultar-sshd without sshd – the SSH switch in
@@ -616,7 +618,9 @@ if [ -z "$INSTALLER_IMG" ]; then
 fi
 # times only: ultar-authd chose the modes of its files
 find "$W/data-root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
-mkext4 ultar-data "$W/data-root" "$W/data.ext4" 512M
+# resize: descriptor blocks kept free for 8 TiB. mke2fs keeps them for 1024 times the size, 512 GiB: of the 930 GiB of
+# G1 more than 400 stayed out of the file system (23.12.2026)
+mkext4 ultar-data "$W/data-root" "$W/data.ext4" 512M resize=2147483648
 root_owned "$W/data.ext4" "$W/data-root"
 # the authentication service (813) owns its directory and files
 auth_cmds=$(mktemp)

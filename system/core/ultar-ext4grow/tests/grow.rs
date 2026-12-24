@@ -133,6 +133,23 @@ fn grows_into_new_backup_groups_and_reserved_descriptor_blocks() {
     case("many", 32, &[], 40 << 30);
 }
 
+/// The image's data file system (`make-vmware.sh`) on the disk of G1: all of it, not only the 512 GiB
+/// for which mke2fs keeps descriptor blocks by itself (23.12.2026).
+#[test]
+fn grows_to_a_whole_930_gib_disk() {
+    if !have("mke2fs") || !have("e2fsck") {
+        return;
+    }
+    let dir = scratch("disk");
+    let img = image(&dir, 512, &["-b", "4096", "-E", "resize=2147483648"]);
+    let to = 930 << 30;
+    let r = grow_to(&img, to);
+    assert!(matches!(r, Outcome::Grown { .. }), "{r:?}");
+    assert_eq!(blocks(&img), to / 4096);
+    fsck_clean(&img);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn grows_a_partial_last_group() {
     case("partial", 200, &[], 1 << 30);

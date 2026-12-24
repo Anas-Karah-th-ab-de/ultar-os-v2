@@ -53,9 +53,11 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
         run: |
+          # newer Ubuntu releases have no package of that name any more; vergleich.sh says so when the key is missing
+          ring=ubuntu-cloudimage-keyring; apt-cache show "$ring" >/dev/null 2>&1 || ring=ubuntu-keyring
           NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools \
             dosfstools qemu-utils e2fsprogs python3-pil mmdebstrap cryptsetup build-essential acl \
-            dnsmasq-base cloud-image-utils ubuntu-cloudimage-keyring iproute2
+            dnsmasq-base cloud-image-utils "$ring" iproute2
           mkdir -p out/tmp
       - name: Ubuntu 26.04 (server cloud image, unchanged)
         run: |

@@ -5,6 +5,7 @@
 //! Counter-check: a copy made on this device shows a plain "Paste" and no line.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use ultar_editor::app::{menu_item, Editor, Out, PasteFrom};
 use ultar_i18n::Lang;
 use ultar_ui::event::{Action, Event, Key, Modifiers, PointerButton};
@@ -12,8 +13,12 @@ use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::{Point, Size};
 
+/// A folder of its own for every editor: the tests of this file run at the same time in one process.
 fn areas() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ultar-editor-paste-from-{}", std::process::id()));
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("ultar-editor-paste-from-{}-{n}", std::process::id());
+    let d = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("documents")).unwrap();
     d

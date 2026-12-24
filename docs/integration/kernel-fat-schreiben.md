@@ -50,7 +50,10 @@ Datei, die gerade ersetzt wurde, hat danach ihren alten oder ihren neuen Inhalt 
 
 **Große Dateien (9.10a).** Ab 64 MiB wird eine Datei auf FAT, exFAT, NTFS und ext4 beim Öffnen zum Lesen nicht mehr ganz
 geholt, sondern seitenweise (`bigfile.rs`, `fs::foreign_read`, `read_at` der Kisten), ohne Größengrenze; wird sie nur
-gelesen und nicht abgebildet, bleibt davon höchstens ein Viertel des freien Speichers liegen (`MemObj::make_room`).
+gelesen und nicht abgebildet, bleibt davon höchstens ein Viertel des freien Speichers liegen, und nie mehr, als der Gruppe des Lesers bis zu ihrem `memory.max`
+bleibt (`MemObj::make_room`; am G1 mit 96 GiB brach der Update-Dienst mit seinen 96 MiB sonst nach 84 MiB eines Bündels
+vom Stick ab, 23.12.2026: zuerst fehlte die Grenze der Gruppe, dann griff sie nicht, wenn die erste Seite eines
+Lesezugriffs vom vorigen schon da war; Prüfung: `fremd-platten.sh`, Leser mit 64 MiB ab Byte 547).
 Geschrieben wird eine Datei, die nicht in den Speicher darf, stückweise (`fs_piece.rs`, `grow.rs` der Kiste): Cluster
 belegen und beschreiben, erst am Ende zeigt der Name darauf – eine ersetzte Datei behält bis dahin ihren Inhalt, der
 Datenträger bleibt schmutzig vermerkt, die Reparatur gibt die Cluster nach einem harten Stopp frei. Auch eine vorhandene
