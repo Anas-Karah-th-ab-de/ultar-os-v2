@@ -244,6 +244,18 @@ second layer covered by unit tests only.
 | Range, last 1 MiB of 200 MiB | 1.2 ms |
 | Binary size | 6.3 MB |
 
+#### Load test of 2026-12-24 (`deploy/lasttest.sh 3000 8`, release build, WSL on a shared PC, default bounds)
+| What | Result |
+|---|---|
+| 8 clients at once, 3000 MiB each, one interrupted and continued | all whole (SHA-256), 330 MiB/s together, 72 s |
+| Catalogue requests meanwhile | 1065, 95 % under 7 ms |
+| One client with 20 connections | 16 run, 4 refused (429); 597 MiB in 12 s (bound 50 MiB/s) |
+| Memory of the server at its peak | 17 MiB |
+| 5xx | 0 of 1095 |
+
+Counter-check (2026-12-24): without the bound on transfers and sockets, without the pacing, without the look at ended
+tokens and without the share of failed answers six tests of `tests/load.rs` and `tests/sessions.rs` went red.
+
 ## Open
 
 - see OFFEN-PLAN 7.9.
