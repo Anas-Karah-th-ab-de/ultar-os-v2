@@ -17,6 +17,7 @@
 # one; the verdict then names only them). LANG_CODE: the apps' language (ar, as the image).
 # SHOTS=<prefix> keeps the screenshots (<prefix>-<id>.png; out/apps-kern/shot by default).
 set -euo pipefail
+trap 'echo "apps-e2e: line $LINENO ended with $?: $BASH_COMMAND" >&2' ERR   # no silent end (CI 24.12.2026)
 cd "$(dirname "$0")/../.."
 source tools/vm/system-apps.sh
 system_apps "${LANG_CODE:-ar}"

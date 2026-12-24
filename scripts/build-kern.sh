@@ -11,6 +11,7 @@
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
+trap 'echo "build-kern: line $LINENO ended with $?: $BASH_COMMAND" >&2' ERR   # no silent end (CI 24.12.2026)
 # private scratch directory per run: fixed names under /tmp break on a shared runner (another user's
 # file) and could be pre-planted as links
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ultar-kern.XXXXXX")
