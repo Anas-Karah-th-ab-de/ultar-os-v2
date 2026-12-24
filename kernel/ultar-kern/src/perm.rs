@@ -15,10 +15,12 @@
 //! on Linux – except executing a file without any execute bit. Being uid 0 *without* that right
 //! gives nothing beyond owning root's files. The kernel's own trees (`/proc`, `/dev`, `/sys`) are
 //! not subject to modes; their gates are rights – except `/proc/ultar/ident` (root `0400`, the raw
-//! hardware serials) and `/proc/ultar/absturz` (root `0400`, the last kernel stop) and the device nodes below `/dev`: they have
-//! owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
+//! hardware serials), `/proc/ultar/absturz` (root `0400`, the last kernel stop),
+//! `/proc/ultar/energie` (root `0400`, the energy counters) and the device nodes below `/dev`: they
+//! have owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
 //! others `0666`), changed with `FILE_ADMIN`, or within narrow bounds with the right `DEVICE_NODES`
-//! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no access by itself
+//! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no
+//! access by itself
 //! (raw devices need the right `RAW_DEVICE`, `FILE_ADMIN`, or group / other bits that grant it).
 //!
 //! In a cell (a confined view) without `FILE_ADMIN` no entry gets set-id bits (cleared silently), a
@@ -176,7 +178,7 @@ fn exempt(path: &str) -> bool {
 /// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`, and so is the record
 /// of the last kernel stop (`panik.rs`).
 fn kernel_file(path: &str) -> Option<Attr> {
-    (path == crate::ident::PFAD || path == crate::panik::PFAD).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+    [crate::ident::PFAD, crate::panik::PFAD, crate::kernspeed::ENERGY_PATH].contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.

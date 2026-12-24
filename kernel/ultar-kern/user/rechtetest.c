@@ -882,6 +882,28 @@ static void device_node_tests(void) {
     unlink(PLAIN);
 }
 
+/* files of the kernel for root alone: raw serial numbers, the last kernel stop, and the energy counters – how much
+ * energy the work of others takes tells what they compute (CVE-2020-8694) */
+static const char *const ROOT_FILES[] = {"/proc/ultar/ident", "/proc/ultar/absturz", "/proc/ultar/energie"};
+
+static int root_files_as_user(void) {
+    int f0 = fails;
+    for (int i = 0; i < 3; i++) denied(ROOT_FILES[i], open(ROOT_FILES[i], O_RDONLY), EACCES);
+    return fails != f0;
+}
+
+static void root_files(void) {
+    struct stat st;
+    char text[200] = "";
+    int modes = 1, fd = open("/proc/ultar/energie", O_RDONLY);
+    for (int i = 0; i < 3; i++) modes &= stat(ROOT_FILES[i], &st) == 0 && (st.st_mode & 07777) == 0400 && st.st_uid == 0;
+    check("Nur für root: Kennungen, letzter Kernstopp und Energiezähler sind 0400", modes);
+    if (fd >= 0 && read(fd, text, sizeof text - 1) < 0) text[0] = 0;
+    close(fd);
+    check("Energiezähler: root liest Zahlen oder `nicht messbar`", !strncmp(text, "paket_mj ", 9) || !strcmp(text, "nicht messbar\n"));
+    as(1000, 1000, 0, root_files_as_user);
+}
+
 /* started as PID 1 (console command `init /bin/rechtetest`): the rights of ultar-init, also in
  * /proc/ultar/rechte, the missing right refused, and a child cannot have more */
 static int as_init(void) {
@@ -921,6 +943,7 @@ int main(int argc, char **argv) {
     window_tests();
     mode_tests();
     device_node_tests();
+    root_files();
     socket_tests();
     sync_tests();
     cleanup();

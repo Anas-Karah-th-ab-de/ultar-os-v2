@@ -266,6 +266,8 @@ case "$(uname -r 2>/dev/null)" in
     room=$(cat /proc/ultar_low_mb 2>/dev/null || echo 0)
     case "$room" in "" | *[!0-9]*) room=0 ;; esac
     if [ "$room" -ge 1024 ]; then heap=-Xmx256m; else heap=-Xmx64m; fi
+    # in the app's log: what an app that ran out of memory had (the person is told by the system)
+    echo "ultar-apk-run: heap ${heap#-Xmx}, room below 2 GiB: $room MiB" >&2
     exec /usr/bin/android-translation-layer -X "$heap" "$app/base.apk" -l "$act" ;;
 esac
 exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"

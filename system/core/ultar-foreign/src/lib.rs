@@ -29,6 +29,7 @@ pub mod harvest;
 pub mod ico;
 pub mod jobs;
 pub mod layout;
+pub mod memory;
 pub mod msi;
 pub mod pe;
 pub mod service;

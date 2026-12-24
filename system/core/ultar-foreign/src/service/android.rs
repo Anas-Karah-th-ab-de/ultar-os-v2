@@ -125,10 +125,15 @@ impl ForeignService {
             return answer(request, ANDROID_ERROR);
         };
         match line {
-            Line::Ended => {
+            Line::Ended { memory } => {
                 self.once.retain(|(id, _)| id != &record.id);
                 self.withdraw_notes(&record.id, bus);
                 answer(request, ANDROID_OK);
+                if memory {
+                    let small = crate::memory::small_heap(&self.ctx.room);
+                    let post = crate::memory::used_up(&record.id, &record.name, small);
+                    let _ = bus.call(&post, NOTE_WAIT);
+                }
             }
             Line::Query(permission) => self.permission(request, &record, &permission, false, bus),
             Line::Ask(permission) => self.permission(request, &record, &permission, true, bus),

@@ -418,3 +418,16 @@ pub fn power_sample() -> Option<([u64; 3], u32, u32)> {
     let low = |v: u64| v & 0xffff_ffff;
     Some(([low(pkg), low(cores), low(gt)], ((unit >> 8) & 0x1f) as u32, (unc & 0x7f) as u32 * 100))
 }
+
+/// Root only (`perm.rs`): how much energy the work of others takes tells what they compute (CVE-2020-8694).
+pub const ENERGY_PATH: &str = "/proc/ultar/energie";
+
+/// `/proc/ultar/energie`: energy used by package, cores and graphics unit in mJ, the value at which each
+/// of them begins at 0 again, and the time (ms since the start). For the power scripts of the device
+/// (tools/kern-test/geraet-schlaf.sh).
+pub fn energy_text() -> alloc::string::String {
+    let Some((e, shift, _)) = power_sample() else { return "nicht messbar\n".into() };
+    let mj = |v: u64| v * 1000 >> shift;
+    let ms = crate::arch::uptime_ms();
+    alloc::format!("paket_mj {} kerne_mj {} grafik_mj {} beginnt_neu_bei_mj {} zeit_ms {ms}\n", mj(e[0]), mj(e[1]), mj(e[2]), mj(1 << 32))
+}

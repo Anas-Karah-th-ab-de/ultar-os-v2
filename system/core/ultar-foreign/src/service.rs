@@ -66,6 +66,7 @@ impl ForeignService {
                 helper,
                 sources,
                 trusted: PathBuf::from(ultar_pkg::TRUSTED_DIR),
+                room: PathBuf::from(crate::memory::ROOM),
             },
             state,
             busy: false,
@@ -86,6 +87,14 @@ impl ForeignService {
     #[must_use]
     pub fn with_camera_node(mut self, node: PathBuf) -> Self {
         self.devices.camera_node = Some(node);
+        self
+    }
+
+    /// Reads from `file` how much room Android apps have (tests; a device: the kernel's
+    /// [`crate::memory::ROOM`]).
+    #[must_use]
+    pub fn with_room(mut self, file: PathBuf) -> Self {
+        self.ctx.room = file;
         self
     }
 
