@@ -163,7 +163,12 @@ pub fn lossy_features(bytes: &[u8]) -> Vec<&'static str> {
         found.insert(key);
     };
     if let Ok(z) = zip::ZipArchive::new(Cursor::new(bytes)) {
-        z.file_names().flatten().filter_map(of_part).for_each(&mut add);
+        // (a name that is no valid text names no feature)
+        for name in z.file_names().flatten() {
+            if let Some(key) = of_part(&name) {
+                add(key);
+            }
+        }
     }
     let read = |name: &str| read_zip_entry(bytes, name).unwrap_or_default();
     elements(&read("xl/workbook.xml"), &mut |e| {
