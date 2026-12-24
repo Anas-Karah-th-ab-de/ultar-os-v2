@@ -102,6 +102,8 @@ impl Two {
         let serial = self.press();
         let mimes = vec![URIS.to_owned(), TEXT.to_owned()];
         self.a.send(&Request::StartDrag { serial, mimes });
+        // it has arrived before the pointer goes on
+        self.a.pump(&mut self.comp);
     }
 
     fn over_b(&mut self) {
