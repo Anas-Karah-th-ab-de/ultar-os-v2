@@ -5,18 +5,12 @@ use core::sync::atomic::Ordering;
 
 use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
-/// The low window (start, end) that holds all of `[va, end)`, if any.
+/// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
+/// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
-    if va >= USER_LOW && end <= USER_LOW_END && va <= end {
-        return Some((USER_LOW, USER_LOW_END));
-    }
-    if win_window() && va >= WIN_LOW && end <= WIN_END && va <= end {
-        return Some((WIN_LOW, WIN_END));
-    }
-    if big_window() && va >= BIG_LOW && end <= BIG_END && va <= end {
-        return Some((BIG_LOW, BIG_END));
-    }
-    None
+    let first = (USER_LOW, if big_window() { BIG_END } else { USER_LOW_END });
+    let second = if win_window() { (WIN_LOW, WIN_END) } else { (0, 0) };
+    [first, second].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
 }
 
 /// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
@@ -246,31 +240,38 @@ impl AddrSpace {
     /// The lowest address in `[lo, hi)` where `len` bytes are free with a page of distance to what lies
     /// before and behind; `Ok(None)`: no such gap. `Err`: no memory for the list of ranges.
     pub fn gap(&self, lo: u64, hi: u64, len: u64) -> Result<Option<u64>, i64> {
+        self.gap_at(lo, hi, len, 4096, 4096, (0, 0))
+    }
+    /// [`Self::gap`] at a multiple of `step`, `apart` bytes away from what lies around it, and outside
+    /// `closed`. One pass over what is mapped, however far apart it lies and however small the steps are.
+    pub fn gap_at(&self, lo: u64, hi: u64, len: u64, step: u64, apart: u64, closed: (u64, u64)) -> Result<Option<u64>, i64> {
+        let up = |a: u64| (a + step - 1) & !(step - 1);
         let mut taken: alloc::vec::Vec<(u64, u64)> = alloc::vec::Vec::new();
         {
             let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
-            if !crate::mem::try_reserve(&mut taken, lazy.len() + shared.len()) {
+            if !crate::mem::try_reserve(&mut taken, lazy.len() + shared.len() + 1) {
                 return Err(-12);
             }
+            taken.extend(Some(closed).filter(|r| r.1 > lo && r.0 < hi));
             taken.extend(lazy.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
             taken.extend(shared.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
         }
         taken.sort_unstable();
-        let (mut v, mut i) = (lo, 0);
+        let (mut v, mut i) = (up(lo), 0);
         loop {
             // past every range that ends before the place or reaches into it
-            while i < taken.len() && taken[i].0 < v + len + 4096 {
-                if taken[i].1 + 4096 > v {
-                    v = taken[i].1 + 4096;
+            while i < taken.len() && taken[i].0 < v + len + apart {
+                if taken[i].1 + apart > v {
+                    v = up(taken[i].1 + apart);
                 }
                 i += 1;
             }
-            if v + len + 4096 > hi {
+            if v + len + apart > hi {
                 return Ok(None);
             }
             // own pages without a range (the loader's image, private copies of files)
-            match self.first_page(v, v + len + 4096) {
-                Some(page) => v = page + 2 * 4096,
+            match self.first_page(v, v + len + apart) {
+                Some(page) => v = up(page + 4096 + apart),
                 None => return Ok(Some(v)),
             }
         }

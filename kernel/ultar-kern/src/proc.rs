@@ -865,6 +865,15 @@ const ELF_BAD: &str = "ELF beschädigt";
 /// Ein Programmteil oder sein Eintrittspunkt liegt außerhalb des Benutzerfensters.
 const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
+/// How far the break of a program bound to fixed addresses may grow from `brk`: inside the window its segments
+/// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
+fn fixed_brk_limit(brk: u64) -> u64 {
+    match crate::paging::low_window(brk, brk) {
+        Some(w) if brk > USER_LOW_END => w.1,
+        _ => USER_LOW_END,
+    }
+}
+
 /// ELF64-Programm laden (statisch: ET_EXEC im Fenster 4 MB–256 MB oder PIE; dynamisch: mit ld.so aus dem
 /// Dateibaum) und Stapel mit argv, envp, auxv anlegen
 ///
@@ -915,8 +924,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     }
     // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
     let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
-    // a fixed-address program's break grows only inside the window its segments lie in
-    let brk_limit = if base == 0 { crate::paging::low_window(brk, brk).map_or(USER_LOW_END, |w| w.1) } else { brk + (1 << 30) };
+    let brk_limit = if base == 0 { fixed_brk_limit(brk) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
     let mut a = stack_top - 256 * 1024;
