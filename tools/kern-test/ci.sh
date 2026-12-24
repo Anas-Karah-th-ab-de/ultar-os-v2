@@ -354,6 +354,7 @@ for expect in "fremde-kernseiten 0" "selbstpruefung ok" "w+x-seiten 0 (ausfuehrb
 done
 if grep -aqiE "kernel panic|PANIK" "$KLOG"; then echo "FAIL  kpti an: kernel panic"; fail=1; fi
 [ "$fail" = 0 ] || { tail -40 "$KLOG"; gate_failed; }
+bash tools/kern-test/cpu-schutz-kvm.sh || gate_failed # this computer's CPU under KVM: PCID, INVPCID, speculation registers (7.14, 7.16)
 # Many devices: 57 extra PCI functions (seven multifunction slots, one behind a PCIe root port) and four USB
 # devices make the generated tables larger than a page; geraetetest reads them in pieces. With this device set
 # QEMU 8.2 with one host thread per vCPU (MTTCG) itself crashed (SIGSEGV, exit 139) in about one boot of three at

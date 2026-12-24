@@ -320,6 +320,7 @@ jobs:
       - name: Signing chain as the delivery runs it (update and installation media)
         run: |
           CHAIN=delivery ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/sign-chain-staging.sh | tee out/sign-chain-delivery.log
+          VERITY_UNTER=1 CHAIN=delivery ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/sign-chain-staging.sh | tee out/sign-chain-verity.log
           grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-delivery.log
 
       - name: Store delivery (four store releases, device check, refusals)
