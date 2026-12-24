@@ -8,7 +8,7 @@ use std::path::Path;
 use ultar_bus::messages::devices::{Availability, Capabilities};
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerState;
-use ultar_bus::messages::settings::Changed;
+use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_surface::proto::ShellWindow;
