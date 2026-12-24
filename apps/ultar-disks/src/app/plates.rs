@@ -8,7 +8,8 @@ use ultar_bus::messages::volumes_disks::{
     Condition, Content, Disk, DiskWork, Health, PartRole, Reason, Slice, TableKind, WorkState,
 };
 use ultar_i18n::units::{drive_name, format_size};
-use ultar_ui::text::{TextSpec, Weight};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Weight;
 use ultar_ui::tokens::typography;
 use ultar_ui::widgets::{Badge, BarEdge, Card, IconButton, Menu, MenuItem};
 
@@ -259,7 +260,10 @@ impl DisksApp {
     /// One partition, or the room between two, with what can be done with it.
     fn slice_row(&mut self, card: NodeId, disk: &Disk, slice: &Slice) -> Result<(), UiError> {
         let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
-        let pad = Padding::symmetric(Space::S0, Space::S8);
+        let pad = Padding {
+            top: Some(Space::S8),
+            ..Padding::NONE
+        };
         let rule = Card::rule(BarEdge::Top).flex(row.padding(pad));
         let row = self.ui.add(card, rule)?;
         let text = Flex::column().gap(Space::S4);
