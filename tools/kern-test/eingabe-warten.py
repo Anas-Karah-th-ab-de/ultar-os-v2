@@ -85,6 +85,9 @@ try:
             m = until(rb"(READ|POLL)-TASTE 30", 3)
             if not m:
                 lost += len(left)
+                if lost <= 2:  # what came instead
+                    mon.settimeout(1)
+                    print("      monitor:", mon.recv(4096)[-300:], "\n      guest:", buf[-600:])
                 break
             times[m[1].decode()].append((time.monotonic() - t0) * 1000)
             left.discard(m[1])
