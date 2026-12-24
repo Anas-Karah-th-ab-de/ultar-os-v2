@@ -18,6 +18,10 @@ const MAX_LIBS: usize = 128;
 const MAX_FUNCS: usize = 512;
 /// Most resources of one kind kept.
 const MAX_RES: usize = 256;
+/// Most exported functions kept.
+const MAX_EXPORTS: usize = 2048;
+/// Bytes of a section read for its entropy (bounds the cost on a huge section).
+const ENTROPY_SAMPLE: usize = 1 << 20;
 
 /// Little-endian reads with bounds.
 pub(crate) struct Bytes<'a>(pub &'a [u8]);
@@ -58,6 +62,23 @@ pub struct Section {
     raw_size: u32,
 }
 
+/// A section as reverse engineering sees it: its name, how big it is in the image and on disk,
+/// what the loader may do with it (`r-x`, `rw-`) and the entropy of its bytes (near 8.0 means
+/// packed or encrypted).
+#[derive(Debug, Clone, Serialize)]
+pub struct SecInfo {
+    /// Its name (`.text`, `.rdata`, `UPX0`).
+    pub name: String,
+    /// Size in memory.
+    pub vsize: u32,
+    /// Size on disk (0 = not in the file, filled by the loader).
+    pub raw_size: u32,
+    /// Loader rights, as `rwx` with `-` for a missing one.
+    pub perms: String,
+    /// Shannon entropy of the on-disk bytes, 0.0 to 8.0 (0.0 when empty).
+    pub entropy: f32,
+}
+
 /// What a library is imported for.
 #[derive(Debug, Clone, Serialize)]
 pub struct Import {
@@ -65,6 +86,24 @@ pub struct Import {
     pub library: String,
     /// The functions by name (ordinals as `#12`).
     pub functions: Vec<String>,
+}
+
+/// The reverse-engineering view: where the program starts, whether a signature is attached, its
+/// sections with their rights and entropy, and – for a library – the functions it exports.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Analysis {
+    /// Entry point as an offset into the image (0 for a DLL without one).
+    pub entry: u32,
+    /// A signature (a certificate table) is attached – not the same as a trusted one.
+    pub signed: bool,
+    /// The sections with their rights and entropy.
+    pub secs: Vec<SecInfo>,
+    /// The export name of a library (its own name in the export table).
+    pub export_name: String,
+    /// The functions it exports, by name, else `#<ordinal>`.
+    pub exports: Vec<String>,
+    /// Exports left out when there were more than [`MAX_EXPORTS`].
+    pub exports_more: u32,
 }
 
 /// Everything read from one program.
@@ -84,6 +123,8 @@ pub struct Program {
     pub sections: Vec<String>,
     /// The imports.
     pub imports: Vec<Import>,
+    /// What reverse engineering reads (entry, signature, sections, exports).
+    pub re: Analysis,
     /// The dialogs (screens) with their controls.
     pub dialogs: Vec<Dialog>,
     /// The menus.
@@ -108,6 +149,36 @@ impl Image<'_> {
         let off = rva - s.va;
         (off < s.raw_size).then(|| s.raw as usize + off as usize)
     }
+}
+
+/// Shannon entropy (bits per byte, 0.0 to 8.0) of up to [`ENTROPY_SAMPLE`] bytes.
+fn entropy(bytes: &[u8]) -> f32 {
+    let bytes = &bytes[..bytes.len().min(ENTROPY_SAMPLE)];
+    if bytes.is_empty() {
+        return 0.0;
+    }
+    let mut count = [0u32; 256];
+    for &b in bytes {
+        count[b as usize] += 1;
+    }
+    let n = bytes.len() as f32;
+    -count
+        .iter()
+        .filter(|&&c| c != 0)
+        .map(|&c| {
+            let p = c as f32 / n;
+            p * p.log2()
+        })
+        .sum::<f32>()
+}
+
+/// Loader rights of a section from its characteristics (read 0x4000_0000, write 0x8000_0000,
+/// execute 0x2000_0000), as `rwx` with `-` for a missing one.
+fn perms(chars: u32) -> String {
+    [(0x4000_0000, 'r'), (0x8000_0000, 'w'), (0x2000_0000, 'x')]
+        .iter()
+        .map(|&(bit, c)| if chars & bit != 0 { c } else { '-' })
+        .collect()
 }
 
 fn headers(b: &Bytes) -> Option<(usize, u16, usize, bool)> {
@@ -138,24 +209,42 @@ fn machine(m: u16) -> String {
     }
 }
 
+/// The sections of the image: the form the loader needs (name, address, sizes) and, beside it,
+/// the reverse-engineering view (rights and entropy of the on-disk bytes).
+fn read_sections(b: &Bytes, sections_at: usize, count: u16) -> Option<(Vec<Section>, Vec<SecInfo>)> {
+    let mut sections = Vec::new();
+    let mut secs = Vec::new();
+    for i in 0..usize::from(count.min(96)) {
+        let at = sections_at + i * 40;
+        let name = b.get(at, 8)?;
+        let end = name.iter().position(|&c| c == 0).unwrap_or(8);
+        let name = String::from_utf8_lossy(&name[..end]).into_owned();
+        let (vsize, raw_size, raw) = (b.u32(at + 8)?, b.u32(at + 16)?, b.u32(at + 20)?);
+        let on_disk = b.get(raw as usize, raw_size as usize).unwrap_or(&[]);
+        secs.push(SecInfo {
+            name: name.clone(),
+            vsize,
+            raw_size,
+            perms: perms(b.u32(at + 36)?),
+            entropy: entropy(on_disk),
+        });
+        sections.push(Section {
+            name,
+            vsize,
+            va: b.u32(at + 12)?,
+            raw_size,
+            raw,
+        });
+    }
+    Some((sections, secs))
+}
+
 /// Reads `bytes` as a PE program; `None` when it is not one.
 pub fn read(bytes: &[u8]) -> Option<Program> {
     let b = Bytes(bytes);
     let (coff, count, sections_at, wide) = headers(&b)?;
     let opt = coff + 20;
-    let mut sections = Vec::new();
-    for i in 0..usize::from(count.min(96)) {
-        let at = sections_at + i * 40;
-        let name = b.get(at, 8)?;
-        let end = name.iter().position(|&c| c == 0).unwrap_or(8);
-        sections.push(Section {
-            name: String::from_utf8_lossy(&name[..end]).into_owned(),
-            vsize: b.u32(at + 8)?,
-            va: b.u32(at + 12)?,
-            raw_size: b.u32(at + 16)?,
-            raw: b.u32(at + 20)?,
-        });
-    }
+    let (sections, secs) = read_sections(&b, sections_at, count)?;
     let image = Image { b, sections };
     let (dirs, n_dirs) = if wide {
         (opt + 112, opt + 108)
@@ -178,6 +267,12 @@ pub fn read(bytes: &[u8]) -> Option<Program> {
         wide,
         dotnet: dir(14).is_some_and(|(rva, size)| rva != 0 && size != 0),
         sections: image.sections.iter().map(|s| s.name.clone()).collect(),
+        re: Analysis {
+            secs,
+            entry: image.b.u32(opt + 16).unwrap_or(0),
+            signed: dir(4).is_some_and(|(off, size)| off != 0 && size != 0),
+            ..Analysis::default()
+        },
         ..Program::default()
     };
     if let Some((rva, _)) = dir(1).filter(|(rva, _)| *rva != 0) {
@@ -185,6 +280,9 @@ pub fn read(bytes: &[u8]) -> Option<Program> {
     }
     if let Some((rva, _)) = dir(2).filter(|(rva, _)| *rva != 0) {
         resources(&image, rva, &mut program);
+    }
+    if let Some((rva, _)) = dir(0).filter(|(rva, _)| *rva != 0) {
+        exports(&image, rva, &mut program);
     }
     program.packed = packed(&program);
     Some(program)
@@ -248,6 +346,47 @@ fn thunks(image: &Image, rva: u32, wide: bool) -> Vec<String> {
         at += step;
     }
     out
+}
+
+/// The export table (data directory 0): the library's own name and the functions it offers, by
+/// name where it has one, else `#<ordinal>`. Forwarded exports (their address falls inside the
+/// table) are kept as the name too; nothing is followed or run.
+fn exports(image: &Image, rva: u32, program: &mut Program) {
+    let b = &image.b;
+    let Some(dir) = image.offset(rva) else {
+        return;
+    };
+    if let Some(name) = b
+        .u32(dir + 12)
+        .and_then(|n| image.offset(n))
+        .and_then(|o| b.cstr(o))
+    {
+        program.re.export_name = name;
+    }
+    let (n_names, names_rva, ords_rva) = (
+        b.u32(dir + 24).unwrap_or(0),
+        b.u32(dir + 32).unwrap_or(0),
+        b.u32(dir + 36).unwrap_or(0),
+    );
+    let base = b.u32(dir + 16).unwrap_or(0);
+    let keep = (n_names as usize).min(MAX_EXPORTS);
+    for i in 0..keep {
+        let name = image
+            .offset(names_rva + i as u32 * 4)
+            .and_then(|o| b.u32(o))
+            .and_then(|n| image.offset(n))
+            .and_then(|o| b.cstr(o));
+        let ord = image
+            .offset(ords_rva + i as u32 * 2)
+            .and_then(|o| b.u16(o))
+            .map(|o| u32::from(o) + base);
+        if let Some(name) = name {
+            program.re.exports.push(name);
+        } else if let Some(ord) = ord {
+            program.re.exports.push(format!("#{ord}"));
+        }
+    }
+    program.re.exports_more = n_names.saturating_sub(keep as u32);
 }
 
 /// One leaf of the resource tree: type, id, data.
