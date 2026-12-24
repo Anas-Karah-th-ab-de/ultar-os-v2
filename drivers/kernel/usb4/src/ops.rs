@@ -41,3 +41,8 @@ pub fn run(c: &mut impl Cfg, route: Route, opcode: u16, metadata: u32) -> Result
         c.delay_us(1000);
     }
 }
+
+/// The first `n` dwords of data an operation left ([`run`] came back without an error).
+pub fn data(c: &mut impl Cfg, route: Route, n: usize) -> Result<alloc::vec::Vec<u32>> {
+    c.read(route, Space::Router, 0, router::CS_9, n.min(16))
+}

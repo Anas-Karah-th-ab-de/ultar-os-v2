@@ -9,8 +9,10 @@ use crate::chan::Cfg;
 use crate::cm::Cm;
 use crate::regs::kind;
 use crate::route::Route;
+use crate::router::Router;
 use crate::tunnel::Kind;
 use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Which devices get a PCIe tunnel.
@@ -25,9 +27,9 @@ pub enum Access {
     Always,
 }
 
-/// A device that has PCIe functions and no tunnel for them yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Waiting {
+/// A device that has PCIe functions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
     /// Where it is.
     pub route: Route,
     /// Its unique id.
@@ -36,6 +38,8 @@ pub struct Waiting {
     pub vendor: u16,
     /// Its model.
     pub device: u16,
+    /// What it calls itself (empty: nothing).
+    pub name: String,
 }
 
 /// Most devices allowed at a time (a list that grows without end would be one somebody fills).
@@ -49,6 +53,12 @@ impl Cm {
             Access::Always => true,
             Access::Asked => self.routers.get(&child).is_some_and(|r| r.uid != 0 && self.allowed.contains(&r.uid)),
         }
+    }
+
+    /// Whether a PCIe tunnel leaves the host at its `n`-th USB4 port.
+    pub fn pcie_at(&self, n: usize) -> bool {
+        let down = self.routers.get(&Route::HOST).and_then(|h| h.of_kind(kind::PCIE_DOWN).nth(n)).map(|a| a.num);
+        down.is_some_and(|d| self.tunnels.iter().any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, d)))
     }
 
     fn has_pcie(&self, r: Route) -> bool {
@@ -78,14 +88,26 @@ impl Cm {
         all.into_iter().for_each(|r| self.pcie_for(c, r));
     }
 
-    /// Devices with PCIe functions somebody could say yes to.
-    pub fn waiting(&self) -> Vec<Waiting> {
-        if self.policy.pcie != Access::Asked {
-            return Vec::new();
-        }
+    fn devices(&self, pick: impl Fn(&Router) -> bool) -> Vec<Device> {
         let routers = self.routers.values().filter(|r| r.route != Route::HOST && r.of_kind(kind::PCIE_UP).next().is_some());
-        let open = routers.filter(|r| !self.has_pcie(r.route) && !self.allowed.contains(&r.uid));
-        open.map(|r| Waiting { route: r.route, uid: r.uid, vendor: r.vendor, device: r.device }).collect()
+        let one = |r: &Router| Device { route: r.route, uid: r.uid, vendor: r.vendor, device: r.device, name: r.name.clone() };
+        routers.filter(|r| pick(r)).map(one).collect()
+    }
+
+    /// Devices somebody could say yes to.
+    pub fn waiting(&self) -> Vec<Device> {
+        self.devices(|r| self.policy.pcie == Access::Asked && !self.has_pcie(r.route) && !self.allowed.contains(&r.uid))
+    }
+
+    /// Devices with a PCIe tunnel.
+    pub fn tunneled(&self) -> Vec<Device> {
+        self.devices(|r| self.has_pcie(r.route))
+    }
+
+    /// The USB4 port of the host (counted) that `r` hangs from.
+    pub fn host_port(&self, r: Route) -> Option<usize> {
+        let host = self.routers.get(&Route::HOST)?;
+        host.port_index(r.first()?)
     }
 
     /// The device `uid` may have PCIe, now and whenever it comes. `false`: no valid id, or the list is full.

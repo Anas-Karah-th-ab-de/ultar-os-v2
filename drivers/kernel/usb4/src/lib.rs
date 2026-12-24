@@ -34,14 +34,16 @@ extern crate alloc;
 
 pub mod chan;
 pub mod cm;
-pub mod consent;
 mod cm_events;
+pub mod consent;
 pub mod crc;
 pub mod ctl;
 mod ctl_codec;
+pub mod drom;
 pub mod error;
 pub mod hopid;
 pub mod ident;
+mod leftover;
 pub mod nhi;
 pub mod ops;
 pub mod path;

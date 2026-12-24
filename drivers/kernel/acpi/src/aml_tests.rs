@@ -62,6 +62,25 @@ fn what_a_method_computes_stays_unknown() {
     assert_eq!(off.devices[0].present(), Some(false));
 }
 
+/// `_DSD` as firmware writes it: two groups, each behind its UUID (a buffer).
+fn dsd(outside: u8) -> Vec<u8> {
+    let uuid = |b: u8| block(&[0x11], &[&[0x0a, 16][..], &[b; 16]].concat());
+    let pair = |n: &[u8], v: u8| block(&[0x12], &[&[2, 0x0d], n, &[0, 0x0a, v]].concat());
+    let group = |p: &[Vec<u8>]| block(&[0x12], &[&[p.len() as u8][..], &p.concat()].concat());
+    let all = [uuid(1), group(&[pair(b"HotPlugSupportInD3", 1)]), uuid(2), group(&[pair(b"ExternalFacingPort", outside), pair(b"UID", 0)])];
+    name(b"_DSD", &block(&[0x12], &[&[4][..], &all.concat()].concat()))
+}
+
+#[test]
+fn a_port_to_the_outside_says_so() {
+    let adr = |d: u8, f: u8| name(b"_ADR", &[0x0c, f, 0, d, 0]);
+    let ports = [device(b"TRP0", &[adr(7, 0), dsd(1)].concat()), device(b"TRP1", &[adr(7, 1), dsd(0)].concat()), device(b"RP01", &adr(0x1c, 0))];
+    let t = read(&scope(b"\\_SB_", &device(b"PC00", &ports.concat())));
+    let of = |i: usize| (t.devices[i].function(), t.devices[i].outside);
+    assert_eq!((of(1), of(2), of(3)), ((Some((7, 0)), true), (Some((7, 1)), false), (Some((0x1c, 0)), false)));
+    assert_eq!((t.devices[0].function(), t.given_up), (None, 0));
+}
+
 #[test]
 fn a_later_table_adds_to_a_device_of_an_earlier_one() {
     let mut t = Tree::default();

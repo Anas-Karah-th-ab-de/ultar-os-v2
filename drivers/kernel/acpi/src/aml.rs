@@ -47,6 +47,8 @@ pub struct Device {
     pub crs: Option<Value>,
     /// It stands inside a condition (`If`) nobody evaluated.
     pub conditional: bool,
+    /// A PCIe port people plug into from outside (`_DSD` with `ExternalFacingPort`): USB4, Thunderbolt.
+    pub outside: bool,
 }
 
 impl Device {
@@ -72,6 +74,25 @@ impl Device {
             Some(Value::Number(n)) => Some(n & 1 != 0),
             Some(_) => None,
         }
+    }
+
+    /// Its address as a PCI function: device and function.
+    pub fn function(&self) -> Option<(u8, u8)> {
+        match self.adr {
+            Some(Value::Number(n)) if n >> 16 < 32 && n & 0xffff < 8 => Some(((n >> 16) as u8, n as u8)),
+            _ => None,
+        }
+    }
+}
+
+/// Whether the properties `v` (`_DSD`: groups of pairs, each group behind its UUID) say `name` with a number that is not 0.
+fn property(v: &Value, name: &str) -> bool {
+    match v {
+        Value::List(l) => match l.as_slice() {
+            [Value::Text(t), Value::Number(n)] if t == name => *n != 0,
+            l => l.iter().any(|v| property(v, name)),
+        },
+        _ => false,
     }
 }
 
@@ -428,7 +449,7 @@ impl Tree {
     fn device(&mut self, at: &[Seg], conditional: bool) {
         let path = text(at);
         if self.devices.len() < MOST && !self.devices.iter().any(|d| d.path == path) {
-            self.devices.push(Device { path, hid: None, cid: None, uid: None, adr: None, sta: None, crs: None, conditional });
+            self.devices.push(Device { path, hid: None, cid: None, uid: None, adr: None, sta: None, crs: None, conditional, outside: false });
         }
     }
 
@@ -440,6 +461,10 @@ impl Tree {
         }
         let of = text(of);
         let Some(d) = self.devices.iter_mut().find(|d| d.path == of) else { return };
+        if name == b"_DSD" {
+            d.outside |= property(&v, "ExternalFacingPort");
+            return;
+        }
         let slot = match name {
             b"_HID" => &mut d.hid,
             b"_CID" => &mut d.cid,

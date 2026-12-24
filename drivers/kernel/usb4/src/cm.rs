@@ -79,6 +79,7 @@ impl Cm {
         let mut host = Router::read_header(c, Route::HOST)?;
         configure(c, Route::HOST, false)?;
         host.read_adapters(c)?;
+        self.clear(c, &host)?;
         self.note(format!(
             "host router {:04x}:{:04x}, USB4 {}.{}, {} adapters",
             host.vendor,
@@ -89,6 +90,15 @@ impl Cm {
         ));
         self.routers.insert(Route::HOST, host);
         self.scan(c, Route::HOST);
+        Ok(())
+    }
+
+    /// Tunnels of the firmware go before this manager builds its own.
+    fn clear(&mut self, c: &mut impl Cfg, r: &Router) -> Result<()> {
+        let on = crate::leftover::clear(c, r)?;
+        if on > 0 {
+            self.note(format!("router {}: {on} adapters were on before the start, now off", r.route));
+        }
         Ok(())
     }
 
@@ -135,6 +145,10 @@ impl Cm {
         let mut rt = Router::read_header(c, child)?;
         configure(c, child, true)?;
         rt.read_adapters(c)?;
+        self.clear(c, &rt)?;
+        if rt.of_kind(kind::PCIE_UP).next().is_some() {
+            rt.name = crate::drom::name(c, child).unwrap_or_default();
+        }
         let up = rt.upstream;
         let up_cap = rt.adapter(up).and_then(|a| a.usb4_cap);
         if let Some(pc) = self

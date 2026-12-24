@@ -5,6 +5,7 @@ use crate::ctl::{ErrorCode, Space};
 use crate::error::{Error, Result};
 use crate::regs::{adapter, cap, kind, lane, router};
 use crate::route::Route;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Most capabilities followed in one list (protects against loops).
@@ -48,6 +49,8 @@ pub struct Router {
     pub usb4v: u8,
     /// Its unique id (0: it named none).
     pub uid: u64,
+    /// Maker and model, as it names them ([`crate::drom`]; empty: it does not).
+    pub name: String,
     /// Adapters that exist (inactive ones are left out).
     pub adapters: Vec<Adapter>,
 }
@@ -96,6 +99,7 @@ impl Router {
             upstream: router::upstream(h[1]),
             usb4v: (h[4] >> 24) as u8,
             uid: 0,
+            name: String::new(),
             adapters: Vec::new(),
         })
     }

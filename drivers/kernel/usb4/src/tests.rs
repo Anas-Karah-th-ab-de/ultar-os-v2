@@ -4,7 +4,7 @@
 
 use crate::chan::{Cfg, Chan};
 use crate::cm::{Cm, Policy};
-use crate::consent::{Access, Waiting};
+use crate::consent::{Access, Device};
 use crate::ctl::{ErrorCode, Space};
 use crate::error::Error;
 use crate::hopid::fixed;
@@ -183,6 +183,29 @@ fn pcie_on(f: &Fab, d: usize) -> bool {
 }
 
 #[test]
+fn a_tunnel_of_the_firmware_does_not_stand_in_for_a_yes() {
+    let (f, mut c) = setup();
+    // the firmware's manager ran before: a dock at port 1 with all its tunnels
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    let mut before = Cm::new(Policy { pcie: Access::Always, ..DEFAULT });
+    before.start(&mut c).unwrap();
+    before.poll(&mut c);
+    assert!(pcie_on(&f, d) && entry(&f, 0, 8, fixed::PCIE).enable);
+    let uid = f.borrow().routers[d].uid();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    assert!(!pcie_on(&f, d) && adp(&f, 0, 8, 0x39) & proto::PE == 0);
+    assert!(!entry(&f, 0, 8, fixed::PCIE).enable && !entry(&f, d, 8, fixed::PCIE).enable);
+    assert_eq!(cm.waiting().len(), 1);
+    // the others are there again, and the control paths were not touched
+    let kinds: Vec<Kind> = cm.tunnels.iter().map(|t| t.kind).collect();
+    assert_eq!(kinds, [Kind::Usb3, Kind::Dp]);
+    assert!(cm.log.iter().any(|l| l.contains("were on before the start")));
+    assert!(cm.allow(&mut c, uid) && pcie_on(&f, d));
+}
+
+#[test]
 fn pcie_only_after_a_yes_to_this_device() {
     let (f, mut c) = setup();
     let mut cm = Cm::new(DEFAULT);
@@ -192,13 +215,15 @@ fn pcie_only_after_a_yes_to_this_device() {
     f.borrow_mut().plug(0, 1, d, 10_000);
     cm.poll(&mut c);
     assert!(!pcie_on(&f, d) && f.borrow().hop(0, 8, fixed::PCIE) == [0, 0]);
-    let want = Waiting { route: Route(1), uid, vendor: 0x8087, device: 0x5786 };
+    let name = "Example Corp Dock with a long name for two reads and more".into();
+    let want = Device { route: Route(1), uid, vendor: 0x8087, device: 0x5786, name };
     assert_eq!(cm.waiting(), [want]);
     assert!(cm.log.iter().any(|l| l.contains("pcie waits for a yes")));
     // a yes to another device changes nothing
     assert!(cm.allow(&mut c, uid ^ 1) && !pcie_on(&f, d));
     assert!(cm.allow(&mut c, uid));
     assert!(pcie_on(&f, d) && cm.waiting().is_empty());
+    assert_eq!([0, 1].map(|n| cm.pcie_at(n)), [true, false]);
     // pulled and put in at another port: it is known
     f.borrow_mut().unplug(0, 1);
     cm.poll(&mut c);
@@ -207,6 +232,8 @@ fn pcie_only_after_a_yes_to_this_device() {
     f.borrow_mut().plug(0, 3, again, 10_000);
     cm.poll(&mut c);
     assert!(pcie_on(&f, again) && cm.waiting().is_empty());
+    assert_eq!((cm.tunneled().len(), cm.tunneled()[0].uid, cm.host_port(Route(3))), (1, uid, Some(1)));
+    assert_eq!([0, 1].map(|n| cm.pcie_at(n)), [false, true]);
     // a no takes the tunnel away, the others stay
     cm.forbid(&mut c, uid);
     assert!(!pcie_on(&f, again) && cm.tunnels.iter().any(|t| t.kind == Kind::Usb3));

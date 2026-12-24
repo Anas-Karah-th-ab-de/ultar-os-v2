@@ -82,6 +82,25 @@ pub const MODELS: &[Model] = &[
     },
 ];
 
+/// First ids of the PCIe root ports at the ends of the tunnels (Intel integrated), and the step from one to the next:
+/// "Thunderbolt 4 PCI Express Root Port #0" and on. Ports 0 and 1 belong to the USB4 ports of the first host interface, 2 and
+/// 3 to those of the second.
+const TUNNEL_PORTS: &[[u16; 4]] = &[
+    // Core Ultra 100H and 200H
+    [0x7ec4, 0x7ec5, 0x7ec6, 0x7ec7],
+    // Alder Lake
+    [0x466e, 0x463f, 0x462f, 0x461f],
+    // Tiger Lake (U, H)
+    [0x9a23, 0x9a25, 0x9a27, 0x9a29],
+    [0x9a2b, 0x9a2d, 0x9a2f, 0x9a31],
+];
+
+/// Which USB4 port's PCIe tunnel ends at this root port, counted over the host interfaces.
+pub fn tunnel_port(vendor: u16, device: u16) -> Option<u8> {
+    let of = |l: &[u16; 4]| l.iter().position(|d| *d == device);
+    TUNNEL_PORTS.iter().filter(|_| vendor == INTEL).find_map(of).map(|n| n as u8)
+}
+
 /// The model for a device id.
 pub fn lookup(vendor: u16, device: u16) -> Option<Model> {
     if vendor != INTEL {
@@ -109,5 +128,13 @@ mod t {
         // an unknown host interface by class
         assert!(matches(0x1234, 0x5678, 0x0c0340));
         assert!(lookup(0x1234, 0x7ec2).is_none());
+    }
+
+    #[test]
+    fn root_ports_behind_the_usb4_ports() {
+        let ports = [0x7ec4, 0x7ec5, 0x7ec6, 0x7ec7].map(|d| tunnel_port(0x8086, d));
+        assert_eq!(ports, [Some(0), Some(1), Some(2), Some(3)]);
+        // an ordinary root port of the same machine, and the same number of somebody else
+        assert_eq!((tunnel_port(0x8086, 0x7e38), tunnel_port(0x1b36, 0x7ec4)), (None, None));
     }
 }

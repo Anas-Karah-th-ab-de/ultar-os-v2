@@ -32,6 +32,8 @@ pub struct SimRouter {
     pub adapters: BTreeMap<u8, SimAdapter>,
     /// DP IN adapters taken by the manager.
     pub dp_taken: BTreeSet<u8>,
+    /// Its DROM (empty: it cannot read one).
+    pub drom: Vec<u8>,
 }
 
 /// The fabric.
@@ -299,11 +301,20 @@ impl Fabric {
         if op & router::CS_26_OV == 0 {
             return;
         }
-        let dp = rt.space[router::CS_25 as usize] as u8;
+        let meta = rt.space[router::CS_25 as usize];
+        let dp = meta as u8;
         let status: u32 = match op as u16 {
             router::OP_QUERY_DP_RESOURCE => (rt.dp_taken.contains(&dp)) as u32,
             router::OP_ALLOC_DP_RESOURCE => (!rt.dp_taken.insert(dp)) as u32,
             router::OP_DEALLOC_DP_RESOURCE => (!rt.dp_taken.remove(&dp)) as u32,
+            router::OP_DROM_READ if !rt.drom.is_empty() => {
+                let (at, n) = ((meta >> 2 & 0x1fff) as usize * 4, (meta >> 15 & 0xf) as usize);
+                for i in 0..if n == 0 { 16 } else { n } {
+                    let b = |k: usize| rt.drom.get(at + i * 4 + k).copied().unwrap_or(0xff);
+                    rt.space[router::CS_9 as usize + i] = u32::from_le_bytes([b(0), b(1), b(2), b(3)]);
+                }
+                0
+            }
             _ => {
                 rt.space[router::CS_26 as usize] = router::CS_26_ONS;
                 return;
