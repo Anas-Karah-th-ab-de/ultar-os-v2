@@ -5,7 +5,9 @@
 // processor (3.3 a, `/proc/<pid>/schedstat` field 2) and the `rusage` that `wait4` gives for a child
 // (3.3 b: user time, largest memory). Prints "SCHLAFTEST: ALLES OK".
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -139,6 +141,50 @@ static void wecker(int lang) {
   CHECK(rmdir(G) == 0, "Wecker: Gruppe nicht entfernt");
 }
 
+// 3.2 (a): a program that was sending when its group was held (its connection took nothing more) is told about
+// when the connection takes data again - an upload does not stand still
+static void hochladen(void) {
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  socklen_t len = sizeof a;
+  int l = socket(AF_INET, SOCK_STREAM, 0);
+  CHECK(bind(l, (struct sockaddr *)&a, sizeof a) == 0 && listen(l, 1) == 0 && getsockname(l, (struct sockaddr *)&a, &len) == 0, "Hochladen: lauschen");
+  pid_t kid = fork();
+  if (kid == 0) {
+    static char b[65536];
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (connect(s, (struct sockaddr *)&a, sizeof a)) _exit(1);
+    for (int i = 0; i < 64; i++)
+      for (size_t n = 0; n < sizeof b;) { ssize_t w = write(s, b + n, sizeof b - n); if (w <= 0) _exit(2); n += w; }
+    _exit(7);
+  }
+  int s = accept(l, 0, 0);
+  char pid[24]; snprintf(pid, sizeof pid, "%d", kid);
+  CHECK(s >= 0 && mkdir(G, 0755) == 0 && put("cgroup.procs", pid) == 0, "Hochladen: Gruppe");
+  usleep(500000);                      // the child fills the connection and waits
+  CHECK(put("cgroup.freeze", "1") == 0, "Hochladen: anhalten");
+  usleep(700000);
+  CHECK(has("ultar.wake", "0"), "Hochladen: gemeldet, obwohl niemand liest");
+  static char b[65536];
+  long got = 0; int told = 0;
+  fcntl(s, F_SETFL, O_NONBLOCK);
+  for (int i = 0; i < 60 && !told; i++) {
+    ssize_t n;
+    while ((n = read(s, b, sizeof b)) > 0) got += n;
+    usleep(50000);
+    told = has("ultar.wake", "1");
+  }
+  CHECK(told && got > 0 && got < 4 << 20, "Hochladen: Platz auf der Verbindung nicht gemeldet (%ld Bytes gelesen)", got);
+  CHECK(put("cgroup.freeze", "0") == 0, "Hochladen: fortsetzen");
+  fcntl(s, F_SETFL, 0);
+  alarm(20);
+  for (ssize_t n; (n = read(s, b, sizeof b)) > 0;) got += n;
+  int st = 0;
+  CHECK(got == 4 << 20 && waitpid(kid, &st, 0) == kid && WIFEXITED(st) && WEXITSTATUS(st) == 7, "Hochladen: %ld Bytes, Status %#x", got, st);
+  alarm(0);
+  close(s), close(l);
+  CHECK(rmdir(G) == 0, "Hochladen: Gruppe nicht entfernt");
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && !strcmp(argv[1], "wecker")) {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -211,6 +257,7 @@ int main(int argc, char **argv) {
   CHECK(fd < 0 || write(fd, "1", 1) < 0, "die Gruppe system liess sich anhalten");
   if (fd >= 0) close(fd);
 
+  hochladen();
   wartezeit_und_rusage();
 
   if (fails) { printf("SCHLAFTEST: %d FEHLER\n", fails); return 1; }

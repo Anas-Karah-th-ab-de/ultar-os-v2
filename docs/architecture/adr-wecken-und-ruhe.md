@@ -138,9 +138,9 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
     Starter sieht den Wegfall nicht (der Bus kennt kein „Sender weg“ für behaltene Themen). Die neue Oberfläche
     meldet beim Start neu; die Lücke ist die Dauer ihres Neustarts. Ein toter Tonserver ist unschädlich.
 - **Offen:**
-  - Halter „Ladevorgang“ (Netz-Zusage von `netd`, Abschnitt 4): der Eingang ist da (`Seen::Transfer`), niemand
-    liefert ihn. Bis dahin steht ein **Hochladen** eines angehaltenen Programms still, bis etwas für es ankommt
-    (ein Herunterladen weckt selbst und endet über die Drossel in „wach“).
+  - Halter „Ladevorgang“ (`Seen::Transfer`): niemand liefert ihn. **Seit 24.12.2026 steht ein Hochladen trotzdem nicht still:**
+    `ultar.wake` wird auch `1`, wenn eine Verbindung, die beim Anhalten nichts mehr annahm (64 KiB unterwegs), wieder
+    Platz hat (`groups/freeze.rs` `FULL`). Bei einem langen Hochladen greift danach die Drossel: das Programm bleibt wach.
   - Antippen der Benachrichtigung: kein eigener Weg im Starter. Erreicht das Antippen das Programm als
     Start-Anfrage oder als Daten auf seiner Verbindung, weckt es; ob der Dienst für fremde Programme es heute
     überhaupt weiterreicht, ist nicht geprüft.
