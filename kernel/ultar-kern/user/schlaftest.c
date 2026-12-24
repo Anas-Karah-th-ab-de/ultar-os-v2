@@ -150,6 +150,7 @@ static void hochladen(void) {
   CHECK(bind(l, (struct sockaddr *)&a, sizeof a) == 0 && listen(l, 1) == 0 && getsockname(l, (struct sockaddr *)&a, &len) == 0, "Hochladen: lauschen");
   pid_t kid = fork();
   if (kid == 0) {
+    close_range(3, ~0U, 0);            // a connection left over from an earlier part, closed by its peer, would count as data
     static char b[65536];
     int s = socket(AF_INET, SOCK_STREAM, 0);
     if (connect(s, (struct sockaddr *)&a, sizeof a)) _exit(1);
