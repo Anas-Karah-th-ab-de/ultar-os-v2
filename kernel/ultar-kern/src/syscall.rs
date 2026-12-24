@@ -980,17 +980,16 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
                 None => Src::Err(-EINVAL),
             },
-            FdKind::Eingabe(e) if e.0 >= crate::input::FIRST => match crate::input::read(e.0, e.2, n) {
-                Ok(Some(d)) => Src::Data(d),
-                Ok(None) if d.flags & 0x800 != 0 => Src::Err(-11),
-                Ok(None) => Src::Block(Wait::Poll(crate::waitkey::Key::INPUT_NODES.seen(), crate::arch::uptime_ms() + 8)),
-                Err(e) => Src::Err(e),
-            },
-            FdKind::Eingabe(e) => match crate::eingabe::lesen(e.2, n) {
-                Some(d) => Src::Data(d),
-                None if d.flags & 0x800 != 0 => Src::Err(-11),
-                None => Src::Block(Wait::Poll(crate::waitkey::Key::INPUT_NODES.seen(), crate::arch::uptime_ms() + 8)),
-            },
+            FdKind::Eingabe(e) => {
+                // (seen before the look: an event queued right after it ends the wait)
+                let seen = crate::waitkey::Key::INPUT_NODES.seen();
+                match if e.0 >= crate::input::FIRST { crate::input::read(e.0, e.2, n) } else { Ok(crate::eingabe::lesen(e.2, n)) } {
+                    Ok(Some(d)) => Src::Data(d),
+                    Ok(None) if d.flags & 0x800 != 0 => Src::Err(-11),
+                    Ok(None) => Src::Block(Wait::Poll(seen, 0)),
+                    Err(e) => Src::Err(e),
+                }
+            }
             FdKind::PipeR(pp) | FdKind::UnixConn(pp, _) | FdKind::Pty(pp, _, _) => {
                 let timeout = pp.read_timeout_ms.load(Ordering::Relaxed);
                 // read before the look at the buffer and the writers: bytes or an end closing
@@ -3119,8 +3118,10 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
                 best = dl;
             }
         }
-        // Eingabegeräte werden abgefragt (kein Interrupt): alle 8 ms neu prüfen. A sound stream and a
-        // camera move with time as well (their blocking reads look every 4 to 5 ms). A Bluetooth
+        // A sound stream and a camera move with time (their blocking reads look every 4 to 5 ms). Input
+        // devices need no look: core 0 asks them at every tick, idle or not (`eingabe::pumpen`,
+        // `gen_xhci::pump_input`), and an event moves `waitkey::Key::INPUT_NODES`; the 8-ms look they had
+        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). A Bluetooth
         // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
         // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
         // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
@@ -3129,7 +3130,7 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
                 continue;
             }
         }
-        if let Some(Fd { kind: FdKind::Eingabe(_) | FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
+        if let Some(Fd { kind: FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
                 best = dl;
