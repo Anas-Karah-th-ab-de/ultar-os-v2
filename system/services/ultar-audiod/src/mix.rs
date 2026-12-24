@@ -42,7 +42,8 @@ enum State {
     Playing,
 }
 
-struct Voice {
+/// One stream in the mixer (opaque: it moves from one mixer to another as it is).
+pub struct Voice {
     id: u64,
     class: Class,
     gain: f32,
@@ -64,6 +65,9 @@ pub struct Mix {
     voices: Vec<Voice>,
     /// Gain per class (index = [`Class::byte`]), moving towards its target.
     duck: [f32; 4],
+    /// The classes that sound in any output (index as `duck`): a call in the headset ducks the
+    /// music in the speakers.
+    elsewhere: [bool; 4],
 }
 
 impl Default for Mix {
@@ -89,6 +93,7 @@ impl Mix {
         Self {
             voices: Vec::new(),
             duck: [1.0; 4],
+            elsewhere: [false; 4],
         }
     }
 
@@ -108,6 +113,41 @@ impl Mix {
             quiet: HANG_FRAMES,
             underruns: 0,
         });
+    }
+
+    /// The stream is in this mixer.
+    pub fn has(&self, id: u64) -> bool {
+        self.voices.iter().any(|v| v.id == id)
+    }
+
+    /// Takes a stream out with all it holds, for another mixer ([`Mix::put`]).
+    pub fn take(&mut self, id: u64) -> Option<Voice> {
+        let at = self.voices.iter().position(|v| v.id == id)?;
+        Some(self.voices.swap_remove(at))
+    }
+
+    /// Takes every stream out.
+    pub fn take_all(&mut self) -> Vec<Voice> {
+        std::mem::take(&mut self.voices)
+    }
+
+    /// Puts a stream of another mixer in: it goes on where it was.
+    pub fn put(&mut self, voice: Voice) {
+        self.voices.push(voice);
+    }
+
+    /// The classes that sound here (index = [`Class::byte`]).
+    pub fn active_classes(&self) -> [bool; 4] {
+        let mut on = [false; 4];
+        for c in Class::ALL {
+            on[usize::from(c.byte())] = self.active(c);
+        }
+        on
+    }
+
+    /// The classes that sound in any output, for the ducking.
+    pub fn set_elsewhere(&mut self, classes: [bool; 4]) {
+        self.elsewhere = classes;
     }
 
     fn voice(&mut self, id: u64) -> Option<&mut Voice> {
@@ -206,11 +246,12 @@ impl Mix {
     fn targets(&self) -> [f32; 4] {
         let mut t = [1.0f32; 4];
         let media = usize::from(Class::Media.byte());
-        if self.active(Class::Call) {
+        let on = |c: Class| self.active(c) || self.elsewhere[usize::from(c.byte())];
+        if on(Class::Call) {
             t[media] = DUCK_CALL;
-        } else if self.active(Class::Ring) {
+        } else if on(Class::Ring) {
             t[media] = DUCK_RING;
-        } else if self.active(Class::Prompt) {
+        } else if on(Class::Prompt) {
             t[media] = DUCK_PROMPT;
         }
         t

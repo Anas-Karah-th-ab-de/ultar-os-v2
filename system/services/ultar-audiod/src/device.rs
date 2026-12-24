@@ -29,6 +29,11 @@ pub trait Device: Send {
     /// Reads recorded interleaved stereo samples into `out`; returns how many (0: nothing
     /// recorded yet). `Err` when the card is gone.
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize>;
+    /// The same from the microphone of the card that plays (another card may record beside it,
+    /// [`SplitDevice`]).
+    fn read_own(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        self.read(out)
+    }
 }
 
 fn bytes_of(samples: &[i16]) -> Vec<u8> {
@@ -139,6 +144,10 @@ impl Device for SplitDevice {
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
         // a microphone that was pulled out records silence; the sound goes on
         Ok(self.mic.read(out).unwrap_or(0))
+    }
+
+    fn read_own(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        self.play.read(out)
     }
 }
 

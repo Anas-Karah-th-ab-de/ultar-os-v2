@@ -200,6 +200,9 @@ call!(SetInput, "set_input", AudioReply);
 #[path = "audio_more.rs"]
 mod more;
 pub use more::*;
+#[path = "audio_routes.rs"]
+mod routes;
+pub use routes::*;
 
 #[cfg(test)]
 mod tests {

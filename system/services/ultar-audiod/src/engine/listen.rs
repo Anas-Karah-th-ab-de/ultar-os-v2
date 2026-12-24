@@ -91,7 +91,7 @@ impl Engine {
             let revoked = revoked || (off && !c.voice);
             if revoked && c.records() {
                 if c.voice {
-                    self.mix.end(c.id);
+                    self.outs.mix_of(&mut self.mix, c.id).end(c.id);
                 }
                 c.phase = Phase::Closing;
             }

@@ -93,6 +93,15 @@ pub fn mic_node(node: &Path, choice: &Choice, output: Option<&str>) -> Option<Pa
     }
 }
 
+/// The node of microphone `id` beside `node`, if there is one now.
+pub fn node_of(node: &Path, id: &str) -> Option<PathBuf> {
+    let path = match id {
+        BUILT_IN => node.to_owned(),
+        other => node.with_file_name(node_name(other)?),
+    };
+    path.exists().then_some(path)
+}
+
 /// The name shown for microphone `id`, in the form the output list uses for the same cards
 /// ("Audio", "USB Audio 1"): the kernel gives the cards no names of their own, and the bare ids
 /// (card0, usb1, mic0) said nothing in the settings (G1 16.12.2026).

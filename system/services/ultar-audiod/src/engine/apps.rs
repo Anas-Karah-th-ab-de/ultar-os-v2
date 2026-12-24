@@ -16,7 +16,8 @@ impl Engine {
         }
         for c in self.conns.iter().filter(|c| c.voice) {
             if c.holder.as_ref().is_some_and(|h| holders.contains(h)) {
-                self.mix.set_app_gain(c.id, per_mille);
+                let mix = self.outs.mix_of(&mut self.mix, c.id);
+                mix.set_app_gain(c.id, per_mille);
             }
         }
     }
