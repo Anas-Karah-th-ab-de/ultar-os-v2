@@ -193,7 +193,8 @@ fn inside(state: &State, window: &ObjectId, x: f64, y: f64) -> bool {
         (Some(g), _) => (g.x, g.y, g.width, g.height),
         (None, Some(c)) => {
             let scale = c.scale.max(1) as u32;
-            (0, 0, c.image.width / scale, c.image.height / scale)
+            let shown = s.view.of(c);
+            (0, 0, shown.width / scale, shown.height / scale)
         }
         (None, None) => return false,
     };

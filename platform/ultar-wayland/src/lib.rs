@@ -28,4 +28,5 @@ pub mod shm;
 pub mod state;
 pub mod subsurface;
 pub mod textinput;
+pub mod viewport;
 pub mod xdg;
