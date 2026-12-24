@@ -89,6 +89,19 @@ pub fn publish(device: uapi::Device) {
     *DEVICE.lock() = Some(Arc::new(device));
 }
 
+/// The GPU's driver leaves: the node goes, an open one answers `ENODEV`.
+pub fn withdraw() {
+    *DEVICE.lock() = None;
+}
+
+/// Descriptors of the node that programs hold.
+static OPEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a program holds the node open.
+pub fn in_use() -> bool {
+    OPEN.load(core::sync::atomic::Ordering::Acquire) > 0
+}
+
 /// Whether the node exists: published, or offered – the GT starts with the first open
 /// (`gt_start.rs`).
 pub fn present() -> bool {
@@ -100,6 +113,7 @@ pub struct DriFd(Mutex<File<Gpu>>);
 
 impl Drop for DriFd {
     fn drop(&mut self) {
+        OPEN.fetch_sub(1, core::sync::atomic::Ordering::AcqRel);
         // the last descriptor is gone: queues and address spaces end with it
         if let Some(mut gpu) = Gpu::lock() {
             self.0.lock().close(&mut gpu);
@@ -112,6 +126,7 @@ pub fn open() -> Result<FdKind, i64> {
     if !present() || !(DEVICE.lock().is_some() || crate::drivers::intel_display::gt_start::ensure()) {
         return Err(-ENODEV);
     }
+    OPEN.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
     Ok(FdKind::Dri(Arc::new(DriFd(Mutex::new(File::default())))))
 }
 

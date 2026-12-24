@@ -40,6 +40,7 @@ pub mod hotplug;
 pub mod hw;
 pub mod infoframe;
 pub mod init;
+pub mod leave;
 pub mod mode;
 pub mod modelist;
 pub mod modeset;

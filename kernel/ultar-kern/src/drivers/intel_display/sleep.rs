@@ -37,6 +37,11 @@ fn find(idx: u8) -> Option<Asleep> {
     ASLEEP.lock().iter().copied().find(|a| a.idx == idx)
 }
 
+/// The driver leaves the device: no screen waits to come back.
+pub(super) fn forget_all() {
+    ASLEEP.lock().clear();
+}
+
 /// Surfaces of screens that are off: their buffers stay.
 pub fn surfaces() -> Vec<u32> {
     ASLEEP.lock().iter().map(|a| a.plane.surf).collect()

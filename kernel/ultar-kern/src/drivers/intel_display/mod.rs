@@ -33,6 +33,7 @@ pub mod gt_userptr;
 pub mod gt_vm;
 pub mod guard;
 pub mod hdmi;
+mod leave;
 pub mod mmio;
 pub mod opregion;
 pub mod second;
@@ -149,7 +150,20 @@ impl Driver for Drv {
         );
         *DEVICE.lock() = Some(dev);
         crate::grafik::anmelden(Box::new(anzeige::IntelAnzeige));
+        leave::back();
         Ok(())
+    }
+
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    fn in_use(&self, _d: &PciDev) -> bool {
+        leave::in_use()
+    }
+
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        leave::remove(d)
     }
 }
 

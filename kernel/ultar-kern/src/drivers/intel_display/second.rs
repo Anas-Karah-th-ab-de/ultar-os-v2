@@ -182,6 +182,15 @@ fn turn_off(dev: &mut Device) {
     crate::kprintln!("[intel-display] second monitor on port {} gone", s.port);
 }
 
+/// The driver leaves the device: `/dev/fb1` goes; its pipe goes off with the others (`leave.rs`).
+pub(super) fn leave(dev: &mut Device) {
+    PULLED.store(false, Ordering::Relaxed);
+    if dev.second.take().is_some() {
+        crate::grafik::zweiter_setzen(None);
+        uevent("remove");
+    }
+}
+
 /// The second monitor was pulled while it was off: `/dev/fb1` goes (pipe is off already).
 pub(super) fn forget(dev: &mut Device) {
     if let Some(s) = dev.second.take() {
