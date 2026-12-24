@@ -18,7 +18,7 @@ struct Shown {
     output: BackendOutput,
     changes: Vec<Hotplug>,
     /// Size of the last frame that was shown.
-    frame: (i32, i32),
+    frame: (u32, u32),
 }
 
 struct Screen(Arc<Mutex<Shown>>);
@@ -92,7 +92,7 @@ fn the_output_stays_the_same_one_and_the_picture_has_the_new_size() {
         let told = |e: &Event| matches!(e, Event::Output(o) if (o.id, o.width, o.height) == (before, w, h));
         assert!(events.iter().any(told), "{w}x{h}: clients not told");
         assert_eq!(comp.state.layout.outputs().len(), 1);
-        assert_eq!(screen.lock().unwrap().frame, (w as i32, h as i32));
+        assert_eq!(screen.lock().unwrap().frame, (w, h));
         let reference = comp.render_reference(before).unwrap();
         assert!(comp.frame(before).unwrap().data() == reference.data());
     }
