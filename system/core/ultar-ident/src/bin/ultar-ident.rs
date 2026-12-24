@@ -69,12 +69,13 @@ fn write_file(path: &Path, text: &str, mode: u32) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// The certificate in `file`, checked down from the roots of the image and against this machine.
-fn certificate(paths: &Paths, file: &Path) -> io::Result<Certificate> {
+/// The certificate in `file`, checked down from the roots of the image and against this machine,
+/// and its text.
+fn certificate(paths: &Paths, file: &Path) -> io::Result<(Certificate, String)> {
     let text = fs::read_to_string(file)?;
     let found = maker::check(&text, &maker::roots(&paths.roots)).map_err(io::Error::other)?;
     this_maker(paths)?.owns(&found).map_err(io::Error::other)?;
-    Ok(found)
+    Ok((found, text))
 }
 
 /// The key of this machine towards the manufacturer: only with a TPM.
@@ -88,7 +89,7 @@ fn this_maker(paths: &Paths) -> io::Result<Maker> {
 fn publish_serial(paths: &Paths) -> io::Result<()> {
     let file = paths.run.join(SERIAL_FILE);
     match certificate(paths, &paths.state.join(CERTIFICATE_FILE)) {
-        Ok(found) => write_file(&file, &format!("{}\n", found.serial), 0o644),
+        Ok((found, _)) => write_file(&file, &format!("{}\n", found.serial), 0o644),
         Err(e) => {
             if e.kind() != io::ErrorKind::NotFound {
                 eprintln!("ultar-ident: manufacturer certificate not used: {e}");
@@ -198,7 +199,17 @@ fn show(paths: &Paths) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run(args: &[String]) -> io::Result<ExitCode> {
+/// Keeps the manufacturer's certificate, once it was checked.
+fn accept(paths: &Paths, file: &Path) -> io::Result<ExitCode> {
+    let (found, text) = certificate(paths, file)?;
+    write_file(&paths.state.join(CERTIFICATE_FILE), &text, 0o644)?;
+    publish_serial(paths)?;
+    println!("serial={}", found.serial);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The command line: paths, the options of `publish`, the words.
+fn command_line(args: &[String]) -> io::Result<(Paths, Publish, Vec<&str>)> {
     let mut paths = Paths {
         state: STATE_DIR.into(),
         run: RUN_DIR.into(),
@@ -229,6 +240,11 @@ fn run(args: &[String]) -> io::Result<ExitCode> {
             _ => words.push(arg.as_str()),
         }
     }
+    Ok((paths, options, words))
+}
+
+fn run(args: &[String]) -> io::Result<ExitCode> {
+    let (paths, options, words) = command_line(args)?;
     match words.as_slice() {
         ["publish"] if options.boot => Ok(boot(publish(&paths, &options))),
         ["publish"] => publish(&paths, &options),
@@ -241,14 +257,7 @@ fn run(args: &[String]) -> io::Result<ExitCode> {
             print!("{}", this_maker(&paths)?.request());
             Ok(ExitCode::SUCCESS)
         }
-        ["accept", file] => {
-            let found = certificate(&paths, Path::new(file))?;
-            let text = fs::read_to_string(file)?;
-            write_file(&paths.state.join(CERTIFICATE_FILE), &text, 0o644)?;
-            publish_serial(&paths)?;
-            println!("serial={}", found.serial);
-            Ok(ExitCode::SUCCESS)
-        }
+        ["accept", file] => accept(&paths, Path::new(file)),
         ["prove", question] => {
             println!("{}", this_maker(&paths)?.prove(question));
             Ok(ExitCode::SUCCESS)

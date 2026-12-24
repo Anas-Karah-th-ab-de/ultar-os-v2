@@ -109,11 +109,11 @@ tor WAECHTER-STICK 15 braucht=kern -- bash tools/kern-test/waechter-stick.sh
 
 # ---- logic without a machine: drivers, loader, filter ----
 
-# pure logic of the drivers and services of the kernel, each a crate of its own workspace: Intel display (register layout,
-# takeover, DP/AUX/EDID, link training, C20 PLL, mode set), GT, NPU, USB4, the ext4 block runs, VT-d arithmetic, processor
-# mitigations, a polled mouse, DMA rings, the WLAN data path, TCP, IPv6, firewall rules, USB networking, FAT/exFAT writing
-# with a hard stop after every sector; the system call filter's profiles; the loader's pure part in both builds
-KISTEN="intel-display intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw"
+# pure logic of the drivers and services of the kernel, each a crate of its own workspace, all of drivers/kernel (a new one is
+# in by itself): Intel display (register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set), GT, NPU, USB4, the
+# ext4 block runs, NTFS, exFAT, VT-d arithmetic, processor mitigations, a polled mouse, DMA rings, the WLAN data path, TCP, IPv6,
+# firewall rules, USB networking, FAT/exFAT writing with a hard stop after every sector; the system call filter's profiles; the
+# loader's pure part in both builds
 kistentest() { # <name> <manifest> [cargo argument…]: from /tmp, so that kernel/ultar-loader/.cargo/config.toml (UEFI) does not apply
   local aus
   if aus=$(cd /tmp && cargo test -q --manifest-path "$REPO/$2" "${@:3}" 2>&1); then echo "ok    $1 unit tests ($(grep -oE '[0-9]+ passed' <<<"$aus" | head -1))"
@@ -121,11 +121,12 @@ kistentest() { # <name> <manifest> [cargo argument…]: from /tmp, so that kerne
 }
 kisten() {
   export REPO=$PWD; export -f kistentest
-  { for k in $KISTEN; do echo "$k drivers/kernel/$k/Cargo.toml"; done
+  local k alle; alle=$(printf '%s\n' drivers/kernel/*/Cargo.toml | cut -d/ -f3)
+  { for k in $alle; do echo "$k drivers/kernel/$k/Cargo.toml"; done
     echo "ultar-sysfilter system/core/ultar-sysfilter/Cargo.toml"
     echo "ultar-loader kernel/ultar-loader/Cargo.toml --lib"; echo "ultar-loader-labor kernel/ultar-loader/Cargo.toml --lib --features labor"
   } | xargs -P 6 -I{} bash -c 'kistentest {}'
-  echo "KISTEN: ALLES OK ($(wc -w <<<"$KISTEN") drivers, filter, loader)"
+  echo "KISTEN: ALLES OK ($(wc -w <<<"$alle") drivers, filter, loader)"
 }
 tor KISTEN 40 -- kisten
 # what devices report through DMA rings (virtio, NVMe, xHCI, e1000): the checks fed with random input, longer than in the
