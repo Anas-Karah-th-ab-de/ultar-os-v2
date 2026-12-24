@@ -524,7 +524,7 @@ QEMU, on the Ultar kernel: `ultar-launcher/tests/jobs.rs`, built static, with `U
 
 Device (Beelink): 2026-12-04 `jobs` 9 of 10 (the tenth failed at "only `lo`", corrected in the kernel since).
 2026-12-05, image `634cfaa4` (`docs/STAND.md`): `fd_pass` 5 of 5; `jobs` one after another 10 of 10, in
-parallel 3 of 10 (unexplained); `files_gate` 6 of 7 – the seventh breaks off because `symlink()` in `/tmp`
+parallel 3 of 10 (the tests took each other's cells away, `ultar-launcher.md`); `files_gate` 6 of 7 – the seventh breaks off because `symlink()` in `/tmp`
 gives `EPERM` outside a cell.
 
 The folder for received files (Linux, 2026-12-10): `tests/inbox.rs` 2 (`the_person_chooses_a_folder_of_their_areas_and_it_is_kept` – the real `ultar-mesh` on a real bus: set, refused places, kept across a new start, back to the downloads; `a_mesh_with_a_folder_of_its_own_offers_no_choice`), `files_gate` `a_received_file_lies_in_the_folder_the_person_chose` (two nodes, the launcher's real hand-over code: the file lies in `documents/Vom Telefon`, nothing in the downloads), `ultar-launcher` `tests/handover.rs` `a_received_file_lies_in_the_folder_the_person_chose` (chosen folder; gone or a link → the downloads; places outside the areas refused), `ultar-bus` `only_a_folder_of_the_persons_areas_takes_received_files`, Settings `tests/mesh_inbox.rs` 4 (clicks: Change → picker → `mesh.set_inbox`, refusal said, Cancel, no row without the choice). Counter-checks: the gate names no folder → the `files_gate` test red; the mesh takes any place → `inbox.rs` red; the launcher ignores the folder → `handover.rs` red; Settings ignores the picker's answer → 3 of 4 `mesh_inbox` red.

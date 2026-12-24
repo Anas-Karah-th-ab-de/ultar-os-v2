@@ -69,6 +69,7 @@ user's file areas for system apps (§8).
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
 | `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
 | `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `cache_items {}` / `cache_free {apps}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{app, bytes}]}` (≤ 256) / `{freed, removed}` – the cache folders of apps that do not run |
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
@@ -297,15 +298,19 @@ disk blocks instead of file lengths; untested on a device and on the Ultar kerne
   installed. A file system that does not answer `statvfs` does not stop an installation. The error
   carries no numbers (a bus error is a code); `free_items` names what is free and the reserve.
   `ulaunch` says "Not enough free space on the device; nothing was installed." (ar/en/de).
+* **`cache_items` / `cache_free {apps}` (2.6a, 2026-12-24, `src/caches.rs`).** Every app hears
+  `XDG_CACHE_HOME=/data/.cache`: what it keeps there it can make again. The app makes the folder; the
+  launcher names it with its bytes and empties it only while no window and no service of the app runs –
+  never anything beside it, never through a link, never on another file system. Calls of their own beside
+  `free_items`, so that a Store and a launcher of different versions still understand each other. The
+  Store shows their sum as "Temporary files". Tests `tests/caches.rs`, `ultar-store/tests/space_caches.rs`.
 * **`free_items` / `free`.** Only what the launcher made itself in its program tree and no longer
   needs: `Staging` = a staging directory `.new-<id>` no installation works on; `OldVersion` = the
   version before an update `.old-<id>`, once no instance of the app runs **and** its current
   program is in place (a `.old-<id>` that is the only copy of a program is not offered – the next
   start puts it back). Never an app's data, a program in use or anything of the person. **Not
-  offered, because the launcher has no such thing:** a cache folder per app (a cell has its data
-  directory and a private `/tmp` in memory – the `app:cache` area of APP-RULES is not built) and
-  downloaded package files (the launcher reads a package where the caller put it; the Store's
-  downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
+  offered, because the launcher has no such thing:** downloaded package files (the launcher reads a
+  package where the caller put it; the Store's downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
   checked like every app id, the name below `programs_root` is made by the launcher. Trees are
   opened folder by folder with `O_NOFOLLOW` and stay on their file system; a link is removed, never
   followed. `freed` is the sum of the lengths of the regular files removed. Bounds: listing looks
@@ -714,7 +719,9 @@ Tests in the tree (not run again on 2026-12-05):
   areas, foreign places, network, bus calls, processes, user – against manifest and policy). Not in this run: WebKit's
   engine (the image has the reader engine only: no downloads), drives, camera, telephony, the mesh, a Store catalogue.
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
-  parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
+  parallel (`StartFailed` / `Platform(Groups)`: the tests' launchers took each other's `cells/job-0` away on the
+  machine's one tree; since 2026-12-24 they take turns there, and
+  `two_jobs_run_at_once_each_in_a_cell_of_its_own` runs two cells of one launcher); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives
   `EPERM` there.
 

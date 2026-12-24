@@ -218,7 +218,10 @@ answers error 15 (`ERROR_NO_SPACE`) when the device
    opens the `NoSpace` surface (board panel 5) for it. The surface asks `launcher.free_items` and
    shows **what the launcher itself can free**, one line per kind with the sum of its items:
    leftovers of unfinished installations (`store.free.item.staging`) and old versions an update
-   left (`store.free.item.old-updates`) – never data. "Required" is the catalogue's
+   left (`store.free.item.old-updates`) – never data. The line "Temporary files"
+   (`store.free.item.temp`, since 2026-12-24) is the sum of the cache folders of apps that do not run
+   (`launcher.cache_items`, emptied with `launcher.cache_free`; `ultar-launcher.md`, "Room on the device");
+   a launcher without these calls gives no such line. "Required" is the catalogue's
    `size_installed` plus the launcher's reserve (the dash without a catalogue figure), "Available"
    the launcher's number. "Free the space and continue" asks the launcher again, has exactly its
    items of the chosen kinds freed (`launcher.free`) and tries the installation again. When the
@@ -228,7 +231,7 @@ answers error 15 (`ERROR_NO_SPACE`) when the device
    `src/view/states.rs`; tests `tests/no_space.rs`, `tests/space_bus.rs` (real bus, shipped
    policy, launcher double). **Still open:** the board's three placeholder lines (trash, temporary
    files, old updates) are the model's state until the launcher's answer replaces them (a moment);
-   nobody frees the trash or temporary files from here. When the disk runs full while a package is
+   nobody frees the trash from here. When the disk runs full while a package is
    **downloaded**, the app page says so (`store.error.disk-full`) and offers `store.storage.open`,
    as before. **Before a download** (OFFEN-PLAN 2.14, since 2026-12-21) the Store asks the launcher for the free bytes
    (`launcher.free_items`: `available`, `reserve`) when the catalogue entry names `size_installed`
@@ -355,7 +358,7 @@ The **download** of a package from the store server reports its percent
 - A background service of *another* app that runs during its update is renewed by the launcher (ended and started
   with the new version, 2026-12-21, `ultar-launcher.md`); the phone shell shows the update notification but has no
   button for it (`ultar-mobile` drops a notification's actions; no board shows one).
-- No cache folder per app in the launcher; nothing of this was looked at on a device.
+- Nothing of this was looked at on a device.
 
 ## Verification
 
@@ -402,7 +405,7 @@ Not run: anything of the Store on a device.
 
 ## Open
 
-- see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app.
+- see OFFEN-PLAN 2.6a – Store and launcher.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.13.
