@@ -158,8 +158,17 @@ impl Recents {
         self.entries.truncate(MAX_RECENT);
     }
 
-    /// Writes the list below `data` (atomically via the office library).
-    pub fn save(&self, data: &Path) {
+    /// Remembers `entry` in the list below `data` and shows the list as it is then: another
+    /// window (a process of its own, OFFEN-PLAN 2.7) may have added files since it was read.
+    pub fn remember(&mut self, data: &Path, entry: &str) {
+        // one window after the other; without locks the last one wins, as before
+        let turn = std::fs::File::create(data.join(".recents.lock"));
+        let _turn = turn.inspect(|f| drop(f.lock()));
+        let kept = Recents::load(data);
+        if !kept.entries.is_empty() {
+            *self = kept;
+        }
+        self.push(entry);
         let file = data.join(RECENT_FILE);
         let text = self.entries.join("\n") + "\n";
         let _ = ultar_office::write_atomic(&file.to_string_lossy(), text.as_bytes());
@@ -261,8 +270,34 @@ mod tests {
             r.entries,
             vec!["files://documents/a.pdf", "files://documents/b.pdf"]
         );
-        r.save(&d);
+        r.remember(&d, "files://documents/c.pdf");
+        assert_eq!(r.entries.len(), 3);
         assert_eq!(Recents::load(&d).entries, r.entries);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_windows_keep_each_others_recent_files() {
+        let d = std::env::temp_dir().join(format!("ultar-pdf-recents-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut windows = [Recents::load(&d), Recents::load(&d)];
+        windows[0].remember(&d, "files://documents/a.pdf");
+        windows[1].remember(&d, "files://documents/b.pdf");
+        windows[0].remember(&d, "files://documents/c.pdf");
+        let all = ["c", "b", "a"].map(|n| format!("files://documents/{n}.pdf"));
+        assert_eq!(windows[0].entries, all);
+        assert_eq!(Recents::load(&d).entries, all);
+        // many at once: every one arrives, nothing is written half
+        std::thread::scope(|s| {
+            for n in 0..6 {
+                let d = &d;
+                s.spawn(move || Recents::load(d).remember(d, &format!("files://desktop/{n}.pdf")));
+            }
+        });
+        let kept = Recents::load(&d).entries;
+        assert_eq!(kept.len(), 9.min(MAX_RECENT));
+        assert!(kept.iter().all(|e| e.starts_with("files://")), "{kept:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
