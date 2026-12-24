@@ -1,0 +1,273 @@
+//! The process table as lists: `/proc`, the members of a group, who waits for a child. Such a list has an entry per
+//! process – tens of thousands after a flood –, so its memory is asked for before the table is locked and may be
+//! refused (`None`; the call then ends with `ENOMEM`): no list insists on memory (OFFEN-PLAN 7.7).
+
+use super::{current, FdKind, Pipe, Proc, State, Wait, PROCS};
+use crate::isolation::pid::PidNs;
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+
+/// A list with at most one entry per thread of the machine; `f` fills it while the table is locked.
+fn gather<T>(mut f: impl FnMut(&[Box<Proc>], &mut Vec<T>)) -> Option<Vec<T>> {
+    loop {
+        let room = PROCS.lock().len() + 16;
+        let mut out = crate::mem::try_with_capacity(room)?;
+        let ps = PROCS.lock();
+        if ps.len() <= out.capacity() {
+            f(&ps, &mut out);
+            return Some(out);
+        }
+    }
+}
+
+/// The last part of a program's path, as lists name the program (its first 63 bytes).
+#[derive(Clone, Copy)]
+pub struct Name([u8; 63], u8);
+
+impl Name {
+    fn of(path: &str) -> Name {
+        let s = path.rsplit('/').next().unwrap_or("");
+        let mut n = s.len().min(63);
+        while !s.is_char_boundary(n) {
+            n -= 1;
+        }
+        let mut b = [0u8; 63];
+        b[..n].copy_from_slice(&s.as_bytes()[..n]);
+        Name(b, n as u8)
+    }
+}
+
+impl core::ops::Deref for Name {
+    type Target = str;
+    fn deref(&self) -> &str {
+        core::str::from_utf8(&self.0[..self.1 as usize]).unwrap_or("")
+    }
+}
+
+/// A process as its reader sees it.
+#[derive(Clone, Copy)]
+pub struct Info {
+    /// Kernel-wide number of the group (`pid`, `ppid`, `pgid` are the numbers the reader sees)
+    pub global: u64,
+    pub pid: u64,
+    pub ppid: u64,
+    pub pgid: u64,
+    pub name: Name,
+    pub state: State,
+    pub pages: u64,
+    /// Resource group of the process
+    pub res: u16,
+    /// Processor time and wake-ups: the group's own, and its waited-for children's
+    pub acct: (crate::acct::Acct, crate::acct::Acct),
+    /// Threads alive
+    pub threads: usize,
+}
+
+/// The pid namespace of the reading process; the kernel console (no current process) sees everything.
+fn reader(ps: &[Box<Proc>]) -> Arc<PidNs> {
+    let me = current();
+    ps.iter().find(|p| p.pid == me).map(|p| p.link.ns().clone()).unwrap_or_else(PidNs::initial)
+}
+
+fn leads(p: &Proc) -> bool {
+    p.pid == p.tgid
+}
+
+fn counts(t: &Proc) -> bool {
+    !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))
+}
+
+/// `p`, a group's first thread, in the view of `ns`; `None`: not visible there. (The threads are not counted.)
+fn seen(p: &Proc, ns: &PidNs) -> Option<Info> {
+    let local = |n: u64| ns.local(n).unwrap_or(0);
+    let pages = p.g.space.as_ref().map_or(0, |s| s.resident.load(core::sync::atomic::Ordering::Relaxed));
+    let (ppid, pgid) = (local(p.ppid), local(p.pgid));
+    Some(Info { global: p.pid, pid: ns.local(p.pid)?, ppid, pgid, name: Name::of(&p.name), state: p.state, pages, res: p.g.res, acct: p.g.acct, threads: 0 })
+}
+
+/// Every process the reader sees. `None`: no memory for the list.
+pub fn all() -> Option<Vec<Info>> {
+    gather(|ps, out| {
+        let ns = reader(ps);
+        out.extend(ps.iter().filter(|p| leads(p)).filter_map(|p| seen(p, &ns)));
+        out.sort_unstable_by_key(|i| i.global);
+        for t in ps.iter().filter(|t| counts(t)) {
+            if let Ok(i) = out.binary_search_by_key(&t.tgid, |i| i.global) {
+                out[i].threads += 1;
+            }
+        }
+        out.iter_mut().for_each(|i| i.threads = i.threads.max(1));
+    })
+}
+
+/// Which process is meant.
+#[derive(Clone, Copy)]
+pub enum Which {
+    /// The reader's own.
+    Own,
+    /// The one with this number in the reader's pid namespace.
+    Seen(u64),
+    /// The one with this kernel-wide number.
+    Global(u64),
+}
+
+/// One process, if the reader sees it.
+pub fn one(which: Which) -> Option<Info> {
+    let own = super::current_group();
+    let ps = PROCS.lock();
+    let ns = reader(&ps);
+    let global = match which {
+        Which::Own => own,
+        Which::Global(n) => n,
+        Which::Seen(n) => ps.iter().find(|p| leads(p) && ns.local(p.pid) == Some(n))?.pid,
+    };
+    let mut info = seen(ps.iter().find(|p| leads(p) && p.pid == global)?, &ns)?;
+    info.threads = ps.iter().filter(|t| t.tgid == global && counts(t)).count().max(1);
+    Some(info)
+}
+
+/// The numbers of the processes the reader sees. `None`: no memory for the list.
+pub fn pids() -> Option<Vec<u64>> {
+    gather(|ps, out| {
+        let ns = reader(ps);
+        out.extend(ps.iter().filter(|p| leads(p)).filter_map(|p| ns.local(p.pid)));
+    })
+}
+
+/// How many processes the reader sees.
+pub fn count() -> usize {
+    let ps = PROCS.lock();
+    let ns = reader(&ps);
+    ps.iter().filter(|p| leads(p) && ns.local(p.pid).is_some()).count()
+}
+
+/// What `f` finds at the first thread of the process with the kernel-wide number `global`.
+fn at<R>(global: u64, f: impl FnOnce(&Proc) -> R) -> Option<R> {
+    PROCS.lock().iter().find(|p| p.pid == global).map(|p| f(p))
+}
+
+/// The arguments of the process, each with the zero byte that ends it (`/proc/<pid>/cmdline`).
+pub fn cmdline(global: u64) -> Option<Vec<u8>> {
+    let bytes = |p: &Proc| p.g.cmdline.iter().map(|a| a.len() + 1).sum::<usize>();
+    loop {
+        let mut out = crate::mem::try_with_capacity(at(global, bytes)?)?;
+        // (an `execve` in between may have made them more)
+        let whole = at(global, |p| {
+            let fits = bytes(p) <= out.capacity();
+            for a in p.g.cmdline.iter().filter(|_| fits) {
+                out.extend_from_slice(a.as_bytes());
+                out.push(0);
+            }
+            fits
+        })?;
+        if whole {
+            return Some(out);
+        }
+    }
+}
+
+/// `/proc/<pid>/auxv` (some hundred bytes).
+pub fn auxv(global: u64) -> Option<Vec<u8>> {
+    at(global, |p| p.g.auxv.clone())
+}
+
+/// The host path of the program the process runs.
+pub fn exe(global: u64) -> Option<String> {
+    at(global, |p| p.g.exe_host.clone())
+}
+
+/// Process ids of the thread groups that belong to resource group `g` (not its descendants), as the
+/// reader's pid namespace numbers them. `None`: no memory for the list.
+pub fn members(g: u16) -> Option<Vec<u64>> {
+    gather(|ps, out| {
+        let ns = reader(ps);
+        out.extend(ps.iter().filter(|p| leads(p) && p.g.res == g && p.state != State::Dead).filter_map(|p| ns.local(p.pid)));
+    })
+}
+
+type Connections = (Vec<Arc<crate::socket::Handle>>, Vec<Arc<Pipe>>);
+
+/// The network sockets and the reading ends of the connected Unix sockets that processes in resource group `g`
+/// or below hold (for `groups::freeze`, which asks them outside the lock). `None`: no memory for the lists.
+pub fn connections_in(g: u16) -> Option<Connections> {
+    fn add<T>(to: &mut Vec<Arc<T>>, x: &Arc<T>) -> Option<()> {
+        crate::mem::try_reserve(to, 1).then(|| to.push(x.clone()))
+    }
+    let (mut socks, mut pipes) = (Vec::new(), Vec::new());
+    let ps = PROCS.lock();
+    for p in ps.iter().filter(|p| leads(p) && crate::groups::within(p.g.res, g)) {
+        for fd in p.g.fds.iter().flatten() {
+            match &fd.kind {
+                FdKind::Sock(s) => add(&mut socks, s)?,
+                FdKind::UnixConn(rx, _) => add(&mut pipes, rx)?,
+                _ => {}
+            }
+        }
+    }
+    Some((socks, pipes))
+}
+
+/// The processes by parent – (parent, process, ended), sorted –, made for one wake pass if a thread waits for a
+/// child: that pass runs on every core under the table's lock, and with many parents that wait each of them would
+/// look through the whole table.
+pub(super) struct Kids(Option<Vec<(u64, u64, bool)>>);
+
+impl Kids {
+    pub(super) fn of(ps: &[Box<Proc>]) -> Kids {
+        if !ps.iter().any(|p| matches!(p.state, State::Blocked(Wait::Child(_)))) {
+            return Kids(None);
+        }
+        let list = crate::heap::kernel(|| crate::mem::try_with_capacity(ps.len()));
+        Kids(list.map(|mut v| {
+            v.extend(ps.iter().filter(|p| leads(p) && p.ppid != 0).map(|p| (p.ppid, p.pid, matches!(p.state, State::Zombie(_)))));
+            v.sort_unstable();
+            v
+        }))
+    }
+
+    /// Whether the wait of a thread of process `me` for its child `pid` (0 or less: for any) is over: one
+    /// ended, or there is none.
+    pub(super) fn over(&self, ps: &[Box<Proc>], me: u64, pid: i64) -> bool {
+        let mut none = true;
+        let mut ended = |child: u64, gone: bool| {
+            let meant = pid <= 0 || child == pid as u64;
+            none &= !meant;
+            meant && gone
+        };
+        let found = match &self.0 {
+            Some(v) => v[v.partition_point(|x| x.0 < me)..].iter().take_while(|x| x.0 == me).any(|x| ended(x.1, x.2)),
+            // (no memory for the list: the table itself)
+            None => ps.iter().filter(|p| leads(p) && p.ppid == me).any(|p| ended(p.pid, matches!(p.state, State::Zombie(_)))),
+        };
+        found || none
+    }
+}
+
+/// Takes the ended processes nobody will ask for out of the table: threads that ended, and processes whose
+/// parent is gone.
+pub(super) fn reap_orphans() {
+    reap(&mut PROCS.lock());
+    super::trim_table();
+}
+
+fn reap(ps: &mut Vec<Box<Proc>>) {
+    ps.retain(|p| p.on_cpu || p.state != State::Dead);
+    let left = |p: &Proc| !p.on_cpu && matches!(p.state, State::Zombie(_));
+    if !ps.iter().any(|p| left(p)) {
+        return;
+    }
+    if let Some(mut pids) = crate::heap::kernel(|| crate::mem::try_with_capacity::<u64>(ps.len())) {
+        pids.extend(ps.iter().map(|p| p.pid));
+        pids.sort_unstable();
+        ps.retain(|p| !left(p) || p.ppid != 0 && pids.binary_search(&p.ppid).is_ok());
+        return;
+    }
+    // no memory for the numbers: a few at a time, each found by a look through the table (their kernel
+    // stacks are what the machine is short of)
+    for _ in 0..64 {
+        let Some(i) = ps.iter().position(|p| left(p) && !ps.iter().any(|q| q.pid == p.ppid)) else { return };
+        ps.remove(i);
+    }
+}

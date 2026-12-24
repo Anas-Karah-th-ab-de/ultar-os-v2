@@ -91,6 +91,16 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     Some(obj)
 }
 
+/// The large files open now (`groups/reclaim.rs`); as many as there is memory for the list.
+pub fn open_now() -> Vec<Arc<MemObj>> {
+    let open = OPEN.lock();
+    let mut out = Vec::new();
+    if crate::mem::try_reserve(&mut out, open.len()) {
+        out.extend(open.values().filter_map(Weak::upgrade));
+    }
+    out
+}
+
 /// Whether a large file below the directory `at` is open or mapped.
 pub fn open_below(at: &str) -> bool {
     let below = alloc::format!("{at}/");

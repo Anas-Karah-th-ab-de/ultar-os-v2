@@ -87,6 +87,14 @@ pub fn cache_clear() {
     CACHE.lock().clear();
 }
 
+/// The machine is short of memory (`groups/reclaim.rs`): the metadata cache gives all it holds back. The bytes.
+pub fn cache_drop() -> u64 {
+    let mut c = CACHE.lock();
+    let n = c.stats().bytes as u64;
+    c.clear();
+    n
+}
+
 /// Searches for free blocks since the start and the block bitmaps they looked at (all ext4 mounts).
 static ALLOC_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);

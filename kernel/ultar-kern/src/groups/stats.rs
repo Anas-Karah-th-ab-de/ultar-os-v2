@@ -108,6 +108,7 @@ pub fn cpu_ran(g: u16, ran: u64, sys: u64) {
         slot(x).cpu[0].fetch_add(ran, Ordering::Relaxed);
         slot(x).cpu[1].fetch_add(sys, Ordering::Relaxed);
     }
+    super::share::ran(g, ran);
 }
 
 /// Processor time of `g` with its descendants since the group exists, in microseconds: all of

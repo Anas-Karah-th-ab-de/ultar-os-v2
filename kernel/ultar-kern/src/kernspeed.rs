@@ -289,11 +289,12 @@ static SYS_N: AtomicU64 = AtomicU64::new(0);
 static SYS_LOCK: AtomicU64 = AtomicU64::new(0);
 static SYS_RUN: AtomicU64 = AtomicU64::new(0);
 
-/// One system call: TSC ticks waiting for the process table, ticks in the call itself.
-pub fn syscall_time(lock: u64, run: u64) {
+/// One system call: TSC ticks waiting for the process table, its number, ticks in the call itself.
+pub fn syscall_time(lock: u64, nr: u64, run: u64) {
     SYS_N.fetch_add(1, Ordering::Relaxed);
     SYS_LOCK.fetch_add(lock, Ordering::Relaxed);
     SYS_RUN.fetch_add(run, Ordering::Relaxed);
+    syscall_nr(nr, run);
 }
 
 static PART_TSC: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
@@ -324,7 +325,7 @@ static NR_TSC: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 static NR_N: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 
 /// Time of one system call by its number.
-pub fn syscall_nr(nr: u64, tsc: u64) {
+fn syscall_nr(nr: u64, tsc: u64) {
     if let (Some(t), Some(n)) = (NR_TSC.get(nr as usize), NR_N.get(nr as usize)) {
         t.fetch_add(tsc, Ordering::Relaxed);
         n.fetch_add(1, Ordering::Relaxed);

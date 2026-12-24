@@ -328,6 +328,18 @@ pub fn alloc_page_kernel() -> Option<u64> {
     alloc_pages(1)
 }
 
+/// The group the used page `pa` is charged to. The caller holds the page (what it says about any other page may
+/// be old).
+pub fn owner(pa: u64) -> Option<u16> {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    if meta.is_null() || pa < base || (pa - base) / PAGE >= pages {
+        return None;
+    }
+    // SAFETY: the index was checked against the array's size; the record of a used page stays as it is.
+    let m = unsafe { meta.add(((pa - base) / PAGE) as usize).read() };
+    (m.state == ST_USED).then_some(m.owner)
+}
+
 /// Give a page from [`alloc_page`] back.
 #[track_caller]
 pub fn free_page(p: u64) {

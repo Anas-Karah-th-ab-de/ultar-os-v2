@@ -985,7 +985,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
-                Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
+                Some(off) => crate::eingabe::fb_lesen(f.1, off, n).map_or(Src::Err(-ENOMEM), Src::Data),
                 None => Src::Err(-EINVAL),
             },
             FdKind::Eingabe(e) => {
@@ -3348,6 +3348,29 @@ fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
     }
 }
 
+type EpollList = Vec<(i32, u32, u64)>;
+
+/// What one wait works with: a copy of the list `e` (up to 65536 entries), its descriptors, and room for what the
+/// edge-triggered entries saw. `None`: no memory for them.
+#[allow(clippy::type_complexity)]
+fn epoll_copy(e: &spin::Mutex<EpollList>) -> Option<(EpollList, Vec<i64>, Vec<(i32, u32)>)> {
+    loop {
+        let n = e.lock().len();
+        let mut list = crate::mem::try_with_capacity(n)?;
+        let mut fds = crate::mem::try_with_capacity(n)?;
+        let l = e.lock();
+        // (another process that shares it may have added to it)
+        if l.len() > n {
+            continue;
+        }
+        list.extend_from_slice(&l);
+        drop(l);
+        fds.extend(list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64));
+        let edges = crate::mem::try_with_capacity(list.iter().filter(|x| x.1 & EPOLLET != 0).count())?;
+        return Some((list, fds, edges));
+    }
+}
+
 fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let e = with(|p| match p.fd(epfd).map(|d| &d.kind) {
         Some(FdKind::Epoll(e)) => Some(e.clone()),
@@ -3360,14 +3383,12 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let inp = input_ready();
     // (the list's own generation from before the copy: an epoll_ctl right after it ends the wait)
     let own = crate::waitkey::Key::of(&e).seen();
-    let list = e.lock().clone();
-    let fds: Vec<i64> = list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64).collect();
+    let Some((list, fds, mut edges)) = epoll_copy(&e) else { return Res::Val(-ENOMEM) };
     // what this wait watches, read before the descriptors are looked at: a change in between wakes the wait at once
     let seen = watch_fds(&fds, Some(own));
     let mut buf = Vec::new();
     let mut n = 0;
     let mut oneshot = Vec::new();
-    let mut edges: Vec<(i32, u32)> = Vec::new();
     let rearm = epoll_rearm(&e, &list, seen.value());
     for &(fd, events, data) in &list {
         if n >= max.min(1024) {
@@ -4967,10 +4988,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     {
         // the namespace's pid 1 may have ended meanwhile: checked under the same lock that ends it
         let mut ps = PROCS.lock();
-        if child.link.ns().is_dead() {
+        if child.link.ns().is_dead() || !crate::heap::kernel(|| crate::mem::try_reserve(&mut ps, 1)) {
             return -ENOMEM;
         }
-        crate::heap::kernel(|| ps.push(child));
+        ps.push(child);
     }
     if flags & VFORK != 0 {
         proc::vfork_started(pid, with(|p| p.tgid).unwrap_or(0));
