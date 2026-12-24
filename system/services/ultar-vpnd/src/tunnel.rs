@@ -185,6 +185,15 @@ fn configure(
     Ok(server_route)
 }
 
+/// Where the tunnel's own packets are sent from: any address of the server's family.
+fn own_end(server: &SocketAddr, port: u16) -> SocketAddr {
+    if server.is_ipv6() {
+        (std::net::Ipv6Addr::UNSPECIFIED, port).into()
+    } else {
+        (std::net::Ipv4Addr::UNSPECIFIED, port).into()
+    }
+}
+
 impl Tunnel {
     /// Starts the tunnel of `conf` with the TUN device below `root`.
     pub fn start(root: &Path, conf: &TunnelConf, index: u32) -> Result<Tunnel, TunnelError> {
@@ -198,19 +207,7 @@ impl Tunnel {
         if let Some(k) = &kernel {
             k.server(&server)?;
         }
-        let bind: SocketAddr = if server.is_ipv6() {
-            (
-                std::net::Ipv6Addr::UNSPECIFIED,
-                conf.listen_port.unwrap_or(0),
-            )
-                .into()
-        } else {
-            (
-                std::net::Ipv4Addr::UNSPECIFIED,
-                conf.listen_port.unwrap_or(0),
-            )
-                .into()
-        };
+        let bind = own_end(&server, conf.listen_port.unwrap_or(0));
         let tun = Tun::open(root, IFNAME)?;
         let udp = UdpSocket::bind(bind).map_err(io)?;
         udp.set_nonblocking(true).map_err(io)?;

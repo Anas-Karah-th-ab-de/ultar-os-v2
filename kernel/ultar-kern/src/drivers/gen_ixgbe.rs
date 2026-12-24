@@ -357,8 +357,7 @@ impl Driver for Drv {
         w(m, RXCTRL, 0);
         w(m, HLREG0, (r(m, HLREG0) | 1 | 2 | (1 << 10)) & !(1 << 15));
         w(m, RDRXCTL, r(m, RDRXCTL) | 2);
-        // Rundsendungen und alle Gruppen (MPE: mDNS, IPv6-Nachbarsuche), nichts an fremde Adressen
-        w(m, FCTRL, (r(m, FCTRL) | (1 << 8) | (1 << 10)) & !(1 << 9));
+        w(m, FCTRL, (r(m, FCTRL) | (1 << 8) | (1 << 10)) & !(1 << 9)); // MPE: alle Gruppen (mDNS, IPv6-Nachbarsuche)
         let rx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
         let rx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         for i in 0..N {

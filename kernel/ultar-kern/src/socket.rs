@@ -494,6 +494,17 @@ pub fn flush() {
     crate::heap::kernel(flush_queue)
 }
 
+/// Whether a packet does not leave through a card: it goes to the loopback, or nowhere.
+fn stays(ns: u64, to: Ip, pkt: &[u8]) -> bool {
+    if is_local(ns, to) {
+        LOOP.lock().push_back((ns, eth([0; 6], [0; 6], if to.is_v6() { ip6::ETHERTYPE } else { 0x0800 }, pkt)));
+        return true;
+    }
+    // a namespace never reaches the host through the device's address; and the VPN lock, for connections
+    // from before it and what the kernel answers by itself
+    ns != netns::HOST && own(to) || !crate::vpn::allows_packet(to, pkt)
+}
+
 fn flush_queue() {
     let now = crate::arch::uptime_ms();
     let q: Vec<(u64, Ip, Vec<u8>, u64)> = TXQ.lock().drain(..).collect();
@@ -503,15 +514,7 @@ fn flush_queue() {
     // only when the poll takes the firmware's reports)
     let mut full: Vec<usize> = Vec::new();
     for (t, to, pkt, ns) in q {
-        if is_local(ns, to) {
-            LOOP.lock().push_back((ns, eth([0; 6], [0; 6], if to.is_v6() { ip6::ETHERTYPE } else { 0x0800 }, &pkt)));
-            continue;
-        }
-        if ns != netns::HOST && own(to) {
-            continue; // a namespace never reaches the host through the device's address
-        }
-        // connections from before the lock, and what the kernel answers by itself
-        if !crate::vpn::allows_packet(to, &pkt) {
+        if stays(ns, to, &pkt) {
             continue;
         }
         let Ip::V4(dst) = to else {
@@ -767,11 +770,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
 pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, body: &[u8]) {
     match proto {
         17 => {
-            let whole = match (src, dst) {
-                (Ip::V4(a), Ip::V4(b)) => checksum::udp(a, b, body),
-                (a, b) => checksum::udp6(a.to_mapped(), b.to_mapped(), body),
-            };
-            let Some(body) = whole else {
+            let Some(body) = family::datagram(src, dst, body) else {
                 crate::firewall::beschaedigt();
                 return;
             };
@@ -814,11 +813,7 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
         }
         6 if body.len() >= 20 => {
             // (a segment of the loopback never left this memory)
-            let right = || match (src, dst) {
-                (Ip::V4(a), Ip::V4(b)) => checksum::tcp_ok(a, b, body),
-                (a, b) => checksum::tcp_ok(a.to_mapped(), b.to_mapped(), body),
-            };
-            if nic.is_some() && !right() {
+            if nic.is_some() && !family::segment_ok(src, dst, body) {
                 crate::firewall::beschaedigt();
                 return;
             }

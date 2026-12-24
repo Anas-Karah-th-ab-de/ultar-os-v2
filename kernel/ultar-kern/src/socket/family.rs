@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use ultar_firewall::Ip;
 use ultar_ip6::addr;
 use ultar_ip6::packet::TooBig;
+use ultar_tcp::checksum;
 use ultar_tcp::window as tcpwin;
 
 const AF_INET: u16 = 2;
@@ -218,6 +219,22 @@ pub(super) fn own_mss(ip: Ip) -> u32 {
     match ip {
         Ip::V4(a) => crate::route::mtu(a) - 40,
         Ip::V6(_) => ip6::MSS,
+    }
+}
+
+/// The undamaged UDP datagram at the start of `body` (`ultar_tcp::checksum`).
+pub(super) fn datagram(src: Ip, dst: Ip, body: &[u8]) -> Option<&[u8]> {
+    match (src, dst) {
+        (Ip::V4(a), Ip::V4(b)) => checksum::udp(a, b, body),
+        (a, b) => checksum::udp6(a.to_mapped(), b.to_mapped(), body),
+    }
+}
+
+/// Whether a TCP segment is undamaged.
+pub(super) fn segment_ok(src: Ip, dst: Ip, seg: &[u8]) -> bool {
+    match (src, dst) {
+        (Ip::V4(a), Ip::V4(b)) => checksum::tcp_ok(a, b, seg),
+        (a, b) => checksum::tcp_ok(a.to_mapped(), b.to_mapped(), seg),
     }
 }
 
