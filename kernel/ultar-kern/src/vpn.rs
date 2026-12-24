@@ -4,7 +4,12 @@
 //! Checked twice: when a program opens a connection or sends a datagram (it learns `ENETUNREACH` at once),
 //! and for every packet that leaves (`socket::flush_queue`) – a connection from before the lock, an answer of
 //! the kernel itself. The state belongs to the kernel: it outlives the service that set it.
+//!
+//! And the device's sleep: that the lock was on is kept in a firmware variable. With it there the next start
+//! begins with [`Vpn::START`] - nothing leaves for elsewhere before the network service has spoken, whatever
+//! starts earlier (finding N-3).
 
+use crate::efi::{self, Guid, VOM_INSTALLER};
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use spin::Mutex;
@@ -19,6 +24,11 @@ static SERVER: AtomicBool = AtomicBool::new(false);
 static TUNNEL: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// What the lock held back.
 static HELD: AtomicU64 = AtomicU64::new(0);
+/// The firmware variable that is there while the lock is on (one byte).
+const NAME: &str = "UltarVpnSperre";
+const GUID: Guid = Guid(0x3c0f_6b52, 0x8d1e, 0x4a77, [0x9b, 0x24, 0x5e, 0x61, 0xd3, 0x07, 0xca, 0x18]);
+/// Whether it is there.
+static KEPT: AtomicBool = AtomicBool::new(false);
 
 /// The interface of the tunnel.
 pub fn tunnel() -> Option<usize> {
@@ -38,12 +48,47 @@ pub fn server() -> Option<[u8; 4]> {
     STATE.lock().server()
 }
 
+/// Firmware phase of the start, before anything can send: the lock was on when the device went off, so it is on
+/// again. So it is when the firmware cannot say (an error other than "no such variable").
+// SAFETY: (caller) `st` is the system table the firmware passed, boot services not yet left.
+pub unsafe fn firmware_phase(st: *mut efi::SystemTable) {
+    // (an installation medium neither follows nor changes what the installed system keeps)
+    if VOM_INSTALLER.load(Ordering::Relaxed) || efi::read_variable((*st).runtime, NAME, &GUID, &mut [0; 4]) == Err(efi::NOT_FOUND) {
+        return;
+    }
+    KEPT.store(true, Ordering::Relaxed);
+    *STATE.lock() = Vpn::START;
+    LOCKED.store(true, Ordering::Relaxed);
+}
+
+/// One line in the start log when the lock is on from the start.
+pub fn melden() {
+    if LOCKED.load(Ordering::Relaxed) {
+        crate::kprintln!("[vpn] Sperre an wie beim Ausschalten - nichts geht hinaus, bis der Netzdienst spricht");
+    }
+}
+
+/// The firmware keeps for the next start whether the lock is on. Written only when that changes.
+fn keep(on: bool) {
+    if KEPT.load(Ordering::Relaxed) == on || VOM_INSTALLER.load(Ordering::Relaxed) {
+        return;
+    }
+    let data: &[u8] = if on { &[1] } else { &[] }; // an empty one is deleted (UEFI 2.10 §8.2.3)
+    // SAFETY: a runtime call through `laufzeit` (kernel page table, interrupts off) with a valid name, GUID and buffer.
+    if unsafe { crate::panik::laufzeit(|rt| efi::set_variable(rt, NAME, &GUID, data)) } == Some(true) {
+        KEPT.store(on, Ordering::Relaxed);
+    } else {
+        crate::kprintln!("[vpn] Sperre nicht fuer den naechsten Start gemerkt (die Firmware nahm die Variable nicht)");
+    }
+}
+
 /// A write to `/sys/kernel/ultar/vpn`.
 pub fn control(line: &str) -> Result<(), ()> {
     let new = Vpn::lesen(line).map_err(|_| ())?;
     let old = core::mem::replace(&mut *STATE.lock(), new);
     LOCKED.store(new.sperrt(), Ordering::Relaxed);
     SERVER.store(new.server().is_some(), Ordering::Relaxed);
+    keep(new.sperrt());
     if old.sperrt() != new.sperrt() {
         // (no address: where the person's VPN is, is theirs)
         crate::kprintln!("[vpn] Sperre {}", if new.sperrt() { "an - nichts geht am Tunnel vorbei" } else { "aus" });
@@ -51,10 +96,11 @@ pub fn control(line: &str) -> Result<(), ()> {
     Ok(())
 }
 
-/// The state and how much was held back.
+/// The state, how much was held back, and whether the next start begins locked.
 pub fn text() -> String {
     let s = *STATE.lock();
-    alloc::format!("{}\nangehalten {}\n", s.text(), HELD.load(Ordering::Relaxed))
+    let kept = if KEPT.load(Ordering::Relaxed) { "ja" } else { "nein" };
+    alloc::format!("{}\nangehalten {}\ngemerkt {kept}\n", s.text(), HELD.load(Ordering::Relaxed))
 }
 
 /// Which way a packet to `ip` takes; `from`: its sender, if it has one already. A connection stays on the card

@@ -5,6 +5,9 @@
 //! The lock is the kernel's: it holds when the tunnel breaks, when this service ends and starts
 //! again, and when the device changes from one network to another. Only switching the VPN off (or
 //! deleting the tunnel) opens it. A tunnel for some networks only (`AllowedIPs` without `0.0.0.0/0`) has none.
+//!
+//! It holds over a restart of the device as well: the kernel begins locked (`start`) when it was locked
+//! when the device went off, and waits for this service's first word.
 
 use crate::conf::TunnelConf;
 use crate::tunnel::{halves, io, TunnelError, DEFAULT_MTU};
@@ -54,13 +57,11 @@ impl Kernel {
         std::fs::write(control(&self.root), line).map_err(io)
     }
 
-    /// The server's name is looked for: only that may leave.
+    /// The server's name is looked for: only that may leave. Under a tunnel for some networks nothing is
+    /// locked, also not what a full one used before (or the start of the device) left locked: the name
+    /// would never be found.
     pub fn looking(&self) -> Result<(), TunnelError> {
-        if self.full {
-            self.lock("dns")
-        } else {
-            Ok(())
-        }
+        self.lock(if self.full { "dns" } else { "aus" })
     }
 
     /// The server is at `at` (also after it moved).
@@ -155,10 +156,14 @@ mod tests {
     #[test]
     fn a_tunnel_for_some_networks_locks_nothing() {
         let r = root("teil");
-        std::fs::write(control(&r), "aus").unwrap();
-        let k = Kernel::at(&r, &conf("10.9.0.0/24", "")).unwrap();
-        k.looking().unwrap();
-        assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "aus");
+        let k = |r: &Path| Kernel::at(r, &conf("10.9.0.0/24", "")).unwrap();
+        // whatever was locked before: a full tunnel, or the kernel since the device was switched on
+        for before in ["aus", "nur 192.0.2.9 51820", "start"] {
+            std::fs::write(control(&r), before).unwrap();
+            k(&r).looking().unwrap();
+            assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "aus", "{before}");
+        }
+        let k = k(&r);
         k.server(&"198.51.100.7:51820".parse().unwrap()).unwrap();
         assert_eq!(
             std::fs::read_to_string(control(&r)).unwrap(),

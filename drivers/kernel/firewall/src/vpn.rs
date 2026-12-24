@@ -6,6 +6,7 @@
 //! | Befehl | Wirkung |
 //! |---|---|
 //! | `aus` | keine Sperre, kein Umweg |
+//! | `start` | Sperre; es ist noch nichts entschieden: nur das eigene Netz, keine Namensfrage |
 //! | `weg <ip> <port>` | keine Sperre; Pakete zum VPN-Server gehen nie in den Tunnel |
 //! | `dns` | Sperre; nur Namensfragen dürfen hinaus (der Name des Servers wird gerade aufgelöst) |
 //! | `nur <ip> <port> [namen]` | Sperre; nur der Tunnel und die Pakete zum VPN-Server (UDP) dürfen hinaus |
@@ -14,6 +15,9 @@
 //! Sperre auch – aber **keine Namensfrage** dorthin: sie nennt dem Router, wohin der Mensch geht. Nur mit
 //! `namen` (die Einstellung des Tunnels nennt keinen eigenen Namensserver) bleibt auch sie erlaubt; sonst fände
 //! kein Programm mehr eine Adresse.
+//!
+//! `start` gilt nach dem Einschalten, wenn die Sperre beim Ausschalten an war ([`Vpn::START`]; der Kern merkt sich das in
+//! der Firmware): bis der Netzdienst gesprochen hat, käme sonst jeder früher gestartete Dienst am Tunnel vorbei.
 
 use crate::{Fehler, Ip, UDP};
 use alloc::format;
@@ -29,6 +33,8 @@ pub enum Stufe {
     /// keine
     #[default]
     Aus,
+    /// alles zu: der Netzdienst hat seit dem Einschalten noch nichts gesagt
+    Start,
     /// nur Namensfragen
     Dns,
     /// nur der Tunnel und sein Server
@@ -58,6 +64,8 @@ pub struct Vpn {
 impl Vpn {
     /// Keine Sperre.
     pub const AUS: Vpn = Vpn { stufe: Stufe::Aus, server: None, namen: false };
+    /// Alles zu, bis der Netzdienst spricht.
+    pub const START: Vpn = Vpn { stufe: Stufe::Start, server: None, namen: false };
 
     /// Liest einen Befehl. Bei `Err` gilt weiter, was galt.
     pub fn lesen(zeile: &str) -> Result<Vpn, Fehler> {
@@ -69,6 +77,7 @@ impl Vpn {
         };
         let (stufe, server) = match w.as_slice() {
             ["aus"] => (Stufe::Aus, None),
+            ["start"] => (Stufe::Start, None),
             ["dns"] => (Stufe::Dns, None),
             ["weg", ip, port] => (Stufe::Aus, server(ip, port)?),
             ["nur", ip, port] | ["nur", ip, port, "namen"] => (Stufe::Nur, server(ip, port)?),
@@ -102,6 +111,7 @@ impl Vpn {
     /// Der Stand als Zeile (so liest [`Vpn::lesen`] sie wieder).
     pub fn text(&self) -> String {
         match (self.stufe, self.server) {
+            (Stufe::Start, _) => String::from("start"),
             (Stufe::Dns, _) => String::from("dns"),
             (s, Some(([a, b, c, d], port))) => {
                 let wort = if s == Stufe::Nur { "nur" } else { "weg" };
