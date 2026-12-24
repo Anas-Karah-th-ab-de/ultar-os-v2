@@ -20,6 +20,7 @@ mod paste;
 mod places;
 mod text;
 mod vault;
+mod vault_keep;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
@@ -224,6 +225,7 @@ impl<E: WebEngine> Browser<E> {
             let documents = p.downloads.parent().map(|h| h.join("Documents"));
             let folders = documents.into_iter().chain([p.downloads.clone()]);
             passwords.set_folders(folders.collect());
+            passwords.set_own(p.profile.clone());
         }
         let mut browser = Browser {
             engine,

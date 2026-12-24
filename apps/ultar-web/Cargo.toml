@@ -50,8 +50,12 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 ultar-playback = { path = "../../platform/ultar-playback" }
 ultar-tor = { path = "../../platform/ultar-tor", optional = true }
 ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
-# The password vault (model::vault): KeePass files read, never written; no unsafe in the crate.
-keepass = "=0.18.9"
+# The password vault (model::vault, model::vault_write): KeePass files read and written; no unsafe
+# in the crate. quick-xml and rust-argon2 are the ones it uses itself: what the file holds is
+# counted before anything is written, and a new vault's key derivation is named.
+keepass = { version = "=0.18.9", features = ["save_kdbx4"] }
+quick-xml = "0.42"
+argon2 = { package = "rust-argon2", version = "3" }
 uuid = "1"
 zeroize = "1"
 
@@ -60,7 +64,5 @@ zeroize = "1"
 rustls-graviola = "0.4"
 
 [dev-dependencies]
-keepass = { version = "=0.18.9", features = ["save_kdbx4"] }
-argon2 = { package = "rust-argon2", version = "3" }
 ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }
 ultar-ui = { path = "../../platform/ultar-ui" }

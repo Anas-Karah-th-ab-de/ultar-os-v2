@@ -124,11 +124,12 @@ fn an_older_host_works_and_is_not_asked_what_it_cannot() {
         let text = "Zeile 1\nسطر 2";
         let taken = engine.insert_text(tab, text).unwrap();
         assert_eq!(taken, version >= INSERT_SINCE, "{version}");
-        engine.stop(tab).unwrap();
         if taken {
             let insert = Command::Insert(tab, text.to_owned());
             assert_eq!(read_command(&mut host), insert);
         }
+        // an older host got nothing in between
+        engine.stop(tab).unwrap();
         assert_eq!(read_command(&mut host), Command::Stop(tab));
     }
 }

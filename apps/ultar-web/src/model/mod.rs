@@ -9,3 +9,4 @@ pub mod settings;
 pub mod store;
 pub mod tabs;
 pub mod vault;
+pub mod vault_write;

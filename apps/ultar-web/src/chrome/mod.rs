@@ -11,6 +11,7 @@
 pub mod library;
 pub mod panels;
 pub mod vault;
+pub mod vault_forms;
 
 use crate::engine::TabId;
 use ultar_ui::icon::IconId;

@@ -10938,6 +10938,7 @@ dependencies = [
  "encoding_rs",
  "image",
  "keepass",
+ "quick-xml 0.42.0",
  "rust-argon2",
  "rustix 1.1.6",
  "rustls",

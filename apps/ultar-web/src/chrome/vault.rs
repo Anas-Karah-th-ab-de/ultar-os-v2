@@ -1,8 +1,11 @@
 //! The panel of the password vault (`web.menu.passwords`): while it is locked the KeePass files
-//! found in Documents and Downloads and the master password; while it is open the logins for the
-//! page's site, each with "fill in user name" and "fill in password", and "Lock".
+//! found and the master password; while it is open the logins for the page's site, each with
+//! "fill in user name" and "fill in password", and "Lock". A login for the page is kept, or its
+//! password changed, in a form of the same panel; without a vault a new one is made there (draft
+//! boards *BrowserVaultSave*, *BrowserVaultNew*, OFFEN-PLAN 11.8). The forms: [`super::vault_forms`].
 
 use super::panels::{panel, quiet, small};
+use super::vault_forms::{self as forms, LoginForm, LoginView, NewForm};
 use crate::model::vault::Login;
 use std::path::{Path, PathBuf};
 use ultar_ui::icon::IconId;
@@ -22,15 +25,25 @@ pub enum VaultView<'a> {
         chosen: Option<&'a Path>,
         /// Why the last opening failed.
         error: Option<&'static str>,
+        /// A new vault can be made (there is none of the browser's own yet).
+        new: bool,
     },
     /// The key is being derived.
     Opening,
+    /// A change is being written.
+    Saving,
+    /// The form for a login.
+    Login(LoginView<'a>),
+    /// The form for a new vault, and why the last try failed.
+    New(Option<&'static str>),
     /// Open: the page's host and its logins (index in the vault, login).
     Open {
         /// The page's host (`None`: no site, or not over https).
         host: Option<&'a str>,
         /// The logins for it.
         logins: Vec<(usize, &'a Login)>,
+        /// Its file is known: logins can be kept and changed.
+        keeps: bool,
     },
 }
 
@@ -51,6 +64,14 @@ pub struct VaultPanel {
     pub pass: Vec<(NodeId, usize)>,
     /// Lock.
     pub lock: Option<NodeId>,
+    /// "Change password" per login.
+    pub change: Vec<(NodeId, usize)>,
+    /// "Save a login for this page", or "Make a new vault" while it is locked.
+    pub add: Option<NodeId>,
+    /// The form for a login.
+    pub login: Option<LoginForm>,
+    /// The form for a new vault.
+    pub new: Option<NewForm>,
 }
 
 /// Opens the vault panel at `anchor`.
@@ -64,20 +85,41 @@ pub fn open_vault(ui: &mut Ui, anchor: NodeId, view: &VaultView) -> Result<Vault
         user: Vec::new(),
         pass: Vec::new(),
         lock: None,
+        change: Vec::new(),
+        add: None,
+        login: None,
+        new: None,
     };
     match view {
         VaultView::Locked {
             files,
             chosen,
             error,
-        } => locked(ui, &mut p, files, *chosen, *error)?,
+            new,
+        } => {
+            locked(ui, &mut p, files, *chosen, *error)?;
+            if *new {
+                p.add = Some(ui.add(dialog, quiet("web.vault.new"))?);
+            }
+        }
         VaultView::Opening => {
             ui.add(dialog, small(Label::key("web.vault.opening")))?;
         }
-        VaultView::Open { host, logins } => open(ui, &mut p, *host, logins)?,
+        VaultView::Saving => {
+            ui.add(dialog, small(Label::key("web.vault.saving")))?;
+        }
+        VaultView::Login(view) => p.login = Some(forms::login(ui, dialog, view)?),
+        VaultView::New(error) => p.new = Some(forms::new(ui, dialog, *error)?),
+        VaultView::Open {
+            host,
+            logins,
+            keeps,
+        } => open(ui, &mut p, *host, logins, *keeps)?,
     }
     ui.open_panel(dialog, anchor)?;
-    if let Some(field) = p.password {
+    let first = p.login.as_ref().map(|f| f.first);
+    let first = first.or(p.new.as_ref().map(|f| f.master)).or(p.password);
+    if let Some(field) = first {
         ui.focus(field)?;
     }
     Ok(p)
@@ -129,6 +171,7 @@ fn open(
     p: &mut VaultPanel,
     host: Option<&str>,
     logins: &[(usize, &Login)],
+    keeps: bool,
 ) -> Result<(), UiError> {
     let dialog = p.dialog;
     match host {
@@ -151,13 +194,20 @@ fn open(
         };
         ui.add(item, Text::new(Label::data(title)))?;
         ui.add(item, small(Label::data(&l.user)))?;
-        let row = ui.add(item, Flex::row().gap(Space::S8))?;
+        let row = ui.add(item, Flex::row().gap(Space::S8).wrap())?;
         if !l.user.is_empty() {
             p.user
                 .push((ui.add(row, quiet("web.vault.fill_user"))?, *i));
         }
         p.pass
             .push((ui.add(row, quiet("web.vault.fill_pass"))?, *i));
+        if keeps {
+            p.change
+                .push((ui.add(row, quiet("web.vault.change"))?, *i));
+        }
+    }
+    if keeps && host.is_some() {
+        p.add = Some(ui.add(dialog, quiet("web.vault.add"))?);
     }
     p.lock = Some(ui.add(dialog, Button::new(Label::key("web.vault.lock")))?);
     Ok(())
