@@ -4,7 +4,8 @@
 
 use crate::cell::{CellFailure, CellPlan, StatusLine, CELL_ARG, STATUS_ENV};
 use std::io::{PipeReader, Read};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -27,6 +28,19 @@ pub struct Spawned {
     early_exit: Option<Exit>,
     /// The way back to an app whose lines are passed on ([`RELAY_MARK`]).
     back: Option<Back>,
+    /// The launcher's end of the cell's files channel ([`Input::Files`]).
+    files: Option<UnixStream>,
+}
+
+/// What a cell gets as its standard input.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Input {
+    /// Nothing.
+    Null,
+    /// The way back of an Android app whose lines are passed on ([`RELAY_MARK`]).
+    Relay,
+    /// The files channel of an app from another system ([`crate::cellfiles`]).
+    Files,
 }
 
 /// Start of an output line an Android app's runtime writes for the system
@@ -110,20 +124,30 @@ pub fn spawn(
     helper: &Path,
     plan: &CellPlan,
     env: &[(String, String)],
-    relay: bool,
+    input: Input,
 ) -> std::io::Result<Spawned> {
     let (status, status_end) = std::io::pipe()?;
     let (out, out_end) = std::io::pipe()?;
     let (err, err_end) = std::io::pipe()?;
     ultar_sys::set_inherited(&status_end, true)
         .map_err(|e| std::io::Error::from_raw_os_error(e.0))?;
+    let mut files = None;
+    let stdin = match input {
+        Input::Null => Stdio::null(),
+        Input::Relay => Stdio::piped(),
+        Input::Files => {
+            let (own, cell) = UnixStream::pair()?;
+            files = Some(own);
+            Stdio::from(OwnedFd::from(cell))
+        }
+    };
     let child = Command::new(helper)
         .arg(CELL_ARG)
         .args(plan.to_args())
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
         .env(STATUS_ENV, status_end.as_raw_fd().to_string())
-        .stdin(if relay { Stdio::piped() } else { Stdio::null() })
+        .stdin(stdin)
         .stdout(Stdio::from(out_end))
         .stderr(Stdio::from(err_end))
         .spawn();
@@ -136,6 +160,7 @@ pub fn spawn(
     Ok(Spawned {
         child,
         back,
+        files,
         status: Lines::new(status),
         out: Lines::new(out),
         err: Lines::new(err),
@@ -191,6 +216,11 @@ impl Spawned {
         self.abort();
         self.early_exit = Some(Exit::Setup(CellFailure::Spawn as i32));
         Handshake::Lost
+    }
+
+    /// The launcher's end of the files channel (once).
+    pub fn take_files(&mut self) -> Option<UnixStream> {
+        self.files.take()
     }
 
     /// Process id of stage 1 – the launcher's own child: the only process

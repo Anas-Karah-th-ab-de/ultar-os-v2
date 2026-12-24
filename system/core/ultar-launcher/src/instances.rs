@@ -326,13 +326,21 @@ impl Launcher {
         opening: &Opening,
         again: bool,
     ) -> Result<StartReply, LaunchError> {
-        let (prepared, generation) = match lock(&self.core).reserve(&key, opening, again) {
+        let (mut prepared, generation) = match lock(&self.core).reserve(&key, opening, again) {
             Ok(reserved) => reserved,
             Err(answer) => return answer,
         };
-        let Ok(mut spawned) =
-            spawn::spawn(&self.helper, &prepared.plan, &prepared.env, relays(&key))
-        else {
+        let input = match () {
+            () if relays(&key) => spawn::Input::Relay,
+            () if crate::cellfiles::has_channel(&key) => {
+                let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
+                prepared.env.push((name, "0".to_owned()));
+                spawn::Input::Files
+            }
+            () => spawn::Input::Null,
+        };
+        let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
+        let Ok(mut spawned) = spawned else {
             self.ended(
                 &key,
                 generation,
@@ -342,6 +350,9 @@ impl Launcher {
         };
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
+        if let Some(files) = spawned.take_files() {
+            self.serve_cell(&key, files);
+        }
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
             Handshake::Failed(_) | Handshake::Lost => None,

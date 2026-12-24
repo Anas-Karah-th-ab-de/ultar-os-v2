@@ -48,6 +48,8 @@ impl Launcher {
     /// Whether the app `caller` may ask the person for a file (`launcher.pick`): its signed
     /// manifest declares the call and it has a window running – no app in the background puts
     /// a choice on the screen. The bus policy says besides which apps reach the call at all.
+    /// An app from another system has no manifest of calls and no bus: it asks through the
+    /// channel of its cell ([`crate::cellfiles`]) and needs the window like every other.
     pub(crate) fn may_pick(&self, caller: &str) -> bool {
         let Some((id, _)) = self.app_of(caller) else {
             return false;
@@ -56,9 +58,10 @@ impl Launcher {
             return false;
         };
         let core = lock(&self.core);
-        let declared = core
-            .manifest(&id)
-            .is_ok_and(|m| (m.bus.iter()).any(|c| c == "launcher.pick" || c == "launcher.*"));
+        let declared = crate::foreign::is_foreign_id(&id)
+            || core
+                .manifest(&id)
+                .is_ok_and(|m| (m.bus.iter()).any(|c| c == "launcher.pick" || c == "launcher.*"));
         let window = (core.instances.iter())
             .any(|((app, role), i)| *app == id && *role == Role::Ui && i.state.is_active());
         declared && window

@@ -365,7 +365,7 @@ impl Reserved {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
-        let mut spawned = spawn::spawn(&self.launcher.helper, &self.plan, &env, false)
+        let mut spawned = spawn::spawn(&self.launcher.helper, &self.plan, &env, spawn::Input::Null)
             .map_err(|e| NotStarted::of(&e, NotStarted::Helper))?;
         let failed = match spawned.handshake(Instant::now() + START_DEADLINE) {
             Handshake::Running(_) => None,
