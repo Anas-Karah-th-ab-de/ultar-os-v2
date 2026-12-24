@@ -3,7 +3,8 @@
 //! disk, a stand-in launcher on a real bus. Super opens the start surface, the name is typed
 //! on the keyboard; the shell walks the areas on its worker while the surface is open, the
 //! file appears among the results, and a real click on it asks the launcher which app opens
-//! its URI and starts that app on it.
+//! its URI and starts that app on it. A file an app opened (`launcher.file_used`) is in the
+//! start's "Recent" and kept beside the shell.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -11,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{
-    InstanceState, List, ListReply, Resolve, ResolveReply, Start, StartReply, SERVICE as LAUNCHER,
+    FileUsed, InstanceState, List, ListReply, Resolve, ResolveReply, Start, StartReply,
+    SERVICE as LAUNCHER,
 };
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
@@ -19,6 +21,7 @@ use ultar_compositor::keymap::Layout;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_desktop::app::Options;
 use ultar_desktop::model::file_search::FoundFile;
+use ultar_desktop::model::history::Record;
 use ultar_desktop::model::search::Hit;
 use ultar_desktop::model::Open;
 use ultar_desktop::view::Target;
@@ -50,9 +53,11 @@ struct Seen {
     open: Open,
     query: String,
     hit: Option<(bool, Rect)>,
+    recent: Vec<Record>,
 }
 
 struct World {
+    dir: PathBuf,
     comp: Compositor,
     asked: Arc<Mutex<Asked>>,
     seen: Arc<Mutex<Seen>>,
@@ -80,8 +85,8 @@ fn report() -> Target {
 }
 
 impl World {
-    fn new() -> World {
-        let dir = std::env::temp_dir().join(format!("udesk-files-{}", std::process::id()));
+    fn new(tag: &str) -> World {
+        let dir = std::env::temp_dir().join(format!("udesk-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut rights = RightsTable::default();
@@ -118,13 +123,14 @@ impl World {
             lang: ultar_i18n::Lang::En,
             light: false,
             bar: None,
-            state: None,
+            state: Some(dir.join("state")),
             desk_folder: None,
             areas: Some(areas(&dir)),
         };
         let seen = Arc::new(Mutex::new(Seen::default()));
         let shell = run_shell(options, stop.clone(), seen.clone());
         World {
+            dir,
             comp,
             asked,
             seen,
@@ -231,6 +237,7 @@ fn run_shell(
             s.open = app.shell().d.open;
             s.query = app.shell().d.overview.query.clone();
             s.hit = app.locate(&report());
+            s.recent = app.shell().d.overview.history.entries.clone();
         }
     })
 }
@@ -267,7 +274,7 @@ fn launcher(bus: &Path, stop: &Arc<AtomicBool>, asked: &Arc<Mutex<Asked>>) {
 
 #[test]
 fn a_file_typed_in_the_search_appears_and_a_click_opens_it_with_its_app() {
-    let mut w = World::new();
+    let mut w = World::new("files");
     w.pump(300);
     w.key(SUPER);
     w.until("the start surface", |w| {
@@ -301,4 +308,40 @@ fn a_file_typed_in_the_search_appears_and_a_click_opens_it_with_its_app() {
     w.until("the surface closed", |w| {
         w.seen.lock().unwrap().open == Open::None
     });
+}
+
+/// OFFEN-PLAN 11.24 (c): what the launcher says an app opened is in "Recent" (one entry, however
+/// its address was written) and kept in the person's file; a new file that went again is not.
+#[test]
+fn a_file_an_app_opened_is_remembered_and_kept() {
+    let mut w = World::new("used");
+    w.pump(300);
+    let launcher = Client::connect(&w.dir.join("bus.sock"), ClientOptions::named("used")).unwrap();
+    let used = |uri: &str, name: &str, gone: bool| {
+        let (app, uri, name) = ("editor".into(), uri.to_owned(), name.to_owned());
+        let used = FileUsed {
+            app,
+            uri,
+            name,
+            gone,
+        };
+        launcher.publish(&used).unwrap();
+    };
+    let kept = w.dir.join("state/anas/history.json");
+    let file = |name: &str| Record::File(format!("files://documents/{name}"), name.to_owned());
+    let is = |w: &World, wanted: &[Record]| {
+        let text = std::fs::read_to_string(&kept).unwrap_or_default();
+        let on_disk: Vec<Record> = serde_json::from_str(&text).unwrap_or_default();
+        w.seen.lock().unwrap().recent == wanted && on_disk == wanted
+    };
+    used("files://documents/%C3%BCben.txt", "üben.txt", false);
+    used("files://documents/plan.txt", "plan.txt", false);
+    used("files://documents/üben.txt", "üben.txt", false);
+    let both = [file("üben.txt"), file("plan.txt")];
+    w.until("both files, each once", |w| is(w, &both));
+    used("files://documents/plan.txt", "plan.txt", true);
+    w.until("the new file that went again", |w| is(w, &both[..1]));
+    used("https://example.org/a", "a", false);
+    w.pump(300);
+    assert!(is(&w, &both[..1]), "only a file of the areas");
 }

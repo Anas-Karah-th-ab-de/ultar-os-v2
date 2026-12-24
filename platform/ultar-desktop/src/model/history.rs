@@ -4,8 +4,10 @@
 //! shell (`<state>/<person>/history.json`) is read at start and written when they change. The
 //! overview search offers matching entries as a group; choosing one runs it again.
 
+use super::desk_files;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::launcher::FileUsed;
 use ultar_i18n::arabic;
 
 /// Most entries kept (the newest first; older ones fall out).
@@ -22,8 +24,8 @@ pub enum Record {
     App(String),
     /// A Settings panel the person jumped to.
     Setting(String),
-    /// A file the person opened from the shell (desktop, start, search): its `files://`
-    /// URI and its name.
+    /// A file the person opened from the shell (desktop, start, search) or in an app
+    /// ([`FileUsed`]): its `files://` URI and its name.
     File(String, String),
 }
 
@@ -43,6 +45,8 @@ impl Record {
 pub struct History {
     /// The entries, at most [`MAX_ENTRIES`].
     pub entries: Vec<Record>,
+    /// Changed by an app's file since it was kept ([`Self::take_unsaved`]).
+    unsaved: bool,
 }
 
 impl History {
@@ -62,6 +66,28 @@ impl History {
         self.entries.retain(|e| e != &entry);
         self.entries.insert(0, entry);
         self.entries.truncate(MAX_ENTRIES);
+    }
+
+    /// An app opened or saved a file (`launcher.file_used`, OFFEN-PLAN 11.24 c): it is
+    /// remembered like one opened from the shell, or forgotten when it was removed again. The
+    /// caller gates on the setting.
+    pub fn file_used(&mut self, used: &FileUsed) {
+        let Some(uri) = desk_files::files_form(&used.uri) else {
+            return;
+        };
+        let before = self.entries.clone();
+        if used.gone {
+            let this = |e: &Record| matches!(e, Record::File(u, _) if *u == uri);
+            self.entries.retain(|e| !this(e));
+        } else {
+            self.record(Record::File(uri, used.name.clone()));
+        }
+        self.unsaved |= self.entries != before;
+    }
+
+    /// Whether [`Self::file_used`] changed the entries since the last call.
+    pub fn take_unsaved(&mut self) -> bool {
+        std::mem::take(&mut self.unsaved)
     }
 
     /// Forgets everything (the setting switched off, or a clear).
@@ -129,7 +155,10 @@ pub fn load(dir: Option<&Path>, user: &str) -> History {
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<Record>>(&t).ok())
         .unwrap_or_default();
-    let mut h = History { entries };
+    let mut h = History {
+        entries,
+        unsaved: false,
+    };
     h.entries.truncate(MAX_ENTRIES);
     h
 }

@@ -8,6 +8,7 @@ use ultar_bus::messages::audio::{AudioState, InputLevel, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
 use ultar_bus::messages::display_service::Outputs;
+use ultar_bus::messages::launcher::{FileUsed, LocalesChanged};
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::mesh::{HandoffProgress, MeshState};
 use ultar_bus::messages::mesh_calls::{CallIncoming, CallProgress, MeshCallState};
@@ -63,10 +64,12 @@ struct SoundTopics {
 }
 
 /// What makes the shell ask again or build every text again: the calendar's day changed, a
-/// language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10).
+/// language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10), an app used a file.
 struct AgainTopics {
     calendar: Option<TypedSubscription<CalendarChanged>>,
-    locales: Option<TypedSubscription<ultar_bus::messages::launcher::LocalesChanged>>,
+    locales: Option<TypedSubscription<LocalesChanged>>,
+    /// Files that apps opened or saved: the start's "Recent" (OFFEN-PLAN 11.24 c).
+    files: Option<TypedSubscription<FileUsed>>,
 }
 
 /// What the signs of the bar are built from (`model/signs.rs`).
@@ -140,6 +143,7 @@ impl ServiceTopics {
             again: AgainTopics {
                 calendar: client.subscribe().ok(),
                 locales: client.subscribe().ok(),
+                files: client.subscribe().ok(),
             },
             handoff: MeshFlow {
                 state: client.subscribe().ok(),
@@ -192,6 +196,12 @@ impl ServiceTopics {
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);
+        let overview = &mut d.overview;
+        any |= drain(&self.again.files, |used| {
+            if overview.sources.history {
+                overview.history.file_used(&used);
+            }
+        });
         let calendar = drain(&self.again.calendar, |_| {});
         // the rebuild switches every text when the pack of the language in use is gone
         if drain(&self.again.locales, |_| {}) {

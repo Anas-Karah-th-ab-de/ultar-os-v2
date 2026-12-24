@@ -14,7 +14,7 @@ fn received_into(folder: &str) -> Result<Option<(String, Vec<String>)>, Refusal>
 }
 
 /// The `files://` URI of `name` in `folders` of `area` (each part percent-encoded).
-fn uri_of(area: &str, folders: &[String], name: &str) -> String {
+pub(super) fn uri_of(area: &str, folders: &[String], name: &str) -> String {
     let mut uri = format!("files://{area}/");
     for part in folders
         .iter()

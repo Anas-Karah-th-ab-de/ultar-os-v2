@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-24 (waiting for a model that loads on another device 11.24 a, branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -357,7 +357,15 @@ and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 `mesh.act { device, text }` → `{ ok, steps, by }` (`ultar_bus::messages::mesh_remote`): the helper here asks
 the helper of a paired device. The other device accepts only if it gave this device the right "control this
 device"; it then calls its own helper (`agent.ask`). While it carries out such a request it accepts no second
-one and passes none on. Waiting time 150 s.
+one and passes none on. Waiting time 150 s, and `LOAD_TIME` (300 s) more because the other helper's model may have
+to load first (`ACT_TIME`).
+
+**Waiting for another device** (since 2026-12-24, OFFEN-PLAN 11.24 a, `src/lending.rs` `Awaited`): loading a model is
+not thinking. The lending device waits for its own model `llm::answer_time(max_tokens)` (thinking 110 s, a long answer
+longer, loading at most 300 s), the asking one a little longer (`mesh_model::answer_time`), the helper a little longer
+than that. A device that is not reachable (or not paired any more) for 15 s (`GONE_TIME`) is not waited for: the answer
+is "no". A lender with an older version still says "no" after 120 s. Test `tests/process.rs`
+`a_lender_that_goes_away_while_it_loads_is_not_waited_for`.
 
 ### What is open, per app
 

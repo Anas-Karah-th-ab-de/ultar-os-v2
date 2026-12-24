@@ -30,6 +30,7 @@
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
+//! | `launcher.file_used` | topic | no | `ultar-launcher` (an app opened or saved a file; only the shell hears it) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
@@ -184,6 +185,7 @@ mod launcher_opening;
 mod launcher_own;
 mod launcher_places;
 mod launcher_space;
+mod launcher_used;
 pub mod llm;
 pub mod llm_cloud;
 pub mod lock;

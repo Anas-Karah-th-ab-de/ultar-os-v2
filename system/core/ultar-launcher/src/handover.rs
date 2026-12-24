@@ -51,11 +51,13 @@ mod pick;
 mod place;
 mod receive;
 mod save;
+mod used;
 
 use asker::Asker;
 pub use asker::CellAsker;
 use place::percent_encode;
 pub use place::Place;
+pub use used::Used;
 
 /// Start of the hidden name of a file that is still being received.
 pub const PART_PREFIX: &str = ".ultar-part-";
@@ -210,6 +212,7 @@ pub struct Handover {
     chosen: Mutex<Vec<Chosen>>,
     offers: Mutex<Offers>,
     saves: Mutex<Saves>,
+    used: Mutex<Vec<Used>>,
 }
 
 fn folder_flags() -> OFlags {
@@ -277,6 +280,7 @@ impl Handover {
             chosen: Mutex::default(),
             offers: Mutex::default(),
             saves: Mutex::default(),
+            used: Mutex::default(),
         };
         handover.remove_old_parts();
         handover
@@ -411,6 +415,7 @@ impl Handover {
 
     /// Remembers that the person chose `place` for `caller` (`made`: "save as" made it).
     fn remember(&self, caller: &str, place: &Place, made: bool) {
+        self.note(caller, place, false);
         let mut chosen = lock(&self.chosen);
         chosen.retain(|c| c.caller != caller || c.place != *place);
         let of_caller = |c: &Chosen| c.caller == caller;
@@ -528,6 +533,7 @@ impl Handover {
         }
         unlinkat(&dir, name, AtFlags::empty()).map_err(|_| Refusal::Storage)?;
         lock(&self.chosen).retain(|c| c.caller != caller || c.place != place);
+        self.note(caller, &place, true);
         Ok(Discarded { removed: true })
     }
 }

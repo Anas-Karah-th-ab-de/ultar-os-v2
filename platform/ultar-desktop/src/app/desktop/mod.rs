@@ -382,8 +382,10 @@ impl DesktopApp {
 
     /// search.history changed: keep the file beside the shell in step (save when on, delete
     /// when off). The entries are already in the state (`apply_setting` clears them on off).
+    /// So is a file an app opened (`launcher.file_used`).
     fn sync_history(&mut self, keys: &[String]) -> Result<(), AppError> {
-        if keys.iter().any(|k| k == "search.history") {
+        let used = self.shell.d.overview.history.take_unsaved();
+        if used || keys.iter().any(|k| k == "search.history") {
             self.apply(Outcome::effect(crate::shell::Effect::History))?;
         }
         Ok(())

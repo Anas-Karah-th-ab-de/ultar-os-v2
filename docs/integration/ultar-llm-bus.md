@@ -44,9 +44,10 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 - `llm.complete` geht als `/v1/chat/completions` weiter; Wartezeit `think_time(max_tokens)`: 110 s, bei vielen erbetenen Token 0,1 s je Token (die Werkstatt des Helfers bittet um 4096 Token → 410 s); Antwort höchstens 32 KiB (seit 13.12.2026, vorher 16 KiB).
 - **Laden zählt nicht als Denkzeit** (seit 24.12.2026, OFFEN-PLAN 11.24 a; `src/until.rs`, `tests/loading.rs`): solange
   `/health` `"engine": "loading"` meldet, beginnt die Wartezeit nicht; sie läuft ab dem Ende des Ladens. Das Laden selbst hat
-  seine eigene Grenze (`ultar_bus::messages::llm::LOAD_TIME`, 300 s), die auch der Helfer und die Hüllen auf ihre Wartezeit
-  aufschlagen. Vorher verbrauchte ein großes Modell (über 100 s Laden) die 110 s, und die erste Frage blieb unbeantwortet.
-  Nicht verlängert: Sprache (`ultar-voiced`, 120 s) und ein verliehenes Modell (`ultar-mesh`, 120 s).
+  seine eigene Grenze (`ultar_bus::messages::llm::LOAD_TIME`, 300 s). Wer auf eine Antwort wartet, nimmt
+  `llm::answer_time(max_tokens)` aus dem Vertrag (Denken + Laden + Weg): Helfer, Verbund (`mesh_model::answer_time`,
+  geliehenes Modell, auch der Helfer eines anderen Geräts) und Sprache rechnen damit; die Hüllen schlagen `LOAD_TIME`
+  auf. Vorher verbrauchte ein großes Modell (über 100 s Laden) die 110 s, und die erste Frage blieb unbeantwortet.
 - Nach dem Einschalten fragt der Dienst alle 0,1 s (höchstens 10 s), bis der Modell-Dienst antwortet; der Zustand
   „bereit“ kommt damit gleich und nicht erst mit der nächsten 10-s-Runde.
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.

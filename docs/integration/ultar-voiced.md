@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 24.12.2026 (Laden abwarten, Zwischensatz, Zweig `offen/w4-ayo`, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -33,6 +33,10 @@ audio.mic ─► Vad (10-ms-Schritte, anpassbare Rauschgrenze) ─► Segmenter 
 
 Die Zeit wird in Abtastwerten gezählt; die Zustandsmaschine (`pipeline.rs`) entscheidet nur,
 der Dienst (`service.rs`) führt aus.
+
+Der Helfer hat 120 s zum Antworten und dazu die Zeit, die sein Modell zum Laden braucht (`LOAD_TIME`, seit
+24.12.2026, OFFEN-PLAN 11.24 a; vorher sagte die Sprache nach 120 s „antwortet nicht“, während das Modell noch lud).
+Nach 10 s ohne Antwort sagt der Dienst einmal „Einen Moment, ich denke noch nach.“ (ar/de/en). Test `tests/patience.rs`.
 
 ### Bus-Vertrag (`ultar-bus/src/messages/voice.rs`)
 
