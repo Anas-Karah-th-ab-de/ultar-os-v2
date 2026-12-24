@@ -4,7 +4,7 @@
 use crate::app::{Ask, TasksApp};
 use crate::model::{self, Tab, PROCESS_COLUMNS, SERVICE_COLUMNS, STARTUP_COLUMNS};
 use ultar_bus::messages::tasks::{ServiceAction, SnapshotReply};
-use ultar_i18n::units::format_size;
+use ultar_i18n::units::{drive_name, format_size};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};

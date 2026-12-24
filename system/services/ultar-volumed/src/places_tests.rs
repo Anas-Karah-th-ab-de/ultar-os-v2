@@ -167,7 +167,8 @@ fn a_place_is_looked_at_when_it_appears() {
     let names = s.drives.kernel_mounts();
     s.present.places.look(&s.drives, &names);
     assert_eq!(label(&s).as_deref(), Some(""), "the same one is not read again");
-    let without: Vec<String> = names.iter().filter(|n| *n != "usb1-2048").cloned().collect();
+    let mut without = names.clone();
+    without.retain(|n| n != "usb1-2048");
     s.present.places.look(&s.drives, &without);
     s.present.places.look(&s.drives, &names);
     assert_eq!(label(&s).as_deref(), Some("URLAUB"));
