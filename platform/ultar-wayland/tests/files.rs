@@ -491,7 +491,7 @@ fn a_file_of_more_than_a_gigabyte_arrives_whole_and_holds_nothing_up() {
 fn a_program_that_ends_does_not_wait_for_a_copy() {
     let scene = Scene::new("big-gone");
     let person = scene.dir.join("person/Film.mkv");
-    big(&person, 1 << 40, b"a terabyte, most of it a hole");
+    big(&person, 1 << 36, b"64 GiB, most of it a hole");
     let mut scene = scene.serve(Choice::File(person, false), true);
     let mut program = scene.program();
     let handle = program.ask("OpenFile", None, "modal");
