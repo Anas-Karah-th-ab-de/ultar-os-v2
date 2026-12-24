@@ -45,13 +45,13 @@ pub fn begin(path: &str) -> Option<(usize, Piece, u64)> {
     Some(begun)
 }
 
-/// Opens the existing file `rel` on mount `i`: `EIO` unreadable, `EFBIG` it cannot grow piece by piece.
+/// Opens the existing file `rel` on mount `i`: `EIO` unreadable, `EPERM` encrypted or sealed, `EFBIG` it cannot
+/// grow piece by piece (a FAT).
 pub fn open(i: usize, rel: &str) -> Option<Result<Opened, i64>> {
     if let Some(r) = with_ext4(i, |x| x.spool_open(rel).map(|g| (g, x.block_size()))) {
         return Some(match r {
             Ok((g, block)) => Ok(Opened { base: g.size - g.tail.len() as u64, tail: g.tail, piece: Piece::Ext4(g.spool), block }),
-            Err(e) if e == crate::msg::EXT4_READ => Err(-EIO),
-            Err(_) => Err(-EFBIG),
+            Err(e) => Err(super::ext4_errno(e)),
         });
     }
     let (id, size) = match with_rw(i, |x| x.grow_open(rel))? {

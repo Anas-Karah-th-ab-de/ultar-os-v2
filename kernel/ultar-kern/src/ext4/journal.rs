@@ -31,7 +31,7 @@ use ultar_ext4::journal::{Format, Super};
 
 mod open;
 
-const WRITE_FAILED: &str = "Schreibfehler";
+pub(super) const WRITE_FAILED: &str = "Schreibfehler";
 /// `s_feature_incompat`: the journal holds changes that are not in their places.
 const RECOVER: u64 = 4;
 /// Most bytes of blocks waiting in memory for their places.

@@ -783,8 +783,10 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
                 ))
             } else {
                 // a block that could not be read (a verified block that does not match its hash
-                // included, verity.rs) makes the file an I/O error instead of zeros
-                Some(x.read_res(&ino, 1 << 31).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
+                // included, verity.rs) makes the file an I/O error instead of zeros; so does a file too
+                // large to be held here that `bigfile.rs` could not take (it was cut at 2 GiB before)
+                let whole = (ino.size <= 1 << 31).then(|| x.read_res(&ino, 1 << 31)).flatten();
+                Some(whole.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
             }
         }
     }
@@ -1487,6 +1489,17 @@ fn ext4_errno(e: &str) -> i64 {
         -21
     } else if e == crate::ext4::NOT_EMPTY {
         -39
+    } else if e == crate::msg::EXT4_TOO_BIG {
+        -27
+    } else if e == crate::msg::EXT4_SEALED {
+        // EPERM: as Linux for a file sealed with hashes
+        -1
+    } else if e == crate::msg::EXT4_NOT_FILE {
+        // ENXIO: as Linux for a pipe or a device that nobody serves
+        -6
+    } else if e == crate::msg::EXT4_ENCRYPTED {
+        // ENOKEY
+        -126
     } else {
         -5
     }
