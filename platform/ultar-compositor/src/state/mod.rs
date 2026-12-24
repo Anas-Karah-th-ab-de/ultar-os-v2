@@ -186,6 +186,9 @@ pub struct Keyboard {
     pub repeat: KeyRepeat,
     /// The keyboard helpers and the compose key (`Request::ConfigureKeyHelpers`).
     pub helpers: KeyHelpers,
+    /// The key now read is a viewer's: its code is a place on a US keyboard
+    /// (`State::viewer_input`), whatever layout this device has.
+    pub far_key: bool,
 }
 
 /// Number sources.

@@ -3,8 +3,8 @@
 //! the tests can follow it. Not shipped.
 //!
 //! `ultar-compositor-testclient SOCKET MODE [ARG...]`
-//! modes: `solid RRGGBB TITLE` · `ui TITLE [info|success]` · `steal ID` · `capture` ·
-//! `flood` · `noread` · `midframe` ·
+//! modes: `solid RRGGBB TITLE` · `ui TITLE [info|success]` · `typed TITLE` · `steal ID` ·
+//! `capture` · `flood` · `noread` · `midframe` ·
 //! `kerncheck COMPOSITOR [--stay]` (whole scenario on the Ultar kernel, see
 //! `tools/kern-test/compositor-qemu.py`)
 
@@ -35,6 +35,7 @@ fn main() {
     let result = match mode.as_str() {
         "solid" => solid(socket, rest),
         "ui" => ui(socket, rest),
+        "typed" => typed(socket, rest),
         "steal" => steal(socket, rest),
         "capture" => capture(socket),
         "flood" => flood(socket),
@@ -191,6 +192,37 @@ fn ui(socket: &str, args: &[String]) -> Result<(), ClientError> {
             return Ok(());
         }
     }
+}
+
+/// An app that draws its text itself (no field, as the editor's page): says every key it got.
+fn typed(socket: &str, args: &[String]) -> Result<(), ClientError> {
+    use ultar_ui::event::Event as Input;
+    use ultar_ui::paint::PaintEnv;
+    use ultar_ui::tokens::{InputMode, ThemeKind};
+    let title = args.first().cloned().unwrap_or_default();
+    let client = connect(socket, "org.ultar.test.typed")?;
+    let lang = ultar_ui::Lang::En;
+    let env = PaintEnv::new(lang, ThemeKind::Dark);
+    let size = ultar_ui::Size::new(400.0, 300.0);
+    let tr = ultar_i18n::Translator::new(lang);
+    let ui = ultar_ui::ui::Ui::new(env, InputMode::Pointer, size, tr)
+        .map_err(|_| ClientError::InvalidSize)?;
+    let mut win = UiWindow::new(client, &WindowConfig::toplevel(&title), ui)?;
+    let mut announced = false;
+    while !win.window().close_requested() {
+        win.dispatch(Some(Duration::from_millis(500)))?;
+        for event in win.take_unhandled_keys() {
+            if let Input::Key { key, .. } = event {
+                say(&format!("typed {key:?}"));
+            }
+        }
+        if !announced && !win.window().can_draw() {
+            announced = true;
+            say("drawn");
+        }
+    }
+    say("close");
+    Ok(())
 }
 
 fn steal(socket: &str, args: &[String]) -> Result<(), ClientError> {

@@ -202,33 +202,79 @@ fn a_press_on_the_bars_goes_nowhere() {
 }
 
 #[test]
-fn keys_become_key_codes_and_arabic_letters_are_dropped() {
+fn characters_travel_as_themselves_and_shortcuts_as_key_codes() {
     let (mut app, port) = fresh();
     let now = Instant::now();
     running(&mut app, &port, now);
-    let key = |key, modifiers| Event::Key { key, modifiers };
-    app.key(key(Key::Char('a'), Modifiers::default())).unwrap();
-    app.key(key(Key::Char('ب'), Modifiers::default())).unwrap();
-    app.key(key(
-        Key::Enter,
-        Modifiers {
-            ctrl: true,
+    let mut press = |key, ctrl| {
+        let modifiers = Modifiers {
+            ctrl,
             ..Modifiers::default()
-        },
-    ))
-    .unwrap();
+        };
+        app.key(Event::Key { key, modifiers }).unwrap();
+    };
+    for c in ['a', 'ب', 'ä'] {
+        press(Key::Char(c), false);
+    }
+    press(Key::Enter, false);
+    press(Key::Char('c'), true);
+    let t = |character| RemoteInput::Text { character };
     let k = |code, down| RemoteInput::Key { code, down };
     assert_eq!(
         port.0.borrow().inputs,
         [
-            k(30, true),
-            k(30, false),
-            k(29, true),
+            t('a'),
+            t('ب'),
+            t('ä'),
             k(28, true),
             k(28, false),
+            k(29, true),
+            k(46, true),
+            k(46, false),
             k(29, false)
         ]
     );
+}
+
+/// The person at the other device draws the shown window larger: the picture starts again in
+/// its new size, and the pointer counts in the new pixels.
+#[test]
+fn a_new_size_while_it_runs_starts_the_picture_again() {
+    let (mut app, port) = fresh();
+    let now = Instant::now();
+    running(&mut app, &port, now);
+    let old = app.remote().map(|r| (r.width(), r.height())).unwrap();
+    let size = (old.0 * 2, old.1 + 40);
+    port.tell(PortEvent::View(ViewEvent::Running {
+        width: size.0,
+        height: size.1,
+    }));
+    port.tell(PortEvent::View(ViewEvent::Picture {
+        x: size.0 - 1,
+        y: size.1 - 1,
+        w: 1,
+        h: 1,
+        data: vec![9; 4],
+    }));
+    app.poll(now).unwrap();
+    assert_eq!(app.phase(), Phase::Running);
+    let remote = app.remote().unwrap();
+    assert_eq!((remote.width(), remote.height()), size);
+    assert_eq!(remote.data()[..4], [0; 4], "nothing of the old picture");
+    assert_eq!(remote.data()[remote.data().len() - 4..], [9; 4]);
+    let id = find(&mut app, "remote.picture");
+    let r = app.ui.rect(id).unwrap();
+    let middle = Point {
+        x: r.x + r.w / 2.0,
+        y: r.y + r.h / 2.0,
+    };
+    mouse(&mut app, middle, PointerButton::Primary, true);
+    let inputs = port.0.borrow().inputs.clone();
+    let [RemoteInput::Button { x, y, .. }] = inputs[..] else {
+        panic!("{inputs:?}");
+    };
+    let near = x.abs_diff(size.0 / 2) <= 2 && y.abs_diff(size.1 / 2) <= 2;
+    assert!(near, "{x} {y}");
 }
 
 #[test]

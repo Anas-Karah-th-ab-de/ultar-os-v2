@@ -20,3 +20,10 @@ pub fn focused(ui: &Ui) -> Option<u8> {
         _ => None,
     }
 }
+
+/// The focus is in a text field (typed text goes there, also while [`focused`] says `None`
+/// because a remote control only passes the field).
+pub(super) fn in_field(ui: &Ui) -> bool {
+    let widget = ui.focused().and_then(|id| ui.widget(id));
+    matches!(widget, Some(Widget::TextField(_)))
+}

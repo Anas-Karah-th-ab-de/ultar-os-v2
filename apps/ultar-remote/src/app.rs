@@ -8,7 +8,7 @@ use crate::picture::{self, Quality, Remote};
 use crate::port::{Port, PortEvent};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::Peer;
-use ultar_bus::messages::mesh_view::{Button as Pad, EndReason, RemoteInput, ViewEvent};
+use ultar_bus::messages::mesh_view::{Button as Pad, EndReason, RemoteInput};
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
 use ultar_ui::icon::IconId;
@@ -16,6 +16,8 @@ use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Label, PixelArea, Select, Text};
+
+mod news;
 
 /// How long the window waits for the other person to say yes before it gives up.
 pub const WAIT_LIMIT: Duration = Duration::from_secs(90);
@@ -493,8 +495,8 @@ impl RemoteApp {
         Ok(())
     }
 
-    /// A key the toolbar did not use: F11 is the window's own, every other key goes to the
-    /// other device (keys without a code there, like Arabic letters, are dropped).
+    /// A key the toolbar did not use, or a character typed as a whole: F11 is the window's own,
+    /// everything else goes to the other device, a character as itself (`keys.rs`).
     pub fn key(&mut self, event: Event) -> Result<(), UiError> {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
@@ -539,62 +541,5 @@ impl RemoteApp {
             self.redraw()?;
         }
         Ok(())
-    }
-
-    fn peers_changed(&mut self, peers: Vec<Peer>) -> Result<(), UiError> {
-        let before: Vec<(String, String)> = self
-            .candidates()
-            .iter()
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect();
-        self.peers = peers;
-        let after: Vec<(String, String)> = self
-            .candidates()
-            .iter()
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect();
-        if before != after && self.phase == Phase::Choose {
-            return self.rebuild();
-        }
-        Ok(())
-    }
-
-    fn view_event(&mut self, event: ViewEvent) -> Result<(), UiError> {
-        match (self.phase, event) {
-            (Phase::Waiting, ViewEvent::Waiting { name }) => {
-                if let Some(t) = self.target.as_mut() {
-                    t.1 = name;
-                }
-                self.rebuild()
-            }
-            (Phase::Waiting, ViewEvent::Running { width, height }) => {
-                match Remote::new(width, height) {
-                    Some(r) => {
-                        self.remote = Some(r);
-                        self.phase = Phase::Running;
-                        self.waiting_since = None;
-                        self.rebuild()
-                    }
-                    None => {
-                        self.port.stop();
-                        self.leave(Phase::Ended(EndReason::Lost))
-                    }
-                }
-            }
-            (Phase::Running, ViewEvent::Picture { x, y, w, h, data }) => {
-                if let Some(r) = self.remote.as_mut() {
-                    self.dirty |= r.write(x, y, w, h, &data);
-                }
-                Ok(())
-            }
-            (Phase::Waiting | Phase::Running, ViewEvent::Ended { reason }) => {
-                let phase = match reason {
-                    EndReason::Refused => Phase::Refused,
-                    other => Phase::Ended(other),
-                };
-                self.leave(phase)
-            }
-            _ => Ok(()),
-        }
     }
 }

@@ -8,7 +8,7 @@
 use super::input::PointerGrab;
 use super::{ClientId, State, SurfaceKey};
 use crate::decor::Part;
-use crate::keymap::{self, Output as KeyOutput};
+use crate::keymap::{self, Layout as KeyLayout, Output as KeyOutput};
 use ultar_hal::KeyState;
 use ultar_surface::proto::{ErrorCode, Event, Modifiers, OutputId, Rights, ViewerInput};
 
@@ -135,7 +135,9 @@ impl State {
                     (true, false) => KeyState::Released,
                     (false, false) => return,
                 };
+                self.keyboard.far_key = true;
                 self.key(code, state);
+                self.keyboard.far_key = false;
             }
             ViewerInput::Text(text) => self.type_text(&text),
         }
@@ -258,7 +260,7 @@ impl State {
     fn window_key(&mut self, window: SurfaceKey, code: u16, down: bool, modifiers: u8) {
         let modifiers = Modifiers(modifiers);
         let (output, serial) = if down {
-            let output = keymap::translate(self.key_layout(), code, modifiers, false);
+            let output = keymap::translate(KeyLayout::English, code, modifiers, false);
             (output, self.user_serial(window.client))
         } else {
             (KeyOutput::None, self.next_serial())

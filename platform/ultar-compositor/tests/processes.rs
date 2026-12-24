@@ -87,6 +87,29 @@ fn ultar_ui_app_in_its_own_process() {
     assert!(hit.is_some(), "button reachable by pointer: {:?}", app.seen);
 }
 
+/// An app that draws its text itself (editor, document, table) has no field for the text the
+/// compositor types as a whole: it gets every character as a key. The Arabic key left of "ى"
+/// writes two letters that way.
+#[test]
+fn a_key_that_writes_two_letters_reaches_an_app_without_a_field() {
+    let mut comp = compositor(test_config(), &[(1024, 640)]);
+    let dir = temp_dir("typed");
+    let socket = listen(&mut comp, &dir);
+    let mut app = spawn(testclient(), &[socket.to_str().unwrap(), "typed", "Page"]);
+    assert!(app.wait_line(&mut comp, "drawn", WAIT), "{:?}", app.seen);
+    assert!(pump_until(&mut comp, WAIT, |c| c.state.focus.is_some()));
+    for code in [30, 48, 57] {
+        key(&mut comp, code, true);
+        key(&mut comp, code, false);
+    }
+    let last = app.wait_line(&mut comp, "typed Space", WAIT);
+    assert!(last, "{:?}", app.seen);
+    let typed: Vec<&str> = (app.seen.iter())
+        .filter_map(|l| l.strip_prefix("typed "))
+        .collect();
+    assert_eq!(typed, ["Char('ش')", "Char('ل')", "Char('ا')"]);
+}
+
 /// What the person opens from an app comes up with the keyboard: the app buys a token with the
 /// click (`UiWindow::activation_token`), the started one presents it (`ULTAR_ACTIVATION_TOKEN`, as
 /// the launcher hands it over). A click buys one token, and a window that opens by itself stays

@@ -7,6 +7,7 @@ mod common;
 use common::*;
 use std::time::Duration;
 use ultar_compositor::geom::Rect;
+use ultar_compositor::keymap::Layout as KeyLayout;
 use ultar_compositor::viewed_frame;
 use ultar_compositor::{Compositor, Config, RightsTable};
 use ultar_surface::proto::{
@@ -345,6 +346,35 @@ fn text_arrives_in_every_script_whatever_the_layout() {
     let typed = keys(&mut app, &mut comp);
     assert_eq!(typed[1], (46, 1, u32::from('c')));
     assert_eq!(comp.state.keyboard.modifiers & Modifiers::CTRL, 0);
+}
+
+/// Ctrl+Z of the viewer is Ctrl+Z here, also where the keyboard has Y in that place: the codes
+/// of a shortcut are places on a US keyboard, not on this one.
+#[test]
+fn a_shortcut_means_its_letter_on_a_german_keyboard_too() {
+    let mut comp = desktop();
+    comp.state.config.layouts = vec![KeyLayout::German];
+    comp.state.keyboard.layout_index = 0;
+    let mut app = Peer::hello_as(&mut comp, APP);
+    app.window(&mut comp, 1, RED);
+    let id = newest(&comp);
+    let mut viewer = Peer::hello_as(&mut comp, SCREEND);
+    picture(&mut viewer, &mut comp, window(id, true)).unwrap();
+    app.take();
+    for window in [id, 0] {
+        for (code, down) in [(29, true), (44, true), (44, false), (29, false)] {
+            let press = ViewerInput::Key { code, down };
+            does(&mut viewer, &mut comp, window, press);
+        }
+        let typed = keys(&mut app, &mut comp);
+        assert_eq!(typed[1], (44, 1, u32::from('z')), "window {window}");
+    }
+    // the hand on this device still has its own layout
+    for code in [29, 44] {
+        key(&mut comp, code, true);
+    }
+    let typed = keys(&mut app, &mut comp);
+    assert_eq!(typed[1], (44, 1, u32::from('y')));
 }
 
 fn lock(comp: &mut Compositor) -> Peer {

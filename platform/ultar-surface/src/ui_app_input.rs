@@ -1,14 +1,17 @@
 //! What an app asks of its window for itself, not for a widget: the clipboard text for its
-//! own text (the editor), and the pointer over pictures it draws itself.
+//! own text (the editor), what the person types into it, and the pointer over pictures it
+//! draws itself.
 
-use super::{UiWindow, MAX_UNHANDLED, TEXT_MIME};
+use super::{text_input, UiWindow, MAX_UNHANDLED, TEXT_MIME};
 use crate::client::ClientError;
 use crate::proto::Request;
 use std::time::Duration;
-use ultar_ui::event::Event as UiEvent;
+use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers};
 
 /// How long a window waits for the compositor's answer to [`UiWindow::activation_token`].
 const TOKEN_WAIT: Duration = Duration::from_millis(300);
+/// Most characters of typed text that wait for the app as keys.
+const MAX_TYPED: usize = 1024;
 
 /// The app's own input.
 #[derive(Default)]
@@ -102,6 +105,48 @@ impl UiWindow {
     /// The clipboard text asked for with [`UiWindow::request_paste`], once it arrived.
     pub fn take_pasted(&mut self) -> Option<String> {
         self.app.pasted.take()
+    }
+
+    /// Text the compositor typed as a whole: the Arabic key that writes two letters, a composed
+    /// accent, the on-screen keyboard, the viewer of a remote session. The focused field takes
+    /// it like a paste. An app that draws its text itself has no field: there every character
+    /// is the key that types it.
+    pub(super) fn typed(&mut self, text: &str) -> Vec<Action> {
+        if text_input::in_field(&self.ui) {
+            return self.ui.paste(text);
+        }
+        let press = |c| UiEvent::Key {
+            key: match c {
+                '\n' | '\r' => Key::Enter,
+                '\t' => Key::Tab,
+                ' ' => Key::Space,
+                c => Key::Char(c),
+            },
+            modifiers: Modifiers::default(),
+        };
+        let keys = text.chars().map(press);
+        keys.flat_map(|key| self.feed(key, MAX_TYPED)).collect()
+    }
+
+    /// Something the person did, for the widget tree: the app's own keys
+    /// ([`UiWindow::set_shortcuts`]) pass it, and a key it does not use waits for the app, at
+    /// most `room` of them ([`UiWindow::take_unhandled_keys`]).
+    pub(super) fn feed(&mut self, event: UiEvent, room: usize) -> Vec<Action> {
+        let free = self.unhandled.len() < room;
+        if free && self.shortcuts.is_some_and(|f| f(&event)) {
+            self.key_input = true;
+            self.unhandled.push(event);
+            return Vec::new();
+        }
+        let key = matches!(event, UiEvent::Key { .. });
+        if !matches!(event, UiEvent::Modifiers { .. }) {
+            self.key_input = key;
+        }
+        let response = self.ui.handle(event);
+        if key && free && !response.consumed {
+            self.unhandled.push(event);
+        }
+        response.actions
     }
 
     pub(super) fn note_pointer(&mut self, event: &UiEvent) {

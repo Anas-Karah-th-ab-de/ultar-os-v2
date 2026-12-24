@@ -376,10 +376,8 @@ impl UiWindow {
         if let Some(actions) = self.pasted(event).or_else(|| self.looked(event)) {
             return Ok(actions);
         }
-        // Text typed on the on-screen keyboard (or a layout's composed text) goes into the
-        // focused field like a paste.
         if let Event::Text { text, .. } = event {
-            return Ok(self.ui.paste(text));
+            return Ok(self.typed(text));
         }
         match event {
             Event::PointerButton {
@@ -406,24 +404,7 @@ impl UiWindow {
         match translate(event, self.pointer) {
             Some(ui_event) => {
                 self.note_pointer(&ui_event);
-                if self.shortcuts.is_some_and(|f| f(&ui_event))
-                    && self.unhandled.len() < MAX_UNHANDLED
-                {
-                    self.key_input = true;
-                    self.unhandled.push(ui_event);
-                    return Ok(Vec::new());
-                }
-                if !matches!(ui_event, UiEvent::Modifiers { .. }) {
-                    self.key_input = matches!(ui_event, UiEvent::Key { .. });
-                }
-                let response = self.ui.handle(ui_event);
-                if !response.consumed && matches!(ui_event, UiEvent::Key { .. }) {
-                    // An app reads them with `take_unhandled_keys`; a bounded queue.
-                    if self.unhandled.len() < MAX_UNHANDLED {
-                        self.unhandled.push(ui_event);
-                    }
-                }
-                Ok(response.actions)
+                Ok(self.feed(ui_event, MAX_UNHANDLED))
             }
             None => Ok(Vec::new()),
         }
