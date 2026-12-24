@@ -292,7 +292,7 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric) and
 # PCI Express logic (hot-plug slots, setting up what is plugged in, errors; a simulated tree) and
 # the cards QEMU has no model of, played by registers that also fail (iwl-pcie: BE200 with its firmware, ixgbe: 82599/E610)
-# and the firmware's ACPI tables read as data (acpi)
+# and the firmware's ACPI tables read as data (acpi), USB cameras: descriptors, pictures from payloads (uvc)
 # and the block runs of ext4 files read and written piece by piece (drivers/kernel/ext4)
 # and the VT-d arithmetic: identity pages without reaching past a region, context entries, domain ids (drivers/kernel/iommu)
 # and which processor mitigations a CPU needs (drivers/kernel/cpu-schutz)
@@ -303,7 +303,7 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and IPv6: neighbour discovery, autoconfiguration, the barrier (drivers/kernel/ip6)
 # and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 # and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
-for crate in intel-gt intel-npu usb4 pcie acpi uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl iwl-pcie ixgbe tcp ip6 firewall usbnetz fatw; do
+for crate in intel-gt intel-npu usb4 pcie acpi uac uvc dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl iwl-pcie ixgbe tcp ip6 firewall usbnetz fatw; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -788,7 +788,7 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | brief || gate_faile
 # card, without gaps (usb-ton-e2e.sh, USB-TON-E2E: ALLES OK). Recording needs a real card.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | brief || gate_failed
 # Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks; the
-# scripted USB camera (kamera-usb.py) over an isochronous and over a bulk endpoint delivers its pictures
+# scripted USB camera (kamera-usb.py) over an isochronous and over a bulk endpoint delivers its pictures, also without MJPEG
 # (kamera-e2e.sh; KAMERA_USB=<vid>:<pid> passes a real camera in, KAMERA-E2E: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | brief || gate_failed
 # Installer mode: whole-disk nodes only on an installation medium, only for the installer's identity, the

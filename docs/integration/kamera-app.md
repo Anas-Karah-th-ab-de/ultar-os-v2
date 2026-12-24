@@ -100,6 +100,8 @@ Bekannte Grenzen:
   benannt hat (`.jpg`, `.avi` in den Ordnern `Kamera`; eine laufende Aufnahme `.part` nicht), höchstens 60 Aufnahmen,
   kleine Bilder mit höchstens 96 Pixel Kante und höchstens 8 MB gelesen je Datei; Löschen, Teilen und Bearbeiten
   bleiben in „Bilder“ und „Medien“ – die Kamera bekommt dafür keine weiteren Rechte, nur `launcher.start`.
+* Kameras ohne MJPEG (24.12.2026, Zweig `offen/w4-treiber`): der Kern-Knoten gibt ihr Bild unkomprimiert (YUY2, NV12, bis 1280×720);
+  `ultar-camerad` macht daraus einmal für alle Leser ein JPEG (`source.rs`, Güte 85). App und Anruf merken davon nichts.
 * Bildstrom: `ultar-camerad` liest jedes Bild einmal vom Kern-Knoten und reicht dasselbe JPEG an alle Leser gleicher
   Größe weiter (Kamera-App, Videoanruf, Android-Apps); je Leser wird das komprimierte JPEG in den Stromsockel kopiert
   (bei 720p grob 1 MB/s je Leser; gemessen 23.12.2026, Linux, `ultar-camerad` `tests/throughput.rs`: 30 Bilder/s ohne Verlust, Verzögerung im Median 0,12 ms, ungebremst 191 Bilder/s und 35 MB/s) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
