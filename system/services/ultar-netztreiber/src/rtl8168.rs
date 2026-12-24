@@ -271,8 +271,8 @@ impl<'a> Card<'a> {
         // standard gap, unlimited DMA burst; own address, broadcast, groups
         self.w32(TCR, 3 << 24 | 7 << 8);
         self.w32(RCR, 1 << 1 | 1 << 2 | 1 << 3 | 7 << 8 | 7 << 13);
-        self.w32(MAR0, 0);
-        self.w32(MAR0 + 4, 0);
+        self.w32(MAR0, u32::MAX);
+        self.w32(MAR0 + 4, u32::MAX);
         self.w8(CR9346, 0);
     }
 

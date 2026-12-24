@@ -176,6 +176,13 @@ pub trait NetDev: Send {
     fn tx_full(&self) -> bool {
         false
     }
+    /// An interface without an Ethernet behind it (a tunnel, svcdev/tun.rs): no neighbours, no DHCP, no
+    /// IPv6 autoconfiguration.
+    fn tunnel(&self) -> bool {
+        false
+    }
+    /// The interface got its address (a tunnel has a link from then on).
+    fn set_up(&mut self) {}
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
@@ -223,6 +230,21 @@ pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
     let mut nl = NET.lock();
     let i = nl.iter().position(|d| d.name() == name)?;
     Some(core::mem::replace(&mut nl[i], Box::new(NetGone(String::from(name)))))
+}
+
+/// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
+pub fn add_net(dev: Box<dyn NetDev>) -> usize {
+    let mut nl = NET.lock();
+    match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
+        Some(i) => {
+            nl[i] = dev;
+            i
+        }
+        None => {
+            nl.push(dev);
+            nl.len() - 1
+        }
+    }
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)

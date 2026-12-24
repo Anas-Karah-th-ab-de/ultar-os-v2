@@ -1,4 +1,4 @@
-//! Route netlink (`AF_NETLINK`/`NETLINK_ROUTE`), read only: the dumps of links, IPv4 addresses and
+//! Route netlink (`AF_NETLINK`/`NETLINK_ROUTE`), read only: the dumps of links, addresses and
 //! routes that `ip addr`, `ip link` and `ip route` (busybox, iproute2) ask for. Changes over netlink
 //! are refused (`EOPNOTSUPP`): addresses come from DHCP or the network settings (`netd`).
 //!
@@ -30,6 +30,8 @@ const RTM_GETADDR: u16 = 22;
 const RTM_NEWROUTE: u16 = 24;
 const RTM_GETROUTE: u16 = 26;
 const EOPNOTSUPP: i32 = 95;
+const AF_INET: u8 = 2;
+const AF_INET6: u8 = 10;
 
 /// An open netlink socket of this module: its queue, whether it speaks Generic Netlink (`genl.rs`)
 /// and the multicast groups it joined (bit n = group n).
@@ -180,6 +182,9 @@ impl Msg {
     }
 }
 
+/// Writes the messages of one dump.
+type Dump = fn(u32, &mut Vec<u8>);
+
 fn cstr(s: &str) -> Vec<u8> {
     let mut v = Vec::from(s.as_bytes());
     v.push(0);
@@ -212,7 +217,7 @@ fn dump_links(seq: u32, out: &mut Vec<u8>) {
         body[2..4].copy_from_slice(&(if lo { 772u16 } else { 1 }).to_le_bytes());
         body[4..8].copy_from_slice(&index.to_le_bytes());
         body[8..12].copy_from_slice(&flags.to_le_bytes());
-        let mtu: u32 = if lo { 65536 } else { 1500 };
+        let mtu: u32 = if lo { 65536 } else { crate::net::mtu(index as usize - 2) };
         let oper: u8 = if up { 6 } else { 2 };
         Msg::new(RTM_NEWLINK, NLM_F_MULTI, seq, &body)
             .attr(3, &cstr(&name))
@@ -232,7 +237,7 @@ fn prefix(mask: [u8; 4]) -> u8 {
 fn dump_addrs(seq: u32, out: &mut Vec<u8>) {
     let addr = |out: &mut Vec<u8>, index: u32, ip: [u8; 4], plen: u8, scope: u8, label: &str, brd: Option<[u8; 4]>| {
         let mut body = [0u8; 8];
-        body[0] = 2;
+        body[0] = AF_INET;
         body[1] = plen;
         body[3] = scope;
         body[4..8].copy_from_slice(&index.to_le_bytes());
@@ -264,13 +269,48 @@ fn dump_routes(seq: u32, out: &mut Vec<u8>) {
         let len = prefix(r.mask);
         let (scope, proto) = if r.gw == [0; 4] { (253, 2) } else { (0, 16) };
         // family, dst_len, src_len, tos, table main, protocol, scope, type unicast; flags
-        let body = [2, len, 0, 0, 254, proto, scope, 1, 0, 0, 0, 0];
+        let body = [AF_INET, len, 0, 0, 254, proto, scope, 1, 0, 0, 0, 0];
         let mut m = Msg::new(RTM_NEWROUTE, NLM_F_MULTI, seq, &body).attr(15, &254u32.to_le_bytes());
         if len != 0 {
             m = m.attr(1, &r.dst);
         }
         m = if r.gw == [0; 4] { m.attr(7, &c.ip) } else { m.attr(5, &r.gw) };
         m.attr(6, &r.metric.to_le_bytes()).attr(4, &(r.nic as u32 + 2).to_le_bytes()).finish(out);
+    }
+}
+
+/// The IPv6 addresses (`ip6.rs`).
+fn dump_addrs6(seq: u32, out: &mut Vec<u8>) {
+    let addr = |out: &mut Vec<u8>, index: u32, ip: [u8; 16], plen: u8, scope: u8| {
+        let mut body = [AF_INET6, plen, 0x80, scope, 0, 0, 0, 0];
+        body[4..8].copy_from_slice(&index.to_le_bytes());
+        Msg::new(RTM_NEWADDR, NLM_F_MULTI, seq, &body).attr(1, &ip).finish(out);
+    };
+    addr(out, 1, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 128, 254);
+    for (index, _, _, lo, _) in links() {
+        if !lo {
+            for (ip, plen, link_local) in crate::ip6::addresses(index as usize - 2) {
+                addr(out, index, ip, plen, if link_local { 253 } else { 0 });
+            }
+        }
+    }
+}
+
+fn dump_routes6(seq: u32, out: &mut Vec<u8>) {
+    if !host_namespace() {
+        return;
+    }
+    for (dst, len, via, nic) in crate::ip6::routes() {
+        // learned from a router (RTPROT_RA)
+        let body = [AF_INET6, len, 0, 0, 254, 9, 0, 1, 0, 0, 0, 0];
+        let mut m = Msg::new(RTM_NEWROUTE, NLM_F_MULTI, seq, &body).attr(15, &254u32.to_le_bytes());
+        if len != 0 {
+            m = m.attr(1, &dst);
+        }
+        if via != [0; 16] {
+            m = m.attr(5, &via);
+        }
+        m.attr(4, &(nic as u32 + 2).to_le_bytes()).finish(out);
     }
 }
 
@@ -292,10 +332,21 @@ pub fn request(p: &Arc<Pipe>, data: &[u8]) -> i64 {
         let seq = u32::from_le_bytes([h[8], h[9], h[10], h[11]]);
         let mut out = Vec::new();
         let dump = flags & NLM_F_DUMP != 0;
+        // the family asked for (0: all); IPv6 only while it is switched on
+        let family = h[..len].get(16).copied().unwrap_or(0);
+        let v4 = family != AF_INET6;
+        let v6 = matches!(family, 0 | AF_INET6) && crate::ip6::on();
         match typ {
             RTM_GETLINK if dump => dump_links(seq, &mut out),
-            RTM_GETADDR if dump => dump_addrs(seq, &mut out),
-            RTM_GETROUTE if dump => dump_routes(seq, &mut out),
+            RTM_GETADDR | RTM_GETROUTE if dump => {
+                let (four, six): (Dump, Dump) = if typ == RTM_GETADDR { (dump_addrs, dump_addrs6) } else { (dump_routes, dump_routes6) };
+                if v4 {
+                    four(seq, &mut out);
+                }
+                if v6 {
+                    six(seq, &mut out);
+                }
+            }
             _ => {
                 // nlmsgerr: the error and the request's header
                 let err = if matches!(typ, RTM_GETLINK | RTM_GETADDR | RTM_GETROUTE) { -EOPNOTSUPP } else if typ < 16 { 0 } else { -EOPNOTSUPP };

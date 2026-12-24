@@ -295,9 +295,10 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
+# and IPv6: neighbour discovery, autoconfiguration, the barrier (drivers/kernel/ip6)
 # and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 # and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz fatw; do
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -567,6 +568,10 @@ fi
 # DHCP: an address another device has is declined, the next one taken (8.5)
 IMG=out/ultar-kern-esp.img bash tools/kern-test/dhcp-konflikt.sh || gate_failed
 IMG=out/ultar-kern-esp.img bash tools/kern-test/verbund-zwei.sh || gate_failed # two machines: found, paired, files (OFFEN-PLAN 6.2)
+# IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN lock (8.5)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/ipv6-e2e.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/vpn-sperre.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/vpn-e2e.sh || gate_failed
 # Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
 # a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
 # and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port

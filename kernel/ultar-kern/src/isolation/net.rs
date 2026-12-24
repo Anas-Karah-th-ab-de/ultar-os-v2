@@ -20,6 +20,9 @@
 //! The host (namespace 0) without the barrier behaves as before.
 
 use core::sync::atomic::{AtomicU64, Ordering};
+use ultar_firewall::Ip;
+use ultar_ip6::addr::embedded_v4;
+use ultar_ip6::guard::{place, Place};
 
 /// `clone`/`unshare` flag: new network namespace.
 pub const CLONE_NEWNET: u64 = 0x4000_0000;
@@ -34,7 +37,7 @@ pub const PR_ULTAR_NET_GUARD_GET: u64 = 0x554c_5203;
 /// `prctl` option: the caller's network namespace number (0 = the host's).
 pub const PR_ULTAR_NET_NS_GET: u64 = 0x554c_5204;
 
-/// `prctl` option: no network at all for the caller (and so for every later child): `socket(AF_INET)` is
+/// `prctl` option: no network at all for the caller (and so for every later child): `socket(AF_INET)` and `socket(AF_INET6)` are
 /// `EACCES` from now on, loopback included; Unix sockets stay. There is no way to clear it. Returns 0.
 /// (Service files: `netz = "aus"`, OFFEN-PLAN 7.33 a.)
 pub const PR_ULTAR_NET_OFF: u64 = 0x554c_5210;
@@ -127,7 +130,34 @@ impl NetView {
     }
 
     /// May this view send to `ip:port` (connect, a datagram)? `dev` describes this device's addresses.
-    pub fn may_reach(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
+    pub fn may_reach(self, ip: Ip, port: u16, dev: &Device) -> Result<(), i64> {
+        match ip {
+            Ip::V4(a) => self.may_reach4(a, port, dev),
+            Ip::V6(a) => self.may_reach6(a, port, dev),
+        }
+    }
+
+    /// The same for IPv6 (`ultar_ip6::guard`): what is around this device counts as the local
+    /// network even with public addresses, and an address that leads into IPv4 (NAT64) is judged as
+    /// the IPv4 address behind it.
+    fn may_reach6(self, ip: [u8; 16], port: u16, dev: &Device) -> Result<(), i64> {
+        if Ip::V6(ip).is_loopback() {
+            return if self.ns == HOST && self.guard.on() { Err(-EACCES) } else { Ok(()) };
+        }
+        if !self.guard.on() {
+            return if self.ns == HOST { Ok(()) } else { Err(-ENETUNREACH) };
+        }
+        if port == DNS_PORT && crate::ip6::is_dns(ip) {
+            return Ok(());
+        }
+        match place(ip, &crate::ip6::all_own()) {
+            Place::Internet => embedded_v4(ip).map_or(Ok(()), |a| self.may_reach4(a, port, dev)),
+            Place::Lan if self.guard == Guard::Lan => Ok(()),
+            Place::Lan | Place::Closed => Err(-EACCES),
+        }
+    }
+
+    fn may_reach4(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
         if is_loopback(ip) {
             // the loopback of a namespace is its own; the host's is closed to the barrier
             return if self.ns == HOST && self.guard.on() { Err(-EACCES) } else { Ok(()) };
@@ -148,8 +178,8 @@ impl NetView {
 
     /// May this view bind `ip:port`? Inside a namespace every address is its own; on the host the
     /// barrier allows only the wildcard address with a port the kernel chooses (an outgoing socket).
-    pub fn may_bind(self, ip: [u8; 4], port: u16) -> Result<(), i64> {
-        if self.ns == HOST && self.guard.on() && (ip != [0; 4] || port != 0) {
+    pub fn may_bind(self, ip: Ip, port: u16) -> Result<(), i64> {
+        if self.ns == HOST && self.guard.on() && (!ip.is_any() || port != 0) {
             return Err(-EACCES);
         }
         Ok(())

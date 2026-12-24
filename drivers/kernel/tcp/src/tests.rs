@@ -324,3 +324,40 @@ fn udp_length_field_that_does_not_fit() {
     assert_eq!(checksum::udp(A, B, &[0; 7]), None);
     assert!(checksum::udp(A, B, &datagram(b"", None)).is_some(), "an empty datagram is one");
 }
+
+#[test]
+fn udp_over_ipv6_needs_its_checksum() {
+    let (a, b) = ([0x20u8; 16], [0x21u8; 16]);
+    let mut d = [0x9c, 0x40, 0, 53, 0, 13, 0, 0, b'h', b'e', b'l', b'l', b'o'];
+    assert_eq!(checksum::udp6(a, b, &d), None, "none is not allowed");
+    checksum::seal_udp6(a, b, &mut d);
+    assert_ne!(d[6..8], [0, 0]);
+    assert_eq!(checksum::udp6(a, b, &d), Some(&d[..]));
+    assert_eq!(checksum::udp6(b, b, &d), None);
+    d[9] ^= 4;
+    assert_eq!(checksum::udp6(a, b, &d), None);
+    // a segment of TCP: the same sum over the longer addresses
+    let mut s = [7u8; 25];
+    s[16..18].fill(0);
+    let c = checksum::tcp(a, b, &s);
+    s[16..18].copy_from_slice(&c.to_be_bytes());
+    assert!(checksum::tcp_ok(a, b, &s) && !checksum::tcp_ok(a, a, &s));
+}
+
+#[test]
+fn the_segment_size_for_ipv6_is_announced() {
+    assert_eq!(crate::window::syn_options_for(None, 1440).0[..4], [2, 4, 5, 0xa0]);
+    assert_eq!(crate::window::syn_options_for(None, 9000), crate::window::syn_options(None));
+}
+
+#[test]
+fn segments_too_big_for_the_way_go_out_again_without_a_smaller_window() {
+    let mut c = Congestion::new(1 << 20);
+    let before = c.cwnd;
+    c.too_big(14_600);
+    assert_eq!(c.cwnd, before);
+    assert_eq!(c.acked(1_240, 1_240), Act::Resend, "the next hole at once");
+    assert_eq!(c.acked(1_240, 2_480), Act::Resend);
+    assert_eq!(c.acked(12_120, 14_600), Act::Nothing);
+    assert!(!c.recovering());
+}

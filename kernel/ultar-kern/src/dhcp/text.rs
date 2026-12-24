@@ -66,13 +66,21 @@ pub fn ipv4_text(n: usize) -> String {
     t
 }
 
-/// A write to `ultar_ipv4`: `dhcp`, `renew`, `metric auto|<n>`, `route add|del <a.b.c.d>/<nn> [router]
+/// A write to `ultar_ipv4`: `dhcp`, `renew`, `mtu <n>` (a tunnel), `metric auto|<n>`, `route add|del <a.b.c.d>/<nn> [router]
 /// [metric]` or `static <a.b.c.d>/<nn> [router] [dns[,dns2]]`.
 pub fn ipv4_write(n: usize, text: &str) -> Result<(), &'static str> {
     let mut w = text.split_whitespace();
     match w.next() {
         Some("dhcp") => start_dhcp(n),
         Some("renew") => renew(n),
+        // only a tunnel: what goes into it is wrapped once more on its way
+        Some("mtu") => {
+            let m: u32 = w.next().and_then(|m| m.parse().ok()).filter(|m| (576..=1500).contains(m)).ok_or("bad mtu")?;
+            if !NET.lock().get(n).is_some_and(|d| d.tunnel()) {
+                return Err("not a tunnel");
+            }
+            crate::net::set_mtu(n, m);
+        }
         Some("metric") => match w.next() {
             Some("auto") => set_metric(n, None),
             Some(m) => set_metric(n, Some(m.parse().ok().filter(|x| *x <= 9999).ok_or("bad metric")?)),
@@ -101,6 +109,9 @@ pub fn ipv4_write(n: usize, text: &str) -> Result<(), &'static str> {
                 return Err("too many words");
             }
             set_static(n, cfg);
+            if let Some(d) = NET.lock().get_mut(n) {
+                d.set_up();
+            }
         }
         _ => return Err("unknown command"),
     }

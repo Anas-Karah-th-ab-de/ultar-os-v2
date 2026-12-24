@@ -58,6 +58,8 @@ ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
 ultar-usbnetz = { path = "../../drivers/kernel/usbnetz" }
 # firewall rules: rule file, inbound default deny (also per user), outgoing blocks (pure, host-tested)
 ultar-firewall = { path = "../../drivers/kernel/firewall" }
+# IPv6: addresses of both families, neighbour discovery, autoconfiguration (pure, host-tested)
+ultar-ip6 = { path = "../../drivers/kernel/ip6" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)

@@ -12,7 +12,13 @@ pub const MAX_SHIFT: u8 = 14;
 /// The options of our SYN or SYN-ACK: MSS, and with `shift` a NOP and the window scale option.
 /// Returns the bytes and how many of them are used (4 or 8, a multiple of four as the header needs).
 pub fn syn_options(shift: Option<u8>) -> ([u8; 8], usize) {
-    let mut o = [2, 4, (MSS >> 8) as u8, MSS as u8, 1, 3, 3, 0];
+    syn_options_for(shift, MSS)
+}
+
+/// [`syn_options`] announcing segments of at most `mss` bytes (IPv6: 20 bytes less for its header).
+pub fn syn_options_for(shift: Option<u8>, mss: u32) -> ([u8; 8], usize) {
+    let mss = mss.min(MSS);
+    let mut o = [2, 4, (mss >> 8) as u8, mss as u8, 1, 3, 3, 0];
     match shift {
         Some(s) => {
             o[7] = s.min(MAX_SHIFT);

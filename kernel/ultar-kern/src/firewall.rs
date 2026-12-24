@@ -9,7 +9,7 @@
 //!   – es sind die Ports des alten Verbunds, er ist AN, und der Socket gehört seinem Dienst (`VERBUND_NUTZER`).
 //! * Ausgehend ist alles erlaubt, was nicht gesperrt ist (`sperre tcp 25`, `sperre ziel 169.254.169.254`):
 //!   `connect` und `sendto` eines Programms an ein gesperrtes Ziel enden mit `EPERM`.
-//! * Ping-Antworten nur, wenn `ping an`.
+//! * Ping-Antworten nur, wenn `ping an`; IPv6 nur, wenn `ipv6 an` (`ip6.rs`), offene Ports dort nur für das eigene Netz.
 //! * Loopback (127.0.0.0/8) ist immer erlaubt; ein Rahmen von der Netzkarte mit einer Loopback-Adresse nie, auch keiner
 //!   mit der eigenen Adresse oder einer, die niemand haben kann (0.0.0.0, Gruppe, Rundruf), als Absender.
 
@@ -17,8 +17,8 @@ use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 pub use ultar_firewall::Ziel;
-pub use ultar_firewall::{gebunden_fuer, ipv4, ICMP};
-use ultar_firewall::Regeln;
+pub use ultar_firewall::{gebunden_fuer, gebunden_fuer6, ipv4, ICMP};
+use ultar_firewall::{Ip, Regeln};
 
 static REGELN: Mutex<Regeln> = Mutex::new(Regeln::new());
 pub static PING: AtomicBool = AtomicBool::new(false);
@@ -29,15 +29,26 @@ static BESCHAEDIGT: AtomicU64 = AtomicU64::new(0);
 pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
 /// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe
-pub fn eingehend_erlaubt(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> bool {
+pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel) -> bool {
+    let erlaubt = match src {
+        Ip::V4(a) => eingehend4(proto, a, dport, ziel),
+        // über IPv6 ist ein offener Port nur aus dem eigenen Netz zu erreichen; der alte Verbund spricht nur IPv4
+        Ip::V6(a) => {
+            let nah = crate::ip6::near(a);
+            REGELN.lock().eingehend6(proto, a, nah, dport, ziel)
+        }
+    };
+    if !erlaubt {
+        VERWORFEN.fetch_add(1, Ordering::Relaxed);
+    }
+    erlaubt
+}
+
+fn eingehend4(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> bool {
     if crate::verbund::aktiv() && ultar_firewall::verbund_offen(proto, dport, ziel) {
         return true;
     }
-    if REGELN.lock().eingehend(proto, src, dport, ziel) {
-        return true;
-    }
-    VERWORFEN.fetch_add(1, Ordering::Relaxed);
-    false
+    REGELN.lock().eingehend(proto, src, dport, ziel)
 }
 
 /// darf ein Rahmen, der über eine Netzkarte kam, angesehen werden? (nie mit Loopback-Absender oder
@@ -50,8 +61,17 @@ pub fn von_karte(src: [u8; 4], dst: [u8; 4]) -> bool {
     false
 }
 
+/// [`von_karte`] für IPv6
+pub fn von_karte6(src: [u8; 16], dst: [u8; 16]) -> bool {
+    if ultar_firewall::von_karte_gueltig6(src, dst) && !crate::ip6::own(src) {
+        return true;
+    }
+    VERWORFEN.fetch_add(1, Ordering::Relaxed);
+    false
+}
+
 /// darf ein Programm an `dst`:`dport` senden bzw. sich dorthin verbinden?
-pub fn ausgehend_erlaubt(proto: u8, dst: [u8; 4], dport: u16) -> bool {
+pub fn ausgehend_erlaubt(proto: u8, dst: Ip, dport: u16) -> bool {
     if REGELN.lock().ausgehend(proto, dst, dport) {
         return true;
     }
@@ -78,7 +98,9 @@ pub fn befehl(z: &str) -> Result<String, String> {
     let mut r = REGELN.lock();
     let antwort = r.befehl(z).map_err(|e| String::from(e.text()))?;
     PING.store(r.ping(), Ordering::Relaxed);
+    let ipv6 = r.ipv6();
     drop(r);
+    crate::ip6::switch(ipv6);
     crate::kprintln!("[firewall] {antwort}");
     Ok(antwort)
 }
@@ -98,7 +120,9 @@ pub fn laden() {
         let mut r = REGELN.lock();
         let fehler = r.laden(core::str::from_utf8(&d).unwrap_or(""));
         PING.store(r.ping(), Ordering::Relaxed);
+        let ipv6 = r.ipv6();
         drop(r);
+        crate::ip6::switch(ipv6);
         for (zeile, f) in fehler {
             crate::kprintln!("[firewall] /etc/ultar/firewall Zeile {zeile}: {} - uebergangen", f.text());
         }

@@ -83,6 +83,8 @@ pub enum FdKind {
     Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
+    /// Tunnel interface `/dev/net/tun` (svcdev/tun.rs)
+    Tun(Arc<crate::svcdev::tun::TunFd>),
     /// Virtual input devices `/dev/ultar/uinput` (svcdev/uinput.rs)
     Uinput(Arc<crate::svcdev::uinput::UinputFd>),
     /// GPU render node `/dev/dri/renderD128` (svcdev/dri.rs)
@@ -208,6 +210,7 @@ impl Fd {
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
             FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
+            FdKind::Tun(t) => FdKind::Tun(t.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
             FdKind::Uinput(u) => FdKind::Uinput(u.clone()),
             FdKind::Dri(d) => FdKind::Dri(d.clone()),

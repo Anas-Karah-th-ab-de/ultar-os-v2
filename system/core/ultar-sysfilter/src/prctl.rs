@@ -158,6 +158,18 @@ mod tests {
 
     const OHNE: [u64; 4] = [0; 4];
 
+    /// Was die volle Engine des Browsers ruft (am 24.12.2026 nachgesehen: WebKit 2.54 `OSAllocatorPOSIX.cpp`,
+    /// `VMAllocate.h`; die Aufrufe in JavaScriptCore, GLib, GStreamer und glibc im Maschinencode): was wirken
+    /// muss, wird angenommen; die Namen für Speicherbereiche sind ein Wunsch, dessen Antwort WebKit nicht liest.
+    #[test]
+    fn webkit_bekommt_was_es_braucht() {
+        const PR_SET_VMA: u64 = 0x5356_4d41;
+        assert_eq!(lesen(15, [1, 0, 0, 0]), Ok(Linux::SetName(1)));
+        assert_eq!(lesen(16, [1, 0, 0, 0]), Ok(Linux::GetName(1)));
+        assert_eq!(lesen(4, [1, 0, 0, 0]), Ok(Linux::SetDumpable(true)));
+        assert_eq!(lesen(PR_SET_VMA, [0, 4096, 4096, 1]), Err(-EINVAL));
+    }
+
     #[test]
     fn unbekanntes_ist_einval() {
         let bekannt = [1, 2, 3, 4, 7, 8, 15, 16, 23, 24, 39];

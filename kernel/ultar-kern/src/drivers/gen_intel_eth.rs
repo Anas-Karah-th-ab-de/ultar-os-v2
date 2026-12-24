@@ -163,8 +163,8 @@ impl Driver for Drv {
         w(m, RDLEN, (N * 16) as u32);
         w(m, RDH, 0);
         w(m, RDT, (N - 1) as u32);
-        // EN, BAM (Rundsendungen), SECRC (CRC entfernen), 2-KB-Puffer
-        w(m, RCTL, (1 << 1) | (1 << 15) | (1 << 26));
+        // EN, MPE (alle Gruppen: mDNS, IPv6-Nachbarsuche), BAM (Rundsendungen), SECRC (CRC entfernen), 2-KB-Puffer
+        w(m, RCTL, (1 << 1) | (1 << 4) | (1 << 15) | (1 << 26));
         // Sendering
         let tx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
         let tx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;

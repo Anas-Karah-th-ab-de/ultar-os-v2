@@ -569,6 +569,11 @@ pub fn link_changes(n: usize) -> u32 {
     with_if(n, |s| s.link_changes)
 }
 
+/// The metric in force on interface `n`.
+pub fn metric(n: usize) -> u32 {
+    with_if(n, |s| s.metric)
+}
+
 /// The address interface `n` holds (DHCP or static), whether or not it is the active one.
 pub fn if_config(n: usize) -> Option<Config> {
     with_if(n, |s| s.cfg)

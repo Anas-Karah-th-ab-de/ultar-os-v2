@@ -5,6 +5,7 @@
 
 use crate::conf::{self, TunnelConf};
 use crate::tunnel::{Tunnel, TunnelError};
+use crate::ultar;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -22,6 +23,9 @@ use ultar_svckit::{store, Bus, Service};
 pub const TICK: Duration = Duration::from_secs(2);
 /// A handshake younger than this means "up".
 pub const UP_WITHIN: Duration = Duration::from_secs(180);
+/// Ticks between two attempts to start a wanted tunnel whose server's name was not found (no
+/// network yet, as at the start of the device).
+const RETRY_TICKS: u32 = 5;
 
 /// What is kept across restarts.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
@@ -41,6 +45,8 @@ pub struct VpnService {
     tunnel: Option<Tunnel>,
     active: Option<String>,
     failed: bool,
+    /// ticks until the wanted tunnel is tried again (`None`: no attempt is due)
+    retry: Option<u32>,
     index: u32,
     last: Option<VpnState>,
 }
@@ -80,6 +86,7 @@ impl VpnService {
             tunnel: None,
             active: None,
             failed: false,
+            retry: None,
             index: std::process::id(),
             last: None,
         }
@@ -96,10 +103,11 @@ impl VpnService {
     /// The state as published.
     pub fn state(&self) -> VpnState {
         let stats = self.tunnel.as_ref().map(|t| t.stats()).unwrap_or_default();
-        let status = match (&self.tunnel, self.failed) {
+        let status = match (&self.tunnel, self.failed && self.retry.is_none()) {
             (Some(_), _) if stats.handshake_age.is_some_and(|a| a < UP_WITHIN) => VpnStatus::Up,
             (Some(_), _) => VpnStatus::Connecting,
             (None, true) => VpnStatus::Failed,
+            (None, false) if self.retry.is_some() => VpnStatus::Connecting,
             (None, false) => VpnStatus::Off,
         };
         let active = self.active.as_ref().and_then(|n| self.profiles.get(n));
@@ -179,8 +187,10 @@ impl VpnService {
         }
         self.tunnel = None;
         self.failed = false;
+        self.retry = None;
         if !on {
             self.wish.on = false;
+            ultar::unlock(&self.root);
             return VpnOutcome::Done;
         }
         let only = (self.profiles.len() == 1)
@@ -211,10 +221,22 @@ impl VpnService {
                 self.failed = true;
                 VpnOutcome::Unavailable
             }
-            Err(_) => {
+            Err(e) => {
                 self.failed = true;
+                self.retry = (e == TunnelError::Resolve).then_some(RETRY_TICKS);
                 VpnOutcome::Failed
             }
+        }
+    }
+
+    /// One tick passed: a wanted tunnel whose server was not found is tried again when it is due.
+    fn try_again(&mut self) {
+        match self.retry {
+            Some(0) => {
+                self.set(true, None);
+            }
+            Some(n) => self.retry = Some(n - 1),
+            None => {}
         }
     }
 
@@ -226,7 +248,9 @@ impl VpnService {
         if self.active.as_deref() == Some(name) {
             self.tunnel = None;
             self.active = None;
+            self.retry = None;
             self.wish.on = false;
+            ultar::unlock(&self.root);
         }
         if self.wish.last.as_deref() == Some(name) {
             self.wish.last = None;
@@ -257,7 +281,10 @@ impl Service for VpnService {
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
-        if self.wish.on && self.set(true, None) != VpnOutcome::Done {
+        if !self.wish.on {
+            // (the lock outlives this service: it may have ended between the wish and the lock)
+            ultar::unlock(&self.root);
+        } else if self.set(true, None) != VpnOutcome::Done {
             bus.log(Record::new(Level::Warn, "vpn.not_restored"));
         }
         self.publish(bus);
@@ -300,6 +327,7 @@ impl Service for VpnService {
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
+        self.try_again();
         self.publish(bus);
     }
 }
