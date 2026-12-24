@@ -1,6 +1,6 @@
 # Produktionsabnahme x86-64-Desktop
 
-Stand: 23.12.2026 · geprüft gegen `main` cc082070e und dem Zweig `offen/zug4-prod` · Art: Stand · Gilt: ja
+Stand: 24.12.2026 · geprüft gegen `main` (#230) und dem Zweig `offen/zug-abschluss-24-12` · Art: Stand · Gilt: ja
 
 Abschlussbericht zum Auftrag PROD-1 des Inhabers. Aufgaben und Sperren stehen in `PRODUCTION-READINESS.md`, Einzelheiten je Nummer nur in
 `OFFEN-PLAN.md`. Hier steht, was belegt ist und was nicht. QEMU gilt nicht als Hardwarebeleg.
@@ -8,7 +8,7 @@ Abschlussbericht zum Auftrag PROD-1 des Inhabers. Aufgaben und Sperren stehen in
 ## A. Gesamtstatus
 
 **`NOT PRODUCTION READY`** (Abschnitt F). Der Code ist in QEMU und unter Linux weit geprüft. Auf dem Referenzgerät ist der heutige Stand
-zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bestanden (Abschnitt D), mit Laborkern und ohne Secure Boot. Einen Release-Kandidaten gibt es nicht.
+zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bestanden (Abschnitt D), mit Laborkern, ohne und mit Secure Boot. Einen Release-Kandidaten gibt es nicht.
 
 ## B. Erledigt (23.12.2026)
 
@@ -27,6 +27,8 @@ zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bes
 | Helfer | 84 eingeschleuste Anweisungen, ohne Ja geschah nichts | 6 | c97d91ec2 | `injektion.sh`, ein Modell | Linux |
 | Lieferkette | SBOM, signierte Herkunft, Quelltextpaket | 7 | 246bc53db | Lieferprobe, Wegwerfschlüssel | Linux |
 | Lebenszyklus am Gerät | Installation, Update, Rückfall, Rettung, Reparatur; fünf Fehler gefunden und behoben | 0 | 4f9594c70 | `tools/geraet-lebenszyklus/`, 64 Prüfungen | G1 |
+| Lebenszyklus am Gerät mit Secure Boot | dieselben zwölf Phasen mit Prüfschlüssel; unsigniert und fremd signiert abgewiesen | 0 | f0dbc36ac | `tools/geraet-lebenszyklus/`, 64 Prüfungen; Kamerabild der Abweisung | G1 |
+| Eigene Lizenz | `LICENSE`, im Abbild enthalten und dort geprüft | 0 | 031c95579 | `lieferkette.py` | Linux |
 | Abbild | auf zwei Rechnern bitgleich | 7, 0 | ef44146df | CI-Lauf 51325448289 | CI |
 | Zusammenführung | Zug 1 mit allen Pflichtprüfungen grün auf `main` | 0 | cc082070e | CI-Läufe 51325448289, 51338956463 | CI |
 
@@ -36,9 +38,9 @@ zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bes
 |---|---|---|---|---|---|
 | Release-Kandidat | kritisch | Abnahme gilt nur für ausgelieferte Dateien | kein Tag, keine Produktionssignatur | Inhaber | Tag setzen, Abnahme darauf wiederholen |
 | Lizenz von Ultar Office | hoch | Pflichten der AGPL bei Weitergabe von Ultar Office | eigene Teile sind mit ibisOffice (AGPL-3.0) verbunden | – | Entscheidung des Inhabers vom 24.12.2026: wird nicht weiter verfolgt; betrifft nur die Komponente, nicht das Grundabbild. Projektlizenz: `LICENSE` (24.12.2026, nicht anwaltlich geprüft) |
-| Secure Boot und TPM am G1 | hoch | Schutz der Daten nur nachgebildet belegt | am Gerät ausgeschaltet | Installation am G1 | eigener Lauf mit Wiederherstellungsplan |
+| Secure Boot mit Lieferschlüssel | hoch | mit dem heutigen Stand nur mit Prüfschlüssel belegt | kein signierter Release-Kandidat | Inhaber | Lauf auf dem Release-Kandidaten |
 | Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
-| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | nicht gelaufen | Installation am G1 | Lauf mit Last und Messung |
+| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | 30 min bestanden, 72 h laufen bis 27.12.2026 | – | Lauf mit Last und Messung |
 | Eine Person für alles | hoch | Fehler oder Missbrauch ohne Gegenprüfung | keine zweite Person | Inhaber | zweite Person, `enforce_admins` |
 | Signierrechner führt CI-Läufe aus | hoch | Prüfcode erreicht den Rechner mit Schlüsseln | gemeinsame Nutzung | Inhaber | Runner dort abschalten |
 | Intel-Grafik ohne Neustart nach Absturz | mittel | Bild steht, Neustart nötig | Treiber im Kern | – | Neustart bauen oder Einschränkung festlegen |
@@ -87,7 +89,27 @@ nicht bestanden. Fünfter Lauf, Paket 9014 aus 4f9594c70, Stick 1e57736bda714814
 | abschluss | Daten gleich, Konto da, `e2fsck` ohne Befund | 10 | **bestanden** (zweite Auswertung, siehe unten) |
 
 Die erste Auswertung von abschluss meldete einen Fehler: nie geschriebene Kopien der freigehaltenen Gruppentabelle (Inode 7) zählten als Inhalt. Die
-Auswertung wurde berichtigt und auf derselben Platte wiederholt. Wiederholung des ganzen Laufs: keine.
+Auswertung wurde berichtigt und auf derselben Platte wiederholt.
+
+**Sechster Lauf, Secure Boot an** (Firmware im Benutzermodus, zusätzlicher Prüfschlüssel „Ultar OS db (laboratory)“ in `db`, Ablauf und Rückweg in
+`integration/secure-boot.md`), Paket 9015 aus f0dbc36ac, Stick 8c7e68947fd0bd2f…, Kern 03fae723f4a46021…, 24.12.2026 02:01 bis 02:37 MEZ:
+
+| Schritt | Ist | Prüfungen | Entscheidung |
+|---|---|---|---|
+| alle zwölf Phasen wie oben | jede im ersten Anlauf, `/data` jedes Mal mit dem TPM geöffnet, Daten gleich, `e2fsck` ohne Befund | 64 | **bestanden** |
+| unsignierter Lader | Firmware: „Secure Boot Violation“, danach Ubuntu | 1, Kamera | **bestanden** |
+| fremd signierter Lader | Firmware: „Secure Boot Violation“, danach Ubuntu | 1, Kamera | **bestanden** |
+
+**Dauerlauf**, dasselbe installierte System (Fassung 9016), Secure Boot an, Last aus `dauerlast` (Netz, Programmstarts, Dateien):
+
+| Lauf | Ist | Prüfungen | Entscheidung |
+|---|---|---|---|
+| 30 min, 24.12.2026 02:46 bis 03:17 MEZ | freier Speicher am Ende wie am Anfang, kein Dienst neu gestartet, keine DMA abgewiesen, Daten gleich, `e2fsck` ohne Befund | 16 | **bestanden** |
+| 72 h, Beginn 24.12.2026 03:26 MEZ | läuft | – | **offen** |
+
+Dabei gefunden: Die Uhr der Sperre blieb ohne Eingabe stehen (7.35 q); behoben und unter Linux geprüft, im laufenden Abbild noch nicht enthalten.
+
+Nicht geprüft: Start mit einem Lieferschlüssel, Verweigerung des TPM nach geänderter Startkette, WLAN-Verbindung.
 
 Ältere Geräteläufe (0.9.8, 0.9.9, bis 21.12.) stehen in `STAND.md`; für den heutigen Stand zählen sie nicht.
 
@@ -100,20 +122,20 @@ Einschätzung, keine Messung. Ohne Gerätebeleg höchstens 7.
 | Architektur | 7 | klare Trennung von Kern, Diensten und Apps; Grafik im Kern |
 | Kernel | 6 | viele Tore grün; drei schwere Fehler erst an diesem Tag gefunden |
 | Hardware und Treiber | 5 | Neustart nach Fehlern in QEMU; nur ein Gerätetyp |
-| Installation, Update, Wiederherstellung | 7 | QEMU vollständig, Gerät einmal ganz bestanden, ohne Secure Boot |
+| Installation, Update, Wiederherstellung | 7 | QEMU vollständig, Gerät zweimal ganz bestanden, einmal mit Secure Boot |
 | Sicherheit | 6 | Offline-Wurzel, Netzsperre; keine Prüfung von außen |
-| Startkette und Schlüssel | 6 | getrennte Wurzel; Secure Boot am Gerät mit diesem Stand offen |
+| Startkette und Schlüssel | 7 | getrennte Wurzel; Secure Boot und TPM am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | Stromausfall an 60 Stellen ohne Verlust; am Gerät offen |
-| Stabilität | 4 | 30 min Dauerlast; 72 h und Nächte fehlen |
+| Stabilität | 4 | 30 min Dauerlast in QEMU und am Gerät; 72 h und Nächte fehlen |
 | Apps und Oberfläche | 6 | Funktionen geprüft; Kamera, Fernzugriff und Drucken nicht |
 | KI-Helfer | 6 | nichts ohne Ja; ein Modell geprüft, nicht am Gerät |
 | CI und Lieferkette | 6 | bitgleiches Abbild, SBOM; Prüfungen teils unter Last unstet |
-| Betrieb und Recht | 3 | Lizenz ungeklärt, eine Person, kein Release-Kandidat |
+| Betrieb und Recht | 3 | eigene Lizenz ohne anwaltliche Prüfung, AGPL-Teil offen, eine Person, kein Release-Kandidat |
 | **Gesamt** | **5** | die Geräteabnahme entscheidet, nicht der Mittelwert |
 
 ## F. Status
 
 `NOT PRODUCTION READY`
 
-Nächste Stufe `LIMITED PILOT READY`: Lebenszyklus am G1 bestanden, Secure Boot und TPM am Gerät belegt, 72 h ohne Ausfall, Lizenz geklärt.
+Nächste Stufe `LIMITED PILOT READY`: Lebenszyklus am G1 (erfüllt), Secure Boot und TPM am Gerät (erfüllt mit Prüfschlüssel), 72 h ohne Ausfall (offen).
 `PRODUCTION CANDIDATE` verlangt zusätzlich 20 grüne Läufe, 14 fehlerfreie Nächte und die Abnahme auf signierten Release-Dateien.

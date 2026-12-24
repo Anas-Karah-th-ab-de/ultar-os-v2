@@ -3,7 +3,7 @@
 //!
 //! When the file is on a FAT start partition (any of them: beside Windows the disk has two), the kernel
 //! * arms the restart deadline ([`crate::apic::arm_deadline`]): after the seconds in the file
-//!   (60…3600, default 300) the machine switches itself off with the clock alarm set a minute ahead
+//!   (60 to [`LAENGSTE_S`], default 300) the machine switches itself off with the clock alarm set a minute ahead
 //!   ([`ende`]; `kalt` in the file: cold restart instead) – the firmware then starts its first boot
 //!   entry again (on server3: Ubuntu), even when nothing in Ultar answers; the timer interrupt does
 //!   this, and [`tick`] does the same from the kernel's loops in case the timer interrupt does not;
@@ -63,6 +63,8 @@ static EARLY_SECS: AtomicU64 = AtomicU64::new(0);
 static NO_IOMMU: AtomicBool = AtomicBool::new(false);
 /// `kalt` in the flag file: the test ends with a cold restart instead of power-off with the clock alarm.
 static KALT: AtomicBool = AtomicBool::new(false);
+/// Longest deadline: 80 hours, room for the 72 h endurance run (OFFEN-PLAN 7.32) and its evaluation.
+const LAENGSTE_S: u64 = 80 * 3600;
 /// Seconds from power-off to the clock alarm that starts the machine again.
 const WECKER_S: u32 = 60;
 /// The firmware path of the flag file (read before the kernel takes over the machine).
@@ -79,7 +81,7 @@ fn seconds(text: &[u8]) -> u64 {
         .and_then(|s| s.split_whitespace().next())
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(300)
-        .clamp(60, 3600)
+        .clamp(60, LAENGSTE_S)
 }
 
 /// The flag file as the firmware read it from the start partition (before the drivers): the test

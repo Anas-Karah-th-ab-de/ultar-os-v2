@@ -1,6 +1,6 @@
 # Produktionsreife x86-64-Desktop: Aufgaben und Abnahme
 
-Stand: 23.12.2026 · geprüft gegen `main` cc082070e und dem Zweig `offen/zug4-prod` · Art: Stand · Gilt: ja
+Stand: 24.12.2026 · geprüft gegen `main` (#230) und dem Zweig `offen/zug-abschluss-24-12` · Art: Stand · Gilt: ja
 
 Zentrale Liste für den Auftrag PROD-1 (Inhaber, 23.12.2026): was bis zur Produktionsabnahme fehlt, wer daran arbeitet, womit es
 abgenommen wird. Der Inhaber hat diese Datei zusätzlich zu `OFFEN-PLAN.md` verlangt; die Einzelheiten je Nummer stehen weiter **nur**
@@ -35,26 +35,26 @@ nachgeprüft · `ACCEPTED` vom Inhaber abgenommen · `OUT_OF_SCOPE` nicht im Umf
 | ID | Nummern | Komponente | Beschreibung | Priorität | hängt ab von | Agent | Stand | Tests | Hardware | Abnahmekriterium | Nachweis | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | PR-01 | 7.34a, B32, V-02 | Startkette | Wurzelschlüssel liegt online: wer den Update-Schlüssel hat, signiert auch Kern und Schlüsselwechsel | kritisch | Verity: Inhaber | 2 | Zeremonie am 23.12. durch den Inhaber, neue Offline-Wurzel im Lader und Kern; Geräte mit alter Wurzel brauchen Neuinstallation; Verity-Unterschlüssel gebaut, nicht eingeschaltet | `test-wurzel.sh`, `freigabe.sh wurzel` | – | echte Zeremonie, Prüfung meldet getrennte Schlüssel | `main` cc082070e | `TESTED_LINUX` |
-| PR-02 | 7.32, 7.29, P5 | Update | Update, Neustart und Rückfall liefen nie am Gerät | kritisch | PR-10, Freigabe G1 | 4 | QEMU grün; Gerätelauf 23.12. in der Installation stehen geblieben | `ab-test.sh`, Ablauf am Gerät | G1 | N→N+1, kaputtes Update, automatische Rückkehr, Daten gleich | QEMU: Lauf 51252626258 | `TESTED_QEMU` |
-| PR-03 | 7.32, 7.26 | TPM | Datenschlüssel im TPM nur mit nachgebildetem TPM belegt | hoch | Freigabe G1 | 2 | QEMU grün, Test am 23.12. gefestigt | `seal-e2e.sh`, Gerätelauf mit PIN | G1 | öffnet mit PIN, verweigert nach geänderter Startkette | QEMU: 51252626258 | `TESTED_QEMU` |
-| PR-04 | 7.32, V-04 | Secure Boot | am G1 aus (Laborabbild, Entscheidung des Inhabers 21.12.); P-02, P-03, P-07 offen | hoch | Freigabe G1 | 2 | Gerät 19./20.12. mit 0.9.8/0.9.9 | `secureboot.sh`, Gegenprobe unsigniert | G1 | RC startet mit Secure Boot, Unsigniertes abgewiesen, Rotation geprüft | `STAND.md` 1.1f, 1.1l (ältere Fassung) | `TESTED_G1` |
+| PR-02 | 7.32, 7.29, P5 | Update | Update, Neustart und Rückfall liefen bis 23.12. nie am Gerät | kritisch | PR-10, Freigabe G1 | 4 | am G1 zweimal bestanden (24.12., ohne und mit Secure Boot), je Update, Bestätigung, defektes Update mit Rückfall | `ab-test.sh`, Ablauf am Gerät | G1 | N→N+1, kaputtes Update, automatische Rückkehr, Daten gleich | G1 24.12., Laborabbild 9015, Secure Boot an | `TESTED_G1` |
+| PR-03 | 7.32, 7.26 | TPM | Datenschlüssel im TPM nur mit nachgebildetem TPM belegt | hoch | Freigabe G1 | 2 | am G1 mit echtem TPM versiegelt und geöffnet, auch mit Secure Boot; Verweigerung nach geänderter Startkette am Gerät offen | `seal-e2e.sh`, Gerätelauf mit PIN | G1 | öffnet mit PIN, verweigert nach geänderter Startkette | G1 24.12., Laborabbild 9015, Secure Boot an | `TESTED_G1` |
+| PR-04 | 7.32, V-04 | Secure Boot | mit Lieferschlüssel nur 0.9.8/0.9.9 belegt; P-03, P-07 offen | hoch | Freigabe G1 | 2 | ganzer Lebenszyklus mit Secure Boot und Prüfschlüssel; unsignierter und fremd signierter Lader abgewiesen (P-01, P-02) | `secureboot.sh`, Gegenprobe unsigniert | G1 | RC startet mit Secure Boot, Unsigniertes abgewiesen, Rotation geprüft | G1 24.12., Laborabbild 9015, Secure Boot an | `TESTED_G1` |
 | PR-05 | 7.28, 7.29 | Stabilität | 20 grüne `main`-Läufe in Folge und 14 fehlerfreie Nächte | hoch | – | 7 | Zähler nach dem Umbau neu begonnen; am 23.12. grün: ein voller Zug, ein `main`-Lauf | `ci.yml`, `stabilitaet.yml` | – | Zähler erreicht 20 und 14 | Lauf 51325448289 | `IN_PROGRESS` |
 | PR-06 | 7.27, 7.28 | Treiber | unstetes Tor `PLATTEN-TREIBER` (nvme-stuecke), nachts 4 von 5 | hoch | – | 3 | Ursache benannt und behoben (Phasenwort des NVMe-Abschlusses) | Schleife unter KVM | – | 30 Läufe ohne Fehler, Ursache benannt | 40 von 40, KVM 23.12. | `VERIFIED` |
 | PR-07 | 7.28 | Ton | AC97: Lage sprang um fast einen Ring | hoch | – | 0 | behoben 23.12. (#219) | 60 Läufe mit und ohne | – | Nachtlauf mit Behebung grün | 60 von 60, vorher 2 rot | `TESTED_QEMU` |
 | PR-08 | 7.34c | Dateisystem | Stromausfall zwischen Marke und Daten auf `/data` | hoch | – | 2 | Marke, Flush, Daten; ext4 über das Journal | Abbruch an jeder Schreibstelle | G1 (Kaltstart) | kein Sektor unlesbar, `e2fsck` sauber | `stromausfall.sh`: 60 Zustände, 0 unlesbar, 0 Befunde, KVM 23.12. | `TESTED_QEMU` |
 | PR-09 | 7.33a | Netz | jeder Dienst darf nach außen | mittel | – | 2 | `netz` je Dienst, im Kern durchgesetzt | gesperrter Dienst, Kind erbt | – | Treiberdienste ohne Netz, Test grün | `zell-netz-e2e.sh`, QEMU 23.12. | `VERIFIED` |
-| PR-10 | 7.29d | Installer | kein durchgehender Ablauf Installation bis Wiederherstellung auf einem Datenträger | hoch | – | 4 | durchgehender Ablauf gebaut; Gerät: Installation blieb stehen, Ursache offen | `lebenszyklus.sh` | G1 | alle 12 Schritte in QEMU und am G1 | `lebenszyklus.sh`, 34 Prüfungen, QEMU 23.12. | `TESTED_QEMU` |
+| PR-10 | 7.29d | Installer | kein durchgehender Ablauf Installation bis Wiederherstellung auf einem Datenträger | hoch | – | 4 | alle zwölf Phasen am G1 zweimal bestanden | `lebenszyklus.sh` | G1 | alle 12 Schritte in QEMU und am G1 | G1 24.12., Laborabbild 9015, Secure Boot an; QEMU: `lebenszyklus.sh` | `VERIFIED` |
 | PR-11 | 7.29d | Installer | Stromausfall und Schreibfehler während der Installation ungeprüft | hoch | PR-10 | 4 | Abbruch je Stelle, Schreibfehler, Absturz des Installers | Abbruch je Stelle, Schreibfehler | – | altes System heil oder Neuinstallation möglich | `installer-fehler.sh`, 40 Prüfungen, QEMU 23.12. | `VERIFIED` |
 | PR-12 | 7.24, V-07 | Treiber | USB, Ton, WLAN, Startplatte ab Werk im Kern | mittel | PR-06, Freigabe G1 | 3 | Prozessbetrieb am G1 19./21.12. mit Schalter | `treiber-recovery.sh`, Gerätelauf | G1 | Prozessbetrieb als Vorgabe, Absturz und Neustart | `STAND.md` 1.1h, 1.1m | `TESTED_G1` |
 | PR-13 | 7.31, 4.12 | Treiber | Intel-Grafik im Kern, kein Neustart nach Absturz | mittel | – | 3 | kein Neustart nach Absturz; Einschränkung noch nicht begründet festgelegt | – | G1 | Recovery oder begründete Einschränkung im Umfang | – | `OPEN` |
 | PR-14 | 7.33b–f | Kern | Prüfsummen, hängende Verbindungen, `prctl`, Ports, Gerätefenster | mittel | – | 1 | alle fünf behoben, je mit Gegenprobe | `angriff-test.sh`, Host-Tests | – | alle fünf mit Gegenprobe | `angriff-test.sh`, QEMU 23.12. | `VERIFIED` |
 | PR-15 | 3.26 | Kern | ohne Bildschirm keine Sitzung, alle Apps enden | mittel | – | 1 | Ersatzanzeige, Dienste und Sitzung laufen ohne Bildschirm | Start ohne Anzeige | G1 | Dienste und Fernzugriff laufen | `ohne-bildschirm.sh`, QEMU 23.12. | `TESTED_QEMU` |
-| PR-16 | 7.32 | Stabilität | Dauerbetrieb: längster Gerätelauf rund 2 h | hoch | RC, Freigabe G1 | 0 | 30 min Dauerlast in QEMU ohne Abfluss; Gerät 60 min am 21.12. (älterer Stand) | 72 h mit Last, Speicher, fd, Neustarts | G1 | kein Abfluss, kein ungeplanter Neustart | `dauerlast.sh`, QEMU 23.12. | `OPEN` |
+| PR-16 | 7.32 | Stabilität | Dauerbetrieb: längster Gerätelauf rund 2 h | hoch | RC, Freigabe G1 | 0 | 30 min Dauerlast in QEMU und am G1 (Secure Boot an) ohne Abfluss; 72 h am G1 laufen seit 24.12. | 72 h mit Last, Speicher, fd, Neustarts | G1 | kein Abfluss, kein ungeplanter Neustart | `vorbereiten.py dauer`, G1 24.12.: 30 min | `IN_PROGRESS` |
 | PR-17 | 11.18, 11.24 | Apps | für System-Apps ist Start und Fenster belegt, nicht die Funktion | hoch | – | 5 | Funktion, Rechte, Absturz geprüft; Kamera und Fernzugriff nur Leerzustand | `apps-funktion.sh` | G1 | jede Umfang-App mit Funktion, Rechten, Absturz geprüft | `apps-funktion.sh`, 80 Prüfungen, QEMU 23.12. | `TESTED_QEMU` |
 | PR-18 | 5.11 | Helfer | App-Aktionen ohne Bus-Vertrag | mittel | – | 6 | PDF, Tabelle, Dokument bieten Handlungen an, Schreiben nur mit Ja | Tests am echten Broker | – | mindestens eine App vollständig, Schreiben mit Bestätigung | `helfer-e2e.sh`, QEMU 23.12. | `TESTED_QEMU` |
 | PR-19 | 5, 7.30 | Helfer | Widerstand gegen eingeschleuste Anweisungen nur ohne echtes Modell geprüft | hoch | – | 6 | 84 Fälle ar/en/de mit Qwen3.6-35B: 13 Vorschläge, ohne Ja nichts geschehen; weitere Modelle offen | Prüfsatz ar/en/de mit echtem Modell | – | keine Handlung ohne Bestätigung, nichts nach außen | `injektion.sh`, Linux 23.12. | `TESTED_LINUX` |
 | PR-20 | 7.34e | Lieferkette | Lieferung ohne SBOM und Herkunftsnachweis | hoch | – | 7 | SBOM, signierte Herkunft, Quelltextpaket, Prüfwerkzeug | Lieferprobe mit Wegwerfschlüssel | – | SBOM signiert beigelegt, Prüfwerkzeug | Lieferprobe mit Wegwerfschlüssel, Linux 23.12. | `TESTED_LINUX` |
-| PR-21 | 7.34f, 13 | Lizenz | GPL-Quelltexte, AGPL-Office mit vier proprietär gekennzeichneten Teilen, fremde Firmware im Repository | kritisch | Inhaber | 7 | Texte und Quellen liegen bei; AGPL und Projektlizenz entscheidet der Inhaber | `lieferkette.py`, `test-firmware.sh` | – | kein offener Verstoß bei Auslieferung | – | `BLOCKED` |
+| PR-21 | 7.34f, 13 | Lizenz | GPL-Quelltexte, AGPL-Office mit vier proprietär gekennzeichneten Teilen, fremde Firmware im Repository | kritisch | Inhaber | 7 | Projektlizenz steht in LICENSE (24.12.2026); AGPL verfolgt der Inhaber nicht weiter | `lieferkette.py`, `test-firmware.sh` | – | kein offener Verstoß bei Auslieferung | – | `BLOCKED` |
 | PR-22 | B32, V-03, N-03 | Prozess | keine zweite Person, Verwalter dürfen den Schutz umgehen | hoch | Inhaber | 0 | „CI result“ ist Pflicht | – | – | `enforce_admins` an, Zweitprüfung | – | `BLOCKED` |
 | PR-23 | B32, V-17 | Lieferkette | Signierrechner führt auch CI-Läufe aus | hoch | Inhaber | 7 | Runner am 22.12. wieder gestartet | – | – | kein Prüflauf auf dem Signierrechner | – | `BLOCKED` |
 | PR-24 | 7.29c | Release | Versions-Freigabe über den Tag-Weg einmal versucht, rot | hoch | PR-20 | 7 | schrittweise trocken gelaufen, vier Fehler behoben; kein Tag gesetzt | Trockenlauf | – | Lauf mit allen Artefakten grün | Linux 23.12. | `IN_PROGRESS` |
@@ -178,6 +178,8 @@ am Release-Kandidaten. „Sperre“ verweist auf die Tabelle oben.
 | 5.14b | Helfer | Tafel „Helfer einrichten“. Seit 15.12. in Einstellungen › Assistent | niedrig | – | 6 | G1 | `TESTED_LINUX` |
 | 5.14c | Helfer | Installer | niedrig | – | 6 | G1 | `TESTED_QEMU` |
 | 5.14d | Helfer | Lieferung der Pakete | niedrig | – | 6 | – | `OPEN` |
+| 5.15 | Helfer | Helfer als Agent, Rest | niedrig | – | 6 | – | `BLOCKED` |
+| 5.16 | Helfer | Prüfmodus für eigene Anwendungen | niedrig | – | 6 | – | `BLOCKED` |
 | 6.1a | Verbund | Speichern über den Starter am Gerät | niedrig | – | 5 | G1 | `TESTED_LINUX` |
 | 6.1b | Verbund | Verweis-Prüfungen am Gerät nicht gelaufen | niedrig | – | 5 | G1 | `TESTED_LINUX` |
 | 6.1c | Verbund | Starter und Verbund als echte Dienste zusammen | niedrig | – | 5 | zwei Geräte | `IMPLEMENTED` |
@@ -286,15 +288,15 @@ am Release-Kandidaten. „Sperre“ verweist auf die Tabelle oben.
 
 | Status | Sperren | Offene Punkte |
 |---|---|---|
-| `OPEN` | 3 | 76 |
-| `IN_PROGRESS` | 2 | 12 |
-| `BLOCKED` | 3 | 14 |
+| `OPEN` | 2 | 76 |
+| `IN_PROGRESS` | 3 | 12 |
+| `BLOCKED` | 3 | 16 |
 | `IMPLEMENTED` | 1 | 19 |
 | `TESTED_LINUX` | 3 | 22 |
-| `TESTED_QEMU` | 9 | 24 |
+| `TESTED_QEMU` | 6 | 24 |
 | `TESTED_SERVER3` | 0 | 0 |
-| `TESTED_G1` | 2 | 0 |
-| `VERIFIED` | 4 | 0 |
+| `TESTED_G1` | 4 | 0 |
+| `VERIFIED` | 5 | 0 |
 | `ACCEPTED` | 0 | 0 |
 | `OUT_OF_SCOPE` | 1 | 42 |
-| **Summe** | **28** | **209** |
+| **Summe** | **28** | **211** |

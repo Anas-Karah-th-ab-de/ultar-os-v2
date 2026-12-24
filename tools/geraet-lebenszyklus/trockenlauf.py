@@ -150,12 +150,13 @@ def startfolge_faelle():
 
 
 def ablauf(dev, stick):
+    ende = []
     start = {"installieren": r"\[install-headless\] (installed|failed)[^\n]*\n",
              "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
     sys.path.insert(0, HIER)
     import gemeinsam
-    for phase in gemeinsam.PHASEN:
-        rc, out = rufe("vorbereiten.py", phase)
+    for phase in gemeinsam.PHASEN + gemeinsam.WEITERE:
+        rc, out = rufe("vorbereiten.py", phase, *(["--stunden", "0.05"] if phase == "dauer" else []))
         check(f"{phase}: vorbereitet", rc == 0, out[-600:])
         if rc:
             return False
@@ -176,7 +177,8 @@ def ablauf(dev, stick):
         check(f"{phase}: ausgewertet", rc == 0, out[-600:])
         if rc:
             return False
-    return "GERAET-LEBENSZYKLUS: ALLES OK" in out
+        ende.append(out)
+    return "GERAET-LEBENSZYKLUS: ALLES OK" in ende[-2] and "GERAET-DAUERLAUF: ALLES OK" in ende[-1]
 
 
 def main():

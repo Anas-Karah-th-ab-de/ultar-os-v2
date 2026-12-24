@@ -140,7 +140,7 @@ static void start(unsigned long r) {
         prctl(PR_SET_NAME, "worker", 0, 0, 0);
         prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
         for (int i = 0; i < 8; i++) if (write(p[i][1], &r, sizeof r) != sizeof r) _exit(1);
-        execl("/bin/dauerlast", "dauerlast", "nach-exec", (char *)0);
+        execl("/proc/self/exe", "dauerlast", "nach-exec", (char *)0);
         _exit(2);
     }
     for (int i = 0; i < 8; i++) {

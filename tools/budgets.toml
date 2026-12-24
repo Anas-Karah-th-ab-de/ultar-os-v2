@@ -3,7 +3,9 @@
 [binaries]
 # Measured 22.11.2026 (x86_64 release, stripped): ultar-busd 0.41 MB, udrv 1.0 MB, ultar-i18n-check 0.40 MB.
 # Budget = measured size + about 50 % room; the aarch64 static builds are slightly larger.
-ultar-busd = 700_000
+# ultar-busd: the image ships the static build (make-vmware.sh, +crt-static): measured 24.12.2026 1.57 MB, of it about
+# 0.97 MB static glibc (dynamic build: 0.60 MB); budget = static size + about 12 %.
+ultar-busd = 1_750_000
 udrv = 1_600_000
 ultar-i18n-check = 650_000
 # Targets for programs that do not exist yet (docs/PLAN.md §3.6).

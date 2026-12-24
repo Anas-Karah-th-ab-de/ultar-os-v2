@@ -1,6 +1,6 @@
 # Ultar OS
 
-Stand: 22.12.2026 · geprüft gegen `main` 7801fe52 · Art: Regel · Gilt: ja
+Stand: 24.12.2026 · geprüft gegen Zweig `offen/abschluss-24-12` · Art: Regel · Gilt: ja
 
 <div dir="rtl">
 
@@ -32,8 +32,8 @@ Ausgeliefert ist Release 1 als Version 0.9.9 (Kanal stable, 20.12.2026); `main` 
 | Voraussetzungen im Code | UEFI, Prozessor mit NX; Intel VT-d oder AMD-Vi – ohne IOMMU bleiben DMA-Geräte auf echter Hardware gesperrt. TPM 2.0 empfohlen (Versiegelung, Untergrenze), sonst Passphrase | Gerät (VT-d), QEMU (AMD-Vi, TPM) |
 | Mindestspeicher, Mindestplatte | nicht festgelegt und nicht vermessen. Kleinste geprüfte Umgebung: 1 GiB RAM und 2 GiB Zielplatte für die Installation, 3 GiB RAM für die 15 System-Apps; der Browser darf allein bis 4 GiB nehmen. USB-Stick ab 8 GB | QEMU |
 | Installation | vom USB-Stick mit Assistent, Daten immer verschlüsselt. Am G1 ohne Person über eine Vorgabedatei gelaufen. Einen Ablauf zum Entfernen gibt es nicht: die Platte wird neu beschrieben | Gerät, QEMU |
-| Update | signiert, in den zweiten Slot, Probestart, Rückfall nach drei Fehlstarts, ältere Fassungen abgelehnt | QEMU; am Gerät nie gelaufen |
-| Wiederherstellung | voriger Slot, sonst signiertes Rettungssystem; Datenschlüssel über den 48-stelligen Wiederherstellungsschlüssel. Am G1 startete das Rettungssystem, dort aber ohne Netz und USB-Eingabe. „Reparieren“ ohne Datenverlust ist gebaut, aber noch nicht im Assistenten | QEMU, Gerät (Start), Linux (Reparieren) |
+| Update | signiert, in den zweiten Slot, Probestart, Rückfall nach drei Fehlstarts, ältere Fassungen abgelehnt | QEMU; Gerät (Laborabbilder 9014 und 9015, ohne und mit Secure Boot, 24.12.2026) |
+| Wiederherstellung | voriger Slot, sonst signiertes Rettungssystem; Datenschlüssel über den 48-stelligen Wiederherstellungsschlüssel. Am G1 startete das Rettungssystem, dort aber ohne Netz und USB-Eingabe. „Reparieren“ ohne Datenverlust ist gebaut, aber noch nicht im Assistenten | QEMU; Gerät (Rettungssystem und Reparieren über die Vorgabedatei, Laborabbild 24.12.2026) |
 
 | Funktion | Beleg |
 |---|---|
@@ -55,9 +55,9 @@ unbelegt sind außerdem Drucken und USB4-Docks.
 sind. **Nicht geeignet** für unersetzliche Daten, Dauerbetrieb ohne Aufsicht oder Umgebungen, die eine Zertifizierung oder eine
 Prüfung von außen verlangen – beides gibt es nicht.
 
-**Bekannte Grenzen:** Die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26). Nach außen ist
-Netzverkehr erlaubt, solange ihn keine Regel sperrt; von außen ist alles zu außer dem Verbund-Port, solange der Verbund an ist, und kurzen Antworten bei der Druckersuche. Die Versiegelung im TPM des Geräts
-ist nicht belegt. Alles Weitere: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
+**Bekannte Grenzen:** Die Lieferung 0.9.9 hängt noch am Online-Update-Schlüssel; die Offline-Wurzel (Zeremonie 23.12.2026) gilt ab der nächsten Lieferung, Geräte mit alter Wurzel brauchen eine Neuinstallation. Nach außen ist
+Netzverkehr erlaubt, solange ihn keine Regel sperrt; von außen ist alles zu außer dem Verbund-Port, solange der Verbund an ist, und kurzen Antworten bei der Druckersuche. Die Versiegelung im TPM ist am
+Gerät nur mit dem Laborabbild belegt (24.12.2026). Alles Weitere: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
 
 ## Aufbau – sieben Bereiche
 

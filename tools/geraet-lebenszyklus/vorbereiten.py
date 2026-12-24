@@ -11,6 +11,8 @@
           rettung       ein Byte in jedem der zwei Kerne geändert
           reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
           abschluss
+        danach auf Verlangen, beliebig oft:
+          dauer --stunden H   Dauerlauf unter Last (dauerlast, höchstens 78 h), alle 10 min ein Stand auf dem Stick
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
   vorbereiten.py wiederherstellen
         nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
@@ -166,7 +168,7 @@ def ultar_start(z, phase):
     if auftrag:
         kopieren(z, auftrag, "::/ultar/pruefung.sh")
     kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
-    kopieren(z, f"{min(FRIST.get(phase, 300), HOECHSTENS)} kalt\n", "::/ultar/ferntest")
+    kopieren(z, f"{min(FRIST.get(phase, 300), HOECHSTENS if phase != 'dauer' else FRIST[phase])} kalt\n", "::/ultar/ferntest")
     ziel, _ = g.waechter(z)
     g.eintrag_setzen(z, ziel, g.gpt(ziel)["ULTAR-EFI"][0][2])
 
@@ -178,9 +180,24 @@ def kerne_beschaedigen(z):
         g.schreibe_teil(z, f"ultar-kernel-{s}", (1 << 20) + 17, bytes([alt[0] ^ 0x5A]))
 
 
-def phase(name, neustart):
+def dauer_vorbereiten(z, stunden):
+    if not 0 < stunden <= 78:
+        raise Abbruch("--stunden: bis 78")
+    minuten = max(1, round(stunden * 60))
+    FRIST["dauer"] = minuten * 60 + 1800
+    kopieren(z, f"{minuten} {600 if minuten >= 120 else 10}\n", "::/ultar-pruef/dauer-minuten", stick="ULTAR-PRUEF")
+    try:
+        g.fat(z, "mdel", "::/ultar-pruef/ergebnis-dauer.txt", stick="ULTAR-PRUEF")
+    except Abbruch:
+        pass
+    g.fat(z, "mcopy", "-o", os.path.join(z["paket"], "dauerlast"), "::/ultar/dauerlast")
+    z["dauer_minuten"] = minuten
+
+
+def phase(name, neustart, stunden=0):
     z = g.lade()
-    soll = g.PHASEN[len(z["erledigt"])] if len(z["erledigt"]) < len(g.PHASEN) else None
+    fertig = z["erledigt"][:len(g.PHASEN)] == g.PHASEN
+    soll = name if fertig and name in g.WEITERE else g.PHASEN[len(z["erledigt"])] if len(z["erledigt"]) < len(g.PHASEN) else None
     if name != soll:
         raise Abbruch(f"als Nächstes ist {soll!r} dran, nicht {name!r} (vorher auswerten.py)")
     tpm = g.tpm_lesen()
@@ -195,6 +212,8 @@ def phase(name, neustart):
     else:
         if name == "rettung":
             kerne_beschaedigen(z)
+        if name == "dauer":
+            dauer_vorbereiten(z, stunden)
         ultar_start(z, name)
     z["vorbereitet"] = name
     g.sichere(z)
@@ -233,12 +252,13 @@ def main():
         p.add_argument("--untergrenze", required=True, type=int)
         return pruefen(p.parse_args(sys.argv[2:]))
     p = argparse.ArgumentParser(usage=__doc__)
-    p.add_argument("phase", choices=g.PHASEN + ["wiederherstellen", "aufraeumen"])
+    p.add_argument("phase", choices=g.PHASEN + g.WEITERE + ["wiederherstellen", "aufraeumen"])
     p.add_argument("--neustart", action="store_true")
+    p.add_argument("--stunden", type=float, default=0)
     a = p.parse_args()
     if a.phase == "wiederherstellen":
         return wiederherstellen()
-    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart)
+    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart, a.stunden)
 
 
 if __name__ == "__main__":

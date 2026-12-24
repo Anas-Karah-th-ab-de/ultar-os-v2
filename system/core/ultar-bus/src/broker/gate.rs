@@ -199,8 +199,9 @@ impl Gate {
             // wait in the kernel's queue until a handshake slot is free.
             let open = self.pending.len() < self.shared.config.max_handshakes;
             let ready = {
-                let mut fds = Vec::with_capacity(self.pending.len() + 1);
+                let mut fds = Vec::with_capacity(self.pending.len() + 2);
                 fds.extend(self.pending.iter().map(|shake| shake.stream.as_fd()));
+                fds.push(self.shared.wake.0.as_fd());
                 if open {
                     fds.push(self.listener.as_fd());
                 }
@@ -213,7 +214,8 @@ impl Gate {
             if self.stopping() {
                 return;
             }
-            let listener_ready = open && ready.get(self.pending.len()).copied().unwrap_or(false);
+            let listener_ready =
+                open && ready.get(self.pending.len() + 1).copied().unwrap_or(false);
             // From the back: `swap_remove` moves an already handled entry.
             for index in (0..self.pending.len()).rev() {
                 if ready.get(index).copied().unwrap_or(false) {

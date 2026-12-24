@@ -487,6 +487,14 @@ fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (pack
 all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 
+**Endurance run:** after `abschluss`, `vorbereiten.py dauer --stunden H` (up to 78) starts the installed system once more with the
+load of `dauerlast` (the program of `tools/kern-test/dauerlast.sh`); every ten minutes uptime, free memory, processes, hanging
+connections, refused DMA and the PIDs of all services go to the stick, every hour the checksum of the user data. `auswerten.py dauer`
+asks for: the whole time in one start, no worker error, no service restarted, no DMA refused, free memory falling by less than 1 MiB
+an hour after the warm-up, user data equal, `e2fsck` clean. **Secure Boot:** `SB_DB=<dir> paket.sh …` signs every start program with a
+test key (`secure-boot.md`, "Beelink G1: test key for a laboratory run"). The second ran on G1 on 2026-12-24 (sixth run, package 9015 of f0dbc36ac, Secure Boot on: all twelve phases,
+64 checks); the endurance run: see `PRODUCTION-ACCEPTANCE.md`.
+
 ## Open
 
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
