@@ -61,7 +61,7 @@ pub struct Device {
 }
 
 impl Device {
-    /// `ports`: its own and the other device's.
+    /// `ports`: its own and the other device's (its own also tells the tests apart).
     pub fn new(name: &str, ports: (u16, u16), layout: Layout) -> Device {
         let tokens = [
             "system.mesh",
@@ -69,7 +69,7 @@ impl Device {
             "system.shell",
             "system.notifyd",
         ];
-        let tag = format!("view-e2e-{name}");
+        let tag = format!("view-e2e-{name}-{}", ports.0);
         let world = World::with_programs(&tag, SHIPPED, &tokens, &[DIALOG, VIEWER]);
         world.serve("system.notifyd", "notify", |request| {
             let _ = request.reply(&PostReply { id: 1 });
