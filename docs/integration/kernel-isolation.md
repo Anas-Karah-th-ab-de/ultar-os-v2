@@ -104,7 +104,7 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | out | cell without it | nothing (`ENETUNREACH`) |
 
 A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
-below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` and IPv6 do not exist. "No network" in the
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` does not exist, IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
 comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
 does, not a barrier the kernel enforces.
 

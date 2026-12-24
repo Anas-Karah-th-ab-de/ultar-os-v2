@@ -4,6 +4,7 @@
 #   offen udp 5353
 #   offen 8080 nutzer 900    (nur für Sockets des Benutzers 900: lauscht er nicht, bleibt der Port zu)
 #   ping an                  (auf Ping antworten)
+#   ipv6 an                  (IPv6 einschalten: Standard ist aus; offene Ports gelten dort nur für das eigene Netz)
 #   sperre tcp 25            (ausgehend: nichts an Port 25, gleich an wen)
 #   sperre ziel 192.0.2.0/24 (ausgehend: nichts an dieses Netz; die Loopback ist nie gesperrt)
 # Eine fehlerhafte Zeile gilt nicht (Kernprotokoll: [firewall] … übergangen).
