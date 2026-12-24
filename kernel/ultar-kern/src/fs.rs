@@ -1350,48 +1350,45 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     }
 }
 
-/// Datei auf einer FAT-Partition an Ort überschreiben (Selbsttest-Protokoll); liefert den Pfad
-pub fn fat_overwrite(rel: &str, data: &[u8]) -> Option<String> {
+/// `f` for each FAT partition that has `rel` until one answers: the start partition first. An Ultar stick
+/// that is plugged in has the same files; mounted before the disk it took the word that a start went well, and
+/// the next start of the disk ran without its display driver (G1, 24.12.2026).
+fn fat_with<T>(rel: &str, mut f: impl FnMut(&str, &Fat) -> Option<T>) -> Option<T> {
     let m = MOUNTS.lock();
-    for (at, mnt) in m.iter() {
-        if let Mnt::Fat(f) = mnt {
-            if f.lookup(rel).is_some() && f.overwrite(rel, data) {
-                return Some(alloc::format!("{}/{rel}", at.trim_end_matches('/')));
-            }
-        }
-    }
-    None
+    let start = |at: &str| matches!(at, "/boot/efi" | "/");
+    let own = m.iter().filter(|(at, _)| start(at));
+    own.chain(m.iter().filter(|(at, _)| !start(at))).find_map(|(at, mnt)| match mnt {
+        Mnt::Fat(x) if x.lookup(rel).is_some() => f(at, x),
+        _ => None,
+    })
 }
 
-/// A file from the first FAT partition that has it (wherever that partition is mounted).
+/// Datei auf einer FAT-Partition an Ort überschreiben (Selbsttest-Protokoll); liefert den Pfad
+pub fn fat_overwrite(rel: &str, data: &[u8]) -> Option<String> {
+    fat_with(rel, |at, x| x.overwrite(rel, data).then(|| alloc::format!("{}/{rel}", at.trim_end_matches('/'))))
+}
+
+/// A file from a FAT partition that has it (the start partition before any other).
 pub fn fat_read_any(rel: &str) -> Option<Vec<u8>> {
-    let m = MOUNTS.lock();
-    m.iter().find_map(|(_, mnt)| match mnt {
-        Mnt::Fat(f) => match f.lookup(rel)? {
-            (false, size, c) => f.chain(c, size),
-            _ => None,
-        },
+    fat_with(rel, |_, x| match x.lookup(rel)? {
+        (false, size, c) => x.chain(c, size),
         _ => None,
     })
 }
 
 /// Datei auf allen FAT-Partitionen überschreiben, die sie haben; liefert die Anzahl
 pub fn fat_overwrite_alle(rel: &str, data: &[u8]) -> usize {
-    let m = MOUNTS.lock();
     let mut n = 0;
-    for (_, mnt) in m.iter() {
-        if let Mnt::Fat(f) = mnt {
-            if f.lookup(rel).is_some() && f.overwrite(rel, data) {
-                n += 1;
-            }
-        }
-    }
+    fat_with(rel, |_, x| {
+        n += x.overwrite(rel, data) as usize;
+        None::<()>
+    });
     n
 }
 
 /// FAT-Partition mit dieser Datei vorhanden?
 pub fn fat_has(rel: &str) -> bool {
-    MOUNTS.lock().iter().any(|(_, mnt)| matches!(mnt, Mnt::Fat(f) if f.lookup(rel).is_some()))
+    fat_with(rel, |_, _| Some(())).is_some()
 }
 
 /// The host's mounts: (place, file system type, writable).

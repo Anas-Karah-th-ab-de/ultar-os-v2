@@ -32,8 +32,8 @@ teil verity | grep -qw ungeprueft && nein "7.3a: the system partition runs unche
 mit=$(teil rechte | grep -cE '^ *[0-9]+ +851 +851 +0+ .* ultar-sshd$')
 if [ "$mit" -ge 1 ] && [ "$(teil rechte | grep -cE '^ *[0-9]+ +850 .* ultar-sshd$')" -ge 1 ]; then
   ok "7.23 (V-15): the SSH connection runs as 851 without a right, the listener as 850"
-elif [ -z "$ziel" ] && ! teil rechte | grep -q " ultar-sshd"; then
-  echo "note  7.23 (V-15): developer access is off, not checked"
+elif [ -z "$ziel" ] && ! teil rechte | grep -qE "^ *[0-9]+ +851 .* ultar-sshd$"; then
+  echo "note  7.23 (V-15): no SSH connection while it was read, only the listener ($(teil rechte | grep -c ' ultar-sshd'))"
 else
   nein "7.23 (V-15): $(teil rechte | grep ' ultar-sshd' | head -3 | tr -s ' ' | tr '\n' ';')"
 fi

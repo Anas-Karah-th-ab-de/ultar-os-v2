@@ -16,13 +16,13 @@ zeile() { # <name> <value> <most> <text>
 summe() { grep "^weckungen " $G | tr -c '0-9' ' ' | awk '{ s = 0; for (i = 1; i <= 6 && i <= NF; i++) s += $i; print s }'; }
 echo "Kern: $(uname -r), $(grep -c ^processor /proc/cpuinfo) Kerne, laeuft $(cut -d. -f1 /proc/uptime) s"
 # at rest for 60 s
-i0=$(feld $Z weck_ipi) l0=$(feld $Z leitung_geweckt) d0=$(feld $Z geraet_geweckt) w0=$(summe) f0=$(feld $E fehlgriffe)
+i0=$(feld $Z weck_ipi) l0=$(feld $Z leitung_geweckt) d0=$(feld $Z geraet_geweckt) w0=$(summe) f0=$(feld $E fehlgriffe) p0=$(grep '^poll-geweckt' $G)
 sleep 60
 i1=$(feld $Z weck_ipi) l1=$(feld $Z leitung_geweckt) d1=$(feld $Z geraet_geweckt) w1=$(summe) f1=$(feld $E fehlgriffe)
 zeile "3.11 Weck-IPI je s" $(((i1 - i0) / 60)) 500 "vor der Behebung 12000 bis 16000"
 echo "   davon Leitung weckt anderen Kern: $((l1 - l0)), Geraet weckt: $((d1 - d0)) in 60 s"
 zeile "3.10 Weckungen je s, alle Faeden" $(((w1 - w0) / 60)) 150 "mit der 8-ms-Frist kamen allein vom Compositor 120"
-echo "   $(grep '^poll-geweckt' $G)"
+echo "   vorher $p0"; echo "   nach 60 s $(grep '^poll-geweckt' $G)"
 zeile "3.12 ext4-Fehlgriffe je min" $((f1 - f0)) 60 "der Rechner ruht"
 # a path that was looked up is found in memory
 stat /usr/bin/ultar-updated > /dev/null 2>&1

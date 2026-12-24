@@ -491,6 +491,8 @@ if bash tools/kern-test/start-platte.sh > "${START_PLATTE_SUMMARY:-"${TMPDIR:-/t
 else
   echo "FAIL  START-PLATTE"; grep -aE "^FAIL|FEHLER" "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" | head -80 || true; gate_failed
 fi
+# an Ultar stick beside the disk: the start guards write to the start partition (waechter-stick.sh)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/waechter-stick.sh | brief || gate_failed
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"

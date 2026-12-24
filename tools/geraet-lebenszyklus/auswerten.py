@@ -266,6 +266,9 @@ def werte(name):
     elif name == "geraet":
         lief(z, text, "a", n + 1)
         geraet_pruefen(text, kern)
+    if name in ("update", "probe", "dauer", "geraet"):  # der Start davor endete ordentlich
+        pruefe("kein Treiber hält den vorigen Start für abgebrochen", "did not finish" not in kern,
+               " / ".join(re.findall(r"^.*did not finish.*$", kern, re.M))[:300])
     tpm = g.tpm_lesen()
     pruefe("TPM zählt keinen Fehlversuch dazu", tpm["sperrzaehler"] in (None, 0), str(tpm))
     g.eintrag_loeschen()
