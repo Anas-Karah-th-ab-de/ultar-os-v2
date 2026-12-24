@@ -20,6 +20,8 @@ use spin::Mutex;
 /// From this size on a file is not read as a whole.
 pub const MIN_BYTES: u64 = 64 << 20;
 const PAGE: u64 = 4096;
+/// Bytes read under one hold of the file systems' lock.
+const PIECE: u64 = 1 << 20;
 
 /// The open large files by host path: a second `open` shares the pages already read.
 static OPEN: Mutex<BTreeMap<String, Weak<MemObj>>> = Mutex::new(BTreeMap::new());
@@ -31,11 +33,18 @@ fn read(mount: usize, (runs, block): (&[(u64, u64, u64)], u64), first: u64, page
     let per = PAGE / block;
     let (first, end) = (first * per, (first + pages as u64) * per);
     for &(file_block, disk_block, len) in runs.iter().filter(|r| r.0 < end && r.0 + r.2 > first) {
-        let (from, to) = (file_block.max(first), (file_block + len).min(end));
-        let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), to - from))??;
-        let at = ((from - first) * block) as usize;
-        let n = data.len().min(out.len() - at);
-        out[at..at + n].copy_from_slice(&data[..n]);
+        let (mut from, to) = (file_block.max(first), (file_block + len).min(end));
+        while from < to {
+            // the lock of all file systems is free between two pieces: whoever opens or asks for a file meanwhile
+            // waits for one of them, not for the whole read (G1 24.12.2026: apps started in seconds, the network
+            // driver got no processor while a model was read)
+            let piece = (to - from).min(PIECE / block);
+            let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), piece))??;
+            let at = ((from - first) * block) as usize;
+            let n = data.len().min(out.len() - at);
+            out[at..at + n].copy_from_slice(&data[..n]);
+            from += piece;
+        }
     }
     Some(out)
 }

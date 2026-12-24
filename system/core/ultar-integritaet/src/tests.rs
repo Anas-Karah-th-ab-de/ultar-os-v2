@@ -372,6 +372,52 @@ fn stromausfall_an_jeder_stelle_am_stueck() {
     assert_eq!(abbrueche, 5 + 1, "five mark sectors, the data in one piece");
 }
 
+/// Zählt, wie oft die Platte etwas zu tun bekommt: je Stückliste einmal.
+struct Zusammen {
+    m: Mem,
+    listen: Vec<usize>,
+}
+
+impl Platte for Zusammen {
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler> {
+        self.m.lesen(sektor, buf)
+    }
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler> {
+        self.m.schreiben(sektor, buf)
+    }
+    fn schreiben_viele(&mut self, stuecke: &[(u64, &[u8])]) -> Result<(), Plattenfehler> {
+        self.listen.push(stuecke.len());
+        // the order among them is free: the last first
+        stuecke
+            .iter()
+            .rev()
+            .try_for_each(|(s, b)| self.m.schreiben(*s, b))
+    }
+    fn sichern(&mut self) -> Result<(), Plattenfehler> {
+        self.m.sichern()
+    }
+}
+
+#[test]
+fn marken_gehen_zusammen_auf_den_weg() {
+    let (m, d) = gross();
+    let mut p = Zusammen {
+        m,
+        listen: Vec::new(),
+    };
+    let n = 40 * JE_GRUPPE;
+    let data = muster(0, n as usize);
+    let mut stand = Stand::neu([Fach::default(); 4]);
+    let mut z = vec![0u8; platz_schreiben(0, n)];
+    d.schreiben(&mut p, &Xor, 0, &data, &mut z, &mut stand)
+        .unwrap();
+    // never written: the data in one piece, then the 40 mark sectors in two lists instead of 40 commands
+    assert_eq!(p.listen, [1, ZUGLEICH, 40 - ZUGLEICH]);
+    let mut b = vec![0u8; data.len()];
+    d.lesen(&mut p, &Xor, 0, &mut b, &mut []).unwrap();
+    assert!(b == data);
+}
+
 #[test]
 fn kosten_am_stueck() {
     let (mut m, d) = gross();
@@ -395,7 +441,7 @@ fn kosten_am_stueck() {
         .unwrap();
     assert_eq!(m.reads, 1, "30 without the window");
     // the scratch is bounded however long the access is
-    assert_eq!(platz_lesen(0, 1 << 20), 15 * 17 * SEKTOR);
+    assert_eq!(platz_lesen(0, 1 << 20), 120 * 17 * SEKTOR);
     assert_eq!(platz_schreiben(3, 8), PLATZ_MIN);
     assert_eq!(platz_schreiben(12, 8), 2 * PLATZ_MIN);
 }

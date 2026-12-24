@@ -46,10 +46,11 @@
 //! Partition auf einen früheren Stand (wie bei `dm-integrity` ohne Zähler), und das Leeren eines Eintrags:
 //! ein Eintrag aus Nullen heißt „nie geschrieben“, der Sektor liest sich als Nullen (kein fremder Inhalt).
 //!
-//! **Kosten:** die Marken eines größeren Zugriffs werden am Stück gelesen (mit den Daten dazwischen, ein
-//! Befehl für bis zu [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt
-//! ([`platz_lesen`], [`platz_schreiben`]). Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in
-//! zwei Durchgängen mit einem Flush dazwischen, zusammenhängende Sektoren in einem Befehl.
+//! **Kosten:** die Marken eines größeren Zugriffs werden am Stück gelesen (mit den Daten dazwischen, bis zu
+//! [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt ([`platz_lesen`], [`platz_schreiben`]).
+//! Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in zwei Durchgängen mit einem Flush dazwischen,
+//! zusammenhängende Sektoren in einem Befehl, die Stücke eines Durchgangs zusammen ([`Platte::schreiben_viele`]):
+//! ein Befehl je Markensektor nacheinander machte am G1 aus 1 MiB zwölf Millisekunden (24.12.2026, 82 MB/s).
 //!
 //! SHA-256 rechnet die Software der Kiste `sha2` oder, wer eine schnellere hat (der Kern mit den Befehlen des
 //! Prozessors), gibt sie mit [`Schluessel::mit`] mit: gleiche Marken, nur schneller.
@@ -75,8 +76,12 @@ pub const GRUPPE: u64 = JE_GRUPPE + 1;
 pub const EINTRAG: usize = 32;
 /// Länge einer Marke.
 pub const MARKE: usize = 16;
-/// Gruppen, die höchstens mit einem Befehl gelesen werden (15 · 17 Sektoren = 127,5 KiB).
-pub const GRUPPEN_AM_STUECK: u64 = 15;
+/// Gruppen, die höchstens am Stück gelesen werden (120 · 17 Sektoren = 1020 KiB). Eine Platte, die an mehreren
+/// Befehlen zugleich arbeitet, teilt das Stück unter ihnen auf (NVMe: acht zu je 128 KiB, deshalb ein Vielfaches
+/// von 15 Gruppen = 127,5 KiB).
+pub const GRUPPEN_AM_STUECK: u64 = 120;
+/// Stücke, die [`Platte::schreiben_viele`] höchstens auf einmal bekommt.
+pub const ZUGLEICH: usize = 32;
 /// Fassung des Kopfes, die [`kopf`] schreibt.
 const FASSUNG: u64 = 2;
 /// Tweak des logischen Sektors 0 (Fassung 2).
@@ -319,6 +324,11 @@ pub trait Platte {
     fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler>;
     /// Schreibt `buf.len() / 512` Sektoren ab `sektor`.
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler>;
+    /// Schreibt mehrere Stücke (Sektor, ganze Sektoren; höchstens [`ZUGLEICH`], sie überlappen nicht). Zwischen
+    /// ihnen gilt keine Reihenfolge: eine Platte, die an mehreren Befehlen zugleich arbeitet, bekommt sie zusammen.
+    fn schreiben_viele(&mut self, stuecke: &[(u64, &[u8])]) -> Result<(), Plattenfehler> {
+        stuecke.iter().try_for_each(|(s, b)| self.schreiben(*s, b))
+    }
     /// Flush: macht alles bisher Geschriebene fest. Wer ein Segment beschreibt, das nach einem Abbruch ohnehin
     /// neu angelegt wird (Installer, Werkzeuge auf Abbilddateien), darf hier nichts tun.
     fn sichern(&mut self) -> Result<(), Plattenfehler>;

@@ -4,7 +4,7 @@
 
 use crate::{
     gleich, marken_sektor, Chiffre, Fehler, Integritaet, Platte, EINTRAG, GRUPPE,
-    GRUPPEN_AM_STUECK, JE_GRUPPE, MARKE, SEKTOR,
+    GRUPPEN_AM_STUECK, JE_GRUPPE, MARKE, SEKTOR, ZUGLEICH,
 };
 
 const JE: usize = JE_GRUPPE as usize;
@@ -89,7 +89,8 @@ enum Tun {
     Muss,
 }
 
-/// Schreibt die Sektoren des Fensters `buf` (ab `erster`), die `was` verlangt, in möglichst wenigen Befehlen.
+/// Schreibt die Sektoren des Fensters `buf` (ab `erster`), die `was` verlangt, in möglichst wenigen Stücken und
+/// diese zusammen.
 fn laeufe(
     p: &mut dyn Platte,
     erster: u64,
@@ -98,6 +99,7 @@ fn laeufe(
 ) -> Result<bool, Fehler> {
     let n = buf.len() / SEKTOR;
     let (mut i, mut etwas) = (0, false);
+    let (mut stuecke, mut voll) = ([(0u64, &buf[..0]); ZUGLEICH], 0);
     while i < n {
         if was(i) != Tun::Muss {
             i += 1;
@@ -111,9 +113,17 @@ fn laeufe(
                 bis = i;
             }
         }
-        p.schreiben(erster + von as u64, &buf[von * SEKTOR..bis * SEKTOR])
-            .map_err(|_| Fehler::Platte)?;
+        stuecke[voll] = (erster + von as u64, &buf[von * SEKTOR..bis * SEKTOR]);
+        voll += 1;
         etwas = true;
+        if voll == ZUGLEICH {
+            p.schreiben_viele(&stuecke).map_err(|_| Fehler::Platte)?;
+            voll = 0;
+        }
+    }
+    if voll > 0 {
+        p.schreiben_viele(&stuecke[..voll])
+            .map_err(|_| Fehler::Platte)?;
     }
     Ok(etwas)
 }

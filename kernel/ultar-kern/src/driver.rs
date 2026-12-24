@@ -57,6 +57,11 @@ pub trait BlockDev: Send {
     fn write(&mut self, _lba: u64, _buf: &[u8]) -> Result<()> {
         Err("Datenträger nur lesbar".into())
     }
+    /// Writes several runs of whole sectors (each with its first sector counted from `base`, none over another) in
+    /// any order: a device that works on several commands at once gets them together.
+    fn write_many(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
+        parts.iter().try_for_each(|(at, data)| self.write(base + at, data))
+    }
     /// Makes every completed write durable (the device's write cache is emptied). A driver
     /// that cannot guarantee that keeps this default, and `fsync` on its raw nodes fails.
     fn flush(&mut self) -> Result<()> {

@@ -98,6 +98,9 @@ impl ultar_integritaet::Platte for Segment<'_> {
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
         self.dev.write(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
     }
+    fn schreiben_viele(&mut self, stuecke: &[(u64, &[u8])]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev.write_many(self.first, stuecke).map_err(|_| ultar_integritaet::Plattenfehler)
+    }
     fn sichern(&mut self) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
         self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)
     }
