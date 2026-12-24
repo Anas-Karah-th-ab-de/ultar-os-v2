@@ -63,6 +63,7 @@
 
 mod broker;
 mod client;
+pub mod cellfiles;
 pub mod doc_service;
 mod error;
 mod fds;

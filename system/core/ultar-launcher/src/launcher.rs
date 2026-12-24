@@ -72,6 +72,8 @@ pub struct Launcher {
     pub(crate) running: crate::cancel::Running,
     /// The Files windows the compositor shows as choices of a file ([`crate::picker_frame`]).
     pub(crate) frames: crate::picker_frame::Frames,
+    /// Starts the Files window for apps in cells without a bus ([`crate::cellfiles`]).
+    pub(crate) starter: crate::cellfiles::Starter,
     /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
     pub(crate) places: crate::places::Places,
 }
@@ -329,6 +331,7 @@ impl Launcher {
             openings: crate::openings::Waiting::default(),
             running: crate::cancel::Running::default(),
             frames: crate::picker_frame::Frames::default(),
+            starter: Default::default(),
             places,
         }))
     }

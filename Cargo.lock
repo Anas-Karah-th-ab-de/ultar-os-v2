@@ -10900,6 +10900,7 @@ name = "ultar-wayland"
 version = "0.9.10"
 dependencies = [
  "rustix 1.1.6",
+ "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
  "ultar-hal-gfx",

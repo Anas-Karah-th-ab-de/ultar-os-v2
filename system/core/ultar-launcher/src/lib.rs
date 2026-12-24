@@ -42,6 +42,7 @@ pub mod caches;
 mod callerpath;
 mod cancel;
 pub mod cell;
+pub mod cellfiles;
 pub mod clean;
 pub mod cleanup;
 pub mod config;

@@ -27,7 +27,7 @@ wrapper_same() {
   tr -d '\r' <"$HERE/wine/ultar-wine-app" | cmp -s - "$OUT/linux/usr/lib/ultar/wine/ultar-wine-app"
 }
 if ! grep -q '^components=.*windows' "$OUT/linux/etc/ultar-runtime" 2>/dev/null \
-   || [ ! -x "$OUT/linux/usr/bin/Xvfb" ] || ! built || ! wrapper_same; then
+   || [ ! -f "$OUT/linux/usr/lib/ultar/wine/prefix/system.reg" ] || [ ! -x "$OUT/linux/usr/bin/Xvfb" ] || ! built || ! wrapper_same; then
   COMPONENTS=windows TEST_EXTRA="xvfb x11-apps" "$HERE/make-linux-runtime.sh" "$OUT"
 fi
 # the installers (official downloads, pinned by their SHA-256)
@@ -75,5 +75,10 @@ PY
   echo "windows-e2e: screenshot ${x%.xwd}.png"
 done
 grep -q '^FOREIGN-WINDOWS-E2E: ALLES OK$' "$LOG" || { tail -40 "$LOG"; fail "the test did not run (skipped?)"; }
+# the same area on the real bridge and the real compositor: Wine's Wayland driver
+ULTAR_WINE_AREA="$OUT/linux" ULTAR_WAYLAND_SHOTS="$SHOTS" \
+  cargo test -q -p ultar-wayland --test wine -- --nocapture >"$LOG" 2>&1 || { tail -40 "$LOG"; fail "Wine on the real bridge"; }
+grep -q '^WINE-WAYLAND: ALLES OK$' "$LOG" || { tail -40 "$LOG"; fail "Wine on the real bridge did not run"; }
+echo "WINE-WAYLAND: ALLES OK"
 rm -f "$LOG"
 echo "FOREIGN-WINDOWS-E2E: ALLES OK"

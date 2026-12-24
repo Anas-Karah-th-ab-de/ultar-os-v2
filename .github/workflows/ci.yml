@@ -139,7 +139,7 @@ jobs:
 
       - name: A red ART self-test stops packing „Android-Apps“ (OFFEN-PLAN 2.18)
         if: ${{ !cancelled() }}
-        run: sh tools/foreign/test-art-selftest.sh
+        run: sh tools/foreign/test-art-selftest.sh && sh tools/foreign/test-wine-prefix.sh
 
       - name: Rule report (JSON)
         if: always()

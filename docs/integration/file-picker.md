@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-24 (apps from other systems 9.6d, a picker while Files is open; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -43,6 +43,10 @@ have no title bar: there the app is held back, but no frame is drawn.
 
 The launcher answers `launcher.pick` only for an app whose signed manifest declares the call and that has a
 window running: no app in the background puts a choice on the screen.
+
+**While Files is open.** Until 2026-12-24 a choice was refused when a Files window already ran: the launcher had one
+instance of an app and no way to give it a URI. Now the picker starts as a further process in the cell of Files
+(`[open] extra_process`, `docs/integration/ultar-launcher.md`).
 
 ### Request for "Save as" (`Purpose::Save`)
 
@@ -213,7 +217,9 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
 
 * Store apps: the shipped policy lets no app but those named above call `launcher.pick`; whether the trusted
   frame is enough to open it to every app that declares it is the owner's decision (9.2d).
-* Not moved to the picker: apps from other systems (9.6d) and Ultar Office, whose helper `ultar-office-pick`
+* Apps from other systems: Linux programs reach the picker through the file chooser portal of their cell
+  (`docs/integration/ultar-foreign.md`, "Files of the person"); Windows and Android apps do not yet (9.6d).
+* Not moved to the picker: Ultar Office, whose helper `ultar-office-pick`
   has a window of its own and works on paths in the granted areas (9.2d).
 * A file on a drive is handed over for reading only. A folder is never handed over by `launcher.pick`.
 * A file opened with `Purpose::File` is read-only.
@@ -311,7 +317,7 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 - see OFFEN-PLAN 9.1, 9.2a – the same runs on a device.
 - see OFFEN-PLAN 9.2b – the frame in phone mode.
 - see OFFEN-PLAN 9.2d – Store apps and Ultar Office.
-- see OFFEN-PLAN 9.6d – the picker for apps of other systems.
+- see OFFEN-PLAN 9.6d – the picker for Windows and Android apps.
 - see OFFEN-PLAN 9.15.
 
 ## History

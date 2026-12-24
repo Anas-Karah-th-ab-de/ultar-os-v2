@@ -20,6 +20,7 @@
 //! stages report on a status pipe whose number is in [`STATUS_ENV`]
 //! ([`StatusLine`]).
 
+pub mod more;
 mod stage;
 pub mod view;
 
@@ -201,9 +202,14 @@ pub struct CellLimits {
     pub nproc: Option<u64>,
     /// System call filter profile of the Ultar kernel (`None`: no filter, or the kernel has none).
     pub syscalls: Option<ultar_sys::sysfilter::Profil>,
+    /// The cell's standard input brings further windows of the app ([`more`]).
+    pub more_windows: bool,
 }
 
 impl CellLimits {
+    /// The options of [`CellLimits::push_args`].
+    const OPTIONS: [&'static str; 5] = ["--tmp", "--drop", "--nproc", "--syscalls", "--more"];
+
     fn push_args(&self, args: &mut Vec<String>) {
         args.extend(["--tmp".into(), self.tmp_bytes.to_string()]);
         if let Some(mask) = self.drop_rights {
@@ -215,6 +221,9 @@ impl CellLimits {
         if let Some(profile) = self.syscalls {
             args.extend(["--syscalls".into(), profile.wort().into()]);
         }
+        if self.more_windows {
+            args.extend(["--more".into(), "windows".into()]);
+        }
     }
 
     /// Takes one of the options of [`CellLimits::push_args`]; `None` for anything else.
@@ -224,6 +233,7 @@ impl CellLimits {
             "--drop" => self.drop_rights = Some(u64::from_str_radix(value, 16).ok()?),
             "--nproc" => self.nproc = Some(value.parse().ok()?),
             "--syscalls" => self.syscalls = Some(ultar_sys::sysfilter::Profil::aus_wort(value)?),
+            "--more" if value == "windows" => self.more_windows = true,
             _ => return None,
         }
         Some(())
@@ -480,7 +490,7 @@ impl CellPlan {
                 "--publish" | "--app" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
-                "--tmp" | "--drop" | "--nproc" | "--syscalls" => plan.limits.set(option, value)?,
+                o if CellLimits::OPTIONS.contains(&o) => plan.limits.set(option, value)?,
                 o if ForeignBinds::OPTIONS.contains(&o) => plan.foreign.set(option, path()?)?,
                 _ => return None,
             }

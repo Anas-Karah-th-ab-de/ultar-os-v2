@@ -47,6 +47,8 @@ pub(crate) struct Instance {
     pub(crate) renew: bool,
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
+    /// Where further windows are asked for, while the cell takes them ([`crate::cell::more`]).
+    pub(crate) more: Option<std::os::unix::net::UnixStream>,
     /// The light sleep of this run (`crate::sleep`).
     pub(crate) nap: crate::sleep::Nap,
 }
@@ -68,6 +70,7 @@ impl Instance {
             renew: false,
             deadline: None,
             restart,
+            more: None,
             nap: crate::sleep::Nap::off(),
         }
     }
@@ -275,16 +278,17 @@ impl Core {
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
             // the app is asked for: it goes on before anything is answered
             i.nap.rouse(Instant::now());
-            // a URI or a second window would have to reach the running app:
-            // apps have no bus endpoint yet
-            if opening.uri.is_some() || (opening.new_window && to_open) {
+            // a URI or a second window: another process of the app in its running cell, where
+            // the app is made for that (`[open] extra_process`)
+            let more = opening.uri.is_some() || (opening.new_window && to_open);
+            if more && !i.open_more(opening) {
                 return Err(Err(LaunchError::NoOpen));
             }
             return Err(Ok(StartReply {
                 state: i.state,
                 pid: i.pid,
                 already: true,
-                opened: false,
+                opened: more,
             }));
         }
         if self.active() >= self.config.max_running as usize {
@@ -319,6 +323,21 @@ impl Core {
     }
 }
 
+/// What the cell of `key` gets as its standard input; its program is told where it matters.
+fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
+    if relays(key) {
+        spawn::Input::Relay
+    } else if crate::cellfiles::has_channel(key) {
+        let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
+        prepared.env.push((name, "0".to_owned()));
+        spawn::Input::Files
+    } else if prepared.plan.limits.more_windows {
+        spawn::Input::More
+    } else {
+        spawn::Input::Null
+    }
+}
+
 impl Launcher {
     pub(crate) fn start_key(
         self: &Arc<Self>,
@@ -326,13 +345,13 @@ impl Launcher {
         opening: &Opening,
         again: bool,
     ) -> Result<StartReply, LaunchError> {
-        let (prepared, generation) = match lock(&self.core).reserve(&key, opening, again) {
+        let (mut prepared, generation) = match lock(&self.core).reserve(&key, opening, again) {
             Ok(reserved) => reserved,
             Err(answer) => return answer,
         };
-        let Ok(mut spawned) =
-            spawn::spawn(&self.helper, &prepared.plan, &prepared.env, relays(&key))
-        else {
+        let input = input_of(&key, &mut prepared);
+        let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
+        let Ok(mut spawned) = spawned else {
             self.ended(
                 &key,
                 generation,
@@ -342,6 +361,8 @@ impl Launcher {
         };
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
+        self.serve_cell(&key, spawned.take_files());
+        self.takes_more(&key, generation, spawned.take_more());
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
             Handshake::Failed(_) | Handshake::Lost => None,
@@ -492,6 +513,7 @@ impl Launcher {
             .after_end(key.1, i.restart, exit, i.requested || stopping, ran, now);
         i.last_exit = Some(exit);
         i.nap.ended();
+        i.more = None;
         i.pid = 0;
         // reported before stage 1 is reaped: no signal goes to its number later
         i.helper = 0;

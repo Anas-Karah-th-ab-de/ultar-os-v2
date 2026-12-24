@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -404,10 +404,18 @@ id from `account.users`). Bus policy: `system.launcher` gains `settings.get` and
 `Cc`: NUL, line feed, ESC, DEL, C1 …), starts with a lower-case scheme (RFC 3986 letters) that the manifest lists
 in `[open] schemes = [...]` (≤ 16), and only a window (`Ui`) takes one – otherwise `11 invalid`, before anything
 starts. A fresh instance gets it **as data** in `ULTAR_OPEN_URI` (never on the command line, never parsed or
-followed by the launcher); `opened = true`. A running instance cannot be reached yet (apps have no bus endpoint,
-`app.open` does not exist): a URI for it is refused with `12`. `new_window`: without `[open] multi_window = true`
-the running window is reported (`already = true`, the shell raises it); with it, a second window of a running app
-is also `12` for now.
+followed by the launcher); `opened = true`.
+
+**A running app** (OFFEN-PLAN 2.7). With `[open] multi_window = true` and `extra_process = true` (`files`, `editor`,
+`terminal`, `media`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
+`already` and `opened`. The launcher writes one line (token and URI) to the standard input of the cell's first process –
+its own code, `cell/more.rs`, `stage.rs` –, which starts the program as another child: same user, view, rights, limits,
+network and call filter, since it is the confined process itself that starts it. At most 8 further processes; the token
+and URI of an earlier window are not passed on; a stop reaches all of them, and the instance ends with the last one. The
+new process has the look and language of the first start. The key says that the app shares its data safely between
+processes (the editor locks its recovery copies); `sheet` and `web` have not been checked for that and do not have it. For
+every other app a URI for a running instance is refused with `12`, and `new_window` reports the running window
+(`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
 
 **Revoke is fail-closed** (review L-4): a revoke first stops the app's instances, then stores; if the compositor's
 file cannot be written it is **withdrawn** (absent = no app has a `ui.*` right) and the error reported; a grant
@@ -616,8 +624,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   (OFFEN-PLAN 7.13).
 * Linux without a cgroup2 memory controller (this machine): memory limit not testable here (refused unless
   `groups` accepted); `RLIMIT_NPROC` bounds processes per app uid there. The memory attack runs in QEMU only.
-* `noexec`: the kernel has the mount flag (`kernel/ultar-kern/src/isolation/mount.rs`); that an app cannot run what
-  it wrote to `/data` or `/tmp` is tested on Linux only – on the Ultar kernel unchecked.
+* `noexec` on the Ultar kernel is checked by `zelltest` (`zelltest-zelle.c` `cell_noexec`: no `execve`, no executable
+  mapping, not through a bind) and `schutztest` (`mprotect` of a copy); an app's own try from `/data` runs on Linux only.
 * Without a pid namespace (`accept_missing cell`, development only) ending a cell kills the app but not processes
   the app started.
 * Key rotation: an app id stays bound to its first signer for ever (also after uninstall); a new key of the same
@@ -625,8 +633,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 * A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
   stop escalation then ends the cell.
 * Exit codes 129–192 of an app read as signals (`128+n`, like a shell).
-* `app.open` for a running instance (URI, second window) does not exist; until then
-  error `12`.
+* A URI or second window for a running app without `extra_process` is error `12` (Settings, PDF, documents, sheets,
+  images, browser).
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not

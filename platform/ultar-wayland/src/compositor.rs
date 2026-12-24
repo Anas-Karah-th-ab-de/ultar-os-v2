@@ -173,6 +173,8 @@ pub fn commit(state: &mut State, id: &ObjectId) {
         s.xdg.geometry = Some(geometry);
     }
     s.callbacks.extend(pending.callbacks);
+    let view = pending.view.unwrap_or(s.view);
+    let resized = std::mem::replace(&mut s.view, view) != view;
     let scale = pending
         .scale
         .unwrap_or_else(|| s.content.as_ref().map_or(1, |c| c.scale));
@@ -184,6 +186,8 @@ pub fn commit(state: &mut State, id: &ObjectId) {
         pending.damage,
         pending.damage_buffer,
     );
+    // another part or size of the same pixels is shown anew as a whole
+    let damage = damage.or_else(|| resized.then(Vec::new));
     crate::xdg::after_commit(state, id);
     let root = root_of(state, id);
     let shown = match (root, damage) {
@@ -280,7 +284,8 @@ pub fn present(state: &mut State, root: &ObjectId, damage: Vec<Rect>) -> bool {
         return false;
     }
     let b = content.scale.max(1);
-    let mut image = content.image.clone();
+    let viewed = s.view != crate::viewport::View::default();
+    let mut image = s.view.of(content).into_owned();
     let translucent = content.translucent;
     let composed = compose_children(state, root, &mut image, b);
     let Some(s) = state.objects.surfaces.get(root) else {
@@ -292,7 +297,7 @@ pub fn present(state: &mut State, root: &ObjectId, damage: Vec<Rect>) -> bool {
     });
     let target = crate::xdg::native_scale(state, root);
     let (tw, th) = target_size(region, b, target);
-    let mut damage = if composed || (tw, th) != (region.width, region.height) {
+    let mut damage = if composed || viewed || (tw, th) != (region.width, region.height) {
         Vec::new()
     } else {
         damage
@@ -336,13 +341,14 @@ fn compose_children(state: &State, id: &ObjectId, image: &mut Image, b: i32) -> 
         let (Role::Sub { pos, .. }, Some(content)) = (&c.role, &c.content) else {
             continue;
         };
+        let shown = c.view.of(content);
         let img = if content.scale == b {
-            content.image.clone()
+            shown.into_owned()
         } else {
             pixels::scale(
-                &content.image,
-                content.image.width * b as u32 / content.scale.max(1) as u32,
-                content.image.height * b as u32 / content.scale.max(1) as u32,
+                &shown,
+                shown.width * b as u32 / content.scale.max(1) as u32,
+                shown.height * b as u32 / content.scale.max(1) as u32,
             )
         };
         pixels::blend(image, &img, pos.0 * b, pos.1 * b);

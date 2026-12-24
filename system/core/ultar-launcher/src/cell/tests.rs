@@ -37,6 +37,7 @@ fn plan() -> CellPlan {
             drop_rights: Some(u64::MAX),
             nproc: Some(64),
             syscalls: Some(ultar_sys::sysfilter::Profil::App),
+            more_windows: true,
         },
         foreign: ForeignBinds {
             runtime: Some("/data/ultar/foreign/linux".into()),
@@ -81,6 +82,7 @@ fn a_plan_survives_its_command_line() {
             drop_rights: None,
             nproc: None,
             syscalls: None,
+            more_windows: false,
             ..p.limits
         },
         foreign: ForeignBinds::default(),

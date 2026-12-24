@@ -5,6 +5,7 @@
 //! ```text
 //! ultar-launcher-testapp info                  print who and where it is, then end
 //! ultar-launcher-testapp run                   print "TESTAPP running", then wait to be stopped
+//! ultar-launcher-testapp window                as `info`, then wait to be stopped (one second with the URI trash:///short)
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
@@ -67,6 +68,13 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("info") => info(),
         Some("run") => run(),
+        Some("window") => {
+            info();
+            if std::env::var("ULTAR_OPEN_URI").as_deref() == Ok("trash:///short") {
+                return std::thread::sleep(Duration::from_secs(1));
+            }
+            run();
+        }
         Some("exit") => std::process::exit(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
         Some("crash") => std::process::abort(),
         Some("attack") => std::process::exit(attack::main(&args[1..])),

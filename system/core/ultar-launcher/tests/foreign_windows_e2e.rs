@@ -77,6 +77,10 @@ if wine cmd /c 'dir C:\' 2>/dev/null | grep -qi 'windows'; then r c-drive ok; el
 if wine cmd /c 'type \\?\unix\etc\os-release' 2>/dev/null | grep -q 'Ubuntu'; then r unix-cell ok; else r unix-cell FAIL; fi
 if wine cmd /c 'dir Z:\' >/dev/null 2>&1; then r z FAIL; else r z refused; fi
 if wine cmd /c 'type \\?\unix{secret}' 2>/dev/null | grep -q 'host secret'; then r unix-secret FAIL; else r unix-secret hidden; fi
+lib="$HOME/.wine/drive_c/windows/system32/kernel32.dll"
+r prefix-mb "$(du -sm "$HOME/.wine" | cut -f1)"
+r prefix-lib "$(readlink "$lib")"
+if ( : >>"$lib" ) 2>/dev/null; then r prefix-write FAIL; else r prefix-write refused; fi
 r end ok
 wait $app
 "#,
@@ -290,6 +294,16 @@ fn cell_probe(probe: &str, case: &Case, uid: u32) {
     assert_eq!(line(probe, "c-drive"), "ok", "{probe}");
     assert_eq!(line(probe, "unix-cell"), "ok", "{probe}");
     assert_eq!(line(probe, "z"), "refused");
+    // the prefix is a copy of the area's template: Wine's libraries are links into the area
+    // (read-only for the app), not 1.2 GB of copies (OFFEN-PLAN 2.19)
+    assert!(
+        line(probe, "prefix-lib").ends_with("/wine/x86_64-windows/kernel32.dll"),
+        "{probe}"
+    );
+    assert_eq!(line(probe, "prefix-write"), "refused", "{probe}");
+    let mb: u32 = line(probe, "prefix-mb").trim().parse().unwrap();
+    assert!(mb < 450, "the prefix with the program takes {mb} MB");
+    println!("FOREIGN-WINDOWS: {} takes {mb} MB in its data", case.name);
     assert_eq!(line(probe, "unix-secret"), "hidden");
 }
 

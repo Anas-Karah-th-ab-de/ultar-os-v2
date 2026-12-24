@@ -4,6 +4,7 @@
 use super::private;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_sys::cell::{self as sys_cell, BindMode};
 
@@ -20,6 +21,18 @@ const SEVEN: &[&str] = &["/usr/bin/wine", "C:\\Program Files\\7-Zip\\7z.exe", "i
 const EXE: &str = "/opt/ultar-test/setup.exe";
 const WIN_EXE: &[&str] = &["/usr/bin/wine", "Z:\\opt\\ultar-test\\setup.exe", "/S"];
 const NPP: &str = "/tmp/wine/drive_c/Program Files/Notepad++/notepad++.exe";
+// the prefix every Windows program starts from (tools/foreign/wine/make-prefix.sh), copied as
+// ultar-wine-app does it
+const TEMPLATE: &str = "/usr/lib/ultar/wine/prefix";
+const FROM_TEMPLATE: &[&str] = &[
+    "/bin/sh",
+    "-c",
+    // the template has only C: (as an app's prefix); the test's installers lie on Z:
+    "cp -dR --preserve=mode,timestamps /usr/lib/ultar/wine/prefix /tmp/wine && ln -s / /tmp/wine/dosdevices/z:",
+];
+/// `wineboot -i` makes a prefix of its own before the template's copy; both together do not fit
+/// into the memory of the test's machine, so it is gone before the copy.
+static FRESH: AtomicBool = AtomicBool::new(false);
 const STEPS: [(&[&str], &str, u64); 3] = [
     (&["/usr/bin/wine", "--version"], "wine-", 300),
     (&["/usr/bin/wineboot", "-i"], "", 1500),
@@ -76,7 +89,24 @@ fn run_steps() -> Vec<String> {
     } else {
         &[]
     };
-    for &(program, expect, secs) in STEPS.iter().chain(more).chain(more_exe) {
+    let [version, boot, cmd] = STEPS;
+    let copy = (FROM_TEMPLATE, "", 300);
+    // with a template the programs run from its copy, as on a device
+    let template = Path::new(TEMPLATE).exists();
+    let first = if template {
+        vec![version, boot, copy, cmd]
+    } else {
+        vec![version, boot, cmd]
+    };
+    let steps = first.iter().chain(more).chain(more_exe);
+    for &(program, expect, secs) in steps {
+        FRESH.store(template && program == boot.0, Ordering::Relaxed);
+        if program == copy.0 {
+            FRESH.store(true, Ordering::Relaxed);
+            stop_server();
+            FRESH.store(false, Ordering::Relaxed);
+            let _ = std::fs::remove_dir_all("/tmp/wine-boot");
+        }
         let why = match run_for(program, secs) {
             Ok(out) if out.contains(expect) => None,
             Ok(out) => Some(tail(&out)),
@@ -205,6 +235,11 @@ fn wine_command(program: &[&str]) -> Command {
     let debug = std::fs::read_to_string("/opt/ultar-test/winedebug")
         .map(|extra| format!("err+all,warn-all,fixme-all,{}", extra.trim()))
         .unwrap_or_else(|_| "err+all,warn-all,fixme-all".into());
+    let prefix = if FRESH.load(Ordering::Relaxed) {
+        "/tmp/wine-boot"
+    } else {
+        "/tmp/wine"
+    };
     let mut command = Command::new(program[0]);
     command
         .args(&program[1..])
@@ -212,7 +247,7 @@ fn wine_command(program: &[&str]) -> Command {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", "/tmp")
         // no TMPDIR: Ubuntu's Wine 10 server breaks with it (as in ultar-wine-app)
-        .env("WINEPREFIX", "/tmp/wine")
+        .env("WINEPREFIX", prefix)
         // Wine's own errors, not its notes about what it does not implement
         .env("WINEDEBUG", debug)
         .env("WINEDLLOVERRIDES", "mscoree,mshtml=")

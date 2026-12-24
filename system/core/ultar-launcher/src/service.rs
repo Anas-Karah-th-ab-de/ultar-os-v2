@@ -292,7 +292,7 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
 }
 
 /// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
-fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
+pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
     let opening = Opening {
         token: None,
         uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),

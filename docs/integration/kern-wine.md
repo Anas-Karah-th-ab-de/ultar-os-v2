@@ -1,6 +1,6 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Status: 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
+Status: 2026-12-24 (Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
 ## Purpose
 
@@ -157,6 +157,15 @@ direct map in the upper half (OFFEN-PLAN 3.16).
   a line when that happened; the QEMU scripts of foreign-app/foreign-gtk/office ask for KVM only when they may open
   it. The lasting fix is on the runner: `sudo usermod -aG kvm ak`, then restart the runner service.
   Unproven: why the ACL disappears (assumption: udev applies the node's rule again on KVM's change events).
+
+### Wine on the kernel, 2026-12-24 (QEMU/KVM on server1, branch `offen/w3-fremd`)
+
+`foreign-e2e.sh` with an area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1), `MEM=2700`, three runs: `wineboot -i` ends with 0,
+7-Zip's MSI installs with 0, but `wine cmd /c echo`, `7z.exe` and the program of the NSIS installer fail. Every such process first
+gets an access violation reading at its own stack pointer, which lies 2 MiB below the start of its context
+(`rcx=00007ffffe37fb00 rsp=00007ffffe17fc70`), just under the 2 MiB stack Wine reserved. The same with and without the prefix
+template, and the same area works in Linux cells; with `MEM=2700` on 2026-12-23 `cmd` still ran. Cause not found
+(OFFEN-PLAN 3.16). With `MEM=4096` the window `0x7c000000` is closed in QEMU and Wine ends at once (`c0000018`), as before.
 
 ## Open
 

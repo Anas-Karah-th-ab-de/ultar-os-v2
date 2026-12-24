@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod folders;
+
 use crate::common::{World, WAIT};
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -275,4 +277,22 @@ pub fn wait_file(path: &Path, text: &str, limit: Duration) -> String {
 /// A path as the service's messages carry it.
 pub fn text(path: &Path) -> String {
     path.display().to_string()
+}
+
+/// An answer with nothing in it.
+pub fn dummy() -> ultar_bus::messages::foreign::Inspected {
+    ultar_bus::messages::foreign::Inspected {
+        source: ultar_bus::messages::foreign::Source::Unknown,
+        name: String::new(),
+        version: String::new(),
+        publisher: String::new(),
+        size_bytes: 0,
+        verified: false,
+        installable: false,
+        suggested: ultar_bus::messages::foreign::Choices::default(),
+        signer: String::new(),
+        refusal: None,
+        not_granted: Vec::new(),
+        asks: Vec::new(),
+    }
 }
