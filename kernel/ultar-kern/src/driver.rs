@@ -77,6 +77,11 @@ pub trait BlockDev: Send {
     fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
         None
     }
+    /// The decrypted view of an encrypted drive (`crypt_laufwerk.rs`): its sectors are read and written only
+    /// through [`read_dev`], [`write_dev`] and [`flush_dev`].
+    fn laufwerk(&self) -> Option<alloc::sync::Arc<crate::crypt_laufwerk::View>> {
+        None
+    }
     /// A disk that is [`gone`](BlockDev::gone) gives its buffers back (its place in the list stays).
     fn release(&mut self) {}
     /// Whether the device was pulled out for good (a USB stick): the file systems on it go
@@ -112,6 +117,9 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
     if let Some(v) = dev.verity() {
         return v.read(bl, lba, buf);
     }
+    if let Some(v) = dev.laufwerk() {
+        return v.read(bl, lba, buf);
+    }
     match dev.mapping() {
         None => dev.read(lba, buf),
         Some(m) => m.read(bl, lba, buf),
@@ -124,6 +132,9 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
+    if let Some(v) = dev.laufwerk() {
+        return v.write(bl, lba, data);
+    }
     match dev.mapping() {
         None => dev.write(lba, data),
         Some(m) => m.write(bl, lba, data),
@@ -133,6 +144,9 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
 /// Flushes device `disk` (a mapped device flushes the device beneath).
 pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    if let Some(v) = dev.laufwerk() {
+        return v.flush(bl);
+    }
     match dev.mapping() {
         None => dev.flush(),
         Some(m) => m.flush(bl),

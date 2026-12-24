@@ -3,13 +3,16 @@
 //! * a node exists only for a place below `/media` that was ejected (`fs_late::unmount`) and whose drive is
 //!   still put in; `<name>` is that place's name. Only drives that can be pulled (`fs_rw::removable`), never
 //!   the disk the system started from or a disk of the installer;
+//! * and for an encrypted partition that waits for its passphrase (`crypt_laufwerk.rs`): the service reads its
+//!   header there. On a disk built into the computer such a node is only read (`EROFS`);
 //! * open: the right `mount` **and** the drive service's own user ([`VOLUMED_ID`]) – not root, no group;
 //!   once at a time (`EBUSY`);
 //! * while it is open the place is not mounted again (`EBUSY` from [`held`]), so nobody writes a file system
 //!   that is being replaced; a drive with another mounted partition is refused as a whole-disk node;
 //! * reads and writes end at the partition, and at the drive's last sector if its table claims more.
 
-use super::{Part, RawFd, EACCES, EBUSY, ENOENT};
+use super::{Part, RawFd, EACCES, EBUSY, ENOENT, EROFS};
+use crate::crypt_laufwerk;
 use crate::driver::BLOCK;
 use crate::proc::FdKind;
 use alloc::string::String;
@@ -26,10 +29,14 @@ pub const DIR: &str = "ultar/wechsel";
 /// The open nodes: name of the place below `/media`, the descriptor behind it.
 static OPEN: Mutex<Vec<(String, Weak<RawFd>)>> = Mutex::new(Vec::new());
 
-/// Names of the nodes (ejected places whose drive is there and may be written raw).
+/// Names of the nodes (ejected places whose drive is there and may be written raw, encrypted partitions).
 pub fn names() -> Vec<String> {
     let text = crate::fs::fs_late::ejected_text();
-    text.lines().filter(|n| part(n).is_some()).map(String::from).collect()
+    let mut names = crypt_laufwerk::locked_names();
+    let more = text.lines().filter(|n| !crypt_laufwerk::locked(n)).map(String::from);
+    names.extend(more);
+    names.retain(|n| part(n).is_some());
+    names
 }
 
 /// The node for `/dev/<rest>`, if it exists.
@@ -38,10 +45,15 @@ pub fn node(rest: &str) -> Option<&'static str> {
     names().iter().any(|n| n == name).then_some(DIR)
 }
 
+/// Whether `disk` may be written through its nodes.
+fn writable(disk: usize) -> bool {
+    crate::fs::fs_rw::removable(disk) && super::boot_disk() != Some(disk)
+}
+
 /// The partition behind the place `/media/<name>`.
 fn part(name: &str) -> Option<Part> {
     let (disk, first, sectors) = crate::fs::fs_late::place(name)?;
-    if !crate::fs::fs_rw::removable(disk) || super::boot_disk() == Some(disk) || super::offered(disk) {
+    if super::offered(disk) || !(writable(disk) || crypt_laufwerk::locked(name)) {
         return None;
     }
     let bl = BLOCK.lock();
@@ -67,6 +79,9 @@ pub fn open(dev: &str, write: bool, mount_right: bool) -> Result<FdKind, i64> {
         return Err(-ENOENT);
     }
     let part = part(name).ok_or(-ENOENT)?;
+    if write && !writable(part.disk) {
+        return Err(-EROFS);
+    }
     if part.first == 0 && crate::fs::fs_late::mounted_on(part.disk) {
         return Err(-EBUSY);
     }

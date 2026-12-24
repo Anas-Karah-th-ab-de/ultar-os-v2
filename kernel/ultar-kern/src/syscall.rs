@@ -1429,7 +1429,7 @@ const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
     let r = control(path, &data);
     // the data key passed through this copy: it does not stay in freed memory
-    if path == crate::crypt::CONTROL {
+    if path == crate::crypt::CONTROL || path == crate::crypt_laufwerk::CONTROL {
         crate::crypt::wipe(&mut data);
     }
     r

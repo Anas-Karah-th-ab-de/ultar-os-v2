@@ -253,6 +253,8 @@ pub fn mount() {
                 ntfss.push((x, alloc::format!("{dname}:{p}")));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
+            } else if let Some(line) = crate::crypt_laufwerk::found(disk, p, sectors) {
+                crate::kprintln!("{line}");
             } else if p != 0 {
                 // an LVM physical volume (Ubuntu's installation): its plain volumes, read only
                 volumes.extend(crate::lvm::ext4_volumes(disk, p));
@@ -271,6 +273,12 @@ pub fn mount() {
     if let Some(&(disk, first, sectors)) = lukss.iter().find(|c| boot.is_none_or(|b| b == c.0)) {
         if !exts.iter().any(|e| e.0 == ultar_slots::layout::DATA_PART) {
             crate::crypt::found(disk, first, sectors);
+        }
+    }
+    // the data partition of another installation: a drive like any encrypted one
+    for &(disk, first, sectors) in lukss.iter().filter(|c| boot.is_some_and(|b| b != c.0)) {
+        if let Some(line) = crate::crypt_laufwerk::found(disk, first, sectors) {
+            crate::kprintln!("{line}");
         }
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
