@@ -274,6 +274,24 @@ fn typed(b: &Browser<TestEngine>) -> String {
         .collect()
 }
 
+/// The texts put into the page's field.
+fn inserted(b: &Browser<TestEngine>) -> Vec<String> {
+    let text = |r: &Recorded| match r {
+        Recorded::Insert(_, text) => Some(text.clone()),
+        _ => None,
+    };
+    b.engine().recorded().iter().filter_map(text).collect()
+}
+
+/// Whether the window shows the message of `key`.
+fn said(b: &mut Browser<TestEngine>, key: &str) -> bool {
+    let tr = b.ui().translator().clone();
+    let wanted = tr.t(key).into_owned();
+    let tree = b.ui_mut().a11y_tree();
+    let mut names = tree.iter().filter_map(|n| n.name.as_ref());
+    names.any(|n| n.resolve(&tr) == wanted)
+}
+
 fn pastes(b: &Browser<TestEngine>) -> usize {
     let paste = ultar_web::engine::page_ui::EditCommand::Paste;
     let of = |r: &&Recorded| matches!(r, Recorded::Edit(_, c) if *c == paste);
@@ -297,23 +315,59 @@ fn ctrl_v_brings_the_systems_clipboard_into_the_pages_field() {
         "neither press nor release reach the page"
     );
     assert!(b.take_paste() && !b.take_paste(), "asked once");
-    b.pasted(Some("Grüße\nمرحبا")).unwrap();
-    assert_eq!(typed(&b), "Grüße مرحبا");
-    assert_eq!(pastes(&b), 0);
+    b.pasted(Some("Grüße\r\nمرحبا\n")).unwrap();
+    // as a whole, with its lines: the engine knows whether the field has several
+    assert_eq!(inserted(&b), ["Grüße\nمرحبا\n"]);
+    assert_eq!((typed(&b).as_str(), pastes(&b)), ("", 0));
     // what the page copied itself is pasted by the engine, with its formatting
     let text = "aus der Seite".to_owned();
     b.engine_event(EngineEvent::Copied { text }).unwrap();
     ctrl_v(&mut b);
     assert!(b.take_paste());
     b.pasted(Some("aus der Seite")).unwrap();
-    assert_eq!((pastes(&b), typed(&b).as_str()), (1, "Grüße مرحبا"));
+    assert_eq!((pastes(&b), inserted(&b).len()), (1, 1));
     // the person went to the address field before the text came: it is typed nowhere
     ctrl_v(&mut b);
     assert!(b.take_paste());
     let address = b.chrome().address;
     b.ui_mut().focus(address).unwrap();
     b.pasted(Some("zu spät")).unwrap();
+    assert_eq!((typed(&b).as_str(), inserted(&b).len()), ("", 1));
+}
+
+/// The host of an older bundle cannot take a text as a whole: it is typed, in one line, so that
+/// no line break sends a form.
+#[test]
+fn an_older_engine_gets_the_text_typed_in_one_line() {
+    let (mut b, tab) = on_a_page(false);
+    b.engine_mut().without_insert();
+    field(&mut b, tab, Some(TEXT));
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    b.pasted(Some("Grüße\nمرحبا")).unwrap();
     assert_eq!(typed(&b), "Grüße مرحبا");
+    assert!(inserted(&b).is_empty());
+}
+
+/// A long text goes in several messages, whole and in order; what no page takes at once is said.
+#[test]
+fn a_long_text_arrives_whole_and_a_cut_one_is_said() {
+    use ultar_web::engine::page_ui::MAX_COPIED;
+    let (mut b, tab) = on_a_page(false);
+    field(&mut b, tab, Some(TEXT));
+    let long = "Zeile ب\n".repeat(MAX_COPIED / 6);
+    assert!(long.len() > MAX_COPIED && long.len() < 3 * MAX_COPIED);
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    b.pasted(Some(&long)).unwrap();
+    let parts = inserted(&b);
+    assert!(parts.len() > 1 && parts.iter().all(|p| p.len() <= MAX_COPIED));
+    assert_eq!(parts.concat(), long);
+    assert!(!said(&mut b, "web.paste.cut"));
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    b.pasted(Some(&"x".repeat(4 * MAX_COPIED))).unwrap();
+    assert!(said(&mut b, "web.paste.cut"));
 }
 
 #[test]

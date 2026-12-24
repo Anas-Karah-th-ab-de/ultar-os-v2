@@ -1,7 +1,8 @@
-//! The messages of the engine-host protocol (kinds 1–20 commands, events from 101).
+//! The messages of the engine-host protocol (kinds 1–21 commands, events from 101).
 
 use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
+use crate::engine::page_ui::MAX_COPIED;
 use crate::engine::{
     DownloadId, EngineEvent, FrameDamage, KeyInput, PermissionKind, PointerInput, RequestId, TabId,
 };
@@ -9,7 +10,13 @@ use crate::engine::{
 /// Version the host announces in [`HostEvent::Ready`].
 /// 3 (22.12.2026): commands 17–19 (answers to a page, editing, a download, `page_ui.rs`) and 20, the zoom
 /// of a page (board BrowserMenu, `browser.zoom`).
-pub const PROTOCOL_VERSION: u16 = 3;
+/// 4 (24.12.2026): command 21, text put into a page's field as a paste (OFFEN-PLAN 2.10b).
+pub const PROTOCOL_VERSION: u16 = 4;
+/// The oldest host the browser works with: the bundle with the host is built apart from the
+/// browser; what came later is asked only of a host that knows it.
+pub const OLDEST_HOST: u16 = 3;
+/// The version that knows [`Command::Insert`].
+pub const INSERT_SINCE: u16 = 4;
 
 /// A command from the browser to the host.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +61,9 @@ pub enum Command {
     Download(TabId, String),
     /// The zoom of the tab's page in percent ([`ZOOM_MIN`]..=[`ZOOM_MAX`]).
     Zoom(TabId, u16),
+    /// Text for the focused field of the tab's page, put in as a paste does (line breaks
+    /// stay where the field has several lines).
+    Insert(TabId, String),
 }
 
 /// The smallest zoom of a page in percent.
@@ -102,6 +112,7 @@ impl Command {
             Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
             Command::Download(t, url) => tab(19, *t).str(url),
             Command::Zoom(t, p) => tab(20, *t).u16(*p),
+            Command::Insert(t, text) => tab(21, *t).long_str(text, MAX_COPIED),
         }
         .finish()
     }
@@ -130,6 +141,7 @@ impl Command {
                 }
                 Command::Zoom(t, percent)
             }
+            21 => Command::Insert(TabId(r.u32()?), r.long_str(MAX_COPIED)?),
             k => return Err(DecodeError::UnknownKind(k)),
         };
         r.end()?;

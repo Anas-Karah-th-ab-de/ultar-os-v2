@@ -209,6 +209,10 @@ impl Engine for Fake {
         self.call(format!("edit {} {command:?}", tab.0));
     }
 
+    fn insert(&mut self, tab: TabId, text: &str) {
+        self.call(format!("insert {} {text:?}", tab.0));
+    }
+
     fn download(&mut self, tab: TabId, url: &str) {
         self.call(format!("download {} {url}", tab.0));
     }

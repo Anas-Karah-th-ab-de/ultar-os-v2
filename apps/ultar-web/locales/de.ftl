@@ -135,3 +135,5 @@ web.menu.zoom_in = Größer
 web.menu.zoom_reset = Zoom {percent} % – zurück auf 100 %
 web.menu.zoom = Zoom
 web.menu.zoom_percent = {percent} %
+
+web.paste.cut = Der Text war zu lang: Nur sein Anfang wurde eingefügt.

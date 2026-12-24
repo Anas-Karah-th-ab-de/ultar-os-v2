@@ -9,7 +9,9 @@ use super::{
     WebEngine, MAX_TABS,
 };
 use crate::cell::CellSpec;
-use crate::ipc::{Command, Decoder, HostEvent, MAX_MESSAGE, PROTOCOL_VERSION};
+use crate::ipc::{
+    Command, Decoder, HostEvent, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST, PROTOCOL_VERSION,
+};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{
     recvmsg, send, socketpair, AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags,
@@ -154,6 +156,8 @@ pub struct RemoteEngine {
     buffers: BTreeMap<TabId, Buffer>,
     tabs: BTreeMap<TabId, bool>,
     next_tab: u32,
+    /// The protocol the host speaks ([`RemoteEngine::wait_ready`]).
+    version: u16,
     /// The host's last lines of standard error (passed on to the browser's own).
     last: std::sync::Arc<std::sync::Mutex<VecDeque<String>>>,
 }
@@ -221,11 +225,12 @@ impl RemoteEngine {
             buffers: BTreeMap::new(),
             tabs: BTreeMap::new(),
             next_tab: 0,
+            version: OLDEST_HOST,
             last: Default::default(),
         }
     }
 
-    /// Waits for the host's `Ready` with the right version.
+    /// Waits for the host's `Ready` with a version the browser works with.
     pub fn wait_ready(&mut self, timeout: Duration) -> Result<(), EngineError> {
         let deadline = Instant::now() + timeout;
         loop {
@@ -240,7 +245,10 @@ impl RemoteEngine {
                 self.decoder.next_message().map_err(EngineError::Protocol)?
             {
                 return match HostEvent::decode(kind, &payload).map_err(EngineError::Protocol)? {
-                    HostEvent::Ready(PROTOCOL_VERSION) => Ok(()),
+                    HostEvent::Ready(v @ OLDEST_HOST..=PROTOCOL_VERSION) => {
+                        self.version = v;
+                        Ok(())
+                    }
                     _ => Err(EngineError::Disconnected),
                 };
             }
@@ -488,6 +496,14 @@ impl WebEngine for RemoteEngine {
         command: super::page_ui::EditCommand,
     ) -> Result<(), EngineError> {
         self.tab_command(tab, Command::Edit(tab, command))
+    }
+
+    fn insert_text(&mut self, tab: TabId, text: &str) -> Result<bool, EngineError> {
+        if self.version < INSERT_SINCE {
+            return Ok(false);
+        }
+        self.tab_command(tab, Command::Insert(tab, text.to_owned()))?;
+        Ok(true)
     }
 
     fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {

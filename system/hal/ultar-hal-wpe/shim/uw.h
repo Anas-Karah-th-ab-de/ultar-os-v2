@@ -116,6 +116,9 @@ void uw_options_answer(uint32_t request, int32_t index);
 void uw_files_answer(uint32_t request, const char *paths);
 /* An editing command for the focused field or the selection: 0 cut, 1 copy, 2 paste, 3 select all. */
 void uw_tab_edit(uint32_t tab, uint32_t command);
+/* Puts `text` (UTF-8) into the focused field as a paste of plain text does: line breaks stay in a field of
+ * several lines and become spaces in one of a single line; the page gets no key press. */
+void uw_tab_insert(uint32_t tab, const char *text);
 /* Downloads `address` in the tab's session (the picture of the context menu's "save picture"); it is
  * reported as UW_EVENT_DOWNLOAD_ASKED like every download. */
 void uw_tab_download(uint32_t tab, const char *address);

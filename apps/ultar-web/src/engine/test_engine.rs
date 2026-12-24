@@ -57,6 +57,8 @@ pub enum Recorded {
     PageAnswer(RequestId, super::page_ui::PageAnswer),
     /// An editing command.
     Edit(TabId, super::page_ui::EditCommand),
+    /// Text put into a page's field.
+    Insert(TabId, String),
     /// A download asked for by the browser.
     Download(TabId, String),
 }
@@ -70,6 +72,8 @@ pub struct TestEngine {
     next_download: u32,
     events: VecDeque<EngineEvent>,
     recorded: Vec<Recorded>,
+    /// It cannot put a text into a field ([`TestEngine::without_insert`]).
+    old_host: bool,
 }
 
 /// The colour a test page of `url` shows (BGRX bytes): a hash of the address.
@@ -107,6 +111,11 @@ impl TestEngine {
     /// A test engine without tabs.
     pub fn new() -> TestEngine {
         TestEngine::default()
+    }
+
+    /// From now on like the host of an older bundle: no text is put into a field at once.
+    pub fn without_insert(&mut self) {
+        self.old_host = true;
     }
 
     /// What the browser sent besides navigation, oldest first.
@@ -423,6 +432,15 @@ impl WebEngine for TestEngine {
         self.tab(tab)?;
         self.recorded.push(Recorded::Edit(tab, command));
         Ok(())
+    }
+
+    fn insert_text(&mut self, tab: TabId, text: &str) -> Result<bool, EngineError> {
+        self.tab(tab)?;
+        if self.old_host {
+            return Ok(false);
+        }
+        self.recorded.push(Recorded::Insert(tab, text.to_owned()));
+        Ok(true)
     }
 
     fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {

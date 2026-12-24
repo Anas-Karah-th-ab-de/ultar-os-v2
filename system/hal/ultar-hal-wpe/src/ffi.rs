@@ -85,6 +85,7 @@ extern "C" {
     fn uw_options_answer(request: u32, index: i32);
     fn uw_files_answer(request: u32, paths: *const c_char);
     fn uw_tab_edit(tab: u32, command: u32);
+    fn uw_tab_insert(tab: u32, text: *const c_char);
     fn uw_tab_download(tab: u32, address: *const c_char);
     fn uw_download_destination(id: u32, path: *const c_char);
     fn uw_download_cancel(id: u32);
@@ -423,6 +424,15 @@ impl Wpe {
     pub fn tab_edit(&mut self, tab: u32, command: u32) {
         // SAFETY: started, on its thread.
         unsafe { uw_tab_edit(tab, command) }
+    }
+
+    /// Puts `text` into the tab's focused field as a paste of plain text does (a text with a
+    /// NUL byte is ignored).
+    pub fn tab_insert(&mut self, tab: u32, text: &str) {
+        if let Ok(text) = CString::new(text) {
+            // SAFETY: started, on its thread; the string lives until the call returns.
+            unsafe { uw_tab_insert(tab, text.as_ptr()) }
+        }
     }
 
     /// Downloads `address` in the tab's session; it is reported like every download (an address

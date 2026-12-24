@@ -13,7 +13,9 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::{EngineError, EngineEvent, FrameDamage, TabId, WebEngine};
-use ultar_web::ipc::{Command, Decoder, HostEvent, PROTOCOL_VERSION};
+use ultar_web::ipc::{
+    Command, Decoder, HostEvent, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION,
+};
 
 fn pair() -> (OwnedFd, UnixStream) {
     let (a, b) = socketpair(
@@ -106,6 +108,29 @@ fn a_frame_travels_through_shared_memory() {
     ));
     drop(engine);
     assert_eq!(read_command(&mut host), Command::Quit);
+}
+
+/// The bundle with the host is built apart from the browser: an older host still shows pages,
+/// and only a host that knows it is asked to take a pasted text as a whole (OFFEN-PLAN 2.10b).
+#[test]
+fn an_older_host_works_and_is_not_asked_what_it_cannot() {
+    for version in OLDEST_HOST..=PROTOCOL_VERSION {
+        let (ours, mut host) = pair();
+        host.write_all(&HostEvent::Ready(version).encode()).unwrap();
+        let mut engine = RemoteEngine::with_socket(ours);
+        engine.wait_ready(Duration::from_secs(5)).unwrap();
+        let tab = engine.create_tab(false).unwrap();
+        assert_eq!(read_command(&mut host), Command::CreateTab(tab, false));
+        let text = "Zeile 1\nسطر 2";
+        let taken = engine.insert_text(tab, text).unwrap();
+        assert_eq!(taken, version >= INSERT_SINCE, "{version}");
+        engine.stop(tab).unwrap();
+        if taken {
+            let insert = Command::Insert(tab, text.to_owned());
+            assert_eq!(read_command(&mut host), insert);
+        }
+        assert_eq!(read_command(&mut host), Command::Stop(tab));
+    }
 }
 
 #[test]

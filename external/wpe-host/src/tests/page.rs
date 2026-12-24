@@ -81,6 +81,11 @@ fn a_page_question_goes_to_the_browser_and_its_answer_to_webkit() {
     assert_eq!(b.seen(), [c]);
     b.browser.edit(tab, EditCommand::Copy).unwrap();
     assert_eq!(b.turn(), ["edit 1 Copy"]);
+    // a text of another program, with its lines; a tab the host does not know gets none
+    assert!(b.browser.insert_text(tab, "Zeile 1\nسطر").unwrap());
+    assert_eq!(b.turn(), ["insert 1 \"Zeile 1\\nسطر\""]);
+    b.send_raw(&ultar_web::ipc::Command::Insert(TabId(9), "x".into()));
+    assert!(b.turn().is_empty());
 }
 
 #[test]
