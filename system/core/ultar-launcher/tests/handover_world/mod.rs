@@ -1,7 +1,7 @@
 //! The world of the hand-over tests (`handover.rs`, `handover_apps.rs`): a real broker with the
 //! shipped kind of policy, the launcher's hand-over code behind it, the mesh, apps, the shell and
 //! the Files window as clients, and a scratch tree of file areas.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 pub use std::fs::File;
 pub use std::io::{Read, Write};
