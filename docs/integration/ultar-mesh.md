@@ -413,6 +413,9 @@ confirmation on the joining device.
   while there are changes).
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
   activity in front. An offer stays until the launcher restarts (it is a place, no open file).
+* The place in the file: `doc` reports the block, `sheet` sheet and cell, `pdf` the page, the editor since 2026-12-24
+  the line (`files:///#line=N`, said when the caret stayed 0.7 s in it; `ultar-editor` `src/place.rs`,
+  `tests/continue_at.rs`). Before that the editor would not even have opened a file with a place behind its name.
 * An app asks the launcher on its window's thread when it shows another file (at most 300 ms).
 - A speaker or TV is found and paired but has nothing it can be handed. Remote view:
   `docs/integration/remote-view.md` (whether `Config::remote_view` is still off: unchecked at 4eee87dd).
@@ -469,6 +472,10 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
   the result comes from the lending device; the asking device leaves → its cell is stopped, nothing
   remembered.
 - Files:
+* `tests/real_launcher/` (2026-12-24, 6.1c, 6.5b): two devices, each with the programs `ultar-launcher` and
+  `ultar-mesh` as processes and the shipped bus policy – a file chosen in Files arrives, also after the launcher
+  there ended hard and started again; the document of the editor goes on at its line in the editor there; a computing
+  job runs in a real cell (root and the kernel's group tree only).
 * `ultar-launcher/tests/handover.rs` (11): without a ticket nothing (a place, an empty or made-up ticket);
   a ticket made for another service nothing; the file under the name was swapped after the choice – the chosen
   one is sent; a second use nothing; after its time nothing (`a_ticket_whose_time_is_over_gives_nothing`);
