@@ -18,7 +18,7 @@ fn cell(w: &World, caller: &'static str) -> Channel {
     let (handover, started) = (Arc::clone(&w.handover), Arc::clone(&w.started));
     std::thread::spawn(move || {
         answer_cell(launcher, caller, &handover, &|purpose, name, asker| {
-            handover.pick_from_cell(caller, (purpose, &name), asker, &|uri| {
+            handover.pick_from_cell(caller, (purpose, &name), asker, &|uri, _| {
                 started.lock().unwrap().push(uri.to_owned());
                 true
             });
