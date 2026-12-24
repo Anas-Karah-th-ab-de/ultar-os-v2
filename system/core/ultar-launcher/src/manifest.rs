@@ -246,6 +246,8 @@ pub struct Opens {
 pub struct Manifest {
     /// App id.
     pub id: AppId,
+    /// What the launcher's questions call it.
+    pub names: crate::names::Names,
     /// Version text.
     pub version: String,
     /// The app's window program.
@@ -404,6 +406,7 @@ impl Manifest {
             .get("publisher")
             .and_then(|p| p.as_str())
             .map(str::to_owned);
+        let names = crate::names::Names::of(&table);
         strip_foreign(&mut table)?;
         let raw: Raw = toml::Value::Table(table)
             .try_into()
@@ -431,6 +434,7 @@ impl Manifest {
         };
         Ok(Self {
             id,
+            names,
             version: raw.version,
             ui: program(raw.exec, raw.args)?,
             service,

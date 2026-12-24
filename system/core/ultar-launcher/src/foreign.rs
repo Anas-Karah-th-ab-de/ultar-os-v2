@@ -231,6 +231,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
     };
     Ok(Manifest {
         id,
+        names: crate::names::Names::plain(&raw.name),
         version: raw.version,
         ui: program(raw.exec, raw.args)?,
         service: None,

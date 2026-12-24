@@ -269,7 +269,10 @@ impl Launcher {
         match (locale, manifest) {
             (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
                 crate::confirm::Change::Install {
-                    app: pack.tag.clone(),
+                    app: crate::names::Named {
+                        name: pack.name.clone(),
+                        id: pack.tag.clone(),
+                    },
                     version: pack.version.clone(),
                 }
             }),
@@ -283,7 +286,9 @@ impl Launcher {
     /// an update without new rights.
     fn change_of(&self, manifest: &Manifest) -> Option<crate::confirm::Change> {
         let core = lock(&self.core);
-        let app = manifest.id.to_string();
+        let app = manifest
+            .names
+            .named(core.look.lang(), manifest.id.as_str());
         let version = manifest.version.clone();
         if core.installed(&manifest.id).is_err() {
             return Some(crate::confirm::Change::Install { app, version });

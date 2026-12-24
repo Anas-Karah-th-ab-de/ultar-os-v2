@@ -89,6 +89,11 @@ impl Look {
         true
     }
 
+    /// The person's language, Arabic while it is not known.
+    pub fn lang(&self) -> &str {
+        self.lang.as_deref().unwrap_or("ar")
+    }
+
     /// The environment of an app (only what is known).
     pub fn env(&self) -> Vec<(String, String)> {
         let mut env = Vec::new();

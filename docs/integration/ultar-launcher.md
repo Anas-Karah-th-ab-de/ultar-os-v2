@@ -375,10 +375,18 @@ question waits, so what is installed is what was asked about; the lock of the pr
 meanwhile. Cancelled, not answered in time (55 s), or no dialog on the bus: error 16 (`ERROR_DECLINED`),
 nothing installed or removed; an unknown app or a base app is answered without a question.
 
+**What an app is called** (`src/names.rs`, since 2026-12-24; on a device the questions had named an app by its id alone):
+its name first, its id in brackets behind it – “App Builder” (km-code-craft.appbuilder). The name comes from the signed
+manifest, for a change of an installed app from the installed one: `[form] names` in the person's language, else in English, Arabic or
+any other; an app from another system by its plain name, a language pack by the language's own name; a manifest without any by the
+last part of the id. A name proves nothing – two apps may have the same – so the id is always there, and brackets,
+quotation marks and invisible characters are taken out of a name (48 characters at most). The package tools write the names
+(`tools/release/app-names.py`, `docs/APP-RULES.md` §3); a launcher before this date takes such a manifest too.
+
 The question is bound to the change it asks about (version 2 of `sysdialog.authenticate`):
 `Change::subject` makes an `ActionSubject` whose tool is the kind of change and at the same time the text
-key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`) and whose arguments are app and
-version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
+key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`, `.rollback`) and whose arguments are the
+app's name, its id and the version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
 only when it is "authorised" **and** carries a grant for the digest of this very change, issued after the
 question, at most a minute old and not used before (`ultar_bus::messages::sysdialog::grant::Ledger`, the
 same check the helper `ultar-agentd` makes); an "authorised" without a fitting grant (an answer of

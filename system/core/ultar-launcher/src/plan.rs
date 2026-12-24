@@ -299,14 +299,8 @@ fn foreign_cell(
     if let Some(app_bus) = &core.config.paths.app_bus {
         plan.shares.retain(|dir| dir != app_bus);
     }
-    let lang = core
-        .look
-        .env()
-        .into_iter()
-        .find(|(k, _)| k == "ULTAR_LANG")
-        .map_or_else(|| "ar".to_owned(), |(_, v)| v);
     env.retain(|(k, _)| k != "PATH");
-    env.extend(crate::foreign::environment(&lang));
+    env.extend(crate::foreign::environment(core.look.lang()));
     Ok(())
 }
 

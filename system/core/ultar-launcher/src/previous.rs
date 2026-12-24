@@ -376,7 +376,7 @@ impl Launcher {
         let (asked, ..) = self.rollback_target(&id)?;
         if let Some(ask) = ask {
             let change = Change::Rollback {
-                app: id.to_string(),
+                app: self.named(app),
                 version: asked.version.clone(),
             };
             if !ask(&change) {
