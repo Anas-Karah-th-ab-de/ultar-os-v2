@@ -745,6 +745,7 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/helfer-e2e.sh || gate_failed # t
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed
 # a computer without a screen: the kernel's stand-in, a screen that comes later, the whole session (3.26)
 SITZUNG=1 IMG=out/ultar-kern-esp.img bash tools/kern-test/ohne-bildschirm.sh || gate_failed
+python3 tools/kern-test/eingabe-warten.py out/ultar-kern-esp.img || gate_failed # OFFEN-PLAN 3.10 (a waiting reader sleeps)
 # Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
 if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"
