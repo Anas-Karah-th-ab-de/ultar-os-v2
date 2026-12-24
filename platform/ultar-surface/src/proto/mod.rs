@@ -23,6 +23,9 @@ mod request_decode;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod tree;
+mod tree_codec;
+mod tree_roles;
 mod types;
 mod visual;
 mod windows;
@@ -54,6 +57,12 @@ pub use shell::{
     MAX_LAYOUT_NAME, MAX_PICKER_TICKET, MAX_SHELL_WINDOWS, MAX_THUMBNAILS_PER_SECOND,
     MAX_THUMBNAIL_SIDE, MAX_WORKSPACES,
 };
+pub use tree::{
+    tree_parts, LookAt, LookOutcome, TreeAction, TreeAssembly, TreeChunk, TreeEnd, TreeEvent,
+    TreeNode, TreeRequest, TreeSurface, TreeWindow, WholeTree, MAX_TREE_NODES, MAX_TREE_PART,
+    MAX_TREE_PART_BYTES, MAX_TREE_TEXT, MAX_TREE_VALUE,
+};
+pub use tree_roles::{TreeRole, TreeStates};
 pub use types::*;
 pub use visual::{
     ColourFilter, DEFAULT_ZOOM_PERCENT, MAX_FLASH_MS, MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT,
