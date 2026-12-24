@@ -194,10 +194,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    - Kernel (`kernel/ultar-kern/src/crypt.rs`): a data partition with a LUKS2 header stays locked,
      `/sys/kernel/ultar/crypt` reads `locked`, the header is readable (never writable) as
      `/dev/ultar/part/ultar-data`. The kernel never sees the passphrase: root with the raw-device right
-     writes `open <offset> <master key>`; the kernel maps the segment (software AES, the kernel keeps no
-     SSE state) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
+     writes `open <offset> <master key>`; the kernel maps the segment (AES-NI and the SHA extensions
+     where the processor has them, `drivers/kernel/krypto-ni`, on XMM registers that the entries of the kernel save;
+     software elsewhere; the kernel log says which) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
      Key hygiene: the key copy of the control write and the hex/raw key are overwritten right after
-     use; the AES key schedule is cleared when it is dropped (`aes` feature `zeroize`) and wiped
+     use; the AES key schedule is cleared when it is dropped and wiped
      before every power-off and restart, after which the mapping refuses every access.
      Speed: the ext4 code keeps the group descriptor blocks it has read (up to 1 MiB) and updates
      them on every write, so lookups and allocations no longer read them from the disk each time.

@@ -1,0 +1,21 @@
+[package]
+name = "ultar-krypto-ni"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "AES-256-XTS and SHA-256 with the processor's own instructions (AES-NI, SHA extensions) for the encrypted data partition of the Ultar kernel: legacy SSE registers only, checked against known answers before use - no_std, host-tested against the RustCrypto crates"
+
+[lib]
+name = "ultar_krypto_ni"
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
+aes = "0.8"
+xts-mode = "0.5"
+sha2 = { version = "0.10", features = ["compress"] }
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]
