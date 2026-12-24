@@ -17,7 +17,6 @@ Vor jeder Arbeit hier eintragen, beim Zusammenführen entfernen. Was hier steht,
 | DEMO-1 | Vorführgerät G1 für die Kundenübergabe | DEMO-1 19.12. | – (Gerät) | 19.12.2026 |
 | HW-13 | Volle Geräteprüfung am G1 | HW-13 20.12. | `offen/hw13-geraet-teil2` | 20.12.2026 |
 | PROD-1 | Produktionsreife des x86-64-Desktops; 72-Stunden-Lauf | PROD-1 23.12. | `offen/prod-1` | 23.12.2026 |
-| DOKU-2 | Dokumentation neu aufgebaut, Altes im Archiv | DOKU-2 24.12. | `doku/neuaufbau` | 24.12.2026 |
 
 ## Reihenfolge
 
@@ -360,3 +359,4 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 
 | Nr | Was | Beleg |
 |---|---|---|
+| DOKU-2 | Dokumentation neu aufgebaut, Früheres im Archiv | 24.12.2026, `tools/doku-check.py` ohne Befund |
