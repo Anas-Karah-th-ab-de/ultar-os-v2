@@ -49,7 +49,7 @@
 #       of device nodes, files and socket nodes onto files, mount points stay (EBUSY), the right CELL_CHOWN,
 #   5k. what programs of other systems need (fremd-kern.sh, FREMD-KERN: ALLES OK): execve resets caught
 #       signals, rmdir/unlink each only their own kind, close_range, sync_file_range, msync, fchdir, /dev/ptmx,
-#   5l. what Wine needs (wine-kern.sh, WINE-KERN: ALLES OK): mmap address wishes, waitid, GS base,
+#   5l. what Wine needs (wine-kern.sh, WINE-KERN: ALLES OK; with KVM also Wine itself, foreign-e2e.sh): mmap address wishes, waitid, GS base,
 #       sigaltstack, fault siginfo, MAP_SHARED on files,
 #   5m. a program from another system as a person gets it (foreign-app-kern.sh, FOREIGN-APP-KERN: ALLES OK):
 #       mousepad.deb through foreign.install (dialog authorized), started by the launcher in its cell behind
@@ -629,6 +629,8 @@ else
   else
     echo "FAIL  WINE-KERN"; tail -40 "$WLOG.out" || true; gate_failed
   fi
+  # and Windows programs themselves, with the component's area (OFFEN-PLAN 3.16; WINE_E2E=0: not): with KVM, emulated it takes hours
+  [ ! -w /dev/kvm ] || [ "${WINE_E2E:-1}" = 0 ] || IMG=out/ultar-kern-esp.img AREA=out/foreign-windows COMPONENTS=windows DEB="" MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh | brief || gate_failed
 fi
 # A program from another system the way a person gets it (foreign-app-kern.sh): install through the service,
 # start through the launcher in its cell behind the bridge, screenshot, stop, removal.

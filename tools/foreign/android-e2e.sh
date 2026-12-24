@@ -14,7 +14,7 @@
 #   TEST_APKS    a checkout of atl_test_apks (default OUT/src/atl_test_apks, fetched)
 #
 # The test app is Gravity Defied (org.happysanta.gd, GPL-2.0, a Java app, APK signature v2),
-# checked against its SHA-256 below. Its variants are made here: only ARM code (an ARM
+# pinned and checked by tools/foreign/android-testapp.sh. Its variants are made here: only ARM code (an ARM
 # library added), one byte of its code changed, signed again by another (test) signer; the
 # refusals of JAR-only signing and of an unsigned file use two other apps of the set.
 #
@@ -30,9 +30,6 @@ OUT=${1:-$REPO/out/foreign-android}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-TEST_APKS_COMMIT=061e32a3172c8167b1746768d098f0e62d8f564b
-APP_FILE=org.happysanta.gd_29.apk
-APP_SHA256=0786257ce7e5bd3a3777372bf75fb2ade287ac892fffe16bfaf3ca91b76dd675
 APP="org.happysanta.gd foreign.apk-gd Gravity Defied"
 
 # --- the area with the component -------------------------------------------------------------
@@ -44,15 +41,12 @@ fi
 
 # --- the test apps -------------------------------------------------------------------------------
 TEST_APKS=${TEST_APKS:-$OUT/src/atl_test_apks}
-if [ ! -f "$TEST_APKS/$APP_FILE" ]; then
-  git clone -q https://gitlab.com/android_translation_layer/atl_test_apks.git "$TEST_APKS"
-  git -C "$TEST_APKS" checkout -q "$TEST_APKS_COMMIT"
-fi
-echo "$APP_SHA256  $TEST_APKS/$APP_FILE" | sha256sum -c --quiet - || fail "$APP_FILE is not the expected file"
+APP_FILE=$(sh "$HERE/android-testapp.sh" "$TEST_APKS" | tail -1)
+[ -f "$APP_FILE" ] || fail "no test app"
 W="$OUT/e2e"
 rm -rf "$W"
 mkdir -p "$W/apks" "$W/arm/lib/arm64-v8a"
-cp "$TEST_APKS/$APP_FILE" "$W/apks/app.apk"
+cp "$APP_FILE" "$W/apks/app.apk"
 cp "$TEST_APKS/demo_app.apk" "$W/apks/old.apk"     # JAR signing only
 cp "$TEST_APKS/gles3jni.apk" "$W/apks/unsigned.apk"
 cp "$W/apks/app.apk" "$W/apks/arm.apk"
@@ -150,6 +144,6 @@ ULTAR_FOREIGN_SHOT="$W/shot.sh" ULTAR_FOREIGN_SHOT_OUT="$W/window.png" \
   cargo test -q -p ultar-launcher --test foreign_android_e2e -- --nocapture --test-threads 1 >"$LOG" 2>&1 \
   || { tail -80 "$LOG"; fail "test failed (log: $LOG)"; }
 grep '^FOREIGN' "$LOG"
-echo "test app: $APP_FILE sha256 $APP_SHA256"
+echo "test app: $(basename "$APP_FILE") sha256 $(sha256sum "$APP_FILE" | cut -d' ' -f1)"
 echo "window: $W/window.png ($(cat "$W/shot.last"))"
 grep -q '^FOREIGN-ANDROID-E2E: ALLES OK$' "$LOG" || { tail -40 "$LOG"; fail "the test did not run (skipped?)"; }

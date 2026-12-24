@@ -26,8 +26,8 @@ WAIT = float(os.environ.get("WAIT", "1800"))
 # a pixel belongs to the window, not to its shadow, when it differs this much from the empty screen
 EDGE = 24
 
-# What is particular to a program: the words its window shows, the menu to open and a word in it, whether it takes
-# text, and the button that answers the question about text that is not saved.
+# What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
+# and a word in it, whether it takes text, and the button that answers the question about text that is not saved.
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
@@ -35,6 +35,10 @@ PROGRAMS = {
             "answer": "No"},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
+    # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
+    "org.": {"words": [], "menu": None, "text": False, "answer": None},
+    # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
+    "asktest": {"words": ["Open", "New", "Document"], "menu": None, "text": True, "answer": "Discard"},
 }
 
 
@@ -114,14 +118,44 @@ def install(m, file):
     return app
 
 
+def drawn(m):
+    """"" as soon as the window shows a picture of its own (not only an empty area), else what is there."""
+    from PIL import Image
+    box = m.frame("1-fenster")
+    if not box or size(box)[0] < 200 or size(box)[1] < 150:
+        return f"no window ({box})"
+    shot = m.shot("1-fenster")
+    picture = Image.frombytes("RGB", (shot.w, shot.h), shot.px[:shot.w * shot.h * 3])
+    # below its title bar
+    colours = picture.crop((box[0] + 8, box[1] + 48, box[2] - 8, box[3] - 8)).getcolors(1 << 24)
+    most = max(n for n, _ in colours) / sum(n for n, _ in colours)
+    return "" if len(colours) >= 8 and most < 0.98 else f"{len(colours)} colours, {most:.0%} one of them"
+
+
+def answers(m, box):
+    """A window without words answers the pointer and the keyboard: its picture changes."""
+    before = m.shot("2-vorher")
+    m.click((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+    for key in ("ret", "down", "ret"):
+        m.pump(1)
+        m.key(key)
+    m.wait("nothing changed after a press", lambda: m.change(before, m.shot("2-eingabe"))[0] > 0.005, 60)
+    note("eingabe", f"the picture changed ({m.change(before, m.shot('2-eingabe'))[0]:.1%} of the screen)")
+
+
 def appears(m, program):
     """The program's window (after an installer's own windows): its words are on the screen."""
     begin, end = time.time(), time.time() + 900
     while True:
         m.pump(2)
-        text = m.read("1-fenster")
-        if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
-            break
+        if program["words"]:
+            text = m.read("1-fenster")
+            if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
+                break
+        else:
+            text = drawn(m)
+            if not text:
+                break
         if time.time() > end:
             raise Fehler(f"the program's window did not come (read: {text[:200]})")
     box = m.still("1-fenster", 60, lambda b: size(b)[0] > 200 and size(b)[1] > 150)
@@ -193,8 +227,12 @@ def main():
     try:
         app = install(m, file)
         box = appears(m, program)
-        typed(m, program, box)
-        menu(m, program)
+        if program["words"]:
+            typed(m, program, box)
+            if program["menu"]:
+                menu(m, program)
+        else:
+            answers(m, box)
         box = pulled(m, box)
         closed(m, program, box)
         at = m.tell("weiter")

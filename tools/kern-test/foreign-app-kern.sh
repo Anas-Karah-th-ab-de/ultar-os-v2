@@ -15,6 +15,7 @@
 # ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
 # tools/angriffstest compares its lines "FREMD: ATTACK …" with those of a native app and of Ubuntu). Last line then:
 # "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
+# OVERLAY=<dir>: files laid over the copy of the area (android-kern.sh STELLVERTRETER=1).
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
 # copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
 set -euo pipefail
@@ -57,6 +58,7 @@ done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
 mkdir -p "$WORK/data/foreign"
 "${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
+[ -z "${OVERLAY:-}" ] || "${AS_ROOT[@]}" cp -a --no-preserve=ownership "$OVERLAY/." "$WORK/data/foreign/linux/"
 name=$(basename "$FILE")
 cp "$FILE" "$WORK/data/$name"
 # as on a device, the service's area and the package belong to root: the service runs as root without
