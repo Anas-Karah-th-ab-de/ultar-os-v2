@@ -151,7 +151,8 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
     assert_eq!(call(&a.shell, &over).unwrap(), SendOutcome::NoActivity);
     // the second time the editor there runs already: the letter opens in a further window of it
     // and this device hears "opened" as well (before 2.7: "failed", although the file had arrived)
-    for name in ["brief.txt", "brief (2).txt"] {
+    let second = ("brief (2).txt", "brief%20%282%29.txt");
+    for (name, in_uri) in [("brief.txt", "brief.txt"), second] {
         call(&a.shell, &FileOfferArm).unwrap();
         let SendOutcome::Offered { target, .. } = call(&a.shell, &over).unwrap() else {
             panic!("not offered");
@@ -162,7 +163,7 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
             (asked.app.as_str(), asked.title.as_str()),
             ("editor", "brief.txt")
         );
-        b.opened("editor", &format!("files://downloads/{name}#line=2"));
+        b.opened("editor", &format!("files://downloads/{in_uri}#line=2"));
         arrives(&b, name, b"Liebe Leserin,\nzweite Zeile\n");
         let mut end = None;
         assert!(wait_until(WAIT, || {
