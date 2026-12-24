@@ -30,18 +30,22 @@ if [ -x "$R/usr/lib/ultar/llm-avx2/ultar-llm" ]; then
   else ok "3.17 AVX2-Bau da; dieses Gerät bleibt beim einfachen Bau"; fi
 else nein "3.17 /usr/lib/ultar/llm-avx2/ultar-llm fehlt im Abbild"; fi
 
-# welcher Bau läuft: der Dienst übergibt beim Start (exec), die Datei hinter dem Prozess sagt es
+# welcher Bau läuft: der Dienst übergibt beim Start (exec); verglichen wird der Inhalt der Datei hinter dem Prozess, denn
+# readlink auf /proc/<fremd>/exe beantwortet der Ultar-Kern nicht
 P=
 for d in "$R"/proc/[0-9]*; do
-  case $(readlink "$d/exe" 2>/dev/null) in */ultar-llm) P=${d##*/} ;; esac
+  [ "$(cat "$d/comm" 2>/dev/null)" = ultar-llm ] && P=${d##*/}
 done
 if [ -z "$P" ]; then
   offen "4.5b, 3.17 der Modell-Dienst läuft nicht (Einstellungen > Assistent einschalten, Modell in /data/ultar/models)"
 else
-  B=$(readlink "$R/proc/$P/exe")
+  B=unbekannt
+  for f in /usr/bin/ultar-llm /usr/lib/ultar/llm-avx2/ultar-llm /usr/lib/ultar/llm-gpu/ultar-llm; do
+    cmp -s "$R/proc/$P/exe" "$R$f" && B=$f
+  done
   WILL=/usr/bin/ultar-llm; [ $AVX = nein ] || WILL=/usr/lib/ultar/llm-avx2/ultar-llm
   [ $GPU = nein ] || WILL=/usr/lib/ultar/llm-gpu/ultar-llm
-  if [ "$B" = "$R$WILL" ]; then ok "3.17/5.1d es läuft $WILL"; else nein "3.17/5.1d es läuft $B, erwartet $WILL"; fi
+  if [ "$B" = "$WILL" ]; then ok "3.17/5.1d es läuft $WILL"; else nein "3.17/5.1d es läuft $B, erwartet $WILL"; fi
   v=$(cat "$R/proc/ultar/gpu_busy_ns" 2>/dev/null || echo 0); t=$(date +%s)
   if "$R/usr/bin/ultar-llm" ask "Antworte mit einem Wort: Hallo. /no_think" --endpoint unix:/run/ultar/llm/llm.sock </dev/null >/dev/null 2>&1; then
     ok "Antwort des Dienstes nach $(($(date +%s) - t)) s"

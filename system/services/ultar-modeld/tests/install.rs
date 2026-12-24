@@ -379,6 +379,8 @@ fn a_pack_of_the_server_is_offered_and_installed_after_a_yes() {
     let (files, chat) = stick_pack(tmp.path(), &key, "klein-s", 70_000);
     std::fs::write(files.join("packs.txt"), format!("klein-s{SUFFIX}\n")).unwrap();
     let url = file_server(files);
+    // the service manager makes the model folder (`public_dirs`); its free space is asked
+    std::fs::create_dir_all(tmp.path().join("models")).unwrap();
     let world = World::new(
         "modeld-server",
         &REMOVE_POLICY.replace("\"model.remove\"", "\"model.remove\", \"model.install\""),

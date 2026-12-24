@@ -27,6 +27,9 @@ const WAIT: Duration = Duration::from_secs(30);
 /// Tries for a transfer that brings nothing new, and the first pause between them.
 const TRIES: u32 = 5;
 
+/// The signed packs of a list, and the manifests that are none with the reason.
+pub type Listed = (Vec<Found>, Vec<(PathBuf, Error)>);
+
 /// A server that has packs.
 #[derive(Clone)]
 pub struct Server {
@@ -117,7 +120,7 @@ impl Server {
     }
 
     /// The signed packs of the server, and why others are none. `Err`: it cannot be asked now.
-    pub fn packs(&self, trusted: &Path) -> Result<(Vec<Found>, Vec<(PathBuf, Error)>), Error> {
+    pub fn packs(&self, trusted: &Path) -> Result<Listed, Error> {
         let list = self.small(LIST, 64 << 10)?;
         let list = String::from_utf8_lossy(&list).into_owned();
         let named = |n: &&str| n.strip_suffix(SUFFIX).is_some_and(plain_name);
