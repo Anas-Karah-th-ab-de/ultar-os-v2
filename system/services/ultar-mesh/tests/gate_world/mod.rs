@@ -173,6 +173,7 @@ impl Launcher {
             Pick {
                 purpose: Purpose::File,
                 start: String::new(),
+                by_path: false,
             },
         );
         let asking = std::thread::spawn(move || editor.call_with_fds(&call, &[], wait));
