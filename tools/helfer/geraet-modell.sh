@@ -14,10 +14,12 @@ offen() { echo "UNGEPRUEFT  $*"; }
 if [ -x "$R/usr/bin/ultar-llm" ]; then ok "5.1c Programm: $("$R/usr/bin/ultar-llm" version 2>/dev/null </dev/null)"; else nein "5.1c /usr/bin/ultar-llm fehlt"; fi
 if [ -f "$R/etc/ultar/services/llm.toml" ]; then ok "5.1c Dienstdatei llm.toml"; else nein "5.1c /etc/ultar/services/llm.toml fehlt"; fi
 
-if [ -d "$R/data/pkg" ]; then
-  p=$(ls "$R/data/pkg" | tr '\n' ' '); q=$(ls "$R/pkg" 2>/dev/null | tr '\n' ' ')
-  if [ "$p" = "$q" ]; then ok "5.1f /pkg zeigt /data/pkg: ${p:-leer}"; else nein "5.1f /data/pkg hat '$p', /pkg zeigt '$q'"; fi
-else offen "5.1f kein /data/pkg auf diesem Gerät"; fi
+# /pkg zeigt genau einen Ordner (Kern, fs.rs `packages`): den des Abbilds, bei Entwicklerzugang zuerst /data/pkg
+p=$(ls "$R/data/pkg" 2>/dev/null | tr '\n' ' '); a=$(ls "$R/usr/lib/ultar/pkg" 2>/dev/null | tr '\n' ' '); q=$(ls "$R/pkg" 2>/dev/null | tr '\n' ' ')
+if [ -z "$q" ]; then nein "5.1f /pkg ist leer (Abbild: '$a', /data/pkg: '$p')"
+elif [ "$q" = "$a" ]; then ok "5.1f /pkg zeigt die Pakete des Abbilds: $q"
+elif [ "$q" = "$p" ]; then ok "5.1f /pkg zeigt /data/pkg: $q"
+else nein "5.1f /pkg zeigt '$q', das Abbild hat '$a', /data/pkg '$p'"; fi
 
 GPU=nein; AVX=nein
 if [ -x "$R/usr/lib/ultar/llm-gpu/ultar-llm" ]; then

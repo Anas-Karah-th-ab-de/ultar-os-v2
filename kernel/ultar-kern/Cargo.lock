@@ -599,6 +599,7 @@ dependencies = [
  "ultar-ip6",
  "ultar-iwl",
  "ultar-iwl-pcie",
+ "ultar-krypto-ni",
  "ultar-loader",
  "ultar-lvm",
  "ultar-ntfs",
@@ -614,6 +615,10 @@ dependencies = [
  "ultar-zufall",
  "xts-mode",
 ]
+
+[[package]]
+name = "ultar-krypto-ni"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-loader"
