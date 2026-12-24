@@ -221,6 +221,18 @@ fn put_rest(raw: &mut [u8], value: &[u8]) {
     raw[at..at + value.len()].copy_from_slice(value);
 }
 
+/// hello.txt gets block 46 with one attribute, `user.x`.
+fn attribute_block(v: &mut Vol) {
+    put32(v.inode(13), 0x68, 46);
+    put32(v.inode(13), 0x1C, 4);
+    let ea = v.block(46);
+    for (o, x) in [(0, 0xEA02_0000u32), (4, 1), (8, 1), (32, 0x0101), (40, 4), (48, 0x78)] {
+        put32(ea, o, x);
+    }
+    put16(ea, 34, 1020);
+    ea[1020..].copy_from_slice(b"mine");
+}
+
 /// The base volume as an old one: no extents. big.bin is a file two levels of numbers deep with a hole in
 /// front, `inline` goes on behind the fields of its inode, `nest` is a folder in its inode (a name in each
 /// part), `device` a device, and hello.txt has a block of attributes.
@@ -260,15 +272,7 @@ fn build_old() -> Vec<u8> {
     put_rest(nest, &entry(19, 20, b"another"));
     put16(v.inode(19), 0x1A, 3);
     put32(v.set_inode(21, 0o60600, 0, 0), 0x28, 0x0801);
-    // hello.txt: a block with one attribute, `user.x`
-    put32(v.inode(13), 0x68, 46);
-    put32(v.inode(13), 0x1C, 4);
-    let ea = v.block(46);
-    for (o, x) in [(0, 0xEA02_0000u32), (4, 1), (8, 1), (32, 0x0101), (40, 4), (48, 0x78)] {
-        put32(ea, o, x);
-    }
-    put16(ea, 34, 1020);
-    ea[1020..].copy_from_slice(b"mine");
+    attribute_block(&mut v);
     let names = [
         (2, 2, "."),
         (2, 2, ".."),
