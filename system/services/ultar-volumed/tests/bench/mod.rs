@@ -120,6 +120,7 @@ pub struct Bench {
     /// The kernel tree.
     pub root: PathBuf,
     app: Client,
+    _shell: Client,
     states: TypedSubscription<VolumesState>,
     dialog: Arc<Mutex<Dialog>>,
     posts: Arc<Mutex<Vec<String>>>,
@@ -162,7 +163,8 @@ impl Bench {
         let args = ["--root", at, "--media", below];
         let program = env!("CARGO_BIN_EXE_ultar-volumed");
         let daemon = world.spawn(program, "system.volumed", &args);
-        let states = world.client("system.shell").subscribe().unwrap();
+        let shell = world.client("system.shell");
+        let states = shell.subscribe().unwrap();
         let front = SessionState {
             user: Some("amal".into()),
             signed_in: vec!["amal".into()],
@@ -171,6 +173,7 @@ impl Bench {
         let bench = Bench {
             root,
             app: world.client("app.disks"),
+            _shell: shell,
             states,
             dialog,
             posts,
