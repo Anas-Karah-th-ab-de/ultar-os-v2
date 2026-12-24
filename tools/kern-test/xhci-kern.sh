@@ -16,10 +16,15 @@ if [ -z "${TESTKERN:-}" ]; then
 fi
 cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mcopy -o -i "$W/esp.img" "$TESTKERN" ::/EFI/BOOT/BOOTX64.EFI || { echo "XHCI-KERN: FEHLER (copy into the image)"; exit 1; }
-# a program that sleeps and wakes: core 0 goes between its main loop (interrupts on) and programs all the time
+# programs that sleep, wake and end: core 0 goes between its main loop (interrupts on) and programs all the time, and
+# every report is queued in memory for a reader, as in a session
 cat > "$W/xhci-last.sh" <<'L'
+leser=""
+for e in /dev/input/event*; do /bin/busybox cat "$e" > /dev/null & leser="$leser $!"; done
+/bin/busybox ping -q -i 0.01 127.0.0.1 > /dev/null 2>&1 & leser="$leser $!"
 bis=$(($(/bin/busybox date +%s) + $1))
 while [ "$(/bin/busybox date +%s)" -lt "$bis" ]; do /bin/busybox usleep 300; done
+/bin/busybox kill $leser
 echo LAST-ENDE
 L
 mcopy -o -i "$W/esp.img" "$W/xhci-last.sh" ::/bin/ || exit 1
