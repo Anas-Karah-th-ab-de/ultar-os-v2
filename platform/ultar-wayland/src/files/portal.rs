@@ -3,10 +3,8 @@
 //! the cell. It passes the question to the launcher; the person chooses in the Files window.
 
 use super::bus::{Bus, PORTAL_UNIQUE};
-use super::kept::Copies;
 use super::wire::{field, Msg, Reader, Writer, NO_REPLY};
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::path::Path;
 use ultar_bus::cellfiles::Ask;
 use ultar_bus::messages::filepick::Purpose;
@@ -25,7 +23,14 @@ const OTHER: u32 = 2;
 struct Pending {
     handle: String,
     to: String,
+    /// A file to save into.
     new: bool,
+    /// More than one file may come.
+    several: bool,
+    /// Where the program finds what came.
+    uris: Vec<String>,
+    /// A file came that could not be copied.
+    lost: bool,
 }
 
 /// The portal.
@@ -116,55 +121,72 @@ impl Portal {
         let answer = msg.answer(PORTAL_UNIQUE);
         bus.send(answer.body("o", Writer::default().text(&handle)));
         let folder = option("directory") == Some("1");
-        self.pending.insert(id, Pending { handle, to, new });
+        let several = !new && option("multiple") == Some("1");
+        let pending = Pending {
+            handle,
+            to,
+            new,
+            several,
+            uris: Vec::new(),
+            lost: false,
+        };
+        self.pending.insert(id, pending);
         if folder {
             // no folder is ever handed over (as for every other app)
-            self.end(bus, id, OTHER, None);
+            self.end(bus, id, OTHER);
             return None;
         }
-        let (purpose, name) = match new {
-            true => (
+        let (purpose, name) = match (new, several) {
+            (true, _) => (
                 Purpose::Save,
                 suggestion(option("current_name").unwrap_or("")),
             ),
-            false => (Purpose::Edit, String::new()),
+            (false, true) => (Purpose::Several, String::new()),
+            (false, false) => (Purpose::Edit, String::new()),
         };
         Some(Ask::Pick { id, purpose, name })
     }
 
-    /// The person chose `name`, open as `file`.
-    pub fn chosen(
-        &mut self,
-        bus: &mut Bus,
-        copies: &mut Copies,
-        id: u32,
-        (name, file): (&str, File),
-    ) {
-        let Some(new) = self.pending.get(&id).map(|p| p.new) else {
-            // the program gave the request up: the file is closed unread
+    /// Whether the program still waits for the question `id`, and whether for a file to save into.
+    pub fn waits(&self, id: u32) -> Option<bool> {
+        self.pending.get(&id).map(|p| p.new)
+    }
+
+    /// The program finds a file the person chose at `path` (`None`: it could not be copied).
+    pub fn file(&mut self, bus: &mut Bus, id: u32, path: Option<&Path>) {
+        let Some(pending) = self.pending.get_mut(&id) else {
             return;
         };
-        match copies.add(name, file, new) {
-            Ok(path) => self.end(bus, id, CHOSEN, Some(&uri(&path))),
-            Err(e) => {
-                eprintln!("ultar-wayland: the chosen file could not be copied: {e}");
-                self.end(bus, id, OTHER, None);
-            }
+        pending.uris.extend(path.map(uri));
+        pending.lost |= path.is_none();
+        if !pending.several {
+            self.over(bus, id, false);
         }
     }
 
-    /// Nothing was chosen (`refused`: the question was not even asked).
-    pub fn nothing(&mut self, bus: &mut Bus, id: u32, refused: bool) {
-        self.end(bus, id, if refused { OTHER } else { CANCELLED }, None);
+    /// No (more) file comes (`refused`: the question was not even asked).
+    pub fn over(&mut self, bus: &mut Bus, id: u32, refused: bool) {
+        let code = match self.pending.get(&id) {
+            Some(p) if !p.uris.is_empty() => CHOSEN,
+            Some(p) if !refused && !p.lost => CANCELLED,
+            _ => OTHER,
+        };
+        self.end(bus, id, code);
     }
 
-    fn end(&mut self, bus: &mut Bus, id: u32, code: u32, uri: Option<&str>) {
-        let Some(Pending { handle, to, .. }) = self.pending.remove(&id) else {
+    fn end(&mut self, bus: &mut Bus, id: u32, code: u32) {
+        let Some(Pending {
+            handle, to, uris, ..
+        }) = self.pending.remove(&id)
+        else {
             return;
         };
-        let body = Writer::default().u32(code).array(8, |w| match uri {
-            Some(uri) => w.entry().text("uris").signature("as").texts([uri]),
-            None => w,
+        let body = Writer::default().u32(code).array(8, |w| match code {
+            CHOSEN => {
+                let uris = uris.iter().map(String::as_str);
+                w.entry().text("uris").signature("as").texts(uris)
+            }
+            _ => w,
         });
         let msg = Msg::signal(PORTAL_UNIQUE, &to, &handle, REQUEST, "Response");
         bus.send(msg.body("ua{sv}", body));
@@ -173,7 +195,7 @@ impl Portal {
     /// The launcher is gone: every open question ends.
     pub fn end_all(&mut self, bus: &mut Bus) {
         for id in self.pending.keys().copied().collect::<Vec<_>>() {
-            self.end(bus, id, OTHER, None);
+            self.end(bus, id, OTHER);
         }
     }
 }

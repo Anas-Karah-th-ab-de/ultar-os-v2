@@ -23,6 +23,8 @@ const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 enum Choice {
     /// Hands `path` over, to read only or to edit; a missing file is made.
     File(PathBuf, bool),
+    /// Hands several over, to read only.
+    Files(Vec<PathBuf>),
     Nothing,
     Refuse,
 }
@@ -46,6 +48,14 @@ fn launcher(stream: UnixStream, choice: Choice, saves: bool, asked: &Mutex<Vec<A
         };
         match (ask, &choice) {
             (Ask::Pick { .. }, Choice::Nothing) => say(Answer::Cancelled, None),
+            (Ask::Pick { purpose, .. }, Choice::Files(paths)) => {
+                assert_eq!(purpose, Purpose::Several);
+                for path in paths {
+                    let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                    say(Answer::Chosen { name }, Some(&File::open(path).unwrap()));
+                }
+                say(Answer::Cancelled, None);
+            }
             (Ask::Pick { purpose, .. }, Choice::File(path, edit)) => {
                 let new = purpose == Purpose::Save;
                 let mut options = File::options();
@@ -195,13 +205,17 @@ impl Program {
         name: Option<&str>,
         directory: bool,
     ) -> (u32, Option<PathBuf>) {
+        let wish = if directory { "directory" } else { "modal" };
+        let handle = self.ask(member, name, wish);
+        let (code, paths) = self.chosen(&handle);
+        (code, paths.into_iter().next())
+    }
+
+    /// Asks the chooser with the option `wish` set; the request's handle.
+    fn ask(&mut self, member: &str, name: Option<&str>, wish: &str) -> String {
         let body = Writer::default().text("").text("Open").array(8, |w| {
             let w = w.entry().text("handle_token").signature("s").text("t1");
-            let w = w
-                .entry()
-                .text("directory")
-                .signature("b")
-                .u32(u32::from(directory));
+            let w = w.entry().text(wish).signature("b").u32(1);
             match name {
                 Some(name) => w.entry().text("current_name").signature("s").text(name),
                 None => w,
@@ -213,6 +227,11 @@ impl Program {
         let handle = Reader::new(&answer.body).text().unwrap().to_owned();
         let own = self.name.trim_start_matches(':').replace('.', "_");
         assert_eq!(handle, format!("{object}/request/{own}/t1"));
+        handle
+    }
+
+    /// The end of the request `handle`: its code and the paths of the files.
+    fn chosen(&mut self, handle: &str) -> (u32, Vec<PathBuf>) {
         let end = self.next();
         assert_eq!((end.kind, end.get(field::MEMBER)), (SIGNAL, "Response"));
         assert_eq!(end.get(field::PATH), handle);
@@ -220,11 +239,9 @@ impl Program {
         let mut body = Reader::new(&end.body);
         let code = body.u32().unwrap();
         let raw = String::from_utf8_lossy(&end.body).into_owned();
-        let uri = raw
-            .split("file://")
-            .nth(1)
-            .map(|u| u.trim_end_matches('\0'));
-        (code, uri.map(|u| PathBuf::from(u.replace("%20", " "))))
+        let uris = raw.split("file://").skip(1);
+        let paths = uris.map(|u| u.split('\0').next().unwrap().replace("%20", " "));
+        (code, paths.map(PathBuf::from).collect())
     }
 }
 
@@ -393,6 +410,101 @@ fn the_programs_of_the_cell_find_each_other_and_no_other_portal() {
     let other = "org.freedesktop.Notifications";
     let gone = second.call(other, ["/", "x.y", "Z"], "", Writer::default());
     assert_eq!(gone.kind, ERROR);
+}
+
+#[test]
+fn several_files_come_together_each_under_its_own_name() {
+    let scene = Scene::new("several");
+    let names = ["a b.txt", "same.txt", "c.txt"];
+    let mut people: Vec<PathBuf> = names.iter().map(|n| scene.person(n, n)).collect();
+    // two files of the same name from different folders
+    let other = scene.dir.join("person/other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("same.txt"), "the other one").unwrap();
+    people.push(other.join("same.txt"));
+    let scene = scene.serve(Choice::Files(people), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "multiple");
+    let (code, paths) = program.chosen(&handle);
+    let texts: Vec<String> = paths.iter().map(|p| text(p)).collect();
+    assert_eq!(code, 0);
+    assert_eq!(texts, ["a b.txt", "same.txt", "c.txt", "the other one"]);
+    assert_eq!(paths[1].file_name(), paths[3].file_name());
+    // one file is asked for as one
+    let _ = program.ask("OpenFile", None, "modal");
+    until("the question", || scene.asked.lock().unwrap().len() == 2);
+    let purposes: Vec<Purpose> = (scene.asked.lock().unwrap().iter())
+        .filter_map(|ask| match ask {
+            Ask::Pick { purpose, .. } => Some(*purpose),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(purposes, [Purpose::Several, Purpose::Edit]);
+}
+
+#[test]
+fn nothing_of_several_is_chosen() {
+    let scene = Scene::new("several-none").serve(Choice::Nothing, true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "multiple");
+    assert_eq!(program.chosen(&handle), (1, Vec::new()));
+}
+
+/// A file with `text` at both ends and `size` bytes in all.
+fn big(path: &Path, size: u64, text: &[u8]) {
+    use std::os::unix::fs::FileExt;
+    let file = File::create(path).unwrap();
+    file.set_len(size).unwrap();
+    file.write_all_at(text, 0).unwrap();
+    file.write_all_at(text, size - text.len() as u64).unwrap();
+}
+
+/// More than a gigabyte (the bound there was before), and the program's bus answers while the
+/// copy is made.
+#[test]
+fn a_file_of_more_than_a_gigabyte_arrives_whole_and_holds_nothing_up() {
+    use std::os::unix::fs::FileExt;
+    let scene = Scene::new("big");
+    let (person, size) = (scene.dir.join("person/Film.mkv"), (1 << 30) + 4097);
+    big(&person, size, b"both ends");
+    let scene = scene.serve(Choice::File(person, false), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "modal");
+    let bus = "org.freedesktop.DBus";
+    let begin = Instant::now();
+    let id = program.call(bus, ["/", bus, "GetId"], "", Writer::default());
+    assert_eq!(id.kind, RETURN);
+    assert!(begin.elapsed() < Duration::from_secs(1), "the bus waits");
+    program.stream.set_read_timeout(Some(6 * WAIT)).unwrap();
+    let (code, paths) = program.chosen(&handle);
+    let copy = File::open(&paths[0]).unwrap();
+    assert_eq!((code, copy.metadata().unwrap().len()), (0, size));
+    for at in [0, size - 9] {
+        let mut text = [0; 9];
+        copy.read_exact_at(&mut text, at).unwrap();
+        assert_eq!(&text, b"both ends");
+    }
+}
+
+/// The program ends while its copy is still being made: nobody waits for the rest of it.
+#[test]
+fn a_program_that_ends_does_not_wait_for_a_copy() {
+    let scene = Scene::new("big-gone");
+    let person = scene.dir.join("person/Film.mkv");
+    big(&person, 1 << 40, b"a terabyte, most of it a hole");
+    let mut scene = scene.serve(Choice::File(person, false), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "modal");
+    let folder = scene.dir.join("home/.ultar-files/1");
+    until("the copy begins or is refused", || {
+        folder.exists() || scene.asked.lock().unwrap().len() == 1
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let begin = Instant::now();
+    scene.files.take().unwrap().finish();
+    assert!(begin.elapsed() < WAIT, "it waited");
+    assert!(!scene.dir.join("home/.ultar-files").exists());
+    drop((program, handle));
 }
 
 #[test]
