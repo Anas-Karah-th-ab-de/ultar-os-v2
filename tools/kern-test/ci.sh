@@ -58,7 +58,7 @@ stueck_umgebung() {
   esac
 }
 tor() { # <NAME> <seconds> [option…] -- <command…>
-  local name=$1 sek=$2 opt=() o s
+  local name=$1 sek=$2 opt=() o p s
   shift 2
   while [ "$1" != -- ]; do opt+=("$1"); shift; done
   shift
@@ -66,7 +66,7 @@ tor() { # <NAME> <seconds> [option…] -- <command…>
     printf '%s\t%s\t%s\n' "$name" "$sek" "$(IFS=$'\x1f'; echo "${opt[*]}")" >> "$LISTE"
   elif [ "$BEFEHL" = "$name" ]; then
     for o in "${opt[@]}"; do
-      case "$o" in braucht=*) IFS=, read -r -a s <<<"${o#*=}"; for o in "${s[@]}"; do stueck_umgebung "$o"; done ;; esac
+      case "$o" in braucht=*) IFS=, read -r -a s <<<"${o#*=}"; for p in "${s[@]}"; do stueck_umgebung "$p"; done ;; esac
     done
     "$@"; exit
   fi
