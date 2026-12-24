@@ -313,7 +313,10 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     b.chord(&[TAB]);
     let n = b.hears(n - 1, "Secret, password field");
     b.chord(&[35]);
-    // the reader's own key goes on to the button, the focus with it
+    // the reader's own key goes on: the eye of the password field, then the button, the focus
+    // with it
+    b.chord(&[CTRL, ALT, DOWN]);
+    let n = b.hears(n - 1, "show password, button");
     b.chord(&[CTRL, ALT, DOWN]);
     let n = b.hears(n - 1, "Save, button");
     b.chord(&[CTRL, ALT, 28]);
