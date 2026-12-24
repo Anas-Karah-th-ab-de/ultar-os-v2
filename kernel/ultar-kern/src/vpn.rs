@@ -10,6 +10,7 @@
 //! has spoken, whatever starts earlier (finding N-3).
 
 use crate::efi::{self, Guid, VOM_INSTALLER};
+use crate::karten::Cards;
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use spin::Mutex;
@@ -113,7 +114,7 @@ fn way(from: Option<Ip>, ip: Ip) -> Weg {
     let hop = match (ip, from) {
         (Ip::V4(a), _) if a == [255; 4] || a[0] & 0xf0 == 224 => return Weg::Nah,
         (Ip::V6(a), _) if addr::is_multicast(a) => return Weg::Nah,
-        (Ip::V4(a), Some(Ip::V4(f))) => crate::route::lookup_from(f, a).map(|h| (h.nic, h.via == a)),
+        (Ip::V4(a), Some(Ip::V4(f))) => crate::route::lookup_from(f, a, Cards::ALL).map(|h| (h.nic, h.via == a)),
         (Ip::V4(a), _) => crate::route::lookup(a).map(|h| (h.nic, h.via == a)),
         (Ip::V6(a), Some(Ip::V6(f))) => crate::ip6::leaves(f, a),
         (Ip::V6(a), _) => crate::ip6::leaves(addr::ANY, a),

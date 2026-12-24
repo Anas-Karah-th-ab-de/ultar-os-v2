@@ -11,6 +11,7 @@
 use crate::driver::NET;
 use crate::firewall::Ziel;
 use crate::ip6;
+use crate::karten::Cards;
 use crate::isolation::net::{self as netns, Device, NetView};
 use crate::net::{self, csum, eth, ipv4, CONFIG};
 use alloc::collections::{BTreeMap, VecDeque};
@@ -28,6 +29,7 @@ mod arp;
 pub mod eapol;
 mod family;
 mod icmp;
+pub mod names;
 mod way;
 pub use arp::text as arp_text;
 pub use family::{bind, is_v6, make_addr, only_v6, parse_addr, set_only_v6, tcp6_text, too_big};
@@ -99,6 +101,8 @@ pub struct Sock {
     guard: netns::Guard,
     /// Effective user id of the creator: a firewall rule `offen <port> nutzer <uid>` opens the port to it only
     uid: u32,
+    /// The user the creator acts for (`karten.rs`): the rule `nutzer <uid> nur …` holds for it
+    app: u32,
     /// ICMP-Echo-Socket für `ping` (`socket/icmp.rs`); `No` bei UDP und TCP
     pub icmp: Icmp,
     /// window scale shifts agreed in the handshake (none: both 0)
@@ -149,6 +153,7 @@ impl Sock {
             ns: netns::HOST,
             guard: netns::Guard::Open,
             uid: 0,
+            app: 0,
             icmp: Icmp::No,
             scale: Scale::default(),
             smss: MSS,
@@ -172,7 +177,12 @@ impl Sock {
     /// frames of its own namespace; a socket of another namespace that went out through the barrier gets
     /// the answers from the network (never the host's loopback, never a new connection – see `tcp_in`).
     fn sees(&self, frame: u64, src: Ip) -> bool {
-        self.ns == frame || frame == netns::HOST && self.guard.on() && !src.is_loopback()
+        self.ns == frame || frame == netns::HOST && self.guard.on() && (!src.is_loopback() || src == Ip::V4(names::SERVICE))
+    }
+
+    /// The cards what this socket sends may leave through.
+    fn cards(&self) -> Cards {
+        crate::karten::of(self.app)
     }
 
     /// Append received bytes to the stream buffer, charged to the socket's owner. `false`: the
@@ -377,7 +387,7 @@ pub fn create(udp: bool, v6: bool) -> Option<usize> {
     let creator = NetView::current();
     sock.ns = creator.ns;
     sock.guard = creator.guard;
-    sock.uid = crate::syscall::with(|p| p.g.iso.cred.euid()).unwrap_or(0);
+    (sock.uid, sock.app) = crate::syscall::with(|p| (p.g.iso.cred.euid(), crate::karten::acts_for(&p.g.iso))).unwrap_or((0, 0));
     let mut ss = SOCKS.lock();
     let branch = crate::groups::branch_of(sock.owner);
     let limited = branch == crate::groups::APPS || branch == crate::groups::CELLS;
@@ -434,10 +444,19 @@ pub fn own(ip: Ip) -> bool {
 /// The address packets to `dst` carry as their sender: the one of the interface the route
 /// leaves through (`::`: IPv6 has no way there).
 fn src_for(dst: Ip) -> Ip {
+    src_over(dst, Cards::ALL)
+}
+
+/// [`src_for`] for a sender that may use `cards` only (any address: there is no way for it).
+fn src_over(dst: Ip, cards: Cards) -> Ip {
     match dst {
         _ if dst.is_loopback() => dst.loopback(),
-        Ip::V4(a) => Ip::V4(crate::route::lookup(a).map_or_else(my_ip, |h| h.cfg.ip)),
-        Ip::V6(a) => ip6::source(a).map_or(Ip::ANY6, Ip::V6),
+        Ip::V4(a) => match crate::route::lookup_over(a, cards) {
+            Some(h) => Ip::V4(h.cfg.ip),
+            None if cards == Cards::ALL => Ip::V4(my_ip()),
+            None => Ip::ANY4,
+        },
+        Ip::V6(a) => ip6::source(a, cards).map_or(Ip::ANY6, Ip::V6),
     }
 }
 
@@ -463,17 +482,29 @@ fn raw_send(nic: usize, frame: &[u8]) -> bool {
     crate::net::send_on(nic, frame).is_ok()
 }
 
-/// Packets to send: queued at, destination, packet, namespace it was sent in
-static TXQ: Mutex<VecDeque<(u64, Ip, Vec<u8>, u64)>> = Mutex::new(VecDeque::new());
-static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
-
-/// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `ns`: namespace of the sender
-fn send_ip(ns: u64, dst: Ip, proto: u8, payload: &[u8]) {
-    send_ip_from(ns, src_for(dst), dst, proto, payload)
+/// A packet on its way out.
+struct Out {
+    /// When it was queued (ms).
+    at: u64,
+    to: Ip,
+    packet: Vec<u8>,
+    /// Namespace it was sent in.
+    ns: u64,
+    /// What its sender may use.
+    cards: Cards,
 }
 
-/// [`send_ip`] with the sender address given (a connection keeps the one it started with).
+static TXQ: Mutex<VecDeque<Out>> = Mutex::new(VecDeque::new());
+static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
+
+/// An answer the kernel gives by itself.
 pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
+    send_over((ns, Cards::ALL), src, dst, proto, payload)
+}
+
+/// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `sender`: its
+/// namespace and the cards it may use
+fn send_over(sender: (u64, Cards), src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
     if (proto == 17 || proto == 6) && payload.len() >= 4 {
         let (sp, dp) = (u16::from_be_bytes([payload[0], payload[1]]), u16::from_be_bytes([payload[2], payload[3]]));
         if !crate::verbund::erlaubt(proto, sp, dp) {
@@ -488,11 +519,11 @@ pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
             _ => return, // no way, or two families: nothing to send
         };
         let mut q = TXQ.lock();
-        let mut bytes: usize = q.iter().map(|e| e.2.len()).sum::<usize>() + pkt.len();
+        let mut bytes: usize = q.iter().map(|e| e.packet.len()).sum::<usize>() + pkt.len();
         while q.len() >= MAX_TXQ || bytes > MAX_TXQ_BYTES && !q.is_empty() {
-            bytes -= q.pop_front().map(|e| e.2.len()).unwrap_or(0);
+            bytes -= q.pop_front().map(|e| e.packet.len()).unwrap_or(0);
         }
-        q.push_back((crate::arch::uptime_ms(), dst, pkt, ns));
+        q.push_back(Out { at: crate::arch::uptime_ms(), to: dst, packet: pkt, ns: sender.0, cards: sender.1 });
     });
 }
 
@@ -515,57 +546,58 @@ fn stays(ns: u64, to: Ip, pkt: &[u8]) -> bool {
 
 fn flush_queue() {
     let now = crate::arch::uptime_ms();
-    let q: Vec<(u64, Ip, Vec<u8>, u64)> = TXQ.lock().drain(..).collect();
+    let q: Vec<Out> = TXQ.lock().drain(..).collect();
     let mut keep = Vec::new();
     // interfaces whose send ring filled up in this round: their packets wait, in order, for the next
     // one (a burst of a large TCP window would otherwise lose what does not fit; Wi-Fi frees slots
     // only when the poll takes the firmware's reports)
     let mut full: Vec<usize> = Vec::new();
-    for (t, to, pkt, ns) in q {
-        if stays(ns, to, &pkt) {
+    for out in q {
+        let (t, pkt) = (out.at, &out.packet);
+        if stays(out.ns, out.to, pkt) {
             continue;
         }
-        let Ip::V4(dst) = to else {
-            if ip6::send(&pkt, now.saturating_sub(t), &mut full) {
-                keep.push((t, to, pkt, ns));
+        let Ip::V4(dst) = out.to else {
+            if ip6::send(pkt, now.saturating_sub(t), &mut full, out.cards) {
+                keep.push(out);
             }
             continue;
         };
         // the route: the interface of the sender address while it reaches the destination (`way_out`)
         let src = [pkt[12], pkt[13], pkt[14], pkt[15]];
         let (limited, group) = (dst == [255; 4], dst[0] & 0xf0 == 224);
-        let Some(way) = way_out(src, dst, limited, group) else { continue };
+        let Some(way) = way_out(src, dst, limited, group, out.cards) else { continue };
         let (cfg, nic, hop) = (way.cfg, way.nic, way.via);
         let Some(my) = mac_of(nic) else { continue };
         // Rundruf (255.255.255.255 oder Netz-Broadcast): an alle, ohne ARP
         let bc = [cfg.ip[0] | !cfg.mask[0], cfg.ip[1] | !cfg.mask[1], cfg.ip[2] | !cfg.mask[2], cfg.ip[3] | !cfg.mask[3]];
         if limited || dst == bc {
-            raw_send(nic, &eth([0xff; 6], my, 0x0800, &pkt));
+            raw_send(nic, &eth([0xff; 6], my, 0x0800, pkt));
             continue;
         }
         // IPv4 multicast: no ARP – 01:00:5e and the low 23 bits of the group (RFC 1112 §6.4)
         if group {
-            raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, &pkt));
+            raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, pkt));
             continue;
         }
         let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
         match m {
             Some(m) => {
-                let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, &pkt)) && crate::net::tx_full(nic);
+                let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, pkt)) && crate::net::tx_full(nic);
                 if wait {
                     if !full.contains(&nic) {
                         full.push(nic);
                     }
                     // a packet that waited for a second is dropped (TCP repeats what it needs)
                     if now.saturating_sub(t) < 1000 {
-                        keep.push((t, to, pkt, ns));
+                        keep.push(out);
                     }
                 }
             }
             None => {
                 if now - t < 3000 {
                     ask_arp(nic, my, cfg.ip, hop, now);
-                    keep.push((t, to, pkt, ns));
+                    keep.push(out);
                 }
             }
         }
@@ -578,14 +610,15 @@ fn flush_queue() {
 
 /// The way out for a packet from `src` to `dst`: the limited broadcast leaves through the default
 /// interface; IPv4 multicast (224.0.0.0/4, e.g. mDNS 224.0.0.251) too, unless a route names one.
-fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool) -> Option<crate::route::Hop> {
-    let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst });
+/// `cards`: what the sender may use.
+fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool, cards: Cards) -> Option<crate::route::Hop> {
+    let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }).filter(|h| cards.has(h.nic));
     if limited {
         default()
     } else if group {
-        crate::route::lookup_from(src, dst).or_else(default)
+        crate::route::lookup_from(src, dst, cards).or_else(default)
     } else {
-        crate::route::lookup_from(src, dst)
+        crate::route::lookup_from(src, dst, cards)
     }
 }
 
@@ -625,13 +658,14 @@ fn tcp_out(s: &mut Sock, seq: u32, flags: u8, data: &[u8]) {
     t[14..16].copy_from_slice(&s.rcv_wnd(syn).to_be_bytes());
     t.extend_from_slice(data);
     // a connection keeps the address it started with (`lip`), whatever the default route does later
-    let src = s.source_to(s.rip);
+    let cards = s.cards();
+    let src = s.source_to(s.rip, cards);
     let c = match (src, s.rip) {
         (Ip::V4(a), Ip::V4(b)) => checksum::tcp(a, b, &t),
         (a, b) => checksum::tcp(a.to_mapped(), b.to_mapped(), &t),
     };
     t[16..18].copy_from_slice(&c.to_be_bytes());
-    send_ip_from(s.ns, src, s.rip, 6, &t);
+    send_over((s.ns_to(s.rip, s.rport), cards), src, s.rip, 6, &t);
 }
 
 /// eingehende Rahmen verarbeiten, Wiederholungen senden
@@ -746,7 +780,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     let body = &ip[kopf.inhalt..tot];
     match kopf.proto {
         // an echo request with at least its 8-byte header (type, code, checksum, id, sequence)
-        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) => {
+        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::ping_erlaubt(nic)) => {
             // Echo-Antwort
             let mut r = body.to_vec();
             r[0] = 0;
@@ -789,12 +823,14 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
                 return;
             }
             let mut ss = SOCKS.lock();
-            // a socket of the frame's own namespace first, then one that went out through the barrier
-            let target = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns && s.bound_for(src, dst)).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
+            // the one that asked the name service; a socket of the frame's own namespace, then one that went
+            // out through the barrier
+            let asked = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.asked(src, sp, dst));
+            let target = asked.or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns && s.bound_for(src, dst))).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rport != 0 && s.rip == src && s.rport == sp);
                 let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
-                if (!antwort && s.ns != ns) || fremd(nic) && !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
+                if (!antwort && s.ns != ns) || fremd(nic) && !crate::firewall::eingehend_erlaubt(17, src, dp, ziel, nic) {
                     return; // Brandmauer: niemand hat diesen Port (für diesen Benutzer) geöffnet
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
@@ -871,7 +907,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // at the socket after reading its key sees the change or the moved key)
     let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
     let Some(id) = id else {
-        let offen = |l: Option<(usize, u32)>| !fremd(nic) || crate::firewall::eingehend_erlaubt(6, src, dp, l.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }));
+        let offen = |l: Option<(usize, u32)>| !fremd(nic) || crate::firewall::eingehend_erlaubt(6, src, dp, l.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }), nic);
         // neue Verbindung an einem lauschenden Socket?
         if fl & SYN != 0 && fl & ACK == 0 {
             let lauscher = listener(&ss, ns, src, dst, dp);
@@ -904,7 +940,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                     c.owner = ss[&lid].owner;
                     c.ns = ss[&lid].ns;
                     c.guard = ss[&lid].guard;
-                    c.uid = ss[&lid].uid;
+                    (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
                     c.rcv_nxt = seq.wrapping_add(1);
                     c.way = way::Way::new(src, true);
                     c.agree(&opts, raw);
@@ -946,7 +982,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                         c.owner = ss[&lid].owner;
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
-                        c.uid = ss[&lid].uid;
+                        (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
                         if !data.is_empty() && c.take(data) {
                             c.rcv_nxt = seq.wrapping_add(data.len() as u32);
                             tcp_out(&mut c, ack, ACK, &[]);
@@ -1203,7 +1239,7 @@ fn retransmit() {
         // a connection that took another way than the best one (spread) and got no answer to two
         // SYNs: that way does not reach the peer – it pauses, the SYN goes the best way
         if s.st == Tcp::SynSent && s.tries == 2 {
-            let best = src_for(s.rip);
+            let best = src_over(s.rip, s.cards());
             if let Ip::V4(was) = s.lip {
                 if s.lip != best && crate::route::own(was) {
                     crate::route::no_way(was);
@@ -1264,7 +1300,7 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     if !crate::firewall::ausgehend_erlaubt(6, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(6, ip, port) {
+    if !crate::vpn::allows(6, ip, port) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     s.rip = ip;
@@ -1280,8 +1316,9 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     if s.lip.is_any() {
         // the connection stays on this interface; with several ways to the internet new
         // connections take them in turn (route::spread_from)
-        let spread = if let Ip::V4(a) = ip { crate::route::spread_from(a).map(Ip::V4) } else { None };
-        s.lip = spread.unwrap_or_else(|| src_for(ip));
+        let cards = s.cards();
+        let spread = if let Ip::V4(a) = ip { crate::route::spread_from(a, cards).map(Ip::V4) } else { None };
+        s.lip = if names::is(ip, port) { names::sender(s.app) } else { spread.unwrap_or_else(|| src_over(ip, cards)) };
     }
     tcp_out(s, iss, SYN, &[]);
     drop(ss);
@@ -1292,6 +1329,22 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
         Some(s) if s.st == Tcp::Established => Ok(true),
         Some(s) if s.st == Tcp::Closed && s.err != 0 => Err(core::mem::replace(&mut s.err, 0)),
         _ => Ok(false),
+    }
+}
+
+/// A user got a rule for its cards, or lost one of them: its connections over a card it may not use
+/// any more end here (`ENETUNREACH`); what they still had on the way is held back by the queue.
+pub fn rules_changed() {
+    let mut ss = SOCKS.lock();
+    for (id, s) in ss.iter_mut().filter(|(_, s)| !s.udp && !matches!(s.st, Tcp::Listen | Tcp::Closed)) {
+        let nic = match s.lip {
+            Ip::V4(a) => crate::dhcp::configs().into_iter().find(|c| c.1.ip == a).map(|c| c.0),
+            Ip::V6(a) => ip6::card_of(a),
+        };
+        if nic.is_some_and(|n| !s.cards().has(n)) {
+            (s.err, s.st, s.fin_rcvd) = (-ENETUNREACH, Tcp::Closed, true);
+            key(*id).changed(crate::kernspeed::Src::TcpTimeout);
+        }
     }
 }
 
@@ -1342,7 +1395,7 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<(Ip, u16)>, view: NetView,
     if !crate::firewall::ausgehend_erlaubt(17, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(17, ip, port) {
+    if !crate::vpn::allows(17, ip, port) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     if !s.peers.contains(&(ip, port)) {
@@ -1371,17 +1424,16 @@ pub fn send(id: usize, data: &[u8], to: Option<(Ip, u16)>) -> i64 {
         return if eapol { eapol::send(id, data) } else { icmp::send(id, data, to.map(|t| t.0)) };
     }
     if s.udp {
-        let (view, ns) = (s.view(caller), s.ns);
+        let view = s.view(caller);
         give_port(&mut ss, id);
         let Some(s) = ss.get_mut(&id) else { return -9 };
         let (ip, u) = match udp_datagram(s, data, to, view, &dev) {
             Ok(d) => d,
             Err(e) => return e,
         };
-        // (over IPv4 a datagram always left with the address of its way)
-        let from = if ip.is_v6() { s.source_to(ip) } else { src_for(ip) };
+        let (from, sender) = s.datagram_from(ip, u16::from_be_bytes([u[2], u[3]]));
         drop(ss);
-        send_ip_from(ns, from, ip, 17, &u);
+        send_over(sender, from, ip, 17, &u);
         flush();
         poll();
         return data.len() as i64;
@@ -1544,7 +1596,7 @@ pub fn names(id: usize) -> Option<((Ip, u16), (Ip, u16))> {
     let lip = match s.lip {
         Ip::ANY4 => Ip::V4(my_ip()),
         // connected: the address it sends from (the C library orders a name's addresses by it)
-        Ip::ANY6 if !s.rip.is_any() => src_for(s.rip),
+        Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
         lip => lip,
     };
     Some(((lip, s.lport), (s.rip, s.rport)))

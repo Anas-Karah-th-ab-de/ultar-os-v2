@@ -109,6 +109,15 @@ impl UserNs {
         self.parent.as_ref()
     }
 
+    /// Who made the outermost namespace around this one.
+    pub fn outermost_owner(&self) -> u32 {
+        let mut n = self;
+        while let Some(p) = &n.parent {
+            n = p;
+        }
+        n.owner
+    }
+
     /// Whether it lies (at any depth) inside `outer`; every one lies inside the initial one.
     pub fn below(&self, outer: Option<&Arc<UserNs>>) -> bool {
         let Some(outer) = outer else { return true };

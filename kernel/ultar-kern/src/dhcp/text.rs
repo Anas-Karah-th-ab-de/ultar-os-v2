@@ -45,6 +45,7 @@ pub fn ipv4_text(n: usize) -> String {
     let active = active_nic() == n && CONFIG.lock().is_some();
     let mut t = alloc::format!("mode={}\nstate={}\nactive={}\nlink_changes={}\n", if s.fixed.is_some() { "static" } else { "dhcp" }, s.phase.word(), u8::from(active), s.link_changes);
     t += &alloc::format!("metric={}\nmetric_auto={}\n", s.metric, u8::from(s.metric_fixed.is_none()));
+    t += if crate::karten::local(n) { "internet=aus\n" } else { "internet=an\n" };
     let (rx, tx) = crate::net::traffic(n);
     t += &alloc::format!("rx_bytes={rx}\ntx_bytes={tx}\n");
     if let Some(c) = s.cfg {
@@ -87,6 +88,11 @@ pub fn ipv4_write(n: usize, text: &str) -> Result<(), &'static str> {
             None => return Err("metric missing"),
         },
         Some("route") => return route_write(n, w),
+        // whether the router behind this card is a way to the internet
+        Some("internet") => match w.next() {
+            Some(word @ ("an" | "aus")) => crate::karten::set_local(n, word == "aus"),
+            _ => return Err("internet an|aus"),
+        },
         Some("static") => {
             let a = w.next().ok_or("address missing")?;
             let (ipt, nn) = a.split_once('/').ok_or("prefix missing")?;

@@ -10,6 +10,7 @@
 //! Lock order: [`IFS`] is taken last and released before a frame goes to a card (`NET`).
 
 use crate::driver::NET;
+use crate::karten::Cards;
 use crate::net::eth;
 use crate::socket;
 use alloc::string::String;
@@ -200,7 +201,7 @@ fn deliver(ns: u64, nic: Option<usize>, h: &Head, body: &[u8]) {
         return crate::firewall::beschaedigt();
     }
     match (body[0], body[1]) {
-        (128, 0) if src.is_loopback() || crate::firewall::PING.load(Ordering::Relaxed) => {
+        (128, 0) if src.is_loopback() || crate::firewall::ping_erlaubt(nic) => {
             let mut answer = body.to_vec();
             answer[0] = 129;
             socket::send_ip_from(ns, dst, src, ICMP6, &answer);
@@ -228,10 +229,10 @@ pub fn packet(src: V6, dst: V6, proto: u8, body: &[u8]) -> Vec<u8> {
 }
 
 /// Sends a packet that waited for `age` ms; `true`: it waits on (its neighbour is being asked for, or the
-/// card's send ring is full – `full` keeps those cards for this round).
-pub fn send(p: &[u8], age: u64, full: &mut Vec<usize>) -> bool {
+/// card's send ring is full – `full` keeps those cards for this round). `cards`: what the sender may use.
+pub fn send(p: &[u8], age: u64, full: &mut Vec<usize>, cards: Cards) -> bool {
     let (Some(src), Some(dst)) = (crate::le::arr::<16>(p, 8), crate::le::arr::<16>(p, 24)) else { return false };
-    let Some(n) = card(src, dst) else { return false };
+    let Some(n) = card(src, dst, cards) else { return false };
     let Some(mac) = NET.lock().get(n).map(|d| d.mac()) else { return false };
     let (s, d) = (addr::unzoned(src), addr::unzoned(dst));
     let (way, hops, out) = {
@@ -262,13 +263,17 @@ pub fn send(p: &[u8], age: u64, full: &mut Vec<usize>) -> bool {
 /// while it reaches `dst`; else the one that knows `dst` best (on its link or behind the tunnel, the
 /// longest prefix), then the smallest metric. To the server of the VPN never the tunnel: its own
 /// packets would go round in a circle.
-fn card(src: V6, dst: V6) -> Option<usize> {
+/// `cards`: what the sender may use.
+fn card(src: V6, dst: V6, cards: Cards) -> Option<usize> {
     if addr::has_zone(dst) {
-        return addr::zone(dst);
+        return addr::zone(dst).filter(|n| cards.has(*n));
     }
     let not = crate::vpn::tunnel().filter(|_| crate::vpn::server() == Some(Ip::V6(dst)));
     let ifs = IFS.lock();
-    let reach = || ifs.iter().enumerate().filter(|(n, i)| Some(*n) != not && i.reaches(dst) && (!i.is_own(src) || !addr::is_link_local(src)));
+    // (`internet aus`: the routers of this network are no way out)
+    let to = |n: usize, i: &Iface| if crate::karten::local(n) { i.running() && i.on_link(dst) } else { i.reaches(dst) };
+    let usable = |n: usize, i: &Iface| Some(n) != not && cards.has(n) && to(n, i);
+    let reach = || ifs.iter().enumerate().filter(|(n, i)| usable(*n, i) && (!i.is_own(src) || !addr::is_link_local(src)));
     let mine = reach().find(|(_, i)| i.is_own(src)).map(|(n, _)| n);
     mine.or_else(|| {
         let from = reach().filter(|(_, i)| i.source(dst, now()).is_some());
@@ -279,13 +284,13 @@ fn card(src: V6, dst: V6) -> Option<usize> {
 /// The card for a packet from `src` (`ANY`: not decided) to `dst`, and whether `dst` is its
 /// neighbour (`vpn.rs`).
 pub fn leaves(src: V6, dst: V6) -> Option<(usize, bool)> {
-    let n = card(src, dst)?;
+    let n = card(src, dst, Cards::ALL)?;
     Some((n, IFS.lock().get(n)?.on_link(addr::unzoned(dst))))
 }
 
 /// The address packets to `dst` start from; `None`: no way there.
-pub fn source(dst: V6) -> Option<V6> {
-    let n = card(addr::ANY, dst)?;
+pub fn source(dst: V6, cards: Cards) -> Option<V6> {
+    let n = card(addr::ANY, dst, cards)?;
     let ifs = IFS.lock();
     let i = ifs.get(n)?;
     // to one of this device's own addresses: from itself
@@ -300,6 +305,11 @@ pub fn source(dst: V6) -> Option<V6> {
 pub fn own(ip: V6) -> bool {
     let (zone, a) = (addr::zone(ip), addr::unzoned(ip));
     IFS.lock().iter().enumerate().any(|(n, i)| i.is_own(a) && (!addr::has_zone(a) || zone == Some(n)))
+}
+
+/// The card that has it.
+pub fn card_of(ip: V6) -> Option<usize> {
+    addr::zone(ip).or_else(|| IFS.lock().iter().position(|i| i.is_own(ip)))
 }
 
 /// All of them.
@@ -326,7 +336,7 @@ pub fn mtu(dst: V6) -> u32 {
         let i = ifs.get(n)?;
         Some(if i.tunnel().is_some() { crate::net::mtu(n).max(MIN_MTU) } else { i.mtu() })
     };
-    card(addr::ANY, dst).and_then(of).unwrap_or(MIN_MTU)
+    card(addr::ANY, dst, Cards::ALL).and_then(of).unwrap_or(MIN_MTU)
 }
 
 /// Largest datagram to `dst`.
@@ -347,7 +357,9 @@ pub fn routes() -> Vec<(V6, u8, V6, usize)> {
     let mut v = Vec::new();
     for (n, i) in IFS.lock().iter().enumerate() {
         v.extend(i.prefixes().map(|(p, len)| (p, len, addr::ANY, n)));
-        v.extend(i.routers(now()).into_iter().map(|r| (addr::ANY, 0, r, n)));
+        if !crate::karten::local(n) {
+            v.extend(i.routers(now()).into_iter().map(|r| (addr::ANY, 0, r, n)));
+        }
     }
     v
 }

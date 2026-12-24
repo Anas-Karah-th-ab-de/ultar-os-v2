@@ -28,9 +28,11 @@ static BESCHAEDIGT: AtomicU64 = AtomicU64::new(0);
 /// ausgehende Verbindungen und Datagramme, die eine Sperre traf
 pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
-/// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe
-pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel) -> bool {
+/// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe, `nic`: über welche Karte
+pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel, nic: Option<usize>) -> bool {
     let erlaubt = match src {
+        // ein fremdes Netz (`karte <name> zu`): nur Antworten
+        _ if ziel != Ziel::Antwort && crate::karten::closed(nic) => false,
         Ip::V4(a) => eingehend4(proto, a, dport, ziel),
         // über IPv6 ist ein offener Port nur aus dem eigenen Netz zu erreichen; der alte Verbund spricht nur IPv4
         Ip::V6(a) => {
@@ -79,6 +81,19 @@ pub fn ausgehend_erlaubt(proto: u8, dst: Ip, dport: u16) -> bool {
     false
 }
 
+/// Antwort auf eine Echo-Anfrage, die über Karte `nic` kam?
+pub fn ping_erlaubt(nic: Option<usize>) -> bool {
+    PING.load(Ordering::Relaxed) && !crate::karten::closed(nic)
+}
+
+/// Die Regeln je Karte und je Benutzer gelten für die Karten, die gerade da sind: nach jeder Änderung der
+/// Regeln und wenn eine Karte kommt.
+pub fn karten_neu() {
+    let namen: alloc::vec::Vec<String> = crate::driver::NET.lock().iter().map(|d| d.name()).collect();
+    crate::heap::kernel(|| crate::karten::refresh(&namen, REGELN.lock().karten()));
+    crate::socket::rules_changed();
+}
+
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
 pub fn verworfen() {
     VERWORFEN.fetch_add(1, Ordering::Relaxed);
@@ -101,6 +116,7 @@ pub fn befehl(z: &str) -> Result<String, String> {
     let ipv6 = r.ipv6();
     drop(r);
     crate::ip6::switch(ipv6);
+    karten_neu();
     crate::kprintln!("[firewall] {antwort}");
     Ok(antwort)
 }
@@ -123,6 +139,7 @@ pub fn laden() {
         let ipv6 = r.ipv6();
         drop(r);
         crate::ip6::switch(ipv6);
+        karten_neu();
         for (zeile, f) in fehler {
             crate::kprintln!("[firewall] /etc/ultar/firewall Zeile {zeile}: {} - uebergangen", f.text());
         }
