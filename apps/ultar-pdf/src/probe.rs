@@ -108,12 +108,12 @@ impl App {
 
     /// The print dialog's message (a key).
     pub fn print_status(&self) -> Option<&'static str> {
-        self.system.print.status
+        self.system.print.status()
     }
 
     /// The print dialog is open; a step of it is under way.
     pub fn printing(&self) -> (bool, bool) {
-        (self.system.print.open, self.system.print.busy())
+        (self.system.print.is_open(), self.system.print.busy())
     }
 
     /// The strokes of a signature being drawn.

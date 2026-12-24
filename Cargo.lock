@@ -10298,6 +10298,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10388,6 +10389,16 @@ dependencies = [
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-printing"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]

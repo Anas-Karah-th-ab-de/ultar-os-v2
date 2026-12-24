@@ -153,7 +153,7 @@ fn a_printer_that_did_encrypt_is_not_taken_in_the_clear() {
     // adding it again does not get round that either
     assert_eq!(add(&pdf, &partner.address), AddOutcome::Unreachable);
     let kept = call(&pdf, &Printers).unwrap().printers;
-    assert_eq!(kept, [printer.clone()]);
+    assert_eq!(kept, std::slice::from_ref(&printer));
     // with another key, adding it again asks as printing does
     *partner.reach.lock().unwrap() = Reach::Both;
     *partner.shows.lock().unwrap() = certified("other", "other");

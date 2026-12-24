@@ -41,7 +41,7 @@ impl App {
         }
         self.build_dialog()?;
         self.build_edit_dialog()?;
-        self.build_print_dialog()?;
+        self.system.print.rebuilt(&mut self.ui)?;
         self.refresh()
     }
 

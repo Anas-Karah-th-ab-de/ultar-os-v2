@@ -118,7 +118,8 @@ pub(crate) struct Nodes {
     pub finder: FinderNodes,
     pub dialogs: DialogNodes,
     pub edit: crate::edit_build::EditNodes,
-    pub print: crate::print_build::PrintNodes,
+    /// "Print" in the tool bar.
+    pub print: Option<NodeId>,
     pub page: Option<NodeId>,
 }
 
@@ -162,8 +163,10 @@ pub(crate) struct Pick {
 pub(crate) struct System {
     /// A system picker ([`App::set_picker`]).
     pub picker: bool,
-    /// Printing (`print.rs`).
-    pub print: crate::print::Print,
+    /// The print dialog (`print.rs`).
+    pub print: ultar_printing::Printing,
+    /// The password the document was opened with (printing needs it).
+    pub password: Option<String>,
 }
 
 /// The reader: its tree, its document and its view state.
