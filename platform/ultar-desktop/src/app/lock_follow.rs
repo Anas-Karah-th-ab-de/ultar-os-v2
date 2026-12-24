@@ -5,6 +5,7 @@
 use super::lock::LockApp;
 use super::AppError;
 use crate::lock::prefs;
+use crate::model::time::LocalTime;
 use crate::ports::{AuthPort, LockCall, SettingsPort};
 use std::sync::mpsc::channel;
 use ultar_surface::proto::Request;
@@ -15,6 +16,12 @@ const SETTINGS_RETRY_MS: u64 = 2000;
 const AUTO_UNMARKED_TRIES: u8 = 10;
 
 impl LockApp {
+    /// The local time in minutes since midnight (the parental window's clock).
+    pub(super) fn local_min(&self, now_ms: u64) -> u16 {
+        LocalTime::at(now_ms, self.offset_s(now_ms))
+            .map_or(0, |t| u16::from(t.hour) * 60 + u16::from(t.minute))
+    }
+
     /// Tells the bus whether the session is locked now (`lock.state`, retained): the helper
     /// and voice control act only for a person who is there (SECURITY-AUDIT S-05).
     pub(super) fn tell_locked(&self, locked: bool) {

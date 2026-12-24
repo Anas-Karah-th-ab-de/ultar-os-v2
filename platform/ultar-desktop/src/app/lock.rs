@@ -50,6 +50,8 @@ pub struct LockApp {
     pub(super) user: Option<String>,
     /// The last frame showed a wait after a wrong password (one more frame when it ends).
     wait_shown: bool,
+    /// The minute since midnight the last frame showed (tests).
+    pub clock_shown: u16,
     /// The topics the lock screen follows.
     pub(super) feeds: Feeds,
     /// Which layout announcements are the user's switches (stored in the settings).
@@ -140,6 +142,7 @@ impl LockApp {
             clock,
             user,
             wait_shown: false,
+            clock_shown: 0,
             feeds,
             layouts: super::keyboard::LayoutSync::default(),
         };
@@ -205,9 +208,12 @@ impl LockApp {
         self.follow_emergency();
         // The countdown after a wrong password, and once more when it ends: the field and the
         // button are usable again (found on the Ultar kernel: they stayed disabled).
-        let waiting =
-            self.state.stage == Stage::SignIn && self.state.wait_ms(self.clock.now_ms()) > 0;
-        if waiting || self.wait_shown || self.state.emergency.sos_active() {
+        let now = self.clock.now_ms();
+        let waiting = self.state.stage == Stage::SignIn && self.state.wait_ms(now) > 0;
+        // The clock (G1 24.12.2026: it stood at the minute of the last input).
+        let minute =
+            self.state.stage != Stage::Hidden && self.local_min(now) != self.clock_shown;
+        if waiting || self.wait_shown || minute || self.state.emergency.sos_active() {
             self.show()?;
         }
         self.wait_shown = waiting;
@@ -417,12 +423,6 @@ impl LockApp {
         self.run_effect(effect)
     }
 
-    /// The local time in minutes since midnight (the parental window's clock).
-    pub(super) fn local_min(&self, now_ms: u64) -> u16 {
-        LocalTime::at(now_ms, self.offset_s(now_ms))
-            .map_or(0, |t| u16::from(t.hour) * 60 + u16::from(t.minute))
-    }
-
     fn run_effect(&mut self, effect: Option<LockEffect>) -> Result<(), AppError> {
         match effect {
             Some(LockEffect::Verify {
@@ -547,6 +547,7 @@ impl LockApp {
         self.state.caps_lock = self.host.caps_lock();
         self.state.notes = self.notes.counts_by_app();
         let now = self.clock.now_ms();
+        self.clock_shown = self.local_min(now);
         let time = LocalTime::at(now, self.offset_s(now));
         let size = self
             .surface
