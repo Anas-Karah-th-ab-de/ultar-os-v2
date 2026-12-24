@@ -114,9 +114,34 @@ fn run_steps() -> Vec<String> {
         };
         let verdict = if why.is_none() { "ok" } else { "FEHLT" };
         println!("FOREIGN-WINDOWS: {} {verdict}", program.join(" "));
+        if program == boot.0 {
+            show_prefix();
+        }
         failed.extend(why.map(|w| format!("{}: {w}", program.join(" "))));
     }
     failed
+}
+
+/// What the prefix `wineboot -i` made holds, for a comparison with Linux: a prefix that ran out
+/// of room or lacks a program looks whole to the check of its registries.
+fn show_prefix() {
+    let look = "cd /tmp/wine-boot/drive_c/windows || exit 0; for d in system32 syswow64; do \
+                echo \"$d $(ls $d | wc -l) entries $(du -sm $d | cut -f1) MiB\"; done; \
+                ls -l system32/wineboot.exe system32/cmd.exe system32/start.exe 2>&1; \
+                df -m /tmp | tail -1; ls -a /tmp/wine-boot; ls /tmp/wine-boot/drive_c";
+    let out = Command::new("/bin/sh")
+        .args(["-c", look])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(std::process::Stdio::null())
+        .output();
+    for line in out
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+        .lines()
+    {
+        println!("FOREIGN-WINDOWS:   prefix {line}");
+    }
 }
 
 /// Stops the prefix's `wineserver` (Ubuntu keeps the server out of PATH).
