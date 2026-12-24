@@ -296,12 +296,13 @@ fn search_tables(
         apply_setting(desk, key, &value);
         Ok::<(), String>(())
     };
-    let finds_heart = |desk: &Desktop| {
-        search_in("heart", apps, tr, desk.overview.sources)
+    // (the Arabic comma is in the built-in fonts; the test image has no font packs)
+    let finds_comma = |desk: &Desktop| {
+        search_in("comma", apps, tr, desk.overview.sources)
             .iter()
             .any(|hit| matches!(hit, Hit::Character(_)))
     };
-    if !finds_heart(desk) {
+    if !finds_comma(desk) {
         return Err("the shell's search does not offer characters".into());
     }
     let off = change(
@@ -310,7 +311,7 @@ fn search_tables(
         None,
     )?;
     follow(desk, "search.source.characters", off)?;
-    if finds_heart(desk) || desk.overview.sources.characters {
+    if finds_comma(desk) || desk.overview.sources.characters {
         return Err("the shell still searches characters".into());
     }
     desk.overview

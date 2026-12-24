@@ -55,6 +55,8 @@ struct Seen {
     confirm: AtomicBool,
     /// The person switched acting on.
     acts: AtomicBool,
+    /// The settings service is not there yet when it is asked for that the first time.
+    late: AtomicBool,
     asked_to_confirm: Mutex<Vec<String>>,
     /// What the dialogs named besides the action (receiver, words).
     named: Mutex<Vec<Vec<TextArg>>>,
@@ -198,6 +200,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     let world = World::new(tag, POLICY, &ids);
     let seen = Arc::new(Seen::default());
     seen.acts.store(acts, Ordering::SeqCst);
+    seen.late.store(acts, Ordering::SeqCst);
     serve_model(&world, &seen);
     serve_capture(&world, &seen);
     serve_call(&world, &seen);
@@ -208,6 +211,10 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         } else if request.method() == Get::METHOD {
             // the person switched acting on; nothing else is set
             let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
+            if acts && s.late.swap(false, Ordering::SeqCst) {
+                let _ = request.fail(ErrorCode::UnknownService);
+                return;
+            }
             let value = (acts && s.acts.load(Ordering::SeqCst)).then_some(SettingValue::Flag(true));
             let _ = request.reply(&GetReply { value });
         } else if let Ok(set) = request.decode::<Set>() {
@@ -245,6 +252,8 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     }
 }
 
+/// The person lets the helper act – which it learns although the settings service came up while it
+/// was reading them.
 fn bench(tag: &str) -> Bench {
     let b = bench_with(tag, true);
     latest::<Reach>(&b.settings, |r| r.acts);

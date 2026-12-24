@@ -162,9 +162,12 @@ impl Bench<'_> {
             *held(&self.seen.script) = vec![step.clone(), "{\"say\":\"ok\"}".into()];
             let answer: Result<Answer, _> = self.shell.call(&Ask::new("my document"), WAIT);
             match answer {
-                Ok(a) if a.steps.len() == 1 => return Ok(a.steps[0].outcome),
+                Ok(a) if a.steps.len() == 1 && a.steps[0].outcome != StepOutcome::NotAllowed => {
+                    return Ok(a.steps[0].outcome)
+                }
                 other if Instant::now() > deadline => return Err(format!("{tool}: {other:?}")),
-                // the helper is still starting (no model known yet, not on the bus yet)
+                // the helper is still starting (no model known yet, not on the bus yet, the person's
+                // settings not read: until then it changes nothing)
                 _ => std::thread::sleep(Duration::from_millis(300)),
             }
         }
