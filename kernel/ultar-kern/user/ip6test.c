@@ -109,7 +109,7 @@ static int internet(void) {
 }
 
 static int rule(const char *line) {
-    int fd = open("/proc/ultar/firewall", O_WRONLY);
+    int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
     int r = fd >= 0 && write(fd, line, strlen(line)) == (ssize_t)strlen(line);
     close(fd);
     return r;
