@@ -580,6 +580,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-ixgbe"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-kern"
 version = "0.9.8"
 dependencies = [
@@ -604,6 +608,7 @@ dependencies = [
  "ultar-ip6",
  "ultar-iwl",
  "ultar-iwl-pcie",
+ "ultar-ixgbe",
  "ultar-loader",
  "ultar-lvm",
  "ultar-ntfs",

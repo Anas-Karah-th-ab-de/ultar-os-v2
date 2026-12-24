@@ -1,0 +1,16 @@
+[package]
+name = "ultar-ixgbe"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Intel 10-gigabit network cards (82599, X540, X550 family, E610) for the Ultar kernel: reset, start of the rings, teardown, the E610's firmware commands and link - pure, no_std, checked against a card made of registers that also fails"
+
+[lib]
+name = "ultar_ixgbe"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]
