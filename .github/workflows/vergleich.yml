@@ -72,7 +72,9 @@ jobs:
           PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
           grep -q "^VERGLEICH ubuntu: GEMESSEN" out/vergleich-ubuntu.log
       - name: Ultar OS (the installed disk of this tree)
-        if: always()
+        # also when Ubuntu could not be measured, but not in a cancelled run: always() started this hour of work after
+        # the cancellation, and its processes went on in the workspace of the next job (24.12.2026)
+        if: ${{ !cancelled() }}
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ultar | tee out/vergleich-ultar.log
           grep -q "^VERGLEICH ultar: GEMESSEN" out/vergleich-ultar.log

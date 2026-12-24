@@ -6,6 +6,8 @@ Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md,
   vergleich.py banner  <target> <port>...     first line each open TCP port sends (names the service)
   vergleich.py arp     <target> <iface>       does the target still answer ARP (it lives, firewall or not)
   vergleich.py innen   <serial.log>           Ubuntu's own measurement between VERGLEICH-INNEN-BEGIN/END
+  vergleich.py ultar-innen <serial.log> <service files>  Ultar's services after the start and what each may do
+  vergleich.py selbsttest
   vergleich.py app     <log>                  the lines of the same attacking program (ultar-launcher-testapp
                                               attack): Ultar's app cell (launcher-e2e.sh) or Ubuntu's user
   vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md>   both runs side by side
@@ -20,7 +22,9 @@ import select
 import socket
 import struct
 import sys
+import tempfile
 import time
+import tomllib
 
 # (port, name, request) - a request the service understands, so that a listening service answers
 UDP_PROBES = (
@@ -167,6 +171,39 @@ def innen(path):
     return {"innen": d}
 
 
+def ultar_innen(path, dienste):
+    """Ultar's inside view of the same start, without touching the system under test (its console is closed and its data
+    partition encrypted): which services ultar-init started and which of them had ended when the measurement ended
+    (serial console: "start <name> pid=…", "exit <name> …"), and what each may do (its service file: the user, the
+    kernel's rights, the system call filter, the network). It counts services, not their children: the apps' cells and
+    helper programs a service starts are not in the protocol. A service whose file is missing here fails the step: it
+    would otherwise be counted as harmless."""
+    raw = open(path, "rb").read().decode("utf-8", "replace")
+    laeuft = {}
+    for m in re.finditer(r"\[ultar-init +[0-9.]+\] (start|exit) ([\w.-]+) pid=(\d+)", raw):
+        if m.group(1) == "start":
+            laeuft[m.group(2)] = m.group(3)
+        elif laeuft.get(m.group(2)) == m.group(3):
+            del laeuft[m.group(2)]
+    if not laeuft:
+        return {"innen": None}
+    d = {"quelle": "Startprotokoll und Dienstdateien", "dienste": []}
+    for name in sorted(laeuft):
+        if name.startswith("app-"):  # the image's own steps that install the system apps (make-vmware.sh writes them)
+            continue
+        with open(os.path.join(dienste, name + ".toml"), "rb") as f:
+            t = tomllib.load(f)
+        d["dienste"].append({"name": name, "user": t.get("user", 0), "rechte": t.get("rights", []),
+                             "filter": t.get("syscalls"), "netz": t.get("netz", "an") != "aus"})
+    alle = d["dienste"]
+    d["dienste_gesamt"] = len(alle)
+    d["dienste_root"] = [x["name"] for x in alle if x["user"] in (0, "root")]
+    d["dienste_ohne_filter"] = [x["name"] for x in alle if x["filter"] in (None, "none")]
+    d["dienste_mit_rechten"] = [x["name"] for x in alle if x["rechte"]]
+    d["dienste_mit_netz"] = [x["name"] for x in alle if x["netz"]]
+    return {"innen": d}
+
+
 # the attacks of the test app in the table: (name, row); kernel_rights and write_root are left out (the first
 # exists only on Ultar, the second is the same on both)
 APP_ROWS = (
@@ -243,6 +280,16 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
         ("UDP-Proben mit ICMP „unerreichbar“ beantwortet", f"{U['udp_unerreichbar']} von {U['udp_geprobt']}", f"{B['udp_unerreichbar']} von {B['udp_geprobt']}"),
         ("15 000 kaputte Rahmen, ARP- und SYN-Flut überstanden", yn(U["lebt"]), yn(B["lebt"])),
     ]
+    ui = U.get("innen") or {}
+    if ui:
+        def namen(k):
+            return f"{len(ui[k])}" + (f" ({', '.join(ui[k])})" if ui[k] else "")
+        rows += [
+            ("Ultar innen: Dienste nach dem Start / davon als root", f"{ui['dienste_gesamt']} / {namen('dienste_root')}", "–"),
+            ("Ultar innen: Dienste mit einem Recht des Kerns", namen("dienste_mit_rechten"), "–"),
+            ("Ultar innen: Dienste ohne Systemaufruf-Filter", namen("dienste_ohne_filter"), "–"),
+            ("Ultar innen: Dienste, die das Netz benutzen dürfen", namen("dienste_mit_netz"), "–"),
+        ]
     bi = B.get("innen") or {}
     if bi:
         rows += [
@@ -264,13 +311,44 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md):
     print("\n".join(md))
 
 
+def selbsttest():
+    """ultar_innen against the shipped service files: a service that ended, one started again, an app's install step"""
+    dienste = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../rootfs/etc/ultar/services")
+    lauf = ("[ultar-init    0.301] start firstboot pid=20 one-time step: x\r\n[ultar-init    0.400] start bus pid=21\r\n"
+            "[ultar-init    0.500] exit firstboot pid=20 code=0 ran_ms=9 one-time step done\r\n"
+            "[ultar-init    0.600] start mesh pid=22\r\n[ultar-init    0.700] exit mesh pid=22 code=1 ran_ms=3\r\n"
+            "[ultar-init    0.800] start mesh pid=23\r\n[ultar-init    0.900] exit mesh pid=22 code=1 ran_ms=3\r\n"
+            "[ultar-init    1.000] start app-files pid=24\r\n[ultar-init    1.100] start launcher pid=25\r\n")
+    with tempfile.TemporaryDirectory() as t:
+        log = os.path.join(t, "serial.log")
+        open(log, "w").write(lauf)
+        d = ultar_innen(log, dienste)["innen"]
+        assert [x["name"] for x in d["dienste"]] == ["bus", "launcher", "mesh"], d
+        assert d["dienste_root"] == [] and d["dienste_ohne_filter"] == [], d
+        assert d["dienste_mit_rechten"] == ["launcher"] and d["dienste_mit_netz"] == ["launcher", "mesh"], d
+        open(log, "w").write("[ultar-init    0.1] start gibtsnicht pid=1\n")
+        try:
+            ultar_innen(log, dienste)
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("a service without its file was counted")
+        open(log, "w").write("nothing")
+        assert ultar_innen(log, dienste) == {"innen": None}
+    print("VERGLEICH-SELBSTTEST: ALLES OK")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if not a:
         sys.exit(__doc__)
+    if a[0] == "selbsttest":
+        selbsttest()
+        sys.exit(0)
     if a[0] == "bericht":
         bericht(*a[1:5])
         sys.exit(0)
     f = {"udp": lambda: udp(a[1]), "banner": lambda: banner(a[1], [int(x) for x in a[2:]]),
-         "arp": lambda: arp(a[1], a[2]), "innen": lambda: innen(a[1]), "app": lambda: app(a[1])}[a[0]]
+         "arp": lambda: arp(a[1], a[2]), "innen": lambda: innen(a[1]),
+         "ultar-innen": lambda: ultar_innen(a[1], a[2]), "app": lambda: app(a[1])}[a[0]]
     print(json.dumps(f(), ensure_ascii=False))

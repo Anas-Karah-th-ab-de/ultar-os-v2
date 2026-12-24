@@ -2491,6 +2491,14 @@ pub fn connections_in(g: u16) -> (Vec<Arc<crate::socket::Handle>>, Vec<Arc<Pipe>
     (socks, pipes)
 }
 
+/// Whether the caller's window lets it move the process `tgid` into another memory group (V-06,
+/// [`crate::cred::reaches`]); a process that is gone passes, [`move_group`] says so.
+pub fn group_in_reach(tgid: u64) -> bool {
+    let Some(w) = crate::syscall::with(|p| p.g.iso.ids) else { return true };
+    let ps = PROCS.lock();
+    ps.iter().find(|p| p.tgid == tgid).is_none_or(|p| crate::cred::reaches(w.as_ref(), &p.g.iso.outward_cred().uid))
+}
+
 /// Move the thread group `tgid` (kernel-wide number) into resource group `to`: its threads are
 /// counted there from now on and new memory is charged there. Memory charged so far stays with the
 /// old group until it is freed. `Err`: negative error number (`ESRCH`, `EAGAIN` if `to` or an

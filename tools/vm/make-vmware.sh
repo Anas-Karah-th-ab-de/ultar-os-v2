@@ -414,7 +414,7 @@ printf 'ultar\n' >"$R/etc/hostname"
 ULTAR_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # The updater's configuration: what this image is (version, rollback index from the version, so every
 # release has a higher one), the A/B partitions, the release server and the keys an update must be signed
-# with (rootfs/etc/ultar/update-keys; the private key stays on the release server). The settings app may
+# with (rootfs/etc/ultar/update-keys; the private key is held by the signing service). The settings app may
 # download and install (admin=app.settings); a release must answer from settingsd and devd before it is kept.
 if [ -z "$TREE_ONLY" ]; then
   IFS=. read -r V_MAJ V_MIN V_PAT <<<"$ULTAR_VERSION"

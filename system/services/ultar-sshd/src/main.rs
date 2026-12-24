@@ -13,6 +13,7 @@
 mod annahme;
 mod befehle;
 mod bus;
+mod dienst;
 mod eingabe;
 mod fernbild;
 mod msg;
@@ -21,19 +22,19 @@ mod schalter;
 mod sftp;
 mod sitzung;
 mod steuern;
+mod verbindung;
 
 use russh::keys::ssh_key::{private::Ed25519Keypair, HashAlg, LineEnding};
 use russh::keys::{PrivateKey, PublicKey};
-use russh::server::{Auth, Msg, PublicKeyOffer, Session, VerifiedPublicKey};
-use russh::{Channel, ChannelId, ChannelMsg};
+use russh::server::Msg;
+use russh::{Channel, ChannelMsg};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::mpsc;
 use ultar_hal_linux::{process, pty};
 
 pub(crate) use orte::Orte;
@@ -326,6 +327,8 @@ fn werkzeuge_anlegen() -> Option<String> {
     Some(d)
 }
 
+/// Nennt dem Prozess einer Verbindung den Ordner der Werkzeuge
+const WERKZEUG_ENV: &str = "ULTAR_SSHD_WERKZEUG";
 static WERKZEUG_DIR: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 
 /// eingebauter Befehl → (Ausgabe, Rückgabewert)
@@ -592,8 +595,7 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
                 }
                 Some(_) => {}
                 None => {
-                    // Gegenseite weg: das Programm beenden, mit allem, was es gestartet hat
-                    sitzung::baum_beenden(l.pid);
+                    // Gegenseite weg: der Aufrufer beendet das Programm mit allem, was es gestartet hat
                     return;
                 }
             },
@@ -626,9 +628,6 @@ async fn bedienen(channel: Channel<Msg>, mut l: Lauf, zeit: annahme::Zeit) {
     }
     let _ = schreiben.eof().await;
     let _ = schreiben.close().await;
-    // was das Programm im Hintergrund zurückließ, endet mit dem Kanal: eine spätere Sitzung
-    // könnte es nicht beenden (der Kern erlaubt Signale nur an eigene Nachfahren)
-    sitzung::baum_beenden(l.pid);
 }
 
 async fn text_senden(channel: Channel<Msg>, text: String, code: u32) {
@@ -647,260 +646,6 @@ static HEIM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 fn heim() -> PathBuf {
     HEIM.get().cloned().unwrap_or_else(|| PathBuf::from("/"))
-}
-
-/// Eine Verbindung ([`annahme::annehmen`])
-#[derive(Default)]
-pub(crate) struct Verbindung {
-    adr: String,
-    zeit: annahme::Zeit,
-    kanaele: Arc<Mutex<HashMap<ChannelId, Channel<Msg>>>>,
-    pty: HashMap<ChannelId, Pty>,
-    env: HashMap<String, String>,
-}
-
-impl Verbindung {
-    pub(crate) fn neu(adr: String, zeit: annahme::Zeit) -> Self {
-        Verbindung {
-            adr,
-            zeit,
-            ..Default::default()
-        }
-    }
-
-    async fn nimm(&self, id: ChannelId) -> Option<Channel<Msg>> {
-        self.kanaele.lock().await.remove(&id)
-    }
-}
-
-impl russh::server::Handler for Verbindung {
-    type Error = anyhow::Error;
-
-    async fn auth_publickey_offered(
-        &mut self,
-        _u: &str,
-        o: PublicKeyOffer<'_>,
-    ) -> Result<Auth, Self::Error> {
-        Ok(if schluessel_erlaubt(o.public_key) {
-            Auth::Accept
-        } else {
-            Auth::reject()
-        })
-    }
-
-    async fn auth_publickey(
-        &mut self,
-        user: &str,
-        k: VerifiedPublicKey<'_>,
-    ) -> Result<Auth, Self::Error> {
-        if schluessel_erlaubt(k.public_key) {
-            self.zeit.anmelden();
-            log(&format!(
-                "angemeldet: {user} von {} ({})",
-                self.adr,
-                k.public_key.fingerprint(HashAlg::Sha256)
-            ));
-            Ok(Auth::Accept)
-        } else {
-            log(&format!(
-                "abgelehnt: {user} von {} ({})",
-                self.adr,
-                k.public_key.fingerprint(HashAlg::Sha256)
-            ));
-            Ok(Auth::reject())
-        }
-    }
-
-    async fn channel_open_session(
-        &mut self,
-        ch: Channel<Msg>,
-        reply: russh::server::ChannelOpenHandle,
-        _s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        self.kanaele.lock().await.insert(ch.id(), ch);
-        reply.accept().await;
-        Ok(())
-    }
-
-    async fn pty_request(
-        &mut self,
-        id: ChannelId,
-        term: &str,
-        cols: u32,
-        rows: u32,
-        _pw: u32,
-        _ph: u32,
-        _m: &[(russh::Pty, u32)],
-        s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        self.pty.insert(
-            id,
-            Pty {
-                term: term.into(),
-                cols: cols as u16,
-                rows: rows as u16,
-            },
-        );
-        s.channel_success(id)?;
-        Ok(())
-    }
-
-    async fn env_request(
-        &mut self,
-        id: ChannelId,
-        k: &str,
-        v: &str,
-        s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        self.env.insert(k.into(), v.into());
-        s.channel_success(id)?;
-        Ok(())
-    }
-
-    async fn exec_request(
-        &mut self,
-        id: ChannelId,
-        data: &[u8],
-        s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        let cmd = String::from_utf8_lossy(data).into_owned();
-        log(&format!(
-            "befehl ({}): {}",
-            self.adr,
-            cmd.chars().take(200).collect::<String>()
-        ));
-        let Some(ch) = self.nimm(id).await else {
-            return Ok(s.channel_failure(id)?);
-        };
-        s.channel_success(id)?;
-        if let Some((t, code)) = eingebaut(&cmd) {
-            tokio::spawn(async move {
-                let _ = ch.data_bytes(t.into_bytes()).await;
-                let _ = ch.exit_status(code).await;
-                let _ = ch.eof().await;
-                let _ = ch.close().await;
-            });
-            return Ok(());
-        }
-        let pty = self.pty.get(&id).cloned();
-        match starten(Some(&cmd), pty.as_ref(), &self.env) {
-            Ok(l) => {
-                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
-            }
-            Err(e) => {
-                tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
-            }
-        }
-        Ok(())
-    }
-
-    async fn shell_request(&mut self, id: ChannelId, s: &mut Session) -> Result<(), Self::Error> {
-        log(&format!("shell ({})", self.adr));
-        let Some(ch) = self.nimm(id).await else {
-            return Ok(s.channel_failure(id)?);
-        };
-        s.channel_success(id)?;
-        let pty = self.pty.get(&id).cloned();
-        let gruss = format!(
-            "Ultar OS – Entwickler-Zugang ({}). „ultar-hilfe“ zeigt die eingebauten Befehle.\r\n",
-            if pty.is_some() {
-                "Terminal"
-            } else {
-                "ohne Terminal"
-            }
-        );
-        let _ = ch.data_bytes(gruss.into_bytes()).await;
-        match starten(None, pty.as_ref(), &self.env) {
-            Ok(l) => {
-                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
-            }
-            Err(e) => {
-                tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
-            }
-        }
-        Ok(())
-    }
-
-    async fn subsystem_request(
-        &mut self,
-        id: ChannelId,
-        name: &str,
-        s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        if name != "sftp" {
-            return Ok(s.channel_failure(id)?);
-        }
-        let Some(ch) = self.nimm(id).await else {
-            return Ok(s.channel_failure(id)?);
-        };
-        s.channel_success(id)?;
-        log(&format!("sftp ({})", self.adr));
-        // ein eigener Prozess der Sitzung (ohne Rechte), nie der Dienst selbst
-        let exe = std::env::current_exe()?;
-        let heim = heim();
-        let mut c = sitzung::befehl(&exe.to_string_lossy(), &heim);
-        c.arg("sftp-server").arg(&heim);
-        match mit_rohren(c) {
-            Ok(l) => {
-                tokio::spawn(bedienen(ch, l, self.zeit.clone()));
-            }
-            Err(e) => {
-                tokio::spawn(text_senden(ch, format!("ultar-sshd: {e}\n"), 127));
-            }
-        }
-        Ok(())
-    }
-
-    async fn channel_open_direct_tcpip(
-        &mut self,
-        ch: Channel<Msg>,
-        host: &str,
-        port: u32,
-        _oa: &str,
-        _op: u32,
-        reply: russh::server::ChannelOpenHandle,
-        _s: &mut Session,
-    ) -> Result<(), Self::Error> {
-        // Fernbild: die Seite antwortet im Tunnel selbst (kein offener Port auf dem Gerät)
-        if matches!(host, "127.0.0.1" | "localhost" | "::1") && port == fernbild::PORT {
-            reply.accept().await;
-            log(&format!("fernbild ({})", self.adr));
-            tokio::spawn(fernbild::bedienen(annahme::Bewegt::neu(
-                ch.into_stream(),
-                self.zeit.clone(),
-            )));
-            return Ok(());
-        }
-        // nur Dienste auf dem Gerät selbst (Sprachmodell, Web-Verwaltung …) – kein Sprungbrett ins Netz
-        if !matches!(host, "127.0.0.1" | "localhost" | "::1") || port == 0 || port > 65535 {
-            reply
-                .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
-                .await;
-            return Ok(());
-        }
-        let ziel = format!("127.0.0.1:{port}");
-        match tokio::net::TcpStream::connect(&ziel).await {
-            Ok(mut tcp) => {
-                reply.accept().await;
-                log(&format!("weiterleitung ({}) → {ziel}", self.adr));
-                let zeit = self.zeit.clone();
-                tokio::spawn(async move {
-                    let mut st = annahme::Bewegt::neu(ch.into_stream(), zeit);
-                    let _ = tokio::io::copy_bidirectional(&mut st, &mut tcp).await;
-                });
-            }
-            Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
-        }
-        Ok(())
-    }
-
-    async fn channel_eof(&mut self, id: ChannelId, s: &mut Session) -> Result<(), Self::Error> {
-        // Kanäle ohne laufenden Prozess (noch in der Tabelle) schließen
-        if self.kanaele.lock().await.remove(&id).is_some() {
-            s.close(id)?;
-        }
-        Ok(())
-    }
 }
 
 // ------------------------------------------------------------------ Befehlszeile
@@ -962,6 +707,12 @@ fn main() -> anyhow::Result<()> {
             return Ok(());
         }
         Some("aus") => return ausschalten(),
+        Some("verbindung") => {
+            // eine angenommene Verbindung, als Sitzungsnutzer ohne Rechte (verbindung.rs)
+            let _ = HEIM.set(sitzung::heim());
+            let _ = WERKZEUG_DIR.set(std::env::var(WERKZEUG_ENV).ok());
+            return verbindung::laufen(a.get(1).map_or("?", String::as_str));
+        }
         Some("sftp-server") => {
             // der SFTP-Teil einer Sitzung, als ihr eigener Prozess (subsystem_request)
             sftp::stdio(a.get(1).map_or("/", String::as_str))?;
@@ -1065,13 +816,13 @@ fn dienen(a: &[String]) -> anyhow::Result<()> {
         "Port {port}, Wirtsschlüssel {}",
         key.public_key().fingerprint(HashAlg::Sha256)
     ));
+    let key = key.to_openssh(LineEnding::LF)?.to_string();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()?;
     rt.block_on(async move {
-        let id = russh::SshId::Standard("SSH-2.0-UltarOS_Entwickler".into());
-        let dienst = annahme::annehmen(Arc::new(annahme::config(key, id)), port);
+        let dienst = annahme::annehmen(key.into(), port);
         if immer {
             return dienst.await;
         }

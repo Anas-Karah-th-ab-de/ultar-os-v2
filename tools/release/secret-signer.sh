@@ -16,7 +16,7 @@ DIR=${ULTAR_KEY_DIR:?ULTAR_KEY_DIR not set}
 cmd=${1:-}; name=${2:-}
 fail() { echo "secret-signer: $*" >&2; exit 1; }
 case "$name" in
-store|system|os|update|boot-kernel|boot-rescue|sb-db) ;;
+store|system|os|update|verity|boot-kernel|boot-rescue|sb-db) ;;
 *) fail "unknown key '$name' (online keys only; the roots stay offline)" ;;
 esac
 key=$DIR/$name.pem

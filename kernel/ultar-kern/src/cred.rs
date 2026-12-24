@@ -130,7 +130,9 @@ pub struct IdWindow {
     /// The window bounds the right `FILE_ADMIN` as a whole, not only what it hands out (`perm.rs`
     /// `admin_reaches`): entries of the users in the window, device nodes and the run directory. Set for
     /// the developer access the kernel starts (SECURITY-AUDIT V-15, SA-3b): taken over before the login,
-    /// it reads and writes no file of root, a person, an app or another service.
+    /// it reads and writes no file of root, a person, an app or another service. It bounds two more
+    /// rights (V-06): `MANAGE_GROUPS` reaches only the groups below `apps` and `cells` and the processes of the window's
+    /// users ([`reaches`]), and `MOUNT` changes nothing in the initial mount namespace, only in the process's own.
     pub files: bool,
 }
 
@@ -214,6 +216,18 @@ impl IdWindow {
 /// root in a cell never acts on the host's root processes, never claims root on a socket.
 pub fn users_ok(w: Option<&IdWindow>, ids: &[u32], confined: bool) -> bool {
     w.is_none_or(|w| ids.iter().all(|&i| w.user_ok(i, confined)))
+}
+
+/// Whether a right over other processes without a window rule of its own (`MANAGE_GROUPS`: their limits,
+/// priority and memory group) reaches a process with the user ids `ids`. Bounded only by a window that
+/// bounds the rights as a whole (`files`, the launcher; V-06): the others keep what they have.
+pub fn reaches(w: Option<&IdWindow>, ids: &[u32]) -> bool {
+    users_ok(w.filter(|w| w.files), ids, false)
+}
+
+/// Whether the caller's rights are bounded as a whole by its window (see [`IdWindow::files`]).
+pub fn bounded() -> bool {
+    with(|p| p.g.iso.ids.is_some_and(|w| w.files)).unwrap_or(false)
 }
 
 /// Whether `SET_ID` of a process with window `w` reaches the group ids `ids`.

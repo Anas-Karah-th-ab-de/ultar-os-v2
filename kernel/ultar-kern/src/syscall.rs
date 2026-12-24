@@ -1443,6 +1443,10 @@ fn control(path: &str, data: &[u8]) -> i64 {
         return -EPERM;
     }
     if path == PIPE_MAX_FILE {
+        // a limit of the whole system: not with a right bounded to a service's own cells (V-06)
+        if crate::cred::bounded() {
+            return -EPERM;
+        }
         return match text.parse::<u64>() {
             Ok(v) if crate::pipe::set_max_size(v) => data.len() as i64,
             _ => -EINVAL,

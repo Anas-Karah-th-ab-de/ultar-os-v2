@@ -70,6 +70,16 @@ export UUPDATE_SIGN=$TOOLS/uupdate-sign UVERITY_SIGN=$TOOLS/uverity-sign UVERITY
 export BOOT_KEY='ext:boot-{role}' BOOT_CERT="$KEYS/boot-{role}.cert" SB_DB_KEY=ext:sb-db SB_DB_CERT=$KEYS/sb-db.crt
 # the verity area of an installation medium (sign-verity.sh installer) with the update key
 export VERITY_SECRET=ext:update
+# once the owner has checked in a subkey of the offline root for system partitions (OFFEN-PLAN 7.34 b): verity.ed25519, its
+# public half, and verity.cert, its certificate; sign-verity.sh then signs with it and checks the result as the release
+# kernel does. Half of the pair, or a service whose key is another one, stops the delivery
+if [ -e "$KEYS/verity.cert" ] || [ -e "$KEYS/verity.ed25519" ]; then
+  [ -r "$KEYS/verity.cert" ] && [ -r "$KEYS/verity.ed25519" ] || fail "verity.cert and verity.ed25519 belong together ($KEYS)"
+  VPUB=$("$ULTAR_SIGNER" public verity | tr -d ' \n') || fail "the signer has no key verity"
+  grep -qxF "${VPUB: -64}" "$KEYS/verity.ed25519" || fail "the signer's key verity is not $KEYS/verity.ed25519"
+  export VERITY_KEY=ext:verity VERITY_CERT=$KEYS/verity.cert
+  echo "DELIVER: system partitions signed by the subkey verity (offline root)"
+fi
 COMMIT=${GITHUB_SHA:-$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 

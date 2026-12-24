@@ -196,6 +196,23 @@ if grep -qE '^ *[0-9]+ +850 +850 +308 +1 +- +an +ultar-sshd$' "$WORK/wer.out"; t
 else
   bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
 fi
+# the protocol runs in a process of its own per connection, without a right (V-15): only the listener has any
+if grep -qE '^ *[0-9]+ +851 +851 +0+ .* ultar-sshd$' "$WORK/wer.out" \
+   && [ "$(grep -cE ' ultar-sshd$' "$WORK/wer.out")" = "$(($(grep -cE '^ *[0-9]+ +851 +851 +0+ .* ultar-sshd$' "$WORK/wer.out") + 1))" ]; then
+  ok "the connection's protocol runs as user 851 without a right ($(grep -E ' 851 .* ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
+else
+  bad "process of the connection ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -4 | tr '\n' ' '))"
+fi
+# before the sign-in too: a connection that says nothing is held by such a process, and 850 has only the listener
+exec 6<>"/dev/tcp/127.0.0.1/$PORT"; sleep 1
+"${SSH[@]}" 'cat /proc/ultar/rechte' > "$WORK/stumm.out" 2>/dev/null || true
+exec 6>&- 6<&-
+if [ "$(grep -cE '^ *[0-9]+ +851 +851 +0+ .* ultar-sshd$' "$WORK/stumm.out")" = 2 ] \
+   && [ "$(grep -cE '^ *[0-9]+ +850 .* ultar-sshd$' "$WORK/stumm.out")" = 1 ]; then
+  ok "a connection that has not signed in is served as user 851 without a right as well"
+else
+  bad "process of a connection before the sign-in ($(grep -a ' ultar-sshd' "$WORK/stumm.out" | tr '\n' ' '))"
+fi
 # its rights over other users reach only 850 (the folder's owner) and 851 (the sessions): SECURITY-AUDIT V-15
 if grep -aq 'Kennungsfenster 850-851' "$LOG"; then
   ok "the listener's id window: set_id, kill_any and chown reach only 850-851 ($(grep -ao '\[entwickler\].*Kennungsfenster [0-9-]*' "$LOG" | head -1))"

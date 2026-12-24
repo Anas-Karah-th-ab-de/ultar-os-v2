@@ -106,6 +106,9 @@ ubuntu)
 esac
 
 # ---- the network: bridge, the system's tap (owned by the caller), the attacker's namespace with DHCP only
+# one run at a time on a computer: the names are fixed, and `ab` takes down what another run (a second runner here) uses
+LOCK=/tmp/ultar-vergleich.lock; (umask 000; : >>"$LOCK") 2>/dev/null
+exec 9<"$LOCK" && flock -w "${WARTEN:-5400}" 9 || fail "another comparison holds the network vgk1 ($LOCK)"
 ab; trap ende EXIT
 $S ip link add vgkbr type bridge && $S ip link set vgkbr up || fail "no bridge (root or sudo -n needed)"
 $S ip tuntap add vgktap mode tap user "$(id -u)"; $S ip link set vgktap master vgkbr up
@@ -201,6 +204,8 @@ else:
         d.update(tool("app", f"{out}/ultar-app.log"))
     except OSError:
         pass
+    # which services run after the start and what each may do: the start protocol against the service files
+    d.update(tool("ultar-innen", f"{out}/ultar-serial.log", "rootfs/etc/ultar/services"))
 json.dump(d, open(f"{out}/{sysname}.json", "w"), indent=1, ensure_ascii=False)
 s = d["scan_vorher"]
 print(f"{sysname}: TCP offen {s.get('tcp_offen')}, RST {s.get('tcp_geschlossen_rst')}, Ping {s.get('ping')}, "

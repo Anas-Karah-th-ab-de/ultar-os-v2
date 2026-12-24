@@ -13,6 +13,7 @@
 //!   rejection takes [`ABLEHNUNG`]; at most [`HOECHSTENS`] connections at once, more are closed
 //!   right away.
 
+use crate::dienst;
 use russh::keys::PrivateKey;
 use russh::server::Config;
 use russh::{MethodKind, MethodSet, SshId};
@@ -25,7 +26,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Mutex, Semaphore};
 use tokio::time::Sleep;
 
 /// Time to sign in.
@@ -240,11 +241,14 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Bewegt<S> {
         Pin::new(&mut self.get_mut().innen).poll_shutdown(cx)
     }
 }
-
-/// Takes connections on `port` (all addresses; the kernel firewall decides who reaches it).
-pub async fn annehmen(cfg: Arc<Config>, port: u16) -> io::Result<()> {
+/// Takes connections on `port` for ever, each in a process of its own ([`crate::verbindung`]); more
+/// than [`HOECHSTENS`] at once are closed right away. `wirt`: the host key each process signs with.
+pub async fn annehmen(wirt: Arc<str>, port: u16) -> io::Result<()> {
     let l = TcpListener::bind(("0.0.0.0", port)).await?;
     let plaetze = Arc::new(Semaphore::new(HOECHSTENS));
+    // starting a process and ending every leftover of the session user exclude each other: a new
+    // connection's process is one of that user's
+    let tor = Arc::new(Mutex::new(()));
     loop {
         let (tcp, adr) = match l.accept().await {
             Ok(x) => x,
@@ -254,28 +258,27 @@ pub async fn annehmen(cfg: Arc<Config>, port: u16) -> io::Result<()> {
                 continue;
             }
         };
+        let halt = tor.lock().await;
         let Ok(platz) = plaetze.clone().try_acquire_owned() else {
             crate::log(&format!(
                 "{adr}: schon {HOECHSTENS} Verbindungen, abgewiesen"
             ));
             continue;
         };
-        if cfg.nodelay {
-            let _ = tcp.set_nodelay(true);
-        }
-        let cfg = cfg.clone();
+        let kind = match dienst::starten(tcp, &adr.to_string()) {
+            Ok(x) => x,
+            Err(e) => {
+                crate::log(&format!("{adr}: Prozess der Verbindung: {e}"));
+                continue;
+            }
+        };
+        drop(halt);
+        let (wirt, tor) = (wirt.clone(), tor.clone());
         tokio::spawn(async move {
-            let zeit = Zeit::default();
-            let h = crate::Verbindung::neu(adr.to_string(), zeit.clone());
-            if let Ok(s) = russh::server::run_stream(cfg, Leitung::neu(tcp, zeit.clone()), h).await
-            {
-                let _ = s.await;
-            }
-            if let Some(grund) = zeit.abgelaufen() {
-                crate::log(&format!("{adr}: {grund}, getrennt"));
-            }
+            dienst::bedienen(kind, &wirt, &adr.to_string()).await;
             // the last connection is gone (only this place is still taken): what its channels
             // could not find – a program that left its group and whose parent ended – ends now
+            let _halt = tor.lock().await;
             if platz.semaphore().available_permits() + 1 == HOECHSTENS {
                 let n = crate::sitzung::alle_beenden();
                 if n > 0 {
