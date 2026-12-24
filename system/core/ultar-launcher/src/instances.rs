@@ -81,6 +81,21 @@ impl Instance {
         }
     }
 
+    /// A new run begins (its process does not exist yet).
+    fn begin(&mut self, generation: u64, prepared: &Prepared, may_sleep: bool) {
+        self.generation = generation;
+        self.restart = prepared.restart;
+        self.state = InstanceState::Starting;
+        self.requested = false;
+        self.deadline = None;
+        self.pid = 0;
+        self.helper = 0;
+        self.escalated = 0;
+        self.group = prepared.plan.group_dir.clone();
+        self.started = Instant::now();
+        self.nap = crate::sleep::Nap::for_cell(self.group.as_deref(), may_sleep, self.started);
+    }
+
     pub(crate) fn status(&self, role: Role) -> InstanceStatus {
         InstanceStatus {
             role,
@@ -315,18 +330,7 @@ impl Core {
             instance.history.reset();
             self.people.opened(key);
         }
-        instance.generation = generation;
-        instance.restart = prepared.restart;
-        instance.state = InstanceState::Starting;
-        instance.requested = false;
-        instance.deadline = None;
-        instance.pid = 0;
-        instance.helper = 0;
-        instance.escalated = 0;
-        instance.group = prepared.plan.group_dir.clone();
-        instance.started = Instant::now();
-        instance.nap =
-            crate::sleep::Nap::for_cell(instance.group.as_deref(), may_sleep, instance.started);
+        instance.begin(generation, &prepared, may_sleep);
         Ok((prepared, generation))
     }
 }
