@@ -25,7 +25,7 @@ pub mod pages;
 mod panel;
 pub mod security;
 mod sound;
-mod users;
+pub mod users;
 pub(crate) mod voice;
 mod wifi;
 

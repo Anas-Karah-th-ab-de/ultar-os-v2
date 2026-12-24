@@ -127,3 +127,34 @@ fn no_users_is_said_only_when_the_service_says_so() {
     assert!(!shows(&mut app, "No users yet"), "{:?}", texts(&mut app));
     assert!(app.state.more.users_error.is_some());
 }
+
+/// Found at the device (G1, 24.12.2026): the page kept what the first answer said about a user
+/// just added until it was opened again. It follows what the account service tells
+/// (`account.users`) while it is open; an open dialog keeps the list it was opened from.
+#[test]
+fn the_list_follows_the_account_service_while_the_page_is_open() {
+    let mut new = user("leila", 1001, UserKind::Standard, false);
+    new.can_sign_in = false;
+    let anas = user("anas", 1000, UserKind::Administrator, true);
+    let world = world(Some(vec![anas.clone(), new.clone()]));
+    let mut app = page(&world);
+    let cannot = "Cannot sign in";
+    assert!(shows(&mut app, cannot));
+    new.can_sign_in = true;
+    let told = vec![anas.clone(), new.clone()];
+    world.borrow_mut().system.accounts.told = Some(told);
+    app.poll().unwrap();
+    assert!(!shows(&mut app, cannot));
+    // a dialog about user 1 is open: the list does not move under it, only afterwards
+    let act = Act::UserRemove(1);
+    let n = node(&app, act);
+    click(&mut app, n);
+    world.borrow_mut().system.accounts.told = Some(vec![anas]);
+    app.poll().unwrap();
+    assert_eq!(app.state.more.users.len(), 2);
+    let cancel = node(&app, Act::DialogCancel);
+    click(&mut app, cancel);
+    app.poll().unwrap();
+    assert_eq!(app.state.more.users.len(), 1);
+    assert!(app.view.node(act).is_none());
+}

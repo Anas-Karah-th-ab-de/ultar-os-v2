@@ -321,7 +321,8 @@ impl App {
             update::poll_level(&mut c);
             let forgot = update::poll_forget(&mut c);
             let page = update::pages::poll(&mut c);
-            [update::poll_join(&mut c), forgot, page]
+            let users = update::users::poll(&mut c);
+            [update::poll_join(&mut c), forgot, page, users]
         };
         for out in answers.into_iter().flatten() {
             self.apply(out)?;

@@ -526,6 +526,8 @@ pub struct AccountsWorld {
     pub auto_login_possible: bool,
     /// The developer access and its keys.
     pub ssh: super::ssh::SshWorld,
+    /// The users as the account service told them, until the app takes them.
+    pub told: Option<Vec<LocalUser>>,
 }
 
 #[path = "fake_system.rs"]

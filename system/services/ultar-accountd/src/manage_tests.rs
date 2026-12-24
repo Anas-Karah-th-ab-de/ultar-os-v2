@@ -62,6 +62,33 @@ fn a_user_the_credential_store_forgot_cannot_sign_in_and_is_only_removed() {
     assert!(fresh.view(false).users.iter().all(|u| u.can_sign_in));
 }
 
+/// Found at the device (G1, 24.12.2026): the user just added stood there as one that cannot
+/// sign in and can only be removed, until the page was opened again – the answer to the change
+/// was made from what the credential store had told before it.
+#[test]
+fn a_user_just_added_can_sign_in_and_be_changed_at_once() {
+    let (rig, mut acc) = Rig::new("just-added");
+    acc.perform(create("anas", UserKind::Administrator), &rig.ports(), 0)
+        .unwrap();
+    acc.adopt(&rig.creds.users().unwrap());
+    acc.perform(create("leila", UserKind::Standard), &rig.ports(), 0)
+        .unwrap();
+    assert!(signs_in(&acc, "leila"), "in the answer to the change itself");
+    let rename = Op::Rename(RenameUser {
+        user: "leila".into(),
+        display_name: "Leila K.".into(),
+    });
+    acc.perform(rename, &rig.ports(), 0).unwrap();
+    // removed: the name is no account any more, whoever asks next
+    let remove = Op::Remove(RemoveUser {
+        user: "leila".into(),
+        data: RemoveData::Keep,
+    });
+    acc.perform(remove, &rig.ports(), 0).unwrap();
+    assert!(!acc.can_sign_in("leila"));
+    assert!(signs_in(&acc, "anas"));
+}
+
 #[test]
 fn an_administrator_that_cannot_sign_in_does_not_keep_the_device_managed() {
     let (rig, mut acc) = Rig::new("orphan-admin");

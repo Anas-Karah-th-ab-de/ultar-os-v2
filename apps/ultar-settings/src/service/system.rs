@@ -10,7 +10,7 @@ use ultar_bus::messages::audio;
 use ultar_bus::messages::camera;
 use ultar_bus::messages::launcher;
 use ultar_bus::messages::volumes;
-use ultar_bus::Client;
+use ultar_bus::{Client, TypedSubscription};
 
 pub use users::LocalUser;
 
@@ -64,6 +64,8 @@ pub trait SystemPort {
     /// Whether automatic sign-in can take effect on this device (encrypted data partition,
     /// unlocked at start), as the account service said in its last answer.
     fn auto_login_possible(&mut self) -> bool;
+    /// The users as the account service told them since the last look (`account.users`).
+    fn users_told(&mut self) -> Option<Vec<LocalUser>>;
     /// The installed apps with their permissions.
     fn apps(&mut self) -> PortResult<Vec<AppEntry>>;
     /// The installed apps that declare `kind` (the choices of `apps.default.<kind>`).
@@ -79,6 +81,8 @@ pub struct BusSystem {
     client: Client,
     /// `auto_login_possible` of the account service's last answer.
     auto_login: bool,
+    /// `account.users`.
+    told: Option<TypedSubscription<users::LocalUsers>>,
     ssh: super::ssh::BusSsh,
 }
 
@@ -105,6 +109,7 @@ impl BusSystem {
     pub fn new(client: Client) -> BusSystem {
         BusSystem {
             ssh: super::ssh::BusSsh::new(&client),
+            told: client.subscribe::<users::LocalUsers>().ok(),
             client,
             auto_login: false,
         }
@@ -132,6 +137,8 @@ impl SystemPort for BusSystem {
     }
 
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
+        // what was told before is older than the answer
+        let _ = self.users_told();
         let reply = call(&self.client, &users::ListUsers {}, CALL_TIMEOUT);
         self.users_of(reply)
     }
@@ -204,6 +211,17 @@ impl SystemPort for BusSystem {
 
     fn auto_login_possible(&mut self) -> bool {
         self.auto_login
+    }
+
+    fn users_told(&mut self) -> Option<Vec<LocalUser>> {
+        let told = self.told.as_ref()?;
+        let mut last = None;
+        while let Ok(Some(list)) = told.try_recv() {
+            last = Some(list);
+        }
+        let list = last?;
+        self.auto_login = list.auto_login_possible;
+        Some(list.users)
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {

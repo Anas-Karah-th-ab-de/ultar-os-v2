@@ -136,6 +136,10 @@ impl SystemPort for Fake {
         self.0.borrow().system.accounts.auto_login_possible
     }
 
+    fn users_told(&mut self) -> Option<Vec<LocalUser>> {
+        self.0.borrow_mut().system.accounts.told.take()
+    }
+
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
         let apps = self.0.borrow().system.apps.clone();
         apps.ok_or(PortError::Unavailable)

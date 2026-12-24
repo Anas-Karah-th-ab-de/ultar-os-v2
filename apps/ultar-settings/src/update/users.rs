@@ -7,6 +7,7 @@
 
 use super::{ask, close, dialog_error, fields, Ctl, Outcome};
 use crate::action::Act;
+use crate::areas::PageKind;
 use crate::portrait;
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
@@ -15,6 +16,8 @@ use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::Text;
 use ultar_ui::event::ActionKind;
 
+/// The settings panel (and area) of the page.
+const PANEL: &str = "users";
 /// Shortest password of a local user.
 pub const MIN_PASSWORD: usize = 6;
 
@@ -46,6 +49,22 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::UserAutoLogin(n), ActionKind::Toggled(on)) => auto_login(c, n, on),
         _ => Outcome::default(),
     }
+}
+
+/// The users as the account service told them while the page is open (a change that finished
+/// late, a user added at another place); an open dialog keeps the list it was opened from.
+pub fn poll(c: &mut Ctl<'_>) -> Option<Outcome> {
+    if c.state.page() != PageKind::Panel(PANEL) || c.state.dialog.is_some() {
+        return None;
+    }
+    let users = c.ports.system.users_told()?;
+    let more = &mut c.state.more;
+    if more.users == users {
+        return None;
+    }
+    (more.users, more.users_error) = (users, None);
+    more.auto_login_possible = c.ports.system.auto_login_possible();
+    Some(Outcome::rebuild())
 }
 
 fn user_name(state: &State, n: usize) -> Option<String> {
