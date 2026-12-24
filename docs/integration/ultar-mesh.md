@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-24 (the switch stays, v1 removed, fault test against today's mesh 11.16; branch `offen/w4-verbund`, Linux) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-25 (one channel per device, the channel's signature is asked for again; branch `offen/w4-verbund`, Linux) · 2026-12-24 (the switch stays, v1 removed, fault test against today's mesh 11.16; branch `offen/w4-verbund`, Linux) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -124,7 +124,15 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   (`Node::fresh_frame`). The receiver checks it against the device key proved on that link (`on_fresh`); after the
   first valid one, every channel of that device must carry one (`<state>/peers.fresh`; damaged → all must) or it
   counts as not paired. A copied mesh key and binding file cannot sign a new handshake hash: the copy is refused
-  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1.
+  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1. The signature is asked for again every 6 s until it
+  went out (`src/channel.rs`, since 2026-12-24): before, one question while the account service was busy or away left the
+  device refused until the channel ended (test `tests/binding_fresh.rs`
+  `a_channel_that_is_not_signed_yet_is_asked_for_again`).
+- **One channel per device.** Two devices that dial each other at the same moment both keep the channel the one with
+  the smaller id opened (`Runtime::handle`). A later dial to a device whose channel has stood for a second is given up
+  in the handshake, before that device learns who called (`secure::open_new`, since 2026-12-25): before, the second channel
+  replaced the first, and a running call or remote view ended as "connection lost". Test `tests/network.rs`
+  `a_late_dial_to_a_linked_device_leaves_the_channel_alone`.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
