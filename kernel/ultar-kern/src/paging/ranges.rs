@@ -108,7 +108,7 @@ impl AddrSpace {
             }
             let e = tab(t)[((a >> 12) & 511) as usize];
             if e & P != 0 && e & U != 0 && e & OWN != 0 {
-                let (w, x) = (e & W != 0, e & nx() == 0);
+                let (w, x) = (super::cow::may_write(e), super::cow::may_execute(e));
                 match out.last_mut() {
                     Some(l) if l.1 == a && l.2 == w && l.3 == x => l.1 = a + 4096,
                     _ => out.push((a, a + 4096, w, x)),

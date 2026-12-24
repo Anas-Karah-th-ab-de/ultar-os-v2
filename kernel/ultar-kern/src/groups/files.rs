@@ -362,6 +362,9 @@ pub fn table() -> String {
         crate::kernspeed::proc_text(),
     );
     s.push_str(&crate::mem::pieces_text());
+    // pages shared by `fork` (paging/cow.rs): copied at a write, writes that found them alone, copied by `fork`
+    let (copied, alone, at_once) = crate::paging::cow_counters();
+    s.push_str(&format!("fork-seiten kopiert {copied} allein {alone} sofort {at_once}\n"));
     s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
     table_row(ROOT, &mut s);
     s

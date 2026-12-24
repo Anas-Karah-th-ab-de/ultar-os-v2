@@ -973,6 +973,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             }
             Direct::No => {}
         }
+        // (what a queue gives away is gone: the caller's pages for it are made ready first)
+        let space = p.g.space.clone();
+        let ready = |n: usize| space.as_ref().is_some_and(|s| s.ready_to_write(buf, n));
         let Some(d) = p.fd(fd) else { return Src::Err(-EBADF) };
         match &mut d.kind {
             FdKind::Console => Src::Console,
@@ -1012,6 +1015,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Net(seen))
                     }
+                } else if !ready(pp.next_read(&b, n)) {
+                    Src::Err(-EFAULT)
                 } else {
                     match pp.take(&mut b, n) {
                         Some(out) => {
@@ -1039,6 +1044,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(c).seen(), 0))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let out = if *sem { 1 } else { *v };
                     *v -= out;
@@ -1058,6 +1065,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(t).seen(), dl))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let n = if iv > 0 { 1 + (now - dl) / iv } else { 1 };
                     st.0 = if iv > 0 { dl + n * iv } else { 0 };
@@ -1085,6 +1094,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         Src::SigFd(m, nb) => {
             // read before the look: a signal sent right after it still ends the wait
             let seen = crate::waitkey::Key::SIGNAL.seen();
+            if !ready_for(&[(buf, 128)], 128) {
+                return Res::Val(-EFAULT);
+            }
             let sig = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
@@ -2887,6 +2899,9 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
 }
 
 fn sys_pipe(fds: u64, flags: u64) -> i64 {
+    if !ready_for(&[(fds, 8)], 8) {
+        return -EFAULT;
+    }
     // both ends count as open from the start: a descriptor that cannot be placed is dropped and
     // gives its count back
     let p = Pipe::new();
@@ -3742,6 +3757,9 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
     if domain != 1 {
         return -95;
     }
+    if !ready_for(&[(sv, 8)], 8) {
+        return -EFAULT;
+    }
     // SOCK_DGRAM and SOCK_SEQPACKET keep message boundaries (WebKit's IPC: SEQPACKET pairs)
     let stype = _typ & 0xf;
     let (a, b) = match stype {
@@ -4009,6 +4027,9 @@ const IPV6_V6ONLY: u64 = 26;
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
     // read before the look at the socket: data or an end arriving right after still ends the wait
     let seen = crate::socket::gen(id);
+    if !ready_for(&[(buf, n)], crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
@@ -4026,6 +4047,21 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
             }
         }
     }
+}
+
+/// Whether the first `n` bytes of the caller's buffers `iov` can be written, with every page of them in place
+/// and its own (paging/cow.rs): asked before bytes are taken out of a queue – what was taken and could not
+/// be handed over (no memory for the page) was lost.
+pub(crate) fn ready_for(iov: &[(u64, u64)], n: usize) -> bool {
+    let mut left = n;
+    with(|p| {
+        iov.iter().all(|&(b, l)| {
+            let k = left.min(l as usize);
+            left -= k;
+            p.space().ready_to_write(b, k)
+        })
+    })
+    .unwrap_or(false)
 }
 
 fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> Res {
@@ -4265,20 +4301,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         }
         return r;
     };
-    let total: u64 = v.iter().map(|x| x.1).sum();
+    let total = v.iter().fold(0u64, |a, x| a.saturating_add(x.1));
     // read before the look at the socket (as in `sock_recv`)
     let seen = crate::socket::gen(id);
+    if !ready_for(&v, crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, total.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
-            let mut off = 0usize;
-            for (b, l) in v {
-                if off >= d.len() {
-                    break;
-                }
-                let k = (l as usize).min(d.len() - off);
-                put(b, &d[off..off + k]);
-                off += k;
-            }
+            with(|p| crate::scm::scatter(p, &v, &d));
             if let (Some((ip, port)), true) = (from, name != 0) {
                 put_addr(id, name, m + 8, ip, port);
             }
@@ -4950,9 +4981,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
 
 fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
     let cmd = op & 0x7f;
-    let Some(pa) = with(|p| p.space().translate(addr).map(|x| x.0)).flatten() else { return Res::Val(-EFAULT) };
+    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
+    if addr & 3 != 0 {
+        return Res::Val(-EINVAL);
+    }
+    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
     match cmd {
         0 | 9 => {
+            // before the look at the word (`proc::switch_out`)
+            let seen = proc::futex_wakes(key);
             // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
             let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
             if cur != val as u32 {
@@ -4975,14 +5012,14 @@ fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
             } else {
                 0
             };
-            Res::BlockWith(Wait::Futex(pa, deadline), 0)
+            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
         }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         3 | 4 => {
             // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, u64::MAX) as i64)
+            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
         }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         _ => Res::Val(-ENOSYS),
     }
 }
@@ -5145,6 +5182,10 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     } else {
         pid
     };
+    // (a child taken whose status could not be handed over would have ended for nobody)
+    if status != 0 && !ready_for(&[(status, 4)], 4) {
+        return Res::Val(-EFAULT);
+    }
     let mut ps = proc::PROCS.lock();
     let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && (pid <= 0 || c.pid == pid as u64);
     if !ps.iter().any(|c| mine(&c)) {

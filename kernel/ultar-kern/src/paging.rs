@@ -214,6 +214,7 @@ pub struct AddrSpace {
 /// Most reserved ranges (anonymous mappings) of one address space, like Linux' `max_map_count`.
 pub const MAX_RANGES: usize = 65530;
 
+mod cow;
 mod frames;
 mod guard;
 pub mod mark;
@@ -221,6 +222,7 @@ mod ranges;
 mod shared;
 mod sicht;
 pub mod wx;
+pub use cow::{counters as cow_counters, FutexKey, COW};
 use frames::tab;
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
@@ -318,6 +320,10 @@ impl AddrSpace {
     fn map_inner(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
         let e = self.leaf(va)?;
         if *e & P != 0 {
+            // (the caller writes into the page: never into one another address space maps too, `cow.rs`)
+            if *e & OWN != 0 {
+                self.unshare(va, e)?;
+            }
             if writable {
                 *e |= W;
             }
@@ -379,8 +385,10 @@ impl AddrSpace {
         if let Some(e) = self.walk(va) {
             if *e & P != 0 && *e & U != 0 {
                 let old = *e;
-                *e = (old & !(W | NX)) | if w { W } else { 0 } | if x { 0 } else { nx() };
-                if (old & W != 0 && !w) || (old & NX == 0 && !x) {
+                // (a page shared since a `fork` stays read-only here: the write copies it, `cow.rs`)
+                let write = if w { Self::write_right(old) } else { 0 };
+                *e = (old & !(W | COW | NX)) | write | if x { 0 } else { nx() };
+                if (old & W != 0 && write != W) || (old & NX == 0 && !x) {
                     self.went_stale();
                 }
                 crate::kpti::invlpg_benutzer(va);
@@ -441,20 +449,17 @@ impl AddrSpace {
         Some(&mut tab(t)[((va >> 12) & 511) as usize])
     }
 
-    /// physische Adresse einer Benutzerseite (nur eigene Seiten)
-    pub fn translate(&self, va: u64) -> Option<(u64, bool)> {
-        if let Some(e) = self.walk(va) {
-            let e = *e;
-            if e & P != 0 && e & U != 0 {
-                return Some(((e & ADDR) | (va & 0xfff), e & W != 0));
-            }
+    /// physische Adresse einer Benutzerseite zum Lesen (Schreiben: `writable_page`, `cow.rs`)
+    pub fn translate(&self, va: u64) -> Option<u64> {
+        let here = |e: &u64| (*e & (P | U) == P | U).then_some((*e & ADDR) | (va & 0xfff));
+        if let Some(pa) = self.walk(va).and_then(|e| here(e)) {
+            return Some(pa);
         }
         // Kern greift auf eine reservierte, noch leere Seite zu → jetzt belegen
-        if self.fault_in(va) == Fault::Mapped {
-            let e = *self.walk(va)?;
-            return Some(((e & ADDR) | (va & 0xfff), e & W != 0));
+        if self.fault_in(va) != Fault::Mapped {
+            return None;
         }
-        None
+        here(self.walk(va)?)
     }
 
     /// Bereich reservieren (Seiten beim ersten Zugriff). `false`: the address space already holds
@@ -516,56 +521,6 @@ impl AddrSpace {
         }
     }
 
-    /// alle eigenen Benutzerseiten als (va, pa, flags) besuchen
-    pub fn for_each(&self, mut f: impl FnMut(u64, u64, u64)) {
-        fn rec(t: u64, lvl: u32, base: u64, f: &mut dyn FnMut(u64, u64, u64)) {
-            for (i, &e) in tab(t).iter().enumerate() {
-                if e & P == 0 || e & OWN == 0 {
-                    continue;
-                }
-                let va = base | ((i as u64) << (12 + 9 * lvl));
-                if lvl == 0 {
-                    f(va, e & ADDR, e);
-                } else {
-                    rec(e & ADDR, lvl - 1, va, f);
-                }
-            }
-        }
-        rec(self.pml4, 3, 0, &mut f);
-    }
-
-    /// Kopie für fork(): jede Seite wird kopiert. `None`: no memory for the copy (what was copied
-    /// so far is freed again).
-    pub fn fork(&self) -> Option<AddrSpace> {
-        let n = AddrSpace::new()?;
-        {
-            let from = self.lazy.lock();
-            let mut to = crate::mem::try_with_capacity(from.len())?;
-            to.extend_from_slice(&from);
-            *n.lazy.lock() = to;
-            n.lazy_end.store(self.lazy_end.load(Ordering::Relaxed), Ordering::Relaxed);
-        }
-        let mut ok = true;
-        self.for_each(|va, pa, fl| {
-            if !ok {
-                return;
-            }
-            let va = if va & (1 << 47) != 0 { va | 0xffff_0000_0000_0000 } else { va };
-            match n.map(va, fl & W != 0, fl & NX == 0) {
-                Some(np) => {
-                    // SAFETY: `pa` is an own page of this space, `np` a fresh page of the copy (both
-                    // whole 4-KiB frames, identity-mapped, distinct), nothing else writes `np` yet.
-                    unsafe { core::ptr::copy_nonoverlapping(pa as *const u8, np as *mut u8, 4096) };
-                    if fl & NOEXEC_FILE != 0 {
-                        n.mark_noexec_file(va);
-                    }
-                }
-                None => ok = false,
-            }
-        });
-        (ok && self.fork_shared(&n)).then_some(n)
-    }
-
     pub fn activate(&self) {
         assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
         // SAFETY: `pml4` holds the kernel's upper entries (`new`) besides the user pages, so the
@@ -586,7 +541,8 @@ impl Drop for AddrSpace {
                 if lvl > 0 {
                     rec(e & ADDR, lvl - 1);
                 }
-                crate::mem::free_page(e & ADDR);
+                // (a page another address space maps too stays: `cow.rs`; a table has no other)
+                crate::mem::release_page(e & ADDR);
             }
         }
         rec(self.pml4, 3);

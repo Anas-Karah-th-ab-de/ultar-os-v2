@@ -18,7 +18,7 @@
 use crate::buddy::{Buddy, Meta, CACHE, FREE_PAGES, MAX_ORDER, ST_FREE, ST_HEAP, ST_SLAB, ST_USED};
 use crate::efi::Boot;
 use crate::groups::{self, Denied};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 /// Size of a page frame.
 pub const PAGE: u64 = 4096;
@@ -247,7 +247,30 @@ pub fn alloc_pages(n: usize) -> Option<u64> {
 /// ([`crate::heap::context`]). Policy applies: `None` means refused, the reason is in
 /// [`crate::heap::last_denial`].
 pub fn alloc_page() -> Option<u64> {
+    let a = take_page()?;
+    // SAFETY: as in `alloc_pages`.
+    unsafe { core::ptr::write_bytes(a as *mut u8, 0, PAGE as usize) };
+    Some(a)
+}
+
+/// As [`alloc_page`], with the bytes of the user page `from` (a copy on write, `paging/cow.rs`).
+pub fn alloc_copy(from: u64) -> Option<u64> {
+    let a = take_page()?;
+    // SAFETY: `a` was just taken from the allocator, `from` is a used page the caller maps: two
+    // different whole frames, identity-mapped.
+    unsafe { core::ptr::copy_nonoverlapping(from as *const u8, a as *mut u8, PAGE as usize) };
+    Some(a)
+}
+
+/// A page for a process with whatever it held before: the caller fills all of it at once.
+fn take_page() -> Option<u64> {
     let g = crate::heap::context();
+    // (what must not fail, `heap::undo`: from the kernel reserve, like a small kernel object)
+    if crate::percpu::me().undo != 0 {
+        let a = BUDDY.lock().take(1, 0, false, ST_USED, g)?;
+        groups::charge_forced(g, PAGE);
+        return Some(a);
+    }
     // tests only: a refusal injected into a marked process's system call (zuteilfehler.rs)
     if crate::zuteilfehler::jetzt() {
         return None;
@@ -263,9 +286,41 @@ pub fn alloc_page() -> Option<u64> {
         note_refused(1);
         return None;
     };
-    // SAFETY: as in `alloc_pages`.
-    unsafe { core::ptr::write_bytes(a as *mut u8, 0, PAGE as usize) };
     Some(a)
+}
+
+/// The count of further address spaces that map the used page `pa` (`buddy::Meta`, `order`). `None`: not a
+/// page of the allocator.
+fn sharers(pa: u64) -> Option<&'static AtomicU8> {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *mut Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    if meta.is_null() || pa < base || (pa - base) / PAGE >= pages {
+        return None;
+    }
+    // SAFETY: the index was checked against the array, which lives for ever. The byte belongs to those who
+    // map the page as long as it is used; the allocator set it to 0 when it handed the page out and reads
+    // it again once the last of them gave the page back (`release_page`).
+    Some(unsafe { AtomicU8::from_ptr(core::ptr::addr_of_mut!((*meta.add(((pa - base) / PAGE) as usize)).order)) })
+}
+
+/// One more address space maps the user page `pa` (the caller's does already). `false`: as many as can be
+/// counted (255 more) do – the caller makes a copy.
+pub fn share_page(pa: u64) -> bool {
+    sharers(pa).is_some_and(|n| n.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1)).is_ok())
+}
+
+/// Whether another address space maps the user page `pa` as well. `false` stays so while the caller maps
+/// it: only somebody who maps a page shares it. (Acquire: what the last other one read, it read before.)
+pub fn page_shared(pa: u64) -> bool {
+    sharers(pa).is_some_and(|n| n.load(Ordering::Acquire) != 0)
+}
+
+/// An address space gives the user page `pa` back: the last one frees it.
+#[track_caller]
+pub fn release_page(pa: u64) {
+    let left = sharers(pa).is_some_and(|n| n.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1)).is_ok());
+    if !left {
+        free_page(pa);
+    }
 }
 
 /// One zeroed page for the kernel's own page tables: forced.

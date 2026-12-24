@@ -83,7 +83,7 @@ fn interrupt(p: &mut Proc, restart: bool) {
             }
         }
         Wait::Vfork(_) => return,
-        Wait::Sleep(_) | Wait::Futex(_, _) | Wait::Signal => p.frame.rax = (-4i64) as u64,
+        Wait::Sleep(_) | Wait::Futex(..) | Wait::Signal => p.frame.rax = (-4i64) as u64,
     }
     p.make_ready();
 }

@@ -348,7 +348,8 @@ fn step(pid: u64, end: u64) -> Step {
             return Step::Elsewhere;
         }
         let mut fr = (*ps[i].frame).clone();
-        match crate::signal::deliver(&mut ps[i], &mut fr) {
+        let res = ps[i].g.res;
+        match crate::heap::scope(res, || crate::signal::deliver(&mut ps[i], &mut fr)) {
             Ok(_) => *ps[i].frame = fr,
             Err(sig) => {
                 let t = ps[i].tgid;

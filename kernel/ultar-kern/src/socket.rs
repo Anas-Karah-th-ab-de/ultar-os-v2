@@ -1491,6 +1491,11 @@ pub enum Recv {
     Err(i64),
 }
 
+/// Bytes the next receive finds at most (of a datagram: the first one).
+pub fn waiting(id: usize) -> usize {
+    SOCKS.lock().get(&id).map_or(0, |s| if s.udp { s.dgrams.front().map_or(0, |d| d.2.len()) } else { s.rx.len() })
+}
+
 pub fn recv(id: usize, max: usize, peek: bool) -> Recv {
     poll();
     let mut ss = SOCKS.lock();

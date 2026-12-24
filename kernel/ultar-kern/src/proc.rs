@@ -271,8 +271,9 @@ pub enum Wait {
     Pipe,
     Sleep(u64),
     Vfork(u64),
-    /// Futex: physische Adresse, Frist in ms (0 = keine)
-    Futex(u64, u64),
+    /// Futex: worauf gewartet wird (`paging/cow.rs`), Frist in ms (0 = keine), Stand von [`futex_wakes`]
+    /// vor dem Blick auf das Wort
+    Futex(crate::paging::FutexKey, u64, u64),
     /// A blocking read, write, accept or connect: until what it saw before it looked moves (`waitkey`)
     Net(crate::waitkey::Seen),
     /// sigsuspend/pause: bis ein Signal kommt
@@ -583,7 +584,7 @@ pub fn read_user(sp: &AddrSpace, va: u64, len: usize) -> Option<Vec<u8>> {
     let mut out = crate::mem::try_with_capacity(len)?;
     let mut a = va;
     while out.len() < len {
-        let (pa, _) = sp.translate(a)?;
+        let pa = sp.translate(a)?;
         let n = (4096 - (a & 0xfff) as usize).min(len - out.len());
         // SAFETY: `translate` gave a present user page (U) of this address space; `n` stays inside that
         // page and RAM is identity-mapped. Only the core holding the space's mark changes it (mark.rs).
@@ -597,13 +598,11 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
     let mut off = 0;
     while off < data.len() {
         let a = va + off as u64;
-        let Some((pa, w)) = sp.translate(a) else { return false };
-        if !w {
-            return false;
-        }
+        // (a page shared since a `fork` is copied first, paging/cow.rs)
+        let Some(pa) = sp.writable_page(a) else { return false };
         let n = (4096 - (a & 0xfff) as usize).min(data.len() - off);
-        // SAFETY: as in `read_user`, and the page is writable for the program (`w`); a user page is
-        // never kernel data, so `data` (kernel memory) cannot overlap it.
+        // SAFETY: as in `read_user`, and the page is writable for the program and mapped by nobody else;
+        // a user page is never kernel data, so `data` (kernel memory) cannot overlap it.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), pa as *mut u8, n) };
         off += n;
     }
@@ -629,7 +628,7 @@ pub fn read_cstr_max(sp: &AddrSpace, va: u64, max: usize) -> Result<String, StrE
     let mut v = Vec::new();
     let mut a = va;
     loop {
-        let (pa, _) = sp.translate(a).ok_or(StrError::Fault)?;
+        let pa = sp.translate(a).ok_or(StrError::Fault)?;
         let in_page = (0x1000 - (a & 0xfff)) as usize;
         // SAFETY: `in_page` bytes from `pa` lie in the one present user page `translate` gave
         // (identity-mapped, see `read_user`).
@@ -1330,7 +1329,8 @@ fn run_one() -> Option<bool> {
         // offene Signale vor dem Fortsetzen zustellen
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
-        match crate::signal::deliver(p, &mut fr) {
+        // (the pages its signal frame needs are its group's)
+        match crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) {
             Ok(_) => *p.frame = fr,
             Err(sig) => {
                 let t = p.tgid;
@@ -1606,7 +1606,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 Wait::Input => input,
                 Wait::Sleep(t) => now >= t,
                 Wait::Pipe => true,
-                Wait::Futex(_, t) => {
+                Wait::Futex(_, t, _) => {
                     if t != 0 && now >= t {
                         p.frame.rax = (-110i64) as u64;
                         true
@@ -1796,6 +1796,9 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
                 p.blocked_at = crate::arch::uptime_ms();
             }
             match state {
+                // a wake call since this thread looked at the word (of another process that shares it):
+                // it may have been the one it is about to wait for
+                Some(State::Blocked(Wait::Futex(key, _, seen))) if seen != futex_wakes(key) => p.make_ready(),
                 Some(s) => p.state = s,
                 None => p.make_ready(),
             }
@@ -1921,9 +1924,10 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
             let ct = ps[i].clear_tid;
             if ct != 0 {
                 if let Some(sp) = ps[i].g.space.as_ref() {
-                    write_user(sp, ct, &0u32.to_le_bytes());
-                    if let Some((pa, _)) = sp.translate(ct) {
-                        futex_wake_locked(&mut ps, pa, 1);
+                    // (never refused: who waits for the thread's end would wait for ever)
+                    crate::heap::undo(|| write_user(sp, ct, &0u32.to_le_bytes()));
+                    if let Some((key, _)) = sp.futex(ct) {
+                        futex_wake_locked(&mut ps, key, 1);
                     }
                 }
             }
@@ -1977,15 +1981,27 @@ pub fn kill_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     end_group(ps, tgid, status);
 }
 
-/// bis zu `n` Fäden wecken, die auf die Futex an `pa` warten
-pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
+/// Wake calls on futexes since the start, by key (several keys share a counter).
+static FUTEX_WAKES: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+
+/// The wake calls so far on `key` (or one that shares its counter). Who reads the futex word reads this first
+/// and gives it to its wait: a wake call that comes between the look and the wait would find nobody waiting
+/// and be lost. Threads of one process cannot meet there (`paging/mark.rs`), two processes with a shared
+/// word can.
+pub fn futex_wakes(key: crate::paging::FutexKey) -> u64 {
+    FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].load(Ordering::SeqCst)
+}
+
+/// bis zu `n` Fäden wecken, die auf die Futex `key` warten
+pub fn futex_wake_locked(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64) -> u64 {
+    FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].fetch_add(1, Ordering::SeqCst);
     let mut k = 0;
     for p in ps.iter_mut() {
         if k >= n {
             break;
         }
-        if let State::Blocked(Wait::Futex(a, _)) = p.state {
-            if a == pa {
+        if let State::Blocked(Wait::Futex(a, ..)) = p.state {
+            if a == key {
                 p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
@@ -2126,28 +2142,11 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
     unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
     crate::heap::clear_refused();
     let Some(kernel_page) = window_fault(v, f, cr2) else { return };
-    if v == 14 && (f.err & 1 == 0 || kernel_page) {
-        // reservierter mmap-Bereich oder Stapel: Seite jetzt belegen
+    // a page that is not there, or a write to one that is shared since a `fork` (paging/cow.rs)
+    let absent = f.err & 1 == 0 || kernel_page;
+    if v == 14 && (absent || f.err & 3 == 3) {
         use crate::paging::Fault;
-        let got = {
-            let mut ps = PROCS.lock();
-            let me = current();
-            match ps.iter_mut().find(|p| p.pid == me) {
-                Some(p) => {
-                    crate::heap::set_context(p.g.res);
-                    match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
-                            Some(_) => Fault::Mapped,
-                            None => Fault::NoMemory,
-                        },
-                        Some(r) => r,
-                        None => Fault::NotReserved,
-                    }
-                }
-                None => Fault::NotReserved,
-            }
-        };
-        match got {
+        match page_in(cr2, absent) {
             Fault::Mapped => return,
             // no page to be had: the process ends or tries again later – the machine keeps running
             Fault::NoMemory => crate::oom::fault(f),
@@ -2174,6 +2173,27 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
     }
     fatal_log(f, v, cr2);
     exit_current(sig as i32);
+}
+
+/// The page the running thread needs at `cr2`: put in place in a reserved range or on the main stack
+/// (`absent`), else taken out of the sharing with another process.
+fn page_in(cr2: u64, absent: bool) -> crate::paging::Fault {
+    use crate::paging::Fault;
+    let mut ps = PROCS.lock();
+    let me = current();
+    let Some(p) = ps.iter_mut().find(|p| p.pid == me) else { return Fault::NotReserved };
+    crate::heap::set_context(p.g.res);
+    let Some(s) = p.g.space.as_ref() else { return Fault::NotReserved };
+    if !absent {
+        return s.break_share(cr2);
+    }
+    match s.fault_in(cr2) {
+        Fault::NotReserved if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match s.map(cr2 & !0xfff, true, false) {
+            Some(_) => Fault::Mapped,
+            None => Fault::NoMemory,
+        },
+        r => r,
+    }
 }
 
 /// A page fault of a user access in a low window: `Some(true)` when it met a kernel page (present,
