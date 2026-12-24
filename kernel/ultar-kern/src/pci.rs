@@ -133,6 +133,24 @@ pub fn write32(b: u8, d: u8, f: u8, off: u8, v: u32) {
         }
     })
 }
+/// One half of a word, the other half untouched (a control register next to a status register whose bits are cleared by
+/// writing them); beyond the first 256 bytes only with ECAM.
+pub fn write16(b: u8, d: u8, f: u8, off: u16, v: u16) {
+    let half = off & 2;
+    if let Some(a) = ecam_addr(b, d, f, off) {
+        // SAFETY: as for `write32x`: inside the mapped ECAM window; `half` keeps it 2-byte aligned.
+        unsafe { core::ptr::write_volatile((a + half as u64) as *mut u16, v) };
+    } else if off < 0x100 {
+        crate::apic::without_interrupts(|| {
+            let _pair = CF8.lock();
+            // SAFETY: as for `write32`; the data port takes a half at its own address.
+            unsafe {
+                outl(0xcf8, addr(b, d, f, off as u8));
+                crate::arch::outw(0xcfc + half, v);
+            }
+        })
+    }
+}
 pub fn read16(b: u8, d: u8, f: u8, off: u8) -> u16 {
     (read32(b, d, f, off) >> ((off & 2) * 8)) as u16
 }

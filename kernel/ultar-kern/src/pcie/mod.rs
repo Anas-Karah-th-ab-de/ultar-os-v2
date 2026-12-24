@@ -46,6 +46,9 @@ impl Cfg for Raum {
             write32x(at.bus, at.dev, at.func, off, v);
         }
     }
+    fn write16(&mut self, at: Bdf, off: u16, v: u16) {
+        crate::pci::write16(at.bus, at.dev, at.func, off, v);
+    }
     fn wait_ms(&mut self, ms: u32) {
         crate::arch::sleep_us(ms as u64 * 1000);
     }
@@ -195,6 +198,16 @@ pub fn poll() {
 pub fn pull(n: u16) -> bool {
     let found = PORTS.lock().iter().find_map(|p| p.slot.filter(|s| s.caps.number == n && crate::testfehler::AN).map(|s| (p.cap, s.caps)));
     if let Some((cap, caps)) = found {
+        // QEMU 8.2 takes the device out in this very write and crashes when another processor is inside its registers
+        // at that moment: the lists are held, so no driver is
+        let _held = loop {
+            let usb = crate::drivers::gen_xhci::hold();
+            if let (Some(net), Some(block)) = (crate::driver::NET.try_lock(), crate::driver::BLOCK.try_lock()) {
+                break (usb, net, block);
+            }
+            drop(usb);
+            crate::arch::pause();
+        };
         steck::power(&cap, caps, false);
     }
     found.is_some()

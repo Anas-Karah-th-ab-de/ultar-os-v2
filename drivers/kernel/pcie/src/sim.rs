@@ -148,7 +148,6 @@ impl Fn {
 #[derive(Default)]
 pub struct Fabric {
     root: Vec<(u8, u8, Fn)>,
-    writes: Vec<(Bdf, u32)>,
     /// Milliseconds waited so far.
     pub waited: u32,
 }
@@ -181,9 +180,11 @@ impl Fabric {
         self.root.iter_mut().find_map(|b| b.2.at(at.bus, at.dev, at.func))
     }
 
-    /// The last write to a function: the value (with the function).
-    pub fn last_write(&self, at: Bdf) -> Option<(Bdf, u32)> {
-        self.writes.iter().rev().find(|w| w.0 == at).copied()
+    /// Sets bits of the word at `off` of the function at `at`, as the hardware does.
+    pub fn raise(&mut self, at: Bdf, off: u16, bits: u32) {
+        let f = self.get(at).expect("no such function");
+        let old = f.words.get(&off).copied().unwrap_or(0);
+        f.words.insert(off, old | bits);
     }
 }
 
@@ -197,17 +198,34 @@ impl Cfg for Fabric {
     }
 
     fn write(&mut self, at: Bdf, off: u16, v: u32) {
-        self.writes.push((at, v));
         let Some(f) = self.get(at) else { return };
         let old = f.words.get(&off).copied().unwrap_or(0);
         let new = if f.clears.contains(&off) {
             let m = f.masks.get(&off).copied().unwrap_or(0xffff);
-            (old & 0xffff_0000 & !(v & 0xffff_0000)) | (old & !m & 0xffff) | (v & m & 0xffff)
+            // like QEMU: enable bits written along with the status half count as status bits that are not set, and then
+            // nothing is cleared
+            let kept = if v & 0x1f & !(old >> 16) != 0 { 0 } else { v & 0xffff_0000 };
+            (old & 0xffff_0000 & !kept) | (old & !m & 0xffff) | (v & m & 0xffff)
         } else {
             let m = f.masks.get(&off).copied().unwrap_or(u32::MAX);
             old & !m | v & m
         };
         f.words.insert(off, new);
+    }
+
+    fn write16(&mut self, at: Bdf, off: u16, v: u16) {
+        let word = off & !3;
+        let Some(f) = self.get(at) else { return };
+        let old = f.words.get(&word).copied().unwrap_or(0);
+        let (v, up) = (v as u32, off & 2 != 0);
+        let new = if up && f.clears.contains(&word) {
+            old & !(v << 16)
+        } else {
+            let m = f.masks.get(&word).copied().unwrap_or(if f.clears.contains(&word) { 0xffff } else { u32::MAX });
+            let (m, v) = if up { (m & 0xffff_0000, v << 16) } else { (m & 0xffff, v) };
+            old & !m | v & m
+        };
+        f.words.insert(word, new);
     }
 
     fn wait_ms(&mut self, ms: u32) {

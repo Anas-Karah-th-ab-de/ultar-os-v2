@@ -132,14 +132,14 @@ impl Cap {
 
     /// Writes the control half (lower 16 bits) of a control/status register; the status half stays.
     pub fn control(&self, c: &mut impl Cfg, r: u16, mask: u32, v: u32) {
-        let old = self.read(c, r) & 0xffff;
-        c.write(self.at, self.off + r, old & !mask | v & mask & 0xffff);
+        let old = self.read(c, r);
+        c.write16(self.at, self.off + r, (old & !mask | v & mask) as u16);
     }
 
-    /// Clears status bits (`bits` in the upper half) of a control/status register.
+    /// Clears status bits (`bits` in the upper half) of a control/status register. Only that half is written: QEMU
+    /// takes the enable bits of the control half in the same write for status bits and then clears nothing.
     pub fn acknowledge(&self, c: &mut impl Cfg, r: u16, bits: u32) {
-        let old = self.read(c, r) & 0xffff;
-        c.write(self.at, self.off + r, old | bits & 0xffff_0000);
+        c.write16(self.at, self.off + r + 2, (bits >> 16) as u16);
     }
 
     /// The port leads to a link of its own (a root port or a lower port of a switch).
@@ -197,16 +197,38 @@ mod tests {
 
     #[test]
     fn control_leaves_the_status_and_acknowledge_the_control_half() {
+        let at = Bdf::new(0, 2, 0);
         let mut f = Fabric::default();
-        f.add(Bdf::new(0, 2, 0), Fn::root_port(1, 1));
-        let root = Cap::of(&mut f, Bdf::new(0, 2, 0)).unwrap();
+        f.add(at, Fn::root_port(1, 1));
+        let root = Cap::of(&mut f, at).unwrap();
         root.set_payload(&mut f, 1);
         assert_eq!(root.payload(&mut f), 1);
         let before = root.read(&mut f, reg::DEVCTL);
         root.control(&mut f, reg::DEVCTL, DEVCTL_REPORT, u32::MAX);
         assert_eq!(root.read(&mut f, reg::DEVCTL), before | DEVCTL_REPORT);
-        assert_eq!(f.last_write(Bdf::new(0, 2, 0)).unwrap().1 >> 16, 0, "no status bit cleared by accident");
+        f.raise(at, root.off + reg::DEVCTL, DEVSTA_ERRORS);
+        root.control(&mut f, reg::DEVCTL, 1, 0);
+        assert_eq!(root.read(&mut f, reg::DEVCTL) & DEVSTA_ERRORS, DEVSTA_ERRORS, "no status bit cleared by accident");
         root.acknowledge(&mut f, reg::DEVCTL, DEVSTA_ERRORS | 0xffff);
+        assert_eq!(root.read(&mut f, reg::DEVCTL), before | DEVCTL_REPORT & !1);
         assert_eq!(root.payload(&mut f), 1);
+    }
+
+    #[test]
+    fn a_button_is_cleared_while_the_messages_of_the_slot_are_on() {
+        use crate::slot::ctl;
+        let at = Bdf::new(0, 2, 0);
+        let mut f = Fabric::default();
+        f.add(at, Fn::root_port(1, 1));
+        let root = Cap::of(&mut f, at).unwrap();
+        root.control(&mut f, reg::SLTCTL, ctl::EVENTS | ctl::MESSAGE, ctl::EVENTS | ctl::MESSAGE);
+        f.raise(at, root.off + reg::SLTCTL, 1 << 16);
+        root.acknowledge(&mut f, reg::SLTCTL, ctl::LATCHED);
+        let v = root.read(&mut f, reg::SLTCTL);
+        assert_eq!((v & ctl::LATCHED, v & ctl::MESSAGE), (0, ctl::MESSAGE));
+        // both halves in one write: QEMU clears nothing, so nobody may do it that way
+        f.raise(at, root.off + reg::SLTCTL, 1 << 16);
+        f.write(at, root.off + reg::SLTCTL, v | 1 << 16);
+        assert_eq!(root.read(&mut f, reg::SLTCTL) & ctl::LATCHED, 1 << 16);
     }
 }

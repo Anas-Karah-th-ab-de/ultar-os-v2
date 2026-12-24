@@ -68,6 +68,8 @@ pub trait Cfg {
     fn read(&mut self, at: Bdf, off: u16) -> u32;
     /// Writes the word at `off`.
     fn write(&mut self, at: Bdf, off: u16, v: u32);
+    /// Writes one half of a word (`off` even): the control or the status half of a register, the other stays untouched.
+    fn write16(&mut self, at: Bdf, off: u16, v: u16);
     /// Waits.
     fn wait_ms(&mut self, ms: u32);
 

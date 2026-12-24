@@ -218,6 +218,11 @@ struct Hc {
 
 /// alle betriebenen Controller (Laptops haben oft mehrere: Chipsatz, Thunderbolt, Grafikkarte)
 static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
+
+/// Nobody works with a controller until what this gives is dropped (`pcie::pull`).
+pub fn hold() -> impl Sized {
+    HC.lock()
+}
 static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 impl Hc {
