@@ -163,22 +163,23 @@ mod drive_tests {
 
     #[test]
     fn a_built_in_disk_is_told_apart_from_a_stick() {
-        let drive = |internal| Drive {
-            id: "sda3".into(),
+        use ultar_bus::messages::volumes::DriveKind;
+        let drive = |kind, read_only| Drive {
             name: "home".into(),
-            uri: "file:///run/ultar/media/amal/home".into(),
-            area: AreaId::Drive("home".into()),
-            internal,
+            area: AreaId::Drive("nvme0n1-2048".into()),
+            kind,
+            read_only,
+            ..Drive::default()
         };
-        assert_eq!(drive_icon(&drive(true)), IconId::Disk);
-        assert_eq!(drive_icon(&drive(false)), IconId::Usb);
-        assert_eq!(
-            drive_label(&drive(true)).key_name(),
-            Some("files.place.disk")
-        );
-        assert_eq!(
-            drive_label(&drive(false)).key_name(),
-            Some("files.place.drive")
-        );
+        assert_eq!(drive_icon(&drive(DriveKind::Disk, true)), IconId::Disk);
+        assert_eq!(drive_icon(&drive(DriveKind::Usb, true)), IconId::Usb);
+        let read_only = drive_label(&drive(DriveKind::Usb, true));
+        assert_eq!(read_only.key_name(), Some("files.place.read_only"));
+        assert_eq!(drive_label(&drive(DriveKind::Usb, false)), Label::data("home"));
+        // the title of its folder is its name, never the kernel's (befund G1, 24.12.2026)
+        let folder = crate::fs::Loc::root(AreaId::Home);
+        let mut s = crate::model::State::new(vec![AreaId::Home], false, folder);
+        s.drives = vec![drive(DriveKind::Disk, true)];
+        assert_eq!(area_label(&s, &s.drives[0].area), Label::data("home"));
     }
 }
