@@ -66,7 +66,7 @@ impl Disk for std::fs::File {
 }
 
 /// CRC32C (Castagnoli) without final inversion, as ext4 uses it.
-pub(crate) fn crc32c(mut crc: u32, data: &[u8]) -> u32 {
+pub fn crc32c(mut crc: u32, data: &[u8]) -> u32 {
     static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
     let t = TABLE.get_or_init(|| {
         let mut t = [0u32; 256];

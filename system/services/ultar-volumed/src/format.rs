@@ -55,7 +55,8 @@ pub fn label_of(wanted: &str) -> [u8; 11] {
     out
 }
 
-fn zero(
+/// Zeros from byte `from` up to `to`; `done` gets the place reached.
+pub(crate) fn zero(
     drive: &mut (impl Write + Seek),
     from: u64,
     to: u64,
