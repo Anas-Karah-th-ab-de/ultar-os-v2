@@ -348,3 +348,58 @@ impl ConnectPort for FakeConnect {
         Ok(())
     }
 }
+
+/// The status port of the test world asks this fake.
+impl ConnectPort for crate::service::fake::Fake {
+    fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
+        FakeConnect(self.0.clone()).networks()
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        FakeConnect(self.0.clone()).known()
+    }
+
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        FakeConnect(self.0.clone()).saved()
+    }
+
+    fn begin_join(&mut self, join: JoinCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).begin_join(join)
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>> {
+        FakeConnect(self.0.clone()).join_answer()
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        FakeConnect(self.0.clone()).ipv4_trial()
+    }
+
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        FakeConnect(self.0.clone()).ipv6()
+    }
+
+    fn sound_routes(&mut self) -> PortResult<RoutesReply> {
+        FakeConnect(self.0.clone()).sound_routes()
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        FakeConnect(self.0.clone()).app_streams()
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        FakeConnect(self.0.clone()).level(watch)
+    }
+
+    fn change_net(&mut self, call: NetCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).change_net(call)
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
+        FakeConnect(self.0.clone()).devices(inputs)
+    }
+
+    fn change_audio(&mut self, call: AudioCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).change_audio(call)
+    }
+}

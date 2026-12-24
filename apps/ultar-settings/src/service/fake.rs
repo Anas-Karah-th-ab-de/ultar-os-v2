@@ -2,7 +2,6 @@
 //! keep their data in a shared [`World`] and record every call, so a test can check that a
 //! click did what CLICKS.md says.
 
-use super::connect::ConnectPort;
 use super::system::{AppEntry, Drive, LocalUser};
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -77,8 +76,9 @@ pub struct AboutWorld {
 /// Shared handle of the world.
 pub type Shared = Rc<RefCell<World>>;
 
+/// Every service of the test world but the ones with a fake of their own.
 #[derive(Debug, Clone)]
-struct Fake(Shared);
+pub(super) struct Fake(pub(super) Shared);
 
 impl Fake {
     fn call(&self, what: String) -> PortResult<()> {
@@ -366,52 +366,6 @@ impl ClipboardPort for Fake {
         self.call(format!("clipboard.copy {text}"))?;
         self.0.borrow_mut().out.clipboard = Some(text.to_owned());
         Ok(())
-    }
-}
-
-impl ConnectPort for Fake {
-    fn networks(&mut self) -> PortResult<Option<Vec<ultar_bus::messages::net::NetworkInfo>>> {
-        super::connect::FakeConnect(self.0.clone()).networks()
-    }
-
-    fn known(&mut self) -> PortResult<Vec<String>> {
-        super::connect::FakeConnect(self.0.clone()).known()
-    }
-
-    fn saved(&mut self) -> PortResult<Vec<ultar_bus::messages::net::SavedNetwork>> {
-        super::connect::FakeConnect(self.0.clone()).saved()
-    }
-
-    fn begin_join(&mut self, join: super::connect::JoinCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).begin_join(join)
-    }
-
-    fn join_answer(&mut self) -> Option<PortResult<ultar_bus::messages::net::JoinOutcome>> {
-        super::connect::FakeConnect(self.0.clone()).join_answer()
-    }
-
-    fn ipv4_trial(&mut self) -> PortResult<ultar_bus::messages::net::Ipv4Trial> {
-        super::connect::FakeConnect(self.0.clone()).ipv4_trial()
-    }
-
-    fn app_streams(&mut self) -> PortResult<Vec<ultar_bus::messages::audio::AppVolume>> {
-        super::connect::FakeConnect(self.0.clone()).app_streams()
-    }
-
-    fn level(&mut self, watch: bool) -> Option<u8> {
-        super::connect::FakeConnect(self.0.clone()).level(watch)
-    }
-
-    fn change_net(&mut self, call: super::connect::NetCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).change_net(call)
-    }
-
-    fn devices(&mut self, inputs: bool) -> PortResult<Vec<ultar_bus::messages::audio::Output>> {
-        super::connect::FakeConnect(self.0.clone()).devices(inputs)
-    }
-
-    fn change_audio(&mut self, call: super::connect::AudioCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).change_audio(call)
     }
 }
 

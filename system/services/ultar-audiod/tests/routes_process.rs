@@ -55,12 +55,8 @@ impl Bench {
             "app.settings",
         ];
         let world = World::new(tag, POLICY, &who);
-        let snd = world.subdir("snd");
-        for name in ["pcm", "pcm-usb0"] {
-            std::fs::write(snd.join(name), b"").unwrap();
-        }
         let sockets = world.subdir("sock");
-        let node = snd.join("pcm");
+        let node = world.subdir("snd").join("pcm");
         let mut bench = Bench {
             world,
             node,
@@ -74,6 +70,10 @@ impl Bench {
     /// Starts the daemon (again).
     fn run(&mut self) {
         self.daemon = None;
+        // a file as a node is written from its beginning again
+        for name in ["pcm", "pcm-usb0"] {
+            std::fs::write(self.node.with_file_name(name), b"").unwrap();
+        }
         let _ = std::fs::remove_dir_all(&self.sockets);
         std::fs::create_dir_all(&self.sockets).unwrap();
         let args = [
