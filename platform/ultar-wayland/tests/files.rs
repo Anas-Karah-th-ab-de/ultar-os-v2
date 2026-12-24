@@ -2,14 +2,16 @@
 //! speaks D-Bus by hand, the cell's bus with the file chooser portal, and a stand-in for the
 //! launcher behind the channel (the real one: `ultar-launcher` `tests/handover_cell.rs`).
 
+mod common;
+
+use common::launcher::{Choice, Launcher};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::cellfiles::{answer, Answer, Ask, Channel};
+use ultar_bus::cellfiles::Ask;
 use ultar_bus::messages::filepick::Purpose;
 use ultar_wayland::files::wire::{field, Msg, Reader, Writer, CALL, ERROR, RETURN, SIGNAL};
 use ultar_wayland::files::Files;
@@ -18,70 +20,10 @@ const WAIT: Duration = Duration::from_secs(10);
 const DESKTOP: &str = "org.freedesktop.portal.Desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 
-/// What the stand-in for the launcher does with a question.
-#[derive(Clone)]
-enum Choice {
-    /// Hands `path` over, to read only or to edit; a missing file is made.
-    File(PathBuf, bool),
-    /// Hands several over, to read only.
-    Files(Vec<PathBuf>),
-    Nothing,
-    Refuse,
-}
-
 struct Scene {
     dir: PathBuf,
     files: Option<Files>,
     asked: Arc<Mutex<Vec<Ask>>>,
-}
-
-fn launcher(stream: UnixStream, choice: Choice, saves: bool, asked: &Mutex<Vec<Ask>>) {
-    let mut channel = Channel::new(stream);
-    let mut tickets = 0;
-    let copy_of = |path: &Path| path.with_extension("copy");
-    while let Ok(next) = channel.next_ask() {
-        let Some((ask, _fd)) = next else { continue };
-        asked.lock().unwrap().push(ask.clone());
-        let id = ask.id();
-        let say = |what: Answer, file: Option<&File>| {
-            answer(channel.stream(), id, &what, file.map(AsFd::as_fd)).unwrap();
-        };
-        match (ask, &choice) {
-            (Ask::Pick { .. }, Choice::Nothing) => say(Answer::Cancelled, None),
-            (Ask::Pick { purpose, .. }, Choice::Files(paths)) => {
-                assert_eq!(purpose, Purpose::Several);
-                for path in paths {
-                    let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-                    say(Answer::Chosen { name }, Some(&File::open(path).unwrap()));
-                }
-                say(Answer::Cancelled, None);
-            }
-            (Ask::Pick { purpose, .. }, Choice::File(path, edit)) => {
-                let new = purpose == Purpose::Save;
-                let mut options = File::options();
-                let file = options
-                    .read(!new)
-                    .write(*edit || new)
-                    .create(new)
-                    .open(path);
-                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-                say(Answer::Chosen { name }, Some(&file.unwrap()));
-            }
-            (Ask::Begin { .. }, Choice::File(path, _)) if saves => {
-                tickets += 1;
-                let copy = File::create(copy_of(path)).unwrap();
-                say(Answer::Copy { ticket: tickets }, Some(&copy));
-            }
-            (Ask::End { ticket, keep, .. }, Choice::File(path, _)) => {
-                assert_eq!(ticket, tickets);
-                if keep {
-                    std::fs::rename(copy_of(path), path).unwrap();
-                }
-                say(Answer::Saved(keep), None);
-            }
-            _ => say(Answer::Refused, None),
-        }
-    }
 }
 
 impl Scene {
@@ -97,9 +39,8 @@ impl Scene {
     }
 
     fn serve(mut self, choice: Choice, saves: bool) -> Self {
-        let (own, bridge) = UnixStream::pair().unwrap();
-        let asked = Arc::clone(&self.asked);
-        std::thread::spawn(move || launcher(own, choice, saves, &asked));
+        let (launcher, bridge) = Launcher::start(vec![choice], saves);
+        self.asked = launcher.asked;
         self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"), false);
         assert!(self.files.is_some());
         self
