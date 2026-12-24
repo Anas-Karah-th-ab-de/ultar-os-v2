@@ -62,13 +62,14 @@ fn disks() -> Vec<Disk> {
         erase: vec![EraseWay::Blocks, EraseWay::Key, EraseWay::Overwrite],
         ..Disk::default()
     };
+    let data = slice(MIB, 55 * GIB, PartRole::Ultar, "ultar-data", Content::Unknown);
     let own = Disk {
         id: "usb0".into(),
         kind: DriveKind::Usb,
         size_bytes: 57 * GIB,
         system: true,
         table: TableKind::Gpt,
-        slices: vec![slice(MIB, 55 * GIB, PartRole::Ultar, "ultar-data", Content::Unknown)],
+        slices: vec![data],
         ..Disk::default()
     };
     let old = Disk {
@@ -131,7 +132,8 @@ fn every_disk_is_shown_with_its_state_and_its_partitions() {
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         let (mut app, _) = page(lang, WIDE);
         let shown = texts(&mut app);
-        let raw: Vec<_> = shown.iter().filter(|t| t.contains('{') || t.contains("disks.")).collect();
+        let raw = |t: &&String| t.contains('{') || t.contains("disks.");
+        let raw: Vec<_> = shown.iter().filter(raw).collect();
         assert!(raw.is_empty(), "{lang:?}: {raw:?}");
         assert!(shown.iter().any(|t| t == "Muster SSD 1TB"));
     }
