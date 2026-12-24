@@ -110,9 +110,16 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         // notification is done with.
         (Target::NoteAction(id, index), ActionKind::Activated) => {
             let action = s.d.notes.action(*id, usize::from(*index));
+            let opens = s.d.notes.opens(*id, usize::from(*index));
             s.d.notes.dismiss(*id);
             let mut out = service(action.map(|a| Call::NoteAction(*id, a)));
             out.bar = true;
+            // "Open": as a click on the app
+            if let Some(app) = opens {
+                let opened = open_app(s, &app);
+                out.effects.extend(opened.effects);
+                out.popup |= opened.popup;
+            }
             out
         }
         // cal.event: the appointment in the Calendar app.

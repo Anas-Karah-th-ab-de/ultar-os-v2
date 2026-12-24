@@ -52,5 +52,6 @@ foreign.android.sms = SMS
 foreign.android.sensors = Körpersensoren
 foreign.android.notifications = Benachrichtigungen
 foreign.android.note = {arg0}
+foreign.android.open = Öffnen
 foreign.android.asks = Darf beim Verwenden fragen: {arg0}.
 foreign.android.unavailable = In dieser Version für Android-Apps nicht verfügbar

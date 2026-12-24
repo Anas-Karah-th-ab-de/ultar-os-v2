@@ -174,6 +174,8 @@ impl Topic for AudioState {
 impl Topic for AudioStreams {
     const TOPIC: &'static str = "audio.streams";
     const RETAINED: bool = true;
+    // (no sound server, no streams it could name – but also nobody who says so)
+    const WITH_SENDER: bool = true;
 }
 
 impl Topic for MicState {

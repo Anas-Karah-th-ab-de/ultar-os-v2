@@ -11,7 +11,7 @@ use ultar_bus::messages::foreign::{
     ANDROID_AVAILABLE, ANDROID_DENIED, ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK,
     ANDROID_UNAVAILABLE, ANDROID_WORDS,
 };
-use ultar_bus::messages::notify::{Body, Category, Dismiss, Post, Urgency};
+use ultar_bus::messages::notify::{Action, Body, Category, Dismiss, Post, Urgency, OPEN_APP};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, CALL_TIMEOUT_MS, MAX_APP_NAME};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, Text, TextArg};
 use ultar_service::log::{Level, Record};
@@ -226,7 +226,11 @@ impl ForeignService {
             } else {
                 Body::Verbatim(text)
             },
-            actions: Vec::new(),
+            // the shell opens the app with it, and with that wakes it where it sleeps
+            actions: vec![Action {
+                id: OPEN_APP.to_owned(),
+                label: Text::key("foreign.android.open"),
+            }],
         };
         let Ok(reply) = bus.call(&post, NOTE_WAIT) else {
             return ANDROID_ERROR;
