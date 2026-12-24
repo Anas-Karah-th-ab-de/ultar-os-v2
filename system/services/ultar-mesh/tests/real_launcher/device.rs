@@ -145,16 +145,15 @@ impl Device {
         assert!(call(&self.admin, &List {}).is_ok(), "the launcher answers");
     }
 
-    /// Installs `app`, a signed package whose window writes the address it opens to `<app>.uri`.
+    /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
+    /// its own folder: as root it runs in a real cell and reaches nothing else.
     pub fn install(&self, app: &str) {
         let (private, public) = ultar_pkg::keygen();
         let key = self.dir.join(format!("keys/system/{app}.ed25519"));
         std::fs::write(key, public).unwrap();
-        let out = self.dir.join(format!("{app}.uri"));
         let run = format!(
-            "printf %s \\\"${}\\\" > {}; exec sleep 600",
+            "printf %s \\\"${}\\\" > \\\"$HOME/opened\\\"; exec sleep 600",
             ultar_launcher::open::OPEN_ENV,
-            out.display()
         );
         let text = format!(
             "id = \"{app}\"\nversion = \"1.0.0\"\nkind = \"native\"\nname = \"app.{app}.name\"\n\
@@ -178,7 +177,7 @@ impl Device {
 
     /// The address `app` was opened with, once its window runs.
     pub fn opened(&self, app: &str) -> String {
-        let path = self.dir.join(format!("{app}.uri"));
+        let path = self.dir.join("appdata").join(app).join("opened");
         let mut uri = String::new();
         assert!(
             wait_until(WAIT, || {
