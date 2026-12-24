@@ -68,6 +68,8 @@ pub struct ReaderService {
     /// The settings that changed since the start: a later answer about them is older.
     changed: HashSet<String>,
     hand: Option<Hand>,
+    /// "Screen reader on" is being said: the first window waits for its end.
+    greeting: bool,
 }
 
 impl ReaderService {
@@ -87,6 +89,7 @@ impl ReaderService {
             rate: 100,
             changed: HashSet::new(),
             hand: None,
+            greeting: false,
         }
     }
 
@@ -114,6 +117,7 @@ impl ReaderService {
         self.reader.forget();
         let key = if on { "reader.on" } else { "reader.off" };
         self.mouth.say(&self.reader.words().text(key), true);
+        self.greeting = on;
         self.watch();
         self.tell(bus);
         bus.log(Record::new(Level::Info, "reader.switched").flag("on", on));
@@ -210,7 +214,10 @@ impl ReaderService {
 
     fn perform(&mut self, out: Out, bus: &Bus<'_, Self>) {
         match out {
-            Out::Say { line, stop } => self.mouth.say(&line, stop),
+            Out::Say { line, stop } => {
+                let greeted = std::mem::take(&mut self.greeting);
+                self.mouth.say(&line, stop && !greeted);
+            }
             Out::Spell(letters) => self.mouth.spell(letters),
             Out::Hush => self.mouth.hush(),
             Out::Act { tree, node, act } => {
