@@ -425,8 +425,18 @@ pub fn trace_tick() {
 
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
+    trace_with(word, TRACE_ERR_MAX);
+}
+
+/// `spur zustand <wort>`: only what the threads wait for, every 10 s. A program that hangs once in a
+/// while hangs with it as without it: no line per call changes how fast it runs.
+pub fn trace_states(word: &str) {
+    trace_with(Some(word), 0);
+}
+
+fn trace_with(word: Option<&str>, calls: u32) {
     *TRACE_ERR.lock() = word.map(String::from);
-    TRACE_ERR_LEFT.store(TRACE_ERR_MAX, Ordering::Relaxed);
+    TRACE_ERR_LEFT.store(calls, Ordering::Relaxed);
     TRACE_ERR_ON.store(word.is_some(), Ordering::Relaxed);
 }
 

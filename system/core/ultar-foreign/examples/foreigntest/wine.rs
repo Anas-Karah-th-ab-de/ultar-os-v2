@@ -209,6 +209,7 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
     // verdicts come only at the end) and into the text the step is judged by
     let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let shown = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let start = std::time::Instant::now();
     let pipe = |r: Box<dyn std::io::Read + Send>| {
         let (text, shown) = (text.clone(), shown.clone());
         std::thread::spawn(move || {
@@ -216,7 +217,8 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
             for line in std::io::BufReader::new(r).lines().map_while(Result::ok) {
                 if shown.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6000 {
                     println!(
-                        "FOREIGN-WINE-OUT: {}",
+                        "FOREIGN-WINE-OUT: {:.1} s: {}",
+                        start.elapsed().as_secs_f32(),
                         line.get(..line.len().min(240)).unwrap_or(&line)
                     );
                 }
@@ -228,7 +230,7 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         })
     };
     let readers = [pipe(Box::new(out)), pipe(Box::new(err))];
-    let end = std::time::Instant::now() + Duration::from_secs(secs);
+    let end = start + Duration::from_secs(secs);
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break Some(status);
