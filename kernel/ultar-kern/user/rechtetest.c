@@ -511,6 +511,14 @@ static int carol_in_group(void) {
     return fails;
 }
 
+/* files of the kernel that are root's alone: serial numbers, the key of this machine's TPM (7.17), the last stop */
+static int kernel_files_closed(void) {
+    denied("Fremder: Seriennummern des Kerns (/proc/ultar/ident)", open("/proc/ultar/ident", O_RDONLY), EACCES);
+    denied("Fremder: Schlüssel des TPM (/proc/ultar/ident_key)", open("/proc/ultar/ident_key", O_RDONLY), EACCES);
+    check("Fremder: … stat zeigt root und 0400", mode_is("/proc/ultar/ident_key", S_IFREG | 0400, 0, 0));
+    return fails;
+}
+
 /* uid 0 that has dropped the right FILE_ADMIN: no bypass, only what root owns */
 static int root_without_right(void) {
     prctl(PR_ULTAR_RIGHTS_DROP, R_FILE_ADMIN, 0, 0, 0);
@@ -583,6 +591,7 @@ static void mode_tests(void) {
     as(ALICE, STAFF, 0, alice_files);
     as(BOB, OTHERS, 0, bob_is_kept_out);
     as(CAROL, 300, STAFF, carol_in_group);
+    as(BOB, OTHERS, 0, kernel_files_closed);
     shared_folder(D "/gemeinsam");
     check("root mit FILE_ADMIN: liest jede Datei, auch im Verzeichnis 0700", file_is(D "/geheim", "geheim") && file_is(D "/privat/drin", "drin"));
     check("root mit FILE_ADMIN: Programm ohne jedes x-Bit startet trotzdem nicht", chmod(D "/prog", 0644) == 0 && runs(D "/prog") == 77 && chmod(D "/prog", 0750) == 0);

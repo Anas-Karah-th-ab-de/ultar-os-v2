@@ -1,0 +1,3 @@
+Public keys of the KM root for device certificates (one hex Ed25519 key per line in *.ed25519; docs/DEVICE-IDENTITY.md §12,
+"Manufacturer certificate"). A device shows a manufacturer's serial number only when its certificate comes from a key here.
+Empty until the owner has made the root: tools/release/key-ceremony.sh geraete-wurzel <offline-dir>, on a computer without a network.

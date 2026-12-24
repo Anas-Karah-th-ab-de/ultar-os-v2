@@ -114,12 +114,24 @@ def firmware_reset(img, text, ended):
     return False
 
 
+def overloaded(img, starts):
+    """Every start of `img` ended before the firmware wrote one character, so nothing of ours had run. On a computer with more
+    than twice as many ready processes as processors that is the computer (24.12.2026: load 57 on 16, three starts silent;
+    the same start passed 3 of 3 at load 16): said in the words tore.py knows, it runs the gate once more."""
+    load, cpus = os.getloadavg()[0], os.cpu_count() or 1
+    if load > 2 * cpus:
+        print(f"UMGEBUNG: {os.path.basename(os.path.dirname(img)) or img}: no character from the firmware in {starts} starts, "
+              f"load {load:.0f} on {cpus} processors")
+
+
 def boot(img, vars_, until, code=CODE, secure=False, timeout=300):
     """Starts `img` with the variable store `vars_` (written in place); returns the serial log."""
     for _ in range(3):
         text, ended = boot_once(img, vars_, until, code, secure, None, timeout)
         if not firmware_reset(img, text, ended):
             break
+    else:
+        overloaded(img, 3)
     return text
 
 
@@ -602,6 +614,8 @@ def tpm_boot(img, vars_, until, st, timeout=300):
             print("note  TPM: the firmware saw no TPM (swtpm did not answer, busy machine) - started once more")
             continue
         break
+    else:
+        overloaded(img, 5)
     return text
 
 

@@ -1,0 +1,23 @@
+[package]
+name = "ultar-fertigung"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Production line of KM devices (OFFEN-PLAN 7.17): the root certifies a line for a model, a range of numbers and a time; the line gives each device its serial number and certificate and keeps the book. Never part of an image."
+publish = false
+
+[[bin]]
+name = "ultar-fertigung"
+path = "src/main.rs"
+
+[dependencies]
+ultar-ident = { path = "../../system/core/ultar-ident" }
+# keys from a file or from a key service or token (ext:<name>)
+ultar-signer = { path = "../../system/core/ultar-signer" }
+ed25519-dalek = "2"
+getrandom = { version = "0.2", features = ["std"] }
+sha2 = "0.11"
+
+[dev-dependencies]
+tempfile = "3"

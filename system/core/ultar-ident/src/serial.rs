@@ -45,6 +45,16 @@ impl SerialNumber {
         })
     }
 
+    /// The model (`KM1`).
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// The running number.
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+
     /// Reads `KM1-A0-000123-7`; case does not matter. `None` for a wrong form or check symbol.
     pub fn parse(text: &str) -> Option<Self> {
         let mut parts = text.trim().split('-');

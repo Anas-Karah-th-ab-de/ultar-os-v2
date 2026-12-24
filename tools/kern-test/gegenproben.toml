@@ -33,6 +33,15 @@ neu = 'b"ohne-vtd",'
 rot = 'FAIL .*weakening switch'
 
 [[probe]]
+tor = ["IDENT-TPM"]
+fehler = "a sealed identity is replaced by a new plain one when the TPM does not answer"
+datei = "system/core/ultar-ident/src/rest.rs"
+alt = 'if foreign_seals(state, None)? {'
+neu = 'if foreign_seals(state, None)? && state.as_os_str().is_empty() {'
+stuecke = ["programme"]
+rot = 'FAIL  TPM switched off: said'
+
+[[probe]]
 tor = ["SEAL-E2E (tpm-crb)"]
 fehler = "the kernel does not start a command in the TPM's command buffer"
 datei = "kernel/ultar-kern/src/tpm.rs"

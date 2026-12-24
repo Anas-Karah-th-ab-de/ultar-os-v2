@@ -356,6 +356,8 @@ jobs:
         run: bash tools/release/test-freigabe.sh
       - name: Offline-root ceremony of the start chain (throw-away keys; OFFEN-PLAN 7.26 a)
         run: ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/test-wurzel.sh
+      - name: Production line of KM devices (root, line, certificates, book; throw-away keys; OFFEN-PLAN 7.17)
+        run: bash tools/fertigung/test-fertigung.sh
       - name: Signing service of the GitHub delivery (approval, window, refusals; throw-away keys)
         run: bash tools/release/test-sign-dienst.sh
 

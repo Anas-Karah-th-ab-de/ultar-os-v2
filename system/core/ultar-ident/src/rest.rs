@@ -55,13 +55,18 @@ impl TpmKey {
         crate::anchors::unhex(text.trim()).map(|key| Self(Secret::from_bytes(key)))
     }
 
+    /// 32 bytes of this machine for the purpose `label`.
+    pub(crate) fn derive(&self, label: &str) -> [u8; 32] {
+        self.0.derive(label, b"")
+    }
+
     /// Names the TPM in file names; says nothing about the key.
     fn name(&self) -> String {
-        crate::anchors::hex(&self.0.derive("ultar-ident-tpm-v1", b"")[..8])
+        crate::anchors::hex(&self.derive("ultar-ident-tpm-v1")[..8])
     }
 
     fn cipher(&self) -> XChaCha20Poly1305 {
-        let key = Key::from(self.0.derive("ultar-ident-seal-v1", b""));
+        let key = Key::from(self.derive("ultar-ident-seal-v1"));
         XChaCha20Poly1305::new(&key)
     }
 
@@ -203,8 +208,8 @@ fn remove_plain(state: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Folder and plain file private to their owner (until 24.12.2026 the launcher's group read them here;
-/// now it gets a copy per start, [`Secret::hand_out`]).
+/// Folder and plain file private to their owner (until 24.12.2026 the launcher's group read them
+/// here; now it gets a copy per start, [`Secret::hand_out`]).
 fn close(state: &Path, plain: &Path) -> io::Result<()> {
     for (path, mode) in [(state, 0o700), (plain, 0o600)] {
         if fs::metadata(path)?.permissions().mode() & 0o7777 != mode {

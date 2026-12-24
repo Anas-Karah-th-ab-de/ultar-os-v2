@@ -53,7 +53,8 @@ stueck_umgebung() {
     programme)
       export GATE_BIN=$b HOST_BIN=$V/programme/host INIT_BIN=$b LAUNCH_BIN=$b HELFER_BIN=$b SVC_BIN=$b ST_BIN=$b DIENSTE_BIN=$b TEL_BIN=$b
       export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b DESK_BIN=$V/programme/haken
-      export FORMATIEREN=$b/examples/formatieren DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv ;;
+      export FORMATIEREN=$b/examples/formatieren DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv
+      export IDENT=$b/ultar-ident FERTIGUNG=$V/programme/host/ultar-fertigung ;;
     fremdbereich) export AREA_TAR=$V/fremdbereich ;;
   esac
 }
@@ -98,6 +99,8 @@ tor SECUREBOOT 400 aus=SECUREBOOT frist=2700 werkzeug=swtpm,openssl,sbsign,virt-
 tor SEAL-E2E 57 aus=SEAL werkzeug=swtpm,cryptsetup braucht=kern,lader -- env KERN="$V/kern/konsole.efi" bash tools/kern-test/seal-e2e.sh
 tor "SEAL-E2E (tpm-crb)" 48 aus=SEAL werkzeug=swtpm,cryptsetup braucht=kern,lader \
   -- env SEAL_TPM_DEVICE=tpm-crb KERN="$V/kern/konsole.efi" bash tools/kern-test/seal-e2e.sh
+# the device identity under a key of the TPM, over the starts of one disk in two machines; the manufacturer's certificate (7.17)
+tor IDENT-TPM 110 werkzeug=swtpm,mke2fs,debugfs braucht=kern,programme -- bash tools/kern-test/ident-tpm.sh
 # A/B start chain (installer, loader, slot table, raw partitions, the real updater as its own user 841 under its filter,
 # fallback, power loss): its own installation and about 60 starts
 tor AB-TEST 560 aus=AB_TEST frist=3600 werkzeug=mke2fs,mkfs.vfat,mcopy braucht=kern-ab,lader,programme -- bash tools/kern-test/ab-test.sh

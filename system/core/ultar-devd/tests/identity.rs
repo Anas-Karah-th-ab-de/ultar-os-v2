@@ -87,7 +87,8 @@ fn only_settings_and_the_phone_get_the_device_identity() {
     let code = DeviceCode::of(&Secret::from_bytes([5; 32])).to_string();
     let serial = SerialNumber::new("KM1", "A0", 77).unwrap().to_string();
     publish(&rig.root, &code, "same");
-    write(&rig.root, ultar_ident::SERIAL_FILE, &format!("{serial}\n"));
+    let path = format!("{}/{}", ultar_ident::RUN_DIR, ultar_ident::SERIAL_FILE);
+    write(&rig.root, &path, &format!("{serial}\n"));
 
     let bus = Bus::start(rig.root.parent().unwrap());
     let devd = bus.connect("system.devd");

@@ -18,6 +18,7 @@ pub mod app;
 pub mod base32;
 mod check;
 pub mod code;
+pub mod maker;
 pub mod rest;
 pub mod secret;
 pub mod serial;
@@ -37,8 +38,12 @@ pub const STATE_DIR: &str = "/data/ultar/ident";
 pub const SECRET_FILE: &str = "secret";
 /// File of the stored anchor hashes, inside [`STATE_DIR`].
 pub const ANCHORS_FILE: &str = "anchors";
-/// Manufacturer serial number written at the factory (KM devices only).
-pub const SERIAL_FILE: &str = "/etc/ultar/serial";
+/// The manufacturer's certificate of a KM device, inside [`STATE_DIR`] ([`maker`]).
+pub const CERTIFICATE_FILE: &str = "device.km";
+/// Folder of the KM roots in the image (`*.ed25519`); empty until KM makes devices.
+pub const ROOTS_DIR: &str = "/etc/ultar/km-roots";
+/// The serial number of a KM device whose certificate holds, inside [`RUN_DIR`].
+pub const SERIAL_FILE: &str = "serial";
 /// Folder of what the boot step publishes: the non-secret results, read by the device service
 /// (`devices.identity`), and the secret's copy. Apps never see it.
 pub const RUN_DIR: &str = "/run/ultar/ident";
