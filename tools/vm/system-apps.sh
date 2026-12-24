@@ -53,7 +53,7 @@ system_app_manifest() {
     service=$'[service]\n'$(awk '/^\[service\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml" |
       sed -E "s|^(exec[[:space:]]*= )\"/app/|\1\"$dir/|; s|^(args[[:space:]]*= \[.*)\]|\1, \"--bus\", \"/run/ultar/appbus/bus.sock\"]|; /^#/d")$'\n'
   fi
-  [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\n'
+  [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\nrunning = true\n'
   cat <<MANIFEST
 id = "$id"
 version = "$version"

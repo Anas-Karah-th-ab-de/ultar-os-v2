@@ -233,6 +233,12 @@ pub fn index_of(id: &str) -> Option<usize> {
     AREAS.iter().position(|a| a.id == id)
 }
 
+/// The page a `settings://<area>[/…]` URI names (an unknown area: none).
+pub fn area_of_uri(uri: &str) -> Option<usize> {
+    let rest = uri.strip_prefix("settings://")?;
+    index_of(rest.split(['/', '?', '#']).next()?)
+}
+
 /// Index of the area that shows a page.
 pub fn index_of_page(page: PageKind) -> Option<usize> {
     AREAS.iter().position(|a| a.page == page)

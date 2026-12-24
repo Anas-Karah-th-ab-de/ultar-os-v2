@@ -341,10 +341,9 @@ to Settings through the launcher. Settings › Mesh keeps it as a waiting offer 
 `poll_offer`): once the device is in reach, the join dialog opens for exactly that device with the code in the
 field; a device that is not in reach or a mesh that is off is said on the page, and the wait ends after five
 minutes. Reading a code pairs nothing – the person confirms in the dialog, and the protocol (SPAKE2 over the
-code, 5 attempts, 5 min) is unchanged. Limits: Settings that already run do not get the address (the launcher
-hands a URI only to a fresh app; the camera shows the digits for that case), and on `main` no device shows
-the QR code yet – the dialog "Pair a device" of Settings shows digits only (the TV shell on branch `tv-box`
-shows both). Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
+code, 5 attempts, 5 min) is unchanged. Settings that already run
+get the address too (2026-12-24, `launcher.opening`, `ultar-launcher.md` "An address for an app that runs"): the page
+opens and the offer waits as above; the camera sends no activation token yet, so the window may stay behind it. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
 `ultar-settings --test mesh` 13, new `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`
 and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 

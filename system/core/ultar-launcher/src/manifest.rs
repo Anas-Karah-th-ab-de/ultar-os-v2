@@ -99,6 +99,8 @@ struct RawOpen {
     multi_window: bool,
     #[serde(default)]
     page_arg: Option<String>,
+    #[serde(default)]
+    running: bool,
 }
 
 /// Keys of the app rules that others read (store, shell, installer):
@@ -230,6 +232,8 @@ pub struct Opens {
     /// a start with `<scheme>://<page>[/...]` appends `<page_arg> <page>` to its program's
     /// arguments (see `open::page`); the URI itself is still handed over as data.
     pub page_arg: Option<String>,
+    /// The app takes an address while it runs (`[open] running`, [`crate::openings`]).
+    pub running: bool,
 }
 
 /// A checked manifest.
@@ -290,6 +294,7 @@ fn opens(raw: RawOpen) -> Result<Opens, ManifestError> {
             Some(_) => return Err(ManifestError::Permission),
             None => None,
         },
+        running: raw.running,
     })
 }
 

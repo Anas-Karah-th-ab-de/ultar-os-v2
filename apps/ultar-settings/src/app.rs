@@ -114,6 +114,20 @@ impl App {
         self.apply(out)
     }
 
+    /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
+    /// it names. An address without a known page changes nothing.
+    pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
+        let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
+            return Ok(());
+        };
+        let out = update::open_area(&mut self.state, &mut self.ports, area);
+        self.apply(out)?;
+        match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
+            Some(join) => self.offer_pairing(join),
+            None => Ok(()),
+        }
+    }
+
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).
     fn read_effective(&mut self) {
         if let Ok(Some(value)) = self.ports.settings.get(keys::THEME_EFFECTIVE) {

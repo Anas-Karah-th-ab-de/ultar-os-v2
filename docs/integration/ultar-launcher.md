@@ -72,6 +72,7 @@ user's file areas for system apps (§8).
 | `cache_items {}` / `cache_free {apps}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{app, bytes}]}` (≤ 256) / `{freed, removed}` – the cache folders of apps that do not run |
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
+| `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -82,9 +83,17 @@ Windows are never restarted (a crash is `Crashed`); a `[service]` follows `resta
 back-off 200 ms·2ⁿ ≤ 30 s; 5 failures **or runs shorter than 10 s** (also with code 0, review L-6) within 60 s
 → `Failed` (until started on request). Errors
 `Service(code)`: 1 unknown app, 2 not declared, 3 not grantable, 4 package refused, 5 platform, 6 limit,
-7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (URI or second window for a
+7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (second window, or a URI without `[open] running`, for a
 running instance), 13 busy (being uninstalled / cell did not end; `rollback`: the app runs). `rollback` without a
 kept version, or with one that no longer fits, is 4 (`launcher.error.no_previous`). `list` shows every app (`MAX_APPS` = the store's 4096, review L-10).
+
+### An address for an app that runs (6.13 b, 2026-12-24, `src/openings.rs`)
+
+An app whose manifest says `[open] running = true` (Settings) gets an address also while it runs: `start` with a
+URI keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
+the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
+the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
+`ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
 
 ### Compositor rights – a file, not a bus lookup
 

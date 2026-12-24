@@ -16,14 +16,16 @@ use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_settings::areas::{index_of, AREAS, HOME};
+use ultar_settings::areas::{area_of_uri, index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
+use ultar_settings::service::openings::Openings;
 use ultar_settings::service::Ports;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -50,11 +52,6 @@ struct Options {
     pair: Option<PairJoin>,
 }
 
-/// The page a `settings://<area>[/…]` URI names (an unknown area: none).
-fn area_of_uri(uri: &str) -> Option<usize> {
-    let rest = uri.strip_prefix("settings://")?;
-    index_of(rest.split(['/', '?', '#']).next()?)
-}
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
@@ -127,6 +124,23 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
     }
 }
 
+/// The address asked for while this window is open (quick settings, the camera's QR code); the
+/// window comes to the front with the token of that action.
+fn asked(
+    window: &mut UiWindow,
+    openings: &mut Openings,
+) -> Result<Option<String>, ultar_surface::client::ClientError> {
+    let Some(asked) = openings.next() else {
+        return Ok(None);
+    };
+    if let Some(token) = asked.activation_token.filter(|token| *token != 0) {
+        let surface = window.window().surface();
+        let front = Request::Activate { surface, token };
+        window.client_mut().send(&front)?;
+    }
+    Ok(asked.uri)
+}
+
 fn run(o: Options) -> Result<(), AppError> {
     let surface_err = |e: ultar_surface::client::ClientError| AppError::Surface(e.to_string());
     let socket = o.compositor.ok_or(AppError::Usage)?;
@@ -177,6 +191,7 @@ fn run(o: Options) -> Result<(), AppError> {
     std::mem::swap(window.ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
     window.set_shortcuts(Some(ultar_settings::update::back::is_shortcut));
+    let mut openings = Openings::follow(bus.clone(), APP_ID);
     loop {
         let size = window.ui_mut().size();
         let actions = window.dispatch(Some(POLL)).map_err(surface_err)?;
@@ -184,12 +199,14 @@ fn run(o: Options) -> Result<(), AppError> {
         if window.window().close_requested() {
             return Ok(());
         }
+        let asked = asked(&mut window, &mut openings).map_err(surface_err)?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
             if app.ui.size() != size {
                 app.resized()?;
             }
             app.actions(actions)?;
+            app.open_address(asked.as_deref())?;
             // Escape the widget tree did not use, and the shortcuts: back (S15).
             for key in window_keys.drain(..) {
                 app.key(key)?;

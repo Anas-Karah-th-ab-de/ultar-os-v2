@@ -418,6 +418,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
         "cache_items" | "cache_free" => crate::caches::answer(request, launcher),
+        "take_opening" => crate::openings::answer(request, launcher),
         "uninstall" => crate::record::uninstall(request, launcher, None),
         _ => request.fail(ErrorCode::UnknownMethod),
     };
