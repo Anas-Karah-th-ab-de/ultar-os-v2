@@ -11,7 +11,7 @@
           rettung       ein Byte in jedem der zwei Kerne geändert
           reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
           abschluss
-        danach auf Verlangen, beliebig oft:
+        nach „erststart“ oder am Ende, auf Verlangen und beliebig oft:
           dauer --stunden H   Dauerlauf unter Last (dauerlast, höchstens 78 h), alle 10 min ein Stand auf dem Stick
           geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Netz, Modell; rund 10 min
           sitzung --stunden H --schluessel DATEI.pub
@@ -231,8 +231,9 @@ def sitzung_vorbereiten(z, stunden, schluessel):
 
 def phase(name, neustart, stunden=0, schluessel=None):
     z = g.lade()
-    fertig = z["erledigt"][:len(g.PHASEN)] == g.PHASEN
-    soll = name if fertig and name in g.WEITERE else g.PHASEN[len(z["erledigt"])] if len(z["erledigt"]) < len(g.PHASEN) else None
+    offen = [p for p in g.PHASEN if p not in z["erledigt"]]
+    bereit = z["erledigt"][-1:] in (["erststart"], ["abschluss"])
+    soll = name if bereit and name in g.WEITERE else offen[0] if offen else None
     if name != soll:
         raise Abbruch(f"als Nächstes ist {soll!r} dran, nicht {name!r} (vorher auswerten.py)")
     tpm = g.tpm_lesen()

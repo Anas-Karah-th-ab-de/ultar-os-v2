@@ -260,12 +260,12 @@ def werte(name):
         lief(z, text, "a", n + 1)
         pruefe("Konto noch da", "KONTO 1" in text)
         daten_pruefen(z)
-    elif name == "dauer":
-        lief(z, text, "a", n + 1)
+    elif name in g.WEITERE:
+        lief(z, text, "a", n + 1 if "abschluss" in z["erledigt"] else n)
+    if name == "dauer":
         dauer_pruefen(z, text, kern)
         daten_pruefen(z)
     elif name == "geraet":
-        lief(z, text, "a", n + 1)
         geraet_pruefen(text, kern)
     elif name == "sitzung":
         pruefe("Sitzung ordentlich beendet, Zugang wieder zu", "SITZUNG beendet" in text, text[-300:])
@@ -278,7 +278,7 @@ def werte(name):
     g.eintrag_loeschen()
     gut = all(ERGEBNIS)
     if gut:
-        z["erledigt"].append(name)
+        z["erledigt"] += [name] if name in g.PHASEN else []
     z["vorbereitet"] = None if gut else name
     g.sichere(z)
     fertig = gut and z["erledigt"] == g.PHASEN

@@ -87,7 +87,7 @@ case $PHASE in
       done
       sleep 1
     done
-    zu; sed -i '/"sharing.remote_control"/d' $S; sag "SITZUNG beendet" ;;
+    zu; sed -i '/"sharing.remote_control"/d' $S; summe; sag "SITZUNG beendet" ;;
   abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"
