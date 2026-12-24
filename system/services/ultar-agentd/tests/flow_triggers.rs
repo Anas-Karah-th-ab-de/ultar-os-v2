@@ -249,7 +249,12 @@ fn the_routines_page_keeps_switches_and_deletes_with_the_dialog() {
     assert!(call(&settings, &FlowDelete { id: id.clone() }).unwrap().ok);
     assert!(call(&settings, &Flows {}).unwrap().flows.is_empty());
     assert!(!call(&settings, &FlowDelete { id }).unwrap().ok);
-    let changes = b.log.wait_for("agent.audit.flow", 5);
+    // Refused, kept, off, on, delete, delete of nothing: the first five are not all of them.
+    let mut changes = Vec::new();
+    assert!(wait_until(WAIT, || {
+        changes = b.log.wait_for("agent.audit.flow", 1);
+        (changes.iter()).any(|r| log_sink::word(r, "what") == Some("delete"))
+    }));
     let whats: Vec<&str> = changes
         .iter()
         .filter_map(|r| log_sink::word(r, "what"))
