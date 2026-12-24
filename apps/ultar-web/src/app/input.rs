@@ -54,7 +54,7 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         }
         if let Some(tab) = self.page_tab() {
-            if !self.typing_key(key) {
+            if !self.typing_key(key) && !self.paste_key(tab, key) {
                 self.engine.key(tab, key)?;
             }
             return Ok(());

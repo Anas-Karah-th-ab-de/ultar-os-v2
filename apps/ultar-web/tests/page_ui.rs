@@ -315,10 +315,12 @@ fn the_context_menu_opens_links_and_edits_the_page() {
         kind: ActionKind::MenuChosen(3012),
     }])
     .unwrap();
-    assert!(b
-        .engine()
-        .recorded()
-        .contains(&Recorded::Edit(tab, EditCommand::Paste)));
+    // the window reads the system's clipboard first; what the page copied itself (or a clipboard
+    // without text) is the engine's to paste
+    let paste = Recorded::Edit(tab, EditCommand::Paste);
+    assert!(b.take_paste() && !b.engine().recorded().contains(&paste));
+    b.pasted(None).unwrap();
+    assert!(b.engine().recorded().contains(&paste));
 }
 
 #[test]
