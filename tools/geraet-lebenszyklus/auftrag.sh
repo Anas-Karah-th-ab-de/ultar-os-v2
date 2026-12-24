@@ -36,6 +36,23 @@ case $PHASE in
     sag "BESTAETIGT $(cat /proc/ultar/boot_trial)"; upd status ;;
   defekt) summe; upd offline "$P/defekt.uup"; upd apply; upd status ;;
   rueckkehr) summe; upd status; upd history 1; upd offline "$P/n0.uup"; upd apply ;;
+  dauer)
+    summe; W=/boot/efi/ultar/dauerlast; [ -f $W ] || sag "FEHLER $W fehlt"
+    read -r minuten schritt < "$P/dauer-minuten"
+    $W $minuten $schritt > $L/dauerlast.txt 2>&1 & pid=$!
+    tick=0
+    while kill -0 $pid 2>/dev/null; do
+      if [ $((tick % (schritt / 10))) = 0 ]; then
+        dma=$(sed -n 's/^dma-fehler: \([0-9]*\).*/\1/p' /proc/ultar/iommu)
+        sag "STAND $(cut -d' ' -f1 /proc/uptime) $(grep MemAvailable /proc/meminfo | tr -dc 0-9) $(ls /proc | grep -c '^[0-9]') $(grep -c ' 07 ' /proc/net/tcp) ${dma:-0}"
+        sag "DIENSTE $(for p in /proc/[0-9]*; do n=$(cat $p/comm 2>/dev/null); case $n in ultar-*) echo "$n:${p#/proc/}" ;; esac; done | sort | tr '\n' ' ')"
+        [ $((tick % 360)) = 0 ] && summe
+        cp $E "$P/ergebnis-$PHASE.txt"; cp $L/dauerlast.txt "$P/dauerlast.txt"; sync
+      fi
+      tick=$((tick + 1)); sleep 10
+    done
+    wait $pid; sag "ENDE dauerlast $?"; cat $L/dauerlast.txt | grep -v "^KERN" | tail -14 >> $E; cp $L/dauerlast.txt "$P/dauerlast.txt"
+    summe; upd status ;;
   abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"

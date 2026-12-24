@@ -9,6 +9,8 @@
 # Alle installierten Kerne und Rettungsabbilder sind der Laborkern mit `ferntest` (das Gerät kommt nach einer Frist von
 # selbst zurück); der Kern, der vom Stick startet, bleibt der des Mediums. Update-Schlüssel: Wegwerfschlüssel dieses
 # Pakets. Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel.
+# SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
+# Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/integration/secure-boot.md).
 # KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>: schon Gebautes nehmen.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -36,6 +38,16 @@ fi
 export UVERITY_MK
 FERNTEST_LABOR=1 bash tools/release/check-kern-ferntest.sh "$KERN_FERNTEST" >/dev/null || fail "der Kern hat kein ferntest"
 grep -aq "ULTAR-KENNUNG:FERNTEST=AN" "$KERN_FERNTEST" || fail "der Kern hat kein ferntest"
+
+sb() { # <efi>: Authenticode, wenn verlangt
+  [ -n "${SB_DB:-}" ] || return 0
+  sbsign --key "$SB_DB/db.key" --cert "$SB_DB/db.crt" --output "$1.sb" "$1" >/dev/null 2>&1 && mv "$1.sb" "$1" &&
+    sbverify --cert "$SB_DB/db.crt" "$1" >/dev/null 2>&1 || fail "Authenticode $1"
+}
+if [ -n "${SB_DB:-}" ]; then
+  openssl x509 -in "$SB_DB/db.crt" -noout -subject | grep -qi laborator || fail "SB_DB: nur ein Prüfschlüssel (Name mit „laboratory“)"
+fi
+make -s -C kernel/ultar-kern/user dauerlast || fail "dauerlast"
 
 # 1) Das Medium zerlegen
 python3 - "$MEDIUM" "$T" "$N" <<'PY' || fail "Medium"
@@ -88,7 +100,7 @@ for i in 0 1 2; do
   e2fsck -fn "$S" >"$T/fsck.log" 2>&1 || { tail -5 "$T/fsck.log"; fail "Systemabbild $IDX"; }
   bash tools/release/mkverity.sh "$S" $IDX --sign-lab >/dev/null || fail "Verity $IDX"
   for r in kernel rescue; do
-    cp "$KERN_FERNTEST" "$T/$r-$i.efi"
+    cp "$KERN_FERNTEST" "$T/$r-$i.efi"; sb "$T/$r-$i.efi"
     "$UVERITY_MK" kern-sign --image "$T/$r-$i.efi" --role $r --version $IDX --key $DEV >/dev/null || fail "Startbild $r $IDX"
   done
 done
@@ -121,7 +133,15 @@ mmd -i "$T/pruef.fat" ::/ultar-pruef
 printf 'Ultar Lebenszyklus\n' >"$T/kennung"
 mcopy -i "$T/pruef.fat" "$T/kennung" "$T/n0.uup" "$T/n1.uup" "$T/defekt.uup" ::/ultar-pruef/
 # auch der Kern, der das Medium startet, kennt die Frist: ein Installationslauf ohne Bedienung kommt sonst nicht zurück
-mcopy -o -i "$T/install.fat" "$KERN_FERNTEST" ::/EFI/BOOT/BOOTX64.EFI || fail "Startkern des Mediums"
+cp "$KERN_FERNTEST" "$T/start.efi"; sb "$T/start.efi"
+mcopy -o -i "$T/install.fat" "$T/start.efi" ::/EFI/BOOT/BOOTX64.EFI || fail "Startkern des Mediums"
+if [ -n "${SB_DB:-}" ]; then
+  while read -r f; do # der Lader, überall, wo er auf der Startpartition liegt
+    mcopy -o -n -i "$T/esp.fat" "$f" "$T/lader.efi" && cp "$T/lader.efi" "$OUT/lader-unsigniert.efi" && sb "$T/lader.efi" &&
+      mcopy -o -i "$T/esp.fat" "$T/lader.efi" "$f" || fail "Lader $f"
+  done < <(mdir -/ -b -i "$T/esp.fat" ::/ | grep -i '\.efi$' | grep -vi rescue)
+  [ -f "$OUT/lader-unsigniert.efi" ] || fail "kein Lader auf der Startpartition"
+fi
 for i in 0 1; do
   cp "$T/esp.fat" "$T/esp-$i.fat"; mcopy -o -i "$T/esp-$i.fat" "$T/rescue-$i.efi" ::/EFI/ULTAR/RESCUE.EFI
   NAME=stick-n.img; [ $i = 0 ] || NAME=stick-n1.img
@@ -130,7 +150,7 @@ for i in 0 1; do
     "ULTAR-PRUEF:linux:$T/pruef.fat" >/dev/null || fail "$NAME"
   python3 tools/release/esp-park.py "$OUT/$NAME" hide >/dev/null || fail "$NAME parken"
 done
-cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" "$OUT/lebenslauf"
+cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" kernel/ultar-kern/user/dauerlast "$OUT/"
 rm -r "${OUT:?}/teile"
 python3 - "$OUT" "$N" "$(git rev-parse HEAD 2>/dev/null || echo unbekannt)" <<'PY'
 import hashlib, json, os, sys

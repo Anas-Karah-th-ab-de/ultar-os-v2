@@ -2,6 +2,7 @@
 """Geräteprüfung „Lebenszyklus“, Teil 2: wertet die eben gelaufene Phase aus (unter Ubuntu, als root):
 
   auswerten.py PHASE           „ok“/„FAIL“ je Prüfung; nur ohne FAIL gibt vorbereiten.py die nächste Phase frei
+  auswerten.py dauer           der Dauerlauf (vorbereiten.py dauer)
   auswerten.py bericht         alle Ergebnisse des Laufs
 
 Liest die Zielplatte nur. Ergebnisse, Kernprotokoll (ultar/kernlog.txt) und Zustand liegen unter GL_ABLAGE
@@ -163,6 +164,38 @@ def daten_pruefen(z):
         pruefe("Nutzdaten von außen gelesen unverändert", ist == z["summe"], f"{ist} / {z['summe']}")
 
 
+def steigung(punkte):
+    """Kleinste Quadrate: (x, y) -> Änderung von y je Einheit x."""
+    mx, my = (sum(p[i] for p in punkte) / len(punkte) for i in (0, 1))
+    unten = sum((x - mx) ** 2 for x, _ in punkte)
+    return sum((x - mx) * (y - my) for x, y in punkte) / unten if unten else 0.0
+
+
+def dauer_pruefen(z, text, kern):
+    minuten = z["dauer_minuten"]
+    stand = [[int(float(x)) for x in m.split()] for m in re.findall(r"^STAND ([\d. ]+)$", text, re.M)]
+    soll = minuten if minuten < 120 else minuten // 10  # ein Stand je Schritt
+    pruefe(f"{minuten} Minuten durchgelaufen ({len(stand)} Stände)", len(stand) >= 0.95 * soll and stand
+           and stand[-1][0] - stand[0][0] >= 0.95 * minuten * 60 - 700, str(stand[-1:]))
+    pruefe("Uhr nur vorwärts, ein einziger Start", all(a[0] < b[0] for a, b in zip(stand, stand[1:])))
+    for zeile in re.findall(r"^FEHLER .*$", text, re.M):
+        pruefe(f"dauerlast: {zeile[7:]}", False)
+    pruefe("dauerlast ohne Fehler", code(text, "dauerlast") == "0" and "DAUERLAST: ALLES OK" in text, text[-500:])
+    dienste = [set(x.split()) for x in re.findall(r"^DIENSTE (.*)$", text, re.M)]
+    ruhig = dienste[len(dienste) // 10:]  # nach dem Anlauf
+    weg = sorted(ruhig[0] ^ ruhig[-1]) if ruhig else ["keine"]
+    pruefe("kein Dienst neu gestartet", ruhig and (ruhig[0] or g.TROCKEN) and not weg, " ".join(weg)[:300])
+    pruefe("keine Geräte-DMA abgewiesen, keine Verbindung hängt", stand and stand[-1][4] == stand[0][4] and stand[-1][3] == 0,
+           str(stand[-1:]))
+    if minuten >= 120:
+        spaet = [(s[0] / 3600, s[1]) for s in stand if s[0] - stand[0][0] >= max(3600, minuten * 6)]
+        k = steigung(spaet)
+        pruefe(f"freier Speicher fällt nicht ({k:+.0f} kB je Stunde)", len(spaet) > 5 and k > -1024)
+    pruefe("Kern ohne Halt", kern and not re.search(r"(?i)kernel panic|kernel stop|PANIK", kern), kern[-300:])
+    summen = set(re.findall(r"^SUMME ([0-9a-f]{64} \d+)", text, re.M))
+    pruefe("Nutzdaten in jeder Stunde gleich", summen == {z["summe"]}, str(summen))
+
+
 def werte(name):
     z = g.lade()
     if z.get("vorbereitet") != name:
@@ -201,6 +234,10 @@ def werte(name):
         lief(z, text, "a", n + 1)
         pruefe("Konto noch da", "KONTO 1" in text)
         daten_pruefen(z)
+    elif name == "dauer":
+        lief(z, text, "a", n + 1)
+        dauer_pruefen(z, text, kern)
+        daten_pruefen(z)
     tpm = g.tpm_lesen()
     pruefe("TPM zählt keinen Fehlversuch dazu", tpm["sperrzaehler"] in (None, 0), str(tpm))
     g.eintrag_loeschen()
@@ -213,6 +250,8 @@ def werte(name):
     protokoll(f"PHASE {name}: " + (f"ok ({len(ERGEBNIS)} Prüfungen)" if gut else f"FEHLER ({ERGEBNIS.count(False)} von {len(ERGEBNIS)})"))
     if fertig:
         protokoll("GERAET-LEBENSZYKLUS: ALLES OK")
+    if gut and name == "dauer":
+        protokoll(f"GERAET-DAUERLAUF: ALLES OK ({z['dauer_minuten']} min)")
     return 0 if gut else 1
 
 
@@ -222,7 +261,7 @@ if __name__ == "__main__":
             with open(os.path.join(g.ABLAGE, "protokoll.txt")) as f:
                 sys.stdout.writelines(x for x in f if re.search(r"Z (ok|FAIL|PHASE|LAUF|ZIEL|GERAET|ABBRUCH)", x))
             sys.exit(0)
-        if len(sys.argv) != 2 or sys.argv[1] not in g.PHASEN:
+        if len(sys.argv) != 2 or sys.argv[1] not in g.PHASEN + g.WEITERE:
             print(__doc__)
             sys.exit(2)
         sys.exit(werte(sys.argv[1]))

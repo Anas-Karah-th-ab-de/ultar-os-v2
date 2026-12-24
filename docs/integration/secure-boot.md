@@ -150,6 +150,18 @@ the generic steps above, so this is the order that worked:
 
 Undo: `Restore Factory Keys` in the same menu (AMI test PK and Microsoft's keys, as before), or setup mode again.
 
+**Beelink G1: test key for a laboratory run** (plan of 2026-12-24, written before the first step; release of G1 by the owner the
+same day). Purpose: the life cycle and the endurance run with Secure Boot on, without a delivery key. Nothing enrolled is
+deleted or replaced; PK, KEK, Microsoft's CAs (Ubuntu) and `dbx` stay.
+1. Before: `efi-readvar -v <PK|KEK|db|dbx> -o` into `/root/sb-vor-test/` with checksums; the backup of the factory keys of 2026-12-19 is in
+   `/root/sb-sicherung`. Ubuntu's `shimx64.efi` is checked against `db` (`sbverify`).
+2. A throw-away key `sb.sh lab-keys <dir>` on the build server; only `db.crt` goes to the device, as `\ultar-test\db.cer` on Ubuntu's ESP.
+3. Firmware menu (camera + ESP32): `Expert Key Management` → `Authorized Signatures (db)` → **`Append`** (never `Update`) → `No` → file →
+   `Public Key Certificate`. Check in Ubuntu: `db` holds the three old entries and one more. Only then `Secure Boot` = `Enabled`.
+4. Ubuntu must start first; then the run.
+5. Back: `Secure Boot` = `Disabled`, `db` → `Delete` → only the test entry; `efi-readvar` equal to step 1. If Ubuntu does not start:
+   `Secure Boot` = `Disabled` in the menu is enough (no key is missing); `Restore Factory Keys` is the last resort.
+
 **Beelink G1 (state 2026-12-19, B32):** Secure Boot **on** with PK „Ultar OS PK (release)“, KEK „Ultar OS KEK
 (release)“, db = „Ultar OS Secure Boot db“ (SHA-256 `15:4E:37:4C:…:40:BE`) + Microsoft UEFI CA 2011 + 2023, dbx of the
 manufacturer. The delivery `os-v0.9.8` (`ultar-lieferung`, ssh signature „Good "ultar-release" signature“, `BOOTX64.EFI`
