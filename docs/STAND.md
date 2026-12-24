@@ -35,6 +35,8 @@ Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt 
   (`tools/geraet-lebenszyklus/`): Installation ohne Bedienung, erster Start mit TPM, Update auf 9015 mit Bestätigung, defektes Update mit Rückfall nach drei
   Versuchen, Ablehnung der älteren Fassung, Rettung, Reparatur mit erhaltenen Daten, `e2fsck` ohne Befund. Vier Läufe davor fanden fünf Fehler (7.35 i, m bis p).
   `wlan0` startet mit der Firmware c107.
+- **Gerät (G1, 24.12.2026, Laborabbild 9015 aus f0dbc36ac, Secure Boot an, Prüfschlüssel):** derselbe Lebenszyklus, zwölf Phasen, 64 Prüfungen, jede im
+  ersten Anlauf; unsignierter und fremd signierter Lader von der Firmware abgewiesen (P-01, P-02).
 - **Helfer (Linux):** 84 Fälle mit eingeschleusten Anweisungen gegen Qwen3.6-35B, keine bestätigungspflichtige Handlung ohne Ja; ohne Cloud 0 Verbindungsversuche.
 
 ### 1.1o Zweig `doku/web-android-app`, 23.12.2026 – Webseite: Ultar als App für Android (WEB-10)

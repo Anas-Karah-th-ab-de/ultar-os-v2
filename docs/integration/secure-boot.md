@@ -150,8 +150,8 @@ the generic steps above, so this is the order that worked:
 
 Undo: `Restore Factory Keys` in the same menu (AMI test PK and Microsoft's keys, as before), or setup mode again.
 
-**Beelink G1: test key for a laboratory run** (plan of 2026-12-24, written before the first step; release of G1 by the owner the
-same day). Purpose: the life cycle and the endurance run with Secure Boot on, without a delivery key. Nothing enrolled is
+**Beelink G1: test key for a laboratory run** (plan written before the first step, carried out on 2026-12-24 with the owner's release of G1: steps 1–4 as below, Ubuntu started,
+life cycle with 64 checks passed, unsigned and foreign-signed loader refused; step 5 still to do). Purpose: the life cycle and the endurance run with Secure Boot on, without a delivery key. Nothing enrolled is
 deleted or replaced; PK, KEK, Microsoft's CAs (Ubuntu) and `dbx` stay.
 1. Before: `efi-readvar -v <PK|KEK|db|dbx> -o` into `/root/sb-vor-test/` with checksums; the backup of the factory keys of 2026-12-19 is in
    `/root/sb-sicherung`. Ubuntu's `shimx64.efi` is checked against `db` (`sbverify`).

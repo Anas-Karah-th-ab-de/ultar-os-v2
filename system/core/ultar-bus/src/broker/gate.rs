@@ -214,7 +214,8 @@ impl Gate {
             if self.stopping() {
                 return;
             }
-            let listener_ready = open && ready.get(self.pending.len() + 1).copied().unwrap_or(false);
+            let listener_ready =
+                open && ready.get(self.pending.len() + 1).copied().unwrap_or(false);
             // From the back: `swap_remove` moves an already handled entry.
             for index in (0..self.pending.len()).rev() {
                 if ready.get(index).copied().unwrap_or(false) {
