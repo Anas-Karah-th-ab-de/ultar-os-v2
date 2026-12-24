@@ -12,7 +12,6 @@ use crate::service::bus::STORE;
 use crate::service::PortError;
 use crate::update;
 use crate::uri::UriAction;
-use std::sync::Arc;
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Menu, MenuItem};

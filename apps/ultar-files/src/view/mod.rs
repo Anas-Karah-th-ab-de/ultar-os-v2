@@ -21,7 +21,7 @@ use crate::model::{file_kind, FileKind, Item};
 use std::collections::HashMap;
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::Space;
-use ultar_ui::ui::NodeId;
+use ultar_ui::ui::{NodeId, Ui};
 use ultar_ui::widgets::Label;
 
 /// Width of the sidebar (boards: 208 = 4 × 48 + 16).

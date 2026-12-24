@@ -4,8 +4,8 @@
 //! contracts of `ultar_bus::messages` (the mirrored copy of the files branch is gone).
 
 use super::{
-    Device, ForeignEvent, ForeignPort, LauncherPort, MeshPort, Mounted, PickPort, PortError,
-    VolumesPort,
+    Closed, Device, ForeignEvent, ForeignPort, LauncherPort, MeshPort, Mounted, PickPort,
+    PortError, VolumesPort,
 };
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
