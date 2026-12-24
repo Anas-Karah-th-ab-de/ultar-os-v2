@@ -34,14 +34,18 @@ pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
     }
 }
 
-/// While this app is installed or updated its pill names the running part
-/// ([`super::running_label`]).
+/// While this app is installed or updated its pill names the running part with its percent
+/// ([`super::percent_label`]) – or, without
+/// a number (no signed size, or the system's part of the work), that it is in progress.
 fn running_badge(store: &Store, id: &str) -> Option<Badge> {
     let op = store.operation.as_ref()?;
     if op.kind == crate::state::OpKind::Remove {
         return None;
     }
-    let label = super::running_label(store, super::running_progress(store, id)?);
+    let label = match super::running_progress(store, id)? {
+        Some(share) => super::percent_label(store, share),
+        None => Label::key("store.badge.running"),
+    };
     Some(Badge::new(label).tone(Tone::Accent))
 }
 

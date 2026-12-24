@@ -8,6 +8,7 @@ use crate::state::{Area, Store, Surface};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::{Overflow, TextAlign};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -83,22 +84,17 @@ pub(crate) fn no_results_panel(
 ) -> Result<(), UiError> {
     centered(ui, parent, |ui, inner| {
         ui.add(inner, Icon::new(IconId::Search).color(ColorRole::TextMuted))?;
-        ui.add(
-            inner,
-            Text::new(Label::key_with(
-                "store.search.no-results",
-                &[("query", &store.query)],
-            ))
-            .spec(TextSpec::title(TypeSize::S17)),
-        )?;
-        ui.add(
-            inner,
-            Text::new(Label::key_with(
-                "store.search.no-results-hint",
-                &[("ext", ".xlsx")],
-            ))
-            .color(ColorRole::TextMuted),
-        )?;
+        // The person's words may be long: the lines break in the middle of the page.
+        let query = [("query", store.query.as_str())];
+        let title = Text::new(Label::key_with("store.search.no-results", &query))
+            .spec(TextSpec::title(TypeSize::S17).overflow(Overflow::Wrap))
+            .align(TextAlign::Center);
+        ui.add(inner, title)?;
+        let ext = [("ext", ".xlsx")];
+        let hint = Text::new(Label::key_with("store.search.no-results-hint", &ext))
+            .color(ColorRole::TextMuted)
+            .align(TextAlign::Center);
+        ui.add(inner, hint)?;
         let line = ui.add(inner, Flex::row().gap(Space::S8))?;
         let clear = ui.add(line, Button::new(Label::key("store.search.clear")))?;
         hits.bind(clear, StoreAction::SearchClear);

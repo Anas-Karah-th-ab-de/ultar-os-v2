@@ -380,8 +380,8 @@ pub(crate) fn percent_label(store: &Store, share: f32) -> Label {
     Label::key_count(key, "percent", i64::from(percent as i32))
 }
 
-/// What a running operation of an app says: the part with its percent; without a number that
-/// the system installs it, and before the first part that it is being prepared.
+/// What the main button says while its operation runs: the part with its percent; without a
+/// number that the system installs it, and before the first part that it is being prepared.
 pub(crate) fn running_label(store: &Store, percent: Option<f32>) -> Label {
     use crate::component::OpPhase;
     if let Some(share) = percent {
@@ -389,7 +389,7 @@ pub(crate) fn running_label(store: &Store, percent: Option<f32>) -> Label {
     }
     match store.operation.as_ref().and_then(|o| o.phase) {
         Some(OpPhase::Unpack) => Label::key("store.badge.running"),
-        _ => Label::key("store.badge.preparing"),
+        _ => Label::key("store.progress.preparing"),
     }
 }
 

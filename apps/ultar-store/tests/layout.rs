@@ -129,6 +129,7 @@ fn screens() -> Vec<(&'static str, Store)> {
         ("account", at(Area::Account)),
         ("search", search("coder")),
         ("search, nothing", search("nothing-matches-this")),
+        ("search, long", search("nothing matches these many words of mine")),
         ("an app", acted(ready(), &[open("media")])),
         ("an installed app", acted(ready(), &[open("coder")])),
         ("a foreign app", acted(ready(), &[open("firefox")])),
