@@ -25,6 +25,7 @@ pub use ultar_firewall::Ip;
 use ultar_tcp::MSS;
 
 mod arp;
+pub mod eapol;
 mod family;
 mod icmp;
 mod way;
@@ -727,6 +728,9 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
         ip6::input(ns, nic, f);
         return;
     }
+    if let Some(nic) = nic.filter(|_| typ == eapol::ETHERTYPE) {
+        return eapol::input(nic, f);
+    }
     if typ != 0x0800 || f.len() < 34 {
         return;
     }
@@ -1359,8 +1363,9 @@ pub fn send(id: usize, data: &[u8], to: Option<(Ip, u16)>) -> i64 {
     let mut ss = SOCKS.lock();
     let Some(s) = ss.get_mut(&id) else { return -9 };
     if s.icmp != Icmp::No {
+        let eapol = matches!(s.icmp, Icmp::Eapol(_));
         drop(ss);
-        return icmp::send(id, data, to.map(|t| t.0));
+        return if eapol { eapol::send(id, data) } else { icmp::send(id, data, to.map(|t| t.0)) };
     }
     if s.udp {
         let (view, ns) = (s.view(caller), s.ns);

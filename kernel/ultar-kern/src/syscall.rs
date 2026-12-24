@@ -3667,7 +3667,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return crate::devices::events::socket(typ, proto);
     }
     let v6 = domain == 10 && crate::ip6::on();
-    if domain != 2 && !v6 {
+    let packet = domain == crate::socket::eapol::AF_PACKET;
+    if domain != 2 && !v6 && !packet {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3675,6 +3676,7 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
+        _ if packet => crate::socket::eapol::create(typ, proto),
         (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
         (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
         (1, _) => crate::socket::create(false, v6).ok_or(-23),
@@ -4327,6 +4329,9 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some(b) = get(addr, (len as usize).min(128)) else { return -EFAULT };
+    if let Some(r) = crate::socket::eapol::bind(id, &b) {
+        return r;
+    }
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return -97 };
     crate::socket::bind(id, ip, port)
 }

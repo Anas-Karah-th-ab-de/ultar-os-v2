@@ -27,6 +27,8 @@ pub enum Icmp {
     Dgram,
     /// Roh-Socket (root): Kennung vom Programm, Empfang mit IP-Kopf.
     Raw,
+    /// Kein ICMP: EAPOL-Rahmen einer Netzkarte (`socket/eapol.rs`), sobald der Socket an sie gebunden ist.
+    Eapol(Option<usize>),
 }
 
 /// Neuer ICMP-Socket. `Err`: negative Fehlernummer (EPERM für einen Roh-Socket ohne root,
@@ -117,7 +119,7 @@ pub fn reply_in(ns: u64, src: Ip, packet: &[u8], body: &[u8]) {
     let ident = u16::from_be_bytes([body[4], body[5]]);
     let mut ss = SOCKS.lock();
     for (&id, s) in ss.iter_mut() {
-        if s.icmp == Icmp::No || !s.peers.contains(&(src, ident)) || !s.sees(ns, src) {
+        if !matches!(s.icmp, Icmp::Dgram | Icmp::Raw) || !s.peers.contains(&(src, ident)) || !s.sees(ns, src) {
             continue;
         }
         let msg = if s.icmp == Icmp::Raw { packet } else { body };

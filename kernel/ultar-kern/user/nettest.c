@@ -13,8 +13,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netpacket/packet.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -607,6 +609,36 @@ static int zwei_mode(int port, const char *phase) {
     return fails != 0;
 }
 
+/* frames of the type EAPOL on interface `ifn` (802.1X, OFFEN-PLAN 8.5): the only ones a program gets at, with NET_ADMIN */
+static void eapol_frames(const char *ifn) {
+    unsigned char f[18] = {1, 0x80, 0xc2, 0, 0, 3, 2, 2, 2, 2, 2, 2, 0x88, 0x8e, 1, 1, 0, 0};
+    struct sockaddr_ll a = {.sll_family = AF_PACKET, .sll_protocol = htons(0x888e)};
+    char n[16];
+    int s = socket(AF_PACKET, SOCK_RAW, htons(0x0800));
+    CHECK(s == -1 && errno == EPROTONOSUPPORT, "packet socket for IPv4 frames is refused");
+    s = socket(AF_PACKET, SOCK_RAW, htons(0x0003));
+    CHECK(s == -1 && errno == EPROTONOSUPPORT, "packet socket for all frames is refused");
+    s = socket(AF_PACKET, SOCK_RAW, htons(0x888e));
+    CHECK(s >= 0, "packet socket for EAPOL");
+    CHECK(send(s, f, sizeof f, 0) == -1 && errno == ENOTCONN, "EAPOL without an interface");
+    a.sll_ifindex = 1;
+    CHECK(bind(s, (struct sockaddr *)&a, sizeof a) == -1 && errno == ENODEV, "EAPOL on the loopback is refused");
+    attr(ifn, "ifindex", n, sizeof n);
+    a.sll_ifindex = atoi(n);
+    CHECK(bind(s, (struct sockaddr *)&a, sizeof a) == 0, "EAPOL bound to %s (%s)", ifn, n);
+    CHECK(send(s, f, sizeof f, 0) == sizeof f, "EAPOL-Start leaves");
+    f[13] = 0;
+    CHECK(send(s, f, sizeof f, 0) == -1 && errno == EINVAL, "a frame of another type does not leave");
+    close(s);
+    pid_t c = fork();
+    if (c == 0) {
+        prctl(0x554c5201, 2UL, 0, 0, 0); /* the right NET_ADMIN given up */
+        _exit(socket(AF_PACKET, SOCK_RAW, htons(0x888e)) == -1 && errno == EPERM ? 0 : 1);
+    }
+    int st = 1;
+    CHECK(waitpid(c, &st, 0) == c && st == 0, "EAPOL without the right NET_ADMIN is refused");
+}
+
 /* nettest senden|holen <address> <port> <KiB>: one transfer with a known content, timed (tcp-verlust.py is the other end:
  * it answers the bytes sent with their number, and to a number of KiB it sends them) */
 static int transfer(int sending, const char *addr, int port, long kib) {
@@ -753,6 +785,7 @@ int main(int argc, char **argv) {
     listener_closed(47021);
     timeouts(47022);
     own_address(addr);
+    eapol_frames(ifn);
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays
