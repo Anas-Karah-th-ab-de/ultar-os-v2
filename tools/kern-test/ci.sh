@@ -833,6 +833,19 @@ else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
 fi
+# the laboratory's remote test never needs a hand at the machine (ferntest.rs): builds its own laboratory kernel, puts
+# the shipped one back. FERNTEST_ENDE=0 skips it.
+if [ "${FERNTEST_ENDE:-1}" = 0 ]; then
+  echo "skip  FERNTEST-ENDE (FERNTEST_ENDE=0)"
+else
+  FLOG=$(mktemp)
+  if IMG=out/ultar-kern-esp.img bash tools/kern-test/ferntest-ende.sh > "$FLOG" 2>&1 && grep -q "^FERNTEST-ENDE: ALLES OK" "$FLOG"; then
+    grep -E "^ok" "$FLOG"; echo "ok    $(grep '^FERNTEST-ENDE:' "$FLOG")"
+  else
+    echo "FAIL  FERNTEST-ENDE"; { grep -E "^(FAIL|FERNTEST-ENDE)" "$FLOG"; } || true; tail -40 "$FLOG" || true; gate_failed
+  fi
+  rm -f "$FLOG"
+fi
 fi # teil 3, the kernel stop
 if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then
   echo "ci: KVM lost during the run – ACL set again $(grep -c restored "$ULTAR_KVM_NOTE" || true)x, VMs with TCG instead $(grep -c lost "$ULTAR_KVM_NOTE" || true)x (lasting: sudo usermod -aG kvm $(id -un), restart the runner)"
