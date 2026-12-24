@@ -75,6 +75,21 @@ echo mine >"$T/a/.wine/drive_c/mine.txt"
 app "$T/a"
 ok "the next start keeps the prefix" grep -qx mine "$T/a/.wine/drive_c/mine.txt"
 
+# the file dialog: Ultar's library in the place of Wine's, Wine's own under another name
+K="$T/pick"
+mkdir -p "$K/x86_64" "$K/i386"
+for a in x86_64 i386; do echo "ours $a" >"$K/$a/comdlg32.dll"; echo "wine $a" >"$K/$a/cdlgwine.dll"; done
+app "$T/a" ULTAR_WINE_PICK="$K"
+ok "the file dialog is Ultar's (64 bit)" grep -qx "ours x86_64" "$T/a/.wine/$S/comdlg32.dll"
+ok "the file dialog is Ultar's (32 bit)" grep -qx "ours i386" "$T/a/.wine/$W/comdlg32.dll"
+ok "Wine's own dialog is beside it" grep -qx "wine x86_64" "$T/a/.wine/$S/cdlgwine.dll"
+ok "the chosen files lie at C:\\ultar" [ "$(readlink "$T/a/.wine/drive_c/ultar")" = "$T/a/.ultar-files" ]
+rm "$T/a/.wine/$S/comdlg32.dll"; echo "of a new Wine" >"$T/a/.wine/$S/comdlg32.dll"
+app "$T/a" ULTAR_WINE_PICK="$K"
+ok "and is again after Wine put its own back" grep -qx "ours x86_64" "$T/a/.wine/$S/comdlg32.dll"
+app "$T/b" ULTAR_WINE_PICK="$T/none"
+ok "an area without it keeps Wine's dialog" [ ! -e "$T/b/.wine/$S/cdlgwine.dll" ]
+
 # a Wine newer than the template, a template that is not whole, none at all: Wine makes its own
 touch -d @1700000099 "$T/wine.inf"; app "$T/c"; touch -d @1700000000 "$T/wine.inf"
 ok "another Wine than the template's: wineboot" grep -q wineboot "$T/calls"

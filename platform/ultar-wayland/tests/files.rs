@@ -100,7 +100,7 @@ impl Scene {
         let (own, bridge) = UnixStream::pair().unwrap();
         let asked = Arc::clone(&self.asked);
         std::thread::spawn(move || launcher(own, choice, saves, &asked));
-        self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"));
+        self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"), false);
         assert!(self.files.is_some());
         self
     }

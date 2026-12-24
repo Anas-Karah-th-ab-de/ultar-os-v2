@@ -55,7 +55,7 @@ fn uri(path: &Path) -> String {
 }
 
 /// A name as the launcher takes it; what it would refuse is left out of the suggestion.
-fn suggestion(name: &str) -> String {
+pub(super) fn suggestion(name: &str) -> String {
     let name: String = (name.chars())
         .map(|c| {
             if "/\\:".contains(c) || c.is_control() {

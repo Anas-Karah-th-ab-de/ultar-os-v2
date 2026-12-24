@@ -7,12 +7,15 @@
 //! there goes back into the person's file. Everything runs with the app's own user: the bridge
 //! can do nothing the app could not ask for itself.
 //!
+//! A Windows program asks through files instead of the bus ([`slips`]).
+//!
 //! One thread serves the bus and the channel, a second one reads and writes the files
 //! ([`worker`]): a file of many gigabytes never holds the program's calls up.
 
 pub mod bus;
 pub mod kept;
 pub mod portal;
+mod slips;
 pub mod wire;
 mod worker;
 
@@ -20,6 +23,7 @@ use bus::Bus;
 use kept::Copies;
 use portal::Portal;
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
+use slips::Slips;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read;
@@ -34,6 +38,11 @@ use worker::{Done, Job, Question, Worker, SAVE_MARK};
 
 /// Name of the bus socket in the runtime directory.
 const SOCKET: &str = "bus";
+/// How often the bridge looks for a question of a Windows program.
+const LOOK: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 250_000_000,
+};
 
 type Told = (u32, Answer, Option<File>);
 
@@ -118,17 +127,19 @@ pub struct Files {
 
 impl Files {
     /// Starts it in the runtime directory `dir`; `None`: the launcher gave no channel, or the app
-    /// has no data directory – the app then runs without the chooser, as before.
-    pub fn start(dir: &Path) -> Option<Self> {
+    /// has no data directory – the app then runs without the chooser, as before. `windows`: the
+    /// program is a Windows program.
+    pub fn start(dir: &Path, windows: bool) -> Option<Self> {
         let home = std::env::var_os("HOME").map(PathBuf::from)?;
-        Self::with(channel()?, dir, &home)
+        Self::with(channel()?, dir, &home, windows)
     }
 
     /// The same on the channel `stream` with the app's data at `home`.
-    pub fn with(stream: UnixStream, dir: &Path, home: &Path) -> Option<Self> {
+    pub fn with(stream: UnixStream, dir: &Path, home: &Path, windows: bool) -> Option<Self> {
         let socket = dir.join(SOCKET);
         let bus = Bus::new(&socket).ok()?;
         let copies = Copies::new(home).ok()?;
+        let slips = windows.then(|| Slips::new(copies.root()).ok()).flatten();
         let (stop, ended) = UnixStream::pair().ok()?;
         let line = Line {
             channel: Channel::new(stream),
@@ -138,7 +149,7 @@ impl Files {
         let worker = Worker::start(copies).ok()?;
         let thread = std::thread::Builder::new()
             .name("ultar-wayland-files".into())
-            .spawn(move || serve(bus, line, worker, &ended))
+            .spawn(move || serve((bus, slips), line, worker, &ended))
             .ok()?;
         Some(Self {
             socket,
@@ -165,8 +176,13 @@ impl Files {
     }
 }
 
-/// Waits until something is to be done; what of the last two is readable.
-fn wait(bus: &Bus, line: &Line, bell: &UnixStream, ended: Option<&UnixStream>) -> (bool, bool) {
+/// Waits until something is to be done, at most for `limit`; what of the last two is readable.
+fn wait(
+    (bus, limit): (&Bus, Option<&Timespec>),
+    line: &Line,
+    bell: &UnixStream,
+    ended: Option<&UnixStream>,
+) -> (bool, bool) {
     let mut fds = bus.poll_fds();
     if line.open {
         let stream = line.channel.stream();
@@ -177,28 +193,100 @@ fn wait(bus: &Bus, line: &Line, bell: &UnixStream, ended: Option<&UnixStream>) -
     if let Some(ended) = ended {
         fds.push(PollFd::from_borrowed_fd(ended.as_fd(), PollFlags::IN));
     }
-    let _ = poll(&mut fds, None);
+    let _ = poll(&mut fds, limit);
     let there = |at: usize| fds.get(at).is_some_and(|fd| !fd.revents().is_empty());
     (there(bell_at), there(bell_at + 1))
 }
 
+/// Who asks: the portal on the bus, or a Windows program through its files.
+struct Askers {
+    bus: Bus,
+    portal: Portal,
+    slips: Option<Slips>,
+}
+
+impl Askers {
+    /// The new questions for the launcher.
+    fn asks(&mut self) -> Vec<Ask> {
+        let calls = self.bus.step();
+        let asks = calls
+            .iter()
+            .filter_map(|call| self.portal.call(&mut self.bus, call));
+        let mut asks: Vec<Ask> = asks.collect();
+        asks.extend(self.slips.iter_mut().flat_map(Slips::look));
+        asks
+    }
+
+    fn slips(&mut self, id: u32) -> Option<&mut Slips> {
+        self.slips.as_mut().filter(|_| id & slips::MARK != 0)
+    }
+
+    fn waits(&mut self, id: u32) -> Option<bool> {
+        match self.slips(id) {
+            Some(slips) => slips.waits(id),
+            None => self.portal.waits(id),
+        }
+    }
+
+    fn file(&mut self, id: u32, path: Option<&Path>) {
+        match self.slips(id) {
+            Some(slips) => slips.file(id, path),
+            None => self.portal.file(&mut self.bus, id, path),
+        }
+    }
+
+    fn over(&mut self, id: u32, refused: bool) {
+        match self.slips(id) {
+            Some(slips) => slips.over(id, refused),
+            None => self.portal.over(&mut self.bus, id, refused),
+        }
+    }
+
+    fn end_all(&mut self) {
+        self.portal.end_all(&mut self.bus);
+        self.slips.iter_mut().for_each(Slips::end_all);
+    }
+
+    /// What the worker does with the launcher's answer to a question. Ends go the same way as
+    /// the files, so none comes before the last file is there.
+    fn job(&mut self, (id, answer, file): Told) -> Option<Job> {
+        match (answer, file) {
+            // the program gave the request up: the file is closed unread
+            (Answer::Chosen { name }, Some(file)) => self.waits(id).map(|new| Job::File {
+                id,
+                name,
+                file,
+                new,
+            }),
+            (Answer::Cancelled, _) => Some(Job::End(id, false)),
+            _ => Some(Job::End(id, true)),
+        }
+    }
+}
+
 /// Everything between the program, the launcher and the worker, until the program ended and
 /// the worker has put the last save away.
-fn serve(mut bus: Bus, mut line: Line, worker: Worker, ended: &UnixStream) {
-    let mut portal = Portal::default();
+fn serve(
+    (bus, slips): (Bus, Option<Slips>),
+    mut line: Line,
+    worker: Worker,
+    ended: &UnixStream,
+) {
+    let limit = slips.as_ref().map(|_| &LOOK);
+    let portal = Portal::default();
+    let mut askers = Askers { bus, portal, slips };
     let (mut bell, mut jobs) = (worker.bell, Some(worker.jobs));
     loop {
-        let (rung, over) = wait(&bus, &line, &bell, jobs.as_ref().map(|_| ended));
+        let ended = jobs.as_ref().map(|_| ended);
+        let (rung, over) = wait((&askers.bus, limit), &line, &bell, ended);
         if over {
             // no new file is begun; the worker saves what there is, then its bell closes
             worker.stop.store(true, Ordering::Relaxed);
             jobs = None;
         }
-        for call in bus.step() {
-            if let Some(ask) = portal.call(&mut bus, &call) {
-                if !line.ask(&ask, None) {
-                    portal.over(&mut bus, ask.id(), true);
-                }
+        for ask in askers.asks() {
+            if !line.ask(&ask, None) {
+                askers.over(ask.id(), true);
             }
         }
         if rung && matches!(bell.read(&mut [0; 64]), Ok(0) | Err(_)) {
@@ -208,35 +296,19 @@ fn serve(mut bus: Bus, mut line: Line, worker: Worker, ended: &UnixStream) {
         while let Some(told) = line.next() {
             if told.0 & SAVE_MARK != 0 {
                 line.answered(told);
-            } else if let Some(job) = job(&portal, told) {
+            } else if let Some(job) = askers.job(told) {
                 let _ = jobs.as_ref().map(|jobs| jobs.send(job));
             }
         }
         for done in worker.done.try_iter() {
             match done {
-                Done::File(id, path) => portal.file(&mut bus, id, path.as_deref()),
-                Done::End(id, refused) => portal.over(&mut bus, id, refused),
+                Done::File(id, path) => askers.file(id, path.as_deref()),
+                Done::End(id, refused) => askers.over(id, refused),
             }
         }
         if !line.open {
-            portal.end_all(&mut bus);
+            askers.end_all();
         }
-        bus.flush();
-    }
-}
-
-/// What the worker does with the launcher's answer to a question of the portal. Ends go the
-/// same way as the files, so none comes before the last file is there.
-fn job(portal: &Portal, (id, answer, file): Told) -> Option<Job> {
-    match (answer, file) {
-        // the program gave the request up: the file is closed unread
-        (Answer::Chosen { name }, Some(file)) => portal.waits(id).map(|new| Job::File {
-            id,
-            name,
-            file,
-            new,
-        }),
-        (Answer::Cancelled, _) => Some(Job::End(id, false)),
-        _ => Some(Job::End(id, true)),
+        askers.bus.flush();
     }
 }

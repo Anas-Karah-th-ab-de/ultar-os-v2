@@ -45,7 +45,7 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         eprintln!("ultar-wayland: {}", Msg::SocketFailed.text(lang));
         return EXIT_BRIDGE;
     };
-    let files = crate::files::Files::start(&dir);
+    let files = crate::files::Files::start(&dir, windows(&args));
     let Ok(mut child) = spawn(&args, &dir, files.as_ref()) else {
         eprintln!("ultar-wayland: {}", Msg::StartFailed.text(lang));
         return EXIT_START;
@@ -71,6 +71,12 @@ pub fn run(args: Args, lang: Lang) -> i32 {
             return EXIT_BRIDGE;
         }
     }
+}
+
+/// Whether the program is the wrapper of a Windows program (`tools/foreign/wine/ultar-wine-app`).
+fn windows(args: &Args) -> bool {
+    let program = args.program.first().map(std::path::Path::new);
+    program.and_then(std::path::Path::file_name) == Some("ultar-wine-app".as_ref())
 }
 
 /// The program ended: what it saved goes into the person's files.

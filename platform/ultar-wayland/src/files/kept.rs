@@ -122,7 +122,9 @@ impl Copies {
             .flatten()
         {
             let folder = entry.path();
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            // each copy has a folder with a number (the questions of Windows programs have none)
+            let numbered = entry.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok());
+            if !numbered || !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
             let known = std::fs::read_to_string(mark(&folder)).unwrap_or_default();
@@ -158,6 +160,11 @@ impl Copies {
                 eprintln!("ultar-wayland: not saved, kept as {}", free.display());
             }
         }
+    }
+
+    /// The folder they lie in.
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// Set, it breaks off the copy that is being made.
