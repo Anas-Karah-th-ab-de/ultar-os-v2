@@ -58,7 +58,9 @@ bau_kern() {
   cp --sparse=always out/ultar-kern-esp.img "$1/esp.img"
   mcopy -o -i "$1/esp.img" "$BUSCK" ::/bin/busck
   mkdir "$1/user"
-  while read -r p; do [ -x "kernel/ultar-kern/user/$p" ] && cp "kernel/ultar-kern/user/$p" "$1/user/"; done < <(mdir -b -i "$1/esp.img" ::/bin | sed 's#.*/##' | tr -d '\r')
+  while read -r p; do
+    if [ -x "kernel/ultar-kern/user/$p" ]; then cp "kernel/ultar-kern/user/$p" "$1/user/"; fi
+  done < <(mdir -b -i "$1/esp.img" ::/bin | sed 's#.*/##' | tr -d '\r')
 }
 
 # nebeneinander <command>…: the commands (each one word: a function or a quoted line for bash) side by side; the first code
