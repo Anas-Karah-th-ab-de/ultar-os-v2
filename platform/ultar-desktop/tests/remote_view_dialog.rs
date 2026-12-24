@@ -3,12 +3,17 @@
 //! screen", Allow / Deny), its own buttons, and the answer of the person.
 
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_desktop::dialog::{self, Answer, DialogEffect, Dialogs, Question};
 use ultar_desktop::view::Look;
 use ultar_i18n::{Arg, Lang};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
+
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
 
 fn question() -> Question {
     Question::Handoff(AskHandoff {
@@ -66,12 +71,12 @@ fn only_a_yes_of_the_person_allows_it() {
     let mut d = Dialogs::default();
     d.ask(1, question(), 0);
     assert_eq!(
-        d.answer(Answer::Handoff(true)),
-        vec![DialogEffect::Reply(1, Answer::Handoff(true))]
+        d.answer(offer_answer(true)),
+        vec![DialogEffect::Reply(1, offer_answer(true))]
     );
     d.ask(2, question(), 0);
     assert_eq!(
         d.dismiss(),
-        vec![DialogEffect::Reply(2, Answer::Handoff(false))]
+        vec![DialogEffect::Reply(2, offer_answer(false))]
     );
 }

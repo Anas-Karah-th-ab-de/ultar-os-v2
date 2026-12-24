@@ -284,7 +284,7 @@ fn system_dialog(d: &Device, accept: bool) -> mpsc::Receiver<AskHandoff> {
         .serve("system.sysdialog", "sysdialog", move |request| {
             if let Ok(question) = request.decode::<AskHandoff>() {
                 let _ = tx.send(question);
-                let _ = request.reply(&HandoffDecision { accept });
+                let _ = request.reply(&HandoffDecision::plain(accept));
             }
         });
     asked

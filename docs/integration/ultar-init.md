@@ -107,7 +107,8 @@ system call profile (`app`, or `time`/`mount` only together with their right; `i
 The other services (rights in their files): `accountd` (file_admin), `audiod` (sound), `btd` (net_admin, bluetooth,
 input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign` (mount, set_id, cell_chown),
 `installer` (raw_device), `launcher` (mount, set_id, file_admin, manage_groups, kill_any, camera), `netd`
-(net_admin, set_time), `screend` (input_inject), `volumed` (mount); all others keep no kernel right.
+(net_admin, set_time), `volumed` (mount); all others keep no kernel right (`screend` neither since 2026-12-24: the
+compositor carries out what a viewer does, right `ui.remote-input`).
 
 #### Rights of PID 1 (remediation plan 6.3, SECURITY-AUDIT K-11)
 

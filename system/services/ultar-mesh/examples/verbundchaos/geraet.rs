@@ -188,7 +188,7 @@ pub fn run(dir: &Path) -> Outcome<()> {
     let takes = dir.join(TAKES);
     serve(dir, "system.sysdialog", "sysdialog", move |r| {
         let accept = takes.exists();
-        let _ = r.respond::<AskHandoff>(|_| Ok(HandoffDecision { accept }));
+        let _ = r.respond::<AskHandoff>(|_| Ok(HandoffDecision::plain(accept)));
     })?;
     let home = konto::home(dir);
     serve(dir, "system.accountd", "account", move |r| {

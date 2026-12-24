@@ -71,6 +71,12 @@ pub enum RemoteInput {
         /// Down (`true`) or up.
         down: bool,
     },
+    /// The viewer typed this character: the character itself, in any script, whatever the
+    /// keyboard of the viewed device is set to. Never a control character.
+    Text {
+        /// The character.
+        character: char,
+    },
 }
 
 fn letter(b: Button) -> char {
@@ -97,7 +103,7 @@ fn pos(x: &str, y: &str) -> Option<(u32, u32)> {
 
 impl RemoteInput {
     /// The short word that travels over the mesh: `m X Y`, `d X Y B`, `u X Y B`,
-    /// `w X Y N`, `k CODE down|up` (B is `l`, `r` or `m`).
+    /// `w X Y N`, `k CODE down|up`, `t HEX` (B is `l`, `r` or `m`; HEX the code point).
     pub fn word(self) -> String {
         match self {
             RemoteInput::Move { x, y } => format!("m {x} {y}"),
@@ -112,6 +118,7 @@ impl RemoteInput {
             RemoteInput::Key { code, down } => {
                 format!("k {code} {}", if down { "down" } else { "up" })
             }
+            RemoteInput::Text { character } => format!("t {:x}", u32::from(character)),
         }
     }
 
@@ -144,6 +151,13 @@ impl RemoteInput {
                     code,
                     down: *state == "down",
                 })
+            }
+            ["t", hex] => {
+                let digits = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+                let plain = !hex.starts_with('0') && hex.bytes().all(digits);
+                let point = plain.then(|| u32::from_str_radix(hex, 16).ok())??;
+                let character = char::from_u32(point).filter(|c| !c.is_control())?;
+                Some(RemoteInput::Text { character })
             }
             _ => None,
         }
@@ -207,27 +221,31 @@ pub enum ServeEvent {
         id: u64,
         /// Name of the viewer (data).
         viewer: String,
+        /// The one window the person chose (its id in the compositor); `None`: the screen.
+        window: Option<u32>,
     },
-    /// An event of the viewer to inject.
+    /// An event of the viewer to carry out.
     Input {
         /// The session.
         id: u64,
         /// The event.
         input: RemoteInput,
     },
-    /// The session is over: stop capturing, release keys and buttons.
+    /// The session is over: stop capturing, let go of keys and buttons.
     End {
         /// The session.
         id: u64,
     },
 }
 
-/// `mesh.view_state` - who views and who is viewed (retained; the shell draws its coloured
-/// frame and Stop button from it).
+/// `mesh.view_state` - who views and who is viewed (retained; the shell shows who watches,
+/// with its Stop button, from it).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct ViewState {
     /// This device is watched by the device of this name.
     pub watched_by: Option<String>,
+    /// It sees one window, not the whole screen.
+    pub one_window: bool,
     /// This device watches the device of this name.
     pub watching: Option<String>,
 }
@@ -259,14 +277,15 @@ pub struct ViewInput {
 pub struct ViewStop {}
 
 /// `mesh.view_ready` - the screen service captured the first picture: the stream may
-/// begin. Only the screen service may call it; `0 x 0` refuses.
+/// begin. Only the screen service may call it; `0 x 0` refuses. Called again in a running
+/// session, the picture has a new size from now on (the screen or the window changed).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ViewReady {
     /// The session of [`ServeEvent::Begin`].
     pub id: u64,
-    /// Width of the screen.
+    /// Width of the picture.
     pub width: u32,
-    /// Height of the screen.
+    /// Height of the picture.
     pub height: u32,
 }
 
@@ -305,16 +324,16 @@ pub struct ViewDone {
     pub ok: bool,
 }
 
-macro_rules! version_one {
-    ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
+macro_rules! version {
+    ($v:literal, $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
 }
-version_one!(
+// 2: text, one window
+version!(2, ServeEvent, ViewState, ViewInput);
+version!(
+    1,
     ViewEvent,
-    ServeEvent,
-    ViewState,
     ViewStart,
     ViewStarted,
-    ViewInput,
     ViewStop,
     ViewLocked,
     ViewReady,
@@ -392,6 +411,11 @@ mod tests {
                 code: 255,
                 down: false,
             },
+            RemoteInput::Text { character: 'a' },
+            RemoteInput::Text { character: 'ش' },
+            RemoteInput::Text {
+                character: '\u{10ffff}',
+            },
         ];
         for input in all {
             assert_eq!(RemoteInput::parse(&input.word()), Some(input), "{input:?}");
@@ -405,6 +429,7 @@ mod tests {
             .word(),
             "k 42 down"
         );
+        assert_eq!(RemoteInput::Text { character: 'ش' }.word(), "t 634");
     }
 
     #[test]
@@ -431,6 +456,17 @@ mod tests {
             "m 1 2 ",
             "M 1 2",
             "k 1e1 down",
+            "t",
+            "t 61 62",
+            "t g",
+            "t +61",
+            "t 0061",
+            "t 6A",
+            "t 1b",
+            "t 85",
+            "t d800",
+            "t 110000",
+            "t 100000061",
         ] {
             assert_eq!(RemoteInput::parse(bad), None, "{bad:?}");
         }

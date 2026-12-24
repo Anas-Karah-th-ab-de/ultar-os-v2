@@ -630,7 +630,10 @@ desk.app.tasks = المهام
 desk.app.disks = الأقراص
 desk.app.manual = دليل الاستخدام
 dialog.view.title = يريد {name} رؤية هذه الشاشة والتحكم بها
-dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، كل ما على هذه الشاشة ويمكنه الكتابة والنقر هنا. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، ما تختاره هنا ويمكنه الكتابة والنقر فيه. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.what = ما الذي يُعرض
+dialog.view.screen = الشاشة كاملة
+dialog.view.screen.detail = كل ما يُرى هنا
 dialog.view.accept = سماح
 dialog.view.decline = رفض
 

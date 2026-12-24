@@ -4,6 +4,7 @@
 //! Names and titles are data from another device.
 
 use super::view::{button, texts};
+use super::{Share, ShareWindow};
 use crate::model::apps::{base_apps, installed};
 use crate::view::{Target, View};
 use ultar_bus::messages::mesh::Stage;
@@ -15,7 +16,9 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Badge, Button, ButtonVariant, Card, Icon, Label, Text, Tone};
+use ultar_ui::widgets::{
+    Badge, Button, ButtonVariant, Card, Icon, Label, RadioGroup, RadioLayout, Text, Tone,
+};
 
 const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
 
@@ -70,6 +73,42 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     Ok(())
 }
 
+/// The name of an app as the shell shows it everywhere else.
+fn app_name(id: &str, tr: &Translator) -> String {
+    let name = installed(id).display_name(tr);
+    name.chars().take(64).collect()
+}
+
+/// What the other device may see: the whole screen, or one of the windows (its title, then
+/// its app; a window without a title goes by its app).
+fn what_it_sees(
+    view: &mut View,
+    root: NodeId,
+    share: &Share,
+    tr: &Translator,
+) -> Result<(), UiError> {
+    let title = |w: &ShareWindow| -> String {
+        let title: String = w.title.chars().take(96).collect();
+        if title.trim().is_empty() {
+            app_name(&w.app, tr)
+        } else {
+            title
+        }
+    };
+    let mut options = vec![Label::key("dialog.view.screen")];
+    options.extend(share.windows.iter().map(|w| Label::data(&title(w))));
+    let mut group = RadioGroup::new(Label::key("dialog.view.what"), options)
+        .layout(RadioLayout::Cards)
+        .selected(share.index())
+        .detail(0, Label::key("dialog.view.screen.detail"));
+    for (i, w) in share.windows.iter().enumerate() {
+        group = group.detail(i + 1, Label::data(&app_name(&w.app, tr)));
+    }
+    let id = view.ui.add(root, group)?;
+    view.mark(id, Target::ShareWhat);
+    Ok(())
+}
+
 /// Paired, encrypted, and the line that this is a question of the system.
 fn assurances(view: &mut View, root: NodeId) -> Result<(), UiError> {
     let badges = view.ui.add(root, Flex::row().gap(Space::S8))?;
@@ -89,7 +128,7 @@ fn assurances(view: &mut View, root: NodeId) -> Result<(), UiError> {
 pub(super) fn handoff(
     view: &mut View,
     root: NodeId,
-    p: &AskHandoff,
+    (p, share): (&AskHandoff, &Share),
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let name = p.from_name.chars().take(64).collect::<String>();
@@ -108,7 +147,9 @@ pub(super) fn handoff(
         Label::key_with(title, &who),
         Label::key_with(text, &who),
     )?;
-    if !seeing {
+    if seeing {
+        what_it_sees(view, root, share, tr)?;
+    } else {
         offered(view, root, p, tr)?;
     }
     assurances(view, root)?;
@@ -138,7 +179,7 @@ pub(super) fn handoff(
 mod tests {
     use super::size_text;
     use crate::dialog::{Answer, DialogEffect, Dialogs, Question};
-    use ultar_bus::messages::mesh_dialog::AskHandoff;
+    use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
     use ultar_bus::messages::sysdialog::ANSWER_WITHIN_MS;
 
     #[test]
@@ -163,23 +204,27 @@ mod tests {
         })
     }
 
+    fn offer_answer(accept: bool) -> Answer {
+        Answer::Handoff(HandoffDecision::plain(accept))
+    }
+
     #[test]
     fn an_offer_of_another_device_is_declined_unless_the_person_accepts() {
         let mut d = Dialogs::default();
         d.ask(1, offer(), 0);
         assert_eq!(
-            d.answer(Answer::Handoff(true)),
-            vec![DialogEffect::Reply(1, Answer::Handoff(true))]
+            d.answer(offer_answer(true)),
+            vec![DialogEffect::Reply(1, offer_answer(true))]
         );
         d.ask(2, offer(), 0);
         assert_eq!(
             d.dismiss(),
-            vec![DialogEffect::Reply(2, Answer::Handoff(false))]
+            vec![DialogEffect::Reply(2, offer_answer(false))]
         );
         d.ask(3, offer(), 0);
         assert_eq!(
             d.tick(ANSWER_WITHIN_MS),
-            vec![DialogEffect::Reply(3, Answer::Handoff(false))],
+            vec![DialogEffect::Reply(3, offer_answer(false))],
             "nobody answered: nothing is taken"
         );
     }

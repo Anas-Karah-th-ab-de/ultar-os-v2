@@ -47,6 +47,11 @@ identity = "app.*"
 call = ["mesh.set_activity"]
 "#;
 
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
+
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
     let mut last = Err(BusError::Timeout);
     wait_until(WAIT, || {
@@ -201,10 +206,8 @@ fn desktop_dialog(question: AskHandoff) -> bool {
         view.target(a.node) == Some(&Target::AllowOnce) && a.kind == ActionKind::Activated
     });
     assert!(pressed, "the click reached Accept");
-    let effects = dialogs.answer(Answer::Handoff(true));
-    effects
-        .iter()
-        .any(|e| matches!(e, DialogEffect::Reply(1, Answer::Handoff(true))))
+    let effects = dialogs.answer(offer_answer(true));
+    effects.contains(&DialogEffect::Reply(1, offer_answer(true)))
 }
 
 /// Both devices on, the phone paired with the desktop by its code.
@@ -292,9 +295,8 @@ fn a_phone_continues_an_app_on_a_desktop_at_the_same_place() {
         .serve("system.sysdialog", "sysdialog", move |request| {
             if let Ok(question) = request.decode::<AskHandoff>() {
                 let _ = tx.send(question.clone());
-                let _ = request.reply(&HandoffDecision {
-                    accept: desktop_dialog(question),
-                });
+                let accept = desktop_dialog(question);
+                let _ = request.reply(&HandoffDecision::plain(accept));
             }
         });
     let progress_a = a.shell.subscribe::<HandoffProgress>().unwrap();

@@ -10,7 +10,7 @@ use ultar_bus::messages::agent_memory::AskForget;
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::PairConfirm;
 use ultar_bus::messages::docsign::AskDocSign;
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
@@ -19,6 +19,9 @@ use ultar_bus::messages::sysdialog::{
 };
 
 mod bt;
+mod offer;
+
+pub use offer::{Held, Share, ShareWindow, MAX_WINDOWS, TOKEN_WAIT_MS};
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;
@@ -65,8 +68,8 @@ pub enum Answer {
     BtPair(bool),
     /// The number the person typed for `PairQuestion::Type` (six digits).
     BtPasskey(u32),
-    /// Accept the offer (true) or decline it (false).
-    Handoff(bool),
+    /// Accept the offer or decline it, with what goes with a yes.
+    Handoff(HandoffDecision),
     /// Sign (true) or not (false).
     DocSign(bool),
     /// Add the printer or print (true) or not (false).
@@ -117,6 +120,10 @@ pub struct Dialogs {
     pub checking: bool,
     /// Wrong password: shown and retry not before this time.
     pub wrong_until: Option<u64>,
+    /// What another device may see, as chosen in the question of the remote view.
+    pub share: Share,
+    /// An accepted offer that waits for the compositor's token.
+    pub held: Option<Held>,
 }
 
 fn safe(question: &Question) -> Answer {
@@ -127,7 +134,7 @@ fn safe(question: &Question) -> Answer {
         }
         Question::Keep { .. } => Answer::Keep(false),
         Question::BtPair(_) => Answer::BtPair(false),
-        Question::Handoff(_) => Answer::Handoff(false),
+        Question::Handoff(_) => Answer::Handoff(HandoffDecision::plain(false)),
         Question::DocSign(_) => Answer::DocSign(false),
         Question::Print(_) => Answer::Print(false),
         Question::Forget(_) => Answer::Forget(false),
@@ -203,6 +210,9 @@ impl Dialogs {
         if let Question::Keep { key, .. } = &question {
             self.queue
                 .retain(|e| !matches!(&e.question, Question::Keep { key: k, .. } if k == key));
+        }
+        if matches!(question, Question::Handoff(_)) {
+            self.share = Share::default();
         }
         self.queue.push(Entry {
             id,

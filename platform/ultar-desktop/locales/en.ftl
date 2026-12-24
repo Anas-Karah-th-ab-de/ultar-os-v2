@@ -626,7 +626,10 @@ desk.app.tasks = Tasks
 desk.app.disks = Drives
 desk.app.manual = Handbook
 dialog.view.title = {name} wants to see and control this screen
-dialog.view.text = The person at {name}, your paired device, will see everything on this screen and can type and click here. You can stop it at any time. Nothing is shown before you allow it.
+dialog.view.text = The person at {name}, your paired device, will see what you choose here and can type and click there. You can stop it at any time. Nothing is shown before you allow it.
+dialog.view.what = What is shown
+dialog.view.screen = Whole screen
+dialog.view.screen.detail = Everything that can be seen here
 dialog.view.accept = Allow
 dialog.view.decline = Deny
 

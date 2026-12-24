@@ -389,7 +389,7 @@ pub fn build(
         Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
         Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Forget(a) => forget(&mut view, root, a)?,
-        Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
+        Question::Handoff(p) => super::handoff::handoff(&mut view, root, (p, &d.share), tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
         Question::Keep { value, .. } => keep(
             &mut view,

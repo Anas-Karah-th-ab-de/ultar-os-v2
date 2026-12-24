@@ -626,7 +626,10 @@ desk.app.tasks = Aufgaben
 desk.app.disks = Datenträger
 desk.app.manual = Handbuch
 dialog.view.title = {name} möchte diesen Bildschirm sehen und steuern
-dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht alles auf diesem Bildschirm und kann hier tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht, was du hier auswählst, und kann dort tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.what = Was gezeigt wird
+dialog.view.screen = Ganzer Bildschirm
+dialog.view.screen.detail = Alles, was hier zu sehen ist
 dialog.view.accept = Erlauben
 dialog.view.decline = Ablehnen
 

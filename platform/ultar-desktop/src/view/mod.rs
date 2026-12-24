@@ -270,6 +270,8 @@ pub enum Target {
     Media(u8),
     /// Continue on another device: the radio group of devices (board MeshSend).
     MeshTargets,
+    /// Remote view: what the other device may see – the screen or one window.
+    ShareWhat,
     /// Continue on another device: send to the chosen device.
     MeshSend,
     /// Continue on another device: cancel.
