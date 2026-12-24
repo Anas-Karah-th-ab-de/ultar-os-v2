@@ -132,6 +132,8 @@ pub struct Inode {
     block: [u8; 60],
     /// What of its content lies behind its fields (`ext4/inline.rs`); `None`: that part of it is broken.
     rest: Option<Vec<u8>>,
+    /// A link whose target stands in `block` (`Ext4::is_fast`).
+    fast: bool,
     #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
     pub mtime: u32,
     /// Owner (32 bits: low half at 2, high half at 0x78) and group (24, 0x7A).
@@ -381,7 +383,7 @@ impl Ext4 {
         block.copy_from_slice(&i[40..100]);
         let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
         let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
-        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, mtime: le32(i, 16) as u32, uid, gid })
+        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), mtime: le32(i, 16) as u32, uid, gid })
     }
 
     /// (logischer Block, physischer Block, Anzahl, nicht initialisiert) of the tree whose root is
@@ -480,7 +482,7 @@ impl Ext4 {
     }
 
     fn link_target(&self, ino: &Inode) -> String {
-        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read_with(ino, 4096, true).unwrap_or_default() };
+        let d = if ino.fast { ino.block[..ino.size.min(60) as usize].to_vec() } else { self.read_with(ino, 4096, true).unwrap_or_default() };
         String::from_utf8_lossy(&d).into_owned()
     }
 
@@ -1432,27 +1434,9 @@ impl Ext4 {
         }
         // neuer Block für das Verzeichnis
         let mut data = self.read_res(&dir, 64 << 20).ok_or(READ_FAILED)?;
-        let mut nb = alloc::vec![0u8; bs];
-        put32(&mut nb, 0, ino);
-        put16(&mut nb, 4, end as u64);
-        nb[6] = name.len() as u8;
-        nb[7] = ftype;
-        nb[8..8 + name.len()].copy_from_slice(name.as_bytes());
-        if self.csum(&sb) {
-            put16(&mut nb, bs - 12 + 4, 12);
-            nb[bs - 12 + 7] = 0xDE;
-        }
-        data.extend_from_slice(&nb);
-        self.set_data(dino, &data)?;
-        // Prüfsumme des neuen (letzten) Blocks
-        let dir = self.inode(dino).ok_or("Lesefehler")?;
-        let draw = self.get_raw(dino)?;
-        if let Some(&last) = self.dir_blocks(&dir).ok_or(READ_FAILED)?.last() {
-            let mut blk = self.block(last)?;
-            self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-            self.put_block(last, &blk)?;
-        }
-        Ok(())
+        let new = htree::pack(&[(ino as u32, ftype, name.as_bytes())], end, bs).ok_or(READ_FAILED)?;
+        data.extend_from_slice(&self.with_tail(&sb, dino, &draw, new));
+        self.set_data(dino, &data)
     }
 
     /// Eintrag entfernen; liefert die Inode-Nummer
@@ -1578,8 +1562,7 @@ impl Ext4 {
         // taken – an early return here left an inode taken that no directory names (e2fsck: unattached)
         let made = (|| -> WResult<()> {
             let sb = self.sb().ok_or("Lesefehler")?;
-            let blk = self.first_dir_block(self.csum(&sb), (ino, dino), &[]).ok_or(READ_FAILED)?;
-            self.store_first_block(&sb, ino, &blk)?;
+            self.store_first_block(&sb, (ino, dino), &[])?;
             self.dir_add(dino, name, ino, 2)
         })();
         if let Err(e) = made {

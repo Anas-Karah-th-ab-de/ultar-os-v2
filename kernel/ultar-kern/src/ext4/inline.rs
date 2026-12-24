@@ -6,7 +6,7 @@
 use super::map::INLINE;
 use super::{le32, put16, put32, Ext4, Inode, WResult, NOT_FOUND, READ_FAILED};
 use alloc::vec::Vec;
-use ultar_ext4::{dirent, inline};
+use ultar_ext4::{dirent, htree, inline};
 
 /// An entry for a directory block: inode, type byte, name.
 type Entry = (u64, u8, Vec<u8>);
@@ -83,54 +83,23 @@ impl Ext4 {
         Ok(())
     }
 
-    /// The first block of a folder: `.`, `..` and `entries`. `None`: they do not fit.
-    pub(super) fn first_dir_block(&self, csum: bool, (ino, parent): (u64, u64), entries: &[Entry]) -> Option<Vec<u8>> {
+    /// Makes the folder `ino` in the folder `parent` one block: `.`, `..` and `entries` (more than fit are an error).
+    pub(super) fn store_first_block(&self, sb: &[u8], (ino, parent): (u64, u64), entries: &[Entry]) -> WResult<()> {
         let bs = self.bs as usize;
-        let end = if csum { bs - 12 } else { bs };
+        let end = if self.csum(sb) { bs - 12 } else { bs };
         let own = [(ino, 2, b".".to_vec()), (parent, 2, b"..".to_vec())];
-        let mut blk = alloc::vec![0u8; bs];
-        let (mut at, mut last) = (0, 0);
-        for (ino, kind, name) in own.iter().chain(entries) {
-            let len = dirent::entry_len(name.len());
-            if at + len > end {
-                return None;
-            }
-            put32(&mut blk, at, *ino);
-            put16(&mut blk, at + 4, len as u64);
-            blk[at + 6] = name.len() as u8;
-            blk[at + 7] = if self.form.kinds { *kind } else { 0 };
-            blk[at + 8..at + 8 + name.len()].copy_from_slice(name);
-            (last, at) = (at, at + len);
-        }
-        put16(&mut blk, last + 4, (end - last) as u64);
-        if csum {
-            put16(&mut blk, bs - 12 + 4, 12);
-            blk[bs - 12 + 7] = 0xDE;
-        }
-        Some(blk)
-    }
-
-    /// Makes `blk` the only block of the folder `ino`, with its checksum.
-    pub(super) fn store_first_block(&self, sb: &[u8], ino: u64, blk: &[u8]) -> WResult<()> {
-        self.set_data(ino, blk)?;
-        let raw = self.get_raw(ino)?;
-        let dir = self.inode(ino).ok_or(READ_FAILED)?;
-        if let Some(&b0) = self.dir_blocks(&dir).ok_or(READ_FAILED)?.first() {
-            let mut b = self.block(b0)?;
-            self.dir_tail_csum(sb, ino, &raw, &mut b);
-            self.put_block(b0, &b)?;
-        }
-        Ok(())
+        let kind = |k: u8| if self.form.kinds { k } else { 0 };
+        let all: Vec<_> = own.iter().chain(entries).map(|e| (e.0 as u32, kind(e.1), e.2.as_slice())).collect();
+        let blk = htree::pack(&all, end, bs).ok_or(READ_FAILED)?;
+        self.set_data(ino, &self.with_tail(sb, ino, &self.get_raw(ino)?, blk))
     }
 
     /// Gives the folder `dino`, which lies in its inode, a block: a new name goes there.
     pub(super) fn dir_to_block(&self, sb: &[u8], dino: u64) -> WResult<()> {
         let dir = self.inode(dino).ok_or(READ_FAILED)?;
         let entries = dir.inline_entries().ok_or(READ_FAILED)?;
-        let parent = le32(&dir.block, 0);
         // (an inode has no more room than a block)
-        let blk = self.first_dir_block(self.csum(sb), (dino, parent), &entries).ok_or(READ_FAILED)?;
-        self.store_first_block(sb, dino, &blk)
+        self.store_first_block(sb, (dino, le32(&dir.block, 0)), &entries)
     }
 
     /// Takes the entry `name` out of the folder `dino`, which lies in its inode; its inode number. Where it is: a

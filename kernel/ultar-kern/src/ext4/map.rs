@@ -52,12 +52,10 @@ impl Ext4 {
     /// All blocks an inode has, to give them back: its content and the blocks that lead there.
     pub(super) fn inode_blocks(&self, raw: &[u8]) -> Runs {
         let flags = le32(raw, 32);
-        // a fast symbolic link keeps its target where a file has its map and owns no block (i_blocks counts
-        // nothing but the block of its attributes): those bytes are no block numbers and must never be freed
-        // as such. Nor are the numbers of a device there, and pipes and sockets have none
+        // the target of a fast link is no list of block numbers and must never be freed as such. Nor are the
+        // numbers of a device there, and pipes and sockets have none
         let kind = le16(raw, 0) & 0xF000;
-        let fast = kind == 0xA000 && flags & EXTENTS == 0 && le32(raw, 0x1C) <= self.attr_sectors(raw);
-        if flags & INLINE != 0 || fast || !matches!(kind, 0x8000 | 0x4000 | 0xA000) {
+        if flags & INLINE != 0 || self.is_fast(raw) || !matches!(kind, 0x8000 | 0x4000 | 0xA000) {
             return Runs::new();
         }
         if flags & EXTENTS == 0 {
@@ -123,6 +121,12 @@ impl Ext4 {
     fn numbered(&self, raw: &[u8]) -> Option<(Runs, Runs)> {
         let (data, tree) = blockmap::read(&raw[40..100], self.bs, (u64::MAX, self.blocks), &mut |b| self.read_blocks(b, 1))?;
         Some((data.iter().map(|e| (e.disk_block, e.blocks)).collect(), tree))
+    }
+
+    /// Whether the inode `raw` is a link whose target stands where others have their map: `i_blocks` counts nothing
+    /// but the block of its attributes (this is how Linux tells them apart).
+    pub(super) fn is_fast(&self, raw: &[u8]) -> bool {
+        le16(raw, 0) & 0xF000 == 0xA000 && le32(raw, 32) & (EXTENTS | INLINE) == 0 && le32(raw, 0x1C) <= self.attr_sectors(raw)
     }
 
     /// 512-byte sectors of the block that holds an inode's attributes (`i_file_acl`): counted in `i_blocks`.

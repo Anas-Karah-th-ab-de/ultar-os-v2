@@ -356,3 +356,64 @@ fn the_first_file_over_2_gib_is_noted() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Volumes prepared by hand – maps that name anything, broken attributes and folders in the inode, wrong
+/// fields everywhere: every call ends with an answer, never with a panic (an overflow is one here), a loop
+/// or a list no memory holds.
+#[test]
+fn damaged_old_volumes_never_stop_the_kernel() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("alt-schaden");
+    let src = dir.join("src");
+    std::fs::create_dir_all(src.join("ordner")).unwrap();
+    for (name, len) in [("ordner/a", 40), ("ordner/b", 90), ("mittel", 20_000), ("gross", 400_000), ("weg", 300_000)] {
+        std::fs::write(src.join(name), bytes(len, len)).unwrap();
+    }
+    std::os::unix::fs::symlink("y".repeat(70), src.join("lang")).unwrap();
+    let mut seed = 0x2026_1224_0309u64;
+    let mut below = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for (kind, opts) in [
+        ("ext2", ["-b", "1024", "-O", "^resize_inode"]),
+        ("ext3", ["-b", "1024", "-J", "size=1"]),
+        ("ext4", ["-b", "1024", "-O", "inline_data,^extent,^64bit,^has_journal,^metadata_csum"]),
+        ("ext4", ["-b", "1024", "-O", "inline_data,^has_journal,^metadata_csum"]),
+    ] {
+        let img = mkfs_as(kind, &dir, &opts, "4M", Some(&src));
+        let good = std::fs::read(&img).unwrap();
+        // the bytes that are set in the first 1.5 MiB: superblock, descriptors, inodes, maps, folders
+        let set: Vec<usize> = (1024..1536 << 10).filter(|&i| good[i] != 0).collect();
+        let inodes: Vec<usize> = set.iter().copied().filter(|i| *i < 128 << 10).collect();
+        for round in 0..400 {
+            let mut bad = good.clone();
+            for _ in 0..1 + below(12) {
+                let at = if below(3) == 0 { set[below(set.len())] } else { inodes[below(inodes.len())] };
+                bad[at + below(4)] = [0, 1, 0x80, 0xFF, below(256) as u8][below(5)];
+            }
+            crate::set_disk(bad);
+            let Some(fs) = Ext4::probe(0, 0) else { continue };
+            let open = fs.open_rw();
+            for name in ["", "ordner", "ordner/a", "ordner/b", "mittel", "gross", "weg", "lang"] {
+                let _ = (fs.link_at(name), fs.layout(name, 0).map(|l| l.runs.len()));
+                let _ = fs.lookup(name).map(|(_, n)| (fs.read_res(&n, 1 << 20), fs.entries(&n)));
+            }
+            if !open {
+                continue;
+            }
+            if let Ok(mut grown) = fs.spool_open("gross") {
+                let _ = fs.spool_overwrite(&mut grown.spool, 100, &[1; 5000]);
+                let _ = fs.spool_append(&mut grown.spool, &grown.tail);
+                let _ = fs.spool_finish(grown.spool, grown.size);
+            }
+            let _ = fs.truncate("gross", 20_000);
+            let _ = (fs.unlink("weg"), fs.unlink("lang"), fs.unlink("ordner/a"));
+            let _ = (fs.write_file("ordner/neu", b"neu"), fs.write_file("mittel", &bytes(50_000, round)));
+            let _ = (fs.mkdir("ordner/tief"), fs.rename_dir("ordner", "umzug"), fs.settle());
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
