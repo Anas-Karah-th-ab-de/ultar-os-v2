@@ -335,8 +335,10 @@ pub struct State {
     pub outputs: Outputs,
     /// Clipboard.
     pub clipboard: Clipboard,
-    /// Drag and drop inside a window.
+    /// Drag and drop.
     pub drags: crate::drag::Drags,
+    /// Data on its way, of the clipboard and of drops.
+    pub transfers: crate::transfers::Transfers,
     /// Text fields.
     pub texts: crate::textinput::TextInputs,
     /// Serials.

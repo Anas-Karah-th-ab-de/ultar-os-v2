@@ -5,7 +5,7 @@ use crate::args::{Args, SOCKET_NAME};
 use crate::msg::{Lang, Msg};
 use crate::seat::{Keymap, Seat};
 use crate::state::{Objects, Serials, State};
-use crate::{data, events, limits};
+use crate::{events, limits, transfers};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::os::fd::AsFd;
 use std::path::PathBuf;
@@ -61,7 +61,7 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         // An error here is the poll itself failing; the next round retries.
         let _ = display.dispatch_clients(&mut state);
         native_events(&mut state);
-        data::pump(&mut state);
+        transfers::pump(&mut state);
         let _ = display.flush_clients();
         if state.native_failed {
             eprintln!("ultar-wayland: {}", Msg::CompositorGone.text(lang));
@@ -116,6 +116,7 @@ fn setup(
         outputs: Default::default(),
         clipboard: Default::default(),
         drags: Default::default(),
+        transfers: Default::default(),
         texts: Default::default(),
         serials: Serials::default(),
         start: Instant::now(),
@@ -168,7 +169,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
 
 /// Sleeps until something is ready (or a tick passed).
 fn wait(display: &Display<State>, listener: &ListeningSocket, state: &State) {
-    let extra = data::poll_fds(state);
+    let extra = transfers::poll_fds(state);
     let mut fds = vec![
         PollFd::from_borrowed_fd(display.as_fd(), PollFlags::IN),
         PollFd::from_borrowed_fd(listener.as_fd(), PollFlags::IN),
