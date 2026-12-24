@@ -9652,6 +9652,7 @@ name = "ultar-editor"
 version = "0.9.10"
 dependencies = [
  "spellbook",
+ "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",

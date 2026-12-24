@@ -6,10 +6,14 @@
 use crate::docx::{esc, zip_write};
 use std::io::Read;
 
+mod lossy;
 mod sheet_in;
 mod sheet_out;
 mod styles_in;
 mod styles_out;
+mod theme;
+
+pub use self::lossy::{lossy_features, FEATURES};
 
 use self::sheet_in::read_sheet;
 use self::sheet_out::sheet_xml;

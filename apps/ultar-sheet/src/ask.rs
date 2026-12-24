@@ -9,7 +9,9 @@ use crate::recover::{Found, Recovery};
 use std::path::PathBuf;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
 
@@ -61,6 +63,8 @@ pub enum Ask {
     Rename(usize),
     /// A copy of unsaved changes of an earlier run.
     Recover(Found),
+    /// The file holds parts a save here loses.
+    Lossy,
     /// The assistant wants to change the workbook: what it wants.
     Agent(String),
 }
@@ -124,6 +128,12 @@ impl SheetApp {
                 field: None,
                 message: Some(Label::key("sheet.recover.message")),
             },
+            Ask::Lossy => DialogParts {
+                title: Label::key("sheet.lossy.title"),
+                ok_key: "sheet.lossy.ok",
+                field: None,
+                message: Some(self.lossy_message(&name)),
+            },
             Ask::Agent(what) => DialogParts {
                 title: Label::key("sheet.agent.title"),
                 ok_key: "sheet.agent.allow",
@@ -141,8 +151,9 @@ impl SheetApp {
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(parts.title))?;
         if let Some(m) = parts.message {
-            self.ui
-                .add(dialog, Text::new(m).color(ColorRole::TextMuted))?;
+            let long = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+            let text = Text::new(m).color(ColorRole::TextMuted).spec(long);
+            self.ui.add(dialog, text)?;
         }
         if let Some((key, text)) = parts.field {
             let f = TextField::new(Label::key(key)).labelled().text(&text);
@@ -156,11 +167,11 @@ impl SheetApp {
             Ask::Agent(_) => "sheet.agent.deny",
             _ => "sheet.ask.cancel",
         };
-        let cancel = self.ui.add(
-            row,
-            Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain),
-        )?;
-        self.nodes.dialog_cancel = Some(cancel);
+        // (a notice has only "OK")
+        if ask != Ask::Lossy {
+            let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
+            self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
+        }
         let discard = match ask {
             Ask::Unsaved(_) => Some("sheet.ask.discard"),
             Ask::Outside(_) => Some("sheet.outside.overwrite"),
@@ -178,7 +189,8 @@ impl SheetApp {
         self.ui.set_default_action(dialog, Some(ok))?;
         if !matches!(ask, Ask::Recover(_)) {
             // Escape is the neutral answer – never "discard the recovery copy"
-            self.ui.set_cancel_action(dialog, Some(cancel))?;
+            let neutral = self.nodes.dialog_cancel.or(self.nodes.dialog_ok);
+            self.ui.set_cancel_action(dialog, neutral)?;
         }
         self.ui.open_dialog(dialog)?;
         if let Some(f) = self.nodes.dialog_field {
@@ -194,8 +206,7 @@ impl SheetApp {
             self.ask = Some(Ask::Name(then));
             return self.rebuild();
         }
-        let untitled = || format!("{}.xlsx", self.t("sheet.untitled"));
-        let name = self.core.book.name().unwrap_or_else(untitled);
+        let name = self.suggested_name();
         self.waiting.picking = Some(Picking::Save(then));
         self.ask = None;
         self.out.push(Out::PickSave(name));
@@ -337,8 +348,10 @@ impl SheetApp {
                 self.upkeep.recovery.clear();
                 self.core = crate::core::Core::new(book);
                 self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
+                self.core.book.lossy = opened.lossy;
                 self.state = State::Ready;
                 self.ask = None;
+                self.warn_lossy();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),
@@ -463,6 +476,7 @@ impl SheetApp {
                 }
                 Err(e) => self.say_failed(&self.t("sheet.recover.title"), e),
             },
+            Ask::Lossy => {}
             Ask::Agent(_) => {
                 let reply = self.core.agent_answer(true);
                 self.waiting.agent_reply = Some(reply);
@@ -542,6 +556,7 @@ impl SheetApp {
                 ActionKind::Closed if matches!(self.ask, Some(Ask::Recover(_))) => {
                     self.rebuild()?;
                 }
+                ActionKind::Closed if self.ask == Some(Ask::Lossy) => self.answer_ok()?,
                 ActionKind::Closed if self.tools_open => {
                     self.tools_open = false;
                     self.rebuild()?;

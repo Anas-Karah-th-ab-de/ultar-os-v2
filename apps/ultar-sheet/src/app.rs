@@ -291,6 +291,7 @@ impl SheetApp {
             Ok(o) => {
                 let mut book = Book::of(o.book, Some(path.clone()), o.format);
                 book.stamp = o.stamp;
+                book.lossy = o.lossy;
                 self.core = Core::new(book);
                 self.waiting.saves.forget();
                 let dir = self.upkeep.recovery.dir().to_owned();
@@ -309,6 +310,7 @@ impl SheetApp {
                         self.core.sel.select(r, c);
                     }
                 }
+                self.warn_lossy();
                 self.offer_recovery(&path);
             }
             Err(DocError::TooBig) => self.state = State::TooBig,

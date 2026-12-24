@@ -26,16 +26,60 @@ impl crate::book::Book {
         stamp::changed(self.stamp, self.file_stamp())
     }
 
+    /// Whether saving asks for a new file: this one was handed over for reading only, or it is
+    /// a kind this app does not write (`.xlsm`), or – handed over open – it holds parts a save
+    /// would lose, and there is no place beside it here for a copy of the original.
+    fn needs_new_file(&self) -> bool {
+        let written = self.name().is_none_or(|name| file::storable(&name));
+        self.is_read_only() || !written || (self.is_kept() && !self.lossy.is_empty())
+    }
+
     /// The workbook was written as `format`; the next save writes it the same way.
     fn stored(&mut self, format: Format, saved: &file::Saved) {
         self.format = match (format, saved.encoding_changed) {
             (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
             (f, _) => f,
         };
+        // the file is this app's own now
+        self.lossy.clear();
     }
 }
 
 impl SheetApp {
+    /// Says once, when a workbook is opened, what a save here would lose.
+    pub(crate) fn warn_lossy(&mut self) {
+        if !self.core.book.lossy.is_empty() {
+            self.ask = Some(Ask::Lossy);
+        }
+    }
+
+    /// The parts by name, and where the original stays.
+    pub(crate) fn lossy_message(&self, name: &str) -> Label {
+        let parts = self.core.book.lossy.iter();
+        let parts: Vec<String> = parts.map(|k| self.t(&format!("sheet.lossy.{k}"))).collect();
+        let parts = parts.join(", ");
+        if self.core.book.needs_new_file() {
+            return Label::key_with("sheet.lossy.new_file", &[("parts", &parts)]);
+        }
+        let path = std::path::Path::new(name);
+        let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy();
+        let (stem, ending) = (part(path.file_stem()), part(path.extension()));
+        let copy = format!("{stem}.original.{ending}");
+        Label::key_with("sheet.lossy.message", &[("parts", &parts), ("copy", &copy)])
+    }
+
+    /// The name "save as" starts with: the workbook's, with an ending this app writes.
+    pub(crate) fn suggested_name(&self) -> String {
+        match self.core.book.name() {
+            Some(name) if file::storable(&name) => name,
+            Some(name) => {
+                let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+                format!("{stem}.xlsx")
+            }
+            None => format!("{}.xlsx", self.t("sheet.untitled")),
+        }
+    }
+
     /// Saves to the workbook's file (asks for a name when it has none, and asks first when
     /// another program changed the file), then does `then`.
     pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
@@ -76,7 +120,7 @@ impl SheetApp {
     /// Saves to the workbook's file as it is now (asks for a name when it has none), then
     /// does `then`; [`SheetApp::save`] asks first when another program changed the file.
     pub(crate) fn save_over(&mut self, then: Then) -> Result<(), UiError> {
-        if self.core.book.is_read_only() {
+        if self.core.book.needs_new_file() {
             return self.ask_name(then);
         }
         if self.core.book.is_kept() {
@@ -125,7 +169,16 @@ impl SheetApp {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let format = self.format_for(&path);
-        match file::save(&path, &self.core.book.wb, format, self.core.book.active) {
+        let book = &self.core.book;
+        // over a file with parts this app loses: the original stays beside it
+        let loses = !book.lossy.is_empty() && book.path.as_ref() == Some(&path);
+        let kept = if loses {
+            file::keep_original(&path)
+        } else {
+            Ok(())
+        };
+        let saved = kept.and_then(|()| file::save(&path, &book.wb, format, book.active));
+        match saved {
             Ok(saved) => {
                 self.core.book.set_path(path.clone());
                 self.was_saved(&name, format, &saved, Some(&path), then)?;

@@ -111,6 +111,8 @@ pub struct Opened {
     pub format: Format,
     /// How the file looked when it was read (`None`: not read from a path).
     pub stamp: Option<ultar_office::stamp::Stamp>,
+    /// What the file holds that a save here loses (`ultar_office::xlsx::lossy_features`).
+    pub lossy: Vec<&'static str>,
 }
 
 /// The separator of delimited text: the one that is most frequent in the first line.
@@ -142,6 +144,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
                 book,
                 format: Format::Xlsx,
                 stamp: None,
+                lossy: xlsx::lossy_features(bytes),
             }),
             Err(e) if e == xlsx::TOO_LARGE => Err(DocError::TooBig),
             Err(_) => Err(DocError::Damaged),
@@ -165,6 +168,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
             eol,
         },
         stamp: None,
+        lossy: Vec::new(),
     })
 }
 
@@ -257,6 +261,19 @@ pub fn write_bytes(
 /// Writes `bytes` to `path` through a temporary file in the same folder and a rename.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
     ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
+}
+
+/// Keeps the workbook at `path` as `<name>.original.<ending>` beside it (once): it holds parts
+/// a save here loses.
+pub fn keep_original(path: &Path) -> Result<(), DocError> {
+    let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, ending) = (part(path.file_stem()), part(path.extension()));
+    let copy = path.with_file_name(format!("{stem}.original.{ending}"));
+    if std::fs::symlink_metadata(&copy).is_ok() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
+    write_atomic(&copy, &bytes)
 }
 
 /// Saves `wb` to `path`.

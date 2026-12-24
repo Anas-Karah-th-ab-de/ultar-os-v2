@@ -93,6 +93,8 @@ pub struct Book {
     pub format: Format,
     /// How the file looked when it was read or last saved here (`crate::saving`).
     pub stamp: Option<ultar_office::stamp::Stamp>,
+    /// What the file holds that a save here loses (`crate::saving`).
+    pub lossy: Vec<&'static str>,
     calc: Calc,
     undo: Vec<Step>,
     redo: Vec<Step>,
@@ -120,6 +122,7 @@ impl Book {
             kept: None,
             format,
             stamp: None,
+            lossy: Vec::new(),
             calc: Calc::new(excel_now()),
             undo: Vec::new(),
             redo: Vec::new(),
