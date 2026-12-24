@@ -211,7 +211,11 @@ fn machine(m: u16) -> String {
 
 /// The sections of the image: the form the loader needs (name, address, sizes) and, beside it,
 /// the reverse-engineering view (rights and entropy of the on-disk bytes).
-fn read_sections(b: &Bytes, sections_at: usize, count: u16) -> Option<(Vec<Section>, Vec<SecInfo>)> {
+fn read_sections(
+    b: &Bytes,
+    sections_at: usize,
+    count: u16,
+) -> Option<(Vec<Section>, Vec<SecInfo>)> {
     let mut sections = Vec::new();
     let mut secs = Vec::new();
     for i in 0..usize::from(count.min(96)) {
