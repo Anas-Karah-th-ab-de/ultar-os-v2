@@ -41,6 +41,8 @@ bus         = [
     "launcher.uninstall",
     "launcher.free_items",
     "launcher.free",
+    "launcher.cache_items",    # the cache folders of apps that do not run
+    "launcher.cache_free",
     "launcher.history",        # the versions of an installed app (app page, card "Versions")
     "launcher.rollback",       # back to the kept version; the launcher asks an administrator first
     "launcher.store",          # the installer UI (§7.3): new apps, updates with new rights and removals after a question

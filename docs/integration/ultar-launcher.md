@@ -171,6 +171,8 @@ while the log service is away (`ultar_init::output::Forwarder`); the launcher's 
 Status pipe: number in `ULTAR_CELL_STATUS_FD`, lines `CELL`, `READY`, `FAIL`, `EXIT`, `SIGNAL` (first end wins;
 a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
+`XDG_CACHE_HOME=/data/.cache` (what the app can make again: the app makes the folder, the launcher may empty it
+while the app does not run, `src/caches.rs`, `launcher.cache_items`/`cache_free`),
 `ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
 docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
 first start only); the person's look (`src/look.rs`): `ULTAR_LANG` (`ar`, `en` or the tag of a language pack),

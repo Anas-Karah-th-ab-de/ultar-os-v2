@@ -118,6 +118,7 @@ fn environment(
     };
     let mut env = vec![
         ("PATH".to_owned(), PATH.to_owned()),
+        crate::caches::variable(&home),
         ("HOME".to_owned(), home),
         ("TMPDIR".to_owned(), tmp),
         ("ULTAR_APP_ID".to_owned(), id.to_string()),
