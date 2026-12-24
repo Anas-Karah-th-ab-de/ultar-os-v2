@@ -303,19 +303,18 @@ impl Driver for Drv {
 
 impl Nic {
     /// Collect TX completions: every completion frees the slots up to its descriptor.
+    /// Takes at most one ring of completions per call: a device that never stops reporting must not hold the core.
     fn reap_tx(&mut self) {
-        loop {
+        for _ in 0..TXN {
             let d = self.tx_comp.desc(self.tx_comp.next);
             let w3 = m32(d + 12);
             if w3 >> 31 != self.tx_comp.gen {
                 break;
             }
             fence(Ordering::SeqCst);
-            let idx = (m32(d) & 0xfff) as usize;
-            // slots from the oldest busy one up to `idx` are done
+            // slots from the oldest busy one up to the one named are done; a slot not under way is not believed
             let oldest = (self.tx.next + TXN - self.tx_busy) % TXN;
-            let done = (idx + TXN - oldest) % TXN + 1;
-            self.tx_busy = self.tx_busy.saturating_sub(done);
+            self.tx_busy -= ultar_ringe::vmxnet3::gesendet(m32(d), oldest, self.tx_busy, TXN).unwrap_or(0);
             self.tx_comp.advance();
         }
     }
@@ -369,7 +368,8 @@ impl NetDev for Nic {
         Ok(())
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
-        loop {
+        // (at most both rings' worth of unusable completions per call, see `reap_tx`)
+        for _ in 0..2 * RXN {
             let c = self.rx_comp.desc(self.rx_comp.next);
             let w3 = m32(c + 12);
             if w3 >> 31 != self.rx_comp.gen {
@@ -379,20 +379,15 @@ impl NetDev for Nic {
             let w0 = m32(c);
             let w2 = m32(c + 8);
             self.rx_comp.advance();
-            let idx = (w0 & 0xfff) as usize;
             // rqID: 0 = ring 0 of queue 0, 1 (= numRxQueues) = its ring 1
             let k = usize::from((w0 >> 16) & 0x3ff != 0);
-            let (sop, eop) = (w0 & (1 << 14) != 0, w0 & (1 << 15) != 0);
-            let len = (w2 & 0x3fff) as usize;
-            let err = w2 & (1 << 14) != 0;
-            let src = self.rx_bufs[k] + (idx * BUF) as u64;
-            let mut got = None;
-            if sop && eop && !err && len > 0 {
-                let n = len.min(buf.len());
-                // SAFETY: the device completed slot `idx`; its buffer holds `len` <= BUF bytes.
+            let got = ultar_ringe::vmxnet3::empfang(w0, w2, RXN, BUF).map(|r| {
+                let n = r.laenge.min(buf.len());
+                let src = self.rx_bufs[k] + (r.platz * BUF) as u64;
+                // SAFETY: `empfang` checked slot < RXN and length <= BUF: inside the ring's RXN buffers of BUF bytes.
                 unsafe { core::ptr::copy_nonoverlapping(src as *const u8, buf.as_mut_ptr(), n) };
-                got = Some(n);
-            }
+                n
+            });
             // give a buffer back: the free slot of the ring takes its own buffer
             let ring = &mut self.rx[k];
             let slot = ring.next;
@@ -403,5 +398,6 @@ impl NetDev for Nic {
                 return got;
             }
         }
+        None
     }
 }
