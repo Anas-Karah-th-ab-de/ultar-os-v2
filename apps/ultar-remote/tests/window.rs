@@ -273,7 +273,7 @@ fn the_keyboard_is_at_the_other_device_until_the_person_goes_to_the_toolbar() {
     assert_eq!(app.ui.focused(), Some(find(&mut app, "remote.keys")));
     tap(&mut app, Key::Enter, false);
     tap(&mut app, Key::Escape, false);
-    assert!(!app.takes_keys(), "the menu closed, the toolbar has it still");
+    assert!(!app.takes_keys(), "only the menu is closed");
     tap(&mut app, Key::Escape, false);
     assert!(app.takes_keys());
     // a press on the picture that closes the menu does only that

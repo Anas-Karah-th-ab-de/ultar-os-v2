@@ -11,8 +11,9 @@ use ultar_surface::proto::{Request, WindowState};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::event::ActionKind;
 use ultar_ui::geom::Rect;
+use ultar_ui::layout::{Flex, Padding};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{ColorRole, InputMode, ThemeKind};
+use ultar_ui::tokens::{ColorRole, InputMode, Space, ThemeKind};
 use ultar_ui::ui::Ui;
 use ultar_ui::widgets::{Button, Label, TextField};
 use ultar_ui::{Lang, Size};
@@ -38,7 +39,10 @@ fn open(socket: &Path, title: &str) -> UiWindow {
     let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
     let tr = ultar_i18n::Translator::new(Lang::En);
     let mut ui = Ui::new(env, InputMode::Pointer, Size::new(420.0, 260.0), tr).unwrap();
+    // green at every edge: the test finds the picture of the window by it
     ui.set_background(ColorRole::Success);
+    let edge = Padding::all(Space::S24);
+    ui.set_root_flex(Flex::column().padding(edge).gap(Space::S12));
     UiWindow::new(client, &WindowConfig::toplevel(title), ui).unwrap()
 }
 
