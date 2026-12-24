@@ -282,7 +282,8 @@ class Laeufer:
             if gruppe:
                 zeilen.append(f"::error title={'Umgebung' if wort else 'Tor rot'}::{tor.name}: {wort}{grund}")
                 zeilen.append(f"::group::{tor.name}: Ausgabe (vollständig im Artefakt unter tore/{tor.ordner}/)")
-            zeilen += text.splitlines()[-400:]
+            # set in: the ok and FAIL lines inside a gate are none of this run (stabilitaet.py, nachweise.py read those)
+            zeilen += ["    " + z for z in text.splitlines()[-400:]]
             zeilen += ["::endgroup::"] if gruppe else []
         print("\n".join(zeilen), flush=True)
 
@@ -389,7 +390,17 @@ def platz_zahl():
     if os.environ.get("ULTAR_KVM", "1") == "0" or not os.access("/dev/kvm", os.R_OK | os.W_OK):
         return 1    # pure emulation takes the processors itself
     n = len(os.sched_getaffinity(0))
-    return 3 if n >= 10 else 2 if n >= 6 else 1
+    frei = int(re.search(r"^MemAvailable:\s+(\d+)", open("/proc/meminfo").read(), re.M).group(1)) >> 20
+    # a machine of a gate has up to 4 GiB, some gates run two; the shares are laid out for three (verteilen)
+    return max(1, min(3 if n >= 10 else 2 if n >= 6 else 1, frei // 6))
+
+
+def teil_von(tore, lauf, teile, teil):
+    """The gates of one share. What is switched off costs no time: the shares are laid out without it (the fast lane
+    leaves out the longest ones), and the first share reports it."""
+    tore = [t for t in tore if t.lauf == lauf]
+    aus = [t for t in tore if t.aus and os.environ.get(t.aus, "1") == "0"]
+    return verteilen([t for t in tore if t not in aus], teile)[teil - 1] + (aus if teil == 1 else [])
 
 
 def argument(argv, name, vorgabe=None):
@@ -417,7 +428,7 @@ def main(argv):
             return 2
         tore = [t for t in tore if t.name in namen]
     elif teil:
-        tore = verteilen([t for t in tore if t.lauf == (lauf or "kern")], teile)[int(teil) - 1]
+        tore = teil_von(tore, lauf or "kern", teile, int(teil))
     laeufer = Laeufer(["bash", "tools/kern-test/ci.sh", "--befehl"], ["bash", "tools/kern-test/vorbau.sh"],
                       os.path.join(WURZEL, os.environ.get("TORE", "out/tore")), neben, muster_lesen(), bool(os.environ.get("CI")))
     signal.signal(signal.SIGTERM, laeufer.abbruch)

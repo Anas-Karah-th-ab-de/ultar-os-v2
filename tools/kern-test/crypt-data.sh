@@ -7,6 +7,10 @@
 # Needs: cryptsetup, sudo, mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# the mapping ultar-crypt-t is one for the whole computer: a gate of another runner on it waits (the lock is on the program
+# file, which every user may read)
+exec 7<"$(command -v cryptsetup)"
+flock -w 900 7 || { echo "UMGEBUNG: another gate of this computer has kept the LUKS test mapping for 15 minutes"; exit 75; }
 W="$(mktemp -d)"
 trap 'sudo -n cryptsetup close ultar-crypt-t 2>/dev/null || true; rm -rf "$W"' EXIT
 # a command that stops the script under `set -e` writes its own FAIL line (CI 21.12.2026: a missing TEMPO line

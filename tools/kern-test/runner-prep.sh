@@ -2,8 +2,8 @@
 # Prepares the owner's permanent runner (labels self-hosted, ultar-kvm; Linux X64 with KVM) for the QEMU
 # jobs of .github/workflows/ci.yml and says plainly what is missing, before an hour of tests starts:
 #   1. leftovers of an earlier run: scripts of a job that is gone (tools/ci/reste-beenden.sh), QEMU processes
-#      started from this workspace, the LUKS test mapping of
-#      crypt-data.sh, untracked files and out/ (cleared here at the start, never at the end of a job: the
+#      started from this workspace, the LUKS test mappings of
+#      crypt-data.sh and luks-interop.sh, untracked files and out/ (cleared here at the start, never at the end of a job: the
 #      logs of a failed run stay in out/ until the next run), build directories (target/) only when they
 #      have grown beyond TARGET_MAX_GB together;
 #   2. the Ubuntu packages named as arguments: only the missing ones are installed (needs `sudo -n`);
@@ -33,8 +33,13 @@ if pgrep -f "qemu-system-x86_64.*$ws/" >/dev/null 2>&1; then
   pkill -9 -f "qemu-system-x86_64.*$ws/" || true
   echo "prep: ended QEMU processes of an earlier run"
 fi
-if [ "$have_sudo" = 1 ] && [ -e /dev/mapper/ultar-crypt-t ]; then
-  sudo -n cryptsetup close ultar-crypt-t 2>/dev/null && echo "prep: closed the LUKS test mapping of an earlier run"
+# another runner of this computer may be using them right now: crypt-data.sh and luks-interop.sh hold this lock
+if [ "$have_sudo" = 1 ] && command -v cryptsetup >/dev/null; then
+  for m in ultar-crypt-t ultar-luks-t1 ultar-luks-t2; do
+    [ -e "/dev/mapper/$m" ] || continue
+    ( flock -n 7 || { echo "prep: $m belongs to a gate of another runner, left alone"; exit; }
+      sudo -n cryptsetup close "$m" 2>/dev/null && echo "prep: closed the LUKS test mapping $m of an earlier run" ) 7<"$(command -v cryptsetup)"
+  done
 fi
 # untracked files of earlier checkouts go; the build directories stay (they make the next build fast)
 # out/foreign-linux is built as root (mmdebstrap, foreign-e2e.sh): on the own (self-hosted) runners the files of an

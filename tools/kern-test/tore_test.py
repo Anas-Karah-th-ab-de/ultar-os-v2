@@ -108,6 +108,7 @@ def pruefe_urteile(ort):
     assert "ok    GRUEN: ALLES OK (3 checks) [" in text and "ok    GRUEN: ALLES OK (zweite) [" in text, text
     assert re.search(r"^FAIL  NETZ2: UMGEBUNG, nicht der Code: E: Failed to fetch", text, re.M), text
     assert re.search(r"^FAIL  WERKZEUG: es fehlt gibt-es-nicht", text, re.M) and re.search(r"^FAIL  ABGESCHALTET", text, re.M), text
+    assert "\n    FAIL  etwas\n" in text, "the lines of a red gate are set in: other tools count FAIL lines"
     assert "TORE: 4 gelaufen und grün, 6 rot, 1 an der Umgebung gescheitert, 1 ohne Werkzeug ausgelassen, 1 abgeschaltet, 0 nicht gelaufen" in text, text
     # the protocol a script removed is there for a red gate, and gone for a green one
     def protokoll(tor):
@@ -144,6 +145,15 @@ def pruefe_teile():
     a = tore.verteilen(tafel, 5)
     assert sorted(t.name for x in a for t in x) == sorted(t.name for t in tafel), "a gate lost or doubled"
     assert [[t.name for t in x] for x in tore.verteilen(list(reversed(tafel)), 5)] == [[t.name for t in x] for x in a], "depends on the order"
+    # a gate that is switched off does not shape the shares, and exactly one share reports it
+    lang = tore.Tor("LANG\t9000\taus=LANG_AN")
+    os.environ["LANG_AN"] = "0"
+    try:
+        b = [tore.teil_von([*tafel, lang], "kern", 5, i) for i in range(1, 6)]
+        assert [[t.name for t in x if t is not lang] for x in b] == [[t.name for t in x] for x in a], "an idle gate moved others"
+        assert sum(lang in x for x in b) == 1, "a gate that is off is reported once"
+    finally:
+        del os.environ["LANG_AN"]
     laengen = [tore.dauer(x, 3) for x in a]
     assert max(laengen) <= 1.15 * min(laengen), laengen
     for schlecht in ("X\t1\tgibtsnicht", "X\t1\tbraucht"):
