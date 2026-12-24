@@ -199,21 +199,23 @@ ins_lager() { # <folder> <place>
     ls -1dt "$LAGER"/baum-* 2>/dev/null | tail -n +5 | xargs -r rm -rf
   else rm -rf "$neu"; echo "vorbau: nicht ins Lager gelegt ($LAGER)"; fi
 }
-bauen() { # <piece> <target>: in a shell of its own, the lock of the store closed (sccache would keep it)
+bauen() { # <piece> <target>: the lock of the store closed (sccache would keep it)
   rm -rf "$2"; mkdir -p "$2"
+  # a bash of its own: in a subshell before `||` bash ignores `set -e`, and a build that broke in the middle went on and
+  # counted as done (24.12.2026, found in the first run: the programs were missing and the piece had none)
   local rc=0
-  ( set -euo pipefail; trap 'echo "vorbau.sh: $BASH_COMMAND endete mit $?"' ERR; "bau_$1" "$2" ) 8<&- || rc=$?
+  bash "$REPO/tools/kern-test/vorbau.sh" --bau "$1" "$2" 8<&- || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   (cd "$2" && find . -type f ! -name SUMMEN -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SUMMEN)
 }
 # what gates look for at its usual place: the shipped kernel, the test kernel, the test image, the ring-3 programs
 auslegen() {
   [ "$1" = kern ] || return 0
-  mkdir -p "$KERNZIEL/x86_64-unknown-uefi/release" "$KERNZIEL/konsole" out
-  cp --remove-destination "$2/ultar-kern.efi" "$KERNZIEL/x86_64-unknown-uefi/release/ultar-kern.efi"
-  cp --remove-destination "$2/konsole.efi" "$KERNZIEL/konsole/ultar-kern.efi"
-  cp --remove-destination --sparse=always "$2/esp.img" out/ultar-kern-esp.img
-  cp --remove-destination -t kernel/ultar-kern/user "$2"/user/*
+  mkdir -p "$KERNZIEL/x86_64-unknown-uefi/release" "$KERNZIEL/konsole" out &&
+    cp --remove-destination "$2/ultar-kern.efi" "$KERNZIEL/x86_64-unknown-uefi/release/ultar-kern.efi" &&
+    cp --remove-destination "$2/konsole.efi" "$KERNZIEL/konsole/ultar-kern.efi" &&
+    cp --remove-destination --sparse=always "$2/esp.img" out/ultar-kern-esp.img &&
+    cp --remove-destination -t kernel/ultar-kern/user "$2"/user/*
 }
 # the kernel under test is the shipped one: without the laboratory feature ferntest (OFFEN-PLAN 7.1b), without the GPL-2.0
 # DisplayLink driver, without the kernel console, which only the test image's kernel has. Also of a piece from the store
@@ -251,6 +253,12 @@ stueck() { # <piece>: into $VORBAU/<piece>
   return "$rc"
 }
 
+# other pieces, for test-vorbau.sh
+[ -z "${VORBAU_STUECKE:-}" ] || source "$VORBAU_STUECKE"
+if [ "${1:-}" = --bau ]; then
+  trap 'echo "vorbau.sh: $BASH_COMMAND endete mit $?"' ERR
+  "bau_$2" "$3"; exit
+fi
 if [ "${1:-}" = --liste ]; then printf '%s\n' $STUECKE; exit 0; fi
 [ "$#" -gt 0 ] || { echo "vorbau.sh <piece>… (--liste)"; exit 2; }
 for n in "$@"; do case " $STUECKE " in *" $n "*) ;; *) echo "vorbau.sh: no piece $n (--liste)"; exit 2 ;; esac; done
