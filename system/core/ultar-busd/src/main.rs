@@ -57,6 +57,8 @@ mod policy_agent_tests;
 #[cfg(test)]
 mod policy_documents_tests;
 #[cfg(test)]
+mod policy_drives_tests;
+#[cfg(test)]
 mod policy_launcher_tests;
 #[cfg(test)]
 mod policy_office_tests;

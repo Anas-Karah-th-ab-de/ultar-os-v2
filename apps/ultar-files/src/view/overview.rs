@@ -154,6 +154,32 @@ fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiE
     super::outer::device_areas(ui, b, body, s)
 }
 
+/// The tile of an encrypted drive that is closed: what it is and how big, "Unlock…".
+fn closed_tile(
+    ui: &mut Ui,
+    b: &mut Built,
+    card: NodeId,
+    (i, drive): (usize, &crate::service::Closed),
+) -> Result<(), UiError> {
+    let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    ui.add(head, Icon::new(IconId::Lock))?;
+    let name = Text::new(super::closed_label(ui, drive));
+    ui.add_sized(head, name, Sizing::grow(1))?;
+    muted(ui, card, Label::key("files.locked"))?;
+    let button = Button::new(Label::key("files.unlock")).variant(ButtonVariant::Plain);
+    let unlock = ui.add(card, button)?;
+    b.mark(unlock, Target::Locked(i));
+    Ok(())
+}
+
+/// An empty storage tile in `grid`.
+fn tile(ui: &mut Ui, grid: NodeId, columns: usize) -> Result<NodeId, UiError> {
+    let flex = Flex::column().gap(Space::S8);
+    let card = Card::new().flex(flex.padding(Padding::all(Space::S12)));
+    let width = if columns > 2 { TILE } else { TILE_COMPACT };
+    ui.add_sized(grid, card, Sizing::width(width))
+}
+
 /// The storage tiles, `columns` in a row.
 fn tiles(
     ui: &mut Ui,
@@ -164,15 +190,7 @@ fn tiles(
 ) -> Result<(), UiError> {
     let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
     for (i, st) in s.sides.over.storages.iter().enumerate() {
-        let card = ui.add_sized(
-            grid,
-            Card::new().flex(
-                Flex::column()
-                    .gap(Space::S8)
-                    .padding(Padding::all(Space::S12)),
-            ),
-            Sizing::width(if columns > 2 { TILE } else { TILE_COMPACT }),
-        )?;
+        let card = tile(ui, grid, columns)?;
         let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let drive = s.drives.iter().position(|d| d.area == st.root);
         let (icon, name) = match drive.and_then(|d| s.drives.get(d)) {
@@ -201,6 +219,10 @@ fn tiles(
             let text = Label::key_with("files.device.free", &[("free", &free), ("total", &total)]);
             muted(ui, card, text)?;
         }
+    }
+    for closed in s.sides.over.closed.iter().enumerate() {
+        let card = tile(ui, grid, columns)?;
+        closed_tile(ui, b, card, closed)?;
     }
     Ok(())
 }

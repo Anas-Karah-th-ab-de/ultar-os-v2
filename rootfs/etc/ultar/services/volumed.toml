@@ -28,6 +28,8 @@ after = ["bus"]
 restart = "always"
 
 [cgroup]
-"memory.max" = "16M"
+# an encrypted drive's password becomes its key with Argon2id: up to 1 GiB for the moment it takes
+# (what cryptsetup allows itself); otherwise the service needs a few MiB
+"memory.max" = "1100M"
 "pids.max" = "16"
 "cpu.weight" = "50"

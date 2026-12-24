@@ -300,6 +300,9 @@ mobile.dialog.drive.repeat = أعد كتابة كلمة المرور
 mobile.dialog.drive.encrypt = تشفير
 mobile.dialog.drive.short = {count} أحرف على الأقل
 mobile.dialog.drive.different = كلمتا المرور مختلفتان
+mobile.dialog.drive.usb = ذاكرة USB بسعة {size}
+mobile.dialog.drive.card = بطاقة ذاكرة بسعة {size}
+mobile.dialog.drive.disk = قرص بسعة {size}
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = المساعد

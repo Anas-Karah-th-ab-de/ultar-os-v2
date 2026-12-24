@@ -5,6 +5,7 @@
 
 use crate::service::{Mount, VolumeService};
 use crate::state::KERN;
+use crate::unlock::Locked;
 use std::collections::BTreeMap;
 use ultar_bus::messages::volumes::{EjectOutcome, Ejected, MountOutcome};
 use ultar_hal::HalError;
@@ -17,13 +18,15 @@ pub(crate) struct Taken {
     shown: Ejected,
 }
 
-/// The drives the person ejected.
+/// The drives that are put in and not mounted: the person ejected them, or they are encrypted.
 #[derive(Default)]
 pub(crate) struct Gone {
     /// As this service had mounted them.
     pub(crate) own: BTreeMap<String, Mount>,
     /// The kernel's own drives, by the name of their folder below `/media`.
     pub(crate) kernel: BTreeMap<String, Taken>,
+    /// The encrypted ones ([`crate::unlock`]).
+    pub(crate) crypt: Locked,
 }
 
 impl VolumeService {
@@ -70,6 +73,8 @@ impl VolumeService {
                 self.ejected.kernel.remove(name);
                 MountOutcome::Done
             }
+            // encrypted: it opens with its password only
+            Err(HalError::Rejected) => MountOutcome::Asked,
             // pulled out meanwhile
             Err(HalError::NotSupported) => {
                 self.ejected.kernel.remove(name);

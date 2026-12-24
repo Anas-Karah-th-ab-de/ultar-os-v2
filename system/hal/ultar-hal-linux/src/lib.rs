@@ -13,6 +13,7 @@
 //! | Network interfaces: wired link, speed, Wi-Fi interfaces | `sys/class/net` | [`net`] |
 //! | Connections opened and packets sent so far | `/proc/self/net/snmp`, `snmp6` | [`net_counters`] |
 //! | Removable drives: partitions, file system, label, mounting | `sys/block`, `dev/<name>` (superblocks), `mount(2)` | [`block`] |
+//! | Encrypted partitions of the Ultar kernel: list, header, key | `/sys/kernel/ultar/laufwerke`, `/dev/ultar/wechsel/<name>` | [`encrypted`] |
 //! | Kind of drive: USB, memory card or built in | `sys/block/*/removable`, the Ultar kernel's `/media` names | [`medium`] |
 //! | Radio switches: Wi-Fi, Bluetooth, mobile, airplane mode | `sys/class/rfkill` (state), `dev/rfkill` (changes) | [`rfkill`] |
 //! | Bluetooth controllers: list, raw HCI user channel (Linux only) | `sys/class/bluetooth`, `AF_BLUETOOTH` socket | [`bluetooth`] |
@@ -42,6 +43,7 @@
 pub mod block;
 pub mod bluetooth;
 pub mod discard;
+pub mod encrypted;
 pub mod kernel;
 pub mod medium;
 pub mod modem_v1;

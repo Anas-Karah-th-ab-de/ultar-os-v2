@@ -23,7 +23,7 @@ pub mod pruefsumme;
 mod sectors;
 mod start;
 
-pub use drive::{destroy_keys, open_drive, version, Volume};
+pub use drive::{destroy_keys, memory_needed, open_drive, version, Volume};
 pub use sectors::Sectors;
 pub use start::{start_info, StartInfo, TOKEN_TYPE};
 

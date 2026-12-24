@@ -81,8 +81,7 @@ fn drives(ids: &[&str]) -> VolumesState {
     });
     VolumesState {
         mounted: mounted.collect(),
-        ejected: Vec::new(),
-        formatting: Vec::new(),
+        ..VolumesState::default()
     }
 }
 

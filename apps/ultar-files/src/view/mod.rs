@@ -125,6 +125,18 @@ pub fn drive_label(drive: &crate::model::Drive) -> Label {
     Label::key_with(key, &[("name", &drive.name)])
 }
 
+/// What an encrypted drive that is closed is called: its kind and how big it is.
+pub fn closed_label(ui: &Ui, drive: &crate::service::Closed) -> Label {
+    use ultar_bus::messages::volumes::DriveKind;
+    let key = match drive.kind {
+        DriveKind::Usb => "files.locked.usb",
+        DriveKind::Card => "files.locked.card",
+        DriveKind::Disk => "files.locked.disk",
+    };
+    let size = ultar_i18n::units::format_size(drive.size_bytes, ui.translator());
+    Label::key_with(key, &[("size", &size)])
+}
+
 /// The icon of an item (by kind and name).
 pub fn item_icon(item: &Item) -> IconId {
     match file_kind(&item.entry) {

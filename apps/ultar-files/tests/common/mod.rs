@@ -137,6 +137,12 @@ impl ultar_files::service::PickPort for Shared {
 }
 
 impl ultar_files::service::VolumesPort for Shared {
+    fn closed(&mut self) -> Vec<ultar_files::service::Closed> {
+        ultar_files::service::VolumesPort::closed(&mut *self.0.borrow_mut())
+    }
+    fn unlock(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
+        self.0.borrow_mut().unlock(id)
+    }
     fn eject(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
         self.0.borrow_mut().eject(id)
     }

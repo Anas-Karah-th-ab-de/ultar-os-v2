@@ -303,7 +303,7 @@ subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"
 # buttons, "the drive may be removed" (notify.post, also in app.*).
 [[rule]]
 identity  = "app.files"
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "foreign.inspect", "foreign.install"]
+call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.unlock", "foreign.inspect", "foreign.install"]
 subscribe = ["volumes.state", "foreign.progress"]
 
 # "Send to device" in Files: the paired devices (mesh.state), and the one file the person
@@ -340,7 +340,7 @@ call      = ["launcher.resolve", "launcher.start"]
 # again only a drive it ejected for the person in front).
 [[rule]]
 identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format", "volumes.unlock"]
 subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
@@ -598,13 +598,14 @@ call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settin
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"
 # button (notify.post, its own invoked buttons via notify.invoked/take_invoked, withdrawn
-# with notify.dismiss) and warns once when the data partition runs low (notify.post).
+# with notify.dismiss) and warns once when the data partition runs low (notify.post). It alone
+# asks the person for the password of an encrypted drive (sysdialog.drive_password).
 [[rule]]
 identity  = "system.volumed"
 register  = ["volumes"]
 publish   = ["volumes.state"]
 subscribe = ["session.state", "account.users", "settings.changed", "notify.invoked"]
-call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked"]
+call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked", "sysdialog.drive_password"]
 
 # Device mesh (833): offers `mesh`, publishes its state, the incoming offers and their
 # progress; lists and starts apps for what arrives, asks the person through the system

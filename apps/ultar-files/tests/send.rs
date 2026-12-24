@@ -38,19 +38,19 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     let root = root();
     let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
     assert!(app.send_targets().is_empty(), "no device: nothing to offer");
-    fake.borrow_mut().mesh_devices = vec![pc()];
+    fake.borrow_mut().mesh.devices = vec![pc()];
     assert_eq!(app.send_targets(), vec![pc()]);
     // nothing selected: nothing is sent
     app.state.selected = Vec::new();
     app.send_to_device("pc");
-    assert!(fake.borrow().sent.is_empty());
+    assert!(fake.borrow().mesh.sent.is_empty());
     assert_eq!(notice(&app), None);
     // the one file the person selected, named by its place
     app.state.selected = vec!["b.txt".into()];
     app.send_to_device("");
-    assert!(fake.borrow().sent.is_empty(), "no device named");
+    assert!(fake.borrow().mesh.sent.is_empty(), "no device named");
     app.send_to_device("pc");
-    let sent = fake.borrow().sent.clone();
+    let sent = fake.borrow().mesh.sent.clone();
     assert_eq!(
         sent,
         [(
@@ -61,13 +61,13 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     assert_eq!(notice(&app), Some("files.notice.sent"));
     // a device that is not there (any more): said, nothing sent
     app.send_to_device("phone");
-    assert_eq!(fake.borrow().sent.len(), 1);
+    assert_eq!(fake.borrow().mesh.sent.len(), 1);
     assert_eq!(notice(&app), Some("files.notice.send_no_device"));
     // several files and a folder (board ExplorerSendTo, B9): each file is offered, and each
     // file in the folder (the mesh takes files)
     app.state.selected = ["b.txt", "c.txt", "sub"].map(str::to_owned).to_vec();
     app.send_to_device("pc");
-    let sent: Vec<String> = fake.borrow().sent[1..]
+    let sent: Vec<String> = fake.borrow().mesh.sent[1..]
         .iter()
         .map(|s| s.0.clone())
         .collect();
@@ -92,7 +92,7 @@ fn a_device_that_is_not_connected_is_greyed_out_and_gets_nothing() {
         reachable: false,
         ..phone()
     };
-    fake.borrow_mut().mesh_devices = vec![pc(), away];
+    fake.borrow_mut().mesh.devices = vec![pc(), away];
     app.poll().unwrap();
     app.state.selected = vec!["b.txt".into()];
     let shown = menu(&app);
@@ -115,19 +115,19 @@ fn a_device_that_is_not_connected_is_greyed_out_and_gets_nothing() {
         ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1),
     );
     app.send_to_device("phone");
-    assert!(fake.borrow().sent.is_empty());
+    assert!(fake.borrow().mesh.sent.is_empty());
     // counter-check: the connected PC takes the file
     act(
         &mut app,
         items,
         ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET),
     );
-    assert_eq!(fake.borrow().sent.len(), 1);
+    assert_eq!(fake.borrow().mesh.sent.len(), 1);
     // connected again: the phone takes it too
-    fake.borrow_mut().mesh_devices[1].reachable = true;
+    fake.borrow_mut().mesh.devices[1].reachable = true;
     app.poll().unwrap();
     app.send_to_device("phone");
-    assert_eq!(fake.borrow().sent.len(), 2);
+    assert_eq!(fake.borrow().mesh.sent.len(), 2);
 }
 
 #[test]
@@ -140,10 +140,10 @@ fn a_picker_window_sends_nothing() {
     )
     .unwrap();
     let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some(&uri));
-    fake.borrow_mut().mesh_devices = vec![pc()];
+    fake.borrow_mut().mesh.devices = vec![pc()];
     app.state.selected = vec!["b.txt".into()];
     app.send_to_device("pc");
-    assert!(fake.borrow().sent.is_empty());
+    assert!(fake.borrow().mesh.sent.is_empty());
 }
 
 fn phone() -> Device {
@@ -210,7 +210,7 @@ fn the_entry_offers_the_drives_and_the_devices() {
         [SEND_DRIVE],
         "no device: the drive only"
     );
-    fake.borrow_mut().mesh_devices = vec![pc(), phone()];
+    fake.borrow_mut().mesh.devices = vec![pc(), phone()];
     app.poll().unwrap();
     assert_eq!(
         submenu_ids(&menu(&app), entry),
@@ -240,7 +240,7 @@ fn the_entry_offers_the_drives_and_the_devices() {
     assert!(exists(&root.path("removable/USB/b.txt")));
     assert!(exists(&root.path("removable/USB/sub/x.txt")));
     // in the drive's own folder it is not offered
-    fake.borrow_mut().mesh_devices.clear();
+    fake.borrow_mut().mesh.devices.clear();
     app.poll().unwrap();
     let usb = node(&app, &Target::Drive(0));
     click(&mut app, usb);
@@ -259,24 +259,24 @@ fn the_desktop_asks_for_the_targets_and_the_person_chooses() {
     assert_eq!(app.state.selected, ["Plan.txt"]);
     assert!(app.ui.menu_owner().is_some(), "the drive is offered");
     // a device appears: the menu stays and names it too
-    fake.borrow_mut().mesh_devices = vec![pc()];
+    fake.borrow_mut().mesh.devices = vec![pc()];
     app.poll().unwrap();
     let owner = app.ui.menu_owner().expect("the menu is still open");
-    assert!(fake.borrow().sent.is_empty(), "nothing goes by itself");
+    assert!(fake.borrow().mesh.sent.is_empty(), "nothing goes by itself");
     menu_key(&mut app, Key::ArrowDown);
     menu_key(&mut app, Key::ArrowDown);
     menu_key(&mut app, Key::Enter);
-    let sent = fake.borrow().sent.clone();
+    let sent = fake.borrow().mesh.sent.clone();
     let plan = "/data/ultar/areas/desktop/Plan.txt".to_owned();
     assert_eq!(sent, [(plan, "pc".to_owned())], "owner {owner:?}");
     // closed without a choice: it does not come back with the next change
     let (mut app, fake) = common::app(&root, Mode::Window, Lang::En, Some(uri));
     menu_key(&mut app, Key::Escape);
     assert_eq!(app.ui.menu_owner(), None);
-    fake.borrow_mut().mesh_devices = vec![pc()];
+    fake.borrow_mut().mesh.devices = vec![pc()];
     app.poll().unwrap();
     assert_eq!(app.ui.menu_owner(), None);
-    assert!(fake.borrow().sent.is_empty());
+    assert!(fake.borrow().mesh.sent.is_empty());
 }
 
 /// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
@@ -287,7 +287,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     let root = root();
     let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
     let entry = Command::SendToDevice.id();
-    fake.borrow_mut().mesh_devices = vec![pc(), phone()];
+    fake.borrow_mut().mesh.devices = vec![pc(), phone()];
     app.poll().unwrap();
 
     // the person's way: click the file, open its menu, go to the entry, choose the phone
@@ -310,7 +310,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     choose_by_keys(&mut app, &shown, entry, 2);
     assert_eq!(app.ui.menu_owner(), None, "the menu closed");
     assert_eq!(
-        fake.borrow().sent,
+        fake.borrow().mesh.sent,
         [(
             "/data/ultar/areas/documents/b.txt".to_owned(),
             "phone".to_owned()
@@ -319,7 +319,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     assert_eq!(notice(&app), Some("files.notice.sent"));
 
     // a device that went away leaves the menu with the next look at the mesh
-    fake.borrow_mut().mesh_devices.clear();
+    fake.borrow_mut().mesh.devices.clear();
     app.poll().unwrap();
     assert_eq!(
         submenu_ids(&menu(&app), entry),
@@ -328,7 +328,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     );
     let stale = ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1);
     act(&mut app, file, stale);
-    assert_eq!(fake.borrow().sent.len(), 1, "an old choice sends nothing");
+    assert_eq!(fake.borrow().mesh.sent.len(), 1, "an old choice sends nothing");
 }
 
 #[test]

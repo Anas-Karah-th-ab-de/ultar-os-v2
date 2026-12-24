@@ -92,6 +92,11 @@ impl Drives {
         Self { root: root.into() }
     }
 
+    /// The directory everything is below (`/` on a device).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn head(&self, device: &str) -> Option<Vec<u8>> {
         let file = std::fs::File::open(self.root.join("dev").join(device)).ok()?;
         let mut head = Vec::new();
@@ -255,7 +260,7 @@ impl Drives {
 
     /// Asks the Ultar kernel to mount its own drive `/media/<name>` again after it was unmounted
     /// (`mount none /media/<name>`: place, type and options are the kernel's). `NotSupported`: no
-    /// such drive is put in.
+    /// such drive is put in; `Rejected`: it is encrypted ([`crate::encrypted`]).
     pub fn mount_by_kernel(&self, name: &str) -> HalResult<()> {
         use rustix::mount::{mount, MountFlags};
         if name.is_empty() || name.contains('/') || name == "." || name == ".." {
@@ -264,6 +269,7 @@ impl Drives {
         let target = self.root.join("media").join(name);
         mount(c"none", &target, c"none", MountFlags::empty(), c"").map_err(|e| match e {
             rustix::io::Errno::NODEV | rustix::io::Errno::NOENT => HalError::NotSupported,
+            rustix::io::Errno::NOKEY => HalError::Rejected,
             rustix::io::Errno::PERM => HalError::PermissionDenied,
             rustix::io::Errno::BUSY => HalError::Busy,
             other => HalError::Io(other.raw_os_error()),

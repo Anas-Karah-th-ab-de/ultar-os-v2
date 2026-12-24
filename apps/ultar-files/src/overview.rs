@@ -50,6 +50,10 @@ pub struct Over {
     pub found: Vec<(Loc, bool)>,
     /// The storages of "This device".
     pub storages: Vec<Storage>,
+    /// The encrypted drives that are put in and closed (`files.locked`).
+    pub closed: Vec<crate::service::Closed>,
+    /// The encrypted drive that was opened from here: shown as soon as it is there.
+    pub opening: Option<String>,
 }
 
 /// Most hits of a search everywhere.

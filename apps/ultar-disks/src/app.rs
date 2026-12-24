@@ -2,23 +2,27 @@
 //! that is used; a removable drive can be ejected or – after a question with the new name, the
 //! file system and the way of erasing (board DisksFormat) – erased and formatted, with the per
 //! cent in a dialog while it runs (board DisksFormatProgress); an ejected drive that is still
-//! put in is mounted again. Gold is not used: nothing here is the one main action, and the
-//! erase is red.
+//! put in is mounted again; an encrypted one is opened with its password, which the system
+//! dialog asks for (board DisksLocked). Gold is not used: nothing here is the one main action,
+//! and the erase is red.
 
 use crate::port::Drives;
 
+mod cards;
 mod question;
 use ultar_bus::messages::volumes::{
-    Ejected, FileSystem, Formatting, Mounted, Space as Usage, VolumesState, INTERNAL,
+    DriveKind, Ejected, FileSystem, Format, Formatting, MountOutcome, Mounted, Space as Usage,
+    VolumesState, INTERNAL,
 };
+use ultar_bus::messages::volumes_crypt::{Encrypted, UnlockOutcome};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, EmptyState, Icon, InfoBar, Label, Progress, RadioGroup,
-    RadioLayout, Scroll, Text, TextField, Tone,
+    Button, ButtonVariant, Checkbox, Dialog, EmptyState, Icon, InfoBar, Label, Progress,
+    RadioGroup, RadioLayout, Scroll, Text, TextField, Tone,
 };
 
 /// What a button does.
@@ -28,6 +32,8 @@ pub enum Target {
     Eject(String),
     /// Mount the ejected drive with this id again.
     Mount(String),
+    /// Open the encrypted drive with this id (`disks.unlock`).
+    Unlock(String),
     /// Ask whether to format the drive with this id.
     Format(String),
     /// The question: the name of the new file system (`disks.format.name`).
@@ -36,6 +42,8 @@ pub enum Target {
     FileSystem,
     /// The question: format only or erase completely, a radio group (`disks.format.erase`).
     Erase,
+    /// The question: with a password, a check row (`disks.format.encrypt`).
+    Encrypt,
     /// The question: no (`disks.format.cancel`).
     Cancel,
     /// The question: format now (`disks.format.go`).
@@ -66,6 +74,10 @@ pub struct Ask {
     pub fs: FileSystem,
     /// Erase completely first.
     pub wipe: bool,
+    /// The new drive gets a password.
+    pub encrypt: bool,
+    /// It is encrypted now: its keys are destroyed.
+    pub locked: bool,
 }
 
 impl Ask {
@@ -113,6 +125,7 @@ pub struct DisksApp {
     port: Box<dyn Drives>,
     drives: Vec<Mounted>,
     ejected: Vec<Ejected>,
+    encrypted: Vec<Encrypted>,
     spaces: Option<Vec<Usage>>,
     /// The question about formatting a drive.
     asking: Option<Ask>,
@@ -132,6 +145,7 @@ impl DisksApp {
             port,
             drives: Vec::new(),
             ejected: Vec::new(),
+            encrypted: Vec::new(),
             spaces: None,
             asking: None,
             formatting: Vec::new(),
@@ -187,15 +201,37 @@ impl DisksApp {
     fn name_of(&self, id: &str) -> String {
         let mounted = self.drives.iter().find(|d| d.id == id).map(|d| &d.name);
         let ejected = || self.ejected.iter().find(|d| d.id == id).map(|d| &d.name);
-        mounted
-            .or_else(ejected)
-            .map_or_else(|| id.to_owned(), Clone::clone)
+        if let Some(name) = mounted.or_else(ejected) {
+            return name.clone();
+        }
+        let closed = self.encrypted.iter().find(|e| e.id == id);
+        closed.map_or_else(|| id.to_owned(), |e| self.closed_name(e))
+    }
+
+    /// An encrypted drive that is closed has no name to read: what it is and how big.
+    fn closed_name(&self, e: &Encrypted) -> String {
+        let key = match e.kind {
+            DriveKind::Usb => "disks.closed.usb",
+            DriveKind::Card => "disks.closed.card",
+            DriveKind::Disk => "disks.closed.disk",
+        };
+        let tr = self.ui.translator();
+        let size = ultar_i18n::units::format_size(e.size_bytes, tr);
+        let name = Label::key_with(key, &[("size", &size)]);
+        name.resolve(tr).into_owned()
+    }
+
+    /// The encrypted drives that are put in and closed.
+    pub fn closed(&self) -> impl Iterator<Item = &Encrypted> {
+        let ejected = |e: &&Encrypted| !self.ejected.iter().any(|d| d.id == e.id);
+        self.encrypted.iter().filter(|e| !e.open).filter(ejected)
     }
 
     /// Takes the service's drive lists.
     fn take(&mut self, state: VolumesState) {
         self.drives = state.mounted;
         self.ejected = state.ejected;
+        self.encrypted = state.encrypted;
         self.formatting = state.formatting;
         let running: Vec<String> = self.formatting.iter().map(|f| f.id.clone()).collect();
         self.background.retain(|id| running.contains(id));
@@ -203,32 +239,33 @@ impl DisksApp {
 
     /// Asks the service how things stand; `true` when something the window shows changed.
     fn ask(&mut self) -> bool {
-        let before = (
-            self.drives.clone(),
-            self.ejected.clone(),
-            self.spaces.clone(),
-            self.asking.clone(),
-            self.formatting.clone(),
-        );
+        let before = self.shown();
         if let Some(state) = self.port.changed() {
             self.take(state);
         }
         self.spaces = self.port.usage();
         // a question about a drive that is gone is gone too
-        if self
-            .asking
-            .as_ref()
-            .is_some_and(|a| !self.drives.iter().any(|d| d.id == a.id))
-        {
+        if self.asking.as_ref().is_some_and(|a| !self.formats(&a.id)) {
             self.asking = None;
         }
-        (
-            self.drives.clone(),
-            self.ejected.clone(),
-            self.spaces.clone(),
-            self.asking.clone(),
-            self.formatting.clone(),
-        ) != before
+        self.shown() != before
+    }
+
+    /// Everything of the service the window shows.
+    fn shown(&self) -> (VolumesState, Option<Vec<Usage>>, Option<Ask>) {
+        let state = VolumesState {
+            mounted: self.drives.clone(),
+            ejected: self.ejected.clone(),
+            formatting: self.formatting.clone(),
+            encrypted: self.encrypted.clone(),
+        };
+        (state, self.spaces.clone(), self.asking.clone())
+    }
+
+    /// Whether the drive `id` can be formatted here: one that can be pulled, mounted or closed.
+    fn formats(&self, id: &str) -> bool {
+        let mounted = self.drives.iter().any(|d| d.id == id && !d.internal);
+        mounted || self.closed().any(|e| e.id == id && !e.internal)
     }
 
     /// Asks the service how things stand and builds the window anew when that changed
@@ -274,6 +311,11 @@ impl DisksApp {
                     }
                     self.rebuild()?;
                 }
+                (Target::Encrypt, ActionKind::Toggled(on)) => {
+                    if let Some(a) = self.asking.as_mut() {
+                        a.encrypt = on;
+                    }
+                }
                 (target, ActionKind::Activated) => self.press(target)?,
                 _ => {}
             }
@@ -315,36 +357,56 @@ impl DisksApp {
             }
             Target::Mount(id) => {
                 let name = self.name_of(&id);
-                self.notice = if self.port.mount(&id) {
-                    // it comes back among the mounted drives with the service's next list
-                    self.ejected.retain(|d| d.id != id);
-                    Some(("disks.notice.mounted", name))
-                } else {
-                    Some(("disks.notice.mount_failed", name))
+                self.notice = match self.port.mount(&id) {
+                    MountOutcome::Done => {
+                        // it comes back among the mounted drives with the service's next list
+                        self.ejected.retain(|d| d.id != id);
+                        Some(("disks.notice.mounted", name))
+                    }
+                    // encrypted: the system dialog asks for its password now
+                    MountOutcome::Asked => None,
+                    _ => Some(("disks.notice.mount_failed", name)),
                 };
             }
-            // only a removable drive is ever asked about (the service refuses others too)
-            Target::Format(id) => {
-                let removable = self.drives.iter().any(|d| d.id == id && !d.internal);
+            Target::Unlock(id) => {
                 let name = self.name_of(&id);
-                self.asking = removable.then_some(Ask {
-                    id,
-                    name,
-                    fs: FileSystem::ExFat,
-                    wipe: false,
-                });
-                self.notice = None;
+                self.notice = match self.port.unlock(&id) {
+                    UnlockOutcome::Asked => None,
+                    UnlockOutcome::Busy => Some(("disks.notice.unlock_busy", name)),
+                    UnlockOutcome::Unknown => Some(("disks.notice.mount_failed", name)),
+                };
             }
+            Target::Format(id) => self.ask_format(id),
             Target::Cancel => self.asking = None,
             Target::Background => {
                 if let Some(id) = self.progress().map(|f| f.id.clone()) {
                     self.background.push(id);
                 }
             }
-            Target::Name | Target::FileSystem | Target::Erase => {}
+            Target::Name | Target::FileSystem | Target::Erase | Target::Encrypt => {}
             Target::Go => self.go(),
         }
         self.rebuild()
+    }
+
+    /// "Format…": only a removable drive is ever asked about (the service refuses others too).
+    /// One that has a password now is offered one again.
+    fn ask_format(&mut self, id: String) {
+        let closed = self.closed().any(|e| e.id == id);
+        let locked = self.encrypted.iter().any(|e| e.id == id);
+        let name = match closed {
+            true => String::new(),
+            false => self.name_of(&id),
+        };
+        self.asking = self.formats(&id).then_some(Ask {
+            id,
+            name,
+            fs: FileSystem::ExFat,
+            wipe: false,
+            encrypt: locked,
+            locked,
+        });
+        self.notice = None;
     }
 
     /// The drive `id` was ejected: its card stays, with "Mount" where "Eject" was, until the
@@ -366,94 +428,6 @@ impl DisksApp {
 
     fn space_of(&self, id: &str) -> Option<&Usage> {
         self.spaces.as_ref()?.iter().find(|s| s.id == id)
-    }
-
-    /// A card with its head (the icon, the name and a muted note); returns the card.
-    fn card_head(
-        &mut self,
-        icon: IconId,
-        name: Label,
-        note: Option<&str>,
-    ) -> Result<NodeId, UiError> {
-        let root = self.ui.root();
-        let pad = Padding::symmetric(Space::S16, Space::S12);
-        let card = self
-            .ui
-            .add(root, Flex::column().gap(Space::S8).padding(pad))?;
-        let head = self
-            .ui
-            .add(card, Flex::row().gap(Space::S12).cross(CrossAlign::Center))?;
-        self.ui.add(head, Icon::new(icon))?;
-        self.ui.add_sized(head, Text::new(name), Sizing::grow(1))?;
-        if let Some(key) = note {
-            let note = Text::new(Label::key(key)).color(ColorRole::TextMuted);
-            self.ui.add(head, note)?;
-        }
-        Ok(card)
-    }
-
-    /// The card of an ejected drive that is still put in: "Mount" where "Eject" was, nothing
-    /// to measure.
-    fn ejected_card(&mut self, drive: &Ejected) -> Result<(), UiError> {
-        let icon = if drive.internal {
-            IconId::Disk
-        } else {
-            IconId::Usb
-        };
-        let name = Label::data(&drive.name);
-        let card = self.card_head(icon, name, Some("disks.ejected"))?;
-        let row = self.ui.add(card, Flex::row().wrap().gap(Space::S8))?;
-        let button = Button::new(Label::key("disks.mount")).variant(ButtonVariant::Plain);
-        let node = self.ui.add(row, button)?;
-        self.buttons.push((node, Target::Mount(drive.id.clone())));
-        Ok(())
-    }
-
-    /// One card: the icon and name, how full, and the drive's buttons.
-    fn card(
-        &mut self,
-        icon: IconId,
-        name: Label,
-        id: &str,
-        drive: Option<Mounted>,
-    ) -> Result<(), UiError> {
-        let internal = drive.as_ref().is_some_and(|d| d.internal);
-        let card = self.card_head(icon, name, internal.then_some("disks.read_only"))?;
-        if let Some(drive) = drive.filter(|d| !d.internal) {
-            // the drive's buttons in a row of their own: beside a long name they would not
-            // fit a phone
-            let row = self.ui.add(card, Flex::row().wrap().gap(Space::S8))?;
-            for (key, target, variant) in [
-                (
-                    "disks.eject",
-                    Target::Eject(drive.id.clone()),
-                    ButtonVariant::Plain,
-                ),
-                (
-                    "disks.format",
-                    Target::Format(drive.id.clone()),
-                    ButtonVariant::Quiet,
-                ),
-            ] {
-                let node = self
-                    .ui
-                    .add(row, Button::new(Label::key(key)).variant(variant))?;
-                self.buttons.push((node, target));
-            }
-        }
-        if let Some(space) = self.space_of(id).filter(|s| s.total_bytes > 0).cloned() {
-            let used = space.total_bytes.saturating_sub(space.free_bytes);
-            let share = used as f32 / space.total_bytes as f32;
-            self.ui
-                .add(card, Progress::new(Label::key("disks.used")).value(share))?;
-            let tr = self.ui.translator();
-            let free = ultar_i18n::units::format_size(space.free_bytes, tr);
-            let total = ultar_i18n::units::format_size(space.total_bytes, tr);
-            let text = Label::key_with("disks.free", &[("free", &free), ("total", &total)]);
-            self.ui
-                .add(card, Text::new(text).color(ColorRole::TextMuted))?;
-        }
-        Ok(())
     }
 
     /// Builds the tree (also after a size change); the focus stays on the button it was on.
@@ -484,7 +458,8 @@ impl DisksApp {
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        if self.spaces.is_none() && self.drives.is_empty() && self.ejected.is_empty() {
+        let nothing = self.drives.is_empty() && self.ejected.is_empty();
+        if self.spaces.is_none() && nothing && self.encrypted.is_empty() {
             let empty = EmptyState::new(IconId::Disk, Label::key("disks.empty.title"))
                 .message(Label::key("disks.empty.message"));
             let root = self.ui.root();
@@ -498,15 +473,13 @@ impl DisksApp {
         } else if let Some(f) = self.progress().cloned() {
             self.running(&f)?;
         }
-        self.card(IconId::Device, Label::key("disks.own"), INTERNAL, None)?;
+        self.own_card()?;
         for drive in self.drives.clone() {
-            let icon = if drive.internal {
-                IconId::Disk
-            } else {
-                IconId::Usb
-            };
-            let (id, name) = (drive.id.clone(), Label::data(&drive.name));
-            self.card(icon, name, &id, Some(drive))?;
+            self.card(&drive)?;
+        }
+        let closed: Vec<Encrypted> = self.closed().cloned().collect();
+        for drive in &closed {
+            self.closed_card(drive)?;
         }
         for drive in self.ejected.clone() {
             self.ejected_card(&drive)?;

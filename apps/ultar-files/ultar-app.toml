@@ -27,14 +27,15 @@ extra_process = true
 
 [permissions]
 # launcher.start: open a file with its default app (v2, uri); launcher.list: is that app installed.
-# volumes.eject: the eject buttons; volumes.state: the drives in the sidebar.
+# volumes.eject: the eject buttons; volumes.state: the drives in the sidebar; volumes.unlock: open
+# an encrypted one (the system dialog asks for its password).
 # notify.post: "the drive may be removed".
 # files.picked: as a picker, the answer of what the person chose.
 # launcher.resolve: which app opens the file; volumes.format: erase a removable drive.
 # foreign.inspect/install: programs of other systems; launcher.places, place_*, share_*: the separated areas
 # and what is shared from them; launcher.file_ticket, choice, mesh.send_file: "Send to device";
 # mesh.peer_*: a paired device as a place.
-bus         = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.state", "notify.post", "files.picked",
+bus         = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.unlock", "volumes.state", "notify.post", "files.picked",
                "foreign.inspect", "foreign.install", "launcher.file_ticket", "launcher.choice", "mesh.send_file",
                "launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
                "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch"]

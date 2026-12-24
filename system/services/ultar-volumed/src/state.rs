@@ -72,6 +72,7 @@ impl VolumeService {
             mounted,
             ejected: self.ejected_drives(),
             formatting: self.formatting.iter().cloned().collect(),
+            encrypted: self.encrypted_drives(),
         }
     }
 

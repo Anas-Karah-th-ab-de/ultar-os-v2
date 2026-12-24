@@ -63,12 +63,12 @@ mod tests {
     use ultar_bus::messages::sysdialog::ANSWER_WITHIN_MS;
 
     fn ask(d: &mut Dialogs, id: u64, purpose: DriveSecret) {
-        let drive = "صور الرحلة".to_owned();
-        d.ask(
-            id,
-            Question::DrivePassword(AskDrivePassword { drive, purpose }),
-            0,
-        );
+        let question = AskDrivePassword {
+            drive: "صور الرحلة".to_owned(),
+            purpose,
+            ..AskDrivePassword::default()
+        };
+        d.ask(id, Question::DrivePassword(question), 0);
     }
 
     fn secret(text: &str) -> Secret {

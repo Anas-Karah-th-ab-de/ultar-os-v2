@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, FileSystem, Format, FormatOutcome, Mount, MountOutcome, Space, Usage,
-    VolumesState,
+    Eject, EjectOutcome, Format, FormatOutcome, Mount, MountOutcome, Space, Usage, VolumesState,
 };
+use ultar_bus::messages::volumes_crypt::{Unlock, UnlockOutcome};
 use ultar_bus::{Client, TypedSubscription};
 
 /// How long a call may take (unmounting a drive can take a moment).
@@ -18,11 +18,13 @@ pub trait Drives {
     fn usage(&mut self) -> Option<Vec<Space>>;
     /// Ejects a drive: `Some(true)` done, `Some(false)` busy, `None` refused.
     fn eject(&mut self, id: &str) -> Option<bool>;
-    /// Mounts an ejected drive again; `true`: done.
-    fn mount(&mut self, id: &str) -> bool;
-    /// Erases a removable drive and gives it the file system `fs` named `name`; `true`:
-    /// started.
-    fn format(&mut self, id: &str, name: &str, wipe: bool, fs: FileSystem) -> bool;
+    /// Mounts an ejected drive again.
+    fn mount(&mut self, id: &str) -> MountOutcome;
+    /// Opens an encrypted drive: the service asks for its password in the system dialog.
+    fn unlock(&mut self, id: &str) -> UnlockOutcome;
+    /// Erases a removable drive and gives it a new file system; `true`: started (with a
+    /// password: the service asks for it in the system dialog first).
+    fn format(&mut self, request: &Format) -> bool;
 }
 
 /// The drive service over the bus.
@@ -62,19 +64,18 @@ impl Drives for BusDrives {
         }
     }
 
-    fn mount(&mut self, id: &str) -> bool {
+    fn mount(&mut self, id: &str) -> MountOutcome {
         let reply = self.bus.call(&Mount { id: id.to_owned() }, TIMEOUT);
-        reply.is_ok_and(|r| r.outcome == MountOutcome::Done)
+        reply.map_or(MountOutcome::Failed, |r| r.outcome)
     }
 
-    fn format(&mut self, id: &str, name: &str, wipe: bool, fs: FileSystem) -> bool {
-        let ask = Format {
-            id: id.to_owned(),
-            label: name.to_owned(),
-            wipe,
-            fs,
-        };
-        let reply = self.bus.call(&ask, TIMEOUT);
+    fn unlock(&mut self, id: &str) -> UnlockOutcome {
+        let reply = self.bus.call(&Unlock { id: id.to_owned() }, TIMEOUT);
+        reply.map_or(UnlockOutcome::Unknown, |r| r.outcome)
+    }
+
+    fn format(&mut self, request: &Format) -> bool {
+        let reply = self.bus.call(request, TIMEOUT);
         reply.is_ok_and(|r| r.outcome == FormatOutcome::Started)
     }
 }
@@ -95,8 +96,10 @@ pub struct Fake {
     pub unmountable: Vec<String>,
     /// Ids mounted again.
     pub mounted: Vec<String>,
-    /// `(id, name, wipe, file system)` of every format asked for.
-    pub formatted: Vec<(String, String, bool, FileSystem)>,
+    /// Encrypted drives whose password was asked for.
+    pub unlocked: Vec<String>,
+    /// Every format asked for.
+    pub formatted: Vec<Format>,
 }
 
 impl Drives for Fake {
@@ -116,20 +119,27 @@ impl Drives for Fake {
         Some(true)
     }
 
-    fn mount(&mut self, id: &str) -> bool {
+    fn mount(&mut self, id: &str) -> MountOutcome {
         if self.unmountable.iter().any(|b| b == id) {
-            return false;
+            return MountOutcome::Failed;
         }
         self.mounted.push(id.to_owned());
-        true
+        MountOutcome::Done
     }
 
-    fn format(&mut self, id: &str, name: &str, wipe: bool, fs: FileSystem) -> bool {
+    fn unlock(&mut self, id: &str) -> UnlockOutcome {
         if self.busy.iter().any(|b| b == id) {
+            return UnlockOutcome::Busy;
+        }
+        self.unlocked.push(id.to_owned());
+        UnlockOutcome::Asked
+    }
+
+    fn format(&mut self, request: &Format) -> bool {
+        if self.busy.contains(&request.id) {
             return false;
         }
-        self.formatted
-            .push((id.to_owned(), name.to_owned(), wipe, fs));
+        self.formatted.push(request.clone());
         true
     }
 }

@@ -179,7 +179,7 @@ pub struct MountReply {
 /// `volumes.format` – erase a removable drive and give it a new, empty file system.
 /// Everything on it is lost. Only a drive that can be pulled, mounted for the person in front;
 /// never a disk built into the computer.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Format {
     /// Id of the drive ([`Mounted::id`]).
     pub id: String,
@@ -343,9 +343,17 @@ mod tests {
                 wipe: true,
                 percent: 64,
             }],
+            encrypted: vec![Encrypted {
+                id: "kern:usb0-2048".into(),
+                name: "usb0-2048".into(),
+                internal: false,
+                kind: DriveKind::Usb,
+                size_bytes: 64 << 30,
+                open: true,
+            }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
-        assert_eq!(<VolumesState as Message>::VERSION, 5);
+        assert_eq!(<VolumesState as Message>::VERSION, 6);
         let m = MountReply {
             outcome: MountOutcome::Failed,
         };
@@ -375,9 +383,10 @@ mod tests {
             label: "DATA".into(),
             wipe: false,
             fs: FileSystem::Ext4,
+            encrypt: true,
         };
         assert_eq!(decode::<Format>(&encode(&f).unwrap()).unwrap(), f);
-        assert_eq!(<Format as Message>::VERSION, 2);
+        assert_eq!(<Format as Message>::VERSION, 3);
         assert_eq!(
             [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
             [11, 11, 16]

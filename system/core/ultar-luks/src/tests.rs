@@ -279,6 +279,11 @@ fn a_drive_of_ours_opens_as_a_drive_and_never_again_once_its_keys_are_gone() {
     assert!(after[..DATA_OFFSET as usize].iter().all(|b| *b == 0));
     assert!(after[DATA_OFFSET as usize..].iter().all(|b| *b == 0xA5));
     assert_eq!(drive(&after, PASS).err(), Some(Error::NotLuks));
+    let mut read = |at: u64, buf: &mut [u8]| {
+        buf.copy_from_slice(&f.metadata[at as usize..at as usize + buf.len()]);
+        Ok(())
+    };
+    assert_eq!(memory_needed(&mut read), Ok(1 << 20), "Params::TEST: 1024 KiB");
 }
 
 /// Blocks of 4096 bytes: the tweak is still the number of the 512-byte sector.

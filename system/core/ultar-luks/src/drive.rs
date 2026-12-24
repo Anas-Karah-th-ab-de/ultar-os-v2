@@ -53,6 +53,20 @@ pub fn open_drive(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Volume, Er
     Ok(Volume { key, offset, block })
 }
 
+/// The most memory (bytes) one of the volume's key derivations takes.
+pub fn memory_needed(read: &mut Reader<'_>) -> Result<u64, Error> {
+    let mut head = [0u8; 8];
+    read(0, &mut head)?;
+    if version(&head) == Some(1) {
+        return Ok(0);
+    }
+    let meta = header::read_best(read)?;
+    let slots = meta["keyslots"].as_object();
+    let kib = slots.into_iter().flat_map(|s| s.values());
+    let most = kib.filter_map(|s| num(&s["kdf"]["memory"])).max();
+    Ok(most.unwrap_or(0).saturating_mul(1024))
+}
+
 fn be32(b: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }

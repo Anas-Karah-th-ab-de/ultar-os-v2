@@ -2,7 +2,7 @@
 
 use crate::action::Target;
 use crate::action::{Command, Effect};
-use crate::app::{drive_of, running, App};
+use crate::app::{running, App};
 use crate::fs::copy::Cancel;
 use crate::fs::undo::Undo;
 use crate::fs::{free_name, AreaId, Fs, FsError, Loc};
@@ -40,6 +40,7 @@ impl App {
                         self.apply(more);
                     }
                 }
+                Effect::Unlock(id) => self.unlock(id),
                 Effect::NewFolder(folder) => self.new_folder(&folder),
                 Effect::Rename(loc, name) => self.rename(&loc, &name),
                 Effect::FocusItems | Effect::FocusSearch => {}
@@ -417,36 +418,6 @@ impl App {
             return false;
         }
         self.state.outside.devices = devices;
-        true
-    }
-
-    /// Takes a new drive list from the drive service; `true` when it changed.
-    pub(crate) fn poll_drives(&mut self) -> bool {
-        let Some(mounted) = self.ports.volumes.changed() else {
-            return false;
-        };
-        if let Some(root) = &self.root {
-            self.fs = Arc::new(Fs::open(root));
-        }
-        let drives: Vec<_> = mounted
-            .iter()
-            .filter_map(drive_of)
-            .filter(|d| self.fs.has(&d.area))
-            .filter(|d| (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&d.area)))
-            .collect();
-        let gone = matches!(&self.state.folder.area, AreaId::Drive(_))
-            && !drives.iter().any(|d| d.area == self.state.folder.area);
-        self.state.drives = drives;
-        if gone {
-            let home = self
-                .state
-                .places
-                .first()
-                .cloned()
-                .map_or(Loc::root(AreaId::Home), Loc::root);
-            let more = update::go(&mut self.state, home);
-            self.apply(more);
-        }
         true
     }
 }

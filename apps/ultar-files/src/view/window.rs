@@ -105,6 +105,15 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             b.mark(eject, Target::Eject(i));
         }
     }
+    // an encrypted drive that is closed: a click opens it with its password; a partition of
+    // another system is on "This device" only
+    for (i, d) in s.sides.over.closed.iter().enumerate() {
+        if !d.internal {
+            let item = ListItem::new(super::closed_label(ui, d)).icon(IconId::Lock);
+            let id = ui.add(list, item)?;
+            b.mark(id, Target::Locked(i));
+        }
+    }
     pages(ui, b, list, s)
 }
 

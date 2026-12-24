@@ -6,17 +6,20 @@
 use super::sheet::Sheet;
 use super::DialogClick;
 use ultar_bus::messages::auth::MAX_SECRET;
+use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::messages::volumes_crypt::{
     AskDrivePassword, DriveSecret, MAX_DRIVE_NAME, MIN_PASSWORD,
 };
 use ultar_dialog_core::{Dialogs, DriveProblem};
+use ultar_i18n::units::format_size;
+use ultar_i18n::{Arg, Translator};
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{ButtonVariant, Label, TextField};
 
 /// The sheet; the first field has the focus.
 pub fn ask(b: &mut Sheet<'_>, d: &Dialogs, a: &AskDrivePassword) -> Result<(), UiError> {
-    let drive: String = a.drive.chars().take(MAX_DRIVE_NAME).collect();
+    let drive = drive_name(a, b.ui.translator());
     let new = a.purpose == DriveSecret::New;
     let (title, text, field, yes) = match new {
         false => (
@@ -59,6 +62,21 @@ pub fn ask(b: &mut Sheet<'_>, d: &Dialogs, a: &AskDrivePassword) -> Result<(), U
     b.yes_no(None, "mobile.dialog.cancel")?;
     b.built.focus = Some(first);
     Ok(())
+}
+
+/// The drive's name; without one what it is and how big ("USB drive 32.0 GB").
+fn drive_name(a: &AskDrivePassword, tr: &Translator) -> String {
+    let name: String = a.drive.trim().chars().take(MAX_DRIVE_NAME).collect();
+    if !name.is_empty() {
+        return name;
+    }
+    let key = match a.kind {
+        DriveKind::Usb => "mobile.dialog.drive.usb",
+        DriveKind::Card => "mobile.dialog.drive.card",
+        DriveKind::Disk => "mobile.dialog.drive.disk",
+    };
+    let size = format_size(a.size_bytes, tr);
+    tr.t_args(key, &[("size", Arg::Str(&size))])
 }
 
 fn secret(b: &mut Sheet<'_>, label: &str) -> Result<NodeId, UiError> {

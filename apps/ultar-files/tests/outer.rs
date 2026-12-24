@@ -161,7 +161,7 @@ fn files_area_all_shows_all_data_only_after_the_administrator() {
 fn files_shared_lists_the_shares_and_ends_one() {
     let (r, places) = world();
     let (mut app, fake) = wide(&r, &places);
-    fake.borrow_mut().mesh_devices = vec![Device {
+    fake.borrow_mut().mesh.devices = vec![Device {
         id: "km1".into(),
         name: "KM One".into(),
         reachable: true,
@@ -206,7 +206,7 @@ fn files_peer_shows_what_a_paired_device_shares_and_fetches_a_file() {
         ),
     ];
     let (mut app, fake) = wide(&r, &places);
-    fake.borrow_mut().mesh_devices = vec![
+    fake.borrow_mut().mesh.devices = vec![
         Device {
             id: "km1".into(),
             name: "KM One".into(),

@@ -7,6 +7,8 @@
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency};
 use ultar_bus::{Text, TextArg};
 
+use crate::crypt::UnlockError;
+
 /// The sender identity of the volume service's notifications (the shell names it).
 pub const APP_ID: &str = "org.ultar.volumed";
 
@@ -70,6 +72,25 @@ pub fn drive_post(name: &str) -> Post {
             id: MOUNT_ACTION.to_owned(),
             label: Text::key("volumed.drive.mount"),
         }],
+    }
+}
+
+/// The notification that says why an encrypted drive did not open.
+pub fn unlock_post(why: UnlockError) -> Post {
+    let body = match why {
+        UnlockError::Password => "volumed.unlock.password",
+        UnlockError::Unsupported => "volumed.unlock.unsupported",
+        UnlockError::Memory => "volumed.unlock.memory",
+        UnlockError::NoFiles => "volumed.unlock.no_files",
+        UnlockError::Gone => "volumed.unlock.gone",
+    };
+    Post {
+        urgency: Urgency::Normal,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key("volumed.unlock.title"),
+        body: Body::Localized(Text::key(body)),
+        actions: Vec::new(),
     }
 }
 

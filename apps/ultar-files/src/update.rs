@@ -103,11 +103,12 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             Some(area) => go(s, Loc::root(area)),
             None => Vec::new(),
         },
-        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i) {
-            Some(d) => {
-                let root = Loc::root(d.area.clone());
-                go(s, root)
-            }
+        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i).cloned() {
+            Some(d) => go(s, Loc::root(d.area)),
+            None => Vec::new(),
+        },
+        (Target::Locked(i), ActionKind::Activated) => match s.sides.over.closed.get(*i) {
+            Some(d) => vec![Effect::Unlock(d.id.clone())],
             None => Vec::new(),
         },
         (Target::Eject(i), ActionKind::Activated) => s

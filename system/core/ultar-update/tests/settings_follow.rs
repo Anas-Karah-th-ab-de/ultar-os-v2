@@ -374,8 +374,7 @@ fn one_drive(id: &str, name: &str, at: &std::path::Path) -> VolumesState {
             internal: false,
             ..Mounted::default()
         }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
+        ..VolumesState::default()
     }
 }
 

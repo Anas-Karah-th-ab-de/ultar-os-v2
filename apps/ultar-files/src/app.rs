@@ -16,6 +16,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
+mod drives;
 mod outer;
 mod pages;
 mod selection;

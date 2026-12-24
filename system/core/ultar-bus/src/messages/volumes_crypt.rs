@@ -73,8 +73,13 @@ pub enum DriveSecret {
 /// a drive, in the system's trusted frame.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct AskDrivePassword {
-    /// The drive as the person knows it (data, at most [`MAX_DRIVE_NAME`] characters shown).
+    /// The drive's name (data, at most [`MAX_DRIVE_NAME`] characters shown); empty: it is named
+    /// by what it is and how big.
     pub drive: String,
+    /// USB drive, memory card or built-in disk.
+    pub kind: DriveKind,
+    /// Size in bytes; 0: not known.
+    pub size_bytes: u64,
     /// What for.
     pub purpose: DriveSecret,
 }
@@ -125,6 +130,8 @@ mod tests {
         for purpose in [DriveSecret::Open, DriveSecret::Again, DriveSecret::New] {
             let ask = AskDrivePassword {
                 drive: "صور الرحلة".into(),
+                kind: DriveKind::Card,
+                size_bytes: 64 << 30,
                 purpose,
             };
             let back = decode::<AskDrivePassword>(&encode(&ask).unwrap()).unwrap();

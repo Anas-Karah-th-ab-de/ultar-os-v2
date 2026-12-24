@@ -11,9 +11,10 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountReply, Space,
-    Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
+    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountOutcome,
+    MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
+use ultar_bus::messages::volumes_crypt::{Unlock, UnlockReply};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
 use ultar_hal_linux::block::{Drives, Volume};
@@ -234,9 +235,11 @@ impl VolumeService {
         present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
         let kernel = self.drives.kernel_mounts();
         self.look_at_taken(&kernel);
-        let ids = present.iter().map(|v| v.device.clone());
-        self.present
-            .look(ids.chain(kernel.iter().map(|name| kern_id(name))));
+        self.see_encrypted();
+        let mut ids: Vec<String> = present.iter().map(|v| v.device.clone()).collect();
+        ids.extend(kernel.iter().map(|name| kern_id(name)));
+        ids.extend(self.encrypted_names().map(kern_id));
+        self.present.look(ids.into_iter());
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts
@@ -262,6 +265,7 @@ impl VolumeService {
             .own
             .retain(|id, _| present.iter().any(|v| &v.device == id));
         self.mount_new(&present, bus);
+        self.look_at_encrypted(bus);
         self.publish(bus);
     }
 
@@ -332,11 +336,24 @@ impl Service for VolumeService {
             };
             return;
         }
+        if request.method() == Unlock::METHOD {
+            let _ = match request.decode::<Unlock>() {
+                Ok(u) => {
+                    let outcome = self.unlock(&u.id, bus);
+                    request.reply(&UnlockReply { outcome })
+                }
+                Err(_) => request.fail(ErrorCode::BadPayload),
+            };
+            return;
+        }
         if request.method() == MountCall::METHOD {
             let _ = match request.decode::<MountCall>() {
                 Ok(m) => {
                     let kernel = self.mount_kernel(&m.id);
                     let outcome = kernel.unwrap_or_else(|| self.mount_again(&m.id, bus));
+                    if outcome == MountOutcome::Asked {
+                        self.unlock(&m.id, bus);
+                    }
                     let sent = request.reply(&MountReply { outcome });
                     self.publish(bus);
                     sent

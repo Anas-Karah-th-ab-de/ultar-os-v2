@@ -16,6 +16,12 @@
 //! always **read-only** and without asking, and listed as `internal`; "eject" takes such a
 //! partition out of the list until it is mounted again or the service starts again.
 //!
+//! An encrypted drive (LUKS) is opened with the password the person types into the system
+//! dialog, at once when it is put in or with `volumes.unlock`; an encrypted partition of
+//! another system only with `volumes.unlock`, read-only. `volumes.format` encrypts a drive when
+//! it is asked to, and destroys the keys of one that was encrypted (OFFEN-PLAN 9.9b, 9.6a;
+//! docs/integration/volumes-crypt.md).
+//!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
 //! `storage.automount` off offers a drive with a "Mount" button instead of mounting it.
@@ -27,6 +33,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod crypt;
 pub mod exfat;
 pub mod ext4;
 mod follow;
@@ -40,6 +47,7 @@ mod remount;
 pub mod service;
 pub mod settings;
 mod state;
+mod unlock;
 
 pub use service::{space_of, VolumeService};
 pub use settings::StorageSettings;

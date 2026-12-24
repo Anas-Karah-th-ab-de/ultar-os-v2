@@ -81,6 +81,8 @@ pub enum Target {
     Recent(usize),
     /// A storage tile of "This device" (`files.volume`): its index.
     Volume(usize),
+    /// An encrypted drive that is closed (`files.locked`): its index in `Over::closed`.
+    Locked(usize),
     /// A hit of the search everywhere: its index.
     Hit(usize),
     /// Shows or hides the preview pane (`files.preview`).
@@ -279,6 +281,8 @@ pub enum Effect {
     },
     /// `volumes.eject`.
     Eject(String),
+    /// `volumes.unlock`: the system dialog asks for the password of an encrypted drive.
+    Unlock(String),
     /// Create the folder and then rename it (new folder).
     NewFolder(Loc),
     /// Rename one item.
