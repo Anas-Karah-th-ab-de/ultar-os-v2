@@ -52,6 +52,8 @@ pub struct World {
     pub changed: bool,
     /// A language pack came or went since the last poll.
     pub locales_changed: bool,
+    /// settingsd cannot write what was changed (`settings.write_state`).
+    pub unsaved: bool,
 }
 
 /// What the pages handed out.
@@ -128,6 +130,10 @@ impl SettingsPort for Fake {
 
     fn locales_changed(&mut self) -> bool {
         std::mem::take(&mut self.0.borrow_mut().locales_changed)
+    }
+
+    fn unsaved(&mut self) -> bool {
+        self.0.borrow().unsaved
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.

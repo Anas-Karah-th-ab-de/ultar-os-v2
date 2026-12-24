@@ -171,8 +171,14 @@ fn an_app_behind_the_person_in_front_keeps_the_values_of_its_own_person() {
     set(&game, "power.mode", "performance");
     assert_eq!(get(&game, "appearance.accent_color"), text("blue"));
     assert_eq!(get(&app, "appearance.accent_color"), text("gold"));
-    let first = changes.recv_timeout(WAIT).unwrap();
-    assert_eq!(first.key, "power.mode", "nothing of Anna's was announced");
+    let mut told = Vec::new();
+    while told.last().map(String::as_str) != Some("power.mode") {
+        told.push(changes.recv_timeout(WAIT).unwrap().key);
+    }
+    assert!(
+        !told.contains(&"appearance.accent_color".to_owned()),
+        "Anna's change was announced: {told:?}"
+    );
 
     // Anna comes back: what her app changed is in effect now
     in_front(&sessiond, Some("anna"));

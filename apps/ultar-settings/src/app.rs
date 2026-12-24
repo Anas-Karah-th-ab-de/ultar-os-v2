@@ -411,6 +411,14 @@ impl App {
         let changed = self.ports.settings.changed();
         // the list of languages follows the packs (settingsd reads them anew when asked)
         let packs = self.ports.settings.locales_changed();
+        let unsaved = self.ports.settings.unsaved();
+        if unsaved != self.state.unsaved {
+            // every page says it as long as it is so (a dialog: once it is closed)
+            self.state.unsaved = unsaved;
+            if self.state.dialog.is_none() {
+                self.refresh_rows()?;
+            }
+        }
         if packs {
             ultar_i18n::registry::rescan();
         } else if !changed {

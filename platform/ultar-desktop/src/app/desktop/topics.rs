@@ -19,6 +19,7 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::settings::WriteState;
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::{Client, Topic, TypedSubscription};
@@ -46,6 +47,8 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+    /// Whether changed settings reach the disk (`settings.write_state`, OFFEN-PLAN 1.6 c).
+    written: Option<TypedSubscription<WriteState>>,
 }
 
 /// The network: its state, the Wi-Fi link and the tunnel.
@@ -165,6 +168,7 @@ impl ServiceTopics {
                 ring_end: client.subscribe().ok(),
                 led: client.subscribe().ok(),
             },
+            written: client.subscribe().ok(),
         }
     }
 
@@ -192,6 +196,7 @@ impl ServiceTopics {
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);
+        any |= drain(&self.written, |m| d.notes.unsaved(m.failed, now));
         let calendar = drain(&self.again.calendar, |_| {});
         // the rebuild switches every text when the pack of the language in use is gone
         if drain(&self.again.locales, |_| {}) {

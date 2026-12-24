@@ -19,7 +19,7 @@ use ultar_bus::messages::display_service as disp;
 use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
-    Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
+    Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue, WriteState,
 };
 use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 
@@ -68,6 +68,9 @@ pub struct BusSettings {
     resolved: Option<TypedSubscription<PendingResolved>>,
     locales: Option<TypedSubscription<LocalesChanged>>,
     security: Retained<ultar_bus::messages::security::SecurityFacts>,
+    written: Option<TypedSubscription<WriteState>>,
+    /// The last write failed, as last told.
+    unsaved: bool,
 }
 
 impl std::fmt::Debug for BusSettings {
@@ -84,6 +87,8 @@ impl BusSettings {
             resolved: client.subscribe::<PendingResolved>().ok(),
             locales: client.subscribe::<LocalesChanged>().ok(),
             security: Retained::new(&client),
+            written: client.subscribe::<WriteState>().ok(),
+            unsaved: false,
             client,
         }
     }
@@ -113,6 +118,13 @@ impl SettingsPort for BusSettings {
             }
         }
         any
+    }
+
+    fn unsaved(&mut self) -> bool {
+        while let Some(Ok(Some(state))) = self.written.as_ref().map(|s| s.try_recv()) {
+            self.unsaved = state.failed;
+        }
+        self.unsaved
     }
 
     fn list(&mut self, panel: Option<&str>) -> PortResult<Vec<PanelInfo>> {

@@ -15,6 +15,8 @@ pub const UNDO_MS: u64 = 5_000;
 pub const BANNER_MS: u64 = 4_000;
 /// Highest id of the shell's own notices ([`Notes::post_local`]).
 pub const LOCAL_IDS: u64 = u64::MAX;
+/// Title of the notice that changed settings could not be written ([`Notes::unsaved`]).
+pub const UNSAVED: &str = "desk.settings.unsaved";
 /// Most banners at once.
 pub const MAX_BANNERS: usize = 3;
 
@@ -107,6 +109,28 @@ impl Notes {
             },
         });
         self.show_banner(id, now);
+    }
+
+    /// The settings service cannot write what was changed (`settings.write_state`): said once,
+    /// and it stays until it can again – then it goes, whoever closed it before.
+    pub fn unsaved(&mut self, failed: bool, now: u64) {
+        if self.list.iter().any(|n| n.title.key == UNSAVED) {
+            if !failed {
+                let gone = |n: &Note| n.title.key == UNSAVED;
+                let ids: Vec<u64> = self.list.iter().filter(|n| gone(n)).map(|n| n.id).collect();
+                self.banners.retain(|(id, _)| !ids.contains(id));
+                self.list.retain(|n| !gone(n));
+            }
+            return;
+        }
+        if failed {
+            self.post_notice("org.ultar.settings", UNSAVED, now);
+            if let Some(note) = self.list.first_mut() {
+                note.urgency = Urgency::High;
+                let id = note.id;
+                self.show_banner(id, now);
+            }
+        }
     }
 
     /// The shell's own notice that a drive with media was plugged in (`apps.removable_media`
@@ -406,5 +430,20 @@ mod tests {
         // The shell's own notice flashes too (it shows a banner).
         n.post_notice("org.ultar.shell", "desk.service.failed", 10);
         assert!(n.take_flash());
+    }
+
+    #[test]
+    fn settings_that_cannot_be_written_are_said_once_until_they_can() {
+        let mut n = Notes::default();
+        n.unsaved(false, 5);
+        assert!(n.banners(5).is_empty(), "nothing was wrong");
+        n.unsaved(true, 10);
+        n.unsaved(true, 20);
+        assert_eq!(n.banners(10_000_000).len(), 1, "it stays, and once");
+        assert_eq!(n.banners(20)[0].title.key, UNSAVED);
+        n.unsaved(false, 30);
+        assert!(n.banners(30).is_empty());
+        n.unsaved(true, 40);
+        assert_eq!(n.banners(40).len(), 1, "said again the next time");
     }
 }

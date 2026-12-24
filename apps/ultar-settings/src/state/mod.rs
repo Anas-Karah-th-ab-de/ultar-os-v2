@@ -255,6 +255,8 @@ pub struct State {
     pub panels: Vec<PanelInfo>,
     /// Why settingsd could not be read.
     pub panels_error: Option<Text>,
+    /// settingsd cannot write what was changed (`settings.write_state`).
+    pub unsaved: bool,
     /// The open dialog.
     pub dialog: Option<DialogState>,
     /// A short message for the user (toast).

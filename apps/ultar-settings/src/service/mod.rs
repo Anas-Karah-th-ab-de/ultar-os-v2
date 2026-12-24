@@ -92,6 +92,11 @@ pub trait SettingsPort {
     fn undo(&mut self, _id: u64) -> PortResult<UndoOutcome> {
         Err(PortError::Unavailable)
     }
+    /// `settings.write_state`: changed values could not be written to the disk (they are in
+    /// effect and the service keeps trying).
+    fn unsaved(&mut self) -> bool {
+        false
+    }
     /// `security.state`: what the start of this boot proved.
     fn security(&mut self) -> PortResult<SecurityFacts> {
         Err(PortError::Unavailable)
