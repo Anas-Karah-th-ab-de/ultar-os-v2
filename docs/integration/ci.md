@@ -252,7 +252,7 @@ eigener Rechner fiele nicht auf.
   Historie: für den Merge e344c63cb entfallen alle sieben Jobs. **Nicht gelaufen:** ein Lauf auf GitHub, der Vergleich zweier
   verschiedener Rechner, `stabilitaet.yml` und `ui-budgets.yml` auf einem eigenen Runner.
 
-- Unit-Tests eines einzelnen Pull Requests (OFFEN-PLAN 1.11, 24.12.2026): `betroffen.py` gibt mit `pakete` die Kisten aus, die
+- Unit-Tests eines einzelnen Pull Requests (OFFEN-PLAN 1.11, seit 24.12.2026): `betroffen.py` gibt mit `pakete` die Kisten aus, die
   eine Änderung erreicht: die geänderten, alle, die von ihnen abhängen (auch nur für Tests), und jede, deren Quellen einen
   geänderten Pfad oder einen Ordner oberhalb der Kisten nennen. Ändert sich außerhalb der Kisten etwas, das der Job `test`
   sieht (rootfs, Werkzeuge, Lockdatei als Ganzes), laufen alle. Zug, `main` und Nacht testen immer alles; Clippy und
