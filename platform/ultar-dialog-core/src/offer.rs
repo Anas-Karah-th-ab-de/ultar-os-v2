@@ -64,9 +64,10 @@ pub struct Held {
 impl Dialogs {
     /// The question shown now is whether another device may see and operate this one.
     pub fn asks_to_view(&self) -> bool {
-        self.current().is_some_and(|e| {
-            matches!(&e.question, Question::Handoff(p) if p.stage == Stage::RemoteView)
-        })
+        match self.current().map(|e| &e.question) {
+            Some(Question::Handoff(p)) => p.stage == Stage::RemoteView,
+            _ => false,
+        }
     }
 
     /// "Yes" to the offer shown now, with the window the person chose.

@@ -211,7 +211,25 @@ fn the_screen_arrives_pixel_exact_and_the_input_arrives_at_the_screen() {
     assert_eq!(screen.done(), sent);
     assert_eq!(sent[4], RemoteInput::Text { character: 'ش' });
 
-    // The window grows: the viewer hears the new size before the first piece of it.
+    // The viewer stops: the source's node ends the session.
+    let effects = w.nodes[0].view_stop().unwrap();
+    w.run(0, effects);
+    assert!(w.take(1).contains(&Effect::ViewEnded {
+        peer: Wire::id(0),
+        id,
+        end: ViewEnd::Stopped
+    }));
+    assert!(!w.nodes[1].view_room(), "nothing streams after the end");
+}
+
+#[test]
+fn a_window_that_grows_is_announced_before_the_first_piece_of_it() {
+    let mut w = Wire::new("grows");
+    let id = start(&mut w);
+    let screen = Shared::new(W, H, 3);
+    let (mut engine, _) = Engine::begin(Fake(screen.clone())).unwrap();
+    engine.step(&mut || None, &mut ThroughMesh(&mut w));
+    w.take(0);
     screen.resize(W, H + 10);
     engine.step(&mut || None, &mut ThroughMesh(&mut w));
     let news = w.take(0);
@@ -224,16 +242,6 @@ fn the_screen_arrives_pixel_exact_and_the_input_arrives_at_the_screen() {
     assert_eq!(news[0], bigger);
     let piece = |e: &&Effect| matches!(e, Effect::ViewFrame { .. });
     assert!(news.iter().filter(piece).count() >= 2);
-
-    // The viewer stops: the source's node ends the session.
-    let effects = w.nodes[0].view_stop().unwrap();
-    w.run(0, effects);
-    assert!(w.take(1).contains(&Effect::ViewEnded {
-        peer: Wire::id(0),
-        id,
-        end: ViewEnd::Stopped
-    }));
-    assert!(!w.nodes[1].view_room(), "nothing streams after the end");
 }
 
 #[test]
@@ -259,7 +267,7 @@ fn locking_the_screen_ends_the_session_for_the_viewer_and_types_nothing() {
         engine.step(&mut || typed.pop_front(), &mut ThroughMesh(&mut w)),
         Step::Locked
     );
-    assert!(screen.done().is_empty(), "nothing typed into the lock screen");
+    assert!(screen.done().is_empty(), "nothing typed while locked");
     // The service tells the mesh; the viewer hears why.
     let effects = w.nodes[1].view_locked();
     w.run(1, effects);

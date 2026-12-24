@@ -10441,7 +10441,6 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-compositor",
- "ultar-hal-linux",
  "ultar-mesh",
  "ultar-service",
  "ultar-surface",
