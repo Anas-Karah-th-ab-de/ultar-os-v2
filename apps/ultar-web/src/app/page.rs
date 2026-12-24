@@ -126,8 +126,8 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         };
         if let Some(path) = self.state.downloads.path(&paths.downloads, id) {
-            if self.handoff.show_in_folder(&path).is_err() {
-                self.notify("web.handoff.missing");
+            if let Err(e) = self.handoff.show_in_folder(&path) {
+                self.notify(e.key());
             }
         }
         Ok(())

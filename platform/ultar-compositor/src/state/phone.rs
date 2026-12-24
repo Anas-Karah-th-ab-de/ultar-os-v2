@@ -76,7 +76,8 @@ impl State {
         let Some(w) = self.windows.get_mut(i).filter(|w| !w.secure) else {
             return;
         };
-        w.place.bare = self.session.shell.phone.on;
+        // (the system's choice of a file keeps the trusted title bar, `picker.rs`)
+        w.place.bare = self.session.shell.phone.on && w.picker.is_none();
         let (state, minimized) = (w.state, w.state == WindowState::Minimized);
         if self.session.shell.phone.on && !minimized && state != WindowState::Fullscreen {
             self.set_window_state(i, WindowState::Maximized, None);

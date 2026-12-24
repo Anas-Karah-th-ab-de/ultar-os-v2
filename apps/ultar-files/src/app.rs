@@ -155,13 +155,14 @@ impl App {
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
-        let (uri, _) = ultar_bus::messages::filepick::split_asker(uri);
+        let (uri, asker) = ultar_bus::messages::filepick::split_asker(uri);
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
             self.state.places.trash = false;
             self.state.outside.pick = Some(crate::pick::Pick {
                 purpose,
                 ticket: ticket.to_owned(),
+                asker: asker.map(str::to_owned),
                 name: String::new(),
                 local: None,
             });
@@ -354,6 +355,7 @@ impl App {
         if let (Some(scroll), Some(offset)) = (self.built.scroll, offset) {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
+        self.reveal_selected();
         self.sync_pick();
         self.show_notice()?;
         self.show_offer(menu_open)

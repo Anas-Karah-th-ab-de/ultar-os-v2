@@ -326,6 +326,8 @@ pub struct Outside {
     pub devices: Vec<crate::service::Device>,
     /// The desktop asked for "Send to ▸" of the selected item.
     pub offer: Offer,
+    /// The selected item is scrolled into view with the next tree ("Show in folder").
+    pub reveal: bool,
     /// The separated areas, "show all data" and the shares (`crate::outer`).
     pub outer: crate::outer::Outer,
 }

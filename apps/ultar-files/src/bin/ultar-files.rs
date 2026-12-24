@@ -2,8 +2,10 @@
 //!
 //! ```text
 //! ultar-files [--compositor PATH] [--bus PATH] [--areas DIR] [--lang ar|en|de] [--light]
-//!             [--desktop] [URI]
+//!             [--desktop] [--select FILE] [URI]
 //! ```
+//! `--select` shows FILE selected in its folder ("Show in folder"): a path below `--areas` or a
+//! `files://` address; one that lies in none of the person's places is a wrong command line.
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET`, `--areas` to
 //! `$ULTAR_AREAS` or `/areas` (where the cell binds the granted areas), the URI to
 //! `$ULTAR_OPEN_URI` (set by the launcher). `--desktop` shows the desktop icons on the
@@ -58,6 +60,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, Usage> {
         desktop: false,
         uri: std::env::var("ULTAR_OPEN_URI").ok(),
     };
+    let mut select = None;
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(Usage);
@@ -68,9 +71,13 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, Usage> {
             "--lang" => o.lang = Lang::parse(&value()?).ok_or(Usage)?,
             "--light" => o.light = true,
             "--desktop" => o.desktop = true,
+            "--select" => select = Some(value()?),
             a if !a.starts_with('-') => o.uri = Some(a.to_owned()),
             _ => return Err(Usage),
         }
+    }
+    if let Some(file) = select {
+        o.uri = Some(ultar_files::uri::show(&file, &o.areas).ok_or(Usage)?);
     }
     Ok(o)
 }
@@ -159,7 +166,7 @@ fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
         None => "app.files.name",
     };
     match asker {
-        Some(app) => format!("{} – {}", tr.t(key), ultar_files::outer::app_name(app)),
+        Some(app) => format!("{} – {}", tr.t(key), ultar_files::pick::asker_name(tr, app)),
         None => tr.t(key).into_owned(),
     }
 }

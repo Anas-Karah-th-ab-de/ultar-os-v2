@@ -32,10 +32,11 @@ background  = true
 # notifications is asked in the system dialog, never in a dialog of the browser (OFFEN-PLAN 7.11)
 # launcher.pick: the file of a page's file field, chosen in the Files window (OFFEN-PLAN 2.10b)
 # launcher.save_*: "Save image as…" writes into the file the person chose
+# launcher.show_file: "Show in folder" of a download opens Files with the file selected
 # audio.play: the sound of pages
 # mesh.set_activity: the page in front, to continue it on another device (never of a private tab)
 # web: looking something up for the helper ([service] below)
-bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "audio.play", "web", "mesh.set_activity"]
+bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.show_file", "audio.play", "web", "mesh.set_activity"]
 # sound and videos of pages play through the sound server's stream socket
 # (/run/ultar/audio/app.browser.sock): no kernel right, the card belongs to ultar-audiod
 kernel      = []

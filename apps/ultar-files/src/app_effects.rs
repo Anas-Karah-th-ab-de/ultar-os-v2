@@ -74,15 +74,15 @@ impl App {
 
     /// The action a URI asked for (`?action=`, the desktop's menus): a new folder in the
     /// folder shown; for an item, its folder is shown with the item selected and the command
-    /// runs (the rename dialog, the trash with undo, the properties). An area itself only
-    /// shows its properties.
+    /// runs (the rename dialog, the trash with undo, the properties) – or nothing but that
+    /// ("Show in folder"). An area itself only shows its properties.
     pub(crate) fn uri_action(&mut self, action: UriAction) -> Vec<Effect> {
         let cmd = match action {
             UriAction::NewFolder => return update::command(&mut self.state, Command::NewFolder),
-            UriAction::Rename => Command::Rename,
-            UriAction::Trash => Command::Trash,
-            UriAction::Properties => Command::Properties,
-            UriAction::Send => Command::SendToDevice,
+            UriAction::Rename => Some(Command::Rename),
+            UriAction::Trash => Some(Command::Trash),
+            UriAction::Properties => Some(Command::Properties),
+            UriAction::Send | UriAction::Show => None,
         };
         let item = self.state.folder.clone();
         if let (Some(parent), Some(name)) = (item.parent(), item.name()) {
@@ -90,15 +90,22 @@ impl App {
             self.state.folder = parent;
             self.reload();
             if self.state.item(&name).is_none() {
+                if action == UriAction::Show {
+                    self.state.notice = Some(update::notice_of("files.notice.gone", &name));
+                }
                 return Vec::new();
             }
             self.state.selected = vec![name];
         }
-        // nothing is sent by an address: Files shows the targets, the person chooses
-        if action == UriAction::Send {
-            self.state.outside.offer = Offer::Wanted;
+        let Some(cmd) = cmd else {
+            // nothing is sent by an address: Files shows the targets, the person chooses
+            let outside = &mut self.state.outside;
+            match action {
+                UriAction::Send => outside.offer = Offer::Wanted,
+                _ => outside.reveal = true,
+            }
             return Vec::new();
-        }
+        };
         update::command(&mut self.state, cmd)
     }
 

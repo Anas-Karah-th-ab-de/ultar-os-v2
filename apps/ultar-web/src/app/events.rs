@@ -17,6 +17,9 @@ impl<E: WebEngine> Browser<E> {
             self.refresh()?;
         }
         self.take_file()?;
+        if let Some(e) = self.handoff.failed() {
+            self.notify(e.key());
+        }
         self.take_answer()
     }
 

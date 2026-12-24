@@ -57,7 +57,7 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         job_bar(ui, &mut b, main, job.progress.fraction())?;
     }
     if let Some(pick) = &s.outside.pick {
-        pick_bar(ui, &mut b, main, s, pick.purpose)?;
+        pick_bar(ui, &mut b, main, s, (pick, compact))?;
     }
     dialogs::build(ui, &mut b, s, fs)?;
     Ok(b)
@@ -383,37 +383,63 @@ fn title_key(s: &State) -> &'static str {
     s.folder.area.label_key()
 }
 
-/// The picker's bar: what is asked for and where the person is, Cancel, Choose.
+/// The picker's bar: what is asked for and where the person is, what the asking app gets,
+/// Cancel, Choose. On a phone the text, the name and the buttons stand below each other.
 fn pick_bar(
     ui: &mut Ui,
     b: &mut Built,
     main: NodeId,
     s: &State,
-    purpose: ultar_bus::messages::filepick::Purpose,
+    (pick, compact): (&crate::pick::Pick, bool),
 ) -> Result<(), UiError> {
-    let flex = Flex::row()
-        .padding(Padding::all(Space::S12))
-        .gap(Space::S12)
-        .cross(CrossAlign::Center);
-    let row = ui.add_sized(main, Card::bar(BarEdge::Top).flex(flex), Sizing::AUTO)?;
+    let flex = match compact {
+        true => Flex::column().gap(Space::S8).cross(CrossAlign::Stretch),
+        false => Flex::row().gap(Space::S12).cross(CrossAlign::Center),
+    };
+    let bar = Card::bar(BarEdge::Top).flex(flex.padding(Padding::all(Space::S12)));
+    let bar = ui.add_sized(main, bar, Sizing::AUTO)?;
     let place = match (&s.folder.area, s.folder.name()) {
         (_, Some(name)) => name.to_owned(),
         (AreaId::Drive(d), None) => d.clone(),
         (area, None) => ui.translator().t(area.label_key()).into_owned(),
     };
-    let ask = Label::key_with(crate::pick::title_key(purpose), &[("place", &place)]);
-    let save = purpose == ultar_bus::messages::filepick::Purpose::Save;
-    if save {
-        // "Save as": the place in words, then the name to type
-        ui.add(row, Text::new(ask))?;
-        let name = s.outside.pick.as_ref().map_or("", |p| p.name.as_str());
-        let field = TextField::new(Label::key("files.pick.name")).text(name);
-        let field = ui.add_sized(row, field, Sizing::grow(1))?;
-        b.mark(field, Target::PickName);
+    let save = pick.purpose == ultar_bus::messages::filepick::Purpose::Save;
+    // beside the field of "Save as" the words take the room they need, else all there is
+    let grow = if save || compact {
+        Sizing::AUTO
     } else {
-        ui.add_sized(row, Text::new(ask), Sizing::grow(1))?;
+        Sizing::grow(1)
+    };
+    let words = ui.add_sized(bar, Flex::column().gap(Space::S4), grow)?;
+    let ask = Label::key_with(crate::pick::title_key(pick.purpose), &[("place", &place)]);
+    ui.add(words, Text::new(ask))?;
+    if let Some((key, app)) = crate::pick::said_for(pick) {
+        let app = crate::pick::asker_name(ui.translator(), app);
+        let note = Text::new(Label::key_with(key, &[("app", &app)]));
+        let small = TextSpec::new(TypeSize::S13);
+        ui.add(words, note.spec(small).color(ColorRole::TextMuted))?;
     }
-    let cancel = ui.add(row, Button::new(Label::key("files.pick.cancel")))?;
+    if save {
+        let field = TextField::new(Label::key("files.pick.name")).text(&pick.name);
+        let size = if compact {
+            Sizing::AUTO
+        } else {
+            Sizing::grow(1)
+        };
+        let field = ui.add_sized(bar, field, size)?;
+        b.mark(field, Target::PickName);
+    }
+    let row = match compact {
+        true => ui.add(bar, Flex::row().gap(Space::S8))?,
+        false => bar,
+    };
+    let half = if compact {
+        Sizing::grow(1)
+    } else {
+        Sizing::AUTO
+    };
+    let cancel = Button::new(Label::key("files.pick.cancel"));
+    let cancel = ui.add_sized(row, cancel, half)?;
     b.mark(cancel, Target::PickCancel);
     let key = if save {
         "files.pick.save_here"
@@ -421,7 +447,7 @@ fn pick_bar(
         "files.pick.choose"
     };
     let choose = Button::new(Label::key(key)).variant(ButtonVariant::Primary);
-    let ok = ui.add(row, choose)?;
+    let ok = ui.add_sized(row, choose, half)?;
     // usable exactly while there is something to hand over ("Save as": a free, usable name;
     // the app keeps this up to date while the name is typed, without rebuilding)
     ui.set_disabled(ok, crate::pick::target(s).is_none())?;

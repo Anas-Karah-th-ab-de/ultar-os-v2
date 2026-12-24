@@ -51,6 +51,7 @@ mod pick;
 mod place;
 mod receive;
 mod save;
+mod show;
 
 use asker::Asker;
 pub use asker::CellAsker;

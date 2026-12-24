@@ -311,6 +311,22 @@ pub struct SaveEndReply {
     pub saved: bool,
 }
 
+/// `launcher.show_file`: shows one file in its folder in the Files window, selected ("Show in
+/// folder" of the browser's downloads). Only a plain file that is there, in an area the calling
+/// app has itself, while the app has a window; nothing is opened and nothing is handed over.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ShowFile {
+    /// The file: a `files://<area>/<path>` address or `/areas/<area>/<path>`, as the app sees it.
+    pub place: String,
+}
+
+/// Reply to [`ShowFile`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileShown {
+    /// A Files window was started for it.
+    pub shown: bool,
+}
+
 macro_rules! launcher_call {
     ($call:ty, $method:literal, $reply:ty) => {
         launcher_call!($call, $method, $reply, 1);
@@ -343,6 +359,7 @@ launcher_call!(FileOfferArm, "file_offer_arm", Armed);
 launcher_call!(FileDiscard, "file_discard", Discarded);
 launcher_call!(SaveBegin, "save_begin", SaveBeginReply);
 launcher_call!(SaveEnd, "save_end", SaveEndReply);
+launcher_call!(ShowFile, "show_file", FileShown);
 
 #[cfg(test)]
 mod tests {
@@ -370,6 +387,7 @@ mod tests {
         assert_eq!(Pick::METHOD, "pick");
         assert_eq!(FileTicket::METHOD, "file_ticket");
         assert_eq!(PickTicket::METHOD, "pick_ticket");
+        assert_eq!(ShowFile::METHOD, "show_file");
         const { assert!(TICKET_SECONDS < PICK_SECONDS) };
         const { assert!(PICK_CALL_SECONDS > PICK_SECONDS) };
     }

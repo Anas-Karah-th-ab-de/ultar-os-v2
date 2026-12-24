@@ -14,6 +14,8 @@ pub struct Pick {
     pub purpose: Purpose,
     /// The requester's ticket.
     pub ticket: String,
+    /// The app that asked, as the launcher named it in the address (its id).
+    pub asker: Option<String>,
     /// "Save as": the name of the new file (suggested by the request, changed by the person).
     pub name: String,
     /// A choice this window asks for itself (no requester, nothing goes to the launcher).
@@ -40,10 +42,31 @@ pub fn choose_folder(s: &mut State, local: Local) -> Vec<Effect> {
     s.outside.pick = Some(Pick {
         purpose: Purpose::Folder,
         ticket: String::new(),
+        asker: None,
         name: String::new(),
         local: Some(local),
     });
     crate::update::go(s, start)
+}
+
+/// The name shown for the app that asks: an app of the system by its name in the person's
+/// language, any other by its id (the launcher's word, never the app's own).
+pub fn asker_name(tr: &ultar_i18n::Translator, id: &str) -> String {
+    let key = format!("files.asker.{id}");
+    match tr.try_t(&key) {
+        Some(name) => name.into_owned(),
+        None => crate::outer::app_name(id),
+    }
+}
+
+/// What the asking app gets, said beside the choice (`None`: nobody asked, or a folder).
+pub fn said_for(pick: &Pick) -> Option<(&'static str, &str)> {
+    let key = match pick.purpose {
+        Purpose::Folder => return None,
+        Purpose::Save => "files.pick.for_save",
+        Purpose::File | Purpose::Edit => "files.pick.for",
+    };
+    pick.asker.as_deref().map(|app| (key, app))
 }
 
 /// The folder `to` was chosen for `local`.
@@ -168,6 +191,7 @@ mod tests {
         s.outside.pick = Some(Pick {
             purpose,
             ticket: "0123456789abcdef".into(),
+            asker: None,
             name: String::new(),
             local: None,
         });

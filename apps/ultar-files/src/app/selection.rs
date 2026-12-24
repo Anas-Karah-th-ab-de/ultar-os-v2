@@ -92,6 +92,21 @@ impl App {
         Ok(())
     }
 
+    /// "Show in folder": the selected item comes into view as soon as the window has its size (the
+    /// tree is built once before that).
+    pub(super) fn reveal_selected(&mut self) {
+        let size = self.ui.size();
+        if !self.state.outside.reveal || size.w <= 1.0 || size.h <= 1.0 {
+            return;
+        }
+        self.state.outside.reveal = false;
+        let selected = self.state.selected.first();
+        let node = selected.and_then(|n| self.built.node(&Target::Item(n.clone())));
+        if let Some(node) = node {
+            let _ = self.ui.scroll_into_view(node);
+        }
+    }
+
     /// The person goes on: a "Send to ▸" menu that did not open yet does not come any more.
     /// The state before their actions ([`fingerprint`]).
     pub(super) fn goes_on(&mut self, actions: &[Action]) -> String {

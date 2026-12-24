@@ -37,8 +37,8 @@ use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
-    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Start,
-    StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
+    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, ShowFile,
+    Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
     FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE, STORE_METHOD,
 };
 use ultar_bus::Message;
@@ -398,6 +398,10 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);
+        }
+        "show_file" => {
+            let caller = request.caller().to_owned();
+            request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
         }
         "job_stop" => {
             let caller = request.caller().to_owned();

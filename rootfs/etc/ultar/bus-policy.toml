@@ -806,13 +806,26 @@ identity  = "app.browser"
 # (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
 # launcher.save_*: "Save image as…" writes the picture into the file the person chose there,
 # whole or not at all, with the open file as the proof (as the editor below)
-call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end"]
+# launcher.show_file: "Show in folder" of a download – the launcher opens Files at a file that lies in
+# an area the browser has itself, and nothing else (no launcher.start here: that starts any app)
+call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.show_file"]
 pass_fd   = ["launcher.save_begin"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
 identity = "app.*"
 call     = ["mesh.set_activity"]
+
+# Every app may have the person choose a file (OFFEN-PLAN 9.2d; decision of the session of 24.12.2026,
+# the owner may change it). The rule only lets the question through; the launcher answers it for an app
+# whose signed manifest declares `launcher.pick` and that has a window running, the compositor closes
+# the choice of an app that shows none, and the frame names the app. The app gets the chosen file as an
+# open descriptor – no path, no folder, no other file. It writes into exactly that file whole or not at
+# all, with the descriptor as the proof (save_begin, save_end), and gives an unwanted new one back.
+[[rule]]
+identity = "app.*"
+call     = ["launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard"]
+pass_fd  = ["launcher.save_begin", "launcher.file_discard"]
 
 # The text editor asks the person for a file to open (Ctrl+O) or a place to save
 # (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
@@ -839,8 +852,8 @@ call     = ["launcher.pick", "audio.play"]
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
 # saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, nothing else in it; the picture viewer has no "Open" and
-# gets no rule.
+# chooses, "Save as"). One rule each, nothing else in it; the picture viewer has no "Open":
+# its manifest does not declare the call.
 [[rule]]
 identity = "app.doc"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
