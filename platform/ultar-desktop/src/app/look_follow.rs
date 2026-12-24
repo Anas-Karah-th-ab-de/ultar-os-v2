@@ -45,6 +45,14 @@ pub fn apply(look: &mut Look, key: &str, value: &SettingValue) -> bool {
     true
 }
 
+/// Switches this program to the theme pack `id` found below `dirs` (`ultar`, an unknown or a
+/// refused pack: the system's own look); `true` when the pack in use changed. The pack in use
+/// is not read from its file again.
+pub fn use_pack(id: &str, dirs: &[&str]) -> bool {
+    let active = ultar_ui::pack::active().map_or(ultar_look::SYSTEM_PACK, |p| p.id.as_str());
+    id != active && ultar_ui::pack::switch_to(id, dirs)
+}
+
 /// Reads [`KEYS`] once (best effort: without an answer the look stays).
 pub fn read(client: &Client, look: &mut Look) {
     for key in KEYS {

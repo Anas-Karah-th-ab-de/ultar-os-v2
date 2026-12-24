@@ -147,6 +147,11 @@ impl DialogApp {
         Ok(())
     }
 
+    /// The tree of the question on the screen (tests).
+    pub fn shown_view(&self) -> Option<&crate::view::View> {
+        self.host.view(self.shown?.0)
+    }
+
     fn ask(&mut self, question: Question, call: Option<IncomingRequest>) {
         let id = self.next_id;
         self.next_id += 1;

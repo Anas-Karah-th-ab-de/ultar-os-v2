@@ -13,7 +13,7 @@ use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers, Request
 use ultar_surface::ui::{device_size, translate};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::geom::Point;
-use ultar_ui::{Direction, Size};
+use ultar_ui::Size;
 
 /// Default compositor socket.
 pub const DEFAULT_SOCKET: &str = "/run/ultar/ui/compositor.sock";
@@ -228,11 +228,8 @@ impl Surface {
         ui.set_scale(scale).map_err(bad)?;
         ui.set_size(Size::new(c.width as f32, c.height as f32))
             .map_err(bad)?;
-        ui.set_direction(if c.rtl {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        });
+        // the language's the window speaks (as `UiWindow::configure`)
+        ui.set_direction(ui.env().lang.direction());
         let (w, h) = device_size(c);
         if self
             .canvas

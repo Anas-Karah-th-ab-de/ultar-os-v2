@@ -10562,7 +10562,6 @@ dependencies = [
 name = "ultar-shell-host"
 version = "0.9.10"
 dependencies = [
- "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
 ]

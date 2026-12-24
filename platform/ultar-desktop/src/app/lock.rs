@@ -96,6 +96,8 @@ pub(super) struct Feeds {
     pub(super) security: Option<TypedSubscription<ultar_bus::messages::security::SecurityFacts>>,
     /// The emergency call's answer (worker thread).
     pub(super) emergency: Option<Receiver<Option<u32>>>,
+    /// Where theme packs are found (`ultar_ui::pack::DIRS`; tests use their own).
+    pub(super) pack_dirs: Vec<String>,
 }
 
 impl LockApp {
