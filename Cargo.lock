@@ -2308,6 +2308,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-compositor",
+ "ultar-files",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"

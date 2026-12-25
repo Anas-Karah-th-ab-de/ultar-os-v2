@@ -20,6 +20,7 @@ use ultar_bus::messages::filepick::{split_asker, split_places, split_request, Pu
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
+use ultar_files::window::turn;
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
@@ -220,27 +221,9 @@ fn run(o: Options) -> Result<(), String> {
         if !o.desktop {
             report_folder(&mesh, &app, &title, &mut reported);
         }
-        let size = window.ui_mut().size();
-        let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
-        if window.window().close_requested() || app.is_done() {
-            // a picker closed without a choice answers "cancelled"; one that answered is done
-            app.closed();
+        if !turn(&mut window, &mut app, POLL).map_err(|e| e.to_string())? {
             return Ok(());
         }
-        let keys = window.take_unhandled_keys();
-        let key_input = window.last_input_was_key();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                app.rebuild()?;
-            }
-            app.actions(actions, key_input)?;
-            app.keys(keys)?;
-            app.poll()
-        })();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        result.map_err(|e| e.to_string())?;
-        window.draw().map_err(|e| e.to_string())?;
     }
 }
 

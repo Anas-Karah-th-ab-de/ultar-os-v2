@@ -148,9 +148,8 @@ pub fn step_tab(s: &mut State, ahead: bool) -> Vec<Effect> {
 
 /// What all tabs show in order, the one in front included (the tab strip).
 pub fn tab_folders(s: &State) -> Vec<(Page, &Loc)> {
-    let of = |p: &'_ Pane| p.page;
-    let before = s.sides.tabs.before.iter().map(|p| (of(p), &p.folder));
-    let after = s.sides.tabs.after.iter().map(|p| (of(p), &p.folder));
+    let before = s.sides.tabs.before.iter().map(|p| (p.page, &p.folder));
+    let after = s.sides.tabs.after.iter().map(|p| (p.page, &p.folder));
     let front = (s.sides.over.page, &s.folder);
     before.chain([front]).chain(after).collect()
 }

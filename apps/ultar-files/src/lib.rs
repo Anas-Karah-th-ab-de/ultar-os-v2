@@ -39,5 +39,6 @@ mod update_jobs;
 mod update_pages;
 pub mod uri;
 pub mod view;
+pub mod window;
 
 pub use app::{App, Mode, Ports};
