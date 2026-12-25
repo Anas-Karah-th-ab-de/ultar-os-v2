@@ -60,6 +60,7 @@ ui.a11y.level = Ebene {level}
 ui.search.clear = Suche leeren
 ui.password.show = Kennwort zeigen
 ui.toast.close = Hinweis schließen
+ui.keys.ctrl = Strg
 ui.edit.cut = Ausschneiden
 ui.edit.copy = Kopieren
 ui.edit.paste = Einfügen

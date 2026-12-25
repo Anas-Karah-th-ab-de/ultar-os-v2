@@ -10,6 +10,9 @@
 //! the lock screen and everything else above panels), so the usual `PointerEnter` tells the
 //! shell to show the panel again.
 //!
+//! Under a window that fills its display the panel is not drawn either: a film or a slide show
+//! has the whole display, its controls at the lower edge included.
+//!
 //! Whenever the work area of a display changes (a panel is hidden, shown, gets its
 //! first content or goes), maximised and snapped windows are asked to fill the new area –
 //! once per change, never per frame.
@@ -48,17 +51,42 @@ impl State {
     }
 
     fn of_hidden_panel(&self, key: SurfaceKey) -> bool {
-        if self.session.shell.hide.panels.is_empty() {
-            return false;
-        }
-        let parent = match self.surface(key).map(|s| s.role) {
+        !self.session.shell.hide.panels.is_empty() && self.panel_hidden(self.panel_of(key))
+    }
+
+    /// The surface a popup is attached to, any other surface itself.
+    fn panel_of(&self, key: SurfaceKey) -> SurfaceKey {
+        match self.surface(key).map(|s| s.role) {
             Some(Role::Popup { parent, .. }) => SurfaceKey {
                 client: key.client,
                 surface: parent,
             },
             _ => key,
+        }
+    }
+
+    /// True for a panel under a window that fills its display: the one in front there is
+    /// fullscreen. While something of the shell has the keyboard (the start sheet, a menu) its
+    /// panels are back; a phone's panels are its navigation and stay.
+    pub(super) fn under_fullscreen(&self, key: SurfaceKey) -> bool {
+        let shell = &self.session.shell;
+        let panel = matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. }));
+        if !panel || shell.phone.on || shell.focus.is_some() {
+            return false;
+        }
+        let Some(display) = self.layer_output(key).map(|o| o.id) else {
+            return false;
         };
-        self.panel_hidden(parent)
+        let mut from_the_top = self.windows.iter().rev().filter(|w| w.visible() && !w.secure);
+        let front = from_the_top.find(|w| self.window_output(w.frame) == Some(display));
+        front.is_some_and(|w| w.state == WindowState::Fullscreen)
+    }
+
+    /// True for a popup drawn without the panel it is attached to: the helper's figure of a
+    /// hidden panel, and what the shell shows over a fullscreen window (a notification).
+    pub(super) fn stands_alone(&self, key: SurfaceKey) -> bool {
+        let parent = self.panel_of(key);
+        self.figure_alone(key) || parent != key && self.under_fullscreen(parent)
     }
 
     /// The line at the screen edge a hidden panel takes the pointer on (`None`: not hidden).
