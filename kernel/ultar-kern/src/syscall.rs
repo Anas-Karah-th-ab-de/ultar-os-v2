@@ -1202,16 +1202,19 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
-    let (at, end) = write_bytes_of(of, append, data)?;
+    let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
-    crate::filemap::wrote(of.node(), at, data);
+    if !told || crate::filemap::of_disk(of.node()) {
+        crate::filemap::wrote(of.node(), false, at, data);
+    }
     Ok(())
 }
 
-/// The bytes of [`write_file`] into the content; where they begin and end.
-fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(u64, u64), i64> {
+/// The bytes of [`write_file`] into the content; where they begin and end, and whether its mappings have them.
+fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(u64, u64, bool), i64> {
+    let spooled = |r: Result<(u64, u64), i64>| r.map(|(at, end)| (at, end, false));
     if let Some(r) = of.spool_write(append, data, max_file_bytes()) {
-        return r;
+        return spooled(r);
     }
     // a large file whose writer's group is nearly full goes to the disk before the group is:
     // otherwise the file took the last of the group, and the writer's next read failed with
@@ -1219,17 +1222,19 @@ fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Res
     // small files (settings, state) stay in memory as before
     if crowds(of, append, data.len() as u64) {
         if let Some(r) = of.spool_write(append, data, 0) {
-            return r;
+            return spooled(r);
         }
     }
     let path = of.node().last();
     let r = of.change(|bytes| {
         let mut pos = if append { bytes.len() as u64 } else { of.pos() };
         let at = pos;
-        file_write(bytes, &mut pos, &path, data).map(|()| (at, pos))
+        file_write(bytes, &mut pos, &path, data)?;
+        crate::filemap::wrote(of.node(), true, at, data);
+        Ok((at, pos, true))
     });
     match r {
-        Err(e) if e == -ENOMEM => of.spool_write(append, data, 0).unwrap_or(r),
+        Err(e) if e == -ENOMEM => of.spool_write(append, data, 0).map_or(r, spooled),
         r => r,
     }
 }
@@ -1772,7 +1777,12 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 if let Err(e) = fs::store_empty(&path) {
                     return e;
                 }
-                crate::ofile::OpenFile::open_empty(&path)
+                let of = crate::ofile::OpenFile::open_empty(&path);
+                // (what a mapping changed was just being stored: the old bytes came back)
+                if crate::ofile::stored_mappings() != stored {
+                    let _ = fs::store_empty(&path);
+                }
+                of
             } else {
                 let of = crate::ofile::OpenFile::open(&path, data);
                 if let Some(of) = of.as_ref().filter(|_| crate::ofile::stored_mappings() != stored) {
@@ -2597,7 +2607,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
             Ok(()) => {
-                crate::filemap::truncated(of.node(), len);
+                crate::filemap::truncated(of.node(), false, len);
                 0
             }
             Err(e) => e,
@@ -2609,20 +2619,16 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
             return Err(-ENOSPC);
         }
         match file_room(data, len as usize) {
-            Some(v) => {
-                v.resize(len as usize, 0);
-                Ok(())
-            }
-            None => Err(-ENOMEM),
+            Some(v) => v.resize(len as usize, 0),
+            None => return Err(-ENOMEM),
         }
+        crate::filemap::truncated(of.node(), true, len);
+        Ok(())
     });
-    match changed {
-        Ok(()) => {
-            crate::filemap::truncated(of.node(), len);
-            0
-        }
-        Err(e) => e,
+    if changed.is_ok() && crate::filemap::of_disk(of.node()) {
+        crate::filemap::truncated(of.node(), false, len);
     }
+    changed.err().unwrap_or(0)
 }
 
 fn sys_mkdir(dirfd: i64, path: u64, mode: u64) -> i64 {
@@ -3584,7 +3590,7 @@ fn sys_reboot(cmd: u64, arg: u64) -> i64 {
         return -EPERM;
     }
     // files of processes that ended are closed (and stored) before the machine goes
-    proc::bury();
+    proc::bury_all();
     // what is in the journals goes to its places, the file systems are marked clean (`ext4/journal.rs`)
     if !matches!(cmd, 0 | 0x89AB_CDEF) {
         fs::settle_all();
@@ -4454,8 +4460,8 @@ fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u6
     if no_exec && prot & PROT_EXEC != 0 {
         return Some(-EPERM);
     }
-    let Some(obj) = crate::filemap::object(of.node(), &of.data(), want_write) else { return Some(-ENOMEM) };
-    Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
+    let Some(what) = crate::filemap::object(&of, (want_write, off)) else { return Some(-ENOMEM) };
+    Some(crate::shm::map(addr, len, flags, what))
 }
 
 /// Why the file behind `fd` cannot be mapped at all: opened write-only, whatever the protection
@@ -4484,8 +4490,8 @@ fn mmap_file_large(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64
         let obj = crate::filemap::live(of.node()).or_else(|| crate::filemap::large_pages(&of).map(Arc::new));
         return Some(obj.map_or(-ENOMEM, |obj| crate::shm::copy(addr, len, prot, flags, (&obj, no_exec), off)));
     }
-    let Some(obj) = crate::filemap::object_large(&of, want_write) else { return Some(-ENOMEM) };
-    Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
+    let Some(what) = crate::filemap::object_large(&of, (want_write, off)) else { return Some(-ENOMEM) };
+    Some(crate::shm::map(addr, len, flags, what))
 }
 
 fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i64 {

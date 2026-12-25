@@ -48,9 +48,10 @@ static int leave(void) {
     return ok ? 0 : 1;
 }
 
-static void files_stay(void) {
-    int st = -1, ok = mkdir(DIR, 0755) == 0 && mkdir(DIR "/baum", 0755) == 0 && mount("tmpfs", DIR "/baum", "tmpfs", 0, "size=8m") == 0;
-    ok = ok && mkdir(G, 0755) == 0 && mkdir(KID, 0755) == 0;
+/* in a cell: only there a program may mount the tmpfs that outlives the group */
+static int files_stay(long unused) {
+    (void)unused;
+    int st = -1, ok = mkdir(DIR "/baum", 0755) == 0 && mount("tmpfs", DIR "/baum", "tmpfs", 0, "size=8m") == 0 && mkdir(KID, 0755) == 0;
     long rest = left_over(), before = group_mem(GN);
     pid_t c = fork();
     if (c == 0) _exit(leave());
@@ -71,6 +72,39 @@ static void files_stay(void) {
     ok = rmdir(DIR "/umbenannt") == 0 && umount(DIR "/baum") == 0 && rmdir(DIR "/baum") == 0 && ok;
     say("       (nach dem Löschen: %ld Bytes)\n", group_mem(GN) - before);
     check("Reste: nach dem Löschen hält auch die Gruppe darüber nichts mehr", ok && group_mem(GN) == before);
+    return fails ? 1 : 0;
+}
+
+/* the first who maps a file (a library) brings its pages in, others use them and stay */
+static void mapped_first(void) {
+    enum { SIZE = 300000 };
+    int st = -1, there[2], go[2];
+    char c, *mine = MAP_FAILED;
+    int ok = file_of(DIR "/bibliothek", SIZE) && mkdir(KID, 0755) == 0 && pipe(there) == 0 && pipe(go) == 0;
+    int fd = open(DIR "/bibliothek", O_RDONLY);
+    long rest = left_over(), before = group_mem(GN);
+    pid_t kid = fork();
+    if (kid == 0) {
+        int in = put_text(KID "/cgroup.procs", "0") == 0;
+        char *p = mmap(NULL, SIZE, PROT_READ, MAP_PRIVATE, fd, 0);
+        in = in && p != MAP_FAILED && p[0] == 'r' && p[SIZE - 1] == 'r' && write(there[1], "x", 1) == 1;
+        _exit(in && read(go[0], &c, 1) == 1 ? 0 : 1);
+    }
+    ok = ok && fd >= 0 && kid > 0 && read(there[0], &c, 1) == 1;
+    if (ok) mine = mmap(NULL, SIZE, PROT_READ, MAP_PRIVATE, fd, 0);
+    ok = ok && mine != MAP_FAILED && mine[SIZE / 2] == 'r' && write(go[1], "x", 1) == 1;
+    ok = ok && waitpid(kid, &st, 0) == kid && st == 0 && rmdir(KID) == 0;
+    long now = left_over(), mem = group_mem(GN) - before;
+    say("       (die Gruppe darüber zählt danach %ld Bytes; entfernte Gruppen mit Rest vorher %ld, jetzt %ld)\n", mem, rest, now);
+    if (now > rest) say_line("/proc/ultar/gruppen", "reste-liste");
+    check("Reste: eine Datei, die ein Programm der Gruppe zuerst abgebildet hat, hält ihren Platz auch nicht", ok && now <= rest && mem >= SIZE);
+    ok = mine != MAP_FAILED && mine[SIZE - 1] == 'r' && munmap(mine, SIZE) == 0 && close(fd) == 0 && unlink(DIR "/bibliothek") == 0;
+    for (int i = 0; i < 2; i++) close(there[i]), close(go[i]);
+    /* (the object goes with its last mapping, in the next pass of the scheduler) */
+    long end = now_ms() + 3000;
+    while (group_mem(GN) != before && now_ms() < end) nap_ms(5);
+    say("       (ohne Abbildung: %ld Bytes)\n", group_mem(GN) - before);
+    check("Reste: sie geht mit der letzten Abbildung", ok && group_mem(GN) == before);
 }
 
 /* one after the other, more than the table has places: each leaves one small file */
@@ -105,7 +139,11 @@ static void places_for_services(void) {
 void rest_tests(void) {
     say("== Eine entfernte Gruppe hinterlässt keinen belegten Platz\n");
     mkdir("/tmp", 0755);
-    files_stay();
+    int st = -1, ready = mkdir(DIR, 0755) == 0 && mkdir(G, 0755) == 0;
+    pid_t c = ready ? cell(files_stay, 0) : -1;
+    check("Reste: Zelle lief durch", c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st));
+    cell_status("Reste", st);
+    mapped_first();
     one_after_the_other();
     places_for_services();
 }

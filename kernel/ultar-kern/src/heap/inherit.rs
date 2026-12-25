@@ -5,33 +5,53 @@
 //! Until 25.12.2026 each file that a service or a cell left in `/tmp` kept the slot of its removed group for as
 //! long as the file was there: a thousand cells, one small file each, and no service had a group to start in.
 //!
-//! The tables hand over what they hold (`isolation::tmpfs`, `perm::kept`), under their own lock: an object in a
-//! table is alive, so nobody frees it – the only other one who looks at its owner – meanwhile.
+//! The tables hand over what they hold (`isolation::tmpfs`, `perm::kept`, `filemap`, `bigfile`), under their own
+//! lock: an object in a table is alive, so nobody frees it – the only other one who looks at its owner – meanwhile.
 
 use super::{in_emergency, is_small, run_pages, Header, HEADER, MAGIC};
 use crate::groups;
 use alloc::string::String;
-use alloc::sync::Arc;
+use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 use core::alloc::Layout;
 use core::sync::atomic::AtomicUsize;
 
 /// A name in a shared table.
 pub fn name(s: &String) {
-    if let Ok(l) = Layout::array::<u8>(s.capacity()) {
-        object(s.as_ptr() as u64, l);
-    }
+    room(s.as_ptr(), s.capacity());
 }
 
 /// The contents of a file in memory.
 pub fn content(d: &Arc<Vec<u8>>) {
-    if let Ok(l) = Layout::array::<u8>(d.capacity()) {
-        object(d.as_ptr() as u64, l);
+    room(d.as_ptr(), d.capacity());
+    shared(d);
+}
+
+/// The buffer of a string or a vector: `n` elements at `at`.
+pub fn room<T>(at: *const T, n: usize) {
+    if let Ok(l) = Layout::array::<T>(n) {
+        object(at as u64, l);
     }
-    // what the reference points to: two counters, then the vector (`ArcInner`; were it otherwise, the header
-    // below would not be there and nothing happens)
-    if let Ok((l, at)) = Layout::new::<[AtomicUsize; 2]>().extend(Layout::new::<Vec<u8>>()) {
-        object(Arc::as_ptr(d) as u64 - at as u64, l.pad_to_align());
+}
+
+/// What a reference points to.
+pub fn shared<T>(a: &Arc<T>) {
+    counted(Arc::as_ptr(a));
+}
+
+/// What a weak reference points to: its memory stays until the last of them goes, long after the object.
+pub fn weak<T>(w: &Weak<T>) {
+    // (a new one points nowhere)
+    if !Weak::ptr_eq(w, &Weak::new()) {
+        counted(Weak::as_ptr(w));
+    }
+}
+
+/// The memory of a counted object: two counters, then the object (`ArcInner`; were it otherwise, the header looked
+/// for would not be there, and nothing happens).
+fn counted<T>(at: *const T) {
+    if let Ok((l, off)) = Layout::new::<[AtomicUsize; 2]>().extend(Layout::new::<T>()) {
+        object(at as u64 - off as u64, l.pad_to_align());
     }
 }
 

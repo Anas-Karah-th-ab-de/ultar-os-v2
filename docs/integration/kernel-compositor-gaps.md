@@ -65,8 +65,10 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   travels there; listening sockets never travel (`EOPNOTSUPP` for all three). Without Linux' garbage collector
   this rule keeps rings of sockets that only hold each other from forming (docs/integration/kern-wine.md). Chains it
   allows, as deep as a program likes: what nobody takes any more is closed at the end of the system call, one after the
-  other and without a lock (`pipe/left.rs`, `fdtest` part 10). `SCM_CREDENTIALS`: `kernel-identities.md`. Not supported: `MSG_PEEK` on Unix sockets, datagram
-  sockets.
+  other and without a lock (`pipe/left.rs`, `fdtest` part 10). When the last reader of a direction closes, what is
+  still on its way to it is closed too (`Pipe::reader_gone`; until 2026-12-25 only when the sender closed as well: a
+  pipe or a lock it had sent stayed open with it). `SCM_CREDENTIALS`: `kernel-identities.md`. Not supported: `MSG_PEEK`
+  on Unix sockets, datagram sockets.
 * K11 cause: `poll`/`epoll_wait`/`select` and a full pipe write read the wake-up counter *after* checking
   readiness, so a reader that made room in between was missed until the next unrelated event. The counter is
   now read before the check (pipe writes: before the push).

@@ -19,6 +19,7 @@ use spin::Mutex;
 pub mod alarms;
 pub mod between;
 pub mod carried;
+mod grave;
 pub mod lend;
 pub mod list;
 pub mod nap;
@@ -39,6 +40,7 @@ pub const MMAP_BASE: u64 = 0x7e00_0000_0000;
 pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
+pub use grave::{bury, bury_all};
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -1892,34 +1894,6 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
-/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`), with the group.
-static GRAVE: Mutex<Vec<(u64, Vec<Option<Fd>>)>> = Mutex::new(Vec::new());
-static GRAVE_SET: AtomicBool = AtomicBool::new(false);
-
-/// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
-/// of every core before it picks a thread, and before the machine is switched off - never under the
-/// process lock and never on a processor on loan (its owner holds locks of the file system).
-pub fn bury() {
-    if GRAVE_SET.swap(false, Ordering::AcqRel) {
-        let ended = core::mem::take(&mut *GRAVE.lock());
-        for (tgid, files) in ended {
-            drop(files);
-            // (what travelled in a socket of the group goes before its parent hears of the end, too)
-            crate::pipe::settle();
-            let mut ps = PROCS.lock();
-            if let Some(p) = ps.iter_mut().find(|p| p.pid == tgid) {
-                p.closing = false;
-            }
-            tell_parent(&mut ps, tgid);
-        }
-    }
-    // descriptors on their way to nobody (pipe/left.rs), and what removed groups left (groups/tree.rs)
-    crate::pipe::settle();
-    crate::groups::settle();
-    // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
-    crate::filemap::settle();
-}
-
 /// How deep ends are nested right now ([`end_group`]; under the lock of `PROCS`).
 static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
@@ -1962,13 +1936,12 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
-        if !fds.is_empty() || crate::pipe::any_left() {
-            crate::heap::kernel(|| GRAVE.lock().push((tgid, fds)));
-            GRAVE_SET.store(true, Ordering::Release);
-            // (its parent hears of the end when they are closed)
+        let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();
+        drop(space);
+        if grave::lay(tgid, fds, mapped) {
+            // (its parent hears of the end when that is over)
             ps.iter_mut().filter(|t| t.pid == tgid).for_each(|t| t.closing = true);
         }
-        drop(space);
     }
     ENDING.fetch_add(1, Ordering::Relaxed);
     leave_children(ps, tgid);

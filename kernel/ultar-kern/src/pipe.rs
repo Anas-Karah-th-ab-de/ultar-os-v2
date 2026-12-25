@@ -10,7 +10,7 @@
 mod left;
 mod senders;
 
-pub use left::{any as any_left, later, settle};
+pub use left::{any as any_left, later, settle, take as take_left};
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;

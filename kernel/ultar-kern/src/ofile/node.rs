@@ -20,6 +20,8 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::{Mutex, MutexGuard};
 
+const EIO: i64 = 5;
+
 /// A file or directory that is open or mapped.
 pub struct Node {
     place: Mutex<Place>,
@@ -82,9 +84,9 @@ impl Node {
         self.storing.lock()
     }
 
-    /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or what
-    /// the mapping holds `now`, [`Content::stored`]). Without a name only those: there is nowhere to store it, as on Linux.
-    pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, now: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> bool {
+    /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or its
+    /// `news`, [`Content::stored`]). Without a name only those: there is nowhere to store it, as on Linux.
+    pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> Result<(), i64> {
         // (a mapping that changed nothing writes nothing)
         let same = self.content().is_some_and(|c| {
             let c = c.lock();
@@ -92,14 +94,18 @@ impl Node {
         });
         let stored = {
             let _name = self.hold_name();
-            self.path().is_none_or(|p| if same { crate::fs::sync_path(&p) } else { crate::fs::store_file(&p, bytes.clone()) })
+            match self.path() {
+                None => Ok(()),
+                Some(p) if same => crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
+                Some(p) => crate::fs::store_file_res(&p, bytes.clone()),
+            }
         };
         // Counted first, looked up after: whoever opened the file while it was being stored read the bytes of before from
         // the file system. Either it is found here, or it sees the count (until 25.12.2026 only who had it open before
         // the store got the bytes: a program that read a file right after the one that had mapped it ended read zeros)
         STORED.fetch_add(1, Ordering::SeqCst);
-        if let Some(c) = self.content().filter(|_| stored) {
-            c.lock().stored(bytes, now);
+        if let Some(c) = self.content().filter(|_| stored.is_ok()) {
+            c.lock().stored(bytes, news);
         }
         stored
     }

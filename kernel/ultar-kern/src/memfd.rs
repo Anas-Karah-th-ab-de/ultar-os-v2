@@ -382,6 +382,11 @@ impl MemObj {
         self.maps.load(Ordering::SeqCst)
     }
 
+    /// Whether a mapping can change it now.
+    pub fn writable_now(&self) -> bool {
+        self.writable_maps.load(Ordering::SeqCst) > 0
+    }
+
     pub fn mapped(&self, writable: bool, add: bool) {
         let step = |c: &AtomicU64| {
             if add {
@@ -513,7 +518,7 @@ impl Drop for Backing {
             Backing::Obj(o, writable, _) => {
                 o.mapped(*writable, false);
                 // the last mapping of a mapped file stores it (filemap.rs)
-                crate::filemap::unmapped(o);
+                crate::filemap::unmapped(o, *writable);
             }
             Backing::Framebuffer(idx, _) => {
                 if let Some(n) = FB_MAPPINGS.get(*idx as usize) {

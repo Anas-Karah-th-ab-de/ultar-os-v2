@@ -8,6 +8,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 const FOR_SERVICES: usize = 128;
 /// A group was removed that still holds memory ([`settle`]).
 static HOLDS: AtomicBool = AtomicBool::new(false);
+/// One processor at a time hands over ([`settle`]): an object can be found in two tables.
+static HANDING_OVER: spin::Mutex<()> = spin::Mutex::new(());
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_NAME && name != "." && name != ".." && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
@@ -115,12 +117,33 @@ pub fn remove(g: u16) -> Result<(), GroupError> {
     Ok(())
 }
 
-/// Files in memory that removed groups made, with their names, belong to the parent groups from now on
-/// (`heap::inherit`). At the end of a system call and in the scheduler; the caller holds no lock.
+/// Files in memory that removed groups made, with their names, and the pages of files they were the first to map or
+/// read belong to the parent groups from now on (`heap::inherit`). At the end of a system call and in the scheduler;
+/// the caller holds no lock and is not on loan.
 pub fn settle() {
-    if HOLDS.load(Ordering::Acquire) && HOLDS.swap(false, Ordering::AcqRel) {
+    if !HOLDS.load(Ordering::Acquire) {
+        return;
+    }
+    // (another processor is at it: the next call or pass looks again)
+    if let Some(_one) = HANDING_OVER.try_lock() {
+        hand_over_all();
+    }
+}
+
+/// [`settle`] right now, after another processor that is at it: what the group just removed left is its parent's when
+/// `rmdir` returns.
+pub(super) fn settle_now() {
+    let _one = HANDING_OVER.lock();
+    hand_over_all();
+}
+
+/// Under [`HANDING_OVER`].
+fn hand_over_all() {
+    if HOLDS.swap(false, Ordering::AcqRel) {
         crate::isolation::tmpfs::inherit();
         crate::perm::inherit();
+        crate::filemap::inherit();
+        crate::heap::kernel(crate::bigfile::open_now).iter().for_each(|f| f.inherit());
     }
 }
 
