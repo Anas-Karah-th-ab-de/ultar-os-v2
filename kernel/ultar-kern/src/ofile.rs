@@ -18,7 +18,7 @@ mod made;
 mod node;
 pub use again::reopen;
 pub use dir::{getdents, OpenDir};
-pub use durable::{close, fsync, settle};
+pub use durable::{close, fsync, settle, syncfs};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
 pub use node::{is_open, leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
