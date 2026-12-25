@@ -148,11 +148,13 @@ pub fn shell_id(id: &str) -> String {
 /// counts as shown), of all with a window, and of those asked to close all of theirs. The
 /// launcher holds no app that shows a window.
 pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
-    let seen = |w: &ShellWindow| WindowOf {
-        app: launcher_id(&w.app_id),
-        minimised: w.state == WindowState::Minimized,
-        closing: w.closing,
-    };
+    fn seen(w: &ShellWindow) -> WindowOf<'_> {
+        WindowOf {
+            app: launcher_id(&w.app_id),
+            minimised: w.state == WindowState::Minimized,
+            closing: w.closing,
+        }
+    }
     ShellWindows::of_windows(&windows.iter().map(seen).collect::<Vec<_>>())
 }
 
