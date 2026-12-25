@@ -1,20 +1,20 @@
 //! The pictures of a video file: H.264 in MP4 (samples read with the `mp4` crate, pure Rust) or
 //! in Matroska/WebM ([`crate::mkv`]), decoded by OpenH264 ([`crate::h264`]), or Motion JPEG in
 //! AVI, as the camera records ([`crate::avi`]). Each picture as `0xXXRRGGBB` rows, larger ones
-//! reduced to [`MAX_WIDTH`].
+//! reduced to [`MAX_WIDTH`], standing as it is to be shown ([`crate::look`]).
 
 use crate::avi::{is_avi, AviVideo};
 use crate::h264::{H264, START};
+use crate::look::{Look, Turn};
 use crate::mkv::{is_mkv, MkvVideo};
 use crate::source::{Reader, Source};
-use crate::{shape, Picture};
+use crate::Picture;
 use mp4::{MediaType, Mp4Reader, TrackType};
-use openh264::formats::YUVSource;
 use std::io::BufReader;
 use std::time::Duration;
 
-/// Widest picture kept (a wider video is reduced; the page shows it smaller anyway).
-pub const MAX_WIDTH: usize = 1280;
+/// Widest picture kept: Full HD as it is, a wider video is reduced.
+pub const MAX_WIDTH: usize = 1920;
 
 /// Why the pictures cannot be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -168,7 +168,8 @@ impl Mp4Video {
         let (runs, keys) = tables(track);
         let duration = track.duration();
         let shift = shift(track, reader.timescale());
-        let decoder = H264::new(header, length)?;
+        let mut decoder = H264::new(header, length)?;
+        told(track, size, &mut decoder.look);
         Ok(Mp4Video {
             reader,
             track: id,
@@ -239,7 +240,6 @@ impl Mp4Video {
     }
 }
 
-/// The track's runs of samples of one length (`stts`) and its key pictures (`stss`).
 /// What the track's edit list adds to the times of its pictures, in the track's units: a file
 /// with B pictures starts its first picture later and takes that away again here; an empty
 /// edit in front lets the track begin later. `movie`: units a second of the whole file.
@@ -258,6 +258,19 @@ fn shift(track: &mp4::Mp4Track, movie: u32) -> i64 {
     wait
 }
 
+/// What the head of the track says about how the film is to be shown.
+fn told(track: &mp4::Mp4Track, size: (u32, u32), look: &mut Look) {
+    let head = &track.trak.tkhd;
+    let matrix = &head.matrix;
+    look.turn = Turn::of_matrix([matrix.a, matrix.b, matrix.c, matrix.d]);
+    // the stream's own words are more exact
+    if look.said.point == (1, 1) {
+        let shown = (head.width.value(), head.height.value());
+        look.shown_as(size, (shown.0.into(), shown.1.into()));
+    }
+}
+
+/// The track's runs of samples of one length (`stts`) and its key pictures (`stss`).
 fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
     let table = &track.trak.mdia.minf.stbl;
     let runs = table
@@ -267,47 +280,6 @@ fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
         .map(|e| (e.sample_count, e.sample_delta))
         .collect();
     (runs, table.stss.as_ref().map(|s| s.entries.clone()))
-}
-
-/// A decoded picture as `0xXXRRGGBB` rows, at most [`MAX_WIDTH`] wide; `point` is the shape of its
-/// points.
-pub(crate) fn picture(yuv: &impl YUVSource, point: (u32, u32)) -> Picture {
-    let (w, h) = yuv.dimensions();
-    let mut rgb = vec![0u8; w * h * 3];
-    yuv_to_rgb(yuv, &mut rgb, w, h);
-    let step = w.div_ceil(MAX_WIDTH).max(1);
-    let (ow, oh) = (w / step, h / step);
-    let mut xrgb = Vec::with_capacity(ow * oh * 4);
-    for y in 0..oh {
-        for x in 0..ow {
-            let at = ((y * step) * w + x * step) * 3;
-            xrgb.extend_from_slice(&[rgb[at + 2], rgb[at + 1], rgb[at], 0xFF]);
-        }
-    }
-    Picture {
-        width: ow as u32,
-        height: oh as u32,
-        shape: shape::shown((w as u32, h as u32), point),
-        xrgb,
-    }
-}
-
-/// BT.601 limited range YUV 4:2:0 → RGB.
-fn yuv_to_rgb(yuv: &impl YUVSource, rgb: &mut [u8], w: usize, h: usize) {
-    let (sy, su, sv) = yuv.strides();
-    let (py, pu, pv) = (yuv.y(), yuv.u(), yuv.v());
-    for row in 0..h {
-        for col in 0..w {
-            let y = f32::from(py[row * sy + col]) - 16.0;
-            let u = f32::from(pu[(row / 2) * su + col / 2]) - 128.0;
-            let v = f32::from(pv[(row / 2) * sv + col / 2]) - 128.0;
-            let c = 1.164 * y;
-            let at = (row * w + col) * 3;
-            rgb[at] = (c + 1.596 * v).clamp(0.0, 255.0) as u8;
-            rgb[at + 1] = (c - 0.392 * u - 0.813 * v).clamp(0.0, 255.0) as u8;
-            rgb[at + 2] = (c + 2.017 * u).clamp(0.0, 255.0) as u8;
-        }
-    }
 }
 
 #[cfg(test)]

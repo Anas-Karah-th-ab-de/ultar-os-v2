@@ -1,6 +1,6 @@
-//! The shape of a film's points. Most films have square ones; a DVD has 720 of them in a line and
-//! is shown 1024 wide (16:9) or 768 (4:3). The stream says so in its sequence parameter set
-//! (H.264 annex E, `aspect_ratio_info`), a Matroska file in its track's display size.
+//! What a stream says about how its pictures are to be shown (its sequence parameter set, H.264
+//! annex E). Most films have square points; a DVD has 720 of them in a line and is shown 1024
+//! wide (16:9) or 768 (4:3). A Matroska file says the same in its track's display size.
 
 /// The shapes with a number (H.264 table E-1).
 const NAMED: [(u32, u32); 17] = [
@@ -27,6 +27,27 @@ const EXTENDED: u32 = 255;
 /// How much wider or higher than its points a film may be shown.
 const MOST: u64 = 4;
 
+/// What a stream says of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Said {
+    /// The shape of the points; square when nothing is said.
+    pub point: (u32, u32),
+    /// Its numbers run from 0 to 255, not from 16 to 235.
+    pub full: bool,
+    /// How its colours were made into numbers (table E-5; 2: not said).
+    pub matrix: u32,
+}
+
+impl Default for Said {
+    fn default() -> Said {
+        Said {
+            point: (1, 1),
+            full: false,
+            matrix: 2,
+        }
+    }
+}
+
 /// Width and height of a film of `size` points of the shape `point`, as it is to be shown: one
 /// side grows, none loses points.
 pub(crate) fn shown(size: (u32, u32), point: (u32, u32)) -> (u32, u32) {
@@ -44,14 +65,18 @@ pub(crate) fn shown(size: (u32, u32), point: (u32, u32)) -> (u32, u32) {
     }
 }
 
-/// The shape of the points of a stream with these parameter sets (start codes between them);
-/// square when they say nothing.
-pub(crate) fn of_stream(header: &[u8]) -> (u32, u32) {
+/// What a stream with these parameter sets (start codes between them) says.
+pub(crate) fn of_stream(header: &[u8]) -> Said {
     let starts = header.windows(3).enumerate();
     let mut units = starts.filter(|(_, w)| *w == [0, 0, 1]).map(|(i, _)| i + 3);
     let set = units.find(|at| header.get(*at).is_some_and(|b| b & 0x1f == 7));
-    let read = || Bits::of(header.get(set? + 1..)?).shape();
-    read().unwrap_or((1, 1))
+    let set = set.and_then(|at| header.get(at + 1..)).unwrap_or_default();
+    let (mut bits, mut said) = (Bits::of(set), Said::default());
+    if bits.head() == Some(true) {
+        // a set that ends too early has said what stands before its end
+        let _ = bits.words(&mut said);
+    }
+    said
 }
 
 /// The bits of a parameter set, without the bytes that only keep start codes apart.
@@ -129,8 +154,8 @@ impl Bits {
         Some(())
     }
 
-    /// Reads the set up to the shape of the points (H.264 §7.3.2.1.1, annex E.1.1).
-    fn shape(&mut self) -> Option<(u32, u32)> {
+    /// Leaves behind what stands in front (H.264 §7.3.2.1.1); `true`: it says how to show it.
+    fn head(&mut self) -> Option<bool> {
         let profile = self.bits(8)?;
         self.bits(16)?;
         self.skip(1)?;
@@ -161,13 +186,29 @@ impl Bits {
         if self.flag()? {
             self.skip(4)?;
         }
-        if !self.flag()? || !self.flag()? {
-            return None;
+        self.flag()
+    }
+
+    /// How the pictures are to be shown (annex E.1.1).
+    fn words(&mut self, said: &mut Said) -> Option<()> {
+        if self.flag()? {
+            said.point = match self.bits(8)? {
+                EXTENDED => (self.bits(16)?, self.bits(16)?),
+                number => NAMED.get(number as usize).copied().unwrap_or((1, 1)),
+            };
         }
-        match self.bits(8)? {
-            EXTENDED => Some((self.bits(16)?, self.bits(16)?)),
-            number => NAMED.get(number as usize).copied(),
+        if self.flag()? {
+            self.bits(1)?;
         }
+        if self.flag()? {
+            self.bits(3)?;
+            said.full = self.flag()?;
+            if self.flag()? {
+                self.bits(16)?;
+                said.matrix = self.bits(8)?;
+            }
+        }
+        Some(())
     }
 
     /// What the higher profiles say about colours and factors, left behind.
@@ -286,15 +327,31 @@ mod tests {
         set.numbers(&[0, 1]).bits(0, 1).numbers(&[4, 5, 2, 7, 9]);
         set.number(1).bits(0, 1).numbers(&[44, 35]).bits(1, 1);
         set.bits(1, 1).bits(1, 1).numbers(&[0, 1, 0, (1 << 30) - 1]);
-        set.bits(1, 1).bits(1, 1).bits(14, 8).bits(0xff, 8);
-        assert_eq!(of_stream(&set.set()), (4, 3));
+        set.bits(1, 1).bits(1, 1);
+        let known = set.0.len();
+        // the shape; what may be cut off; a kind of film, all numbers, three about colours
+        set.bits(14, 8).bits(0b11, 2);
+        set.bits(1, 1).bits(5, 3).bits(1, 1);
+        set.bits(1, 1).bits(9, 8).bits(14, 8).bits(9, 8);
+        let mut said = Said {
+            point: (4, 3),
+            full: true,
+            matrix: 9,
+        };
+        assert_eq!(of_stream(&set.set()), said);
+        // it ends within the last number: what stood before it was said
+        set.0.truncate(set.0.len() - 8);
+        while set.0.len() % 8 != 0 {
+            set.0.pop();
+        }
+        said.matrix = 2;
+        assert_eq!(of_stream(&set.set()), said);
         // a number the table does not have, and a set that ends before the shape
-        let known = set.0.len() - 16;
         set.0.truncate(known);
-        set.bits(99, 8).bits(0xff, 8);
-        assert_eq!(of_stream(&set.set()), (1, 1));
+        set.bits(99, 8).bits(0, 8);
+        assert_eq!(of_stream(&set.set()), Said::default());
         set.0.truncate(known - 40);
-        assert_eq!(of_stream(&set.set()), (1, 1));
+        assert_eq!(of_stream(&set.set()), Said::default());
     }
 
     #[test]
@@ -303,7 +360,7 @@ mod tests {
             let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
             let set: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
             let header = [&[0, 0, 0, 1][..], &set, &[0, 0, 0, 1, 0x68, 0xce]].concat();
-            assert_eq!(of_stream(&header), shape, "{hex}");
+            assert_eq!(of_stream(&header).point, shape, "{hex}");
             // cut or changed: another answer or none, never a panic
             for cut in 0..header.len() {
                 of_stream(&header[..cut]);
@@ -312,6 +369,6 @@ mod tests {
                 of_stream(&other);
             }
         }
-        assert_eq!(of_stream(&[]), (1, 1));
+        assert_eq!(of_stream(&[]), Said::default());
     }
 }

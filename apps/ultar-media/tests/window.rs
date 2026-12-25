@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::{clock_text, Command, MediaApp};
 use ultar_place::OpenError;
-use ultar_playback::fixtures::{camera_avi, mp4_file, shade, wav, wide_files};
+use ultar_playback::fixtures::{camera_avi, mp4_file, shade, turned_files, wav, wide_files, SQUARES};
 use ultar_playback::player::Status;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;
@@ -396,6 +396,30 @@ fn a_dvds_film_keeps_its_shape() {
         let high = (r.y as usize..(r.y + r.h) as usize).filter(|y| red(x, *y));
         let ratio = wide as f32 / high.count() as f32;
         assert!((ratio - 16.0 / 9.0).abs() < 0.03, "{name}: {ratio}");
+    }
+}
+
+/// A film from a phone held upright (its pictures lie on their side, the file says how to turn
+/// them) stands upright and is higher than wide.
+#[test]
+fn a_film_recorded_upright_stands_upright() {
+    let root = Root::new();
+    for (name, file) in turned_files() {
+        std::fs::write(root.0.join("media-music/أغاني").join(name), file).unwrap();
+        let mut app = open(&root, Some(name), Lang::En, WIDE);
+        until(&mut app, |a| a.picture_node().is_some());
+        let r = app.ui.rect(app.picture_node().unwrap()).unwrap();
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+        let (h, w) = (r.h, r.h * 48.0 / 64.0);
+        let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let quarters = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|(x, y)| {
+            let (x, y) = (cx + x * w / 4.0, cy + y * h / 4.0);
+            let at = (y as usize * img.width as usize + x as usize) * 4;
+            let point = [img.rgba[at], img.rgba[at + 1], img.rgba[at + 2]];
+            SQUARES.iter().position(|square| near(*square, point))
+        });
+        assert_eq!(quarters, [2, 0, 3, 1].map(Some), "{name}");
     }
 }
 

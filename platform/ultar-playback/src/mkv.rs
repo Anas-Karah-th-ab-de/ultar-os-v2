@@ -12,6 +12,7 @@ mod lines;
 
 use crate::ebml::{vint, Ebml, Element};
 use crate::h264::{H264, START};
+use crate::look::Turn;
 use crate::source::Source;
 use crate::video::VideoError;
 use crate::Picture;
@@ -43,6 +44,8 @@ const PIXEL_HEIGHT: u32 = 0xBA;
 const DISPLAY_WIDTH: u32 = 0x54B0;
 const DISPLAY_HEIGHT: u32 = 0x54BA;
 const DISPLAY_UNIT: u32 = 0x54B2;
+const PROJECTION: u32 = 0x7670;
+const ROLL: u32 = 0x7675;
 const CLUSTER: u32 = 0x1F43_B675;
 const CLUSTER_TIME: u32 = 0xE7;
 const SIMPLE_BLOCK: u32 = 0xA3;
@@ -91,6 +94,7 @@ struct Entry {
     size: (u32, u32),
     /// The sides the film is to be shown with, in whatever measure (0: not said).
     shown: (u32, u32),
+    turn: Turn,
 }
 
 /// The head of a file: everything outside the clusters.
@@ -181,6 +185,7 @@ fn entry(e: &mut Ebml, track: &Element) -> Option<Entry> {
         packed: Packed::Plain,
         size: (0, 0),
         shown: (0, 0),
+        turn: Turn::default(),
     };
     for i in e.children(track, MAX_PARTS) {
         match i.id {
@@ -193,7 +198,10 @@ fn entry(e: &mut Ebml, track: &Element) -> Option<Entry> {
                 t.language = e.text(&i, 32).unwrap_or_default();
             }
             ENCODINGS => t.packed = packed(e, &i),
-            VIDEO => (t.size, t.shown) = sides(e, &i),
+            VIDEO => {
+                (t.size, t.shown) = sides(e, &i);
+                t.turn = turn(e, &i).unwrap_or_default();
+            }
             _ => {}
         }
     }
@@ -230,6 +238,15 @@ fn sides(e: &mut Ebml, video: &Element) -> ((u32, u32), (u32, u32)) {
         _ => shown,
     };
     (size, shown)
+}
+
+/// How the film is to be turned (`ProjectionPoseRoll`, against the clock).
+fn turn(e: &mut Ebml, video: &Element) -> Option<Turn> {
+    let inside = e.children(video, MAX_PARTS);
+    let projection = inside.iter().find(|i| i.id == PROJECTION)?;
+    let inside = e.children(projection, MAX_PARTS);
+    let roll = inside.iter().find(|i| i.id == ROLL)?;
+    Some(Turn::against_the_clock(float(&e.bytes(roll, 8)?)?))
 }
 
 fn packed(e: &mut Ebml, encodings: &Element) -> Packed {
@@ -447,7 +464,8 @@ impl MkvVideo {
         }
         let (header, length) = parameters(&track.private).ok_or(VideoError::Decoder)?;
         let mut decoder = H264::new(header, length)?;
-        decoder.show_as(track.size, track.shown);
+        decoder.look.shown_as(track.size, track.shown);
+        decoder.look.turn = track.turn;
         Ok(MkvVideo {
             walk: Walk::new(e, &head),
             head,

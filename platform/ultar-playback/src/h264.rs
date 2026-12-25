@@ -5,7 +5,8 @@
 //! some back for that, so a picture that comes out is not the one just put in: the times
 //! wait here ([`H264::feed`]) and each picture takes the earliest one.
 
-use crate::video::{picture, VideoError};
+use crate::look::Look;
+use crate::video::VideoError;
 use crate::{shape, Picture};
 use openh264::decoder::{Decoder, DecoderConfig, Flush};
 use openh264::OpenH264API;
@@ -23,8 +24,8 @@ pub(crate) struct H264 {
     header: Vec<u8>,
     /// How many bytes the length of a unit takes.
     length: usize,
-    /// The shape of the film's points.
-    point: (u32, u32),
+    /// How the film is to be shown.
+    pub(crate) look: Look,
     /// `false` until the decoder got the parameter sets.
     primed: bool,
     waiting: BTreeSet<Duration>,
@@ -36,21 +37,16 @@ impl H264 {
     pub(crate) fn new(header: Vec<u8>, length: usize) -> Result<H264, VideoError> {
         Ok(H264 {
             decoder: decoder()?,
-            point: shape::of_stream(&header),
+            look: Look {
+                said: shape::of_stream(&header),
+                ..Look::default()
+            },
             header,
             length,
             primed: false,
             waiting: BTreeSet::new(),
             tail: None,
         })
-    }
-
-    /// The file itself says how the film is to be shown: `shown` for its `size`.
-    pub(crate) fn show_as(&mut self, size: (u32, u32), shown: (u32, u32)) {
-        let point = (shown.0.checked_mul(size.1), shown.1.checked_mul(size.0));
-        if let (Some(across @ 1..), Some(down @ 1..)) = point {
-            self.point = (across, down);
-        }
     }
 
     /// One coded picture (units with their length in front), shown at `at`; gives a picture
@@ -67,7 +63,7 @@ impl H264 {
             self.waiting.pop_first();
         }
         let yuv = self.decoder.decode(&annex_b).ok()??;
-        let picture = picture(&yuv, self.point);
+        let picture = self.look.picture(&yuv);
         Some((self.waiting.pop_first()?, picture))
     }
 
@@ -75,8 +71,7 @@ impl H264 {
     pub(crate) fn end(&mut self) -> Option<(Duration, Picture)> {
         if self.tail.is_none() {
             let rest = self.decoder.flush_remaining().unwrap_or_default();
-            let whole = rest.iter().map(|yuv| picture(yuv, self.point));
-            self.tail = Some(whole.collect());
+            self.tail = Some(rest.iter().map(|yuv| self.look.picture(yuv)).collect());
         }
         let picture = self.tail.as_mut()?.pop_front()?;
         Some((self.waiting.pop_first()?, picture))

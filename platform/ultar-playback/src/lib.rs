@@ -26,6 +26,7 @@ mod ebml;
 pub mod fixtures;
 pub mod gain;
 mod h264;
+mod look;
 pub mod mkv;
 pub mod pictures;
 pub mod player;
