@@ -184,11 +184,12 @@ fn turn(shared: &Shared, term: &mut Terminal, size: &mut Size) -> Result<bool, S
     // a link may be opened: the opener borrows the window then
     drop(window);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        term.actions(actions)?;
         if term.ui.size() != *size {
             *size = term.ui.size();
             term.rebuild()?;
         }
-        term.actions(actions)?;
         for e in pointer {
             term.pointer(e)?;
         }

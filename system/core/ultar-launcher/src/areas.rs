@@ -89,13 +89,13 @@ pub fn ensure(root: &Path, group: u32) {
 
 /// Makes the folder `dir` (`2770`, group `group`) that every app with the area works in.
 pub(crate) fn shared_dir(dir: &Path, group: u32) {
-    use std::os::unix::fs::PermissionsExt;
-    if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
-        return; // never follow a link planted there
-    }
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::os::unix::fs::chown(dir, None, Some(group));
-    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(SHARED_DIR));
+    // Group and mode go to the folder that was opened, never to what has its name a moment later:
+    // apps write where some of these folders lie and may put a link in their place.
+    if let Ok(fd) = rustix::fs::open(dir, DIR, Mode::empty()) {
+        let _ = rustix::fs::fchown(&fd, None, Some(Gid::from_raw(group)));
+        let _ = rustix::fs::fchmod(&fd, Mode::from_raw_mode(SHARED_DIR));
+    }
 }
 
 /// Opens what is in the areas for the files group: until 23.12.2026 an app made its files `0600`
@@ -115,7 +115,8 @@ pub fn share(root: &Path, group: u32) -> usize {
     changed
 }
 
-const DIR: OFlags = OFlags::RDONLY
+/// A folder, never through a link.
+pub(crate) const DIR: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
@@ -210,6 +211,39 @@ mod tests {
         assert_eq!(std::fs::metadata(&note).unwrap().gid(), group);
         assert_eq!(mode(&outside), 0o600);
         assert_eq!(share(&root, group), 0, "a second run finds nothing to do");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An app works where the folder lies and swaps it for a link again and again.
+    #[test]
+    fn a_link_put_in_its_place_meanwhile_opens_nothing_else() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        use std::time::{Duration, Instant};
+        let root = std::env::temp_dir().join(format!("ultar-areas-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let [dir, aside, other] = ["folder", "aside", "other"].map(|n| root.join(n));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mode = || std::fs::metadata(&other).unwrap().permissions().mode() & 0o7777;
+        let over = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !over.load(Relaxed) {
+                    let _ = std::fs::rename(&dir, &aside);
+                    let _ = std::os::unix::fs::symlink(&other, &dir);
+                    let _ = std::fs::remove_file(&dir);
+                    let _ = std::fs::rename(&aside, &dir);
+                }
+            });
+            let end = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < end && mode() == 0o700 {
+                shared_dir(&dir, ultar_sys::gid());
+            }
+            over.store(true, Relaxed);
+        });
+        assert_eq!(mode(), 0o700, "the folder behind the link was opened");
         let _ = std::fs::remove_dir_all(&root);
     }
 

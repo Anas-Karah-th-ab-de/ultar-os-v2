@@ -384,6 +384,21 @@ class Machine(vmin.Vm):
             self.pump(0.1)
         self.pump(0.5)
 
+    def roll(self, name):
+        """One notch of the wheel, until the list has moved and rests: a loaded machine rolls late, and a place read
+        before that is another one at the click (“ext4” was “Format only” by then, 25.12.2026). At its end it stays."""
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (what lies under it changes its look: before, not after)
+        self.pump(0.5)
+        last, moved, end = self.shot(name), False, time.time() + 6
+        self.scroll(1)
+        while time.time() < end:
+            now = self.shot(name)
+            still = self.change(last, now)[0] < 0.01  # (a caret that blinks is less)
+            if moved and still:
+                return
+            moved, last = moved or not still, now
+            self.pump(0.3)
+
     def roll_to(self, name, phrase, most=15):
         """Rolls, a notch at a time, until `phrase` can be read in the middle of the screen: its place."""
         w, h = self.size
@@ -392,7 +407,7 @@ class Machine(vmin.Vm):
             at = place_of(wide_words(png, (w // 4, h // 4, w * 3 // 4, h * 3 // 4)), phrase)
             if at:
                 return at
-            self.scroll(1)
+            self.roll(name)
         at = self.find(name, phrase)
         if at is None:
             raise Fehler(f"“{phrase}” does not come up by rolling (read: {self.read(name)[:300]})")
@@ -789,8 +804,9 @@ def choose_file(m, name, phrase):
 
 
 def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+    """A button of the bar at the lower edge of the picker or of a system dialog: 0 the one that chooses, 1 “Cancel”,
+    2 the name field beside it (from the bar's end, which is at the right: a window reads in the direction of its
+    language)."""
     left, _, right, low = frame_of(m, name)
     s = m.shot(name)
     # the bar's own colour: the name field beside the buttons is wider than what shows of the bar
@@ -798,8 +814,11 @@ def press(m, name, which):
     found = buttons(s, left + 4, right - 4, low - 60, low - 8, s.px[corner:corner + 3])
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[-1 - min(which, 1)]
-    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, y)
+    # as high as the main button's middle: an outlined one is found by its first and last line only
+    main = [y for y in range(low - 60, low - 8, 2)
+            if any(abs(a - found[-1][0]) < 8 for a, _ in edged(s, left + 4, right - 4, y, s.px[corner:corner + 3]))]
+    x0, x1, _ = found[-1 - min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, (main[0] + main[-1]) // 2)
 
 
 def press_beside(m, name, phrase):
@@ -1744,6 +1763,9 @@ def format_stick(m):
     """The whole way of “Format…”: name, file system and “Erase completely” chosen in the window, the drive written by
     the service, back under its new name, written by the person in Files, pulled and read from outside."""
     place = plug(m, "leer")
+    # as slow as a real stick writes: what is said while it is formatted can be read
+    limits = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
+    m.command("block_set_io_throttle", device="stick-leer", bps_wr=8 << 20, **limits)
     at = "/media/" + place
     secret = "geheim-4711-" * 40
     m.must(f"sh echo '{secret}' > {at}/geheim.txt && sync")
@@ -1765,11 +1787,17 @@ def format_stick(m):
     m.click_danger("dienste-format-los")
     m.wait("the service does not take the drive", lambda: place not in ls(m, "/media"), 20)
     m.says("dienste-format-laeuft", ["Formatting"], 20)
+    # everything else goes on meanwhile: five small files reach the other disk
+    begin = time.time()
+    m.must("sh for i in 1 2 3 4 5; do echo $i > /data/takt.txt && sync; done", 60)
+    took = time.time() - begin
+    if took > 5:
+        raise Fehler(f"the slow stick held up the other disk: {took:.1f} s for five small files")
     m.wait("the drive does not come back", lambda: place in ls(m, "/media"), 180)
     m.says("dienste-formatiert", ["neustick", "Eject"], 30)
     if ls(m, at) != ["lost+found"]:
         raise Fehler(f"not empty after formatting: {ls(m, at)}")
-    said = [x for x in m.must("protokoll volumed")[1] if "volumed.formatted" in x]
+    said = [x for x in m.must("protokoll system.volumed")[1] if "volumed.formatted" in x]
     if not said or "told" not in said[-1]:
         raise Fehler(f"the stick did not drop its blocks itself first: {said[-1:]}")
     m.stop("disks")
@@ -1790,15 +1818,17 @@ def format_stick(m):
     with open(image_of("leer"), "rb") as f:
         if any(b"geheim-4711" in part for part in iter(lambda: f.read(1 << 24), b"")):
             raise Fehler("“Erase completely” left the old file on the stick")
+    return took
 
 
 def drives(m):
     for kind in ("fat", "ext"):
         eject_stick(m, kind)
-    format_stick(m)
+    took = format_stick(m)
     return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
             "ejected and pulled; fsck finds nothing, the files are the same. A third one formatted from the window: "
-            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file")
+            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file; five small "
+            f"files reached the other disk meanwhile in {took:.1f} s")
 
 
 def modem(m, command, answer):

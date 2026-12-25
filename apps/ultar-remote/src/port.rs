@@ -7,8 +7,10 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::mesh::{MeshState, Peer};
-use ultar_bus::messages::mesh_view::{RemoteInput, ViewEvent, ViewInput, ViewStart, ViewStop};
-use ultar_bus::{BusError, Client, TypedSubscription};
+use ultar_bus::messages::mesh_view::{
+    RemoteInput, ViewEvent, ViewInput, ViewStart, ViewStop, Viewing,
+};
+use ultar_bus::{BusError, Client, Kept, TypedSubscription};
 
 /// How long a call to the mesh may take before the app gives up on it.
 const CALL: Duration = Duration::from_millis(500);
@@ -43,6 +45,8 @@ pub struct BusPort {
     bus: Client,
     view: Option<TypedSubscription<ViewEvent>>,
     state: Option<TypedSubscription<MeshState>>,
+    /// Said from the first ask on: when this app ends without a word, the mesh learns it.
+    here: Kept<Viewing>,
     lost: bool,
 }
 
@@ -55,6 +59,7 @@ impl BusPort {
             bus,
             view,
             state,
+            here: Kept::default(),
             lost: false,
         }
     }
@@ -83,6 +88,7 @@ where
 
 impl Port for BusPort {
     fn start(&mut self, device: &str) -> bool {
+        self.here.set(&self.bus, Viewing {});
         let ask = ViewStart {
             device: device.to_owned(),
         };
@@ -98,6 +104,7 @@ impl Port for BusPort {
     }
 
     fn events(&mut self) -> Vec<PortEvent> {
+        self.here.flush(&self.bus);
         let mut out = Vec::new();
         let mut lost = self.lost;
         drain(&self.state, &mut lost, |s: MeshState| {

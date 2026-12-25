@@ -4,6 +4,24 @@
 use super::*;
 
 impl DisksApp {
+    /// "Format…": only a removable drive is ever asked about (the service refuses others too).
+    /// One that has a password now is offered one again.
+    pub(super) fn ask_format(&mut self, id: String) {
+        let locked = self.encrypted.iter().any(|e| e.id == id);
+        // it keeps its label, when it has one that can be read
+        let drive = self.drives.iter().find(|d| d.id == id);
+        let name = drive.map(|d| d.label.clone()).unwrap_or_default();
+        self.asking = self.formats(&id).then_some(Ask {
+            id,
+            name,
+            fs: FileSystem::ExFat,
+            wipe: false,
+            encrypt: locked,
+            locked,
+        });
+        self.notice = None;
+    }
+
     /// The question before formatting (board DisksFormat): the new name, the file system with
     /// what reads it, format only or erase completely, what is lost; "Cancel" first, the
     /// erase in red.
@@ -232,7 +250,7 @@ impl DisksApp {
             }
         }
         let key = if started {
-            "disks.notice.formatting"
+            FORMATTING
         } else {
             "disks.notice.refused"
         };

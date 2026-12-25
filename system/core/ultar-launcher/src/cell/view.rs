@@ -241,6 +241,25 @@ fn with_app(mut text: Vec<u8>, id: u32, line: &str) -> Option<Vec<u8>> {
     Some(text)
 }
 
+/// The database `name` of the area as it lies in the cell's `etc`. The scripts of an installed
+/// package write this area: a link in the place of the file (or of the folder) names a file of the
+/// device, which this process, before the switch and with the launcher's rights, would read for the
+/// app – another app's data, another person's. Nothing behind a link is read.
+fn area_db(root: &Path, name: &str) -> Option<Vec<u8>> {
+    use rustix::fs::{open, openat, Mode, OFlags};
+    use std::io::Read;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let etc = open(root.join("etc"), flags | OFlags::DIRECTORY, Mode::empty()).ok()?;
+    let file = std::fs::File::from(openat(&etc, name, flags, Mode::empty()).ok()?);
+    let whole = file.metadata().ok()?;
+    if !whole.is_file() || whole.len() > MAX_DB as u64 {
+        return None;
+    }
+    let mut text = Vec::new();
+    file.take(MAX_DB as u64 + 1).read_to_end(&mut text).ok()?;
+    Some(text)
+}
+
 /// The Linux area knows no app: its databases with the app after them, laid over them in this cell
 /// alone. Without a name programs that ask who they are fail (`ssh`: "No user exists for uid"), and
 /// the X server of the cell, which lets its own user in by name, lets nobody in (OFFEN-PLAN 3.21).
@@ -251,14 +270,13 @@ fn area_user_db(root: &Path, (uid, gid): (u32, u32)) {
         ("group", format!("app:x:{gid}:\n")),
     ];
     for ((name, line), id) in lines.into_iter().zip([uid, gid]) {
-        let at = root.join("etc").join(name);
-        let small = std::fs::metadata(&at).is_ok_and(|m| m.len() <= MAX_DB as u64);
-        let text = small.then(|| std::fs::read(&at).ok()).flatten();
+        let text = area_db(root, name);
         let Some(text) = text.and_then(|text| with_app(text, id, &line)) else {
             continue;
         };
         let own = root.join(format!(".{name}"));
         if write_readable(&own, &text).is_ok() {
+            let at = root.join("etc").join(name);
             let _ = sys_cell::bind(&own, &at, BindMode::ReadOnly);
         }
     }
@@ -396,6 +414,27 @@ mod tests {
         assert_eq!(with_app(text, 20000, line), None);
         assert_eq!(with_app(b"root:x:0:0".to_vec(), 20000, line), None);
         assert_eq!(with_app(vec![b'\n'; MAX_DB + 1], 20000, line), None);
+    }
+
+    /// The script of a package may put a link in the place of the area's database (or of its
+    /// folder): the file of the device it names – another app's – never comes into the cell.
+    #[test]
+    fn a_link_in_the_area_brings_no_file_of_the_device_into_the_cell() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("ulaunch-areadb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (root, other) = (dir.join("cell"), dir.join("other-app"));
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("passwd"), "of another app\n").unwrap();
+        symlink(other.join("passwd"), root.join("etc/passwd")).unwrap();
+        std::fs::write(root.join("etc/group"), "root:x:0:\n").unwrap();
+        assert_eq!(area_db(&root, "passwd"), None);
+        assert_eq!(area_db(&root, "group"), Some(b"root:x:0:\n".to_vec()));
+        std::fs::remove_dir_all(root.join("etc")).unwrap();
+        symlink(&other, root.join("etc")).unwrap();
+        assert_eq!(area_db(&root, "passwd"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

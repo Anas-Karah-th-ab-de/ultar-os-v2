@@ -20,6 +20,10 @@ use ultar_ui::Size;
 const APP_ID: &str = "org.ultar.disks";
 /// How often the drive list is looked at.
 const POLL: Duration = Duration::from_millis(400);
+/// The same while the service has not answered yet.
+const SOON: Duration = Duration::from_millis(50);
+/// How long the window waits for the first answer before it says that it is looking.
+const FIRST: Duration = Duration::from_millis(700);
 /// How often the service is asked how full the drives are.
 const REFRESH: Duration = Duration::from_secs(10);
 
@@ -77,15 +81,19 @@ fn run(o: Options) -> Result<(), String> {
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = DisksApp::new(tree, port(o.bus)).map_err(|e| format!("{e:?}"))?;
+    app.first_look(FIRST).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let (mut size, mut asked) = (Size::new(0.0, 0.0), Instant::now());
     loop {
-        let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
+        let wait = if app.waits() { SOON } else { POLL };
+        let actions = window.dispatch(Some(wait)).map_err(|e| e.to_string())?;
         if window.window().close_requested() {
             return Ok(());
         }
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
@@ -94,8 +102,7 @@ fn run(o: Options) -> Result<(), String> {
                 asked = Instant::now();
                 app.refresh()?;
             }
-            app.poll()?;
-            app.actions(actions)
+            app.poll().map(|_| ())
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;

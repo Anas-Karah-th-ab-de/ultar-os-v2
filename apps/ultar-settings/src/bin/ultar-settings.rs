@@ -27,6 +27,8 @@ use ultar_settings::service::bus::{
 };
 use ultar_settings::service::mesh::BusMesh;
 use ultar_settings::service::Ports;
+use ultar_settings::state::SubPage;
+use ultar_settings::update::pages::of_uri;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
@@ -50,6 +52,8 @@ struct Options {
     /// The image has no device mesh.
     without_mesh: bool,
     area: usize,
+    /// The page below the area (`settings://sharing/developer`).
+    page: SubPage,
     catalogs: Option<PathBuf>,
     documents: Option<PathBuf>,
     /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
@@ -58,28 +62,30 @@ struct Options {
     net: Option<NetCode>,
 }
 
+/// What the window shows first: the area `settings://<area>[/<page>]` names – else the start
+/// page – and the page below it.
+fn first(uri: Option<&str>) -> (usize, SubPage) {
+    let area = uri.and_then(area_of_uri).or_else(|| index_of(HOME));
+    (area.unwrap_or(0), uri.map(of_uri).unwrap_or_default())
+}
+
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    // from the launcher
+    let uri = std::env::var("ULTAR_OPEN_URI").ok();
+    let (area, page) = first(uri.as_deref());
     let mut o = Options {
         compositor: env("ULTAR_COMPOSITOR"),
         bus: env("ULTAR_BUS_SOCKET"),
         lang: Lang::from_env(),
         light: false,
         without_mesh: false,
-        // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else the start page
-        area: std::env::var("ULTAR_OPEN_URI")
-            .ok()
-            .and_then(|uri| area_of_uri(&uri))
-            .or_else(|| index_of(HOME))
-            .unwrap_or(0),
+        area,
+        page,
         catalogs: env("ULTAR_CATALOGS"),
         documents: env("ULTAR_DOCUMENTS"),
-        pair: std::env::var("ULTAR_OPEN_URI")
-            .ok()
-            .and_then(|uri| PairJoin::from_link(&uri)),
-        net: std::env::var("ULTAR_OPEN_URI")
-            .ok()
-            .and_then(|uri| NetCode::from_link(&uri)),
+        pair: uri.as_deref().and_then(PairJoin::from_link),
+        net: uri.as_deref().and_then(NetCode::from_link),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -89,7 +95,10 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             "--bus" => o.bus = Some(value()?.into()),
             "--lang" => o.lang = Lang::parse(&value()?).ok_or(AppError::Usage)?,
             "--light" => o.light = true,
-            "--area" => o.area = index_of(&value()?).ok_or(AppError::Usage)?,
+            "--area" => {
+                o.area = index_of(&value()?).ok_or(AppError::Usage)?;
+                o.page = SubPage::None;
+            }
             "--catalogs" => o.catalogs = Some(value()?.into()),
             "--documents" => o.documents = Some(value()?.into()),
             // the image has no such part (OFFEN-PLAN 6.6): no page for it
@@ -204,6 +213,7 @@ fn run(o: Options) -> Result<(), AppError> {
     if !o.light {
         app.apply_stored_theme();
     }
+    app.open_page(o.page)?;
     if let Some(join) = o.pair.clone() {
         app.offer_pairing(join)?;
     }
@@ -238,10 +248,11 @@ fn turn(
     std::mem::swap(front.ui_mut(), &mut app.ui);
     drop(front);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
         if app.ui.size() != size {
             app.resized()?;
         }
-        app.actions(actions)?;
         app.open_address(asked.as_deref())?;
         // Escape the widget tree did not use, and the shortcuts: back (S15).
         keys.into_iter().try_for_each(|key| app.key(key))?;
@@ -281,5 +292,20 @@ mod tests {
         assert_eq!(area_of_uri("files://apps"), None);
         assert_eq!(area_of_uri("settings://home"), index_of(HOME));
         assert_eq!(area_of_uri("settings://history"), index_of("history"));
+    }
+
+    /// The VM of the device run, 25 December 2026: the first call showed only "Sharing", the
+    /// page came when the window was open already.
+    #[test]
+    fn a_window_starts_on_the_page_below_an_area() {
+        let at = |uri| first(Some(uri));
+        let sharing = index_of("sharing").unwrap();
+        let page = at("settings://sharing/developer");
+        assert_eq!(page, (sharing, SubPage::Developer));
+        assert_eq!(at("settings://sharing"), (sharing, SubPage::None));
+        let network = index_of("network").unwrap();
+        assert_eq!(at("settings://network/vpn"), (network, SubPage::NetVpn));
+        let home = index_of(HOME).unwrap();
+        assert_eq!(first(None), (home, SubPage::None));
     }
 }

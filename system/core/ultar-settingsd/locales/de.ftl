@@ -843,7 +843,6 @@ settingsd.daemon.hardening_failed = Die Selbstbeschränkung ließ sich nicht anw
 usettings.usage = Aufruf: usettings [--socket PATH] [--lang ar|en|de] [--token-file FILE | --token-fd N] get KEY | set KEY VALUE | reset KEY | list [PANEL] | watch [--count N] | confirm [KEY] | revert [KEY]
 
 usettings.error.arguments = Ungültiger Befehl
-usettings.error.no_socket = Kein Bus-Socket angegeben (--socket oder ULTAR_BUS_SOCKET)
 usettings.error.token_file = Die Token-Datei konnte nicht gelesen werden: {detail}
 
 usettings.get = {key} = {value}

@@ -33,7 +33,7 @@ fn name(title: &str, url: &str) -> Label {
 impl<E: WebEngine> Browser<E> {
     /// The address of the shown page, if it can be kept.
     fn shown_page(&self) -> Option<(String, String)> {
-        let tab = self.state.tabs.active().filter(|t| !t.on_start_page())?;
+        let tab = self.state.tabs.active().filter(|t| t.shows_page())?;
         crate::url::host_of(&tab.url)?;
         Some((tab.url.clone(), tab.title.clone()))
     }

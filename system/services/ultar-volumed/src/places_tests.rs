@@ -181,5 +181,10 @@ fn a_place_is_looked_at_when_it_appears() {
     s.memory.places.look(&s.drives, &without);
     s.memory.places.look(&s.drives, &names);
     assert_eq!(label(&s).as_deref(), Some("URLAUB"));
+    // formatted by this service, so quickly that nobody saw it gone: its new name
+    files(&node, true, "neustick");
+    s.learn_places_anew();
+    s.memory.places.look(&s.drives, &names);
+    assert_eq!(label(&s).as_deref(), Some("neustick"));
     std::fs::remove_dir_all(&root).unwrap();
 }

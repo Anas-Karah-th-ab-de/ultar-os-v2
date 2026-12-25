@@ -25,7 +25,9 @@ pub struct OwnName(Arc<Mutex<String>>);
 impl OwnName {
     /// The name now.
     pub fn get(&self) -> String {
-        self.0.lock().map_or_else(|e| e.into_inner().clone(), |n| n.clone())
+        self.0
+            .lock()
+            .map_or_else(|e| e.into_inner().clone(), |n| n.clone())
     }
 
     fn set(&self, name: &str) {

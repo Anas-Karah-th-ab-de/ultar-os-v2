@@ -157,6 +157,8 @@ fn turn(
     let touch = window.take_touch_events();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
         if app.ui.size() != *size {
             *size = app.ui.size();
             app.rebuild()?;
@@ -169,7 +171,6 @@ fn turn(
                 Picked::Failed => app.pick_failed()?,
             }
         }
-        app.actions(actions)?;
         for event in pointer {
             app.pointer(event)?;
         }

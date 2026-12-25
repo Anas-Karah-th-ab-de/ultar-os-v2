@@ -3,14 +3,18 @@
 # (OFFEN-PLAN 1.5, 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8, 11.12, 11.14). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
 # Läuft in Ultar als root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
-#   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://127.0.0.1:8096/, Zuschauer
+#   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://203.0.113.96:8096/, Zuschauer
 #   sh geraet-ober.sh aussen <konto>     ein anderes Programm schreibt in die offene Textdatei (11.1)
 #   sh geraet-ober.sh nachher <konto>    je Punkt OK oder FEHLER, letzte Zeile „OBER nachher: ALLES OK“
 #   sh geraet-ober.sh sprache <konto>    ohne Handgriff: spricht der Bildschirmleser, sind die farbigen Emoji da (1.5)
 #   sh geraet-ober.sh weg <konto>        räumt alles weg
 #
-# WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
-R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; IP=127.0.0.1:8096
+# Der Browser öffnet nichts auf diesem Gerät und nichts im Heimnetz (apps/ultar-web, privacy/guard.rs). Darum bekommt das Gerät für die
+# Probe eine Adresse aus dem Bereich für Beispiele (RFC 5737) dazu; das Programm tuntest daneben hält sie, hinaus geht davon nichts.
+#
+# WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts), dort ADR=127.0.0.1.
+R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; ADR=${ADR:-203.0.113.96}; IP=$ADR:8096
+export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne ihn antwortet usettings nicht
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
@@ -26,6 +30,7 @@ lege() { # <name> [<rechte>]: von der Eingabe in die Dokumente der Person
 }
 
 hat() { grep -q -- "$1" "$2" 2>/dev/null; }
+warte() { i=0; while [ ! -s "$1" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done; } # <datei>: bis etwas darin steht
 browser() { find "$WEB" -name "$1" 2>/dev/null | head -1; }
 
 # Der Stand als Zeilen; nur was sich ändert, kommt in den Verlauf
@@ -64,9 +69,9 @@ sprache() { # die Sprachausgabe läuft genau so lange, wie sie zu hören ist (de
   if pidof espeak-ng >/dev/null; then nein "1.5 die Sprachausgabe bleibt übrig"; else ok "1.5 danach still"; fi
 }
 
-ende() { # Zuschauer und Probeserver eines früheren Laufs
+ende() { # Zuschauer, Probeserver und Adresse eines früheren Laufs
   [ -d "$W" ] || return 0
-  : >"$W/ende"; [ -s "$W/pid" ] && kill "$(cat "$W/pid")" 2>/dev/null; sleep 3
+  : >"$W/ende"; for p in $(cat "$W/pid" 2>/dev/null); do kill "$p" 2>/dev/null; done; sleep 3
 }
 
 vorher() {
@@ -85,19 +90,19 @@ E
 <!doctype html><html lang=de><head><meta charset=utf-8><title>Probe 0 von 8</title><style>
 body{margin:16px;font:18px sans-serif;background:#fff;color:#111;width:900px}
 .z{margin:0;height:56px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #ccc}
-.z b{width:330px} .z i{margin-left:auto;font-style:normal;color:#a00} .z i.ok{color:#080}
+.z b{width:330px;white-space:nowrap} .z i{margin-left:auto;font-style:normal;color:#a00} .z i.ok{color:#080}
 input,select,button,textarea,div.f{font:18px sans-serif;height:36px;width:260px;box-sizing:border-box}
 textarea,div.f{height:52px;border:1px solid #888;overflow:auto;white-space:pre-wrap}
 </style></head><body><h1 id=n>0 von 8</h1>
-<div class=z><b>1 Auswahl: „Birne“ wählen</b><select id=e1><option>Apfel<option>Birne<option>Kirsche</select></div>
-<div class=z><b>2 Fragen: OK, OK, hallo + OK</b><button id=e2>Fragen</button></div>
-<div class=z><b>3 Dateien: probe-eins und probe-zwei</b><input id=e3 type=file multiple></div>
-<div class=z><b>4 Rechtsklick auf den Link, „Linkadresse kopieren“, ins Feld einfügen</b><a id=l href="https://example.com/ziel-der-probe">Link</a><input id=e4></div>
-<div class=z><b>5 Rechtsklick aufs Bild, „Bild speichern unter …“</b><img id=e5 src=probe-bild.png width=48 height=48></div>
-<div class=z><b>6 Strg+A, dann Rechtsklick, „Ausschneiden“</b><input id=e6 value="Ausschnitt 6"></div>
-<div class=z><b>7 hier Strg+A, Strg+C …</b><textarea id=q></textarea></div>
-<div class=z><b>&nbsp;&nbsp;… und hier Strg+V</b><textarea id=e7></textarea></div>
-<div class=z><b>8 und hier Strg+V</b><div class=f id=e8 contenteditable></div></div>
+<div class=z><b>1 Auswahl: Birne</b><select id=e1><option>Apfel<option>Birne<option>Kirsche</select></div>
+<div class=z><b>2 Fragen: OK, OK, hallo, OK</b><button id=e2>Fragen</button></div>
+<div class=z><b>3 Dateien: probe-eins, probe-zwei</b><input id=e3 type=file multiple></div>
+<div class=z><b>4 Adresse des Links ins Feld</b><a id=l href="https://example.com/ziel-der-probe">Link</a><input id=e4></div>
+<div class=z><b>5 Bild sichern (Rechtsklick)</b><img id=e5 src=probe-bild.png width=48 height=48></div>
+<div class=z><b>6 Rechtsklick: ausschneiden</b><input id=e6 value="Ausschnitt 6"></div>
+<div class=z><b>7 Drei Zeilen kopieren</b><textarea id=q></textarea></div>
+<div class=z><b>&nbsp;&nbsp;und hier einfügen</b><textarea id=e7></textarea></div>
+<div class=z><b>8 hier auch einfügen</b><div class=f id=e8 contenteditable></div></div>
 <div class=z><b>9 Schriften (von selbst)</b><span>漢字 ひカ 한글 กข سطر 😀😺</span><i id=o9></i></div>
 <script>
 var drei='Zeile eins\nسطر ثانٍ\nZeile drei', fertig={}, $=function(i){return document.getElementById(i)};
@@ -106,7 +111,7 @@ function sag(nr,was){ // das Ergebnis steht im Protokoll des Probeservers
   new Image().src='/m/'+nr+'/'+encodeURIComponent(was)+'/'+Date.now();
   if(was=='ok')fertig[nr]=1;
   var o=$('o'+nr); if(!o){o=document.createElement('i');o.id='o'+nr;$('e'+nr).parentNode.appendChild(o)}
-  o.textContent=was; o.className=was=='ok'?'ok':'';
+  o.textContent=was=='ok'?'gut':was; o.className=was=='ok'?'ok':''; // „ok“ hieße wie der Knopf der Dialoge
   var z=Object.keys(fertig).length; $('n').textContent=document.title=(z==8?'Probe fertig: ':'Probe ')+z+' von 8';
 }
 $('e1').onchange=function(){sag(1,this.value=='Birne'?'ok':'falsch')};
@@ -133,15 +138,21 @@ window.onload=function(){ // fehlt eine Schrift, sind zwei verschiedene Zeichen 
 </script></body></html>
 E
   chmod 644 "$W"/www/*; cat "$0" >"$W/skript.sh"
-  setsid busybox httpd -f -vv -p $IP -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &
-  echo $! >"$W/pid"; sleep 1
+  t=${0%/*}/tuntest # ein älteres kennt „adresse“ nicht und stellte die Netzkarte um
+  case $ADR in 127.*) ;; *)
+    grep -q TUNTEST-adresse "$t" || { nein "$t fehlt oder ist zu alt"; return; }
+    setsid "$t" adresse "$ADR" >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; warte "$W/adresse.log"
+    grep -q "$ADR ok" "$W/adresse.log" || nein "die Adresse $ADR: $(cat "$W/adresse.log") (läuft ein VPN?)" ;;
+  esac
+  setsid busybox httpd -f -vv -p "$IP" -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &
+  echo $! >>"$W/pid"; sleep 1
   if busybox wget -q -O /dev/null http://$IP/; then ok "Probeseite http://$IP/"; else nein "Probeseite antwortet nicht"; fi
   setsid sh "$W/skript.sh" zuschauer "$P" >/dev/null 2>&1 </dev/null &
-  sleep 3; if [ -s "$V" ]; then ok "Zuschauer läuft"; else nein "Zuschauer läuft nicht"; fi
+  warte "$V"; if [ -s "$V" ]; then ok "Zuschauer läuft"; else nein "Zuschauer läuft nicht"; fi
 }
 
 seite() { # <nr> <worte>: der letzte Bericht der Probeseite dazu
-  z=$(grep -o "url:/m/$1/[^/]*" "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)
+  z=$(grep -oE "(url:|GET )/m/$1/[^/ ]*" "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4) # „url:“ schreiben ältere busybox
   if [ "$z" = ok ]; then ok "2.10b $2"; else nein "2.10b $2: ${z:-nicht gemacht}"; fi
 }
 
@@ -184,7 +195,7 @@ nachher() {
   folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
   folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
   folge 1.9 "Leiste geändert und für die Person gespeichert" "leiste [0-9a-f]"
-  echo "Emoji auf der Probeseite: $(grep -o 'url:/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
+  gleich 1.5 "Emoji auf der Probeseite in Farbe" farbig "$(grep -oE '(url:|GET )/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
   echo "Leiste: $(cut -c1-200 "$BAR" 2>/dev/null)"
   echo "Verlauf:"; cat "$V"
 }

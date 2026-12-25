@@ -4,7 +4,7 @@
 //! without a right on the bus. An app that follows the settings itself (Settings) switches it
 //! off ([`super::UiWindow::set_follow_look`]).
 
-use crate::proto::{AppLook, Event};
+use crate::proto::{AppEase, AppLook, Event};
 use ultar_ui::event::Action;
 use ultar_ui::ui::Ui;
 
@@ -16,13 +16,16 @@ impl super::UiWindow {
         self.app.own_look = !on;
     }
 
-    /// The look of `event` taken into the tree (`None`: another event).
+    /// The look or the accessibility settings of `event` taken into the tree (`None`: another
+    /// event).
     pub(super) fn looked(&mut self, event: &Event) -> Option<Vec<Action>> {
-        let Event::AppLook(look) = event else {
-            return None;
-        };
-        if !self.app.own_look {
-            apply(&mut self.ui, look, &ultar_ui::pack::DIRS);
+        match event {
+            Event::AppLook(look) if !self.app.own_look => {
+                apply(&mut self.ui, look, &ultar_ui::pack::DIRS);
+            }
+            Event::AppEase(ease) if !self.app.own_look => take(&mut self.ui, *ease),
+            Event::AppLook(_) | Event::AppEase(_) => {}
+            _ => return None,
         }
         Some(Vec::new())
     }
@@ -51,6 +54,13 @@ pub fn apply(ui: &mut Ui, look: &AppLook, dirs: &[&str]) {
     if (1.0..=2.0).contains(&factor) {
         let _ = ui.set_text_scale(factor);
     }
+}
+
+/// Puts the accessibility settings of the app windows into `ui`.
+pub fn take(ui: &mut Ui, ease: AppEase) {
+    ui.set_high_contrast(ease.high_contrast);
+    ui.set_reduce_motion(ease.reduce_motion);
+    ui.set_double_click_ms(ease.double_click_ms);
 }
 
 #[cfg(test)]
@@ -87,5 +97,18 @@ mod tests {
             Accent::Gold,
             "an unknown accent: the standard"
         );
+        take(
+            &mut ui,
+            AppEase {
+                high_contrast: true,
+                reduce_motion: true,
+                double_click_ms: 900,
+            },
+        );
+        assert!(ui.env().high_contrast && ui.reduce_motion());
+        assert_eq!(ui.double_click_ms(), 900);
+        take(&mut ui, AppEase::default());
+        assert!(!ui.env().high_contrast && !ui.reduce_motion());
+        assert_eq!(ui.double_click_ms(), 500);
     }
 }
