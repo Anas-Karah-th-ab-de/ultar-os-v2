@@ -14,7 +14,7 @@ B=/run/ultar/bus/system.sock; Q=$(cd "$(dirname "$0")" && pwd)/proben; M=$A/docu
 sag() { echo "geraet-medien: $*"; }
 ende() { echo "GERAET-MEDIEN: FEHLER ($*)"; exit 1; }
 [ -d "$A/documents" ] || ende "kein Ultar OS oder niemand angemeldet ($A/documents fehlt)"
-ort() { case $1 in *.png) echo media-pictures ;; *.mp4) echo media-videos ;; *) echo documents ;; esac; }
+ort() { case $1 in *.png) echo media-pictures ;; *.mp4 | *.sup) echo media-videos ;; *) echo documents ;; esac; }
 # <Dienst>: was die App seit `vor` ins Protokoll schrieb
 log() { ulog query --service "$1" --since "$(cat "$M" 2> /dev/null || echo 0)" --limit 1000 2> /dev/null; }
 probe() { # <Datei>: der Weg der Prüfdatei in den Ordnern der Person
