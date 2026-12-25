@@ -158,8 +158,10 @@ frage Merk dir die offenen Apps als Probe.
 root? gleich :: cd /data/ultar/agentd/people/$(ls /data/ultar/agentd/people | head -n 1); cat usual.json; tr -d '\n' < usual.json | sed 's/"name":"[^"]*"//g; s/},"[a-z0-9-]*":{/\n/g' | grep -o '"places":.*\]' | sort -u | wc -l | grep -qx 1 && echo gleich
 == 5.3b-v Vorschlag aus der Gewohnheit
 root! usettings set assistant.suggest true
+# die Karte geht nach wenigen Sekunden; in der Liste bei der Uhr bleibt sie, bis jemand antwortet
 warte Um diese Zeit :: 150
 foto vorschlag
+taste super+n
 klick Machen
 pause 4
 root? files.*running :: ulaunch list
