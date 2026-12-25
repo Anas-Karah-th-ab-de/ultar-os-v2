@@ -37,7 +37,7 @@ fn parse(b: &[u8]) -> Vec<Told> {
         let len = word(b, at + 12) as usize;
         let field = &b[at + 16..at + 16 + len];
         let end = field.iter().position(|c| *c == 0).unwrap_or(0);
-        assert!(len % 16 == 0 && (len == 0) == (end == 0));
+        assert!(len.is_multiple_of(16) && (len == 0) == (end == 0));
         assert!(field[end..].iter().all(|c| *c == 0));
         all.push(Told {
             wd: word(b, at) as i32,
