@@ -346,7 +346,7 @@ tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 # What programs of other systems need (exec signal reset, rmdir/unlink, close_range, fchdir, ptys) and what Wine needs (mmap
 # address wishes and the second low window, fault siginfo, waitid, the GS base, sigaltstack, MAP_SHARED on files)
 tor FREMD-KERN 4 aus=FREMD_KERN braucht=kern -- bash tools/kern-test/fremd-kern.sh
-tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
+tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
