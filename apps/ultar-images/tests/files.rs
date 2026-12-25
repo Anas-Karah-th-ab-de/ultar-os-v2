@@ -113,7 +113,7 @@ fn a_button_that_is_held_outlives_the_end_of_the_reading() {
     let red = format!(r#"{HEAD}<rect width="64" height="32" fill="red"/></svg>"#);
     root.write("media-pictures/a.svg", red.as_bytes());
     root.write("media-pictures/b.svg", red.as_bytes());
-    let mut app = on(&root, "a.svg", helper());
+    let mut app = on(&root, "a.svg", apart());
     app.ui.layout();
     let next = app.button(Command::Next).unwrap();
     let pos = app.ui.rect(next).unwrap().center();
