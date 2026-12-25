@@ -21,7 +21,8 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ziel a|b               ab hier das erste oder das zweite Gerät bedienen
   merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
-  ort <name> <text>      wo der Text steht (Pixel): {namex} {namey} die Mitte, {nameh} die Höhe, z. B. für `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
+  ort <name> <text>      wo der Text steht: {namex} {namey} seine Mitte, {nameb} seine Breite in Pixeln, {namef} die Farbe links daneben (#rrggbb);
+                         damit urteilt z. B. `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
                          `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
@@ -135,7 +136,7 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             a = beste[1] if beste[0] >= genug and len(n) >= len(p) - 1 else -1
         if a >= 0:
             i, j = idx[a], idx[min(a + len(p), len(idx)) - 1] + 1; l = max(len(t), 1)
-            out.append((x + b * (i + j) / 2 / l, y + h / 2, t, h))
+            out.append((x + b * (i + j) / 2 / l, y + h / 2, t, b * (j - i) / l))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
 def funde(phrase, zl=None):
@@ -263,8 +264,10 @@ def lauf(datei, marken):
             elif w == "merke":
                 n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
             elif w == "ort":
-                n, _, r = r.partition(" "); f = warte(r)[0]; MERK.update({n + k: str(round(f[i])) for k, i in (("x", 0), ("y", 1), ("h", 3))})
-                sag(f"   ort {n}: {f[0]:.0f} {f[1]:.0f}, {f[3]} hoch ({f[2][:50]})")
+                n, _, r = r.partition(" "); x, y, t, b = warte(r)[0]; import PIL.Image as bild
+                f = bild.open(io.BytesIO(foto(None))).convert("RGB").getpixel((max(0, round(x - b / 2) - 6), round(y)))
+                w = {"x": round(x), "y": round(y), "b": round(b), "f": "#%02x%02x%02x" % f}; sag(f"   ort {n}: {w} ({t[:50]})")
+                MERK.update({n + k: str(v) for k, v in w.items()})
             elif w == "anmelden": anmelden(); sag("   anmelden")
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
