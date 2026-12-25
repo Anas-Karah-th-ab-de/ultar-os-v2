@@ -206,10 +206,12 @@ def appears(m, program, seconds):
 
 
 def typed(m, program, box):
-    """Text typed into the window stands in it."""
+    """Text typed into the window stands in it (the first layout is the Arabic one: switched as a person does it)."""
     m.click((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
     m.pump(1)
     if program["text"]:
+        m.key("meta_l+spc")
+        m.pump(0.5)
         m.type(MARK)
         m.wait(f"“{MARK}” does not stand in the window", lambda: stands(m, "2-text", box, MARK), 60)
         note("eingabe", f"“{MARK}” typed and read in the window")
