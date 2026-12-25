@@ -88,9 +88,12 @@ fn run(card: &str, seconds: u64, plan: &Plan) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let state = text("state access point").ok_or("the driver knows of no access point")?;
-    say(&state);
-    text("guest data").iter().for_each(|l| say(l));
+    // (on Linux there is no such file: tools/geraet-netz/zugangspunkt-hwsim.py)
+    if std::path::Path::new(TEXT).exists() {
+        let state = text("state access point").ok_or("the driver knows of no access point")?;
+        say(&state);
+        text("guest data").iter().for_each(|l| say(l));
+    }
     point.end();
     let after = search(card)?;
     say(&format!("a station again: {} networks around", after.len()));
