@@ -15,6 +15,7 @@ use ultar_bus::messages::camera::{Apps, Forget, Prepare};
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::Client;
 use ultar_camerad::proto::{self, Item, Mode, Status};
 use ultar_svckit::testkit::{is_root, wait_until, Daemon, World, WAIT};
 
