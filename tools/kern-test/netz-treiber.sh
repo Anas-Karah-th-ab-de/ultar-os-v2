@@ -58,11 +58,9 @@ for _ in 1 2 3 4 5; do
 done
 [ -n "$LISTENER" ] || { echo "FAIL  netz-treiber: no free port for the host listener"; exit 1; }
 trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-netztreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "${NETZ_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  netz-treiber: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin netz-treiber "${NETZ_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-netztreiber
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "${NETZ_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release/ultar-netztreiber" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-netztreiber" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 KARTE="${KARTE:-virtio}"
 MON="$SCRATCH/mon"

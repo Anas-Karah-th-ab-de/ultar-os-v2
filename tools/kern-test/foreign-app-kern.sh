@@ -5,8 +5,9 @@
 # the app grid (app.foreign: own user, the Linux area read-only, behind ultar-wayland, its own title bar),
 # a screenshot is taken, the stop ends the cell and removal leaves nothing behind. Before it, componenttest
 # installs a small signed component „Linux-Programme“ as the service does (unpacking cell, owners, swap).
-# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux); IMG=<esp
-# image>; SHOT=<png> (default out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
+# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux), or AREA_TAR=<dir>
+# with the same as linux.tar and mousepad.deb (vorbau.sh fremdbereich); IMG=<esp image>; SHOT=<png> (default
+# out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
 # Last line: "FOREIGN-APP-KERN: ALLES OK" (and the screenshot to look at) or "FAIL  FOREIGN-APP-KERN".
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
 # copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
@@ -15,7 +16,7 @@ cd "$(dirname "$0")/../.."
 AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ] \
+[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ]; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -36,8 +37,9 @@ for b in ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/fo
 done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
 mkdir -p "$WORK/data/foreign"
-"${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
-cp "$AREA/mousepad.deb" "$WORK/data/mousepad.deb"
+if [ -n "${AREA_TAR:-}" ]; then "${AS_ROOT[@]}" tar -C "$WORK/data/foreign" --numeric-owner -xpf "$AREA_TAR/linux.tar"
+else "${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"; fi
+cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/data/mousepad.deb"
 # as on a device, the service's area and the package belong to root: the service runs as root without
 # FILE_ADMIN (no DAC override), so a directory owned by the runner's user would refuse its inbox (EACCES)
 "${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/mousepad.deb"

@@ -31,7 +31,7 @@ use ultar_ext4::journal::{Format, Super};
 
 mod open;
 
-const WRITE_FAILED: &str = "Schreibfehler";
+pub(super) const WRITE_FAILED: &str = "Schreibfehler";
 /// `s_feature_incompat`: the journal holds changes that are not in their places.
 const RECOVER: u64 = 4;
 /// Most bytes of blocks waiting in memory for their places.
@@ -292,9 +292,24 @@ impl Ext4 {
         Ok(true)
     }
 
-    /// Data for the blocks from `b` on. Nothing on the disk names them yet (or they are the file's
-    /// own, overwritten): written at once – except blocks whose content waits in memory.
+    /// Data for the blocks from `b` on, a file's own that are overwritten: written at once – except blocks
+    /// whose content waits in memory.
     pub(super) fn put_data(&self, b: u64, data: &[u8]) -> WResult<()> {
+        self.put_data_by(crate::driver::write_dev, b, data)
+    }
+
+    /// Data for the blocks from `b` on, taken for it just now: nothing on the disk names them. With a journal nothing
+    /// will before a commit, and that flushes the disk before it writes the block that counts
+    /// ([`Ext4::commit_now`]) – until then the blocks may be in any state after a power cut.
+    pub(super) fn put_new(&self, b: u64, data: &[u8]) -> WResult<()> {
+        let way = if self.journaled() { crate::driver::write_new } else { crate::driver::write_dev };
+        for (k, part) in data.chunks(PIECE).enumerate() {
+            self.put_data_by(way, b + (k * PIECE) as u64 / self.bs, part)?;
+        }
+        Ok(())
+    }
+
+    fn put_data_by(&self, way: crate::driver::Way, b: u64, data: &[u8]) -> WResult<()> {
         let n = (data.len() as u64).div_ceil(self.bs);
         let waits = self.log.lock().as_ref().is_some_and(|l| {
             l.waiting.range(b..b + n).next().is_some() || l.open.blocks.range(b..b + n).next().is_some() || l.txn.as_ref().is_some_and(|t| t.blocks.range(b..b + n).next().is_some())
@@ -302,7 +317,7 @@ impl Ext4 {
         if waits {
             return if self.in_op() { self.put_block(b, data) } else { self.op(|| self.put_block(b, data)) };
         }
-        wr(self.disk, self.lba(b, n).ok_or(WRITE_FAILED)?, data).ok_or(WRITE_FAILED)
+        super::wr_with(way, self.disk, self.lba(b, n).ok_or(WRITE_FAILED)?, data).ok_or(WRITE_FAILED)
     }
 
     /// The runs were given back in the change being made.

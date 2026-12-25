@@ -307,6 +307,18 @@ writable by group or others; one daemon per state directory (lock file). The dae
 at least one `health_service` (or the explicit `none`). Every state and error is an i18n key
 (`locales/{ar,en,de}.ftl`, Arabic first). Works without an account; a gated channel needs the session token.
 
+**It runs only when it is needed** (since 2026-12-25, `docs/architecture/dienste-bei-bedarf.md`): the service starts
+with the system – a release on trial is confirmed then –, and ends after 60 s in which nobody needed it. It never
+leaves during an operation or while a release is on trial, and not when the maintenance window of the policy would
+pass while it sleeps (`rest.rs` counts with the timer of its service file). A call, a drive that is put in
+(`volumes.state`) and the clock (`timer:1h`: is an automatic run due?) start it again; what it must not forget – the
+network, the drives it has offered, that a release is ready – lies in `/run/ultar/updated` (`runstate.rs`).
+
+**The network** it hears itself (`net.state` of the network service: connection there or not, metered or not). The
+call `network` is left for tests and other systems. Until 2026-12-25 nobody told it, and an unknown network counts as
+metered: with "install automatically" switched on no shipped device ever updated itself. Now it does, between 02:00
+and 05:00 UTC or in the window the person set.
+
 Offline bundles are only read from folders named in the daemon's configuration (`offline_root=`); the path is
 resolved (links, `..`) before it is compared and the resolved path is what is read.
 

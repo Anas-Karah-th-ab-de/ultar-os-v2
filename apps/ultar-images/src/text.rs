@@ -63,7 +63,7 @@ pub fn prepare(picture: &Picture) -> Option<(Vec<u8>, f32)> {
 
 /// The picture at `w` × `h` on white (the mean of the pixels each new pixel covers, up to
 /// 3 × 3).
-fn on_paper(picture: &Picture, w: u32, h: u32) -> image::RgbImage {
+pub(crate) fn on_paper(picture: &Picture, w: u32, h: u32) -> image::RgbImage {
     let taps = (picture.width / w.max(1)).clamp(1, 3);
     image::RgbImage::from_fn(w, h, |x, y| {
         let (mut sum, mut n) = ([0u32; 3], 0u32);

@@ -110,7 +110,7 @@ static INSTALLER: Mutex<Option<(usize, Vec<(String, Part)>)>> = Mutex::new(None)
 
 fn read_sectors(disk: usize, lba: u64, count: usize, ss: usize) -> Option<Vec<u8>> {
     let mut buf = crate::trybuf::try_vec(count * ss)?;
-    BLOCK.lock().get_mut(disk)?.read(lba, &mut buf).ok()?;
+    crate::diskstat::read(BLOCK.lock().get_mut(disk)?.as_mut(), disk, lba, &mut buf).ok()?;
     Some(buf)
 }
 
@@ -349,15 +349,15 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
         return Err(-EIO);
     }
     if skip != 0 || len % ss != 0 {
-        dev.read(part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
+        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
         let tail = (count - 1) * ss;
-        dev.read(part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
+        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
     // a raw write may lie beneath an encrypted or logical volume: the ext4 metadata cache is
     // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
     crate::ext4::cache_clear();
-    dev.write(part.first + first, &buf).map_err(|_| -EIO)?;
+    crate::diskstat::write(dev.as_mut(), part.disk, part.first + first, &buf).map_err(|_| -EIO)?;
     drop(bl);
     // the updater confirms a trial by writing the slot table: the trial's watchdog deadline ends
     if part.name == layout::BOOTCTL_PART {

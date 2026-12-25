@@ -25,7 +25,7 @@ fn lists(root: &std::path::Path, list: &str) {
 fn look(s: &mut VolumeService) -> Option<String> {
     s.see_encrypted();
     let ids: Vec<String> = s.encrypted_names().map(kern_id).collect();
-    s.present.look(ids.into_iter());
+    s.memory.present.look(ids.into_iter());
     s.just_put_in()
 }
 
@@ -61,7 +61,11 @@ fn a_drive_put_in_is_asked_for_once_and_a_built_in_one_never() {
     assert_eq!(look(&mut s), None);
     lists(&root, "");
     assert_eq!(look(&mut s), None);
-    // put in while running, together with a partition of another system
+    // put in while running, together with a partition of another system, and one that was made
+    // here on a built-in disk (both can be written or not, neither was put in)
+    let made = "nvme0n1-8192 4096 luks2 zu rw\n";
+    lists(&root, &format!("{DISK}{made}"));
+    assert_eq!(look(&mut s), None);
     lists(&root, &format!("{DISK}{STICK}"));
     assert_eq!(look(&mut s).as_deref(), Some("usb0-2048"));
     // while another password is being asked, or nobody is in front, or drives are not mounted

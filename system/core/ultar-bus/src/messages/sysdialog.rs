@@ -161,6 +161,23 @@ impl Authenticate {
     }
 }
 
+/// The questions of the services that have no contract of their own to carry them (accounts, power).
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-ask", "locales/ask");
+
+/// Every part a question's text can come from. The dialog of each shell adds them all: a text that is
+/// missing there stands on the screen as its key (`accountd.action.create`, seen on a device 24.12.2026).
+pub const QUESTION_PARTS: [ultar_i18n::Part; 9] = [
+    PART,
+    super::agent::PART,
+    super::foreign::PART,
+    super::launcher::PART,
+    super::model::PART,
+    super::settings::PART,
+    super::ssh::PART,
+    super::tasks::PART,
+    super::volumes_disks::PART,
+];
+
 /// Key prefix of the text of an action subject (`agent.action.<tool>`).
 pub const ACTION_KEY_PREFIX: &str = "agent.action.";
 /// Domain tag at the start of the canonical encoding of an action subject.
@@ -451,6 +468,24 @@ mod tests {
         assert_eq!(r.grant.map(|g| g.digest), Some(arabic.digest()));
         let no = AuthenticateReply::to(&ask, AuthResult::Cancelled, [1; 16], 5);
         assert_eq!(no.grant, None);
+    }
+
+    #[test]
+    fn every_question_has_its_text_in_every_language() {
+        let german = include_str!("../../locales/ask/de.ftl");
+        let keys = |source: &str| -> Vec<String> {
+            let lines = source.lines().filter(|l| !l.starts_with('#'));
+            (lines.filter_map(|l| l.split_once(" = ").map(|(k, _)| k.to_owned()))).collect()
+        };
+        assert_eq!(keys(PART.ar).len(), 9);
+        assert_eq!(keys(PART.en), keys(PART.ar));
+        assert_eq!(keys(german), keys(PART.ar));
+        // one key in two parts would show the text of the later one
+        let mut all: Vec<String> = QUESTION_PARTS.iter().flat_map(|p| keys(p.ar)).collect();
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), n);
     }
 
     #[test]

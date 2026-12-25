@@ -20,7 +20,7 @@ Geräts zu erzeugen (Tabelle unten).
 
 ## Entscheidung
 
-1. **Tabelle von Generationen** (`waitkey::GENS`, 4096 Zähler) und ein **Schlüssel** (`Key`) je Ereignisquelle:
+1. **Tabelle von Generationen** (`waitkey::GENS`, 32768 Zähler; bis 25.12.2026 4096: am G1 teilte sich ein ruhender Dienst seinen mit einem oft bewegten und lief 23-mal je Sekunde umsonst) und ein **Schlüssel** (`Key`) je Ereignisquelle:
    - Objekt: Schlüssel = Hash seiner Adresse (`Key::of`). Rohr (damit beide Richtungen eines Unix-Sockets, Pty,
      netlink- und uevent-Warteschlangen), lauschender Unix-Socket, eventfd, timerfd, epoll-Liste. Teilen zwei Objekte
      einen Schlüssel, schaut ein Wartender einmal vergeblich nach – mehr nicht.
@@ -39,7 +39,14 @@ Geräts zu erzeugen (Tabelle unten).
    genau dann, wenn sich ein Summand ändert. `pipe.rs` meldet jede Änderung des Puffers selbst (`Pipe::changed`).
 4. **Netz darunter:** Ein Warten auf ein Ereignis wird nach 1 s auch ohne Ereignis einmal nachgesehen
    (`proc::RECHECK_MS`, Zähler `nachschau`). Eine Änderung, die keine Quelle meldet, kostet dann eine Sekunde, nicht
-   das Programm.
+   das Programm. Findet die Nachschau nichts, wartet die nächste desselben Aufrufs doppelt so lange, höchstens 32 s
+   (seit 24.12.2026: am G1 weckte sie in Ruhe 210-mal je Sekunde, bei 600 wartenden Fäden). Der dritte Wert hinter
+   `nachschau` zählt Aufrufe, die nur eine Nachschau beendet hat: dauerhaft über null heißt, einer Quelle fehlt die Meldung.
+   **Ein Signal, das genau dann kommt**, geht nicht verloren (seit 25.12.2026, `Proc::again`, `signal::came_meanwhile`):
+   ein geweckter Faden macht seinen Aufruf zuerst noch einmal, wie Linux; ist nichts da, endet der Aufruf für das
+   Signal mit `EINTR` (mit `SA_RESTART` wird er nach dem Handler wiederholt, außer `poll`, `select` und `epoll_wait`).
+   Vorher lief der Handler und der Aufruf wartete weiter: `alarm(1)` fällt auf die Nachschau nach 1 s, und `flock`,
+   `read` oder `poll` hingen für immer (`weckertest`, zehn Fälle; gefunden am G1).
 5. **Wer weckt den Kern?** Der Weckdurchlauf läuft, wenn ein Kern durch den Planer kommt. Meldet ein Kern ein
    Ereignis und kehrt ohne eigenen Durchlauf in den Benutzercode zurück, weckt er **einen** schlafenden Kern
    (`nap::event`/`to_user`, IPI `VEC_WAKE`); blockiert er gleich danach selbst (Aufruf und Warten auf die Antwort),
@@ -58,12 +65,12 @@ Geräts zu erzeugen (Tabelle unten).
 | `accept` (Unix) | Schlüssel des Lauschers | `connect`, `shutdown`, `close` |
 | `read` eventfd | Schlüssel des Zählers | `write` darauf, `close` |
 | `read` timerfd | Schlüssel + Frist | `timerfd_settime` (neu), Zeit, `close` |
-| `read` signalfd | `Key::SIGNAL` + Prüfung im Durchlauf | `signal::send_locked` |
+| `read` signalfd | Schlüssel der Fadengruppe (`Key::signals`, seit 25.12.2026; vorher einer für alle: jedes Prozessende weckte jeden Dienst, am G1 45 Dienste je 3,6-mal in der Sekunde) + Prüfung im Durchlauf | `signal::send_locked` |
 | `read` `/dev/input/event*`, `hci` | `INPUT_NODES` (seit 24.12.2026 ohne Frist) / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |
 | poll-Warten mit der Konsole | `Key::CONSOLE` in der Liste | Durchlauf fragt das Terminal – nur für Wartende, die die Konsole beobachten |
-| `poll`, `ppoll`, `select`, `epoll_wait` | Summe aller Schlüssel (+ epoll-Liste), Frist, Signale | die jeweilige Quelle; `epoll_ctl` (neu) |
+| `poll`, `ppoll`, `select`, `epoll_wait` | Summe aller Schlüssel (+ epoll-Liste), Frist, Signale; `ppoll`, `pselect6`, `epoll_pwait` mit der Signalmaske des Aufrufs (`signal::mask_for_wait`, seit 25.12.2026; vorher übergangen) | die jeweilige Quelle; `epoll_ctl` (neu) |
 | TCP/UDP `connect`, `accept`, `recv*`, `send*` | Schlüssel des Sockets (`socket::key`) | `socket.rs`: Datagramm, Daten, annehmbare Verbindung (am Lauscher), Aufbau, Bestätigung, FIN, RST, Zeitablauf – je betroffener Socket |
 | Futex, `nanosleep`, `wait4`/vfork, `pause`, GPU/NPU (`Wait::Tick`) | unverändert | `futex_wake_locked`, Zeit, Kindende, Signal, `proc::device_wake` → `apic::wake_waiters` |
 
@@ -107,6 +114,5 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- OFFEN-PLAN 3.10 – Rest: Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
-  05.12.2026 (TCP/UDP je Socket, Konsole, epoll) am Gerät nachmessen.
+- OFFEN-PLAN 3.10 – Rest: Ruhe am Gerät mit der wachsenden Nachschau nachmessen (`geraet-kern.sh`).
 - OFFEN-PLAN 3.11 – Weck-IPI am Gerät nachmessen.

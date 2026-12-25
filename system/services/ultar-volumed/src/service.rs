@@ -23,11 +23,10 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
 use crate::disk_job::Doing;
-use crate::jobs::Jobs;
 use crate::offer::Offer;
-use crate::present::Present;
+use crate::rest::Memory;
 use crate::settings::StorageSettings;
-use crate::state::{kern_id, KERN};
+use crate::state::KERN;
 
 /// How often the drives are looked at.
 pub const TICK: Duration = Duration::from_secs(2);
@@ -58,12 +57,11 @@ pub struct VolumeService {
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
-    /// The drives that were already there at the first look (no notice for them).
-    pub(crate) present: Present,
+    /// What the next run must still know.
+    pub(crate) memory: Memory,
     pub(crate) settings: StorageSettings,
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
-    pub(crate) jobs: Jobs,
     /// What is being done with a drive or a disk (one thing at a time).
     pub(crate) doing: Doing,
 }
@@ -123,12 +121,18 @@ impl VolumeService {
             ejected: crate::kernel_drives::Gone::default(),
             offered: BTreeMap::new(),
             last: None,
-            present: Present::default(),
+            memory: Memory::default(),
             settings: StorageSettings::default(),
             settings_known: false,
-            jobs: Jobs::default(),
             doing: Doing::default(),
         }
+    }
+
+    /// Goes on with what the last run left in `dir`, and leaves it there for the next one.
+    #[must_use]
+    pub fn with_run_dir(mut self, dir: &Path) -> Self {
+        self.memory = Memory::open(dir);
+        self
     }
 
     /// Where the person's own files of this device are kept: the data partition when the
@@ -242,14 +246,10 @@ impl VolumeService {
         // disks (read-only)
         let mut present = self.drives.volumes();
         present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
-        let kernel = self.drives.kernel_mounts();
+        let kernel = self.drives.kernel_mount_modes();
         self.look_at_taken(&kernel);
-        self.present.places.look(&self.drives, &kernel);
         self.see_encrypted();
-        let mut ids: Vec<String> = present.iter().map(|v| v.device.clone()).collect();
-        ids.extend(kernel.iter().map(|name| kern_id(name)));
-        ids.extend(self.encrypted_names().map(kern_id));
-        self.present.look(ids.into_iter());
+        self.look(&present, &kernel);
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts
@@ -351,9 +351,13 @@ impl Service for VolumeService {
         Some(TICK)
     }
 
+    /// The settings first: a drive that woke the service must not be mounted by the defaults.
+    /// The first look follows with what the topics already said (who is in front), or with the
+    /// first tick – until then the state of the last run stands.
     fn start(&mut self, bus: &Bus<'_, Self>) {
-        self.read_settings(bus);
-        self.scan(bus);
+        if let Some(values) = crate::follow::settings_of(bus.client()) {
+            self.take_settings(&values, bus);
+        }
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -417,6 +421,19 @@ impl Service for VolumeService {
         self.read_settings(bus);
         self.scan(bus);
         self.run_jobs(bus);
+    }
+
+    /// Something can be pulled out or was ejected and is still put in, a partition is mounted
+    /// by this service or offered, or something is being done with a drive or a disk.
+    fn in_use(&self) -> bool {
+        self.memory.removable
+            || !(self.mounts.is_empty() && self.offered.is_empty())
+            || !(self.ejected.own.is_empty() && self.ejected.kernel.is_empty())
+            || self.busy_with_drives()
+    }
+
+    fn leaving(&mut self) {
+        self.memory.keep();
     }
 }
 

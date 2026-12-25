@@ -8,7 +8,6 @@
 //!
 //! Never the disk the system runs from or the one with `/data`: the kernel opens it for nobody.
 
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,8 +54,6 @@ pub(crate) struct Doing {
     pub(crate) change: Option<DiskWork>,
     /// The confirmations that were used.
     ledger: Arc<Ledger>,
-    /// The disks that were there at the last look.
-    seen: BTreeSet<String>,
 }
 
 /// One change on its way.
@@ -451,7 +448,7 @@ impl VolumeService {
     pub(crate) fn look_at_disks(&mut self, bus: &Bus<'_, Self>) {
         let all = self.drives.kernel_disks();
         let names = all.disks.iter().map(|d| d.name.clone()).collect();
-        let before = std::mem::replace(&mut self.doing.seen, names);
+        let before = std::mem::replace(&mut self.memory.disks, names);
         let new = |name: &str| !before.contains(name) && !self.changing();
         for disk in all.disks.iter().filter(|d| !d.system && new(&d.name)) {
             let look = Look::at(&self.drives, disk);

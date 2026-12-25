@@ -14,11 +14,10 @@ use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
-use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
-};
+use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Decision, PermissionReply};
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
-use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
+use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_dialog_core::{Answer, Question};
 
 /// How long one call may take.
@@ -40,7 +39,8 @@ pub struct Incoming {
 /// The dialog program's bus connection.
 pub struct DialogLink {
     client: Client,
-    endpoint: Option<ServiceEndpoint>,
+    /// The name on the bus; the program ends when nobody needs it ([`Offer::ends`]).
+    offer: Offer,
     pending: Option<TypedSubscription<PendingConfirmation>>,
     resolved: Option<TypedSubscription<PendingResolved>>,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
@@ -58,20 +58,33 @@ impl DialogLink {
     /// Connects and offers `sysdialog`; `None` without a bus.
     pub fn connect(path: &Path, name: &str) -> Option<DialogLink> {
         let client = Client::connect(path, ClientOptions::named(name)).ok()?;
+        // the topics first, then the name (see `ultar_dialog_core::offer`)
+        let (pending, resolved) = (client.subscribe().ok(), client.subscribe().ok());
+        let (bluetooth, changed) = (client.subscribe().ok(), client.subscribe().ok());
         Some(DialogLink {
-            endpoint: client.register(SERVICE).ok(),
-            pending: client.subscribe().ok(),
-            resolved: client.subscribe().ok(),
-            bluetooth: client.subscribe().ok(),
-            changed: client.subscribe().ok(),
+            pending,
+            resolved,
+            bluetooth,
+            changed,
+            offer: Offer::new(&client),
             client,
         })
     }
 
+    /// The display changes that wait for "keep?" already (at the start).
+    pub fn waiting(&self) -> Vec<Question> {
+        waiting_changes(&self.client)
+    }
+
+    /// Whether the program ends now, `busy` or not.
+    pub fn ends(&mut self, busy: bool) -> bool {
+        self.offer.ends(busy)
+    }
+
     /// Takes what arrived; methods it does not know are refused.
-    pub fn poll(&self) -> Incoming {
+    pub fn poll(&mut self) -> Incoming {
         let mut out = Incoming::default();
-        while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
+        while let Some(request) = self.offer.next() {
             match decode(&request) {
                 Some(question) => out.questions.push((question, Some(request))),
                 None => {

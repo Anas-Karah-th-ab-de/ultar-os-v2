@@ -56,7 +56,7 @@ pub fn create(parent_group: u16, name: &str, auto: bool) -> Result<u16, GroupErr
     let s = slot(g);
     s.auto.store(auto, Ordering::Relaxed);
     s.parent.store(parent_group, Ordering::Relaxed);
-    for a in [&s.mem, &s.mem_peak, &s.pids, &s.pids_peak, &s.own, &s.events[0], &s.events[1], &s.events[2], &s.cpu[0], &s.cpu[1]] {
+    for a in [&s.mem, &s.mem_peak, &s.pids, &s.pids_peak, &s.own, &s.events[0], &s.events[1], &s.events[2], &s.cpu[0], &s.cpu[1], &s.disk[0], &s.disk[1]] {
         a.store(0, Ordering::Relaxed);
     }
     s.mem_max.store(NO_LIMIT, Ordering::Relaxed);
@@ -68,6 +68,8 @@ pub fn create(parent_group: u16, name: &str, auto: bool) -> Result<u16, GroupErr
         n.1 = name.len();
     }
     let _ = super::freeze::set(g, false);
+    super::share::reset(g);
+    super::high::reset(g);
     s.state.store(LIVE, Ordering::Relaxed);
     Ok(g)
 }
@@ -91,6 +93,8 @@ pub fn remove(g: u16) -> Result<(), GroupError> {
         LIMITS.fetch_sub(1, Ordering::Relaxed);
     }
     let _ = super::freeze::set(g, false);
+    super::share::reset(g);
+    super::high::reset(g);
     // SeqCst: see `uncharge` (the state must be seen before `mem` is read here)
     slot(g).state.store(DYING, Ordering::SeqCst);
     release_if_done(g);

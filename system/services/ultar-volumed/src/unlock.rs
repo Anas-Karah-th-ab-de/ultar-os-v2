@@ -111,15 +111,21 @@ impl VolumeService {
     /// was put in while the system runs, and drives are to be mounted by themselves.
     fn just_put_in(&self) -> Option<String> {
         let locked = &self.ejected.crypt;
+        let ask = self.user.is_some() && self.settings.automount && !self.busy_with_drives();
+        if !ask || locked.seen.is_empty() {
+            return None;
+        }
+        let disks = self.drives.kernel_disks();
+        // (a partition this system made on a built-in disk is written too, and never put in)
+        let pulled = |e: &EncryptedPartition| !drive_of(&disks, &e.name).1;
         let wanted = |e: &&EncryptedPartition| {
             !e.open
-                && e.writable
-                && self.present.plugged(&kern_id(&e.name))
+                && pulled(e)
+                && self.memory.present.plugged(&kern_id(&e.name))
                 && !locked.offered.contains(&e.name)
                 && !self.ejected.kernel.contains_key(&e.name)
         };
-        let ask = self.user.is_some() && self.settings.automount && !self.busy_with_drives();
-        let next = locked.seen.iter().find(wanted).filter(|_| ask);
+        let next = locked.seen.iter().find(wanted);
         next.map(|e| e.name.clone())
     }
 

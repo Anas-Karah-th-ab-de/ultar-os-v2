@@ -18,22 +18,11 @@ pub const SOURCES: [(Lang, &str); 3] = [
 pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut tr = Translator::new(lang);
     tr.add_part(&PART)?;
-    // The helper's answers are shown by the shell, the confirmation of apps from other
-    // systems by the system dialog: their texts come with their contracts (parts of their own,
-    // every language other than Arabic and English from its pack).
-    tr.add_part(&ultar_bus::messages::agent::PART)?;
-    tr.add_part(&ultar_bus::messages::foreign::PART)?;
-    // the launcher's question before the Store changes what is installed (OFFEN-PLAN 2.11)
-    tr.add_part(&ultar_bus::messages::launcher::PART)?;
-    tr.add_part(&ultar_bus::messages::model::PART)?;
-    // the developer access's questions before SSH is switched on or its keys change (7.6)
-    tr.add_part(&ultar_bus::messages::ssh::PART)?;
-    // the task manager's question before a system service is started, stopped or restarted
-    tr.add_part(&ultar_bus::messages::tasks::PART)?;
-    // the settings service's question before a setting only an administrator may change
-    tr.add_part(&ultar_bus::messages::settings::PART)?;
-    // the drive service's question before a disk is changed as a whole (9.9c)
-    tr.add_part(&ultar_bus::messages::volumes_disks::PART)?;
+    // The helper's answers and the questions of the system dialog come with their contracts (parts of
+    // their own, every language other than Arabic and English from its pack).
+    for part in &ultar_bus::messages::sysdialog::QUESTION_PARTS {
+        tr.add_part(part)?;
+    }
     Ok(tr)
 }
 

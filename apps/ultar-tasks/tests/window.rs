@@ -15,7 +15,8 @@ use ultar_tasks::app::{Ask, TasksApp};
 use ultar_tasks::model::Tab;
 use ultar_tasks::port::{Fake, Tasks};
 use ultar_tasks::view::Target;
-use ultar_ui::event::{Action, ActionKind};
+use ultar_ui::event::{Action, ActionKind, Event, PointerButton};
+use ultar_ui::geom::Point;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -99,7 +100,7 @@ fn services() -> ServicesReply {
         services: vec![
             service("bus", "running", Start::Boot, true),
             service("calendard", "running", Start::OnDemand, false),
-            service("printd", "stopped", Start::OnDemand, false),
+            service("printd", "resting", Start::OnDemand, false),
         ],
         app_services: vec![AppService {
             app: "mail".into(),
@@ -188,6 +189,120 @@ fn the_busiest_process_comes_first_and_an_app_is_ended_only_after_the_question()
         app.notice(),
         Some(&("tasks.notice.done", "ultar-web".to_owned()))
     );
+}
+
+/// Every process `n` with processor share `share(n)`, as one reading.
+fn reading(pids: &[u32], share: impl Fn(u32) -> u32) -> SnapshotReply {
+    let one = |pid: &u32| {
+        let name = format!("ultar-app{pid}");
+        process(*pid, &name, Owner::App(name.clone()), share(*pid))
+    };
+    SnapshotReply {
+        processes: pids.iter().map(one).collect(),
+        ..snapshot()
+    }
+}
+
+/// The middle of the row that shows `pid`.
+fn place_of(app: &mut TasksApp, pid: u32) -> Point {
+    app.ui.layout();
+    let table = app.ui.rect(app.node(&Target::Table).unwrap()).unwrap();
+    let height = table.h / (app.rows().len() + 1) as f32;
+    let row = row_of(app, pid) as f32;
+    Point::new(table.x + 40.0, table.y + height * (row + 1.5))
+}
+
+fn pids(app: &TasksApp) -> Vec<u32> {
+    app.rows().iter().map(|r| r.process.pid).collect()
+}
+
+fn click(app: &mut TasksApp, pos: Point) -> Vec<Action> {
+    let button = PointerButton::Primary;
+    let mut actions = app.ui.handle(Event::PointerDown { pos, button }).actions;
+    actions.extend(app.ui.handle(Event::PointerUp { pos, button }).actions);
+    actions
+}
+
+/// Seen on a device (24.12.2026): the list sorted by processor share turned under the pointer,
+/// and the click that was meant for one process chose another.
+#[test]
+fn the_list_stands_still_under_the_pointer_and_the_click_hits_what_it_showed() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    let next = |app: &mut TasksApp, reading: SnapshotReply| {
+        fake.borrow_mut().snapshots = [reading].into();
+        app.refresh().unwrap();
+        app.ui.layout();
+    };
+    next(&mut app, reading(&[1, 2, 3, 4], |pid| 100 - pid));
+    assert_eq!(pids(&app), [1, 2, 3, 4], "nobody points at it: sorted");
+    let aim = place_of(&mut app, 3);
+    app.ui.handle(Event::PointerMove { pos: aim });
+    // the shares turn around, 1 ends, 9 begins with the largest share of all
+    next(&mut app, reading(&[2, 3, 4, 9], |pid| 100 + pid));
+    assert_eq!(pids(&app), [1, 2, 3, 4, 9]);
+    assert!(app.rows()[0].ended && !app.rows()[2].ended);
+    assert_eq!(app.rows()[2].process.cpu_permille, 103, "the new value");
+    shot(&mut app, "held-en.png");
+    // the click chooses what stood there, also when a new reading comes in the same turn
+    fake.borrow_mut().snapshots = [reading(&[2, 3, 4, 9], |pid| 200 - pid)].into();
+    let clicked = click(&mut app, aim);
+    app.turn(clicked, true).unwrap();
+    assert_eq!(app.chosen().pid, Some(3));
+    // the pointer goes: the order still holds for the chosen one, the ended row goes
+    app.ui.handle(Event::PointerLeave);
+    next(&mut app, reading(&[2, 3, 4, 9], |pid| 100 + pid));
+    assert_eq!(pids(&app), [2, 3, 4, 9]);
+    // asked for, the list is sorted anew, and the choice stays with its process
+    act(&mut app, Target::Table, ActionKind::Sorted(2, false));
+    assert_eq!(pids(&app), [9, 4, 3, 2]);
+    assert_eq!(app.chosen().pid, Some(3));
+    press(&mut app, Target::End);
+    let asked = Ask::End {
+        pid: 3,
+        name: "ultar-app3".into(),
+    };
+    assert_eq!(app.asking(), Some(&asked));
+    press(&mut app, Target::Cancel);
+    // it ends: nothing is chosen any more, and the list follows the shares again
+    next(&mut app, reading(&[2, 4, 9], |pid| 100 - pid));
+    assert_eq!(app.chosen().pid, None);
+    next(&mut app, reading(&[2, 4, 9], |pid| 100 - pid));
+    assert_eq!(pids(&app), [2, 4, 9]);
+}
+
+/// A finger has no hover: the row it tapped is the one that stood there, even when a new
+/// reading is due in the same turn of the loop.
+#[test]
+fn a_tap_chooses_what_was_shown_when_it_came() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    fake.borrow_mut().snapshots = [reading(&[1, 2, 3, 4], |pid| 100 - pid)].into();
+    app.refresh().unwrap();
+    let pos = place_of(&mut app, 2);
+    fake.borrow_mut().snapshots = [reading(&[1, 2, 3, 4], |pid| 100 + pid)].into();
+    let mut tapped = app.ui.handle(Event::TouchDown { id: 1, pos }).actions;
+    tapped.extend(app.ui.handle(Event::TouchUp { id: 1, pos }).actions);
+    app.turn(tapped, true).unwrap();
+    assert_eq!(app.chosen().pid, Some(2));
+}
+
+/// The person thought about the question for long: the process is gone, and its pid belongs to
+/// another program now. Nothing is ended.
+#[test]
+fn a_pid_that_was_given_again_is_not_ended() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    let row = row_of(&app, 30);
+    act(&mut app, Target::Table, ActionKind::Selected(row));
+    press(&mut app, Target::End);
+    let mut later = snapshot();
+    later.processes[0].name = "ultar-editor".into();
+    fake.borrow_mut().snapshots = [later].into();
+    press(&mut app, Target::Confirm);
+    assert!(fake.borrow().ended.is_empty());
+    assert_eq!(
+        app.notice(),
+        Some(&("tasks.notice.gone", "ultar-web".to_owned()))
+    );
+    assert_eq!(app.chosen().pid, None);
 }
 
 #[test]

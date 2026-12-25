@@ -1,7 +1,7 @@
 //! Scheduling class and niceness of a thread, and the calls that read the processor time
 //! (`getrusage`, `times`). The scheduler (`proc::run_one`) picks real-time threads first and
-//! background threads (nice 10 and above) last; every 16th pick looks at none of it, so nothing waits
-//! for ever.
+//! background threads (nice 10 and above) last, within a class by the shares of the groups and then in turn
+//! ([`ahead`]); every 16th pick takes who had no processor for the longest time, so nothing waits for ever.
 
 use crate::proc::{Proc, PROCS};
 
@@ -16,12 +16,29 @@ pub struct Tune {
     pub rt: u8,
     /// niceness −20…19
     pub nice: i8,
+    /// When it got a processor last, or came into being ([`turn`]).
+    pub turn: u64,
+}
+
+/// Counts the picks of the scheduler and the new threads.
+static TURNS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
+/// A thread gets a processor, or a new one comes into being: from now on it stands behind all others.
+pub fn turn() -> u64 {
+    TURNS.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the ready thread `a` goes before `b`, both of class `class`, at look `look` of the scheduler: the one
+/// whose group is further behind its share (`groups/share.rs`; not asked among real-time threads); within a
+/// group, and between groups that stand alike, the one that had a processor longer ago.
+pub fn ahead(a: &Proc, b: &Proc, class: usize, look: u64) -> bool {
+    crate::groups::share::order(a.g.res, b.g.res, class as u8, look).then(a.tune.turn.cmp(&b.tune.turn)).is_lt()
 }
 
 impl Tune {
     /// What a new thread or child starts with.
     pub fn inherit(&self) -> Tune {
-        Tune { run: 0, ..*self }
+        Tune { run: 0, turn: turn(), ..*self }
     }
     /// 0 real time, 1 normal, 2 background.
     pub fn class(&self) -> u8 {
@@ -81,6 +98,9 @@ pub fn usage(a: &crate::acct::Acct, rss: u64) -> [u8; 144] {
     b[16..32].copy_from_slice(&timeval(sys));
     // ru_maxrss in KiB
     b[32..40].copy_from_slice(&rss.max(a.maxrss).to_le_bytes());
+    // ru_inblock, ru_oublock: what the disks moved for it, in 512 bytes
+    b[88..96].copy_from_slice(&(a.io[0] / 512).to_le_bytes());
+    b[96..104].copy_from_slice(&(a.io[1] / 512).to_le_bytes());
     // ru_nvcsw, ru_nivcsw: gave the processor up to wait / was taken off it
     b[128..136].copy_from_slice(&a.waits.to_le_bytes());
     b[136..144].copy_from_slice(&a.runs.saturating_sub(a.waits).to_le_bytes());

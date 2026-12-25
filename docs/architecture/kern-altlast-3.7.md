@@ -1,6 +1,6 @@
 # Kern-Altlast 3.7: Installer, Startseite und Konsole aus dem Kern
 
-Stand: 23.12.2026 (S5–S7, Zweig `offen/prod-konsole`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (S0–S4: `konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, `vmware-input-e2e.sh`; ganze `ci.sh` nach S4 nicht gelaufen)
+Stand: 24.12.2026 (Abschluss, Abschnitt 8, Zweig `offen/w4-kette`) / 23.12.2026 (S5–S7, Zweig `offen/prod-konsole`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (S0–S4: `konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, `vmware-input-e2e.sh`; ganze `ci.sh` nach S4 nicht gelaufen)
 
 Status: **S0–S4 umgesetzt und auf `main`** (Zweige `offen/kern-raus2`, `offen/s4-kern-installer`, Merge 5f80fbb1; am Code geprüft: `install.rs` 50 Zeilen, `install_ab.rs` und der Befehl `installieren` gibt es nicht mehr). **S5 umgesetzt, S6/S7 über ein Bau-Feature gelöst** (23.12.2026, Abschnitt 7): der ausgelieferte Kern enthält keine Konsole und keine Startseite
 
@@ -52,16 +52,18 @@ Assistenten, keine Startseite und keine Befehlszeile.
 | S3 | `ultar-install-headless` (Prüfwerkzeug ohne Bildschirm: derselbe `Wizard`, dieselbe `engine`, Vorgaben aus einer Datei); `ab-test.sh` installiert damit – Medium mit `session=init`, der Dienstverwalter startet es als Nutzer 840 mit dem Recht `raw_device` | AB-TEST 40/40, INSTALLER-DISK, Host-Tests `tests/headless.rs` | **umgesetzt 05.12.** |
 | S4 | Kern-Installer löschen: Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py`; Medium ohne `session=`-Zeile meldet das. Etwa 1000 Zeilen und Schreiben auf rohe Platten weniger im Kern | INSTALLER-E2E, AB-TEST, INSTALLER-DISK, Grundprüfung | **umgesetzt 05.12.** (siehe 6) |
 | S5 | Sitzung endet → Neustart der Sitzung, dann Zwei-Tasten-Bild; `startseite::run` löschen | neue Prüfung „Sitzung endet“, `desktop-e2e.sh`, `vmware-input-e2e.sh` | **umgesetzt 23.12.** (Abschnitt 7) |
-| S6 | Prüf-Einstieg: Testabbild startet `sh` an der seriellen Leitung (Marke auf der Startpartition wie `ultar/testprogramm`); `qtest.py` wartet auf dessen Eingabezeichen; Kern-Befehle der Prüfungen durch `/proc/ultar/*` und Werkzeuge ersetzen. Skript für Skript, beide Wege parallel, bis alle grün sind | jede umgestellte Prüfung einzeln, am Ende ganze `ci.sh` | **ersetzt 23.12.**: die Prüfungen fahren einen Testkern (Abschnitt 7) |
+| S6 | Prüf-Einstieg: Testabbild startet `sh` an der seriellen Leitung (Marke auf der Startpartition wie `ultar/testprogramm`); `qtest.py` wartet auf dessen Eingabezeichen; Kern-Befehle der Prüfungen durch `/proc/ultar/*` und Werkzeuge ersetzen. Skript für Skript, beide Wege parallel, bis alle grün sind | jede umgestellte Prüfung einzeln, am Ende ganze `ci.sh` | **ersetzt 23.12.**: die Prüfungen fahren einen Testkern (Abschnitt 7); umgestellt wird nichts mehr (Abschnitt 8) |
 | S7 | `shell::run`/`exec` löschen; Starthelfer nach `start.rs` | ganze `ci.sh` | **umgesetzt 23.12.** für den ausgelieferten Kern: `shell.rs` nur mit dem Feature `konsole` |
 
 ## 4. Risiken
 
+(Stand vor S5–S7; was heute gilt, steht in den Abschnitten 7 und 8.)
+
 - **CI:** S6 berührt 36 Skripte. Deshalb zuletzt und skriptweise; bis dahin bleibt die Konsole auf Testabbildern.
 - **Rettung am Gerät:** Seit S0 gibt es auf einem installierten System ohne Entwicklerzugang keine Befehlszeile
-  mehr, wenn die Sitzung nicht startet (z. B. Anzeige-Treiber). Es bleiben Startseite (Geräte, Netz, Sprache,
-  Neustart, Aus) und das serielle Protokoll. Der Entwicklerzugang kommt aus den Einstellungen
-  (`/data/ultar/entwickler/an`) oder aus dem Systemabbild (`/etc/ultar/entwickler`).
+  mehr, wenn die Sitzung nicht startet (z. B. Anzeige-Treiber); seit 23.12.2026 auch mit Entwicklerzugang nicht. Es bleiben
+  zwei Tasten (neu starten, ausschalten), SSH mit Entwicklerzugang (`/data/ultar/entwickler/an` oder `/etc/ultar/entwickler`),
+  das Installationsmedium und das serielle Protokoll.
 - **„Installiert“ erkennt der Kern** an ruhigem Start (`\ultar\sprache` auf der Startpartition), am A/B-Lader
   oder an `/etc/ultar/sprache`. Fehlt alles drei, gilt das System als Testabbild und die Konsole ist offen.
 - **Prüfungen mit installiertem System**, die die Konsole brauchen, müssen den Entwicklerzugang im Testsystem
@@ -168,3 +170,18 @@ Tor: `tools/release/check-kern-konsole.sh` liest die Kerndatei (Kennung `ULTAR-K
 
 **Folge am Gerät:** Auch mit Entwicklerzugang gibt es keine Kern-Konsole mehr. Rettung: SSH, die zwei Tasten, das
 Installationsmedium. Kern-Befehle in Testanleitungen brauchen einen Testkern.
+
+## 8. Abschluss (24.12.2026)
+
+**Entscheidung der Sitzung vom 24.12.2026, vom Inhaber änderbar:** Die Prüfskripte bleiben an der Konsole des Testkerns; keines wird auf eine
+`sh` an der seriellen Leitung umgestellt. Der Zweck von S6 war, die Konsole aus dem ausgelieferten Kern zu bekommen, und das ist erreicht. Die 74
+Dateien unter `tools/`, die `qtest.py` benutzen, umzuschreiben brächte an der Sicherheit nichts und nähme den Toren die Vergleichbarkeit mit ihren bisherigen Läufen.
+Damit sind OFFEN-PLAN 3.7b (Prüfungen von der Konsole lösen) und 7.1a (Konsolen-Sperre am Gerät) ohne Rest: am Gerät gibt es nichts mehr zu sperren.
+
+| Behauptung | Wodurch sie nicht unbemerkt falsch wird |
+|---|---|
+| der ausgelieferte Kern enthält keine Konsole | `check-kern-konsole.sh` in `build-kern.sh`, `vorbau.sh`, `make-vmware.sh`: Kennung und drei Texte der Konsole in der Kerndatei; die Gegenrichtung (`KONSOLE_TEST=1`) am Testkern, damit die Suche nicht ins Leere geht |
+| … und verhält sich so | Tor `KONSOLE-ZU` in jedem vollen CI-Lauf: Testabbild, installiert, installiert mit Entwicklerzugang, ohne Bildschirm – getippte Befehle tun nichts, nur die zwei Tasten |
+| ein Testkern wird nicht veröffentlicht | `release-guard.sh` lehnt `KONSOLE=AN` ab, auch in `.xz`, `.gz`, `.zip` (`test-release-guard.sh` im Job `gate`) |
+| das Tor würde es merken | Gegenprobe `KONSOLE-ZU` in `tools/kern-test/gegenproben.toml` (wöchentlich gebaut und gelaufen) |
+| am Gerät ablesbar | `/proc/ultar/sicherheit`, Zeile `konsole nicht im kern` (Testkern: `konsole im kern (Testkern)`); `tools/kern-test/geraet-ablesen.sh` wertet sie aus |

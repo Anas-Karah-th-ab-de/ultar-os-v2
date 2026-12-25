@@ -327,10 +327,13 @@ impl<B: BootControl> Engine<B> {
         Policy::load(&self.policy_path()).0
     }
 
-    /// Validates and stores a new policy. A bundle that was fetched for another channel than
-    /// the new one is dropped from the staging area.
+    /// Validates and stores a new policy (one that is stored already is not written again: the
+    /// service applies the settings at every start). A bundle that was fetched for another
+    /// channel than the new one is dropped from the staging area.
     pub fn set_policy(&self, policy: &Policy) -> Result<(), UpdateError> {
-        policy.store(&self.policy_path())?;
+        if Policy::load(&self.policy_path()) != (policy.clone(), false) {
+            policy.store(&self.policy_path())?;
+        }
         let other_channel = self
             .staging
             .staged()?

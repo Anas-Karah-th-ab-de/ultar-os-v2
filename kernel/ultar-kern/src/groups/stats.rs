@@ -118,3 +118,17 @@ pub fn cpu(g: u16) -> (u64, u64) {
     let all = crate::acct::ns(s.cpu[0].load(Ordering::Relaxed)) / 1000;
     (all, (crate::acct::ns(s.cpu[1].load(Ordering::Relaxed)) / 1000).min(all))
 }
+
+/// The disks read `io[0]` and wrote `io[1]` bytes for a thread of group `g`: counted in the group and
+/// every ancestor, as [`cpu_ran`].
+pub fn disk_moved(g: u16, io: [u64; 2]) {
+    for x in chain(g) {
+        slot(x).disk[0].fetch_add(io[0], Ordering::Relaxed);
+        slot(x).disk[1].fetch_add(io[1], Ordering::Relaxed);
+    }
+}
+
+/// Bytes the disks read and wrote for `g` with its descendants since the group exists.
+pub fn disk(g: u16) -> [u64; 2] {
+    [&slot(g).disk[0], &slot(g).disk[1]].map(|bytes| bytes.load(Ordering::Relaxed))
+}

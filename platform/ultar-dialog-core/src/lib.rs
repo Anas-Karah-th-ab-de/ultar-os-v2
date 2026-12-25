@@ -21,6 +21,7 @@ use ultar_bus::messages::volumes_crypt::AskDrivePassword;
 
 mod bt;
 mod drive;
+pub mod offer;
 
 pub use drive::{DriveProblem, DRIVE_SERVICE};
 
@@ -286,7 +287,9 @@ impl Dialogs {
             .iter()
             .any(|e| matches!(e.question, Question::Authenticate(_)))
         {
+            // the check and the wrong password belonged to that question, not to the next one
             self.checking = false;
+            self.wrong_until = None;
         }
         if !late.is_empty() {
             self.drive_problem = None;

@@ -35,7 +35,7 @@ impl VolumeService {
                 kind: kind(Medium::of_linux(&m.volume.device, m.volume.fixed)),
                 label: m.volume.label.clone(),
                 size_bytes: space_of(&m.target).map_or(0, |(total, _)| total),
-                plugged: self.present.plugged(id),
+                plugged: self.memory.present.plugged(id),
                 read_only: m.volume.fixed,
             })
             .collect();

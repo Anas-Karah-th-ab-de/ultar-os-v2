@@ -17,5 +17,6 @@ pub fn translator(lang: Lang) -> Translator {
     let mut tr = Translator::new(lang);
     // The catalogs are part of the binary and tested; a parse error keeps keys visible.
     let _ = tr.add_part(&PART);
+    ultar_printing::i18n::add_to(&mut tr);
     tr
 }

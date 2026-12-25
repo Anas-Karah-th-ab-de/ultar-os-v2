@@ -92,6 +92,11 @@ verbund = 852
 # person's signing key, which no other process may read; signs only after the person's yes in the
 # system dialog. With it the bus daemon is in 36 groups.
 docsignd = 853
+# Time stamps for digital signatures (ultar-stampd, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3):
+# the way to the provider the owner has entered (timestamp.toml; delivered empty). It holds no key and
+# sees only the digest of a signature; the signing service, which has the keys, has no network. With it
+# the bus daemon is in 41 groups.
+stampd = 879
 # Printing (ultar-printd, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person
 # added and the way to them (IPP, home network only); asks the person in the system dialog before a
 # printer is added and before each job. It reads no document: the app hands the data over through a
@@ -193,8 +198,8 @@ userfiles = 836
 # The relay token of the Ultar account (/data/ultar/account-relay, 0750/0640 accountd:accountrelay):
 # written by the account service after sign-in, read by the mesh service for the Verbund relay.
 accountrelay = 838
-# The installation secret of the device identity (/data/ultar/ident/secret, 0640 root:ident, folder
-# 0750; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
+# The installation secret of the device identity (this start's copy /run/ultar/ident/secret, 0640
+# root:ident; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
 # by the launcher, which hands each app its own per-app id derived from it. Nobody else.
 ident = 849
 
@@ -250,6 +255,7 @@ foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
 docsignd = ["busd", "logd"]
+stampd = ["busd", "logd"]
 printd = ["busd", "logd"]
 sshd = ["busd", "logd"]
 # The launcher derives the per-app ids from the installation secret (see [groups] ident).

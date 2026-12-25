@@ -87,7 +87,7 @@ fn g1(tag: &str) -> (PathBuf, VolumeService) {
     let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());
     s.user = Some("amal".into());
     let names = s.drives.kernel_mounts();
-    s.present.places.look(&s.drives, &names);
+    s.memory.places.look(&s.drives, &names);
     (root, s)
 }
 
@@ -165,12 +165,12 @@ fn a_place_is_looked_at_when_it_appears() {
     let node = root.join("dev/ultar/wechsel/usb1-2048");
     files(&node, false, "URLAUB");
     let names = s.drives.kernel_mounts();
-    s.present.places.look(&s.drives, &names);
+    s.memory.places.look(&s.drives, &names);
     assert_eq!(label(&s).as_deref(), Some(""), "the same one is not read again");
     let mut without = names.clone();
     without.retain(|n| n != "usb1-2048");
-    s.present.places.look(&s.drives, &without);
-    s.present.places.look(&s.drives, &names);
+    s.memory.places.look(&s.drives, &without);
+    s.memory.places.look(&s.drives, &names);
     assert_eq!(label(&s).as_deref(), Some("URLAUB"));
     std::fs::remove_dir_all(&root).unwrap();
 }

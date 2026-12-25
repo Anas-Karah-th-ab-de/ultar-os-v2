@@ -8,7 +8,7 @@ use crate::fds::Fds;
 use crate::identity::Identity;
 use crate::sync::lock;
 use crate::topic::Pattern;
-use crate::wire::{Envelope, Kind};
+use crate::wire::{Envelope, Kind, FLAG_WITH_SENDER};
 use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
@@ -124,6 +124,8 @@ pub(crate) struct Retained {
     pub(crate) payload: Vec<u8>,
     /// Identity that set it (counts against its own limit).
     pub(crate) owner: String,
+    /// The connection the value ends with; `None`: it stays.
+    pub(crate) with: Option<ConnId>,
 }
 
 /// A request that was forwarded to a service and awaits its answer.
@@ -304,6 +306,37 @@ impl State {
             self.reply_error(caller, caller_id, ErrorCode::ServiceGone);
         }
         self.wake.forget_caller(conn);
+        self.end_with(conn);
+        if !entry.services.is_empty() {
+            self.wake.service_left();
+        }
+    }
+
+    /// The connection `conn` is gone: the kept values that end with it go, and who
+    /// subscribed to their topics learns it.
+    fn end_with(&mut self, conn: ConnId) {
+        let mut ended = Vec::new();
+        self.retained.retain(|topic, value| {
+            let gone = value.with == Some(conn);
+            if gone {
+                ended.push(topic.clone());
+            }
+            !gone
+        });
+        for topic in ended {
+            let mut event = Envelope::new(Kind::Event, 0).with_target(&topic);
+            event.flags = FLAG_WITH_SENDER;
+            for receiver in self.receivers(&topic) {
+                self.send(receiver, &event);
+            }
+        }
+    }
+
+    /// The connections with a subscription `topic` matches.
+    pub(crate) fn receivers(&self, topic: &str) -> Vec<ConnId> {
+        let wants = |entry: &ConnEntry| entry.subscriptions.iter().any(|(_, p)| p.matches(topic));
+        let matching = self.conns.iter().filter(|(_, entry)| wants(entry));
+        matching.map(|(id, _)| *id).collect()
     }
 
     /// Total number of subscriptions over all connections.

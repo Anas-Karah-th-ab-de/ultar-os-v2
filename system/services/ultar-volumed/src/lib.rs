@@ -27,6 +27,9 @@
 //! the system dialog, and never the disk the system lies on (OFFEN-PLAN 9.9a, 9.9c, 9.13;
 //! docs/integration/volumes-disks.md).
 //!
+//! It runs only while it is needed ([`rest`]): a drive that can be pulled out is there, or
+//! somebody just called, signed in or put a drive in.
+//!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
 //! `storage.automount` off offers a drive with a "Mount" button instead of mounting it.
@@ -55,6 +58,7 @@ mod offer;
 mod places;
 mod present;
 mod remount;
+mod rest;
 pub mod service;
 pub mod settings;
 mod state;

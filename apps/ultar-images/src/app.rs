@@ -52,11 +52,15 @@ pub enum Command {
     Turn,
     /// Read the text in the picture.
     Text,
+    /// The menu of the commands that have no button.
+    More,
+    /// Print the picture (in the menu).
+    Print,
 }
 
 impl Command {
     /// Every command, in the order of the bar.
-    pub const ALL: [Command; 8] = [
+    pub const ALL: [Command; 9] = [
         Command::Prev,
         Command::Next,
         Command::ZoomOut,
@@ -65,6 +69,7 @@ impl Command {
         Command::Actual,
         Command::Turn,
         Command::Text,
+        Command::More,
     ];
 
     pub(crate) fn key(self) -> &'static str {
@@ -77,6 +82,8 @@ impl Command {
             Command::Actual => "images.actual",
             Command::Turn => "images.turn",
             Command::Text => "images.text",
+            Command::More => "images.more",
+            Command::Print => "print.open",
         }
     }
 }
@@ -101,6 +108,17 @@ struct Playing {
     remaining: Option<u32>,
 }
 
+/// What the pointer and the fingers do on the picture.
+#[derive(Default)]
+pub(crate) struct Hands {
+    /// Where a drag was last.
+    pub drag: Option<Point>,
+    /// The fingers on the picture.
+    pub touches: Touches,
+    /// The zoom when the pinch began and the picture's point between the fingers.
+    pub pinch: Option<(f32, (f32, f32))>,
+}
+
 /// The open picture's file and the pictures beside it.
 struct Folder {
     /// The granted areas.
@@ -122,18 +140,16 @@ pub struct ImagesApp {
     pub(crate) view: View,
     pub(crate) buttons: Vec<(NodeId, Command)>,
     pub(crate) picture: Option<NodeId>,
-    pub(crate) drag: Option<Point>,
+    pub(crate) hands: Hands,
     playing: Option<Playing>,
-    /// The fingers on the picture, and the zoom when the second one came down.
-    pub(crate) touches: Touches,
-    /// The zoom when the pinch began and the picture's point between the fingers.
-    pub(crate) pinch: Option<(f32, (f32, f32))>,
     load: Option<Receiver<Loaded>>,
     pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
     pub(crate) area_seen: Option<(u32, u32)>,
     /// The text of the picture (`app_text`).
     pub(crate) text: crate::app_text::TextPart,
+    /// The print dialog (`app_print`).
+    pub(crate) print: ultar_printing::Printing,
     /// Read and decode on the calling thread (tests).
     pub inline_work: bool,
 }
@@ -179,14 +195,13 @@ impl ImagesApp {
             view: View::default(),
             buttons: Vec::new(),
             picture: None,
-            drag: None,
+            hands: Hands::default(),
             playing: None,
-            touches: Touches::default(),
-            pinch: None,
             load: None,
             serial: 0,
             area_seen: None,
             text: crate::app_text::TextPart::default(),
+            print: ultar_printing::Printing::default(),
             inline_work,
         };
         match uri.map(place::place_of) {
@@ -251,7 +266,7 @@ impl ImagesApp {
         self.serial += 1;
         self.shown = Shown::Loading;
         self.playing = None;
-        self.drag = None;
+        self.hands.drag = None;
         if self.inline_work {
             let result = read(&self.folder.areas, &place);
             self.folder.place = Some(place);
@@ -293,6 +308,9 @@ impl ImagesApp {
     pub fn poll(&mut self) -> Result<bool, UiError> {
         if self.poll_text() {
             self.rebuild()?;
+            return Ok(true);
+        }
+        if self.poll_print()? {
             return Ok(true);
         }
         if self.play(Instant::now()) {
@@ -381,6 +399,8 @@ impl ImagesApp {
             Command::Prev => at.is_some_and(|(index, _)| index > 1),
             Command::Next => at.is_some_and(|(index, count)| index < count),
             Command::Text => self.size().is_some() && self.text.can_read(),
+            Command::Print => self.size().is_some() && self.print.offered(),
+            Command::More => !self.more().is_empty(),
             _ => self.size().is_some(),
         }
     }
@@ -404,9 +424,14 @@ impl ImagesApp {
             }
             return self.rebuild();
         }
-        if command == Command::Text {
-            self.read_text();
-            return self.rebuild();
+        match command {
+            Command::Text => {
+                self.read_text();
+                return self.rebuild();
+            }
+            Command::More => return self.open_more(),
+            Command::Print => return self.open_print(),
+            _ => {}
         }
         let (Some(size), Some(area)) = (self.size(), self.area()) else {
             return Ok(());
@@ -417,7 +442,7 @@ impl ImagesApp {
             Command::Fit => self.view.zoom = Zoom::Fit,
             Command::Actual => self.view.zoom = Zoom::Factor(1.0),
             Command::Turn => self.view.turn(size),
-            Command::Prev | Command::Next | Command::Text => {}
+            _ => {}
         }
         self.view.settle(size, area);
         self.rebuild()
@@ -426,6 +451,9 @@ impl ImagesApp {
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for action in actions {
+            if self.print_action(&action)? || self.more_action(&action)? {
+                continue;
+            }
             if action.kind != ActionKind::Activated {
                 continue;
             }
@@ -505,6 +533,7 @@ impl ImagesApp {
         if compact {
             self.phone_bars()?;
         }
+        self.print.rebuilt(&mut self.ui)?;
         self.redraw()
     }
 

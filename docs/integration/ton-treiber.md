@@ -71,7 +71,7 @@ Aufnahme fasst ≈ 341 ms; ein Leser, der weiter zurückfällt, verliert das Äl
 
 ## Prüfung
 
-`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/ton-treiber.sh` (in `tools/kern-test/ci.sh` als 5o7):
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/ton-treiber.sh` (Tor in `tools/kern-test/ci.sh`):
 QEMU `intel-hda` + `hda-duplex` hinter `intel-iommu` mit Remapping; `/bin/tonproz` prüft im Gast die Brücke und den
 Absturz, `pcmtest` (`ultar-call`) den Ton.
 

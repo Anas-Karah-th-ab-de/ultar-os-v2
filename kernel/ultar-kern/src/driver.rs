@@ -57,6 +57,11 @@ pub trait BlockDev: Send {
     fn write(&mut self, _lba: u64, _buf: &[u8]) -> Result<()> {
         Err("Datenträger nur lesbar".into())
     }
+    /// Writes several runs of whole sectors (each with its first sector counted from `base`, none over another) in
+    /// any order: a device that works on several commands at once gets them together.
+    fn write_many(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
+        parts.iter().try_for_each(|(at, data)| self.write(base + at, data))
+    }
     /// Makes every completed write durable (the device's write cache is emptied). A driver
     /// that cannot guarantee that keeps this default, and `fsync` on its raw nodes fails.
     fn flush(&mut self) -> Result<()> {
@@ -94,8 +99,10 @@ pub trait BlockDev: Send {
     fn pflege(&mut self, _what: crate::rawpart::platte::Pflege, _data: &mut [u8]) -> Option<Result<usize>> {
         None
     }
-    /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
-    /// `None` where the driver does not know one (`/proc/ultar/ident`).
+    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe
+    /// Identify Controller, ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and
+    /// SD, which move from one machine to another, and for virtio-blk, whose number the host makes
+    /// up: none of them says which machine this is.
     fn serial(&self) -> Option<String> {
         None
     }
@@ -126,13 +133,27 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
         return v.read(bl, lba, buf);
     }
     match dev.mapping() {
-        None => dev.read(lba, buf),
+        None => crate::diskstat::read(dev.as_mut(), disk, lba, buf),
         Some(m) => m.read(bl, lba, buf),
     }
 }
 
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, false)
+}
+
+/// [`write_dev`] for sectors that nothing on the disk names, and nothing will before the next [`flush_dev`]: after a
+/// power cut until then each of them may be unreadable, so the checksums of an encrypted partition need no flush
+/// of their own for them (`ultar_integritaet::Integritaet::schreiben_neu`).
+pub fn write_new(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, true)
+}
+
+/// [`write_dev`] or [`write_new`].
+pub type Way = fn(&mut [Box<dyn BlockDev>], usize, u64, &[u8]) -> Result<()>;
+
+fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], new: bool) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
@@ -141,8 +162,8 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
         return v.write(bl, lba, data);
     }
     match dev.mapping() {
-        None => dev.write(lba, data),
-        Some(m) => m.write(bl, lba, data),
+        None => crate::diskstat::write(dev.as_mut(), disk, lba, data),
+        Some(m) => m.write(bl, lba, data, new),
     }
 }
 
