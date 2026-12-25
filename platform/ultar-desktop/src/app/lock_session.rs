@@ -9,7 +9,7 @@ use super::AppError;
 use crate::lock::{LockEffect, Stage};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
-/// Longest wait for the shell: one that does not come must not keep the person out.
+/// Longest wait for a shell that does not come (`LockState::may_lift`).
 const SHELL_WAIT_MS: u64 = 3000;
 
 /// What a worker thread answered; one that ended without an answer said nothing.
@@ -50,7 +50,8 @@ impl LockApp {
         let Some(until) = self.pending.lift else {
             return Ok(());
         };
-        if self.pending.shown != self.state.owner && self.clock.now_ms() < until {
+        let late = self.clock.now_ms() >= until;
+        if !self.state.may_lift(self.pending.shown.as_deref(), late) {
             return Ok(());
         }
         self.pending.lift = None;
