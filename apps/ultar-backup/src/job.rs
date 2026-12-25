@@ -70,7 +70,7 @@ pub fn now() -> i64 {
     since.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
-/// A name for a new backup: random, it tells nothing.
+/// A name for a new backup or for this device: random, it tells nothing.
 fn new_name() -> Result<String, Fault> {
     let mut bytes = [0u8; 4];
     getrandom::getrandom(&mut bytes).map_err(|_| Fault::Files)?;
@@ -89,7 +89,8 @@ pub fn back_up(
     let run = || {
         let (dir, _) = places.backup(&kept.name).ok_or(Fault::Drive)?;
         let folders = places.folders(&kept.skipped);
-        Vault::open(&dir, kept.key.show(), meter)?.run(&folders, plan.keep)
+        let vault = Vault::open(&dir, kept.key.show(), meter)?.of(&kept.device);
+        vault.run(&folders, plan.keep)
     };
     let done = run();
     let noted = store.change(|k| match &done {
@@ -170,9 +171,13 @@ impl Order {
 }
 
 fn keep(store: &Store, name: String, key: Secret, drive: String) -> Result<(), Fault> {
+    let device = new_name()?;
     let kept = store.change(|k| {
         (k.name, k.key, k.drive) = (name, key, drive);
         (k.last, k.failed) = (None, None);
+        if k.device.is_empty() {
+            k.device = device;
+        }
     });
     kept.map(|_| ()).map_err(|_| Fault::Files)
 }

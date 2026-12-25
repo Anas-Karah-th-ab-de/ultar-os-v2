@@ -347,6 +347,10 @@ fn media_list_save_and_media_list_choose() {
     press(&mut app, Command::SaveName);
     assert!(app.ui.error(field).is_some());
     app.ui.set_text(field, "Evening drive").unwrap();
+    // the window is built anew (another size: the keyboard on the screen came): nothing is lost
+    app.rebuild().unwrap();
+    let field = app.name_field().unwrap();
+    assert_eq!(app.ui.text(field).unwrap(), "Evening drive");
     press(&mut app, Command::SaveName);
     assert!(app.name_field().is_none(), "the question closed");
     let saved = std::fs::read_to_string(root.folder().join("Evening drive.m3u8")).unwrap();

@@ -31,6 +31,13 @@ pub const DEVCTL_REPORT: u32 = 0xf;
 /// Device status (upper half): the same four, detected.
 pub const DEVSTA_ERRORS: u32 = 0xf << 16;
 
+/// Extended capability: access control services of a port ([`separate`]).
+pub const EXT_ACS: u16 = 0x000d;
+/// What a port does with what comes up from behind it: refuse a sender that is not there (bit 0) and addresses
+/// a device calls translated already (1), and send requests (2, 4) and answers (3) between devices up through the
+/// IOMMU instead of straight across.
+const ACS_ALL: u32 = 0x1f;
+
 /// What a function is within the PCI Express tree.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -107,6 +114,22 @@ pub fn find_ext(c: &mut impl Cfg, at: Bdf, id: u16) -> Option<u16> {
     None
 }
 
+/// Has the port `at` look who sends what comes up from behind it (PCIe 6.x §6.12). A device names itself in
+/// every packet, and the IOMMU gives it the domain of that name: without this one behind an outer port takes the
+/// name of the disk and reaches the disk's buffers.
+pub fn separate(c: &mut impl Cfg, at: Bdf) {
+    if let Some(a) = find_ext(c, at, EXT_ACS) {
+        // capability in the lower half, control in the upper one
+        let can = c.read(at, a + 4) & ACS_ALL;
+        c.write16(at, a + 6, can as u16);
+    }
+}
+
+/// Whether the port `at` checks its senders ([`separate`]; one without the capability never does).
+pub fn separates(c: &mut impl Cfg, at: Bdf) -> bool {
+    find_ext(c, at, EXT_ACS).is_some_and(|a| c.read(at, a + 4) >> 16 & 1 != 0)
+}
+
 impl Cap {
     /// The capability of `at`, if it is a PCI Express function.
     pub fn of(c: &mut impl Cfg, at: Bdf) -> Option<Cap> {
@@ -180,6 +203,31 @@ mod tests {
         assert!(Cap::of(&mut f, Bdf::new(1, 1, 0)).is_none(), "nothing there");
         assert_eq!(find_ext(&mut f, Bdf::new(0, 2, 0), EXT_AER), Some(0x100));
         assert_eq!(find_ext(&mut f, Bdf::new(0, 2, 0), 0x0023), None);
+    }
+
+    #[test]
+    fn a_port_checks_its_senders_as_far_as_it_can() {
+        let at = Bdf::new(0, 2, 0);
+        let mut f = Fabric::default();
+        f.add(at, Fn::root_port(1, 1));
+        separate(&mut f, at);
+        assert!(!separates(&mut f, at), "no such capability");
+        // behind the AER capability: everything (and direct translated traffic, bit 6, which stays off)
+        f.raise(at, 0x100, 0x148 << 20);
+        f.raise(at, 0x148, EXT_ACS as u32 | 1 << 16);
+        f.raise(at, 0x14c, 0x5f);
+        assert!(!separates(&mut f, at), "off as it was found");
+        separate(&mut f, at);
+        assert!(separates(&mut f, at));
+        assert_eq!(f.read(at, 0x14c), 0x1f << 16 | 0x5f);
+        // one that only redirects says so
+        let mut f = Fabric::default();
+        let mut p = Fn::root_port(1, 1);
+        p.set(0x100, EXT_ACS as u32 | 1 << 16);
+        p.set(0x104, 0x1c);
+        f.add(at, p);
+        separate(&mut f, at);
+        assert_eq!((separates(&mut f, at), f.read(at, 0x104) >> 16), (false, 0x1c));
     }
 
     #[test]

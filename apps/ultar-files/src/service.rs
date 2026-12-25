@@ -89,8 +89,7 @@ pub trait LauncherPort {
     fn start(&mut self, app: &str, activation_token: Option<u64>) -> Result<(), PortError>;
 }
 
-/// What the service for apps from other systems answered (it works in the background:
-/// reading a file and installing take longer than a frame).
+/// What the service for apps from other systems answered; it works in the background.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ForeignEvent {
     /// The answer to [`ForeignPort::inspect`].
@@ -125,13 +124,14 @@ pub struct Device {
     pub id: String,
     /// Its name (data).
     pub name: String,
+    /// What it is: its icon in the lists.
+    pub kind: ultar_bus::messages::mesh::DeviceKind,
     /// Connected now: a file can be sent to it.
     pub reachable: bool,
 }
 
-/// The device mesh, for "Send to device". The mesh reaches no file: the launcher makes a
-/// ticket for the one file the person chose here, and the mesh redeems it
-/// (`launcher.file_ticket`, `mesh.send_file`).
+/// The device mesh, for "Send to device". It reaches no file: the launcher makes a ticket for the
+/// one the person chose here, and the mesh redeems it (`launcher.file_ticket`, `mesh.send_file`).
 pub trait MeshPort {
     /// The paired devices that take files, connected or not ([`Device::reachable`]).
     fn devices(&mut self) -> Vec<Device>;

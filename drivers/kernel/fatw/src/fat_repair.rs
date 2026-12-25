@@ -1,7 +1,7 @@
 //! The repair of a FAT volume that was not closed cleanly (a hard stop during a change, or a
 //! stick pulled out of another system): what `fsck.fat` would put right, done at the mount.
 
-use crate::common::{flush, put32, read_bytes, write_bytes, Dev, R};
+use crate::common::{filled, flush, put32, read_bytes, write_bytes, Dev, R};
 use crate::fat::{Fat, Place};
 use crate::fat_dir::{set_first, Ent, Listing, FREE};
 use alloc::vec;
@@ -25,7 +25,7 @@ impl Fat {
         if !self.marked {
             self.begin(dev)?;
         }
-        let mut reach = vec![false; self.table.clusters as usize + 2];
+        let mut reach = filled(false, self.table.clusters as usize + 2)?;
         let mut fixed = 0;
         if let Place::Chain(r) = self.root() {
             for c in self.table.chain(r)? {

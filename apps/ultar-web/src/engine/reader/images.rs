@@ -231,6 +231,7 @@ fn on_white(rgba: &image::RgbaImage) -> Picture {
     Picture {
         width: rgba.width(),
         height: rgba.height(),
+        shape: rgba.dimensions(),
         xrgb,
     }
 }

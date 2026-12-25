@@ -317,6 +317,7 @@ pub(crate) fn decode(jpeg: &[u8]) -> Option<Picture> {
     Some(Picture {
         width: u32::try_from(ow).ok()?,
         height: u32::try_from(oh).ok()?,
+        shape: (u32::try_from(w).ok()?, u32::try_from(h).ok()?),
         xrgb,
     })
 }

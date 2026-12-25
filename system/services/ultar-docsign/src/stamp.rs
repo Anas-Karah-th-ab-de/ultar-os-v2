@@ -1,16 +1,16 @@
 //! `ultar-stampd`, the way to the time stamp provider (`timestamp.stamp`): it hands a request
-//! over (HTTP POST, RFC 3161 §3.4) and gives the answer back as it came. It holds no key, sees
-//! only the digest of a signature and judges nothing – the signing service does
-//! ([`crate::tsp`]). It is a program of its own so that the one with the keys needs no network.
+//! over (HTTP POST, RFC 3161 §3.4) to the address in the call and gives the answer back as it
+//! came. It holds no key, sees only the digest of a signature and judges nothing – the signing
+//! service does ([`crate::tsp`]). It is a program of its own so that the one with the keys needs
+//! no network.
 
 use crate::der;
-use crate::provider::Provider;
 use rustls_graviola::default_provider;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::timestamp::{
-    Stamp, StampOutcome, StampReply, MAX_ANSWER, MAX_QUESTION, SERVICE,
+    is_address, Stamp, StampOutcome, StampReply, MAX_ANSWER, MAX_QUESTION, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent};
 use ultar_service::log::{Level, Record};
@@ -22,32 +22,19 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 const WHOLE: Duration = Duration::from_secs(10);
 
 /// The time stamp service.
+#[derive(Default)]
 pub struct StampService {
-    provider: Option<Provider>,
     busy: Arc<AtomicBool>,
 }
 
 impl StampService {
-    /// Asks `provider` (`None`: nobody).
-    pub fn new(provider: Option<Provider>) -> Self {
-        Self {
-            provider,
-            busy: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
     fn stamp(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
-        let question = match request.decode::<Stamp>() {
-            Ok(call) if is_question(&call.question) => call.question,
+        let call = match request.decode::<Stamp>() {
+            Ok(call) if is_question(&call.question) && is_address(&call.address) => call,
             _ => {
                 let _ = request.fail(ErrorCode::BadPayload);
                 return;
             }
-        };
-        let Some(provider) = self.provider.clone() else {
-            let outcome = StampOutcome::NoProvider;
-            let _ = request.reply(&StampReply { outcome });
-            return;
         };
         if self.busy.swap(true, Ordering::SeqCst) {
             let outcome = StampOutcome::Busy;
@@ -59,7 +46,7 @@ impl StampService {
         let answer = slot.clone();
         let take = |slot: &Mutex<Option<IncomingRequest>>| slot.lock().ok()?.take();
         let started = bus.later(move |_| {
-            let outcome = match ask(&provider.url, &question) {
+            let outcome = match ask(&call.address, &call.question) {
                 Some(bytes) => StampOutcome::Answer(bytes),
                 None => StampOutcome::Unreachable,
             };

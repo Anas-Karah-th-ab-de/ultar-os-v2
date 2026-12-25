@@ -170,7 +170,7 @@ impl App {
             return Label::key_count("pdf.text.selected", "count", words as i64);
         }
         if let Some(status) = self.edit.status {
-            return Label::key(status);
+            return self.status_label(status);
         }
         let picture = self.doc.text(self.view.page).is_some_and(|t| t.is_empty());
         Label::key(match (picture, self.system.reader.is_some()) {

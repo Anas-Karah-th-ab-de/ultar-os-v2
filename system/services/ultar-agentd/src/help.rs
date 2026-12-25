@@ -49,6 +49,20 @@ pub fn tells_of_a_problem(request: &str) -> bool {
     msg::PROBLEM.iter().any(|w| text.contains(w))
 }
 
+/// `request` without the files it names ("rechnung-mai.pdf"): what stands in the person's own
+/// file is no matter of the handbook.
+pub fn without_files(request: &str) -> String {
+    let is_file = |word: &&str| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+        word.rsplit_once('.').is_some_and(|(name, kind)| {
+            let short = (2..=5).contains(&kind.len());
+            short && !name.is_empty() && kind.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+    };
+    let words = request.split_whitespace().filter(|w| !is_file(w));
+    words.collect::<Vec<_>>().join(" ")
+}
+
 /// The topic a question is about: it asks "how" or for help, and names the topic.
 pub fn topic_of(request: &str) -> Option<&'static str> {
     let text = format!(" {} ", request.to_lowercase());

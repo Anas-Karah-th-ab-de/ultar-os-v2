@@ -248,11 +248,14 @@ fn what_a_model_is_told_names_the_section_and_its_plans() {
         "in the question's language: {told}"
     );
     assert!(told.contains("Drucken"), "{told}");
+    assert!(told.contains("name it"), "{told}");
+    let told = manual::for_model("Wie koppele ich Bluetooth?").expect("a section");
+    assert!(told.contains("[bluetooth]"), "{told}");
+    assert!(told.contains("Ein/Aus-Schalter"), "with its plan: {told}");
     assert!(
         told.contains("\"Ziel:\" are planned, not built yet"),
         "a plan is said to be a plan: {told}"
     );
-    assert!(told.contains("name it"), "{told}");
     // a section id is answered in English; the model says it in the person's language
     let by_id = manual::for_model("fix-sound").expect("by id");
     assert!(by_id.contains("\"No sound\" [fix-sound]"), "{by_id}");

@@ -417,7 +417,7 @@ fn paint(
     if let Some(w) = window {
         let f = to_device(o, w.frame);
         if let Some(shadow) = shadow {
-            shadow.paint(frame, clip, &f);
+            shadow.paint(frame, clip, (&f, mask.radius() as i32));
         }
         if let Some((_, title)) = w.title.cache.as_ref().filter(|_| w.decorated()) {
             let t = Rect::new(f.x, f.y, f.w, content.y - f.y);

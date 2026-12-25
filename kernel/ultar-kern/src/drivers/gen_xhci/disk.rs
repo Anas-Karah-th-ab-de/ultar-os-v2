@@ -113,7 +113,8 @@ impl UsbDisk {
         let last = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
         d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
         d.sectors = last + 1;
-        if d.bsize == 0 || d.bsize > 4096 {
+        // (the kernel counts in sectors of 512 bytes: a block is a whole number of them, `read` divides by it)
+        if !matches!(d.bsize, 512 | 1024 | 2048 | 4096) {
             return Err(format!("Sektoren zu {} Byte", d.bsize));
         }
         Ok(d)

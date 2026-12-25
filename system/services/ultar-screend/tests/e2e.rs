@@ -15,7 +15,9 @@ use ultar_screend::diff::Rect;
 use ultar_screend::engine::{Engine, Sink, Step};
 
 const W: u32 = 200;
-const H: u32 = 300;
+/// Eleven rows of tiles: more rectangles than the mesh keeps on their way.
+const H: u32 = 700;
+const _: () = assert!(H.div_ceil(ultar_screend::diff::TILE) > ultar_mesh::view::WINDOW);
 
 fn key(n: u8) -> [u8; 32] {
     [n + 1; 32]

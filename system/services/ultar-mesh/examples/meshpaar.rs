@@ -3,8 +3,9 @@
 //! policy, found by its broadcasts – no address is given to either side.
 //!
 //! ```text
-//! meshpaar zeigt          shows a pairing code, takes two files; between them its mesh service is
-//!                         killed and started again (the pairing holds, the channel comes back)
+//! meshpaar zeigt          shows a pairing code (and what the QR code of it says), takes two files;
+//!                         between them its mesh service is killed and started again (the pairing
+//!                         holds, the channel comes back)
 //! meshpaar nimmt <code>   finds the other device, pairs with the code, sends the two files
 //! ```
 //!
@@ -32,7 +33,9 @@ const POLICY: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml"
 const FIREWALL: &str = include_str!("../../../../rootfs/etc/ultar/firewall");
 /// The mesh's user (rootfs/etc/ultar/services/mesh.toml).
 const USER: u32 = 833;
-const WAIT: Duration = Duration::from_secs(120);
+/// A step may take this long: a little less than a pairing code holds (300 s), so that a person at the
+/// other device has the time for it.
+const WAIT: Duration = Duration::from_secs(280);
 /// What the files are made of: the network of the test looks for it (it must see none of it).
 const MARK: &[u8] = b"NUR-FUER-DAS-ANDERE-GERAET-";
 
@@ -244,6 +247,10 @@ fn shows() -> Outcome<Device> {
     let asked = or(device.shell.subscribe::<HandoffIncoming>(), "incoming")?;
     let code = device.call(&device.shell, &PairBegin)?.code;
     println!("MESHPAAR CODE {code}");
+    let states = or(device.shell.subscribe::<MeshState>(), "mesh.state")?;
+    let own = || states.try_recv().ok().flatten().map(|state| state.id);
+    let id = until("its own id", own)?;
+    println!("MESHPAAR LINK {}", PairJoin { device: id, code }.link());
     let peer = device.peer("paired", |p| p.paired && p.reachable)?;
     println!("MESHPAAR gekoppelt mit {}", peer.name);
     device.take(&asked, SIZES[0])?;

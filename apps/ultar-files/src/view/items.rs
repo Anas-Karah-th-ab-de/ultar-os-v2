@@ -3,6 +3,7 @@
 
 use super::{item_icon, Built};
 use crate::action::{Command, Target};
+use crate::fs::AreaId;
 use crate::model::{file_kind, State, ViewMode};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Padding, Sizing};
@@ -29,7 +30,16 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
             (true, true) => (IconId::Bin, "files.empty.trash"),
             (true, false) => (IconId::KindFolder, "files.empty.folder"),
         };
-        super::nothing(ui, main, EmptyState::new(icon, Label::key(key)))?;
+        let mut empty = EmptyState::new(icon, Label::key(key));
+        let root = s.folder.parts.is_empty() && s.search.query.is_empty();
+        if root && matches!(s.folder.area, AreaId::Peer(_)) {
+            // the paired device shares nothing with this one yet: how that is done, there
+            let name = super::area_name(s, &s.folder.area, ui.translator());
+            let args = [("name", name.as_str())];
+            empty = EmptyState::new(icon, Label::key_with("files.empty.peer", &args))
+                .message(Label::key_with("files.empty.peer.hint", &args));
+        }
+        super::nothing(ui, main, empty)?;
         return Ok(());
     }
     match s.look.view {
@@ -288,7 +298,7 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
         let first = items.len();
         items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
             let item = MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name));
-            let item = item.icon(IconId::Phone);
+            let item = item.icon(super::device_icon(d.kind));
             // not connected now: shown greyed out (board ExplorerSendTo)
             if d.reachable {
                 item

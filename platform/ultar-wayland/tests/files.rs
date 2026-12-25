@@ -244,7 +244,7 @@ fn a_program_opens_the_chosen_file_and_what_it_saves_reaches_it() {
     until("the second save", || text(&person) == "third");
     // the last save, right before the program ends
     std::fs::write(&path, "fourth").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "fourth");
     assert!(
         !scene.dir.join("home/.ultar-files").exists(),
@@ -266,7 +266,7 @@ fn save_as_gives_a_place_whose_content_reaches_the_new_file() {
     let (id, purpose, name) = (1, Purpose::Save, "a_Neu.txt".to_owned());
     assert_eq!(first, Ask::Pick { id, purpose, name });
     std::fs::write(&path, "new").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "new");
 }
 
@@ -279,7 +279,7 @@ fn a_file_only_to_read_cannot_be_saved_and_the_program_sees_that() {
     assert_eq!(text(&path), "fixed");
     let mode = |p: &Path| std::os::unix::fs::MetadataExt::mode(&p.metadata().unwrap()) & 0o777;
     assert_eq!((mode(&path), mode(path.parent().unwrap())), (0o400, 0o500));
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(scene.asked.lock().unwrap().len(), 1, "no save was tried");
     assert!(!scene.dir.join("home/.ultar-files").exists());
 }
@@ -291,7 +291,7 @@ fn content_that_cannot_be_saved_is_kept_and_never_lost() {
     let mut scene = scene.serve(Choice::File(person.clone(), true), false);
     let path = scene.program().choose("OpenFile", None, false).1.unwrap();
     std::fs::write(&path, "work of an hour").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "old");
     assert_eq!(scene.unsaved(), ["work of an hour"]);
     // and what a run left that was ended hard, but not a copy that was saved
@@ -299,10 +299,33 @@ fn content_that_cannot_be_saved_is_kept_and_never_lost() {
     std::fs::create_dir_all(&left).unwrap();
     std::fs::write(left.join("b.txt"), "left behind").unwrap();
     let mut scene = scene.serve(Choice::Nothing, true);
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     let mut unsaved = scene.unsaved();
     unsaved.sort();
     assert_eq!(unsaved, ["left behind", "work of an hour"]);
+}
+
+/// A full disk takes no new folder; here something is in its place.
+#[test]
+fn content_that_can_be_put_nowhere_stays_where_it_is() {
+    let scene = Scene::new("full");
+    let person = scene.person("a.txt", "old");
+    let place = scene.dir.join("home/Ultar-unsaved");
+    std::fs::write(&place, "").unwrap();
+    let mut scene = scene.serve(Choice::File(person.clone(), true), false);
+    let path = scene.program().choose("OpenFile", None, false).1.unwrap();
+    std::fs::write(&path, "work of an hour").unwrap();
+    scene.files.take().unwrap().finish(false);
+    assert_eq!([text(&person), text(&path)], ["old", "work of an hour"]);
+    // the next run gets files all the same, and does not take that one's place
+    let mut scene = scene.serve(Choice::File(person, true), true);
+    let next = scene.program().choose("OpenFile", None, false).1.unwrap();
+    assert_eq!([text(&next), text(&path)], ["old", "work of an hour"]);
+    scene.files.take().unwrap().finish(false);
+    std::fs::remove_file(&place).unwrap();
+    let mut scene = scene.serve(Choice::Nothing, true);
+    scene.files.take().unwrap().finish(false);
+    assert_eq!(scene.unsaved(), ["work of an hour"]);
 }
 
 #[test]
@@ -486,7 +509,7 @@ fn a_program_that_ends_does_not_wait_for_a_copy() {
     });
     std::thread::sleep(Duration::from_millis(300));
     let begin = Instant::now();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert!(begin.elapsed() < WAIT, "it waited");
     assert!(!scene.dir.join("home/.ultar-files").exists());
     drop((program, handle));
@@ -541,7 +564,7 @@ fn gtk_programs_use_the_portal() {
             out.contains("Mein Brief.txt dear reader\nsaved"),
             "GTK {version}: {out}"
         );
-        scene.files.take().unwrap().finish();
+        scene.files.take().unwrap().finish(false);
         assert_eq!(text(&person), "saved by GTK", "GTK {version}");
         checked += 1;
     }

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use crate::fixtures::mp4_file;
+use crate::fixtures::{mp4_file, wide_files};
 use crate::h264::to_annex_b;
 use crate::source::Bytes;
 use std::sync::Arc;
@@ -21,6 +21,40 @@ fn an_h264_mp4_gives_its_pictures_in_time() {
     assert!(first[2] > 200 && first[0] < 60, "{:?}", &first[..4]);
     let last = &shown.last().unwrap().1.xrgb;
     assert!(last[0] > last[2], "{:?}", &last[..4]);
+}
+
+#[test]
+fn a_dvds_film_is_shown_wider_than_its_pixels() {
+    for (name, file) in wide_files() {
+        let mut v = VideoStream::open(Bytes(Arc::new(file))).unwrap();
+        let shown: Vec<_> = std::iter::from_fn(|| v.next_picture()).collect();
+        assert_eq!(shown.len(), 50, "{name}: also those held to the end");
+        for (_, p) in shown {
+            assert_eq!((p.width, p.height, p.shape), (64, 48, (85, 48)), "{name}");
+        }
+    }
+    let mut v = VideoStream::open(Bytes(Arc::new(mp4_file(2)))).unwrap();
+    assert_eq!(v.next_picture().unwrap().1.shape, (64, 48));
+}
+
+#[test]
+fn a_side_a_matroska_file_leaves_out_is_that_of_the_points() {
+    const NOTHING: [u8; 4] = [0xEC, 0x82, 0, 0];
+    let said = [[0x54, 0xB0, 0x81, 16], [0x54, 0xBA, 0x81, 9]].concat();
+    let [_, (_, file)] = wide_files();
+    let at = file.windows(8).position(|w| *w == said).unwrap();
+    let shape = |sides: [[u8; 4]; 2], unit: u8| {
+        let mut file = file.clone();
+        file[at..at + 8].copy_from_slice(&sides.concat());
+        file[at + 8..at + 12].copy_from_slice(&[0x54, 0xB2, 0x81, unit]);
+        let mut v = VideoStream::open(Bytes(Arc::new(file))).unwrap();
+        v.next_picture().unwrap().1.shape
+    };
+    let (wide, high) = ([0x54, 0xB0, 0x81, 85], [0x54, 0xBA, 0x81, 96]);
+    assert_eq!(shape([wide, NOTHING], 0), (85, 48));
+    assert_eq!(shape([NOTHING, high], 0), (64, 96));
+    assert_eq!(shape([NOTHING, NOTHING], 0), (64, 48));
+    assert_eq!(shape([wide, high], 4), (64, 48), "in no known measure");
 }
 
 #[test]

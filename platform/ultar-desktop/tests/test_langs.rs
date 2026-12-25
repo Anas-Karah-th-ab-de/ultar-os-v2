@@ -62,6 +62,21 @@ fn user() -> UserInfo {
     }
 }
 
+/// Found in the VM before the device run of 25 December 2026: "Benachrichtigun|gen", broken in
+/// the middle of the word because the switch and the button took the rest of the line.
+#[test]
+fn the_heading_of_the_notifications_is_one_line_in_german() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Dark);
+    h.shell.d.open = Open::Calendar;
+    h.apply(Outcome::surfaces());
+    let popup = h.popup.as_mut().unwrap();
+    let size = popup.size;
+    let (_, drawn) = audit::record(|| render(&mut popup.view, size));
+    let heading = |t: &&audit::DrawnText| t.text == "Benachrichtigungen";
+    let heading = drawn.texts.iter().find(heading).unwrap();
+    assert_eq!(heading.lines.len(), 1, "{heading:?}");
+}
+
 fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     let cases: [(&str, Open); 16] = [
         ("desktop", Open::None),

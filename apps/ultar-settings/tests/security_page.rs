@@ -125,6 +125,50 @@ fn s24_unsigned_packages_are_a_task_with_its_button() {
     assert_eq!(inputs.facts, None, "no report: encryption stays unknown");
 }
 
+/// The provider of time stamps for digital signatures (OFFEN-PLAN 11.3) is a field like any
+/// other: delivered empty, typed from left to right in every language, stored with Enter – also
+/// when it is there already, which is how the person enters it anew. `ULTAR_SETTINGS_OUT=<dir>`
+/// writes pictures of the page.
+#[test]
+fn the_provider_of_time_stamps_is_entered_on_the_privacy_page() {
+    let phone = ultar_ui::Size::new(360.0, 800.0);
+    for (lang, size) in [(Lang::De, content_size(1440.0, 900.0)), (Lang::Ar, phone)] {
+        let world = world(false);
+        let mut item = unsigned_row(false);
+        item.key = "privacy.time_stamp".into();
+        item.label = Text::key("settings.privacy.time_stamp.label");
+        item.description = Text::key("settings.privacy.time_stamp.desc");
+        let format = "web".to_owned();
+        item.kind = ItemKind::Text { format };
+        item.value = SettingValue::Text(String::new());
+        item.default = item.value.clone();
+        let index = {
+            let mut w = world.borrow_mut();
+            let mut panels = w.panels.as_mut().expect("panels").iter_mut();
+            let privacy = panels.find(|p| p.id == "privacy").expect("privacy");
+            privacy.items.push(item);
+            privacy.items.len() - 1
+        };
+        let mut app = app(&world, lang, ThemeKind::Light, size, "privacy");
+        let field = node(&app, Act::PanelItem(index));
+        app.ui.scroll_into_view(field).expect("scrolls");
+        click(&mut app, field);
+        type_text(&mut app, "https://stamp.example/tsr");
+        if let Ok(dir) = std::env::var("ULTAR_SETTINGS_OUT") {
+            let name = format!("zeitstempel-{}-{}.png", lang.code(), size.w);
+            write_png(&std::path::Path::new(&dir).join(name), &mut app.ui);
+        }
+        key(&mut app, ultar_ui::event::Key::Enter);
+        let stored = "settings.set privacy.time_stamp=Text(\"https://stamp.example/tsr\")";
+        assert_eq!(last(&world), stored);
+        let field = node(&app, Act::PanelItem(index));
+        app.ui.focus(field).expect("focus");
+        key(&mut app, ultar_ui::event::Key::Enter);
+        let sets = log(&world).into_iter().filter(|l| l == stored).count();
+        assert_eq!(sets, 2, "{lang:?}: entered anew");
+    }
+}
+
 /// S25 (Settings part): only reported facts are proven.
 #[test]
 fn reported_facts_are_proven_and_only_those() {

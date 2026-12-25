@@ -2,9 +2,15 @@
 text the way a reader does (Arabic diacritics and tatweel ignored). Used by the real-input gate to find
 the Settings sidebar entries and to make sure a page shows no "not available" message.
 `python3 screen_text.py IMAGE [x0 y0 x1 y1]` prints the words found (for looking at a run)."""
+import os
 import re
 import subprocess
 import sys
+
+# One thread for tesseract: its threads wait for each other by spinning, so on a busy computer they slow each other down
+# (16 cores under a load of 80, 25.12.2026: 34 s to more than two minutes for one screen, with one thread 2 to 3 s). For
+# every program that uses this file.
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 # Arabic short vowels, shadda, sukun, superscript alef, tatweel: not drawn the same by every font
 _MARKS = re.compile("[ً-ْٰـ]")

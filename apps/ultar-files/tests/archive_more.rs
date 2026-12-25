@@ -132,6 +132,37 @@ fn packed_tars_unpack_and_stay_below_the_new_folder() {
 }
 
 #[test]
+fn an_error_that_ends_the_unpacking_is_told_whatever_comes_after_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new();
+    root.write("documents/s.7z", &seven());
+    let folder = root.path("documents/s");
+    let mode = |mode| {
+        let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
+    };
+    // (root writes everywhere: nothing to see then)
+    std::fs::create_dir(&folder).unwrap();
+    mode(0o500);
+    let closed = std::fs::write(folder.join("x"), b"x").is_err();
+    mode(0o700);
+    std::fs::remove_dir_all(&folder).unwrap();
+    if !closed {
+        return;
+    }
+    // the first file cannot be written, all after it could be again
+    let mut seen = 0;
+    let mut sink = |_: Progress| {
+        seen += usize::from(folder.exists());
+        mode(if seen < 3 { 0o500 } else { 0o700 });
+    };
+    let fs = root.fs();
+    let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+    let report = extract(&mut job, &fs, &loc(AreaId::Documents, &["s.7z"]));
+    let why: Vec<FsError> = report.failed.iter().map(|f| f.1).collect();
+    assert_eq!(why, [FsError::Permission], "{report:?}");
+}
+
+#[test]
 fn a_7z_archive_unpacks_and_stays_below_the_new_folder() {
     let root = Root::new();
     root.write("documents/s.7z", &seven());

@@ -202,15 +202,19 @@ impl PlacesPort for FakePlaces {
 /// The broker and the mesh over the bus.
 pub struct BusPlaces {
     bus: Client,
+    /// Asks the window for a token for the person's double click.
+    buy: Box<dyn FnMut() -> Option<u64>>,
     tx: Sender<PlacesEvent>,
     rx: Receiver<PlacesEvent>,
 }
 
 impl BusPlaces {
-    /// Over `bus`.
-    pub fn new(bus: Client) -> Self {
+    /// Over `bus`; what a fetched file opens in comes up with the token `buy` gives (`None`:
+    /// refused, it opens inactive).
+    pub fn new(bus: Client, buy: impl FnMut() -> Option<u64> + 'static) -> Self {
         let (tx, rx) = channel();
-        Self { bus, tx, rx }
+        let buy = Box::new(buy);
+        Self { bus, buy, tx, rx }
     }
 }
 
@@ -330,6 +334,7 @@ impl PlacesPort for BusPlaces {
         let call = ultar_bus::messages::mesh_browse::PeerFetch {
             device: device.to_owned(),
             path: path.to_vec(),
+            activation_token: (self.buy)(),
         };
         self.bus
             .call(&call, super::bus::TIMEOUT)

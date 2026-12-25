@@ -15,6 +15,7 @@ use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
+use ultar_ui::Size;
 
 mod dialog;
 mod files;
@@ -194,6 +195,26 @@ impl Editor {
         self.view.reveal(self.doc.caret().line, rows);
         self.status()?;
         self.draw_text()
+    }
+
+    /// Builds the window anew when it no longer has the size `seen`. Its first real size brings
+    /// the line into sight that the address named (the document came from another device); a
+    /// lower one (the keyboard on the screen took its room) keeps the caret's line in sight.
+    pub fn sized(&mut self, seen: &mut Size) -> Result<(), UiError> {
+        let now = self.ui.size();
+        let before = std::mem::replace(seen, now);
+        if before == now {
+            return Ok(());
+        }
+        let lost = (before.h - now.h).max(0.0) * self.ui.env().scale;
+        let high = self.text_size().map_or(1, |s| s.1) + lost as u32;
+        let rows = self.view.rows(high);
+        let typing = lost > 0.0 && self.view.shows(self.doc.caret().line, rows);
+        self.rebuild()?;
+        if typing || before == Size::new(0.0, 0.0) {
+            self.show_caret()?;
+        }
+        Ok(())
     }
 
     /// Says in the status line why the file did not open.
@@ -423,9 +444,14 @@ impl Editor {
         self.after(effect)
     }
 
-    /// `true` while the text has the keyboard (keys then bypass the widgets).
+    /// `true` while the text has the keyboard.
     pub fn text_focused(&self) -> bool {
         !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+    }
+
+    /// `true` while keys go to the text and bypass the widgets: an open menu has them first.
+    pub fn takes_keys(&self) -> bool {
+        self.text_focused() && self.ui.menu_owner().is_none()
     }
 
     /// How far one turn of the wheel moves the text, in points.

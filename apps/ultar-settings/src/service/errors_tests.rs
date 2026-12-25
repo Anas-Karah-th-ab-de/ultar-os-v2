@@ -11,7 +11,8 @@ use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use ultar_bus::messages::bluetooth::{BtReply, Set};
-use ultar_bus::messages::settings::SettingValue;
+use ultar_bus::messages::docsign::{ForgetProvider, ForgetProviderReply, PROVIDER_SETTING};
+use ultar_bus::messages::settings::{SetReply, SettingValue};
 use ultar_bus::{
     Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, IncomingRequest, Policy,
 };
@@ -225,4 +226,38 @@ fn the_bluetooth_radio_is_switched_and_a_blocked_radio_says_why() {
     );
     server.join().expect("stand-in");
     assert_eq!(said.try_iter().collect::<Vec<_>>(), vec![false, true]);
+}
+
+/// The provider of time stamps entered in the settings, also once more with the same address:
+/// the signing service forgets the authority it knew. Another setting, or an address the settings
+/// refuse, is none of its business.
+#[test]
+fn a_provider_entered_anew_is_told_to_the_signing_service() {
+    let mut w = World::new("provider");
+    let (told, forgets) = mpsc::channel();
+    let signing = w.serve("docsign", 2, move |r| {
+        r.decode::<ForgetProvider>().expect("forget_provider");
+        told.send(()).expect("test");
+        r.reply(&ForgetProviderReply::default()).expect("answer");
+    });
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let settings = w.serve("settings", 4, move |r| {
+        match calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            3 => r.fail(ErrorCode::Service(5)),
+            n => r.reply(&SetReply { changed: n != 2 }),
+        }
+        .expect("answer");
+    });
+    let mut port = BusSettings::new(w.client("settings-app"));
+    let address = || SettingValue::Text("https://stamp.example/tsr".into());
+    assert_eq!(port.set("privacy.file_history", address()), Ok(()));
+    assert_eq!(forgets.try_iter().count(), 0);
+    for _ in 0..2 {
+        assert_eq!(port.set(PROVIDER_SETTING, address()), Ok(()));
+    }
+    let refused = port.set(PROVIDER_SETTING, address());
+    assert_eq!(refused, self::refused("app.settings.error.code.5"));
+    settings.join().expect("stand-in");
+    signing.join().expect("stand-in");
+    assert_eq!(forgets.try_iter().count(), 2);
 }

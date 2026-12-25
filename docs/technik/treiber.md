@@ -27,6 +27,7 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
+Ein USB-Hub, der hängt, wird nach sechs Sekunden aufgegeben und nur noch ab und zu gefragt; so lange steht der erste Prozessor.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
 ## Einen Treiber aus dem Kern nehmen
@@ -80,23 +81,29 @@ Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt
 802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
 dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
 
-## WLAN (Intel BE200)
+## Kameras an USB
 
-Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
-Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
-an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+`drivers/kernel/uvc` liest die Beschreibung und setzt die Bilder zusammen, `gen_xhci/uvc.rs` im Kern oder `ultar-usbtreiber` überträgt sie.
+MJPEG geht vor; YUY2 und NV12 packt der Kameradienst zu JPEG. Vor jeder Aushandlung wählt der Treiber Einstellung 0, obwohl sie schon gilt:
+Manche Kameras (Xbox Live Vision Cam, alles mit TinyUSB) lehnen sonst jede Anfrage ab. Beim Anhalten stoppt erst der Endpunkt samt seiner
+Schlange, dann erfährt es das Gerät; umgekehrt liefen Übertragungen ins Leere. Das Mikrofon der Kamera ist ein eigenes Tongerät und wird für
+Videos genommen. Beleg: QEMU/KVM mit dem Gerätepaket und einer durchgereichten echten Kamera, dem selbst gebauten
+[Prüfgerät](start-und-update.md#prüfen), 25.12.2026: Bild, Foto, Video mit Ton, Codes, dazu die Kamera nur mit unkomprimierten Bildern.
 
-Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
+## Bluetooth
 
-| Schalter | Wirkung | Belegt mit |
-|---|---|---|
-| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Linux: `tools/geraet-netz/zugangspunkt-hwsim.py` (25.12.2026) |
-| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026) |
-| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Tests an der nachgebildeten Karte |
-| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Tests an der nachgebildeten Karte |
+`ultar-btd` bringt seinen Stapel selbst mit (`src/stack`, ohne Ein- und Ausgabe, deshalb ohne Hardware prüfbar) und bedient Tastaturen und Mäuse,
+klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdialog bestätigt, bei LE nur mit Secure Connections.
 
-802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
-dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
+Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
+seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
+es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
+ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung
+„verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
+Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
+zeigen, trennen, Aus- und Einschalten.
 
 ## Einen Treiber bauen
 
@@ -124,6 +131,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt | OFFEN-PLAN 3.20, 7.18 |
+| Ein LE-Gerät, das nur unter wechselnden privaten Adressen wirbt, kommt nicht von selbst wieder | OFFEN-PLAN 4.2a |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

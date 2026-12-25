@@ -333,7 +333,7 @@ Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: ein Zeitstempel für die Signatur, sobald ein Anbieter eingetragen ist.
+Zeitstempel: Damit später feststeht, wann du signiert hast, trag unter Einstellungen › Datenschutz und Sicherheit › „Zeitstempel für digitale Signaturen“ die Adresse eines Anbieters ein (https://… oder http://…). Er bekommt nur eine Prüfsumme der Signatur, nie das Dokument. Voreingestellt ist keiner; der Leser sagt nach jedem Signieren, ob ein Zeitstempel dabei ist und von wem. Weist sich der Anbieter plötzlich anders aus, signiert er ohne; stimmt die Änderung, trag die Adresse neu ein.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->

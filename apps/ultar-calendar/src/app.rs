@@ -94,6 +94,8 @@ pub struct CalendarApp {
     pub(crate) nodes: Nodes,
     /// The list that scrolls.
     pub(crate) scroll: Option<ultar_ui::ui::NodeId>,
+    /// The fields of the form, which scroll in a low window.
+    pub(crate) fields: Option<ultar_ui::ui::NodeId>,
 }
 
 impl CalendarApp {
@@ -113,6 +115,7 @@ impl CalendarApp {
             work: Work::default(),
             nodes: Nodes::default(),
             scroll: None,
+            fields: None,
         };
         app.look();
         app.rebuild()?;

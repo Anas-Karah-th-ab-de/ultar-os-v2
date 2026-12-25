@@ -183,6 +183,58 @@ fn what_came_from_another_device_is_in_the_history_too() {
     assert_eq!(came.as_deref(), Some("from the phone"));
 }
 
+/// Found in the VM before the device run of 25 December 2026: once the program that had copied was
+/// closed, there was nothing to paste.
+#[test]
+fn a_copy_outlives_the_program_it_came_from() {
+    let mut comp = world();
+    let mut shell = Peer::hello_as(&mut comp, SHELL);
+    let mut app = Peer::hello(&mut comp);
+    in_front(&mut app, &mut comp, 1);
+    copies(&mut app, &mut comp, text());
+    read(&mut shell);
+    shell.pump(&mut comp);
+    gives(&mut app, &mut comp, "kept");
+    heard(&mut shell, &mut comp);
+    let client = comp.state.windows[0].key.client;
+    comp.state.remove_client(client);
+    assert_eq!(heard(&mut shell, &mut comp).0, [(Vec::new(), false)]);
+    shell.send(&Request::BridgeSetSelection { mimes: text() });
+    shell.pump(&mut comp);
+
+    let mut other = Peer::hello(&mut comp);
+    in_front(&mut other, &mut comp, 1);
+    let serial = press(&mut other, &mut comp);
+    let mime = CLIP_TEXT_MIME.to_owned();
+    other.send(&Request::ReadSelection { serial, mime });
+    other.pump(&mut comp);
+    gives(&mut shell, &mut comp, "kept");
+    let came = heard(&mut other, &mut comp).1;
+    assert_eq!(came.as_deref(), Some("kept"));
+}
+
+#[test]
+fn a_password_goes_with_its_program_and_what_was_taken_back_stays_away() {
+    let mut comp = world();
+    let mut shell = Peer::hello_as(&mut comp, SHELL);
+    let mut bridge = Peer::hello_as(&mut comp, BRIDGE);
+    bridge.send(&Request::BridgeSetSelection { mimes: text() });
+    bridge.pump(&mut comp);
+    assert_eq!(heard(&mut shell, &mut comp).0, [(text(), false)]);
+    bridge.send(&Request::BridgeSetSelection { mimes: Vec::new() });
+    bridge.pump(&mut comp);
+    assert!(heard(&mut shell, &mut comp).0.is_empty(), "taken back");
+
+    let mut app = Peer::hello(&mut comp);
+    in_front(&mut app, &mut comp, 1);
+    let secret = ultar_surface::proto::CONFIDENTIAL_MIME.to_owned();
+    copies(&mut app, &mut comp, vec![CLIP_TEXT_MIME.to_owned(), secret]);
+    assert_eq!(heard(&mut shell, &mut comp).0.len(), 1);
+    let client = comp.state.windows[0].key.client;
+    comp.state.remove_client(client);
+    assert!(heard(&mut shell, &mut comp).0.is_empty(), "a password");
+}
+
 #[test]
 fn a_password_never_gets_into_the_history() {
     let mut comp = world();

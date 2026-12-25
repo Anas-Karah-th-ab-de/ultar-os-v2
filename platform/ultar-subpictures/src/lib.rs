@@ -42,10 +42,13 @@ pub struct Patch {
 }
 
 impl Patch {
-    /// The part of the picture that leaves out `[across, down]` and is `[wide, high]`.
+    /// The part of the picture that leaves out `[across, down]` and is `[wide, high]`; empty when
+    /// it lies beside the picture.
     fn part(self, [across, down, wide, high]: [u32; 4]) -> Patch {
         let width = wide.min(self.width.saturating_sub(across));
-        let height = high.min(self.height.saturating_sub(down));
+        // (a part without a width has no rows either: its first would begin behind the last)
+        let rows = if width == 0 { 0 } else { self.height };
+        let height = high.min(rows.saturating_sub(down));
         let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
         for row in down..down + height {
             let from = (row as usize * self.width as usize + across as usize) * 4;

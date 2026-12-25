@@ -43,6 +43,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
 | Eine der beiden verliert den Strom: Die andere meldet sie nach 84 s als weg | QEMU/KVM, 25.12.2026 (Tor VERBUND-ZWEI) |
 | Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
+| Fernansicht zwischen zwei Maschinen auf dem Ultar-Kern: koppeln, ablehnen, sehen, bedienen, beenden | QEMU/KVM, 25.12.2026 (Tor APPS-FUNKTION, Teil „fern“) |
 | Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
