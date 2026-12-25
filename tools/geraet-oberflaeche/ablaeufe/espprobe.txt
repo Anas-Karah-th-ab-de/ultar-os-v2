@@ -1,6 +1,0 @@
-# nur zum Suchen (nicht einchecken in misch)
-== k Dialog lesen
-app camera
-pause 6
-lies
-foto a
