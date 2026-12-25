@@ -1,5 +1,5 @@
-//! The times of files and folders: set, kept by a move, noted with new content, there after the next
-//! mount – and as `mdir` (mtools) and the entry's own bytes have them.
+//! The times of files and folders: set, kept by a move, noted with new content, there after the
+//! next mount – and as `mdir` (mtools) and the entry's own bytes have them.
 
 use super::*;
 
