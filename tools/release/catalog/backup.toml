@@ -1,0 +1,42 @@
+[[app]]
+id = "backup"
+category = "system"
+icon = "backup"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = []
+requires = []
+[app.name]
+ar = "النسخ الاحتياطي"
+en = "Backup"
+de = "Datensicherung"
+[app.summary]
+ar = "ملفاتك مشفّرة على قرص، مع إصداراتها السابقة."
+en = "Your files, encrypted on a drive, with their earlier versions."
+de = "Ihre Dateien verschlüsselt auf einem Laufwerk, mit früheren Fassungen."
+[app.description]
+ar = "ينسخ المستندات والصور والفيديو والموسيقى وسطح المكتب والتنزيلات والمجلد الشخصي مشفّرةً على ذاكرة USB أو قرص، بالطلب أو تلقائيًا كل ساعة أو يوم أو أسبوع. تبقى الإصدارات السابقة، وتعود الملفات إلى مجلد جديد ضمن المستندات. عبارة المرور تفتح النسخة على أي جهاز؛ وبدونها لا يقرؤها أحد. الصيغة مفتوحة (restic)."
+en = "Backs up documents, pictures, videos, music, desktop, downloads and the home folder, encrypted, to a USB stick or a hard disk – when you say so or by itself every hour, day or week. Earlier versions are kept, and files come back into a new folder in the documents. The passphrase opens the backup on any device; without it nobody can read it. The format is open (restic)."
+de = "Sichert Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads und den persönlichen Ordner verschlüsselt auf einen USB-Stick oder eine Festplatte, auf Wunsch oder von selbst jede Stunde, jeden Tag oder jede Woche. Frühere Fassungen bleiben, und Dateien kommen in einen neuen Ordner in den Dokumenten zurück. Die Passphrase öffnet die Sicherung auf jedem Gerät; ohne sie kann sie niemand lesen. Das Format ist offen (restic)."
+[[app.permissions]]
+id = "files"
+[app.permissions.reason]
+ar = "لقراءة الملفات المنسوخة، ولكتابة النسخة على القرص وما يعود إلى المستندات"
+en = "To read the files that are backed up, to write the backup to the drive and what comes back to the documents"
+de = "Liest die Dateien, die gesichert werden, und schreibt die Sicherung auf das Laufwerk und Zurückgeholtes in die Dokumente"
+[[app.permissions]]
+id = "network.none"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"
+[[app.permissions]]
+id = "background"
+[app.permissions.reason]
+ar = "لينسخ في موعده حتى لو كانت النافذة مغلقة"
+en = "To back up at its time while the window is closed"
+de = "Sichert zur gewählten Zeit, auch wenn das Fenster geschlossen ist"

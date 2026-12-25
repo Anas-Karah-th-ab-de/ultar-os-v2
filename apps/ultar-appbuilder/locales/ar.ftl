@@ -13,6 +13,7 @@ appbuilder.key.title = مفتاح المطوّر
 appbuilder.key.id = معرّف المفتاح: { $id }
 appbuilder.key.public = المفتاح العام: { $key }
 appbuilder.key.trust = ليقبل الجهاز حزمك يجب أن يضيف المسؤول هذا المفتاح العام في الملف { $file } ضمن مفاتيح الثقة.
+appbuilder.key.here = يثبّت هذا الجهاز الحزمة عندما يؤكّدها مسؤول. ولا تقبلها الأجهزة الأخرى إلا بعد أن يضيف مسؤول هناك هذا المفتاح العام في الملف { $file } ضمن مفاتيح الثقة.
 appbuilder.issue.no-manifest = لا يوجد ملف ‎ultar-app.toml‎ في المجلد.
 appbuilder.issue.manifest-damaged = ملف البيان غير مفهوم (صيغة TOML خاطئة).
 appbuilder.issue.bad-id = المعرّف يجب أن يكون ‎<الناشر>.<التطبيق>‎ بأحرف لاتينية صغيرة وأرقام وشرطات، والناشر مطابق لحقل ‎publisher‎.

@@ -4,12 +4,15 @@
 //! own: a slow or missing settingsd never holds up the launcher.
 
 use crate::confirm::Change;
+use crate::error::LaunchError;
+use crate::install::OwnKey;
 use crate::launcher::{lock, Launcher};
 use crate::service::code;
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    Grant, Install, InstallForeign, PermissionReply, Revoke, Rollback, Uninstall, UninstallReply,
+    Grant, Install, InstallForeign, InstallMade, InstallReply, PermissionReply, Revoke, Rollback,
+    Uninstall, UninstallReply,
 };
 use ultar_bus::messages::settings_history::{Record, Recorded};
 use ultar_bus::{BusError, ErrorCode, IncomingRequest};
@@ -70,9 +73,10 @@ fn installed(app: &str, installed: bool) -> Recorded {
     }
 }
 
-/// `launcher.install` (a background service that came with the package starts without a
-/// new sign-in) and `launcher.install_foreign`, reported when done.
-/// `ask`: the Store's call – a change the person is asked about first ([`crate::confirm`]).
+/// `launcher.install`, `launcher.install_made` (a background service that came with the package
+/// starts without a new sign-in) and `launcher.install_foreign`, reported when done.
+/// `ask`: the call of the Store or the App-Builder – a change the person is asked about first
+/// ([`crate::confirm`]).
 pub(crate) fn install(
     request: IncomingRequest,
     launcher: &Arc<Launcher>,
@@ -80,27 +84,31 @@ pub(crate) fn install(
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
-    let sent = if request.method() == "install_foreign" {
-        request.respond::<InstallForeign>(|i| {
+    let mut native = |package: &str, own: Option<&OwnKey>| -> Result<InstallReply, ErrorCode> {
+        let reply = launcher.install_for(&by, package, own, ask).map_err(code)?;
+        // a service that runs the version before is renewed – not the caller's own (the
+        // Store's service waits for this answer; it ends by itself after its update)
+        let caller = crate::rightsfile::bus_identity(&reply.app) == by;
+        let renewed = !caller
+            && crate::appid::AppId::new(&reply.app).is_ok_and(|id| launcher.renew_service(&id));
+        if !renewed && launcher.service_due(&reply.app) {
+            let role = ultar_bus::messages::launcher::Role::Service;
+            let _ = launcher.start(&reply.app, role, None);
+        }
+        done = Some(installed(&reply.app, true));
+        Ok(reply)
+    };
+    let sent = match request.method() {
+        "install_foreign" => request.respond::<InstallForeign>(|i| {
             let reply = launcher.install_foreign(&i.manifest).map_err(code)?;
             done = Some(installed(&reply.app, true));
             Ok(reply)
-        })
-    } else {
-        request.respond::<Install>(|i| {
-            let reply = launcher.install_for(&by, &i.package, ask).map_err(code)?;
-            // a service that runs the version before is renewed – not the caller's own (the
-            // Store's service waits for this answer; it ends by itself after its update)
-            let own = crate::rightsfile::bus_identity(&reply.app) == by;
-            let renewed = !own
-                && crate::appid::AppId::new(&reply.app).is_ok_and(|id| launcher.renew_service(&id));
-            if !renewed && launcher.service_due(&reply.app) {
-                let role = ultar_bus::messages::launcher::Role::Service;
-                let _ = launcher.start(&reply.app, role, None);
-            }
-            done = Some(installed(&reply.app, true));
-            Ok(reply)
-        })
+        }),
+        "install_made" => request.respond::<InstallMade>(|i| {
+            let own = OwnKey::new(&i.key).ok_or(code(LaunchError::Invalid))?;
+            native(&i.package, Some(&own))
+        }),
+        _ => request.respond::<Install>(|i| native(&i.package, None)),
     };
     if let Some(what) = done {
         note(launcher, by, what);

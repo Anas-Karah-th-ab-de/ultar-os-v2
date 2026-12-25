@@ -16,7 +16,6 @@ pub(crate) fn etc() -> PathBuf {
 /// The keys `ultar-init` accepts in a service file (`deny_unknown_fields`
 /// in `system/core/ultar-init/src/spec_keys.rs`).
 const INIT_KEYS: [&str; 36] = [
-    "owners_kept",
     "wake",
     "idle_stop",
     "name",
@@ -44,6 +43,7 @@ const INIT_KEYS: [&str; 36] = [
     "slice",
     "dirs",
     "public_dirs",
+    "owners_kept",
     "notify",
     "start_timeout_ms",
     "stop_timeout_ms",

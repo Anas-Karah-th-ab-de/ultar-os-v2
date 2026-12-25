@@ -51,6 +51,45 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
 Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 
+Was mehrere Apps brauchen, liegt in eigenen Kisten: Rechtschreibung mit F7 in `apps/ultar-spelling` (Editor, Dokument, Tabelle),
+Dateiauswahl in `ultar-pick`. Gespeichert wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das
+Schließen wartet darauf.
+
+## Apps aus der Werkstatt
+
+Der App-Builder setzt sie aus geprüften Bausteinen zusammen (`apps/ultar-appkit`) und signiert sie mit dem Schlüssel des Geräts;
+sie heißen `local.<name>` und laufen im Profil `app.standard`, ohne Netz und ohne Ordner der Person.
+
+| Fähigkeit | Weg |
+|---|---|
+| Tabelle einlesen | die Person wählt die Datei in „Dateien“; Spalten nach Namen, Vorhandenes bleibt, vor dem Übernehmen eine Frage |
+| Tabelle oder PDF ablegen | die Person wählt den Ort; Text aus der App wird nie zur Formel |
+| Code scannen | Kameradienst, zwei gleiche Bilder nacheinander zählen; das System fragt die Person und nennt die App „auf diesem Gerät gebaut“ |
+
+Installiert wird über `launcher.install_made`, das nur der App-Builder rufen darf: Der mitgegebene Schlüssel gilt für dieses eine Paket,
+dessen Name mit `local.` beginnen muss, und ein Verwalter bestätigt es im Systemdialog („Diese App hat dieses Gerät selbst gebaut“).
+Vertraut wird dem Schlüssel danach nirgends; eine neue Fassung kommt nur mit demselben. Andere Geräte nehmen das Paket nicht an.
+
+Die Rechte leitet `kit.rs` aus dem Bauplan ab: Kamera und Dateiauswahl bekommt nur, wer den Baustein hat. Die Kamera darf im
+Standardprofil nur eine App dieses Geräts anmelden (`Profile::of`), keine aus dem Store.
+
+## Datensicherung
+
+`apps/ultar-backup` sichert die Bereiche der Person (Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads, persönlicher Ordner)
+auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
+
+- **Format:** `Ultar-Backup/<Zufallsname>/` im offenen Format von restic, geschrieben mit `rustic_core`. Jedes Stück liegt einmal da,
+  gepackt und verschlüsselt; Namen und Inhalte sind auf dem Laufwerk nicht zu lesen.
+- **Schlüssel:** Die Passphrase (mindestens 10 Zeichen) öffnet die Sicherung überall. Das Gerät behält den Schlüssel, nicht die
+  Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
+- **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
+  sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
+  die früheren Fassungen, wie sie waren.
+- **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
+
+Netzfreigabe und Ultar-Konto als Ziel fehlen.
+
 ## Kamera
 
 | Teil | Umsetzung |
@@ -91,6 +130,12 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
+- „Im Ordner zeigen“ im Browser geht nicht: Er ruft `ultar-files --select`, das Dateien nicht kennt (OFFEN-PLAN 11.25).
+- `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
+- Farbige Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
+- Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
+- Kamera in einer gebauten App und Sicherung auf einen echten Stick sind am Gerät noch nicht gelaufen (OFFEN-PLAN 11.13, 11.23).
+
 | Lücke | Nummer |
 |---|---|
 | Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 3.16 |
@@ -107,6 +152,9 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 tools/kern-test/launcher-e2e.sh       # Starter und Zellen
 tools/kern-test/apps-funktion.sh      # Funktion, Rechte, Absturz der System-Apps
 tools/kern-test/foreign-e2e.sh        # Programme anderer Systeme
+cargo test -p werkstatt-e2e           # gebaute App: Tabelle, Kamera, Ablegen
+cargo test -p ultar-backup            # Sicherung: Fassungen, Abbruch, Schaden, Fenster
+
 tools/kern-test/foreign-app-kern.sh   # ihr Fenster auf dem Kern
 tools/foreign/geraet-fremd.sh         # am Gerät
 tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich

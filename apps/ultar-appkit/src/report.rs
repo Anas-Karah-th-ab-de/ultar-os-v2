@@ -5,6 +5,8 @@ use crate::data::{self, Row};
 use crate::plan::{FieldKind, Table};
 use ultar_i18n::{Arg, Translator};
 use ultar_office::doc::{Block, Document, Para, Style};
+use ultar_office::sheet::Value;
+use ultar_office::style::{to_excel_date, CellStyle};
 
 /// Most rows of one document's table.
 pub const MAX_ROWS: usize = 5000;
@@ -162,13 +164,45 @@ pub fn sheet(table: &Table, rows: &[Row]) -> Option<Vec<u8>> {
     let mut book = ultar_office::sheet::Workbook::new();
     let page = book.sheets.first_mut()?;
     for (c, f) in table.fields.iter().enumerate() {
-        page.set(0, u32::try_from(c).ok()?, &f.name);
+        page.set(0, u32::try_from(c).ok()?, &typed_text(&f.name));
     }
     for (r, row) in rows.iter().enumerate() {
         for (c, f) in table.fields.iter().enumerate() {
+            let (r, c) = (u32::try_from(r + 1).ok()?, u32::try_from(c).ok()?);
             let value = row.get(&f.id).map_or("", String::as_str);
-            page.set(u32::try_from(r + 1).ok()?, u32::try_from(c).ok()?, value);
+            page.set(r, c, &sheet_cell(f.kind, value));
+            if f.kind == FieldKind::Date && !value.is_empty() {
+                let day = CellStyle {
+                    num_fmt: "yyyy-mm-dd".to_owned(),
+                    ..CellStyle::default()
+                };
+                page.set_style(r, c, day);
+            }
         }
     }
     ultar_office::xlsx::write(&book).ok()
+}
+
+/// `text` as the cell of a sheet holds it when it is meant as text: what reads as a number (a code
+/// with leading zeros) or as a formula is marked as text.
+fn typed_text(text: &str) -> String {
+    let read = ultar_office::sheet::literal(text);
+    let plain = matches!(&read, Value::Text(t) if t == text) && !text.starts_with(['=', '\'']);
+    if plain || text.is_empty() {
+        text.to_owned()
+    } else {
+        format!("'{text}")
+    }
+}
+
+/// A value as the sheet holds it: numbers and days as such, whatever way they were typed.
+fn sheet_cell(kind: FieldKind, value: &str) -> String {
+    let read = match kind {
+        FieldKind::Number | FieldKind::Money => data::number(value).map(data::plain),
+        FieldKind::Date => {
+            data::date(value).map(|(y, m, d)| data::plain(to_excel_date(y, m, d)))
+        }
+        _ => None,
+    };
+    read.unwrap_or_else(|| typed_text(value))
 }

@@ -15,7 +15,7 @@ ultar-settings = { path = "../../apps/ultar-settings" }
 # (tests/editor_saves.rs: a document of the editor over the launcher's hand-over)
 ultar-editor = { path = "../../apps/ultar-editor" }
 ultar-pick = { path = "../../platform/ultar-pick" }
-ultar-svckit = { path = "../../system/core/ultar-svckit" }
+ultar-svckit = { path = "../../system/core/ultar-svckit", features = ["testkit"] }
 ultar-displayd = { path = "../../platform/ultar-displayd" }
 # (tests/every_setting.rs: the schema)
 ultar-settingsd = { path = "../../system/core/ultar-settingsd" }

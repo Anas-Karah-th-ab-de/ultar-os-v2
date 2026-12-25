@@ -1,0 +1,43 @@
+# Ultar backup – app manifest (docs/referenz/APP-REGELN.md §3, docs/technik/apps.md).
+id          = "backup"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.backup.name"
+description = "app.backup.desc"
+icon        = "backup"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+schemes      = []
+multi_window = false
+
+[permissions]
+# When to back up (settings.get, settings.changed: the four keys backup.* only the person changes,
+# in Settings), what the drives are called and when one is put in (volumes.state). The button
+# "Settings" opens the page backup (launcher.start).
+bus         = ["settings.get", "hears:settings.changed", "hears:volumes.state", "launcher.start"]
+# The files to back up are only read. documents:rw: what is brought back comes into a new folder
+# there; removable:rw: the drive the backup lies on.
+files       = ["app:data:rw", "home", "documents:rw", "desktop", "downloads", "media:pictures", "media:music", "media:videos", "removable:rw"]
+network     = "none"
+background  = true             # a version when one is due while the window is closed ([service])
+
+[service]
+exec        = "/app/ultar-backup"
+args        = ["--service"]
+restart     = "always"
+
+[limits]
+# opening a backup with its passphrase takes 128 MiB (scrypt), a run holds several pieces of 16 MiB
+memory_mb   = 768
+cpu         = "background"

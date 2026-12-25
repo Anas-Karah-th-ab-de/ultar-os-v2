@@ -8,11 +8,13 @@
 //! | memory default / most | 256 / 1024 MiB | 256 / 4096 MiB |
 //! | processes default / most | 64 / 256 | 128 / 1024 |
 //! | private `/tmp` | 64 MiB | 128 MiB |
+//! | camera (the service asks the person) | only an app made on this device ([`Profile::of`]) | what declares it |
 //! | kernel rights | none | none |
 //!
 //! A manifest that declares more than its profile may grant, or asks for
 //! more than the profile's most, is refused at installation.
 
+use crate::appid::AppId;
 use crate::manifest::{Manifest, Requested};
 use crate::perm::{Permission, PermissionSet};
 
@@ -139,6 +141,10 @@ const FOREIGN: Profile = Profile {
     camera: false,
 };
 
+/// The publisher of apps made on this device (the App-Builder's): their packages carry the
+/// device's own developer key, which an administrator put among the store keys under this name.
+pub const LOCAL: &str = "local";
+
 /// The limits an app's cell gets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Limits {
@@ -164,6 +170,18 @@ pub enum ProfileError {
 }
 
 impl Profile {
+    /// The rules for the app `id` of this profile. An app made on this device may declare the
+    /// camera like one of the system (it scans codes, OFFEN-PLAN 11.13): it gets the camera
+    /// service's socket, and the service shows it nothing before the person said yes in the
+    /// system dialog. Apps of other publishers have no camera.
+    pub fn of(self, id: &AppId) -> Profile {
+        let local = id.as_str().split_once('.').is_some_and(|(p, _)| p == LOCAL);
+        Profile {
+            camera: self.camera || (local && self.name == ProfileName::Standard),
+            ..self
+        }
+    }
+
     /// Checks `manifest` against the profile.
     pub fn admit(&self, manifest: &Manifest) -> Result<(), ProfileError> {
         if let Some(p) = manifest.declared.iter().find(|p| !self.grantable.has(*p)) {
@@ -172,7 +190,7 @@ impl Profile {
         if manifest.kernel_rights & !self.kernel_rights != 0 {
             return Err(ProfileError::KernelRights);
         }
-        if manifest.camera && !self.camera {
+        if manifest.camera && !self.of(&manifest.id).camera {
             return Err(ProfileError::Camera);
         }
         self.limits(&manifest.limits).map(|_| ())
@@ -231,6 +249,28 @@ mod tests {
         );
         let camera = manifest("[permissions]\ndevices = [\"camera\"]\n");
         assert_eq!(p.admit(&camera), Err(ProfileError::Camera));
+    }
+
+    #[test]
+    fn of_the_store_profile_only_an_app_made_here_may_declare_the_camera() {
+        let id = |id: &str| AppId::new(id).unwrap();
+        let store = ProfileName::Standard.profile();
+        let scans = |name: &str| {
+            let mut m = manifest("[permissions]\ndevices = [\"camera\"]\n");
+            m.id = id(name);
+            m
+        };
+        assert_eq!(store.admit(&scans("local.lager")), Ok(()));
+        for other in ["acme.scan", "locale.scan", "acme.local", "localx.a"] {
+            assert_eq!(store.of(&id(other)), store, "{other}");
+            let refused = store.admit(&scans(other));
+            assert_eq!(refused, Err(ProfileError::Camera), "{other}");
+        }
+        // nothing else changes, and an app of another system gets no camera by its name
+        let local = store.of(&id("local.lager"));
+        assert_eq!(Profile { camera: false, ..local }, store);
+        let foreign = ProfileName::Foreign.profile();
+        assert_eq!(foreign.of(&id("local.lager")), foreign);
     }
 
     #[test]
