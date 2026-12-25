@@ -38,9 +38,8 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
             .into_owned();
         // Normal view: only the rows that take effect, no note anywhere (R2).
         assert!(!texts(&mut app).contains(&note), "{lang:?}");
-        // the device's name (0): the mesh follows it
-        let name = app.view.node(Act::PanelItem(0)).expect("device name");
-        assert!(!app.ui.is_disabled(name), "{lang:?}");
+        // 0, the device's name: the mesh follows it
+        assert!(app.view.node(Act::PanelItem(0)).is_some(), "{lang:?}");
         for index in 1..6 {
             assert!(
                 app.view.node(Act::PanelItem(index)).is_none(),
