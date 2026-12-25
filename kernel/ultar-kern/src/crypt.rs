@@ -160,6 +160,7 @@ static MAPPINGS: Mutex<Vec<Arc<Mapping>>> = Mutex::new(Vec::new());
 
 /// Power off and restart: the key schedules are overwritten (both ciphers clear them on drop) before the machine goes down; a cold-boot reader finds no key.
 pub fn wipe_keys() {
+    crate::crypt_laufwerk::wipe_keys();
     // never wait at shutdown: a lock still held elsewhere is skipped
     if let Some(mut s) = SEALED.try_lock() {
         if let Some(mut p) = s.payload.take() {
@@ -189,7 +190,7 @@ pub fn wipe(bytes: &mut [u8]) {
 /// disk with room – no update could be downloaded on an encrypted device (life cycle test 2026-12-23,
 /// docs/integration/kernel-memory-groups.md). Bounded: the block device list is locked for the whole
 /// access, so there is one at a time, of the size of one transfer of the file system.
-fn buffer(len: usize) -> Option<Vec<u8>> {
+pub fn buffer(len: usize) -> Option<Vec<u8>> {
     crate::heap::kernel(|| crate::mem::try_vec(len))
 }
 
@@ -389,7 +390,7 @@ pub fn status() -> &'static str {
     }
 }
 
-fn nibble(c: u8) -> Option<u8> {
+pub fn nibble(c: u8) -> Option<u8> {
     match c {
         b'0'..=b'9' => Some(c - b'0'),
         b'a'..=b'f' => Some(c - b'a' + 10),

@@ -349,7 +349,7 @@ fn im_aufruf() -> bool {
 /// does not, `power.rs`); restores both afterwards. `None` when another call is under way (the
 /// runtime services are not reentrant) or there are none.
 // SAFETY: (caller) `f` calls only runtime services of the table it is given, with valid arguments.
-unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
+pub unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
     use core::sync::atomic::Ordering::SeqCst;
     let rt = crate::efi::runtime();
     if rt.is_null() || IM_AUFRUF.compare_exchange(false, true, SeqCst, SeqCst).is_err() {

@@ -8,6 +8,7 @@ use crate::datadir::{self, Owner};
 use crate::error::{LaunchError, PackageError};
 use crate::instances::Instance;
 use crate::manifest::Manifest;
+use crate::names::Named;
 use crate::perm::{Permission, PermissionSet};
 use crate::platform::{Feature, Platform};
 use crate::rightsfile;
@@ -154,6 +155,7 @@ impl Core {
             if let Some(path) = &self.config.paths.compositor_rights {
                 rightsfile::withdraw(path);
                 rightsfile::withdraw(&path.with_file_name(rightsfile::ORIGINS_FILE));
+                rightsfile::withdraw(&path.with_file_name(rightsfile::IDS_FILE));
             }
             if let Some(path) = &self.config.paths.bus_apps {
                 rightsfile::withdraw(path);
@@ -162,7 +164,7 @@ impl Core {
         written
     }
 
-    /// Writes the compositor's app rights file and the broker's app map.
+    /// Writes the compositor's app rights file, the lists beside it and the broker's app map.
     pub(crate) fn write_rights(&self) -> Result<(), LaunchError> {
         self.write_bus_map()?;
         let Some(path) = &self.config.paths.compositor_rights else {
@@ -176,8 +178,15 @@ impl Core {
             .map(|(_, e)| (e.uid, e.granted))
             .collect();
         rightsfile::write_origins(path, &self.origins())
-            .map_err(|e| LaunchError::Storage(e.into()))?;
-        rightsfile::write(path, &apps).map_err(|e| LaunchError::Storage(e.into()))
+            .and_then(|()| rightsfile::write_ids(path, &self.ids()))
+            .and_then(|()| rightsfile::write(path, &apps))
+            .map_err(|e| LaunchError::Storage(e.into()))
+    }
+
+    /// Which user every installed app is (the network service's rules per app).
+    fn ids(&self) -> Vec<(u32, String)> {
+        let installed = self.store.state.apps().filter(|(_, e)| e.installed);
+        installed.map(|(id, e)| (e.uid, id.to_string())).collect()
     }
 
     /// Where the installed apps of other systems come from, by uid (the compositor's
@@ -357,12 +366,12 @@ impl Launcher {
     pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
         use crate::confirm::Change;
         let (kind, app) = match change {
-            Change::Install { app, .. } => ("install", app.as_str()),
-            Change::Widen { app, .. } => ("update", app.as_str()),
-            Change::Rollback { app, .. } => ("rollback", app.as_str()),
-            Change::Remove { app, .. } => ("uninstall", app.as_str()),
+            Change::Install { app, .. } => ("install", app.id.as_str()),
+            Change::Widen { app, .. } => ("update", app.id.as_str()),
+            Change::Rollback { app, .. } => ("rollback", app.id.as_str()),
+            Change::Remove { app, .. } => ("uninstall", app.id.as_str()),
             Change::ShowAll => ("places_all", caller),
-            Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
+            Change::ShareFolder { app, .. } => ("share_folder", app.id.as_str()),
         };
         let key = if confirmed {
             "launcher.confirmed"
@@ -375,6 +384,17 @@ impl Launcher {
                 .id_or_invalid("app", app)
                 .word("change", kind),
         );
+    }
+
+    /// The installed app or language pack `app` as the questions name it ([`crate::names`]).
+    pub(crate) fn named(&self, app: &str) -> Named {
+        let core = lock(&self.core);
+        if let Some(pack) = crate::locale::named(&core.config, app) {
+            return pack;
+        }
+        let manifest = app_id(app).and_then(|id| core.manifest(&id));
+        let names = manifest.map(|m| m.names).unwrap_or_default();
+        names.named(core.look.lang(), app)
     }
 
     pub(crate) fn note(&self, key: &'static str, app: &AppId) {
@@ -476,7 +496,7 @@ impl Launcher {
                 })
         };
         let change = crate::confirm::Change::Remove {
-            app: app.to_owned(),
+            app: self.named(app),
             keep_data,
         };
         if removable && !ask(&change) {

@@ -36,7 +36,7 @@ pub const CLONE_NEWPID: u64 = 0x2000_0000;
 /// `clone`/`unshare` flag: new network namespace (own loopback, see [`super::net`]).
 pub use super::net::CLONE_NEWNET;
 /// Namespace kinds the kernel does not have: cgroup, uts, ipc, user.
-pub const CLONE_NEW_UNSUPPORTED: u64 = 0x0200_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000;
+pub const CLONE_NEW_UNSUPPORTED: u64 = 0x0200_0000 | 0x0400_0000 | 0x0800_0000;
 
 const MS_RDONLY: u64 = 1;
 const MS_NOEXEC: u64 = 8;
@@ -265,6 +265,11 @@ fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64
             let options = if data == 0 { String::new() } else { ustr(data).ok_or(-EFAULT)? };
             let quota = crate::isolation::tmpfs::parse_size(&options).map_err(|_| -EINVAL)?;
             let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
+            // (without an owner in the options: the root inside; where there is none, nobody inside
+            // owns the tree)
+            let said = options.contains("uid=") || options.contains("gid=");
+            let named = super::idmaps::named_in(iso.userns.as_ref(), uid, gid).or((!said).then_some((uid, gid)));
+            let (uid, gid) = named.ok_or(-EINVAL)?;
             let tree = Tmpfs::create(quota);
             crate::perm::store(&tree.host_root(), crate::perm::Attr { mode: crate::perm::S_IFDIR | mode, uid, gid });
             Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs", true))
@@ -425,17 +430,14 @@ pub fn sys_unshare(flags: u64) -> i64 {
         return -EINVAL;
     }
     with_threads(|p, threads| {
-        // a user namespace (userns.rs): the right SET_ID, one thread, once, and a window that allows id 0
-        // inside (none, or one with root_in_cell) – checked before anything else changes
+        // a user namespace (userns.rs): one thread, and what `idmaps::make` asks for – checked
+        // before anything else changes
+        let mut user_ns = None;
         if flags & CLONE_NEWUSER != 0 {
-            if !p.g.iso.rights.has(Rights::SET_ID) {
-                return -EPERM;
-            }
-            if threads > 1 || p.g.iso.userns.is_some() {
-                return -EINVAL;
-            }
-            if p.g.iso.ids.is_some_and(|w| !w.root_in_cell) {
-                return -EPERM;
+            match super::idmaps::make(&p.g.iso) {
+                Err(e) => return e,
+                Ok(_) if threads > 1 => return -EINVAL,
+                Ok(ns) => user_ns = Some(ns),
             }
         }
         if flags & (CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET) != 0 && !p.g.iso.rights.has(Rights::MOUNT) {
@@ -465,8 +467,8 @@ pub fn sys_unshare(flags: u64) -> i64 {
         if let Some(ns) = child_ns {
             p.g.iso.pid_ns_children = ns;
         }
-        if flags & CLONE_NEWUSER != 0 {
-            p.g.iso.userns = Some(super::userns::UserNs::default());
+        if user_ns.is_some() {
+            p.g.iso.userns = user_ns;
         }
         0
     })
@@ -476,7 +478,7 @@ pub fn sys_unshare(flags: u64) -> i64 {
 /// `CLONE_NEWUSER`.
 pub const CLONE_NEWUSER: u64 = 0x1000_0000;
 
-/// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt` or `/proc/<pid>/ns/pid`.
+/// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt`, `…/pid` or `…/user`.
 pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
     with_threads(|p, threads| {
         let target = match p.fd(fd).map(|d| &d.kind) {
@@ -484,10 +486,16 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
             Some(_) => return -EINVAL,
             None => return -EBADF,
         };
-        if !p.g.iso.rights.has(Rights::MOUNT) {
+        if !matches!(target, NsRef::User(_)) && !p.g.iso.rights.has(Rights::MOUNT) {
             return -EPERM;
         }
         match target {
+            NsRef::User(ns) => {
+                if nstype != 0 && nstype != CLONE_NEWUSER || threads > 1 {
+                    return -EINVAL;
+                }
+                return super::idmaps::enter(&mut p.g.iso, ns);
+            }
             NsRef::Mnt(ns) => {
                 if nstype != 0 && nstype != CLONE_NEWNS || threads > 1 {
                     return -EINVAL;

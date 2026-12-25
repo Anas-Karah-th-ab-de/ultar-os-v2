@@ -34,6 +34,7 @@ Person getrennt sind – auch nach einem Absturz oder Stromausfall mitten im Wec
 | Daten jeder App | Netz, Bluetooth, Drucker, Verbund, Updates |
 | Rechte, die sie Apps gegeben hat (auch „Immer“ für Kamera und Mikrofon), Freigaben an Apps und Geräte | Modelle des Helfers |
 | Einstellungen ihrer Seiten, Kalender, Kontakte, Unterschriften, Helfer-Verlauf | geräteweite Einstellungen (Strom, Uhr, Datenschutzschalter, …) |
+| Notizen, Aufgaben, Abläufe, „Gewohnt“ und Vorschläge des Helfers, sein Cloud-Schlüssel mit Wahl und Zähler, die Sprachsteuerung (Schalter, gelernte Wörter, Stimmabdruck) | |
 | Leiste, Verknüpfungen, „Zuletzt“, Zwischenablage samt Verlauf, Mitteilungen | |
 
 ### Der Tausch (`system/core/ultar-launcher/src/people/`)

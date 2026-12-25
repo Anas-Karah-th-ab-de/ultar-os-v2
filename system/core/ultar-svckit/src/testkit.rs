@@ -10,7 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::{Broker, Client, ClientOptions, Identity, IncomingRequest, Policy, TokenIdentity};
+use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity};
+use ultar_bus::{IncomingRequest, Policy, TokenIdentity};
 
 /// Longest wait of a test step.
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -128,6 +129,18 @@ pub fn is_root() -> bool {
 impl World {
     /// A broker with `policy`; every name in `identities` is its own token.
     pub fn new(tag: &str, policy: &str, identities: &[&str]) -> World {
+        World::with_programs(tag, policy, identities, &[])
+    }
+
+    /// Like [`World::new`], for programs that show no token (an app, the system dialog: on a
+    /// device the broker knows them by their user): each of `programs` has a socket of its own
+    /// ([`World::socket_of`]), and whoever connects there is that identity.
+    pub fn with_programs(
+        tag: &str,
+        policy: &str,
+        identities: &[&str],
+        programs: &[&str],
+    ) -> World {
         let dir = std::env::temp_dir().join(format!("ultar-svc-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -138,10 +151,13 @@ impl World {
         for name in identities.iter().chain(&["system.sessiond", "system.accountd"]) {
             auth = auth.with_token(name, Identity::new(name).unwrap());
         }
-        let broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
-            .listen(&socket, Arc::new(auth))
-            .start()
-            .unwrap();
+        let mut broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
+            .listen(&socket, Arc::new(auth));
+        for name in programs {
+            let who = FixedIdentity::new(Identity::new(name).unwrap());
+            broker = broker.listen(&dir.join(format!("{name}.sock")), Arc::new(who));
+        }
+        let broker = broker.start().unwrap();
         std::fs::write(dir.join("policy.toml"), policy).unwrap();
         World {
             broker: Some(broker),
@@ -149,6 +165,11 @@ impl World {
             dir,
             stop: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The socket of `program` ([`World::with_programs`]).
+    pub fn socket_of(&self, program: &str) -> PathBuf {
+        self.dir.join(format!("{program}.sock"))
     }
 
     /// The policy file of this world.

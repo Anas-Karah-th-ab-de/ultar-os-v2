@@ -21,13 +21,19 @@ optional    = []
 # files://<area>/<path>[#page=N] – a PDF of the user (Files opens .pdf with it).
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
-# the person chose there (bus-policy.toml, rule app.pdf). Without a bus entry the cell has no bus at all.
-# docsign.sign_pdf: a digital signature (asked in the system dialog); print.*: the print dialog.
+# the person chose there, its open descriptor as the proof (fd:, see apps/ultar-editor/ultar-app.toml);
+# highlights, notes, signatures and form values go only into a new file ("Save as").
+# print.*: the print dialog.
 # mesh.set_activity: which document is open; `pdf`: the helper's door ([service] below).
-bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "mesh.set_activity", "pdf"]
+# The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
+# sends a digest, the service asks the person in the system dialog and keeps the key.
+bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "mesh.set_activity", "offers:pdf",
+               "fd:launcher.file_offer", "fd:launcher.file_discard", "fd:launcher.save_begin", "fd:print.print"]
 # The user's places: open PDF files (the cell binds each at /areas/<name>).
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"

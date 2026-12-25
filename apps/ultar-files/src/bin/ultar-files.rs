@@ -2,8 +2,10 @@
 //!
 //! ```text
 //! ultar-files [--compositor PATH] [--bus PATH] [--areas DIR] [--lang ar|en|de] [--light]
-//!             [--desktop] [URI]
+//!             [--desktop] [--select FILE] [URI]
 //! ```
+//! `--select` shows FILE selected in its folder ("Show in folder"): a path below `--areas` or a
+//! `files://` address; one that lies in none of the person's places is a wrong command line.
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET`, `--areas` to
 //! `$ULTAR_AREAS` or `/areas` (where the cell binds the granted areas), the URI to
 //! `$ULTAR_OPEN_URI` (set by the launcher). `--desktop` shows the desktop icons on the
@@ -11,13 +13,17 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
-use ultar_bus::messages::filepick::{split_asker, split_request, Purpose};
+use ultar_bus::messages::filepick::{split_asker, split_places, split_request, Purpose};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
+use ultar_files::service::front::Fronted;
+use ultar_files::window::turn;
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
@@ -58,6 +64,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, Usage> {
         desktop: false,
         uri: std::env::var("ULTAR_OPEN_URI").ok(),
     };
+    let mut select = None;
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(Usage);
@@ -68,9 +75,13 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, Usage> {
             "--lang" => o.lang = Lang::parse(&value()?).ok_or(Usage)?,
             "--light" => o.light = true,
             "--desktop" => o.desktop = true,
+            "--select" => select = Some(value()?),
             a if !a.starts_with('-') => o.uri = Some(a.to_owned()),
             _ => return Err(Usage),
         }
+    }
+    if let Some(file) = select {
+        o.uri = Some(ultar_files::uri::show(&file, &o.areas).ok_or(Usage)?);
     }
     Ok(o)
 }
@@ -149,25 +160,31 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
 /// app it asks for.
 fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
     let (uri, asker) = uri.map_or((None, None), |u| {
-        let (uri, asker) = split_asker(u);
+        let (uri, asker) = split_asker(split_places(u).0);
         (Some(uri), asker)
     });
     let key = match uri.and_then(|u| split_request(u).1) {
         Some((Purpose::File | Purpose::Edit, _)) => "files.pick.title.file",
+        Some((Purpose::Several, _)) => "files.pick.title.files",
         Some((Purpose::Folder, _)) => "files.pick.title.folder",
         Some((Purpose::Save, _)) => "files.pick.title.save",
         None => "app.files.name",
     };
     match asker {
-        Some(app) => format!("{} – {}", tr.t(key), ultar_files::outer::app_name(app)),
+        Some(app) => format!("{} – {}", tr.t(key), ultar_files::pick::asker_name(tr, app)),
         None => tr.t(key).into_owned(),
     }
 }
 
-/// The app's services on the bus.
-fn bus_ports(bus: Bus) -> Ports {
+/// The window; the launcher port asks it for a token while the app works.
+type Shared = Rc<RefCell<UiWindow>>;
+
+/// The app's services on the bus; what is opened from `window` comes up with the keyboard.
+fn bus_ports(bus: Bus, window: &Shared) -> Ports {
+    let window = window.clone();
+    let buy = move || window.try_borrow_mut().ok()?.activation_token().ok()?;
     Ports {
-        launcher: Box::new(BusLauncher(bus.clone())),
+        launcher: Box::new(Fronted::new(BusLauncher(bus.clone()), buy)),
         foreign: Box::new(BusForeign::new(bus.clone())),
         pick: Box::new(BusPick(bus.clone())),
         mesh: Box::new(ultar_files::service::bus::BusMesh::new(bus.clone())),
@@ -198,42 +215,25 @@ fn run(o: Options) -> Result<(), String> {
     let ui = empty_ui(env, o.lang)?;
     let ticket = (o.uri.as_deref())
         .filter(|_| !o.desktop)
-        .and_then(|u| split_request(split_asker(u).0).1)
+        .and_then(|u| split_request(split_asker(split_places(u).0).0).1)
         .map(|(_, ticket)| ticket);
-    let mut window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
+    let window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
+    let window = Rc::new(RefCell::new(window));
     let mesh = bus.clone();
-    let ports = bus_ports(bus);
+    let ports = bus_ports(bus, &window);
     let mode = if o.desktop { Mode::Desk } else { Mode::Window };
-    let ui = std::mem::replace(window.ui_mut(), empty_ui(env, o.lang)?);
+    let ui = std::mem::replace(window.borrow_mut().ui_mut(), empty_ui(env, o.lang)?);
     let fs = Fs::open(&o.areas);
     let mut app = start_app(ui, fs, o.areas, ports, (mode, o.uri.as_deref()))?;
-    std::mem::swap(window.ui_mut(), &mut app.ui);
+    std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
     let mut reported = None;
     loop {
         if !o.desktop {
             report_folder(&mesh, &app, &title, &mut reported);
         }
-        let size = window.ui_mut().size();
-        let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
-        if window.window().close_requested() || app.is_done() {
-            // a picker closed without a choice answers "cancelled"; one that answered is done
-            app.closed();
+        if !turn(&window, &mut app, POLL).map_err(|e| e.to_string())? {
             return Ok(());
         }
-        let keys = window.take_unhandled_keys();
-        let key_input = window.last_input_was_key();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                app.rebuild()?;
-            }
-            app.actions(actions, key_input)?;
-            app.keys(keys)?;
-            app.poll()
-        })();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        result.map_err(|e| e.to_string())?;
-        window.draw().map_err(|e| e.to_string())?;
     }
 }
 

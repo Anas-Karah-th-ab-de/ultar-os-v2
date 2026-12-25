@@ -53,6 +53,8 @@ int file_is(const char *path, const char *text);
 void sub(int (*fn)(void));
 int idle(void);
 long rights(void);
+/* user namespaces, seen from inside and from outside (zelltest-kennungen.c) */
+void user_namespaces(void);
 /* everything the cell does; returns when pid 1 of the cell is done */
 int cell_main(void);
 /* after execve inside the cell (argument --rechte): 0 if no right came back */

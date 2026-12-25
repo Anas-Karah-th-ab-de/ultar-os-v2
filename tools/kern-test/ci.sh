@@ -52,10 +52,10 @@ stueck_umgebung() {
     kern-start) export KERN_START=$V/$1/ultar-kern.efi ;;
     programme)
       export GATE_BIN=$b HOST_BIN=$V/programme/host INIT_BIN=$b LAUNCH_BIN=$b HELFER_BIN=$b SVC_BIN=$b ST_BIN=$b DIENSTE_BIN=$b TEL_BIN=$b
-      export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b DESK_BIN=$V/programme/haken
+      export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b FOREIGN_BIN=$b DESK_BIN=$V/programme/haken
       export FORMATIEREN=$b/examples/formatieren DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv
       export IDENT=$b/ultar-ident FERTIGUNG=$V/programme/host/ultar-fertigung ;;
-    fremdbereich) export AREA_TAR=$V/fremdbereich ;;
+    fremdbereich | fremdwindows) export AREA_TAR=$V/$1 ;;
   esac
 }
 tor() { # <NAME> <seconds> [option…] -- <command…>
@@ -286,6 +286,16 @@ tor VERBUND-ZWEI 54 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash to
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
 tor VPN-SPERRE 48 braucht=kern -- bash tools/kern-test/vpn-sperre.sh
 tor VPN-E2E 34 braucht=kern,programme -- bash tools/kern-test/vpn-e2e.sh
+# TCP over a way that loses segments, against Linux' TCP: SACK, timestamps, what is sent again (8.3). As root: the network
+# namespace of an ordinary user has no rights where AppArmor restricts them (Ubuntu 24.04 and later, the runners)
+tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="${IMG:-}" bash tools/kern-test/tcp-verlust.sh
+# the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
+tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
+tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
+tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
+  -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
+tor EAP-E2E 150 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
 # (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
 tor SSH 140 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh
@@ -304,14 +314,17 @@ tor SYSFUZZ 83 frist=900 braucht=kern -- bash tools/kern-test/sysfuzz.sh
 # 500 MiB (OFFEN-PLAN 3.16)
 tor FORK-KOPIE 60 braucht=kern -- bash tools/kern-test/fork-kopie.sh
 tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
-# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB
-grenztest() {
-  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest" > "$TMPDIR/grenz.log" 2>&1 || true
+# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
+# shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
+grenztest() { # MiB [part]
+  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
   erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
+grenztest_allein() { SMP=1 grenztest 1024 anteile; }
+tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 
 # ---- programs of other systems ----
 
@@ -322,6 +335,13 @@ tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 90 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
+# … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
+# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
+tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
+  -- env PARTS=fremd MEM=4096 SHOTS=out/apps-funktion-fremd/bild bash tools/kern-test/apps-funktion.sh
+# Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
+tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh
@@ -407,6 +427,11 @@ for lauf in usb ps2 usb-hd usb-xga bt; do
   tor "VMWARE-INPUT-E2E ($lauf)" "$([ "$lauf" = bt ] && echo 100 || echo 610)" lauf=eingabe aus=VMWARE_INPUT frist=3600 werkzeug=tesseract \
     braucht=abbild,programme -- eingabe "$lauf"
 done
+# The image without the device mesh (OFFEN-PLAN 6.6), made of the same programs, looked into, started and driven once. It needs
+# the ordinary image only so that both are not built at once: make-vmware.sh works in one folder
+ohne_verbund() { BIN=$GATE_BIN bash tools/vm/abbild-ohne-verbund.sh; }
+tor ABBILD-OHNE-VERBUND 900 lauf=eingabe aus=VMWARE_INPUT frist=4500 werkzeug=tesseract,debugfs \
+  braucht=abbild,kern-verity,lader,programme -- ohne_verbund
 
 # ---- the run ----
 

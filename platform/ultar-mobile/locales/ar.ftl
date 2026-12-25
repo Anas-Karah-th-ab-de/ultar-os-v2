@@ -242,6 +242,8 @@ mobile.signs.camera = الكاميرا: {who}
 mobile.signs.microphone = الميكروفون: {who}
 mobile.signs.screen = الشاشة: يراها {who}
 mobile.signs.stop = إيقاف
+mobile.watched.title = يشاهد {who} الآن
+mobile.watched.stop = إيقاف
 mobile.signs.an_app = تطبيق
 mobile.signs.attention = الأمان يحتاج انتباهك
 mobile.signs.attention_hint = افتح صفحة الأمان لترى السبب والخطوة التالية.
@@ -315,6 +317,17 @@ mobile.dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الج
 mobile.dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 mobile.dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 mobile.dialog.forget.yes = نسيان
+mobile.dialog.drive.open = فتح قفل «{drive}»
+mobile.dialog.drive.open.text = هذه الذاكرة مشفّرة، وتُفتح بكلمة مرورها.
+mobile.dialog.drive.password = كلمة مرور الذاكرة
+mobile.dialog.drive.unlock = فتح القفل
+mobile.dialog.drive.new = تعيين كلمة مرور لـ«{drive}»
+mobile.dialog.drive.new.text = سيُشفَّر كل ما على الذاكرة. بدون كلمة المرور لا يستطيع أحد قراءته، ولا أنت.
+mobile.dialog.drive.new_password = كلمة المرور الجديدة
+mobile.dialog.drive.repeat = أعد كتابة كلمة المرور
+mobile.dialog.drive.encrypt = تشفير
+mobile.dialog.drive.short = {count} أحرف على الأقل
+mobile.dialog.drive.different = كلمتا المرور مختلفتان
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = المساعد

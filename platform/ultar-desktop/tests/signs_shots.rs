@@ -8,11 +8,12 @@ mod common;
 use common::shots::*;
 use common::*;
 use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_desktop::lock::{view, LockState};
 use ultar_desktop::model::Open;
 use ultar_desktop::shell::Outcome;
-use ultar_desktop::view::Look;
+use ultar_desktop::view::{watched, Look};
 use ultar_ui::geom::Size;
 
 #[test]
@@ -66,4 +67,31 @@ fn the_signs_look_as_designed() {
         check("lock-ssh", lang, theme, &lock, &mut problems);
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// Another device sees one window of this screen: the pill at the top, the tile in the bar.
+#[test]
+fn the_pill_looks_as_designed() {
+    let mut problems = Vec::new();
+    for (lang, theme) in VARIANTS {
+        let mut d = board_desktop(lang, theme);
+        d.svc.signs.view = ViewState {
+            watched_by: Some("KM One".into()),
+            one_window: true,
+            ..ViewState::default()
+        };
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        let look = Look::new(lang, theme);
+        let pill = watched::build(&d, look, SCREEN, &tr).unwrap();
+        let (mut pill, place) = pill.unwrap();
+        let mut h = Harness::with(d, lang, theme);
+        let mut screen = blank_of(theme, SCREEN);
+        let bar = Size::new(SCREEN.w, 56.0);
+        let top = (SCREEN.h - 56.0) as i32;
+        over(&mut screen, &mut h.bar, bar, (0, top));
+        let at = (place.offset.0, top + place.offset.1);
+        over(&mut screen, &mut pill, place.surface, at);
+        check("view-watched", lang, theme, &screen, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

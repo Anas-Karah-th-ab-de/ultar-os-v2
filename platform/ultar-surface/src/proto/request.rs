@@ -195,6 +195,14 @@ pub enum Request {
         /// Wanted type.
         mime: String,
     },
+    /// Whether the client would take a drop where the pointer drags data over its surface
+    /// (`proto::drag`); an answer that comes too late changes nothing.
+    AcceptDrag {
+        /// The surface the data is dragged over.
+        surface: SurfaceId,
+        /// It would.
+        accept: bool,
+    },
     /// A text field got or lost the keyboard focus (shows the on-screen
     /// keyboard).
     TextInput {
@@ -230,6 +238,23 @@ pub enum Request {
     /// Asks which window the person works in (needs [`Rights::CAPTURE`]); answered by
     /// `FrontWindow` (`proto::front_window`).
     FrontWindow,
+    /// Reads the pixels of one window with its menus, never of a system dialog (needs
+    /// [`Rights::REMOTE_INPUT`]; `proto::remote`): `CaptureData` with the window's id in the
+    /// place of the output, size 0 when it is gone. A covered or minimised window shows what
+    /// its app drew last.
+    CaptureWindow {
+        /// Id from the window list.
+        window: u32,
+        /// Bring it to the front first, as the person's own choice in the dock does.
+        raise: bool,
+    },
+    /// What the viewer of this screen did (needs [`Rights::REMOTE_INPUT`]; `proto::remote`).
+    ViewerInput {
+        /// The window it sees and stays in; 0: the whole primary output.
+        window: u32,
+        /// The event.
+        input: super::ViewerInput,
+    },
     /// Ends the session lock after the lock screen authenticated the user
     /// (needs [`Rights::LOCK_SCREEN`] and a lock surface of this client).
     Unlock {
@@ -249,8 +274,8 @@ pub enum Request {
         /// The token.
         token: u64,
     },
-    /// Asks for the window list (needs [`Rights::CAPTURE`]); answered by
-    /// `WindowList`.
+    /// Asks for the window list (needs [`Rights::CAPTURE`], or [`Rights::SYSTEM_DIALOG`]:
+    /// the question which window another device may see); answered by `WindowList`.
     ListWindows,
     /// Gives the keyboard to one of the shell's own panels or panel popups
     /// (an open sheet or menu); `SurfaceId(0)` gives it back to the focused
@@ -593,6 +618,9 @@ impl Request {
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
+            Request::CaptureWindow { .. } => super::remote::CAPTURE_WINDOW,
+            Request::ViewerInput { .. } => super::remote::VIEWER_INPUT,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
@@ -700,7 +728,7 @@ impl Request {
             Request::BridgeSetSelection { mimes } => {
                 encode_mimes(w, mimes);
             }
-            Request::BridgeReadSelection { mime } => {
+            Request::BridgeReadSelection { mime } | Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
             }
             Request::SendData {
@@ -710,8 +738,8 @@ impl Request {
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
             }
-            Request::ReadDrop { mime } => {
-                w.str(mime, MAX_MIME);
+            Request::AcceptDrag { surface, accept } => {
+                w.u32(surface.0).bool(*accept);
             }
             Request::TextInput {
                 surface,
@@ -799,6 +827,9 @@ impl Request {
                 super::marks::encode(r, w)
             }
             r @ Request::CaptureMasked { .. } => super::capture::encode(r, w),
+            r @ (Request::CaptureWindow { .. } | Request::ViewerInput { .. }) => {
+                super::remote::encode(r, w)
+            }
             other => other.encode_input(w),
         }
     }

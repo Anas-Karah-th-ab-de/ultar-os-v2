@@ -16,10 +16,16 @@ Parts:
    speicher    memory of every app at rest, and CYCLES × open and close without a leak
    auswahl     the real Files window as the picker: an app opens, saves and saves as over `launcher.pick`, a setting
                gets a folder (OFFEN-PLAN 9.1, 9.2a)
+   zweites     something more opened while the app runs (OFFEN-PLAN 2.7): a second document in a window and process of
+               its own – also with the apps of the phone, sheet and doc (EDITION=phone) –, a link in the browser that runs
    neustart    the machine restarted over the same data disk: what was saved is still there
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
+   fremd       apps from other systems with the real service and the Linux area on a disk of its own (FREMD_DISK; OFFEN-PLAN
+               2.20): a .deb opened in Files with its sheet, declined and confirmed in the system dialog, opened; its page
+               in Settings, a folder allowed with the administrator's password, the app removed; between them the check for a
+               device (tools/foreign/geraet-fremd.sh)
    dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
@@ -447,14 +453,19 @@ def files(m):
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
-def rar(m):
-    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
-    folder = f"{AREAS}/downloads"
+def rar_open(m, shot, phrase):
+    """Files in the downloads, in its list (tesseract reads the names of its rows best): the archive `phrase` opened."""
     m.start("files", "files://downloads")
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("rar-ordner", "alt.rar")
+    m.click_text(shot, phrase)
     m.key("ret")
+
+
+def rar(m):
+    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
+    folder = f"{AREAS}/downloads"
+    rar_open(m, "rar-ordner", "alt.rar")
     want = {"metin.txt": "b14594733702bf311a0315d07ad6ecac1a09c7e2d970675caf2651723bf0898e",
             "metin2.txt": "3f06f5f38653d44e00f7ff828f34ccc9959abbf1f87e3e0942f68e09323a82c9"}
 
@@ -467,23 +478,41 @@ def rar(m):
         raise Fehler("the unpacker still runs")
     # a set of parts: the unpacker reads the others through the folder Files hands over
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-satz", "satz.part1")
-    m.key("ret")
+    rar_open(m, "rar-satz", "satz.part1")
     whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
     # damaged: said, nothing left behind
-    m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
+    m.must(f"sh cd {folder} && head -c 9000 alt.rar > defekt.rar && chown 805:836 defekt.rar && chmod 660 defekt.rar")
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-halb", "halb.rar")
-    m.key("ret")
+    rar_open(m, "rar-defekt", "defekt.rar")
     m.says("rar-beschaedigt", ["archive is damaged"], 15)
     # what was whole before the break stays (an empty folder here), never a piece of a file
-    if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
-        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    if any("metin" in x for x in ls(m, folder + "/defekt")) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/defekt')}")
+    return ("a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves "
+            "no piece of a file; " + rar_gross(m, folder))
+
+
+def rar_gross(m, folder):
+    """The largest dictionary the unpacker takes (256 MiB, rar_gross.py) fits into the memory of Files' cell beside the
+    app; a larger one is refused with its reason instead of being called damaged, and nothing is ended for memory."""
+    m.stop("files")
+    rar_open(m, "rar-gross", "gross.rar")
+    whole = "ccefbc9323e7d6fb7b9a5dbd0206e2a423a19459ce074059c5ff2554901a8a53"
+    m.wait(f"the large dictionary was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/gross/gross.bin 2>/dev/null")), 120)
+    group = m.sh("find /sys/fs/cgroup -type d | grep -E '/(files|app-files)$' | head -1")[0]
+    peak, bound = (int(m.sh(f"cat {group}/memory.{x}")[0]) >> 20 for x in ("peak", "max"))
+    if not 256 < peak < bound:
+        raise Fehler(f"memory of the cell: peak {peak} MiB of {bound} MiB")
+    # (a short list: every name in it is read)
+    m.must(f"sh cd {folder} && rm -r gross* alt* satz* defekt*")
+    m.stop("files")
+    rar_open(m, "rar-mega", "mega.rar")
+    m.says("rar-speicher", ["more memory"], 15)
+    m.must(f"sh rm {folder}/mega.rar")
+    return f"a dictionary of 256 MiB unpacked with {peak} of the cell's {bound} MiB, one of 512 MiB refused with its reason"
 
 
 def terminal(m):
@@ -819,6 +848,46 @@ def pick_beside_files(m):
 
 
 AUSWAHL = {"editor": pick_editor, "files": pick_beside_files, "settings": pick_setting}
+
+# ---- zweites -----------------------------------------------------------------------------------------------------
+
+ZWEITES = {"images": ("media-pictures/bild.png", "media-pictures/bild2.png", ["ZWEITES"]),
+           "pdf": ("documents/plain3.pdf", "documents/zweites.pdf", ["ZWEITES"]),
+           "sheet": ("documents/eins.csv", "documents/zwei.csv", ["Zweite"]),
+           "doc": ("documents/eins.docx", "documents/zwei.docx", ["Zweiter"])}
+
+
+def processes(m, app):
+    return " ".join(m.sh(f"pidof ultar-{app}")).split()
+
+
+def second(m, app):
+    """A second document while the app runs: a window and a process of its own, both alive, one stop ends both."""
+    one, two, words = ZWEITES[app]
+    m.start(app, f"files://{one}")
+    first = processes(m, app)
+    m.must(f"start {app} files://{two}")
+    m.wait(f"no second process of {app}: {first}", lambda: len(processes(m, app)) == len(first) + 1, 15)
+    m.says(f"zweites-{app}", words, 20)
+    if not set(first) <= set(processes(m, app)):
+        raise Fehler("the first window ended")
+    m.stop(app)
+    m.wait("a window is left", lambda: not processes(m, app), 10)
+    return "a second document in a window of its own, one stop ends both"
+
+
+def link(m):
+    """A link while the browser runs comes to the one that runs: a tab, no second process."""
+    m.start("browser", SITE + "/seite.html")
+    m.says("zweites-browser-seite", ["LOKALE SEITE"], 20)
+    first = processes(m, "web")
+    m.must(f"start browser {SITE}/zwei.html")
+    m.says("zweites-browser", ["ZWEITE SEITE"], 20)
+    if processes(m, "web") != first:
+        raise Fehler(f"the browser runs twice or anew: {first} -> {processes(m, 'web')}")
+    m.click_text("zweites-browser-karten", "Prueflauf")
+    m.says("zweites-browser-zurueck", ["LOKALE SEITE"], 20)
+    return "a link opened in a tab of the browser that runs, the page before is still there"
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
@@ -1306,6 +1375,104 @@ SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": 
         "entfernen": shop_remove}
 
 
+# ---- fremd -------------------------------------------------------------------------------------------------------
+
+WORK_FOREIGN = "/data/fremd"
+PAD = "foreign.deb-mousepad"
+
+
+def there(m, app):
+    return m.ask(f"stand {app}")[0]
+
+
+def sheet(m):
+    """The package of the person opened in Files: the sheet says what it is and what nobody checked."""
+    m.start("files", "files://downloads")
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("fremd-ordner", "mousepad.deb")
+    m.key("ret")
+    m.says("fremd-bogen", ["Not checked by KM Code Craft", "Linux program", "Internet"], 90)
+    m.click_filled("fremd-installieren", ACCENT)
+    m.says("fremd-frage", ["Administrator permission", "comes from another system"], 90)
+
+
+def foreign_install(m):
+    sheet(m)
+    m.key("esc")
+    m.says("fremd-abgelehnt", ["Nothing was installed"], 60)
+    if there(m, PAD):
+        raise Fehler("installed although nobody confirmed")
+    m.stop("files")
+    sheet(m)
+    m.type(PASSWORD)
+    m.key("ret")
+    begin = time.time()
+    m.wait("not installed", lambda: there(m, PAD), 900)
+    m.says("fremd-fertig", ["is installed", "Open"], 60)
+    seconds = time.time() - begin
+    m.click_filled("fremd-oeffnen", ACCENT)
+    m.wait("the installed program does not run", lambda: m.state(PAD)["state"] == "running", 60)
+    m.says("fremd-programm", ["Edit", "Search", "Document"], 120)
+    m.stop(PAD)
+    return (f"a .deb opened in Files: marked as not checked, declined – nothing installed; confirmed with the password, "
+            f"installed in {seconds:.0f} s, opened from the sheet")
+
+
+def switch(m, name, word):
+    """The switch in the row of `word`: what stands at the end of the row."""
+    row = m.row(name, word)
+    s = m.shot(name)
+    y = (row[1] + row[3]) // 2 - 6
+    at = lambda x: s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3]
+    _, png = m.picture(name)
+    label = screen_text.find(png, word, row)
+    ground = at(label[0] + 160)
+    ends = [x for x in range(label[0] + 170, s.w - 4) if at(x) == ground and at(x + 3) != ground]
+    if not ends:
+        raise Fehler(f"no switch beside “{word}”")
+    # the first thing behind the empty part of the row
+    m.click(ends[0] + 3 + 18, y)
+
+
+def foreign_settings(m):
+    """Its page in Settings: what it may use, one folder more with the administrator, removed."""
+    state = f"{WORK_FOREIGN}/data/foreign/state.toml"
+    m.start("settings", "settings://foreign")
+    m.key("meta_l+up")  # the whole screen: the page is long
+    m.says("fremd-einstellungen", ["Apps from other systems", "Linux area", "Mousepad"], 60)
+    m.click_text("fremd-liste", "Mousepad")
+    m.says("fremd-seite", ["Not checked by KM Code Craft", "What it may use", "Internet"], 30)
+    if any("documents" in x for x in m.sh(f"grep folders {state}")):
+        raise Fehler("a folder was allowed that nobody allowed")
+    switch(m, "fremd-schalter", "Documents")
+    m.says("fremd-mehr", ["Administrator permission", "documents"], 60)
+    m.type(PASSWORD)
+    m.key("ret")
+    m.wait("the folder was not allowed", lambda: any("documents" in x for x in m.sh(f"grep folders {state}")), 60)
+    m.pump(2)
+    m.scroll(30)
+    m.click_danger("fremd-entfernen")
+    m.says("fremd-entfernen-frage", ["Remove app?", "are removed"], 30)
+    m.click_danger("fremd-weg")
+    m.wait("still installed", lambda: not there(m, PAD), 300)
+    m.says("fremd-leer", ["No apps from other systems"], 60)
+    if any("mousepad" in x for x in ls(m, f"{WORK_FOREIGN}/data/foreign/linux/usr/bin")):
+        raise Fehler("the program is still in the Linux area")
+    return "its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere"
+
+
+def foreign_device(m):
+    """The check for an installed device (tools/foreign/geraet-fremd.sh), without a hand, on this machine."""
+    said = m.sh("RUHE=5 sh /apptest/geraet-fremd.sh", 300)
+    if not said or not said[-1].startswith("GERAET-FREMD: ALLES OK (1 "):
+        raise Fehler(f"the device check: {' / '.join(said[-3:])}")
+    return " / ".join(said)
+
+
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings}
+
+
 # ---- dienste -----------------------------------------------------------------------------------------------------
 
 def plug(m, name):
@@ -1455,6 +1622,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         if self.path == "/seite.html":
             kind, body = "text/html; charset=utf-8", (b"<!doctype html><title>Prueflauf</title><h1>LOKALE SEITE</h1>"
                                                       b"<p>Der Kern hat sie geladen.</p>")
+        elif self.path == "/zwei.html":
+            kind, body = "text/html; charset=utf-8", b"<!doctype html><title>Zwei</title><h1>ZWEITE SEITE</h1>"
         elif self.path == "/paket.bin":
             kind, body = "application/octet-stream", DOWNLOAD
         elif self.path == "/ton.wav":
@@ -1494,8 +1663,8 @@ def main():
             print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
             bad.append(f"{part}/{app}")
 
-    def machine(name, work, apps, run, options="", extra=()):
-        m = Machine(img, disk, f"{prefix}-{name}", net, extra)
+    def machine(name, work, apps, run, options="", extra=(), own=None):
+        m = Machine(img, own or disk, f"{prefix}-{name}", net, extra)
         try:
             m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
                    + " --shell /bin/busybox" + (" --wieder" if name == "neustart" else "") + options)
@@ -1525,6 +1694,11 @@ def main():
             step(m, "auswahl", app, lambda: run(m))
             m.ask("stop files")
             m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
+        for app in ids if "zweites" in parts else []:
+            if app in ZWEITES:
+                step(m, "zweites", app, lambda: second(m, app))
+            elif app == "browser":
+                step(m, "zweites", app, lambda: link(m))
         for app, run in FUNKTION.items():
             if "funktion" in parts and (not ONLY or app in ONLY):
                 step(m, "funktion", app, lambda: run(m))
@@ -1545,7 +1719,7 @@ def main():
         m.must(f"sh cd {AREAS}/documents && echo n > bestand.txt && chown 20004:20004 bestand.txt "
                "&& chmod 600 bestand.txt; sync")
 
-    if set(parts) & {"funktion", "auswahl", "kaputt", "voll", "absturz", "speicher"}:
+    if set(parts) & {"funktion", "auswahl", "zweites", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
@@ -1574,6 +1748,17 @@ def main():
                 verdict(m, "laden", name, lambda: run(m))
 
         machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
+    if "fremd" in parts:
+        def others(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            for name, run in FOREIGN.items():
+                verdict(m, "fremd", name, lambda: run(m))
+                for app in ("files", "settings", PAD):
+                    m.ask(f"stop {app}")
+
+        machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
     if "ton" in parts:
         def let(m):
             m.pump(12)

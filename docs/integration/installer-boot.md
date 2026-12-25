@@ -242,11 +242,17 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      fits every version of its entry that can be there. Written over: marks (new, previous), **flush**, data. Never
      written (entry of zeros, reads as zeros): data, **flush**, mark. Written over twice without a flush in between: one
      more flush first. After opening, a group is read and its valid mark found out before it is first written over, so
-     any number of cuts in a row is fine too. The format did not change; an older kernel reads such a partition and the
+     any number of cuts in a row is fine too. **Blocks of a new or grown file (since 2026-12-25):** nothing names them before the
+     journal's commit, and the commit flushes first (`kernel-ext4.md`, „Neue Blöcke in einem Durchgang“), so their data and
+     marks go out together without a flush of their own (`schreiben_neu`, `driver::write_new`). A cut before the commit can leave
+     blocks unreadable that are free; no file and no metadata block is ever among them (`stromausfall.sh` checks exactly that
+     against `dumpe2fs`). Reading such a partition out on another system therefore needs `ultar-luks decrypt --weiter`: it writes
+     zeros for sectors whose mark does not fit and names them, without the switch it stops at the first. The format did not change; an older kernel reads such a partition and the
      other way round. Before, there was no flush (sectors became unreadable, never silently wrong);
      since head version 2 (2026-12-22) the tweak of a data sector lies outside every segment without checksums, so the
      ciphertext reads only together with its head and marks (version 1, laboratory images of 21/22 December, is still read);
-     data and marks of up to 15 groups are read with one command, a write goes out in two passes with one flush between them; 1/17 ≈ 5.9 % of the space. The kernel
+     data and marks of up to 15 groups are read with one command, a write over existing blocks goes out in two passes with one
+     flush between them, the pieces of a pass together (up to 32 commands at once on NVMe); 1/17 ≈ 5.9 % of the space. The kernel
      (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
      refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
      `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
@@ -255,7 +261,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      `cryptsetup` still opens the header with the recovery key, but the data segment is not a plain dm-crypt
      volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
      partition, or emptying a mark entry (the sector then reads as zeros) is not detected. Older installations without the
-     head stay as they are. Tests: `ultar-integritaet` (21; `tests/stromausfall.rs` cuts before every single command and checks every pair of
+     head stay as they are. Tests: `ultar-integritaet` (25; `tests/stromausfall.rs` cuts before every single command and checks every pair of
      versions of data and mark sector, counter-check with the old order), `tools/kern-test/stromausfall.sh` (QEMU, below), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
@@ -487,7 +493,8 @@ ended in `installieren`: everything was written, but the check after it met bloc
 fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (package 9014 of 4f9594c70, Secure Boot off) passed
 all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
-After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 6 min): copies `geraet-kern.sh`, `netz-geraet.sh`,
+After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 8 min): copies `geraet-kern.sh`, `geraet-paket.sh`
+(installs the image's largest package once more and reads the launcher's peak memory), `netz-geraet.sh`,
 `geraet-modell.sh` and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
 `geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase.
 `sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most

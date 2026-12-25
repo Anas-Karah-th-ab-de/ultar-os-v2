@@ -53,8 +53,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
-            "verbund" => file(crate::verbund::text()),
+            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
             "ident" => file(crate::ident::text()),
@@ -201,8 +200,8 @@ pub fn open(path: &str) -> Option<Node> {
             // numbers are those of the reader's pid namespace; processes outside it do not exist here
             let p = list::one(which(pid)?)?;
             match sub {
-                "ns" => Some(Node::Dir(["mnt", "pid"].iter().map(|n| DirEnt::new(*n, Kind::Link)).collect())),
-                "ns/mnt" | "ns/pid" => file(ns_name(p.global, &sub[3..])?),
+                "ns" => Some(Node::Dir(["mnt", "pid", "user"].iter().map(|n| DirEnt::new(*n, Kind::Link)).collect())),
+                "ns/mnt" | "ns/pid" | "ns/user" => file(ns_name(p.global, &sub[3..])?),
                 "auxv" => Some(Node::File(Arc::new(list::auxv(p.global)?))),
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
@@ -322,7 +321,9 @@ pub fn owner(path: &str) -> Option<(u32, u32)> {
 /// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
 /// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights, filter, nnp, _)) = identity(global) else { return String::new() };
+    let Some((mut c, rights, filter, nnp, _)) = identity(global) else { return String::new() };
+    crate::isolation::idmaps::show_all(crate::isolation::userns::Kind::User, &mut c.uid);
+    crate::isolation::idmaps::show_all(crate::isolation::userns::Kind::Group, &mut c.gid);
     format!(
         "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nNoNewPrivs:\t{}\nSeccomp:\t{}\n",
         c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
@@ -419,6 +420,7 @@ pub fn ns_name(tgid: u64, kind: &str) -> Option<String> {
     Some(match proc::ns_ref(tgid, kind)? {
         crate::isolation::NsRef::Mnt(m) => format!("mnt:[{}]", m.id()),
         crate::isolation::NsRef::Pid(n) => format!("pid:[{}]", n.id()),
+        crate::isolation::NsRef::User(n) => format!("user:[{}]", n.map_or(0, |n| n.id)),
     })
 }
 

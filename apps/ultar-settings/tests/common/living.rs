@@ -97,9 +97,10 @@ pub fn living_world() -> Shared {
             can_sign_in: true,
         }]);
         w.system.drives = Some(vec![Drive {
-            name: String::new(),
+            own: true,
             total_bytes: 512_000_000_000,
             free_bytes: 212_000_000_000,
+            ..Drive::default()
         }]);
         w.system.security.0 = (1..=7)
             .rev()

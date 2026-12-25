@@ -7,13 +7,13 @@ use crate::service::NetService;
 use crate::wifi::core::{Command, Reply, ScanAnswer, Seen};
 use crate::wifi::driver::{IpLayer, LinuxIp, UltarIp, WifiDriver};
 use crate::wifi::saved::Saved;
-use crate::wifi::{worker, WifiCore};
+use crate::wifi::{worker, Card, Cards, WifiCore};
 use serde::Serialize;
 use std::path::PathBuf;
 use ultar_bus::messages::net::{
-    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, NetOutcome,
+    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave, NetOutcome,
     NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink, WifiPhase,
-    WifiSecurity,
+    WifiCards, WifiSecurity,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal_netlink::nl80211::Nl80211;
@@ -28,13 +28,27 @@ pub struct WifiSide {
     /// Where `resolv.conf` goes.
     pub run_dir: Option<PathBuf>,
     handle: Option<worker::WifiHandle>,
-    /// The connection as last reported.
+    /// The connection shown as Wi-Fi's ([`crate::wifi_cards`]).
     pub link: WifiLink,
     /// The access point of the connection (`None`: not connected).
     pub air: Option<crate::wifi::Joined>,
+    /// Every card as last reported, and as last said on the bus.
+    pub cards: Vec<Card>,
+    pub(crate) told: Option<WifiCards>,
+    /// The interface that carries the internet.
+    pub(crate) chosen: Option<String>,
+    /// The kernel's wireless interfaces at the last look.
+    pub(crate) names_there: Option<Vec<String>>,
     radio_on: Option<bool>,
-    vpn_dns: Vec<String>,
+    pub(crate) vpn_dns: Vec<String>,
     wired_dns: Vec<String>,
+    /// Interfaces of networks that are there for their own devices only: their name servers are not
+    /// everybody's.
+    pub local: Vec<String>,
+    /// Programs ask the device's own name service ([`crate::names`]).
+    names: bool,
+    /// The name servers last written to `resolv.conf`.
+    written: Option<Vec<dns::Server>>,
     /// The running kernel's nl80211 is this service's device (see [`WifiSide::on_kernel`]).
     kernel: bool,
 }
@@ -49,9 +63,16 @@ impl WifiSide {
             handle: None,
             link: WifiLink::default(),
             air: None,
+            cards: Vec::new(),
+            told: None,
+            chosen: None,
+            names_there: None,
             radio_on: None,
             vpn_dns: Vec::new(),
             wired_dns: Vec::new(),
+            local: Vec::new(),
+            names: false,
+            written: None,
         }
     }
 
@@ -68,32 +89,34 @@ impl WifiSide {
         self.link.phase != WifiPhase::NoDevice
     }
 
-    /// Starts the worker (with nl80211 when the kernel has it).
+    /// Starts the worker (with nl80211 when the kernel has it): a core for every card.
     pub fn start(&mut self, bus: &Bus<'_, NetService>) {
-        let driver = self
-            .kernel
-            .then(|| Nl80211::open().ok())
-            .flatten()
-            .map(|n| Box::new(n) as Box<dyn WifiDriver>);
-        // on the Ultar kernel its own DHCP client takes the address of the Wi-Fi link
-        let ip: Box<dyn IpLayer> =
-            match UltarIp::on(std::path::Path::new("/")).filter(|_| self.kernel) {
+        let (kernel, saved) = (self.kernel, self.saved.clone());
+        let client = bus.client().clone();
+        let core = move |driver| {
+            // on the Ultar kernel its own DHCP client takes the address of the Wi-Fi link
+            let ultar = UltarIp::on(std::path::Path::new("/")).filter(|_| kernel);
+            let ip: Box<dyn IpLayer> = match ultar {
                 Some(u) => Box::new(u),
                 None => Box::new(LinuxIp::default()),
             };
-        let core = WifiCore::new(
-            driver,
-            ip,
-            Saved::load(self.saved.clone()),
-            Box::new(|b| getrandom::getrandom(b).is_ok()),
-        );
+            let random = Box::new(|b: &mut [u8]| getrandom::getrandom(b).is_ok());
+            let core = WifiCore::new(driver, ip, Saved::load(saved.clone()), random);
+            core.with_helper(Box::new(crate::sign_in::OverBus(client.clone())))
+        };
+        let radio = move || {
+            let opened = kernel.then(|| Nl80211::open().ok()).flatten();
+            opened.map(|n| Box::new(n) as Box<dyn WifiDriver>)
+        };
+        let first = core(radio());
+        let more = Box::new(move || radio().map(|r| core(Some(r))));
         let poster = bus.poster();
-        let changed = Box::new(move |link: WifiLink, air: Option<crate::wifi::Joined>| {
+        let changed = Box::new(move |cards: Vec<Card>| {
             let _ = poster.post(Box::new(move |svc: &mut NetService, bus| {
-                svc.wifi_changed(link, air, bus)
+                svc.wifi_changed(cards, bus)
             }));
         });
-        match worker::start(core, changed) {
+        match worker::start(Cards::new(first, Some(more)), changed) {
             Ok(h) => self.handle = Some(h),
             Err(_) => bus.log(Record::new(Level::Warn, "netd.wifi_not_started")),
         }
@@ -117,55 +140,54 @@ impl WifiSide {
 
     /// The VPN's DNS servers changed.
     pub fn vpn_dns(&mut self, dns: Vec<String>, bus: &Bus<'_, NetService>) {
-        if dns != self.vpn_dns {
-            self.vpn_dns = dns;
-            self.write_dns(bus);
-        }
+        self.vpn_dns = dns;
+        self.write_dns(bus);
     }
 
-    /// The name servers of the wired interfaces with an address changed.
-    pub fn wired_dns(&mut self, dns: Vec<String>, bus: &Bus<'_, NetService>) {
-        if dns != self.wired_dns {
-            self.wired_dns = dns;
-            self.write_dns(bus);
-        }
+    /// The name servers of the wired interfaces with an address, and whether programs ask the
+    /// device's own name service from now on.
+    pub fn names(&mut self, wired: Vec<String>, own: bool, bus: &Bus<'_, NetService>) {
+        (self.wired_dns, self.names) = (wired, own);
+        self.write_dns(bus);
     }
 
-    fn write_dns(&self, bus: &Bus<'_, NetService>) {
+    /// The name servers for everybody: the VPN's first, then the network's in use, Wi-Fi's lease
+    /// before the wired ones.
+    pub fn servers(&self) -> Vec<dns::Server> {
+        let mut lease = self.dns();
+        lease.extend(self.wired_dns.iter().cloned());
+        dns::servers(&self.vpn_dns, &lease)
+    }
+
+    /// `resolv.conf`, whenever something about it changed.
+    pub(crate) fn write_dns(&mut self, bus: &Bus<'_, NetService>) {
         let Some(dir) = &self.run_dir else { return };
-        // the VPN first, then the network in use: Wi-Fi's lease, then the wired ones
-        let lease: Vec<String> = self
-            .link
-            .dns
-            .iter()
-            .chain(&self.wired_dns)
-            .cloned()
-            .collect();
-        let servers = dns::servers(&self.vpn_dns, &lease);
+        let servers = if self.names {
+            vec![dns::Server::own()]
+        } else {
+            self.servers()
+        };
+        if self.written.as_ref() == Some(&servers) {
+            return;
+        }
         if dns::write(&dir.join("resolv.conf"), &servers).is_err() {
             bus.log(Record::new(Level::Warn, "netd.dns_not_written"));
         }
+        self.written = Some(servers);
     }
 }
 
 impl NetService {
-    /// The worker reported a new connection state.
-    pub(crate) fn wifi_changed(
-        &mut self,
-        link: WifiLink,
-        air: Option<crate::wifi::Joined>,
-        bus: &Bus<'_, Self>,
-    ) {
-        self.wifi.air = air;
-        let dns_changed = link.dns != self.wifi.link.dns;
-        if link.phase != self.wifi.link.phase {
-            bus.log(Record::new(Level::Info, "netd.wifi").word("phase", phase_word(link.phase)));
+    /// The worker reported a new state of the cards.
+    pub(crate) fn wifi_changed(&mut self, cards: Vec<Card>, bus: &Bus<'_, Self>) {
+        let phase = self.wifi.link.phase;
+        self.wifi.cards = cards;
+        self.wifi.show(bus);
+        let now = self.wifi.link.phase;
+        if now != phase {
+            bus.log(Record::new(Level::Info, "netd.wifi").word("phase", phase_word(now)));
         }
-        bus.retain(&link);
-        self.wifi.link = link;
-        if dns_changed {
-            self.wifi.write_dns(bus);
-        }
+        self.wifi.write_dns(bus);
         self.publish(bus);
     }
 }
@@ -368,6 +390,7 @@ pub fn wifi_request(svc: &mut NetService, request: IncomingRequest, _bus: &Bus<'
         m if m == Disconnect::METHOD || m == Forget::METHOD || m == Known::METHOD => {
             saved_command(request, m)
         }
+        m if m == Leave::METHOD => return crate::wifi_cards::leave(svc, request),
         _ => {
             let _ = request.fail(ErrorCode::UnknownMethod);
             None

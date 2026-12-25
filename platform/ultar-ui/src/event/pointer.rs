@@ -380,7 +380,11 @@ impl Ui {
                 self.widget(press.node),
                 Some(Widget::Table(_) | Widget::Tree(_))
             );
-            if out.len() > before || rows {
+            if self.is_beside_rows(press.node, press.part) {
+                // two quick clicks on a checkbox check it and take it back, on a header they
+                // sort both ways: neither opens the row that is chosen
+                self.layers.gestures.last_click = None;
+            } else if out.len() > before || rows {
                 self.detect_double(press.node, pos, out);
             }
         }

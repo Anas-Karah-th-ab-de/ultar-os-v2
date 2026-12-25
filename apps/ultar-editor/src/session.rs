@@ -1,15 +1,15 @@
 //! The session: which documents the tabs of a window show, where the person is in each, and
 //! which copy holds a tab's unsaved text ([`crate::recover`]). The next start brings them back.
 //!
-//! Every running window has a session of its own and holds its place ([`crate::slot`]). A start
+//! Every running window has a session of its own and holds its place ([`Slot`]). A start
 //! takes every session no window holds: after a crash, a power cut or the end of the person's
 //! session those are all the windows that were open. A window closed in order leaves its
 //! session only when it was the last one – as a browser brings back the last window, not every
 //! one ever closed. Only names, places and positions are kept here, never text.
 
-use crate::slot::Slot;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use ultar_office::slots::Slot;
 
 /// Sessions beside each other (windows at the same time).
 const SLOTS: u32 = 64;

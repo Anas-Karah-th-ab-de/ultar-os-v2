@@ -283,8 +283,7 @@ mod tests {
             .collect();
         raw(&VolumesState {
             mounted,
-            ejected: Vec::new(),
-            formatting: Vec::new(),
+            ..VolumesState::default()
         })
     }
 

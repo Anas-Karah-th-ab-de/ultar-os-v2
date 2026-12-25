@@ -56,9 +56,10 @@ pub struct MeshService {
     pub(crate) waiting: crate::lending::Waiting,
     pub(crate) acting: BTreeMap<u64, crate::lending::Awaited>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
-    events: mpsc::Sender<NetEvent>,
-    keys: Keys,
-    listen: Listen,
+    pub(crate) events: mpsc::Sender<NetEvent>,
+    /// Its key pair and its switch.
+    pub(crate) own: crate::switch::Own,
+    pub(crate) listen: Listen,
     pub(crate) net: Option<Net>,
     /// The relay state that was logged last.
     pub(crate) relay_seen: Option<crate::relay::State>,
@@ -144,7 +145,7 @@ impl MeshService {
             acting: BTreeMap::new(),
             inbox: Some(inbox),
             events,
-            keys,
+            own: crate::switch::Own::new(keys, state),
             listen,
             net: None,
             relay_seen: None,
@@ -170,50 +171,8 @@ impl MeshService {
     /// be written (the account service then has nothing to sign).
     pub fn with_identity(&mut self, key_out: Option<&Path>, binding: Option<PathBuf>) -> bool {
         self.runtime.set_binding_file(binding);
-        key_out.is_none_or(|file| crate::binding::publish_key(file, &self.keys.public).is_ok())
-    }
-
-    fn open_net(&mut self, bus: &Bus<'_, Self>) {
-        if self.net.is_some() {
-            return;
-        }
-        let started = Net::start(
-            self.keys.clone(),
-            self.listen.bind,
-            self.listen.announce,
-            self.events.clone(),
-        );
-        match started {
-            Ok(mut net) => {
-                if let Some(login) = self.listen.relay.clone() {
-                    net.use_relay(login);
-                }
-                for peer in &self.listen.peers {
-                    net.connect(*peer);
-                }
-                self.net = Some(net);
-            }
-            Err(_) => bus.log(Record::new(Level::Warn, "mesh.listen_failed")),
-        }
-    }
-
-    fn set_enabled(&mut self, on: bool, bus: &Bus<'_, Self>) -> bool {
-        if on {
-            let effects = self.runtime.set_enabled(true);
-            self.host(effects, bus);
-            self.launcher.apps_soon();
-            self.look_for_apps(Instant::now(), bus);
-            self.open_net(bus);
-            self.start_clip(bus);
-            return self.net.is_some();
-        }
-        self.clip.bridge = None;
-        if let Some(net) = self.net.take() {
-            net.stop();
-        }
-        let effects = self.runtime.set_enabled(false);
-        self.host(effects, bus);
-        true
+        let key = &self.own.keys.public;
+        key_out.is_none_or(|file| crate::binding::publish_key(file, key).is_ok())
     }
 
     fn open(&mut self, offer: u64, app: String, uri: Option<String>, bus: &Bus<'_, Self>) {
@@ -276,7 +235,7 @@ impl MeshService {
     }
 
     /// Does what is left for the host: tell the shell, open an app, publish the state.
-    fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
+    pub(crate) fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
         let mut changed = false;
         for effect in effects {
             match effect {
@@ -514,9 +473,7 @@ impl Service for MeshService {
                 }
             });
         }
-        // Off until the person switches it on (the setting is kept by the caller).
-        let effects = self.runtime.set_enabled(false);
-        self.host(effects, bus);
+        self.switch_as_left(bus);
         self.publish(bus);
     }
 
@@ -539,7 +496,7 @@ impl Service for MeshService {
         let method = request.method().to_owned();
         if method == SetEnabled::METHOD {
             serve::<SetEnabled>(request, |c, _| Done {
-                ok: self.set_enabled(c.enabled, bus),
+                ok: self.switch(c.enabled, bus),
             });
         } else if method == ClipboardSet::METHOD {
             serve::<ClipboardSet>(request, |c, _| {
@@ -578,6 +535,7 @@ impl Service for MeshService {
         self.note_relay(bus);
         self.look_for_ignore(now, bus);
         self.look_for_apps(now, bus);
+        self.listen_again(now, bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }
@@ -590,6 +548,13 @@ pub fn list(text: &str) -> Vec<String> {
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+impl MeshService {
+    /// Whether the voice of calls may travel as Opus (`--voice`, [`crate::voice`]).
+    pub fn set_opus(&mut self, on: bool) {
+        self.runtime.node.set_opus(on);
+    }
 }
 
 // the device key signs each channel (OFFEN-PLAN 6.3b)

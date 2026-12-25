@@ -149,6 +149,11 @@ Verwerfen, Abbrechen), ebenso bei „Neu“; nach „Speichern“ (auch nach der
 Systemauswahl) folgt, was gewählt war (`dialogs::Then`: schließen oder neues Dokument). Nach dem
 Speichern verschwindet die Kopie.
 
+**Mehrere Dokumente zugleich** (OFFEN-PLAN 2.7, seit 24.12.2026): ein zweites Dokument aus „Dateien“, aus der Suche oder von
+einem anderen Gerät öffnet ein zweites Fenster, einen eigenen Prozess in derselben Zelle (`[open] extra_process`). Jeder
+Prozess hält seine Wiederherstellungskopie unter eigener Sperre; vorher überschrieb ein zweites unbenanntes Dokument die Kopie des
+ersten.
+
 ### Änderung von außen
 
 Beim Öffnen (vor dem Lesen) und nach jedem eigenen Speichern merkt sich die App Änderungszeit, Größe und – bei einer

@@ -9,6 +9,7 @@ mod app_look;
 mod capture;
 mod clip_origin;
 mod cursor;
+mod drag;
 mod event;
 mod event_codec;
 mod front_window;
@@ -20,6 +21,7 @@ mod look;
 mod marks;
 mod outputs;
 mod places;
+mod remote;
 mod request;
 mod request_decode;
 mod shell;
@@ -36,6 +38,7 @@ pub use app_look::{AppLook, FONT_PERCENT, MAX_ACCENT, MAX_PACK_ID};
 pub use capture::CAPTURE_MASKED;
 pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
+pub use drag::DragEvent;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use front_window::FrontWindow;
 pub use helper_sign::{Glow, HelperSign};
@@ -56,6 +59,7 @@ pub use outputs::{
 pub use places::{
     Dock, PlacesRequest, Spot, WindowPlace, MAX_PLACES, MAX_PLACE_DISPLAYS, WHOLE,
 };
+pub use remote::{ViewerInput, MAX_VIEWER_TEXT};
 pub use request::Request;
 use shell::PICKER_FRAME;
 pub use shell::{

@@ -13,10 +13,10 @@
           abschluss
         nach „erststart“ oder am Ende, auf Verlangen und beliebig oft:
           dauer --stunden H   Dauerlauf unter Last (dauerlast, höchstens 78 h), alle 10 min ein Stand auf dem Stick
-          geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Netz, Modell; rund 10 min
-          sitzung --stunden H --schluessel DATEI.pub
-                              Entwicklerzugang (SSH, Port 2222) mit genau diesem Schlüssel, Fernsteuerung und Aufträge als
-                              root über den Ordner auftrag im Heim der Sitzung (höchstens 6 h); danach ist alles wieder zu
+         geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Paket, Netz, Modell; rund 10 min
+         sitzung --stunden H --schluessel DATEI.pub
+                             Entwicklerzugang (SSH, Port 2222) mit genau diesem Schlüssel, Fernsteuerung und Aufträge als
+                             root über den Ordner auftrag im Heim der Sitzung (höchstens 6 h); danach ist alles wieder zu
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
   vorbereiten.py wiederherstellen
         nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
@@ -38,7 +38,7 @@ from gemeinsam import Abbruch, protokoll
 FRIST = {"installieren": 1200, "reparieren": 1200,
          "erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600, "geraet": 1500}
 # laufen in Ultar von der Startpartition (auftrag.sh, „geraet“)
-GERAETESKRIPTE = ["../kern-test/geraet-kern.sh", "../geraet-netz/netz-geraet.sh", "../helfer/geraet-modell.sh"]
+GERAETESKRIPTE = ["../kern-test/geraet-kern.sh", "../kern-test/geraet-paket.sh", "../geraet-netz/netz-geraet.sh", "../helfer/geraet-modell.sh"]
 HOECHSTENS = int(os.environ.get("GL_FRIST", "3600"))  # der Trockenlauf wartet nicht so lange
 SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
         "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")

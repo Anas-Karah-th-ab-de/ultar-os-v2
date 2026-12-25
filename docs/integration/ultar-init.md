@@ -86,10 +86,10 @@ Checked by `tests/shipped_services.rs` (11 tests): no file asks for `all`; a ser
 in `ROOT_ALLOWED` and carry a `# root:` reason; every kept right has a `# right NAME:` reason. Where each right is
 enforced by the Ultar kernel: `mount` (mount,
 chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys` control files), `net_admin`
-(`/proc/ultar/firewall`, `/proc/ultar/verbund`), `file_admin` (permission bypass, chown/chmod of others' files).
+(`/proc/ultar/firewall`), `file_admin` (permission bypass, chown/chmod of others' files).
 
 `ROOT_ALLOWED` has two entries since 2026-12-10 (remediation plan 5.6): `firstboot`, `ident`. Every other service file
-names its own user. The test also keeps the list of the nine network-facing services: none root, each with its
+names its own user. The test also keeps the list of the eight network-facing services: none root, each with its
 system call profile (`app`, or `time`/`mount` only together with their right; `integration/kernel-isolation.md`).
 
 | Service | Runs as | Rights | Why (short; the file has the full reason) |
@@ -99,8 +99,7 @@ system call profile (`app`, or `time`/`mount` only together with their right; `i
 | seat | 848 (root on Linux) | device_nodes | `ultar-devd-seat`: group and mode of root's device nodes in `/dev` (Linux: as root, CAP_CHOWN/CAP_FOWNER) |
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
 | llm | 810 | compute | the GPU's compute node; socket `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); started and stopped by `system.llmbus` (`switch`) |
-| mesh | 833 | none | `ultar-mesh` (v2); the service of the release image |
-| verbund | 852 | none | `ultar-verbund` (v1), profile `app`: the legacy surface gives it its exchange files through group 852, a virtual surface of its own exchanges in `/run/ultar/verbund`; kernel test disk only, in no release image |
+| mesh | 833 | none | `ultar-mesh`; the first one, `ultar-verbund` (852), is gone since 2026-12-24 |
 | updated | 841 | raw_device | profile `app`; the kernel opens the A/B nodes (BOOTCTL, kernel/system a/b) for root or uid 841 with `raw_device`, never the data partition's node for 841 |
 | firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
 | ident | root, group ident 849 | none | `/proc/ultar/ident` (root only) and the installation secret (`0640 root:ident`, read by the launcher); once at every start, then ends |
@@ -108,7 +107,8 @@ system call profile (`app`, or `time`/`mount` only together with their right; `i
 The other services (rights in their files): `accountd` (file_admin), `audiod` (sound), `btd` (net_admin, bluetooth,
 input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign` (mount, set_id, cell_chown),
 `installer` (raw_device), `launcher` (mount, set_id, file_admin, manage_groups, kill_any, camera), `netd`
-(net_admin, set_time), `screend` (input_inject), `volumed` (mount); all others keep no kernel right.
+(net_admin, set_time), `volumed` (mount); all others keep no kernel right (`screend` neither since 2026-12-24: the
+compositor carries out what a viewer does, right `ui.remote-input`).
 
 #### Rights of PID 1 (remediation plan 6.3, SECURITY-AUDIT K-11)
 

@@ -471,6 +471,15 @@ impl Client {
             .map(|_| ())
     }
 
+    /// Ends the session of this client's token: an account token alone, a device token with every
+    /// other of its device (which gets a new one with its key). The account's other sessions
+    /// go on.
+    pub fn end_session(&self) -> Result<(), CloudError> {
+        self.require_token()?;
+        let ended = self.post("/v1/account/session/end", &json!({}));
+        ended.map(|_| ())
+    }
+
     /// Changes the account password; returns the new account token. All earlier tokens of the
     /// account stop working; devices stay registered.
     pub fn change_password(

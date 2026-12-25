@@ -103,11 +103,12 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             Some(area) => go(s, Loc::root(area)),
             None => Vec::new(),
         },
-        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i) {
-            Some(d) => {
-                let root = Loc::root(d.area.clone());
-                go(s, root)
-            }
+        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i).cloned() {
+            Some(d) => go(s, Loc::root(d.area)),
+            None => Vec::new(),
+        },
+        (Target::Locked(i), ActionKind::Activated) => match s.sides.over.closed.get(*i) {
+            Some(d) => vec![Effect::Unlock(d.id.clone())],
             None => Vec::new(),
         },
         (Target::Eject(i), ActionKind::Activated) => s
@@ -151,7 +152,9 @@ fn item_or_dialog(
     kind: &ActionKind,
     key_input: bool,
 ) -> Vec<Effect> {
-    if let Some(effects) = foreign_action(s, target, kind) {
+    let question = foreign_action(s, target, kind);
+    let question = question.or_else(|| crate::packing::action(s, target, kind));
+    if let Some(effects) = question {
         return effects;
     }
     match (target, kind) {
@@ -433,9 +436,12 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
-        Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
+        Command::Extract | Command::Compress | Command::Pack | Command::Peek
+            if !busy && !s.in_trash() =>
+        {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
+        Command::Hidden => crate::panes::toggle_hidden(s),
         Command::Glance => match sel.into_iter().next() {
             Some(loc) if !s.in_trash() => vec![Effect::Glance(loc)],
             _ => Vec::new(),
@@ -458,15 +464,11 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             [one] if one.reachable => send_to_device(s, &one.id),
             _ => Vec::new(),
         },
-        Command::Eject => match &s.folder.area {
-            AreaId::Drive(_) => s
-                .drives
-                .iter()
-                .find(|d| d.area == s.folder.area)
-                .map(|d| vec![Effect::Eject(d.id.clone())])
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        },
+        Command::Eject => {
+            let drive = s.drives.iter().find(|d| d.area == s.folder.area);
+            let eject = drive.map(|d| Effect::Eject(d.id.clone()));
+            eject.into_iter().collect()
+        }
         _ => Vec::new(),
     }
 }

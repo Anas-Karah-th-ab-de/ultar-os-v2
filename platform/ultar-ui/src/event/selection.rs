@@ -76,6 +76,20 @@ impl Ui {
         self.reveal_row(id);
     }
 
+    /// The checkbox of the header: every row is marked, or none when all of them were.
+    pub(crate) fn mark_table_all(&mut self, id: NodeId, out: &mut Vec<Action>) {
+        let Some(Widget::Table(table)) = self.slot_mut(id).map(|n| &mut n.widget) else {
+            return;
+        };
+        if table.chosen.len() < table.rows.len() {
+            table.chosen = (0..table.rows.len()).collect();
+        } else {
+            table.chosen.clear();
+        }
+        out.push(changed(id));
+        self.touch(id);
+    }
+
     /// Ctrl+Space and Shift+Up/Down in a multi-selection table. `None` when the key is not
     /// one of them.
     pub(crate) fn table_mark_key(

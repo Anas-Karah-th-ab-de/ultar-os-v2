@@ -212,8 +212,7 @@ impl App {
         let start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {
-                recents.push(place::without_page(u));
-                recents.save(&data);
+                recents.remember(&data, place::without_page(u));
             }
         }
         let mut app = App {

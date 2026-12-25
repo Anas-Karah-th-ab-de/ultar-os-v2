@@ -10,15 +10,20 @@
 //!   [`Sectors`] behind [`DATA_OFFSET`];
 //! - `ultar-luks unlock` (started by ultar-init before the services) asks for the passphrase,
 //!   opens the volume ([`open`]) and hands the master key to the kernel, which decrypts the
-//!   partition itself (`kernel/ultar-kern/src/crypt.rs`). The kernel never sees the passphrase.
+//!   partition itself (`kernel/ultar-kern/src/crypt.rs`). The kernel never sees the passphrase;
+//! - the drive service encrypts a stick ([`format`]), opens encrypted drives and partitions of
+//!   other systems ([`open_drive`]) and destroys their keys ([`destroy_keys`]).
 
 mod af;
+mod drive;
+mod hash;
 mod header;
 mod keyslot;
 pub mod pruefsumme;
 mod sectors;
 mod start;
 
+pub use drive::{destroy_keys, destroy_keys_at, memory_needed, open_drive, version, Volume};
 pub use sectors::Sectors;
 pub use start::{start_info, StartInfo, TOKEN_TYPE};
 
@@ -44,6 +49,17 @@ pub const MAGIC: [u8; 6] = *b"LUKS\xba\xbe";
 
 /// The master key (zeroed when dropped).
 pub type Key = Zeroizing<[u8; KEY_LEN]>;
+/// A key whose length the header says (zeroed when dropped).
+pub type Secret = Zeroizing<Vec<u8>>;
+
+/// What a header may ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rules {
+    /// The system's own data partition: exactly what [`format`] writes.
+    Own,
+    /// A drive of the person, a partition of another system: also `cryptsetup`'s other settings.
+    Drive,
+}
 
 /// Cost of the key derivation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +108,8 @@ pub enum Error {
     Random,
     /// The key derivation refused its parameters.
     Kdf,
+    /// The key derivation needs more memory than there is.
+    Memory,
 }
 
 impl std::fmt::Display for Error {
@@ -104,6 +122,7 @@ impl std::fmt::Display for Error {
             Error::Io(k) => write!(f, "read failed: {k:?}"),
             Error::Random => write!(f, "random source failed"),
             Error::Kdf => write!(f, "key derivation failed"),
+            Error::Memory => write!(f, "not enough memory for the key derivation"),
         }
     }
 }
@@ -300,8 +319,9 @@ pub(crate) fn num(v: &Value) -> Option<u64> {
     }
 }
 
-/// The data segment: must be the one this crate and the kernel decrypt.
-fn segment(meta: &Value) -> Result<u64, Error> {
+/// The data segment, one this crate and the kernel decrypt: where it begins and the bytes of
+/// one encryption block.
+fn segment(meta: &Value, rules: Rules) -> Result<(u64, u32), Error> {
     let segs = meta["segments"]
         .as_object()
         .ok_or(Error::Header("segments"))?;
@@ -312,9 +332,11 @@ fn segment(meta: &Value) -> Result<u64, Error> {
     if s["type"] != "crypt" || s["encryption"] != "aes-xts-plain64" {
         return Err(Error::Unsupported("segment cipher (only aes-xts-plain64)"));
     }
-    if num(&s["sector_size"]) != Some(SECTOR) {
-        return Err(Error::Unsupported("segment sector size (only 512)"));
-    }
+    let block = match num(&s["sector_size"]) {
+        Some(SECTOR) => SECTOR,
+        Some(4096) if rules == Rules::Drive => 4096,
+        _ => return Err(Error::Unsupported("segment sector size")),
+    };
     if num(&s["iv_tweak"]).unwrap_or(0) != 0 {
         return Err(Error::Unsupported("segment iv_tweak"));
     }
@@ -335,13 +357,16 @@ fn segment(meta: &Value) -> Result<u64, Error> {
     if offset % SECTOR != 0 || offset < KEYSLOTS_OFFSET {
         return Err(Error::Header("segment offset"));
     }
-    Ok(offset)
+    Ok((offset, block as u32))
 }
 
-/// Opens a volume with `passphrase`; `read` gives bytes of the partition.
-pub fn open(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Opened, Error> {
-    let meta = header::read_best(read)?;
-    let offset = segment(&meta)?;
+/// The master key `passphrase` opens in one of the keyslots of `meta`.
+fn master_key(
+    meta: &Value,
+    read: &mut Reader<'_>,
+    passphrase: &[u8],
+    rules: Rules,
+) -> Result<Secret, Error> {
     let slots = meta["keyslots"]
         .as_object()
         .ok_or(Error::Header("keyslots"))?;
@@ -349,6 +374,7 @@ pub fn open(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Opened, Error> {
         .as_object()
         .ok_or(Error::Header("digests"))?;
     let mut tried = false;
+    let mut refused = Error::Unsupported("no usable keyslot");
     for (id, slot) in slots {
         let Some(d) = digests.values().find(|d| {
             d["keyslots"]
@@ -357,16 +383,30 @@ pub fn open(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Opened, Error> {
         }) else {
             continue;
         };
-        tried = true;
-        if let Some(key) = keyslot::open(slot, d, read, passphrase)? {
-            return Ok(Opened { key, offset });
+        match keyslot::open(slot, d, read, passphrase, rules) {
+            Ok(Some(key)) => return Ok(key),
+            Ok(None) => tried = true,
+            // another keyslot of a foreign volume may be one this crate opens
+            Err(e @ (Error::Unsupported(_) | Error::Header(_))) if rules == Rules::Drive => {
+                refused = e;
+            }
+            Err(e) => return Err(e),
         }
     }
-    if tried {
-        Err(Error::Passphrase)
-    } else {
-        Err(Error::Unsupported("no usable keyslot"))
+    Err(if tried { Error::Passphrase } else { refused })
+}
+
+/// Opens a volume with `passphrase`; `read` gives bytes of the partition.
+pub fn open(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Opened, Error> {
+    let meta = header::read_best(read)?;
+    let (offset, _) = segment(&meta, Rules::Own)?;
+    let found = master_key(&meta, read, passphrase, Rules::Own)?;
+    let mut key: Key = Zeroizing::new([0u8; KEY_LEN]);
+    if found.len() != KEY_LEN {
+        return Err(Error::Unsupported("keyslot key size"));
     }
+    key.copy_from_slice(&found);
+    Ok(Opened { key, offset })
 }
 
 /// [`open`] on the bytes of the partition start (at least up to the end of the keyslots).

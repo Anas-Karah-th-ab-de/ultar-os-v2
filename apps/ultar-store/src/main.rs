@@ -24,7 +24,7 @@
 //! updates and tells about them ([`ultar_store::service`]).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -36,7 +36,7 @@ use ultar_store::settings::AppUpdateSettings;
 use ultar_store::state::{Area, Store};
 use ultar_store::sticks::Sticks;
 use ultar_store::view::{self, HitMap};
-use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::client::{Client, ClientError, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -47,8 +47,7 @@ use ultar_ui::{Lang, Size};
 const COMPOSITOR_DEFAULT: &str = "/run/ultar/ui/compositor.sock";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // The background service of the manifest's `[service]`: no window, only the look for
-    // app updates (src/service.rs).
+    // The manifest's `[service]`: no window, only the look for app updates (src/service.rs).
     if std::env::args().skip(1).any(|arg| arg == "--service") {
         return ultar_store::service::run();
     }
@@ -59,6 +58,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|_| ultar_store::online::DEFAULT_URL.to_string());
         print!("{}", ultar_store::online_https::check(&url));
         return Ok(());
+    }
+    let mut words = std::env::args().skip(1);
+    if words.any(|arg| arg == "--component-check") {
+        return component_check(words);
     }
     let lang = Lang::from_env();
     let translator = i18n::full_translator(lang)?;
@@ -75,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut hits = HitMap::default();
     view::build(&mut ui, &store, &mut hits)?;
 
-    let (cmd_tx, event_rx, cancel) = spawn_worker()?;
+    let wires = spawn_worker()?;
     let mut auto = spawn_followers();
     let socket =
         std::env::var("ULTAR_COMPOSITOR_SOCKET").unwrap_or_else(|_| COMPOSITOR_DEFAULT.to_string());
@@ -83,25 +86,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut win = UiWindow::new(client, &WindowConfig::toplevel(&store_title(lang)), ui)?;
 
     // First load: catalogue; the installed list follows as its answer.
-    for cmd in store.act(StoreAction::Area(Area::Discover)) {
-        let _ = cmd_tx.send(cmd);
-    }
-    let _ = cmd_tx.send(Command::ReloadCatalog);
+    wires.send(store.act(StoreAction::Area(Area::Discover)));
+    wires.send(vec![Command::ReloadCatalog]);
     // A deep link (store://app/<id>, ULTAR_OPEN_URI) opens that app's page once the
     // catalogue is on its way; applied after Discover so it is not reset.
     if let Some(link) = ultar_store::deeplink::from_env() {
         for action in link.actions() {
-            for cmd in store.act(action) {
-                let _ = cmd_tx.send(cmd);
-            }
+            wires.send(store.act(action));
         }
     }
-    let wires = Wires {
-        cmd_tx,
-        event_rx,
-        cancel,
-    };
     event_loop(&mut win, &mut store, &mut hits, &wires, &mut auto)
+}
+
+/// The device check of the runtime components ([`ultar_store::component::check`],
+/// `tools/foreign/geraet-bausteine.sh`): `[--as UID:GID] [entry]`. With `--as` a shell of root
+/// starts it again as the Store's own user, by which the bus and the service know the Store.
+fn component_check(
+    mut words: impl Iterator<Item = String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let first = words.next();
+    if first.as_deref() == Some("--as") {
+        use std::os::unix::process::CommandExt;
+        let user = words.next().unwrap_or_default();
+        let (uid, gid) = user.split_once(':').ok_or("--as UID:GID")?;
+        let mut again = std::process::Command::new(std::env::current_exe()?);
+        again.arg("--component-check").args(words);
+        let ended = again.uid(uid.parse()?).gid(gid.parse()?).status()?;
+        std::process::exit(ended.code().unwrap_or(1));
+    }
+    let source = ultar_store::source::from_env();
+    let backend = SystemBackend::new(source, bus_socket().map(PathBuf::from))?;
+    let mut say = |line: String| println!("{line}");
+    let fine = ultar_store::component::check::run(&backend, first.as_deref(), &mut say);
+    std::process::exit(i32::from(!fine))
 }
 
 /// The wires to the backend worker.
@@ -111,9 +128,22 @@ struct Wires {
     /// Stops a running download – an app package or a runtime component (the worker is busy
     /// with it, so a command would wait behind it).
     cancel: Arc<AtomicBool>,
+    /// The token of the click that opens another app ([`SystemBackend::token_slot`]).
+    token: Arc<AtomicU64>,
 }
 
 impl Wires {
+    /// [`Wires::send`] for what the person did in `win`: an app opened by it (the app itself,
+    /// Settings on its storage page) comes up with the keyboard.
+    fn send_from(&self, win: &mut UiWindow, cmds: Vec<Command>) -> Result<(), ClientError> {
+        if (cmds.iter()).any(|c| matches!(c, Command::Launch(_) | Command::OpenStorage)) {
+            let token = win.activation_token()?.unwrap_or(0);
+            self.token.store(token, Ordering::Relaxed);
+        }
+        self.send(cmds);
+        Ok(())
+    }
+
     /// Sends the commands of one action; a new installation clears the stop flag.
     fn send(&self, cmds: Vec<Command>) {
         for cmd in cmds {
@@ -202,14 +232,12 @@ fn run_auto_update(store: &mut Store, wires: &Wires, auto: &mut AutoUpdate) -> b
 }
 
 /// The backend worker: commands in, events out, nothing blocks the UI thread.
-type Worker = (Sender<Command>, Receiver<StoreEvent>, Arc<AtomicBool>);
-
-fn spawn_worker() -> Result<Worker, Box<dyn std::error::Error>> {
+fn spawn_worker() -> Result<Wires, Box<dyn std::error::Error>> {
     let backend = Arc::new(SystemBackend::new(
         ultar_store::source::from_env(),
         bus_socket().map(PathBuf::from),
     )?);
-    let cancel = backend.cancel_flag();
+    let (cancel, token) = (backend.cancel_flag(), backend.token_slot());
     let (event_tx, event_rx) = mpsc::channel::<StoreEvent>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     std::thread::spawn(move || {
@@ -223,7 +251,12 @@ fn spawn_worker() -> Result<Worker, Box<dyn std::error::Error>> {
             });
         }
     });
-    Ok((cmd_tx, event_rx, cancel))
+    Ok(Wires {
+        cmd_tx,
+        event_rx,
+        cancel,
+        token,
+    })
 }
 
 /// Builds the page anew. That clears the input state; the caret stays in the search field while
@@ -289,7 +322,7 @@ fn event_loop(
             if matches!(store_action, StoreAction::Cancel) {
                 wires.cancel.store(true, Ordering::Relaxed);
             }
-            wires.send(store.act(store_action));
+            wires.send_from(win, store.act(store_action))?;
             dirty = true;
         }
         if win.window().close_requested() {

@@ -14,6 +14,7 @@ use ultar_ringe::nvme::{cid_of, einordnen, Eintrag};
 /// Completions passed over because they answered an earlier command (whose wait ran out).
 pub static STALE: AtomicU64 = AtomicU64::new(0);
 
+mod pflege;
 mod start;
 use start::{Ende, Steuerung};
 
@@ -174,6 +175,15 @@ impl Q {
         self.sq_tail = (self.sq_tail + 1) % QN;
     }
 
+    /// The entry at the head of the completion queue was read: its place is the controller's again.
+    fn weiter(&mut self) {
+        self.cq_head = (self.cq_head + 1) % QN;
+        if self.cq_head == 0 {
+            self.phase = !self.phase;
+        }
+        w32(self.cq_db, self.cq_head as u32);
+    }
+
     /// Rings the doorbell for the commands put so far and waits for the completions of the `n`
     /// commands with ids `first, first + 1, …` (wrapping), in any order. A completion of an earlier
     /// command whose wait ran out is passed over as in [`Q::run`].
@@ -199,11 +209,7 @@ impl Q {
             let id = dw3 as u16;
             let want = if id.wrapping_sub(first) < n { id } else { id.wrapping_add(1) };
             let entry = einordnen(r32(c), r32(c + 8), dw3, want, self.qid, QN);
-            self.cq_head = (self.cq_head + 1) % QN;
-            if self.cq_head == 0 {
-                self.phase = !self.phase;
-            }
-            w32(self.cq_db, self.cq_head as u32);
+            self.weiter();
             match entry {
                 Eintrag::Meiner(a) => {
                     left -= 1;
@@ -250,11 +256,7 @@ impl Q {
                 break;
             }
             let entry = einordnen(r32(c), r32(c + 8), r32(c + 12), cid, self.qid, QN);
-            self.cq_head = (self.cq_head + 1) % QN;
-            if self.cq_head == 0 {
-                self.phase = !self.phase;
-            }
-            w32(self.cq_db, self.cq_head as u32);
+            self.weiter();
             match entry {
                 Eintrag::Meiner(a) if a.status == 0 => return Ok(a.dw0),
                 Eintrag::Meiner(a) => return Err(Ende::Fehler(a.status)),
@@ -419,6 +421,9 @@ impl BlockDev for Nvme {
             self.rw(0x01, lba + (i * per) as u64, chunk.len())?;
         }
         Ok(())
+    }
+    fn pflege(&mut self, what: crate::rawpart::platte::Pflege, data: &mut [u8]) -> Option<Result<usize>> {
+        Nvme::pflege(self, what, data)
     }
     fn write_many(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
         if self.big == 0 {

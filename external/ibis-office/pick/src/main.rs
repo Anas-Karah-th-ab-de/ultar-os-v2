@@ -3,8 +3,9 @@
 //!
 //! Environment: `ULTAR_COMPOSITOR` (or `ULTAR_COMPOSITOR_SOCKET`) – the compositor's
 //! socket; `ULTAR_APP_ID` – the app id of the office cell; `ULTAR_AREAS` – where the granted
-//! areas are (default `/areas`); `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`,
-//! `ULTAR_FONT_SIZE` – language and look of the session.
+//! areas are (default `/areas`); `ULTAR_BUS_SOCKET` – the bus with the launcher, for the
+//! system's own choice of a file; `HOME` – the app's own data; `ULTAR_LANG`,
+//! `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE` – language and look of the session.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use ultar_i18n::Lang;
 use ultar_office_pick::args::{self, Request};
+use ultar_office_pick::bridge::{self, Launcher};
 use ultar_office_pick::output::{Answer, EXIT_CANCELLED, EXIT_ERROR};
 use ultar_office_pick::place::{Roots, DEFAULT_AREAS};
 use ultar_office_pick::App;
@@ -28,6 +30,17 @@ const APP_ID: &str = "office-suite";
 
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+/// The system's own choice of a file; `None`: not for this request or not here.
+fn system_choice(request: &Request) -> Option<Result<Answer, String>> {
+    let app_id = var("ULTAR_APP_ID").unwrap_or_else(|| APP_ID.to_owned());
+    let areas = var("ULTAR_AREAS").unwrap_or_else(|| DEFAULT_AREAS.to_owned());
+    let copies = PathBuf::from(var("HOME")?).join("picked");
+    let launcher = Launcher::connect(&PathBuf::from(var("ULTAR_BUS_SOCKET")?), &app_id)?;
+    let roots = Roots::open(&PathBuf::from(areas));
+    let answer = bridge::answer(request, &roots, &copies, &launcher)?;
+    Some(answer.map_err(|e| e.key().to_owned()))
 }
 
 /// Shows the dialog until it ends; the answer is not printed here.
@@ -81,7 +94,7 @@ fn main() -> ExitCode {
             return ExitCode::from(args::EXIT_USAGE);
         }
     };
-    match run(request) {
+    match system_choice(&request).unwrap_or_else(|| run(request)) {
         Ok(answer) => {
             let mut out = std::io::stdout().lock();
             let written = out

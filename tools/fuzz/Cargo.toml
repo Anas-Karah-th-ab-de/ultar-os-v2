@@ -8,7 +8,7 @@ edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
 publish = false
-description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages, network protocols, the system bus, USB devices and the kernel's netlink"
+description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages, network protocols, the system bus, USB devices, the kernel's netlink and TCP"
 
 [package.metadata]
 cargo-fuzz = true
@@ -38,6 +38,8 @@ ultar-uac = { path = "../../drivers/kernel/uac" }
 ultar-usbnetz = { path = "../../drivers/kernel/usbnetz" }
 # netlink: the WLAN scan results the fuzzer hands the kernel's genl.rs
 ultar-iwl = { path = "../../drivers/kernel/iwl" }
+# TCP segments: options, acknowledgements with their reports, whole transfers over a bad way
+ultar-tcp = { path = "../../drivers/kernel/tcp" }
 # RAR archives as Files' unpacker process reads them (apps/ultar-files/src/bin/ultar-unrar.rs); pinned alike
 rarchive = "=0.1.2"
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
@@ -130,6 +132,13 @@ bench = false
 [[bin]]
 name = "netlink"
 path = "fuzz_targets/netlink.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tcp"
+path = "fuzz_targets/tcp.rs"
 test = false
 doc = false
 bench = false

@@ -9,7 +9,7 @@ use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
-use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
@@ -18,6 +18,7 @@ use ultar_bus::messages::settings::{
 use ultar_bus::messages::sysdialog::{
     AskConsent, AskOwner, AskPermission, Authenticate, Decision, PermissionReply,
 };
+use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_dialog_core::{Answer, Question};
@@ -199,6 +200,9 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
     } else if let Ok(a) = request.decode::<AskOwner>() {
         // only voice control doubts who is there
         ultar_dialog_core::may_ask_owner(caller).then_some(Question::Owner(a))
+    } else if let Ok(p) = request.decode::<AskDrivePassword>() {
+        // the same for a drive's password: the drive service alone
+        (caller == ultar_dialog_core::DRIVE_SERVICE).then_some(Question::DrivePassword(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -224,9 +228,10 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
             accept: true,
             passkey: Some(n),
         }),
-        Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
+        Answer::Handoff(decision) => call.reply(&decision),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
         Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+        Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
     };
 }

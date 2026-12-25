@@ -1,7 +1,8 @@
 //! The files channel of apps from other systems (OFFEN-PLAN 9.6d, `docs/integration/file-picker.md`).
 //!
-//! Their cell has no bus. The launcher gives the bridge in the cell of a Linux or Windows program
-//! one connected socket as its standard input ([`ultar_bus::cellfiles`]); over it the app asks for
+//! Their cell has no bus. The launcher gives the bridge in the cell one connected socket
+//! ([`ultar_bus::cellfiles`]): a Linux or Windows program's as its standard input, an Android app's
+//! ahead of the lines its runtime reads there. Over it the app asks for
 //! a file as a native one does with `launcher.pick`, and saves with `save_begin`/`save_end`. The
 //! rights are those of a native app: the person chooses in the Files window with the system's
 //! frame, the app gets that one file open and no path, only while its window runs. Who asks is
@@ -45,12 +46,9 @@ impl Starter {
     }
 }
 
-/// Whether the app `key` gets the channel: the window of a Linux or Windows program. An Android
-/// app's standard input is its runtime's ([`crate::instances::relays`]).
+/// Whether the app `key` gets the channel: the window of an app from another system.
 pub(crate) fn has_channel(key: &Key) -> bool {
-    key.1 == Role::Ui
-        && crate::foreign::is_foreign_id(&key.0)
-        && !crate::foreign::is_android_id(&key.0)
+    key.1 == Role::Ui && crate::foreign::is_foreign_id(&key.0)
 }
 
 /// Answers the questions of one cell until it closes its end. `pick` asks the person.
@@ -143,16 +141,14 @@ impl Launcher {
             return;
         }
         let (launcher, caller) = (Arc::clone(self), caller.to_owned());
-        let lost = asker.stream.try_clone().map(|stream| CellAsker {
-            stream,
-            id: asker.id,
-        });
+        let lost = asker.again();
         let queued = self.starter.run(Box::new(move || {
-            let start = |uri: &str| crate::service::start_picker(&launcher, &caller, uri);
+            let start =
+                |uri: &str, own| crate::service::start_picker(&launcher, &caller, (uri, own));
             let handover = &launcher.handover;
             handover.pick_from_cell(&caller, (purpose, &name), asker, &start);
         }));
-        if let (false, Ok(lost)) = (queued, lost) {
+        if let (false, Some(lost)) = (queued, lost) {
             lost.say(&Answer::Refused, None);
         }
     }
@@ -169,7 +165,7 @@ mod tests {
         assert!(has_channel(&key("foreign.deb-mousepad", Role::Ui)));
         assert!(has_channel(&key("foreign.exe-notepad", Role::Ui)));
         assert!(!has_channel(&key("foreign.deb-mousepad", Role::Service)));
-        assert!(!has_channel(&key("foreign.apk-chat", Role::Ui)));
+        assert!(has_channel(&key("foreign.apk-chat", Role::Ui)));
         assert!(!has_channel(&key("editor", Role::Ui)));
     }
 }
