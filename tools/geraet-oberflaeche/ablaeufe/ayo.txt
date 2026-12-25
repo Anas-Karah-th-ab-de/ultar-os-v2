@@ -68,7 +68,7 @@ foto antwort
 fehlt Erlaubst du das
 helfer? ^antwort agent
 helfer? tool=(sheet_write|office_change) .*outcome=done
-root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
+root? OK +5\.9 ausgaben.xlsx: 42\b :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
