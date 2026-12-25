@@ -85,7 +85,7 @@ pub(super) fn init(t: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev])
     super::ROOT.store(built.devtab, Ordering::Relaxed);
     let mut ok = 0;
     for (i, u) in units.iter().enumerate() {
-        match unit::enable(u, built.devtab, &built.dids) {
+        match unit::enable(u, built.devtab, (&built.dids, &built.reqs)) {
             Ok(np) => {
                 ok += 1;
                 if np {

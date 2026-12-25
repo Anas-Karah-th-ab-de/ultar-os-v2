@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **13 Tafeln, 166 klickbare Elemente**, davon 43 neue Aktionen.
+Gesamt: **18 Tafeln, 244 klickbare Elemente**, davon 49 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -24,6 +24,11 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [PdfHeldPhone](vorschau/PdfHeldPhone.png) | 11.3 | PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [PdfSignField](vorschau/PdfSignField.png) | 11.3 | PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [MediaEmpty](vorschau/MediaEmpty.png) | 9.7a | Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [LeaveSession](vorschau/LeaveSession.png) | 1.6 | Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [LockedOthers](vorschau/LockedOthers.png) | 1.6 | Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [LoginOpening](vorschau/LoginOpening.png) | 1.6 | Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactSignOut](vorschau/CompactSignOut.png) | 1.6 | Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactSignIn](vorschau/CompactSignIn.png) | 1.6 | Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [TasksPerformance](vorschau/TasksPerformance.png) | 11.22 | Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [TasksPerformancePhone](vorschau/TasksPerformancePhone.png) | 11.22 | Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactHomeLow](vorschau/CompactHomeLow.png) | 7.35 | Handy 360 × 760 · dunkel · Arabisch: eine volle Seite steht enger (Zellen 80, Abstände 8), damit drei Reihen und die Favoritenzeile über der Navigationsleiste Platz haben (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 24 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -213,6 +218,109 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 2 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## LeaveSession (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `desk.leave.cancel` | Nothing ends and the session stays (has the focus; Escape does the same). | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 2 | تبديل المستخدم | `desk.leave.confirm` | Every app is asked to close its windows, one with unsaved work asks its own question first. Then the session ends; whoever signs in next finds only their own files, app data, settings and notifications. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 3 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
+| 4 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
+| 5 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
+| 6 | الصور | `files.place` | Opens the place in this window. | vorhanden |
+| 7 | الموسيقى | `files.place` | Opens the place in this window. | vorhanden |
+| 8 | إخراج ذاكرة USB | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 9 | ذاكرة USB | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 10 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 11 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 12 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | vorhanden |
+| 13 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 14 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 15 | فواتير | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 16 | تقرير.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 17 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 18 | مخطط.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 19 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 20 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 21 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 22 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 23 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 24 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 25 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 26 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 27 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 28 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 29 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 30 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 31 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 32 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 33 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 34 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 35 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 36 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 37 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 38 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 39 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 40 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 41 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 42 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## LockedOthers (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Show password | `login.show` | Shows or hides the typed password while pressed. | vorhanden |
+| 2 | Password of Anas | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | vorhanden |
+| 3 | Sign in | `login.submit` | Signs in. | vorhanden |
+| 4 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | vorhanden |
+| 5 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 6 | Accessibility | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | vorhanden |
+| 7 | Power options | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | vorhanden |
+
+## LoginOpening (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | أنس | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | vorhanden |
+| 2 | ليلى | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | vorhanden |
+| 3 | سامر | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | vorhanden |
+| 4 | إظهار كلمة المرور | `login.show` | Shows or hides the typed password while pressed. | vorhanden |
+| 5 | كلمة مرور ليلى | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | vorhanden |
+| 6 | تسجيل الدخول | `login.submit` | Signs in. | vorhanden |
+| 7 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 8 | تسهيلات الاستخدام | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | vorhanden |
+| 9 | خيارات الطاقة | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | vorhanden |
+
+## CompactSignOut (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 2 | إلغاء | `mobile.power.cancel` | Closes the question; nothing ends. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 4 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | vorhanden |
+| 5 | كل التطبيقات | `mobile.apps` | Opens all apps (a swipe up on the home screen does the same). | vorhanden |
+| 6 | المتصفح | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 7 | متجر Ultar | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 8 | الهاتف | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 9 | الملفات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 10 | محرر النصوص | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 11 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 12 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactSignIn (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Anas | `mobile.signin.user` | Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 2 | Samer | `mobile.signin.user` | Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 3 | Back | `mobile.signin.back` | Back to the lock screen; what was typed is forgotten. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 4 | Show password | `login.show` | Shows or hides the typed password while pressed. | vorhanden |
+| 5 | Password of Layla | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | vorhanden |
+| 6 | Sign in | `login.submit` | Signs in. | vorhanden |
+| 7 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | vorhanden |
 
 ## TasksPerformance (7)
 

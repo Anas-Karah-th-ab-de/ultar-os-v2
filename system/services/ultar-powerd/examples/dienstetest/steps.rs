@@ -66,6 +66,7 @@ fn lock_screen(run: &Run) -> Result<(Client, Arc<AtomicU32>), String> {
 }
 
 fn sign_in(run: &Run, lock: &Client, shell: &Client) -> Result<(), String> {
+    crate::launcher::play(run)?;
     let installer = run.client("system.installer")?;
     let first = SetSecret {
         user: "amal".into(),

@@ -2496,6 +2496,50 @@ note = "Entwurf Welle 4"
 
 # medien-w4: Ende
 
+# personen-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/personen.py)
+[action."desk.leave.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/leave.rs, platform/ultar-desktop/src/shell/leave.rs"
+test = "platform/ultar-desktop/tests/leave.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; has the focus, Escape does the same"
+
+[action."desk.leave.confirm"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/leave.rs, platform/ultar-desktop/src/model/leave.rs, system/core/ultar-launcher/src/people"
+test = "platform/ultar-desktop/tests/{leave,leave_windows,e2e_person}.rs, tools/personen-e2e/tests/personen_e2e.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; without open apps nobody is asked; the windows are asked to close first"
+
+[action."mobile.power.cancel"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.power.signout"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/model/session.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4; only where somebody else has an account"
+
+[action."mobile.signin.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/lib.rs (back)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.signin.user"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/session.rs (offers_people)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:2"
+note = "Entwurf Welle 4; a locked session offers nobody else"
+# personen-w4: Ende
+
 [action."mobile.page"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs (dots), src/view/fit.rs (rows of a page)"

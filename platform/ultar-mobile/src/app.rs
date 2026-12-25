@@ -287,15 +287,21 @@ impl MobileApp {
             }
         }
         if changed {
-            let focus = self.ui.focused();
-            self.rebuild()?;
-            if self.model.screen == Screen::Search {
-                if let (Some(id), Some(_)) = (self.built.search, focus) {
-                    self.ui.focus(id)?;
-                }
-            }
+            self.rebuild_typing()?;
         }
         Ok(effects)
+    }
+
+    /// Builds the screen again; who types in the search goes on typing.
+    fn rebuild_typing(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused();
+        self.rebuild()?;
+        if self.model.screen == Screen::Search {
+            if let (Some(id), Some(_)) = (self.built.search, focus) {
+                self.ui.focus(id)?;
+            }
+        }
+        Ok(())
     }
 
     /// A drag ended: an app dropped on the home screen moves, else a drag that means a click
