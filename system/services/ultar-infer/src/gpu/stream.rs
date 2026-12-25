@@ -188,8 +188,7 @@ impl<'a> Session<'a> {
         })
     }
 
-    /// Wovon die Länge der Entwürfe abhängt: von ihrer Sicherheit (so im Dienst) oder, mit `None`, davon, wie viele
-    /// zuletzt angenommen wurden. Die Ausgabe ist dieselbe.
+    /// Länge der Entwürfe nach ihrer Sicherheit (so im Dienst) oder (`None`) nach den zuletzt angenommenen
     pub fn set_gate(&mut self, gate: Option<Gate>) {
         if let Some(t) = self.mtp.as_mut() {
             t.gate = gate;
