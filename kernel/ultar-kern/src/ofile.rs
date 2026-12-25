@@ -14,6 +14,7 @@ mod dir;
 mod durable;
 mod gone;
 mod large;
+mod late;
 mod made;
 mod node;
 pub use again::reopen;
@@ -21,6 +22,7 @@ pub use dir::{getdents, OpenDir};
 pub use durable::{close, fsync, settle, syncfs};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
+pub use late::description;
 pub use node::{is_open, leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
 
 /// The file at `path`: the node of whoever has it open or mapped, or a new one. `None`: no memory.
@@ -201,6 +203,8 @@ pub struct OpenFile {
     pos: AtomicU64,
     /// A file the kernel makes (made.rs); `None`: one that is stored.
     made: Option<made::Made>,
+    /// Its maker need not wait for the medium (late.rs).
+    late: bool,
 }
 
 /// An open description of a memory object: its position, shared by `dup` and `fork`, and the file whose
@@ -233,7 +237,7 @@ impl Drop for MemFile {
 impl OpenFile {
     fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
         let node = content.lock().node.clone();
-        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None })
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None, late: false })
     }
 
     /// A description of `path` at position 0: the content of an open of the same file if there is
@@ -389,7 +393,8 @@ impl OpenFile {
         c.dirty = false;
         let (path, data) = (self.node.path()?, c.data.clone());
         drop(c);
-        let stored = crate::fs::store_file_res(&path, data);
+        let store = if self.may_wait(&path) { crate::fs::store_file_late } else { crate::fs::store_file_res };
+        let stored = store(&path, data);
         if stored.is_err() {
             self.content.lock().dirty = true;
         }

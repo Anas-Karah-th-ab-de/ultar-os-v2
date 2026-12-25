@@ -1837,7 +1837,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
             crate::ftime::entry(&path);
-            let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
+            let Some(of) = crate::ofile::OpenFile::open_new(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
         }

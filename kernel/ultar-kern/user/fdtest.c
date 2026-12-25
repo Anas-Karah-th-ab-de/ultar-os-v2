@@ -21,7 +21,7 @@
 //     record locks: fdtest-bereich.c),
 //  9. poll and select look at every descriptor of their list (fdtest-warten.c), 10. what was sent and is never
 // received is closed (fdtest-unterwegs.c), 11. every open of /proc has its own bytes (fdtest-gemacht.c), 12. the times
-// of files and folders (fdtest-zeit.c).
+// of files and folders (fdtest-zeit.c), 13. on a disk: whose files `close` does not wait for (fdtest-spaet.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -571,7 +571,7 @@ int main(int argc, char **argv) {
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
-    if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), times(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), times(argv[2]), late(argv[2]), verdict();
     if (argc > 2 && !strcmp(argv[1], "zeit")) return times(argv[2]), verdict();
     if (argc > 2 && !strncmp(argv[1], "zeit-", 5)) return times_kept(argv[2], !strcmp(argv[1], "zeit-pruefen")), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());
