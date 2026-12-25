@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
 """bedienen.py <ablauf.txt> [marke ...]: bedient ein Ultar-Gerät (oder die Probe-VM) über den Entwicklerzugang nach einer Liste von Schritten.
-<<<<<<< HEAD
-Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); kann sie nicht (Sperrbildschirm) oder ist
-GUI_LESEN=tesseract gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
-=======
 Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); antwortet sie nicht oder ist GUI_LESEN=tesseract
 gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
->>>>>>> offen/w4-esp
 Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweite; „ziel b“ wechselt hin, jeder Abschnitt beginnt bei „a“.
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
@@ -22,19 +17,13 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
-<<<<<<< HEAD
-  frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
-  helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
-  ziel a|b               ab hier das erste oder das zweite Gerät bedienen
-  merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
-                         danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
-=======
   ziel a|b               ab hier das erste oder das zweite Gerät bedienen
   merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
                          `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
->>>>>>> offen/w4-esp
+  frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
+  helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -101,19 +90,6 @@ def geraet():
     LESER[1] = 0; tt = [l.split(None, 5) for l in o.splitlines()]
     return [(int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]) for t in tt if len(t) == 6]
 def zeilen():
-<<<<<<< HEAD
-    if LESER[0] != "tesseract":
-        for _ in range(12):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab, dann ist sie noch beschäftigt
-            rc, o = roh("lesen"); out = []
-            if not re.search("timed out|Busy", o): break
-            time.sleep(2)
-        if not rc and not o.startswith("fehler:"):
-            for l in o.splitlines():
-                t = l.split(None, 5)
-                if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
-            return out
-        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- diesmal tesseract)")   # den Sperrbildschirm gibt es ihr nicht
-=======
     if LESER[0] != "tesseract" and LESER[1] < 3:
         z = geraet()
         if z is not None: return z
@@ -129,7 +105,6 @@ def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersie
                 if n in offen: offen.remove(n); rand.append(n)
         if 4 < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
->>>>>>> offen/w4-esp
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
     for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6]]:
@@ -192,30 +167,6 @@ def kennwort():
     rc, o = roh("text " + pw)
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
-<<<<<<< HEAD
-def anmelden():
-    bef("taste esc"); time.sleep(1)
-    if not funde("Kennwort von") and not (time.sleep(2) or funde("Kennwort von")): return "schon angemeldet"
-    kennwort(); time.sleep(4); t = time.time()
-    while funde("Kennwort von"):
-        if funde("Falsches Kennwort"): raise Fehler("Kennwort abgelehnt (die Datei in GUI_KENNWORT ist von einer früheren Einrichtung?)")
-        if time.time() - t > 60: raise Fehler("der Sperrbildschirm blieb")
-        time.sleep(1)
-    return ""
-def neu():
-    root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
-def frage(r):
-    t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
-    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Den Assistenten fragen", 25)
-    bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
-    while True:
-        zl = zeilen()
-        if not any(funde(p, zl) for p in ("Denkt nach", "Sprachmodell wird geladen")): return time.time() - beginn
-        if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
-        time.sleep(1)
-def schritte():
-    return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
-=======
 WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
 def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm nicht liest; die Eingabetaste führt von der Uhr zum Kennwortfeld
     for v in range(4):
@@ -235,7 +186,17 @@ def esp(was, neben):
     if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
->>>>>>> offen/w4-esp
+def frage(r):
+    t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
+    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Den Assistenten fragen", 25)
+    bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
+    while True:
+        zl = zeilen()
+        if not any(funde(p, zl) for p in ("Denkt nach", "Sprachmodell wird geladen")): return time.time() - beginn
+        if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
+        time.sleep(1)
+def schritte():
+    return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
 def merke(name, muster, cmd):
     t = time.time()
     while True:
@@ -293,19 +254,12 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
-<<<<<<< HEAD
-            elif w == "ziel": ziel(r); sag(f"   ziel {r}")
-            elif w == "merke":
-                n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
-            elif w == "anmelden": sag("   anmelden", anmelden())
-=======
             elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
             elif w == "lege": lege(r); sag(f"   lege {r}")
             elif w == "ziel": ziel(r); sag(f"   ziel {r}")
             elif w == "merke":
                 n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
             elif w == "anmelden": anmelden(); sag("   anmelden")
->>>>>>> offen/w4-esp
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
