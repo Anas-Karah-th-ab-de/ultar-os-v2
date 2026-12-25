@@ -475,11 +475,12 @@ fn the_calendar_says_when_the_day_could_not_be_read() {
         h.shell.d.svc.more.day_unread = unread;
         h.click_bar(Target::Clock);
         let tree = h.popup.as_mut().unwrap().view.ui.a11y_tree();
-        let names = tree.iter().filter_map(|n| n.name.as_ref());
-        let names: Vec<_> = names.map(|l| l.resolve(&h.shell.tr).into_owned()).collect();
+        let labels = (tree.iter()).flat_map(|n| [&n.name, &n.value, &n.description]);
+        let said = labels.flatten().map(|l| l.resolve(&h.shell.tr));
+        let said: Vec<String> = said.map(|text| text.into_owned()).collect();
         h.click_bar(Target::Clock);
         ["No appointments today", "Appointments could not be read"]
-            .map(|text| names.iter().any(|name| name == text))
+            .map(|text| said.iter().any(|line| line == text))
     };
     assert_eq!(says(None), [true, false]);
     assert_eq!(says(Some((2026, 11, 22))), [false, true]);

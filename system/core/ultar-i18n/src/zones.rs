@@ -1,7 +1,8 @@
 //! The time zones a clock can go by without a zone file (`zones.txt`, made by `zones.py`): each
 //! with the rule in force now, as the zone files end with it (POSIX `TZ`): `CET-1CEST,M3.5.0,M10.5.0/3`
-//! is an hour ahead of UTC, two from the last Sunday of March until the last of October. What
-//! was before – another rule, another offset – only a zone file knows.
+//! is an hour ahead of UTC, two from the last Sunday of March until the last of October. Only a
+//! zone file knows what was before – another rule, another offset – and a single year that is
+//! different (Cuba keeps its summer time in the winter of 2026).
 
 use crate::tz::{days_from_civil, year_of};
 
@@ -204,31 +205,28 @@ mod tests {
         assert!(has("Asia/Tokyo") && !has("Tokyo") && !has("") && !has("CET-1"));
     }
 
-    /// Where this computer has zone files they say the same, hour by hour for two years, for
-    /// every kind of rule: the last Sunday, the second, a Saturday at 24:00, half an hour of
-    /// summer, the day before (Greenland), the day after (Jerusalem), the southern summer.
+    /// The days of 2027 on which the clock is set there and back (UTC), and the hours it is ahead
+    /// between them and before: the last Sunday, the second, a Saturday at 24:00, the evening
+    /// before (Greenland, Lebanon), 26 hours after midnight (Jerusalem), a Thursday's end
+    /// (Egypt), half an hour of summer, and the southern summer.
     #[test]
-    fn the_zone_files_say_the_same() {
-        for zone in [
-            "Europe/Berlin",
-            "America/New_York",
-            "America/Santiago",
-            "America/Nuuk",
-            "America/Havana",
-            "Australia/Lord_Howe",
-            "Asia/Jerusalem",
-            "Asia/Beirut",
-            "Pacific/Auckland",
-            "Pacific/Chatham",
+    fn the_clock_is_set_on_its_day_at_its_hour() {
+        let at = |(month, day, time)| utc(2027, month, day, time / 100) + time % 100 * 60;
+        for (zone, there, back, between, before) in [
+            ("Europe/Berlin", (3, 28, 100), (10, 31, 100), 2.0, 1.0),
+            ("America/New_York", (3, 14, 700), (11, 7, 600), -4.0, -5.0),
+            ("America/Nuuk", (3, 28, 100), (10, 31, 100), -1.0, -2.0),
+            ("Asia/Beirut", (3, 27, 2200), (10, 30, 2100), 3.0, 2.0),
+            ("Asia/Jerusalem", (3, 26, 0), (10, 30, 2300), 3.0, 2.0),
+            ("Africa/Cairo", (4, 29, 2200), (10, 28, 2100), 3.0, 2.0),
+            ("America/Santiago", (4, 4, 300), (9, 5, 400), -4.0, -3.0),
+            ("Australia/LHI", (4, 3, 1500), (10, 2, 1530), 10.5, 11.0),
+            ("Pacific/Chatham", (4, 3, 1400), (9, 25, 1400), 12.75, 13.75),
         ] {
-            let Ok(file) = std::fs::read(format!("/usr/share/zoneinfo/{zone}")) else {
-                return;
-            };
-            for hour in 0..2 * 365 * 24 {
-                let unix = utc(2026, 12, 1, hour);
-                let table = offset(zone, unix);
-                assert_eq!(table, crate::tz::tzif_offset(&file, unix), "{zone} {unix}");
-            }
+            let ahead = |unix| offset(zone, unix).map(|o| f64::from(o) / 3600.0);
+            let around = |set: i64| (ahead(set - 1), ahead(set));
+            assert_eq!(around(at(there)), (Some(before), Some(between)), "{zone}");
+            assert_eq!(around(at(back)), (Some(between), Some(before)), "{zone}");
         }
     }
 }
