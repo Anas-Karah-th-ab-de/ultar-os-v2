@@ -109,9 +109,9 @@ store.updates.rollback-only-offline = التراجع متاح عندما يوج�
 # تثبيت من ملف
 store.file.title = تثبيت من ملف
 store.file.desc = ملف حزمة (‎.uap‎) على ذاكرة USB أو في مجلد: تُفحص توقيعه أولاً، ولا يُثبَّت شيء قبل أن ينجح الفحص.
-store.file.pick = اختر ملفاً من المصادر
+store.file.pick = اختيار ملف من المصادر
 store.file.not-signed = هذه الحزمة غير موقَّعة أو توقيعها غير معروف؛ لا يمكن تثبيتها.
-store.file.check = افحص التوقيع وعرّف بالحزمة
+store.file.check = فحص التوقيع وعرض الحزمة
 store.file.info = {name} · الإصدار {version} · {size}
 store.file.empty = لا توجد ملفات حزم في المصادر المحلية.
 
@@ -194,7 +194,7 @@ store.remove.cancel = إلغاء
 store.cancel.dialog = إلغاء التثبيت؟
 store.cancel.dialog.desc = لم يُكتب شيء بعد؛ يمكن إعادة المحاولة في أي وقت.
 store.cancel.keep = متابعة الانتظار
-store.cancel.go = ألغِ التثبيت
+store.cancel.go = إلغاء التثبيت
 
 # الصلاحيات بلغة واضحة (تُقرأ أسماؤها من مفاتيح الكتالوج عند الحاجة)
 store.perm.files = الملفات
