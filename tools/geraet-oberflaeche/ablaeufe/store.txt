@@ -17,22 +17,26 @@ warte =Öffnen :: 120
 da =Entfernen
 foto eingebaut
 root? km-code-craft.appbuilder 0\.9\.0 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep appbuilder
-== 2.13 Zurück zur vorigen Fassung
+== 2.13 Zurück zur vorigen Fassung (Seite der App von außen geöffnet, wie „Details im Store“)
 root? aufgehoben 0.0.1 OK :: ulaunch stop km-code-craft.appbuilder; sh /data/ultar/entwickler-heim/store/geraet-store.sh fassung km-code-craft.appbuilder
 app store store://app/km-code-craft.appbuilder
-warte KM Code Craft :: 40
-rolle 0.6 0.6 6
-warte Zurück zu 0.0.1
-da Auf diesem Gerät aufgehoben
+warte Auf diesem Gerät aufgehoben :: 40
+da Version 0.0.1
 foto karte
-klick =Zurück zu 0.0.1
-warte Zurückgehen
+klick Zurück zu 0.0.1
+warte wird entfernt
 foto frage
-lies
 klick =Zurückgehen
-pause 3
+warte Verwalter-Berechtigung :: 60
+kennwort
+warte Nicht aufgehoben :: 60
 foto danach
-lies
+root? km-code-craft.appbuilder 0\.0\.1 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep appbuilder
+root? ^((?!aufgehoben).)*$ :: sh /data/ultar/entwickler-heim/store/geraet-store.sh lage | grep -c aufgehoben | sed 's/^0$/nichts mehr/;s/^[1-9].*/noch aufgehoben/'
+app km-code-craft.appbuilder
+pause 3
+foto app
+root? running :: ulaunch list | grep appbuilder
 == 9.11 WLAN-Code in den Einstellungen
 root ulaunch --lang de start settings 'settings://wifi/join?ssid=Pruefnetz&security=wpa2&password=pruefwort1&hidden=0'
 warte Pruefnetz :: 20

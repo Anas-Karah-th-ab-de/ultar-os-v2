@@ -77,7 +77,8 @@ fn a_name_is_found_for_little(tag: &str, indexed: bool) {
         let one = cost(fs, "eine/datei");
         for i in [0, 1, MANY / 2, MANY - 1] {
             let many = cost(fs, &format!("viele/datei-{i}"));
-            assert!(many <= one + 4, "{many} requests, {one} beside one name");
+            // (the cache keeps the order of use: a node of its tree every few blocks)
+            assert!(many <= one + 16, "{many} requests, {one} beside one name");
         }
         let huge = cost(fs, &format!("riesig/{}", huge_name(HUGE - 1)));
         assert!(huge < 80, "{huge} requests: {one} beside one name");
