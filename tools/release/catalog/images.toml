@@ -27,7 +27,7 @@ id = "files"
 [app.permissions.reason]
 ar = "يفتح صورك في الأماكن التي سمحت بها، للعرض فقط"
 en = "Opens your pictures in the places you allowed, to look only"
-de = "Öffnet Ihre Bilder an den freigegebenen Orten, nur zum Ansehen"
+de = "Öffnet deine Bilder an den freigegebenen Orten, nur zum Ansehen"
 [[app.permissions]]
 id = "network.none"
 [app.permissions.reason]

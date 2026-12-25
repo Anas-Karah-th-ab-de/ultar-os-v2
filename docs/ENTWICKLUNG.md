@@ -39,6 +39,7 @@ Außer der Markierungszeile pusht niemand ohne Auftrag des Inhabers.
 |---|---|
 | Abhängigkeiten nur nach unten | `ultar-check layers` |
 | Kein Text im Code; Texte über Sprachschlüssel, Arabisch zuerst | `ultar-check text`, i18n-Prüfung |
+| Deutsche Texte sagen „du“, klein geschrieben, nie „Sie“ oder „Ihr“, auch nicht als Fürwort am Satzanfang. Die Website sagt „Sie“, Ultar Office bisher auch | i18n-Prüfung (`ultar-i18n-check`), Tests für Handbuch und Store-Texte |
 | Keine Abstürze durch `unwrap` oder `expect` außerhalb von Tests | `ultar-check unwrap` |
 | `unsafe` nur mit `// SAFETY:` und Begründung | `ultar-check` |
 | Dateien höchstens 600 Zeilen, Warnung ab 400 | `ultar-check size` |
