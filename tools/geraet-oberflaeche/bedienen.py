@@ -167,7 +167,7 @@ def merke(name, muster, cmd):
         time.sleep(1)
 def frage(r):
     t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
-    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Den Assistenten fragen", 25)
+    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Was ist auf dem Bildschirm", 25)
     bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
     while True:
         zl = zeilen()
