@@ -9,12 +9,12 @@
 //! "undo" takes it back before that.
 
 use crate::app::App;
-use crate::edit::{error_key, now, ChangeWork, EditAsk};
+use crate::edit::{error_key, now, ChangeWork, Changed, EditAsk};
 use crate::look;
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::docsign::{SignOutcome, SignPdf};
-use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
+use ultar_bus::messages::docsign::{SignOutcome, SignPdf, SignPdfReply, TimeStamp};
+use ultar_bus::messages::{sysdialog, timestamp};
 use ultar_bus::Client;
 use ultar_i18n::calendar::Date;
 use ultar_i18n::datefmt::{format_date_ordered, format_time, ClockStyle, DateOrder};
@@ -24,24 +24,25 @@ use ultar_ui::ui::UiError;
 
 /// Who makes the signature: the signing service on the bus, a stand-in in tests.
 pub trait SignPort: Send + Sync {
-    /// The CMS signature over `digest` for the document named `document` (asks the person).
-    fn sign(&self, digest: [u8; 32], document: &str) -> SignOutcome;
+    /// The CMS signature over `digest` for the document named `document` (asks the person),
+    /// and whether it carries a time stamp.
+    fn sign(&self, digest: [u8; 32], document: &str) -> SignPdfReply;
 }
 
 /// The signing service on the bus.
 pub struct BusSigner(pub Client);
 
 impl SignPort for BusSigner {
-    fn sign(&self, digest: [u8; 32], document: &str) -> SignOutcome {
+    fn sign(&self, digest: [u8; 32], document: &str) -> SignPdfReply {
         let call = SignPdf {
             digest: digest.to_vec(),
             document: document.to_owned(),
         };
-        // the service waits for the person in the system dialog: a little longer than it
-        let wait = Duration::from_millis(CALL_TIMEOUT_MS + 5_000);
-        self.0
-            .call(&call, wait)
-            .map_or(SignOutcome::Failed, |r| r.outcome)
+        // the service waits for the person in the system dialog and then for the time stamp:
+        // a little longer than both
+        let both = sysdialog::CALL_TIMEOUT_MS + timestamp::CALL_TIMEOUT_MS;
+        let reply = self.0.call(&call, Duration::from_millis(both + 5_000));
+        reply.unwrap_or_else(|_| SignOutcome::Failed.into())
     }
 }
 
@@ -85,10 +86,17 @@ impl App {
                 stamp: &stamp,
             };
             let prepared = prepare(&bytes, &who).map_err(error_key)?;
-            match port.sign(prepared.digest(), &document) {
-                SignOutcome::Signed(cms) => prepared.finish(&cms).ok_or("pdf.sign.failed"),
-                other => Err(refused_key(&other)),
-            }
+            let reply = port.sign(prepared.digest(), &document);
+            let SignOutcome::Signed(cms) = reply.outcome else {
+                return Err(refused_key(&reply.outcome));
+            };
+            let say = match reply.time_stamp {
+                TimeStamp::None => None,
+                TimeStamp::Made => Some("pdf.sign.done_stamped"),
+                TimeStamp::Missing => Some("pdf.sign.done_unstamped"),
+            };
+            let bytes = prepared.finish(&cms).ok_or("pdf.sign.failed")?;
+            Ok(Changed { bytes, say })
         });
         self.run_change(work, Some(page), ("pdf.sign.asking", "pdf.sign.done"));
         self.rebuild()

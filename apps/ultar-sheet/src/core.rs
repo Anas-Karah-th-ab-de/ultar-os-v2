@@ -335,12 +335,18 @@ impl Core {
 
     /// A key on the grid (not in an edit). Returns what the window has to do.
     pub fn key(&mut self, key: Key, m: Modifiers) -> Fx {
+        let ctrl = m.ctrl || m.meta;
         if self.edit.is_some() {
+            // saving and printing take along what is being typed
+            match key {
+                Key::Char('s' | 'S') if ctrl => return Fx::Save,
+                Key::Char('p' | 'P') if ctrl => return Fx::Print,
+                _ => {}
+            }
             self.edit_key(key, m);
             return Fx::None;
         }
         let ext = m.shift;
-        let ctrl = m.ctrl || m.meta;
         if self.navigate(key, ctrl, ext) {
             self.reveal();
             return Fx::None;

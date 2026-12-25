@@ -250,7 +250,7 @@ fn serve(stream: &mut (impl Read + Write), place: &str, reach: Reach) -> Option<
 
 pub struct Rig {
     pub world: World,
-    _daemon: Daemon,
+    pub daemon: Daemon,
     pub asked: mpsc::Receiver<AskPrint>,
     /// The person's answer to every question.
     pub accept: Arc<AtomicBool>,
@@ -283,7 +283,7 @@ pub fn rig(tag: &str) -> Rig {
     );
     Rig {
         world,
-        _daemon: daemon,
+        daemon,
         asked,
         accept,
         trust,

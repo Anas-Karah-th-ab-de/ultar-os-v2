@@ -52,6 +52,10 @@ fn a_printer_that_can_encrypt_is_only_used_encrypted() {
     );
     let (_, request, sent) = partner.got.recv_timeout(WAIT).unwrap();
     assert_eq!(sent, DATA);
+    // encryption included it stays inside the service file's memory.max (16 MiB)
+    let peak = r.daemon.peak_kib().unwrap();
+    println!("ultar-printd: {peak} KiB at most");
+    assert!(peak < 15 * 1024, "{peak} KiB");
     assert_eq!(request.get("page-ranges").unwrap().values.len(), 2);
     assert_eq!(*partner.ways.lock().unwrap(), [true], "encrypted");
     // ranges that are none reach nobody

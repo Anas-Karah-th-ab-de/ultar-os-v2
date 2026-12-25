@@ -1,0 +1,33 @@
+# Time stamp service (docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the way of a time stamp
+# request (RFC 3161) from the signing service to the provider the owner has entered in
+# timestamp.toml, and of the answer back (timestamp.stamp). It holds no key, sees only the digest
+# of a signature and judges nothing; the signing service, which holds the keys and has no network,
+# checks the answer. Delivered without a provider: then it is never started.
+#
+# Its own user (879), its own sockets at the bus and the log (identity system.stampd), no kernel
+# right, no group besides its own, no folder.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-stampd"
+args = [
+    "--bus", "/run/ultar/bus/stampd.sock",
+    "--provider", "/etc/ultar/timestamp.toml",
+    "--log-socket", "/run/ultar/log/stampd.sock",
+]
+user = 879
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+# Netz: fragt den eingetragenen Zeitstempel-Anbieter über HTTP(S)
+netz = "an"
+notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `timestamp`
+# starts it, a minute of quiet ends it.
+after = ["bus"]
+manual = true
+wake = ["call:timestamp"]
+idle_stop = 60
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"

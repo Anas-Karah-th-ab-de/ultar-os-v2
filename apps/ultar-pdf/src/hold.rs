@@ -10,7 +10,7 @@
 //! one change: "Undo" brings it back to where it was picked up.
 
 use crate::app::App;
-use crate::edit::{error_key, now, ChangeWork, EditAsk, Tool};
+use crate::edit::{error_key, now, ChangeWork, Changed, EditAsk, Tool};
 use crate::state::Rot;
 use std::sync::Arc;
 use ultar_office::pdfedit::place::MIN_SIDE;
@@ -361,7 +361,8 @@ impl App {
                 Some(before) => Arc::new(before.to_vec()),
                 None => b,
             };
-            pdfedit::update(&b, &[Change::Place { page, id, to }], &stamp).map_err(error_key)
+            let new = pdfedit::update(&b, &[Change::Place { page, id, to }], &stamp);
+            new.map(Changed::from).map_err(error_key)
         });
         self.run_change(work, Some(page), ("pdf.edit.working", "pdf.edit.unsaved"));
         if self.edit.busy() {

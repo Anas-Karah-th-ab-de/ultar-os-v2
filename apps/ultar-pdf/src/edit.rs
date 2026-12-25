@@ -66,14 +66,26 @@ pub const MAX_FIELD: usize = 500;
 /// whose picture changed, the length of the bytes it started from, and the message once
 /// done.
 struct Job {
-    result: Result<Vec<u8>, &'static str>,
+    result: Result<Changed, &'static str>,
     page: Option<usize>,
     base: usize,
     done: &'static str,
 }
 
+/// The new bytes, and a message of their own when there is more to say than the usual one.
+pub(crate) struct Changed {
+    pub bytes: Vec<u8>,
+    pub say: Option<&'static str>,
+}
+
+impl From<Vec<u8>> for Changed {
+    fn from(bytes: Vec<u8>) -> Changed {
+        Changed { bytes, say: None }
+    }
+}
+
 /// A change made on a thread of its own: from the document's bytes to the new ones.
-pub(crate) type ChangeWork = Box<dyn FnOnce(Arc<Vec<u8>>) -> Result<Vec<u8>, &'static str> + Send>;
+pub(crate) type ChangeWork = Box<dyn FnOnce(Arc<Vec<u8>>) -> Result<Changed, &'static str> + Send>;
 
 /// The thread writing a change and the one saving (`edit_save.rs`).
 #[derive(Default)]
@@ -238,8 +250,10 @@ impl App {
             return;
         }
         let stamp = now();
-        let work: ChangeWork =
-            Box::new(move |b| pdfedit::update(&b, &changes, &stamp).map_err(error_key));
+        let work: ChangeWork = Box::new(move |b| {
+            let new = pdfedit::update(&b, &changes, &stamp);
+            new.map(Changed::from).map_err(error_key)
+        });
         self.run_change(work, page, ("pdf.edit.working", "pdf.edit.unsaved"));
     }
 
@@ -311,8 +325,8 @@ impl App {
                 let again = placed.is_some_and(|p| p.again);
                 let before = again.then(|| self.edit.steps.back()).flatten();
                 self.edit.steps.made(before.unwrap_or(job.base));
-                self.show_bytes(Arc::new(new), job.page);
-                self.edit.status = Some(job.done);
+                self.show_bytes(Arc::new(new.bytes), job.page);
+                self.edit.status = Some(new.say.unwrap_or(job.done));
             }
             Err(key) => self.edit.status = Some(key),
         }

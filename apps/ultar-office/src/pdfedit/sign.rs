@@ -20,8 +20,9 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 /// Bytes kept for the CMS signature (twice as many hex digits stand in the file). A signature
-/// with one certificate of the person needs about 900.
-pub const SIG_SPACE: usize = 4096;
+/// with one certificate of the person needs about 900, a time stamp with the certificates of
+/// its provider 3000 to 8000 more.
+pub const SIG_SPACE: usize = 16 * 1024;
 /// The `/ByteRange` placeholder: four numbers of fixed width, filled in once the file is laid
 /// out.
 const RANGE_HOLDER: &[u8] = b"[0 0000000000 0000000000 0000000000]";

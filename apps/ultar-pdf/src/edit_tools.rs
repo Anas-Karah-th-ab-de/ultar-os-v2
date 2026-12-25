@@ -2,7 +2,7 @@
 //! take the highlight away again), leave a note, sign by hand with the pointer or a finger.
 
 use crate::app::App;
-use crate::edit::{error_key, now, ChangeWork, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN};
+use crate::edit::{error_key, now, ChangeWork, Changed, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN};
 use ultar_office::pdf::PdfDoc;
 use ultar_office::pdfedit::{self, Change, EditError, FieldId, Mark, NoteMark};
 use ultar_ui::ui::UiError;
@@ -31,7 +31,8 @@ impl App {
                     mark: Mark::Highlight(boxes),
                 },
             };
-            pdfedit::update(&b, &[change], &stamp).map_err(error_key)
+            let new = pdfedit::update(&b, &[change], &stamp);
+            new.map(Changed::from).map_err(error_key)
         });
         let say = ("pdf.edit.working", "pdf.edit.unsaved");
         self.run_change(work, Some(page), say);

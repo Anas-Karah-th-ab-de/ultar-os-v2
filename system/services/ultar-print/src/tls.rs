@@ -38,31 +38,6 @@ pub enum Expect {
     Key(Key),
 }
 
-/// `true` when this processor can run the cryptography (the list is Graviola's own check at
-/// its start, which would otherwise stop the process). Without it printers are used as if
-/// they could not encrypt.
-pub fn available() -> bool {
-    #[cfg(target_arch = "x86_64")]
-    {
-        use std::arch::is_x86_feature_detected as has;
-        has!("aes")
-            && has!("pclmulqdq")
-            && has!("bmi1")
-            && has!("adx")
-            && has!("avx")
-            && has!("avx2")
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        use std::arch::is_aarch64_feature_detected as has;
-        has!("neon") && has!("aes") && has!("pmull") && has!("sha2")
-    }
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    {
-        false
-    }
-}
-
 /// Judges the printer's certificate by its key alone.
 #[derive(Debug)]
 struct Pinned {
@@ -140,7 +115,8 @@ pub type Secure = StreamOwned<ClientConnection, TcpStream>;
 /// [`HttpError::Key`]: it is another one than expected – nothing was sent; [`HttpError::Tls`]:
 /// there is no encryption to be had.
 pub fn connect(stream: TcpStream, host: &str, expect: Expect) -> Result<(Secure, Key), HttpError> {
-    if !available() {
+    // without the processor's help printers are used as if they could not encrypt
+    if !ultar_svckit::cpu::runs_graviola() {
         return Err(HttpError::Tls);
     }
     let provider = Arc::new(rustls_graviola::default_provider());

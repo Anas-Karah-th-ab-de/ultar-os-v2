@@ -179,7 +179,8 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
 - **Unterschrift = Tinte, Signatur = Nachweis.** „Unterschreiben“ ist eine gezeichnete Anmerkung und
   beweist nichts. „Digital signieren“ ist eine PAdES-Signatur (B-B): der Leser schickt nur den
   SHA-256 der abgedeckten Bytes, der Dienst `ultar-docsignd` fragt die Person und signiert mit ihrem
-  Schlüssel, den der Leser nie sieht (`ultar-docsign.md`). Die Signatur ist die letzte Änderung;
+  Schlüssel, den der Leser nie sieht (`ultar-docsign.md`). Ist ein Anbieter für Zeitstempel eingetragen
+  (ausgeliefert: keiner), sagt der Leser, ob die Signatur einen trägt (B-T). Die Signatur ist die letzte Änderung;
   jede spätere Änderung hängt hinter ihr an, Prüfprogramme melden dann „nach der Signatur geändert“.
   Rückgängig nimmt sie vor dem Speichern zurück.
 

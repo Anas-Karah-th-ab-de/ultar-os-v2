@@ -17,6 +17,7 @@ fn the_signing_service_gets_exactly_its_part() {
     assert!(policy.may_subscribe(&docsignd, &topic("session.state")));
     assert!(policy.may_call(&docsignd, "sysdialog", "doc_sign"));
     assert!(policy.may_call(&docsignd, "session", "users"));
+    assert!(policy.may_call(&docsignd, "timestamp", "stamp"));
     for (service, method) in [
         ("sysdialog", "authenticate"),
         ("sysdialog", "permission"),
@@ -54,6 +55,35 @@ fn the_signing_service_gets_exactly_its_part() {
             !policy.may_call(&id(other), "sysdialog", "doc_sign"),
             "{other}"
         );
+    }
+}
+
+/// The time stamp service (OFFEN-PLAN 11.3) has the way into the network: only the signing
+/// service may ask it, and it reaches nobody on the bus.
+#[test]
+fn only_the_signing_service_asks_for_time_stamps() {
+    let policy = policy();
+    let stampd = id("system.stampd");
+    assert!(policy.may_register(&stampd, "timestamp"));
+    assert!(!policy.may_register(&stampd, "docsign"));
+    for (service, method) in [
+        ("docsign", "sign_pdf"),
+        ("sysdialog", "doc_sign"),
+        ("session", "users"),
+        ("settings", "get"),
+        ("launcher", "list"),
+    ] {
+        assert!(
+            !policy.may_call(&stampd, service, method),
+            "{service}.{method}"
+        );
+    }
+    for caller in ["app.pdf", "app.doc", "system.shell", "system.printd"] {
+        assert!(
+            !policy.may_call(&id(caller), "timestamp", "stamp"),
+            "{caller}"
+        );
+        assert!(!policy.may_register(&id(caller), "timestamp"), "{caller}");
     }
 }
 

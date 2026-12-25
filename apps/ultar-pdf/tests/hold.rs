@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::docsign::SignOutcome;
+use ultar_bus::messages::docsign::{SignOutcome, SignPdfReply, TimeStamp, MAX_SIGNATURE};
 use ultar_i18n::Lang;
 use ultar_office::pdf::PdfDoc;
 use ultar_office::pdfedit::{sign, update, Change, Mark};
@@ -359,12 +359,15 @@ fn closing_right_after_a_move_keeps_the_last_place() {
 
 /// A stand-in for the signing service: always a yes; it keeps what it was asked.
 #[derive(Default)]
-struct Signer(Mutex<Vec<[u8; 32]>>);
+struct Signer(Mutex<Vec<[u8; 32]>>, TimeStamp);
 
 impl SignPort for Signer {
-    fn sign(&self, digest: [u8; 32], _document: &str) -> SignOutcome {
+    fn sign(&self, digest: [u8; 32], _document: &str) -> SignPdfReply {
         self.0.lock().expect("lock").push(digest);
-        SignOutcome::Signed(vec![0x30, 0x01, 0x05])
+        SignPdfReply {
+            outcome: SignOutcome::Signed(vec![0x30, 0x01, 0x05]),
+            time_stamp: self.1,
+        }
     }
 }
 
@@ -426,6 +429,27 @@ fn click_last(app: &mut App, key: &str) {
     app.ui.layout();
     let r = app.ui.rect(id).expect("on screen");
     click_at(app, Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0));
+}
+
+#[test]
+fn a_signature_says_whether_it_has_its_time_stamp() {
+    // the document keeps room for what the service may send
+    assert_eq!(sign::SIG_SPACE, MAX_SIGNATURE);
+    let (mut app, _) = window("hold-stamp", &contract(), Lang::De, WIDE);
+    for (state, says) in [
+        (TimeStamp::None, "pdf.sign.done"),
+        (TimeStamp::Made, "pdf.sign.done_stamped"),
+        (TimeStamp::Missing, "pdf.sign.done_unstamped"),
+    ] {
+        app.set_signer(Some(Arc::new(Signer(Mutex::default(), state))));
+        app.rebuild().expect("rebuild");
+        if node(&mut app, "pdf.edit.digital").is_none() {
+            click(&mut app, "pdf.edit");
+        }
+        click(&mut app, "pdf.edit.digital");
+        written(&mut app);
+        assert_eq!(app.edit_status(), Some(says));
+    }
 }
 
 #[test]

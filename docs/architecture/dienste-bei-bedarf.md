@@ -36,7 +36,7 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
 | Kamera | `foreign` (ruft `camera.prepare` nur für eine erlaubte Android-App) | `camerad` (Kamera für Apps aus anderen Systemen) | **gebaut 02.12.**: `wake = ["call:camera"]`, `idle_stop = 30`, bleibt solange jemand verbunden ist (`in_use`). Mit echtem Vermittler und echtem Dienst geprüft (bleibt über die Ruhezeit, geht danach von selbst), Wecken über den Dienstverwalter und am Gerät ungeprüft. Die Kamera-App liest weiter selbst, solange ihr Fenster offen ist |
 | Helfer | `agentd` (startet über `launcher.start`, Rolle `Service`) | `ultar-office-agent` (Dienst `office` in der Zelle von Ultar Office) | **gebaut 03.12.**: `restart = "never"`, geht selbst nach 120 s Ruhe; der Helfer lässt ihn bei Bedarf starten. Der Starter kennt für App-Dienste kein Wecken durch Aufruf und startet ihn deshalb zusätzlich einmal nach der Anmeldung. Mit echtem Vermittler und Ersatz-Starter geprüft, unter `ultar-launcher` ungeprüft |
-| Papier, Aufgaben | – | `docsignd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 120, 60 s (Dienstdateien, 23.12.2026) |
+| Papier, Aufgaben | – | `docsignd`, `stampd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:timestamp"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 60, 120, 60 s (Dienstdateien, 25.12.2026) |
 
 Neun der 68 Dienstdateien haben damit ein `wake` (23.12.2026), alle mit `call:`. Die Auslöser `topic:`, `path:` und `timer:`
 sind gebaut und geprüft, aber von keinem ausgelieferten Dienst benutzt.

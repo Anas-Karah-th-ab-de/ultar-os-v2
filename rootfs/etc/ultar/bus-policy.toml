@@ -449,13 +449,21 @@ subscribe = ["session.state"]
 
 # Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
-# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
-# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
+# and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
+# Only the PDF reader may ask it.
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
 subscribe = ["session.state"]
-call      = ["sysdialog.doc_sign", "session.users"]
+call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+
+# Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
+# provider the owner has entered, and to nobody while there is none.
+[[rule]]
+identity  = "system.stampd"
+register  = ["timestamp"]
 
 # Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
