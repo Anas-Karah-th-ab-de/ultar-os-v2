@@ -15,7 +15,7 @@ use super::AddrSpace;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Pages waiting for the other cores' flush at most; beyond it the flush is done on the spot.
 const LATE_MAX: usize = 4096;
@@ -34,6 +34,8 @@ pub fn lost() -> u64 {
 pub struct Smp {
     /// a core works on this address space inside the kernel
     busy: AtomicBool,
+    /// which one it is, while `busy`
+    core: AtomicUsize,
     /// more than one task runs in this address space (set once, at the first thread or `vfork`)
     multi: AtomicBool,
     /// another core may hold a translation that the page table no longer grants
@@ -159,6 +161,7 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
         return false;
     }
     let s = slot();
+    sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
     // SAFETY: this core's own slot (see `Slot`); the scheduler put nothing there since `clear`.
     unsafe { *s.space.get() = Some(sp.clone()) };
     s.held.store(true, Ordering::Relaxed);
@@ -172,8 +175,10 @@ pub fn enter() -> bool {
     // SAFETY: this core's own slot (see `Slot`).
     let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
     while sp.smp.busy.swap(true, Ordering::Acquire) {
+        crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));
         crate::arch::pause();
     }
+    sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
     s.held.store(true, Ordering::Relaxed);
     sp.smp.gone.load(Ordering::Relaxed)
 }

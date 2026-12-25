@@ -230,7 +230,10 @@ fn the_way_back_begins_the_line_and_a_title_stands_above_its_rows() {
             }
         };
         let (title, row) = (start(&title), start(&row));
-        assert!((title - row).abs() < 1.0, "{lang:?}: title at {title}, rows at {row}");
+        assert!(
+            (title - row).abs() < 1.0,
+            "{lang:?}: title at {title}, rows at {row}"
+        );
     }
 }
 

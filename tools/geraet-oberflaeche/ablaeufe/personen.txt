@@ -1,0 +1,51 @@
+# Personen, „wird gespeichert“, Datensicherung, Rechtschreibung, gebaute App (OFFEN-PLAN 1.6, 9.15, 11.23 b und d, 11.13)
+# Das Skript geraet-personen.sh (Ordner geraet) legt Dateien hin und urteilt. Ein beschreibbarer Stick muss stecken: in der VM ULTAR-PRUEF, am G1 eine
+# Partition mit FAT32 oder exFAT und 100 MB Platz. Reihenfolge einhalten: „vorbereiten“ zuerst, „aufraeumen“ zuletzt; dazwischen geht jeder allein.
+# Das zweite Konto „zweite“ legt 1.6b an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
+
+== 1.6a Niemand angemeldet
+# am G1 besser gleich nach dem Neustart, vor der Anmeldung; hier abgemeldet statt neu gestartet
+anmelden
+taste super
+klick Pruefer @506,0
+klick =Abmelden
+warte Entsperren :: 60
+pause 5
+root? PERSONEN gesperrt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gesperrt
+foto gesperrt
+anmelden
+
+== vorbereiten Dateien hinlegen
+anmelden
+root rm -rf /data/ultar/appdata/editor/.local; find /data/ultar/areas/documents -maxdepth 1 -name '*personen*' -exec rm -rf {} +
+root? PERSONEN vorher: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+# der Papierkorb leert sich einmal am Tag: ein zweites Mal am selben Tag meldet das Skript „heute schon einmal gelaufen“
+root? PERSONEN aufraeumen: ALLES OK|heute schon einmal gelaufen :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh aufraeumen
+
+== 9.15 „wird gespeichert“
+anmelden
+root! test -s /data/ultar/personen-probe/stick || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root! rm -rf /data/ultar/appdata/editor/.local; S=$(cat /data/ultar/personen-probe/stick); yes "Zeile auf dem Stick" 2>/dev/null | head -c 7000000 >"${S}personen-gross.txt"; sync
+merke stick /media/([^/]+)/ :: cat /data/ultar/personen-probe/stick
+app editor files://removable/{stick}/personen-gross.txt
+warte Zeile auf dem Stick :: 90
+text x
+taste strg+s
+text y
+foto speichert
+taste strg+s
+taste alt+f4
+foto schliesst
+root? ^zu$ :: for i in $(seq 120); do ulaunch list | grep '^editor' | grep -q running || { echo zu; break; }; sleep 1; done
+root? PERSONEN gespeichert: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gespeichert
+
+== 11.23b Datensicherung: anlegen, zurückholen, prüfen
+anmelden
+root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root rm -rf /data/ultar/appdata/backup /media/*/Ultar-Backup*; rm -f /media/*/personen-gross.txt; sync
+app backup
+foto anfang
+klick =Sicherung einrichten
+warte Anlegen und sichern :: 60
+foto einrichten
+lies

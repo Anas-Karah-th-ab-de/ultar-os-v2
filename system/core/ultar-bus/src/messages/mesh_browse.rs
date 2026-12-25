@@ -21,13 +21,13 @@ pub const BROWSE_WAIT_MS: u64 = 8000;
 pub const MAX_PATH: usize = 33;
 
 /// `mesh.peer_list` – what `device` shares with this device: with no `path` the shared
-/// items (their names are the share ids, [`Listing`] carries the shown names), below that
-/// the items of a shared folder.
+/// items by their shown names (two of the same name are told apart there), below that the
+/// items of a shared folder.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PeerBrowse {
     /// The paired device.
     pub device: String,
-    /// The share id, then the folders below it.
+    /// The shown name of the share, then the folders below it.
     pub path: Vec<String>,
 }
 
@@ -40,14 +40,17 @@ pub struct PeerListing {
     pub listing: Listing,
 }
 
-/// `mesh.peer_fetch` – fetch one shared file of `device` (the share id, then the folders and
-/// the file's name): it arrives in the folder for received files and is opened.
+/// `mesh.peer_fetch` – fetch one shared file of `device` (the share, then the folders and
+/// the file's name): it arrives in the folder for received files and opens in its app, or is
+/// shown there when no app opens such a file.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PeerFetch {
     /// The paired device.
     pub device: String,
-    /// The share id and the names below it.
+    /// The shown name of the share and the names below it.
     pub path: Vec<String>,
+    /// The compositor's token for the person's double click: what opens takes the keyboard.
+    pub activation_token: Option<u64>,
 }
 
 /// Answer to [`PeerFetch`].
@@ -60,7 +63,11 @@ pub struct FetchStarted {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(PeerBrowse, PeerListing, PeerFetch, FetchStarted);
+version_one!(PeerBrowse, PeerListing, FetchStarted);
+
+impl Message for PeerFetch {
+    const VERSION: u16 = 2;
+}
 
 impl Call for PeerBrowse {
     const SERVICE: &'static str = SERVICE;

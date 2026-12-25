@@ -7,6 +7,7 @@
 //! (the link cannot be trusted: it is reset, everything behind it starts again, and what does not come back
 //! is let go).
 
+use crate::cap::{Cap, Kind};
 use crate::Bdf;
 
 /// Offsets in the AER capability.
@@ -114,6 +115,24 @@ pub fn reported(status: u32, source: u32) -> Reported {
     }
 }
 
+impl Reported {
+    /// What of it can be true at the port `p` with the bus numbers `numbers` (its register 0x18). A device names
+    /// itself in its messages as it likes, and they pass a port nobody has opened yet: believed, one at an outer port
+    /// had the link of the system's disk reset and the disk let go of. A name that is not behind the port counts as
+    /// "somebody there": all of them are asked.
+    pub fn at(self, p: &Cap, numbers: u32) -> Reported {
+        let (sec, sub) = ((numbers >> 8) as u8, (numbers >> 16) as u8);
+        let behind = |x: Bdf| match p.kind {
+            Kind::Collector => x.bus == p.at.bus,
+            _ => x == p.at || sec > p.at.bus && (sec..=sub).contains(&x.bus),
+        };
+        let corrected = self.corrected.filter(|x| behind(*x));
+        let uncorrected = self.uncorrected.filter(|x| behind(x.0));
+        let more = self.more || (corrected, uncorrected) != (self.corrected, self.uncorrected);
+        Reported { corrected, uncorrected, more }
+    }
+}
+
 /// The class of the uncorrected errors `status` of a function whose severity register is `fatal`.
 pub fn class_of(status: u32, fatal: u32) -> Class {
     if status & fatal != 0 { Class::Fatal } else { Class::Uncorrected }
@@ -183,6 +202,24 @@ mod tests {
         assert_eq!(r, Reported { corrected: None, uncorrected: Some((Bdf::new(5, 3, 1), true)), more: true });
         assert_eq!(reported(0, 0xffff_ffff), Reported::default());
         assert_eq!(reported(u32::MAX, u32::MAX), Reported::default(), "a port that is gone reports nothing");
+    }
+
+    #[test]
+    fn a_name_that_is_not_behind_the_port_is_not_believed() {
+        let port = |kind| Cap { at: Bdf::new(0, 7, 0), off: 0x40, kind, slot: true, message: 0 };
+        // a fatal error at a port with the buses 2 to 5
+        let fatal = |x: Bdf| reported(1 << 2 | 1 << 6, (x.id() as u32) << 16);
+        for (x, real) in [((2, 0, 0), true), ((5, 3, 1), true), ((0, 7, 0), true), ((1, 0, 0), false), ((0, 6, 0), false)] {
+            let r = fatal(Bdf::new(x.0, x.1, x.2)).at(&port(Kind::RootPort), 0x0005_0200);
+            assert_eq!((r.uncorrected.is_some(), r.more), (real, !real), "{x:?}");
+        }
+        let r = reported(1, 0x0100).at(&port(Kind::RootPort), 0x0005_0200);
+        assert_eq!((r.corrected, r.more), (None, true));
+        // a port without buses, and the collector for what sits on the root bus itself
+        assert!(fatal(Bdf::new(0, 6, 0)).at(&port(Kind::RootPort), 0).uncorrected.is_none());
+        assert!(fatal(Bdf::new(0, 6, 0)).at(&port(Kind::Collector), 0).uncorrected.is_some());
+        assert!(fatal(Bdf::new(1, 0, 0)).at(&port(Kind::Collector), 0x0005_0200).uncorrected.is_none());
+        assert_eq!(Reported::default().at(&port(Kind::RootPort), 0), Reported::default());
     }
 
     #[test]

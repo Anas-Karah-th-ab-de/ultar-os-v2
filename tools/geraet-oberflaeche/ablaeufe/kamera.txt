@@ -1,7 +1,7 @@
 # Kamera (4.1c, 4.19, 6.13, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
 # Stange. Es steckt am Gerät (in der Probe-VM durchgereicht: probe-vm.sh vm5 sitzung 6 usb) und hört über seine serielle Leitung auf `esp`.
 # Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer. `kameratest` (cargo build -p ultar-call --example kameratest, statisch)
-# liegt in /data/geraet oder /data/ultar/entwickler-heim/geraet. Danach: esp U 0.
+# liegt in /data/geraet oder /data/ultar/entwickler-heim/geraet. Das Recht für die Kamera gibt 7.10a: einzelne Abschnitte brauchen es vorher.
 == da Kamera steckt
 anmelden
 esp J 0
@@ -11,6 +11,7 @@ root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
 == 7.10a „Immer“ für die Kamera geben und zurücknehmen
 # (Ausgangslage: die App hat das Recht noch nicht, auch wenn der Ablauf schon einmal lief)
+esp J 0
 root uinit stop camerad; sleep 1; rm -f /data/ultar/camerad/people/*/apps; uinit start camerad; true
 app camera
 warte Immer erlauben :: 15
@@ -106,7 +107,6 @@ warte Diese Adresse :: 10
 da example.org
 foto adresse-frage
 klick =Öffnen
-warte öffnet sich im Browser :: 5
 root? ^browser.*running :: for i in $(seq 40); do ulaunch list | grep -q "^browser.*running" && break; sleep 1; done; ulaunch list | grep ^browser
 pause 5
 foto adresse-offen
@@ -144,7 +144,7 @@ fehlt Pruefhandy
 root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
 merke verweis (settings://mesh/pair\?\S+) :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh zeigen
 esp QR {verweis}
-app camera
+oeffne app:camera
 warte Leertaste oder Eingabe :: 20
 klick =Code
 warte Kopplungscode eines Geräts :: 15
@@ -165,7 +165,7 @@ warte Zurück zum Verbund
 rolle 0.58 0.6 30
 klick =Kopplung aufheben
 warte Kopplung mit diesem Gerät aufheben
-klick =Kopplung aufheben #-1
+klick =Kopplung aufheben #1
 weg Pruefhandy
 klick Deine eigenen Geräte finden sich @640,-12
 warte Der Verbund ist aus

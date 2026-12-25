@@ -1,6 +1,6 @@
 //! Hardware watchdog: the TCO timer of the Intel chipset. Once armed it restarts the computer unless the
 //! kernel reloads it in time; core 0 reloads it from its timer interrupt about once a second, and while a
-//! system call works on a disk there without one ([`works`]). A kernel
+//! system call works on a disk there without one, or on another core and core 0 waits for it ([`works`], [`waits`]). A kernel
 //! that hangs with interrupts off, deadlocks core 0 or stops after a fault gives the machine back
 //! instead of staying down until someone presses the power button.
 //!
@@ -148,9 +148,38 @@ pub fn kick() {
 /// all that time, and the watchdog restarted the machine in the middle of the file (until 25.12.2026). This hides
 /// no kernel that hangs: a disk that does not answer fails its requests after seconds.
 pub fn works() {
+    let me = crate::percpu::id() % DONE.len();
+    DONE[me].store(crate::arch::uptime_ms(), Ordering::Relaxed);
+    alive(me);
+}
+
+/// When a disk finished a request last for each core (ms since the start), or for the one it waits for ([`waits`]).
+static DONE: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
+/// A request that works on is over before this.
+const REQUEST_MS: u64 = 30_000;
+
+/// This core stands still, its interrupts off, until core `other` gives something back (an address space, the file
+/// systems) that it has for the whole of such a system call. It is as alive as that one, which may wait for a third:
+/// until 25.12.2026 a program that stored a large file in one thread and went on in another one restarted the
+/// machine, when the other one was on core 0. Whoever waits for a core that hangs hangs too, whatever the disks do for
+/// the rest of the system.
+pub fn waits(other: usize) {
+    let me = crate::percpu::id() % DONE.len();
+    let done = DONE[other % DONE.len()].load(Ordering::Relaxed);
+    if done > DONE[me].load(Ordering::Relaxed) {
+        DONE[me].store(done, Ordering::Relaxed);
+    }
+    alive(me);
+}
+
+/// Core 0 reloads the timer about once a second while its last sign of life is fresh.
+fn alive(me: usize) {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    if me != 0 {
+        return;
+    }
     let now = crate::arch::uptime_ms();
-    if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {
+    if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE[me].load(Ordering::Relaxed)) < REQUEST_MS {
         NEXT.store(now + 1000, Ordering::Relaxed);
         kick();
     }

@@ -66,7 +66,10 @@ fn settings_may_hear_every_topic_its_pages_show() {
     let _ports = (
         (BusSettings::new(app.clone()), BusDisplay::new(app.clone())),
         (BusUpdate::new(app.clone()), BusStatus::new(&app)),
-        (net::BusNet::new(app.clone()), foreign::BusForeign::new(&app)),
+        (
+            net::BusNet::new(app.clone()),
+            foreign::BusForeign::new(&app),
+        ),
         (cloud::BusCloud::new(&app), voice::BusVoice::new(&app)),
         (models::BusModels::new(&app), picker::BusPicker::new(&app)),
         system::BusSystem::new(app.clone()),

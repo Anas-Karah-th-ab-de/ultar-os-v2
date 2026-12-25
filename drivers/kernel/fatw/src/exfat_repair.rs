@@ -1,7 +1,7 @@
 //! The repair of an exFAT volume marked dirty: broken entry sets dropped, lengths cut to the
 //! clusters there are, the allocation bitmap built anew from what the entries name.
 
-use crate::common::{Dev, R};
+use crate::common::{filled, Dev, R};
 use crate::exfat::{ExFat, XPlace};
 use crate::exfat_dir::{Stream, XEnt, XListing, UPCASE};
 use alloc::vec;
@@ -14,7 +14,7 @@ impl ExFat {
         if !self.marked {
             self.begin(dev)?;
         }
-        let mut reach = vec![false; self.table.clusters as usize + 2];
+        let mut reach = filled(false, self.table.clusters as usize + 2)?;
         for c in self.table.chain(self.g.root)? {
             reach[c as usize] = true;
         }

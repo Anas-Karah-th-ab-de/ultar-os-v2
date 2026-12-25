@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <netpacket/packet.h>
 #include <poll.h>
 #include <signal.h>
@@ -682,8 +683,45 @@ static int transfer(int sending, const char *addr, int port, long kib) {
     return !(right && done == want);
 }
 
+/* nettest still <address> <port> <limit>: the other end stops answering (tcp-verlust.py cuts the cable). With limit 0
+ * keep-alive has to notice it: a question after one second of silence, one each second, three without an answer. Else
+ * TCP_USER_TIMEOUT of that many ms has to, for a byte that is under way. Each option says what holds, before and after. */
+static int silence(const char *addr, int port, int limit) {
+    const int opts[][4] = {{SOL_SOCKET, SO_KEEPALIVE, 0, !limit},
+                           {IPPROTO_TCP, TCP_KEEPIDLE, 7200, 1},
+                           {IPPROTO_TCP, TCP_KEEPINTVL, 75, 1},
+                           {IPPROTO_TCP, TCP_KEEPCNT, 9, 3},
+                           {IPPROTO_TCP, TCP_USER_TIMEOUT, 0, limit}};
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    struct timespec t0, t1;
+    int s = socket(AF_INET, SOCK_STREAM, 0), none = 0;
+    char b = 'x';
+    inet_pton(AF_INET, addr, &a.sin_addr);
+    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof a) != 0) return printf("UEBERTRAGEN: verbinden errno %d\n", errno), 1;
+    for (int i = 0; i < 5; i++) {
+        int was = -1, now = -1;
+        socklen_t n = sizeof was, m = sizeof now;
+        getsockopt(s, opts[i][0], opts[i][1], &was, &n);
+        int r = setsockopt(s, opts[i][0], opts[i][1], &opts[i][3], sizeof(int));
+        getsockopt(s, opts[i][0], opts[i][1], &now, &m);
+        if (r || was != opts[i][2] || now != opts[i][3]) return printf("UEBERTRAGEN: Option %d war %d, ist %d\n", opts[i][1], was, now), 1;
+    }
+    if (!setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, &none, sizeof none)) return printf("UEBERTRAGEN: TCP_KEEPCNT 0 angenommen\n"), 1;
+    if (limit) {
+        sleep(1);
+        if (send(s, &b, 1, 0) != 1) return printf("UEBERTRAGEN: senden errno %d\n", errno), 1;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int e = recv(s, &b, 1, 0) < 0 ? errno : 0;
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    close(s);
+    printf("UEBERTRAGEN: %s %d %ld ms\n", e == ETIMEDOUT ? "ok" : "falsch", e, (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
+    return e != ETIMEDOUT;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc == 5 && !strcmp(argv[1], "still")) return silence(argv[2], atoi(argv[3]), atoi(argv[4]));
     if (argc == 5 && (!strcmp(argv[1], "senden") || !strcmp(argv[1], "holen"))) return transfer(argv[1][0] == 's', argv[2], atoi(argv[3]), atol(argv[4]));
     if (argc >= 4 && !strcmp(argv[1], "zwei")) return zwei_mode(atoi(argv[2]), argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "link")) return link_mode(atoi(argv[2]), argc > 3 ? argv[3] : NULL);

@@ -50,11 +50,13 @@ impl Stamps {
         before(value, self.recent) && now.saturating_sub(self.heard) < STALE_MS
     }
 
-    /// A segment from `seq` on with `value` came; `told`: up to where we acknowledged last. The
-    /// time of the first segment not acknowledged yet is the one to echo (R3): a delayed
-    /// acknowledgement counts into the round trip.
-    pub fn take(&mut self, value: u32, seq: u32, told: u32, now: u64) {
-        if !self.old(value, now) && !before(told, seq) {
+    /// A segment from `seq` to `end` with `value` came; `told`: up to where we acknowledged last.
+    /// The time of the first segment not acknowledged yet is the one to echo (R3): a delayed
+    /// acknowledgement counts into the round trip. One that ends before `told` lies outside the
+    /// window and says nothing (R2): otherwise anybody who knows the ports of a connection stopped
+    /// it with one forged segment, whose time far ahead made every real one an old one.
+    pub fn take(&mut self, value: u32, (seq, end): (u32, u32), told: u32, now: u64) {
+        if !self.old(value, now) && !before(told, seq) && !before(end, told) {
             (self.recent, self.heard) = (value, now);
         }
     }

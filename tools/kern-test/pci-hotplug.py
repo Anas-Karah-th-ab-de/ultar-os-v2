@@ -389,6 +389,8 @@ def fehler():
         check("a card that keeps failing is let go of", wait(vm, "zu viele fehler, abgemeldet", 5, start) and wait(vm, " removed", 5, start))
         text = vm.run("zeige /proc/ultar/pcie") or ""
         check("the errors are counted", bool(re.search(r"fehler 01:00\.0: berichtigt 1 nicht berichtigt \d+ schwer 1", text)), text.strip()[-160:])
+        # (a device names itself in its packets, and the IOMMU goes by that name)
+        check("every port checks who sends", text.count("anschluss ") == text.count("absender geprueft") > 1, text.strip()[:240])
         clean(vm, "fehler")
     finally:
         vm.end(f"{OUT}/fehler.log")

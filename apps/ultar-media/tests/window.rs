@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::{clock_text, Command, MediaApp};
 use ultar_place::OpenError;
-use ultar_playback::fixtures::{camera_avi, mp4_file, shade, turned_files, wav, wide_files, SQUARES};
+use ultar_playback::fixtures::{
+    camera_avi, mp4_file, shade, turned_files, wav, wide_files, SQUARES,
+};
 use ultar_playback::player::Status;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;

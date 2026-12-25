@@ -11,7 +11,10 @@ use std::process::ExitCode;
 use ultar_docsign::StampService;
 
 fn main() -> ExitCode {
-    ultar_svckit::main("ultar-stampd", &[], None, |_, _| {
-        Ok(StampService::default())
-    })
+    ultar_svckit::main(
+        "ultar-stampd",
+        &[],
+        None,
+        |_, _| Ok(StampService::default()),
+    )
 }
