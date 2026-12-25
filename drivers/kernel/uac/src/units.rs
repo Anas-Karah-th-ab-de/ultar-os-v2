@@ -147,9 +147,17 @@ fn controls(d: &[u8], two: bool) -> Option<Vec<(bool, bool)>> {
     Some(maps.take(1 + MAX_CHANNELS).map(settable).collect())
 }
 
-/// The units of every control interface of `cd`, and per setting of a streaming interface its
-/// terminal: `(interface, setting, terminal, control interface)`.
-fn read(cd: &[u8]) -> (Vec<Unit>, Vec<(u8, u8, u8, u8)>) {
+/// The terminal of a setting of a streaming interface.
+struct Link {
+    iface: u8,
+    alt: u8,
+    terminal: u8,
+    /// The control interface it belongs to.
+    ac: u8,
+}
+
+/// The units of every control interface of `cd`, and the terminals of its streams.
+fn read(cd: &[u8]) -> (Vec<Unit>, Vec<Link>) {
     let (mut units, mut links) = (Vec::new(), Vec::new());
     // the control interface the descriptors belong to, or the setting of a streaming interface
     let (mut control, mut stream) = (None, None);
@@ -165,7 +173,13 @@ fn read(cd: &[u8]) -> (Vec<Unit>, Vec<(u8, u8, u8, u8)>) {
             if let Some(ac) = control {
                 units.extend(Unit::read(ac, d));
             } else if let (Some((iface, alt)), [_, _, AS_GENERAL, terminal, ..]) = (stream, d) {
-                links.push((iface, alt, *terminal, last));
+                let (terminal, ac) = (*terminal, last);
+                links.push(Link {
+                    iface,
+                    alt,
+                    terminal,
+                    ac,
+                });
             }
         }
         _ => {}
@@ -310,10 +324,10 @@ pub fn open_ways(
     for (choice, records) in [(&layout.record, true), (&layout.play, false)] {
         let of = |c: &Choice| {
             let mut links = links.iter();
-            links.find(|l| (l.0, l.1) == (c.alt.iface, c.alt.alt))
+            links.find(|l| (l.iface, l.alt) == (c.alt.iface, c.alt.alt))
         };
-        if let Some(&(_, _, terminal, ac)) = choice.as_ref().and_then(of) {
-            talk.open(&way(&units, ac, terminal, records), records, &mut done);
+        if let Some(l) = choice.as_ref().and_then(of) {
+            talk.open(&way(&units, l.ac, l.terminal, records), records, &mut done);
         }
     }
     done
