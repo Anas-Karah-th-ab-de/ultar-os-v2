@@ -75,6 +75,19 @@ impl FakeMonitor {
         b
     }
 
+    /// One message of the I2C kind for it.
+    fn turn(&mut self, cmd: u8, msg: &[u8], len: usize) -> Vec<u8> {
+        match cmd & !I2C_MOT {
+            aux::I2C_WRITE_STATUS => self.status(),
+            aux::I2C_WRITE => self.write(&msg[4..]),
+            _ if len > 0 => self.next(len),
+            _ => {
+                self.read = 0;
+                vec![0]
+            }
+        }
+    }
+
     fn write(&mut self, data: &[u8]) -> Vec<u8> {
         (self.pending, self.read) = (self.slow, 0);
         self.got.push(data.to_vec());
@@ -182,16 +195,7 @@ impl FakeSink {
         let addr = ((msg[0] as usize & 0xf) << 16) | (msg[1] as usize) << 8 | msg[2] as usize;
         let len = msg.get(3).map_or(0, |l| *l as usize + 1);
         if addr == 0x37 && cmd & 0x8 == 0 {
-            let Some(m) = self.monitor.as_mut() else { return vec![0x40] };
-            return match cmd & !I2C_MOT {
-                aux::I2C_WRITE_STATUS => m.status(),
-                aux::I2C_WRITE => m.write(&msg[4..]),
-                _ if len > 0 => m.next(len),
-                _ => {
-                    m.read = 0;
-                    vec![0]
-                }
-            };
+            return self.monitor.as_mut().map_or(vec![0x40], |m| m.turn(cmd, msg, len));
         }
         match cmd {
             NATIVE_READ => {

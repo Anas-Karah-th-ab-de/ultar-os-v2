@@ -1,6 +1,6 @@
 # ultar-audiod: der Tonserver (Mischer, Mikrofon, Anruf-Vorrang, Echo-Unterdrückung)
 
-Stand: 21.12.2026 (Kamera-Mikrofon mit Systemfrage, Servo-Host entfernt; Zweig `offen/ent1-entscheidungen`) · 21.12.2026 (Klingeln, 8.4: Zweig `offen/fn6-verbund-netz`, Linux) · 21.12.2026 (gespeicherte Mikrofonwahl, Zweig `offen/fn4-treiber`, Linux) / 05.12.2026 · geprüft gegen `main` 93c369e bzw. 4eee87dd (Regel `audio.ring`: `main` 93c369e) · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
+Stand: 25.12.2026 (Lage der Karte statt Uhr, Sprechpausen der Echo-Unterdrückung, 8.4: Zweig `offen/w4-treiber`, Linux) · 21.12.2026 (Kamera-Mikrofon mit Systemfrage, Servo-Host entfernt; Zweig `offen/ent1-entscheidungen`) · 21.12.2026 (Klingeln, 8.4: Zweig `offen/fn6-verbund-netz`, Linux) · 21.12.2026 (gespeicherte Mikrofonwahl, Zweig `offen/fn4-treiber`, Linux) / 05.12.2026 · geprüft gegen `main` 93c369e bzw. 4eee87dd (Regel `audio.ring`: `main` 93c369e) · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
 
 ## Zweck
 
@@ -19,9 +19,11 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
 * **Karte** (`src/device.rs`): `NodeDevice` (der Kernel-Knoten, `O_NONBLOCK`), `FileDevice` (zwei
   Dateien, Entwicklung und Tests: `--play-file`, `--capture-file`). Fehlt die Karte, werden
   Ströme mit `NoDevice` abgelehnt (der Client läuft still); sie wird alle 2 s neu gesucht.
-* **Taktung** über die Wanduhr: Schritte von 5 ms (beschäftigt) oder 20 ms (leer), die Warteschlange
-  der Karte wird auf 10 ms (480 Frames) gehalten; die Füllung wird aus Geschriebenem minus
-  Verstrichenem geschätzt, weil der Kernel keine Füllstand-Abfrage hat (siehe „Grenzen des Kerns“).
+* **Taktung**: Schritte von 5 ms (beschäftigt) oder 20 ms (leer). Der Knoten des Ultar-Kerns sagt seit dem 25.12.2026,
+  wo sein Ton ist (`ioctl` `PCM_POSITION`, vier Zähler in Frames: Platz des nächsten geschriebenen, gespielt,
+  aufgenommen, gelesen; `Device::position`): die Warteschlange der Karte wird nach diesem Füllstand auf 60 ms
+  (`QUEUE_SEEN`) gehalten – so lang war sie vorher wirklich, denn der Treiber stellt dem ersten Ton 50 ms Stille voran.
+  Eine Karte, die nichts sagt (Dateien, ALSA), wird wie bisher nach der Uhr auf 10 ms gehalten.
 * **Ausgang und Mikrofon** (`src/nodecards.rs`, `src/inputs.rs`): die Tonknoten des Ultar-Kerns – die eingebaute
   Karte, `pcm-usb<N>` (spielt und nimmt auf) und `mic-usb<N>` (nimmt nur auf). Ohne Wahl nimmt der Dienst ein
   reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
@@ -200,12 +202,26 @@ Tonserver ist in QEMU/KVM an der Tonkarte belegt (24.12.2026, siehe „Prüfung�
 
 Reines Rust, ohne neue Bibliothek: partitionierter Block-Frequenzbereich-Filter (PBFDAF) bei 16 kHz,
 Block 128, 16 Partitionen (**128 ms** Echoweg), eigene Radix-2-FFT. Nur für Ströme mit
-`echo_cancel` (Anrufe). Als Gegenstelle dient, was die Karte tatsächlich gespielt hat (Spiegel der
-Warteschlange), nicht, was die Clients schickten.
+`echo_cancel` (Anrufe). Als Gegenstelle dient, was die Karte tatsächlich gespielt hat, nicht, was die Clients
+schickten.
+
+**Welches Stück der Lautsprecher spielte, während das Mikrofon ein anderes hörte** (`src/align.rs`), sagen die Zähler
+der Karte: jeder geschriebene Frame hat seine Nummer (auch die Stille, die der Treiber einem verspäteten Schreiber
+voranstellt), `gespielt − aufgenommen` verbindet beide Zählungen. Der mittlere von 15 Blicken gilt; eine
+Abweichung über 10 ms ist ein Neuanfang und gilt sofort, eine über 1 ms wird in Schritten von einem Abtastwert (16 kHz)
+nachgeführt – so folgt das Filter zwei Karten mit eigenem Takt (Kamera-Mikrofon und eingebaute Lautsprecher). Die
+Gegenstelle wird 8 ms zu früh angelegt, damit ein Echo nie vor seinem Ton liegt (eine USB-Karte zählt ganze Pakete).
+Nach der Uhr gerechnet wuchs der Abstand mit jeder Abweichung der Takte: bei 100 ppm liegt das Echo nach rund 20 Minuten
+außerhalb der 128 ms des Filters, und nichts wird mehr entfernt (Test `the_echo_stays_away_when_the_cards_clock_is_not_the_systems`:
+67 dB mit, −1 dB ohne die Lage).
 
 Doppelsprechen: Geigel-Kriterium (Mikrofon lauter als die Gegenstelle erklären kann) und Sprung des
 Restes über das Dreifache seines Mittels frieren die Anpassung ein; nach 3 s Dauer gilt es als
-geänderter Raum. Ist der Filter schlechter als nichts (Rest > 2× Mikrofon), wird er verworfen.
+geänderter Raum. Ist der Filter schlechter als nichts (Rest > 2× Mikrofon), geht das Mikrofon unverändert hinaus; hält
+das 240 ms an, wird das Filter samt seinen Pegelmitteln verworfen und sofort neu gelernt. Bis zum 25.12.2026 reichte
+ein einziger Block: in jeder Sprechpause der Gegenstelle flog das halb gelernte Filter weg, und das volle Echo danach
+galt drei Sekunden lang als Doppelsprechen (Test `a_pause_of_the_far_end_is_no_reason_to_forget_the_room`: 27 dB
+nach der ersten Pause, vorher 0 dB).
 
 Messungen (synthetisches Echo, Test auf dem Entwicklungsserver):
 
@@ -213,7 +229,10 @@ Messungen (synthetisches Echo, Test auf dem Entwicklungsserver):
 |---|---|
 | Echo, 5 s Anlauf, ERLE | **52 dB** (Test fordert > 30 dB) |
 | Durch die Engine (Raum mit zwei Reflexionen) nach 9 s | **> 20 dB** gefordert, gemessen 79,7 dB |
-| Raumwechsel nach 4 s, 6 s später | **91,6 dB** (gefordert > 25 dB) |
+| Raumwechsel nach 4 s, 6 s später | **37,7 dB** (gefordert > 25 dB) |
+| Sprechpausen (0,7 s Ton, 0,3 s Stille), nach der dritten | **53,9 dB** (gefordert > 26 dB) |
+| Karte mit 2 % langsamerem oder schnellerem Takt, 6 s | **67 / 78 dB** (gefordert > 20 dB) |
+| Stillstand der Engine von 300 ms (Karte läuft leer) | **79 dB** (gefordert > 20 dB) |
 | Doppelsprechen: Nahe Sprecherin über dem Rest | gefordert > 12 dB, Pausen der Nahen > 15 dB |
 | Gegenstelle still | nichts wird verändert |
 
@@ -221,9 +240,8 @@ Grenzen der Echo-Unterdrückung:
 
 * Nur **linear**: kein Restecho-Unterdrücker, kein Nichtlinearitäts-Modell (billige Lautsprecher
   verzerren; der Rest bleibt hörbar).
-* **Keine Taktdrift-Ausgleichung** zwischen Lautsprecher und Mikrofon (eine echte Karte hat getrennte
-  Takte); ohne sie verschlechtert sich der Wert über Minuten. Die Zuordnung von Gegenstelle und
-  Mikrofon läuft über Warteschlangen; die Gegenstelle darf dem Mikrofon höchstens 16 ms voraus sein.
+* **Taktdrift**: ausgeglichen, wo die Karte ihre Lage sagt (alle Knoten des Ultar-Kerns). Ohne sie (ALSA) läuft die
+  Zuordnung über die Uhr und Warteschlangen; die Gegenstelle darf dem Mikrofon dann höchstens 16 ms voraus sein.
 * Die Doppelsprech-Erkennung ist pegelbasiert und einfach; sie nimmt an, dass das Echo nicht lauter
   ist als die Gegenstelle.
 * Echoweg über 128 ms (große Räume, Bluetooth-Lautsprecher mit Verzögerung) wird nicht erfasst.
@@ -240,8 +258,8 @@ Budget: Wiedergabe ≤ 40 ms, Aufnahme ≤ 30 ms. Gemessen wird nur, was Softwar
 * **Aufnahme**: höchstens ein Schritt (5 ms) plus die halbe Filterbreite des Umtasters (12
   Abtastwerte der niedrigeren Rate: 0,75 ms bei 16 kHz); mit Echo-Unterdrückung ein Block (8 ms).
   Das ist **berechnet, nicht gemessen**.
-* Nicht enthalten: der Puffer des Treibers und der Wandler der echten Karte. Ob das Budget auf
-  Hardware hält, ist **nicht bewiesen**.
+* Nicht enthalten: der Puffer des Treibers (auf dem Ultar-Kern 60 ms, `QUEUE_SEEN`, davon 50 ms Stille vor dem ersten
+  Ton) und der Wandler der echten Karte.
 
 ### Browser-Zelle
 
@@ -274,19 +292,20 @@ Datei lief ohne Ton**.
   Prüfung von `audiod` gilt dort wie auf Linux, Anrufe, Medien und Sprachsteuerung behalten ihren
   Ton. Ein älterer Kern ohne die Option
   (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
-* `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
-  Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
-  Eine Abfrage (`FIONREAD`-artig) und ein Zähler der gespielten Frames würden die Schätzung und
-  die Taktdrift der Echo-Unterdrückung ersetzen.
+* `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe: 48 kHz in beide Richtungen.
 
 ### Weitere Grenzen
 
 * Die Auswahl der ALSA-Karte (`pcmC<N>D<M>`) steht in `audiod.toml` nicht fest; sie hängt von der Maschine ab. Andere
   Raten als 48 kHz weist der ALSA-Zugang ab (keine Umrechnung dort).
 * SIM-Sprachpfad: kein Modem-PCM-Pfad im System.
-* Echo-Unterdrückung: kein Test mit echtem Raum.
+* Echo-Unterdrückung: kein Test mit echtem Raum (Gerät).
 
 ## Prüfung
+
+* **25.12.2026, Linux:** `cargo test -p ultar-audiod --lib` mit einer Karte eigener Uhr, die verspäteten Schreibern Stille
+  voranstellt (`engine_place_tests.rs`), der Zuordnung (`align.rs`) und den Sprechpausen (`aec.rs`); die Gegenproben
+  (Lage nicht gefragt; altes Verwerfen) sind rot. Am Knoten des Kerns prüft `pcmtest` die Zähler (`ton-treiber.md`).
 
 Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 

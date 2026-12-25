@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 25.12.2026 (Lage des Tons, 8.4: Zweig `offen/w4-treiber`) / 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -42,6 +42,14 @@ nimmt einen AC'97-Controller nur ohne Aufnahme an (`UPCI_SND_ATTACH` mit Argumen
 | `UPCI_SND_DELIVER` | `0x5550_430e` | `puffer \| länge << 48`: Aufnahme (ganze Rahmen, höchstens 64 KiB) |
 | `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm hält den Knoten – nur dann laufen die Ströme |
 | `UPCI_SND_DETACH` | `0x5550_4316` | die Karte ist weg (USB-Karte abgezogen, 18.12.): ihr Knoten verschwindet, ein Programm daran liest `ENODEV` |
+| `UPCI_SND_POSITION` | `0x5550_432d` | Adresse von vier `u64` (Frames seit dem Start der Ströme): Platz des nächsten Frames, gespielt, aufgenommen, abgegeben; nach jeder Runde (25.12.) |
+
+**Lage des Tons** (25.12.2026): `ioctl` `PCM_POSITION` (`0x5550_5001`) am Knoten gibt vier `u64` in Frames seit dem Öffnen –
+den Platz, den der nächste geschriebene Frame bekommt (Stille des Treibers zählt mit), gespielt, aufgenommen, gelesen.
+Die Kerntreiber lesen dafür LPIB (HDA), CIV/PICB (AC'97) oder zählen ihre Pakete (USB); hinter einem Treiberprozess
+rechnet der Kern aus dessen letzter Meldung, den eigenen Warteschlangen und der Zeit seither (höchstens 100 ms: ein
+stehender Prozess lässt die Lage nicht weglaufen). `EAGAIN`, solange der Prozess noch nichts gemeldet hat.
+`written − played` ist, was noch kommt, `played − recorded` verbindet Lautsprecher und Mikrofon (`ultar-audiod.md`).
 
 Bit 62 der `read`-Maske weckt den Prozess, wenn ein Programm öffnet, schließt oder schreibt; die Meldungen der Ströme
 wecken ihn über die MSI. Die Warteschlange vor dem Prozess fasst 80 ms, der Prozess läuft höchstens 120 ms vor der
