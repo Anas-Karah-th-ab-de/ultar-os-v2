@@ -73,6 +73,8 @@ rolle 0.5 0.6 10
 klick =Zurückholen
 warte Zurückgeholt in die Dokumente :: 300
 root? PERSONEN zurueck: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh zurueck
+rolle 0.5 0.6 10
+klick =Zurück
 klick =Prüfen
 warte Die Sicherung ist heil :: 300
 foto geprueft
@@ -86,4 +88,22 @@ warte Kirschbbaum :: 60
 taste f7
 warte Nicht im Wörterbuch :: 60
 foto frage
+klick =Kirschbaum
+warte Rechtschreibprüfung beendet :: 30
+taste strg+s
+root? ^Der Kirschbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbaum $f && break; sleep 1; done; cat $f
+# ein einziges Strg+Z nimmt es zurück
+taste strg+z
+taste strg+s
+root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbbaum $f && break; sleep 1; done; cat $f
+
+== 1.6b Zwei Personen, Konto entfernen
+anmelden
+root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+oeffne settings://users
+warte Benutzer dieses Geräts :: 60
+foto benutzer
+klick Benutzer hinzufügen
+pause 2
+foto neu
 lies
