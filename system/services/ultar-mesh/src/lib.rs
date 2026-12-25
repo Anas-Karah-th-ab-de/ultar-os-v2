@@ -49,6 +49,7 @@ mod refusal;
 pub mod relay;
 mod relay_line;
 pub mod remote;
+pub mod room;
 pub mod runtime;
 pub mod secure;
 pub mod service;

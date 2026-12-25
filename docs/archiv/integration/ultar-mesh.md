@@ -118,6 +118,8 @@ A device is reached in the local network or through the relay, by one channel at
   address (`net.rs`), 10 s for a whole handshake (`secure.rs`), 32 channels in all and 64 frames in 10 s
   (`STRANGERS`, `STRANGE_FRAMES`). `mesh.state` is published twice in half a second at most, however often a device
   changes its name.
+- **What waits for the service.** One thread serves every device and may be busy for seconds. Frames that arrived wait in
+  memory, 16 MiB of all channels together (`room.rs`); behind them nothing more is read, and the sender waits.
 - **At the relay.** The server ends a connection it hears nothing from for 90 s. The device says every 40 s that it is
   still there and signs in again when the server does not answer for 90 s, when its own way to the server starts at
   another address (it changed the network; looked at every 5 s, nothing is sent for it) and after sleeping longer than

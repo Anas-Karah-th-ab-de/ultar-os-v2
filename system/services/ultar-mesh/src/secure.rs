@@ -183,12 +183,19 @@ pub struct Receiver {
     state: Arc<StatelessTransportState>,
     stream: Box<dyn Rx>,
     nonce: AtomicU64,
+    size: usize,
 }
 
 impl Receiver {
+    /// Bytes of the frame received last.
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
     /// Waits for the next frame; `None` when the connection ended or was tampered with.
     pub fn receive(&mut self) -> Option<Frame> {
         let cipher = self.stream.recv().ok()?;
+        self.size = cipher.len();
         let mut plain = vec![0u8; cipher.len()];
         let nonce = self.nonce.fetch_add(1, Ordering::SeqCst);
         let n = self.state.read_message(nonce, &cipher, &mut plain).ok()?;
@@ -281,6 +288,7 @@ pub fn open_on(
             state,
             stream: rx,
             nonce: AtomicU64::new(0),
+            size: 0,
         },
         remote,
         hash,

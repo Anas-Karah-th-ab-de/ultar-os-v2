@@ -4,6 +4,7 @@
 
 use crate::device;
 use crate::relay::{Halves, Login, Relay};
+use crate::room::{Room, Seat};
 use crate::secure::{self, Keys, Sender};
 use crate::ways::{notice_loss, Turns};
 use crate::wire::Frame;
@@ -75,6 +76,8 @@ pub enum NetEvent {
         link: u64,
         /// The frame.
         frame: Frame,
+        /// Its seat among those that wait.
+        seat: Seat,
     },
     /// Channel `link` to `peer` ended.
     Down {
@@ -142,6 +145,8 @@ struct Shared {
     dialing: Mutex<BTreeSet<SocketAddr>>,
     /// The addresses channels are being opened with ([`Place`]).
     opening: Mutex<Vec<IpAddr>>,
+    /// Room for the frames that wait for the service.
+    room: Room,
 }
 
 /// One of the [`OPENING`] places; free again when it is dropped.
@@ -306,6 +311,7 @@ fn run(
             peer: peer.clone(),
             link,
             frame,
+            seat: shared.room.seat(receiver.size()),
         };
         open = shared.events.send(event).is_ok();
     }
@@ -481,6 +487,7 @@ impl Net {
             peers: Mutex::new(BTreeMap::new()),
             dialing: Mutex::new(BTreeSet::new()),
             opening: Mutex::default(),
+            room: Room::default(),
         });
         let for_redial = shared.clone();
         spawn(move || redial_known(&for_redial));

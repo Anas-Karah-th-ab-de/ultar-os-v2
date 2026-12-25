@@ -8,6 +8,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::DeviceKind;
 use ultar_mesh::net::{Net, NetEvent};
+use ultar_mesh::room::ROOM;
 use ultar_mesh::secure::{self, Channel, Keys};
 use ultar_mesh::ways::{QUIET, STRANGERS, STRANGE_FRAMES};
 use ultar_mesh::wire::Frame;
@@ -103,6 +104,33 @@ fn a_stranger_that_asks_without_end_is_cut_off() {
         answers += u32::from(frame == Frame::PairRefused);
     }
     assert!((1..=STRANGE_FRAMES).contains(&answers), "{answers}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// The service is busy for a while: what a stranger sends meanwhile waits at its end, not here.
+#[test]
+fn a_flood_does_not_wait_in_memory() {
+    let d = dir("strangers-flood");
+    let own = dev(&d, "own", DeviceKind::Desktop, None);
+    let loud = stranger(&own);
+    let text = "x".repeat(60_000);
+    let most = ROOM / text.len() + 1;
+    let sends = std::thread::spawn(move || {
+        let clip = Frame::Clip { seq: 1, text };
+        (0..2 * most).all(|_| loud.sender.send(&clip))
+    });
+    let mut held = Vec::new();
+    while let Ok(event) = own.rx.recv_timeout(Duration::from_secs(1)) {
+        held.push(event);
+    }
+    assert!((2..=most).contains(&held.len()), "{} wait", held.len());
+    // as soon as they are done with, others come
+    drop(held);
+    let next = own.rx.recv_timeout(Duration::from_secs(5));
+    assert!(next.is_ok(), "nothing follows");
+    // the end of the service holds nobody up
+    drop((next, own));
+    let _ = sends.join().unwrap();
     std::fs::remove_dir_all(d).unwrap();
 }
 

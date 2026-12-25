@@ -443,9 +443,9 @@ impl Runtime {
                 };
                 self.up(&peer, &key, new)
             }
-            NetEvent::Frame { peer, link, frame } if self.is_current(&peer, link) => {
-                self.frame(&peer, frame, now)
-            }
+            NetEvent::Frame {
+                peer, link, frame, ..
+            } if self.is_current(&peer, link) => self.frame(&peer, frame, now),
             NetEvent::Frame { .. } => Vec::new(),
             NetEvent::Closer { peer, answer } => {
                 let _ = answer.send(!self.busy_with(&peer));
