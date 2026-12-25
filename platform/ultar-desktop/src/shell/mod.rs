@@ -229,7 +229,7 @@ pub struct Shell {
     /// a start the launcher answers with „running already“ then meets a program that is ending
     /// or hangs, not one that is still starting.
     pub closed_apps: Vec<String>,
-    /// When a row was last taken out of a list by its "Forget" ([`sheets::forgets`]).
+    /// When a row was last taken out of a list by its "Forget" (`sheets::forgets`).
     pub forgot: Option<std::time::Instant>,
 }
 
