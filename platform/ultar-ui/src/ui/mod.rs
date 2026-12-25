@@ -18,6 +18,7 @@ mod natural;
 mod picture;
 mod programmatic;
 mod render;
+mod rows;
 mod scrolling;
 mod settings;
 mod state;
@@ -30,6 +31,7 @@ pub use access::{
 pub use carry::Rebuild;
 pub use edit_menu::{about_entry, edit_item, PasteFrom};
 pub use error::UiError;
+pub use rows::{Rows, SETTLE};
 pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
 pub(crate) use layers::{Drag, DragKind, Layers, MenuOrigin, MenuState, PaintStep, Tip};

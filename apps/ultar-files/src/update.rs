@@ -112,11 +112,7 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             Some(d) => vec![Effect::Unlock(d.id.clone())],
             None => Vec::new(),
         },
-        (Target::Eject(i), ActionKind::Activated) => s
-            .drives
-            .get(*i)
-            .map(|d| vec![Effect::Eject(d.id.clone())])
-            .unwrap_or_default(),
+        (Target::Eject(i), ActionKind::Activated) => crate::update_jobs::eject(s, *i),
         (Target::TrashPlace, ActionKind::Activated) if s.places.trash => {
             go(s, Loc::root(AreaId::Trash))
         }

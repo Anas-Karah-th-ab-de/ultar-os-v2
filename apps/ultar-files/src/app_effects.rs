@@ -385,7 +385,7 @@ impl App {
     /// waits for the person's hand, only the bar of a job goes on: what they press is what they
     /// saw.
     pub fn poll(&mut self) -> Result<(), UiError> {
-        if self.ui.is_busy() {
+        if self.is_busy() {
             self.poll_job();
             return Ok(());
         }
@@ -418,11 +418,20 @@ impl App {
         Ok(())
     }
 
+    /// Whether a new page would take something out of the person's hand. The menu "Send to…" the
+    /// desktop asked for is opened again with each: a device that comes joins it.
+    fn is_busy(&self) -> bool {
+        match self.state.outside.offer {
+            crate::model::Offer::Open => self.ui.is_held(),
+            _ => self.ui.is_busy(),
+        }
+    }
+
     fn poll_job(&mut self) -> bool {
         let Some(rx) = self.job.take() else {
             return false;
         };
-        let busy = self.ui.is_busy();
+        let busy = self.is_busy();
         loop {
             match rx.try_recv() {
                 Ok(JobMsg::Progress(p)) => {

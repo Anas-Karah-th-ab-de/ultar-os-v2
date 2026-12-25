@@ -361,7 +361,11 @@ impl App {
             self.state.status.clone(),
         );
         self.follow_settings()?;
-        update::load_page_light(&mut self.state, &mut self.ports);
+        let asked = self.state.dialog.as_ref();
+        let lists = !asked.is_some_and(|d| d.purpose.names_row());
+        if lists {
+            update::load_page_light(&mut self.state, &mut self.ports);
+        }
         if let Some(out) = update::poll_pairing(&mut self.state, std::time::Instant::now()) {
             self.apply(out)?;
         }
@@ -375,9 +379,11 @@ impl App {
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
-        if let Some(out) = update::poll_account(&mut self.state, &mut self.ports) {
-            if self.state.dialog.is_none() {
-                self.apply(out)?;
+        if lists {
+            if let Some(out) = update::poll_account(&mut self.state, &mut self.ports) {
+                if self.state.dialog.is_none() {
+                    self.apply(out)?;
+                }
             }
         }
         if let Some(out) = update::poll_foreign(&mut self.state, &mut self.ports) {

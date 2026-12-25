@@ -133,7 +133,7 @@ fn a_held_eject_means_the_drive_it_stands_beside() {
         uri: "file:///run/ultar/media/u/B".into(),
         ..usb()
     };
-    let mut tell = |app: &mut App, drives| {
+    let tell = |app: &mut App, drives| {
         fake.borrow_mut().drive_states.push_back(drives);
         app.poll().unwrap();
         app.ui.layout();
@@ -150,4 +150,39 @@ fn a_held_eject_means_the_drive_it_stands_beside() {
     assert_eq!(fake.borrow().ejected, ["sdc1"]);
     app.poll().unwrap();
     assert_eq!(app.state.drives.len(), 1);
+}
+
+/// A double click on "Eject": the row leaves the list and the next one moves up under the
+/// pointer. The second click does not eject that drive too; a later one does.
+#[test]
+fn a_second_click_on_eject_spares_the_drive_that_moved_up() {
+    let r = Root::new();
+    r.write("removable/B/x.txt", b"x");
+    let (mut app, fake) = app(&r, Mode::Window, Lang::En, Some("files://documents/"));
+    let other = Mounted {
+        id: "sdc1".into(),
+        uri: "file:///run/ultar/media/u/B".into(),
+        ..usb()
+    };
+    let first = usb().id;
+    fake.borrow_mut().drive_states.push_back(vec![usb(), other]);
+    app.poll().unwrap();
+    app.ui.layout();
+    let click_at = |app: &mut App, pos| {
+        let button = PointerButton::Primary;
+        app.ui.handle(Event::PointerDown { pos, button });
+        let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+        app.actions(actions, false).unwrap();
+        app.ui.layout();
+    };
+    let eject = app.ui.rect(node(&app, &Target::Eject(0))).unwrap();
+    click_at(&mut app, eject.center());
+    assert_eq!(app.state.drives.len(), 1);
+    let moved = app.ui.rect(node(&app, &Target::Eject(0))).unwrap();
+    assert_eq!(moved.y, eject.y, "the next one stands there");
+    click_at(&mut app, eject.center());
+    assert_eq!(fake.borrow().ejected, [first.clone()]);
+    std::thread::sleep(std::time::Duration::from_millis(520));
+    click_at(&mut app, eject.center());
+    assert_eq!(fake.borrow().ejected, [first, "sdc1".into()]);
 }

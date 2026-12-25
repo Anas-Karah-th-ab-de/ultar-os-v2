@@ -7,6 +7,7 @@ use crate::fs::FsError;
 use crate::fs::Loc;
 use crate::model::{Dialog, JobKind, Notice, State};
 use crate::update::go;
+use std::time::Instant;
 
 /// The notice of a finished job and whether it offers Undo.
 fn notice_of_job(kind: &JobKind) -> (&'static str, bool) {
@@ -164,12 +165,28 @@ pub fn format_started(s: &mut State, id: &str, name: &str, started: bool) -> Vec
         .drives
         .iter()
         .any(|d| d.id == id && d.area == s.folder.area);
-    s.drives.retain(|d| d.id != id);
+    drive_leaves(s, id);
     s.notice = Some(notice("files.notice.formatting", 1, name, false));
     match (leave, s.places.first().cloned()) {
         (true, Some(home)) => go(s, Loc::root(home)),
         _ => Vec::new(),
     }
+}
+
+/// "Eject" beside the drive at `place` – unless that drive has only just moved up there: the
+/// second click of a double click would eject it after the one before it.
+pub(crate) fn eject(s: &State, place: usize) -> Vec<Effect> {
+    let rows = &s.sides.over.rows;
+    let drive = s.drives.get(place);
+    let drive = drive.filter(|d| rows.stand(&d.id, Instant::now()));
+    drive.map(|d| Effect::Eject(d.id.clone())).into_iter().collect()
+}
+
+/// The drive `id` leaves the list: the rows below it move up.
+fn drive_leaves(s: &mut State, id: &str) {
+    s.drives.retain(|d| d.id != id);
+    let left = s.drives.iter().map(|d| d.id.clone()).collect();
+    s.sides.over.rows.show(left, Instant::now());
 }
 
 /// The answer of `volumes.eject` for the drive `id`.
@@ -187,7 +204,7 @@ pub fn ejected(s: &mut State, id: &str, done: Result<bool, FsError>) -> Vec<Effe
                 .drives
                 .iter()
                 .any(|d| d.id == id && d.area == s.folder.area);
-            s.drives.retain(|d| d.id != id);
+            drive_leaves(s, id);
             match (leave, s.places.first().cloned()) {
                 (true, Some(home)) => go(s, Loc::root(home)),
                 _ => Vec::new(),
