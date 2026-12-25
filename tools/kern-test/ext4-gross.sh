@@ -59,9 +59,10 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 # what rename answers, in memory; on the ext4 the same is part of step 1
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 # a descriptor, a mapping and a lock stand for the file, whatever its name is by then: on the ext4 (in memory: ci.sh)
-step 0b "/bin/fdtest datei /data" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
+# (then `sync`: files removed right before the hard stop would come back and keep the single free blocks)
+step 0b "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/busybox sync'" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
 # the numbers of the task manager: load per processor, what the disks move per disk, process and group (11.22)
-step 0c "/bin/messtest /data" "MESSTEST: ALLES OK" "load per processor, bytes per disk, process and group"
+step 0c "/bin/busybox sh -c '/bin/messtest /data; /bin/busybox sync'" "MESSTEST: ALLES OK" "load per processor, bytes per disk, process and group"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"

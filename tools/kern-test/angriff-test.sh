@@ -66,10 +66,10 @@ sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
 A summen 10.79.0.2 e0 8080 8082 > $T/summen.json
 A stau 10.79.0.2 e0 8083 > $T/stau.json
-# the ports of the older device group: first a root program holds them, then its own user (852)
+# the device mesh's port: first a root program holds it, then the mesh's own user (833)
 warte() { for _ in $(seq 60); do grep -aq "^$1" $T/qemu.txt && break; sleep 0.5; done; }
 warte VERBUND-BEREIT-0; A verbund 10.79.0.2 > $T/verbund0.json
-warte VERBUND-BEREIT-852; A verbund 10.79.0.2 > $T/verbund852.json
+warte VERBUND-BEREIT-833; A verbund 10.79.0.2 > $T/verbund833.json
 warte VERBUND-ENDE
 # before the SYN flood: its half-open connections (from senders that never answer) fill the 64 places per port for
 # minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
@@ -106,7 +106,7 @@ c "UDP mit falscher Prüfsumme oder Länge verworfen, mit richtiger und ohne (0)
 c "beschädigte Pakete werden gezählt" "[ \"\$(grep -a '^beschaedigt' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -ge 6 ]"
 zahl() { grep -a "^$1" $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print $2}'; }
 c "Lauscher schließt mit 20 nicht angenommenen und 10 halboffenen Verbindungen: alle zurückgesetzt, keine bleibt" "[ \"\$(j $T/stau.json 'd[\"zurueckgesetzt\"]')\" = 20 ] && [ \"\$(zahl STAU-VORHER)\" = 31 ] && [ \"\$(zahl STAU-NACHHER)\" = 0 ]"
-c "Ports des alten Verbunds (an): unter root unsichtbar, unter seinem Dienst (852) erreichbar" "grep -q fehler $T/verbund0.json && ! grep -aq '^VERBUND-0 ' $T/qemu.txt && grep -q '\"hallo\"' $T/verbund852.json && grep -aq '^VERBUND-852 udp' $T/qemu.txt"
+c "Port des Geräteverbunds: unter root unsichtbar, unter seinem Dienst (833) erreichbar" "grep -q fehler $T/verbund0.json && ! grep -aq '^VERBUND-0 ' $T/qemu.txt && grep -q '\"hallo\"' $T/verbund833.json && grep -aq '^VERBUND-833 udp' $T/qemu.txt"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"

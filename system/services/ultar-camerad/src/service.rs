@@ -4,16 +4,19 @@ use crate::engine::{self, Engine, Event, Shared};
 use crate::grants::Grants;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::camera::{
     Apps, AppsReply, Forget, Forgotten, Prepare, PrepareReply, SERVICE,
 };
 use ultar_bus::messages::foreign::{Cameras, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed as SettingChanged, Get, SettingValue};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{Bus, Service};
 
 /// The launcher profile of apps from other systems.
@@ -261,7 +264,12 @@ impl Service for CameraService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC, SettingChanged::TOPIC]
+        vec![
+            Changed::TOPIC,
+            SettingChanged::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
@@ -343,6 +351,22 @@ impl Service for CameraService {
             }
             return;
         }
+        if forget_removed(self.grants.folder(), &event) {
+            return;
+        }
+        if event.topic == SessionState::TOPIC {
+            // somebody else is in front: their own answers count, an open question counts for
+            // nobody (`decided` is told whom it asked)
+            if event
+                .decode::<SessionState>()
+                .is_ok_and(|s| self.grants.follow(s))
+            {
+                self.questions.clear();
+                self.shared.ask();
+                self.refresh(bus);
+            }
+            return;
+        }
         // the person changed something: taking the camera back must not wait
         if event.topic == Changed::TOPIC && self.shared.conns() > 0 {
             self.shared.ask();
@@ -402,13 +426,17 @@ impl CameraService {
         };
         self.questions.push(app.clone());
         let present = (self.present)();
+        let asked = self.grants.person().clone();
         let started = bus.later(move |client: &Client| {
             let decision = client
                 .call(&ask, Duration::from_millis(CALL_TIMEOUT_MS))
                 .ok()
                 .map(|r| r.decision);
             Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
-                s.decided(&app, decision, bus);
+                // (an answer that comes when somebody else is in front is not theirs)
+                if *s.grants.person() == asked {
+                    s.decided(&app, decision, bus);
+                }
                 let _ = request.reply(&PrepareReply { present });
             })
         });

@@ -10,7 +10,8 @@ Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md,
   vergleich.py ultar-innen <serial.log> <service files>  Ultar's services after the start and what each may do
   vergleich.py selbsttest
   vergleich.py app     <log>                  the lines of the same attacking program (ultar-launcher-testapp
-                                              attack): Ultar's app cell (launcher-e2e.sh) or Ubuntu's user
+                                              attack): Ultar's app cell (launcher-e2e.sh), the cell of a Linux
+                                              program there (foreign-app-kern.sh ATTACK=1) or Ubuntu's user
   vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md> [<ubuntu-desktop.json>]   side by side
 
 The attacker side runs in the attacker's network namespace as root and prints one JSON line, like angriff.py.
@@ -38,7 +39,6 @@ UDP_PROBES = (
     # mDNS answers a "legacy unicast" question (source port not 5353) with a unicast reply (RFC 6762 6.7)
     (5353, "mDNS", bytes.fromhex("000000000001000000000000" "095f7365727669636573" "075f646e732d7364" "045f756470" "056c6f63616c00" "000c0001")),
     (5355, "LLMNR", bytes.fromhex("43210000000100000000000005756c7461720000010001")),
-    (47800, "Ultar-Verbund (alt)", b"probe"),
     (47810, "Ultar-Verbund", b"probe"),
 )
 # closed UDP ports that a host without a filter answers with ICMP "port unreachable"
@@ -372,6 +372,24 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md, desktop_path=None):
     print("\n".join(md))
 
 
+def selbsttest_app():
+    """the attacking program's lines from three logs in one table"""
+    with tempfile.TemporaryDirectory() as t:
+        def seite(text):
+            log = os.path.join(t, "app.log")
+            open(log, "w").write(text)
+            return app(log)["app"]
+        eigene = seite("LAUNCHER: evil: ATTACK mount blocked\r\nLAUNCHER: evil: ATTACK fork_bomb blocked\r\nx FORKS 9\r\n")
+        fremd = seite("FREMD: ATTACK mount blocked\r\nFREMD: ATTACK fork_bomb ESCAPED 64\r\nFREMD: FORKS 64\r\n")
+        ubuntu = seite("VI app ATTACK mount blocked\nVI app ATTACK network ESCAPED 4711\n")
+    assert (eigene["forks"], fremd["forks"], ubuntu["forks"]) == (9, 64, None)
+    zeilen = app_zeilen([eigene, fremd, ubuntu])
+    assert zeilen == [["Netzdienst ohne Erlaubnis erreichen", "–", "–", "gelungen (4711)"],
+                      ["64 Prozesse starten", "abgewehrt", "gelungen (64)", "–"],
+                      ["Dateisystem einhängen", "abgewehrt", "abgewehrt", "abgewehrt"]], zeilen
+    assert app_zeilen([None, None, None]) == []
+
+
 def selbsttest():
     """ultar_innen against the shipped service files: a service that ended, one started again, an app's install step"""
     dienste = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../rootfs/etc/ultar/services")
@@ -396,6 +414,7 @@ def selbsttest():
             raise AssertionError("a service without its file was counted")
         open(log, "w").write("nothing")
         assert ultar_innen(log, dienste) == {"innen": None}
+    selbsttest_app()
     selbsttest_bericht()
     selbsttest_desktop()
     print("VERGLEICH-SELBSTTEST: ALLES OK")
@@ -452,6 +471,7 @@ if __name__ == "__main__":
     if not a:
         sys.exit(__doc__)
     if a[0] == "selbsttest":
+        selbsttest_app()
         selbsttest()
         sys.exit(0)
     if a[0] == "bericht":

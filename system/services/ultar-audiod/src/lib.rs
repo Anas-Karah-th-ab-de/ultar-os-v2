@@ -23,6 +23,7 @@ pub mod mix;
 pub mod mixer;
 pub mod nodecards;
 pub mod resample;
+pub mod routes;
 pub mod service;
 pub mod sound;
 pub mod streams;

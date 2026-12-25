@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel, Output};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    self, Ipv4Config, Ipv4Trial, JoinOutcome, NetOutcome, NetReply, NetworkInfo, SavedNetwork,
-    WifiSecurity,
+    self, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome, NetReply,
+    NetworkInfo, SavedNetwork, WifiSecurity,
 };
 use ultar_bus::{Client, Text, TypedSubscription};
 
@@ -46,6 +46,8 @@ pub enum NetCall {
     KeepIpv4(String),
     /// `net.revert_ipv4`: take it back now.
     RevertIpv4(String),
+    /// `net.set_ipv6`: a fixed IPv6 address for a wired interface, or automatic.
+    Ipv6(String, Ipv6Config),
 }
 
 /// A join asked of the network service (`net.join`, or `net.join_hidden` for a hidden one).
@@ -74,6 +76,10 @@ pub enum AudioCall {
     Input(String),
     /// `audio.set_app_volume` (app id, percent).
     AppVolume(String, u8),
+    /// `audio.set_call_device`: output and microphone of calls (`None`: as in use).
+    CallDevice(Option<String>, Option<String>),
+    /// `audio.set_app_output` (app id, output; `None`: the one in use).
+    AppOutput(String, Option<String>),
 }
 
 /// What the Wi-Fi, Network and Sound pages ask of their services.
@@ -104,8 +110,16 @@ pub trait ConnectPort {
     fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
         Err(PortError::Unavailable)
     }
+    /// `net.ipv6`: whether IPv6 is on, and the addresses of each interface.
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        Err(PortError::Unavailable)
+    }
     /// `audio.app_streams`: the apps that play now, with their volume.
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        Err(PortError::Unavailable)
+    }
+    /// `audio.routes`: the devices of calls and the outputs of apps.
+    fn sound_routes(&mut self) -> PortResult<audio::RoutesReply> {
         Err(PortError::Unavailable)
     }
     /// The microphone's level while `watch` (`audio.watch_level`, renewed now and then;
@@ -129,6 +143,7 @@ pub struct BusConnect {
     /// The answer of the running join (its own thread as well).
     join: Option<Receiver<PortResult<JoinOutcome>>>,
     trial: Retained<Ipv4Trial>,
+    ipv6: Retained<Ipv6State>,
     level: Option<TypedSubscription<InputLevel>>,
     /// The last level and when the watch was renewed.
     seen_level: (Option<u8>, Option<Instant>),
@@ -139,6 +154,7 @@ impl BusConnect {
     pub fn new(client: Client) -> BusConnect {
         BusConnect {
             trial: Retained::new(&client),
+            ipv6: Retained::new(&client),
             level: client.subscribe::<InputLevel>().ok(),
             client,
             search: None,
@@ -268,8 +284,16 @@ impl ConnectPort for BusConnect {
         self.trial.get()
     }
 
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        self.ipv6.get()
+    }
+
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
         Ok(call(&self.client, &audio::AppStreams {}, CALL_TIMEOUT)?.streams)
+    }
+
+    fn sound_routes(&mut self) -> PortResult<audio::RoutesReply> {
+        call(&self.client, &audio::Routes {}, CALL_TIMEOUT)
     }
 
     fn level(&mut self, watch: bool) -> Option<u8> {
@@ -332,6 +356,14 @@ impl ConnectPort for BusConnect {
                 let set = audio::SetAppVolume { app, percent };
                 call(&self.client, &set, CALL_TIMEOUT)?
             }
+            AudioCall::CallDevice(output, input) => {
+                let set = audio::SetCallDevice { output, input };
+                call(&self.client, &set, CALL_TIMEOUT)?
+            }
+            AudioCall::AppOutput(app, output) => {
+                let set = audio::SetAppOutput { app, output };
+                call(&self.client, &set, CALL_TIMEOUT)?
+            }
         };
         audio_done(reply)
     }
@@ -356,6 +388,7 @@ fn more_net(client: &Client, c: NetCall) -> Result<PortResult<NetReply>, NetCall
         }
         NetCall::KeepIpv4(interface) => call(client, &net::KeepIpv4 { interface }, t),
         NetCall::RevertIpv4(interface) => call(client, &net::RevertIpv4 { interface }, t),
+        NetCall::Ipv6(interface, config) => call(client, &net::SetIpv6 { interface, config }, t),
         other => return Err(other),
     })
 }
@@ -385,8 +418,16 @@ impl ConnectPort for super::bus::BusStatus {
         self.connect.ipv4_trial()
     }
 
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        self.connect.ipv6()
+    }
+
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
         self.connect.app_streams()
+    }
+
+    fn sound_routes(&mut self) -> PortResult<audio::RoutesReply> {
+        self.connect.sound_routes()
     }
 
     fn level(&mut self, watch: bool) -> Option<u8> {

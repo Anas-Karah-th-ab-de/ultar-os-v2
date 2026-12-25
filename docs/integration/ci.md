@@ -99,7 +99,7 @@ im Job `test` `--lauf test`. `ci.sh --tor NAME…` fährt einzelne Tore, `--list
   `allein` misst Zeit und läuft zuletzt, wenn sonst nichts läuft.
 - **Fünf gleich lange Teile:** `tore.py` verteilt nach den Sekunden der Tabelle, auf jedem Rechner gleich; der Sammel-Job nennt Tore, deren Dauer von der
   Tabelle stark abweicht.
-- **Vorbau:** Kern, Lader, sieben Laborkerne, alle Programme, VMware-Abbild und Linux-Bereich baut `vorbau.sh` je einmal, nebeneinander. Mit `ULTAR_VORBAU_LAGER`
+- **Vorbau:** Kern, Lader, sieben Laborkerne, alle Programme, VMware-Abbild, Linux- und Windows-Bereich baut `vorbau.sh` je einmal, nebeneinander. Mit `ULTAR_VORBAU_LAGER`
   (eigene Runner: `~/.cache/ultar-ci-vorbau`) liegen die Stücke je Rechner unter dem Quellbaum und den Werkzeugen; der nächste Job nimmt sie nach
   Vergleich der SHA-256-Liste, ein zweiter, der dasselbe will, wartet statt zu bauen. Vier Bäume bleiben liegen.
 - **Kein stilles Überspringen:** in der CI ist rot, wem ein Werkzeug fehlt, wer einen Teil von sich überspringt (`skip`, außer mit `darf=` benannt), wer
@@ -373,6 +373,11 @@ OFFEN-PLAN 1.11, 7.28.
 - 23.12.2026 (PROD-1, Zweig `offen/prod-ci`): Bau-Jobs auf eigene Runner, Bauwurzel, Zug-Ergebnis für alle Jobs auf `main`,
   `minuten.py`; Anlass: das Repository ist privat.
 - 24.12.2026 (Zweig `offen/w3-kette`): Reste eines abgebrochenen Jobs werden vor dem nächsten beendet.
+- 24./25.12.2026 (Zweig `offen/w4-fremd`): Windows-Programme laufen in der Kern-CI (Tor `FOREIGN (Windows)`: `foreign-e2e.sh` mit
+  dem Bereich der Windows-Komponente, Vorbau-Stück `fremdwindows`; `WINE_E2E=0` schaltet es ab), dazu die Oberflächen für Programme
+  anderer Systeme (Tor `APPS-FUNKTION (fremd)`), beide nur mit KVM; Schritt „App names in the signed manifests, language packs
+  whole“ im Job `gate`; `android-kern.yml` (nur von Hand: Android-Laufzeit aus ihren Quellen, dann ART und eine App mit Fenster auf
+  dem Ultar-Kern, `ultar-foreign.md`); die Wächter `tools/bus-regeln.py` und `tools/release/app-names.py --selbsttest`.
 - 24./25.12.2026 (Welle 4, Zweig `offen/w4-kette`, OFFEN-PLAN 1.11, 7.28): Tore als Liste, nebeneinander, jeder Bau einmal; kurze Jobs auf
   eigenem Platz, A/B-Vergleich nachts; Umgebung und Fehler im Code getrennt; Gegenprobe je Tor wöchentlich; kein Test ohne Lauf (Job
   `own-crates`).

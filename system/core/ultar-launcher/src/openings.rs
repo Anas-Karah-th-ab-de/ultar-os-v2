@@ -43,10 +43,17 @@ impl Waiting {
 
 impl Launcher {
     /// Keeps `opening` for the running app `id` and tells it, when it takes addresses while it
-    /// runs; `false`: it does not (or `opening` asks for another window).
+    /// runs; `false`: it does not. One that is asked for another window but keeps to one process
+    /// (the browser: its profile belongs to one) hears its first scheme with nothing behind it,
+    /// `https:` – it opens a new place in the window it has.
     pub(crate) fn hand_to_running(&self, id: &AppId, opening: &Opening) -> bool {
-        let takes = lock(&self.core).manifest(id).is_ok_and(|m| m.open.running);
-        let Some(uri) = opening.uri.clone().filter(|_| takes && !opening.new_window) else {
+        let open = lock(&self.core).manifest(id).map(|m| m.open);
+        let Ok(open) = open else {
+            return false;
+        };
+        let anew = open.schemes.first().filter(|_| opening.new_window);
+        let anew = anew.map(|scheme| format!("{scheme}:"));
+        let Some(uri) = opening.uri.clone().or(anew).filter(|_| open.running) else {
             return false;
         };
         let waiting = TakeOpeningReply {

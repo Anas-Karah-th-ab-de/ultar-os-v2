@@ -234,6 +234,11 @@ fn each_person_has_their_own_words_and_switch() {
     b.in_front(Some("amal"));
     b.until("amal's own again", |s| theirs(s) && s.language != "de");
     b.until("it listens again", |s| s.phase == Phase::Listening);
+    // omar's account is removed: nothing of his stays, amal's does
+    assert!(b.kept("omar").exists());
+    b.removed("omar");
+    assert!(wait_until(WAIT, || !b.kept("omar").exists()));
+    assert!(b.kept("amal").exists());
 }
 
 #[test]

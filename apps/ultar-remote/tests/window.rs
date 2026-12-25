@@ -8,7 +8,7 @@ use common::*;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh_view::{Button, EndReason, RemoteInput, ViewEvent};
 use ultar_remote::app::{Phase, RemoteApp, Wish, WAIT_LIMIT};
-use ultar_remote::port::PortEvent;
+use ultar_remote::port::{FakePort, PortEvent};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::snapshot::{render, Image};
 use ultar_ui::Point;
@@ -202,33 +202,129 @@ fn a_press_on_the_bars_goes_nowhere() {
 }
 
 #[test]
-fn keys_become_key_codes_and_arabic_letters_are_dropped() {
+fn characters_travel_as_themselves_and_shortcuts_as_key_codes() {
     let (mut app, port) = fresh();
     let now = Instant::now();
     running(&mut app, &port, now);
-    let key = |key, modifiers| Event::Key { key, modifiers };
-    app.key(key(Key::Char('a'), Modifiers::default())).unwrap();
-    app.key(key(Key::Char('ب'), Modifiers::default())).unwrap();
-    app.key(key(
-        Key::Enter,
-        Modifiers {
-            ctrl: true,
+    let mut press = |key, ctrl| {
+        let modifiers = Modifiers {
+            ctrl,
             ..Modifiers::default()
-        },
-    ))
-    .unwrap();
+        };
+        app.key(Event::Key { key, modifiers }).unwrap();
+    };
+    for c in ['a', 'ب', 'ä'] {
+        press(Key::Char(c), false);
+    }
+    press(Key::Enter, false);
+    press(Key::Char('c'), true);
+    let t = |character| RemoteInput::Text { character };
     let k = |code, down| RemoteInput::Key { code, down };
     assert_eq!(
         port.0.borrow().inputs,
         [
-            k(30, true),
-            k(30, false),
-            k(29, true),
+            t('a'),
+            t('ب'),
+            t('ä'),
             k(28, true),
             k(28, false),
+            k(29, true),
+            k(46, true),
+            k(46, false),
             k(29, false)
         ]
     );
+}
+
+/// Every key is for the other device, Tab and Enter too, also after a click there; the toolbar
+/// has the keyboard only after Ctrl+Alt+Home, until Escape or a press on the picture.
+#[test]
+fn the_keyboard_is_at_the_other_device_until_the_person_goes_to_the_toolbar() {
+    let (mut app, port) = fresh();
+    let now = Instant::now();
+    assert!(!app.takes_keys(), "no session");
+    running(&mut app, &port, now);
+    let tap = |app: &mut RemoteApp, key, both| {
+        let modifiers = Modifiers {
+            ctrl: both,
+            alt: both,
+            ..Modifiers::default()
+        };
+        does(app, Event::Key { key, modifiers });
+    };
+    let press = |app: &mut RemoteApp| {
+        let pos = at(app, 20, 20);
+        let button = PointerButton::Primary;
+        does(app, Event::PointerDown { pos, button });
+        does(app, Event::PointerUp { pos, button });
+    };
+    let sent = |port: &FakePort| std::mem::take(&mut port.0.borrow_mut().inputs);
+    let tab = [15, 15].map(|code| RemoteInput::Key { code, down: true });
+    for click_first in [false, true] {
+        if click_first {
+            press(&mut app);
+            assert_eq!(sent(&port).len(), 2, "down and up");
+        }
+        tap(&mut app, Key::Tab, false);
+        assert_eq!(sent(&port)[0], tab[0], "{click_first}");
+    }
+    // the menu of the toolbar: opened by keyboard, closed by Escape, left by Escape
+    tap(&mut app, Key::Home, true);
+    assert_eq!(app.ui.focused(), Some(find(&mut app, "remote.keys")));
+    tap(&mut app, Key::Enter, false);
+    tap(&mut app, Key::Escape, false);
+    assert!(!app.takes_keys(), "only the menu is closed");
+    tap(&mut app, Key::Escape, false);
+    assert!(app.takes_keys());
+    // a press on the picture that closes the menu does only that
+    tap(&mut app, Key::Home, true);
+    tap(&mut app, Key::Enter, false);
+    press(&mut app);
+    assert!(app.takes_keys());
+    assert_eq!(sent(&port), []);
+    press(&mut app);
+    assert_eq!(sent(&port).len(), 2, "the next one arrives");
+}
+
+/// The person at the other device draws the shown window larger: the picture starts again in
+/// its new size, and the pointer counts in the new pixels.
+#[test]
+fn a_new_size_while_it_runs_starts_the_picture_again() {
+    let (mut app, port) = fresh();
+    let now = Instant::now();
+    running(&mut app, &port, now);
+    let old = app.remote().map(|r| (r.width(), r.height())).unwrap();
+    let size = (old.0 * 2, old.1 + 40);
+    port.tell(PortEvent::View(ViewEvent::Running {
+        width: size.0,
+        height: size.1,
+    }));
+    port.tell(PortEvent::View(ViewEvent::Picture {
+        x: size.0 - 1,
+        y: size.1 - 1,
+        w: 1,
+        h: 1,
+        data: vec![9; 4],
+    }));
+    app.poll(now).unwrap();
+    assert_eq!(app.phase(), Phase::Running);
+    let remote = app.remote().unwrap();
+    assert_eq!((remote.width(), remote.height()), size);
+    assert_eq!(remote.data()[..4], [0; 4], "nothing of the old picture");
+    assert_eq!(remote.data()[remote.data().len() - 4..], [9; 4]);
+    let id = find(&mut app, "remote.picture");
+    let r = app.ui.rect(id).unwrap();
+    let middle = Point {
+        x: r.x + r.w / 2.0,
+        y: r.y + r.h / 2.0,
+    };
+    mouse(&mut app, middle, PointerButton::Primary, true);
+    let inputs = port.0.borrow().inputs.clone();
+    let [RemoteInput::Button { x, y, .. }] = inputs[..] else {
+        panic!("{inputs:?}");
+    };
+    let near = x.abs_diff(size.0 / 2) <= 2 && y.abs_diff(size.1 / 2) <= 2;
+    assert!(near, "{x} {y}");
 }
 
 #[test]

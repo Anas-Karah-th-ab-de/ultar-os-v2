@@ -31,9 +31,13 @@ mobile.date = {weekday}, {day}.{month}.
 mobile.hijri = {day}. {month} {year} n. H.
 mobile.lock.camera = Kamera
 mobile.lock.emergency = Notruf
+mobile.lock.count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 mobile.lock.hidden = {count ->
-    [one] 1 Mitteilung · Inhalt verborgen
-   *[other] {count} Mitteilungen · Inhalt verborgen
+    [one] 1 Benachrichtigung · Inhalt verborgen
+   *[other] {count} Benachrichtigungen · Inhalt verborgen
 }
 mobile.lock.swipe = oder nach oben wischen
 mobile.lock.unlock = Entsperren
@@ -54,9 +58,9 @@ mobile.qs.dnd = Nicht stören
 mobile.qs.location = Standort
 mobile.qs.more = Mehr
 mobile.qs.night = Nachtlicht
-mobile.qs.no_notes = Keine Mitteilungen
+mobile.qs.no_notes = Keine Benachrichtigungen
 mobile.qs.not_connected = Nicht verbunden
-mobile.qs.notes = Mitteilungen
+mobile.qs.notes = Benachrichtigungen
 mobile.qs.off = Aus
 mobile.qs.on = An
 mobile.qs.power = Ein/Aus
@@ -230,6 +234,8 @@ mobile.signs.camera = Kamera: {who}
 mobile.signs.microphone = Mikrofon: {who}
 mobile.signs.screen = Bildschirm: sieht {who}
 mobile.signs.stop = Beenden
+mobile.watched.title = {who} sieht zu
+mobile.watched.stop = Beenden
 mobile.signs.an_app = Eine App
 mobile.signs.attention = Sicherheit braucht dich
 mobile.signs.attention_hint = Öffne Sicherheit, um Grund und nächsten Schritt zu sehen.
@@ -321,6 +327,50 @@ mobile.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 mobile.helper.send = Senden
 mobile.helper.thinking = Der Assistent denkt nach …
 mobile.helper.failed = Der Assistent ist gerade nicht erreichbar.
+mobile.helper.stop = Anhalten
+mobile.helper.stopped = Warten beendet. Was schon erledigt war, bleibt erledigt.
+mobile.helper.talk = Gespräch mit dem Assistenten
+mobile.helper.field = Frag mit deinen Worten
+mobile.helper.settings = Einstellungen des Assistenten
+mobile.helper.empty = Frag nach allem auf diesem Handy: eine App öffnen, eine Einstellung ändern, wie voll der Akku ist. Gefährliches fragt dich vorher.
+mobile.helper.example.open = Öffne die Einstellungen
+mobile.helper.example.battery = Wie voll ist der Akku?
+mobile.helper.example.dark = Schalte den dunklen Stil ein
+mobile.helper.thinking.loading = Das Sprachmodell wird geladen, dann denkt er nach …
+mobile.helper.waiting = Das System fragt dich jetzt in seinem eigenen Fenster
+mobile.helper.waiting.text = Ohne deine Bestätigung geschieht nichts.
+mobile.helper.acts_off = Der Assistent erklärt nur. Handeln schaltest du unter Einstellungen › Assistent ein.
+mobile.helper.incognito = Inkognito: Von deinen Fragen bleibt nichts gespeichert, und der Assistent sieht den Bildschirm nicht.
+mobile.helper.off = Der Assistent ist aus
+mobile.helper.off.text = Schalte ihn in den Einstellungen ein. Dort legst du auch fest, was er erreichen darf.
+mobile.helper.off.open = Einstellungen › Assistent öffnen
+mobile.helper.brain.local = Lokal · auf diesem Handy
+mobile.helper.brain.loading = Modell lädt …
+mobile.helper.brain.mesh = Über Verbund-Gerät { $device }
+mobile.helper.brain.cloud = Cloud · mit deinem Schlüssel
+mobile.helper.brain.minimal = Nur feste Befehle
+mobile.helper.step.done = Erledigt
+mobile.helper.step.failed = Fehlgeschlagen
+mobile.helper.step.unconfirmed = Nicht bestätigt
+mobile.helper.step.refused = Nicht erlaubt
+mobile.helper.area.help = Hilfe
+mobile.helper.area.apps = Apps
+mobile.helper.area.sound = Ton
+mobile.helper.area.network = Netz
+mobile.helper.area.screen = Bildschirm
+mobile.helper.area.settings = Einstellungen
+mobile.helper.area.notifications = Benachrichtigungen
+mobile.helper.area.storage = Speicher
+mobile.helper.area.documents = Dokumente
+mobile.helper.area.devices = Andere Geräte
+mobile.helper.area.power = Energie
+mobile.helper.proposal = Vorschlag des Assistenten
+mobile.helper.proposal.yes = Machen
+mobile.helper.proposal.no = Nicht jetzt
+mobile.helper.figure = Assistent
+mobile.helper.figure.working = Assistent arbeitet
+mobile.helper.figure.waiting = Assistent wartet auf dich
+mobile.helper.figure.incognito = Assistent, inkognito
 mobile.model.title = Der Assistent denkt auf diesem Gerät
 mobile.model.device = { $ram } Speicher · { $free } frei
 mobile.model.tiers = Größe des Modells

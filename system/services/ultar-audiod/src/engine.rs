@@ -4,7 +4,6 @@
 //! round of everything and takes the time as an argument, so the tests drive it with a
 //! clock of their own.
 
-use crate::align::Align;
 use crate::conn::{read_some, Conn, Greeted, Phase, Rights};
 use crate::device::Device;
 use crate::mix::Mix;
@@ -26,9 +25,11 @@ mod level;
 mod listen;
 mod play;
 mod record;
+mod sides;
 pub use holders::Holder;
 pub use level::{percent as level_percent, LEVEL_FRAMES};
 use listen::Lis;
+pub use sides::{MicOpener, Routes};
 
 /// Frames mixed at once (5 ms).
 pub const PERIOD: usize = 240;
@@ -145,14 +146,10 @@ pub struct Engine {
     output: Option<String>,
     /// The card and the clock that paces it.
     card: CardState,
-    /// What the microphone side keeps: the far end of the echo canceller, the rates for the
-    /// bus topic and who records.
+    /// What the microphone side keeps: the rates for the bus topic and who records.
     echo: EchoState,
-    /// `accessibility.mono_audio`: both channels in every speaker.
-    mono: bool,
-    /// What everything played is multiplied with (per mille): volume and mute of cards whose
-    /// node has no control of its own.
-    master: u16,
+    /// What is done to the sound before the cards, and the outputs beside the default one.
+    outs: sides::Outs,
     clips: HashMap<u64, Clip>,
     /// Streams the mixer finished while mixing, to be taken away in `finish`.
     finished: Vec<u64>,
@@ -166,18 +163,11 @@ struct CardState {
     next_open: Option<Instant>,
     last: Option<Instant>,
     frac: f64,
-    queued: u64,
+    queue: play::Queue,
     fresh: bool,
-    /// Frames of silence the card still gets after the last sound (`play.rs`).
-    tail: u64,
 }
 
 struct EchoState {
-    /// The mono sound in the card's queue, oldest first: the far end of the echo canceller for a
-    /// card that does not say where it is.
-    reference: VecDeque<f32>,
-    /// The same for a card that says so.
-    align: Align,
     mic16: Resampler,
     far16: Resampler,
     bus_users: Vec<String>,
@@ -196,8 +186,6 @@ struct EchoState {
 impl EchoState {
     fn new() -> Self {
         EchoState {
-            reference: VecDeque::new(),
-            align: Align::default(),
             mic16: Resampler::new(CARD_RATE, 16_000),
             far16: Resampler::new(CARD_RATE, 16_000),
             bus_users: Vec::new(),
@@ -208,12 +196,6 @@ impl EchoState {
             mic_off: false,
             app_gain: Vec::new(),
         }
-    }
-
-    /// The card is another one, or gone: what it played no longer counts.
-    fn forget(&mut self) {
-        self.reference.clear();
-        self.align.clear();
     }
 }
 
@@ -254,13 +236,11 @@ impl Engine {
                 next_open: None,
                 last: None,
                 frac: 0.0,
-                queued: 0,
+                queue: play::Queue::default(),
                 fresh: true,
-                tail: 0,
             },
             echo: EchoState::new(),
-            mono: false,
-            master: 1000,
+            outs: sides::Outs::default(),
             clips: HashMap::new(),
             finished: Vec::new(),
             next_id: 1,
@@ -325,7 +305,8 @@ impl Engine {
             && self.mix.is_empty()
             && self.echo.bus_users.is_empty()
             && !self.level_watched()
-            && self.card.tail == 0
+            && self.card.queue.tail == 0
+            && self.outs.quiet()
     }
 
     /// What happened since the last call.
@@ -335,13 +316,13 @@ impl Engine {
 
     /// Both channels summed into each (the accessibility setting), for every stream at once.
     pub fn set_mono(&mut self, on: bool) {
-        self.mono = on;
+        self.outs.mono = on;
     }
 
     /// Volume and mute of the output as a gain in per mille (1000: unchanged, 0: silence), for
     /// cards whose volume the card itself cannot set.
     pub fn set_master(&mut self, per_mille: u16) {
-        self.master = per_mille.min(1000);
+        self.outs.master = per_mille.min(1000);
     }
 
     /// Who asked for the microphone over the bus (`audio.capture`); empty: nobody.
@@ -369,8 +350,9 @@ impl Engine {
         self.maintain_card(now);
         self.accept(now);
         self.pump(now);
+        self.arrange(now);
         let far = self.play(frames);
-        self.record(frames, far);
+        self.record(far, now);
         self.finish();
         self.publish_mic();
         self.publish_streams();
@@ -390,6 +372,9 @@ impl Engine {
     /// Sends the sound to the output `id`, opened at the next step; the streams go on there.
     pub fn set_output(&mut self, id: Option<String>) {
         if self.output != id {
+            if let Some(id) = &id {
+                self.close_side(id);
+            }
             self.output = id;
             self.reopen();
         }
@@ -400,25 +385,26 @@ impl Engine {
         if self.card.device.take().is_some() {
             self.events.push(Event::Card(false));
         }
-        self.card.queued = 0;
+        self.card.queue = play::Queue::default();
         self.card.fresh = true;
         self.card.next_open = None;
-        self.echo.forget();
     }
 
     fn lose_card(&mut self, now: Instant) {
         self.card.device = None;
         self.stats.card_lost += 1;
-        (self.card.queued, self.card.tail) = (0, 0);
-        self.echo.forget();
+        self.card.queue = play::Queue::default();
         self.events.push(Event::Card(false));
         self.card.next_open = Some(now + REOPEN);
-        // the streams cannot go on: clients see the end and run silent
-        for c in self.conns.drain(..) {
-            if c.voice {
+        // the streams cannot go on: clients see the end and run silent; those of another
+        // output do
+        self.conns.retain(|c| {
+            let elsewhere = self.outs.holds(c.id);
+            if c.voice && !elsewhere {
                 self.mix.remove(c.id);
             }
-        }
+            elsewhere
+        });
         for (id, clip) in self.clips.drain() {
             self.mix.remove(id);
             self.events.push(Event::ClipDone {
@@ -522,10 +508,11 @@ impl Engine {
         };
         let mut dead = false;
         if let Some(play) = open.play.as_mut() {
-            let room = self.mix.room(id);
+            let mix = self.outs.mix_of(&mut self.mix, id);
+            let room = mix.room(id);
             if room > 0 {
                 match read_some(&mut c.sock, play.bytes_for(room)) {
-                    Ok(Some(b)) => self.mix.push(id, &play.take(&b)),
+                    Ok(Some(b)) => mix.push(id, &play.take(&b)),
                     Ok(None) => {}
                     Err(_) => dead = true,
                 }
@@ -539,7 +526,7 @@ impl Engine {
         }
         if dead {
             if c.voice {
-                self.mix.end(id);
+                self.outs.mix_of(&mut self.mix, id).end(id);
             }
             c.phase = Phase::Closing;
         }
@@ -548,6 +535,7 @@ impl Engine {
     fn finish(&mut self) {
         let mut gone = std::mem::take(&mut self.finished);
         gone.extend(self.mix.reap());
+        self.outs.reap(&mut gone);
         gone.sort_unstable();
         for id in &gone {
             if let Some(clip) = self.clips.remove(id) {

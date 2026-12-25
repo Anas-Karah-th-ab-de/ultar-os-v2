@@ -197,6 +197,7 @@ impl State {
                     (true, BTN_SECONDARY) => BTN_PRIMARY,
                     _ => code,
                 };
+                self.pressed_by_hand();
                 self.button(code, pressed)
             }
             InputEventKind::Scroll { dx, dy } => {
@@ -325,6 +326,13 @@ impl State {
 
     /// Moves the pointer to a logical position (clamped to the outputs).
     pub fn pointer_to(&mut self, x: f64, y: f64) {
+        let before = (self.pointer.x, self.pointer.y);
+        let free = self.pointer.grab.is_none();
+        self.pointer_go(x, y);
+        self.pointer_moved(before, free && self.pointer.grab.is_none());
+    }
+
+    fn pointer_go(&mut self, x: f64, y: f64) {
         let b = self.layout.bounds();
         self.damage_cursor();
         self.pointer.hidden = false;
@@ -534,7 +542,7 @@ impl State {
         self.pointer.grab = Some(grab);
     }
 
-    fn scroll(&mut self, dx: f64, dy: f64) {
+    pub(super) fn scroll(&mut self, dx: f64, dy: f64) {
         let target = match self.pointer.grab {
             Some(PointerGrab::Implicit(k)) => Some(k),
             _ => self

@@ -19,6 +19,8 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${AMD_LOG:-out/amd-vi.log}"
 V=",disable-legacy=on,iommu_platform=on"
 UNIT="-device amd-iommu,intremap=on"
+# since QEMU 10.2 the unit lets an emulated device's DMA through untranslated unless it is told otherwise (8.2 does not know the word)
+case "$(qemu-system-x86_64 -device amd-iommu,help 2>&1)" in *dma-remap=*) UNIT="$UNIT,dma-remap=on" ;; esac
 MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
   QARGS="-device virtio-rng-pci$V -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 900 \
   python3 tools/kern-test/qtest.py "$IMG" "/bin/kerntest" "iommu" "/bin/geraetetest" "iommu quarantaene" \

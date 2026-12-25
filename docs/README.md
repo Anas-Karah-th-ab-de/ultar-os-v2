@@ -134,6 +134,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `architecture/adr-wecken-und-ruhe.md` | Wecken, Ruhe, Leichtschlaf für Apps |
 | `architecture/adr-personen.md` | Mehrere Konten auf einem Gerät: eine Person zur Zeit, Trennung der Dateien und App-Daten durch Tausch im Starter |
 | `architecture/adr-modellpakete.md` | Modellpakete bei der Ersteinrichtung: Gerät erkennen, Stufe vorschlagen, signiert laden (Netz oder USB-Stick), Baustein `ultar-modelpack` |
+| `architecture/adr-x11-fremdprogramme.md` | X11-Programme der Fremd-Apps: ein X-Server je Zelle, Fensterverwaltung in der Brücke, Kiste `x11rb` |
 | `architecture/dienste-bei-bedarf.md` | Dienste starten bei Bedarf (Auslöser) |
 | `architecture/kern-altlast-3.7.md` | Installer, Startseite, Konsole aus dem Kern (S0–S7) |
 
@@ -159,9 +160,9 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Gruppe | Dateien |
 |---|---|
-| Kern | `kernel-device-interfaces.md`, `kernel-stopp.md`, `kernel-ext4.md`, `kernel-fat-schreiben.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kernel-aslr.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `kernel-tcp.md`, `ipv6.md`, `vpn-sperre.md`, `boot-ab.md`, `verity-start.md`, `secure-boot.md`, `bios-fernbedienung.md` (Firmware-Menü über Kamera + ESP32), `iommu.md`, `kern-zufall.md`, `pci-griff.md`, `usb-treiber.md`, `block-bruecke.md`, `ton-treiber.md`, `anzeige-treiber.md` |
+| Kern | `kernel-device-interfaces.md`, `kernel-stopp.md`, `kernel-ext4.md`, `kernel-fat-schreiben.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kernel-aslr.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `kernel-tcp.md`, `ipv6.md`, `vpn-sperre.md`, `netz-anmeldung.md` (802.1X), `boot-ab.md`, `verity-start.md`, `secure-boot.md`, `bios-fernbedienung.md` (Firmware-Menü über Kamera + ESP32), `iommu.md`, `kern-zufall.md`, `pci-griff.md`, `usb-treiber.md`, `block-bruecke.md`, `ton-treiber.md`, `anzeige-treiber.md` |
 | Treiber | `treiber-sicherheit.md`, `treiber-herstellerkern.md` (Vorgehen für Treiber über einem fremden Herstellerkern, aus der TV-Box), `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
-| Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-docsign.md`, `ultar-print.md`, `ultar-voiced.md`, `ultar-folderwatch.md`, `ssh.md` |
+| Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-docsign.md`, `ultar-print.md`, `ultar-voiced.md`, `ultar-reader.md`, `ultar-folderwatch.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `sprachpakete.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
 | Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-editor.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `ultar-tasks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `wpe-engine.md` (Servo am 21.12.2026 entfernt: `legacy/servo-engine.md`, `servo-cell.md`, `servo-bundle.md`) |

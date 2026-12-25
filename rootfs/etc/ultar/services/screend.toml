@@ -1,11 +1,11 @@
 # Remote view source (docs/integration/remote-view.md): when a paired device with the right
 # "control" asks and the person here says yes (system dialog of the mesh), this service
-# reads the screen from the compositor (right ui.capture for this user only,
-# compositor-rights.toml), sends the changed parts to the mesh and types what the viewer
-# types through virtual input devices. It runs only while the mesh is on and a paired device has
-# that right, or a session runs: a change in the mesh wakes it, and it ends again when there is no
-# such device (docs/architecture/dienste-bei-bedarf.md).
-# A lock screen ends the session; nothing is typed on it.
+# shows the screen or the one window the person chose (compositor rights ui.capture and
+# ui.remote-input for this user only, compositor-rights.toml), sends the changed parts to
+# the mesh and gives the compositor what the viewer does. It runs only while the mesh is on and
+# a paired device has that right, or a session runs: a change in the mesh wakes it, and it ends
+# again when there is no such device (docs/architecture/dienste-bei-bedarf.md). A lock screen
+# ends the session; nothing is typed on it.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-screend"
 args = [
@@ -18,9 +18,6 @@ user = 843
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-# right input_inject: virtual pointer and keyboard (Linux: /dev/uinput; Ultar:
-# /dev/ultar/uinput); nothing else this service does needs a right.
-rights = ["input_inject"]
 notify = true
 after = ["bus"]
 manual = true

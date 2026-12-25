@@ -113,6 +113,13 @@ impl Stack {
         Client::new(&self.base(), Some(token))
     }
 
+    /// Another session of an account made by [`Stack::signed_in`], as every real device has one
+    /// of its own: a device that leaves the account takes the token it registered with along.
+    pub fn again(&self, username: &str) -> Client {
+        let token = self.anonymous().login(username, "password-123").unwrap();
+        Client::new(&self.base(), Some(token))
+    }
+
     /// The device's trusted-keys directory.
     pub fn trusted(&self) -> PathBuf {
         self.dir.path().join("trusted")

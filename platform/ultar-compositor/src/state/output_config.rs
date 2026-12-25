@@ -50,6 +50,8 @@ pub struct OutputManagement {
     pub(crate) revert_due: Option<SetupOutcome>,
     /// Screens dark without input (`idle.rs`).
     pub idle: super::idle::Idle,
+    /// The pointer without a button (`resting.rs`).
+    pub resting: super::resting::Resting,
     /// The person's look for every app window, once the display service told it (`visual.rs`).
     pub app_look: Option<ultar_surface::proto::AppLook>,
     /// Brightness and colours of the displays (`picture.rs`).
@@ -101,23 +103,28 @@ impl State {
                     (enabled, delay_ms, per_second);
                 Ok(())
             }
-            Request::ConfigureIdle { screen_off_s } => {
-                self.require_output_config(client)?;
-                self.session.manage.idle.configure(screen_off_s, self.now);
-                Ok(())
-            }
-            Request::ConfigureWindows { edge_snap } => {
-                self.require_output_config(client)?;
-                self.config.edge_snap = edge_snap;
-                Ok(())
-            }
             Request::ConfigureKeyHelpers { .. } => self.apply_key_helpers(client, r),
             Request::ConfigureKeyboard {
                 switch_shortcut,
                 per_window,
             } => self.apply_keyboard(client, switch_shortcut, per_window),
-            _ => Ok(()),
+            other => self.behaviour_request(client, other),
         }
+    }
+
+    /// What happens without input, how windows behave, the click of a resting pointer.
+    fn behaviour_request(&mut self, client: ClientId, r: Request) -> Result<(), ErrorCode> {
+        self.require_output_config(client)?;
+        match r {
+            Request::ConfigureIdle(times) => self.session.manage.idle.configure(times, self.now),
+            Request::ConfigureWindows(rules) => {
+                self.config.rules = rules;
+                self.apply_workspaces();
+            }
+            Request::ConfigureDwell { ms } => self.set_dwell(ms),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// `ConfigureKeyboard`: the keys that switch the input language and whether every

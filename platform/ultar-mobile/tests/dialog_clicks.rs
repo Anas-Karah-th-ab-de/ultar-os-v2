@@ -4,7 +4,7 @@
 
 use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, ANSWER_WITHIN_MS};
@@ -16,6 +16,11 @@ use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
 use ultar_ui::Lang;
+
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
 
 fn offer() -> Question {
     Question::Handoff(AskHandoff {
@@ -77,12 +82,12 @@ fn accept_and_decline_answer_the_offer() {
     d.ask(1, offer(), 0);
     assert_eq!(
         tap(&mut d, DialogClick::Accept),
-        vec![DialogEffect::Reply(1, Answer::Handoff(true))]
+        vec![DialogEffect::Reply(1, offer_answer(true))]
     );
     d.ask(2, offer(), 0);
     assert_eq!(
         tap(&mut d, DialogClick::Safe),
-        vec![DialogEffect::Reply(2, Answer::Handoff(false))]
+        vec![DialogEffect::Reply(2, offer_answer(false))]
     );
     assert!(d.current().is_none());
 }
@@ -97,7 +102,7 @@ fn an_unanswered_offer_is_declined_and_the_dimmed_part_answers_nothing() {
     assert!(d.tick(ANSWER_WITHIN_MS - 1).is_empty());
     assert_eq!(
         d.tick(ANSWER_WITHIN_MS),
-        vec![DialogEffect::Reply(3, Answer::Handoff(false))],
+        vec![DialogEffect::Reply(3, offer_answer(false))],
         "nobody answered: nothing is taken"
     );
 }

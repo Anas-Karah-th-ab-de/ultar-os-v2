@@ -86,7 +86,11 @@ by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lif
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
 answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
 by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would break, and what a cell may do is already
-its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
+its `network` right. A bad line of the rule file does not apply and is reported in the kernel log; a line a program writes
+to `/proc/ultar/firewall` holds at once, a bad one is told to its writer (`EINVAL`, since 2026-12-25; before, a write without
+`O_TRUNC` mixed the line with the old text and nobody heard of it). Per card and per user (2026-12-25, `karten.rs`,
+`netz-ton-mehrfach.md` N5/N6): `karte <name> zu` lets nothing uninvited in over this card, also on an opened port;
+`nutzer <uid> nur <card>[,…]|aus` keeps what this user sends on these cards. QEMU:
 `angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
 `nettest` (outgoing blocks on all four network cards).
 
@@ -99,14 +103,13 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
 | in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
 | in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
-| in, new | uid 852 (`ultar-verbund` v1, test disk only) | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on and only to that user's sockets (since 2026-12-23, `ultar_firewall::verbund_offen`; before, any program that held the port) |
 | in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
 | out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
 | out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |
 | out | cell without it | nothing (`ENETUNREACH`) |
 
 A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
-below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` does not exist, IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` exists only for the frames of a sign-in at a cable (EAPOL, right `NET_ADMIN`, `netz-anmeldung.md`), IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
 comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
 does, not a barrier the kernel enforces.
 
@@ -120,8 +123,8 @@ unfiltered): `app`, or the service profiles `time` (`app` + `clock_settime`, `ne
 build narrows `cell` to `app` before its program runs – app cells, the mesh jobs' cells (`ultar-launcher` `jobs.rs`
 `limits`) and the installation/inspection cells of foreign packages (`ultar-foreign` `cellrun.rs` `cell_filter`;
 before SEC-7 these two ran without a filter). As root run
-only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841 and `verbund`
-as 852. `ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the nine network-facing
+only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841.
+`ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the eight network-facing
 services (none root, each with its profile); `dienste-e2e` and `init-e2e` read `/proc/ultar/rechte` in QEMU. PID 1
 itself starts with `Rights::INIT` (every right but `load_driver`, `integration/ultar-init.md`).
 
@@ -326,7 +329,7 @@ sets a bit).
 | Right | Linux capability it answers to | Checked at |
 |---|---|---|
 | `MOUNT` | `CAP_SYS_ADMIN` (21) | `mount`, `umount2`, `pivot_root`, `chroot`, `unshare`/`clone` with `CLONE_NEW*`, `setns` → `EPERM` |
-| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall`, `/proc/ultar/verbund` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
+| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
 | `LOAD_DRIVER` | `CAP_SYS_MODULE` (16) | `init_module`, `finit_module`, `delete_module` → `EPERM` (with the right: `ENOSYS` as today) |
 | `KILL_ANY` | `CAP_KILL` (5) | `kill`/`tkill`/`tgkill`: without it only the own group and descendants → `EPERM` |
 | `SET_TIME` | `CAP_SYS_TIME` (25) | `settimeofday`, `clock_settime`, `adjtimex` → `EPERM` (with the right: `ENOSYS` as today) |

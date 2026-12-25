@@ -328,6 +328,14 @@ lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
 lock.notes = الإشعارات
+lock.notes_count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 lock.notes_hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي
@@ -363,6 +371,12 @@ desk.media.open = فتح
 desk.qs.wired.open = إعدادات الشبكة
 desk.reason.workspaces_full = غير متاح: بلغ عدد مساحات العمل حدّه (8)
 desk.menu.eject = إخراج
+desk.settings.unsaved = لم تُحفَظ الإعدادات
+desk.settings.unsaved.body = تسري تغييراتك الآن، لكن تعذّرت كتابتها على القرص، وقد تضيع عند إعادة التشغيل. حرّر مساحة على القرص؛ يعيد النظام المحاولة من تلقاء نفسه.
+desk.leave.open = ما زالت نوافذ مفتوحة
+desk.leave.open.body = قد تكون فيها تغييرات غير محفوظة: {arg0}. احفظها أو أغلق النوافذ، ثم يُنفَّذ طلبك من تلقاء نفسه.
+desk.leave.stay = البقاء
+desk.leave.anyway = المتابعة على أي حال
 desk.service.failed = تعذّر تنفيذ الطلب
 desk.service.failed.body = لم تستطع خدمة النظام تنفيذ ذلك الآن (لا يوجد جهاز، أو أنه مشغول، أو أنه غير مدعوم).
 desk.service.shot_saved = حُفظت لقطة الشاشة
@@ -611,11 +625,16 @@ desk.note.screend.body = كل ما تفعله هنا ظاهر لذلك الجه�
 desk.note.screend.stop = إيقاف
 desk.call.incoming = مكالمة واردة من {arg0}
 desk.call.incoming.body = على {arg0}. أجب هنا للتحدث عبر هذا الحاسوب.
+desk.call.incoming.video = مكالمة فيديو من {arg0}
+desk.call.incoming.video.body = على {arg0}. أجب هنا للتحدث عبر هذا الحاسوب بالصوت فقط، وتبقى الكاميرا مغلقة.
 desk.call.answer = أجب
 desk.call.decline = ارفض
 desk.call.active = في مكالمة مع {arg0}
 desk.call.active.body = الصوت عبر {arg0}.
 desk.call.active.muted = الميكروفون مغلق. الصوت عبر {arg0}.
+desk.call.active.heard = الصوت عبر {arg0} ويُسمع هنا من «{arg1}».
+desk.call.active.muted.heard = الميكروفون مغلق. الصوت عبر {arg0} ويُسمع هنا من «{arg1}».
+desk.call.output = تبديل جهاز الإخراج
 desk.call.mute = كتم
 desk.call.unmute = إلغاء الكتم
 desk.call.hangup = إنهاء المكالمة
@@ -685,7 +704,10 @@ desk.app.tasks = المهام
 desk.app.disks = الأقراص
 desk.app.manual = دليل الاستخدام
 dialog.view.title = يريد {name} رؤية هذه الشاشة والتحكم بها
-dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، كل ما على هذه الشاشة ويمكنه الكتابة والنقر هنا. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، ما تختاره هنا ويمكنه الكتابة والنقر فيه. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.what = ما الذي يُعرض
+dialog.view.screen = الشاشة كاملة
+dialog.view.screen.detail = كل ما يُرى هنا
 dialog.view.accept = سماح
 dialog.view.decline = رفض
 
@@ -711,6 +733,10 @@ desk.signs.screen = الشاشة يراها: { $who }
 desk.signs.viewing = شاشة جهاز آخر تُعرض هنا: { $who }
 desk.signs.stop_what = إيقاف – { $what }
 desk.signs.privacy = الخصوصية والأمان…
+desk.watched.title = يشاهد { $who } الآن
+desk.watched.screen = الشاشة كاملة
+desk.watched.window = نافذة واحدة
+desk.watched.stop = إيقاف
 desk.lock.secured = مشفّر · سلسلة الإقلاع مُتحقَّق منها
 desk.lock.ssh = الوصول عبر SSH مُفعَّل
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
@@ -795,3 +821,7 @@ dialog.drive.different = كلمتا المرور مختلفتان
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
+desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.

@@ -1,7 +1,7 @@
-//! Keys of the viewer as key codes of the viewed device (Linux evdev numbers; the viewed
-//! device injects them as a keyboard). The mapping is for a US layout and covers the
-//! printable ASCII characters and the usual control keys; other characters (Arabic letters,
-//! umlauts) cannot be typed this way and are dropped, which the caller can see (`None`).
+//! What a key press of the viewer is on the viewed device. A typed character travels as the
+//! character itself, in any script, whatever keyboard layout the other device is set to.
+//! Control keys and shortcuts travel as key codes (Linux evdev numbers), a letter in a
+//! shortcut by its place on a US keyboard.
 
 use ultar_bus::messages::mesh_view::RemoteInput;
 use ultar_ui::event::{Key, Modifiers};
@@ -136,6 +136,9 @@ pub fn chord(code: u16, ctrl: bool, shift: bool, alt: bool, meta: bool) -> Vec<R
 /// code there (the caller drops it).
 pub fn sequence(key: Key, m: Modifiers) -> Option<Vec<RemoteInput>> {
     match key {
+        Key::Char(character) if !(m.ctrl || m.alt || m.meta) => {
+            (!character.is_control()).then(|| vec![RemoteInput::Text { character }])
+        }
         Key::Char(c) => {
             let (code, shifted) = char_code(c)?;
             Some(chord(code, m.ctrl, m.shift || shifted, m.alt, m.meta))
@@ -235,11 +238,35 @@ mod tests {
             seq,
             vec![k(29, true), k(46, true), k(46, false), k(29, false)]
         );
-        let upper = sequence(Key::Char('Q'), Modifiers::default()).unwrap();
-        assert_eq!(
-            upper,
-            vec![k(42, true), k(16, true), k(16, false), k(42, false)]
-        );
+        // Ctrl+Shift+T
+        let m = Modifiers { shift: true, ..m };
+        let mut both = chord(KEY_T, true, true, false, false);
+        assert_eq!(sequence(Key::Char('T'), m), Some(both.clone()));
+        both.truncate(2);
+        assert_eq!(both, vec![k(29, true), k(42, true)]);
+    }
+
+    #[test]
+    fn a_typed_character_travels_as_itself_in_every_script() {
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        for character in ['a', 'ش', 'ä', '€', '?', '1', '٣', 'ß', 'Q', '😀'] {
+            for m in [Modifiers::default(), shift] {
+                let typed = sequence(Key::Char(character), m).unwrap();
+                assert_eq!(typed, vec![RemoteInput::Text { character }]);
+                assert_eq!(RemoteInput::parse(&typed[0].word()), Some(typed[0]));
+            }
+        }
+        let bell = Key::Char('\u{7}');
+        assert_eq!(sequence(bell, shift), None, "no control characters");
+        // a shortcut needs the place of the key: an Arabic letter has none on a US keyboard
+        let ctrl = Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        };
+        assert_eq!(sequence(Key::Char('ش'), ctrl), None);
     }
 
     #[test]
@@ -248,7 +275,7 @@ mod tests {
         assert_eq!(enter, vec![k(28, true), k(28, false)]);
         assert_eq!(named_code(Key::F(5)), Some(63));
         assert_eq!(named_code(Key::F(11)), Some(87));
-        assert!(sequence(Key::Char('ش'), Modifiers::default()).is_none());
+        assert_eq!(named_code(Key::F(24)), None);
     }
 
     #[test]

@@ -311,6 +311,8 @@ pub enum Effect {
     StartApp(String),
     /// Picker: answer the request with this place (`None`: cancelled) and close.
     Picked(Option<Loc>),
+    /// The chosen files of a request for several; they answer it.
+    PickedAll(Vec<Loc>),
     /// Work with the separated areas, the shares or a paired device (`crate::outer`).
     Outer(crate::outer::Want),
     /// Offer the file the person chose to a paired device of the mesh.

@@ -13,6 +13,8 @@ use ultar_ui::tokens::SizeClass;
 use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
+mod address;
+
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
 /// Text factor of `accessibility.large_text` (the shell's).
@@ -97,35 +99,6 @@ impl App {
             rebuild_all: true,
             ..Outcome::default()
         })
-    }
-
-    /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
-    /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
-    pub fn offer_pairing(
-        &mut self,
-        join: ultar_bus::messages::mesh::PairJoin,
-    ) -> Result<(), AppError> {
-        update::offer_pairing(&mut self.state, join);
-        let out =
-            update::poll_pairing(&mut self.state, std::time::Instant::now()).unwrap_or(Outcome {
-                rebuild: true,
-                ..Outcome::default()
-            });
-        self.apply(out)
-    }
-
-    /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
-    /// it names. An address without a known page changes nothing.
-    pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
-        let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
-            return Ok(());
-        };
-        let out = update::open_area(&mut self.state, &mut self.ports, area);
-        self.apply(out)?;
-        match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
-            Some(join) => self.offer_pairing(join),
-            None => Ok(()),
-        }
     }
 
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).
@@ -347,7 +320,9 @@ impl App {
             };
             update::poll_level(&mut c);
             let forgot = update::poll_forget(&mut c);
-            [update::poll_join(&mut c), forgot]
+            let page = update::pages::poll(&mut c);
+            let users = update::users::poll(&mut c);
+            [update::poll_join(&mut c), forgot, page, users]
         };
         for out in answers.into_iter().flatten() {
             self.apply(out)?;
@@ -411,6 +386,14 @@ impl App {
         let changed = self.ports.settings.changed();
         // the list of languages follows the packs (settingsd reads them anew when asked)
         let packs = self.ports.settings.locales_changed();
+        let unsaved = self.ports.settings.unsaved();
+        if unsaved != self.state.unsaved {
+            // every page says it as long as it is so (a dialog: once it is closed)
+            self.state.unsaved = unsaved;
+            if self.state.dialog.is_none() {
+                self.refresh_rows()?;
+            }
+        }
         if packs {
             ultar_i18n::registry::rescan();
         } else if !changed {
@@ -497,6 +480,7 @@ impl App {
     fn apply(&mut self, outcome: Outcome) -> Result<(), AppError> {
         let lang_changed = self.follow_look();
         self.follow_access();
+        let used = self.ui.focused().and_then(|n| self.view.act(n));
         if outcome.rebuild_all || lang_changed {
             view::build(&mut self.ui, &self.state, &mut self.view)?;
         } else if outcome.rebuild {
@@ -510,9 +494,15 @@ impl App {
                 view::page_failed(&mut self.ui, &mut self.view)?;
             }
         }
-        self.top_of_a_new_page();
+        let other = self.top_of_a_new_page();
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
+        }
+        if other && (outcome.nav || outcome.rebuild_all) {
+            self.marked_area_in_view();
+        }
+        if !other {
+            self.focus_again(used);
         }
         let reopen = (outcome.rebuild || outcome.rebuild_all) && self.state.dialog.is_some();
         if outcome.dialog || reopen {
@@ -530,16 +520,17 @@ impl App {
 
     /// Another page (area or sub-page) starts at its top: the scroll of the page it was opened
     /// from stayed in the content container, and a sub-page opened from far down showed its
-    /// middle (board CompactHelperMemory).
-    fn top_of_a_new_page(&mut self) {
+    /// middle (board CompactHelperMemory). `true` when it is another page.
+    fn top_of_a_new_page(&mut self) -> bool {
         let page = (self.state.area, self.state.sub);
         if page == self.shown {
-            return;
+            return false;
         }
         self.shown = page;
         if let Some(main) = self.view.main {
             let _ = self.ui.set_scroll_offset(main, 0.0);
         }
+        true
     }
 
     /// Number of messages shown so far (tests).

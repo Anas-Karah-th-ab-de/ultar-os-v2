@@ -6,6 +6,7 @@
 //! only together with [`Request::CreateShmBuffer`].
 
 mod app_look;
+mod behaviour;
 mod capture;
 mod clip_origin;
 mod cursor;
@@ -22,6 +23,7 @@ mod marks;
 mod outputs;
 mod picture;
 mod places;
+mod remote;
 mod request;
 mod request_decode;
 mod shell;
@@ -35,6 +37,9 @@ mod visual;
 mod windows;
 
 pub use app_look::{AppLook, FONT_PERCENT, MAX_ACCENT, MAX_PACK_ID};
+pub use behaviour::{
+    IdleTimes, WindowRules, MAX_DWELL_MS, MAX_IDLE_S, MIN_DWELL_MS,
+};
 pub use capture::CAPTURE_MASKED;
 pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
@@ -45,8 +50,8 @@ pub use helper_sign::{Glow, HelperSign};
 pub use ime::ImeKey;
 pub use input_config::{
     PointerSize, SwitchShortcut, DEFAULT_DOUBLE_CLICK_MS, MAX_DOUBLE_CLICK_MS,
-    MAX_KEY_REPEATS_PER_SECOND, MAX_KEY_REPEAT_DELAY_MS, MAX_POINTER_SPEED, MAX_SCREEN_OFF_S,
-    MIN_DOUBLE_CLICK_MS, MIN_POINTER_SPEED,
+    MAX_KEY_REPEATS_PER_SECOND, MAX_KEY_REPEAT_DELAY_MS, MAX_POINTER_SPEED, MIN_DOUBLE_CLICK_MS,
+    MIN_POINTER_SPEED,
 };
 pub use key_helpers::ComposeKey;
 pub use look::{LookLang, MAX_LOOK_LANG};
@@ -60,6 +65,7 @@ pub use picture::{ColourMap, OutputPicture, CURVE_SAMPLES, MAX_MATRIX_ENTRY};
 pub use places::{
     Dock, PlacesRequest, Spot, WindowPlace, MAX_PLACES, MAX_PLACE_DISPLAYS, WHOLE,
 };
+pub use remote::{ViewerInput, MAX_VIEWER_TEXT};
 pub use request::Request;
 use shell::PICKER_FRAME;
 pub use shell::{

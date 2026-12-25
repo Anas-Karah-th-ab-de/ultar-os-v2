@@ -20,6 +20,7 @@ mod pollset;
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
 const ESRCH: i64 = 3;
+const ENOEXEC: i64 = 8;
 const EBADF: i64 = 9;
 const ECHILD: i64 = 10;
 const EAGAIN: i64 = 11;
@@ -427,8 +428,18 @@ pub fn trace_tick() {
 
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
+    trace_with(word, TRACE_ERR_MAX);
+}
+
+/// `spur zustand <wort>`: only what the threads wait for, every 10 s. A program that hangs once in a
+/// while hangs with it as without it: no line per call changes how fast it runs.
+pub fn trace_states(word: &str) {
+    trace_with(Some(word), 0);
+}
+
+fn trace_with(word: Option<&str>, calls: u32) {
     *TRACE_ERR.lock() = word.map(String::from);
-    TRACE_ERR_LEFT.store(TRACE_ERR_MAX, Ordering::Relaxed);
+    TRACE_ERR_LEFT.store(calls, Ordering::Relaxed);
     TRACE_ERR_ON.store(word.is_some(), Ordering::Relaxed);
 }
 
@@ -517,7 +528,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         4 => Res::Val(sys_stat_path(-100, a[0], a[1], 0)),
         6 => Res::Val(sys_stat_path(-100, a[0], a[1], 0x100)),
         5 => Res::Val(sys_fstat(a[0], a[1])),
-        7 => pollset::sys_poll(a[0], a[1], a[2] as i64),
+        7 => pollset::sys_poll(a[0], a[1], a[2] as i32 as i64),
         8 => Res::Val(sys_lseek(a[0], a[1] as i64, a[2])),
         9 => Res::Val(sys_mmap(a[0], a[1], a[2], a[3], a[4] as i32 as i64, a[5])),
         // mlock/munlock/mlockall/munlockall (149–152): Speicher wird nie ausgelagert – nichts zu tun
@@ -1164,6 +1175,25 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 
 /// Room a resource group keeps for reading when one of its processes writes a file (`write_file`).
 const ROOM_KEEP: u64 = 32 << 20;
+/// What the group's programs keep besides a file's buffer that grows ([`crowds`]).
+const ROOM_LEFT: u64 = 16 << 20;
+/// Files up to this size (settings, state, most documents) stay in memory while there is any room.
+const FILE_SMALL: u64 = 4 << 20;
+
+/// Whether a write of `n` bytes into the open file `of` goes to its disk although the buffer could take it:
+/// the writer's group would keep too little. A buffer that grows is copied into one of twice the size, so
+/// both count. Before, a file stayed in memory up to [`ROOM_KEEP`] however small the group was: the launcher
+/// (64 MiB) stood 0.5 MiB below its limit while it unpacked a package of 160 MiB (24.12.2026) – the next page
+/// one of its threads touched could have ended it, and every app with it.
+fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
+    let len = of.len();
+    if len < FILE_SMALL {
+        return false;
+    }
+    let room = crate::groups::room(crate::heap::context());
+    let grows = append || of.pos().saturating_add(n) > len;
+    grows && room < (2 * len).saturating_add(n).saturating_add(ROOM_LEFT) || len >= ROOM_KEEP && room < ROOM_KEEP.saturating_add(n)
+}
 
 /// A write into the open file `of` (`append`: at its end, else at the description's position, which moves
 /// behind it); its mappings see the bytes, too. A file larger than memory holds goes to its disk
@@ -1187,7 +1217,7 @@ fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Res
     // otherwise the file took the last of the group, and the writer's next read failed with
     // ENOMEM (the Store joining the pieces of the Windows component, 659 MB, G1 18.12.2026);
     // small files (settings, state) stay in memory as before
-    if of.len() >= ROOM_KEEP && crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
+    if crowds(of, append, data.len() as u64) {
         if let Some(r) = of.spool_write(append, data, 0) {
             return r;
         }
@@ -1637,7 +1667,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
-        if acc != 0 && (path == crate::firewall::FILE || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && path == crate::firewall::FILE && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }
@@ -4976,50 +5006,35 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
     .flatten();
     let Some((path, argv, envp)) = args else { return -EFAULT };
     crate::kernspeed::mark(&alloc::format!("exec {path}"));
-    // the program is looked up in the caller's view; `full` is its place in the kernel's tree
-    let loc = match locate(-100, &path, true) {
-        Ok(l) => l,
-        Err(e) => return e,
-    };
-    let full = loc.host.clone();
-    if loc.no_exec {
-        return -EACCES;
+    match program(path, argv) {
+        Ok((loc, data, argv)) => exec_image(f, &data, argv, envp, &loc),
+        Err(e) => e,
     }
-    if let Err(e) = crate::perm::may_exec(&full) {
-        return e;
-    }
-    let data = match fs::open(&full) {
-        Some(fs::Node::File(d)) => d,
-        Some(_) => return -13,
-        None => return -ENOENT,
-    };
-    if data.starts_with(b"#!") {
-        // Skript: Interpreter aus der ersten Zeile
-        let line = data.split(|&b| b == b'\n').next().unwrap_or(&[]);
-        let l = String::from(String::from_utf8_lossy(&line[2..]).trim());
-        let mut it = l.split_whitespace();
-        let interp = String::from(it.next().unwrap_or("/bin/sh"));
-        let mut nargv: Vec<String> = vec![interp.clone()];
-        nargv.extend(it.map(String::from));
-        nargv.push(loc.view.clone());
-        nargv.extend(argv.into_iter().skip(1));
-        let iloc = match locate(-100, &interp, true) {
-            Ok(l) => l,
-            Err(e) => return e,
-        };
-        if iloc.no_exec {
-            return -EACCES;
+}
+
+/// The program `execve(path, argv)` runs, with its arguments: the file itself or, for a script, its interpreter
+/// (script.rs – which hears the script's name as the caller gave it, not the resolved one).
+fn program(mut path: String, mut argv: Vec<String>) -> Result<(Loc, Arc<Vec<u8>>, Vec<String>), i64> {
+    for _ in 0..=crate::script::DEEPEST {
+        // looked up in the caller's view; `host` is its place in the kernel's tree
+        let loc = locate(-100, &path, true)?;
+        if loc.no_exec {
+            return Err(-EACCES);
         }
-        if let Err(e) = crate::perm::may_exec(&iloc.host) {
-            return e;
-        }
-        let idata = match fs::read_all(&iloc.host) {
-            Some(d) => d,
-            None => return -ENOENT,
+        crate::perm::may_exec(&loc.host)?;
+        let data = match fs::open(&loc.host) {
+            Some(fs::Node::File(d)) => d,
+            Some(_) => return Err(-EACCES),
+            None => return Err(-ENOENT),
         };
-        return exec_image(f, &idata, nargv, envp, &iloc);
+        if !crate::script::is(&data) {
+            return Ok((loc, data, argv));
+        }
+        let line = crate::script::Line::read(&data).ok_or(-ENOEXEC)?;
+        argv = line.argv(path, argv);
+        path = line.interpreter;
     }
-    exec_image(f, &data, argv, envp, &loc)
+    Err(-ELOOP)
 }
 
 fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<String>, loc: &Loc) -> i64 {
@@ -5031,7 +5046,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         Ok(i) => i,
         Err(e) => {
             crate::kprintln!("[exec] {path}: {e}");
-            return -8;
+            return -ENOEXEC;
         }
     };
     // resolved before the process table is taken (the lookup reads it)

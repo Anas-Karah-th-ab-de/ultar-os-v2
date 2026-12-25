@@ -320,6 +320,10 @@ lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
 lock.notes = Notifications
+lock.notes_count = {count ->
+    [one] 1 notification
+   *[other] {count} notifications
+}
 lock.notes_hidden = {count ->
     [one] 1 notification · content hidden
    *[other] {count} notifications · content hidden
@@ -351,6 +355,12 @@ desk.media.open = Open
 desk.qs.wired.open = Network settings
 desk.reason.workspaces_full = Unavailable: the most workspaces (8) are open
 desk.menu.eject = Eject
+desk.settings.unsaved = Settings not saved
+desk.settings.unsaved.body = Your changes are in effect now, but they could not be written to the disk and are lost at a restart. Free some space; the system keeps trying by itself.
+desk.leave.open = Windows are still open
+desk.leave.open.body = They may hold unsaved changes: {arg0}. Save or close them; then it goes on by itself.
+desk.leave.stay = Stay
+desk.leave.anyway = Continue anyway
 desk.service.failed = Could not do that
 desk.service.failed.body = The system service could not do it now (no device, busy, or not supported).
 desk.service.shot_saved = Screenshot saved
@@ -599,11 +609,16 @@ desk.note.screend.body = Everything you do here is visible to that device, and i
 desk.note.screend.stop = Stop
 desk.call.incoming = Incoming call from {arg0}
 desk.call.incoming.body = On {arg0}. Answer here to talk through this computer.
+desk.call.incoming.video = Video call from {arg0}
+desk.call.incoming.video.body = On {arg0}. Answer here to talk through this computer – sound only, the camera stays off.
 desk.call.answer = Answer
 desk.call.decline = Decline
 desk.call.active = In a call with {arg0}
 desk.call.active.body = The sound goes through {arg0}.
 desk.call.active.muted = Microphone off. The sound goes through {arg0}.
+desk.call.active.heard = The sound goes through {arg0} and plays here on “{arg1}”.
+desk.call.active.muted.heard = Microphone off. The sound goes through {arg0} and plays here on “{arg1}”.
+desk.call.output = Switch output
 desk.call.mute = Mute
 desk.call.unmute = Unmute
 desk.call.hangup = Hang up
@@ -673,7 +688,10 @@ desk.app.tasks = Tasks
 desk.app.disks = Drives
 desk.app.manual = Handbook
 dialog.view.title = {name} wants to see and control this screen
-dialog.view.text = The person at {name}, your paired device, will see everything on this screen and can type and click here. You can stop it at any time. Nothing is shown before you allow it.
+dialog.view.text = The person at {name}, your paired device, will see what you choose here and can type and click there. You can stop it at any time. Nothing is shown before you allow it.
+dialog.view.what = What is shown
+dialog.view.screen = Whole screen
+dialog.view.screen.detail = Everything that can be seen here
 dialog.view.accept = Allow
 dialog.view.decline = Deny
 
@@ -699,6 +717,10 @@ desk.signs.screen = Screen seen by: { $who }
 desk.signs.viewing = Viewing the screen of: { $who }
 desk.signs.stop_what = Stop – { $what }
 desk.signs.privacy = Privacy & security…
+desk.watched.title = { $who } is watching
+desk.watched.screen = Whole screen
+desk.watched.window = One window
+desk.watched.stop = Stop
 desk.lock.secured = Encrypted · start chain checked
 desk.lock.ssh = SSH access is on
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
@@ -783,3 +805,7 @@ dialog.drive.different = The two passwords are different
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Screen reader without a voice
+desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.

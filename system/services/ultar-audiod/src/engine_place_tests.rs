@@ -24,29 +24,55 @@ struct Room {
     /// Times silence was put in front, and the longest the queue ever was.
     late: u32,
     longest: u64,
-    /// It answers where it is.
+    /// It answers where it is, in whole packets of this many frames (0: to the frame).
     tells: bool,
+    packet: u64,
+    /// Its microphone hears the speakers of this card instead (a headset beside them), and
+    /// everything it heard.
+    beside: Option<Arc<Mutex<Room>>>,
+    heard: Vec<i16>,
 }
 
 impl Room {
     /// The card goes on for `ms`: the microphone hears the speaker 10 ms and 25 ms later.
     fn go_on(&mut self, ms: f64) {
-        self.part += ms * (48_000.0 + self.drift) / 1000.0;
-        while self.part >= 1.0 {
-            self.part -= 1.0;
-            let heard = |back: u64| {
-                let at = self.played.checked_sub(back)?;
-                self.ring.get(at as usize).copied()
+        let (rate, before) = (48_000.0 + self.drift, self.part);
+        self.part += ms * rate / 1000.0;
+        let frames = self.part as u64;
+        self.part -= frames as f64;
+        for i in 0..frames {
+            let s = match &self.beside {
+                // (the speakers went on by the same time already)
+                Some(speakers) => {
+                    let ago = ms * 48.0 - (i as f64 + 1.0 - before) * 48_000.0 / rate;
+                    speakers.lock().unwrap().sound(ago)
+                }
+                None => self.sound(0.0),
             };
-            let s = 0.30 * heard(480).unwrap_or(0.0) + 0.15 * heard(1200).unwrap_or(0.0);
             let s = (s * 32768.0) as i16;
             self.mic.extend([s, s]);
+            self.heard.push(s);
             self.played += 1;
         }
     }
 
+    /// What arrives in the room of what the speaker played, `ago` frames ago.
+    fn sound(&self, ago: f64) -> f32 {
+        let part = |back: f64| {
+            let at = self.played as f64 - back - ago;
+            let (one, share) = (at.floor(), (at - at.floor()) as f32);
+            let frame = |at: f64| match at {
+                at if at >= 0.0 => self.ring.get(at as usize).copied().unwrap_or(0.0),
+                _ => 0.0,
+            };
+            (1.0 - share) * frame(one) + share * frame(one + 1.0)
+        };
+        0.30 * part(480.0) + 0.15 * part(1200.0)
+    }
+
     fn place(&self) -> Position {
         let end = self.ring.len() as u64;
+        let whole = |frames: u64| frames - frames % self.packet.max(1);
         let recorded = self.read + self.mic.len() as u64 / 2;
         Position {
             written: if end < self.played {
@@ -54,8 +80,8 @@ impl Room {
             } else {
                 end
             },
-            played: self.played,
-            recorded,
+            played: whole(self.played),
+            recorded: whole(recorded).max(self.read),
             read: self.read,
         }
     }
@@ -153,10 +179,10 @@ fn the_echo_stays_away_when_the_cards_clock_is_not_the_systems() {
         "{} frames queued",
         room.longest
     );
-    // by the clock of the system the queue grows until the echo comes later than the filter looks
+    // by the clock of the system the queue grows until the card is full: 200 ms late in the ear
     let (down, room) = call("drift-by-clock", slow(false), 6, 0.0);
     println!("the same by the clock: {down:.1} dB down, {} queued", room.longest);
-    assert!(down < 10.0, "{down} dB without knowing the place");
+    assert!(room.longest > 2 * QUEUE_SEEN, "{} frames queued", room.longest);
 }
 
 #[test]
@@ -183,4 +209,71 @@ fn after_a_standstill_the_echo_is_found_again_where_it_is() {
     let (down, room) = call("stall", tells, 6, 300.0);
     println!("after a standstill of 300 ms: {down:.1} dB down, late {}", room.late);
     assert!(room.late == 2 && down > 20.0, "{down} dB, late {}", room.late);
+}
+
+/// Music in the speakers, a call in a headset whose microphone hears the music and whose clock is
+/// `ppm` faster: how far the music is down in what the call hears after `seconds` (dB). Both cards
+/// count whole packets, and the engine's steps are not quite even.
+fn call_beside_music(tag: &str, tells: bool, ppm: f64, seconds: u64) -> f32 {
+    let web = Rights {
+        play: true,
+        ..Rights::default()
+    };
+    let mut r = Rig::without_card(tag, &[("system.web", web), ("system.calld", call_rights())]);
+    let card = |drift, beside| {
+        Arc::new(Mutex::new(Room {
+            drift,
+            tells,
+            packet: 48,
+            beside,
+            ..Room::default()
+        }))
+    };
+    let speakers = card(0.0, None);
+    let headset = card(0.048 * ppm, Some(speakers.clone()));
+    let (main, side) = (speakers.clone(), headset.clone());
+    r.eng.opener = Box::new(move |id| {
+        let card = if id.is_some() { &side } else { &main };
+        Ok(Box::new(Speaker(card.clone())) as Box<dyn Device>)
+    });
+    r.eng.reopen();
+    r.eng.set_routes(Routes {
+        call: Some("usb0".into()),
+        call_mic: Some("usb0".into()),
+        ..Routes::default()
+    });
+    let song = Hello::new(Class::Media, Direction::Play, 16_000, 1);
+    let mut music = r.connect("system.web", song).unwrap();
+    let mut hello = Hello::new(Class::Call, Direction::Duplex, 16_000, 1);
+    hello.echo_cancel = true;
+    let mut call = r.connect("system.calld", hello).unwrap();
+    let (mut seed, mut far, mut got) = (9u64, 0.0f32, Vec::new());
+    for _ in 0..seconds * 200 {
+        music.push(&mic::far_chunk(&mut seed, &mut far)).unwrap();
+        call.push(&[0; 80]).unwrap();
+        let ms = 4.5 + (seed >> 33) as f64 / (1u64 << 31) as f64;
+        speakers.lock().unwrap().go_on(ms);
+        headset.lock().unwrap().go_on(ms);
+        r.now = r.now - STEP + Duration::from_secs_f64(ms / 1000.0);
+        r.step();
+        call.pull(&mut got).unwrap();
+    }
+    assert_eq!(r.eng.sides_open(), ["usb0"]);
+    let last = |x: &[i16], n: usize| rms(&mic::volts(&x[x.len() - n..]));
+    let heard = last(&headset.lock().unwrap().heard, 48_000);
+    assert!(heard > 0.005, "the headset hears the music: {heard}");
+    20.0 * (heard / last(&got, 16_000).max(1e-9)).log10()
+}
+
+/// Two cards, two clocks, two speakers: the call in the headset does not hear what the speakers in
+/// the room play – from the numbers of both cards alone, after a few seconds.
+#[test]
+fn a_call_in_a_headset_does_not_hear_the_music_of_the_speakers_beside_it() {
+    for ppm in [0.0, 100.0, -200.0] {
+        let down = call_beside_music("beside", true, ppm, 8);
+        println!("headset {ppm} ppm, both say where they are: music {down:.1} dB down");
+        assert!(down > 30.0, "{ppm} ppm: {down} dB");
+    }
+    let clock = call_beside_music("beside-clock", false, 100.0, 8);
+    println!("headset 100 ppm, by the clock: {clock:.1} dB down");
 }

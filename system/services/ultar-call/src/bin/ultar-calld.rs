@@ -181,7 +181,7 @@ fn run(a: &Args) -> Result<(), Msg> {
             .unwrap_or_else(|| PathBuf::from(CAMERA_SOCKET));
         let device = BusDevice::start_with(account, dir, pcm, camera, bridge.clone());
         let backend = E2eCall::new(device);
-        muted = Some(backend.muted.clone());
+        muted = Some(backend.switches.muted.clone());
         lines.push(Box::new(UltarLine::new(Box::new(backend), None)));
     }
     let audio = audio_route(&bus, modem, muted);

@@ -17,10 +17,10 @@ agent.tells.battery = Battery: {arg0}%
 agent.tells.battery_charging = Battery: {arg0}%, charging
 agent.tells.no_battery = This device has no battery.
 agent.tells.storage = Free space:
-    {arg0}
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
 agent.tells.storage_own = {arg0} of {arg1} GB are free on this device.
 agent.tells.storage_all = {arg0} of {arg1} GB are free on this device. On the drives:
-    {arg2}
+    {arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}{arg9}{arg10}
 agent.tells.devices = Connected: {arg0}
     Not connected: {arg1}
 agent.tells.devices_here = Connected: {arg0}

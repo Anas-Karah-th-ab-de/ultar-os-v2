@@ -1,6 +1,6 @@
 //! Übersetzungstabellen: (Deutsch, Englisch, Arabisch). Längste Wendung gewinnt; Platzhalter-Werte bleiben stehen.
 
-pub static ALLE: &[&[(&str, &str, &str)]] = &[HILFEN, ZELLE, VERBUND, ALLGEMEIN];
+pub static ALLE: &[&[(&str, &str, &str)]] = &[HILFEN, ZELLE, ALLGEMEIN];
 
 /// Befehlswörter: Deutsch (intern), Englisch, Arabisch
 pub static BEFEHLE: &[(&str, &str, &str)] = &[
@@ -29,23 +29,6 @@ pub static BEFEHLE: &[(&str, &str, &str)] = &[
     ("aus", "off", "تعطيل"),
     ("frei", "open", "مفتوح"),
     ("hilfe", "help", "مساعدة"),
-    // Verbund
-    ("geraete", "devices", "الأجهزة"),
-    ("koppeln", "pair", "اقتران"),
-    ("entkoppeln", "unpair", "إلغاء-الاقتران"),
-    ("ausfuehren", "exec", "تنفيذ"),
-    ("verteilt", "distribute", "توزيع"),
-    ("anzeigen", "view", "مشاهدة"),
-    ("bildschirm", "screen", "الشاشة"),
-    ("fern", "remote", "تحكم"),
-    ("senden", "send", "إرسال"),
-    ("weitergeben", "handoff", "تمرير"),
-    ("hoeren", "listen", "استماع"),
-    ("sprechen", "speak", "تحدث"),
-    ("konto", "account", "الحساب"),
-    ("kerne", "cores", "الأنوية"),
-    ("relais", "relay", "المرحّل"),
-    ("dienst", "service", "خدمة"),
 ];
 
 pub const ZELLE_HILFE_DE: &str = "zelle – Apps in abgeschotteten Zellen (eigener Speicher, Netz/VPN, Privatsphäre, Protokoll)
@@ -123,102 +106,8 @@ pub const ZELLE_HILFE_AR: &str = "zelle – تطبيقات في خلايا مع�
 
 الأوامر تعمل أيضاً بالألمانية (neu, liste …) وبالإنجليزية (new, list, run …).";
 
-pub const VERBUND_HILFE_DE: &str = "ultar-verbund – Ultar-Geräte koppeln, steuern und Leistung bündeln
-
-  ultar-verbund an | aus               Verbund ein-/ausschalten
-  ultar-verbund status                 eigenes Gerät, Relais, Zähler
-  ultar-verbund geraete                gefundene Geräte (Netz + Relais)
-  ultar-verbund koppeln [--rolle rechnen|voll]
-                                       Code anzeigen, anderes Gerät gibt ihn ein
-  ultar-verbund koppeln <gerät> <code> mit einem Gerät koppeln (Kennung, Name oder ip:port)
-  ultar-verbund entkoppeln <gerät>     Vertrauen entziehen
-  ultar-verbund konto anmelden <benutzer>   (Passwort aus ULTAR_PASSWORT oder Eingabe)
-  ultar-verbund konto token <token> | abgleichen | abmelden
-  ultar-verbund name <name> | relais <url> | kerne <n> | ziel <ip[:port]>
-  ultar-verbund erlauben steuern|rechnen|bildschirm|ton|dateien an|aus
-  ultar-verbund ausfuehren <gerät> -- befehl …   Befehl auf einem Gerät ausführen (steuern)
-  ultar-verbund verteilt [-n N] [--zeilen] [--ohne-lokal] [--json] -- befehl … {}
-                                       Aufgaben über alle Geräte verteilen ({} = Nummer/Zeile)
-  ultar-verbund bench [-n N] [-a ITER] Leistung: nur hier vs. ganzer Verbund
-  ultar-verbund anzeigen <gerät> [--web ip:port] [--oeffnen]
-                                       Bildschirm eines Geräts im Browser sehen und bedienen
-  ultar-verbund foto <gerät> <bild.bmp>       Bildschirmfoto eines Geräts
-  ultar-verbund bildschirm <gerät> hell N | drehen 0|90|180|270 | an | aus | oeffne NAME | helfer TEXT
-  ultar-verbund fern <gerät> <zeile>…  Eingaben schicken (ab x y | zieh x y | auf | zeichen T | enter …)
-  ultar-verbund senden <gerät> <datei> [--nicht-oeffnen]   Datei/Bild weitergeben (dort öffnen)
-  ultar-verbund weitergeben <gerät> [datei]  Datei dort öffnen – ohne Datei: dieses Gerät dort anzeigen
-  ultar-verbund hoeren <gerät> [sek]   Mikrofon des Geräts hier abspielen
-  ultar-verbund sprechen <gerät> [sek] hier sprechen, dort abspielen (Durchsage)
-  ultar-verbund mining status|an|aus|einrichten|wallet ADR|pool HOST:PORT|kerne PROZENT
-  ultar-verbund mining alle            Mining-Einstellungen auf alle gekoppelten Geräte bringen und einrichten
-  ultar-verbund arbeit <i> <iter>      Rechenarbeit (SHA-256-Kette) für Tests
-  ultar-verbund dienst                 Dienst starten (ultar-init / systemd)";
-
-pub const VERBUND_HILFE_EN: &str = "ultar-verbund – pair Ultar devices, control them and pool their power
-
-  ultar-verbund on | off               switch the cluster on/off
-  ultar-verbund status                 own device, relay, counters
-  ultar-verbund devices                devices found (network + relay)
-  ultar-verbund pair [--rolle rechnen|voll]
-                                       show a code, the other device enters it
-  ultar-verbund pair <device> <code>   pair with a device (ID, name or ip:port)
-  ultar-verbund unpair <device>        revoke trust
-  ultar-verbund account anmelden <user>   (password from ULTAR_PASSWORT or prompt)
-  ultar-verbund account token <token> | abgleichen | abmelden
-  ultar-verbund name <name> | relay <url> | cores <n> | ziel <ip[:port]>
-  ultar-verbund allow steuern|rechnen|bildschirm|ton|dateien on|off
-  ultar-verbund exec <device> -- command …   run a command on a device (control)
-  ultar-verbund distribute [-n N] [--zeilen] [--ohne-lokal] [--json] -- command … {}
-                                       spread tasks over all devices ({} = number/line)
-  ultar-verbund bench [-n N] [-a ITER] performance: this device only vs. whole cluster
-  ultar-verbund view <device> [--web ip:port] [--oeffnen]
-                                       see and operate a device's screen in the browser
-  ultar-verbund foto <device> <image.bmp>     screenshot of a device
-  ultar-verbund screen <device> hell N | drehen 0|90|180|270 | an | aus | oeffne NAME | helfer TEXT
-  ultar-verbund remote <device> <line>…  send input (ab x y | zieh x y | auf | zeichen T | enter …)
-  ultar-verbund send <device> <file> [--nicht-oeffnen]   hand over a file/image (opens there)
-  ultar-verbund handoff <device> [file]  open the file there – without a file: show this device there
-  ultar-verbund listen <device> [sec]  play the device's microphone here
-  ultar-verbund speak <device> [sec]   speak here, play there (announcement)
-  ultar-verbund mining status|an|aus|einrichten|wallet ADR|pool HOST:PORT|kerne PERCENT
-  ultar-verbund mining alle            bring mining settings to all paired devices and set them up
-  ultar-verbund arbeit <i> <iter>      computing work (SHA-256 chain) for tests
-  ultar-verbund service                start the service (ultar-init / systemd)";
-
-pub const VERBUND_HILFE_AR: &str = "ultar-verbund – اقتران أجهزة Ultar والتحكم بها وجمع قوتها
-
-  ultar-verbund تفعيل | تعطيل             تشغيل/إطفاء الاتحاد
-  ultar-verbund status                 الجهاز الحالي، المرحّل، العدّادات
-  ultar-verbund الأجهزة                 الأجهزة المكتشفة (الشبكة + المرحّل)
-  ultar-verbund اقتران [--rolle rechnen|voll]
-                                       عرض رمز يُدخله الجهاز الآخر
-  ultar-verbund اقتران <الجهاز> <الرمز>  الاقتران مع جهاز (المعرّف أو الاسم أو ip:port)
-  ultar-verbund إلغاء-الاقتران <الجهاز>  سحب الثقة
-  ultar-verbund الحساب anmelden <المستخدم>   (كلمة المرور من ULTAR_PASSWORT أو إدخالها)
-  ultar-verbund الحساب token <الرمز> | abgleichen | abmelden
-  ultar-verbund name <الاسم> | المرحّل <url> | الأنوية <n> | ziel <ip[:port]>
-  ultar-verbund سماح steuern|rechnen|bildschirm|ton|dateien an|aus
-  ultar-verbund تنفيذ <الجهاز> -- أمر …   تنفيذ أمر على جهاز (تحكم)
-  ultar-verbund توزيع [-n N] [--zeilen] [--ohne-lokal] [--json] -- أمر … {}
-                                       توزيع المهام على كل الأجهزة ({} = الرقم/السطر)
-  ultar-verbund bench [-n N] [-a ITER] الأداء: هذا الجهاز فقط مقابل الاتحاد كله
-  ultar-verbund مشاهدة <الجهاز> [--web ip:port] [--oeffnen]
-                                       رؤية شاشة جهاز والتحكم بها في المتصفح
-  ultar-verbund foto <الجهاز> <صورة.bmp>      لقطة شاشة لجهاز
-  ultar-verbund الشاشة <الجهاز> hell N | drehen 0|90|180|270 | an | aus | oeffne الاسم | helfer نص
-  ultar-verbund تحكم <الجهاز> <سطر>…    إرسال مدخلات (ab x y | zieh x y | auf | zeichen T | enter …)
-  ultar-verbund إرسال <الجهاز> <ملف> [--nicht-oeffnen]   تمرير ملف/صورة (يُفتح هناك)
-  ultar-verbund تمرير <الجهاز> [ملف]   فتح الملف هناك – بدون ملف: عرض هذا الجهاز هناك
-  ultar-verbund استماع <الجهاز> [ثانية] تشغيل ميكروفون الجهاز هنا
-  ultar-verbund تحدث <الجهاز> [ثانية]  التحدث هنا والتشغيل هناك (إعلان)
-  ultar-verbund mining status|an|aus|einrichten|wallet عنوان|pool HOST:PORT|kerne نسبة
-  ultar-verbund mining alle            نقل إعدادات التعدين لكل الأجهزة المقترنة وإعدادها
-  ultar-verbund arbeit <i> <iter>      عمل حسابي (سلسلة SHA-256) للاختبار
-  ultar-verbund خدمة                    تشغيل الخدمة (ultar-init / systemd)";
-
 static HILFEN: &[(&str, &str, &str)] = &[
     (ZELLE_HILFE_DE, ZELLE_HILFE_EN, ZELLE_HILFE_AR),
-    (VERBUND_HILFE_DE, VERBUND_HILFE_EN, VERBUND_HILFE_AR),
 ];
 
 static ZELLE: &[(&str, &str, &str)] = &[
@@ -419,141 +308,6 @@ static ZELLE: &[(&str, &str, &str)] = &[
     ("Ort ", "Location ", "الموقع "),
     ("Zeitzone ", "time zone ", "المنطقة الزمنية "),
     ("Sprache ", "language ", "اللغة "),
-];
-
-static VERBUND: &[(&str, &str, &str)] = &[
-    (
-        "Verbund ist AUS – zuerst: ultar-verbund an",
-        "Cluster is OFF – first: ultar-verbund on",
-        "الاتحاد مطفأ – أولاً: ultar-verbund تفعيل",
-    ),
-    ("Kopplungscode: ", "Pairing code: ", "رمز الاقتران: "),
-    (
-        "(5 Minuten gültig)",
-        "(valid for 5 minutes)",
-        "(صالح 5 دقائق)",
-    ),
-    (
-        "Auf dem anderen Gerät: ",
-        "On the other device: ",
-        "على الجهاز الآخر: ",
-    ),
-    ("gekoppelt mit „", "paired with „", "تم الاقتران مع „"),
-    ("Gerät „", "Device „", "الجهاز „"),
-    ("“ nicht gefunden", "“ not found", "“ غير موجود"),
-    (
-        "keine Geräte gefunden",
-        "no devices found",
-        "لم يُعثر على أجهزة",
-    ),
-    (" ist nicht gekoppelt", " is not paired", " غير مقترن"),
-    ("nicht gekoppelt", "not paired", "غير مقترن"),
-    (
-        "nicht erreichbar, gekoppelt über ",
-        "not reachable, paired via ",
-        "غير متاح، مقترن عبر ",
-    ),
-    ("entkoppelt", "unpaired", "أُلغي الاقتران"),
-    (
-        "Kopplung abgebrochen",
-        "pairing aborted",
-        "أُلغي الاقتران قبل اكتماله",
-    ),
-    (
-        "Konto verbunden – ",
-        "Account connected – ",
-        "الحساب متصل – ",
-    ),
-    (
-        " weitere Geräte im Konto vertraut",
-        " more devices in the account trusted",
-        " أجهزة أخرى في الحساب موثوقة",
-    ),
-    ("Gekoppelt  ", "Paired     ", "مقترن      "),
-    (
-        " Geräte, erledigte Aufgaben ",
-        " devices, tasks done ",
-        " أجهزة، المهام المنجزة ",
-    ),
-    ("Gerät      ", "Device     ", "الجهاز     "),
-    ("Dienst     ", "Service    ", "الخدمة     "),
-    ("Relais     ", "Relay      ", "المرحّل    "),
-    ("Kerne      ", "Cores      ", "الأنوية    "),
-    ("Erlaubt    ", "Allowed    ", "مسموح      "),
-    ("läuft seit ", "running for ", "يعمل منذ "),
-    (
-        "Datei zu groß (höchstens 48 MB)",
-        "file too large (at most 48 MB)",
-        "الملف كبير جداً (48 MB كحد أقصى)",
-    ),
-    (
-        "Gerät ist voll ausgelastet",
-        "device is fully busy",
-        "الجهاز مشغول بالكامل",
-    ),
-    ("Zeit abgelaufen", "timed out", "انتهت المهلة"),
-    ("unerwartete Antwort", "unexpected answer", "رد غير متوقع"),
-    (
-        "Antwort nicht echt (Code passt nicht)",
-        "answer not genuine (code does not match)",
-        "الرد غير موثوق (الرمز غير مطابق)",
-    ),
-    (
-        "keine Geräte zum Rechnen",
-        "no devices for computing",
-        "لا توجد أجهزة للحساب",
-    ),
-    ("Ergebnisse falsch", "results wrong", "النتائج خاطئة"),
-    ("keine Aufnahme", "no recording", "لا يوجد تسجيل"),
-    (
-        " Aufgaben mit Fehlercode",
-        " tasks with error code",
-        " مهام برمز خطأ",
-    ),
-    ("nur dieses Gerät", "this device only", "هذا الجهاز فقط"),
-    ("ganzer Verbund", "whole cluster", "الاتحاد كله"),
-    ("Beschleunigung", "Speed-up", "التسريع"),
-    ("Aufgaben auf ", "tasks on ", "مهام على "),
-    (" Geräte (", " devices (", " أجهزة ("),
-    ("fertig in ", "done in ", "انتهى في "),
-    ("Ansicht von „", "View of „", "عرض „"),
-    (
-        "“ – im Browser öffnen: ",
-        "“ – open in the browser: ",
-        "“ – افتحه في المتصفح: ",
-    ),
-    ("(Strg+C beendet)", "(Ctrl+C ends)", "(Ctrl+C للإنهاء)"),
-    ("höre „", "listening to „", "أستمع إلى „"),
-    ("Durchsage auf „", "Announcement on „", "إعلان على „"),
-    (
-        " s Ton empfangen",
-        " s of sound received",
-        " ث من الصوت استُقبلت",
-    ),
-    (" s gesprochen", " s spoken", " ث تحدث"),
-    ("gesendet (", "sent (", "أُرسل ("),
-    (
-        " Eingaben), Bildschirm ",
-        " inputs), screen ",
-        " مدخلات)، الشاشة ",
-    ),
-    ("gespeichert", "saved", "حُفظ"),
-    ("Mining auf ", "Mining set on ", "التعدين مُعدّ على "),
-    (
-        " weiteren Geräten eingestellt – läuft nur, wenn ein Gerät ruht",
-        " more devices – runs only while a device is idle",
-        " أجهزة أخرى – يعمل فقط حين يكون الجهاز خاملاً",
-    ),
-    ("nur im Leerlauf (", "only when idle (", "فقط عند الخمول ("),
-    (
-        " % der Kerne, nur am Strom: ",
-        " % of cores, only on power: ",
-        " % من الأنوية، فقط على الشاحن: ",
-    ),
-    ("Währung     ", "Currency    ", "العملة      "),
-    ("Leistung    ", "Hashrate    ", "الأداء      "),
-    ("Regeln      ", "Rules       ", "القواعد     "),
-    ("unbekannt: ", "unknown: ", "غير معروف: "),
 ];
 
 static ALLGEMEIN: &[(&str, &str, &str)] = &[

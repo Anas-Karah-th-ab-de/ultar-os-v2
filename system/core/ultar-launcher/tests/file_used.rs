@@ -228,3 +228,14 @@ fn what_the_person_chose_in_the_picker_is_known_and_a_new_file_that_went_again()
     assert_eq!(reply.name.as_deref(), Some("a.txt"));
     assert_eq!(noted(), []);
 }
+
+/// The person left before the launcher said it: the shell of the next one never hears the name
+/// (OFFEN-PLAN 1.6).
+#[test]
+fn what_one_person_opened_is_not_told_to_the_next() {
+    let w = handover_world::world("used-left", PASS);
+    let draft = w.write("documents/Entwurf.txt", b"text");
+    drop(w.edit(&draft));
+    w.handover.person_left();
+    assert!(w.handover.take_used().is_empty());
+}

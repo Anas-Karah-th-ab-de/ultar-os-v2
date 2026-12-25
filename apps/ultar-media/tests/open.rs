@@ -77,12 +77,19 @@ impl World {
                 calls.lock().unwrap().push((call.purpose, call.start));
                 let path = choice.lock().unwrap().clone();
                 let Some(path) = path else {
-                    let _ = request.reply(&PickReply { name: None });
+                    let none = PickReply {
+                        name: None,
+                        path: None,
+                    };
+                    let _ = request.reply(&none);
                     return;
                 };
                 let name = path.file_name().unwrap().to_str().unwrap().to_owned();
                 let file = File::open(&path).unwrap();
-                let reply = PickReply { name: Some(name) };
+                let reply = PickReply {
+                    name: Some(name),
+                    path: None,
+                };
                 let _ = request.reply_with_fds(&reply, &[file.as_fd()]);
             })
         });

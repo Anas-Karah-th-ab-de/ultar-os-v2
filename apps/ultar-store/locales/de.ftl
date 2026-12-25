@@ -60,6 +60,7 @@ store.app.changes = Änderungen
 store.app.changes.empty = Dieser Katalog enthält kein Änderungsprotokoll.
 store.note.app-page = — = Größe und Version kommen zur Laufzeit aus dem Katalog; die Spezifikation nennt keine Werte.
 store.app.free-space = Freier Platz wird zur Laufzeit geprüft
+store.progress.preparing = Wird vorbereitet…
 store.progress.percent = {percent} %
 store.progress.loading = Wird geladen… {percent} %
 store.progress.installing = Wird installiert… {percent} %

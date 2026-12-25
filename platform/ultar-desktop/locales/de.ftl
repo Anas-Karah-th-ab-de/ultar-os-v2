@@ -320,6 +320,10 @@ lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
 lock.notes = Benachrichtigungen
+lock.notes_count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 lock.notes_hidden = {count ->
     [one] 1 Benachrichtigung · Inhalt verborgen
    *[other] {count} Benachrichtigungen · Inhalt verborgen
@@ -351,6 +355,12 @@ desk.media.open = Öffnen
 desk.qs.wired.open = Netzwerkeinstellungen
 desk.reason.workspaces_full = Nicht verfügbar: die meisten Arbeitsflächen (8) sind offen
 desk.menu.eject = Auswerfen
+desk.settings.unsaved = Einstellungen nicht gespeichert
+desk.settings.unsaved.body = Deine Änderungen gelten jetzt, konnten aber nicht auf die Platte geschrieben werden und gehen beim Neustart verloren. Gib Speicher frei; das System versucht es von selbst weiter.
+desk.leave.open = Es sind noch Fenster offen
+desk.leave.open.body = Darin kann Ungespeichertes sein: {arg0}. Speichere oder schließe sie; dann geht es von selbst weiter.
+desk.leave.stay = Bleiben
+desk.leave.anyway = Trotzdem fortfahren
 desk.service.failed = Das ging nicht
 desk.service.failed.body = Der Systemdienst konnte das gerade nicht (kein Gerät, beschäftigt oder nicht unterstützt).
 desk.service.shot_saved = Bildschirmfoto gespeichert
@@ -599,11 +609,16 @@ desk.note.screend.body = Alles, was du hier tust, ist auf diesem Gerät sichtbar
 desk.note.screend.stop = Beenden
 desk.call.incoming = Eingehender Anruf von {arg0}
 desk.call.incoming.body = Auf {arg0}. Hier annehmen, um über diesen Computer zu sprechen.
+desk.call.incoming.video = Videoanruf von {arg0}
+desk.call.incoming.video.body = Auf {arg0}. Hier annehmen, um über diesen Computer zu sprechen – nur mit Ton, die Kamera bleibt aus.
 desk.call.answer = Annehmen
 desk.call.decline = Ablehnen
 desk.call.active = Im Gespräch mit {arg0}
 desk.call.active.body = Der Ton läuft über {arg0}.
 desk.call.active.muted = Mikrofon aus. Der Ton läuft über {arg0}.
+desk.call.active.heard = Der Ton läuft über {arg0} und kommt hier aus „{arg1}“.
+desk.call.active.muted.heard = Mikrofon aus. Der Ton läuft über {arg0} und kommt hier aus „{arg1}“.
+desk.call.output = Ausgabe wechseln
 desk.call.mute = Stumm
 desk.call.unmute = Stumm aus
 desk.call.hangup = Auflegen
@@ -673,7 +688,10 @@ desk.app.tasks = Aufgaben
 desk.app.disks = Datenträger
 desk.app.manual = Handbuch
 dialog.view.title = {name} möchte diesen Bildschirm sehen und steuern
-dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht alles auf diesem Bildschirm und kann hier tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht, was du hier auswählst, und kann dort tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.what = Was gezeigt wird
+dialog.view.screen = Ganzer Bildschirm
+dialog.view.screen.detail = Alles, was hier zu sehen ist
 dialog.view.accept = Erlauben
 dialog.view.decline = Ablehnen
 
@@ -699,6 +717,10 @@ desk.signs.screen = Bildschirm gesehen von: { $who }
 desk.signs.viewing = Hier angezeigt: Bildschirm von { $who }
 desk.signs.stop_what = Beenden – { $what }
 desk.signs.privacy = Datenschutz & Sicherheit …
+desk.watched.title = { $who } sieht zu
+desk.watched.screen = Ganzer Bildschirm
+desk.watched.window = Ein Fenster
+desk.watched.stop = Beenden
 desk.lock.secured = Verschlüsselt · Startkette geprüft
 desk.lock.ssh = SSH-Zugang ist an
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
@@ -783,3 +805,7 @@ dialog.drive.different = Die beiden Kennwörter sind verschieden
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Bildschirmleser ohne Stimme
+desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.

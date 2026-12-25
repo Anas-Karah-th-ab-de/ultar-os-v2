@@ -55,6 +55,7 @@ impl Lang {
 
 const USAGE_AR: &str = "الاستخدام:
   ultraos-server                                   تشغيل الخادم
+  ultraos-server admin status
   ultraos-server admin grant <مستخدم> <app|channel> <معرّف>
   ultraos-server admin revoke <مستخدم> <app|channel> <معرّف>
   ultraos-server admin entitlements <مستخدم>
@@ -65,9 +66,11 @@ const USAGE_AR: &str = "الاستخدام:
   ultraos-server admin publish-release <وصف.json> <ملف-الصورة>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <مستخدم>
-  ultraos-server admin backup|backup-check|restore <مجلد>";
+  ultraos-server admin backup <مجلد> [<مجلد النسخة السابقة>]
+  ultraos-server admin backup-check|restore <مجلد>";
 const USAGE_EN: &str = "Usage:
   ultraos-server                                   run the server
+  ultraos-server admin status
   ultraos-server admin grant <username> <app|channel> <id>
   ultraos-server admin revoke <username> <app|channel> <id>
   ultraos-server admin entitlements <username>
@@ -78,9 +81,11 @@ const USAGE_EN: &str = "Usage:
   ultraos-server admin publish-release <meta.json> <image-file>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <username>
-  ultraos-server admin backup|backup-check|restore <directory>";
+  ultraos-server admin backup <directory> [<directory of the backup before>]
+  ultraos-server admin backup-check|restore <directory>";
 const USAGE_DE: &str = "Aufruf:
   ultraos-server                                   Server starten
+  ultraos-server admin status
   ultraos-server admin grant <Benutzer> <app|channel> <Kennung>
   ultraos-server admin revoke <Benutzer> <app|channel> <Kennung>
   ultraos-server admin entitlements <Benutzer>
@@ -91,7 +96,8 @@ const USAGE_DE: &str = "Aufruf:
   ultraos-server admin publish-release <meta.json> <Abbilddatei>
   ultraos-server admin portal-status
   ultraos-server admin sessions-end <Benutzer>
-  ultraos-server admin backup|backup-check|restore <Ordner>";
+  ultraos-server admin backup <Ordner> [<Ordner der Sicherung davor>]
+  ultraos-server admin backup-check|restore <Ordner>";
 
 /// All messages: key, then Arabic, English, German.
 pub const MESSAGES: &[(&str, [&str; 3])] = &[
@@ -181,6 +187,14 @@ pub const MESSAGES: &[(&str, [&str; 3])] = &[
     ),
     ("admin.error.database", ["خطأ في قاعدة البيانات: {0}", "Database error: {0}", "Datenbankfehler: {0}"]),
     ("admin.error.file", ["خطأ في الملف: {0}", "File error: {0}", "Dateifehler: {0}"]),
+    ("status.fine", ["الخادم يعمل ولا شيء يحتاج إلى انتباه.", "The server runs; nothing needs attention.", "Der Server läuft, nichts braucht Aufmerksamkeit."]),
+    ("status.attention", ["الخادم يعمل، لكن هذا يحتاج إلى انتباه:", "The server runs, but this needs attention:", "Der Server läuft, aber das braucht Aufmerksamkeit:"]),
+    ("status.error.silent", ["الخادم لا يجيب: {0}", "The server does not answer: {0}", "Der Server antwortet nicht: {0}"]),
+    ("status.problem.database", ["قاعدة البيانات لا تستجيب.", "The database does not answer.", "Die Datenbank antwortet nicht."]),
+    ("status.problem.disk", ["المساحة الحرة على القرص قليلة.", "Little room is left on the disk.", "Auf dem Datenträger ist wenig Platz."]),
+    ("status.problem.failing", ["فشلت طلبات كثيرة في آخر خمس دقائق.", "Many requests of the last five minutes failed.", "In den letzten fünf Minuten sind viele Anfragen fehlgeschlagen."]),
+    ("status.problem.limiting", ["تجاوزت طلبات كثيرة الحد المسموح في آخر خمس دقائق.", "Many requests of the last five minutes were over a limit.", "In den letzten fünf Minuten lagen viele Anfragen über einer Grenze."]),
+    ("status.problem.connections", ["عدد الاتصالات المفتوحة قريب من الحد الأقصى.", "Nearly as many connections are open as may be.", "Es sind fast so viele Verbindungen offen wie erlaubt."]),
     ("cli.error.read_meta", ["تعذّرت قراءة ملف الوصف: {0}", "Could not read the description file: {0}", "Die Beschreibungsdatei konnte nicht gelesen werden: {0}"]),
     ("cli.error.parse_meta", ["ملف الوصف غير صالح: {0}", "The description file is not valid: {0}", "Die Beschreibungsdatei ist ungültig: {0}"]),
     ("server.error.database", ["تعذّر فتح قاعدة البيانات: {0}", "Could not open the database: {0}", "Die Datenbank konnte nicht geöffnet werden: {0}"]),

@@ -6,7 +6,9 @@
 
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::{RawEvent, Topic};
 
 /// The folder of the persons' folders.
 const PEOPLE: &str = "people";
@@ -23,6 +25,13 @@ impl InFront {
         let changed = self.user != state.user;
         self.user = state.user;
         changed
+    }
+
+    /// Takes the news; `true` when the person who was in front has left. (Whoever comes after
+    /// nobody finds what came meanwhile: it is no other person's.)
+    pub fn left(&mut self, state: SessionState) -> bool {
+        let was = self.user.is_some();
+        self.follow(state) && was
     }
 
     /// The account name of the person in front (`None`: nobody, or not told yet).
@@ -76,6 +85,30 @@ pub fn own_file(file: &Path, user: Option<&str>) -> Option<PathBuf> {
     Some(own.join(name))
 }
 
+/// The accounts on `account.removed` (`None`: another topic). They are gone for good, and
+/// nobody gets their name: what a service keeps for them is deleted – now, or when a service
+/// that rested or was off hears of it.
+pub fn removed(event: &RawEvent) -> Option<Vec<String>> {
+    if event.topic != RemovedAccounts::TOPIC {
+        return None;
+    }
+    let names = event.decode::<RemovedAccounts>().ok()?.names;
+    Some(names.into_iter().filter(|name| is_account(name)).collect())
+}
+
+/// Deletes the folders of removed accounts below `state` ([`own_folder`]); `true` when `event`
+/// was about them.
+pub fn forget_removed(state: Option<&Path>, event: &RawEvent) -> bool {
+    let Some(names) = removed(event) else {
+        return false;
+    };
+    for name in names {
+        let folder = state.map(|state| state.join(PEOPLE).join(&name));
+        let _ = folder.map(std::fs::remove_dir_all);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,9 +127,11 @@ mod tests {
         assert!(front.follow(state(Some("amal"))));
         assert!(!front.follow(state(Some("amal"))));
         assert_eq!(front.user(), Some("amal"));
-        assert!(front.follow(state(Some("omar"))));
-        assert!(front.follow(state(None)));
+        assert!(front.left(state(Some("omar"))));
+        assert!(!front.left(state(Some("omar"))));
+        assert!(front.left(state(None)));
         assert_eq!(front.user(), None);
+        assert!(!front.left(state(Some("amal"))), "nobody was there");
     }
 
     #[test]
@@ -126,6 +161,33 @@ mod tests {
         for bad in ["../omar", "", "a/b", "eve", "Omar", &"x".repeat(33)] {
             assert_eq!(own_file(&file, Some(bad)), None, "{bad}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_removed_account_leaves_nothing_and_the_others_stay() {
+        let dir = std::env::temp_dir().join(format!("svckit-removed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["amal", "omar"] {
+            let own = own_file(&dir.join("apps"), Some(name)).unwrap();
+            std::fs::write(own, "camera\n").unwrap();
+        }
+        let event = |topic: &str, names: &[&str]| RawEvent {
+            topic: topic.to_owned(),
+            version: 1,
+            retained: true,
+            payload: ultar_bus::encode(&RemovedAccounts {
+                names: names.iter().map(|n| (*n).to_owned()).collect(),
+            })
+            .unwrap(),
+        };
+        assert!(!forget_removed(Some(&dir), &event("account.users", &["amal"])));
+        assert!(dir.join("people/amal/apps").exists());
+        let gone = event(RemovedAccounts::TOPIC, &["amal", "..", "../people", "never"]);
+        assert!(forget_removed(Some(&dir), &gone) && forget_removed(None, &gone));
+        assert!(!dir.join("people/amal").exists());
+        assert!(dir.join("people/omar/apps").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

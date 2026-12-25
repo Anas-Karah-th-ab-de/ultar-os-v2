@@ -447,6 +447,8 @@ fn there_are_at_most_sixteen_streams() {
 mod mic;
 #[path = "engine_place_tests.rs"]
 mod place;
+#[path = "engine_sides_tests.rs"]
+mod sides_tests;
 #[path = "engine_streams_tests.rs"]
 mod streams_tests;
 

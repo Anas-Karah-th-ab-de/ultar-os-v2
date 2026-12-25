@@ -191,7 +191,8 @@ to = "system-services"
 crates = ["system/services/ultar-vpnd"]
 
 # ultar-screend (remote view): reads the screen like the screenshot service, through the
-# compositor's client library (compositor right ui.capture for its own user only); its
+# compositor's client library (compositor rights ui.capture and ui.remote-input for its own
+# user only); its
 # end-to-end tests run the real headless compositor and two mesh nodes (dev-dependencies).
 [[allow]]
 from = "system-services"

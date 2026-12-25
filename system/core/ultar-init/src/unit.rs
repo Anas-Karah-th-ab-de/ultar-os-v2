@@ -408,7 +408,7 @@ mod tests {
                     wake = [\"call:x\"]\nidle_stop = 60";
         let mut unit = Unit::new(ServiceSpec::parse(file, "t").unwrap());
         assert_eq!(unit.public(), ServiceState::Resting);
-        let mut run = |unit: &mut Unit, exit, end| {
+        let run = |unit: &mut Unit, exit, end| {
             unit.note_start();
             unit.state = UnitState::Running;
             unit.note_end(exit);

@@ -8,13 +8,16 @@ use crate::jobs::{self, Ctx, Request};
 use crate::layout::{size_of, Layout};
 use crate::state::{AppRecord, State};
 use std::path::PathBuf;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::foreign::{
     Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom,
     InstallOutcome, InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
     RuntimeStateReply, RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
-use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
+use ultar_bus::messages::session::SessionState;
+use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::InFront;
 use ultar_svckit::{Bus, Service};
 
 mod android;
@@ -25,7 +28,7 @@ type Work = fn(&Ctx, &Client, &State, &Request) -> Result<Option<Vec<AppRecord>>
 /// The service.
 pub struct ForeignService {
     ctx: Ctx,
-    state: State,
+    pub(crate) state: State,
     /// A job runs.
     busy: bool,
     next_job: u64,
@@ -38,15 +41,17 @@ pub struct ForeignService {
     /// Raised whenever the area changes: a count started before is not kept.
     size_gen: std::cell::Cell<u64>,
     /// Android permissions granted "this time only": (app, word), until the app ends.
-    once: Vec<(String, String)>,
+    pub(crate) once: Vec<(String, String)>,
     /// Apps the person is being asked about right now (one question per app).
     asking: Vec<String>,
     /// Notifications of Android apps: (app, the app's number, the notification's id).
-    notes: Vec<(String, u32, u64)>,
+    pub(crate) notes: Vec<(String, u32, u64)>,
     /// The system's providers for Android apps: the contacts service (set when the
     /// service starts: the provider reads over the service's own bus connection); no
     /// provider of positions yet.
     devices: crate::devices::Devices,
+    /// Whose answers count ([`crate::people`]).
+    pub(crate) front: InFront,
 }
 
 impl ForeignService {
@@ -79,6 +84,7 @@ impl ForeignService {
             asking: Vec::new(),
             notes: Vec::new(),
             devices: crate::devices::Devices::default(),
+            front: InFront::default(),
         }
     }
 
@@ -149,8 +155,9 @@ impl ForeignService {
         id
     }
 
-    fn save(&self, bus: &Bus<'_, Self>) -> bool {
+    pub(crate) fn save(&self, bus: &Bus<'_, Self>) -> bool {
         self.forget_size();
+        crate::symbol::refresh(&self.state.apps);
         let saved = self.state.save(&self.ctx.layout.state()).is_ok();
         if !saved {
             bus.log(Record::new(Level::Error, "foreign.state_not_saved"));
@@ -306,11 +313,11 @@ impl ForeignService {
         if gone.is_err() {
             return Outcome::Failed;
         }
-        self.state.apps.retain(|a| a.id != record.id);
+        self.state.forget(&record.id);
         self.once.retain(|(id, _)| id != &record.id);
         self.withdraw_notes(&record.id, bus);
         if !record.icon.is_empty() {
-            let _ = std::fs::remove_file(&record.icon);
+            crate::symbol::remove(std::path::Path::new(&record.icon));
         }
         self.save(bus);
         let windows = matches!(
@@ -410,6 +417,14 @@ impl Service for ForeignService {
         SERVICE
     }
 
+    fn subscriptions(&self) -> Vec<&'static str> {
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
+    }
+
+    fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        self.follow_person(&event, bus);
+    }
+
     fn start(&mut self, bus: &Bus<'_, Self>) {
         // the contacts of the person in front, for Android apps the person allowed
         // (devices.rs decides who; the bus policy gives this service `contacts.list` only)
@@ -419,6 +434,8 @@ impl Service for ForeignService {
         if self.ctx.layout.ensure().is_err() {
             bus.log(Record::new(Level::Error, "foreign.root_not_usable"));
         }
+        // apps installed before there were raw symbols
+        crate::symbol::refresh(&self.state.apps);
         // an area replaced before the last start is emptied now, before any app of it runs
         let root = &self.ctx.layout.root;
         if ["linux.old", "linux.new"]

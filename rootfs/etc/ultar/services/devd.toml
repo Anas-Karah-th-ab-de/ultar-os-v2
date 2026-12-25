@@ -12,7 +12,7 @@ args = [
 ]
 # Its own user; its bus and log sockets are open to its group (804).
 user = 804
-# right device_consent, the only one: it passes on which devices on a USB4 port a person allowed PCIe
+# right device_consent: the only one it keeps – it passes on which devices on a USB4 port a person allowed PCIe
 # (/sys/kernel/ultar/usb4); it drives no device and loads no driver
 rights = ["device_consent"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app

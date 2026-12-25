@@ -2,15 +2,18 @@
 
 use super::{emergency, prefs, LockState, SignInError, Stage};
 use crate::model::time::{self, LocalTime};
+use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::auth::Method;
+use ultar_bus::messages::notify::Body;
 use ultar_i18n::datefmt::ClockStyle;
 use ultar_i18n::Translator;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{FontRole, TextAlign, Weight};
+use ultar_ui::text::{FontRole, Overflow, TextAlign, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -153,7 +156,7 @@ fn cover(
     let id = view.ui.add(middle, unlock)?;
     view.mark(id, Target::Unlock);
     let _ = view.ui.focus(id);
-    hidden_notes(view, middle, s)?;
+    waiting_notes(view, middle, s, tr)?;
     media_card(view, middle, s)
 }
 
@@ -174,9 +177,15 @@ fn cover_user(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiEr
     Ok(())
 }
 
-/// Per app how many notifications wait – never their content (DESKTOP-SPEC §5.3).
-fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiError> {
-    for (app, count) in s.notes.iter().take(4) {
+/// Per app how many notifications wait; the newest one's text only where the person allows it
+/// (`notifications.lock_screen.show_content`, off by default: DESKTOP-SPEC §5.3).
+fn waiting_notes(
+    view: &mut View,
+    middle: NodeId,
+    s: &LockState,
+    tr: &Translator,
+) -> Result<(), UiError> {
+    for waiting in s.notes.iter().take(4) {
         let card = Card {
             flex: Flex::row()
                 .gap(Space::S12)
@@ -190,18 +199,38 @@ fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), Ui
         let card = view.ui.add_sized(middle, card, Sizing::width(width))?;
         // The lock screen has no launcher catalog: the system and base apps keep their
         // name and icon, any other app reads "App" – never its id (R5).
-        let (icon, label) = crate::model::apps::named(&[], app);
+        let (icon, label) = crate::model::apps::named(&[], &waiting.app_id);
         view.ui
             .add(card, Icon::new(icon).color(ColorRole::TextMuted))?;
         let texts = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
         let name = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         view.ui.add(texts, Text::new(label).spec(name))?;
-        let n = i64::try_from(*count).unwrap_or(i64::MAX);
-        let hidden = Label::key_count("lock.notes_hidden", "count", n);
-        let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S13));
-        view.ui.add(texts, hidden.color(ColorRole::TextMuted))?;
+        for label in note_lines(waiting, tr) {
+            let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+            let line = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+            view.ui.add(texts, line)?;
+        }
     }
     Ok(())
+}
+
+/// The lines below the app's name: the newest notification's title and text, or only how many
+/// there are.
+fn note_lines(waiting: &Waiting, tr: &Translator) -> Vec<Label> {
+    let n = i64::try_from(waiting.count).unwrap_or(i64::MAX);
+    let Some((title, body)) = &waiting.newest else {
+        return vec![Label::key_count("lock.notes_hidden", "count", n)];
+    };
+    let mut lines = vec![label_of(title, tr)];
+    match body {
+        Body::Empty => {}
+        Body::Localized(text) => lines.push(label_of(text, tr)),
+        Body::Verbatim(text) => lines.push(Label::data(text)),
+    }
+    if waiting.count > 1 {
+        lines.push(Label::key_count("lock.notes_count", "count", n));
+    }
+    lines
 }
 
 fn error_label(s: &LockState, now: u64) -> Option<Label> {

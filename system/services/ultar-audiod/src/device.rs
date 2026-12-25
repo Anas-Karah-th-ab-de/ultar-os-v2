@@ -30,10 +30,19 @@ pub trait Device: Send {
     /// Reads recorded interleaved stereo samples into `out`; returns how many (0: nothing
     /// recorded yet). `Err` when the card is gone.
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize>;
+    /// The same from the microphone of the card that plays (another card may record beside it,
+    /// [`SplitDevice`]).
+    fn read_own(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        self.read(out)
+    }
     /// Where the card is in both streams, by its own count; `None`: it does not say, and the
     /// engine goes by the clock of the system.
     fn position(&mut self) -> Option<Position> {
         None
+    }
+    /// The same of the card that plays, with its own microphone.
+    fn position_own(&mut self) -> Option<Position> {
+        self.position()
     }
 }
 
@@ -147,12 +156,19 @@ impl Device for SplitDevice {
         Ok(self.mic.read(out).unwrap_or(0))
     }
 
+    fn read_own(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        self.play.read(out)
+    }
+
     fn position(&mut self) -> Option<Position> {
         let mut p = self.play.position()?;
-        // (without the microphone's the place in the queue still counts)
-        let mic = self.mic.position().unwrap_or_default();
+        let mic = self.mic.position()?;
         (p.recorded, p.read) = (mic.recorded, mic.read);
         Some(p)
+    }
+
+    fn position_own(&mut self) -> Option<Position> {
+        self.play.position()
     }
 }
 

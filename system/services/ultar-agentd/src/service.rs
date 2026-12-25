@@ -3,7 +3,7 @@
 use crate::activity::Log;
 use crate::audit::{self, Audit};
 use crate::brain;
-use crate::flows::{self, Store};
+use crate::flows::Store;
 use crate::habits::Habits;
 use crate::memory::Book;
 use crate::tools::{self, Limits};
@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, AskVoice, Brain, Cancel, Cancelled, Card, CardState,
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
@@ -28,8 +29,9 @@ use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, PersonValues, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
+use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{Bus, Service};
 
 /// How often the helper looks whether a paired device lends a model.
@@ -98,6 +100,9 @@ struct Front {
     dir: Option<PathBuf>,
     /// The person in front (`session.state`; `None`: nobody, or not told yet).
     person: Option<String>,
+    /// Set when they leave: what runs for them by itself (a flow, a proposed step) ends, and
+    /// the next person is told nothing of it.
+    gone: Arc<AtomicBool>,
     /// Counts the persons who came to the front: settings read for an earlier one are dropped.
     era: u64,
     /// The settings service told what this person allowed.
@@ -360,26 +365,6 @@ impl AgentService {
         kept.map(|k| k.memory.clone())
     }
 
-    fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
-        self.triggers.running = false;
-        // a flow an event started that waited for this one comes next
-        self.run_waiting_flow(bus);
-        let answer = Answer {
-            text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
-            ..Answer::default()
-        };
-        bus.publish(&Card {
-            id,
-            state: CardState::Done,
-            request: name.to_owned(),
-            text: answer.text.clone(),
-        });
-        if !self.incognito.on {
-            self.log.note(name, &answer, now(), false);
-            bus.retain(self.log.list());
-        }
-    }
-
     /// The answer is there (or the person stopped the request): reply, card, and – unless
     /// incognito – the list of what was done. A request already answered is left alone.
     fn finish(&mut self, id: u64, answer: &Answer, state: CardState, bus: &Bus<'_, Self>) {
@@ -471,6 +456,8 @@ impl Service for AgentService {
             // whose notes, flows and settings count, and whose values the settings are now
             SessionState::TOPIC,
             PersonValues::TOPIC,
+            // whose notes, flows and habits are deleted
+            RemovedAccounts::TOPIC,
             // events that start flows (5.10)
             Posted::TOPIC,
             VolumesState::TOPIC,
@@ -558,6 +545,8 @@ impl Service for AgentService {
             }
         } else if event.topic == SessionState::TOPIC {
             self.follow_person(&event, bus);
+        } else if forget_removed(self.front.dir.as_deref(), &event) {
+            // (nothing of theirs is in memory: they are not in front)
         } else if event.topic == PersonValues::TOPIC {
             self.follow_values(&event, bus);
         } else if event.topic == LockStatus::TOPIC {

@@ -109,6 +109,10 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<ultar_bus::Client>), Strin
     }
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut app = App::new(tree, doc, o.areas.clone(), uri.map(str::to_owned))?;
+    // the copies of unsaved changes; a file that did not open says so first
+    if let Some(dir) = ultar_doc::recovery::default_dir() {
+        app.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
     if let Some(e) = failed {
         app.open_failed(e).map_err(|e| format!("{e:?}"))?;
     }
@@ -160,6 +164,7 @@ fn turn(
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     TEXT_FOCUSED.store(app.text_focused(), Ordering::Relaxed);
+    window.set_typing(app.text_focused()); // the on-screen keyboard, once a finger was there
     app.tick(started.elapsed());
     let out = app.take_out();
     std::mem::swap(window.ui_mut(), &mut app.ui);

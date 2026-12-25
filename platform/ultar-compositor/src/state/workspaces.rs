@@ -74,8 +74,9 @@ impl State {
 
     /// Shows workspace `index` (one past the last adds one, up to the limit).
     pub(super) fn show_workspace(&mut self, index: u8) -> Result<(), ErrorCode> {
+        let more = self.more_workspaces();
         let ws = &mut self.session.shell.workspaces;
-        if index == ws.count && usize::from(ws.count) < MAX_WORKSPACES {
+        if index == ws.count && more {
             ws.count += 1;
         } else if index >= ws.count {
             return Err(ErrorCode::Limit);
@@ -89,8 +90,9 @@ impl State {
     /// before it (those of the first stay and the next one's join them), the later
     /// workspaces move up. The only workspace stays.
     pub(super) fn close_workspace(&mut self) {
+        let fixed = self.config.rules.workspaces > 0;
         let ws = &mut self.session.shell.workspaces;
-        if ws.count < 2 {
+        if ws.count < 2 || fixed {
             return;
         }
         let closed = ws.current;
@@ -120,8 +122,9 @@ impl State {
         else {
             return Ok(());
         };
+        let more = self.more_workspaces();
         let ws = &mut self.session.shell.workspaces;
-        if index == ws.count && usize::from(ws.count) < MAX_WORKSPACES {
+        if index == ws.count && more {
             ws.count += 1;
         } else if index >= ws.count && index != ALL_WORKSPACES {
             return Err(ErrorCode::Limit);
@@ -140,10 +143,46 @@ impl State {
         }
     }
 
+    /// Another workspace may be added: their number is not fixed (`workspaces.mode`) and the
+    /// limit is not reached.
+    fn more_workspaces(&self) -> bool {
+        let count = usize::from(self.workspaces().count);
+        self.config.rules.workspaces == 0 && count < MAX_WORKSPACES
+    }
+
+    /// Windows on other displays than the primary one go along to every workspace
+    /// (`workspaces.primary_display_only`).
+    fn take_other_displays_along(&mut self, current: u8) {
+        let primary = self.layout.primary().map(|o| o.id);
+        if !self.config.rules.primary_only || self.layout.enabled().count() < 2 {
+            return;
+        }
+        for i in 0..self.windows.len() {
+            let elsewhere = self.window_output(self.windows[i].frame) != primary;
+            let place = &mut self.windows[i].place;
+            if elsewhere && place.workspace != ALL_WORKSPACES {
+                place.workspace = current;
+            }
+        }
+    }
+
     /// Shows the windows of the current workspace, hides the others, drops empty workspaces
-    /// at the end (never the shown one) and moves the focus when its window was hidden.
+    /// at the end (never the shown one, and none of a fixed number) and moves the focus when
+    /// its window was hidden.
     pub(super) fn apply_workspaces(&mut self) {
+        let fixed = self.config.rules.workspaces;
+        if fixed > 0 {
+            let ws = &mut self.session.shell.workspaces;
+            (ws.count, ws.current) = (fixed, ws.current.min(fixed - 1));
+            for w in &mut self.windows {
+                let at = w.place.workspace;
+                if at != ALL_WORKSPACES {
+                    w.place.workspace = at.min(fixed - 1);
+                }
+            }
+        }
         let current = self.session.shell.workspaces.current;
+        self.take_other_displays_along(current);
         for w in &mut self.windows {
             w.place.shown =
                 w.secure || w.place.workspace == ALL_WORKSPACES || w.place.workspace == current;
@@ -156,7 +195,9 @@ impl State {
             .max()
             .unwrap_or(0);
         let ws = &mut self.session.shell.workspaces;
-        ws.count = ws.count.min(used.max(current).saturating_add(1)).max(1);
+        if fixed == 0 {
+            ws.count = ws.count.min(used.max(current).saturating_add(1)).max(1);
+        }
         let focused_hidden = self
             .focus
             .and_then(|k| self.window_index(k))

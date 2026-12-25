@@ -182,6 +182,24 @@ helper sheet (`shell/bar.rs` `launch`) instead of asking the launcher. The other
 base system start with their launcher id (`ports/bus.rs` `launcher_id`), the ids the VMware image
 installs (`tools/vm/make-vmware.sh` `APPS`).
 
+### Leaving the session (2026-12-24)
+
+Signing out, restarting and switching off end every app. The shell asks the windows to close first, exactly as their
+close button does (`model/leave.rs`, `app/desktop/effects.rs` `leave`): an app with unsaved work shows its own question
+and keeps its window. With the last window gone the call is made. When windows stay longer than 3 s, a notice names up
+to three of them and offers "Stay" and "Continue anyway"; without an answer nothing happens. Before, the apps ended
+without being asked. Test `tests/leave.rs` (real compositor and bus, Linux; counter-test red), `model::leave`.
+
+A change of a setting that could not be written (`settings.write_state`) is said by a notice that stays until the value
+is on the disk (`model/notes.rs` `unsaved`); the Settings app says it on every page.
+
+### Reading direction
+
+A surface is laid out in the direction of **its own language** (`ultar-surface` `ui.rs`, `ultar-shell-host` `surface.rs`,
+the browser's window), not of the `rtl` flag in the compositor's `Configure`: that one follows the compositor's language
+and arrives before or after a change of language (an English question was shown right to left, found 2026-12-24).
+Test `tests/look_live.rs` (Linux; counter-test red).
+
 ### The files of the search
 
 `search.source.files` (Settings › Search) is followed: the search lists files of the person's areas by name, after the
@@ -201,8 +219,8 @@ forgotten. `search.file_places` (places to search) is followed since 2026-12-24 
 - **Kept per person beside the shell:** the bar's pinned apps (`bar.json`, since 2026-12-21; no file yet: the
   standard pins), the start surface's pins (`start.json`) and the desktop's shortcuts (`desktop.json`).
 - **Accessibility settings take effect** only where something follows them; large text and high contrast change
-  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); a screen reader does
-  not (OFFEN-PLAN 1.5).
+  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); the screen
+  reader is a service of its own since 2026-12-24 (`ultar-reader.md`), the shell says when it is on without a voice.
 - VPN import (`vpn.import {name, config: Secret}`, refusals with `ConfProblem` + line) and Settings > Network >
   VPN belong to the Settings app (`docs/integration/settings-wiring.md`).
 - `qs.vpn`: disabled with the reason without TUN (`NoTun`) – whether the Ultar kernel has TUN today: unchecked.
