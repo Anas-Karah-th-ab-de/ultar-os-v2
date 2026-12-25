@@ -14,6 +14,8 @@
 //                                 (tools/kern-test/eingabe-warten.py types and takes the time); port: one
 //                                 more sends back each byte that comes from this TCP port of the host; node:
 //                                 /dev/input/event1, the PS/2 keyboard, if none is named
+//   weckziel ruckfrei <sec>       looks at a socket all the time for <sec> seconds; "WECKZIEL: <ms> ms am laengsten,
+//                                 RUCKFREI" is the longest of these looks (stick-wechsel.sh)
 //   weckziel stoerer <hz> <sec>   a source of events nobody waits for: writes and reads its own
 //                                 eventfd <hz> times a second (two events each) for <sec> seconds
 //
@@ -450,8 +452,25 @@ static int eingabe(long sec, long port) {
     return failures;
 }
 
+// `weckziel ruckfrei`: nobody who looks at a socket does the kernel's long work, e.g. the set-up of a device (OFFEN-PLAN 4.23)
+static int ruckfrei(long sec) {
+    struct epoll_event e = {.events = EPOLLIN};
+    int ep = epoll_create1(0);
+    epoll_ctl(ep, EPOLL_CTL_ADD, socket(AF_INET, SOCK_DGRAM, 0), &e);
+    long worst = 0, t = now_ms(), end = t + sec * 1000;
+    while (t < end) {
+        epoll_wait(ep, &e, 1, 0);
+        long after = now_ms();
+        if (after - t > worst) worst = after - t;
+        t = after;
+    }
+    printf("WECKZIEL: %ld ms am laengsten, RUCKFREI\n", worst);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc >= 3 && !strcmp(argv[1], "ruckfrei")) _exit(ruckfrei(atol(argv[2])));
     if (argc >= 3 && !strcmp(argv[1], "leerlauf"))
         _exit(leerlauf(atol(argv[2]), argc > 3 ? atoi(argv[3]) : 48, argc > 4 ? atol(argv[4]) : 100));
     if (argc >= 5 && !strcmp(argv[1], "eingabe")) keyboard = argv[4];

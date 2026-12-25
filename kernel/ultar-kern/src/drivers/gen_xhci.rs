@@ -39,6 +39,7 @@ pub(crate) const USE_INTERRUPT: bool = cfg!(feature = "xhci-irq");
 mod net_common;
 mod pointer;
 mod rndis;
+mod shared;
 mod teardown;
 pub mod uac;
 mod unmap;
@@ -126,6 +127,8 @@ fn free_dma_page(p: u64) {
     crate::iommu::dma_free(p, 1)
 }
 
+/// Time between two looks for an answer in which the others have the controller (µs, [`Hc::breathe`]).
+const BREATH_US: u64 = 5;
 /// Time a device has for its answer to a request …
 const ANSWER_MS: u64 = 2_000;
 /// … and the time it has once it left [`SILENT`] of them without one, the last less than [`SILENT_MS`] ago. The requests
@@ -245,6 +248,8 @@ struct Hc {
     hubs: Vec<hub::Hub>,
     /// The hub looked at last.
     next_hub: usize,
+    /// It is out of the list while a device is set up (`shared.rs`).
+    out: bool,
 }
 
 /// alle betriebenen Controller (Laptops haben oft mehrere: Chipsatz, Thunderbolt, Grafikkarte)
@@ -252,7 +257,7 @@ static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
 
 /// Nobody works with a controller until what this gives is dropped (`pcie::pull`).
 pub fn hold() -> impl Sized {
-    HC.lock()
+    shared::all()
 }
 static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
@@ -350,7 +355,10 @@ impl Hc {
             if seen.is_some() || crate::arch::uptime_ms() > end {
                 return seen;
             }
-            crate::arch::pause();
+            match self.out {
+                true => self.breathe(BREATH_US),
+                false => crate::arch::pause(),
+            }
         }
     }
 
@@ -577,7 +585,7 @@ fn ictx(base: u64, ctx: usize, idx: usize) -> u64 {
     base + (idx * ctx) as u64
 }
 
-fn enable_port(hc: &Hc, port: u32) -> Option<u32> {
+fn enable_port(hc: &mut Hc, port: u32) -> Option<u32> {
     let pr = hc.op + 0x400 + (port as u64 - 1) * 0x10;
     let sc = r32(pr);
     if sc & 1 == 0 {
@@ -587,8 +595,13 @@ fn enable_port(hc: &Hc, port: u32) -> Option<u32> {
     let keep = sc & 0x0e00_c3e0 & !(1 << 1) & !(0x1f << 17);
     if sc & 2 == 0 {
         w32(pr, keep | (1 << 4)); // Rücksetzen
-        wait(|| r32(pr) & (1 << 21) != 0 || r32(pr) & 2 != 0, 500);
-        crate::arch::sleep_us(20_000);
+        for _ in 0..500 {
+            if r32(pr) & ((1 << 21) | 2) != 0 {
+                break;
+            }
+            hc.breathe(1_000);
+        }
+        hc.breathe(20_000);
     }
     let sc = r32(pr);
     w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | (0x7f << 17)); // Änderungsbits quittieren
@@ -683,7 +696,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     w64(e0 + 8, ep0_base | 1);
     w32(e0 + 16, 8);
     hc.command(inp, (TRB_ADDRESS << 10) | (slot << 24)).ok_or("Adresse vergeben fehlgeschlagen")?;
-    crate::arch::sleep_us(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
+    hc.breathe(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
     let buf = hc.pages.take(slot, 1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
@@ -1052,7 +1065,7 @@ impl Driver for Drv {
         let Regs { op, rt, db, max_slots, ports, ctx, .. } = regs;
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = teardown::free_index();
-        let mut hc = Hc { index, dma: pages.dma, ports, op, rt, db, ctx, dcbaa, pages, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
+        let mut hc = Hc { index, dma: pages.dma, ports, op, rt, db, ctx, dcbaa, pages, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, out: false, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if regs.hcc1 & 8 != 0 {
             for p in 1..=ports {

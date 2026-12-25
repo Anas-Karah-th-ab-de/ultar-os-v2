@@ -7,7 +7,7 @@
 //! entry stays and fails every access (the file systems hold it by index); its mounts go
 //! (`fs_late.rs`).
 
-use super::{attach, enable_port, r32, w32, Desc, Hc, Lage, HC};
+use super::{attach, enable_port, r32, shared, w32, Desc, Hc, Lage};
 use crate::devices::usb::{Iface, UsbDev};
 use alloc::format;
 use alloc::vec::Vec;
@@ -99,35 +99,40 @@ fn stranded(hc: &mut Hc, p: u32, sc: u32) {
     attach_port(hc, p);
 }
 
-/// Look at every root port whose connection changed: attach what came, detach what left.
+/// Look at every root port whose connection changed: attach what came, detach what left. Under `devices::CONTROL`.
 pub fn hotplug() {
-    let Some(mut g) = HC.try_lock() else { return };
-    for hc in g.iter_mut() {
-        for p in 1..=hc.ports {
-            let pr = hc.op + 0x400 + (p as u64 - 1) * 0x10;
-            let sc = r32(pr);
-            if sc & CSC == 0 {
-                stranded(hc, p, sc);
-                continue;
-            }
-            TRIES[slot_of(hc.index, p)].store(0, Ordering::Relaxed);
-            // acknowledge the change; keep power, clear no other change bit by accident
-            w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | CSC);
-            if crate::devices::usb::present(hc.index, p) {
-                crate::kprintln!("[xhci] port {p}: device left (port state {sc:#x})");
-                detach(hc, p);
-            }
-            if sc & CCS == 0 {
-                continue;
-            }
-            crate::arch::sleep_us(100_000);
-            attach_port(hc, p);
-        }
-        super::hub::poll(hc);
-        super::dl3::poll(hc);
+    let numbers: Vec<usize> = shared::all().iter().map(|h| h.index).collect();
+    for n in numbers {
+        let Some(mut hc) = shared::take(n) else { continue };
+        look(&mut hc);
+        shared::give(hc);
     }
-    drop(g);
     super::disk::enter();
+}
+
+fn look(hc: &mut Hc) {
+    for p in 1..=hc.ports {
+        let pr = hc.op + 0x400 + (p as u64 - 1) * 0x10;
+        let sc = r32(pr);
+        if sc & CSC == 0 {
+            stranded(hc, p, sc);
+            continue;
+        }
+        TRIES[slot_of(hc.index, p)].store(0, Ordering::Relaxed);
+        // acknowledge the change; keep power, clear no other change bit by accident
+        w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | CSC);
+        if crate::devices::usb::present(hc.index, p) {
+            crate::kprintln!("[xhci] port {p}: device left (port state {sc:#x})");
+            detach(hc, p);
+        }
+        if sc & CCS == 0 {
+            continue;
+        }
+        hc.breathe(100_000);
+        attach_port(hc, p);
+    }
+    super::hub::poll(hc);
+    super::dl3::poll(hc);
 }
 
 /// Attach what is at root port `p`; a device that does not answer at once (the USB 2 hub of a
@@ -160,7 +165,7 @@ pub(super) fn attach_port(hc: &mut Hc, p: u32) {
 }
 
 /// A new port reset (USB 2: 10–20 ms, then the device may take up to 10 ms more before it answers).
-fn reset_port(hc: &Hc, p: u32) {
+fn reset_port(hc: &mut Hc, p: u32) {
     let pr = hc.op + 0x400 + (p as u64 - 1) * 0x10;
     let sc = r32(pr);
     if sc & CCS == 0 {
@@ -169,8 +174,8 @@ fn reset_port(hc: &Hc, p: u32) {
     // a USB 3 link that gave up (inactive, compliance) only comes back by a warm reset
     let warm = matches!((sc >> 5) & 0xf, 6 | 10);
     w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1) & !(0x7f << 17)) | if warm { 1 << 31 } else { 1 << 4 });
-    crate::arch::sleep_us(60_000);
+    hc.breathe(60_000);
     let sc = r32(pr);
     w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | (0x7f << 17));
-    crate::arch::sleep_us(200_000);
+    hc.breathe(200_000);
 }

@@ -121,17 +121,16 @@ impl UsbDisk {
     pub(super) fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, BUF_PAGES).ok_or("kein Speicher")?;
         let mut d = UsbDisk { iface, name: String::new(), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false, unmap: None };
-        let mut way = Way::Held(hc);
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
-            if d.scsi_once(&mut way, &[0u8; 6], 0, false).is_ok() {
+            if d.scsi_once(&mut Way::Held(hc), &[0u8; 6], 0, false).is_ok() {
                 break;
             }
-            crate::arch::sleep_us(100_000);
+            hc.breathe(100_000);
         }
         let mut cap = [0u8; 16];
         cap[0] = 0x25;
-        d.scsi(&mut way, &cap[..10], 8, true).map_err(|e| format!("READ CAPACITY: {e}"))?;
+        d.scsi(&mut Way::Held(hc), &cap[..10], 8, true).map_err(|e| format!("READ CAPACITY: {e}"))?;
         // SAFETY: `d.buf` is the disk's 17-page DMA buffer; READ CAPACITY put its 8 bytes there and
         // completed; the slice is dropped before the next transfer.
         let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };

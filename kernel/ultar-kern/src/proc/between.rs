@@ -29,12 +29,22 @@ static RUNS: AtomicBool = AtomicBool::new(false);
 /// When the work was last done (ns since the start), and by which core.
 static DONE: AtomicU64 = AtomicU64::new(0);
 static BY: AtomicUsize = AtomicUsize::new(0);
-/// The longest time between two of these, since somebody asked ([`longest`]).
-static LONGEST: AtomicU64 = AtomicU64::new(0);
+/// The longest time between two of these in the running span of [`SPAN_NS`] and in the one before: the number of the span
+/// in the upper bits (a later one replaces an earlier one), below it the time (µs).
+static LONGEST: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+const SPAN_NS: u64 = 10_000_000_000;
+const SPAN_SHIFT: u32 = 32;
 
-/// The longest time (ns) in which nobody read the input devices and the network, since the last question.
+/// The longest time (µs) in which nobody read the input devices and the network, within the last 10 to 20 seconds.
 pub fn longest() -> u64 {
-    LONGEST.swap(0, Ordering::Relaxed)
+    let span = crate::arch::uptime_ns() / SPAN_NS;
+    let of = |l: &AtomicU64| Some(l.load(Ordering::Relaxed)).filter(|l| (l >> SPAN_SHIFT) + 1 >= span);
+    LONGEST.iter().filter_map(of).map(|l| l & ((1 << SPAN_SHIFT) - 1)).max().unwrap_or(0)
+}
+
+/// Whether core 0 runs programs ([`run`]).
+pub fn runs() -> bool {
+    RUNS.load(Ordering::Relaxed)
 }
 
 /// Core 0 begins (`true`) or ends to run programs.
@@ -52,8 +62,9 @@ pub(super) fn done() {
 /// This core does the work now, `last` is when it was done before.
 fn note(last: u64, now: u64) {
     BY.store(crate::percpu::id(), Ordering::Relaxed);
-    if RUNS.load(Ordering::Relaxed) {
-        LONGEST.fetch_max(now.saturating_sub(last), Ordering::Relaxed);
+    if runs() {
+        let (span, us) = (now / SPAN_NS, now.saturating_sub(last) / 1000);
+        LONGEST[(span % 2) as usize].fetch_max(span << SPAN_SHIFT | us.min(u32::MAX as u64), Ordering::Relaxed);
     }
 }
 
@@ -69,7 +80,7 @@ fn mine() -> bool {
     } else {
         LATE_NS
     };
-    if me != 0 && !RUNS.load(Ordering::Relaxed) || now.saturating_sub(last) < due {
+    if me != 0 && !runs() || now.saturating_sub(last) < due {
         return false;
     }
     // (two cores that find it late at once: one of them does it)

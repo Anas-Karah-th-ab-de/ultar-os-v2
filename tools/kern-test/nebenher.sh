@@ -3,13 +3,15 @@
 # everybody; here a second program stands still on it, for it asks for the size of a file and waits for the lock of the file systems.
 # Until 25.12.2026 nobody read them until it had that lock: 0.7 s with each MiB on a disk of 1.5 MB/s. Now another processor does.
 #   1. the data partition on a slow disk; keyboard and network card as the start gate has them (PS/2, virtio)
-#   2. a slow stick; the keyboard and the network adapter hang at another USB controller: a command of a stick keeps nobody else from
-#      theirs, and a second stick that is put in meanwhile is mounted before the first one is done
+#   2. a slow stick; the keyboard and the network adapter hang at another USB controller. A command of a stick keeps nobody else from
+#      theirs, nor does a keyboard that is put in beside the stick and answers nothing: setting it up takes ten seconds (4.23)
 # Needs: mke2fs, mkfs.fat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-out/ultar-kern-esp.img}"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+python3 tools/kern-test/stick_falsch.py "$W/stumm" tastatur 15 > "$W/stumm.log" 2>&1 & stumm=$!
+trap 'kill $stumm 2>/dev/null; rm -rf "$W"' EXIT
 fail=0
 # lauf <what> <log> [variable=value…]: eingabe-warten.py beside the storing program
 lauf() {
@@ -24,8 +26,12 @@ python3 tools/kern-test/gptimg.py "$W/daten.img" "ultar-data:linux:$W/daten.ext4
 lauf "slow disk" platte STEHT="/bin/grossdatei sperre /data" \
   QARGS="-drive file=$W/daten.img,if=none,id=c,$SLOW -device virtio-blk-pci,drive=c -nic user,model=virtio-net-pci"
 truncate -s 96M "$W/stick.img"; mkfs.fat -F 32 "$W/stick.img" > /dev/null
-lauf "slow stick" stick STEHT="/bin/grossdatei sperre /media/usb1-0" TASTATUR=/dev/input/event2 \
-  QARGS="-device qemu-xhci,id=x1 -drive file=$W/stick.img,if=none,id=c,$SLOW -device usb-storage,bus=x1.0,drive=c
+lauf "slow stick" stick SMP=4 STEHT="/bin/grossdatei sperre /media/usb1-0" TASTATUR=/dev/input/event2 \
+  NEBENBEI="device_add usb-redir,bus=x1.0,chardev=stumm" \
+  QARGS="-device qemu-xhci,id=x1 -drive file=$W/stick.img,if=none,id=c,$SLOW -device usb-storage,bus=x1.0,drive=c -chardev socket,id=stumm,path=$W/stumm
     -device qemu-xhci,id=x2 -device usb-kbd,bus=x2.0 -netdev user,id=n -device usb-net,bus=x2.0,netdev=n"
+if sed '/GROSSDATEI: GEWARTET/,$d' "$W/stick.gast" | grep -aq "device attached (Tastatur"; then
+  echo "ok    slow stick: a keyboard that answers nothing was set up while the file was being stored"
+else echo "FAIL  slow stick: a keyboard that answers nothing was set up while the file was being stored"; fail=1; fi
 [ $fail = 0 ] && echo "NEBENHER: ALLES OK" || echo "NEBENHER: FEHLER"
 exit $fail

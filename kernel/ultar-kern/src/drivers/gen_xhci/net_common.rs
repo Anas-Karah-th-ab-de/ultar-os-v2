@@ -5,7 +5,7 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::{w32, Hc, HC, TRB_NORMAL};
+use super::{shared, w32, Hc, TRB_NORMAL};
 use alloc::vec::Vec;
 use spin::MutexGuard;
 
@@ -26,7 +26,7 @@ const LOOKS: usize = 400;
 /// (`NetDev::tx_full`); what arrived is taken by the one who has the controllers.
 pub(super) fn controllers() -> Option<MutexGuard<'static, Vec<Hc>>> {
     (0..LOOKS).find_map(|_| {
-        let all = HC.try_lock();
+        let all = shared::try_all();
         if all.is_none() {
             crate::arch::pause();
         }

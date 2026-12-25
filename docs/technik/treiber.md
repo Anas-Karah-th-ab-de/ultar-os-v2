@@ -28,7 +28,12 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
 Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur noch 0,1 Sekunden Zeit: Ein stummer Hub oder eine stumme
-Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+Tastatur ist nach Sekunden abgehandelt, nicht nach Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+
+Neue Geräte richtet ein Prozessor ein, der gerade nichts zu tun hat (`devices::idle`), nicht mehr das Programm oder der Takt, die zufällig
+vorbeikamen; nur wenn eine Sekunde lang keiner frei war, wie früher. Solange die Einrichtung auf ein Gerät wartet, liegt ihr Controller
+wieder in der Liste, und die übrigen Geräte daran arbeiten weiter (`gen_xhci/shared.rs`). Mehrere neue Geräte kommen nacheinander dran.
+
 Ein Befehl an einen Stick hält die USB-Controller nur für einzelne Schritte (`gen_xhci/bulk.rs`): Tastatur, Netzkarte und Ton an USB laufen
 neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer die Liste der Platten oder Netzkarten hält, wartet nie auf
 die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.

@@ -5,7 +5,7 @@
 //! came or left waited behind it (OFFEN-PLAN 3.30). Now a command takes the controller for each step only – queue a
 //! transfer, look for its end –, and between two looks it is free. A disk that is being set up has it in hand.
 
-use super::{w32, Event, Hc, EV_TRANSFER, HC, TRB_NORMAL};
+use super::{shared, w32, Event, Hc, EV_TRANSFER, TRB_NORMAL};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +27,7 @@ impl Way<'_> {
         match self {
             Way::Held(hc) => Some(f(hc)),
             Way::Listed(index, left) => {
-                let mut all = HC.lock();
+                let mut all = shared::all();
                 let hc = all.iter_mut().find(|h| h.index == *index)?;
                 // (asked under the lock: a device leaves under it, too, `teardown::forget`)
                 (!left.load(Ordering::Acquire)).then(|| f(hc))

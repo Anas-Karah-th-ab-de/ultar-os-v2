@@ -9,7 +9,7 @@ plus what the serial line takes. Environment: SMP (2), MEM (1024), QARGS, EINGAB
 meanwhile; STEHT="command": the first core stands still meanwhile, behind this program that stores a large file (`grossdatei warten`,
 panik-test.sh, `grossdatei sperre`, nebenher.sh); then a byte also goes to the program over the network and back, and the machine has to
 run on. PAUSE=ms: the longest time in which nobody read keys and the network, as the program says, is at most this. TASTATUR=node: listen
-to this keyboard instead.
+to this keyboard instead. NEBENBEI="command": goes to the QEMU monitor once the file is being stored.
 Verdict: "EINGABE-WARTEN: ALLES OK"."""
 import os, random, re, select, shutil, socket, statistics, subprocess, sys, tempfile, time
 
@@ -97,6 +97,7 @@ try:
         check(0 <= quiet <= RUHE_MAX, f"{quiet} wake-ups a second while nobody types (at most {RUHE_MAX})")
     mon = socket.socket(socket.AF_UNIX)
     mon.connect(sock)
+    mon.sendall(os.environ.get("NEBENBEI", "").encode() + b"\n")
     rnd = random.Random(1)
     times = {"READ": [], "POLL": []} | ({"NETZ": []} if STANDS else {})
     lost = 0

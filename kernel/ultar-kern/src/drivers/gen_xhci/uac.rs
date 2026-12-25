@@ -403,7 +403,7 @@ fn start_wanted(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: Option<&Choice
 
 /// Opens the directions `dirs` of card `index` and starts their streams: returns its serial number.
 pub fn open(index: usize, dirs: Dirs) -> Result<u64, UacError> {
-    let mut g = super::HC.lock();
+    let mut g = super::shared::all();
     let (id, hci, slot, ctx, layout) = {
         let mut list = CARDS.lock();
         let c = list
@@ -464,7 +464,7 @@ fn stop_dirs(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), play: Option<Dir>, re
 
 /// A descriptor of card `id` was closed: the streams of its directions stop.
 pub fn close(id: u64, dirs: Dirs) {
-    let mut g = super::HC.lock();
+    let mut g = super::shared::all();
     let (hci, slot, ctx, play, record) = {
         let mut list = CARDS.lock();
         let Some(c) = list.iter_mut().find(|c| c.id == id) else {

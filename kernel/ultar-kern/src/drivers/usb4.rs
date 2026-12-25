@@ -346,14 +346,13 @@ fn end((mut chan, mut cm): (KChan, Cm)) -> bool {
     off
 }
 
-/// Called from `devices::poll`: hot plug and the opt-in file.
+/// Called from `devices::poll`: hot plug.
 pub fn poll() {
     let now = crate::arch::uptime_ns() / 1000;
     if now.saturating_sub(LAST_POLL.load(Ordering::Relaxed)) < POLL_EVERY_US {
         return;
     }
     LAST_POLL.store(now, Ordering::Relaxed);
-    optin();
     let Some(mut doms) = DOMAINS.try_lock() else {
         return;
     };
@@ -369,11 +368,11 @@ pub fn poll() {
     super::usb4_consent::poll(&mut doms);
 }
 
-/// Starts the domains when the start partition says so. The look reads two folders from the disk, and it runs in the
-/// timer interrupt of the first processor and in every call on a socket: only now and then, and never behind somebody
-/// who has a file or a disk. Until 25.12.2026 it came every 20 ms for the first minute, on every machine: keys, pointer
-/// and network stood still for each piece of a large file that was loaded meanwhile.
-fn optin() {
+/// Starts the domains when the start partition says so (`devices::look`). The look reads two folders from the disk: only
+/// now and then, and never behind somebody who has a file or a disk. Until 25.12.2026 it came every 20 ms for the first
+/// minute, in the timer interrupt of the first processor and in every call on a socket: keys, pointer and network stood
+/// still for each piece of a large file that was loaded meanwhile.
+pub fn optin() {
     let now = crate::arch::uptime_ms();
     if OPTIN_DONE.load(Ordering::Relaxed) || now < NEXT_OPTIN.load(Ordering::Relaxed) {
         return;

@@ -56,7 +56,7 @@ impl Weg for Ep0<'_> {
     }
 
     fn warten(&mut self, ms: u32) {
-        crate::arch::sleep_us(u64::from(ms) * 1000);
+        self.hc.breathe(u64::from(ms) * 1000);
     }
 }
 

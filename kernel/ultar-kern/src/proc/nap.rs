@@ -329,7 +329,7 @@ pub(super) fn halt(short: bool) {
 
 /// One line for `/proc/ultar/zeitplan`: the counters since the start (read twice, the
 /// difference tells what a quiet machine does) and the sleeping time of all cores together. The last one,
-/// `takt_pause_us`, begins anew with every reading ([`super::between::longest`]).
+/// `takt_pause_us`, is no counter: [`super::between::longest`].
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
@@ -351,6 +351,6 @@ pub fn text() -> alloc::string::String {
         crate::waitkey::any(),
         crate::socket::paced().0,
         crate::socket::paced().1,
-        super::between::longest() / 1000
+        super::between::longest()
     )
 }

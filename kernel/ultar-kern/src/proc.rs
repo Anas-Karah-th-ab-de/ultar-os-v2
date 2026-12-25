@@ -1573,6 +1573,7 @@ fn idle() {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
     }
+    crate::devices::idle();
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it
     // (and the core stays in C1); with interrupts the cores sleep deep, so the NPU gets its full clock
