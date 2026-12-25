@@ -35,11 +35,13 @@ const FRESH: i64 = 3;
 
 /// When a folder was changed last: seconds, and the part below.
 type Stamp = (i64, i64);
+/// Two folders, and the time of each.
+type Seen = ([Option<Loc>; 2], [Option<Stamp>; 2]);
 
 #[derive(Default)]
 struct Watch {
     /// The folder shown, the one of the other side, and their times when they were listed.
-    seen: Option<([Option<Loc>; 2], [Option<Stamp>; 2])>,
+    seen: Option<Seen>,
     /// One of them had changed only just then ([`FRESH`]).
     fresh: bool,
     /// Nothing is looked at before.
