@@ -51,7 +51,7 @@ impl DesktopApp {
     /// Where the figure is now (top-left, screen points).
     fn figure_place(&self) -> (f32, f32) {
         let rtl = self.look.lang.direction().is_rtl();
-        let at = self.shell.d.overview.helper.figure_at;
+        let at = self.shell.d.overview.helper.figure.at;
         figure::place(at, screen(&self.host), self.panels(), rtl)
     }
 
@@ -128,7 +128,7 @@ impl DesktopApp {
                     self.panels(),
                 );
                 let to = (to.0 as i32, to.1 as i32);
-                self.shell.d.overview.helper.figure_at = Some(to);
+                self.shell.d.overview.helper.figure.at = Some(to);
                 // kept beside the shell: it is there again after a restart
                 figure::save(to, self.history_dir.as_deref(), &self.shell.user);
                 Outcome::none()

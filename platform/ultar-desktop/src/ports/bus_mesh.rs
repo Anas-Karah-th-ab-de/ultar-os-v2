@@ -69,37 +69,37 @@ impl BusPorts {
                 self.mesh_ask(&stop)?;
                 Ok(Answer::Done)
             }
+            _ => self.helper(call),
+        }
+    }
+
+    /// A request to the helper, "Stop", and the answer to what it proposed.
+    fn helper(&self, call: &Call) -> Result<Answer, PortError> {
+        use ultar_bus::messages::agent::{Ask, AskMode, Cancel};
+        use ultar_bus::messages::agent_suggest::SuggestionAnswer;
+        let ask = |ask: Ask| {
+            let reply = self.client().call(&ask, HELPER_TIMEOUT);
+            reply.map(Answer::Helper).map_err(|_| PortError::Unavailable)
+        };
+        match call {
             Call::StopHelper => {
-                let stop = ultar_bus::messages::agent::Cancel {};
-                let reply = self.client().call(&stop, crate::ports::bus::CALL_TIMEOUT);
-                reply
-                    .map(|_| Answer::Done)
-                    .map_err(|_| PortError::Unavailable)
+                self.mesh_ask(&Cancel {})?;
+                Ok(Answer::Done)
             }
             Call::AnswerSuggestion(id, yes) => {
-                let answer = ultar_bus::messages::agent_suggest::SuggestionAnswer {
-                    id: *id,
-                    yes: *yes,
-                };
-                let reply = self.client().call(&answer, crate::ports::bus::CALL_TIMEOUT);
-                let taken = reply.map_err(|_| PortError::Unavailable)?.taken;
+                let (id, yes) = (*id, *yes);
+                let taken = self.mesh_ask(&SuggestionAnswer { id, yes })?.taken;
                 Ok(if taken { Answer::Done } else { Answer::NotDone })
             }
-            Call::AskHelper(text, _) | Call::AskPassage(text, _) => {
-                let mut ask = ultar_bus::messages::agent::Ask::new(text.clone());
-                match call {
-                    Call::AskHelper(_, mode) => ask.mode = *mode,
-                    Call::AskPassage(_, passage) => {
-                        ask.mode = ultar_bus::messages::agent::AskMode::Clip;
-                        ask.attach.clone_from(passage);
-                    }
-                    _ => {}
-                }
-                let reply = self.client().call(&ask, HELPER_TIMEOUT);
-                reply
-                    .map(Answer::Helper)
-                    .map_err(|_| PortError::Unavailable)
-            }
+            Call::AskHelper(text, mode) => ask(Ask {
+                mode: *mode,
+                ..Ask::new(text.clone())
+            }),
+            Call::AskPassage(text, passage) => ask(Ask {
+                mode: AskMode::Clip,
+                attach: passage.clone(),
+                ..Ask::new(text.clone())
+            }),
             _ => Ok(Answer::NotDone),
         }
     }

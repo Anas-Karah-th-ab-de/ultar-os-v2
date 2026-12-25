@@ -3,7 +3,7 @@
 
 use super::{screen, DesktopApp};
 use crate::app::AppError;
-use crate::shell::Outcome;
+use crate::shell::{Effect, Outcome};
 use crate::view::{banners, Target};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::Role;

@@ -6,6 +6,7 @@ mod banners;
 mod effects;
 mod figure;
 mod file_scan;
+mod followed;
 pub mod link;
 mod locales;
 mod mesh_toasts;
@@ -141,7 +142,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
-    d.overview.helper.figure_at = crate::model::figure::load(state, user);
+    d.overview.helper.figure.at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }

@@ -13,7 +13,7 @@ use ultar_ui::widgets::FigureMood;
 /// closed (open, the sheet stands where the figure would, and shows the same state).
 pub fn shown(d: &Desktop) -> bool {
     d.overview.sources.helper
-        && !d.overview.helper.figure_hidden
+        && !d.overview.helper.figure.hidden
         && d.open != super::Open::Helper
         && thinks(&d.overview.helper)
 }
@@ -164,7 +164,7 @@ mod tests {
         d.open = crate::model::Open::Helper;
         assert!(!shown(&d), "the open sheet stands in its place");
         d.open = crate::model::Open::None;
-        d.overview.helper.figure_hidden = true;
+        d.overview.helper.figure.hidden = true;
         assert!(!shown(&d));
     }
 }

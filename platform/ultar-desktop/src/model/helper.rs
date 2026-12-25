@@ -37,6 +37,16 @@ pub struct Turn {
     pub brain: Option<Brain>,
 }
 
+/// The figure as the person set it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Figure {
+    /// The person hid it (`assistant.figure` off).
+    pub hidden: bool,
+    /// Where the person moved it (top-left corner, screen points); `None`: its corner
+    /// ([`crate::model::figure::place`]).
+    pub at: Option<(i32, i32)>,
+}
+
 /// The conversation and the text being typed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Helper {
@@ -61,11 +71,8 @@ pub struct Helper {
     pub incognito: bool,
     /// The card of the request asked here (`agent.card`), while it runs.
     pub own: Option<u64>,
-    /// The person hid the figure (`assistant.figure` off).
-    pub figure_hidden: bool,
-    /// Where the person moved the figure (top-left corner, screen points); `None`: its
-    /// corner ([`crate::model::figure::place`]).
-    pub figure_at: Option<(i32, i32)>,
+    /// The small figure on the desktop (board HelperFigure).
+    pub figure: Figure,
     /// The language model on the sheet (board HelperModelSheet).
     pub model: ModelCard,
     /// The handbook asked about this section (`shell.ask_about`): the sheet opens with the

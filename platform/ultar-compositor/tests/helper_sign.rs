@@ -8,7 +8,8 @@ mod common;
 use common::*;
 use ultar_compositor::{Compositor, Config, RightsTable};
 use ultar_surface::proto::{
-    Edge, ErrorCode, Glow, HelperSign, OutputId, Request, Rights, Role, SurfaceId, WindowState,
+    Edge, ErrorCode, Event, Glow, HelperSign, OutputId, Request, Rights, Role, SurfaceId,
+    WindowState,
 };
 use ultar_ui::tokens::ColorRole;
 
@@ -108,9 +109,17 @@ fn no_glow_around_a_system_dialog_or_on_a_locked_screen_and_no_app_sets_it() {
 #[test]
 fn the_figure_stays_when_the_bar_hides_itself_and_a_menu_goes_with_it() {
     let (mut comp, mut shell) = setup();
-    let popup = |x, y| Role::Popup { parent: BAR, x, y };
-    let figure = shell.window_role(&mut comp, 2, popup(600, -200), 0x00_ff00);
-    let menu = shell.window_role(&mut comp, 3, popup(0, -200), 0xff_0000);
+    let popup = |shell: &mut Peer, comp: &mut Compositor, id: u32, x: i32, colour: u32| {
+        let surface = SurfaceId(id);
+        let (parent, y) = (BAR, -200);
+        let role = Role::Popup { parent, x, y };
+        shell.send(&Request::CreateSurface { surface, role });
+        shell.pump(comp);
+        shell.fill(comp, surface, 0, (60, 60), colour);
+        surface
+    };
+    let figure = popup(&mut shell, &mut comp, 2, 600, 0x00_ff00);
+    let menu = popup(&mut shell, &mut comp, 3, 0, 0xff_0000);
     let shown = |comp: &mut Compositor, colour: u32| {
         comp.render_now();
         let f = comp.frame(OutputId(0)).unwrap();
@@ -126,29 +135,21 @@ fn the_figure_stays_when_the_bar_hides_itself_and_a_menu_goes_with_it() {
     shell.pump(&mut comp);
     assert!(shown(&mut comp, 0x00_ff00), "the figure stays");
     assert!(!shown(&mut comp, 0xff_0000), "the menu goes with the bar");
-    // it can still be pressed
-    let (x, y) = {
-        let key = ultar_compositor::state::SurfaceKey {
-            client: comp.state.layers[0].client,
-            surface: figure,
-        };
-        let r = comp.state.layer_rect(key).unwrap();
-        (f64::from(r.x + r.w / 2), f64::from(r.y + r.h / 2))
-    };
+    // it can still be pressed, the menu cannot
+    let (x, y) = (600.0 + 30.0, 600.0 - 56.0 - 200.0 + 30.0);
     shell.events.clear();
+    click(&mut comp, 30.0, y);
     click(&mut comp, x, y);
     shell.pump(&mut comp);
-    let pressed = |s: SurfaceId| {
-        let on = |e: &ultar_surface::proto::Event| {
-            matches!(e, ultar_surface::proto::Event::PointerEnter { surface, .. } if *surface == s)
-        };
-        shell.events.iter().any(on)
-    };
-    assert!(pressed(figure) && !pressed(menu));
+    let entered = shell.events.iter().filter_map(|e| match e {
+        Event::PointerEnter { surface, .. } => Some(*surface),
+        _ => None,
+    });
+    assert_eq!(entered.collect::<Vec<_>>(), [figure], "not {menu:?}");
     // the figure is gone: nothing is kept back for another popup of the same number
     shell.send(&Request::DestroySurface { surface: figure });
     shell.pump(&mut comp);
-    shell.window_role(&mut comp, 2, popup(600, -200), 0x00_ff00);
+    popup(&mut shell, &mut comp, 2, 600, 0x00_ff00);
     assert!(!shown(&mut comp, 0x00_ff00));
     shell.send(&hide(false));
     shell.pump(&mut comp);
