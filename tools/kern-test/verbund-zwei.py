@@ -45,7 +45,7 @@ class Port:
     def __init__(self, number):
         self.address = f"192.0.2.{50 + number}"
         self.mac = f"52:54:00:00:00:{number:02x}"
-        # (an address only once the machine has its way out: the card that is first stays the way out)
+        # (an address only once the first card has its own: the card that is first stays the way out)
         self.open = False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
@@ -110,8 +110,9 @@ class Net:
         m = bytearray(240)
         m[0:3], m[4:8], m[16:20], m[20:24] = b"\2\1\6", d[4:8], ip(port.address), ip(SERVER)
         m[28:34], m[236:240] = d[28:34], b"\x63\x82\x53\x63"
-        for option, value in ((53, bytes([kind])), (54, ip(SERVER)), (1, ip("255.255.255.0")), (3, ip(SERVER)),
-                              (6, ip(SERVER)), (51, struct.pack(">I", 3600))):
+        # (no router: a card with one would be the way out instead of the first one, whose network names none either)
+        for option, value in ((53, bytes([kind])), (54, ip(SERVER)), (1, ip("255.255.255.0")), (6, ip(SERVER)),
+                              (51, struct.pack(">I", 3600))):
             m += bytes([option, len(value)]) + value
         m += b"\xff"
         udp = struct.pack(">4H", 67, 68, 8 + len(m), 0) + m
