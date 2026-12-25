@@ -8,7 +8,7 @@
 mod display;
 
 use display::{App, Display, LockScreen};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{
@@ -21,8 +21,17 @@ use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 type Notices = Arc<Mutex<Vec<Post>>>;
 
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+/// The bus policy of the image.
+const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
+
+/// `ultar-mesh`: the built one, or on a device, where nothing is built, the image's in the folder
+/// `ULTAR_TEST_PROGRAMS` names (`tools/kern-test/geraet-verbund.sh`).
+fn mesh_program() -> PathBuf {
+    let folder = std::env::var_os("ULTAR_TEST_PROGRAMS").map(PathBuf::from);
+    folder.map_or_else(
+        || PathBuf::from(env!("CARGO_BIN_EXE_ultar-mesh")),
+        |folder| folder.join("ultar-mesh"),
+    )
 }
 
 fn call<C: Call>(client: &Client, c: &C, wait: u64) -> Result<C::Reply, BusError> {
@@ -45,10 +54,9 @@ struct Device {
 }
 
 fn device(tag: &str, name: &str, kind: &str, ports: (u16, u16)) -> Device {
-    let policy = std::fs::read_to_string(repo().join("rootfs/etc/ultar/bus-policy.toml")).unwrap();
     let world = World::new(
         tag,
-        &policy,
+        SHIPPED,
         &["system.mesh", "system.shell", "system.notifyd"],
     );
     let notices = Notices::default();
@@ -74,7 +82,7 @@ fn device(tag: &str, name: &str, kind: &str, ports: (u16, u16)) -> Device {
         ["--compositor", socket.to_str().unwrap()],
     ];
     let mesh = world.spawn(
-        env!("CARGO_BIN_EXE_ultar-mesh"),
+        mesh_program().to_str().unwrap(),
         "system.mesh",
         &args.concat(),
     );

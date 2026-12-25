@@ -51,7 +51,8 @@ import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Text
 import personen as _personen   # Welle 4: Abmelden, Benutzer wechseln, Anmelden (1.6)
 import leistung as _leistung   # Welle 4: Aufgaben (Leistung), Startbildschirm eines niedrigen Telefons (11.22, 7.35)
 import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger, Packen, Freigaben, „Dateien“ am Handy
-MODULES = (_medien, _personen, _leistung, _dateien)
+import verbund as _verbund   # Welle 4: Fernansicht, Weitermachen mit einem Entwurf, Anrufe am Rechner (6.4, 6.7, 6.8)
+MODULES = (_medien, _personen, _leistung, _dateien, _verbund)
 WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
 for _m in MODULES:
     assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))

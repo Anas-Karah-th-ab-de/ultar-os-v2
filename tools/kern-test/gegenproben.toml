@@ -693,6 +693,15 @@ neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
 rot = 'FAIL  geraet-stick.sh'
 
 [[probe]]
+tor = ["GERAET-VERBUND"]
+fehler = "a paired device that comes back without its binding is refused without a word (6.3c)"
+datei = "system/services/ultar-mesh/src/refusal.rs"
+alt = 'None => (RefusalReason::Withdrawn, 0),'
+neu = 'None => return None,'
+umgebung = { GERAET_VERBUND = "1" }
+rot = 'FAIL  GEGENSTELLE'
+
+[[probe]]
 tor = ["PLATTEN"]
 fehler = "a disk with an open file is changed all the same"
 datei = "system/services/ultar-volumed/src/disk_job.rs"

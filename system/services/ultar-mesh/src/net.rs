@@ -5,6 +5,7 @@
 use crate::device;
 use crate::relay::{Halves, Login, Relay};
 use crate::secure::{self, Keys, Sender};
+use crate::ways::{notice_loss, Turns};
 use crate::wire::Frame;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,6 +97,14 @@ pub enum NetEvent {
         /// The job.
         id: String,
     },
+    /// `peer`, met through the relay, is heard in the local network: may its channel move there?
+    /// Answered with `true` when nothing runs over it that would end with it.
+    Closer {
+        /// The device.
+        peer: String,
+        /// Where the answer goes.
+        answer: mpsc::Sender<bool>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -105,14 +114,24 @@ struct Announce {
     port: u16,
 }
 
+/// An open channel.
+struct Standing {
+    peer: String,
+    link: u64,
+    since: Instant,
+    relayed: bool,
+}
+
 struct Shared {
     keys: Keys,
     id: String,
     events: mpsc::Sender<NetEvent>,
     stop: AtomicBool,
     links: AtomicU64,
-    /// The devices with an open channel, one entry per channel, and since when.
-    linked: Mutex<Vec<(String, Instant)>>,
+    /// The open channels.
+    linked: Mutex<Vec<Standing>>,
+    /// Whose turn it is to dial.
+    turns: Mutex<Turns>,
     /// Known addresses (`--peer`) with the device found there, once a channel was open.
     peers: Mutex<BTreeMap<SocketAddr, Option<String>>>,
     /// Known addresses with a dial or an open channel of this device right now.
@@ -126,18 +145,51 @@ pub struct Net {
     relay: Option<Arc<Relay>>,
 }
 
+/// How a device is reached.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// No channel is open.
+    None,
+    /// Through the relay only.
+    Relay,
+    /// In the local network.
+    Direct,
+}
+
 impl Shared {
-    /// A channel to `id` is open.
-    fn is_linked(&self, id: &str) -> bool {
-        let linked = self.linked.lock();
-        linked.map_or(true, |l| l.iter().any(|(i, _)| i == id))
+    /// How `id` is reached now.
+    fn way(&self, id: &str) -> Way {
+        let Ok(linked) = self.linked.lock() else {
+            return Way::Direct;
+        };
+        let mut way = Way::None;
+        for channel in linked.iter().filter(|c| c.peer == id) {
+            if !channel.relayed {
+                return Way::Direct;
+            }
+            way = Way::Relay;
+        }
+        way
     }
 
-    /// A channel to the device with this key stands. Noted for the known address `at` it was
-    /// dialed at, so that address is not dialed again while the channel stands.
-    fn stands(&self, key: &[u8], at: Option<SocketAddr>) -> bool {
+    /// A channel to `id` is open.
+    fn is_linked(&self, id: &str) -> bool {
+        self.way(id) != Way::None
+    }
+
+    /// Whether this device dials `id`, which has no channel with it ([`Turns::mine`]).
+    fn dials(&self, id: &str, relayed: bool) -> bool {
+        let turns = self.turns.lock();
+        turns.is_ok_and(|mut t| t.mine(&self.id, id, relayed, Instant::now()))
+    }
+
+    /// A channel at least as good as the one being opened stands to the device with this key (the
+    /// local network goes before the relay). Noted for the known address `at` it was dialed at, so
+    /// that address is not dialed again while the channel stands.
+    fn stands(&self, key: &[u8], at: Option<SocketAddr>, relayed: bool) -> bool {
         let id = device::id_of(key);
-        let settled = |(i, since): &(String, Instant)| *i == id && since.elapsed() >= SETTLED;
+        let as_good = |c: &Standing| relayed || !c.relayed;
+        let settled = |c: &Standing| c.peer == id && c.since.elapsed() >= SETTLED && as_good(c);
         let stands = self.linked.lock().is_ok_and(|l| l.iter().any(settled));
         if let (Some(at), Ok(mut peers)) = (at, self.peers.lock()) {
             peers.insert(at, Some(id));
@@ -147,14 +199,15 @@ impl Shared {
 }
 
 fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool, at: Option<SocketAddr>) {
-    let linked = |key: &[u8]| shared.stands(key, at);
+    notice_loss(&stream);
+    let linked = |key: &[u8]| shared.stands(key, at, false);
     if let Ok(channel) = secure::open_new(stream, &shared.keys, initiator, &linked) {
         run(shared, channel, initiator, at, false);
     }
 }
 
 fn serve_on(shared: &Arc<Shared>, halves: Halves, initiator: bool) {
-    let linked = |key: &[u8]| shared.stands(key, None);
+    let linked = |key: &[u8]| shared.stands(key, None, true);
     if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator, &linked) {
         run(shared, channel, initiator, None, true);
     }
@@ -179,7 +232,15 @@ fn run(
     }
     let link = shared.links.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut linked) = shared.linked.lock() {
-        linked.push((peer.clone(), Instant::now()));
+        linked.push(Standing {
+            peer: peer.clone(),
+            link,
+            since: Instant::now(),
+            relayed,
+        });
+    }
+    if let Ok(mut turns) = shared.turns.lock() {
+        turns.linked(&peer);
     }
     let up = NetEvent::Up {
         peer: peer.clone(),
@@ -204,9 +265,7 @@ fn run(
         open = shared.events.send(event).is_ok();
     }
     if let Ok(mut linked) = shared.linked.lock() {
-        if let Some(at) = linked.iter().position(|(p, _)| p == &peer) {
-            linked.remove(at);
-        }
+        linked.retain(|channel| channel.link != link);
     }
     let _ = shared.events.send(NetEvent::Down { peer, link });
 }
@@ -231,6 +290,23 @@ fn dial(shared: &Arc<Shared>, addr: SocketAddr) {
     let shared = shared.clone();
     spawn(move || {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) {
+            serve(&shared, stream, true, None);
+        }
+    });
+}
+
+/// Dials a device in the local network that is met through the relay: its channel moves here,
+/// unless something runs over it.
+fn dial_closer(shared: &Arc<Shared>, addr: SocketAddr, peer: String) {
+    let shared = shared.clone();
+    spawn(move || {
+        let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) else {
+            return;
+        };
+        let (answer, may) = mpsc::channel();
+        let closer = NetEvent::Closer { peer, answer };
+        let asked = shared.events.send(closer).is_ok();
+        if asked && may.recv_timeout(CONNECT_TIME) == Ok(true) {
             serve(&shared, stream, true, None);
         }
     });
@@ -296,22 +372,30 @@ fn discover(shared: Arc<Shared>, socket: UdpSocket, announce_to: SocketAddr, por
         let Ok(other) = serde_json::from_slice::<Announce>(&buffer[..n]) else {
             continue;
         };
-        // The device with the smaller id connects, so two devices open one channel.
-        let known = shared.is_linked(&other.id);
-        if device::is_id(&other.id) && shared.id < other.id && !known {
-            dial(&shared, SocketAddr::new(from.ip(), other.port));
+        if !device::is_id(&other.id) {
+            continue;
+        }
+        let addr = SocketAddr::new(from.ip(), other.port);
+        match shared.way(&other.id) {
+            Way::None if shared.dials(&other.id, false) => dial(&shared, addr),
+            Way::Relay if shared.id < other.id => {
+                let turns = shared.turns.lock();
+                if turns.is_ok_and(|mut t| t.closer(&other.id, Instant::now())) {
+                    dial_closer(&shared, addr, other.id);
+                }
+            }
+            _ => {}
         }
     }
 }
 
-/// Opens a channel to every device at the relay that is not linked yet (the device with
-/// the smaller id opens, as in the local network).
+/// Opens a channel to every device at the relay that is not linked yet, when it is this device's
+/// turn ([`Turns::mine`], as in the local network).
 fn relay_dial(shared: &Arc<Shared>, relay: &Arc<Relay>) {
     while !shared.stop.load(Ordering::SeqCst) {
         for key in relay.devices() {
             let id = device::id_of(&key);
-            let known = shared.is_linked(&id);
-            if shared.id < id && !known {
+            if !shared.is_linked(&id) && shared.dials(&id, true) {
                 if let Some(halves) = relay.open(&key) {
                     let shared = shared.clone();
                     spawn(move || serve_on(&shared, halves, true));
@@ -340,6 +424,7 @@ impl Net {
             stop: AtomicBool::new(false),
             links: AtomicU64::new(1),
             linked: Mutex::new(Vec::new()),
+            turns: Mutex::default(),
             peers: Mutex::new(BTreeMap::new()),
             dialing: Mutex::new(BTreeSet::new()),
         });

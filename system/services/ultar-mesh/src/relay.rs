@@ -12,24 +12,22 @@
 //! (`docs/DEVICE-IDENTITY.md` §4.1), so the login carries the binding the account service
 //! wrote. Without one this device does not sign in at all, and [`Relay::state`] says why.
 
-use crate::binding::Binding;
+use crate::binding::{now, Binding};
+use crate::relay_line::{self, waiting, Need, Pulse, Socket};
 use crate::secure::{Rx, Tx};
 use rand::Rng;
 use std::collections::HashMap;
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{Message, WebSocket};
+use tungstenite::Message;
 
 const OPEN: u8 = 1;
 const DATA: u8 = 2;
 const CLOSE: u8 = 3;
 const UNREACHABLE: u8 = 4;
 const HEAD: usize = 41;
-const POLL: Duration = Duration::from_millis(50);
 const MAX_WAIT: u64 = 30;
 /// Seconds a refused binding is held back when neither token nor binding change. The relay
 /// refuses the same statement again, so asking sooner only loads it.
@@ -126,7 +124,7 @@ fn entry(login: &Login, own: &[u8]) -> Result<Entry, State> {
         None => login.token.clone(),
     };
     let file = login.binding_file.as_deref().ok_or(State::NoBinding)?;
-    let binding = Binding::read(file, own, crate::binding::now()).ok_or(State::NoBinding)?;
+    let binding = Binding::read(file, own, now()).ok_or(State::NoBinding)?;
     Ok(Entry {
         token,
         binding: binding.line(),
@@ -184,11 +182,7 @@ impl Tx for Out {
     fn close(&mut self) {
         let (key, session) = &self.session;
         let _ = self.relay.write(frame(CLOSE, key, session, &[]));
-        if let Ok(mut sessions) = self.relay.sessions.lock() {
-            if let Some(inbox) = sessions.remove(&self.session) {
-                let _ = inbox.send(None);
-            }
-        }
+        self.relay.end(|s| *s == self.session);
     }
 }
 
@@ -225,28 +219,6 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn waiting(error: &tungstenite::Error) -> bool {
-    use std::io::ErrorKind::{TimedOut, WouldBlock};
-    matches!(error, tungstenite::Error::Io(e) if matches!(e.kind(), WouldBlock | TimedOut))
-}
-
-type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
-
-fn poll(socket: &mut Socket) {
-    let time = Some(POLL);
-    match socket.get_mut() {
-        MaybeTlsStream::Plain(s) => {
-            let _ = s.set_read_timeout(time);
-            let _ = s.set_nodelay(true);
-        }
-        MaybeTlsStream::Rustls(s) => {
-            let _ = s.get_mut().set_read_timeout(time);
-            let _ = s.get_mut().set_nodelay(true);
-        }
-        _ => {}
-    }
-}
-
 impl Relay {
     fn write(&self, bytes: Vec<u8>) -> std::io::Result<()> {
         let gone = || std::io::Error::from(std::io::ErrorKind::NotConnected);
@@ -280,6 +252,19 @@ impl Relay {
         Some(halves)
     }
 
+    /// Ends the sessions `which` names, as when the other side closed them.
+    fn end(&self, which: impl Fn(&Session) -> bool) {
+        if let Ok(mut sessions) = self.sessions.lock() {
+            sessions.retain(|session, inbox| {
+                let ends = which(session);
+                if ends {
+                    let _ = inbox.send(None);
+                }
+                !ends
+            });
+        }
+    }
+
     /// The static keys of the account's other devices that are at the relay now.
     pub fn devices(&self) -> Vec<Vec<u8>> {
         self.devices.lock().map(|d| d.clone()).unwrap_or_default()
@@ -303,9 +288,14 @@ impl Relay {
             .filter_map(|d| unhex(d["pk"].as_str()?))
             .filter(|key| key != own)
             .collect();
+        // A device that left cannot say goodbye any more: what ran with it is over. Without this a
+        // device that came back was taken for connected here, while it had no channel itself.
+        let mut left = Vec::new();
         if let Ok(mut devices) = self.devices.lock() {
-            *devices = keys;
+            left = std::mem::replace(&mut *devices, keys);
+            left.retain(|key| !devices.contains(key));
         }
+        self.end(|(key, _)| left.contains(key));
     }
 
     fn binary(self: &Arc<Self>, bytes: &[u8], incoming: &mpsc::Sender<Halves>) {
@@ -322,26 +312,23 @@ impl Relay {
                 }
             }
             DATA => {
-                if let Ok(sessions) = self.sessions.lock() {
-                    if let Some(inbox) = sessions.get(&key) {
-                        let _ = inbox.send(Some(bytes[HEAD..].to_vec()));
-                    }
+                let given = self.sessions.lock().is_ok_and(|sessions| {
+                    let inbox = sessions.get(&key);
+                    inbox.is_some_and(|i| i.send(Some(bytes[HEAD..].to_vec())).is_ok())
+                });
+                if !given {
+                    // from before this device started again: the other side takes it for open
+                    let (key, session) = &key;
+                    let _ = self.write(frame(CLOSE, key, session, &[]));
                 }
             }
-            CLOSE | UNREACHABLE => {
-                if let Ok(mut sessions) = self.sessions.lock() {
-                    if let Some(inbox) = sessions.remove(&key) {
-                        let _ = inbox.send(None);
-                    }
-                }
-            }
+            CLOSE | UNREACHABLE => self.end(|s| *s == key),
             _ => {}
         }
     }
 
     fn sign_in(login: &Login, own: &[u8], entry: &Entry) -> Result<Socket, State> {
-        let (mut socket, _) =
-            tungstenite::connect(login.url.as_str()).map_err(|_| State::Offline)?;
+        let mut socket = relay_line::connect(&login.url).ok_or(State::Offline)?;
         let hello = serde_json::json!({
             "token": entry.token, "pk": hex(own), "name": login.name,
             "ausgabe": login.kind, "rolle": "dienst", "kerne": 0, "frei": 0,
@@ -365,7 +352,7 @@ impl Relay {
         incoming: &mpsc::Sender<Halves>,
     ) -> Result<(), State> {
         let mut socket = Self::sign_in(login, own, entry)?;
-        poll(&mut socket);
+        relay_line::poll(&mut socket);
         let (out, queued) = mpsc::channel::<Vec<u8>>();
         *self.out.lock().map_err(|_| State::Offline)? = Some(out);
         self.set(State::Online);
@@ -374,7 +361,8 @@ impl Relay {
     }
 
     /// Carries frames until the connection ends (`None`) or the relay is left (`Some`). It
-    /// also ends when the binding it signed in with ended, or token or binding changed
+    /// also ends when this device changed the network or the relay answers no more, when the
+    /// binding it signed in with ended, or token or binding changed
     /// (withdrawn, renewed): the next sign-in shows what holds now, or none is made.
     fn serve(
         self: &Arc<Self>,
@@ -384,15 +372,21 @@ impl Relay {
         incoming: &mpsc::Sender<Halves>,
     ) -> Option<()> {
         let mut checked = std::time::Instant::now();
+        let mut pulse = Pulse::new(now());
         while !self.stop.load(Ordering::SeqCst) {
             if checked.elapsed() >= RECHECK {
                 checked = std::time::Instant::now();
-                let ended = crate::binding::now() >= signed_in.ends;
+                let ended = now() >= signed_in.ends || relay_line::moved(socket);
                 if ended || entry(login, own).ok().as_ref() != Some(signed_in) {
                     let _ = socket.close(None);
                     let _ = socket.flush();
                     return None;
                 }
+            }
+            match pulse.need(now()) {
+                Need::Word => socket.write(Message::Ping(Vec::new())).ok()?,
+                Need::End => return None,
+                Need::Nothing => {}
             }
             for bytes in queued.try_iter().take(256) {
                 socket.write(Message::Binary(bytes)).ok()?;
@@ -401,7 +395,11 @@ impl Relay {
                 Err(e) if !waiting(&e) => return None,
                 _ => {}
             }
-            match socket.read() {
+            let got = socket.read();
+            if got.is_ok() {
+                pulse.heard(now());
+            }
+            match got {
                 Ok(Message::Binary(bytes)) => self.binary(&bytes, incoming),
                 Ok(Message::Text(text)) => self.text(&text, own),
                 Ok(Message::Close(_)) => return None,
@@ -472,11 +470,7 @@ impl Relay {
         if let Ok(mut out) = self.out.lock() {
             *out = None;
         }
-        if let Ok(mut sessions) = self.sessions.lock() {
-            for (_, inbox) in sessions.drain() {
-                let _ = inbox.send(None);
-            }
-        }
+        self.end(|_| true);
         if let Ok(mut devices) = self.devices.lock() {
             devices.clear();
         }

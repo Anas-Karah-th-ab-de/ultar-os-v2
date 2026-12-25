@@ -230,7 +230,7 @@ fn the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over() {
 #[test]
 fn what_an_app_has_not_saved_goes_as_a_draft() {
     let (phone, pc) = (launcher("draft-a", PASS), launcher("draft-b", PASS));
-    let mut w = meshed("gate-draft", &phone, &pc);
+    let mut w = meshed_with("gate-draft", (&phone, &pc), &["editor"]);
     let saved = phone.write("documents/report.txt", b"as saved");
     let open = phone.picked("documents/report.txt");
     assert!(ultar_pick::offer(&phone.editor, &open).is_some());
