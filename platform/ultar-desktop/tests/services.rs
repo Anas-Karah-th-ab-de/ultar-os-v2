@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, DeviceKind};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
@@ -55,7 +55,7 @@ fn served() -> Harness {
         present: true,
         volume_percent: 40,
         muted: false,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         output_id: Some("hw0".into()),
         has_volume: true,
     });

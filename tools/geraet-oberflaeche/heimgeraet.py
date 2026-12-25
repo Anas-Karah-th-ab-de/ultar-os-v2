@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ersatzgerät im Heimnetz: ein Router oder Netzspeicher als Programm, für den Beleg am Gerät, dass der Browser ihn nach einer Frage öffnet
-und eine Seite aus dem Internet ihn nie erreicht (OFFEN-PLAN 2.10b, docs/technik/apps.md „Seiten im Heimnetz“). Nur Python 3, Linux und Windows.
+und eine Seite aus dem Internet ihn nie erreicht (OFFEN-PLAN 2.10b, docs/technik/browser.md „Seiten im Heimnetz“). Nur Python 3, Linux und Windows.
 
     python3 heimgeraet.py [--port 8181] [--nur-hier] [--ordner heimgeraet]
 

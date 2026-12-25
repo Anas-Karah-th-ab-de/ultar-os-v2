@@ -4,15 +4,16 @@
 //! on the document can be searched, selected and copied like any other, and "Save" keeps the text
 //! in the file.
 
+use crate::apart::{self, Pdf};
 use crate::app::{App, Out};
 use crate::doc::DocState;
 use crate::edit::{error_key, ChangeWork, Changed};
 use crate::edit_build::plain;
+use crate::wire::{Bytes, Work};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use ultar_office::hidden::HiddenLine;
-use ultar_office::pdf::PdfDoc;
-use ultar_office::pdfedit::{lay_text, EditError};
+use ultar_office::pdfedit::EditError;
 use ultar_textscan::{words, Reader, Shot, TextError};
 use ultar_ui::layout::{CrossAlign, Flex, Padding};
 use ultar_ui::tokens::{ColorRole, Space};
@@ -57,14 +58,17 @@ pub(crate) struct TextNodes {
 }
 
 /// The lines of text on a page that is a picture, as hidden text for it.
-fn read_page(doc: &PdfDoc, page: usize, reader: &Reader) -> Result<Vec<HiddenLine>, TextError> {
-    let drawn = doc.render_print(page, DPI, true);
-    let (w, h, rgb) = drawn.ok_or(TextError::Failed)?;
+fn read_page(
+    doc: &mut Pdf,
+    page: usize,
+    reader: &Reader,
+) -> Result<Vec<HiddenLine>, TextError> {
+    let (w, h, rgb) = doc.print(page, DPI, true).ok_or(TextError::Failed)?;
     let shot = Shot::new(w, h, rgb);
     if shot.blank() {
         return Ok(Vec::new());
     }
-    let size = doc.page_size(page);
+    let size = doc.sizes.get(page).copied().unwrap_or_default();
     let lines = shot.read(reader)?;
     let hidden = lines.iter().map(|l| words::hidden(l, (w, h), size));
     Ok(hidden.collect())
@@ -72,13 +76,15 @@ fn read_page(doc: &PdfDoc, page: usize, reader: &Reader) -> Result<Vec<HiddenLin
 
 /// Reads every page of the document `bytes` that has no text and lays what was read over it.
 fn read_pages(
-    bytes: &Arc<Vec<u8>>,
+    bytes: &Bytes,
     reader: &Reader,
     progress: &Progress,
 ) -> Result<Changed, &'static str> {
-    let doc = PdfDoc::open(bytes.to_vec()).map_err(|_| error_key(EditError::Unreadable))?;
-    let empty = (0..doc.pages()).filter(|p| doc.page_lines(*p).is_empty());
-    let pages: Vec<usize> = empty.collect();
+    let (never, unreadable) = (|| false, error_key(EditError::Unreadable));
+    let doc = Pdf::open(Arc::clone(bytes), "", &never);
+    let mut doc = doc.map_err(|_| unreadable)?;
+    let mut pages: Vec<usize> = (0..doc.sizes.len()).collect();
+    pages.retain(|p| doc.words(*p, &never).is_empty());
     if pages.is_empty() {
         return Err("pdf.text.all_have");
     }
@@ -88,7 +94,7 @@ fn read_pages(
         if progress.stop.load(Ordering::Relaxed) {
             break;
         }
-        match read_page(&doc, page, reader) {
+        match read_page(&mut doc, page, reader) {
             Ok(lines) if lines.is_empty() => {}
             Ok(lines) => found.push((page, lines)),
             // what was read before is kept
@@ -100,8 +106,8 @@ fn read_pages(
     if found.is_empty() {
         return Err("pdf.text.none");
     }
-    let new = lay_text(bytes, &found);
-    new.map(Changed::words).map_err(error_key)
+    let new = apart::change(bytes, Work::Lay(found));
+    new.map(|n| Changed::words(n.bytes)).map_err(error_key)
 }
 
 impl App {

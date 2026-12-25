@@ -123,7 +123,7 @@ impl ImagesApp {
         if !self.asks() {
             return Ok(());
         }
-        let title = Label::key_with("images.leave.title", &[("name", self.name())]);
+        let title = Label::key_seen("images.leave.title", &[("name", self.name())]);
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(title))?;
         let message = Text::new(Label::key("images.leave.message"));

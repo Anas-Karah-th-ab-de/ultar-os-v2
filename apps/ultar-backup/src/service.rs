@@ -95,7 +95,7 @@ pub fn post_for(note: &Note) -> Post {
     let (title, body) = match note {
         Note::Overdue(days, drive) => (
             Text::key("desk.note.backup.overdue").with(TextArg::Number(*days)),
-            Text::key("desk.note.backup.connect").with(TextArg::Verbatim(drive.clone())),
+            Text::key("desk.note.backup.connect").with(TextArg::name(drive)),
         ),
         Note::Failed(fault) => {
             let why = match fault {

@@ -11,7 +11,7 @@ use ultar_office::pdf::PageImage;
 
 /// Edge of a tile in pixels.
 pub const TILE: u32 = 1024;
-/// Most tiles kept: 36 MB beside the page pictures (the manifest allows 120 MB).
+/// Most tiles kept: 36 MB beside the page pictures.
 pub const BUDGET: usize = 9;
 
 /// One tile: the page, its scale (bits, so equal means equal) and its place in the grid of

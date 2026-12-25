@@ -11,7 +11,7 @@ use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{Overflow, Weight};
+use ultar_ui::text::{plain_name, Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Badge, Card, Icon, Label, Text, Tone};
@@ -99,7 +99,7 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
     let line = Text::new(Label::data(&line)).spec(SMALL);
     b.add(column, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
     if p.draft {
-        let who = p.from_name.chars().take(MAX_NAME).collect::<String>();
+        let who: String = plain_name(&p.from_name).chars().take(MAX_NAME).collect();
         let unsaved = Label::key_with("mobile.dialog.handoff.draft", &[("name", &who)]);
         b.add(column, Text::new(unsaved).spec(SMALL), Sizing::AUTO)?;
     }
@@ -123,7 +123,7 @@ fn assurances(b: &mut Sheet<'_>, body: NodeId) -> Result<(), UiError> {
 
 /// Builds the question into the sheet `body`.
 pub fn handoff(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiError> {
-    let name = p.from_name.chars().take(MAX_NAME).collect::<String>();
+    let name: String = plain_name(&p.from_name).chars().take(MAX_NAME).collect();
     // A device that wants to see and operate this screen has its own words (remote view).
     let seeing = p.stage == ultar_bus::messages::mesh::Stage::RemoteView;
     let (title, text) = if seeing {

@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **157 Tafeln, 2880 klickbare Elemente**, davon 320 neue Aktionen.
+Gesamt: **157 Tafeln, 2884 klickbare Elemente**, davon 320 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -165,7 +165,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [KitScan](vorschau/KitScan.png) | 11.13 | Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BuilderNameTaken](vorschau/BuilderNameTaken.png) | 11.13 | App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk, Bereiche und Passphrase, zweimal; erst was sich abziehen lässt, das mit dem meisten Platz ist gewählt; was nicht reicht, sagt es und ist nicht wählbar; Startpartitionen und Platten anderer Systeme stehen nicht da (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupRemove](vorschau/BackupRemove.png) | 11.23 | Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -3742,32 +3742,36 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BackupSetup (9)
+## BackupSetup (13)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | USB drive 1.0 TB | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | Back | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | Create and back up | `backup.go` | Makes the backup and its first version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Listed are the drives of the person that can be written: first the ones that can be pulled out, the one with the most room is chosen already; a built-in disk is chosen only by the person. One with too little room says so and cannot be chosen; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | USB drive 8.0 GB | `backup.place` | Chooses the drive the backup goes to. Listed are the drives of the person that can be written: first the ones that can be pulled out, the one with the most room is chosen already; a built-in disk is chosen only by the person. One with too little room says so and cannot be chosen; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | Back | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | Create and back up | `backup.go` | Makes the backup and its first version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## BackupHome (15)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 1 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 9 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 10 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
@@ -3782,14 +3786,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 |---|---|---|---|---|
 | 1 | إزالة | `backup.others.forget` | Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 2 | إبقاء | `backup.others.keep` | Nothing is removed (has the focus; Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 12 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 13 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
@@ -3802,14 +3806,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 1 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 9 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 10 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |

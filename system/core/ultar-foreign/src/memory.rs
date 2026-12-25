@@ -45,7 +45,7 @@ pub fn used_up(id: &str, name: &str, small: bool) -> Post {
         urgency: Urgency::Normal,
         category: Category::App,
         app_id: id.to_owned(),
-        title: Text::key("foreign.android.memory").with(TextArg::Verbatim(name.to_owned())),
+        title: Text::key("foreign.android.memory").with(TextArg::name(name)),
         body: Body::Localized(Text::key(why)),
         actions: Vec::new(),
     }

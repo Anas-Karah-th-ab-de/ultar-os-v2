@@ -896,6 +896,7 @@ app.settings.sound.input = Input
 app.settings.sound.input.sub = The microphone apps record from.
 app.settings.sound.mic = Microphone
 app.settings.sound.mic.auto = Automatic
+app.settings.sound.mic.auto.now = Automatic ({ $device })
 
 # State in the list of areas
 app.settings.summary.wifi.none = No Wi-Fi adapter

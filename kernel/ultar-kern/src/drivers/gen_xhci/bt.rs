@@ -563,7 +563,7 @@ pub fn send(id: u64, rec: &[u8]) -> Result<(), BtError> {
     if !valid(rec) {
         return Err(BtError::Invalid);
     }
-    let mut g = super::HC.lock();
+    let mut g = super::shared::all();
     let opcode = if rec[0] == H4_COMMAND { u16::from_le_bytes([rec[1], rec[2]]) } else { 0 };
     let (hci, slot, out_dci, buf) = {
         let mut list = BTS.lock();

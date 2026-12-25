@@ -13,7 +13,7 @@ const MAX_DEPTH: usize = 8;
 const MAX_NAMES: usize = 500;
 
 /// A signature field on a page.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SignatureField {
     pub id: FieldId,
     pub page: usize,

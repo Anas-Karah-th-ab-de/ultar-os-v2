@@ -30,7 +30,8 @@ Parts:
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
-               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18)
+               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18); two cards on
+               USB go by their names, and the chosen one is known again in another socket (4.24)
    kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
@@ -990,7 +991,8 @@ ZWEITES = {"images": ("media-pictures/bild.png", "media-pictures/bild2.png", ["Z
 
 
 def processes(m, app):
-    return " ".join(m.sh(f"pidof ultar-{app}")).split()
+    """The app's windows. (What reads foreign files for them, `--read-…`, is a process of the same program.)"""
+    return " ".join(m.sh(f"for p in $(pidof ultar-{app}); do grep -q -e --read- /proc/$p/cmdline || echo $p; done")).split()
 
 
 def second(m, app):
@@ -1004,7 +1006,7 @@ def second(m, app):
     if not set(first) <= set(processes(m, app)):
         raise Fehler("the first window ended")
     m.stop(app)
-    m.wait("a window is left", lambda: not processes(m, app), 10)
+    m.wait("a window or its reader is left", lambda: not m.sh(f"pidof ultar-{app}"), 10)
     return "a second document in a window of its own, one stop ends both"
 
 
@@ -1026,6 +1028,7 @@ def link(m):
 DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
            ("pdf", "kaputt.pdf", ["damaged"]), ("media", "kaputt.wav", ["cannot be played"]),
            ("media", "kaputt.mp4", ["kaputt.mp4", "played"]), ("editor", "kaputt.txt", ["kaputt.txt"])]
+LOST = [("zuviel.pdf", "asks for more memory than the app has"), ("zulang.pdf", "never ends")]
 
 
 def damaged(m, app, name, words):
@@ -1036,6 +1039,19 @@ def damaged(m, app, name, words):
     if now["state"] != "running" or int(now["pid"]) != pid:
         raise Fehler(f"the app did not stay: {now}")
     return f"{name}: “{words[0]}”, the app lives"
+
+
+def lost_page(m, name, does):
+    """Page 2 ends whoever reads it (a process apart): the window lives, and page 3 is shown."""
+    pid = m.start("pdf", f"files://documents/{name}")
+    m.says(f"kaputt-{name[:-4]}-1", ["ERSTE"], 30)
+    m.key("ctrl+end")
+    begin = time.time()
+    m.says(f"kaputt-{name[:-4]}-3", ["DRITTE"], 60)
+    now = m.state("pdf")
+    if now["state"] != "running" or int(now["pid"]) != pid:
+        raise Fehler(f"the app did not stay: {now}")
+    return f"{name}: page 2 {does}, page 3 is there after {time.time() - begin:.0f} s, the app lives"
 
 
 # ---- voll --------------------------------------------------------------------------------------------------------
@@ -2023,6 +2039,8 @@ def main():
                 step(m, "funktion", app, lambda: run(m))
         for app, name, words in DAMAGED if "kaputt" in parts else []:
             step(m, "kaputt", app, lambda: damaged(m, app, name, words))
+        for name, does in LOST if "kaputt" in parts else []:
+            step(m, "kaputt", "pdf", lambda: lost_page(m, name, does))
         if "voll" in parts:
             verdict(m, "voll", "kern", lambda: no_room_lost(m))
             step(m, "voll", "editor", lambda: full(m))
@@ -2086,7 +2104,8 @@ def main():
                 m.ask(f"stop {app}")
 
         def card(wav):
-            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd"]
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd",
+                    "-audiodev", "none,id=still"]
 
         def sounds(m):
             m.must("setze region.language en")
@@ -2099,6 +2118,7 @@ def main():
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
             m.ask("stop browser")
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
+            step(m, "ton", "settings", lambda: apps_geraete.two_cards(m))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))

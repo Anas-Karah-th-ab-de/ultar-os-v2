@@ -13,7 +13,7 @@ use ultar_ui::widgets::{
 impl SheetApp {
     pub(crate) fn build_state(&mut self, state: &State) -> Result<(), UiError> {
         let (icon, title, message) = match state {
-            State::Loading(name) => (IconId::Info, Label::key("sheet.loading"), Label::data(name)),
+            State::Loading(name) => (IconId::Info, Label::key("sheet.loading"), Label::name(name)),
             State::TooBig => (
                 IconId::Warning,
                 Label::key("sheet.too_big.title"),
@@ -146,7 +146,7 @@ impl SheetApp {
             .core
             .book
             .name()
-            .map_or_else(|| Label::key("sheet.untitled"), |n| Label::data(&n));
+            .map_or_else(|| Label::key("sheet.untitled"), |n| Label::name(&n));
         self.ui.add_sized(
             bar,
             Text::new(name).color(ColorRole::TextMuted),

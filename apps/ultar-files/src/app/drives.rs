@@ -4,12 +4,12 @@
 use super::App;
 use crate::fs::{AreaId, Fs, Loc};
 use crate::model::Drive;
-use crate::service::Mounted;
+use crate::service::{Device, Mounted};
 use crate::update;
 use std::sync::Arc;
 use std::time::Instant;
 use ultar_i18n::units::drive_name;
-use ultar_i18n::Translator;
+use ultar_i18n::{plain_name, Translator};
 
 /// The drive `m` as a place, with the name it is shown with.
 fn drive_of(m: &Mounted, tr: &Translator) -> Option<Drive> {
@@ -28,6 +28,16 @@ fn drive_of(m: &Mounted, tr: &Translator) -> Option<Drive> {
 }
 
 impl App {
+    /// The paired devices that take files, with the names they are shown with: everything in
+    /// them is seen.
+    pub(crate) fn paired(&mut self) -> Vec<Device> {
+        let mut devices = self.ports.mesh.devices();
+        for device in &mut devices {
+            device.name = plain_name(&device.name).into_owned();
+        }
+        devices
+    }
+
     /// Takes a new drive list from the drive service; `true` when it changed.
     pub(crate) fn poll_drives(&mut self) -> bool {
         let Some(mounted) = self.ports.volumes.changed() else {

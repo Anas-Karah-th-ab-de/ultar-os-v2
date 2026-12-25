@@ -21,7 +21,7 @@ mod shot;
 
 use super::{raw, EditError, Tail};
 use crate::hidden::{self, HiddenLine, HiddenWord};
-use crate::pdf::{bytes_text, Line, PdfDoc, Word};
+use crate::pdf::{bytes_text, Line, PdfDoc, Whole, Word};
 use drawn::Drawn;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, Object, ObjectIdentifier, Stream};
 use hayro::hayro_syntax::Pdf;
@@ -58,7 +58,7 @@ const PROPERTIES: [&[u8]; 3] = [b"Title", b"Subject", b"Keywords"];
 const LONG: usize = 4;
 
 /// What is blacked out on one page.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Blackout {
     /// The page, from 0.
     pub page: usize,
@@ -85,11 +85,11 @@ enum Body {
 }
 
 /// The document `bytes` with what lies under the boxes of `pages` gone: a new file.
-pub fn redact(bytes: &Arc<Vec<u8>>, pages: &[Blackout]) -> Result<Vec<u8>, EditError> {
+pub fn redact<B: Whole>(bytes: &Arc<B>, pages: &[Blackout]) -> Result<Vec<u8>, EditError> {
     let bad = EditError::Unreadable;
-    let tail = Tail::read(bytes)?;
+    let tail = Tail::read((**bytes).as_ref())?;
     let pdf = Pdf::new(Arc::clone(bytes)).map_err(|_| bad)?;
-    let doc = PdfDoc::open(bytes.to_vec()).map_err(|_| bad)?;
+    let doc = PdfDoc::open_whole(Arc::clone(bytes), "").map_err(|_| bad)?;
     let mut new = New {
         pdf: &pdf,
         next: tail.size,

@@ -1423,7 +1423,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh build-essential pkg-config iproute2 curl
 
       - name: Rust toolchain
-        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'

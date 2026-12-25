@@ -9,7 +9,6 @@ use crate::perm::Attr;
 use crate::proc::FdKind;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::sync::atomic::AtomicU64;
 
 /// An open file without a name: removed, or replaced by a rename.
 pub struct Gone {
@@ -33,7 +32,7 @@ impl OpenFile {
     /// file, also when it was renamed, replaced or removed meanwhile.
     pub fn again(&self) -> Arc<OpenFile> {
         let made = self.made.as_ref().and_then(|_| super::made::open(&self.node.last(), self.data(), false));
-        made.unwrap_or_else(|| Arc::new(OpenFile { node: self.node.clone(), content: self.content.clone(), pos: AtomicU64::new(0), made: None }))
+        made.unwrap_or_else(|| OpenFile::of(self.content.clone()))
     }
 }
 

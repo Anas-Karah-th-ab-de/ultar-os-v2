@@ -4,6 +4,17 @@
 use crate::arch::MAXCPU;
 use crate::paging::wrmsr;
 
+/// Der Weg zurück in die Benutzer-Sicht (KPTI, trap.rs).
+#[repr(C)]
+pub struct Umschalten {
+    /// 88: Ende des Eintrittsstapels dieses Kerns (TSS.RSP0; der Rücksprung legt den
+    /// `iretq`-Rahmen dorthin, bevor er auf die Benutzer-Sicht umschaltet)
+    pub eintritt_top: u64,
+    /// 96: mit PCID: die Übersetzungen der Benutzer-Kennung sind veraltet – der nächste
+    /// Rücksprung lädt CR3 ohne NOFLUSH (nach Wechsel des Adressraums, Shootdown, `invlpg`)
+    pub benutzer_flush: u64,
+}
+
 #[repr(C)]
 pub struct PerCpu {
     /// 0: Benutzerstapel beim `syscall`
@@ -28,24 +39,22 @@ pub struct PerCpu {
     pub denied: u64,
     /// 80: error number a lower layer wants the running system call to report (0 = none)
     pub errno: u64,
-    /// 88: KPTI: Ende des Eintrittsstapels dieses Kerns (TSS.RSP0; der Rücksprung legt den
-    /// `iretq`-Rahmen dorthin, bevor er auf die Benutzer-Sicht umschaltet)
-    pub eintritt_top: u64,
-    /// 96: KPTI mit PCID: die Übersetzungen der Benutzer-Kennung sind veraltet – der nächste
-    /// Rücksprung lädt CR3 ohne NOFLUSH (nach Wechsel des Adressraums, Shootdown, `invlpg`)
-    pub benutzer_flush: u64,
+    /// 88 und 96
+    pub kpti: Umschalten,
     /// 104: a system call of a process marked for allocation failure injection is running
     /// (`zuteilfehler.rs`, only from the kernel console); 0 = never inject
     pub zuteilfehler: u64,
     /// 112: nesting depth of `heap::undo` (an undo of a half-made change: nothing is refused)
     pub undo: u64,
+    /// 120: der geladene Adressraum hat eine eigene Benutzer-Sicht (`kpti::geladen`): der Rücksprung schaltet um
+    pub sicht: u64,
 }
 
 // Liegt auf eigenen Seiten: mit KPTI liest `ultar_syscall` hier (über GS), noch bevor die
 // Kern-Sicht geladen ist. Nichts hier ist geheim (Zeiger auf Kernstapel, Nummern).
-pub static mut CPUS: crate::kpti::Eigen<[PerCpu; MAXCPU]> = crate::kpti::Eigen([const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0, eintritt_top: 0, benutzer_flush: 0, zuteilfehler: 0, undo: 0 } }; MAXCPU]);
+pub static mut CPUS: crate::kpti::Eigen<[PerCpu; MAXCPU]> = crate::kpti::Eigen([const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0, kpti: Umschalten { eintritt_top: 0, benutzer_flush: 0 }, zuteilfehler: 0, undo: 0, sicht: 0 } }; MAXCPU]);
 
-const _: () = assert!(core::mem::offset_of!(PerCpu, kstack_top) == 8 && core::mem::offset_of!(PerCpu, eintritt_top) == 88 && core::mem::offset_of!(PerCpu, benutzer_flush) == 96);
+const _: () = assert!(core::mem::offset_of!(PerCpu, kstack_top) == 8 && core::mem::offset_of!(PerCpu, kpti.eintritt_top) == 88 && core::mem::offset_of!(PerCpu, kpti.benutzer_flush) == 96 && core::mem::offset_of!(PerCpu, sicht) == 120);
 
 /// Die Seiten der Daten je Kern (Kern-Anteil der Benutzer-Sicht).
 pub fn bereich() -> (u64, u64) {
@@ -64,7 +73,7 @@ pub unsafe fn init(cpu: usize) {
     let p = core::ptr::addr_of_mut!(CPUS.0[cpu]);
     (*p).id = cpu as u64;
     (*p).this = p as u64;
-    (*p).eintritt_top = crate::kpti::eintritt_top(cpu);
+    (*p).kpti.eintritt_top = crate::kpti::eintritt_top(cpu);
     wrmsr(0xC000_0101, p as u64); // GS_BASE
     wrmsr(0xC000_0102, 0); // KERNEL_GS_BASE (Benutzerwert)
     READY.store(true, core::sync::atomic::Ordering::Relaxed);

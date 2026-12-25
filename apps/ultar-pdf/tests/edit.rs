@@ -368,7 +368,7 @@ fn a_digital_signature_needs_the_persons_yes_and_covers_the_whole_file() {
     ctrl(&mut app, 's');
     assert_eq!(app.edit_status(), Some("pdf.edit.saved"));
     let saved = std::fs::read(&path).expect("file");
-    assert_eq!(saved, *bytes);
+    assert_eq!(saved, **bytes);
     assert!(PdfDoc::open(saved).is_ok());
 }
 

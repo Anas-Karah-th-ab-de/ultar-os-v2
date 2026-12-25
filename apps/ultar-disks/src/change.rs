@@ -8,6 +8,7 @@ use ultar_bus::messages::volumes_disks::{
     MIN_PART,
 };
 use ultar_i18n::numbers::{format_fixed, normalize_number_input};
+use ultar_i18n::unseen::without_unseen;
 use ultar_i18n::Lang;
 
 /// Bytes of a gigabyte, as every size on the screen counts them.
@@ -115,7 +116,7 @@ impl Question {
         Question {
             disk: disk.id.clone(),
             what,
-            name: name.to_owned(),
+            name: without_unseen(name),
             size: all.clone(),
             all,
             fs: FileSystem::ExFat,

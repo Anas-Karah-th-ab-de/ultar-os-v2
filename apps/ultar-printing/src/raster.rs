@@ -2,9 +2,9 @@
 //! resolution it takes, in colour or gray, the backs of the sheets the way round it wants
 //! them (PWG 5102.4 §4.3.2.4, `pwg-raster-document-sheet-back`).
 
+use crate::paper::Pages;
 use std::io::{self, Write};
 use ultar_bus::messages::print::{Printer, SheetBack};
-use ultar_office::pdf::PdfDoc;
 use ultar_office::pwg::{self, Sides, Turn};
 
 /// What is drawn of a document, and how.
@@ -58,22 +58,21 @@ fn pages(parts: &[(u32, u32)], total: usize) -> Vec<usize> {
         .collect()
 }
 
-/// Writes the document (opened with `password`) as PWG raster for `printer`.
+/// Writes the document as PWG raster for `printer`.
 pub fn write(
-    bytes: Vec<u8>,
-    password: Option<&str>,
+    doc: &mut dyn Pages,
     printer: &Printer,
     drawing: &Drawing,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let bad = || io::Error::from(io::ErrorKind::InvalidData);
-    let doc = PdfDoc::open_with_password_kind(bytes, password.unwrap_or("")).map_err(|_| bad())?;
-    let chosen = pages(&drawing.parts, doc.pages());
+    let sizes = doc.sizes();
+    let chosen = pages(&drawing.parts, sizes.len());
     let dpi = dpi(printer);
     out.write_all(pwg::SYNC)?;
     for (nth, i) in chosen.iter().copied().enumerate() {
-        let (pw, ph) = doc.page_size(i);
-        let (w, h, pixels) = doc.render_print(i, dpi, drawing.color).ok_or_else(bad)?;
+        let (pw, ph) = sizes[i];
+        let (w, h, pixels) = doc.draw(i, dpi, drawing.color).ok_or_else(bad)?;
         let page = pwg::Page {
             dpi: (w as f32 * 72.0 / pw.max(1.0)).round() as u32,
             pixels: (w, h),

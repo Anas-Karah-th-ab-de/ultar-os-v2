@@ -472,3 +472,30 @@ fn the_only_drive_is_shown_while_it_is_formatted() {
         assert_eq!(app.drives().len(), shown);
     }
 }
+
+/// The name of a drive is what somebody wrote into it: nothing in it hides, in the list, in the
+/// question before it is erased and in what the window says afterwards.
+#[test]
+fn the_name_of_a_drive_hides_nothing() {
+    let strange = "FOTOS\u{202E}PYEK\u{200B}\u{7}";
+    let seen = "FOTOS\u{FFFD}PYEK\u{FFFD}\u{FFFD}";
+    for (name, seen) in [(strange, seen), ("قرص أنس", "قرص أنس")] {
+        let (mut app, _) = open_with(Lang::De, WIDE, |fake| {
+            let drives = vec![drive("sdb1", name, false)];
+            fake.states.push_back(state(drives, vec![]));
+        });
+        let named = |app: &mut DisksApp, place: &str| {
+            let tree = app.ui.a11y_tree();
+            let said = tree.iter().map(|n| n.describe(app.ui.translator()));
+            let said = said.collect::<Vec<_>>().join("\n");
+            let hidden = said.find(['\u{202E}', '\u{200B}', '\u{7}']);
+            assert!(hidden.is_none() && said.contains(seen), "{place}: {said:?}");
+        };
+        named(&mut app, "list");
+        press(&mut app, Target::Format("sdb1".into()));
+        named(&mut app, "question");
+        press(&mut app, Target::Cancel);
+        press(&mut app, Target::Eject("sdb1".into()));
+        named(&mut app, "ejected");
+    }
+}

@@ -61,7 +61,7 @@ impl App {
         self.io.recovery.clear();
         self.open_uri = place::uri_of(&path, &self.areas);
         let shown = self.doc.name().unwrap_or_default();
-        Ok(Label::key_with("doc.saved", &[("name", &shown)]))
+        Ok(Label::key_seen("doc.saved", &[("name", &shown)]))
     }
 
     fn export_pdf(&mut self, name: &str) -> Result<Label, DocError> {
@@ -76,7 +76,7 @@ impl App {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        Ok(Label::key_with("doc.pdf.done", &[("name", &shown)]))
+        Ok(Label::key_seen("doc.pdf.done", &[("name", &shown)]))
     }
 
     fn insert_picture_file(&mut self, name: &str) -> Result<Label, DocError> {

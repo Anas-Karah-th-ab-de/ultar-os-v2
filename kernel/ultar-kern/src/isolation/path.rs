@@ -80,6 +80,16 @@ impl View {
         self.tag
     }
 
+    /// Whether it is narrower than the host tree.
+    pub fn confined(&self) -> bool {
+        self.confined
+    }
+
+    /// The number of its mount namespace.
+    pub fn ns(&self) -> u64 {
+        self.mnt.id()
+    }
+
     fn locate(&self, parts: &[String]) -> Loc {
         let mut view = String::from("/");
         view.push_str(&parts.join("/"));

@@ -3217,7 +3217,7 @@ status = "ok"
 impl = "apps/ultar-images/src/load.rs"
 test = "apps/ultar-images/tests/files.rs"
 boards = "ImagesOpening:1"
-note = "the helper process that paints drawings is ended (ultar-apart)"
+note = "the helper process that reads the file is ended (ultar-apart)"
 
 [action."images.turn"]
 status = "ok"

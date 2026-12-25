@@ -6,7 +6,9 @@ mod pages_world;
 
 use common::*;
 use pages_world::*;
-use ultar_bus::messages::audio::{AppOutput, AppVolume, AudioState, Output, RoutesReply};
+use ultar_bus::messages::audio::{
+    AppOutput, AppVolume, AudioState, DeviceName, InputsReply, Output, RoutesReply,
+};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
@@ -14,7 +16,7 @@ use ultar_settings::service::fake::Shared;
 fn device(id: &str, name: &str, active: bool) -> Output {
     Output {
         id: id.into(),
-        name: name.into(),
+        name: DeviceName::called(name),
         active,
     }
 }
@@ -27,7 +29,7 @@ fn world(outputs: &[(&str, &str)]) -> Shared {
             present: true,
             volume_percent: 40,
             muted: false,
-            output_name: "Audio".into(),
+            output: DeviceName::called("Audio"),
             output_id: Some("card0".into()),
             has_volume: true,
         });
@@ -36,7 +38,10 @@ fn world(outputs: &[(&str, &str)]) -> Shared {
             all.iter().enumerate().map(one).collect()
         };
         w.system.connect.outputs = Some(list(outputs));
-        w.system.connect.inputs = Some(list(outputs));
+        w.system.connect.inputs = Some(InputsReply {
+            inputs: list(outputs),
+            automatic: false,
+        });
         w.system.connect.app_streams = Some(vec![AppVolume {
             app: "browser".into(),
             percent: 60,
@@ -46,7 +51,7 @@ fn world(outputs: &[(&str, &str)]) -> Shared {
     world
 }
 
-const TWO: [(&str, &str); 2] = [("card0", "Audio"), ("usb0", "USB Audio 0")];
+const TWO: [(&str, &str); 2] = [("card0", "Audio"), ("usb0", "Jabra Link 380")];
 
 #[test]
 fn calls_get_a_device_of_their_own_and_go_back_to_the_one_in_use() {
@@ -82,6 +87,7 @@ fn an_app_is_given_an_output_and_an_unplugged_one_says_so() {
             app: "media".into(),
             output: "usb0".into(),
         }];
+        routes.absent = vec![device("usb0", "Jabra Link 380", false)];
     }
     let mut app = tall(&world, Lang::En, "sound", 1300.0);
     assert!(app.view.node(Act::SoundApp(0)).is_some(), "browser plays");
@@ -90,7 +96,7 @@ fn an_app_is_given_an_output_and_an_unplugged_one_says_so() {
         "one output"
     );
     assert!(app.view.node(Act::SoundAppOutput(1)).is_some());
-    assert!(said(&mut app).contains("usb0 (not connected)"));
+    assert!(said(&mut app).contains("Jabra Link 380 (not connected)"));
     choose(&mut app, Act::SoundAppOutput(1), 0);
     assert_eq!(last(&world), "audio.set_app_output media None");
 }

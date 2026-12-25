@@ -1,6 +1,7 @@
 /* grenztest, part 2: explicit limits (`memory.max`, `pids.max`), the group tree as files, the right
  * MANAGE_GROUPS, the automatic group of a cell, and that the accounting returns to zero. */
 #include "grenztest.h"
+#include <sys/inotify.h>
 
 #define G_MEM CG "/apps/grenz-speicher"
 #define G_PIDS CG "/apps/grenz-prozesse"
@@ -259,6 +260,53 @@ static void cell_group(void) {
     check("Abrechnung: `cells` wieder genau beim alten Stand, keine entfernte Gruppe mit Rest", settled(base));
 }
 
+#define G_WATCH CG "/apps/grenz-beobachter"
+#define WATCHED "/tmp/grenz-ordner"
+
+/* child: in a group with 2 MiB it watches a folder and says so, reads nothing until it is told to, then counts */
+static int watch_in_group(int ready, int go) {
+    static char raw[1 << 16] __attribute__((aligned(8)));
+    int events = 0, lost = 0;
+    char b;
+    if (put_text(G_WATCH "/cgroup.procs", "0") != 0) return 40;
+    int ino = inotify_init1(IN_NONBLOCK);
+    if (inotify_add_watch(ino, WATCHED, IN_CREATE | IN_DELETE) != 1) return 41;
+    if (write(ready, "r", 1) != 1 || read(go, &b, 1) != 1) return 42;
+    for (ssize_t n; (n = read(ino, raw, sizeof raw)) > 0;)
+        for (char *p = raw; p < raw + n; p += sizeof(struct inotify_event) + ((struct inotify_event *)p)->len) {
+            if (((struct inotify_event *)p)->mask == IN_Q_OVERFLOW) lost++;
+            else events++;
+        }
+    return events > 1000 && events < 16384 && lost == 1 ? 0 : 43;
+}
+
+/* inotify: what waits to be read counts for who watches, not for who changes the files */
+static void watcher_pays(void) {
+    int ready[2], go[2], st = -1, made = 0;
+    char b, name[256];
+    if (pipe(ready) || pipe(go)) return;
+    int ok = mkdir(G_WATCH, 0755) == 0 && put_text(G_WATCH "/memory.max", "2M") == 0 && mkdir(WATCHED, 0755) == 0;
+    pid_t c = fork();
+    if (c == 0) _exit(watch_in_group(ready[1], go[0]));
+    check("Beobachter: Gruppe mit 2 MiB, ein Ordner beobachtet", ok && read(ready[0], &b, 1) == 1);
+    long mine = group_mem("/session");
+    /* 20000 events of 224 bytes, over 4 MiB: more than it may hold */
+    for (int i = 0; i < 10000; i++) {
+        snprintf(name, sizeof name, WATCHED "/%0200d", i);
+        int f = open(name, O_WRONLY | O_CREAT, 0644);
+        made += f >= 0 && close(f) == 0 && unlink(name) == 0;
+    }
+    long grown = group_mem("/session") - mine, held = num_at(G_WATCH "/memory.current");
+    say("       (die Gruppe des Beobachters hält %ld KiB, die des Schreibers ist um %ld KiB gewachsen)\n", held >> 10, grown >> 10);
+    check("Beobachter: wer die Dateien ändert, wird nie abgewiesen", made == 10000);
+    check("Beobachter: was er noch nicht gelesen hat, zählt bei ihm, bis zu seiner Grenze", held >= MB / 2 && held <= 2 * MB && grown < MB / 2);
+    ok = write(go[1], "g", 1) == 1 && waitpid(c, &st, 0) == c;
+    if (WIFEXITED(st) && WEXITSTATUS(st) != 0) say("       (Beobachter: Code %d)\n", WEXITSTATUS(st));
+    check("Beobachter: er lebt, liest den Anfang und danach einmal, dass etwas fehlt", ok && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    for (int i = 0; i < 2; i++) close(ready[i]), close(go[i]);
+    check("Beobachter: danach hält seine Gruppe nichts mehr", num_at(G_WATCH "/memory.current") == 0 && rmdir(G_WATCH) == 0 && rmdir(WATCHED) == 0);
+}
+
 void limit_tests(void) {
     say("== Ausdrückliche Grenzen, Gruppenbaum, Rechte\n");
     check("Baum: vier feste Äste, Steuerdateien wie cgroup2", access(CG "/system/memory.max", F_OK) == 0 && access(CG "/session/pids.max", F_OK) == 0 && access(CG "/apps/cgroup.procs", F_OK) == 0 && access(CG "/cells/memory.current", F_OK) == 0);
@@ -269,4 +317,5 @@ void limit_tests(void) {
     tree_rules();
     group_kill();
     cell_group();
+    watcher_pays();
 }

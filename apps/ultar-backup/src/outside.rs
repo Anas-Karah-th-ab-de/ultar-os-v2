@@ -1,8 +1,9 @@
 //! What the app learns from the others: the person's settings (`settings.get`,
-//! `settings.changed`) and what the drives are called (`volumes.state`).
+//! `settings.changed`) and what the drives are (`volumes.state`).
 
 use crate::plan::{Plan, KEYS};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -20,12 +21,16 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// The page of the settings that says when files are backed up.
 const SETTINGS: &str = "settings://backup";
 
-/// What a drive is, for its name.
+/// What a drive is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Named {
     kind: &'static str,
     label: String,
     bytes: u64,
+    /// It can be pulled out: no disk of the computer, nor the drive the system runs from.
+    pub loose: bool,
+    /// Files can be written to it.
+    pub writable: bool,
 }
 
 /// What is known: kept current by the threads of [`Outside::follow`].
@@ -35,7 +40,8 @@ pub struct Known {
     pub plan: Plan,
     /// Whether the settings service answered; before that nothing is backed up by itself.
     pub settled: bool,
-    /// The drives by their folder.
+    /// The person's drives by their folder. The partitions a computer starts from are not
+    /// among them.
     pub drives: BTreeMap<String, Named>,
 }
 
@@ -65,6 +71,8 @@ fn named(drive: Mounted) -> (String, Named) {
         kind: drive.kind.word(),
         label: drive.label,
         bytes: drive.size_bytes,
+        loose: drive.kind.removable() && !drive.internal,
+        writable: !drive.read_only,
     };
     (folder(&drive.uri), is)
 }
@@ -141,9 +149,14 @@ impl Outside {
             return;
         };
         while let Ok(state) = states.recv() {
-            self.lock().drives = state.mounted.into_iter().map(named).collect();
+            self.drives_are(state);
             tell(&tick);
         }
+    }
+
+    /// Takes what the drive service tells.
+    pub fn drives_are(&self, state: VolumesState) {
+        self.lock().drives_are(state);
     }
 
     /// Opens the settings at the page of the backup; with the `token` of the person's press the
@@ -162,11 +175,22 @@ impl Outside {
 }
 
 impl Known {
-    /// What the drive in the folder `folder` is called.
-    pub fn called(&self, folder: &str, tr: &Translator) -> String {
-        match self.drives.get(folder) {
+    /// Takes what the drive service tells.
+    pub fn drives_are(&mut self, state: VolumesState) {
+        self.drives = state.mounted.into_iter().map(named).collect();
+    }
+
+    /// What is known of the drive in the folder `root`.
+    pub fn drive(&self, root: &Path) -> Option<&Named> {
+        self.drives.get(root.file_name()?.to_str()?)
+    }
+
+    /// What the drive in the folder `root` is called. Its folder has the kernel's name, which says
+    /// nothing: a drive nobody told of is just a drive.
+    pub fn called(&self, root: &Path, tr: &Translator) -> String {
+        match self.drive(root) {
             Some(d) => drive_name(d.kind, &d.label, d.bytes, tr),
-            None => folder.to_owned(),
+            None => drive_name("", "", 0, tr),
         }
     }
 }
@@ -210,17 +234,18 @@ mod tests {
             size_bytes: 32 << 30,
             ..Mounted::default()
         };
-        let state = [
-            drive("file:///m/sdb1", ""),
-            drive("file:///m/FOTOS", "FOTOS"),
-        ];
-        let known = Known {
-            drives: state.into_iter().map(named).collect(),
-            ..Known::default()
-        };
+        let mut known = Known::default();
+        known.drives_are(VolumesState {
+            mounted: vec![
+                drive("file:///m/sdb1", ""),
+                drive("file:///m/FOTOS", "FOTOS"),
+            ],
+            ..VolumesState::default()
+        });
         let tr = crate::i18n::translator(Lang::En);
-        assert_eq!(known.called("sdb1", &tr), "USB drive 32.0 GB");
-        assert_eq!(known.called("FOTOS", &tr), "FOTOS");
-        assert_eq!(known.called("sdc1", &tr), "sdc1");
+        let called = |folder: &str| known.called(Path::new(folder), &tr);
+        assert_eq!(called("/areas/removable/sdb1"), "USB drive 32.0 GB");
+        assert_eq!(called("/areas/removable/FOTOS"), "FOTOS");
+        assert_eq!(called("/areas/removable/nvme0n1-2048"), "Disk");
     }
 }

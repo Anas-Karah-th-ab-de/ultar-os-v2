@@ -105,6 +105,7 @@ impl Step {
             Self::Limit(Resource::OpenFiles) => "limit_nofile",
             Self::Limit(Resource::Processes) => "limit_nproc",
             Self::Limit(Resource::Core) => "limit_core",
+            Self::Limit(Resource::FileSize) => "limit_fsize",
             Self::Rights => "rights",
         }
     }

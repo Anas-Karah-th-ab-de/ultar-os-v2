@@ -13,7 +13,7 @@ use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{Overflow, Weight};
+use ultar_ui::text::{plain_name, Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -79,7 +79,7 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let line = Text::new(Label::data(&detail(p, tr))).spec(ON_CARD);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
     if p.draft {
-        let who = p.from_name.chars().take(64).collect::<String>();
+        let who: String = plain_name(&p.from_name).chars().take(64).collect();
         let unsaved = Label::key_with("dialog.handoff.draft", &[("name", &who)]);
         view.ui.add(column, Text::new(unsaved).spec(ON_CARD))?;
     }
@@ -161,7 +161,7 @@ pub(super) fn handoff(
     (p, share): (&AskHandoff, &Share),
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
-    let name = p.from_name.chars().take(64).collect::<String>();
+    let name: String = plain_name(&p.from_name).chars().take(64).collect();
     // A device that wants to see and operate this screen has its own words (remote view).
     let seeing = p.stage == Stage::RemoteView;
     let (title, text) = if seeing {

@@ -1,12 +1,14 @@
 //! A refused start tells the person why (OFFEN-PLAN 11.4): the starter, run as the launcher
-//! runs it, ends with its exit code and posts a notification whose texts are in the desktop
-//! shell's catalogue in every language it ships. A test bus plays the notification service.
+//! runs it, posts a notification whose texts are in the desktop shell's catalogue in every
+//! language it ships, and ends with the code that keeps the launcher silent – with its own when
+//! the person did not get it. A test bus plays the notification service.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ultar_bus::messages::launcher::EXIT_TOLD;
 use ultar_bus::messages::notify::{Body, Post, PostReply, SERVICE};
 use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
 use ultar_office_suite::{Refusal, BUNDLE, LOADER, RUNTIME};
@@ -32,9 +34,17 @@ fn bundle(app: &Path) {
     std::fs::write(bundle.join(RUNTIME).join("lib").join(LOADER), "").unwrap();
 }
 
-/// Runs the starter with `args` and the bus at `socket` (if any); its exit code and the
-/// notification it posted.
-fn start(root: &Path, args: &[&str], with_bus: bool) -> (Option<i32>, Option<Post>) {
+/// What becomes of a notification.
+#[derive(Clone, Copy, PartialEq)]
+enum Notices {
+    Shown,
+    Refused,
+    /// The cell has no bus.
+    NoBus,
+}
+
+/// Runs the starter with `args`; its exit code and the notification it posted.
+fn start(root: &Path, args: &[&str], notices: Notices) -> (Option<i32>, Option<Post>) {
     let socket = root.join("bus.sock");
     let auth = Arc::new(FixedIdentity::new(Identity::new("system").unwrap()));
     let _broker = Broker::builder(Policy::allow_all())
@@ -51,6 +61,7 @@ fn start(root: &Path, args: &[&str], with_bus: bool) -> (Option<i32>, Option<Pos
         .env("ULTAR_AREAS", root.join("areas"))
         .env_remove("ULTAR_OPEN_URI")
         .stderr(Stdio::null());
+    let with_bus = notices != Notices::NoBus;
     if with_bus {
         command.env("ULTAR_BUS_SOCKET", &socket);
     } else {
@@ -63,7 +74,10 @@ fn start(root: &Path, args: &[&str], with_bus: bool) -> (Option<i32>, Option<Pos
         request
             .respond(|post: Post| {
                 posted = Some(post);
-                Ok::<PostReply, ErrorCode>(PostReply { id: 1 })
+                match notices {
+                    Notices::Shown => Ok(PostReply { id: 1 }),
+                    _ => Err(ErrorCode::LimitExceeded),
+                }
             })
             .unwrap();
     }
@@ -84,8 +98,8 @@ fn assert_says(post: Option<Post>, refusal: Refusal) {
 #[test]
 fn a_package_without_the_program_says_so() {
     let root = root("bundle");
-    let (code, post) = start(&root, &[], true);
-    assert_eq!(code, Some(66));
+    let (code, post) = start(&root, &[], Notices::Shown);
+    assert_eq!(code, Some(EXIT_TOLD.into()));
     assert_says(post, Refusal::Bundle);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -94,7 +108,12 @@ fn a_package_without_the_program_says_so() {
 fn an_address_outside_the_areas_says_so() {
     let root = root("address");
     bundle(&root.join("app"));
-    let (code, post) = start(&root, &["files://documents/../../etc/passwd"], true);
+    let outside = ["files://documents/../../etc/passwd"];
+    let (code, post) = start(&root, &outside, Notices::Shown);
+    assert_eq!(code, Some(EXIT_TOLD.into()));
+    assert_says(post, Refusal::Address);
+    // the person did not get it: the launcher has to say something
+    let (code, post) = start(&root, &outside, Notices::Refused);
     assert_eq!(code, Some(64));
     assert_says(post, Refusal::Address);
     let _ = std::fs::remove_dir_all(&root);
@@ -162,7 +181,7 @@ fn a_start_with_a_document_is_told_to_the_mesh() {
 fn without_a_bus_the_refusal_still_ends_at_once() {
     let root = root("nobus");
     let begun = std::time::Instant::now();
-    let (code, post) = start(&root, &[], false);
+    let (code, post) = start(&root, &[], Notices::NoBus);
     assert_eq!(code, Some(66));
     assert!(post.is_none());
     assert!(begun.elapsed() < Duration::from_secs(5));

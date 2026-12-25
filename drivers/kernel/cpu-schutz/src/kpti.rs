@@ -6,14 +6,15 @@
 //! Aufbau: je Adressraum zwei oberste Tabellen in einem 8-KiB-Block – die Kern-Sicht (volle
 //! Abbildung) auf der geraden Seite, die Benutzer-Sicht (Benutzerhälfte + Eintritts-Trampolin,
 //! IDT/GDT/TSS, Daten und Stapel je CPU) direkt dahinter. Umschalten heißt Bit 12 von CR3 setzen
-//! oder löschen; mit PCID kommt Bit 11 dazu (Kennung 0 = Kern-Sicht, 0x800 = Benutzer-Sicht) und
-//! beim Eintritt das NOFLUSH-Bit 63. So braucht der Eintritt kein Register außer dem, das er
+//! oder löschen; Bit 11 kommt dazu (mit PCID Kennung 0 = Kern-Sicht, 0x800 = Benutzer-Sicht) und
+//! mit PCID beim Eintritt das NOFLUSH-Bit 63. So braucht der Eintritt kein Register außer dem, das er
 //! umschreibt, und keinen Speicherzugriff vor dem Umschalten.
 
 use crate::KptiSchalter;
 
 /// Bits von CR3, in denen sich die beiden Sichten unterscheiden: Bit 12 (zweite Seite des
-/// 8-KiB-Blocks) und Bit 11 (PCID 0x800 der Benutzer-Sicht; ohne PCID von der CPU übergangen).
+/// 8-KiB-Blocks) und Bit 11 (PCID 0x800 der Benutzer-Sicht; ohne PCID von der CPU übergangen, es
+/// kennzeichnet die Sicht trotzdem).
 pub const CR3_BENUTZER: u64 = 0x1800;
 /// NOFLUSH (Bit 63 beim Schreiben von CR3 mit PCID): die Übersetzungen der Kennung bleiben.
 pub const CR3_NOFLUSH: u64 = 1 << 63;
@@ -43,10 +44,11 @@ pub fn cr3_kern(benutzer: u64, pcid: bool) -> u64 {
     }
 }
 
-/// Ob ein gelesener CR3-Wert die Benutzer-Sicht ist (Eintritt im Kernmodus während des kurzen
-/// Fensters am Rücksprung, z. B. NMI oder #GP am `iretq`).
+/// Ob ein gelesener CR3-Wert eine Benutzer-Sicht ist: am Eintritt aus dem Programm und im Kernmodus während des
+/// kurzen Fensters am Rücksprung (NMI, #GP am `iretq`). Bit 12 sagt es nicht: Ohne KPTI für alle haben nur
+/// einzelne Programme zwei Sichten, und die Tabelle der übrigen kann auf einer ungeraden Seite liegen.
 pub fn ist_benutzer_sicht(cr3: u64) -> bool {
-    cr3 & 0x1000 != 0
+    cr3 & PCID_BENUTZER != 0
 }
 
 /// Schalter aus dem Inhalt der Datei `\ultar\kpti` oder dem Wert von `ultar.kpti=`: das erste

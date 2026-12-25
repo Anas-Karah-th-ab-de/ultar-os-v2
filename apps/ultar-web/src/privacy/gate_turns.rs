@@ -49,7 +49,7 @@ struct Records {
     /// Bytes of the head that are there.
     have: usize,
     /// Bytes of the record that are still to come.
-    left: usize,
+    to_come: usize,
 }
 
 impl Records {
@@ -57,9 +57,9 @@ impl Records {
     fn ask(&mut self, mut bytes: &[u8]) -> bool {
         let mut asks = false;
         while let Some((first, rest)) = bytes.split_first() {
-            if self.left > 0 {
-                let of_it = self.left.min(bytes.len());
-                self.left -= of_it;
+            if self.to_come > 0 {
+                let of_it = self.to_come.min(bytes.len());
+                self.to_come -= of_it;
                 bytes = &bytes[of_it..];
                 continue;
             }
@@ -68,11 +68,11 @@ impl Records {
             bytes = rest;
             if self.have == self.head.len() {
                 self.have = 0;
-                self.left = usize::from(u16::from_be_bytes([self.head[3], self.head[4]]));
+                self.to_come = usize::from(u16::from_be_bytes([self.head[3], self.head[4]]));
                 asks |= match self.head[0] {
                     // change of cipher, alert, handshake
                     20..=22 => false,
-                    23 => self.left > HANDSHAKE_END,
+                    23 => self.to_come > HANDSHAKE_END,
                     _ => true,
                 };
             }

@@ -7,10 +7,11 @@
 //! Aus Benutzerprogrammen: Systemaufruf (`syscall`), Zeitgeber, Ausnahmen → proc.rs entscheidet, ob das
 //! Programm weiterläuft, wartet oder ein anderes drankommt.
 
-use crate::arch;
 use core::arch::global_asm;
 
+mod stop;
 mod tore;
+pub use stop::{anchor, name, stop_details};
 pub use tore::{init, init_msrs, ultar_back, ultar_resume};
 
 /// Größe des Sicherungsbereichs: XSAVE-Standardformat für x87 + SSE + AVX (832 Byte) mit Reserve.
@@ -160,6 +161,10 @@ ULTAR_VEC_STUBS:
 # (TSS.RSP0, auch in der Benutzer-Sicht abgebildet). Zuerst auf die Kern-Sicht umschalten (CR3 Bit 12
 # und 11 loeschen, mit PCID NOFLUSH aus ULTAR_KPTI+8), dann den Rahmen auf den Kernstapel des Fadens
 # (gs:[8]) umziehen - danach ist alles wie ohne KPTI.
+#
+# Ohne KPTI fuer alle haben nur einzelne Programme eine eigene Sicht (paging/sicht.rs). Der Merker ist an, sobald
+# es eine gab; ob eine geladen ist, sagt CR3 selbst, an dem Bit in ULTAR_KPTI+4 (kpti.rs, init). (Nicht gs:[120]: vor
+# dem lfence waere das ein Zugriff, den ein Programm auf eine Adresse seiner Wahl lenken kann.)
 ultar_trap_common:
     test byte ptr [rsp + 24], 3
     jz 1f
@@ -168,6 +173,8 @@ ultar_trap_common:
     je 8f
     push rax
     mov rax, cr3
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 7f
     and rax, -0x1801
     or rax, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rax
@@ -183,6 +190,9 @@ ultar_trap_common:
     push qword ptr [rdi + 16]
     mov rax, qword ptr [rdi + 8]
     mov rdi, qword ptr [rdi]
+    jmp 8f
+7:
+    pop rax
 8:
     cmp byte ptr [rip + ULTAR_SMAP_ON], 0
     je 1f
@@ -243,7 +253,7 @@ ultar_trap_common_noswap:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 3f
     mov rax, cr3
-    test eax, 0x1000
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
     jz 3f
     mov qword ptr [rsp + 1024], rax
     and rax, -0x1801
@@ -287,7 +297,7 @@ ultar_trap_restore:
     mov cr3, rax
     jmp 10f
 9:
-    cmp byte ptr [rip + ULTAR_KPTI], 0
+    cmp qword ptr gs:[120], 0
     jne ultar_kpti_aus
 10:
     add rsp, 1040
@@ -379,6 +389,8 @@ ultar_doppelfehler_eintritt:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 14f
     mov rax, cr3
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 14f
     and rax, -0x1801
     mov cr3, rax
 14:
@@ -393,6 +405,8 @@ ultar_syscall:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 1f
     mov rsp, cr3
+    test esp, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 1f
     and rsp, -0x1801
     or rsp, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rsp
@@ -417,6 +431,8 @@ ultar_syscall32:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 1f
     mov rsp, cr3
+    test esp, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 1f
     and rsp, -0x1801
     or rsp, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rsp
@@ -460,43 +476,6 @@ ultar_eintritt_ende:
 "#
 );
 
-/// After the stop message of a kernel exception: where the kernel image lies (run-time address of
-/// [`ultar_trap_rust`], to turn addresses into those of the built file) and the values on the stack
-/// that point into the kernel's code (the callers). Reads only mapped kernel stack: 64 words, never
-/// across a page end beyond the first.
-/// Run-time address of [`ultar_trap_rust`]: with it an address of the running kernel is turned into
-/// one of the built file.
-pub fn anchor() -> u64 {
-    ultar_trap_rust as *const () as usize as u64
-}
-
-pub fn stop_details(rip: u64, rsp: u64) {
-    let anchor = anchor();
-    crate::kprintln!("[stop] rip {rip:#x} anchor ultar_trap_rust {anchor:#x}");
-    let near = |a: u64| a.abs_diff(anchor) < (16 << 20);
-    if rsp < 0x1000 || rsp & 7 != 0 {
-        return;
-    }
-    // written piece by piece, without the heap: a panic before the heap is set up (or with the heap damaged)
-    // must still reach `bootslot::start_failed`; an allocation here panicked again until the stack ran over
-    crate::kprint!("[stop] callers:");
-    let end = ((rsp | 0xfff) + 1).min(rsp + 160 * 8);
-    let mut a = rsp;
-    while a < end {
-        // SAFETY: `a` lies in the page of the stack pointer the faulting kernel code ran on.
-        let v = unsafe { core::ptr::read_volatile(a as *const u64) };
-        if near(v) {
-            crate::kprint!(" {v:#x}");
-        }
-        a += 8;
-    }
-    crate::kprintln!("");
-}
-
-pub fn name(v: u64) -> &'static str {
-    crate::sprache::ausnahme_name(v)
-}
-
 /// Called by the return path right before user code runs again (see `apic::to_user`).
 #[no_mangle]
 extern "sysv64" fn ultar_to_user() {
@@ -507,30 +486,31 @@ extern "sysv64" fn ultar_to_user() {
     crate::proc::nap::to_user();
 }
 
-/// An exception in kernel mode that nothing catches: the kernel stop (`panik.rs`) with the exception line.
-fn kernel_fault(f: &TrapFrame, v: u64) -> ! {
-    let cr2 = arch::cr2();
-    crate::power::firmware_fehler();
-    crate::panik::eintritt();
-    crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
-    stop_details(f.rip, f.rsp);
-    crate::panik::ende()
-}
-
 /// Entry from ring 3: the core and the accounting switch to the kernel, and the thread takes its
 /// address space's turn (one thread of an address space works in the kernel at a time,
 /// paging/mark.rs). Returns whether the thread was told to end meanwhile.
+///
+/// While a sibling is at work in the kernel, a system call and a missing page wait on the processor for a moment only: the
+/// thread then gives it up and comes back to the same instruction. An interrupt goes on without the address space. The
+/// other exceptions are not raised a second time by every instruction (a breakpoint, a single step): they wait here.
 #[inline(always)]
-fn enter_from_user() -> bool {
+fn enter_from_user(f: &mut TrapFrame) -> bool {
+    use crate::paging::mark::{enter, SPIN_NS};
+    const PAGE_FAULT: u64 = 14;
     crate::apic::enter_kernel();
     crate::acct::enter();
-    crate::paging::mark::enter()
+    let call = f.vector == VEC_SYSCALL || f.vector == 0x180 && !crate::apic::in_service(0x80);
+    match f.vector {
+        v if call || v == PAGE_FAULT => enter(SPIN_NS).unwrap_or_else(|| crate::proc::step_aside(f, call)),
+        0..32 => enter(u64::MAX).unwrap_or(false),
+        _ => enter(0).unwrap_or(false),
+    }
 }
 
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     crate::panik::bei_nmi(f.vector); // the halt NMI of a kernel stop: park before touching any lock
-    let gone = f.from_user() && enter_from_user();
+    let gone = f.from_user() && enter_from_user(f);
     // a thread told to end (a sibling's `execve`) does so before it acts for its group; if an
     // interrupt brought it here, only after that interrupt was acknowledged (below)
     if gone && (f.vector < 32 || f.vector == VEC_SYSCALL) {
@@ -581,7 +561,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
         v if f.from_user() => crate::proc::on_fault(f, v),
         13 if crate::arch::no_msr(f) => {}
         14 if crate::schutzprobe::catch(f) => {}
-        v => kernel_fault(f, v),
+        v => stop::kernel_fault(f, v),
     }
     if gone {
         crate::proc::quit_if_asked();

@@ -36,9 +36,6 @@ pub struct Several {
     chosen: Option<String>,
     /// The kernel's wireless interfaces at the last look.
     there: Option<Vec<String>>,
-    /// Interfaces of networks that are there for their own devices only: their name servers are not
-    /// everybody's.
-    pub local: Vec<String>,
 }
 
 impl Several {
@@ -80,28 +77,11 @@ impl WifiSide {
         named.or_else(|| list.iter().find(|i| i.wireless))
     }
 
-    /// The name servers of the cards' networks, the main one's first; not of a network that is there
-    /// for its own devices only.
-    pub fn dns(&self) -> Vec<String> {
-        let main = self.several.main();
-        let name = main.and_then(|c| c.interface.as_ref());
-        let first = self
-            .several
-            .cards
-            .iter()
-            .filter(|c| c.interface.as_ref() == name);
-        let rest = self
-            .several
-            .cards
-            .iter()
-            .filter(|c| c.interface.as_ref() != name);
-        let local = |c: &&Card| {
-            c.interface
-                .as_ref()
-                .is_some_and(|n| self.several.local.contains(n))
-        };
-        let all = first.chain(rest).filter(|c| !local(c));
-        all.flat_map(|c| c.link.dns.iter().cloned()).collect()
+    /// The name servers of the network interface `name` is in.
+    pub fn dns(&self, name: &str) -> Vec<String> {
+        let joined = |c: &&Card| c.link.phase == WifiPhase::Connected;
+        let card = self.card(name).filter(joined);
+        card.map(|c| c.link.dns.clone()).unwrap_or_default()
     }
 
     /// The kernel's wireless interfaces: the worker looks again when one came or went.
@@ -219,9 +199,8 @@ mod tests {
         );
         assert_eq!(side.network("wlan2"), Some("c"));
         side.several.chosen = Some("wlan2".into());
-        assert_eq!(side.dns(), ["10.2.0.1", "10.0.0.1", "10.1.0.1"]);
-        side.several.local = vec!["wlan1".into()];
-        assert_eq!(side.dns(), ["10.2.0.1", "10.0.0.1"]);
+        assert_eq!(side.dns("wlan2"), ["10.2.0.1"]);
+        assert!(side.dns("wlan0").is_empty(), "not joined yet");
         let shown = side.shown().unwrap();
         let mains: Vec<bool> = shown.cards.iter().map(|c| c.main).collect();
         assert_eq!(mains, [false, false, true]);

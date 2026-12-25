@@ -105,10 +105,7 @@ impl<E: WebEngine> Browser<E> {
         if tab.refused.is_some() {
             // an address that is refused as it stands stays so; a site may answer now or show
             // another certificate, and so may a device in the home network
-            let again = matches!(
-                tab.refused,
-                Some(Why::Unreachable | Why::Certificate(_))
-            );
+            let again = matches!(tab.refused, Some(Why::Unreachable | Why::Certificate(_)));
             return match guard::check(&tab.url) {
                 Err(Blocked::Local) if !again => self.refresh(),
                 _ => self.load_for(&tab.url, tab.asked.by),
