@@ -20,7 +20,8 @@ register = ["init"]
 identity = "system.calendard"
 register = ["calendar"]
 publish = ["calendar.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "settings.changed"]
+call = ["settings.get", "notify.post"]
 
 [[rule]]
 identity = "system.sessiond"

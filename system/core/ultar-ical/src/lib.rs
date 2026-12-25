@@ -63,6 +63,33 @@ pub fn later(date: Date, days: u32) -> Option<Date> {
     date_of(day_of(date)?.checked_add_days(Days::new(days.into()))?)
 }
 
+/// `text` cut to `max` bytes, never inside a letter.
+fn clip(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// The id of the occurrence of the series `uid` on `day` as an event of its own.
+pub fn part_of(uid: &str, day: Date) -> String {
+    let tail = format!("#{:04}{:02}{:02}", day.year, day.month, day.day);
+    format!("{}{tail}", clip(uid, MAX_UID - tail.len()))
+}
+
+/// The series and the day of an id [`part_of`] made; `None`: it is none.
+pub fn part(uid: &str) -> Option<(&str, Date)> {
+    let (series, day) = uid.rsplit_once('#')?;
+    let number = |a: usize, b: usize| day.get(a..b)?.parse::<u16>().ok();
+    let date = Date {
+        year: number(0, 4)?,
+        month: u8::try_from(number(4, 6)?).ok()?,
+        day: u8::try_from(number(6, 8)?).ok()?,
+    };
+    (day.len() == 8 && day_of(date).is_some()).then_some((series, date))
+}
+
 /// Whether `text` is one line of at most `max` bytes.
 fn line(text: &str, max: usize) -> bool {
     text.len() <= max && !text.chars().any(char::is_control)

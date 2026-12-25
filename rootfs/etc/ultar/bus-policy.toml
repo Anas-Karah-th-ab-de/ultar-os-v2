@@ -435,12 +435,14 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed"]
 call      = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
-# Calendar service (822): offers `calendar`, follows who is in front.
+# Calendar service (822): offers `calendar`, follows who is in front and that person's time zone
+# (settings.get, settings.changed), and says when an event is about to begin (notify.post).
 [[rule]]
 identity  = "system.calendard"
 register  = ["calendar"]
 publish   = ["calendar.changed"]
-subscribe = ["session.state"]
+call      = ["settings.get", "notify.post"]
+subscribe = ["session.state", "settings.changed"]
 
 # Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
 # in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
@@ -493,7 +495,7 @@ call      = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"
-call      = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove"]
+call      = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove", "calendar.range", "calendar.get", "calendar.put", "calendar.skip", "calendar.import", "calendar.all"]
 subscribe = ["calendar.changed"]
 
 # Audio service (823): offers `audio`, publishes its state. `audio.level` (the microphone's

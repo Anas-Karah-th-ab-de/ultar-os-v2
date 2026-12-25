@@ -1,5 +1,5 @@
 use super::*;
-use crate::read::{part_of, read, Found, MAX_FILE};
+use crate::read::{read, Found, MAX_FILE};
 use crate::write::{file_name, write};
 
 const HERE: &str = "Europe/Berlin";
@@ -124,6 +124,8 @@ DTSTART;TZID=Europe/Berlin:20260324T200000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n";
     let uids: Vec<_> = f.events.iter().map(|e| e.uid.as_str()).collect();
     assert_eq!(uids, ["r", "r#20260305", "r#20260309"]);
     assert_eq!(part_of(&"ü".repeat(200), date(2026, 3, 5)).len(), MAX_UID - 1);
+    assert_eq!(part("s@g#20260323"), Some(("s@g", date(2026, 3, 23))));
+    assert!(part("s@g").is_none() && part("s#20261301").is_none() && part("s#2026-3-1").is_none());
 }
 
 #[test]

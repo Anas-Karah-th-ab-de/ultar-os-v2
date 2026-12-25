@@ -7,7 +7,7 @@
 //! series becomes an event of its own, called `<uid>#<day>`, and the series skips that day.
 
 use crate::zone::Zone;
-use crate::{check, date_of, day_of, foreign_zone::Zones, MORNING};
+use crate::{check, clip, date_of, day_of, foreign_zone::Zones, part_of, MORNING};
 use chrono::{Days, NaiveDate};
 use icalendar::parser::{unfold, Component, Property};
 use ultar_bus::messages::calendar::{
@@ -140,12 +140,6 @@ fn take(found: &mut Found, c: &Component<'_>, zones: &Zones, (off, untitled): (b
     }
 }
 
-/// The id of the occurrence of `uid` on `day` as an event of its own.
-pub fn part_of(uid: &str, day: Date) -> String {
-    let tail = format!("#{:04}{:02}{:02}", day.year, day.month, day.day);
-    format!("{}{tail}", clip(uid, MAX_UID - tail.len()))
-}
-
 fn organizer(p: &Property<'_>) -> String {
     let address = p.val.as_str();
     let address = match address.get(..7) {
@@ -153,15 +147,6 @@ fn organizer(p: &Property<'_>) -> String {
         _ => address,
     };
     one_line(param(p, "CN").filter(|n| !n.is_empty()).unwrap_or(address), MAX_TITLE)
-}
-
-/// `text` cut to `max` bytes, never inside a letter.
-fn clip(text: &str, max: usize) -> &str {
-    let mut end = text.len().min(max);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
 }
 
 /// `text` as one line of at most `max` bytes.

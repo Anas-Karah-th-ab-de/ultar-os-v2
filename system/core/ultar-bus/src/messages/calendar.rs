@@ -15,6 +15,10 @@ use serde::{Deserialize, Serialize};
 
 /// Name of the service on the bus.
 pub const SERVICE: &str = "calendar";
+/// The texts of a reminder (`calendar.reminder.*`), for the shell that shows the notification.
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-calendar", "locales/calendar");
+/// The id of the calendar app: a reminder is its notification.
+pub const APP: &str = "calendar";
 /// Most events one day answer lists.
 pub const MAX_DAY_EVENTS: usize = 16;
 /// Longest title in bytes.

@@ -9410,6 +9410,8 @@ version = "0.9.10"
 dependencies = [
  "serde",
  "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
  "ultar-service",
  "ultar-svckit",
 ]
