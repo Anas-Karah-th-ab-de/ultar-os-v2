@@ -9,5 +9,15 @@ esp BT ART tastatur
 esp BT VERGISS
 app settings settings://bluetooth
 warte Bluetooth-Adapter :: 20
-foto vorher
+klick Nach Geräten suchen @664,8
+warte Ultar-Pruef-Funk :: 40
+foto gefunden
+klick Ultar-Pruef-Funk
+warte Tippe :: 30
+foto zahl
+merke zahl Tippe (\d{6}) auf
+esp BT PIN {zahl}
+warte zum Trennen klicken :: 30
+foto verbunden
+esp BT STAND
 lies
