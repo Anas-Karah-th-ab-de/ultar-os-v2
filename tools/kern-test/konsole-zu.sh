@@ -111,12 +111,13 @@ done
 # One lock covers all file systems. Every 10 s the self test writes its log, 256 KiB into clusters of 512 bytes; here the disk does
 # 100 writes a second, as one on a busy computer. Cluster by cluster that kept every core that wanted a file for five seconds
 # (the signal checks of weckertest red on a full runner, 25.12.2026). Only this program runs, longer than from one log to the next.
+# cache=unsafe: how slow the disk is, the limit alone says, not the disk of this computer (QEMU waits for it after every write).
 image s-platte; shipped s-platte
 mcopy -i "$W/s-platte.img" ::/bin/weckertest "$W/dateien"; mdel -i "$W/s-platte.img" '::/bin/*'
 echo "/ultar/dateien --dateien 12" > "$W/testprogramm"; mmd -i "$W/s-platte.img" ::/ultar 2>/dev/null || true
 mmd -i "$W/s-platte.img" ::/ultar-kern; mcopy -i "$W/s-platte.img" "$W/selbsttest.txt" ::/ultar-kern/selbsttest.txt
 mcopy -i "$W/s-platte.img" "$W/dateien" "$W/testprogramm" ::/ultar/
-START="keine Sitzung" ANFANG=300 run s-platte "-set drive.b.throttling.iops-write=100" "=2" "?NIE"
+START="keine Sitzung" ANFANG=300 run s-platte "-set drive.b.cache=unsafe -set drive.b.throttling.iops-write=100" "=2" "?NIE"
 want s-platte "self test, slow disk: a program gets at its files while the log is written" "DATEIEN: ALLES OK"
 want s-platte "self test, slow disk: it ends, key 2 powers off" "QEMU-ENDE: selbst 0"
 
