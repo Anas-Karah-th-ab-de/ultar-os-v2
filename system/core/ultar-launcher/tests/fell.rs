@@ -107,12 +107,12 @@ impl Rig {
             .push(std::thread::spawn(move || work(socket, launcher, life)));
     }
 
-    /// The app `id` is installed and started by the shell; its process.
-    fn runs(&self, id: &str, does: &str) -> Pid {
+    /// The app `id`, which `does` something, is installed and started by the shell: its process.
+    fn opens(&self, id: &str, does: &str) -> Result<Pid, BusError> {
         let package = self.world.package_args(id, &[does], "", true);
         self.launcher.install(&package).unwrap();
-        let started = start(&self.shell, id);
-        Pid::from_raw(started.unwrap().try_into().unwrap()).unwrap()
+        let started = start(&self.shell, id)?;
+        Ok(Pid::from_raw(started.try_into().unwrap()).unwrap())
     }
 
     /// The shell says that `app` shows a window, and whether it was asked to close it.
@@ -175,17 +175,17 @@ fn said(app: &str, title: &str, why: &str) -> [String; 3] {
 #[test]
 fn the_person_hears_of_a_crash_and_not_of_an_app_they_closed() {
     let rig = Rig::new("fell");
-    // it falls before it shows anything
-    rig.runs("crashy", "crash");
+    // it falls before it shows anything (perhaps before the launcher could say that it runs)
+    let _ = rig.opens("crashy", "crash");
     assert_eq!(rig.told(), said("crashy", "not_opened", "ended"));
     // in use, and gone (its cell is the first process of its own numbers: from outside only
     // `SIGKILL` reaches that)
-    let good = rig.runs("good", "run");
+    let good = rig.opens("good", "run").unwrap();
     rig.shows("good", false);
     kill_process(good, Signal::KILL).unwrap();
     assert_eq!(rig.told(), said("good", "crashed", "crashed"));
     // the person closes the window, and the app falls over it
-    let closed = rig.runs("closed", "run");
+    let closed = rig.opens("closed", "run").unwrap();
     rig.shows("closed", true);
     kill_process(closed, Signal::KILL).unwrap();
     assert!(rig.posts.recv_timeout(HEARD).is_err(), "it was closed");
