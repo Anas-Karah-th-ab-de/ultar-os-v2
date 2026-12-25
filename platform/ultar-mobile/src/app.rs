@@ -271,15 +271,21 @@ impl MobileApp {
             }
         }
         if changed {
-            let focus = self.ui.focused();
-            self.rebuild()?;
-            if self.model.screen == Screen::Search {
-                if let (Some(id), Some(_)) = (self.built.search, focus) {
-                    self.ui.focus(id)?;
-                }
-            }
+            self.show_again()?;
         }
         Ok(effects)
+    }
+
+    /// Builds the screen anew; the field of the search keeps the keyboard.
+    fn show_again(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused();
+        self.rebuild()?;
+        if self.model.screen == Screen::Search {
+            if let (Some(id), Some(_)) = (self.built.search, focus) {
+                self.ui.focus(id)?;
+            }
+        }
+        Ok(())
     }
 
     /// A drag ended: an app dropped on the home screen moves, else a drag that means a click

@@ -21,6 +21,7 @@ Reiter; mehrere Fenster zugleich sind erlaubt.
 | `ultar_place::locate` | findet den Ort einer übergebenen Datei in den eigenen Bereichen der App (Gerät und Inode), damit der nächste Start sie wieder öffnen kann |
 | `ultar_office::replace` | gemeinsames Ersetzen einer Datei (auch `doc`, `sheet`): neue Datei daneben, `fsync`, dann verschoben |
 | `platform/ultar-textview` | die Textfläche (auch für große Dateien) |
+| `place`, `ultar_pick::Continued` | die Zeile (`#line=N`) und was der Verbund für „Auf anderem Gerät weitermachen“ erfährt: Datei oder – bei ungespeichertem Text nach 1,5 s Ruhe – ein Entwurf (`ultar-mesh.md`) |
 
 Öffnen und Speichern laufen über den Starter: `file-picker.md`.
 
@@ -69,6 +70,7 @@ Reiter; mehrere Fenster zugleich sind erlaubt.
 | `tests/outside.rs` | Änderung von außen (auch gleiche Größe in derselben Zeitmarke), Schreibschutz, Rechte |
 | `tests/window.rs`, `tests/clicks.rs` | Fenster in ar/en, Hervorhebung, jeder Knopf mit dem Zeiger |
 | `tests/spell.rs`, `tests/paste_from.rs` | Rechtschreibung, Einfügen von einem anderen Gerät |
+| `tests/continue_at.rs` | Weitermachen auf einem anderen Gerät: an der Zeile öffnen, melden, ungespeicherter Text als Entwurf |
 
 Nicht gelaufen: auf dem Ultar-Kern, am Gerät, Speichern über den echten Starter.
 
