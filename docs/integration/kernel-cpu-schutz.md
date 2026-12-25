@@ -30,6 +30,10 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
   Wiederherstellen (`ULTAR_IBRS_EIN`); `verw` als letzter Befehl vor `iretq` in den Benutzermodus (Merker in
   `kpti::ULTAR_KPTI`, damit er auch in der Benutzer-Sicht lesbar ist).
 - `kernel/ultar-kern/src/kpti.rs`: KPTI (Abschnitt „KPTI“ unten); `/proc/ultar/kpti` mit Selbstprüfung.
+- `kernel/ultar-kern/src/arch/msr.rs`: `try_rdmsr` liest ein Prozessorregister, das es vielleicht nicht gibt. Den #GP dieses
+  einen Befehls fängt `trap.rs` ab (`no_msr`), statt den Kern anzuhalten: CPUID nennt die Energiezähler nicht, und in einer VM
+  sagt auch das Prozessormodell nichts (KVM zeigt das des Wirts und verweigert das Lesen; so hielt am 25.12.2026
+  `/proc/ultar/energie` den Kern in QEMU an, gefunden von `rechtetest`). Alle anderen Lesestellen fragen vorher CPUID.
 - `kernel/ultar-kern/src/rlimit.rs`: `Grenzen` je Fadengruppe (`proc::Group::rlim`), `sys_prlimit` für die
   Aufrufe 97, 160, 302, und die Prüfstellen; die reinen Regeln (FSIZE beim Ändern der Länge, NICE, RTPRIO, fremder
   Prozess) in `rlimit/regel.rs`, auf dem Wirt getestet in `tools/fuzz/kern` (`rlimit_tests.rs`); benutzt von
@@ -111,12 +115,16 @@ dahinter. Umschalten heißt CR3 Bit 12 setzen/löschen; mit PCID kommt Bit 11 da
   zwischen `ultar_eintritt_anfang` und `ultar_eintritt_ende`, auf eigenen Seiten: alle Einsprünge, `ultar_syscall`,
   Rücksprung), IDT, GDT, TSS, Doppelfehler-Stapel (IST 1), die Daten je Kern (`percpu::CPUS`, für `swapgs`/`gs:`), je
   Kern ein 16-KiB-Eintrittsstapel und die Merker `ULTAR_KPTI` – in QEMU 198 Seiten. Jedes liegt in `kpti::Eigen`
-  (eigene, ganze Seiten), damit kein Nachbar aus den Kerndaten mit abgebildet wird. Kollidiert eine dieser Seiten mit
-  einem offenen Benutzerfenster (gleiche 2-MiB-Seite), bleibt KPTI aus und die Zeile meldet `UNGESCHUETZT`.
-- **Benutzerhälfte in beiden Sichten gleich:** beide zeigen auf dieselben Tabellen der Benutzerseiten. Eine Tabelle,
-  die Kern- und Benutzereinträge mischt (die Kopie der Kern-Tabelle über den niedrigen Fenstern: PML4[0] und ihre
-  Verzeichnisse), hat in der Benutzer-Sicht einen *Schatten*, der aus der Vorlage statt aus der Kern-Tabelle entsteht
-  (`paging/sicht.rs`, nachgezogen in `AddrSpace::leaf`, höchstens 8 je Adressraum). Alle Benutzerabbildungen laufen über `leaf`.
+  (eigene, ganze Seiten), damit kein Nachbar aus den Kerndaten mit abgebildet wird. Liegt eine dieser Seiten im
+  ersten Benutzerfenster oder im oberen Benutzerbereich, bleibt KPTI aus und die Zeile meldet `UNGESCHUETZT`.
+- **Oberer Benutzerbereich (ab 16 TiB) in beiden Sichten gleich:** beide zeigen auf dieselben Tabellen
+  (`Sicht::mitziehen`). **Darunter hängen die Seiten des Programms allein in der Benutzer-Sicht** (`paging/sicht.rs`
+  `Sicht::top`, seit 24.12.2026, OFFEN-PLAN 3.16; vorher zogen „Schattentabellen“ gemischte Tabellen nach, höchstens acht
+  je Adressraum): die Kern-Sicht behält dort ihre 1:1-Abbildung. Der Kern greift nie über eine Benutzeradresse zu, immer
+  über den Rahmen (`translate`, `writable_page`; es gibt kein `stac`), also fehlt ihm nichts. Neben den Eintrittsseiten legt
+  `AddrSpace::next` eine eigene Kopie der Tabelle an; `leaf` lehnt eine vorhandene Seite ohne Benutzer-Bit ab, `Drop` und
+  `fork` gehen auch über diese Hälfte. Folge: die Fenster unter 2 GiB sind offen, gleich was die Firmware dort hält (außer der
+  Kern liegt selbst darin: unter 1,25 GiB Speicher), und kosten keinen Speicher (`kern-wine.md`, „Room below 4 GiB“).
 - **Eintritt** (`trap.rs`): aus dem Benutzermodus legt die CPU den Rahmen auf den Eintrittsstapel (TSS.RSP0 bleibt
   mit KPTI fest darauf); der Einsprung schaltet CR3 auf die Kern-Sicht (mit PCID NOFLUSH) und zieht den Rahmen auf den
   Kernstapel des Fadens (`gs:[8]`) um. `syscall`: Umschalten mit `rsp` als Zwischenregister. Aus dem Kernmodus (NMI,
@@ -199,7 +207,7 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   (512 MiB) mit erzwungenem KPTI `GRENZTEST: ALLES OK`. `schutztest` liest `/proc/ultar/kpti` vor und nach mmap
   (64 MiB und `MAP_32BIT` im niedrigen Fenster), Fäden, `fork` und `munmap`: `fremde-kernseiten 0`, alle Stichproben
   wie verlangt, `selbstpruefung ok`; dazu die grobe Dauer eines Systemaufrufs (Zahlen oben).
-- Auf der CPU des Rechners unter KVM (`tools/kern-test/cpu-schutz-kvm.sh`, seit 24.12.2026 in `ci.sh`, Teil 1): QEMUs
+- Auf der CPU des Rechners unter KVM (`tools/kern-test/cpu-schutz-kvm.sh`, seit 24.12.2026 in `ci.sh`): QEMUs
   eigene Emulation (TCG) kennt PCID, INVPCID, `SPEC_CTRL`, `PRED_CMD` und `ARCH_CAPABILITIES` nicht. Drei Starts mit
   `-cpu host` (ohne Schalter; `\ultar\kpti` = `an`; `an-ohne-pcid`), je mit zwölf Prüfprogrammen, darunter `schutztest`,
   `schlaftest`, `fenstertest`, `weckziel`. **24.12.2026, Intel Core Ultra 9 285H (Arrow Lake, wie der Beelink G1), QEMU/KVM,
@@ -233,6 +241,7 @@ OFFEN-PLAN 7.14, 7.15, 7.16.
 
 ## Verlauf
 
+- 24.12.2026: Benutzer-Sicht unter 16 TiB allein für das Programm, Schattentabellen entfallen (Zweig `offen/w4-kern`, 3.16).
 - 21.12.2026: Spekulation je Programm (`PR_SET_SPECULATION_CTRL`, SSBD/STIBP beim Fortsetzen), FSIZE bei
   `ftruncate`/`fallocate`, NICE/RTPRIO und Prüfung fremder Prozesse bei Klasse und Nettigkeit (Zweig
   `offen/sec7-reste`, SEC-7; QEMU/KVM auf dem Bauserver, am Gerät offen).

@@ -5,7 +5,7 @@
 //! What only the firmware's code knows is not made up: where `_STA` is a method there is no `status` file, and
 //! `ultar_code` names every value of the device that would need the code (docs/integration/kernel-device-interfaces.md).
 
-use crate::fs::{DirEnt, Node};
+use crate::fs::{DirEnt, Kind, Node};
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -142,7 +142,7 @@ pub fn node(name: &str, file: Option<&str>) -> Option<Node> {
     let l = devices().iter().find(|l| l.name == name)?;
     match file {
         Some(f) => l.text(f).map(|t| Node::File(Arc::new((t + "\n").into_bytes()))),
-        None => Some(Node::Dir(FILES.iter().filter(|f| l.text(f).is_some()).map(|f| DirEnt { name: String::from(*f), dir: false, size: 0 }).collect())),
+        None => Some(Node::Dir(FILES.iter().filter(|f| l.text(f).is_some()).map(|f| DirEnt::new(*f, Kind::File)).collect())),
     }
 }
 

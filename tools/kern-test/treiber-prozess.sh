@@ -8,19 +8,15 @@
 #  - e1000e: no service is there: the same;
 #  - usb: its service works to the end.
 # START=1 prints when each process had its device, against the start of the service manager and of the kernel.
-# IMG=<start image of a test kernel>, TREIBER_BIN=<dir with the static programs> (else built).
+# IMG=<start image of a test kernel>, GATE_BIN=<dir with the static programs> (else built).
 # Verdict: TREIBER-PROZESS: ALLES OK. Log: $OUT (default out/treiber-prozess.log).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 W=$(mktemp -d "${TMPDIR:-/tmp}/treiber-prozess.XXXXXX"); trap 'rm -rf "$W"' EXIT
 LOG="${OUT:-out/treiber-prozess.log}"; mkdir -p "$(dirname "$LOG")"
 PROGS="ultar-init ultar-tontreiber ultar-usbtreiber ultar-zufallsquelle"
-if [ -z "${TREIBER_BIN:-}" ]; then
-  # shellcheck disable=SC2046
-  RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked --target x86_64-unknown-linux-gnu $(printf -- '-p %s ' $PROGS) \
-    || { echo "TREIBER-PROZESS: FEHLER (build)"; exit 1; }
-  TREIBER_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
-fi
+# shellcheck disable=SC2046
+source tools/kern-test/gate-bin.sh; gate_bin treiber-prozess "${CARGO_TARGET_DIR:-target}" $(printf -- '-p %s ' $PROGS)
 cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mdel -i "$W/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mmd -i "$W/esp.img" ::/ultar ::/etc ::/etc/ultar ::/dienste 2>/dev/null
@@ -37,7 +33,7 @@ args = ["sh", "-c", "/bin/busybox sleep 140; /bin/busybox cat /proc/ultar/pci-gr
 restart = "never"
 T
 mcopy -o -i "$W/esp.img" "$W/treiberprozess" ::/ultar/ && mcopy -o -i "$W/esp.img" "$W/init.toml" ::/etc/ultar/ \
-  && mcopy -o -i "$W/esp.img" "$W"/d/*.toml ::/dienste/ && for p in $PROGS; do mcopy -o -i "$W/esp.img" "$TREIBER_BIN/$p" ::/bin/ || exit 1; done \
+  && mcopy -o -i "$W/esp.img" "$W"/d/*.toml ::/dienste/ && for p in $PROGS; do mcopy -o -i "$W/esp.img" "$BIN/$p" ::/bin/ || exit 1; done \
   || { echo "TREIBER-PROZESS: FEHLER (image)"; exit 1; }
 RP="-device pcie-root-port,bus=pcie.0"
 MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \

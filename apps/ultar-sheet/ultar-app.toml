@@ -29,7 +29,8 @@ multi_window = true
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
 # the person chose there (bus-policy.toml, rule app.sheet). Without a bus entry the cell has no bus at all.
 # `sheet`: the helper's door ([service] below).
-bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "sheet"]
+# print.*: the print dialog.
+bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "sheet"]
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
 # Needed for the [service] program; it does not stay.

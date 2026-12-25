@@ -356,8 +356,15 @@ def latin(m):
 
 # ---- funktion ----------------------------------------------------------------------------------------------------
 
-def editor(m):
+def new_document(m):
+    """The editor with an empty document in front: the tabs of its last window come back (OFFEN-PLAN 11.2)."""
     m.start("editor")
+    m.key("ctrl+t")
+    m.pump(0.5)
+
+
+def editor(m):
+    new_document(m)
     m.type(MARK)
     m.key("ctrl+s")
     m.says("editor-name", ["Save as", "File name"])
@@ -373,7 +380,24 @@ def editor(m):
     m.type(" plus")
     m.key("ctrl+s")
     m.wait("the second save did not arrive", lambda: cat(m, file) == MARK + " plus")
-    return "typed, named, saved, opened again, changed, saved"
+    # unsaved text in a second tab, the window killed: both are there at the next start, without a file named
+    m.key("ctrl+t")
+    m.type("ungesichert 88")
+    m.pump(6)  # (the copy is written at once, the list of tabs every 5 s)
+    m.stop("editor")
+    m.start("editor")
+    m.says("editor-sitzung", ["notiz.txt", "ungesichert 88"])
+    m.key("ctrl+pgup")
+    m.says("editor-sitzung-davor", [MARK.split()[1] + " plus"])
+    m.key("ctrl+pgdn")
+    m.key("ctrl+w")
+    m.says("editor-reiter-frage", ["Save changes"])
+    m.key("shift+tab")  # “Save” has the focus, “Don't save” is before it
+    m.key("ret")
+    m.pump(1)
+    if "ungesichert" in m.read("editor-reiter-zu"):
+        raise Fehler("the tab given up is still there")
+    return "typed, named, saved, opened again, changed, saved; two tabs back after a kill, one closed"
 
 
 def files(m):
@@ -666,7 +690,7 @@ def pick_editor(m):
         raise Fehler("a security frame without a picker")
     doc = f"{AREAS}/documents"
     m.must(f"sh cd {doc} && printf 'gewaehlt 4711' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
-    m.start("editor")
+    new_document(m)
     # cancelled: the window goes, the app stays as it was
     m.key("ctrl+o")
     picker(m, "auswahl-abbruch", ["Choose a file in"])
@@ -773,7 +797,7 @@ def pick_beside_files(m):
     m.start("files", "files://documents")
     own = pickers(m)
     m.start("editor")
-    m.click_text("auswahl-neben-vorn", "New document")  # the keys go to the editor, not to Files
+    m.click_text("auswahl-neben-vorn", "UTF-8")  # the keys go to the editor, not to Files
     m.key("ctrl+o")
     m.wait(f"no picker beside Files: {own}", lambda: len(pickers(m)) == len(own) + 1, 15)
     picker(m, "auswahl-neben", ["Choose a file in"])
@@ -846,7 +870,7 @@ def room(m):
 
 def full(m):
     file = f"{AREAS}/documents/voll.txt"
-    m.start("editor")
+    new_document(m)
     m.type("alt")
     m.key("ctrl+s")
     m.says("voll-name", ["in Documents"])  # (the field's name; its first letter is misread now and then)

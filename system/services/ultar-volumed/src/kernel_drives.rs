@@ -91,10 +91,11 @@ impl VolumeService {
 
     /// Drives that are mounted again without this service, or were pulled out, are no longer
     /// ejected.
-    pub(crate) fn look_at_taken(&mut self, mounted: &[String]) {
+    pub(crate) fn look_at_taken(&mut self, mounted: &[(String, bool)]) {
         let put_in = self.drives.kernel_ejected();
         self.ejected.kernel.retain(|name, _| {
-            !mounted.contains(name) && put_in.as_ref().is_none_or(|names| names.contains(name))
+            !mounted.iter().any(|(mounted, _)| mounted == name)
+                && put_in.as_ref().is_none_or(|names| names.contains(name))
         });
     }
 }
@@ -161,7 +162,7 @@ mod tests {
         assert!(s.state().ejected.is_empty(), "pulled out");
         std::fs::remove_file(root.join("proc/ultar/ausgeworfen")).unwrap();
         taken_by_amal(&mut s);
-        s.look_at_taken(&["usb0-0".to_owned()]);
+        s.look_at_taken(&[("usb0-0".to_owned(), true)]);
         assert!(s.state().ejected.is_empty(), "mounted again");
         std::fs::remove_dir_all(&root).unwrap();
     }

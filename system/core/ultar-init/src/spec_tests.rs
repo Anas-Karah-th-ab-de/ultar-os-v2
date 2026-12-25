@@ -353,6 +353,12 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
             Trigger::Timer(std::time::Duration::from_secs(6 * 3600)),
         ]
     );
+    // devices without a fixed name: every entry of the folder that begins so
+    let sleeps = "manual = true\nrestart = \"on-failure\"\nwake = ";
+    for path in ["/media/*", "/dev/ultar/hci*"] {
+        let spec = ServiceSpec::parse(&file(&format!("{sleeps}[\"path:{path}\"]")), "a").unwrap();
+        assert_eq!(spec.life.wake, vec![Trigger::Path(path.into())]);
+    }
     let plain = ServiceSpec::parse(&file(""), "a").unwrap();
     assert!(plain.life.wake.is_empty() && plain.life.idle_stop.is_none());
     let refused = [
@@ -365,6 +371,8 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
         "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:Net State\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"path:dev/x\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/dev/../etc\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/media/*/x\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/media/**\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:5s\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:10\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:+1h\"]",

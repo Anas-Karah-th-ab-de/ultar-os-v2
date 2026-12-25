@@ -197,12 +197,14 @@ impl Service {
         Ok(true)
     }
 
-    /// One step: wait up to one tick for a request, answer it, poll the lines, publish.
+    /// One step: wait up to one tick for a request, answer it, poll the lines, publish. Without a call
+    /// the lines are polled every five ticks: it may ring a quarter of a second later then.
     pub fn step(&mut self) -> Result<(), BusError> {
         self.follow_settings();
         // While a call is carried over the mesh the voice keeps its 20 ms beat.
         let wait = match &self.relay {
             Some(r) if r.busy() => self.tick.min(Duration::from_millis(10)),
+            _ if self.ring.call.is_none() && self.session.state().calls.is_empty() => self.tick * 5,
             _ => self.tick,
         };
         match self.endpoint.recv_timeout(wait) {

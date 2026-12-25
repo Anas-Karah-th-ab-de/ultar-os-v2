@@ -126,28 +126,15 @@ impl Renderer {
         self.apply_colours(state, output, damage)
     }
 
-    /// Works the presented picture out in the display's colours: only what changed, everything
-    /// when there is none yet (or of another size). Returns the damage to present.
+    /// Works the presented picture out in the display's colours. Returns the damage to present.
     fn apply_colours(&mut self, state: &State, o: &Output, damage: Vec<Rect>) -> Vec<Rect> {
         let before = self.coloured.remove(&o.id.0);
-        let Some(table) = state.session.manage.pictures.colours(o.id) else {
+        let table = state.session.manage.pictures.colours(o.id);
+        let Some((table, from)) = table.zip(self.frame(o.id.0)) else {
             return damage;
         };
-        let Some(from) = self.frame(o.id.0) else {
-            return damage;
-        };
-        let same = |i: &Image| (i.width(), i.height()) == (from.width(), from.height());
-        let (mut to, damage) = match before.filter(same) {
-            Some(to) => (to, damage),
-            None => match Image::new(from.width(), from.height(), 0) {
-                Some(to) => (to, vec![from.bounds()]),
-                None => return damage,
-            },
-        };
-        for area in &damage {
-            table.copy(from, &mut to, area);
-        }
-        self.coloured.insert(o.id.0, to);
+        let (picture, damage) = table.present(from, before, damage);
+        self.coloured.extend(picture.map(|p| (o.id.0, p)));
         damage
     }
 

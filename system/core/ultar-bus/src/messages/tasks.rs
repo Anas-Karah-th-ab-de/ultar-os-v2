@@ -168,14 +168,14 @@ pub enum Start {
 pub struct Service {
     /// Name in the service files.
     pub name: String,
-    /// State word of the service manager (`running`, `stopped`, …;
+    /// State word of the service manager (`running`, `resting`, `stopped`, …;
     /// `crate::messages::init::ServiceState::word`).
     pub state: String,
     /// Main process while it runs (0 otherwise).
     pub pid: u32,
     /// User id it runs as.
     pub uid: u32,
-    /// Starts after the first one.
+    /// Starts after the first one that were not a wake from its rest.
     pub restarts: u32,
     /// How it is started.
     pub start: Start,

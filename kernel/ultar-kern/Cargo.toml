@@ -82,7 +82,9 @@ ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps", "
 ultar-sysfilter = { path = "../../system/core/ultar-sysfilter" }
 # checksum per block of the encrypted data partition (crypt.rs; P3.6, pure, host-tested)
 ultar-integritaet = { path = "../../system/core/ultar-integritaet" }
-# data partition decryption (crypt.rs): reviewed RustCrypto ciphers, software AES (aes_force_soft)
+# data partition decryption (crypt.rs): the processor's AES and SHA instructions, checked against known answers ...
+ultar-krypto-ni = { path = "../../drivers/kernel/krypto-ni" }
+# ... and where it has none, reviewed RustCrypto ciphers, software AES (aes_force_soft)
 aes = { version = "0.8", default-features = false, features = ["zeroize"] }
 xts-mode = { version = "0.5", default-features = false }
 

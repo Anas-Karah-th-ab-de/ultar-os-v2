@@ -1,28 +1,34 @@
-//! Shared mappings of files (`MAP_SHARED`, docs/integration/kern-wine.md): while any process maps a file
-//! shared, the file has one memory object; every mapping (in any process) maps its pages, so a write
-//! through one mapping is seen by every other mapping and by `read`, and `write` reaches the mappings.
+//! Mappings of files (docs/integration/kern-wine.md): while any process maps a file shared, the file has one
+//! memory object; every mapping (in any process) maps its pages, so a write through one mapping is seen by
+//! every other mapping and by `read`, and `write` reaches the mappings.
 //!
 //! The file system stores whole files (fs::store_file). The object is written to the file by `msync`,
-//! by `munmap` and when its last mapping goes away (also at the end of a process). A process that also
-//! holds the file open gets the stored bytes into its descriptors, so their close does not put back
-//! an older copy.
+//! `fsync`, by `munmap` and when its last mapping goes away (also at the end of a process); whoever holds
+//! the file open sees the stored bytes, so no close puts back an older copy.
+//!
+//! An object belongs to the file, not to a path ([`Node`]): it is stored where the file is by then, and
+//! nowhere when the file was removed or replaced. Before 24.12.2026 it went by the path of the `open`:
+//! the old name came back after a rename, and the mapping of a replaced file was written over the new one.
+//!
+//! Private read-only mappings (a library's code) share one object as well ([`object_same`]). It is a copy
+//! of what the file was: when the file changes, the mappings keep their copy and the file forgets it.
 
 use crate::memfd::MemObj;
-use crate::ofile::OpenFile;
-use crate::proc::{FdKind, Proc};
-use alloc::string::String;
-use alloc::sync::Arc;
+use crate::ofile::{Node, OpenFile};
+use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 use spin::Mutex;
 
-/// One mapped file: its path, its object, and whether a writable mapping ever existed.
+/// One mapped file: which one, its object, and whether a writable mapping ever existed.
 struct Entry {
-    path: String,
+    node: Arc<Node>,
     obj: Arc<MemObj>,
+    /// Somebody mapped it shared: the object holds the file's bytes. Else it is a copy of them.
+    shared: bool,
     written: bool,
     /// The file content last found equal to the object (`object_same`): the same bytes of the same
     /// open file are not compared again while they exist.
-    checked: alloc::sync::Weak<Vec<u8>>,
+    checked: Weak<Vec<u8>>,
     /// A file that is not held in memory (`ofile/large.rs`): the pages come from it when they are first
     /// used, and what a mapping changed goes back into it page by page.
     large: Option<Arc<OpenFile>>,
@@ -30,39 +36,45 @@ struct Entry {
 
 static FILES: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
-/// The object of the file `path` (made from `data`, the file's bytes, if no mapping exists yet).
-/// `None`: no memory.
-pub fn object(path: &str, data: &[u8], writable: bool) -> Option<Arc<MemObj>> {
+fn of<'a>(l: &'a mut [Entry], node: &Arc<Node>, shared: bool) -> Option<&'a mut Entry> {
+    l.iter_mut().find(|e| e.shared == shared && Arc::ptr_eq(&e.node, node))
+}
+
+/// The object of the file `node` for a shared mapping (made by `make` if there is none yet). `None`: no
+/// memory.
+fn shared_with(node: &Arc<Node>, writable: bool, large: Option<&Arc<OpenFile>>, make: impl FnOnce() -> Option<MemObj>) -> Option<Arc<MemObj>> {
     let mut l = FILES.lock();
-    if let Some(e) = l.iter_mut().find(|e| e.path == path) {
+    if let Some(e) = of(&mut l, node, true) {
         e.written |= writable;
         return Some(e.obj.clone());
     }
-    let obj = Arc::new(MemObj::new(false));
+    let obj = Arc::new(make()?);
+    if !crate::mem::try_reserve(&mut l, 1) {
+        return None;
+    }
+    l.push(Entry { node: node.clone(), obj: obj.clone(), shared: true, written: writable, checked: Weak::new(), large: large.cloned() });
+    Some(obj)
+}
+
+/// An object that holds a copy of `data`.
+fn copy_of(data: &[u8]) -> Option<MemObj> {
+    let obj = MemObj::new(false);
     obj.set_size(data.len() as u64).ok()?;
     if !data.is_empty() {
         obj.write(0, data).ok()?;
     }
-    if !crate::mem::try_reserve(&mut l, 1) {
-        return None;
-    }
-    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new(), large: None });
     Some(obj)
 }
 
+/// The object of the file `node` (made from `data`, the file's bytes, if no shared mapping exists yet).
+/// `None`: no memory.
+pub fn object(node: &Arc<Node>, data: &[u8], writable: bool) -> Option<Arc<MemObj>> {
+    shared_with(node, writable, None, || copy_of(data))
+}
+
 /// The object of a file that is not held in memory (`of`, its description), as [`object`].
-pub fn object_large(path: &str, of: &Arc<OpenFile>, writable: bool) -> Option<Arc<MemObj>> {
-    let mut l = FILES.lock();
-    if let Some(e) = l.iter_mut().find(|e| e.path == path) {
-        e.written |= writable;
-        return Some(e.obj.clone());
-    }
-    let obj = Arc::new(large_pages(of)?);
-    if !crate::mem::try_reserve(&mut l, 1) {
-        return None;
-    }
-    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new(), large: Some(of.clone()) });
-    Some(obj)
+pub fn object_large(of: &Arc<OpenFile>, writable: bool) -> Option<Arc<MemObj>> {
+    shared_with(of.node(), writable, Some(of), || large_pages(of))
 }
 
 /// An object over the pages of the large file `of` as it is now.
@@ -91,31 +103,27 @@ fn store_large(obj: &MemObj, of: &OpenFile) -> bool {
     of.sync_spooled() != Some(false)
 }
 
-/// The object for a private read-only mapping of the file `path` whose content is `data`: the pages
+/// The object for a private read-only mapping of the file `node` whose content is `data`: the pages
 /// of one object serve every such mapping in every process (a library's code is in memory once, not
 /// once per process – G1 16.12.2026: each WebKit process held its own 118 MiB copy of its library).
-/// An object already there serves only while its bytes are exactly `data` (the file may have been
-/// replaced since): `None` then, and the caller makes a private copy as before.
-pub fn object_same(path: &str, data: &Arc<Vec<u8>>) -> Option<Arc<MemObj>> {
-    {
-        let mut l = FILES.lock();
-        if let Some(e) = l.iter_mut().find(|e| e.path == path) {
-            if e.checked.upgrade().is_some_and(|c| Arc::ptr_eq(&c, data)) {
-                return Some(e.obj.clone());
-            }
-            let obj = e.obj.clone();
-            drop(l);
-            if !same(&obj, data) {
+/// An object already there serves only while its bytes are exactly `data` (the kernel itself may have
+/// stored the file anew): `None` then, and the caller makes a private copy as before.
+pub fn object_same(node: &Arc<Node>, data: &Arc<Vec<u8>>) -> Option<Arc<MemObj>> {
+    let known = of(&mut FILES.lock(), node, false).map(|e| (e.obj.clone(), e.checked.upgrade()));
+    let obj = match known {
+        Some((obj, Some(seen))) if Arc::ptr_eq(&seen, data) => return Some(obj),
+        Some((obj, _)) if same(&obj, data) => obj,
+        Some(_) => return None,
+        None => {
+            let obj = Arc::new(copy_of(data)?);
+            let mut l = FILES.lock();
+            if !crate::mem::try_reserve(&mut l, 1) {
                 return None;
             }
-            let mut l = FILES.lock();
-            if let Some(e) = l.iter_mut().find(|e| Arc::ptr_eq(&e.obj, &obj)) {
-                e.checked = Arc::downgrade(data);
-            }
-            return Some(obj);
+            l.push(Entry { node: node.clone(), obj: obj.clone(), shared: false, written: false, checked: Weak::new(), large: None });
+            obj
         }
-    }
-    let obj = object(path, data, false)?;
+    };
     if let Some(e) = FILES.lock().iter_mut().find(|e| Arc::ptr_eq(&e.obj, &obj)) {
         e.checked = Arc::downgrade(data);
     }
@@ -140,23 +148,9 @@ fn same(obj: &MemObj, data: &[u8]) -> bool {
     true
 }
 
-/// The object of `path` while the file is mapped shared somewhere.
-pub fn live(path: &str) -> Option<Arc<MemObj>> {
-    if FILES.lock().is_empty() {
-        return None;
-    }
-    FILES.lock().iter().find(|e| e.path == path).map(|e| e.obj.clone())
-}
-
-/// Whether a file below the directory `at` is mapped.
-pub fn mapped_below(at: &str) -> bool {
-    let below = alloc::format!("{at}/");
-    FILES.lock().iter().any(|e| e.path.starts_with(&below))
-}
-
-/// The path of a file object (`None`: `obj` is a memory object of `memfd_create`, not a file).
-fn path_of(obj: &Arc<MemObj>) -> Option<(String, Option<Arc<OpenFile>>)> {
-    FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.large.clone()))
+/// The object of the file `node` while it is mapped shared somewhere: it holds the current bytes.
+pub fn live(node: &Arc<Node>) -> Option<Arc<MemObj>> {
+    of(&mut FILES.lock(), node, true).map(|e| e.obj.clone())
 }
 
 /// The bytes of a file object as one stored file. `None`: they could not all be read (no
@@ -173,15 +167,29 @@ fn content(obj: &MemObj) -> Option<Arc<Vec<u8>>> {
     }
 }
 
-/// Write the file objects mapped in `[va, va + len)` of the caller to their files (`msync`, `munmap`); the
-/// descriptors of the caller that hold such a file take the stored bytes.
-pub fn sync_range(va: u64, len: u64) {
+/// Stores the file `node` from its object; its open descriptions have the bytes then.
+fn store(node: &Node, obj: &MemObj, large: Option<&Arc<OpenFile>>) -> bool {
+    match large {
+        // (emptied with `O_TRUNC` since, it is a file held in memory)
+        Some(of) if of.spooled() => store_large(obj, of),
+        _ => content(obj).is_some_and(|bytes| node.store_mapped(bytes)),
+    }
+}
+
+/// `fsync` of the file `node`: what its mappings changed is stored, too. `None`: nobody maps it writable.
+pub fn sync_node(node: &Arc<Node>) -> Option<bool> {
+    let (obj, large) = of(&mut FILES.lock(), node, true).filter(|e| e.written).map(|e| (e.obj.clone(), e.large.clone()))?;
+    Some(store(node, &obj, large.as_ref()))
+}
+
+/// Write the file objects mapped in `[va, va + len)` of the caller to their files (`msync`, `munmap`).
+/// `false`: one could not be stored.
+pub fn sync_range(va: u64, len: u64) -> bool {
     if FILES.lock().is_empty() {
-        return;
+        return true;
     }
     // the objects are looked up under the process lock, stored without it (the file system may wait
-    // for a disk that a driver process serves - that wait needs the process lock, proc::lend), and
-    // the caller's descriptors learn the stored content under the lock again
+    // for a disk that a driver process serves - that wait needs the process lock, proc::lend)
     let objs: Vec<Arc<MemObj>> = crate::syscall::with(|p| {
         p.space()
             .shared
@@ -195,28 +203,15 @@ pub fn sync_range(va: u64, len: u64) {
             .collect()
     })
     .unwrap_or_default();
+    let mut whole = true;
     for o in objs {
-        let Some((path, large)) = path_of(&o) else { continue };
-        if let Some(of) = large {
-            store_large(&o, &of);
-            continue;
-        }
-        let Some(bytes) = content(&o) else { continue };
-        if crate::fs::store_file(&path, bytes.clone()) {
-            crate::syscall::with(|p| refresh_fds(p, &path, &bytes));
+        // (`None`: a memory object of `memfd_create`, not a file)
+        let file = FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, &o)).map(|e| (e.node.clone(), e.large.clone()));
+        if let Some((node, large)) = file {
+            whole &= store(&node, &o, large.as_ref());
         }
     }
-}
-
-/// Descriptors of `p` on `path` hold the stored bytes and nothing left to store.
-fn refresh_fds(p: &mut Proc, path: &str, bytes: &Arc<Vec<u8>>) {
-    for d in p.g.fds.iter_mut().flatten() {
-        if let FdKind::File { of, path: fp, .. } = &d.kind {
-            if fp == path {
-                of.stored(bytes.clone());
-            }
-        }
-    }
+    whole
 }
 
 /// Set when a file object lost its last mapping: `settle` stores and forgets it.
@@ -239,45 +234,49 @@ pub fn settle() {
     if !ENDED.swap(false, core::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    type Ended = (String, Arc<MemObj>, bool, Option<Arc<OpenFile>>);
+    type Ended = (Arc<Node>, Arc<MemObj>, bool, Option<Arc<OpenFile>>);
     let ended: Vec<Ended> =
-        FILES.lock().iter().filter(|e| e.obj.map_count() == 0).map(|e| (e.path.clone(), e.obj.clone(), e.written, e.large.clone())).collect();
-    for (path, obj, written, large) in ended {
-        // stored first, forgotten after: in between a `read` of the path still sees the object
-        if let Some(of) = &large {
-            if written {
-                store_large(&obj, of);
-            }
-        } else if written {
-            if let Some(bytes) = content(&obj) {
-                crate::fs::store_file(&path, bytes);
-            }
+        FILES.lock().iter().filter(|e| e.obj.map_count() == 0).map(|e| (e.node.clone(), e.obj.clone(), e.written, e.large.clone())).collect();
+    for (node, obj, written, large) in ended {
+        // stored first, forgotten after: in between a `read` of the file still sees the object
+        if written {
+            store(&node, &obj, large.as_ref());
         }
-        let mut l = FILES.lock();
-        // mapped again meanwhile: the entry stays, its new last mapping stores it
-        if let Some(i) = l.iter().position(|e| Arc::ptr_eq(&e.obj, &obj) && e.obj.map_count() == 0) {
-            let gone = l.swap_remove(i);
-            drop(l);
-            // (the last description of a large file may go with it: that stores to the disk)
-            drop(gone);
-        }
+        forget(|e| Arc::ptr_eq(&e.obj, &obj) && e.obj.map_count() == 0);
+    }
+}
+
+/// Forgets the entry that `which` finds. (`settle`: mapped again meanwhile, the entry stays, its new last
+/// mapping stores it.)
+fn forget(which: impl Fn(&Entry) -> bool) {
+    let mut l = FILES.lock();
+    if let Some(i) = l.iter().position(which) {
+        let gone = l.swap_remove(i);
+        drop(l);
+        // (the last description of a large file may go with it: that stores to the disk)
+        drop(gone);
+    }
+}
+
+/// The file `node` gets other bytes than it had: who has it mapped privately keeps the copy.
+fn changes(node: &Arc<Node>) {
+    if !FILES.lock().is_empty() {
+        forget(|e| !e.shared && Arc::ptr_eq(&e.node, node));
     }
 }
 
 /// `write` on a descriptor of a mapped file: the mappings see the bytes too.
-pub fn wrote(path: &str, pos: u64, data: &[u8]) {
-    if let Some(o) = live(path) {
-        let end = pos + data.len() as u64;
-        if end > o.size() && o.set_size(end).is_err() {
-            return;
-        }
+pub fn wrote(node: &Arc<Node>, pos: u64, data: &[u8]) {
+    changes(node);
+    if let Some(o) = live(node) {
         let _ = o.write(pos, data);
     }
 }
 
-/// `ftruncate` on a descriptor of a mapped file: the object takes the new size.
-pub fn truncated(path: &str, len: u64) {
-    if let Some(o) = live(path) {
-        let _ = o.set_size(len);
+/// `ftruncate` on a descriptor of a mapped file, or `O_TRUNC`: the object has the new size at once.
+pub fn truncated(node: &Arc<Node>, len: u64) {
+    changes(node);
+    if let Some(o) = live(node) {
+        let _ = o.resize(len);
     }
 }

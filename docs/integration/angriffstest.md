@@ -1,6 +1,6 @@
 # Angriffstest und Vergleich mit Ubuntu – `tools/angriffstest`
 
-Stand: 12.12.2026 · geprüft gegen `main` fac2087d (Zweig `claude/project-thread-gqbaia`, AT-2) · Beleg: QEMU (Ubuntu-Seite mit App-Angriff lokal unter TCG am 12.12.2026 gemessen; Ultars App-Seite lokal unter TCG mit `launcher-e2e.sh`; die Netzseite von Ultar und beide zusammen erst im Workflow `vergleich.yml`)
+Stand: 24.12.2026 (Welle 4, Zweig `offen/w4-kette`: dritte Seite Ubuntu Desktop und Auswertung bis vier Spalten; Beleg Linux, die Messung des Desktops steht aus) / 12.12.2026 · geprüft gegen `main` fac2087d (Zweig `claude/project-thread-gqbaia`, AT-2) · Beleg: QEMU (Ubuntu-Seite mit App-Angriff lokal unter TCG am 12.12.2026 gemessen; Ultars App-Seite lokal unter TCG mit `launcher-e2e.sh`; die Netzseite von Ultar und beide zusammen erst im Workflow `vergleich.yml`)
 
 ## Zweck
 
@@ -22,11 +22,13 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
 | Start einer Seite, Netz, Angriffe, Ergebnis je System (`ultar`, `ubuntu`); Modus `instanz` = nur starten und warten | `tools/angriffstest/vergleich.sh` |
 | Zusätzliche Proben des Angreifers (UDP-Dienste, ICMP „unerreichbar“, erste Zeile offener Ports, ARP danach), Auslesen der Ubuntu-Messung, Tabelle beider Seiten | `tools/angriffstest/vergleich.py` |
 | Ubuntus eigene Sicht (lauschende Sockel, Prozesse und ihre Benutzer ohne Kern-Fäden und ohne cloud-init, Setuid-Dateien, Seccomp eines Nutzerprogramms, nftables/ufw), als cloud-init-`runcmd`, liest nur; danach der App-Angriff als Benutzer `ubuntu` (Programm aus `~/Downloads`, Opfer: ein anderes Programm der Person mit Daten in `~/.local/share/anderes-programm`, Dokument `~/secret`, Autostart `~/.config/autostart`, Dienst: sshd auf 127.0.0.1:22, Steuer-Sockel `/run/systemd/private` und `/run/udev/control`) | `tools/angriffstest/ubuntu-innen.py` |
+| Dritte Seite Ubuntu Desktop (seit 24.12.2026): prüft die ISO gegen Canonicals signierte Liste und lässt ihren eigenen Installer einmal eine Platte machen (ohne Netz, jede Antwort wie angeboten, „default selection“); dazu die Messung als Dienst des ersten Starts und die Kernmeldungen auf der seriellen Schnittstelle. Die Antworten schreibt `vergleich.py desktop-antworten` | `tools/angriffstest/ubuntu-desktop.sh` |
 | Ultars eigene Sicht im selben Lauf (seit 24.12.2026): welche Dienste nach dem Start laufen (`ultar-init` meldet `start`/`exit` auf der seriellen Konsole) gegen ihre Dienstdateien – Benutzer, Kern-Rechte, Systemaufruf-Filter, Netz; ohne Eingriff ins geprüfte System. Zählt Dienste, nicht deren Kinder und App-Zellen | `vergleich.py ultar-innen` (`selbsttest` im CI-Job `gate`) |
 | Das angreifende Programm (`ultar-launcher-testapp attack`, statisch): Daten, Umgebung, Speicher und Ende eines anderen Programms, sichtbare Prozesse (ohne sich, seine Vorfahren und Linux-Kern-Fäden), Dateien und Autostart der Person, Dienst auf dem Loopback, root, Namensraum, Einhängen, Systemdateien, Steuer-Sockel, 64 Prozesse | `system/core/ultar-launcher/tests/helpers/attack.rs` |
 | Ultars Seite des App-Angriffs: `launchtest` installiert es als Store-App (`store.evil`, Grenzen `pids = 16`, `memory_mb = 64`) mit derselben Liste; Netz-Namensräume sind wie ab Werk Pflicht | `system/core/ultar-launcher/examples/launchtest/checks.rs`, `tools/kern-test/launcher-e2e.sh` |
 | Netzangriffe, die auch der Kern-Test nutzt (Scan aller 65535 TCP-Ports mit RST-Zählung und Ping, kaputte Rahmen, ARP-/SYN-Flut) | `tools/kern-test/angriff.py` |
-| Workflow: Ubuntu, dann Ultar (Platte mit `make-vmware.sh`, `CHECK=0`), Tabelle in die Zusammenfassung, Artefakt `vergleich` (90 Tage) | `.github/workflows/vergleich.yml` |
+| Workflow: Ubuntu Server, Ubuntu Desktop (wenn seine ISO auf dem Runner liegt), dann Ultar (Platte mit `make-vmware.sh`, `CHECK=0`), Tabelle in die Zusammenfassung, Artefakt `vergleich` (90 Tage) | `.github/workflows/vergleich.yml` |
+| Tabelle (`vergleich.py bericht`): eine Spalte je Seite; das angreifende Programm in einer zweiten Tabelle, eine Spalte je Weg: Ultar als Store-App, Ultar als Linux-Programm hinter `ultar-foreign` (Zeilen `ATTACK …` in `out/vergleich/ultar-fremd-app.log`, sobald ein Lauf sie schreibt, OFFEN-PLAN 7.22 a), Ubuntu Server und Desktop als Programm der Person | `tools/angriffstest/vergleich.py` |
 | Prompt für Agenten (englisch, Version 1) | `tools/angriffstest/prompt.md` |
 | Webseite: Seite `security/test` (Regeln, Ablauf, Prompt, Belege mit Quelltext-Verweisen), Abschnitt `vergleich` auf `/why/` aus `site-src/vergleich.json`, Hinweise auf Start, Sicherheit, Menü „Hilfe“, Fußzeile, Neuigkeiten, `llms.txt`; `prompt.txt` je Sprache und `/.well-known/security.txt` schreibt `sitegen.py` | `tools/release/site-src/pages.py`, `sitegen.py` |
 
@@ -37,6 +39,17 @@ Namensraum hat keine Route nach draußen. Maschine: q35, OVMF, e1000, 2 GiB, 2 P
 dem Lauf verworfen wird. Ubuntu bekommt über cloud-init nichts außer der Messung (kein Paket, kein Schlüssel, kein
 Kennwort); das Abbild wird über `SHA256SUMS` mit Canonicals Signatur (`ubuntu-cloudimage-keyring`) geprüft, die
 Ausgabe ist fest (`release-20261129`, `UBUNTU_RELEASE=` ändert sie).
+
+Ubuntu Desktop: nichts wird geladen. Einmal je Rechner ablegen (Inhaber, von `releases.ubuntu.com/26.04`), danach misst jeder Montagslauf
+die dritte Spalte; der Installer läuft nur beim ersten Mal, seine Platte bleibt neben der ISO liegen (`UBUNTU_DESKTOP_ISO`, Variable
+`ULTAR_UBUNTU_DESKTOP_ISO`, für einen anderen Ort):
+
+```
+~/.cache/ultar-vergleich/ubuntu-26.04-desktop-amd64.iso      und daneben SHA256SUMS, SHA256SUMS.gpg
+```
+
+Ohne ISO: `VERGLEICH ubuntu-desktop: NICHT GEMESSEN`, die Tabelle sagt es, der Lauf bleibt grün. Die Maschine hat dafür 4 GiB (Canonicals
+Mindestmaß); gemessen wird am Anmeldebild, niemand ist angemeldet – wie Ultar hinter seinem Sperrbild.
 
 Ablauf je Seite: Adresse abwarten → Ubuntu: Messung abwarten (`VERGLEICH-INNEN-END` auf der seriellen Konsole),
 Ultar: 120 s (KVM) bzw. 480 s (TCG) für Dienste und Sperrbildschirm → `scan` → `udp` → `banner` der offenen Ports →
@@ -51,7 +64,8 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
 - Läuft montags 03:43 UTC, von Hand und in Pull Requests, die `tools/angriffstest/` oder den Workflow ändern; in
   `tools/ci/betroffen.py` ist `tools/angriffstest/` ein Bereich ohne Jobs der Haupt-CI.
 - Ungleiche Ausgaben, offen benannt: Ultar = installierte **Desktop**-Platte, Ubuntu = **Server**-Cloud-Abbild (SSH
-  ab Werk an). Ubuntu Desktop (mDNS, CUPS) ist nicht gemessen und wird nicht behauptet.
+  ab Werk an). Ubuntu Desktop (mDNS, CUPS) ist noch nie gemessen (auf server1 liegt keine ISO, 24.12.2026) und wird nicht behauptet.
+- Der App-Angriff auf den Dienst eines anderen nimmt auf dem Desktop den Druckdienst (127.0.0.1:631), wenn kein `sshd` lauscht.
 - Innen gemessen wird nur Ubuntu. Die Ultar-Zeilen „Prozesse als root“, „Setuid“, „Systemaufruf-Filter“ und
   „Brandmauer ab Werk“ auf `/why/` stammen aus den vorhandenen Belegen (`init-e2e.sh` mit `/proc/ultar/rechte`,
   `filtertest`, Brandmauer-Datei; Setuid: der Kern beachtet das Bit beim `execve` nicht, `kernel/ultar-kern/src/perm.rs`)
@@ -114,6 +128,9 @@ seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `la
   seitliches Rollen, beide Abschnitte da; arabisch steht die SSH-Kennung jetzt in einer Richtungs-Isolierung (sonst
   drehten sich ihre Klammern).
 - `tools/ci/betroffen.py --selbsttest` grün; `bash -n vergleich.sh`.
+- `vergleich.py selbsttest` (im Job `gate`, 24.12.2026): Tabelle mit zwei und drei Seiten und mit der Fremd-App, jede Zeile so breit wie ihr Kopf;
+  die Antworten für den Installer sind lesbar, tragen die Messung unverändert und verlangen kein Netz. **Nicht gelaufen:** der Installer von
+  Ubuntu Desktop und die Messung danach (keine ISO).
 
 ## Offen
 
@@ -130,3 +147,5 @@ OFFEN-PLAN 7.22, B30.
 - 12.12.2026: `dnsmasq --dhcp-ignore-clid` (Ubuntus initramfs nahm sonst unter TCG die einzige Adresse mit anderer
   Client-Kennung).
 - 12.12.2026 (AT-3): erste Messung beider Seiten im selben Lauf (48978452471) auf `/why/`.
+- 24.12.2026 (Welle 4): Ubuntu Desktop als dritte Seite, sobald seine ISO auf dem Runner liegt; Auswertung für zwei bis drei Seiten und für das
+  angreifende Programm als Linux-Programm.

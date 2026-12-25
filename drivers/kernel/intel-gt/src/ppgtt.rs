@@ -27,6 +27,11 @@ const HUGE: u64 = 1 << 7;
 /// The entry maps to nothing: writes are dropped, reads return zero (`XE_PTE_NULL`).
 const NULL: u64 = 1 << 9;
 const ADDR: u64 = 0x000f_ffff_ffff_f000;
+/// Marks an address given to [`Ppgtt::map_cached`] as an offset into the chip's own memory (the stolen memory
+/// that holds the firmware's picture on bare metal) instead of a page of RAM: `XE_PPGTT_PTE_DM`, graphics
+/// 12.70 and later. Such a page is not reported as memory ([`Ppgtt::lookup`], [`Ppgtt::mapped`]): it does
+/// not belong to the device's IOMMU domain, and whatever RAM has that number is not meant.
+pub const DEVICE_MEMORY: u64 = 1 << 11;
 /// The highest level whose entries may map their span themselves (1 GiB).
 const MAX_HUGE_LEVEL: u32 = 2;
 /// Cache attribute index 3 of Xe_LPG: write-back, and the GT keeps the CPU's caches coherent.
@@ -111,6 +116,9 @@ fn collect(mem: &mut impl Tables, table: u64, level: u32, out: &mut Vec<(u64, u6
     for i in 0..512 {
         let entry = mem.read(table, i);
         if entry & PRESENT == 0 || entry & NULL != 0 {
+            continue;
+        }
+        if level == 0 && entry & DEVICE_MEMORY != 0 {
             continue;
         }
         if level > 0 && entry & HUGE == 0 {
@@ -259,8 +267,8 @@ impl Ppgtt {
         Ok(Some(table))
     }
 
-    /// Maps the memory pages `phys` (page-aligned addresses) at `va` and following. Refuses a
-    /// range that is mapped already.
+    /// Maps the memory pages `phys` (page-aligned addresses, those of the chip's own memory with
+    /// [`DEVICE_MEMORY`]) at `va` and following. Refuses a range that is mapped already.
     pub fn map(&mut self, mem: &mut impl Tables, va: u64, phys: &[u64]) -> Result<()> {
         self.map_cached(mem, va, phys, PAT_WB_COHERENT).map(|_| ())
     }
@@ -278,7 +286,7 @@ impl Ppgtt {
             return Err(Error::Invalid("PPGTT cache attribute"));
         }
         check(va, phys.len() as u64)?;
-        if phys.iter().any(|p| p & !ADDR != 0) {
+        if phys.iter().any(|p| p & !(ADDR | DEVICE_MEMORY) != 0) {
             return Err(Error::Invalid("PPGTT page address"));
         }
         self.make_room(mem, va, va + phys.len() as u64 * PAGE)?;
@@ -467,7 +475,7 @@ impl Ppgtt {
         out
     }
 
-    /// The memory page mapped at `va`, if any.
+    /// The page of RAM mapped at `va`, if any.
     pub fn lookup(&mut self, mem: &mut impl Tables, va: u64) -> Option<u64> {
         if va >= ADDRESS_SPACE {
             return None;
@@ -479,7 +487,7 @@ impl Ppgtt {
                 return None;
             }
             if level == 0 {
-                return Some(entry & ADDR);
+                return (entry & DEVICE_MEMORY == 0).then_some(entry & ADDR);
             }
             if entry & HUGE != 0 {
                 let base = entry & ADDR & !(span(level) - 1);

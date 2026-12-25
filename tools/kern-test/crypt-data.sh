@@ -7,6 +7,10 @@
 # Needs: cryptsetup, sudo, mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# the mapping ultar-crypt-t is one for the whole computer: a gate of another runner on it waits (the lock is on the program
+# file, which every user may read)
+exec 7<"$(command -v cryptsetup)"
+flock -w 900 7 || { echo "UMGEBUNG: another gate of this computer has kept the LUKS test mapping for 15 minutes"; exit 75; }
 W="$(mktemp -d)"
 trap 'sudo -n cryptsetup close ultar-crypt-t 2>/dev/null || true; rm -rf "$W"' EXIT
 # a command that stops the script under `set -e` writes its own FAIL line (CI 21.12.2026: a missing TEMPO line
@@ -17,37 +21,42 @@ head -c 64 /dev/urandom > "$W/key"
 HEX=$(od -An -tx1 -v "$W/key" | tr -d ' \n')
 mkdir "$W/tree"; echo "ultar luks probe" > "$W/tree/probe.txt"
 mke2fs -q -t ext4 -d "$W/tree" "$W/plain.img" 48M
-truncate -s 64M "$W/luks.img"
-printf '%s' "$PASS" | cryptsetup luksFormat --batch-mode --type luks2 --cipher aes-xts-plain64 --key-size 512 \
-  --sector-size 512 --pbkdf argon2id --pbkdf-memory 1024 --pbkdf-force-iterations 4 \
-  --volume-key-file "$W/key" --key-file=- "$W/luks.img"
-printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
-sudo -n dd if="$W/plain.img" of=/dev/mapper/ultar-crypt-t bs=1M conv=fsync status=none
-sudo -n cryptsetup close ultar-crypt-t
-python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/luks.img"
-QARGS="-drive file=$W/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=300 \
-  timeout 600 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/crypttest $HEX" > "$W/log" 2>&1 || true
 fail=0
-grep -aq "CRYPTTEST: ALLES OK" "$W/log" || { echo "FAIL  CRYPTTEST"; grep -a "FEHLER\|ok  \|crypt" "$W/log" | tail -25; fail=1; }
-grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
-dd if="$W/disk.img" of="$W/luks.img" bs=512 skip=2048 count=$(( $(stat -c %s "$W/luks.img") / 512 )) conv=notrunc status=none
-printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
-sudo -n e2fsck -y -E journal_only /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
-sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || { echo "FAIL  e2fsck in the volume"; sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t 2>&1 | tail -8; fail=1; }
-sudo -n debugfs -R "cat /neu.txt" /dev/mapper/ultar-crypt-t 2>/dev/null | grep -q "verschluesselt" || { echo "FAIL  the kernel's file is not in the volume"; fail=1; }
-sudo -n cryptsetup close ultar-crypt-t
-grep -aq "geschrieben im Ultar-Kern" "$W/disk.img" && { echo "FAIL  plain text on the disk"; fail=1; }
-[ "$fail" = 0 ] || { tail -30 "$W/log"; exit 1; }
-echo "ok    CRYPTTEST: ALLES OK (LUKS2 data partition: locked, wrong key refused, read and write, host reads it back)"
+# 1) twice: with the processor's own AES and SHA instructions (ultar-krypto-ni) and on a processor without them
+# (software) – the host's dm-crypt is the judge of both
+for wie in "AES-NI max,+smep,+smap" "software max,+smep,+smap,-aes,-sha-ni"; do
+  truncate -s 0 "$W/luks.img"; truncate -s 64M "$W/luks.img"
+  printf '%s' "$PASS" | cryptsetup luksFormat --batch-mode --type luks2 --cipher aes-xts-plain64 --key-size 512 \
+    --sector-size 512 --pbkdf argon2id --pbkdf-memory 1024 --pbkdf-force-iterations 4 \
+    --volume-key-file "$W/key" --key-file=- "$W/luks.img"
+  printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
+  sudo -n dd if="$W/plain.img" of=/dev/mapper/ultar-crypt-t bs=1M conv=fsync status=none
+  sudo -n cryptsetup close ultar-crypt-t
+  python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/luks.img"
+  CPU=${wie#* } QARGS="-drive file=$W/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=300 \
+    timeout 600 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "/bin/crypttest $HEX" > "$W/log" 2>&1 || true
+  grep -aq "CRYPTTEST: ALLES OK" "$W/log" || { echo "FAIL  CRYPTTEST"; grep -a "FEHLER\|ok  \|crypt" "$W/log" | tail -25; fail=1; }
+  grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
+  grep -aq "\[crypt\] /data: AES ${wie%% *}," "$W/log" || { echo "FAIL  the kernel did not take the cipher path ${wie%% *}: $(grep -am1 "\[crypt\] /data" "$W/log" || true)"; fail=1; }
+  dd if="$W/disk.img" of="$W/luks.img" bs=512 skip=2048 count=$(( $(stat -c %s "$W/luks.img") / 512 )) conv=notrunc status=none
+  printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
+  sudo -n e2fsck -y -E journal_only /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
+  sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || { echo "FAIL  e2fsck in the volume"; sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t 2>&1 | tail -8; fail=1; }
+  sudo -n debugfs -R "cat /neu.txt" /dev/mapper/ultar-crypt-t 2>/dev/null | grep -q "verschluesselt" || { echo "FAIL  the kernel's file is not in the volume"; fail=1; }
+  sudo -n cryptsetup close ultar-crypt-t
+  grep -aq "geschrieben im Ultar-Kern" "$W/disk.img" && { echo "FAIL  plain text on the disk"; fail=1; }
+  [ "$fail" = 0 ] || { tail -30 "$W/log"; exit 1; }
+  echo "ok    CRYPTTEST: ALLES OK (LUKS2 data partition: locked, wrong key refused, read and write, host reads it back; $(grep -am1 -o "AES [^,]*, SHA-256 [A-Za-z-]*" "$W/log"))"
+done
 
 # 2) the start path: ultar-luks (static, as in the image) formats on the host, in the kernel
 # `ultar-luks unlock` asks on the console – first a wrong passphrase, then the right one.
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -q --target x86_64-unknown-linux-gnu -p ultar-luks
-TOOL=target/x86_64-unknown-linux-gnu/release/ultar-luks
+source tools/kern-test/gate-bin.sh; gate_bin CRYPTTEST "${CARGO_TARGET_DIR:-target}" -p ultar-luks -p ultar-unlock
+TOOL=$BIN/ultar-luks
 truncate -s 64M "$W/luks2.img"
 echo "$PASS" | "$TOOL" format "$W/luks2.img" "$W/plain.img" --test
 python3 tools/kern-test/gptimg.py "$W/disk2.img" "ultar-data:linux:$W/luks2.img"
-cp out/ultar-kern-esp.img "$W/esp.img"
+cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 # room for ultar-luks and ultar-unlock (about 10 MiB): the 64-MiB test start partition had 8 MiB left
 # (13.12., "Disk full" from mcopy); the compositor test client (7.6 MiB) is not needed here
 mdel -i "$W/esp.img" ::/bin/ultar-compositor-testclient 2>/dev/null || true
@@ -65,8 +74,7 @@ echo "ok    ultar-luks unlock: wrong passphrase refused, right one opens /data i
 
 # 3) the graphical unlock screen: ultar-unlock (static) draws on the framebuffer, the keys come
 # from the PS/2 keyboard (QEMU monitor sendkey): a wrong passphrase, then the right one.
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -q --target x86_64-unknown-linux-gnu -p ultar-unlock
-mcopy -o -i "$W/esp.img" target/x86_64-unknown-linux-gnu/release/ultar-unlock ::/bin/ultar-unlock
+mcopy -o -i "$W/esp.img" "$BIN/ultar-unlock" ::/bin/ultar-unlock
 dd if="$W/luks2.img" of="$W/disk2.img" bs=1M seek=1 conv=notrunc status=none
 keys() { # text -> monitor sendkey commands
   python3 -c 'import sys

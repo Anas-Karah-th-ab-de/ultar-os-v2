@@ -511,6 +511,14 @@ static int carol_in_group(void) {
     return fails;
 }
 
+/* files of the kernel that are root's alone: serial numbers, the key of this machine's TPM (7.17), the last stop */
+static int kernel_files_closed(void) {
+    denied("Fremder: Seriennummern des Kerns (/proc/ultar/ident)", open("/proc/ultar/ident", O_RDONLY), EACCES);
+    denied("Fremder: Schlüssel des TPM (/proc/ultar/ident_key)", open("/proc/ultar/ident_key", O_RDONLY), EACCES);
+    check("Fremder: … stat zeigt root und 0400", mode_is("/proc/ultar/ident_key", S_IFREG | 0400, 0, 0));
+    return fails;
+}
+
 /* uid 0 that has dropped the right FILE_ADMIN: no bypass, only what root owns */
 static int root_without_right(void) {
     prctl(PR_ULTAR_RIGHTS_DROP, R_FILE_ADMIN, 0, 0, 0);
@@ -583,6 +591,7 @@ static void mode_tests(void) {
     as(ALICE, STAFF, 0, alice_files);
     as(BOB, OTHERS, 0, bob_is_kept_out);
     as(CAROL, 300, STAFF, carol_in_group);
+    as(BOB, OTHERS, 0, kernel_files_closed);
     shared_folder(D "/gemeinsam");
     check("root mit FILE_ADMIN: liest jede Datei, auch im Verzeichnis 0700", file_is(D "/geheim", "geheim") && file_is(D "/privat/drin", "drin"));
     check("root mit FILE_ADMIN: Programm ohne jedes x-Bit startet trotzdem nicht", chmod(D "/prog", 0644) == 0 && runs(D "/prog") == 77 && chmod(D "/prog", 0750) == 0);
@@ -882,6 +891,28 @@ static void device_node_tests(void) {
     unlink(PLAIN);
 }
 
+/* files of the kernel for root alone: raw serial numbers, the last kernel stop, and the energy counters – how much
+ * energy the work of others takes tells what they compute (CVE-2020-8694) */
+static const char *const ROOT_FILES[] = {"/proc/ultar/ident", "/proc/ultar/absturz", "/proc/ultar/energie"};
+
+static int root_files_as_user(void) {
+    int f0 = fails;
+    for (int i = 0; i < 3; i++) denied(ROOT_FILES[i], open(ROOT_FILES[i], O_RDONLY), EACCES);
+    return fails != f0;
+}
+
+static void root_files(void) {
+    struct stat st;
+    char text[200] = "";
+    int modes = 1, fd = open("/proc/ultar/energie", O_RDONLY);
+    for (int i = 0; i < 3; i++) modes &= stat(ROOT_FILES[i], &st) == 0 && (st.st_mode & 07777) == 0400 && st.st_uid == 0;
+    check("Nur für root: Kennungen, letzter Kernstopp und Energiezähler sind 0400", modes);
+    if (fd >= 0 && read(fd, text, sizeof text - 1) < 0) text[0] = 0;
+    close(fd);
+    check("Energiezähler: root liest Zahlen oder `nicht messbar`", !strncmp(text, "paket_mj ", 9) || !strcmp(text, "nicht messbar\n"));
+    as(1000, 1000, 0, root_files_as_user);
+}
+
 /* started as PID 1 (console command `init /bin/rechtetest`): the rights of ultar-init, also in
  * /proc/ultar/rechte, the missing right refused, and a child cannot have more */
 static int as_init(void) {
@@ -921,6 +952,7 @@ int main(int argc, char **argv) {
     window_tests();
     mode_tests();
     device_node_tests();
+    root_files();
     socket_tests();
     sync_tests();
     cleanup();

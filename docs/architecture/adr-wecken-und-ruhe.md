@@ -1,6 +1,6 @@
 # ADR: Aufruf weckt Dienst, Ruhe beendet Dienst
 
-Stand: 24.12.2026 (Wecker einer angehaltenen Gruppe, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
+Stand: 25.12.2026 (Zustand „ruht“, Pfadmuster, unveränderte Meldungen, `tell`, Zweig `offen/w4-kernb`) / 24.12.2026 (Meldungen enden mit ihrem Sender, `launcher.rests`, „Öffnen“ weckt, Messskript; Zweig `offen/w4-kern`; Auslöser im letzten Augenblick, Ruhe während eines Halters, Zweig `offen/w4-kernb`; Wecker einer angehaltenen Gruppe, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
 
 Status: **angenommen; Stufe 1 gebaut; Leichtschlaf für Apps wird ausgeschaltet ausgeliefert (`rootfs/etc/ultar/launcher.toml`, `[sleep] enabled = false`) – `docs/OFFEN-PLAN.md` 3.2, 3.6, 1.2b** · gehört zu
 [dienste-bei-bedarf.md](dienste-bei-bedarf.md)
@@ -37,13 +37,15 @@ Vier Arten (03.12.2026):
 | Auslöser | Weckt, wenn | Wer bemerkt es |
 |---|---|---|
 | `call:<Bus-Dienst>` | jemand den Dienst ruft und niemand ihn anbietet | Vermittler (Abschnitt 2) |
-| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`) |
-| `path:<absoluter Pfad>` | der Pfad erscheint (Gerät gesteckt); beim Systemstart vorhanden zählt als erschienen | Dienstverwalter, sieht alle 2 s nach |
+| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird, bei einem behaltenen Thema: etwas anderes als zuvor | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`); ist seitdem ein Dienst gegangen, fragt er bei der nächsten Veröffentlichung sofort – der Gegangene hört das Thema nicht mehr selbst |
+| `path:<absoluter Pfad>` | der Pfad erscheint (Gerät gesteckt); beim Systemstart vorhanden zählt als erschienen. Ein `*` am Ende des letzten Teils (`/media/*`, `/dev/ultar/hci*`) steht für Geräte ohne festen Namen: jeder neue Eintrag weckt, einer, der noch da ist, nicht | Dienstverwalter, sieht alle 2 s nach |
 | `timer:<n>s\|m\|h` | die Zeit um ist (10 s bis 7 Tage; zählt ab Systemstart, dann ab jedem Auslösen) | Dienstverwalter |
 
 Ein Thema weckt, ohne dass etwas aufbewahrt wird: der geweckte Dienst bekommt den Wert eines **behaltenen** Themas beim
 Abonnieren; ein Ereignis eines nicht behaltenen Themas ist vorbei, bevor er zuhört. Ein laufender Dienst wird von
-Thema, Pfad und Zeit nicht noch einmal gestartet. Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
+Thema, Pfad und Zeit nicht noch einmal gestartet – außer er endet innerhalb von 2 s nach dem Auslöser mit Erfolg: dann war
+er schon am Gehen und hat ihn nicht mehr gehört, und der Verwalter startet ihn gleich noch einmal (`Unit::wanted`, seit
+24.12.2026; vorher ging ein Auslöser in diesem Augenblick verloren, bei `timer:1h` für eine Stunde). Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
 Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
 dauernd gehalten wird (`restart` nicht `always`/`essential`).
 
@@ -61,13 +63,27 @@ dauernd gehalten wird (`restart` nicht `always`/`essential`).
 4. Meldet der Dienst seinen Namen an, gehen die behaltenen Aufrufe in ihrer Reihenfolge an ihn. Der Rufer merkt nur,
    dass die erste Antwort länger dauert. Geht der Rufer vorher, verfällt sein Aufruf.
 
+Wer nur etwas mitteilt und keine Antwort braucht, ruft mit `Client::tell`: der Aufruf weckt wie jeder andere, der Rufer wartet nicht
+auf den Start (ein Programm, das dem Verbund sagt, was in ihm offen ist, stand sonst so lange still).
+
 Ohne Dienstverwalter am Bus (Tests, Werkzeuge) ändert sich nichts: unbekannt bleibt unbekannt.
 
 ### 3. Ruhe beendet (Baukasten)
 
 Ein Dienst mit `idle_stop` gilt als **gebraucht**, solange ein Aufruf läuft, Arbeit auf einem Hilfsfaden läuft, oder er
 es selbst sagt (`Service::in_use` – offener Tonstrom, laufende Aufnahme, eine Verbindung, die er für ein Programm
-hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach).
+hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach). Die Ruhe beginnt, wenn
+der Gebrauch **endet**; solange er dauert, sieht die Schleife nur zu ihren Ticks nach (seit 24.12.2026: vorher lief sie ohne
+Pause, sobald ein Halter oder ein Hilfsfaden länger brauchte als `idle_stop` – 5 Millionen Durchläufe in 2 s, Prüfung
+`ultar-svckit/tests/held.rs`; ausgeliefert betraf das einen langen Druck- oder Lesevorgang).
+
+**Das Ende heißt „ruht“ (25.12.2026).** Der Dienstverwalter schreibt es in die Ende-Zeile (`exit volumed … code=0 … at rest`; die
+Startprüfungen lassen nur solche Enden zu) und nennt den Dienst in `init.status` `resting` statt `done` oder `stopped` – so auch den,
+der noch gar nicht gebraucht wurde. Ein Start aus der Ruhe zählt nicht in `restarts`. Vorher sah ein ruhender Dienst für den Helfer und
+die App Aufgaben aus wie einer, der immer wieder abstürzt.
+
+Was der nächste Start wissen muss, legt der Dienst in `Service::leaving` unter `/run/ultar/<dienst>` ab. Ein Programm mit
+eigener Schleife (`updated`, `sysdialog`) benutzt dieselben Teile von Hand: `quiet::Quiet` und `quiet::give_back`.
 
 Gehen verliert keinen Aufruf: Der Dienst gibt **zuerst den Namen zurück** und wartet auf die Bestätigung des
 Vermittlers (`Client::release`); alles, was vorher unterwegs war, wird noch beantwortet; macht ihn ein später Aufruf
@@ -134,25 +150,27 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
   - *Sichere Seite:* ohne gültige Fenster-Meldung schläft nichts; ohne gültige Ton-Meldung gilt jedes Programm als
     „hält Ton“. Verbindung zum Bus weg oder neu, unlesbare oder ungültige Meldung, verlorene Nachrichten: der
     Starter vergisst alles, weckt alle Zellen und wartet, bis beide Meldungen neu da sind.
-  - *Nicht gedeckt:* stirbt die Oberfläche, während der Bus weiterläuft, bleibt ihre letzte Meldung behalten; der
-    Starter sieht den Wegfall nicht (der Bus kennt kein „Sender weg“ für behaltene Themen). Die neue Oberfläche
-    meldet beim Start neu; die Lücke ist die Dauer ihres Neustarts. Ein toter Tonserver ist unschädlich.
+  - *Der Sender ist weg (gebaut 24.12.2026):* beide Themen enden mit ihrem Sender. Stirbt die Oberfläche oder der
+    Tonserver, während der Bus weiterläuft, wirft der Vermittler die letzte Meldung weg und sagt es dem Starter; der
+    weckt alle Zellen (Fenster) oder nimmt an, dass jedes Programm Ton hält (Ton), bis der Nachfolger neu gemeldet hat.
 - **Offen:**
   - Halter „Ladevorgang“ (`Seen::Transfer`): niemand liefert ihn. **Seit 24.12.2026 steht ein Hochladen trotzdem nicht still:**
     `ultar.wake` wird auch `1`, wenn eine Verbindung, die beim Anhalten nichts mehr annahm (64 KiB unterwegs), wieder
     Platz hat (`groups/freeze.rs` `FULL`). Bei einem langen Hochladen greift danach die Drossel: das Programm bleibt wach.
-  - Antippen der Benachrichtigung: kein eigener Weg im Starter. Erreicht das Antippen das Programm als
-    Start-Anfrage oder als Daten auf seiner Verbindung, weckt es; ob der Dienst für fremde Programme es heute
-    überhaupt weiterreicht, ist nicht geprüft.
   - *Gestellter Wecker (Kern gebaut 24.12.2026):* `ultar.wake` wird auch `1`, wenn ein Warten mit Frist oder ein `timerfd` der
     Gruppe endet, das beim Anhalten noch mindestens 60 s vor sich hatte (`groups/freeze.rs` `ALARM_MS`, `proc/alarms.rs`);
     kürzere Fristen sind Haushalt des Programms und wecken nicht. Der Starter behandelt das wie ankommende Daten (auch die Drossel).
     `setitimer`/`alarm` zählen nicht mit.
-  - Meldung eines gedrosselten Programms in den Einstellungen
-    (heute nur Journal); Messung am Gerät (auch: Signale an Stufe 1 in der angehaltenen Gruppe, Event-Socket als
-    Nutzer 805, Verhalten von Wayland-Brücke und Compositor bei angehaltenem Programm).
+  - Messung am Gerät: `tools/kern-test/geraet-schlaf.sh` (Stromaufnahme, Weckungen, Rechenzeit derselben Apps wach und
+    angehalten, ohne Handgriff), danach entscheidet der Inhaber über das Einschalten. Dabei auch ansehen: Signale an Stufe 1
+    in der angehaltenen Gruppe, Event-Socket als Nutzer 805, Wayland-Brücke und Compositor bei angehaltenem Programm.
   - Bis zum Einschalten bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es wird nicht behauptet,
     dass Anrufe im Schlaf ankommen.
+- **Antippen einer Benachrichtigung (gebaut 24.12.2026):** eine Benachrichtigung eines Android-Programms trägt den Knopf
+  „Öffnen“ (`open_app`); die Oberfläche öffnet das Programm wie beim Klick auf sein Symbol – eine Start-Anfrage, die es
+  weckt – und sagt es dem Absender.
+- **Einstellungen:** `launcher.rests` nennt je fremdem Programm wach, schlafend oder gedrosselt und wie oft es seit seinem
+  Start durch Daten oder seinen Wecker geweckt wurde; die Anzeige baut die Oberfläche (Plan 3.2 c).
 - Grenze, damit nichts das System bremst: Hintergrund ist ein Recht im Manifest, sichtbar und abschaltbar in
   Einstellungen › Programme; wer zu oft weckt, wird gedrosselt und gemeldet.
 
@@ -179,4 +197,8 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
 `ultar-init` Dienstdatei und Verwalter mit echten Prozessen (wecken, gehender Dienst kommt wieder, Herunterfahren) ·
 `ultar-svckit` Ruhezeit · Ende-zu-Ende mit echtem Vermittler und echtem `ultar-ocrd`: Aufruf startet, zweiter Aufruf
 ohne Neustart, nach 5 s Ruhe sauberes Ende, nächster Aufruf weckt wieder.
+Seit 24.12.2026 dazu: Veröffentlichung direkt nach dem Gehen eines Dienstes (`ultar-bus` `wake_tests.rs`), Auslöser in der
+letzten Sekunde eines Dienstes (`ultar-init` `supervisor_tests.rs`), Halter über die Ruhezeit hinaus (`ultar-svckit` `tests/held.rs`);
+jede Prüfung ist ohne die Änderung rot. Seit 25.12.2026: `tools/wake-e2e` – echter `ultar-init` mit den ausgelieferten Dienstdateien und
+Bus-Regeln, die umgestellten Dienste als echte Programme (Liste in [dienste-bei-bedarf.md](dienste-bei-bedarf.md)).
 **Nicht geprüft:** am Gerät/in der VM mit echtem `init` als PID 1; Verhalten unter Speicherdruck.

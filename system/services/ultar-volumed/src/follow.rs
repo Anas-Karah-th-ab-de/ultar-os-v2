@@ -5,40 +5,49 @@
 
 use ultar_bus::messages::notify::TakeInvoked;
 use ultar_bus::messages::settings::{Get, SettingValue};
+use ultar_bus::Client;
 use ultar_svckit::Bus;
 
 use crate::jobs::{self, MOUNT_ACTION};
 use crate::service::{space_of, VolumeService, CALL_TIME};
 use crate::settings::{AUTOMOUNT, KEYS};
 
+/// The Storage settings that have a value; `None` when the settings service did not answer.
+pub(crate) fn settings_of(client: &Client) -> Option<Vec<(String, SettingValue)>> {
+    let mut values = Vec::new();
+    for key in KEYS {
+        let get = Get {
+            key: key.to_owned(),
+        };
+        let reply = client.call(&get, CALL_TIME).ok()?;
+        values.extend(reply.value.map(|value| (key.to_owned(), value)));
+    }
+    Some(values)
+}
+
 impl VolumeService {
-    /// Reads the Storage settings (at start, and again until the settings service
-    /// answered). Until then the schema defaults are used.
+    /// Reads the Storage settings again until the settings service answered (the first try is
+    /// at the start). Until then the schema defaults are used.
     pub(crate) fn read_settings(&self, bus: &Bus<'_, Self>) {
         if self.settings_known {
             return;
         }
         let _ = bus.later(|client| {
-            let mut answered = false;
-            let mut values: Vec<(String, SettingValue)> = Vec::new();
-            for key in KEYS {
-                if let Ok(reply) = client.call(
-                    &Get {
-                        key: key.to_owned(),
-                    },
-                    CALL_TIME,
-                ) {
-                    answered = true;
-                    values.extend(reply.value.map(|value| (key.to_owned(), value)));
-                }
-            }
+            let values = settings_of(client);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.settings_known |= answered;
-                for (key, value) in &values {
-                    service.apply_setting(key, value, bus);
+                if let Some(values) = values {
+                    service.take_settings(&values, bus);
                 }
             })
         });
+    }
+
+    /// The settings service answered with these.
+    pub(crate) fn take_settings(&mut self, values: &[(String, SettingValue)], bus: &Bus<'_, Self>) {
+        self.settings_known = true;
+        for (key, value) in values {
+            self.apply_setting(key, value, bus);
+        }
     }
 
     /// One Storage setting has this value now.
@@ -57,10 +66,8 @@ impl VolumeService {
     /// The periodic work: warn once when the data partition runs low.
     pub(crate) fn run_jobs(&mut self, bus: &Bus<'_, Self>) {
         if let Some((total, free)) = space_of(&self.internal()) {
-            if let Some(percent) = self
-                .jobs
-                .low_space(total, free, self.settings.low_space_percent)
-            {
+            let threshold = self.settings.low_space_percent;
+            if let Some(percent) = self.memory.jobs.low_space(total, free, threshold) {
                 let post = jobs::low_space_post(percent);
                 let _ = bus.later(move |client| {
                     let _ = client.call(&post, CALL_TIME);

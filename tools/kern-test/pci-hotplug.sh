@@ -23,11 +23,8 @@ if [ -z "${TESTKERN:-}" ]; then
     || { tail -20 "$OUT/bau.log"; echo "PCI-HOTPLUG: FEHLER (test kernel build)"; exit 1; }
   TESTKERN=kernel/ultar-kern/target/testkern/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
-TARGET="${PCI_HOTPLUG_TARGET:-$W/target}"
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-netztreiber --target x86_64-unknown-linux-gnu --target-dir "$TARGET" \
-  && RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "PCI-HOTPLUG: FEHLER (driver build)"; exit 1; }
-BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; TARGET="${PCI_HOTPLUG_TARGET:-$W/target}"
+gate_bin pci-hotplug "$TARGET" -p ultar-netztreiber; gate_bin pci-hotplug "$TARGET" -p ultar-call --example pcmtest
 cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mdel -i "$W/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mcopy -o -i "$W/esp.img" "$TESTKERN" ::/EFI/BOOT/BOOTX64.EFI && mcopy -o -i "$W/esp.img" "$BIN/ultar-netztreiber" "$BIN/examples/pcmtest" ::/bin/ \

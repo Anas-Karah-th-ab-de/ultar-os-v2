@@ -8,10 +8,9 @@
 use crate::layout::{build, Geo, Layout, ParaCache, Piece};
 use crate::picture::{decode_png, is_png};
 use crate::state::Doc;
-use std::collections::HashMap;
-use ultar_office::doc::{Block, Style};
-use ultar_office::pdfout::Pdf;
-use ultar_ui::text::{FontId, TextEngine};
+use ultar_office::doc::{Block, Document, Style};
+use ultar_printing::ink::Ink;
+use ultar_ui::text::TextEngine;
 
 /// Slant of italic text (as on screen).
 const SLANT: f32 = 0.21;
@@ -25,35 +24,20 @@ pub enum ExportError {
     Fonts,
 }
 
-/// The bytes of a font the text engine used (embedded, or from a font pack).
-fn font_bytes(id: FontId) -> &'static [u8] {
-    id.bytes()
-}
-
 fn rgb(c: Option<[u8; 3]>) -> [u8; 3] {
     c.unwrap_or([0x1B, 0x1B, 0x1B])
 }
 
 struct Writer {
-    pdf: Pdf,
-    fonts: HashMap<FontId, usize>,
+    ink: Ink,
 }
 
 impl Writer {
-    fn font(&mut self, id: FontId) -> Option<usize> {
-        if let Some(&i) = self.fonts.get(&id) {
-            return Some(i);
-        }
-        let i = self.pdf.add_font(id.file_name(), font_bytes(id)).ok()?;
-        self.fonts.insert(id, i);
-        Some(i)
-    }
-
     fn piece(&mut self, page: usize, p: &Piece, line_base: f32, origin: (f32, f32), line_h: f32) {
         let st = &p.style;
         let x = origin.0 + p.x;
         if let Some(hl) = st.highlight {
-            if let Some(pg) = self.pdf.page(page) {
+            if let Some(pg) = self.ink.page(page) {
                 pg.fill_rect(x, origin.1, p.w, line_h, hl);
             }
         }
@@ -61,30 +45,12 @@ impl Writer {
         let baseline = origin.1 + line_base;
         if let (Some(l), false) = (&p.layout, p.space) {
             let slant = if st.italic { SLANT } else { 0.0 };
-            for g in &l.glyphs {
-                let Some(font) = self.font(g.font) else {
-                    continue;
-                };
-                let text: String = l
-                    .text
-                    .get(g.cluster as usize..)
-                    .and_then(|t| t.chars().next())
-                    .map(String::from)
-                    .unwrap_or_default();
-                self.pdf.glyph(
-                    page,
-                    font,
-                    g.id,
-                    l.size,
-                    (x + g.x + g.dx, baseline + g.dy),
-                    slant,
-                    color,
-                    &text,
-                );
+            for line in &l.lines {
+                self.ink.line(page, (l, line), (x, baseline), color, slant);
             }
         }
         let thick = (st.size * 0.06).max(0.5);
-        if let Some(pg) = self.pdf.page(page) {
+        if let Some(pg) = self.ink.page(page) {
             if st.underline {
                 pg.fill_rect(x, baseline + st.size * 0.12, p.w, thick, color);
             }
@@ -94,10 +60,10 @@ impl Writer {
         }
     }
 
-    fn picture(&mut self, doc: &Doc, lay: &Layout, i: usize) {
+    fn picture(&mut self, document: &Document, lay: &Layout, i: usize) {
         let pic = &lay.pics[i];
         let (page, y) = (pic.page, pic.y - lay.pages[pic.page].y);
-        let Some(Block::Picture(src)) = doc.document.blocks.get(pic.block) else {
+        let Some(Block::Picture(src)) = document.blocks.get(pic.block) else {
             return;
         };
         let id = if is_png(&src.bytes) {
@@ -107,12 +73,12 @@ impl Writer {
                     .chunks_exact(4)
                     .flat_map(|p| [p[2], p[1], p[0]])
                     .collect();
-                self.pdf.add_rgb(d.w, d.h, rgb).ok()
+                self.ink.pdf.add_rgb(d.w, d.h, rgb).ok()
             })
         } else {
-            self.pdf.add_jpeg(&src.bytes).ok()
+            self.ink.pdf.add_jpeg(&src.bytes).ok()
         };
-        let Some(pg) = self.pdf.page(page) else {
+        let Some(pg) = self.ink.page(page) else {
             return;
         };
         match id {
@@ -127,6 +93,11 @@ impl Writer {
 
 /// The document as a PDF file.
 pub fn to_pdf(doc: &Doc, title: &str) -> Result<Vec<u8>, ExportError> {
+    pages(&doc.document, title)
+}
+
+/// The pages of `document` as a PDF file.
+pub fn pages(document: &Document, title: &str) -> Result<Vec<u8>, ExportError> {
     let mut eng = TextEngine::new().map_err(|_| ExportError::Fonts)?;
     let geo = Geo {
         page_view: true,
@@ -134,15 +105,13 @@ pub fn to_pdf(doc: &Doc, title: &str) -> Result<Vec<u8>, ExportError> {
         scale: 1.0,
         zoom: 1.0,
     };
-    let lay = build(&doc.document, &geo, &mut eng, &mut ParaCache::default());
+    let lay = build(document, &geo, &mut eng, &mut ParaCache::default());
     let mut w = Writer {
-        pdf: Pdf::new(),
-        fonts: HashMap::new(),
+        ink: Ink::new(title),
     };
-    w.pdf.set_title(title);
     for pg in &lay.pages {
-        let i = w.pdf.add_page(pg.w, pg.h);
-        if let Some(p) = w.pdf.page(i) {
+        let i = w.ink.add_page((pg.w, pg.h));
+        if let Some(p) = w.ink.page(i) {
             p.fill_rect(0.0, 0.0, pg.w, pg.h, PAPER_RGB);
         }
     }
@@ -150,7 +119,7 @@ pub fn to_pdf(doc: &Doc, title: &str) -> Result<Vec<u8>, ExportError> {
         let line = pl.line();
         let origin = (pl.x, pl.y - lay.pages[pl.page].y);
         if pl.para.style == Style::Code {
-            if let Some(p) = w.pdf.page(pl.page) {
+            if let Some(p) = w.ink.page(pl.page) {
                 p.fill_rect(pl.x - 4.0, origin.1, lay.col_w + 8.0, line.h, CODE_BAND);
             }
         }
@@ -162,16 +131,16 @@ pub fn to_pdf(doc: &Doc, title: &str) -> Result<Vec<u8>, ExportError> {
         for &(y, h, page) in &t.rows {
             let y = y - lay.pages[page].y;
             for &cx in &t.col_x {
-                if let Some(p) = w.pdf.page(page) {
+                if let Some(p) = w.ink.page(page) {
                     p.stroke_rect(cx, y, t.col_w, h, 0.6, GRID);
                 }
             }
         }
     }
     for i in 0..lay.pics.len() {
-        w.picture(doc, &lay, i);
+        w.picture(document, &lay, i);
     }
-    Ok(w.pdf.finish())
+    Ok(w.ink.finish())
 }
 
 const PAPER_RGB: [u8; 3] = [255, 255, 255];

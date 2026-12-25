@@ -28,6 +28,32 @@ pub trait Topic: Message {
     const TOPIC: &'static str;
     /// Whether the broker keeps the last value for late subscribers.
     const RETAINED: bool = false;
+    /// Whether a kept value ends with the connection that sent it: for what only a living
+    /// sender knows (which windows are shown). Subscribers then get
+    /// [`BusError::SenderGone`] once, and late ones nothing.
+    const WITH_SENDER: bool = false;
+}
+
+/// What the broker does with a published value besides handing it to who listens now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Keep {
+    /// Nothing.
+    No,
+    /// It is the last value of its topic for who subscribes later.
+    Last,
+    /// As [`Keep::Last`], while the connection lives that sent it.
+    WithSender,
+}
+
+impl Keep {
+    /// What `T` asks for.
+    pub const fn of<T: Topic>() -> Self {
+        match (T::RETAINED, T::WITH_SENDER) {
+            (false, _) => Self::No,
+            (true, false) => Self::Last,
+            (true, true) => Self::WithSender,
+        }
+    }
 }
 
 /// A request to a service method.

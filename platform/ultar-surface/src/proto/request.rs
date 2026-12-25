@@ -843,9 +843,6 @@ impl Request {
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }) => super::visual::encode(r, w),
-            r @ (Request::ConfigureBrightness { .. } | Request::ConfigureColour { .. }) => {
-                super::picture::encode(r, w)
-            }
             Request::ConfigureKeyHelpers {
                 sticky_keys,
                 slow_keys,
@@ -870,7 +867,7 @@ impl Request {
                 w.u32(surface.0);
                 shape.encode(w);
             }
-            _ => {}
+            other => super::picture::encode(other, w),
         }
     }
 

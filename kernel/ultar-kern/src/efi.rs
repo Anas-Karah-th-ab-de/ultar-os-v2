@@ -6,6 +6,7 @@ use core::ffi::c_void;
 
 mod datei;
 pub mod floor;
+pub mod idkey;
 pub mod startweg;
 mod text;
 pub use text::print;
@@ -388,7 +389,7 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Started from an installation medium: notes that, reads the loader's rollback floor ([`floor`]) and offers an
-/// installed disk ([`kettenstart`]).
+/// installed disk ([`kettenstart`]). Any other start asks the TPM for its device key ([`idkey`]).
 ///
 /// # Safety
 /// As for [`take_over`], but before it: boot services are still valid.
@@ -401,6 +402,7 @@ pub unsafe fn medium(image: Handle, st: *mut SystemTable) {
     let eigenes = *((li as *const u8).add(24) as *const Handle);
     let marke = datei_da(st, eigenes, "\\ultar-installer");
     if !marke {
+        idkey::firmware_phase(st);
         return;
     }
     VOM_INSTALLER.store(true, core::sync::atomic::Ordering::Relaxed);

@@ -8,6 +8,7 @@ images.zoom_in = تكبير
 images.fit = ملاءمة
 images.actual = 100%
 images.turn = تدوير
+images.more = المزيد
 images.count = {index} من {count}
 images.loading = جارٍ فتح الصورة…
 images.empty.title = لا توجد صورة مفتوحة

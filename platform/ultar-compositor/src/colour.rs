@@ -81,6 +81,28 @@ impl ColourTable {
         px & 0xff00_0000 | out(0) << 16 | out(1) << 8 | out(2)
     }
 
+    /// The picture to present for `from`: `before` with only `damage` worked out again, or all of
+    /// it when there is none of this size. With it the damage to present.
+    pub fn present(
+        &self,
+        from: &Image,
+        before: Option<Image>,
+        damage: Vec<Rect>,
+    ) -> (Option<Image>, Vec<Rect>) {
+        let same = |i: &Image| (i.width(), i.height()) == (from.width(), from.height());
+        let (mut to, damage) = match before.filter(same) {
+            Some(to) => (to, damage),
+            None => match Image::new(from.width(), from.height(), 0) {
+                Some(to) => (to, vec![from.bounds()]),
+                None => return (None, damage),
+            },
+        };
+        for area in &damage {
+            self.copy(from, &mut to, area);
+        }
+        (Some(to), damage)
+    }
+
     /// Works `area` of `to` out from `from` (both of the same size).
     pub fn copy(&self, from: &Image, to: &mut Image, area: &Rect) {
         let width = from.width() as usize;

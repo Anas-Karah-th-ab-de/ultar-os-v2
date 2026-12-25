@@ -1,0 +1,22 @@
+[package]
+name = "wake-e2e"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "End-to-end test of the services that run only when they are needed: the real service manager, the shipped service files and bus rules, the real programs (tools: may join services)."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-svckit = { path = "../../system/core/ultar-svckit", features = ["testkit"] }
+# the slots of the device the updater runs on
+ultar-update = { path = "../../system/core/ultar-update" }
+# the screen the system dialogs open their windows on
+ultar-compositor = { path = "../../platform/ultar-compositor" }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-hal = { path = "../../system/hal/ultar-hal" }
+toml = "0.8"

@@ -1,7 +1,7 @@
 //! Every button of the editor window, clicked through the widget tree the way the window
 //! delivers a click (the pointer events to the text first, then the tree's actions), and
-//! the "save changes?" question: after it the editor goes on with what the person asked for (close,
-//! a new document, another file).
+//! the "save changes?" question: after it the editor goes on with what the person asked for (the
+//! tab or the window closes). A new document and another file get tabs of their own.
 
 use std::path::PathBuf;
 use ultar_editor::app::{Editor, Out};
@@ -132,52 +132,58 @@ fn undo_redo_save_and_new_work_from_their_buttons() {
 }
 
 #[test]
-fn opening_another_file_with_unsaved_changes_goes_on_to_the_picker_after_the_answer() {
+fn opening_another_file_leaves_the_unsaved_text_in_its_tab() {
     let a = areas("open");
     std::fs::write(a.join("documents/a.txt"), "first\n").unwrap();
+    std::fs::write(a.join("documents/b.txt"), "second\n").unwrap();
     let mut e = editor(Some("files://documents/a.txt"), &a);
     type_text(&mut e, "x");
-    // Ctrl+O asks about the changes first
+    // Ctrl+O goes to the picker at once: nothing here is replaced
     key(&mut e, Key::Char('o'), true);
-    assert!(asking(&e));
-    assert!(!e.take_out().contains(&Out::PickOpen));
-    // "Cancel": nothing happens, the text stays
-    click(&mut e, "editor.ask.cancel");
     assert!(!asking(&e));
-    assert!(!e.take_out().contains(&Out::PickOpen));
+    assert!(e.take_out().contains(&Out::PickOpen));
     assert_eq!(text(&e), "xfirst\n");
-    // "Don't save": the picker is asked for the other file (no empty new document)
-    key(&mut e, Key::Char('o'), true);
-    click(&mut e, "editor.ask.discard");
-    assert!(!asking(&e));
-    assert!(
-        e.take_out().contains(&Out::PickOpen),
-        "the person asked to open a file"
-    );
-    assert_eq!(e.doc.name().as_deref(), Some("a.txt"), "not a new document");
-    assert_eq!(
-        std::fs::read_to_string(a.join("documents/a.txt")).unwrap(),
-        "first\n"
-    );
-    // "Save": saved first, then the picker
-    key(&mut e, Key::Char('o'), true);
+    let chosen = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(a.join("documents/b.txt"))
+        .unwrap();
+    e.picked_open(chosen, "b.txt").unwrap();
+    assert_eq!(text(&e), "second\n");
+    assert_eq!(e.tab_names(), ["• a.txt", "b.txt"]);
+    // the first document is as it was, unsaved, and its file untouched
+    key(&mut e, Key::Tab, true);
+    assert_eq!(text(&e), "xfirst\n");
+    assert!(e.doc.dirty());
+    let file = || std::fs::read_to_string(a.join("documents/a.txt")).unwrap();
+    assert_eq!(file(), "first\n");
+    // its tab asks before it closes: "Cancel" keeps it, "Save" saves it and goes on
+    key(&mut e, Key::Char('w'), true);
+    assert!(asking(&e));
+    click(&mut e, "editor.ask.cancel");
+    assert_eq!((text(&e).as_str(), e.tabs()), ("xfirst\n", (2, 0)));
+    key(&mut e, Key::Char('w'), true);
     click(&mut e, "editor.ask.save");
     assert!(!asking(&e));
-    assert!(!e.doc.dirty());
-    assert_eq!(
-        std::fs::read_to_string(a.join("documents/a.txt")).unwrap(),
-        "xfirst\n"
-    );
-    assert!(e.take_out().contains(&Out::PickOpen));
+    assert_eq!(file(), "xfirst\n");
+    assert_eq!((text(&e).as_str(), e.tabs()), ("second\n", (1, 0)));
+    assert!(!e.take_out().contains(&Out::Close), "one is still open");
 }
 
 #[test]
-fn a_new_document_after_saving_an_unnamed_one_is_really_new() {
+fn a_new_document_leaves_the_unnamed_one_in_its_tab_and_that_asks_for_a_name() {
     let a = areas("new");
     let mut e = editor(None, &a);
     type_text(&mut e, "abc");
-    // "New" with changes asks; "Save" asks for the name; after it the new document comes
     click(&mut e, "editor.new");
+    assert!(!asking(&e), "nothing is lost, nothing is asked");
+    assert_eq!(text(&e), "", "the new document the person asked for");
+    assert_eq!(e.doc.name(), None);
+    assert_eq!(e.doc.lines(), 1);
+    // back in the first one: closing it asks, "Save" asks for its name, then it closes
+    key(&mut e, Key::PageUp, true);
+    assert_eq!(text(&e), "abc");
+    key(&mut e, Key::Char('w'), true);
     assert!(asking(&e));
     click(&mut e, "editor.ask.save");
     assert!(asking(&e), "the name of the unnamed document");
@@ -194,9 +200,7 @@ fn a_new_document_after_saving_an_unnamed_one_is_really_new() {
         std::fs::read_to_string(a.join("documents/abc.txt")).unwrap(),
         "abc"
     );
-    assert_eq!(text(&e), "", "the new document the person asked for");
-    assert_eq!(e.doc.name(), None);
-    assert_eq!(e.doc.lines(), 1);
+    assert_eq!((text(&e).as_str(), e.tabs()), ("", (1, 0)));
 }
 
 #[test]

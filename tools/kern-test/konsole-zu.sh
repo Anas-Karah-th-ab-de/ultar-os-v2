@@ -51,6 +51,7 @@ run() { # name, QEMU arguments, commands...
 image plain
 run plain "-vga none" "sicherheit" "/bin/kerntest"
 want plain "test image: console answers" "$ANSWER"
+want plain "… and the kernel itself says that it is a test kernel (/proc/ultar/sicherheit)" "^konsole im kern \(Testkern\)"
 want plain "test image: a program runs" "$PROGRAM"
 wantnot plain "test image: nothing refused" "$CLOSED"
 

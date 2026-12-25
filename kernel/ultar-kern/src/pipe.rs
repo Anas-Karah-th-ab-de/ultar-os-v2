@@ -206,6 +206,13 @@ impl Pipe {
         }
     }
 
+    /// How many bytes the next read of at most `max` bytes gets: the reader's memory for them is made ready
+    /// before they are taken (`AddrSpace::ready_to_write`), else they would be lost.
+    pub fn next_read(&self, buf: &VecDeque<u8>, max: usize) -> usize {
+        let whole = self.lens.lock().as_ref().and_then(|l| l.front().map(|&n| n as usize));
+        whole.unwrap_or(buf.len()).min(max)
+    }
+
     fn take_bytes(&self, buf: &mut VecDeque<u8>, max: usize) -> Option<alloc::vec::Vec<u8>> {
         let mut lens = self.lens.lock();
         let Some(lens) = lens.as_mut() else { return Pipe::pull(buf, max) };

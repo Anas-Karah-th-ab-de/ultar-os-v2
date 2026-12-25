@@ -39,14 +39,21 @@ impl Supervisor {
             Some(topic) => Trigger::Topic(topic.to_owned()),
             None => Trigger::Call(service.to_owned()),
         };
-        let outcome = self.start_for(&wanted, None, &format!("by={caller} service={service}"));
+        let why = format!("by={caller} service={service}");
+        let outcome = self.start_for(&wanted, None, &why, now);
         self.tick(now);
         outcome
     }
 
     /// Starts the services woken by `trigger` (only the one named `only`, if given); `why`
     /// goes into the journal line.
-    fn start_for(&mut self, trigger: &Trigger, only: Option<&str>, why: &str) -> WakeOutcome {
+    fn start_for(
+        &mut self,
+        trigger: &Trigger,
+        only: Option<&str>,
+        why: &str,
+        now: Instant,
+    ) -> WakeOutcome {
         let mut outcome = WakeOutcome::Nobody;
         let mut lines = Vec::new();
         for (name, unit) in &mut self.units {
@@ -62,9 +69,12 @@ impl Supervisor {
                     continue;
                 }
                 UnitState::Stopped | UnitState::Done { .. } => unit.state = UnitState::Waiting,
-                // a running service hears a topic, sees a path and has its own clock; one
-                // that is called and does not offer the name is leaving or about to register
-                UnitState::Running if !matches!(trigger, Trigger::Call(_)) => {}
+                // a running service hears a topic, sees a path and has its own clock – unless
+                // it is just leaving, which shows when it ends (see `decide`); one that is
+                // called and does not offer the name is leaving or about to register
+                UnitState::Running if !matches!(trigger, Trigger::Call(_)) => {
+                    unit.wanted = Some(now);
+                }
                 UnitState::Running | UnitState::Stopping { .. } => unit.wake_again = true,
                 UnitState::Waiting | UnitState::Starting { .. } | UnitState::Backoff { .. } => {}
             }
@@ -85,19 +95,18 @@ impl Supervisor {
     pub(crate) fn fire_triggers(&mut self, now: Instant) {
         let mut due: Vec<(Trigger, Option<String>, String)> = Vec::new();
         let look = (self.triggers.looked).is_none_or(|at| now.duration_since(at) >= PATH_LOOK);
-        let mut present = Vec::new();
+        let mut present: Vec<PathBuf> = Vec::new();
         for (name, unit) in &self.units {
             for trigger in &unit.spec.life.wake {
                 match trigger {
-                    Trigger::Path(path) if look && !present.contains(path) && path.exists() => {
-                        if !self.triggers.present.contains(path) {
-                            due.push((
-                                trigger.clone(),
-                                None,
-                                format!("by=path path={}", path.display()),
-                            ));
+                    Trigger::Path(path) if look => {
+                        let there = crate::wake::there(path);
+                        let mut new = there.iter().filter(|p| !self.triggers.present.contains(p));
+                        if let Some(new) = new.next() {
+                            let why = format!("by=path path={}", new.display());
+                            due.push((trigger.clone(), Some(name.clone()), why));
                         }
-                        present.push(path.clone());
+                        present.extend(there);
                     }
                     Trigger::Timer(every) => {
                         let key = (name.clone(), *every);
@@ -120,7 +129,7 @@ impl Supervisor {
             self.triggers.present = present;
         }
         for (trigger, only, why) in due {
-            self.start_for(&trigger, only.as_deref(), &why);
+            self.start_for(&trigger, only.as_deref(), &why, now);
         }
     }
 }

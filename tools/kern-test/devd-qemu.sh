@@ -49,7 +49,7 @@ TOML
 printf 'kernel_driver = "gen-intel-eth"\n' > "$W/payload/builtin/qemu-e1000.toml"
 "$UDRV" pack "$W/qemu-e1000.toml" "$W/payload" "$W/depot/qemu-e1000.utr" "$W/priv" >/dev/null
 "$UDRV" index "$W/depot" "$W/priv" >/dev/null
-IMG="$W/esp.img"; cp out/ultar-kern-esp.img "$IMG"
+cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"; IMG="$W/esp.img"
 # the 64-MiB ESP is nearly full with the test programs; this run needs none of these, so its copy drops
 # them to make room for ultar-devd and ultar-devd-seat (otherwise mcopy: "Disk full")
 mdel -i "$IMG" ::/bin/winetest ::/bin/zellbind ::/bin/zellnetz 2>/dev/null || true
