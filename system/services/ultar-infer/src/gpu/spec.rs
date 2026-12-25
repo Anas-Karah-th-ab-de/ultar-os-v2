@@ -24,8 +24,7 @@ use std::time::Instant;
 use super::cli::{self, Res};
 use super::model::{
     GpuModel, Key, LayerW, Out, Q4Mtp, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
-    WIDE,
-    VOLL,
+    VOLL, WIDE,
 };
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
@@ -357,23 +356,33 @@ impl Mtp {
         // Reste eines Prompts haben fast jedes Mal eine andere Breite: nur die letzte bleibt aufgehoben
         let keep = |w: u32| w <= SNAPN || w == WIDE || w == n;
         self.recs.retain(|k, _| keep(k.0));
+        self.play(m, key, |me, m, r| {
+            if let Some(c) = rb {
+                me.rec_rollback(m, r, c)?;
+            }
+            let tok = m.b.io.tok.addr;
+            me.rec_block(m, r, me.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
+            if me.gate.is_some() {
+                me.rec_conf(m, r, 0)?;
+            }
+            (1..=ndraft).try_for_each(|j| me.rec_step(m, r, j))
+        })
+    }
+
+    /// Fuehrt den Befehlspuffer `key` aus; gibt es ihn noch nicht, zeichnet `record` ihn auf
+    fn play(
+        &mut self,
+        m: &mut GpuModel,
+        key: (u32, u32, Option<u32>),
+        record: impl FnOnce(&Self, &GpuModel, &mut Recorder) -> VkResult<()>,
+    ) -> VkResult<()> {
         let mut rec = match self.recs.remove(&key) {
             Some(r) => r,
             None => {
                 let mut r = m.ctx.recorder()?;
                 r.begin()?;
                 r.timestamp();
-                if let Some(c) = rb {
-                    self.rec_rollback(m, &mut r, c)?;
-                }
-                let tok = m.b.io.tok.addr;
-                self.rec_block(m, &mut r, self.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
-                if self.gate.is_some() {
-                    self.rec_conf(m, &mut r, 0)?;
-                }
-                for j in 1..=ndraft {
-                    self.rec_step(m, &mut r, j)?;
-                }
+                record(self, m, &mut r)?;
                 r.timestamp();
                 r.end()?;
                 r
@@ -409,22 +418,7 @@ impl Mtp {
 
     /// Entwurf j+1 als eigener Befehlspuffer (Schluessel n = 0)
     fn run_step(&mut self, m: &mut GpuModel, j: u32) -> VkResult<()> {
-        let key = (0, j, None);
-        let mut rec = match self.recs.remove(&key) {
-            Some(r) => r,
-            None => {
-                let mut r = m.ctx.recorder()?;
-                r.begin()?;
-                r.timestamp();
-                self.rec_step(m, &mut r, j)?;
-                r.timestamp();
-                r.end()?;
-                r
-            }
-        };
-        let res = m.submit_wait(&mut rec);
-        self.recs.insert(key, rec);
-        res
+        self.play(m, (0, j, None), |me, m, r| me.rec_step(m, r, j))
     }
 
     /// Nach einer Pruefrunde: Ruecksprung, MTP-Block ueber die n behaltenen Spalten und neue Entwuerfe. Liefert die
