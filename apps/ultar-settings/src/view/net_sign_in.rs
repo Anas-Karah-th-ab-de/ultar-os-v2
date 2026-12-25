@@ -164,7 +164,7 @@ fn buttons(ui: &mut Ui, view: &mut View, id: NodeId, s: &SignInView) -> Result<(
     view.page.add(cancel, Act::DialogCancel);
     let ok = match s.ssid {
         Some(_) => "app.settings.wifi.connect",
-        None => "app.settings.net.ipv4.save",
+        None => "app.settings.net.save",
     };
     let ok = ui.add(row, Button::new(k(ok)).variant(ButtonVariant::Primary))?;
     view.page.add(ok, Act::DialogOk);

@@ -92,7 +92,7 @@ pub(super) fn open(
     let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End).wrap())?;
     let cancel = ui.add(row, Button::new(k("app.settings.cancel")))?;
     view.page.add(cancel, Act::DialogCancel);
-    let save = Button::new(k("app.settings.net.ipv4.save")).variant(ButtonVariant::Primary);
+    let save = Button::new(k("app.settings.net.save")).variant(ButtonVariant::Primary);
     let ok = ui.add(row, save)?;
     view.page.add(ok, Act::DialogOk);
     ui.set_default_action(id, Some(ok))?;

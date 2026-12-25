@@ -155,7 +155,7 @@ app.settings.apps.permission.name = إذن {permission} للتطبيق {app}
 app.settings.apps.grant_note = يُمنح الإذن عندما يطلبه التطبيق، في نافذة النظام
 app.settings.apps.rest = تطبيقات في الخلفية
 app.settings.apps.rest.sub = التطبيق الذي لا نافذة له يتوقف إلى أن يُحتاج إليه. ما يستيقظ كثيرًا يبقى يعمل، وهذا يستهلك الطاقة.
-app.settings.apps.rest.asleep = متوقف إلى أن يُحتاج إليه
+app.settings.apps.rest.asleep = ساكن إلى أن يُحتاج إليه
 app.settings.apps.rest.throttled = { $times ->
     [zero] يستيقظ كثيرًا ويبقى يعمل إلى أن تفتحه من جديد
     [one] استيقظ مرة واحدة ويبقى يعمل إلى أن تفتحه من جديد
@@ -1525,6 +1525,8 @@ app.settings.net.rules.none = يقرّر الجهاز بنفسه لكل شبكة
 app.settings.net.rules.nothing = تظهر الشبكة هنا حالما تتصل بها أو تحفظها.
 app.settings.net.rules.of = الشبكة
 app.settings.net.rules.of.sub = تسري القاعدة على هذه الشبكة
+app.settings.net.change = تغيير…
+app.settings.net.save = حفظ
 app.settings.net.name.wifi = واي فاي «{name}»
 app.settings.net.name.cable = كابل {name}
 app.settings.net.name.vpn = VPN

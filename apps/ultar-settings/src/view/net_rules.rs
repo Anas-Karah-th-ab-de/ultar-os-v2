@@ -100,7 +100,7 @@ pub(super) fn dialog(state: &State) -> Spec {
     } else {
         ("app.settings.net.more.text", &fields[..], vec![rank, names])
     };
-    let save = "app.settings.net.ipv4.save";
+    let save = "app.settings.net.save";
     let mut spec = plain("app.settings.net.more", k(text), save, fields, false);
     spec.texts = texts;
     spec
@@ -189,7 +189,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
     let row = Row::new(k("app.settings.net.more")).sublabel(more_line(&rule, cx.tr));
     let row = cx.ui.add(card, row.last())?;
-    let edit = Button::new(k("app.settings.net.ipv4.edit"));
+    let edit = Button::new(k("app.settings.net.change"));
     cx.act(row, edit, Act::Net(NetAct::More))?;
     match (&more.cable, network) {
         (Some(cable), NetworkId::Wired(_)) => sign_in(cx, content, cable),
@@ -240,7 +240,7 @@ fn sign_in(cx: &mut Cx<'_>, content: NodeId, cable: &WiredSignIn) -> Result<(), 
         cx.act(end, remove, Act::Net(NetAct::CableRemove))?;
     }
     let edit = if set {
-        "app.settings.net.ipv4.edit"
+        "app.settings.net.change"
     } else {
         "app.settings.signin.cable.set"
     };
