@@ -35,7 +35,8 @@ taste strg+s
 warte Datei speichern
 foto speichern
 lies
-klick Speichern #9
+taste enter
+weg Ultar fragt
 pause 2
 foto gespeichert
 lies
