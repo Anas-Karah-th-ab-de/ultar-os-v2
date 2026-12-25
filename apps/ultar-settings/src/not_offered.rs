@@ -17,7 +17,11 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         "Pictures hands the picture itself to the shell",
     ),
     (
-        "appearance.wallpaper.slideshow_",
+        ultar_look::keys::WALLPAPER_SLIDESHOW_FOLDER,
+        "the shell shows one picture, not a series",
+    ),
+    (
+        ultar_look::keys::WALLPAPER_SLIDESHOW_MINUTES,
         "the shell shows one picture, not a series",
     ),
     (

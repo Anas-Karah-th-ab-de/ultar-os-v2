@@ -105,8 +105,8 @@ fn cut(ui: &mut Ui, b: &Built, bar: NodeId, title: NodeId) -> Result<(), UiError
             break;
         }
         let width = ui.rect(title).map_or(0.0, |r| r.w);
-        let left = (width - short).max(Space::S48.points());
-        ui.set_sizing(title, Sizing::width(left))?;
+        let kept = (width - short).max(Space::S48.points());
+        ui.set_sizing(title, Sizing::width(kept))?;
     }
     Ok(())
 }

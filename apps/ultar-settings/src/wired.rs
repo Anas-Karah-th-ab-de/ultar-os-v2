@@ -129,7 +129,7 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.start_corner", "shell"),
     // The background: the system's picture or the person's own, which the picture viewer hands
     // to the shell ("As background"; `shell.wallpaper`).
-    ("appearance.wallpaper.mode", "shell"),
+    (ultar_look::keys::WALLPAPER_MODE, "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
     // The screens go dark after this long without input (displayd tells the compositor,
@@ -366,7 +366,7 @@ pub const WIRED: &[(&str, &str)] = &[
 ];
 
 /// Choices of a row that takes effect which nothing follows yet: they are not offered.
-const WAITING: &[(&str, &str)] = &[("appearance.wallpaper.mode", "slideshow")];
+const WAITING: &[(&str, &str)] = &[(ultar_look::keys::WALLPAPER_MODE, "slideshow")];
 
 /// Leaves out of `panels` the choices nothing follows ([`WAITING`]).
 pub fn offer_what_works(panels: &mut [PanelInfo]) {
