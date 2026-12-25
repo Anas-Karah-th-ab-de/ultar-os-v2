@@ -179,7 +179,10 @@ pub(crate) fn eject(s: &State, place: usize) -> Vec<Effect> {
     let rows = &s.sides.over.rows;
     let drive = s.drives.get(place);
     let drive = drive.filter(|d| rows.stand(&d.id, Instant::now()));
-    drive.map(|d| Effect::Eject(d.id.clone())).into_iter().collect()
+    drive
+        .map(|d| Effect::Eject(d.id.clone()))
+        .into_iter()
+        .collect()
 }
 
 /// The drive `id` leaves the list: the rows below it move up.
