@@ -7,6 +7,7 @@ use crate::docx::{esc, zip_write};
 use std::io::Read;
 
 mod lossy;
+mod names;
 mod sheet_in;
 mod sheet_out;
 mod styles_in;
@@ -169,13 +170,21 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
     let ss = shared_strings(bytes);
     let styles = read_styles(bytes);
     let mut wb = Workbook { sheets: Vec::new() };
-    for (name, path) in sheet_list(bytes)? {
-        let x = match read_zip_entry(bytes, &path) {
+    let sheets = sheet_list(bytes)?;
+    let names = names::Names::read(bytes, &sheets);
+    for (i, (name, path)) in sheets.iter().enumerate() {
+        let x = match read_zip_entry(bytes, path) {
             Ok(x) => x,
             Err(e) if e == TOO_LARGE => return Err(e),
             Err(_) => Vec::new(),
         };
-        wb.sheets.push(read_sheet(&x, &name, &ss, &styles)?);
+        let mut sheet = read_sheet(&x, name, &ss, &styles)?;
+        for ((row, _), raw) in &mut sheet.cells {
+            if let Some(formula) = raw.strip_prefix('=') {
+                *raw = format!("={}", names.plain(formula, i, *row));
+            }
+        }
+        wb.sheets.push(sheet);
     }
     if wb.sheets.is_empty() {
         wb.sheets.push(Sheet::new("Sheet1"));

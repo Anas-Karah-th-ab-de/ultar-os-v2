@@ -175,10 +175,10 @@ impl ImagesApp {
 
     /// A phone's bars below the picture, in reach of the thumb.
     pub(crate) fn cut_bottom(&mut self) -> Result<(), UiError> {
-        let bar = self.new_bar()?;
+        let bar = self.new_rows()?;
         self.cut_choice(bar)?;
-        self.cut_command(bar, CutCommand::Turn, Sizing::grow(1))?;
-        self.cut_command(bar, CutCommand::Whole, Sizing::grow(1))?;
+        self.cut_command(bar, CutCommand::Turn, Sizing::AUTO)?;
+        self.cut_command(bar, CutCommand::Whole, Sizing::AUTO)?;
         let bar = self.new_bar()?;
         self.cut_command(bar, CutCommand::Cancel, Sizing::grow(1))?;
         self.cut_command(bar, CutCommand::Apply, Sizing::grow(1))

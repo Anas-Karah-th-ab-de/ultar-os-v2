@@ -302,6 +302,11 @@ mod tests {
             pulled(f, start, (-999.0, 70.0), SIZE, None),
             [0.0, 50.0, 300.0, 150.0]
         );
+        let first = Grip { x: -1, y: -1 };
+        assert_eq!(
+            pulled(f, first, (999.0, 999.0), SIZE, None),
+            [284.0, 134.0, 300.0, 150.0]
+        );
         // moved whole: its size stays
         let body = Grip { x: 0, y: 0 };
         assert_eq!(

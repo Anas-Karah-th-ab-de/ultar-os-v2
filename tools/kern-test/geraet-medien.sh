@@ -3,17 +3,18 @@
 # Person, öffnet sie und liest danach ab, was die Apps daraus gemacht haben. Läuft in Ultar als root, nur busybox, jemand ist
 # angemeldet; daneben liegt der Ordner `proben` (tools/kern-test/geraet-medien-proben.py):
 #   sh geraet-medien.sh vor             Prüfdateien hinlegen (Ultar-…, sonst nichts)
-#   sh geraet-medien.sh auf <probe>     text | film | drucken | word | excel | ablehnen: öffnet die App damit
+#   sh geraet-medien.sh auf <probe>     text | film | drucken | word | excel | powerpoint | ablehnen: öffnet die App damit
+#   sh geraet-medien.sh zeit            misst Dokument und Tabelle gegen die Vorgaben (9.14): 112 Seiten, 100 000 Zeilen
 #   sh geraet-medien.sh nach            je Nummer eine Zeile „OK“, „FEHLT“ (Handgriff noch nicht getan) oder „FEHLER“
 #   sh geraet-medien.sh weg             die Prüfdateien und was aus ihnen entstand wieder entfernen
 # Letzte Zeile von `nach`: „GERAET-MEDIEN: ALLES OK“, sonst wie viele Zeilen fehlen. Die Handgriffe dazwischen stehen in
-# docs/archiv/integration/ultar-images.md, ultar-media.md und ultar-print.md („Am Gerät“).
+# docs/technik/apps.md („Bilder, Medien und Drucken am Gerät prüfen“).
 A="${WURZEL:-}/data/ultar/areas"; H="${WURZEL:-}/data/ultar/desktop"; D="${WURZEL:-}/data/ultar/print"
 B=/run/ultar/bus/system.sock; Q=$(cd "$(dirname "$0")" && pwd)/proben; M=$A/documents/.ultar-medien-anfang
 sag() { echo "geraet-medien: $*"; }
 ende() { echo "GERAET-MEDIEN: FEHLER ($*)"; exit 1; }
 [ -d "$A/documents" ] || ende "kein Ultar OS oder niemand angemeldet ($A/documents fehlt)"
-ort() { case $1 in *.png) echo media-pictures ;; *.mp4) echo media-videos ;; *) echo documents ;; esac; }
+ort() { case $1 in *.png) echo media-pictures ;; *.mp4 | *.sup) echo media-videos ;; *) echo documents ;; esac; }
 # <Dienst>: was die App seit `vor` ins Protokoll schrieb
 log() { ulog query --service "$1" --since "$(cat "$M" 2> /dev/null || echo 0)" --limit 1000 2> /dev/null; }
 probe() { # <Datei>: der Weg der Prüfdatei in den Ordnern der Person
@@ -39,8 +40,9 @@ auf() {
     drucken) set -- editor documents/Ultar-Druckprobe.txt ;;
     word) set -- office-suite documents/Ultar-Wordprobe.docx ;;
     excel) set -- office-suite documents/Ultar-Excelprobe.xlsx ;;
+    powerpoint) set -- office-suite documents/Ultar-Powerpointprobe.pptx ;;
     ablehnen) set -- office-suite documents ;;  # (keine Datei: der Start muss es sagen)
-    *) ende "auf: text, film, drucken, word, excel oder ablehnen" ;;
+    *) ende "auf: text, film, drucken, word, excel, powerpoint oder ablehnen" ;;
   esac
   ulaunch --lang de start "$1" "files://$2" || ende "$1 startet nicht (ulaunch ohne Adresse? dann in „Dateien“ doppelt klicken)"
 }
@@ -72,12 +74,28 @@ nach() {
   urteil $? "11.4 Word-Datei geändert und gespeichert" "11.4 „Ultar war hier“ steht nicht in Ultar-Wordprobe.docx"
   x=$(probe Ultar-Excelprobe.xlsx); [ "$(im_paket "$x" 'xl/worksheets/sheet1.xml' '>4711<')" -ge 1 ]
   urteil $? "11.4 Excel-Datei geändert und gespeichert" "11.4 4711 steht nicht in Ultar-Excelprobe.xlsx"
+  [ "$(im_paket "$(probe Ultar-Powerpointprobe.pptx)" ppt/slides/slide1.xml 'Ultar war hier')" -ge 1 ]
+  urteil $? "11.4 PowerPoint-Datei geändert und gespeichert" "11.4 „Ultar war hier“ steht nicht in Ultar-Powerpointprobe.pptx"
   log app-office-suite | grep -q 'desk.office-suite.error.address'
   urteil $? "11.4 Ablehnung gemeldet (die Mitteilung selbst: Bildschirmfoto)" "11.4 keine Ablehnung (sh geraet-medien.sh auf ablehnen)"
   grep -q 'ipps://' "$D"/printers2.state 2> /dev/null
   urteil $? "11.20 Drucker verschlüsselt eingerichtet (die Aufträge zeigt der Ersatzdrucker selbst)" "11.20 kein verschlüsselter Drucker eingerichtet"
   [ $fehlt = 0 ] || { echo "GERAET-MEDIEN: $fehlt Zeilen fehlen"; exit 1; }
   echo "GERAET-MEDIEN: ALLES OK"
+}
+
+# Die Prüfungen tests/latency.rs von Dokument und Tabelle als je ein Programm (tools/kern-test/buero-zeit.sh proben)
+zeit() {
+  w="${WURZEL:-}/data/geraet-buero-zeit"; rm -rf "$w"; mkdir "$w" && chmod 700 "$w" || ende "kein Platz unter /data"
+  for p in dokument tabelle; do
+    cp "$Q/zeit-$p" "$w/" 2> /dev/null && chmod 700 "$w/zeit-$p" || ende "proben/zeit-$p fehlt (tools/kern-test/buero-zeit.sh)"
+    TMPDIR="$w" "$w/zeit-$p" --nocapture --test-threads=1 > "$w/aus" 2>&1; r=$?
+    grep -E '^ZEIT|^typing|^cold|^PageDown|budget|panicked' "$w/aus"
+    urteil $r "9.14 $p: alle Zeiten in der Vorgabe" "9.14 $p: eine Zeit liegt über der Vorgabe (Zeilen darüber)"
+  done
+  rm -rf "$w"
+  [ $fehlt = 0 ] || { echo "GERAET-MEDIEN: $fehlt Zeiten zu lang"; exit 1; }
+  echo "GERAET-MEDIEN: ZEITEN OK"
 }
 
 weg() {
@@ -87,7 +105,7 @@ weg() {
 }
 
 case "${1:-}" in
-  vor | nach | weg) "$1" ;;
+  vor | nach | zeit | weg) "$1" ;;
   auf) auf "${2:-}" ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

@@ -24,8 +24,9 @@ fn page() -> Root {
     let root = Root::new();
     let ink = |x: u32, y: u32| {
         let words = [(100, 100, 120), (240, 100, 100), (100, 250, 180)];
-        let on = |(left, top, long): (u32, u32, u32)| {
-            (left..left + long).contains(&x) && (top..top + 40).contains(&y) && (x / 6) % 2 == 0
+        let on = |(from, top, long): (u32, u32, u32)| {
+            let inside = (from..from + long).contains(&x) && (top..top + 40).contains(&y);
+            inside && (x / 6).is_multiple_of(2)
         };
         words.into_iter().any(on)
     };

@@ -388,7 +388,8 @@ impl GpuModel<'_> {
     fn wide_experts(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         let w = self.b.wide.as_ref().ok_or_else(no_bufs)?;
         let pairs = (w.tab, n * SLOTS);
-        self.s.mm_dense(rec, &l.sh_down, w.xp, (w.sy, D), n, false)?;
+        self.s
+            .mm_dense(rec, &l.sh_down, w.xp, (w.sy, D), n, false)?;
         let src = MmSrc {
             a: self.b.act.xn.addr,
             b: None,

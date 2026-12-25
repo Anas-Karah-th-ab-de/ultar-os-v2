@@ -91,7 +91,9 @@ pub(crate) fn install(
             }
             _ => code(e),
         };
-        let reply = launcher.install_for(&by, package, own, ask).map_err(refused)?;
+        let reply = launcher
+            .install_for(&by, package, own, ask)
+            .map_err(refused)?;
         // a service that runs the version before is renewed – not the caller's own (the
         // Store's service waits for this answer; it ends by itself after its update)
         let caller = crate::rightsfile::bus_identity(&reply.app) == by;

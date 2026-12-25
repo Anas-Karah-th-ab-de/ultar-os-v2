@@ -173,6 +173,13 @@ pub fn assert_inside(app: &mut ImagesApp, nodes: &[Option<NodeId>], what: &str) 
     }
 }
 
+/// The texts of the window that are shortened with "…".
+pub fn shortened(app: &mut ImagesApp) -> Vec<String> {
+    let (_, seen) = ultar_ui::audit::record(|| snapshot::render(&mut app.ui).unwrap());
+    let cut = seen.texts.into_iter().filter(|t| t.truncated);
+    cut.map(|t| t.text).collect()
+}
+
 /// The window as it looks; kept as a file below `ULTAR_IMAGES_SHOTS`.
 pub fn shot(app: &mut ImagesApp, name: &str) -> snapshot::Image {
     let image = snapshot::Image::from_canvas(&snapshot::render(&mut app.ui).unwrap());
