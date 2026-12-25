@@ -65,7 +65,10 @@ def foto(name):
 LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
-        rc, o = roh("lesen"); out = []
+        for v in range(40):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt
+            rc, o = roh("lesen"); out = []
+            if "Busy" not in o: break
+            time.sleep(0.5)
         if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
