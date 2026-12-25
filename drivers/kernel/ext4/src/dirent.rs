@@ -75,6 +75,11 @@ pub struct Found {
 /// The entry (in use) named `name` in `blk`, entries starting below `end`. A name that reaches
 /// past the block does not match.
 pub fn find(blk: &[u8], end: usize, name: &[u8]) -> Option<Found> {
+    find_by(blk, end, |n| n == name)
+}
+
+/// The first entry (in use) of `blk` whose name `is` the one looked for ([`find`]).
+pub fn find_by(blk: &[u8], end: usize, is: impl Fn(&[u8]) -> bool) -> Option<Found> {
     let mut o = 0usize;
     let mut prev = None;
     while o + 8 <= end.min(blk.len()) {
@@ -84,7 +89,7 @@ pub fn find(blk: &[u8], end: usize, name: &[u8]) -> Option<Found> {
             return None;
         }
         let nl = *blk.get(o + 6)? as usize;
-        if ino != 0 && blk.get(o + 8..o + 8 + nl) == Some(name) {
+        if ino != 0 && blk.get(o + 8..o + 8 + nl).is_some_and(&is) {
             return Some(Found { at: o, prev, ino, rec });
         }
         prev = Some(o);

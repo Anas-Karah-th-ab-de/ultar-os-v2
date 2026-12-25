@@ -74,7 +74,8 @@ def pair(af, shown, viewer):
         m.wait("the mesh does not answer", lambda m=m: m.ask("verbund an")[0], 60)
     viewer.wait("the mesh found no other device", lambda: "gekoppelt=" in viewer.ask("verbund stand")[1], 90)
     code = shown.must("verbund zeigt")[0].removeprefix("code=")
-    viewer.must(f"verbund nimmt {code}", 60)
+    # (the shown machine is called as its person called it, `sharing.device_name`)
+    viewer.peer = viewer.must(f"verbund nimmt {code}", 60)[0].partition("mit=")[2]
     shown.wait("not paired", lambda: "gekoppelt=true" in shown.ask("verbund stand")[1], 60)
     shown.must("verbund darf")
     viewer.wait("the paired device is not reachable",
@@ -90,7 +91,7 @@ def framed(af, m, name):
 
 
 def connect(af, viewer):
-    viewer.says("fern-auswahl", ["Screen of another device", "desktop"], 60)
+    viewer.says("fern-auswahl", ["Screen of another device", viewer.peer], 60)
     viewer.click_filled("fern-verbinden", af.ACCENT)  # “Connect” (tesseract does not read its dark word)
     viewer.says("fern-wartet", ["Waiting for"], 20)
 

@@ -249,6 +249,10 @@ fn tile_menu(s: &Shell, index: usize) -> Menu {
         "desk.menu.pin"
     };
     items.push(MenuItem::new(PIN, Label::key(pin_key)));
+    // the bottom bar has no menu of the app in front: its tile offers the other device
+    if tile.active() && s.d.svc.mesh.state.is_some() {
+        items.push(super::handoff::item(s, HANDOFF));
+    }
     if !tile.windows.is_empty() {
         items.push(MenuItem::new(QUIT, Label::key("desk.menu.quit")).separated());
     }
@@ -351,6 +355,7 @@ fn tile_chosen(s: &mut Shell, index: usize, id: u32) -> Outcome {
             }
             Outcome::pins_kept()
         }
+        HANDOFF => super::handoff::send(s, None),
         QUIT => Outcome {
             effects: tile
                 .windows

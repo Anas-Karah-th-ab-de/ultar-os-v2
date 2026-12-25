@@ -18,13 +18,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
+use ultar_editor::keys;
 use ultar_i18n::Lang;
 use ultar_pick::{Continued, Picked, Picker, Purpose, Showing};
 use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
-use ultar_ui::event::{Event, Key};
+use ultar_ui::event::Event;
 use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -38,13 +39,13 @@ const POLL: Duration = Duration::from_millis(250);
 /// The same while a save is under way (its end comes from another thread).
 const POLL_SAVING: Duration = Duration::from_millis(30);
 
-/// The text has the keyboard: every key but Tab goes to the editor before the widgets
-/// (they would move the focus with the arrows).
+/// The text has the keyboard: every key but Tab and the menu key goes to the editor before the
+/// widgets (they would move the focus with the arrows).
 static TEXT_FOCUSED: AtomicBool = AtomicBool::new(true);
 
 fn shortcut(event: &Event) -> bool {
     TEXT_FOCUSED.load(Ordering::Relaxed)
-        && matches!(event, Event::Key { key, modifiers } if *key != Key::Tab || modifiers.ctrl)
+        && matches!(event, Event::Key { key, modifiers } if keys::for_text(*key, *modifiers))
 }
 
 struct Options {
@@ -172,7 +173,7 @@ fn turn(
         }
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
-    TEXT_FOCUSED.store(editor.text_focused(), Ordering::Relaxed);
+    TEXT_FOCUSED.store(editor.takes_keys(), Ordering::Relaxed);
     window.set_typing(editor.text_focused()); // the on-screen keyboard, once a finger was there
     let out = editor.take_out();
     std::mem::swap(window.ui_mut(), &mut editor.ui);

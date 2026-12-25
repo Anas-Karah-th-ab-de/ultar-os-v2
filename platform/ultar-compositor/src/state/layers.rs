@@ -235,9 +235,9 @@ impl State {
             out.push(placed);
             out.extend(own);
         }
-        let (out, mut left_out) = self.cull(out);
-        left_out.extend(covered);
-        (out, left_out)
+        let (out, mut skipped) = self.cull(out);
+        skipped.extend(covered);
+        (out, skipped)
     }
 
     /// The visible windows, each followed by its popups; system dialogs go above the layers.

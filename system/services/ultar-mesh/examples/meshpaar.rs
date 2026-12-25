@@ -9,8 +9,10 @@
 //! meshpaar nimmt <code>   finds the other device, pairs with the code, sends the two files
 //! ```
 //!
-//! The launcher is a stand-in (`tests/real_launcher` has the real one). Last line
-//! `MESHPAAR: ALLES OK` or `MESHPAAR: FEHLER <what>`.
+//! The launcher is a stand-in (`tests/real_launcher` has the real one). Then each says
+//! `MESHPAAR: ALLES OK` or `MESHPAAR: FEHLER <what>`. The second one stays until its machine is
+//! switched off, and the first one says when it noticed: `MESHPAAR WEG: nach <n> s` or
+//! `MESHPAAR WEG: FEHLER <what>`.
 
 use std::os::unix::fs::{chown, PermissionsExt};
 use std::os::unix::process::CommandExt;
@@ -237,7 +239,7 @@ impl Drop for Device {
 
 const SIZES: [usize; 2] = [3_000_000, 40_000];
 
-fn shows() -> Outcome<()> {
+fn shows() -> Outcome<Device> {
     let mut device = Device::new("Tisch")?;
     device.switch_on()?;
     let asked = or(device.shell.subscribe::<HandoffIncoming>(), "incoming")?;
@@ -257,10 +259,20 @@ fn shows() -> Outcome<()> {
     device.switch_on()?;
     let back = device.peer("back", |p| p.paired && p.reachable)?;
     println!("MESHPAAR wieder verbunden mit {}", back.name);
-    device.take(&asked, SIZES[1])
+    device.take(&asked, SIZES[1])?;
+    Ok(device)
 }
 
-fn takes(code: &str) -> Outcome<()> {
+/// The machine of the other device loses its power now: nobody ends the connection to it.
+fn misses(device: &Device) {
+    let begun = Instant::now();
+    match device.peer("noticed", |p| p.paired && !p.reachable) {
+        Ok(_) => println!("MESHPAAR WEG: nach {} s", begun.elapsed().as_secs()),
+        Err(what) => println!("MESHPAAR WEG: FEHLER {what}"),
+    }
+}
+
+fn takes(code: &str) -> Outcome<Device> {
     let device = Device::new("Tasche")?;
     device.switch_on()?;
     let peer = device.peer("found by its broadcasts", |p| {
@@ -275,7 +287,8 @@ fn takes(code: &str) -> Outcome<()> {
     device.peer("paired", |p| p.id == peer.id && p.paired && p.reachable)?;
     device.send(&peer.id, "erste.bin", SIZES[0])?;
     std::thread::sleep(Duration::from_secs(2));
-    device.send(&peer.id, "zweite.bin", SIZES[1])
+    device.send(&peer.id, "zweite.bin", SIZES[1])?;
+    Ok(device)
 }
 
 fn main() {
@@ -287,7 +300,14 @@ fn main() {
         _ => Err("meshpaar zeigt | nimmt <code>".into()),
     };
     match done {
-        Ok(()) => println!("MESHPAAR: ALLES OK"),
+        Ok(device) => {
+            println!("MESHPAAR: ALLES OK");
+            if words.len() == 1 {
+                misses(&device);
+            } else {
+                std::thread::sleep(3 * WAIT);
+            }
+        }
         Err(what) => {
             println!("MESHPAAR: FEHLER {what}");
             std::process::exit(1);

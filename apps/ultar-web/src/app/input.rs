@@ -3,6 +3,7 @@
 
 use super::{AppError, Browser, Overlay};
 use crate::engine::{KeyInput, PointerInput, WebEngine};
+use crate::model::tabs::Asked;
 use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::Point;
 
@@ -145,12 +146,19 @@ impl<E: WebEngine> Browser<E> {
         Ok(true)
     }
 
-    fn history_step(&mut self, back: bool) -> Result<(), AppError> {
-        if let Some(tab) = self.state.tabs.active().map(|t| t.engine) {
+    /// One page back or forward. What stands in place of a page that was not opened goes with
+    /// it: from then on the engine is told where to go, it does not turn back by itself.
+    pub(super) fn history_step(&mut self, back: bool) -> Result<(), AppError> {
+        if let Some(tab) = self.state.tabs.active_mut() {
+            let goes = if back { tab.can_back } else { tab.can_forward };
+            if goes {
+                (tab.refused, tab.asked) = (None, Asked::now(false));
+            }
+            let id = tab.engine;
             if back {
-                self.engine.back(tab)?;
+                self.engine.back(id)?;
             } else {
-                self.engine.forward(tab)?;
+                self.engine.forward(id)?;
             }
         }
         Ok(())

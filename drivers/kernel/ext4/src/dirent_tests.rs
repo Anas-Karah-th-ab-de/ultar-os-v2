@@ -83,3 +83,11 @@ fn deleted_entries_are_skipped_by_find() {
     let b = block(1024, &[(0, 12, b"weg"), (9, 1012, b"weg")]);
     assert_eq!(find(&b, 1024, b"weg").map(|f| (f.at, f.prev, f.ino)), Some((12, Some(0), 9)));
 }
+
+#[test]
+fn find_by_takes_the_first_name_that_fits() {
+    let b = block(1024, &[(2, 12, b"."), (0, 16, b"datei"), (11, 16, b"DATEI"), (12, 980, b"Datei")]);
+    let is = |n: &[u8]| n.eq_ignore_ascii_case(b"datei");
+    assert_eq!(find_by(&b, 1024, is).map(|f| (f.at, f.ino)), Some((28, 11)));
+    assert_eq!(find_by(&b, 1024, |n| n.is_empty()), None);
+}

@@ -119,10 +119,13 @@ pub struct Authenticator {
     ptk: Option<Ptk>,
     counter: u64,
     out: Option<Out>,
-    /// The counters of the copies of that message, and when the next one is due.
-    copies: Vec<u64>,
+    /// The counters of the copies of that message, each with the index of the group key it
+    /// carries, and when the next one is due.
+    copies: Vec<(u64, u8)>,
     due: u64,
     open: bool,
+    /// Index of the group key it has: that of the copy it answered.
+    gtk: u8,
 }
 
 impl std::fmt::Debug for Authenticator {
@@ -171,12 +174,13 @@ impl Authenticator {
             copies: Vec::new(),
             due: 0,
             open: false,
+            gtk: 0,
         }
     }
 
     /// Message 1, to send at `now` (ms).
     pub fn begin(&mut self, now: u64) -> Vec<u8> {
-        self.next(Out::One, now);
+        self.next(Out::One, 0, now);
         self.message_1()
     }
 
@@ -195,15 +199,15 @@ impl Authenticator {
         self.out.is_none()
     }
 
-    /// Another message is out now: its first copy.
-    fn next(&mut self, out: Out, now: u64) {
+    /// Another message is out now: its first copy, with the group key of index `gtk`.
+    fn next(&mut self, out: Out, gtk: u8, now: u64) {
         self.out = Some(out);
         self.copies.clear();
-        self.copy(now);
+        self.copy(gtk, now);
     }
 
     /// One more copy, with a counter of its own.
-    fn copy(&mut self, now: u64) {
+    fn copy(&mut self, gtk: u8, now: u64) {
         self.counter += 1;
         self.due = now
             + if self.copies.is_empty() {
@@ -211,7 +215,7 @@ impl Authenticator {
             } else {
                 WAIT
             };
-        self.copies.push(self.counter);
+        self.copies.push((self.counter, gtk));
     }
 
     fn frame(
@@ -289,7 +293,7 @@ impl Authenticator {
         if !self.open {
             return None;
         }
-        self.next(Out::Group, now);
+        self.next(Out::Group, keys.gtk.index, now);
         self.group_1(keys).ok()
     }
 
@@ -312,9 +316,8 @@ impl Authenticator {
         if f.has(info::PAIRWISE) == (out == Out::Group) {
             return Err(WpaError::Unexpected);
         }
-        if !self.copies.contains(&f.replay) {
-            return Err(WpaError::Replay);
-        }
+        let copy = self.copies.iter().find(|c| c.0 == f.replay);
+        let gtk = copy.ok_or(WpaError::Replay)?.1;
         if out == Out::One {
             return self.message_2(&f, bytes, keys, now);
         }
@@ -327,7 +330,7 @@ impl Authenticator {
             return Err(WpaError::Unexpected);
         }
         let tk = Zeroizing::new(ptk.tk().to_vec());
-        self.out = None;
+        (self.out, self.gtk) = (None, gtk);
         self.copies.clear();
         if out == Out::Group {
             return Ok(ApStep::Grouped);
@@ -352,14 +355,18 @@ impl Authenticator {
             return Err(WpaError::RsnMismatch);
         }
         self.ptk = Some(ptk);
-        self.next(Out::Three, now);
+        self.next(Out::Three, keys.gtk.index, now);
         self.message_3(keys).map(ApStep::Send)
     }
 
-    /// What is due at `now` (ms).
+    /// What is due at `now` (ms); `keys`: those of the group now. A station that is open and has
+    /// others gets them – also one whose message 3 was on the way when they changed.
     pub fn poll(&mut self, keys: &GroupKeys, now: u64) -> Due {
         let Some(out) = self.out else {
-            return Due::Nothing(None);
+            if !self.open || self.gtk == keys.gtk.index {
+                return Due::Nothing(None);
+            }
+            return self.regroup(keys, now).map_or(Due::GiveUp, Due::Send);
         };
         if now < self.due {
             return Due::Nothing(Some(self.due));
@@ -367,7 +374,7 @@ impl Authenticator {
         if self.copies.len() >= COPIES {
             return Due::GiveUp;
         }
-        self.copy(now);
+        self.copy(keys.gtk.index, now);
         let again = match out {
             Out::One => Ok(self.message_1()),
             Out::Three => self.message_3(keys),
