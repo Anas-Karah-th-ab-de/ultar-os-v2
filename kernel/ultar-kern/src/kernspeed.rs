@@ -51,7 +51,7 @@ pub fn count(vector: u64) {
 /// The busiest interrupt vectors as `vector:count` (system calls not counted).
 pub fn busiest() -> alloc::string::String {
     let mut v: alloc::vec::Vec<(usize, u64)> = VECTORS.iter().enumerate().map(|(i, c)| (i, c.load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|x| core::cmp::Reverse(x.1));
     let mut s = alloc::string::String::new();
     for (i, n) in v.iter().take(8) {
         s.push_str(&alloc::format!(" {i:#x}:{n}"));
@@ -131,12 +131,14 @@ pub enum Src {
     Geraet,
     /// The kernel wrote a line into its log.
     Log,
+    /// Something happened to a file or folder that is watched (`notify.rs`).
+    Notify,
 }
 
 /// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
-const SRC_NAMES: [&str; 21] = [
+const SRC_NAMES: [&str; 22] = [
     "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
-    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll", "beobachten",
 ];
 /// Events reported since the start, by source.
 static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];
@@ -149,7 +151,7 @@ pub fn event(src: Src) {
 /// The event sources with their counts since the start, the busiest first: ` name:count`.
 pub fn events_text() -> alloc::string::String {
     let mut v: alloc::vec::Vec<(&str, u64)> = SRC_NAMES.iter().zip(EVENTS.iter()).map(|(n, c)| (*n, c.load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|x| core::cmp::Reverse(x.1));
     let mut s = alloc::string::String::new();
     for (n, c) in v {
         s.push_str(&alloc::format!(" {n}:{c}"));
@@ -217,7 +219,7 @@ static SPINNERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0,
 
 /// True for every 64th call.
 pub fn sample() -> bool {
-    SAMPLE.fetch_add(1, Ordering::Relaxed) % 64 == 0
+    SAMPLE.fetch_add(1, Ordering::Relaxed).is_multiple_of(64)
 }
 
 /// A sampled epoll_wait/clock_gettime of group `tgid`.
@@ -246,7 +248,7 @@ fn count_in(t: &spin::Mutex<[(u64, [u8; 16], u64); 32]>, tgid: u64, name: &str) 
 
 fn top_text(t: &spin::Mutex<[(u64, [u8; 16], u64); 32]>) -> alloc::string::String {
     let mut v = *t.lock();
-    v.sort_by(|a, b| b.2.cmp(&a.2));
+    v.sort_by_key(|x| core::cmp::Reverse(x.2));
     let mut s = alloc::string::String::new();
     for (p, n, c) in v.iter().filter(|e| e.2 > 0).take(8) {
         let l = n.iter().position(|b| *b == 0).unwrap_or(16);
@@ -339,7 +341,7 @@ fn syscall_nr(nr: u64, tsc: u64) {
 pub fn syscall_top() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     let mut v: alloc::vec::Vec<(usize, u64, u64)> = (0..512).map(|i| (i, NR_N[i].load(Ordering::Relaxed), NR_TSC[i].load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
-    v.sort_by(|a, b| b.2.cmp(&a.2));
+    v.sort_by_key(|x| core::cmp::Reverse(x.2));
     let mut s = alloc::string::String::new();
     for (i, n, t) in v.iter().take(12) {
         s.push_str(&alloc::format!(" {i}:{n}:{}", t / mhz / 1000));
@@ -437,7 +439,7 @@ pub const ENERGY_PATH: &str = "/proc/ultar/energie";
 /// (tools/kern-test/geraet-schlaf.sh).
 pub fn energy_text() -> alloc::string::String {
     let Some((e, shift, _)) = power_sample() else { return "nicht messbar\n".into() };
-    let mj = |v: u64| v * 1000 >> shift;
+    let mj = |v: u64| (v * 1000) >> shift;
     let ms = crate::arch::uptime_ms();
     alloc::format!("paket_mj {} kerne_mj {} grafik_mj {} beginnt_neu_bei_mj {} zeit_ms {ms}\n", mj(e[0]), mj(e[1]), mj(e[2]), mj(1 << 32))
 }

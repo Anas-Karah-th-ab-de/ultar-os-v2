@@ -16,6 +16,7 @@
 //! In IPv6 the devices at home have public addresses, too. They are told apart from the internet
 //! by the network this device is in ([`Net::is_near`]), and treated like the private ones.
 
+use super::turns::{Turn, Turns};
 use super::Refusal;
 use crate::engine::reader::public_addresses;
 use crate::privacy::guard::home_ip;
@@ -139,6 +140,7 @@ pub(super) fn addresses(net: &dyn Net, host: &str) -> Vec<IpAddr> {
 pub struct Home {
     ip: IpAddr,
     net: Arc<dyn Net>,
+    turns: Turns,
 }
 
 impl fmt::Debug for Home {
@@ -152,7 +154,9 @@ impl Home {
     /// device.
     pub fn new(ip: IpAddr, net: Arc<dyn Net>) -> Option<Home> {
         let ip = ip.to_canonical();
-        (at_home(&*net, ip) && !net.is_own(ip)).then_some(Home { ip, net })
+        let turns = Turns::default();
+        let home = at_home(&*net, ip) && !net.is_own(ip);
+        home.then_some(Home { ip, net, turns })
     }
 
     /// A connection to `host:port`, only if that is this address now, and at home still (a
@@ -164,6 +168,11 @@ impl Home {
         }
         let there = SocketAddr::new(self.ip, port);
         self.net.connect(there).map_err(|_| Refusal::Unreachable)
+    }
+
+    /// The place of a new tunnel to `port`, over `site`, among those to this device.
+    pub(super) fn turn(&self, port: u16, site: &TcpStream) -> Option<Turn> {
+        self.turns.enter(port, site)
     }
 }
 

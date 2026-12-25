@@ -89,6 +89,7 @@ pub fn bind_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
     perm::created(&loc.host, perm::S_IFSOCK, 0o777);
     crate::ftime::touch(&loc.host);
     crate::ftime::beside(&loc.host);
+    crate::notify::made(&loc.host, false);
     Ok(())
 }
 

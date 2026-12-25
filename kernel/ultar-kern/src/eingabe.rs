@@ -16,10 +16,12 @@ pub const TASTATUR: u8 = 1;
 static ROH: AtomicUsize = AtomicUsize::new(0);
 /// Zahl offener Bildspeicher-Deskriptoren
 static FB_OFFEN: AtomicUsize = AtomicUsize::new(0);
-/// Eine Warteschlange je lesendem Deskriptor (Leser-Nummer, Gerät, Ereignisse) wie bei Linux'
+/// Leser-Nummer, Gerät, Ereignisse
+type Leser = (u32, u8, VecDeque<[u8; 24]>);
+/// Eine Warteschlange je lesendem Deskriptor wie bei Linux'
 /// evdev: jeder Leser bekommt jedes Ereignis. Eine gemeinsame Schlange ließ einen zweiten Leser
 /// (die Notausstieg-Überwachung von ultar-init als PID 1) dem Compositor die Tasten wegnehmen.
-static QUEUES: Mutex<alloc::vec::Vec<(u32, u8, VecDeque<[u8; 24]>)>> = Mutex::new(alloc::vec::Vec::new());
+static QUEUES: Mutex<alloc::vec::Vec<Leser>> = Mutex::new(alloc::vec::Vec::new());
 /// Nächste Leser-Nummer (0 = nur schreibend).
 static NAECHSTER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 static E0: AtomicBool = AtomicBool::new(false);

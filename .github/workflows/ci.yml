@@ -446,7 +446,7 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
 
       - name: Rust toolchain
-        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy rust-src
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -470,6 +470,10 @@ jobs:
           cargo check --locked --keep-going $WORKSPACE --all-targets || rc=$?
           exit "$rc"
 
+      - name: Clippy of the kernel, the loader and the driver crates (lock files of their own)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/kern-clippy.sh --selbsttest && bash tools/ci/kern-clippy.sh
+
       - name: Store window + launcher backend (Linux-only features)
         if: ${{ !cancelled() }}
         run: |
@@ -490,15 +494,14 @@ jobs:
       - name: i18n check (every key in every language)
         if: ${{ !cancelled() }}
         run: |
-          cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- system/core/ultar-i18n/locales
-          # Settings and the catalogs of the services whose texts its pages show (built into the app:
-          # apps/ultar-settings/src/i18n.rs SERVICE_CATALOGS) - a key missing in one language fails.
-          # Then the Files and Tasks apps.
-          for dir in apps/ultar-settings system/core/ultar-settingsd system/core/ultar-devd \
-                     system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks \
-                     apps/ultar-calendar apps/ultar-backup; do
-            cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
+          # Every folder of catalogs of the system: a key missing in one language fails, and so does a German text
+          # that says "Sie" (the system says "du", docs/ENTWICKLUNG.md).
+          rc=0
+          for ar in $(git ls-files '*/ar.ftl'); do
+            echo "${ar%/ar.ftl}"
+            cargo run --quiet --locked -p ultar-i18n --bin ultar-i18n-check -- "${ar%/ar.ftl}" || rc=1
           done
+          exit "$rc"
 
       - name: Code-Werkstatt with its real Rust toolchain (W3, docs/archiv/integration/ultar-codewerk.md)
         # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
@@ -1420,7 +1423,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh build-essential pkg-config iproute2 curl
 
       - name: Rust toolchain
-        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -1531,6 +1534,10 @@ jobs:
             ln -sfn "$HOME/.cache/ultar-fuzz-corpus" out/fuzz/corpus
           fi
           bash tools/fuzz/run.sh
+
+      - name: Clippy of the targets and their harness (a workspace of their own)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy && bash tools/ci/kern-clippy.sh fuzz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -81,7 +81,7 @@ fn row_of(key: &str, sub: &str) -> Row {
 fn wifi(cx: &mut Cx<'_>, card: NodeId, h: &Hotspot) -> Result<(), UiError> {
     let named = [h.network.as_deref(), Some(h.settings.ssid.as_str())];
     let name = named.into_iter().flatten().find(|n| !n.is_empty());
-    let name = name.map_or_else(|| k("app.settings.net.share.wifi.default"), Label::data);
+    let name = name.map_or_else(|| k("app.settings.net.share.wifi.default"), Label::name);
     let row = cx.ui.add(
         card,
         Row::new(k("app.settings.net.share.wifi")).sublabel(name),
@@ -124,7 +124,7 @@ fn wifi(cx: &mut Cx<'_>, card: NodeId, h: &Hotspot) -> Result<(), UiError> {
 
 fn guest(cx: &mut Cx<'_>, card: NodeId, g: &HotspotGuest, last: bool) -> Result<(), UiError> {
     let name = g.name.as_deref().filter(|n| !n.is_empty());
-    let name = name.map_or_else(|| k("app.settings.net.share.guest"), Label::data);
+    let name = name.map_or_else(|| k("app.settings.net.share.guest"), Label::name);
     let row = Row::new(name).sublabel(Label::data(&g.mac));
     let row = cx.ui.add(card, if last { row.last() } else { row })?;
     let address = Text::new(Label::data(&g.address)).color(ColorRole::TextMuted);

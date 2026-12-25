@@ -1,9 +1,10 @@
 //! Taking the journal into use at the mount: what it holds goes to its places first.
 
+use super::super::{buffer, READ_ERRORS};
 use super::{crc32c, le32, wr, Ext4, Log, Txn, WResult, JOURNAL_MAX, PIECE, READ_FAILED, RECOVER, WRITE_FAILED};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
-use ultar_ext4::journal::{replay, Super, SUPER_BYTES};
+use ultar_ext4::journal::{replay, Block, Super, SUPER_BYTES};
 
 impl Ext4 {
     /// Makes the file system writable: what its journal holds goes to its places, then its journal
@@ -48,7 +49,7 @@ impl Ext4 {
         } else if sup.start != 0 {
             // in use without the mark: not this journal's state any more (as Linux, it is emptied);
             // the numbers go on after the ones that stand in it
-            let mut read = |at: u32| self.read_blocks(ultar_ext4::map_blocks(&runs, u64::from(at), 1)?.first()?.0, 1);
+            let mut read = |at: u32| self.journal_block(&runs, at);
             sup.sequence = replay(&sup, crc32c, &mut read, &mut |_, _| Some(())).map_err(|_| "journal damaged")?.0.wrapping_add(1);
             sup.start = 0;
         }
@@ -80,12 +81,24 @@ impl Ext4 {
         (next > 0 && next * self.bs <= node.size).then_some(runs)
     }
 
+    /// Block `at` of the journal in `runs`, as the last start left it: the end of the journal may be torn
+    /// ([`Ext4::commit_now`]).
+    fn journal_block(&self, runs: &[(u64, u64)], at: u32) -> Block {
+        let place = ultar_ext4::map_blocks(runs, u64::from(at), 1).and_then(|p| self.lba(p.first()?.0, 1));
+        let (Some(lba), Some(mut out)) = (place, buffer(self.bs as usize)) else { return Block::Failed };
+        match crate::driver::read_torn(&mut crate::driver::BLOCK.lock(), self.disk, lba, &mut out) {
+            Ok(true) => Block::Read(out),
+            Ok(false) => Block::Torn,
+            Err(_) => {
+                READ_ERRORS[self.disk % READ_ERRORS.len()].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                Block::Failed
+            }
+        }
+    }
+
     /// Replays the journal and marks it and the file system clean.
     fn replay_journal(&self, sup: &mut Super, raw: &mut [u8], runs: &[(u64, u64)]) -> WResult<()> {
-        let mut read = |at: u32| {
-            let place = ultar_ext4::map_blocks(runs, u64::from(at), 1)?;
-            self.read_blocks(place.first()?.0, 1)
-        };
+        let mut read = |at: u32| self.journal_block(runs, at);
         // neighbours in one request: each one costs the marks of an encrypted partition a flush of its own
         let mut run = BTreeMap::new();
         let mut write = |b: u64, data: &[u8]| {

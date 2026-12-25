@@ -48,6 +48,14 @@ impl Label {
         }
     }
 
+    /// The same with the names of strangers among them – a file, a drive, a device, a network:
+    /// everything in them is seen ([`plain_name`]).
+    pub fn key_seen(key: impl Into<String>, names: &[(&str, &str)]) -> Label {
+        let seen: Vec<_> = names.iter().map(|(n, v)| (*n, plain_name(v))).collect();
+        let args: Vec<(&str, &str)> = seen.iter().map(|(n, v)| (*n, v.as_ref())).collect();
+        Label::key_with(key, &args)
+    }
+
     /// A label from a catalog key with one number argument.
     pub fn key_count(key: impl Into<String>, name: &str, count: i64) -> Label {
         Label::Key {
@@ -74,7 +82,8 @@ impl Label {
         })
     }
 
-    /// The name of a file: marks of direction in it are seen ([`plain_name`]).
+    /// The name of a file, a drive, a device, a network: everything in it is seen
+    /// ([`plain_name`]).
     pub fn name(name: &str) -> Label {
         Label::data(&plain_name(name))
     }
@@ -142,6 +151,14 @@ mod tests {
         );
         assert_eq!(Label::data("").resolve(&tr), "");
         assert_eq!(Label::data("x").key_name(), None);
+        // a name that hides something shows it, alone and within a text
+        let strange = "60\u{202E}zH\u{200B}\u{7}";
+        let seen = "60\u{FFFD}zH\u{FFFD}\u{FFFD}";
+        assert_eq!(Label::name(strange), Label::data(seen));
+        for (name, shown) in [(strange, seen), ("هاتف أحمد", "هاتف أحمد")] {
+            let within = Label::key_seen("b", &[("value", name)]);
+            assert_eq!(within, Label::key_with("b", &[("value", shown)]));
+        }
         assert_eq!(Label::key("missing.key").resolve(&tr), "missing.key");
         tr.set_lang(Lang::En);
         assert_eq!(Label::key("a").resolve(&tr), "Hello");

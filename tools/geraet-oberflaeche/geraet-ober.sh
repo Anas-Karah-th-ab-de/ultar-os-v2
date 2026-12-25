@@ -11,6 +11,7 @@
 #
 # Der Browser öffnet nichts auf diesem Gerät und nichts im Heimnetz (apps/ultar-web, privacy/guard.rs). Darum bekommt das Gerät für die
 # Probe eine Adresse aus dem Bereich für Beispiele (RFC 5737) dazu; das Programm tuntest daneben hält sie, hinaus geht davon nichts.
+# Ist IPv6 an, spielt tuntest auch einen Nachbarn im eigenen Netz mit öffentlicher Adresse: 2001:db8:77:9::2 (browser.txt, „ipv6-tunnel“).
 #
 # WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts), dort ADR=127.0.0.1.
 R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; ADR=${ADR:-203.0.113.96}; IP=$ADR:8096
@@ -150,7 +151,9 @@ E
   t=${0%/*}/tuntest # ein älteres kennt „adresse“ nicht und stellte die Netzkarte um
   case $ADR in 127.*) ;; *)
     grep -q TUNTEST-adresse "$t" || { nein "$t fehlt oder ist zu alt"; return; }
-    setsid "$t" adresse "$ADR" >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; warte "$W/adresse.log"
+    n=2001:db8:77:9::; grep -q TUNTEST-nachbar "$t" || n=
+    # shellcheck disable=SC2086 # ohne Nachbarn kein leeres Wort
+    setsid "$t" adresse "$ADR" $n >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; warte "$W/adresse.log"
     grep -q "$ADR ok" "$W/adresse.log" || nein "die Adresse $ADR: $(cat "$W/adresse.log") (läuft ein VPN?)" ;;
   esac
   setsid busybox httpd -f -vv -p "$IP" -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &

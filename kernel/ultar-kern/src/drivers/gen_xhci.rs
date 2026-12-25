@@ -8,10 +8,9 @@
 //! (USB 2.0 Kap. 11 / USB 3.2 Kap. 10, bis 5 Ebenen, Übersetzer/TT für Low-/Full-Speed hinter High-Speed-Hubs),
 //! Boot-Tastaturen (Zeichen landen in der Konsole) und USB-Sticks/Festplatten (als Datenträger `usbN`).
 
-use crate::driver::{Driver, Result, BLOCK};
+use crate::driver::{Driver, Result};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
-use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::String;
@@ -19,6 +18,7 @@ use alloc::vec::Vec;
 use spin::Mutex;
 
 pub mod bt;
+mod bulk;
 mod cdc_ecm;
 mod disk;
 #[cfg(feature = "displaylink")]
@@ -39,6 +39,7 @@ pub(crate) const USE_INTERRUPT: bool = cfg!(feature = "xhci-irq");
 mod net_common;
 mod pointer;
 mod rndis;
+mod shared;
 mod teardown;
 pub mod uac;
 mod unmap;
@@ -126,6 +127,8 @@ fn free_dma_page(p: u64) {
     crate::iommu::dma_free(p, 1)
 }
 
+/// Time between two looks for an answer in which the others have the controller (µs, [`Hc::breathe`]).
+const BREATH_US: u64 = 5;
 /// Time a device has for its answer to a request …
 const ANSWER_MS: u64 = 2_000;
 /// … and the time it has once it left [`SILENT`] of them without one, the last less than [`SILENT_MS`] ago. The requests
@@ -245,6 +248,8 @@ struct Hc {
     hubs: Vec<hub::Hub>,
     /// The hub looked at last.
     next_hub: usize,
+    /// It is out of the list while a device is set up (`shared.rs`).
+    out: bool,
 }
 
 /// alle betriebenen Controller (Laptops haben oft mehrere: Chipsatz, Thunderbolt, Grafikkarte)
@@ -252,9 +257,8 @@ static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
 
 /// Nobody works with a controller until what this gives is dropped (`pcie::pull`).
 pub fn hold() -> impl Sized {
-    HC.lock()
+    shared::all()
 }
-static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 impl Hc {
     /// The transfer ring of endpoint `dci` of `slot`; `None` once the device is gone (unplugged:
@@ -336,17 +340,24 @@ impl Hc {
         }
     }
 
+    /// Takes what the controller reported; the first event `f` accepts.
+    fn look_for(&mut self, f: impl FnMut(&Event) -> bool) -> Option<Event> {
+        self.pump();
+        let i = self.pending.iter().position(f)?;
+        self.pending.remove(i)
+    }
+
     fn wait_for(&mut self, mut f: impl FnMut(&Event) -> bool, ms: u64) -> Option<Event> {
         let end = crate::arch::uptime_ms() + ms;
         loop {
-            self.pump();
-            if let Some(i) = self.pending.iter().position(|e| f(e)) {
-                return self.pending.remove(i);
+            let seen = self.look_for(&mut f);
+            if seen.is_some() || crate::arch::uptime_ms() > end {
+                return seen;
             }
-            if crate::arch::uptime_ms() > end {
-                return None;
+            match self.out {
+                true => self.breathe(BREATH_US),
+                false => crate::arch::pause(),
             }
-            crate::arch::pause();
         }
     }
 
@@ -358,6 +369,7 @@ impl Hc {
     }
 
     /// Steuerübertragung auf Endpunkt 0
+    #[allow(clippy::too_many_arguments)] // the fields of a setup packet, in the order of the USB standard
     fn control(&mut self, slot: u32, rt: u8, req: u8, value: u16, index: u16, len: u16, buf: u64) -> Option<usize> {
         let setup = rt as u64 | (req as u64) << 8 | (value as u64) << 16 | (index as u64) << 32 | (len as u64) << 48;
         let input = rt & 0x80 != 0;
@@ -437,51 +449,6 @@ impl Hc {
         matches!(e.code(), 1 | 13).then_some(len.saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
-    /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
-    /// one for the TRB where the device stopped (and the end event after it, if the controller sends one).
-    /// With `transfer` the first event of the endpoint counts: a late event of an earlier transfer then
-    /// answered the next one, every later transfer of the endpoint was one event behind, and a failed or
-    /// timed-out transfer left the endpoint halted – every further read waited its full timeout (Beelink
-    /// G1, USB stick: the installer's session needed minutes per step). A failure now resets the endpoint
-    /// (stop, reset, dequeue behind the abandoned TRBs) so the next transfer starts clean.
-    fn transfer_msc(&mut self, slot: u32, dci: u32, buf: u64, len: usize, ms: u64) -> Option<usize> {
-        let ring = self.ring(slot, dci)?;
-        let mut off = 0usize;
-        // (address, offset, length) of every TRB of this transfer
-        let mut trbs: Vec<(u64, usize, usize)> = Vec::new();
-        loop {
-            let a = buf + off as u64;
-            let n = (4096 - (a & 0xfff) as usize).min(len - off);
-            let end = off + n >= len;
-            let at = ring.push(a, n as u32, (TRB_NORMAL << 10) | if end { (1 << 5) | (1 << 2) } else { (1 << 4) | (1 << 2) });
-            trbs.push((at, off, n));
-            off += n;
-            if end {
-                break;
-            }
-        }
-        let last = trbs.last().map(|t| t.0).unwrap_or(0);
-        w32(self.db + slot as u64 * 4, dci);
-        let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci && trbs.iter().any(|t| t.0 == e.param);
-        let Some(e) = self.wait_for(ours, ms) else {
-            if !self.gone(slot) {
-                self.recover(slot, dci);
-            }
-            return None;
-        };
-        if !matches!(e.code(), 1 | 13) {
-            self.recover(slot, dci);
-            return None;
-        }
-        let rest = (e.status & 0xff_ffff) as usize;
-        let Some(&(_, at, n)) = trbs.iter().find(|t| t.0 == e.param) else { return None };
-        if e.param != last {
-            // short packet in the middle: the controller may still report the end of the TD
-            let _ = self.wait_for(|x| x.typ() == EV_TRANSFER && x.slot() == slot && x.ep() == dci && x.param == last, 20);
-        }
-        Some(at + n.saturating_sub(rest))
-    }
-
     /// An endpoint after a failed or abandoned transfer: [`Hc::let_go`], and the device's own halt cleared
     /// (CLEAR_FEATURE ENDPOINT_HALT).
     fn recover(&mut self, slot: u32, dci: u32) {
@@ -553,7 +520,7 @@ fn hid_chars(u: u8, shift: bool, altgr: bool, ctrl: bool) -> Vec<char> {
         55 => if shift { if de { ':' } else { '>' } } else { '.' },
         56 => if de { if shift { '_' } else { '-' } } else if shift { '?' } else { '/' },
         100 => if de { if altgr { '|' } else if shift { '>' } else { '<' } } else { '\\' },
-        79 | 80 | 81 | 82 => {
+        79..=82 => {
             v.extend(['\x1b', '[', ['C', 'D', 'B', 'A'][(u - 79) as usize]]);
             return v;
         }
@@ -618,7 +585,7 @@ fn ictx(base: u64, ctx: usize, idx: usize) -> u64 {
     base + (idx * ctx) as u64
 }
 
-fn enable_port(hc: &Hc, port: u32) -> Option<u32> {
+fn enable_port(hc: &mut Hc, port: u32) -> Option<u32> {
     let pr = hc.op + 0x400 + (port as u64 - 1) * 0x10;
     let sc = r32(pr);
     if sc & 1 == 0 {
@@ -628,8 +595,13 @@ fn enable_port(hc: &Hc, port: u32) -> Option<u32> {
     let keep = sc & 0x0e00_c3e0 & !(1 << 1) & !(0x1f << 17);
     if sc & 2 == 0 {
         w32(pr, keep | (1 << 4)); // Rücksetzen
-        wait(|| r32(pr) & (1 << 21) != 0 || r32(pr) & 2 != 0, 500);
-        crate::arch::sleep_us(20_000);
+        for _ in 0..500 {
+            if r32(pr) & ((1 << 21) | 2) != 0 {
+                break;
+            }
+            hc.breathe(1_000);
+        }
+        hc.breathe(20_000);
     }
     let sc = r32(pr);
     w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | (0x7f << 17)); // Änderungsbits quittieren
@@ -724,7 +696,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     w64(e0 + 8, ep0_base | 1);
     w32(e0 + 16, 8);
     hc.command(inp, (TRB_ADDRESS << 10) | (slot << 24)).ok_or("Adresse vergeben fehlgeschlagen")?;
-    crate::arch::sleep_us(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
+    hc.breathe(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
     let buf = hc.pages.take(slot, 1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
@@ -743,7 +715,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     let (vid, pid) = (u16::from_le_bytes([dd[8], dd[9]]), u16::from_le_bytes([dd[10], dd[11]]));
     // Konfigurationen lesen (USB-Netz in QEMU und manche Tether bieten zwei: RNDIS + CDC-ECM):
     // höchstens zwei, jede Kennung mit ihrem rohen Deskriptor und ihren Schnittstellen.
-    let num_cfg = (dd[17] as usize).max(1).min(2);
+    let num_cfg = (dd[17] as usize).clamp(1, 2);
     let mut configs: Vec<(u8, Vec<u8>, Vec<Desc>)> = Vec::new();
     for ci in 0..num_cfg {
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, 9, buf).ok_or("Konfiguration fehlt")?;
@@ -888,8 +860,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
             let _ = d.config;
             let disk = disk::UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
             what = format!("Datenträger {} ({what})", disk.describe());
-            disk.announce();
-            BLOCK.lock().push(Box::new(disk));
+            disk::keep(disk);
         }
     }
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
@@ -1094,7 +1065,7 @@ impl Driver for Drv {
         let Regs { op, rt, db, max_slots, ports, ctx, .. } = regs;
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = teardown::free_index();
-        let mut hc = Hc { index, dma: pages.dma, ports, op, rt, db, ctx, dcbaa, pages, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
+        let mut hc = Hc { index, dma: pages.dma, ports, op, rt, db, ctx, dcbaa, pages, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, out: false, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if regs.hcc1 & 8 != 0 {
             for p in 1..=ports {
@@ -1112,6 +1083,7 @@ impl Driver for Drv {
             hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
+        disk::enter();
         // Events are polled (timer tick, `irq::timer_pump`) unless the kernel is built with the feature
         // `xhci-irq`: why the first design froze the Beelink on 04.12. and what the second one does
         // differently stands in `irq.rs`; it stays off until it ran on the device (OFFEN-PLAN 4.7b).

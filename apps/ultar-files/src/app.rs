@@ -129,7 +129,7 @@ impl App {
             between: carry::Between::default(),
         };
         app.poll_drives();
-        app.state.outside.devices = app.ports.mesh.devices();
+        app.state.outside.devices = app.paired();
         // a picker shows the person's own places only
         if app.state.outside.pick.is_none() && mode == Mode::Window {
             app.state.outside.outer.areas = app.ports.places.areas();
@@ -234,7 +234,7 @@ impl App {
 
     /// The paired devices the selected file can be sent to right now ("Send to device").
     pub fn send_targets(&mut self) -> Vec<crate::service::Device> {
-        self.ports.mesh.devices()
+        self.paired()
     }
 
     /// "Send to device": offers the one selected file to the paired device `device` (the

@@ -285,7 +285,7 @@ pub fn tick() {
     }
     // core 0 counts ticks of the normal rate also while its timer runs fast
     if crate::percpu::id() == 0 && (!fast || FAST_SUB.fetch_add(1, Ordering::Relaxed) % FAST_DIV == FAST_DIV - 1) {
-        if TICKS.fetch_add(1, Ordering::Relaxed) % HZ == 0 {
+        if TICKS.fetch_add(1, Ordering::Relaxed).is_multiple_of(HZ) {
             crate::wachhund::kick();
         }
         let deadline = DEADLINE_MS.load(Ordering::Relaxed);
@@ -303,6 +303,7 @@ static DEADLINE_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Arms the restart deadline: used by the remote hardware test so that a hanging kernel
 /// gives the machine back instead of staying down until someone presses the power button.
+#[cfg(any(feature = "remote-test", feature = "ferntest"))]
 pub fn arm_deadline(ms_from_now: u64) {
     DEADLINE_MS.store(crate::arch::uptime_ms() + ms_from_now, Ordering::Relaxed);
 }

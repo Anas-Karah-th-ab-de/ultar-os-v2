@@ -470,8 +470,11 @@ fn whole_stack_over_the_host_interface_rings() {
     assert_eq!(regs[&(crate::nhi::RX_RING_BASE + 12)], 0x0100_0008);
 }
 
+/// The control channel over the rings of the simulated host interface.
+type RingChan = Chan<Link<NhiRegs, Mem>, NhiClock>;
+
 /// A running domain over the rings of a host interface, with a dock and its tunnels.
-fn running() -> (Rc<RefCell<SimNhi>>, Chan<Link<NhiRegs, Mem>, NhiClock>, Cm) {
+fn running() -> (Rc<RefCell<SimNhi>>, RingChan, Cm) {
     let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
     let mem = |base| Mem {
         base,

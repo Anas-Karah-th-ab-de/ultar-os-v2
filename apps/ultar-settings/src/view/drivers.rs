@@ -78,7 +78,7 @@ fn class_icon(class: &str) -> IconId {
 
 /// Model line of a device (its label, else the hardware id).
 pub fn model(d: &DeviceInfo) -> Label {
-    Label::data(d.label.as_deref().unwrap_or(&d.hardware_id))
+    Label::name(d.label.as_deref().unwrap_or(&d.hardware_id))
 }
 
 /// `true` when the device works with limits: its reason key names a limitation

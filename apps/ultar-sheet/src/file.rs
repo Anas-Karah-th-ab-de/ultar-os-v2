@@ -55,8 +55,22 @@ impl DocError {
             }
             std::io::ErrorKind::NotFound => DocError::Missing,
             std::io::ErrorKind::AlreadyExists => DocError::Exists,
+            std::io::ErrorKind::FileTooLarge => DocError::TooBig,
             _ => DocError::Io,
         }
+    }
+}
+
+impl From<DocError> for std::io::Error {
+    /// (for the thread that saves; [`DocError::of`] makes the same reason of it)
+    fn from(e: DocError) -> std::io::Error {
+        std::io::Error::from(match e {
+            DocError::Denied => std::io::ErrorKind::PermissionDenied,
+            DocError::Missing => std::io::ErrorKind::NotFound,
+            DocError::Exists => std::io::ErrorKind::AlreadyExists,
+            DocError::TooBig => std::io::ErrorKind::FileTooLarge,
+            _ => std::io::ErrorKind::Other,
+        })
     }
 }
 

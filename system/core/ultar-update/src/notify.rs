@@ -61,7 +61,7 @@ pub fn usb_offer(label: &str) -> Post {
     // a drive without a label is not named: the kernel's name of it says nothing to a person
     let body = match label.trim() {
         "" => Text::key(&format!("{USB_BODY_KEY}_plain")),
-        label => Text::key(USB_BODY_KEY).with(TextArg::Verbatim(label.to_string())),
+        label => Text::key(USB_BODY_KEY).with(TextArg::name(label)),
     };
     Post {
         body: Body::Localized(body),

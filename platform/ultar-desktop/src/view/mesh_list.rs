@@ -65,7 +65,7 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         } else {
             Label::key("desk.mesh.target.offline")
         };
-        let item = ListItem::new(Label::data(&name))
+        let item = ListItem::new(Label::name(&name))
             .sublabel(state)
             .icon(icon(peer.kind));
         let id = view.ui.add(list, item)?;

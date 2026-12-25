@@ -41,7 +41,7 @@ impl Part {
 
 impl Disk for Part {
     fn read(&mut self, offset: u64, buf: &mut [u8]) -> bool {
-        if let (4, Some(e)) = (buf.len(), self.entry(offset).filter(|_| offset % 4 == 0)) {
+        if let (4, Some(e)) = (buf.len(), self.entry(offset).filter(|_| offset.is_multiple_of(4))) {
             buf.copy_from_slice(&e);
             return true;
         }

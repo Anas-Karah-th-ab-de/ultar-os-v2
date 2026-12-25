@@ -250,7 +250,7 @@ impl MemObj {
     /// object, all its pages are holes and memory for it is there. `false`: not done.
     fn fill_run(&self, pages: &mut [u64], i: usize) -> bool {
         let Some(runs) = &self.runs else { return false };
-        if i % RUN_PAGES != 0 || i + RUN_PAGES > pages.len() || pages[i..i + RUN_PAGES].iter().any(|p| *p != HOLE) {
+        if !i.is_multiple_of(RUN_PAGES) || i + RUN_PAGES > pages.len() || pages[i..i + RUN_PAGES].iter().any(|p| *p != HOLE) {
             return false;
         }
         let Ok(base) = crate::mem::alloc_run(RUN_PAGES as u64, crate::heap::context(), true) else { return false };

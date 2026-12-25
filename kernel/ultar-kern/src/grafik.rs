@@ -292,6 +292,7 @@ fn zweiter() -> Option<(Framebuffer, &'static dyn Zweiter)> {
 static WEITERE: Mutex<[Option<Framebuffer>; 2]> = Mutex::new([None; 2]);
 
 /// A driver offers (or takes back) screen `idx` (2 or 3).
+#[cfg(feature = "displaylink")]
 pub fn weiterer_setzen(idx: u8, fb: Option<Framebuffer>) {
     if let Some(slot) = WEITERE.lock().get_mut(usize::from(idx).wrapping_sub(2)) {
         *slot = fb;

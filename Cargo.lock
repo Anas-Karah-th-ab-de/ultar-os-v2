@@ -10176,6 +10176,7 @@ dependencies = [
  "getrandom 0.2.17",
  "serde_json",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-svckit",
 ]
 
@@ -10897,6 +10898,7 @@ name = "ultar-netui"
 version = "0.9.10"
 dependencies = [
  "ultar-bus",
+ "ultar-i18n",
 ]
 
 [[package]]

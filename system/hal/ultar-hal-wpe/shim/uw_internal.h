@@ -26,6 +26,10 @@ void uw_page_clipboard(WPEDisplay *display);
 /* Forgets every open question (WebKit gets "cancel" for each). */
 void uw_page_shutdown(void);
 
+/* What a field of a form lacks when the person sends it off becomes UW_EVENT_FORM of the tab `tab`, whose pages
+ * `content` belongs to (uw_form.c). */
+void uw_form_connect(WebKitUserContentManager *content, uint32_t tab);
+
 /* From uw.c for uw_page.c: a new event of `kind` for `tab`, owned by the queue; the web view of
  * a tab (NULL for none); where the pointer was last on the tab, in device pixels; the tab's scale. */
 UwEvent *uw_host_event(uint32_t kind, uint32_t tab);

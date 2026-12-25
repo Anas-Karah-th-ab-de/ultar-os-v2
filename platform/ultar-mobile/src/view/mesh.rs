@@ -65,7 +65,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         let names = choice
             .targets
             .iter()
-            .map(|t| Label::data(&t.name.chars().take(MAX_NAME).collect::<String>()))
+            .map(|t| Label::name(&t.name.chars().take(MAX_NAME).collect::<String>()))
             .collect();
         let mut group = RadioGroup::new(Label::key("mobile.mesh.devices"), names)
             .layout(RadioLayout::Cards)

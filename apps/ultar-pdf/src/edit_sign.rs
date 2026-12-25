@@ -71,7 +71,7 @@ impl App {
     /// The message `key`, with the name of who made the time stamp where it has one.
     pub(crate) fn status_label(&self, key: &str) -> Label {
         if key == STAMPED {
-            return Label::key_with(key, &[("by", &self.edit.stamped_by)]);
+            return Label::key_seen(key, &[("by", &self.edit.stamped_by)]);
         }
         Label::key(key)
     }

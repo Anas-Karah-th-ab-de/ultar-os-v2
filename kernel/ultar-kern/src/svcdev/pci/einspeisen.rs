@@ -7,7 +7,7 @@
 //! * `mitten`   - SIGKILL right after its next call on the handle: a request, a frame or sound is in its hands
 //! * `haengt`   - its wait on the handle never returns again: a driver that hangs (`haenger.rs` must end it)
 //! * `unsinn`   - every DMA buffer of the device is overwritten with random words (rings, completions, data),
-//!                then the driver is woken: what a broken or hostile device would report
+//!   then the driver is woken: what a broken or hostile device would report
 //! * `dma-weg`  - the buffers leave the device's page table: its next DMA faults at the IOMMU for real
 //! * `domaene`  - the device's entry names the domain of another device (`iommu/kontext.rs` must find it)
 

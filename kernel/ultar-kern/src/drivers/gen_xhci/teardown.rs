@@ -35,7 +35,7 @@ pub(super) fn reset(op: u64) -> bool {
 
 /// The lowest controller number no running controller has (a controller bound again keeps its bus number).
 pub(super) fn free_index() -> usize {
-    let used: alloc::vec::Vec<usize> = HC.lock().iter().map(|h| h.index).collect();
+    let used: alloc::vec::Vec<usize> = super::shared::all().iter().map(|h| h.index).collect();
     (0..).find(|i| !used.contains(i)).unwrap_or(0)
 }
 
@@ -65,8 +65,11 @@ pub(super) fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
 
 /// The device in `slot` goes: the controller lets go of the slot, then everything that belongs to it goes back.
 pub(super) fn forget(hc: &mut Hc, slot: u32) {
+    // (in one go: nobody else rings the bell of a slot that is about to be switched off)
+    let out = core::mem::replace(&mut hc.out, false);
     let quiet = hc.command(0, (TRB_DISABLE_SLOT << 10) | (slot << 24)).is_some();
     drop_slot(hc, slot, quiet);
+    hc.out = out;
 }
 
 /// The class drivers' and the core driver's state and memory of `slot`; without `quiet` the controller did not
@@ -101,7 +104,7 @@ fn drop_slot(hc: &mut Hc, slot: u32, quiet: bool) {
 
 /// Whether something uses a device behind the controller `dma`, so that it cannot be taken away.
 pub(super) fn busy(dma: DmaDev) -> bool {
-    let Some(hc) = HC.lock().iter().find(|h| h.dma == dma).map(|h| h.index) else { return false };
+    let Some(hc) = super::shared::all().iter().find(|h| h.dma == dma).map(|h| h.index) else { return false };
     disk::held(hc) || uvc::held(hc) || uac::held(hc) || bt::held(hc)
 }
 

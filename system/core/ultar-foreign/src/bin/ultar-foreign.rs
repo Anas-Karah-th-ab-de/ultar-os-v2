@@ -33,11 +33,13 @@ fn main() -> ExitCode {
     }
     // mount: the cells' views; set_id: nobody in the inspection cell, root of the
     // installation cell; cell_chown: handed to the installation cell alone (owners of the
-    // packages' files on its writable area, see cellrun.rs)
+    // packages' files on its writable area, see cellrun.rs); late_files: handed to the cell
+    // that unpacks a new area alone (component/place.rs)
     let rights = Some(RightSet::of(&[
         Right::Mount,
         Right::SetId,
         Right::CellChown,
+        Right::LateFiles,
     ]));
     ultar_svckit::main(
         "ultar-foreign",

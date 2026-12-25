@@ -2,7 +2,7 @@
 // The program is the VPN itself: it reads what goes into the tunnel and answers as the far side. Verdict line
 // "TUNTEST: ALLES OK". `tuntest merken`, `tuntest start` and `tuntest offen` are three starts of one machine: the lock is
 // on when it goes off, holds from the first moment of the next start (finding N-3), and is gone once switched off.
-// `tuntest adresse <a.b.c.d>` tests nothing: it only holds an address (see `hold`).
+// `tuntest adresse <a.b.c.d> [<prefix::>]` tests nothing: it holds an address and plays a neighbour (see `hold`).
 // QEMU user network (tools/kern-test/vpn-sperre.sh): device 10.0.2.15, router 10.0.2.2,
 // name server 10.0.2.3, 10.0.2.100:8080 answers "LAN-OK"; nothing else is needed from outside.
 #define _GNU_SOURCE
@@ -14,12 +14,14 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -313,6 +315,71 @@ static void carries6(int tun) {
     close(l), rule("zu 7202");
 }
 
+// ---- a device in the own network with a public IPv6 address, played by this program (browser.txt, "ipv6-tunnel")
+
+static const char PAGE[] = "<!doctype html><html lang=de><meta charset=utf-8><title>Probe-Nachbar</title><style>body{margin:40px;"
+                           "font:24px sans-serif;background:#fff;color:#111}</style><h1>Hier ist der Probe-Nachbar</h1><p>Selbst gebaut";
+
+// What the neighbour <prefix>::2 says to the packet `q` of `n` bytes, on every port: a web page to `GET /`, 404 to everything
+// else. The answer goes to `p`; its length, 0: none. Nothing is remembered, what comes next stands in the numbers of the
+// segment: a request comes in one of its own (the browser's gate writes it at once), and the page fits into one.
+static int neighbour(const unsigned char *q, int n, unsigned char *p) {
+    if (n < 60 || q[0] >> 4 != 6 || q[6] != 6 || q[39] != 2) return 0;
+    const unsigned char *t = q + 40;
+    const char *said = (const char *)t + (t[12] >> 4) * 4;
+    int len = n - 40 - (t[12] >> 4) * 4, begins = t[13] & 2, ends = t[13] & 1, asks = 0, m = begins ? 24 : 20;
+    if (len < 0 || t[13] & 4 || !(len || begins || ends)) return 0;
+    unsigned seq = (unsigned)t[4] << 24 | t[5] << 16 | t[6] << 8 | t[7], next = seq + len + !!begins + ends;
+    memset(p, 0, 64), p[0] = 0x60, p[6] = 6, p[7] = 64;
+    memcpy(p + 8, q + 24, 16), memcpy(p + 24, q + 8, 16);
+    unsigned char *a = p + 40;
+    memcpy(a, t + 2, 2), memcpy(a + 2, t, 2);
+    if (begins) a[6] = 16; // any number to begin with
+    else memcpy(a + 4, t + 8, 4);
+    for (int i = 0; i < 4; i++) a[8 + i] = next >> (24 - 8 * i);
+    a[12] = m << 2, a[14] = a[15] = 0xff;
+    if (begins) a[20] = 2, a[21] = 4, a[22] = 1360 >> 8, a[23] = 1360 & 255; // segments of up to 1360 bytes
+    for (int i = 0; i < len && i < 8; i++) asks |= said[i] == ' ' && i > 2; // "GET /", "POST /", "OPTIONS /" …
+    if (asks) {
+        int line = 0, front = len > 6 && !memcmp(said, "GET / ", 6);
+        while (line < len && line < 120 && said[line] >= ' ') line++;
+        printf("nachbar %.*s\n", line, said), fflush(stdout);
+        m += sprintf((char *)a + m, "HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+                     front ? "200 OK" : "404 Not Found", front ? (int)sizeof PAGE - 1 : 0, front ? PAGE : "");
+    }
+    a[13] = begins ? 0x12 : asks ? 0x19 : 0x10; // SYN and ACK; the page, and that was all; ACK
+    p[4] = m >> 8, p[5] = m;
+    unsigned pseudo = 6 + m;
+    for (int i = 8; i < 40; i += 2) pseudo += p[i] << 8 | p[i + 1];
+    unsigned short c = sum(a, m, pseudo);
+    a[16] = c >> 8, a[17] = c;
+    return 40 + m;
+}
+
+// The neighbour behind the tunnel, until the program ends.
+static void play(int tun) {
+    unsigned char q[2000], p[2000];
+    for (int n;;) {
+        struct pollfd f = {.fd = tun, .events = POLLIN};
+        poll(&f, 1, -1);
+        if ((n = read(tun, q, sizeof q)) > 0 && (n = neighbour(q, n, p)) > 0 && write(tun, p, n) != n) perror("nachbar");
+        else if (n < 0) usleep(20000);
+    }
+}
+
+// Asks the neighbour at `ip` for `path`; the answer in `b`, its length. It ends with the connection.
+static int page(const char *ip, const char *path, char *b, int most) {
+    int s = socket(AF_INET6, SOCK_STREAM, 0), n = 0, r;
+    struct sockaddr_in6 a = in6(ip, 8181);
+    struct timeval t = {.tv_sec = 5};
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t), setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    if (connect(s, (void *)&a, sizeof a) == 0) dprintf(s, "GET %s HTTP/1.1\r\nHost: x\r\n\r\n", path);
+    while ((r = read(s, b + n, most - 1 - n)) > 0) n += r;
+    b[n] = 0;
+    close(s);
+    return r < 0 ? -errno : n;
+}
+
 static void six(void) {
     unsigned char p[2000];
     int tun = -1, r = tunnel(&tun);
@@ -340,6 +407,15 @@ static void six(void) {
     CHECK(send6("fd00:9::1", 9) == 0 && next6(tun, p, "fd00:9::1", 3000) == 49, "IPv6: its network goes in");
     send6(FAR6, 9);
     CHECK(next6(tun, p, FAR6, 500) == 0, "IPv6: nothing else does");
+    // `tuntest adresse` plays a device there: a page comes whole, and so does what it does not have
+    char b[2000];
+    CHECK(!iface6("tunnel 2001:db8:77:9::1 2001:db8:77:9::/64"), "IPv6: another network");
+    pid_t far = fork();
+    if (far == 0) play(tun);
+    int n = page("2001:db8:77:9::2", "/", b, sizeof b), more = page("2001:db8:77:9::2", "/angriff", b + 1000, 1000);
+    CHECK(n > 0 && !strncmp(b, "HTTP/1.1 200", 12) && !strcmp(b + n - 13, "Selbst gebaut"), "IPv6: the page of a neighbour (%d)", n);
+    CHECK(more > 0 && !strncmp(b + 1000, "HTTP/1.1 404", 12), "IPv6: and one it does not have (%d)", more);
+    kill(far, SIGKILL), waitpid(far, NULL, 0);
     CHECK(!rule("ipv6 aus") && send6("fd00:9::1", 9) == EAFNOSUPPORT, "IPv6 off again");
     close(tun);
 }
@@ -378,22 +454,27 @@ static int starts(const char *part) {
     return fails != 0;
 }
 
-// `tuntest adresse <a.b.c.d>`: as root on a running device, which has this address too until the program ends. For a test
-// page the browser opens: its gate refuses 127.0.0.1 and every private network (geraet-ober.sh).
-static int hold(const char *ip) {
+// `tuntest adresse <a.b.c.d> [<prefix::>]`: as root on a running device, which has this address too until the program ends.
+// For a test page the browser opens: its gate refuses 127.0.0.1 and every private network (geraet-ober.sh). With a prefix
+// (a /64, as "2001:db8:77:9::") the device has the one in it, and the neighbour the two, once IPv6 is on.
+static int hold(const char *ip, const char *prefix) {
     int tun = -1, r = tunnel(&tun);
-    char line[40];
+    char line[120];
     snprintf(line, sizeof line, "static %s/32", ip);
     if (r == 0) r = iface(line);
     printf("TUNTEST-adresse: %s %s\n", ip, err(r));
+    if (r == 0 && prefix) {
+        snprintf(line, sizeof line, "tunnel %s1 %s/64", prefix, prefix);
+        printf("TUNTEST-nachbar: %s2 %s\n", prefix, err(iface6(line)));
+    }
     fflush(stdout);
-    while (r == 0) pause();
+    if (r == 0) play(tun);
     return 1;
 }
 
 int main(int argc, char **argv) {
     int tun = -1, second = -1, r;
-    if (argc == 3 && !strcmp(argv[1], "adresse")) return hold(argv[2]);
+    if (argc >= 3 && !strcmp(argv[1], "adresse")) return hold(argv[2], argv[3]);
     usleep(2000000); // the lease
     for (int i = 0; i < 100 && begin("10.0.2.2", 9, NULL) == ENETUNREACH; i++) usleep(100000);
     // QEMU names no router in a network without a way out: the card gets one, else nothing could go

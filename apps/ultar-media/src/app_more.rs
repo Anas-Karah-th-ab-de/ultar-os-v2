@@ -25,7 +25,7 @@ fn track_label(track: &SubTrack) -> Label {
                 Some(language) => format!("{file} · {language}"),
                 None => file.clone(),
             };
-            Label::key_with("media.subtitles.beside", &[("name", &name)])
+            Label::key_seen("media.subtitles.beside", &[("name", &name)])
         }
         (Some(language), None) => {
             Label::key_with("media.subtitles.inside", &[("language", language)])

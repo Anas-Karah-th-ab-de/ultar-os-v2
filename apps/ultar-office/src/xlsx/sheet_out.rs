@@ -3,6 +3,7 @@
 use super::package::Package;
 use super::strings::{text_of, Numbers};
 use super::styles_out::{s_attr, StyleTables};
+use crate::cells::At;
 use crate::docx::esc;
 use crate::sheet::{cell_name, col_name, exact, Sheet, Value, Workbook};
 
@@ -58,6 +59,26 @@ fn constant_cell<'a>(rf: &str, sa: &str, raw: &'a str, texts: &mut Numbers<'a>) 
     }
 }
 
+/// The cells of a sheet that stand in its file, row by row: those with a content, and empty ones
+/// (`""`) with a look.
+fn places(sh: &Sheet) -> impl Iterator<Item = (At, &str)> {
+    let (mut cells, mut looks) = (sh.cells.iter().peekable(), sh.styles.keys().peekable());
+    std::iter::from_fn(move || {
+        let filled = cells.peek().map(|(at, _)| **at);
+        if let Some(at) = looks.next_if(|at| filled.is_none_or(|filled| **at < filled)) {
+            return Some((*at, ""));
+        }
+        looks.next_if(|at| Some(**at) == filled);
+        cells.next().map(|(at, raw)| (*at, raw.as_str()))
+    })
+}
+
+/// The `<row` of the row `r`, up to its end.
+fn row_tag(r: u32, height: Option<&f32>) -> String {
+    let height = height.map(|h| format!(r#" ht="{h}" customHeight="1""#));
+    format!(r#"<row r="{}"{}"#, r + 1, height.unwrap_or_default())
+}
+
 /// The `<sheetData>` rows of a sheet.
 fn write_rows<'a>(
     out: &mut Package,
@@ -69,28 +90,33 @@ fn write_rows<'a>(
     let sh = &wb.sheets[si];
     out.text("<sheetData>")?;
     let mut cur_row: Option<u32> = None;
-    for (&(r, c), raw) in &sh.cells {
+    let mut heights = sh.heights.iter().peekable();
+    for ((r, c), raw) in places(sh) {
         if cur_row != Some(r) {
             if cur_row.is_some() {
                 out.text("</row>")?;
             }
-            let ht = sh
-                .heights
-                .get(&r)
-                .map(|h| format!(r#" ht="{h}" customHeight="1""#))
-                .unwrap_or_default();
-            out.text(&format!(r#"<row r="{rr}"{ht}>"#, rr = r + 1))?;
+            // (rows with nothing but a height)
+            while let Some((empty, h)) = heights.next_if(|(at, _)| **at < r) {
+                out.text(&(row_tag(*empty, Some(h)) + "/>"))?;
+            }
+            let height = heights.next_if(|(at, _)| **at == r).map(|(_, h)| h);
+            out.text(&(row_tag(r, height) + ">"))?;
             cur_row = Some(r);
         }
         let rf = format!("{}{}", col_name(c), r + 1);
         let sa = s_attr(&t.index, &sh.style(r, c));
         out.text(&match raw.strip_prefix('=') {
+            _ if raw.is_empty() => format!(r#"<c r="{rf}"{sa}/>"#),
             Some(f) => formula_cell(&rf, &sa, f, &calc.value(wb, si, r, c)),
             None => constant_cell(&rf, &sa, raw, texts),
         })?;
     }
     if cur_row.is_some() {
         out.text("</row>")?;
+    }
+    for (empty, h) in heights {
+        out.text(&(row_tag(*empty, Some(h)) + "/>"))?;
     }
     out.text("</sheetData>")
 }

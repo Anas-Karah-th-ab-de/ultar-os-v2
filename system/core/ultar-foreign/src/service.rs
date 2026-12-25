@@ -436,15 +436,14 @@ impl Service for ForeignService {
         }
         // apps installed before there were raw symbols
         crate::symbol::refresh(&self.state.apps);
+        // a power cut in the middle of a replacement: the old area is there before anybody asks
+        crate::component::recover(&self.ctx.layout);
         // an area replaced before the last start is emptied now, before any app of it runs
-        let root = &self.ctx.layout.root;
-        if ["linux.old", "linux.new"]
-            .iter()
-            .any(|n| root.join(n).exists())
-        {
+        let left = crate::component::leftovers(&self.ctx.layout);
+        if !left.is_empty() {
             let ctx = self.ctx.clone();
             self.busy = bus.later(move |_client: &Client| {
-                crate::component::tidy(&ctx);
+                crate::component::tidy(&ctx, &left);
                 Box::new(|s: &mut ForeignService, _: &Bus<'_, ForeignService>| s.busy = false)
             });
         }

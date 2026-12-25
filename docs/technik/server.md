@@ -1,6 +1,6 @@
 # Server
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Betreiber und Entwickler der Serverseite
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Betreiber und Entwickler der Serverseite
 
 ## Zweck
 

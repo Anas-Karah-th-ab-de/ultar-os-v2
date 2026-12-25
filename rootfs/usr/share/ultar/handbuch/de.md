@@ -216,7 +216,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 
 Volle Platte, fehlende Rechte und belegte Namen nennt Dateien in klaren Worten.
 
-> Ziel: mehrere Dateien oder Ordner auf einmal an ein Gerät senden, und „Im Ordner zeigen“ aus dem Browser.
+> Ziel: mehrere Dateien oder Ordner auf einmal an ein Gerät senden.
 
 ## app-store · Ultar Store
 <!-- such: store, app store, apps installieren, app herunterladen, app entfernen, app löschen, deinstallieren, app aktualisieren, katalog, offline -->
@@ -242,12 +242,13 @@ Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Ne
 
 - Privater Modus: nichts wird im Verlauf gespeichert; erteilte Rechte gelten nur bis zum Schließen.
 - Das Schild-Symbol zeigt Schutz und Rechte der Seite. Will eine Seite Kamera, Mikrofon oder Standort, fragt das System in seinem eigenen Fenster.
-- Downloads: Liste mit Fortschritt, Öffnen, Abbrechen und Leeren.
+- Downloads: Liste mit Fortschritt, Öffnen, Im Ordner zeigen, Abbrechen und Leeren.
+- Lesezeichen und Verlauf stehen in der Bibliothek (Strg+Umschalt+O, Strg+H): suchen, umbenennen, löschen.
+- Kennwörter sichert er auf Wunsch in einem Tresor (KeePass-Datei) und setzt sie nur auf verschlüsselten Seiten ein, zu denen sie gehören.
 - Die Suchmaschine wählst du in den Einstellungen des Browsers; den Verlauf löschst du dort ebenfalls.
+- Router und andere Geräte im Heimnetz öffnet er erst, wenn du „Im Heimnetz öffnen“ wählst und im Systemfenster zustimmst. Seiten aus dem Internet erreichen sie auch dann nicht.
 
-Ohne Netz zeigt der Browser eine Fehlerseite mit Grund.
-
-> Ziel: Lesezeichen, eine Verlaufsseite und gespeicherte Kennwörter. „Im Ordner zeigen“ bei einem Download funktioniert noch nicht; öffne den Ordner Downloads in Dateien.
+Ohne Netz zeigt der Browser eine Fehlerseite mit Grund. Kann sich eine Seite nicht ausweisen, öffnet er sie nicht und sagt, warum: Der Ausweis (Zertifikat) ist abgelaufen, gilt für einen anderen Namen, oder niemand bürgt dafür. Einen Weg daran vorbei gibt es mit Absicht nicht. Geht nur die Uhr des Geräts falsch, steht das da.
 
 ## app-phone · Telefon
 <!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, vibration, vibrieren, nicht stören, imei, sim, mobilfunk, notruf -->
@@ -383,7 +384,7 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code
 - Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
 - Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
 - Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
-- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Ihr Text wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
+- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Der Text der Seiten wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
 - Text übernehmen: Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle; gespeichert wird nichts.
 - Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
@@ -545,7 +546,7 @@ Jede App bekommt nur die Rechte, die ihr signiertes Manifest nennt und du erlaub
 
 Die Seite „Sicherheitszustand“ zeigt, was das System selbst belegt hat (zum Beispiel Startkette und Updates). „Was hat sich geändert?“ listet Änderungen mit Zurücknehmen.
 
-> Ziel: globale Schalter für Kamera, Mikrofon und Sensoren, die für alle Apps zugleich gelten. Sie sind gebaut, wirken aber noch nicht und sind deshalb ausgeblendet.
+> Ziel: globale Schalter für Kamera, Mikrofon und Sensoren, die für alle Apps zugleich gelten. Gebaut sind sie schon; sie wirken aber noch nicht und sind deshalb ausgeblendet.
 
 ## emergency · Notfall
 <!-- such: notfall, notruf, sos, notfallkontakt, medizinische daten, sperrbildschirm notfall -->
@@ -598,7 +599,7 @@ Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assiste
 
 Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, ebenso ein ganzes Fenster, solange du darin ein Kennwort oder eine PIN eingibst, und es wird nichts gespeichert.
 
-- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Blendet sich die Leiste von selbst aus, bleibt die Figur stehen; auf dem Handy öffnet sie die Seite des Helfers. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
+- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. An den Augen siehst du, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Blendet sich die Leiste von selbst aus, bleibt die Figur stehen; auf dem Handy öffnet sie die Seite des Helfers. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
 - Steht im Eingabefeld eine Frage, etwa „Welcher Knopf speichert hier?“, nimmt er sie; sonst fragt er allgemein, was zu sehen ist.
 - Er liest den Text auf dem Bildschirm. Ist ein Sprachmodell installiert, das Bilder versteht, beschreibt es zusätzlich das Bild; das Bild selbst verlässt das Gerät nie. Den gelesenen Text bekommt das Modell, mit dem der Helfer denkt – bei einem Cloud-Modell also auch dieses.
 - Bei gesperrtem Bildschirm, im Inkognito, bei Sprachbefehlen und bei Anfragen anderer Geräte schaut er nicht. Was er auf dem Bildschirm liest, ist für ihn Inhalt, nie ein Auftrag; in dieser Anfrage erklärt er nur und ändert nichts.

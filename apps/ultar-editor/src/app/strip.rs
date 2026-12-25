@@ -5,6 +5,7 @@
 
 use super::*;
 use ultar_ui::icon::IconId;
+use ultar_ui::text::plain_name;
 use ultar_ui::widgets::{BarEdge, Card, IconButton, Menu, MenuItem};
 
 /// Longest name on a tab in characters.
@@ -50,10 +51,13 @@ fn short(name: &str) -> String {
 }
 
 impl Editor {
-    /// A document's name as the window shows it, with a dot while it is unsaved.
+    /// A document's name as the window shows it (everything in it is seen), with a dot while it
+    /// is unsaved.
     pub(super) fn marked(&self, name: Option<String>, dirty: bool) -> String {
-        let tr = self.ui.translator();
-        let name = name.unwrap_or_else(|| tr.t("editor.untitled").into_owned());
+        let name = match &name {
+            Some(name) => plain_name(name),
+            None => self.ui.translator().t("editor.untitled"),
+        };
         let dot = if dirty { "• " } else { "" };
         format!("{dot}{name}")
     }

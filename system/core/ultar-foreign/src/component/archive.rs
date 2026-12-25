@@ -1,5 +1,6 @@
 //! The archive of an area inside its cell: unpacked without devices and set-id bits, and emptied.
 
+use crate::cellrun::{BAD_ARCHIVE, NO_ROOM, REFUSED};
 use std::path::Path;
 
 /// Top directories of an area whose insides a cell mounts itself.
@@ -66,6 +67,18 @@ pub fn unpack(archive: &Path, into: &Path, owners: bool) -> std::io::Result<()> 
         }
     }
     Ok(())
+}
+
+/// The unpacking cell's exit code for an error of [`unpack`]. The digest of the archive was checked
+/// before: what is not about its content is the device's own.
+pub fn exit_code(kind: std::io::ErrorKind) -> i32 {
+    use std::io::ErrorKind as K;
+    match kind {
+        K::StorageFull | K::QuotaExceeded => NO_ROOM,
+        K::InvalidData | K::InvalidInput | K::UnexpectedEof | K::Other => BAD_ARCHIVE,
+        K::NotFound | K::AlreadyExists | K::NotADirectory | K::IsADirectory => BAD_ARCHIVE,
+        _ => REFUSED,
+    }
 }
 
 /// Empties `dir` (in the cell that clears an area: `/`).

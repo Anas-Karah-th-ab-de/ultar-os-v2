@@ -109,11 +109,11 @@ pub fn reclaim() {
     }
 }
 
-/// Copies the kernel page directory for the GiB around `va` for the process whose top table is `top`:
-/// every entry that points to a kernel table of 4-KiB pages becomes the 2-MiB page it stands for, so that
-/// table can be freed – except the tables with the guard page of a kernel stack that is in use in this
-/// process ([`show`]). Under the lock of the guard pages: no table goes away meanwhile.
-pub(super) fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512], top: u64, va: u64) {
+/// Copies the kernel page directory for the GiB around `va` for a process: every entry that points to a kernel
+/// table of 4-KiB pages becomes the 2-MiB page it stands for, so that table can be freed – [`show_all`] puts those
+/// with the guard page of a kernel stack that is in use in this process back. Under the lock of the guard pages: no
+/// table goes away meanwhile.
+pub(super) fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512]) {
     let _g = GUARDS.lock();
     pd.copy_from_slice(from);
     for e in pd.iter_mut().filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & OWN == 0) {
@@ -123,6 +123,13 @@ pub(super) fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512], top: u64, va: u64)
             *e = whole(t);
         }
     }
+}
+
+/// The process with the top table `top` has the own page directory `pd` for the GiB around `va` now, a copy of the
+/// kernel's `from`: the guard pages of the kernel stacks in use in this process hold in it, too. (After `pd` is in its
+/// place: a core that begins to work in the process at this moment finds it there, or is found here.)
+pub(super) fn show_all(pd: &mut [u64; 512], from: &[u64; 512], top: u64, va: u64) {
+    let _s = SHOWING.lock();
     for s in SHOWN.iter().filter(|s| s.top.load(Ordering::Relaxed) == top) {
         let guard = s.guard.load(Ordering::Relaxed);
         if guard >> 30 == va >> 30 {
@@ -140,7 +147,7 @@ fn whole(t: &[u64; 512]) -> u64 {
 }
 
 /// The process a core works in, for the guard page below the kernel stack in use there ([`show`]). Read and
-/// written only by a core that holds the mark of that address space (`mark.rs`).
+/// written only with [`SHOWING`].
 struct Shown {
     /// Its top table; 0: none.
     top: AtomicU64,
@@ -154,6 +161,9 @@ struct Shown {
 }
 
 static SHOWN: [Shown; crate::arch::MAXCPU] = [const { Shown::none() }; crate::arch::MAXCPU];
+/// One core at a time shows or hides a guard page. (The mark of the address space does not do for it: a thread that did
+/// not get the mark leaves its core, too, and one in user code comes to a core without it, `mark.rs`.)
+static SHOWING: spin::Mutex<()> = spin::Mutex::new(());
 
 impl Shown {
     const fn none() -> Shown {
@@ -164,16 +174,28 @@ impl Shown {
     /// table there holds the guard page; what stood there is kept for [`hide`].
     fn put(&self, e: &mut u64, k: u64) {
         let page = (self.guard.load(Ordering::Relaxed) >> 12) as usize & 511;
-        if *e & OWN != 0 || k & P == 0 || k & HUGE != 0 || tab(k)[page] & GUARD_PAGE == 0 {
+        if k & P == 0 || k & HUGE != 0 || tab(k)[page] & GUARD_PAGE == 0 {
             return;
         }
         let at = e as *mut u64 as u64;
         // (another thread of the process, on a stack beside this one, shows the table already)
-        let other = SHOWN.iter().find(|o| o.entry.load(Ordering::Relaxed) == at);
-        self.before.store(other.map_or(*e, |o| o.before.load(Ordering::Relaxed)), Ordering::Relaxed);
-        *e = k;
-        self.entry.store(at, Ordering::Relaxed);
+        let other = SHOWN.iter().find(|o| o.entry.load(Ordering::Relaxed) == at).map(|o| o.before.load(Ordering::Relaxed));
+        if let Some(before) = exchange(at, k) {
+            self.before.store(other.unwrap_or(before), Ordering::Relaxed);
+            self.entry.store(at, Ordering::Relaxed);
+        }
     }
+}
+
+/// Puts `new` into the page-directory entry at `at`, unless a table of the process stands there: whoever has the mark
+/// of the address space may put one there at any moment. What stood there before; `None`: a table of the process.
+fn exchange(at: u64, new: u64) -> Option<u64> {
+    // SAFETY: an entry of a page directory of the address space this core works in: the core keeps that alive until
+    // `mark::clear`, and its directories stay as long as it lives. The processor and other cores change the entry only
+    // as a whole.
+    let e = unsafe { AtomicU64::from_ptr(at as *mut u64) };
+    let free = |now: u64| (now & OWN == 0).then_some(new);
+    e.fetch_update(Ordering::AcqRel, Ordering::Acquire, free).ok()
 }
 
 /// The entry for the 2 MiB around `va` in the page directory below the top table `top`; `None` if there is
@@ -205,7 +227,8 @@ fn own_guard() -> Option<u64> {
 /// if the call came to an end. The table with the guard page is shown only while its stack is in use
 /// ([`hide`]): the guard page keeps it from being freed meanwhile.
 pub(super) fn show(top: u64) {
-    hide();
+    let _s = SHOWING.lock();
+    hide_here();
     // (above, no process has an own copy)
     let Some(guard) = own_guard().filter(|g| *g < WIN_END) else { return };
     let s = &SHOWN[crate::percpu::id() % SHOWN.len()];
@@ -216,8 +239,8 @@ pub(super) fn show(top: u64) {
     }
 }
 
-/// The thread is off this core, whose tables are the kernel's own again; before the address space's mark
-/// goes back (`mark::clear`).
+/// The thread is off this core, whose tables are the kernel's own again; before the address space is let go
+/// (`mark::clear`).
 ///
 /// The entry gets back what stood in it, never a 2-MiB page worked out from the table: at the edges of the
 /// kernel image, whose first and last 2 MiB hold free memory, too, and so kernel stacks, a process uses the
@@ -225,6 +248,11 @@ pub(super) fn show(top: u64) {
 /// its first, the kernel's code in it could not run any more, and the next change into this process stopped the
 /// machine (25.12.2026, `weckziel` with 48 threads and 2 processors, 8 of 10 starts).
 pub fn hide() {
+    let _s = SHOWING.lock();
+    hide_here();
+}
+
+fn hide_here() {
     let s = &SHOWN[crate::percpu::id() % SHOWN.len()];
     if s.top.load(Ordering::Relaxed) == 0 {
         return;
@@ -233,13 +261,9 @@ pub fn hide() {
     s.top.store(0, Ordering::Relaxed);
     s.entry.store(0, Ordering::Relaxed);
     // (another thread of the process can run on a stack beside this one)
-    if entry == 0 || SHOWN.iter().any(|o| o.entry.load(Ordering::Relaxed) == entry) {
-        return;
+    if entry != 0 && !SHOWN.iter().any(|o| o.entry.load(Ordering::Relaxed) == entry) {
+        exchange(entry, s.before.load(Ordering::Relaxed));
     }
-    // SAFETY: an entry of a page directory of the address space this core worked in: the mark keeps that
-    // alive until `mark::clear`, and whoever holds the mark is the only one to change its tables.
-    let e = unsafe { &mut *(entry as *mut u64) };
-    *e = s.before.load(Ordering::Relaxed);
 }
 
 /// Whether the guard page below the kernel stack in use has no access in the tables this core walks right
