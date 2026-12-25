@@ -8,9 +8,11 @@
 //! there.
 //!
 //! Not waited for: a device the person disconnected, until they connect it again, and one that has
-//! lost its key, which would come and go without end (a new pairing helps). A device that shows
-//! itself only under changing private addresses is not known to the accept list and still
-//! needs the click.
+//! lost its key, which would come and go without end (a new pairing helps).
+//!
+//! Some devices change their address every few minutes. Such a one gives its identity key when it
+//! is paired; the controller gets the keys ([`Host::tell_keys`]), knows whose address it hears and
+//! treats it as the identity address, in the accept list as for a click.
 
 use super::bonds::Kind;
 use super::hci::{op, Addr};
@@ -40,6 +42,10 @@ pub(crate) struct Back {
     held: Vec<Addr>,
     /// No wait begins before this time.
     pause: u64,
+    /// The controller has the identity keys of the bonds as they are now.
+    keys_told: bool,
+    /// It was given some.
+    keys_there: bool,
 }
 
 impl Host {
@@ -51,6 +57,10 @@ impl Host {
             && self.want.is_none()
             && self.queued.is_empty()
             && self.name_busy.is_none();
+        if idle && !self.back.keys_told && self.now >= self.back.pause {
+            self.stop_waiting();
+            self.tell_keys();
+        }
         let wanted = match idle {
             true => self.away(),
             false => Vec::new(),
@@ -75,6 +85,45 @@ impl Host {
         self.cmd(op::LE_CREATE_CONNECTION, &p);
         self.back.asked += 1;
         self.back.waiting = wanted;
+    }
+
+    /// The bonds changed: the controller's identity keys are to follow.
+    pub(crate) fn keys_changed(&mut self) {
+        self.back.keys_told = false;
+    }
+
+    /// The controller may not take identity keys just now: again later.
+    pub(crate) fn keys_refused(&mut self) {
+        self.back.keys_told = false;
+        self.back.pause = self.now + AGAIN_MS;
+    }
+
+    /// Gives the controller the identity keys of the paired devices that change their address (Core
+    /// Vol 4 Part E §7.8.38 to 7.8.44 and 7.8.77), only while it neither scans nor connects. Device
+    /// privacy mode: one that comes under its identity address after all is taken as well. We
+    /// have no such key: our address stays the public one.
+    fn tell_keys(&mut self) {
+        self.back.keys_told = true;
+        let bonds = self.bonds.list.iter().filter(|b| b.le);
+        let keys = bonds.filter_map(|b| b.irk.map(|irk| (b.addr, irk)));
+        let keys: Vec<(Addr, [u8; 16])> = keys.collect();
+        if keys.is_empty() && !self.back.keys_there {
+            return;
+        }
+        self.cmd(op::LE_SET_ADDRESS_RESOLUTION, &[0]);
+        self.cmd(op::LE_CLEAR_RESOLVING_LIST, &[]);
+        for (a, mut irk) in keys.iter().copied() {
+            irk.reverse(); // the order of HCI
+            let who = [&[u8::from(a.random)][..], &a.bytes].concat();
+            let entry = [&who[..], &irk, &[0; 16]].concat();
+            self.cmd(op::LE_ADD_TO_RESOLVING_LIST, &entry);
+            self.cmd(op::LE_SET_PRIVACY_MODE, &[&who[..], &[1]].concat());
+        }
+        // the event of a connection then names the identity and the address on air (bit 9)
+        self.cmd(op::LE_SET_EVENT_MASK, &0x21Fu64.to_le_bytes());
+        self.back.keys_there = !keys.is_empty();
+        let on = u8::from(self.back.keys_there);
+        self.cmd(op::LE_SET_ADDRESS_RESOLUTION, &[on]);
     }
 
     /// The paired LE input devices that are not connected and may come.

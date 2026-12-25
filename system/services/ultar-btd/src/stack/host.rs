@@ -457,6 +457,12 @@ impl Host {
             Cmd::Disconnect(a) => self.disconnect(&a).ok_or(Refusal::Unknown)?,
             Cmd::Forget(a) => {
                 let _ = self.disconnect(&a);
+                let bond = self.bonds.find(&a);
+                if bond.is_some_and(|b| b.irk.is_some()) {
+                    // without its key nobody finds it under this address: the next scan does
+                    self.devices.remove(&a);
+                    self.keys_changed();
+                }
                 if !self.bonds.remove(&a) {
                     return Err(Refusal::Unknown);
                 }
@@ -718,6 +724,7 @@ impl Host {
     }
 
     pub(crate) fn store_bond(&mut self, bond: Bond) {
+        self.keys_changed();
         self.bonds.put(bond);
         self.up.push(Up::BondsChanged);
     }

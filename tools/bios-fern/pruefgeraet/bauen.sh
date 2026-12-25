@@ -6,5 +6,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 bau=${1:?Ordner fürs Ergebnis}
 mkdir -p "$bau" && bau=$(cd "$bau" && pwd)
+rm -f "$bau/sdkconfig"   # sonst gilt eine frühere Einstellung weiter, auch wenn sdkconfig.defaults sich geändert hat
 idf.py -B "$bau" -D SDKCONFIG="$bau/sdkconfig" build
 idf.py -B "$bau" -D SDKCONFIG="$bau/sdkconfig" merge-bin -o ganz.bin

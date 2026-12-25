@@ -9,23 +9,35 @@ app tasks
 warte =Leistung :: 60
 klick =Leistung
 warte Prozessoren :: 60
+merke kerne (\d+) Prozessoren
+root? ^so viele wie das Gerät hat$ :: [ "$(grep -c ^processor /proc/cpuinfo)" = "{kerne}" ] && echo so viele wie das Gerät hat
+pause 10
+# zwanzig Sekunden Last auf allen Kernen und auf der Platte: die Anzeige muss sie zeigen, danach steht sie in den Kurven
+root n=$(grep -c ^processor /proc/cpuinfo); (for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 20; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300; sync; rm -f /data/ultar/last.bin; wait) >/dev/null 2>&1 </dev/null &
+pause 8
+merke last Prozessor\s+(\d+)
+root? ^Last gesehen$ :: [ {last} -ge 80 ] && echo Last gesehen || echo "nur {last} %"
 pause 20
-# zwölf Sekunden Last auf allen Kernen und auf der Platte: der Höchstwert muss sie zeigen
-root n=$(grep -c ^processor /proc/cpuinfo); for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 12; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300 2>/dev/null; sync; wait; rm -f /data/ultar/last.bin
-pause 4
+merke ruhe Prozessor\s+(\d+)
+root? ^wieder ruhig$ :: [ {ruhe} -lt {last} ] && echo wieder ruhig || echo "{last} % und danach {ruhe} %"
 foto kurven
-lies
-merke most in den letzten zwei Minuten h.chstens (\d+)
-root? ^Last gesehen$ :: [ {most} -ge 60 ] && echo Last gesehen || echo "hoechstens {most} %"
-klick Prozessoren
-pause 5
-foto kerne
-lies
+# die Liste steht still, solange der Zeiger darauf steht; danach rückt nach oben, was am meisten rechnet
 klick =Prozesse
 warte Gehört zu :: 30
-pause 3
+rolle 0.5 0.6 0
+pause 4
+ort a ultar-sshd
+root yes >/dev/null 2>&1 </dev/null & echo $! >/tmp/last.pid
+pause 8
+ort b ultar-sshd
+root? ^steht still$ :: [ {ay} = {by} ] && echo steht still || echo "ultar-sshd: {ay}, dann {by}"
+rolle 0.5 0.002 0
+warte =yes :: 40
+pause 4
+ort y =yes
 foto prozesse
-lies
+root? ^oben$ :: [ {yy} -lt {ay} ] && echo oben || echo "yes: {yy}, ultar-sshd {ay}"
+root kill $(cat /tmp/last.pid); rm -f /tmp/last.pid
 
 == 4.16 Taste bis Bild
 # das Rechteck liegt um die Einfügemarke vor dem Wort „Marke“; ein Grenzwert ist nicht festgelegt, die Zahlen bitte abschreiben
@@ -46,14 +58,31 @@ anmelden
 root? GERAET-HELLIGKEIT: (ALLES OK|KEINE) :: sh /data/ultar/entwickler-heim/geraet/geraet-helligkeit.sh /data/ultar/entwickler-heim/geraet/helligkeit
 root! usettings set display.night_light.enabled false; usettings set display.night_light.schedule always
 oeffne settings://displays
-warte Nachtlicht :: 60
-foto displays
-lies
+warte =Nachtlicht :: 60
+ort tag =Nachtlicht
+klick =Nachtlicht @666,11
+root? = true$ :: for i in $(seq 15); do usettings get display.night_light.enabled | grep -q true && break; sleep 1; done; usettings get display.night_light.enabled
+pause 5
+foto nachtlicht
+# wärmer: weniger Blau im selben Grund (am G1 zusätzlich mit der Kamera ansehen)
+ort nacht =Nachtlicht
+root? ^waermer$ :: t="{tagf}"; n="{nachtf}"; echo "$t $n" >&2; [ $((0x${n#?????})) -lt $((0x${t#?????})) ] && echo waermer
+klick =Nachtlicht @666,11
+pause 5
+ort wieder =Nachtlicht
+root? ^wie vorher$ :: [ "{tagf}" = "{wiederf}" ] && echo wie vorher
+root usettings reset display.night_light.enabled; usettings reset display.night_light.schedule
 
 == 8.1 Internet teilen, die Seite
-# braucht einen zweiten Netzanschluss: am G1 eth1; in der VM nur mit „probe-vm.sh <vm> sitzung <h> br“, sonst steht dort, dass er fehlt
+# braucht einen zweiten Netzanschluss: am G1 eth1. In der VM nur mit „probe-vm.sh <vm> sitzung <h> br“; dort vergibt schon jemand Adressen, und das
+# Gerät muss es merken und nichts teilen. Ohne zweiten Anschluss sagt die Seite, dass er fehlt.
 anmelden
+merke karten (\d+) :: ls -d /sys/class/net/eth* | wc -l
 oeffne settings://network
+warte Kabelanschluss :: 60
+taste super+hoch
+pause 2
+rolle 0.6 0.6 10
 warte Internet teilen :: 60
-foto netz
+foto seite
 lies
