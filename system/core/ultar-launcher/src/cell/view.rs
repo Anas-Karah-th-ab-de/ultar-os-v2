@@ -151,21 +151,14 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
     }
 }
 
-/// What Linux programs look for in `/dev` beside the nodes: their own streams by name (`… | tail`,
-/// bash's `<(…)`) and a place for shared memory (`shm_open`, named semaphores) – the cell's private
-/// `/tmp`, with its limit and gone with it.
-const DEV_LINKS: [(&str, &str); 5] = [
-    ("fd", "/proc/self/fd"),
-    ("stdin", "/proc/self/fd/0"),
-    ("stdout", "/proc/self/fd/1"),
-    ("stderr", "/proc/self/fd/2"),
-    ("shm", TMP),
-];
-
-/// Makes [`DEV_LINKS`] in the cell's own `/dev` (`dev`, before the switch).
+/// What Linux programs look for in `/dev` beside the nodes, in the cell's own (`dev`, before the
+/// switch): their streams by name, and a place for shared memory (`shm_open`, named semaphores) –
+/// the cell's private `/tmp`, with its limit and gone with it.
 fn dev_links(dev: &Path) -> Result<(), CellFailure> {
-    DEV_LINKS
-        .iter()
+    let shared = [("shm", TMP)];
+    let links = sys_cell::STREAM_LINKS.iter().chain(&shared);
+    links
+        .into_iter()
         .try_for_each(|(name, to)| std::os::unix::fs::symlink(to, dev.join(name)))
         .map_err(|_| CellFailure::Mounts)
 }

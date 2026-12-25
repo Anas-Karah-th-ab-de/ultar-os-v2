@@ -273,7 +273,7 @@ fn a_permission_is_switched_on_by_the_persons_answer_in_the_system_dialog() {
     assert!(!app.state.more.apps[0].permissions[1].1);
 
     let answer = |granted, next_start| {
-        world.borrow_mut().system.connect.rules.right = Some(AskRightReply {
+        world.borrow_mut().system.connect.rules.answer = Some(AskRightReply {
             granted,
             next_start,
         });

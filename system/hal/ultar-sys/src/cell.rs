@@ -30,6 +30,14 @@ use std::path::Path;
 pub const DEV: &str = "/dev";
 /// The device nodes a cell may use (all harmless: no hardware behind them).
 pub const DEV_NODES: [&str; 5] = ["null", "zero", "full", "random", "urandom"];
+/// What Linux programs look for in [`DEV`] beside the nodes: their own streams by name (`… | tail`,
+/// bash's `<(…)`).
+pub const STREAM_LINKS: [(&str, &str); 4] = [
+    ("fd", "/proc/self/fd"),
+    ("stdin", "/proc/self/fd/0"),
+    ("stdout", "/proc/self/fd/1"),
+    ("stderr", "/proc/self/fd/2"),
+];
 /// The sound card's running streams below [`DEV`]: opened with the kernel
 /// right `sound` alone, so a cell holding that right gets the node too.
 pub const SOUND_NODE: &str = "ultar/pcm";
