@@ -206,19 +206,19 @@ fn cable_up_wifi_idle() -> NetState {
                 gateway: None,
                 dns: Vec::new(),
                 lease_secs: None,
-                ..port("eth0", "78:55:36:04:b2:94")
+                ..port("eth0", "02:00:00:00:02:94")
             },
             NetLink {
                 speed_mbit: Some(100),
                 address: Some("192.168.100.70/24".into()),
                 gateway: Some("192.168.100.1".into()),
                 dns: vec!["192.168.88.11".into(), "8.8.8.8".into()],
-                ..port("eth1", "78:55:36:04:b2:95")
+                ..port("eth1", "02:00:00:00:02:95")
             },
         ],
         wifi_link: Some(NetLink {
             driver: Some("gen-iwl".into()),
-            mac: "20:bd:1d:c7:f4:4d".into(),
+            mac: "02:00:00:00:01:4d".into(),
             state: LinkState::NoCarrier,
             speed_mbit: None,
             address: None,
@@ -245,7 +245,7 @@ fn tr(lang: Lang, key: &str) -> String {
 /// the rows of the cable).
 fn idle_wifi_page_keeps_to_itself(state: &NetState, lang: Lang) {
     let wifi = page(state, lang, "wifi");
-    for own in ["wlan0 (gen-iwl)", "20:bd:1d:c7:f4:4d"] {
+    for own in ["wlan0 (gen-iwl)", "02:00:00:00:01:4d"] {
         assert!(has(&wifi, own), "{lang:?} wifi: {own} in {wifi:?}");
     }
     assert!(has(&wifi, &tr(lang, "app.settings.status.not_connected")));
@@ -284,8 +284,8 @@ fn network_page_shows_the_ports_alone(state: &NetState, lang: Lang) {
     for own in [
         "eth0 (gen-ixgbe)",
         "eth1 (gen-ixgbe)",
-        "78:55:36:04:b2:94",
-        "78:55:36:04:b2:95",
+        "02:00:00:00:02:94",
+        "02:00:00:00:02:95",
         "192.168.100.70/24",
         "192.168.88.11, 8.8.8.8",
         "100 Mbit/s",
@@ -307,7 +307,7 @@ fn network_page_shows_the_ports_alone(state: &NetState, lang: Lang) {
         let label = tr(lang, key);
         assert_eq!(count(&net, &label), 1, "{lang:?}: {key} only for eth1");
     }
-    for other in ["wlan0", "20:bd:1d", "gen-iwl"] {
+    for other in ["wlan0", "02:00:00:00:01", "gen-iwl"] {
         assert!(!has(&net, other), "{lang:?} network shows Wi-Fi: {other}");
     }
 }
@@ -324,11 +324,11 @@ fn with_the_cable_up_and_wifi_idle_no_page_borrows_from_the_other_interface() {
 /// [`cable_up_wifi_idle`] with Wi-Fi connected: Wi-Fi 5 at 80 MHz on channel 36, WPA2.
 fn wifi_connected() -> NetState {
     NetState {
-        ssid: Some("Code-Craft-tech".into()),
+        ssid: Some("Musternetz".into()),
         signal_percent: Some(78),
         wifi_link: Some(wlan()),
         wifi_radio: Some(WifiRadio {
-            bssid: "34:0a:33:f5:3a:d8".into(),
+            bssid: "02:00:00:00:00:d8".into(),
             frequency_mhz: 5180,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::Ac),
@@ -346,13 +346,13 @@ fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
         // the security type in the page's language (Arabic: "WPA2 الشخصي")
         let wpa2 = tr(lang, "app.settings.status.net.security.wpa2");
         for own in [
-            "Code-Craft-tech",
+            "Musternetz",
             "Wi-Fi 5 (802.11ac)",
             wpa2.as_str(),
             "80 MHz",
             "866 Mbit/s",
             "78 %",
-            "34:0a:33:f5:3a:d8",
+            "02:00:00:00:00:d8",
             "10.20.30.40/24",
             "10.20.30.1",
         ] {
@@ -380,10 +380,10 @@ fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
         }
         let net = page(&state, lang, "network");
         for other in [
-            "Code-Craft-tech",
+            "Musternetz",
             "802.11ac",
             "866 Mbit/s",
-            "34:0a:33",
+            "02:00:00:00:00",
             "10.20.30.40",
             "WPA2",
         ] {
@@ -398,21 +398,21 @@ fn the_radio_details_stay_away_while_wifi_is_not_connected() {
     // a stale radio record next to an idle link (the service clears it; the page must not rely on that)
     let state = NetState {
         wifi_radio: Some(WifiRadio {
-            bssid: "34:0a:33:f5:3a:d7".into(),
+            bssid: "02:00:00:00:00:d7".into(),
             frequency_mhz: 2412,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::N),
             width_mhz: Some(20),
         }),
-        ssid: Some("Code-Craft-tech".into()),
+        ssid: Some("Musternetz".into()),
         signal_percent: Some(90),
         ..cable_up_wifi_idle()
     };
     let wifi = page(&state, Lang::En, "wifi");
     for stale in [
         "802.11n",
-        "34:0a:33",
-        "Code-Craft-tech",
+        "02:00:00:00:00",
+        "Musternetz",
         "90 %",
         "20 MHz",
         "WPA2",

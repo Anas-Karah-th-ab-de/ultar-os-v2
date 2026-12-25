@@ -48,7 +48,8 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         Some(k("app.settings.sound.apps.sub")),
     )?;
     if apps.is_empty() {
-        return super::muted(cx.ui, card, k("app.settings.sound.apps.none")).map(|_| ());
+        let none = Row::new(k("app.settings.sound.apps.none")).last();
+        return cx.ui.add(card, none).map(|_| ());
     }
     let last = apps.len() - 1;
     for (i, app) in apps.iter().enumerate() {

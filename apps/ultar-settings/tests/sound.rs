@@ -13,6 +13,8 @@ use ultar_settings::service::fake::Shared;
 use ultar_settings::App;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
+use ultar_ui::widgets::Label;
 
 fn out(id: &str, name: &str, active: bool) -> Output {
     Output {
@@ -153,6 +155,10 @@ fn s13_the_level_moves_and_each_app_has_its_volume() {
 fn no_app_plays_says_so() {
     let world = world();
     world.borrow_mut().system.connect.app_streams = Some(Vec::new());
-    let app = open(&world);
+    let mut app = open(&world);
     assert!(app.view.node(Act::SoundApp(0)).is_none());
+    // a row of the card like the others, not a bare text at its edge
+    let none = Label::key("app.settings.sound.apps.none");
+    let mut shown = app.ui.a11y_tree().into_iter();
+    assert!(shown.any(|n| n.name.as_ref() == Some(&none) && n.role == Role::Row));
 }
