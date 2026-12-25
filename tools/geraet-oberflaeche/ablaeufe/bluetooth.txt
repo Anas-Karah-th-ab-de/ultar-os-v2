@@ -36,8 +36,9 @@ esp BT T Anderer Text
 warte Anderer Text :: 10
 fehlt getippt 4711
 neu
+# (der Zeiger beschleunigt: schnelle Bewegungen gehen bis zum Dreifachen)
 esp BT M -4000 -4000
-esp BT M 500 500
+esp BT M 120 120
 foto maus
 esp BT C r
 pause 1
@@ -117,7 +118,7 @@ warte zum Trennen klicken :: 30
 esp? tasten=1 maus=1 :: BT STAND
 neu
 esp BT M -4000 -4000
-esp BT M 700 500
+esp BT M 120 120
 esp BT C r
 warte Hintergrund ändern :: 10
 foto rechtsklick
