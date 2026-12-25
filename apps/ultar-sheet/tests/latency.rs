@@ -59,7 +59,8 @@ fn spread(mut times: Vec<Duration>) -> [Duration; 3] {
 fn held(what: &str, took: Duration, budget: Duration) {
     println!("ZEIT {what}: {took:?} (Vorgabe {budget:?})");
     let loose = if cfg!(debug_assertions) { 40 } else { 1 };
-    assert!(took <= budget * loose, "{what}: {took:?}, budget {budget:?}");
+    let over = format!("{what}: {took:?}, budget {budget:?}");
+    assert!(took <= budget * loose, "{over}");
 }
 
 fn scroll(a: &mut SheetApp) -> Vec<Duration> {
