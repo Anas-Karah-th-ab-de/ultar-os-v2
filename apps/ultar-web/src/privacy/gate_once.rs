@@ -307,8 +307,9 @@ mod tests {
                 assert_eq!(said, wanted, "in pieces of {piece}");
             }
         }
-        let long = format!("HTTP/1.1 200 OK\r\nA: {}\r\n\r\nx", "a".repeat(MAX_HEAD));
-        assert_eq!(passed(long.as_bytes(), 1000), long, "as it is");
+        let long = "a".repeat(MAX_HEAD + 1000);
+        let long = format!("HTTP/1.1 200 OK\r\nA: {long}\r\n\r\nx");
+        assert!(passed(long.as_bytes(), 1000) == long, "it goes on as it is");
         // a short head in front of a long body that came with it
         let large = format!("HTTP/1.1 200 OK\r\n\r\n{}", "a".repeat(2 * MAX_HEAD));
         let said = passed(large.as_bytes(), large.len());
