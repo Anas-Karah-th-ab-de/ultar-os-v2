@@ -39,9 +39,9 @@ vorbereiten() {
   sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Geraetepruefung"
 }
 
-# 9.1: Settings has the folder that was chosen in the window of Files (the shell's socket: the settings of the person)
+# 9.1: Settings has the folder that was chosen in the window of Files (the settings of the person who is signed in)
 p91() {
-  s=$(usettings --lang en --socket /run/ultar/bus/desktop.sock get search.file_places 2>&1)
+  s=$(usettings --lang en --socket /run/ultar/bus/system.sock get search.file_places 2>&1)
   case "$s" in *Geraetepruefung*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
 }
 # 9.2a: the editor changed the file it was given, "Save as" made a new one, and the one beside it is as it was
@@ -223,7 +223,7 @@ platten) platten "${2:-.}" ;;
 stick) shift; stick "$@" ;;
 weg)
   rm -rf $D /data/geraet-dateien.brief
-  usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places; echo "weg: $D"
+  usettings reset search.file_places; echo "weg: $D"
   [ ! -r $W/wer ] || stick_zurueck ;;
 *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

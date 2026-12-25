@@ -12,7 +12,7 @@ root? VORBEREITET: :: cd /data/ultar/entwickler-heim/dateien && mv Ultar-Wordpro
 foto schreibtisch
 
 == 9.1 Einstellungen öffnen „Dateien“ als Auswahlfenster für einen Ordner
-root usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places
+root usettings reset search.file_places
 app settings settings://search
 warte Orte für die Dateisuche :: 60
 klick =Hinzufügen
@@ -28,7 +28,7 @@ warte Geraetepruefung :: 20
 foto einstellungen
 root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.1
 klick =Entfernen
-root usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places
+root usettings reset search.file_places
 
 == 9.2a Der Texteditor bekommt genau die gewählte Datei; „Speichern unter“ macht eine neue
 root rm -rf /data/ultar/appdata/editor/.local; cd /data/ultar/areas/documents/Geraetepruefung/1-Auswahl && printf 'gewaehlt 4711' > auswahl.txt && rm -f auswahl-zwei.txt
