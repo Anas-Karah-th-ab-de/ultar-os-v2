@@ -277,9 +277,8 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
 - **Wahl des Laufwerks** (`offer.rs`): Was ein Laufwerk ist, sagt der Laufwerksdienst (`volumes.state`), nicht der Ordner. Angeboten
   werden nur beschreibbare Laufwerke der Person mit mindestens 80 MiB Platz, keine Startpartitionen: erst was sich abziehen lässt (das
   mit dem meisten Platz ist gewählt), dann eingebaute. Reicht der Platz nicht für die gewählten Bereiche, sagt es das und ist nicht wählbar.
-- **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
-  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kosteten 42 MB rund 4 GB. Das Tor SICHERUNG
-  liest für 38 MB 168 MB auf FAT und 223 MB auf exFAT (25.12.2026) und lässt höchstens das Siebenfache zu.
+- **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen (`drive.rs`), denn der Kern liest eine Datei unter 64 MiB
+  beim Öffnen ganz. Das Tor SICHERUNG liest für 38 MB 168 MB (FAT) und 223 MB (exFAT, 25.12.2026) und lässt höchstens das Siebenfache zu.
 - **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
   freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
