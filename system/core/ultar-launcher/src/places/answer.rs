@@ -67,14 +67,11 @@ fn share(request: IncomingRequest, launcher: &Arc<Launcher>) {
         let caller = request.caller().to_owned();
         let folder = launcher.share_is_folder(&call.place).unwrap_or(false);
         if Launcher::share_needs_admin(&call.target, folder) {
-            let app = call
-                .target
-                .split_once(':')
-                .map_or("", |(_, a)| a)
-                .to_owned();
+            let app = call.target.split_once(':').map_or("", |(_, a)| a);
             let name = crate::handover::Place::parse(&call.place, std::path::Path::new("/"))
                 .map(|p| p.name().to_owned())
                 .unwrap_or_default();
+            let app = launcher.named(app);
             let change = Change::ShareFolder { app, folder: name };
             if !confirm::ask(&launcher, &caller, &change) {
                 let _ = request.fail(ErrorCode::PermissionDenied);

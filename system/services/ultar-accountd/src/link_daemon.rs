@@ -2,7 +2,7 @@
 //! takes up to a few seconds and must not hold up the local users. Split from
 //! [`crate::daemon`] so that file stays the command line and the service loop.
 
-use crate::daemon::Args;
+use crate::args::Args;
 use crate::link::RemoteCommand;
 use crate::link::{Link, LinkCall};
 use crate::link_cloud::CloudServer;

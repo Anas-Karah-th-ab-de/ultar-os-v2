@@ -6,7 +6,6 @@ use ultar_bus::messages::notify::{
     Action, Body, Category, Dismiss, Dismissed, Invoke, InvokedHint, List, NoteOutcome, Post,
     Posted, TakeInvoked, Urgency,
 };
-use ultar_bus::messages::session::SessionState;
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -24,13 +23,17 @@ call = ["notify.invoke", "notify.dismiss", "notify.list", "notify.system"]
 subscribe = ["notify.posted", "notify.dismissed"]
 
 [[rule]]
-identity = "system.sessiond"
-publish = ["session.state"]
-
-[[rule]]
 identity = "app.*"
 call = ["notify.post", "notify.dismiss", "notify.take_invoked", "notify.invoke", "notify.list"]
 subscribe = ["notify.invoked"]
+
+[[rule]]
+identity = "system.updated"
+call = ["notify.post"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 fn start(world: &World) -> Daemon {
@@ -151,47 +154,6 @@ fn withdraw_and_close(chat: &Client, spy: &Client, shell: &Client) {
     assert!(call(shell, &List {}).unwrap().notes.is_empty());
 }
 
-/// One person at a time (OFFEN-PLAN 1.6): whoever signs in next finds nothing of the person
-/// before, and the shell and the lock screen are told that it is gone.
-#[test]
-fn another_person_sees_no_notification_of_the_one_before() {
-    let ids = ["system.notifyd", "system.shell", "system.sessiond", "app.chat"];
-    let world = World::new("notes-people", POLICY, &ids);
-    let session = world.client("system.sessiond");
-    let front = |user: Option<&str>| {
-        let user = user.map(str::to_owned);
-        let signed_in = user.iter().cloned().collect();
-        session.publish(&SessionState { user, signed_in }).unwrap();
-    };
-    front(Some("amal"));
-    let mut daemon = start(&world);
-    let shell = world.client("system.shell");
-    let dismissed = shell.subscribe::<Dismissed>().unwrap();
-    let open = || call(&shell, &List {}).unwrap().notes.len();
-    let chat = world.client("app.chat");
-    let id = call(&chat, &note("x", &["reply"])).unwrap().id;
-    let pressed = call(&chat, &note("x", &["reply"])).unwrap().id;
-    let press = Invoke {
-        id: pressed,
-        action: "reply".into(),
-    };
-    assert_eq!(call(&shell, &press).unwrap().outcome, NoteOutcome::Done);
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap().id, pressed);
-    assert_eq!(open(), 1);
-    // she signs out: they wait for her, and nobody sees them
-    front(None);
-    assert!(wait_until(WAIT, || open() == 0));
-    front(Some("amal"));
-    assert!(wait_until(WAIT, || open() == 1), "she came back");
-    front(None);
-    front(Some("omar"));
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap().id, id);
-    assert_eq!(open(), 0);
-    let taken = call(&chat, &TakeInvoked {}).unwrap().invoked;
-    assert!(taken.is_empty(), "the button she pressed is not for his app");
-    assert_eq!(daemon.terminate(), Some(0));
-}
-
 #[test]
 fn bad_and_flooding_posts_are_refused() {
     let world = World::new(
@@ -248,4 +210,46 @@ fn spy_is_refused(spy: &Client, id: u64) {
         call(spy, &Dismiss { id }).unwrap().outcome,
         NoteOutcome::Refused
     );
+}
+
+/// Another person comes in front (OFFEN-PLAN 1.6): nothing of the one before is open, listed or
+/// waits to be fetched, and it is there again when they come back. What the device itself says
+/// stays for all, and what comes while nobody is there waits for whoever comes.
+#[test]
+fn each_person_finds_only_their_own_notifications() {
+    let world = World::new(
+        "notes-person",
+        POLICY,
+        &["system.notifyd", "system.shell", "app.chat", "system.updated"],
+    );
+    world.person_in_front(Some("anna"));
+    let mut daemon = start(&world);
+    let shell = world.client("system.shell");
+    let (chat, updated) = (world.client("app.chat"), world.client("system.updated"));
+    let dismissed = shell.subscribe::<Dismissed>().unwrap();
+    let post = |client: &Client| call(client, &note("chat", &["reply"])).unwrap().id;
+    let (pressed, open, update) = (post(&chat), post(&chat), post(&updated));
+    let reply = Invoke {
+        id: pressed,
+        action: "reply".into(),
+    };
+    assert_eq!(call(&shell, &reply).unwrap().outcome, NoteOutcome::Done);
+    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: pressed });
+    let listed = || {
+        let notes = call(&shell, &List {}).unwrap().notes;
+        notes.iter().map(|n| n.id).collect::<Vec<_>>()
+    };
+    world.person_in_front(None);
+    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: open });
+    assert_eq!(listed(), [update]);
+    assert!(call(&chat, &TakeInvoked {}).unwrap().invoked.is_empty());
+    let later = post(&chat);
+    world.person_in_front(Some("bert"));
+    assert!(dismissed.recv_timeout(Duration::from_millis(400)).is_err());
+    assert_eq!(listed(), [update, later]);
+    // she comes back, without a moment of nobody in between
+    world.person_in_front(Some("anna"));
+    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: later });
+    assert_eq!(listed(), [open, update]);
+    assert_eq!(daemon.terminate(), Some(0));
 }

@@ -58,7 +58,10 @@ system_app_manifest() {
       sed -E "s|^(exec[[:space:]]*= )\"/app/|\1\"$dir/|; s|^(args[[:space:]]*= \[.*)\]|\1, \"--bus\", \"/run/ultar/appbus/bus.sock\"]|; /^#/d")$'\n'
   fi
   [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\nrunning = true\n'
-  cat <<MANIFEST
+  # with the app's names from its catalogues (the launcher's questions, tools/release/app-names.py)
+  local names=cat
+  [ -d "apps/$prog" ] && names="python3 -I tools/release/app-names.py apps/$prog"
+  $names <<MANIFEST
 id = "$id"
 version = "$version"
 publisher = "km-code-craft"

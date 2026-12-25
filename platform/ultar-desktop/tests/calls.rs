@@ -1,7 +1,7 @@
 //! Calls of the person's other devices on the desktop (mesh item C2): the banner of an
-//! incoming call, its answer and decline, the controls of the call in progress, and the
-//! mirrored notifications naming their device - in Arabic, English and German, dark and
-//! light.
+//! incoming call (a video call says that it is one), its answer and decline, the controls of
+//! the call in progress with the switch of the output, and the mirrored notifications naming
+//! their device - in Arabic, English and German, dark and light.
 
 mod common;
 
@@ -13,8 +13,11 @@ use ultar_bus::{Text, TextArg};
 use ultar_desktop::model::calls;
 use ultar_desktop::model::services::Call;
 use ultar_desktop::shell::Effect;
+use ultar_desktop::view::banners;
 use ultar_i18n::Lang;
+use ultar_ui::audit;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
 
 fn offer(id: u64) -> CallIncoming {
     CallIncoming {
@@ -24,6 +27,22 @@ fn offer(id: u64) -> CallIncoming {
         caller: "Samer".into(),
         video: false,
     }
+}
+
+fn video(id: u64) -> CallIncoming {
+    CallIncoming {
+        video: true,
+        ..offer(id)
+    }
+}
+
+/// Two outputs, the one at `used` in use.
+fn outputs(used: usize) -> Vec<(String, String, bool)> {
+    [("pch", "HDA Intel PCH"), ("usb", "Jabra Evolve2 65")]
+        .iter()
+        .enumerate()
+        .map(|(i, (id, name))| ((*id).to_owned(), (*name).to_owned(), i == used))
+        .collect()
 }
 
 fn led(id: u64, muted: bool) -> MeshCallState {
@@ -121,6 +140,67 @@ fn declining_and_a_call_taken_elsewhere_end_the_ring() {
     assert!(h.shell.d.notes.banners(BOARD_MS).is_empty());
 }
 
+/// This desktop takes only the sound of a video call: its banner says that it is one and what
+/// answering here means.
+#[test]
+fn a_video_call_rings_as_a_video_call() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Dark);
+    calls::incoming(&mut h.shell.d, video(5), BOARD_MS);
+    let note = h.shell.d.notes.list()[0].clone();
+    assert_eq!(note.title.key, "desk.call.incoming.video");
+    let Body::Localized(body) = &note.body else {
+        panic!("{:?}", note.body);
+    };
+    assert_eq!(body.key, "desk.call.incoming.video.body");
+    let answer = h.shell.note_action(note.id, index(&h, note.id, "answer"));
+    assert_eq!(services(&answer.effects), [Call::CallAnswer(5, true)]);
+}
+
+#[test]
+fn the_call_goes_to_the_next_output_from_its_banner() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    let buttons = |h: &Harness| -> Vec<String> {
+        let notes = h.shell.d.notes.list();
+        let note = notes.iter().find(|n| n.id == calls::ACTIVE).unwrap();
+        note.actions.iter().map(|a| a.id.clone()).collect()
+    };
+    assert!(!h.shell.d.calls.outputs_due(0), "without a call");
+    calls::led(&mut h.shell.d, &led(5, false), BOARD_MS);
+    // asked when the call begins, and again while it lasts
+    assert!(h.shell.d.calls.outputs_due(1_000));
+    assert!(!h.shell.d.calls.outputs_due(5_999));
+    assert!(h.shell.d.calls.outputs_due(6_000));
+    // one output: nothing to switch to
+    h.shell.d.svc.set_outputs(outputs(0)[..1].to_vec());
+    calls::outputs_known(&mut h.shell.d, BOARD_MS);
+    assert_eq!(buttons(&h), ["mute", "hangup"]);
+    // a headset is plugged in
+    h.shell.d.svc.set_outputs(outputs(0));
+    calls::outputs_known(&mut h.shell.d, BOARD_MS);
+    assert_eq!(buttons(&h), ["mute", "hangup", "output"]);
+    let press = |h: &mut Harness| {
+        let at = index(h, calls::ACTIVE, "output");
+        services(&h.shell.note_action(calls::ACTIVE, at).effects)
+    };
+    let to = |id: &str| [Call::SetOutput(id.to_owned()), Call::Outputs];
+    assert_eq!(press(&mut h), to("usb"));
+    h.shell.d.svc.set_outputs(outputs(1));
+    calls::outputs_known(&mut h.shell.d, BOARD_MS);
+    let note = h.shell.d.notes.list()[0].clone();
+    let Body::Localized(body) = &note.body else {
+        panic!("{:?}", note.body);
+    };
+    let heard = TextArg::Verbatim("Jabra Evolve2 65".into());
+    assert_eq!(body.args.last(), Some(&heard), "the banner names it");
+    // muted, the switch stays, and it goes round
+    calls::led(&mut h.shell.d, &led(5, true), BOARD_MS);
+    assert_eq!(buttons(&h), ["unmute", "hangup", "output"]);
+    assert_eq!(press(&mut h), to("pch"));
+    // over: nobody asks any more
+    calls::led(&mut h.shell.d, &MeshCallState::default(), BOARD_MS);
+    assert!(!h.shell.d.calls.outputs_due(60_000));
+}
+
 #[test]
 fn every_text_of_the_call_banners_exists_in_every_language() {
     for lang in Lang::ALL {
@@ -128,11 +208,16 @@ fn every_text_of_the_call_banners_exists_in_every_language() {
         for key in [
             "desk.call.incoming",
             "desk.call.incoming.body",
+            "desk.call.incoming.video",
+            "desk.call.incoming.video.body",
             "desk.call.answer",
             "desk.call.decline",
             "desk.call.active",
             "desk.call.active.body",
             "desk.call.active.muted",
+            "desk.call.active.heard",
+            "desk.call.active.muted.heard",
+            "desk.call.output",
             "desk.call.mute",
             "desk.call.unmute",
             "desk.call.hangup",
@@ -140,6 +225,46 @@ fn every_text_of_the_call_banners_exists_in_every_language() {
             "desk.note.mirror.locked",
         ] {
             assert!(tr.catalog(lang).get(key).is_some(), "{key} in {lang:?}");
+        }
+    }
+}
+
+/// A call led here with a second output to switch to.
+fn led_with_outputs(h: &mut Harness) {
+    calls::incoming(&mut h.shell.d, video(5), BOARD_MS);
+    h.shell.d.svc.set_outputs(outputs(1));
+    calls::led(&mut h.shell.d, &led(5, true), BOARD_MS);
+}
+
+/// No text is cut off and no button is outside the card, in any language.
+#[test]
+fn the_call_banners_fit_in_every_language() {
+    let ring = |h: &mut Harness| calls::incoming(&mut h.shell.d, video(5), BOARD_MS);
+    let fills: [&dyn Fn(&mut Harness); 2] = [&ring, &led_with_outputs];
+    for lang in Lang::ALL {
+        for fill in fills {
+            let mut h = Harness::new(lang, ThemeKind::Dark);
+            fill(&mut h);
+            let tr = ultar_desktop::i18n::translator(lang).unwrap();
+            let now = (BOARD_MS, 0);
+            let built = banners::build(&h.shell.d, now, h.look, SCREEN, &tr);
+            let (mut v, place) = built.unwrap().unwrap();
+            let (_, drawn) = audit::record(|| render(&mut v, place.surface));
+            let problems = audit::problems(&drawn);
+            assert!(problems.is_empty(), "{lang:?}: {problems:?}");
+            let start = place.start.points();
+            let left = if lang.direction().is_rtl() {
+                place.surface.w - start - banners::WIDTH
+            } else {
+                start
+            };
+            let nodes = v.ui.a11y_tree();
+            let buttons: Vec<_> = nodes.iter().filter(|n| n.role == Role::Button).collect();
+            assert!(buttons.len() >= 3, "{lang:?}: {}", buttons.len());
+            for node in buttons {
+                let inside = node.rect.x > left && node.rect.right() < left + banners::WIDTH;
+                assert!(inside, "{lang:?}: {:?} {:?}", node.name, node.rect);
+            }
         }
     }
 }
@@ -156,10 +281,8 @@ fn shot(
     fill(&mut h);
     let mut img = blank_of(theme, SCREEN);
     let tr = ultar_desktop::i18n::translator(lang).unwrap();
-    let (mut v, place) =
-        ultar_desktop::view::banners::build(&h.shell.d, (BOARD_MS, 0), h.look, SCREEN, &tr)
-            .unwrap()
-            .unwrap();
+    let built = banners::build(&h.shell.d, (BOARD_MS, 0), h.look, SCREEN, &tr);
+    let (mut v, place) = built.unwrap().unwrap();
     // The banners are a popup of the bar: their place is counted from the bar's top.
     let bar_top = (SCREEN.h - 56.0) as i32;
     over(
@@ -222,6 +345,20 @@ fn the_call_banners_look_as_designed_in_both_languages_and_themes() {
                 calls::incoming(&mut h.shell.d, offer(5), BOARD_MS);
                 calls::led(&mut h.shell.d, &led(5, true), BOARD_MS);
             },
+            &mut problems,
+        );
+        shot(
+            "call-incoming-video",
+            lang,
+            theme,
+            |h| calls::incoming(&mut h.shell.d, video(5), BOARD_MS),
+            &mut problems,
+        );
+        shot(
+            "call-active-output",
+            lang,
+            theme,
+            led_with_outputs,
             &mut problems,
         );
         shot("note-mirrored", lang, theme, mirrored, &mut problems);

@@ -32,6 +32,7 @@ pub mod cli;
 pub mod clock;
 pub mod conditional;
 pub mod conntable;
+pub mod counters;
 pub mod db;
 pub mod device_api;
 pub mod device_auth;
@@ -49,6 +50,7 @@ pub mod files;
 pub mod guard;
 pub mod helper;
 pub mod identity;
+pub mod load;
 pub mod mesh_binding;
 pub mod migrate;
 mod migrate_v2;
@@ -61,6 +63,7 @@ pub mod search;
 pub mod server;
 pub mod sessions;
 pub mod signal;
+pub mod status;
 pub mod store_api;
 pub mod updates;
 pub mod verbund;
@@ -68,11 +71,13 @@ pub mod verbund;
 use axum::extract::{ws::WebSocketUpgrade, DefaultBodyLimit, State};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use axum::Router;
+use axum::{Extension, Router};
 use clock::Clock;
 use db::{Db, DbError};
+use error::ApiError;
 use files::FileStore;
-use guard::ProxyNet;
+use guard::{ClientAddr, ProxyNet};
+use load::Kind;
 use ratelimit::{LimiterConfig, RateLimiter};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
@@ -106,6 +111,8 @@ pub struct Config {
     pub max_connections: usize,
     /// Connections of one client (trusted proxies exempt).
     pub max_connections_per_peer: usize,
+    /// What may run for one client: transfers, WebSockets, bytes per second.
+    pub load: load::LoadConfig,
     /// Accounts through the company portal.
     pub portal: portal::PortalConfig,
     /// The bought helper key: the provider behind it and its budgets.
@@ -136,6 +143,7 @@ impl Config {
             devices: device_auth::DeviceConfig::default(),
             max_connections: server::DEFAULT_MAX_CONNECTIONS,
             max_connections_per_peer: server::DEFAULT_MAX_CONNECTIONS_PER_PEER,
+            load: load::LoadConfig::default(),
             portal: portal::PortalConfig::default(),
             helper: helper::HelperConfig::default(),
         }
@@ -176,8 +184,8 @@ pub struct AppState {
     pub trusted_proxies: Vec<ProxyNet>,
     /// Device authentication: challenges, limits, time.
     pub devices: device_auth::DeviceAuth,
-    /// Connections open at the same time, and of one client (trusted proxies exempt).
-    pub connections: (usize, usize),
+    /// What runs now: connections, transfers, WebSockets; and the operator's counters.
+    pub load: Arc<load::Load>,
     /// Accounts through the company portal.
     pub portal: portal::PortalConfig,
     /// The bought helper key.
@@ -189,6 +197,12 @@ impl AppState {
     pub fn new(config: Config, clock: Arc<dyn Clock>) -> Result<Arc<Self>, DbError> {
         let db = Db::open(&config.db_path)?;
         let wg_start = accounts::next_wg_host(&db.lock())?;
+        let conns = conntable::ConnTable::new(
+            config.max_connections,
+            config.max_connections_per_peer,
+            config.trusted_proxies.clone(),
+        );
+        let load = load::Load::new(config.load, conns, clock.clone());
         Ok(Arc::new(Self {
             db,
             secret: config.secret,
@@ -205,7 +219,7 @@ impl AppState {
             limiter: RateLimiter::new(config.limits, clock.clone()),
             trusted_proxies: config.trusted_proxies,
             devices: device_auth::DeviceAuth::new(config.devices, clock),
-            connections: (config.max_connections, config.max_connections_per_peer),
+            load: Arc::new(load),
             portal: config.portal,
             helper: helper::Helper::new(config.helper, &config.secret),
         }))
@@ -216,10 +230,19 @@ async fn health() -> &'static str {
     "ok"
 }
 
-async fn signal_ws(State(st): State<Arc<AppState>>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.max_message_size(signal::MAX_MESSAGE_BYTES)
-        .max_frame_size(signal::MAX_MESSAGE_BYTES)
-        .on_upgrade(move |socket| signal::handle(socket, st))
+async fn signal_ws(
+    State(st): State<Arc<AppState>>,
+    Extension(ClientAddr(ip)): Extension<ClientAddr>,
+    ws: WebSocketUpgrade,
+) -> Result<impl IntoResponse, ApiError> {
+    let place = st.load.enter(ip, Kind::Socket)?;
+    let ws = ws
+        .max_message_size(signal::MAX_MESSAGE_BYTES)
+        .max_frame_size(signal::MAX_MESSAGE_BYTES);
+    Ok(ws.on_upgrade(move |socket| async move {
+        signal::handle(socket, st).await;
+        drop(place);
+    }))
 }
 
 /// Routes of the company portal and what it gives the devices: devices steered from the portal,
@@ -251,6 +274,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/v1/account/password", post(accounts::account_password))
         .route("/v1/account/sessions/end", post(sessions::end_all))
+        .route("/v1/account/session/end", post(sessions::end_this))
         .route("/v1/device/challenge", post(device_api::challenge))
         .route("/v1/device/register", post(device_api::register))
         .route("/v1/device/session", post(device_api::session))
@@ -288,7 +312,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/verbund/geraete", get(verbund::geraete))
         .route("/v1/verbund/relais", get(verbund::relais_ws))
         .route("/v1/verbund/statistik", get(verbund::statistik))
-        .fallback(|| async { error::ApiError::NotFound })
+        .fallback(|| async { ApiError::NotFound })
         .layer(DefaultBodyLimit::max(guard::MAX_BODY_BYTES))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

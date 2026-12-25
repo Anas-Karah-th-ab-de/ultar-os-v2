@@ -3,7 +3,7 @@
 //! its own, the phone sees only [`CallEvent`]s.
 
 use crate::e2e::engine::{Engine, Out, Plan, Signer};
-use crate::e2e::media::{AudioIo, Media, MediaEvent, VideoIo};
+use crate::e2e::media::{AudioIo, Media, MediaEvent, Switches, VideoIo};
 use crate::e2e::net::{Net, TurnConfig};
 use crate::e2e::pins::Pins;
 use crate::e2e::signal::Signal;
@@ -56,8 +56,8 @@ pub struct E2eCall {
     state: Arc<Mutex<CallState>>,
     ready: Arc<AtomicBool>,
     number: Arc<Mutex<Option<String>>>,
-    /// Microphone muted (read by the media every 20 ms).
-    pub muted: Arc<AtomicBool>,
+    /// Microphone and camera of the running call.
+    pub switches: Switches,
 }
 
 struct Running {
@@ -71,7 +71,7 @@ struct Worker {
     state: Arc<Mutex<CallState>>,
     ready: Arc<AtomicBool>,
     number: Arc<Mutex<Option<String>>>,
-    muted: Arc<AtomicBool>,
+    switches: Switches,
     engine: Engine,
     net: Option<Net>,
     media: Option<Running>,
@@ -88,7 +88,7 @@ impl E2eCall {
         let events = Arc::new(Mutex::new(Vec::new()));
         let state = Arc::new(Mutex::new(CallState::Idle));
         let ready = Arc::new(AtomicBool::new(false));
-        let muted = Arc::new(AtomicBool::new(false));
+        let switches = Switches::default();
         let number = Arc::new(Mutex::new(None));
         let mut w = Worker {
             engine: Engine::new(device.signer(), device.pins()),
@@ -97,7 +97,7 @@ impl E2eCall {
             state: state.clone(),
             ready: ready.clone(),
             number: number.clone(),
-            muted: muted.clone(),
+            switches: switches.clone(),
             net: None,
             media: None,
             media_events: mpsc::channel(),
@@ -113,7 +113,7 @@ impl E2eCall {
             state,
             ready,
             number,
-            muted,
+            switches,
         }
     }
 }
@@ -126,6 +126,7 @@ impl CallBackend for E2eCall {
         if let Ok(mut s) = self.state.lock() {
             *s = CallState::Dialing(peer.to_owned());
         }
+        self.camera(true);
         let _ = self.tx.send(Cmd::Place(peer.to_owned(), video));
     }
     fn answer(&mut self) {
@@ -133,6 +134,10 @@ impl CallBackend for E2eCall {
     }
     fn hangup(&mut self) {
         let _ = self.tx.send(Cmd::Hangup);
+    }
+    fn camera(&mut self, on: bool) -> bool {
+        self.switches.camera_off.store(!on, Ordering::Relaxed);
+        true
     }
     fn poll(&mut self) -> Vec<CallEvent> {
         self.events
@@ -331,6 +336,8 @@ impl Worker {
                 }
                 Out::Incoming { from, video } => {
                     self.peer.clone_from(&from);
+                    // what the last call left does not count for this one
+                    self.switches.camera_off.store(false, Ordering::Relaxed);
                     self.set(CallState::Incoming(from.clone()));
                     self.event(CallEvent::IncomingCall {
                         number: from,
@@ -352,14 +359,14 @@ impl Worker {
             return self.end();
         };
         let stop = Arc::new(AtomicBool::new(false));
-        let (device, muted, tx) = (
+        let (device, switches, tx) = (
             self.device.clone(),
-            self.muted.clone(),
+            self.switches.clone(),
             self.media_events.0.clone(),
         );
         let s = stop.clone();
         let thread = std::thread::spawn(move || {
-            let mut m = Media::new(net, plan.media, plan.peer, muted);
+            let mut m = Media::new(net, plan.media, plan.peer, switches);
             if !m.find_way(&s) {
                 let _ = tx.send(MediaEvent::Lost);
                 return m.close();
@@ -413,7 +420,7 @@ pub struct MuteRoute {
 }
 
 impl MuteRoute {
-    /// The route over this switch (see [`E2eCall::muted`]).
+    /// The route over this switch (see [`Switches::muted`]).
     pub fn new(muted: Arc<AtomicBool>) -> Self {
         Self { muted }
     }

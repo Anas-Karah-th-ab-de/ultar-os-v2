@@ -152,6 +152,68 @@ fn a_refused_large_update_keeps_the_installed_version_whole() {
     assert_eq!(std::fs::read_to_string(version).unwrap(), "2.0");
 }
 
+/// Set for the installing process of [`a_package_above_the_memory_group_needs_little_memory`].
+const MEMORY_WORLD: &str = "ULTAR_BIG_WORLD";
+/// Most that process may ever hold, its program and the libraries included.
+const MEMORY_BOUND_KIB: u64 = 32 << 10;
+
+/// Installs the package in the world another process made, then says its own largest size so far.
+fn install_measured(dir: &Path) {
+    let mut world = World::made_in(dir);
+    let launcher = world.open(&world.config_text(&["ids", "cell", "groups", "net"], None));
+    let package = world.path("big.uap").display().to_string();
+    assert_eq!(launcher.install(&package).unwrap().app, "big.pack");
+    let blob = std::fs::metadata(world.path("programs/big.pack/engine.bin")).unwrap();
+    assert_eq!(blob.len(), 72 << 20);
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let peak = status.lines().find(|l| l.starts_with("VmHWM:"));
+    println!("\n{}", peak.unwrap_or("VmHWM: not said"));
+}
+
+/// OFFEN-PLAN 2.4: a package of 72 MiB, more than the launcher's whole memory group (64 MiB), is
+/// installed by a process that never holds more than half of that group. (The payload is stored
+/// without compression: large, and quick to make.)
+#[test]
+fn a_package_above_the_memory_group_needs_little_memory() {
+    if let Some(dir) = std::env::var_os(MEMORY_WORLD) {
+        return install_measured(Path::new(&dir));
+    }
+    let world = World::new("big-memory");
+    let key = world.another_key("keys", "big");
+    let stored = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::none());
+    let mut tb = tar::Builder::new(stored);
+    for (name, bytes, mode) in [
+        ("bin/app", b"#!/bin/sh\n".to_vec(), 0o755),
+        ("engine.bin", vec![7; 72 << 20], 0o644),
+    ] {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(bytes.len() as u64);
+        h.set_mode(mode);
+        tb.append_data(&mut h, name, bytes.as_slice()).unwrap();
+    }
+    let payload = tb.into_inner().unwrap().finish().unwrap();
+    let manifest = b"id = \"big.pack\"\nversion = \"1.0\"\nkind = \"native\"\n\
+                     name = \"app.big.name\"\nexec = \"/app/bin/app\"\n";
+    let uap = world.path("big.uap");
+    ultar_pkg::sign_payload(manifest, &payload, &uap, &key).unwrap();
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "--nocapture"])
+        .arg("a_package_above_the_memory_group_needs_little_memory")
+        .env(MEMORY_WORLD, &world.dir)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let said = String::from_utf8_lossy(&run.stdout);
+    let peak = said.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
+    let first = peak.split_whitespace().next().unwrap_or_default();
+    let Ok(peak) = first.parse::<u64>() else {
+        eprintln!("NICHT GEPRÜFT: dieser Kern nennt keinen Spitzenwert (VmHWM)");
+        return;
+    };
+    println!("package 73728 KiB, peak {peak} KiB");
+    assert!(peak < MEMORY_BOUND_KIB, "the installation held {peak} KiB");
+}
+
 /// The real size: a package above 64 MiB, the launcher's whole memory group
 /// (`rootfs/etc/ultar/services/launcher.toml`). Slow in a test build and needs about
 /// 300 MiB of disk for a moment:

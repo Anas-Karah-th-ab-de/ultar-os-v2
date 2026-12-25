@@ -27,8 +27,9 @@
 # The screen reader (ultar-reader): the texts and controls of whatever has the keys, also of a
 # system dialog and the lock screen (never a typed password), and its own keys.
 878 = "ui.screen-reader"
-# Remote view source (ultar-screend): reads the screen for the viewer.
-843 = "ui.capture"
+# Remote view source (ultar-screend): shows the screen or one window to another device of
+# the person and carries out what is done there (docs/integration/remote-view.md).
+843 = "ui.capture, ui.remote-input"
 # Device mesh (user 833): reads and offers the clipboard for other devices
 # (docs/integration/mesh-clipboard.md). Never while the session is locked,
 # never a confidential entry.

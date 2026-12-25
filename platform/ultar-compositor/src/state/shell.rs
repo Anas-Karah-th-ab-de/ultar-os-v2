@@ -263,12 +263,7 @@ impl State {
         };
         let key = self.windows[i].key;
         match action {
-            WindowAction::Activate => {
-                self.reveal_window(i);
-                self.drop_shell_focus();
-                self.unminimize(i);
-                self.user_focus(key);
-            }
+            WindowAction::Activate => self.bring_forward(id),
             WindowAction::Minimize => self.set_window_state(i, WindowState::Minimized, None),
             // Phone mode: every window stays maximised.
             WindowAction::ToggleMaximize if self.session.shell.phone.on => {}

@@ -8,8 +8,8 @@ use crate::pixels::Image;
 use crate::surface::{Buffer, Storage, Surface};
 use ultar_hal_gfx::shm::SealedMapping;
 use ultar_surface::proto::{
-    BufferId, ErrorCode, Event, OutputId, PixelFormat, Request, Rights, Role, SurfaceId,
-    MAX_DAMAGE, MAX_SIDE,
+    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE,
+    MAX_SIDE,
 };
 
 type Outcome = Result<(), ErrorCode>;
@@ -272,24 +272,10 @@ impl State {
             | Request::MoveToWorkspace { .. } => self.apply_overview(client, request),
             Request::Capture { output } => self.capture(client, output, false),
             Request::CaptureMasked { output } => self.capture(client, output, true),
+            Request::CaptureWindow { window, raise } => self.capture_window(client, window, raise),
+            Request::ViewerInput { window, input } => self.viewer_input(client, window, input),
             other => self.apply_transfer(client, other),
         }
-    }
-
-    /// `Capture`: the client gets the frames of `output` (needs the capture right).
-    fn capture(&mut self, client: ClientId, output: OutputId, masked: bool) -> Outcome {
-        let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
-        if !c.rights.contains(Rights::CAPTURE) {
-            return Err(ErrorCode::Permission);
-        }
-        if self.layout.get(output).is_none() {
-            return Err(ErrorCode::UnknownObject);
-        }
-        if let Some(c) = self.clients.get_mut(&client) {
-            c.capture = Some((output, 0));
-            c.capture_masked = masked;
-        }
-        Ok(())
     }
 
     /// The client answered a ping: it is responsive again.

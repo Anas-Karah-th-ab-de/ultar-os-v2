@@ -208,6 +208,7 @@ impl Renderer {
             }
             paint(state, o, placed, frame, clip, (&mask, shadow.as_ref()));
         }
+        crate::viewed_frame::paint_screen(state, o, frame, clip);
         let env = PaintEnv::new(state.config.lang, state.config.theme);
         if let Some(role) = state.glow() {
             crate::state::helper_sign::paint(env.palette().get(role), o, frame, clip);
@@ -419,6 +420,7 @@ fn paint(
         pixels::scale(frame, content, clip, image, surface.opaque);
     }
     if let Some(w) = window {
+        crate::viewed_frame::paint_window(state, o, (w, mask.radius()), frame, clip);
         crate::origin_tag::paint(state, o, w, frame, clip);
     }
     if let Some(w) = window.filter(|w| w.framed() && w.decorated()) {

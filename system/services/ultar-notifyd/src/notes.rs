@@ -26,6 +26,12 @@ pub const MAX_BODY: usize = 4096;
 /// Most arguments of a text.
 pub const MAX_ARGS: usize = 8;
 
+/// Senders whose notifications are about the device and name nobody (an update, the battery):
+/// they stay when the person in front leaves.
+const OF_THE_DEVICE: [&str; 2] = ["system.updated", "system.powerd"];
+/// Most people whose notifications are kept while they are away.
+const MAX_PEOPLE: usize = 16;
+
 /// Why a post was refused.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PostError {
@@ -102,30 +108,39 @@ pub struct Notes {
     rate: BTreeMap<String, (u64, u32)>,
     /// The person in front.
     front: Option<String>,
-    /// Who was the last one in front, and up to which number the notifications are theirs.
-    theirs: Option<(String, u64)>,
+    /// The open notifications of those who are not: they find them again.
+    away: BTreeMap<String, Vec<Posted>>,
 }
 
 impl Notes {
-    /// Somebody else is in front, or nobody. What came for the person before is gone as soon as
-    /// another one is in front (one person at a time, OFFEN-PLAN 1.6): the ids of those. While
-    /// nobody is, they are kept for the same person to come back, and nobody sees them; what
-    /// comes then is for whoever signs in next.
+    /// Somebody else is in front, or nobody (one person at a time, OFFEN-PLAN 1.6). What came in
+    /// the session of the person before goes with them – the ids of those, closed for everybody
+    /// else – and is there again when they come back. What the device itself says is for all, and
+    /// what comes while nobody is in front waits for whoever signs in next.
     pub fn person(&mut self, front: Option<&str>) -> Vec<u64> {
-        if let Some(left) = self.front.take() {
-            self.theirs = Some((left, self.next_id));
+        if self.front.as_deref() == front {
+            return Vec::new();
         }
-        self.front = front.map(str::to_owned);
-        let Some(now) = front else {
-            return Vec::new();
-        };
-        let Some((_, upto)) = self.theirs.take().filter(|(who, _)| who != now) else {
-            return Vec::new();
-        };
-        // (a button that was pressed is no message for the app of the next person)
-        self.invoked.clear();
-        let gone = self.open.iter().map(|p| p.id).filter(|id| *id <= upto).collect();
-        self.open.retain(|p| p.id > upto);
+        let mut gone = Vec::new();
+        if let Some(left) = self.front.take() {
+            let stays = |sender: &str| OF_THE_DEVICE.contains(&sender);
+            // (a button that was pressed is no message for the app of the next person)
+            self.invoked.retain(|sender, _| stays(sender));
+            let open: Vec<Posted> = self.open.drain(..).collect();
+            let (stay, theirs): (Vec<_>, Vec<_>) = open.into_iter().partition(|p| stays(&p.sender));
+            self.open.extend(stay);
+            gone.extend(theirs.iter().map(|p| p.id));
+            if !theirs.is_empty() && self.away.len() < MAX_PEOPLE {
+                self.away.insert(left, theirs);
+            }
+        }
+        if let Some(now) = front {
+            self.front = Some(now.to_owned());
+            self.open.extend(self.away.remove(now).unwrap_or_default());
+            self.open.make_contiguous().sort_by_key(|p| p.id);
+            let over = self.open.len().saturating_sub(MAX_OPEN);
+            gone.extend(self.open.drain(..over).map(|p| p.id));
+        }
         gone
     }
 
@@ -199,8 +214,7 @@ impl Notes {
 
     /// The open notifications the person in front may see, oldest first.
     pub fn list(&self) -> Vec<Posted> {
-        let hidden = self.theirs.as_ref().map_or(0, |(_, upto)| *upto);
-        self.open.iter().filter(|p| p.id > hidden).cloned().collect()
+        self.open.iter().cloned().collect()
     }
 
     /// Closes `id`. `owner_or_system`: the caller is the shell or `id`'s sender.
@@ -336,35 +350,56 @@ mod tests {
     }
 
     #[test]
-    fn the_next_person_finds_nothing_of_the_one_before() {
+    fn each_person_finds_their_own_and_everybody_what_the_device_says() {
         let mut n = Notes::default();
-        let add = |n: &mut Notes, app: &str| {
+        let add = |n: &mut Notes, sender: &str| {
             let post = post(Urgency::Normal, &["open"]);
-            n.post(app, post, SHOWN, 1).unwrap().0.id
+            n.post(sender, post, SHOWN, 1).unwrap().0.id
         };
         let ids = |n: &Notes| n.list().iter().map(|p| p.id).collect::<Vec<_>>();
-        let system = add(&mut n, "system.updated");
+        let early = add(&mut n, "system.storaged");
         assert!(n.person(Some("amal")).is_empty(), "it waited for whoever comes");
-        let (chat, mail) = (add(&mut n, "app.chat"), add(&mut n, "app.mail"));
-        assert_eq!(ids(&n), [system, chat, mail]);
+        let (chat, call) = (add(&mut n, "app.chat"), add(&mut n, "system.calls"));
+        let (update, mail) = (add(&mut n, "system.updated"), add(&mut n, "app.mail"));
+        assert_eq!(ids(&n), [early, chat, call, update, mail]);
         n.invoke(mail, "open").unwrap();
-        // she signs out: nobody sees them, and what comes now is for the next one
-        assert!(n.person(None).is_empty());
-        assert!(n.list().is_empty());
-        let update = add(&mut n, "system.updated");
+        // she signs out: hers are closed for everybody else, the update is not hers
+        assert_eq!(n.person(None), [early, chat, call]);
         assert_eq!(ids(&n), [update]);
-        // she comes back: all is as it was
-        assert!(n.person(Some("amal")).is_empty());
-        assert_eq!(ids(&n), [system, chat, update]);
-        n.person(None);
-        let disk = add(&mut n, "system.storaged");
-        // another person: only what came while nobody was there
-        assert_eq!(n.person(Some("omar")), [system, chat, update]);
-        assert_eq!(ids(&n), [disk]);
         assert!(n.take("app.mail").is_empty(), "a button of hers is not for his app");
-        // without a moment of nobody in between it is the same
-        assert_eq!(n.person(Some("amal")), [disk]);
-        assert!(n.list().is_empty());
+        let later = add(&mut n, "system.storaged");
+        assert!(n.person(Some("omar")).is_empty());
+        assert_eq!(ids(&n), [update, later]);
+        let his = add(&mut n, "app.chat");
+        // straight to her, without a moment of nobody: all of hers is there again
+        assert_eq!(n.person(Some("amal")), [later, his]);
+        assert_eq!(ids(&n), [early, chat, call, update]);
+        assert!(n.person(Some("amal")).is_empty(), "nothing changed");
+        assert_eq!(n.dismiss(chat, "app.chat", false), NoteOutcome::Done);
+        assert_eq!(n.person(Some("omar")), [early, call]);
+        assert_eq!(ids(&n), [update, later, his]);
+    }
+
+    #[test]
+    fn what_is_kept_for_people_who_are_away_is_bounded() {
+        let mut n = Notes::default();
+        n.person(Some("amal"));
+        for _ in 0..MAX_OPEN {
+            n.rate.clear();
+            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1).unwrap();
+        }
+        n.person(None);
+        let update = post(Urgency::High, &[]);
+        let update = n.post("system.updated", update, SHOWN, 1).unwrap().0.id;
+        let first = n.away["amal"][0].id;
+        assert_eq!(n.person(Some("amal")), [first], "the oldest goes");
+        assert!(n.list().len() == MAX_OPEN && n.list().iter().any(|p| p.id == update));
+        for i in 0..2 * MAX_PEOPLE {
+            n.person(Some(&format!("p{i}")));
+            n.rate.clear();
+            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1).unwrap();
+        }
+        assert_eq!(n.away.len(), MAX_PEOPLE);
     }
 
     #[test]

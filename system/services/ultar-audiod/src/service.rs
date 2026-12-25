@@ -12,6 +12,7 @@ use ultar_bus::messages::audio::{
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::messages::voice::{AudioDone, Capture, Play};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
@@ -401,10 +402,16 @@ impl Service for AudioService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC]
+        vec![Changed::TOPIC, SessionState::TOPIC]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if event.topic == SessionState::TOPIC {
+            if let Ok(state) = event.decode::<SessionState>() {
+                self.mic_person(state);
+            }
+            return;
+        }
         if event.topic != Changed::TOPIC {
             return;
         }

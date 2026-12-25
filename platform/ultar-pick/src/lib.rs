@@ -9,12 +9,12 @@
 //!   only when it is whole (`launcher.save_begin`, `save_end`) – a save that breaks off
 //!   leaves the file as it was. A new file the app does not want is removed again.
 //! * [`Saves`] does that on a thread of its own, so the window never waits for the launcher.
-//! * [`Openings`] brings an address the app is asked to open while it runs already.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
 //!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
 //! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
 //!   from a file that was handed over.
+//! * [`Openings`]: the addresses the app is asked to open while it runs.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]

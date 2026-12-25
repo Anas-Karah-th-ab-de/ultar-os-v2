@@ -165,6 +165,51 @@ fn save_as_suggests_the_name_and_makes_the_file_the_person_named() {
 }
 
 #[test]
+fn several_chosen_files_come_one_after_the_other_and_only_a_cell_may_ask_for_them() {
+    let w = world("cell-several", PASS);
+    let paths: Vec<PathBuf> = (0..3)
+        .map(|n| w.write(&format!("documents/{n}.txt"), n.to_string().as_bytes()))
+        .collect();
+    let secret = w.dir.join("secret.txt");
+    std::fs::write(&secret, b"secret").unwrap();
+    let mut cell = cell(&w, APP);
+    let (id, purpose, name) = (4, Purpose::Several, String::new());
+    cell.ask(&Ask::Pick { id, purpose, name }, None).unwrap();
+    let (uri, ticket) = ticket(&w, 0);
+    assert!(uri.contains("?pick=several&"), "{uri}");
+    // what cannot be handed over is left out, the others arrive
+    for path in [&paths[0], &secret, &paths[1], &paths[2]] {
+        w.files.publish(&World::chose(&ticket, path)).unwrap();
+    }
+    let mut files = Vec::new();
+    for n in 0..3 {
+        let (answer, file) = answered(&mut cell, 4);
+        let name = format!("{n}.txt");
+        assert_eq!(answer, Answer::Chosen { name });
+        files.push(file.unwrap());
+    }
+    // each is a file of its own: read and saved like a single one
+    for (n, (path, file)) in paths.iter().zip(&mut files).enumerate() {
+        assert_eq!(read(file).unwrap(), n.to_string().as_bytes());
+        assert_eq!(save(&mut cell, file, b"new", true).0, Answer::Saved(true));
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+    }
+    let end = || Picked {
+        ticket: ticket.clone(),
+        choice: None,
+        replace: false,
+    };
+    w.files.publish(&end()).unwrap();
+    assert_eq!(answered(&mut cell, 4).0, Answer::Cancelled);
+    // after the end the ticket is worth nothing
+    w.files.publish(&World::chose(&ticket, &paths[0])).unwrap();
+    w.files.publish(&end()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    cell.stream().set_nonblocking(true).unwrap();
+    assert!(cell.next_answer().unwrap().is_none());
+}
+
+#[test]
 fn a_choice_for_a_cell_that_is_gone_makes_no_file() {
     let w = world("cell-gone", PASS);
     let new = w.areas.join("documents/late.txt");

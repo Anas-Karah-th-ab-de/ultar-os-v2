@@ -1,6 +1,6 @@
 # Angriffstest und Vergleich mit Ubuntu – `tools/angriffstest`
 
-Stand: 24.12.2026 (Welle 4, Zweig `offen/w4-kette`: dritte Seite Ubuntu Desktop und Auswertung bis vier Spalten; Beleg Linux, die Messung des Desktops steht aus) / 12.12.2026 · geprüft gegen `main` fac2087d (Zweig `claude/project-thread-gqbaia`, AT-2) · Beleg: QEMU (Ubuntu-Seite mit App-Angriff lokal unter TCG am 12.12.2026 gemessen; Ultars App-Seite lokal unter TCG mit `launcher-e2e.sh`; die Netzseite von Ultar und beide zusammen erst im Workflow `vergleich.yml`)
+Stand: 25.12.2026 (Welle 4: derselbe Angriff als App aus einem anderen System, Zweig `offen/w4-fremd`; dritte Seite Ubuntu Desktop und Auswertung bis vier Spalten, Zweig `offen/w4-kette`, Beleg Linux, die Messung des Desktops steht aus) · 12.12.2026 · geprüft gegen `main` fac2087d (Zweig `claude/project-thread-gqbaia`, AT-2) · Beleg: QEMU (Ubuntu-Seite mit App-Angriff lokal unter TCG am 12.12.2026 gemessen; Ultars App-Seite lokal unter TCG mit `launcher-e2e.sh`; die Netzseite von Ultar und beide zusammen erst im Workflow `vergleich.yml`)
 
 ## Zweck
 
@@ -10,7 +10,8 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
    Quelltext und gegen das unveränderte Ubuntu-26.04-Server-Cloud-Abbild; das Ergebnis steht als Tabelle auf der
    Webseite (`/why/#vergleich`), mit Datum und Lauf-Nummer. Dazu **dasselbe angreifende Programm** auf beiden:
    unter Ubuntu als gewöhnliches Programm der Person, unter Ultar als Store-App in ihrer Zelle
-   (`/why/#app-angriff`).
+   (`/why/#app-angriff`), seit dem 25.12.2026 auch als Linux-Programm aus einem `.deb` in der Zelle für Apps aus
+   anderen Systemen (OFFEN-PLAN 7.22 a).
 2. **Angriffe durch andere, erlaubt.** Ein fertiger Prompt erlaubt Menschen und KI-Agenten (Claude und andere),
    Ultar in einer eigenen Testinstanz anzugreifen, mit festen Grenzen, Berichtsform und Meldeweg
    (`/security/test/`, `/.well-known/security.txt`).
@@ -26,9 +27,10 @@ Sicherheit belegen statt behaupten, auf zwei Wegen, die beide von außen nachpr�
 | Ultars eigene Sicht im selben Lauf (seit 24.12.2026): welche Dienste nach dem Start laufen (`ultar-init` meldet `start`/`exit` auf der seriellen Konsole) gegen ihre Dienstdateien – Benutzer, Kern-Rechte, Systemaufruf-Filter, Netz; ohne Eingriff ins geprüfte System. Zählt Dienste, nicht deren Kinder und App-Zellen | `vergleich.py ultar-innen` (`selbsttest` im CI-Job `gate`) |
 | Das angreifende Programm (`ultar-launcher-testapp attack`, statisch): Daten, Umgebung, Speicher und Ende eines anderen Programms, sichtbare Prozesse (ohne sich, seine Vorfahren und Linux-Kern-Fäden), Dateien und Autostart der Person, Dienst auf dem Loopback, root, Namensraum, Einhängen, Systemdateien, Steuer-Sockel, 64 Prozesse | `system/core/ultar-launcher/tests/helpers/attack.rs` |
 | Ultars Seite des App-Angriffs: `launchtest` installiert es als Store-App (`store.evil`, Grenzen `pids = 16`, `memory_mb = 64`) mit derselben Liste; Netz-Namensräume sind wie ab Werk Pflicht | `system/core/ultar-launcher/examples/launchtest/checks.rs`, `tools/kern-test/launcher-e2e.sh` |
+| Derselbe Angriff als App aus einem anderen System: das Programm steckt in einem kleinen `.deb`, der Dienst `foreign` installiert es, der Starter startet es im Linux-Bereich hinter der Brücke; Opfer sind eine zweite App (uid 20009) mit Daten und Speicher, Dateien der Person, ein Dienst auf dem Loopback. Zeilen `FREMD: ATTACK …`, letzte Zeile `FOREIGN-ANGRIFF: ALLES OK (…)`; gelingen darf nur `fork_bomb` bis zur Prozessgrenze der Zelle | `system/core/ultar-launcher/examples/foreignapp/attack.rs`, `tools/kern-test/foreign-app-kern.sh ATTACK=1` |
 | Netzangriffe, die auch der Kern-Test nutzt (Scan aller 65535 TCP-Ports mit RST-Zählung und Ping, kaputte Rahmen, ARP-/SYN-Flut) | `tools/kern-test/angriff.py` |
 | Workflow: Ubuntu Server, Ubuntu Desktop (wenn seine ISO auf dem Runner liegt), dann Ultar (Platte mit `make-vmware.sh`, `CHECK=0`), Tabelle in die Zusammenfassung, Artefakt `vergleich` (90 Tage) | `.github/workflows/vergleich.yml` |
-| Tabelle (`vergleich.py bericht`): eine Spalte je Seite; das angreifende Programm in einer zweiten Tabelle, eine Spalte je Weg: Ultar als Store-App, Ultar als Linux-Programm hinter `ultar-foreign` (Zeilen `ATTACK …` in `out/vergleich/ultar-fremd-app.log`, sobald ein Lauf sie schreibt, OFFEN-PLAN 7.22 a), Ubuntu Server und Desktop als Programm der Person | `tools/angriffstest/vergleich.py` |
+| Tabelle (`vergleich.py bericht`): eine Spalte je Seite; das angreifende Programm in einer zweiten Tabelle, eine Spalte je Weg: Ultar als Store-App, Ultar als Linux-Programm hinter `ultar-foreign` (Zeilen `ATTACK …` in `out/vergleich/ultar-fremd-app.log`, geschrieben von `foreign-app-kern.sh ATTACK=1`, OFFEN-PLAN 7.22 a), Ubuntu Server und Desktop als Programm der Person | `tools/angriffstest/vergleich.py` |
 | Prompt für Agenten (englisch, Version 1) | `tools/angriffstest/prompt.md` |
 | Webseite: Seite `security/test` (Regeln, Ablauf, Prompt, Belege mit Quelltext-Verweisen), Abschnitt `vergleich` auf `/why/` aus `site-src/vergleich.json`, Hinweise auf Start, Sicherheit, Menü „Hilfe“, Fußzeile, Neuigkeiten, `llms.txt`; `prompt.txt` je Sprache und `/.well-known/security.txt` schreibt `sitegen.py` | `tools/release/site-src/pages.py`, `sitegen.py` |
 
@@ -55,7 +57,8 @@ Ablauf je Seite: Adresse abwarten → Ubuntu: Messung abwarten (`VERGLEICH-INNEN
 Ultar: 120 s (KVM) bzw. 480 s (TCG) für Dienste und Sperrbildschirm → `scan` → `udp` → `banner` der offenen Ports →
 15 000 kaputte Rahmen → 10 000 ARP → je 5000 SYN auf 22 und 47810 → ARP-Antwort und zweiter Scan → Kernstopp in der
 seriellen Ausgabe? → App-Angriff (Ubuntu: lief schon in cloud-init; Ultar: `launcher-e2e.sh` nach dem Netzteil,
-`APP=0` schaltet ihn ab) → Ergebnis `out/vergleich/<system>.json` mit `app`, Urteil `VERGLEICH <system>: GEMESSEN`.
+danach derselbe Angriff als Fremd-App mit `foreign-app-kern.sh ATTACK=1`, `ultar-fremd-app.log`; `APP=0` schaltet beide
+ab) → Ergebnis `out/vergleich/<system>.json` mit `app` und `app_fremd`, Urteil `VERGLEICH <system>: GEMESSEN`.
 
 ## Verhalten und Grenzen
 

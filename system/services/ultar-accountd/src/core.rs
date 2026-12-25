@@ -12,7 +12,7 @@
 //!   be removed; system names and ids are never given to a person.
 
 use crate::names::{valid_display, valid_name, SystemIds};
-use crate::ports::{Check, CredError, Credentials, Homes};
+use crate::ports::{Belongings, Check, CredError, Credentials, Homes};
 use crate::refusal::{refuse, refuse_wait, Key};
 use crate::store::{self, StoreError, Stored, UserRecord};
 use crate::throttle::Failures;
@@ -23,6 +23,7 @@ use ultar_bus::messages::account_local::{
 };
 use ultar_bus::messages::account_service::Refusal;
 use ultar_bus::messages::auth::{Secret, MAX_SECRET};
+use ultar_bus::messages::launcher::PersonRemove;
 
 /// Where and with which ids.
 #[derive(Clone, Debug)]
@@ -95,6 +96,8 @@ pub struct Ports<'a> {
     pub credentials: &'a dyn Credentials,
     /// Home folders.
     pub homes: &'a dyn Homes,
+    /// The files and the app data of people.
+    pub belongings: &'a dyn Belongings,
 }
 
 /// The local accounts.
@@ -259,6 +262,9 @@ impl Accounts {
                 }
                 if s.users.iter().any(|u| u.name == c.name) {
                     return Err(refuse(Key::NameTaken));
+                }
+                if s.removed.contains(&c.name) {
+                    return Err(refuse(Key::NameRetired));
                 }
                 if s.users.len() >= MAX_LOCAL_USERS {
                     return Err(refuse(Key::TooManyUsers));
@@ -498,12 +504,35 @@ impl Accounts {
         result
     }
 
+    /// Who gets the files of a removed account: the administrator who is signed in (they asked
+    /// for it), else the first one.
+    fn heir(&self) -> Option<u32> {
+        let users = &self.stored.as_ref().ok()?.users;
+        let mut managers = users.iter().filter(|u| self.manages(u));
+        let here = managers.clone().find(|u| self.session.as_ref() == Some(&u.name));
+        here.or_else(|| managers.next()).map(|u| u.uid)
+    }
+
+    /// The account goes first: from then on nobody comes in with it. What was theirs goes next;
+    /// when that fails the account stays listed as one that cannot sign in, and removing it
+    /// again goes on where it stopped.
     fn remove(&mut self, user: &str, data: RemoveData, ports: &Ports<'_>) -> Result<(), Refusal> {
-        let uid = self.user(user)?.uid;
+        let (uid, name) = self.user(user).map(|u| (u.uid, u.display.clone()))?;
+        let heir = self.heir().filter(|heir| *heir != uid);
         match ports.credentials.remove(user) {
             // A user the credential store forgot: only this file still names it.
             Ok(()) | Err(CredError::Unknown) => {}
             Err(e) => return Err(cred(e)),
+        }
+        self.known.iter_mut().for_each(|k| k.retain(|n| n != user));
+        let theirs = PersonRemove {
+            uid,
+            name,
+            data,
+            heir,
+        };
+        if ports.belongings.remove(&theirs).is_err() {
+            return Err(refuse(Key::FilesNotRemoved));
         }
         let home = match data {
             RemoveData::Keep => ports.homes.retire(user, uid),
@@ -511,19 +540,23 @@ impl Accounts {
         };
         self.edit(|s| {
             s.users.retain(|u| u.name != user);
-            // The id is never given again while files could still carry it.
+            // The id is never given again while files could still carry it, nor is the name.
             s.retired.insert(uid);
+            s.removed.insert(user.to_owned());
         })?;
         store::remove_picture(&self.config.dir, user);
         self.failures.forget(user);
-        if let Some(known) = &mut self.known {
-            known.retain(|name| name != user);
-        }
         if home.is_err() {
             // The account is gone; its folder stays where it was.
             self.warnings.push("home_not_removed");
         }
         Ok(())
+    }
+
+    /// The names of the accounts removed so far.
+    pub fn removed(&self) -> Vec<String> {
+        let stored = self.stored.as_ref().ok();
+        stored.map_or_else(Vec::new, |s| s.removed.iter().cloned().collect())
     }
 
     /// Things worth a log record since the last call (fixed words).

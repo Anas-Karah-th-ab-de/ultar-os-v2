@@ -125,6 +125,22 @@ impl<E: WebEngine> Browser<E> {
         }
     }
 
+    /// An address another app opened with the browser while it runs (OFFEN-PLAN 2.7): it gets a
+    /// tab of its own, the open pages stay as they are. A web scheme with nothing behind it is
+    /// the wish for another window: a new tab on the start page.
+    pub fn arrived(&mut self, address: &str) -> Result<(), AppError> {
+        self.new_tab(false)?;
+        let bare = |scheme| {
+            let rest = address.strip_prefix(scheme);
+            rest.is_some_and(|rest: &str| rest.trim_matches('/').is_empty())
+        };
+        if bare("https:") || bare("http:") {
+            return Ok(());
+        }
+        let field = self.chrome.address;
+        self.open_typed(address, field)
+    }
+
     /// Loads a checked address in the shown tab.
     pub fn load(&mut self, url: &str) -> Result<(), AppError> {
         let Some(tab) = self.state.tabs.active_mut() else {

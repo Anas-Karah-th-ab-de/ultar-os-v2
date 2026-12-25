@@ -19,7 +19,8 @@
    vmware-vm.py selftest
        checks the fixed content id of a .vmdk on descriptors as qemu-img leaves them (needs no QEMU):
        "VMDK-CID: OK …" or "VMDK-CID: FAIL …".
-   Environment: SMP (4, as the .vmx), MEM (1024), WAIT (seconds per step, 600), VGA (std | vmware: the VMware
+   Environment: OHNE_VERBUND=1 (an image without the device mesh: `check` fails when a mesh service is started),
+   SMP (4, as the .vmx), MEM (1024), WAIT (seconds per step, 600), VGA (std | vmware: the VMware
    SVGA II adapter, for which the kernel has no driver and keeps the firmware's frame buffer),
    ACCEL (tcg | kvm; kvm uses the processor of the build computer)."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time, zipfile
@@ -33,6 +34,9 @@ SESSION = ["mobile-lock", "mobile"] if os.environ.get("EDITION") == "phone" else
 SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *SESSION,
             "launcher", "sessiond", "powerd", "notifyd", "audiod", "mediad", "netd", "btd",
             "volumed", "displayd", "accountd", "mesh", "agentd", "llmbus", "llmcloud"]
+# an image built with OHNE_VERBUND=1 (tools/vm/ohne-verbund.sh): the service must not be there at all
+FORBIDDEN = ["mesh"] if os.environ.get("OHNE_VERBUND") == "1" else []
+SERVICES = [s for s in SERVICES if s not in FORBIDDEN]
 # one-shot services: the system apps are installed with the launcher (each must end with code 0)
 APPS = ["settings", "files", "store", "phone", "browser"]
 # the session on the screen: it starts locked, so the lock screen (ground colour over the whole screen) with
@@ -185,6 +189,9 @@ def check(disk, fmt, controller, prefix):
         missing = [s for s in SERVICES if not line(s).search(vm.buf)]
         if missing:
             problems.append("services not running: " + " ".join(missing))
+        there = [s for s in FORBIDDEN if line(s).search(vm.buf)]
+        if there:
+            problems.append("services that must not be in this image: " + " ".join(there))
         # the app installations end (with code 0) after "settled" was reported: wait for them
         installed = [re.compile(rb"\[ultar-init[^\]]*\] exit app-" + a.encode() + rb" pid=\d+ code=0 ") for a in APPS]
         end = time.time() + WAIT

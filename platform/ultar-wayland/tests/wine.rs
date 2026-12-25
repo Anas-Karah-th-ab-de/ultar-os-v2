@@ -3,35 +3,31 @@
 //! `ULTAR_WINE_AREA` (the area's tree; root, for the view below); without it the test says so.
 //!
 //! The app's wrapper `ultar-wine-app` runs as an ordinary user in a view of the area made for this
-//! test alone (own mounts, gone with it): the area read-only, `/tmp` and `/dev` fresh. Its cell, its
-//! installer and the rest are checked by `ultar-launcher` `tests/foreign_windows_e2e.rs`.
+//! test alone (`common::area`). Its cell, its installer and the rest are checked by
+//! `ultar-launcher` `tests/foreign_windows_e2e.rs`.
 
 mod common;
 
+use common::area::area;
+use common::launcher::{Choice, Launcher};
 use common::Harness;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::time::Duration;
+use ultar_bus::messages::filepick::Purpose;
 
 const WHITE: u32 = 0x00FF_FFFF;
+/// Wine's own Notepad.
+const NOTEPAD: &str = r"C:\windows\system32\notepad.exe";
 
-/// `$1`: the area, `$2`: the bridge's runtime directory.
-const VIEW: &str = r#"
-set -e
-mount --make-rprivate /
-mount --bind "$1" "$1"
-mount --bind "$2" "$1/run"
-mount -t tmpfs -o mode=1777 none "$1/tmp"
-mount -t tmpfs none "$1/dev"
-for n in null zero full random urandom; do : >"$1/dev/$n"; mount --bind /dev/$n "$1/dev/$n"; done
-mount -t proc proc "$1/proc"
-mount -o remount,bind,ro "$1"
-chown -R 20000:20000 "$2"
-mkdir -p "$1/tmp/home/.ultar-wine"
-printf '%s\n' 'C:\windows\system32\notepad.exe' >"$1/tmp/home/.ultar-wine/program"
-chown -R 20000:20000 "$1/tmp/home"
-exec chroot --userspec=20000:20000 "$1" /usr/bin/env -i PATH=/usr/bin:/bin HOME=/tmp/home \
-  WINEDEBUG="${ULTAR_WINE_LOG:-err+all,fixme-all}" XDG_RUNTIME_DIR=/run WAYLAND_DISPLAY=wayland-0 LANG=en_US.UTF-8 \
-  /usr/lib/ultar/wine/ultar-wine-app portable notepad.exe Notepad
-"#;
+/// Starts the Windows program at `path` in the area, through the wrapper of such programs, which
+/// finds the path in its state as after an installation.
+fn windows(name: &str, area: &str, path: &str, files: Option<UnixStream>) -> Harness {
+    let wrapper = "/usr/lib/ultar/wine/ultar-wine-app";
+    let program = [wrapper, "portable", "program.exe", "Program"];
+    let state = [(".ultar-wine/program", path)];
+    Harness::in_area(name, area, (&program, &state), files)
+}
 
 /// Dark pixels below the title bar: the text of the window.
 fn ink(h: &Harness, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> usize {
@@ -43,18 +39,10 @@ fn ink(h: &Harness, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> usize {
 
 #[test]
 fn a_windows_program_shows_takes_text_and_closes_on_the_real_bridge() {
-    let Ok(area) = std::env::var("ULTAR_WINE_AREA") else {
-        eprintln!("skipped: ULTAR_WINE_AREA not set");
+    let Some(area) = area("ULTAR_WINE_AREA") else {
         return;
     };
-    assert!(rustix::process::getuid().is_root(), "the view needs root");
-    let run = std::env::temp_dir().join(format!("uwl-wine-{}", std::process::id()));
-    let run = run.join("run").display().to_string();
-    let program: Vec<&str> = "unshare --mount --pid --fork --kill-child sh -c"
-        .split(' ')
-        .chain([VIEW, "view", area.as_str(), &run])
-        .collect();
-    let mut h = Harness::start_english("wine", &program, &[]);
+    let mut h = windows("wine", &area, NOTEPAD, None);
     // the first start copies the prefix; the window is Notepad's white page
     let before = h.find(WHITE).0;
     let shown = h.pump_until(Duration::from_secs(120), |h| {
@@ -101,3 +89,149 @@ fn a_windows_program_shows_takes_text_and_closes_on_the_real_bridge() {
     assert_eq!(code, Some(0), "it ends in order");
     println!("WINE-WAYLAND: ALLES OK");
 }
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// OFFEN-PLAN 9.6d: the file dialog of a Windows program is the Files window. Notepad (Wine's own,
+/// `GetOpenFileNameW`): Ctrl+O brings the chosen file, what it saves is in the person's file.
+#[test]
+fn a_windows_program_opens_and_saves_the_file_the_person_chose() {
+    let Some(area) = area("ULTAR_WINE_AREA") else {
+        return;
+    };
+    let person = std::env::temp_dir().join(format!("uwl-wine-person-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&person);
+    std::fs::create_dir_all(&person).unwrap();
+    let letter = person.join("Mein Brief.txt");
+    std::fs::write(&letter, "dear reader").unwrap();
+    let (launcher, files) = Launcher::start(vec![Choice::File(letter.clone(), true)], true);
+    let mut h = windows("wine-file", &area, NOTEPAD, Some(files));
+    let shown = h.pump_until(Duration::from_secs(120), |h| h.find(WHITE).0 > 40_000);
+    assert!(shown, "Notepad's window");
+    h.pump(1500);
+    let (x, y) = h.spot(WHITE).unwrap();
+    h.click(x + 60.0, y + 60.0);
+    let page = h.find(WHITE).1.unwrap();
+    let empty = ink(&h, page);
+    // Ctrl+O
+    h.key(29, true);
+    h.tap(24);
+    h.key(29, false);
+    let read = h.pump_until(Duration::from_secs(20), |h| ink(h, page) > empty + 60);
+    h.pump(1000);
+    h.shot("wine-notepad-opened");
+    assert!(read, "the chosen file ({} dark pixels)", ink(&h, page));
+    assert_eq!(launcher.questions(), [(Purpose::Edit, String::new())]);
+    // "ultar" at its beginning, Ctrl+S
+    for code in [22, 38, 20, 30, 19] {
+        h.tap(code);
+        h.pump(60);
+    }
+    h.key(29, true);
+    h.tap(31);
+    h.key(29, false);
+    let saved = h.pump_until(Duration::from_secs(20), |_| {
+        text(&letter).contains("ultardear reader")
+    });
+    h.shot("wine-notepad-saved");
+    assert!(saved, "saved into the person's file: {:?}", text(&letter));
+    let _ = std::fs::remove_dir_all(person);
+    println!("WINE-FILES: ALLES OK");
+}
+
+/// Every way comdlg32 has to ask for files, 64 and 32 bit (`tools/foreign/wine/pick/picktest.c`;
+/// only in areas built for tests).
+#[test]
+fn every_file_dialog_of_windows_asks_the_person() {
+    let Some(area) = area("ULTAR_WINE_AREA") else {
+        return;
+    };
+    let pick = Path::new(&area).join("usr/lib/ultar/wine/pick");
+    if !pick.join("x86_64/picktest.exe").exists() {
+        eprintln!("skipped: no picktest.exe in the area");
+        return;
+    }
+    asks_in_every_way(&area, "x86_64", "system32");
+    asks_in_every_way(&area, "i386", "syswow64");
+    println!("WINE-PICK: ALLES OK");
+}
+
+/// The answers for `picktest.exe`, in the order it asks; a name of theirs says nothing in the
+/// program's old character set.
+fn answers(person: &Path) -> Vec<Choice> {
+    let file = |name: &str, text: &str| {
+        let path = person.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let (a, b) = (file("a.txt", "first"), file("b c.txt", "second"));
+    let arabic = file("رسالة.txt", "a letter");
+    vec![
+        Choice::File(a.clone(), true),
+        Choice::File(arabic, true),
+        Choice::Files(vec![a.clone(), b.clone()]),
+        Choice::New(person.to_owned()),
+        Choice::Nothing,
+        Choice::Files(vec![a, b]),
+        Choice::New(person.to_owned()),
+    ]
+}
+
+fn asks_in_every_way(area: &str, bits: &str, system: &str) {
+    let name = format!("wine-pick-{bits}");
+    let person = std::env::temp_dir().join(format!("uwl-person-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&person);
+    std::fs::create_dir_all(&person).unwrap();
+    let (launcher, files) = Launcher::start(answers(&person), true);
+    let program = format!("/usr/lib/ultar/wine/pick/{bits}/picktest.exe");
+    let mut h = windows(&name, area, &program, Some(files));
+    let drive = h.home().join(".wine/drive_c");
+    let log = drive.join("picktest.txt");
+    let ended = h.pump_until(Duration::from_secs(180), |_| {
+        text(&log).contains("\nend\n")
+    });
+    let said = text(&log);
+    assert!(ended, "{bits}: {said}");
+    let library = drive.join("windows").join(system).join("comdlg32.dll");
+    let link = std::fs::read_link(library).unwrap();
+    let own = format!("/usr/lib/ultar/wine/pick/{bits}/comdlg32.dll");
+    assert_eq!(link, Path::new(&own));
+    let (short, rest): (Vec<&str>, Vec<&str>) =
+        said.lines().partition(|l| l.starts_with("open-a"));
+    assert_eq!(rest.join("\n"), EXPECTED.trim(), "{bits}");
+    let short = short.concat();
+    assert!(
+        short.starts_with(r"open-a C:\ultar\2\") && short.ends_with(": a letter"),
+        "{bits}: {short}"
+    );
+    let names: Vec<String> = launcher.questions().into_iter().map(|q| q.1).collect();
+    assert_eq!(
+        names,
+        ["", "", "", "Rechnung.txt", "", "", "Bericht.txt"]
+    );
+    assert_eq!(h.exit_code(Duration::from_secs(60)), Some(0), "{bits}");
+    // what it saved is in the person's new files
+    for new in ["Rechnung.txt", "Bericht.txt"] {
+        let kept = text(&person.join(new));
+        assert_eq!(kept, "saved by a Windows program", "{bits}");
+    }
+    let _ = std::fs::remove_dir_all(person);
+}
+
+const EXPECTED: &str = r"
+open 1 title a.txt name at 11 extension at 13
+open C:\ultar\1\a.txt: first
+several C:\ultar\3\a.txt: first
+several C:\ultar\4\b c.txt: second
+save C:\ultar\5\Rechnung.txt: saved by a Windows program
+nothing 0 error 0
+forwarded b.txt
+object C:\ultar\6\a.txt: first
+object C:\ultar\7\b c.txt: second
+object 2 files 00000000
+object-save C:\ultar\8\Bericht.txt: saved by a Windows program
+object-save 00000000
+end
+";

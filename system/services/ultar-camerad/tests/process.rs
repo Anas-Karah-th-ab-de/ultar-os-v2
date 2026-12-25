@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed"]
+subscribe = ["foreign.changed", "settings.changed", "session.state"]
 call = ["launcher.list", "foreign.cameras"]
 publish = ["sensor.camera"]
 
@@ -225,7 +225,7 @@ const NATIVE_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed"]
+subscribe = ["foreign.changed", "settings.changed", "session.state"]
 call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 publish = ["sensor.camera"]
 
@@ -248,6 +248,10 @@ call = ["camera.prepare"]
 [[rule]]
 identity = "app.settings"
 call = ["camera.apps", "camera.forget"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 /// The launcher and the service for apps from other systems as the camera service asks them:
@@ -372,6 +376,70 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     assert_eq!(asked.lock().unwrap().len(), 3, "asked again");
 }
 
+/// OFFEN-PLAN 1.6: "always" is the word of the person who said it. In another person's session
+/// the camera app gets no picture before that person was asked; back with the first, nobody is
+/// asked again. An answer that comes when somebody else is in front is nobody's.
+#[test]
+fn another_person_is_asked_anew() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use ultar_bus::messages::sysdialog::{AskPermission, Decision, PermissionReply};
+    let ids = [
+        "system.camerad",
+        "system.launcher",
+        "system.foreign",
+        "system.sysdialog",
+        "app.camera",
+    ];
+    let world = World::new("camerad-people", NATIVE_POLICY, &ids);
+    let (socket, node) = camera_files(&world);
+    serve_launcher_and_foreign(&world);
+    let (asked, hold) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (count, held) = (asked.clone(), hold.clone());
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        count.fetch_add(1, Ordering::SeqCst);
+        while held.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let decision = Decision::AllowAlways;
+        let _ = request.respond::<AskPermission>(|_| Ok(PermissionReply { decision }));
+    });
+    world.person_in_front(Some("anna"));
+    let mut service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
+    let app = world.client("app.camera");
+    let questions = |expected: usize, whose: &str| {
+        assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+        assert_eq!(connect(&socket).1, Status::Ok, "{whose}");
+        assert_eq!(asked.load(Ordering::SeqCst), expected, "{whose}");
+    };
+    let in_front = |user: Option<&str>| {
+        world.person_in_front(user);
+        assert!(wait_until(WAIT, || connect(&socket).1 == Status::Denied), "{user:?}");
+    };
+    questions(1, "anna, asked");
+    in_front(None);
+    in_front(Some("bert"));
+    // he is asked, and leaves before he answers: the yes is not the next person's
+    hold.store(true, Ordering::SeqCst);
+    let waiting = {
+        let app = world.client("app.camera");
+        std::thread::spawn(move || app.call(&Prepare {}, WAIT))
+    };
+    assert!(wait_until(WAIT, || asked.load(Ordering::SeqCst) == 2));
+    world.person_in_front(Some("clara"));
+    std::thread::sleep(Duration::from_millis(300));
+    hold.store(false, Ordering::SeqCst);
+    waiting.join().unwrap().unwrap();
+    assert_eq!(connect(&socket).1, Status::Denied, "clara was never asked");
+    questions(3, "clara, asked");
+    in_front(Some("bert"));
+    questions(4, "bert, asked again");
+    world.person_in_front(Some("anna"));
+    std::thread::sleep(Duration::from_millis(300));
+    questions(4, "anna, allowed before");
+    let _ = service.kill();
+    let _ = service.wait();
+}
+
 /// OFFEN-PLAN 7.10a: Settings lists the app and takes the camera back – the stream that runs
 /// ends, the next one is refused, and the app has to ask again. `files`: socket and grants.
 fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &ultar_bus::Client) {
@@ -397,7 +465,7 @@ const SWITCH_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed"]
+subscribe = ["foreign.changed", "settings.changed", "session.state"]
 call = ["launcher.list", "foreign.cameras", "settings.get"]
 publish = ["sensor.camera"]
 

@@ -18,6 +18,7 @@ const POLICY: &str = r#"
 identity = "system.foreign"
 register = ["foreign"]
 publish = ["foreign.progress", "foreign.changed"]
+subscribe = ["session.state"]
 
 [[rule]]
 identity = "app.settings"
@@ -83,6 +84,7 @@ fn start(world: &World) -> ultar_svckit::testkit::Daemon {
     let root = world.subdir("root");
     State {
         apps: vec![record("foreign.apk-game", "Game")],
+        ..State::default()
     }
     .save(&root.join("state.toml"))
     .unwrap();

@@ -127,9 +127,9 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
 /// window comes to the front with the token of that action.
 fn asked(
     window: &mut UiWindow,
-    openings: &mut Openings,
+    openings: &mut Option<Openings>,
 ) -> Result<Option<String>, ultar_surface::client::ClientError> {
-    let Some(asked) = openings.take() else {
+    let Some(asked) = openings.as_mut().and_then(Openings::take) else {
         return Ok(None);
     };
     if let Some(token) = asked.activation_token.filter(|token| *token != 0) {

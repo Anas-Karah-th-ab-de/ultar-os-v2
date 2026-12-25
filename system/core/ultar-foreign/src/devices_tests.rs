@@ -340,6 +340,7 @@ fn the_camera_list_names_exactly_the_apps_the_person_allowed() {
     linux.apk.android.set("camera", true);
     let mut state = State {
         apps: vec![yes, no, undecided, forged, linux],
+        ..State::default()
     };
     assert_eq!(state.cameras(&[]).apps, vec!["foreign.apk-scan"]);
     // "this time only" counts while that app runs – for an app that declares the camera

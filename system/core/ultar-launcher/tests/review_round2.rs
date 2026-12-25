@@ -82,6 +82,49 @@ fn a_second_key_of_the_same_publisher_name_is_another_signer() {
     );
 }
 
+/// OFFEN-PLAN 2.7: a publisher's new key is the same signer only when the old key signed so. Then
+/// the app keeps its user id and data, the old key gets nothing back, and the version before is
+/// still there to go back to.
+#[test]
+fn a_new_key_takes_over_only_with_a_hand_over_of_the_old_one() {
+    let mut world = World::new("handedover");
+    let launcher = world.open_default();
+    let first = launcher
+        .install(&world.package("store.game", "1.0.0", "", false))
+        .unwrap();
+    let new = world.another_key("keys", "store.new");
+    let text = World::manifest_text("store.game", "2.0.0", "");
+    let package = world.sign_with("new", &text, &new);
+    let refused = Err(LaunchError::Package(PackageError::Signer));
+    assert_eq!(launcher.install(&package), refused);
+    let hand_over = |from: &str, to: &str, publisher: &str| {
+        let public = std::fs::read_to_string(world.path(&format!("keys/{to}.ed25519"))).unwrap();
+        ultar_pkg::handover::sign(publisher, from, &public).unwrap()
+    };
+    let file = world.path("keys/store.handover");
+    // signed by the new key itself, or for another publisher: nothing
+    for wrong in [
+        hand_over(&new, "store", "store"),
+        hand_over(&world.store_key, "store.new", "other"),
+    ] {
+        std::fs::write(&file, wrong).unwrap();
+        assert_eq!(launcher.install(&package), refused);
+    }
+    let handed = hand_over(&world.store_key, "store.new", "store");
+    std::fs::write(&file, handed).unwrap();
+    let next = launcher.install(&package).unwrap();
+    assert_eq!(next.uid, first.uid, "the same app");
+    // from now on it is the new key's: the old one cannot update it any more
+    let old = world.package("store.game", "3.0.0", "", false);
+    assert_eq!(launcher.install(&old), refused);
+    let text = World::manifest_text("store.game", "1.5.0", "");
+    let lower = world.sign_with("lower", &text, &new);
+    assert_eq!(
+        launcher.install(&lower),
+        Err(LaunchError::Package(PackageError::Downgrade))
+    );
+}
+
 /// The opened URI: control characters of every kind, a scheme that only
 /// differs in case or by a look-alike, a scheme hidden behind a slash.
 #[test]

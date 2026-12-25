@@ -338,8 +338,12 @@ impl Rights {
     /// One look at the operating tree of what is visible, for the helper (`ui.sight`, only
     /// the capture service; `proto::tree`).
     pub const SIGHT: Rights = Rights(2048);
+    /// Show this screen or one window to another device of the person and carry out what is
+    /// done there (`ui.remote-input`, granted only to the screen service of the mesh;
+    /// `proto::remote`).
+    pub const REMOTE_INPUT: Rights = Rights(4096);
     /// Every right.
-    pub const ALL: Rights = Rights(4095);
+    pub const ALL: Rights = Rights(8191);
     /// Not a right: the compositor asks for operating trees, and a client may say that it
     /// tells them (`TreeRequest::Tell`). Every `Welcome` carries it.
     pub const TREES: Rights = Rights(1 << 31);

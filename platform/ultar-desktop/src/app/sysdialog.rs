@@ -20,7 +20,7 @@ use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
-use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
@@ -30,11 +30,15 @@ use ultar_bus::messages::sysdialog::{
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
+use ultar_dialog_core::ShareWindow;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Role, SurfaceId};
+use ultar_surface::proto::{Event, Request, Role, SurfaceId, WindowEntry};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
+
+/// Longest wait for the compositor's window list before a question that offers them shows.
+const WINDOWS_WITHIN_MS: u64 = 300;
 
 /// Application id of the dialog service.
 pub const APP_ID: &str = "org.ultar.sysdialog";
@@ -54,11 +58,11 @@ pub struct DialogApp {
     call_band: CallSurface,
     calls: BTreeMap<u64, IncomingRequest>,
     next_id: u64,
-    /// The person in front, as the session service names them.
-    in_front: Option<String>,
     verify: Option<Receiver<Option<AuthOutcome>>>,
     clock: Arc<dyn Clock>,
     shown_as: Option<(u64, u64, bool, u64)>,
+    /// The question which window another device may see waits for the window list until then.
+    windows_until: Option<u64>,
 }
 
 /// What the dialog service follows on the bus.
@@ -69,7 +73,7 @@ struct Topics {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the language and the look of the settings.
     settings: Option<TypedSubscription<Changed>>,
-    /// `session.state`: who is in front ("is it you?").
+    /// `session.state`: who is in front ("is it you?"); a question ends when they leave.
     session: Option<TypedSubscription<SessionState>>,
 }
 
@@ -124,10 +128,10 @@ impl DialogApp {
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
-            in_front: None,
             verify: None,
             clock,
             shown_as: None,
+            windows_until: None,
         };
         app.ask_waiting();
         Ok(app)
@@ -177,6 +181,9 @@ impl DialogApp {
         }
         let late = self.dialogs.tick(self.clock.now_ms());
         self.run_effects(late);
+        if let Some((id, d)) = self.dialogs.token_late(self.clock.now_ms()) {
+            self.reply(id, Answer::Handoff(d));
+        }
         self.show()?;
         self.call_band.show(&mut self.host, self.look)?;
         self.host.draw()?;
@@ -207,6 +214,10 @@ impl DialogApp {
             }
         }
         self.call_band.read();
+        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
+            let effects = self.dialogs.person(state.user);
+            self.run_effects(effects);
+        }
         // before the questions: a pairing that ended closes the question about it, not the
         // next one
         while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
@@ -218,6 +229,25 @@ impl DialogApp {
                 self.run_effects(effects);
             }
         }
+        self.questions();
+        while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
+            if p.key.starts_with("display.") {
+                self.ask(
+                    Question::Keep {
+                        key: p.key,
+                        value: p.value,
+                    },
+                    None,
+                );
+            }
+        }
+        while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
+            self.dialogs.resolved(&r.key);
+        }
+    }
+
+    /// The questions of the services and the apps.
+    fn questions(&mut self) {
         while let Some(request) = self.offer.as_mut().and_then(Offer::next) {
             let caller = request.caller().to_owned();
             if let Ok(p) = request.decode::<AskPermission>() {
@@ -227,6 +257,7 @@ impl DialogApp {
                 self.ask(Question::BtPair(p), Some(request));
             } else if let Ok(p) = request.decode::<AskHandoff>() {
                 self.ask(Question::Handoff(p), Some(request));
+                self.ask_windows();
             } else if let Ok(p) = request.decode::<AskDocSign>() {
                 self.ask(Question::DocSign(p), Some(request));
             } else if let Ok(p) = request.decode::<AskPrint>() {
@@ -248,20 +279,25 @@ impl DialogApp {
                 let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
             }
         }
-        while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
-            if p.key.starts_with("display.") {
-                self.ask(
-                    Question::Keep {
-                        key: p.key,
-                        value: p.value,
-                    },
-                    None,
-                );
-            }
+    }
+
+    /// The question whether another device may see this one offers the windows, too.
+    fn ask_windows(&mut self) {
+        if self.dialogs.asks_to_view() && self.host.client.send(&Request::ListWindows).is_ok() {
+            self.windows_until = Some(self.clock.now_ms() + WINDOWS_WITHIN_MS);
         }
-        while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
-            self.dialogs.resolved(&r.key);
-        }
+    }
+
+    /// The compositor's window list, the front one last.
+    fn windows(&mut self, list: Vec<WindowEntry>) {
+        let shown = list.into_iter().rev().filter(|w| w.mapped);
+        self.dialogs.share.offer(shown.map(|w| ShareWindow {
+            id: w.id,
+            app: w.app_id,
+            title: w.title,
+        }));
+        self.windows_until = None;
+        self.shown_as = None;
     }
 
     /// `sysdialog.memory_forget`: only Settings asks this (bus policy); anyone else is refused
@@ -297,12 +333,9 @@ impl DialogApp {
             let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
             return;
         }
-        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
-            self.in_front = state.user;
-        }
         let users = self.ports.as_ref().and_then(|p| p.users().ok());
         let users = users.unwrap_or_default();
-        self.dialogs.owner = ultar_dialog_core::owner_of(users, self.in_front.as_deref());
+        self.dialogs.owner = ultar_dialog_core::owner_of(users, self.dialogs.in_front.as_deref());
         self.ask(Question::Owner(a), Some(request));
     }
 
@@ -321,30 +354,13 @@ impl DialogApp {
     fn run_one(&mut self, effect: DialogEffect) {
         let ports = self.ports.clone();
         match effect {
-            DialogEffect::Reply(id, answer) => {
-                if let Some(call) = self.calls.remove(&id) {
-                    let _ = match answer {
-                        Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-                        Answer::Authenticate(reply) => call.reply(&reply),
-                        Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
-                            decision: Decision::Deny,
-                        }),
-                        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
-                            accept,
-                            passkey: None,
-                        }),
-                        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
-                            accept: true,
-                            passkey: Some(n),
-                        }),
-                        Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
-                        Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
-                        Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
-                        Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
-                        Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
-                    };
-                }
+            // what opens after a yes takes the keyboard with the token for this press
+            DialogEffect::Reply(id, Answer::Handoff(d))
+                if d.accept && self.host.request_activation().is_ok_and(|asked| asked) =>
+            {
+                self.dialogs.hold(id, d, self.clock.now_ms());
             }
+            DialogEffect::Reply(id, answer) => self.reply(id, answer),
             DialogEffect::Verify {
                 user,
                 method,
@@ -369,6 +385,32 @@ impl DialogApp {
         }
     }
 
+    fn reply(&mut self, id: u64, answer: Answer) {
+        let Some(call) = self.calls.remove(&id) else {
+            return;
+        };
+        let _ = match answer {
+            Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
+            Answer::Authenticate(reply) => call.reply(&reply),
+            Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
+                decision: Decision::Deny,
+            }),
+            Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+                accept,
+                passkey: None,
+            }),
+            Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+                accept: true,
+                passkey: Some(n),
+            }),
+            Answer::Handoff(decision) => call.reply(&decision),
+            Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
+            Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
+            Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+            Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
+        };
+    }
+
     fn event(&mut self, event: HostEvent) -> Result<(), AppError> {
         if self
             .call_band
@@ -379,6 +421,16 @@ impl DialogApp {
         let effects = match event {
             HostEvent::Action(id, action) => self.action(id, action.node, &action.kind),
             HostEvent::Key(_, Key::Escape, _) => self.dialogs.dismiss(),
+            HostEvent::Compositor(Event::WindowList { windows }) => {
+                self.windows(windows);
+                Vec::new()
+            }
+            HostEvent::Compositor(Event::ActivationToken { token }) => {
+                if let Some((id, d)) = self.dialogs.token(token) {
+                    self.reply(id, Answer::Handoff(d));
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         self.run_effects(effects);
@@ -395,7 +447,10 @@ impl DialogApp {
         let q = self.dialogs.current().map(|e| &e.question);
         let keep = matches!(q, Some(Question::Keep { .. }));
         let now = self.clock.now_ms();
-        let yes = accept(self.dialogs.current().map(|e| &e.question));
+        let yes = match q {
+            Some(Question::Handoff(_)) => self.dialogs.accept_offer(),
+            other => accept(other),
+        };
         let typing = self.dialogs.passkey_wanted();
         let drive = self.dialogs.drive_password_wanted().is_some();
         match (target, kind) {
@@ -416,6 +471,10 @@ impl DialogApp {
                 .dialogs
                 .answer(Answer::Permission(Decision::AllowAlways)),
             (Some(Target::Deny), ActionKind::Activated) => self.dialogs.dismiss(),
+            (Some(Target::ShareWhat), ActionKind::Selected(i)) => {
+                self.dialogs.share.choose(*i);
+                Vec::new()
+            }
             (Some(Target::MoreTime), ActionKind::Activated) => self.dialogs.more_time(now),
             (Some(Target::Confirm), ActionKind::Activated) if keep => {
                 self.dialogs.answer(Answer::Keep(true))
@@ -474,6 +533,9 @@ impl DialogApp {
     /// names the requester).
     fn show(&mut self) -> Result<(), AppError> {
         let now = self.clock.now_ms();
+        if self.dialogs.asks_to_view() && self.windows_until.is_some_and(|t| now < t) {
+            return Ok(()); // one look, with the windows in it
+        }
         let signature = self.dialogs.current().map(|e| {
             let remaining = e.deadline_ms.saturating_sub(now).div_ceil(1000);
             let remaining = if matches!(e.question, Question::Keep { .. }) {
@@ -535,11 +597,11 @@ pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
     app.run(stop)
 }
 
-/// The answer "Allow" / "Pair" / "Accept" / "Sign" / "Print" / "Forget" gives for `question`.
+/// The answer "Allow" / "Pair" / "Sign" / "Print" / "Forget" gives for `question` (an offer
+/// of another device: `Dialogs::accept_offer`).
 fn accept(question: Option<&Question>) -> Answer {
     match question {
         Some(Question::BtPair(_)) => Answer::BtPair(true),
-        Some(Question::Handoff(_)) => Answer::Handoff(true),
         Some(Question::DocSign(_)) => Answer::DocSign(true),
         Some(Question::Print(_)) => Answer::Print(true),
         Some(Question::Forget(_)) => Answer::Forget(true),

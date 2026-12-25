@@ -3,7 +3,7 @@
 use super::{screen, DesktopApp, PopupSurface, TOKEN_WAIT_MS};
 use crate::app::AppError;
 use crate::model::services::Call;
-use crate::model::Open;
+use crate::model::{Open, QuickPage};
 use crate::ports::services::{Answer, ServicesPort};
 use crate::ports::{DisplayPort, LauncherPort, LockPort, PortError, SettingsPort};
 
@@ -43,6 +43,9 @@ fn quiet_answer(
         Ok(Answer::Account(name)) => d.svc.more.account = name.clone(),
         Ok(Answer::NotDone) | Err(_)
             if matches!(call, Call::Saved | Call::Account | Call::WatchLevel(_)) => {}
+        // asked again and again while a call is led here; only the sound page says it
+        Ok(Answer::NotDone) | Err(_)
+            if *call == Call::Outputs && d.open != Open::Quick(QuickPage::Sound) => {}
         _ => return false,
     }
     true
@@ -209,6 +212,20 @@ impl DesktopApp {
         self.take_answer(call, answer, now);
     }
 
+    /// While a call is led here the outputs are known: its banner names the one in use and
+    /// offers another.
+    pub(super) fn follow_call_outputs(&mut self, now: u64) -> Result<(), AppError> {
+        if !self.shell.d.calls.outputs_due(now) {
+            return Ok(());
+        }
+        let before = self.shell.d.calls.clone();
+        self.service(&Call::Outputs);
+        if self.shell.d.calls == before {
+            return Ok(());
+        }
+        self.rebuild(Outcome::surfaces())
+    }
+
     /// Puts an answer into the state (or the shell's notice).
     fn take_answer(&mut self, call: &Call, answer: Result<Answer, PortError>, now: u64) {
         let d = &mut self.shell.d;
@@ -218,7 +235,10 @@ impl DesktopApp {
         match answer {
             // (the saved networks and the account were taken by `quiet_answer`)
             Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
-            Ok(Answer::Outputs(outputs)) => d.svc.set_outputs(outputs),
+            Ok(Answer::Outputs(outputs)) => {
+                d.svc.set_outputs(outputs);
+                crate::model::calls::outputs_known(d, now);
+            }
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
             Ok(Answer::Known(ssids)) => d.svc.wifi.set_known(ssids),
@@ -434,6 +454,7 @@ impl DesktopApp {
         }
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 

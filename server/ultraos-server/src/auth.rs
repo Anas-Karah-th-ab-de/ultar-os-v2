@@ -5,7 +5,7 @@ use argon2::password_hash::{
 use argon2::Argon2;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use std::fmt;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -54,6 +54,9 @@ pub struct AccountClaims {
     pub expires: i64,
     /// Token epoch of the account when the token was issued (0 for tokens without the field).
     pub epoch: i64,
+    /// Names this one token without being it: the start of the SHA-256 of its signed part. What
+    /// ends a single token is kept under this name ([`crate::sessions`]).
+    pub id: [u8; 16],
 }
 
 /// Token = base64(account_id:exp) + "." + base64(hmac). `None` only if the key is unusable.
@@ -76,8 +79,30 @@ pub fn issue_token_epoch(
     } else {
         format!("{account_id}:{exp}:{epoch}")
     };
+    signed(secret, &body)
+}
+
+/// The token of a new session: `account_id:exp:epoch:nonce`. The random part makes every session
+/// a token of its own, also two of the same second – one can be ended without the other.
+pub fn issue_session(
+    secret: &[u8],
+    account_id: i64,
+    ttl_secs: i64,
+    epoch: i64,
+) -> Option<String> {
+    let (exp, nonce) = (crate::db::now() + ttl_secs, rand::random::<u64>());
+    signed(secret, &format!("{account_id}:{exp}:{epoch}:{nonce:016x}"))
+}
+
+fn signed(secret: &[u8], body: &str) -> Option<String> {
     let sig = mac_for(secret, body.as_bytes())?.finalize().into_bytes();
     Some(format!("{}.{}", B64.encode(body), B64.encode(sig)))
+}
+
+/// The random part of a session's token: 16 hexadecimal digits.
+fn is_nonce(text: &str) -> bool {
+    let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    text.len() == 16 && text.bytes().all(digit)
 }
 
 /// Verifies a token and returns its account id. The signature comparison is constant-time
@@ -104,6 +129,8 @@ pub fn verify_token_claims(secret: &[u8], token: &str) -> Option<AccountClaims> 
     let body = B64.decode(b).ok()?;
     let sig = B64.decode(s).ok()?;
     mac_for(secret, &body)?.verify_slice(&sig).ok()?;
+    let digest: [u8; 32] = Sha256::digest(&body).into();
+    let id = <[u8; 16]>::try_from(&digest[..16]).ok()?;
     let body = String::from_utf8(body).ok()?;
     let mut fields = body.split(':');
     let account_id: i64 = fields.next()?.parse().ok()?;
@@ -112,13 +139,15 @@ pub fn verify_token_claims(secret: &[u8], token: &str) -> Option<AccountClaims> 
         Some(text) => text.parse().ok()?,
         None => 0,
     };
-    if fields.next().is_some() || crate::db::now() > expires {
+    let whole = fields.next().is_none_or(is_nonce) && fields.next().is_none();
+    if !whole || crate::db::now() > expires {
         return None;
     }
     Some(AccountClaims {
         account_id,
         expires,
         epoch,
+        id,
     })
 }
 
@@ -191,6 +220,17 @@ mod tests {
     }
 
     #[test]
+    fn two_sessions_of_the_same_second_are_two_tokens() {
+        let one = issue_session(&KEY, 42, 60, 0).unwrap();
+        let two = issue_session(&KEY, 42, 60, 0).unwrap();
+        assert_ne!(one, two);
+        let claims = |t: &str| verify_token_claims(&KEY, t).unwrap();
+        assert_ne!(claims(&one).id, claims(&two).id);
+        assert_eq!(claims(&one).id, claims(&one).id);
+        assert_eq!((claims(&two).account_id, claims(&two).epoch), (42, 0));
+    }
+
+    #[test]
     fn bodies_with_other_shapes_are_rejected_even_when_correctly_signed() {
         let signed = |body: &str| {
             let sig = mac_for(&KEY, body.as_bytes())
@@ -203,6 +243,8 @@ mod tests {
         assert!(verify_token_claims(&KEY, &signed(&format!("1:{exp}:2"))).is_some());
         for body in [
             format!("1:{exp}:2:3"),
+            format!("1:{exp}:2:00000000000000AB"),
+            format!("1:{exp}:2:00000000000000ab:4"),
             format!("1:{exp}:x"),
             format!("d1:1:abc:{exp}:0:0"),
             format!("1:{exp}:"),

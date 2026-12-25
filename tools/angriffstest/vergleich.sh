@@ -20,7 +20,8 @@
 #           as Ultar behind its lock screen.
 # Then the same attacking program on both (APP=0: not): ultar-launcher-testapp, the malicious app of the launcher
 # test - on Ultar as a store app in its cell on the Ultar kernel (tools/kern-test/launcher-e2e.sh, shipped launcher
-# settings), on Ubuntu as an ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
+# settings) and as a Linux program of another system from a package (foreign-app-kern.sh ATTACK=1), on Ubuntu as an
+# ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
 # "vergleich.sh ultar|ubuntu instanz" only starts the system on that network and waits (a test instance for an
 # attack of one's own, tools/angriffstest/prompt.md): attacker shell `sudo ip netns exec vgk1 bash`.
 # Needs root or sudo -n (bridge, tap, the namespace); QEMU runs as the caller. ACCEL=kvm|tcg (default: kvm when
@@ -203,12 +204,15 @@ ABSTURZ=$(grep -aEq "$PAT" "$OUT/$SYS-serial.log" && echo true || echo false)
 
 # ---- the same attacking program: Ultar's side is the launcher test on the Ultar kernel (its malicious app is
 # this program, launchtest gives it the list ubuntu-innen.py gives it on Ubuntu); Ubuntu's ran after its start.
-# out/vergleich/ultar-fremd-app.log: its lines as a Linux program behind ultar-foreign (OFFEN-PLAN 7.22 a), when a run made it
 if [ "$SYS" = ultar ] && [ "${APP:-1}" = 1 ]; then
   kill "$Q" 2>/dev/null; wait "$Q" 2>/dev/null; Q=
   t=$(date +%s)
   LOG="$OUT/ultar-app.log" VERBOSE=1 bash tools/kern-test/launcher-e2e.sh >"$OUT/ultar-app.out" 2>&1
   echo "$(( $(date +%s) - t )) s  app ($(tail -1 "$OUT/ultar-app.out"))"
+  # and once more as a Linux program of another system (OFFEN-PLAN 7.22 a): from a package, in the cell of such an app
+  t=$(date +%s)
+  LOG="$OUT/ultar-fremd-app.log" ATTACK=1 bash tools/kern-test/foreign-app-kern.sh >"$OUT/ultar-fremd-app.out" 2>&1
+  echo "$(( $(date +%s) - t )) s  fremd-app ($(tail -1 "$OUT/ultar-fremd-app.out"))"
 fi
 
 # ---- one file per system

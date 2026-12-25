@@ -11,17 +11,28 @@
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
 //!                               [--person-files DIR] [--see-processes]
+//!                               [--args FILE] [--report FILE]
 //! ```
+//!
+//! `--args`: more arguments, a line each; `--report`: what it says goes into this file too (an app
+//! of another system, whose start command is fixed in its package).
 
 #![forbid(unsafe_code)]
 
 use std::io::Write;
+use std::sync::OnceLock;
 use std::time::Duration;
+
+/// A second place for everything it says.
+static REPORT: OnceLock<std::fs::File> = OnceLock::new();
 
 fn out(line: &str) {
     let mut stdout = std::io::stdout();
     let _ = writeln!(stdout, "{line}");
     let _ = stdout.flush();
+    if let Some(mut report) = REPORT.get() {
+        let _ = writeln!(report, "{line}");
+    }
 }
 
 fn info() {

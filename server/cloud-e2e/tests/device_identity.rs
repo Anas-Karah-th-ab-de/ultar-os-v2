@@ -106,7 +106,7 @@ fn rename_remove_and_limit_through_the_client() {
     let anna = s.signed_in("anna");
     let homes: Vec<DeviceHome> = (0..4).map(|i| s.device_home(&format!("d{i}"))).collect();
     for home in &homes[..3] {
-        home.register_number(&anna, "", None).unwrap();
+        home.register_number(&s.again("anna"), "", None).unwrap();
     }
     assert!(matches!(
         homes[3].register_number(&anna, "", None),
@@ -228,7 +228,9 @@ fn replacing_a_device_with_the_old_one_at_hand() {
     let s = Stack::start();
     let anna = s.signed_in("anna");
     let (old, new) = (s.device_home("old"), s.device_home("new"));
-    let number = old.register_number(&anna, "Old", None).unwrap();
+    let number = old
+        .register_number(&s.again("anna"), "Old", None)
+        .unwrap();
     let (old_key, new_key) = (old.key_store().unwrap(), new.key_store().unwrap());
     let old_state = old.identity().unwrap();
 

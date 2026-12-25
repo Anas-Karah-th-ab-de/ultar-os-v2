@@ -1411,10 +1411,6 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     const ENOSPC: i64 = 28;
     const EROFS: i64 = 30;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
-    if path == "/proc/ultar/verbund" {
-        crate::verbund::proc_schreiben(&data);
-        return Ok(());
-    }
     // control files are written directly (syscall::control_write); nothing is ever stored there
     if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
         return Err(-ENOSPC);

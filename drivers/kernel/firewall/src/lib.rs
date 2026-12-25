@@ -205,21 +205,6 @@ pub enum Ziel {
     Niemand,
 }
 
-/// Port der Meldungen des alten Verbunds (`ultar-verbund` v1, UDP).
-pub const VERBUND_UDP: u16 = 47800;
-/// Port seines Kanals (TCP).
-pub const VERBUND_TCP: u16 = 47801;
-/// Benutzer seines Dienstes (`/etc/ultar/ids.toml`, `verbund`).
-pub const VERBUND_NUTZER: u32 = 852;
-
-/// Ist der alte Verbund **eingeschaltet**: lässt er dieses Paket herein? Nur an seine zwei Ports und nur zu
-/// einem Socket seines Dienstes – ein anderes Programm, das den Port belegt, bleibt von außen unsichtbar
-/// (wie `offen <port> nutzer <uid>`). Wer den Dienst zum Prüfen unter anderer Kennung startet, öffnet die Ports
-/// dafür ausdrücklich mit einer Regel.
-pub fn verbund_offen(proto: u8, port: u16, ziel: Ziel) -> bool {
-    matches!((proto, port), (UDP, VERBUND_UDP) | (TCP, VERBUND_TCP)) && ziel == Ziel::Dienst { nutzer: VERBUND_NUTZER }
-}
-
 /// Darf ein Rahmen, der über eine Netzkarte kam, überhaupt angesehen werden? Nie einer, der von der
 /// Loopback `127.0.0.0/8` zu kommen oder an sie zu gehen behauptet: das ist gefälscht (er träfe sonst
 /// Dienste und Verbindungen, die nur das Gerät selbst sieht). Auch keiner mit einem Absender, den es

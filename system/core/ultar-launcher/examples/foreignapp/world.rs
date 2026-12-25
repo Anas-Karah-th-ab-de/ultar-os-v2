@@ -19,10 +19,8 @@ use ultar_service::log::Logger;
 use ultar_service::{Lifecycle, StopCause};
 use ultar_sys::cell::PROC;
 
-/// The app id `ultar-foreign` gives mousepad.
-pub const APP: &str = "foreign.deb-mousepad";
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
-const WORK: &str = "/tmp/fa";
+pub const WORK: &str = "/tmp/fa";
 /// The compositor socket where the bridge looks for it (its default).
 const UI_DIR: &str = "/run/ultar/ui";
 const FOREIGN_ROOT: &str = "/data/foreign";
@@ -39,9 +37,16 @@ const CALL: Duration = Duration::from_secs(60);
 /// Command line.
 pub struct Args {
     pub bin: PathBuf,
-    pub deb: PathBuf,
+    /// The program file of the other system.
+    pub file: PathBuf,
     pub groups: bool,
     pub draw: u64,
+    /// The driver works the app on the screen.
+    pub hand: bool,
+    /// The app attacks its cell.
+    pub attack: bool,
+    /// The language of the title bars.
+    pub lang: String,
 }
 
 impl Args {
@@ -53,9 +58,12 @@ impl Args {
         };
         Some(Self {
             bin: PathBuf::from(value("--bin")?),
-            deb: PathBuf::from(value("--deb")?),
+            file: PathBuf::from(value("--file").or_else(|| value("--deb"))?),
             groups: words.iter().any(|w| w == "--groups"),
             draw: value("--draw").map_or(Some(60), |d| d.parse().ok())?,
+            hand: words.iter().any(|w| w == "--hand"),
+            attack: words.iter().any(|w| w == "--attack"),
+            lang: value("--lang").unwrap_or_else(|| "ar".into()),
         })
     }
 }
@@ -95,7 +103,9 @@ pub fn end_of(
 
 /// The running device.
 pub struct World {
-    pub deb: PathBuf,
+    pub file: PathBuf,
+    /// The app the file became, once it is installed.
+    app: std::sync::OnceLock<String>,
     pub launcher: Arc<Launcher>,
     groups: bool,
     _broker: Broker,
@@ -222,8 +232,9 @@ fn spawn(program: &Path, args: &[&str]) -> std::io::Result<Child> {
 impl World {
     pub fn start(args: &Args) -> Result<Self, String> {
         layout(&args.bin).map_err(|e| format!("layout {e}"))?;
-        let deb = Path::new(SOURCES).join("mousepad.deb");
-        std::fs::copy(&args.deb, &deb).map_err(|e| format!("deb {e}"))?;
+        let name = args.file.file_name().ok_or("no file name")?;
+        let file = Path::new(SOURCES).join(name);
+        std::fs::copy(&args.file, &file).map_err(|e| format!("file {e}"))?;
         let broker = broker()?;
         let launcher = open_launcher(&args.bin, args.groups)?;
         let life = serve_launcher(&launcher);
@@ -232,10 +243,11 @@ impl World {
             Arc::new(AtomicUsize::new(0)),
         );
         dialog(Arc::clone(&stop_dialog), Arc::clone(&asked))?;
-        let compositor = start_compositor(&args.bin)?;
+        let compositor = start_compositor(&args.bin, &args.lang)?;
         let service = start_service(&args.bin)?;
         Ok(Self {
-            deb,
+            file,
+            app: std::sync::OnceLock::new(),
             launcher,
             groups: args.groups,
             _broker: broker,
@@ -259,7 +271,7 @@ fn serve_launcher(launcher: &Arc<Launcher>) -> Lifecycle {
 }
 
 /// The compositor on the screen, once its socket is there.
-fn start_compositor(bin: &Path) -> Result<Child, String> {
+fn start_compositor(bin: &Path, lang: &str) -> Result<Child, String> {
     let rights = format!("{WORK}/share/compositor-apps.toml");
     let socket_path = format!("{UI_DIR}/compositor.sock");
     let compositor = spawn(
@@ -269,7 +281,7 @@ fn start_compositor(bin: &Path) -> Result<Child, String> {
             &socket_path,
             "--allow-root",
             "--lang",
-            "ar",
+            lang,
             "--no-cursor",
             "--app-rights",
             &rights,
@@ -322,8 +334,23 @@ impl World {
         self.asked.load(Ordering::SeqCst)
     }
 
+    /// The app's id (after the installation).
+    pub fn id(&self) -> &str {
+        self.app.get().map_or("", String::as_str)
+    }
+
+    /// Takes the app the file is named after among those it brought (`mousepad.deb`:
+    /// `foreign.deb-mousepad`), else the first.
+    pub fn found(&self, apps: &[String]) -> bool {
+        let stem = self.file.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let named = format!("foreign.deb-{stem}");
+        let app = apps.iter().find(|a| **a == named).or_else(|| apps.first());
+        app.is_some_and(|a| self.app.set(a.clone()).is_ok())
+    }
+
     pub fn app(&self) -> Option<AppStatus> {
-        self.launcher.list().into_iter().find(|a| a.app == APP)
+        let id = self.id();
+        self.launcher.list().into_iter().find(|a| a.app == id)
     }
 
     pub fn compositor_rights(&self) -> PathBuf {
@@ -331,7 +358,7 @@ impl World {
     }
 
     pub fn app_data(&self) -> PathBuf {
-        Path::new(WORK).join("appdata").join(APP)
+        Path::new(WORK).join("appdata").join(self.id())
     }
 
     /// The processes of the app's cell (its memory group, or by name without groups).
@@ -339,16 +366,8 @@ impl World {
         // the app's group and its programs by name (a kernel whose group file stays empty)
         let mut pids = named(&["mousepad", "ultar-wayland"]);
         if self.groups {
-            let procs = Path::new(ultar_sys::machine::GROUP_ROOT)
-                .join("apps")
-                .join(APP)
-                .join("cgroup.procs");
-            pids.extend(
-                std::fs::read_to_string(procs)
-                    .unwrap_or_default()
-                    .lines()
-                    .filter_map(|l| l.trim().parse::<u32>().ok()),
-            );
+            let group = Path::new(ultar_sys::machine::GROUP_ROOT).join("apps");
+            group_pids(&group.join(self.id()), &mut pids);
         }
         pids.sort_unstable();
         pids.dedup();
@@ -383,7 +402,11 @@ impl World {
         n
     }
 
-    pub fn installed(&self, package: &str) -> bool {
+    /// The package of a `.deb` is still in the area.
+    pub fn installed(&self) -> bool {
+        let Some(package) = self.id().strip_prefix("foreign.deb-") else {
+            return false;
+        };
         ["", ":amd64", ":all"].iter().any(|arch| {
             Path::new(FOREIGN_ROOT)
                 .join(format!("linux/var/lib/dpkg/info/{package}{arch}.list"))
@@ -405,7 +428,18 @@ impl World {
     }
 }
 
-fn comm(pid: u32) -> String {
+/// The processes of a memory group and of the groups in it (one per role of the app).
+fn group_pids(group: &Path, pids: &mut Vec<u32>) {
+    let procs = std::fs::read_to_string(group.join("cgroup.procs")).unwrap_or_default();
+    pids.extend(procs.lines().filter_map(|l| l.trim().parse::<u32>().ok()));
+    for entry in std::fs::read_dir(group).into_iter().flatten().flatten() {
+        if entry.path().is_dir() {
+            group_pids(&entry.path(), pids);
+        }
+    }
+}
+
+pub fn comm(pid: u32) -> String {
     std::fs::read_to_string(Path::new(PROC).join(pid.to_string()).join("comm"))
         .unwrap_or_default()
         .trim()

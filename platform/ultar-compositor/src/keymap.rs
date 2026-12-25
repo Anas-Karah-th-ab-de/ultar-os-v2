@@ -220,6 +220,18 @@ pub fn translate(layout: Layout, code: u16, modifiers: Modifiers, caps: bool) ->
     }
 }
 
+/// The key that types `c` and whether Shift is held for it: in `layout`, else in any.
+pub fn key_of(layout: Layout, c: char) -> Option<(u16, bool)> {
+    let layouts = [layout, Layout::English, Layout::German, Layout::Arabic];
+    layouts.into_iter().find_map(|layout| {
+        [false, true].into_iter().find_map(|shift| {
+            let held = Modifiers(if shift { Modifiers::SHIFT } else { 0 });
+            let types = |&code: &u16| translate(layout, code, held, false) == Output::Char(c);
+            (2..=86).find(types).map(|code| (code, shift))
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,5 +416,17 @@ mod tests {
         assert_eq!(modifier_bit(100), Some(Modifiers::ALT_GR));
         assert_eq!(modifier_bit(56), Some(Modifiers::ALT));
         assert_eq!(modifier_bit(30), None);
+    }
+
+    #[test]
+    fn the_key_of_a_character_is_found_in_its_layout_first() {
+        assert_eq!(key_of(Layout::English, 'a'), Some((30, false)));
+        assert_eq!(key_of(Layout::English, 'A'), Some((30, true)));
+        assert_eq!(key_of(Layout::English, 'z'), Some((44, false)));
+        assert_eq!(key_of(Layout::German, 'z'), Some((21, false)));
+        assert_eq!(key_of(Layout::Arabic, 'a'), Some((30, false)), "of another");
+        assert_eq!(key_of(Layout::English, '\u{634}'), Some((30, false)));
+        assert_eq!(key_of(Layout::English, ' '), Some((57, false)));
+        assert_eq!(key_of(Layout::English, '\u{4e2d}'), None);
     }
 }

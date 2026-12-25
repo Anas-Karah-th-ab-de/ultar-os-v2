@@ -5,8 +5,10 @@
 #
 # For every pack in rootfs/usr/share/ultar/locales/<tag>/ (its lang.toml) the texts of every part
 # are gathered from the source tree: <crate>/locales/<tag>.ftl becomes <out-dir>/<tag>/<package>.ftl
-# (the package name of the crate is the part name the programs ask for). Arabic and English are
-# built into the programs and are never packed.
+# (the package name of the crate is the part name the programs ask for), <crate>/locales/<sub>/<tag>.ftl
+# becomes <package>-<sub>.ftl. Arabic and English are built into the programs and are never packed.
+# A catalogue that finds no part stops the run (until 2026-12-24 the eight parts of ultar-bus were left
+# out silently: the questions of the system and the helper's words stayed English on German devices).
 set -eu
 OUT=${1:?usage: locale-packs.sh <out-dir>}
 cd "$(dirname "$0")/.."
@@ -18,7 +20,8 @@ for pack in "$SRC"/*/; do
   mkdir -p "$OUT/$tag"
   cp "$pack"/* "$OUT/$tag/"
   n=0 missing=
-  for ftl in $(git ls-files "*/locales/$tag.ftl" "*/locales/*/$tag.ftl"); do
+  # (every catalogue of the tree, wherever it lies)
+  for ftl in $(git ls-files "*/$tag.ftl"); do
     crate=$(dirname "$(dirname "$ftl")")
     suffix=
     if [ ! -f "$crate/Cargo.toml" ]; then
@@ -27,9 +30,10 @@ for pack in "$SRC"/*/; do
       crate=$(dirname "$crate")
     fi
     case "$ftl" in */tests/*) continue ;; esac
-    name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" 2>/dev/null | head -1)
-    # texts that would be left out: until 24.12.2026 the parts of ultar-bus were, and the system's questions
-    # („… möchte: Install …“) and the helper's words stood in English on a device in German
+    name=
+    [ ! -d "$crate/locales" ] ||
+      name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" 2>/dev/null | head -1)
+    # texts that would be left out: all of them are named, then the run ends
     [ -n "$name" ] || { missing="$missing $ftl"; continue; }
     name=$name$suffix
     cp "$ftl" "$OUT/$tag/$name.ftl"
