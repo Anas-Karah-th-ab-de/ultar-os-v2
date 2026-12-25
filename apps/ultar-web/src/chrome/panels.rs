@@ -17,7 +17,8 @@ use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Select, Switch, Text,
+    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Scroll, Select, Switch,
+    Text,
 };
 
 /// Menu item: new tab.
@@ -172,7 +173,8 @@ pub(super) fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
     )
 }
 
-/// Opens the page panel at the tracking-protection button.
+/// Opens the page panel at the tracking-protection button. In a window too low for all of it the
+/// rows scroll; what the connection is worth and "Close" stay whole below them.
 pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<ShieldPanel, UiError> {
     let dialog = panel(ui, Label::key("web.panel.title"))?;
     ui.add(dialog, Text::new(Label::data(&view.host)))?;
@@ -183,19 +185,43 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
             small(Label::key_with("web.panel.blocked", &[("count", &count)])),
         )?;
     }
-    let site = add_switch(ui, dialog, "web.panel.site", view.site_on, view.filter)?;
+    let rows = Scroll::new().flex(Flex::column().gap(Space::S12));
+    let rows = ui.add(dialog, rows.name(Label::key("web.panel.title")))?;
+    let site = add_switch(ui, rows, "web.panel.site", view.site_on, view.filter)?;
     let home = match view.home {
         Some(kept) => {
             let name = || Label::key("web.panel.home");
-            let row = ui.add(dialog, Row::new(name()))?;
+            let row = ui.add(rows, Row::new(name()))?;
             Some(ui.add(row, Switch::new(name(), kept))?)
         }
         None => None,
     };
+    let rights = add_rights(ui, rows, &view.rights)?;
+    add_connection(ui, dialog, view)?;
+    let mut close = Button::new(Label::key("web.panel.close"));
+    close.variant = ButtonVariant::Quiet;
+    let close = ui.add(dialog, close)?;
+    ui.set_cancel_action(dialog, Some(close))?;
+    ui.open_panel(dialog, anchor)?;
+    Ok(ShieldPanel {
+        dialog,
+        site,
+        home,
+        rights,
+        close,
+    })
+}
+
+/// A row with a choice for each right of the site.
+fn add_rights(
+    ui: &mut Ui,
+    rows: NodeId,
+    listed: &[(PermissionKind, Decision)],
+) -> Result<Vec<(NodeId, PermissionKind)>, UiError> {
     let mut rights = Vec::new();
     let options: Vec<Label> = Decision::ALL.iter().map(|d| Label::key(d.key())).collect();
-    for (kind, decision) in &view.rights {
-        let row = ui.add(dialog, Row::new(Label::key(kind.key())))?;
+    for (kind, decision) in listed {
+        let row = ui.add(rows, Row::new(Label::key(kind.key())))?;
         let index = Decision::ALL
             .iter()
             .position(|d| d == decision)
@@ -203,6 +229,11 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
         let select = Select::new(Label::key(kind.key()), options.clone()).selected(index);
         rights.push((ui.add(row, select)?, *kind));
     }
+    Ok(rights)
+}
+
+/// What the connection to the site is worth.
+fn add_connection(ui: &mut Ui, dialog: NodeId, view: &ShieldView) -> Result<(), UiError> {
     let state = match (view.secure, view.tls) {
         (true, _) => "web.panel.secure",
         (false, true) => "web.panel.unverified",
@@ -216,18 +247,7 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
     };
     ui.add(line, ultar_ui::widgets::Icon::new(icon).small())?;
     ui.add(line, small(Label::key(state)))?;
-    let mut close = Button::new(Label::key("web.panel.close"));
-    close.variant = ButtonVariant::Quiet;
-    let close = ui.add(dialog, close)?;
-    ui.set_cancel_action(dialog, Some(close))?;
-    ui.open_panel(dialog, anchor)?;
-    Ok(ShieldPanel {
-        dialog,
-        site,
-        home,
-        rights,
-        close,
-    })
+    Ok(())
 }
 
 /// The nodes of the download list.

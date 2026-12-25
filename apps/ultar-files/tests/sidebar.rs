@@ -181,7 +181,7 @@ fn a_second_click_on_eject_spares_the_drive_that_moved_up() {
     let moved = app.ui.rect(node(&app, &Target::Eject(0))).unwrap();
     assert_eq!(moved.y, eject.y, "the next one stands there");
     click_at(&mut app, eject.center());
-    assert_eq!(fake.borrow().ejected, [first.clone()]);
+    assert_eq!(fake.borrow().ejected, std::slice::from_ref(&first));
     std::thread::sleep(std::time::Duration::from_millis(520));
     click_at(&mut app, eject.center());
     assert_eq!(fake.borrow().ejected, [first, "sdc1".into()]);

@@ -71,8 +71,11 @@ pub struct Drive {
     meter: Arc<Meter>,
     why: Arc<Mutex<Option<io::ErrorKind>>>,
     /// The open ones, the one used last at the end.
-    open: Arc<Mutex<Vec<(PathBuf, Arc<File>)>>>,
+    open: Arc<Mutex<Vec<OpenPack>>>,
 }
+
+/// A pack that is held open, by its path.
+type OpenPack = (PathBuf, Arc<File>);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
