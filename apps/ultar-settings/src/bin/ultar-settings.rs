@@ -16,12 +16,12 @@ use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pick::Openings;
 use ultar_settings::areas::{area_of_uri, index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
-use ultar_settings::service::openings::Openings;
 use ultar_settings::service::Ports;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};

@@ -24,7 +24,7 @@ pub mod windows;
 pub mod write;
 pub mod zone;
 
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, TimeDelta};
 use rule::Rule;
 use ultar_bus::messages::calendar::{
     Date, Entry, MAX_MINUTES, MAX_NOTE, MAX_PLACE, MAX_REMINDER, MAX_SKIPPED, MAX_TITLE, MAX_UID,
@@ -60,7 +60,12 @@ pub fn date_of(day: NaiveDate) -> Option<Date> {
 
 /// The day `days` after `date` (`None` outside 1970–2200).
 pub fn later(date: Date, days: u32) -> Option<Date> {
-    date_of(day_of(date)?.checked_add_days(Days::new(days.into()))?)
+    moved(date, days.into())
+}
+
+/// The day `days` after `date`, before it if negative (`None` outside 1970–2200).
+pub fn moved(date: Date, days: i64) -> Option<Date> {
+    date_of(day_of(date)?.checked_add_signed(TimeDelta::try_days(days)?)?)
 }
 
 /// `text` cut to `max` bytes, never inside a letter.

@@ -9,6 +9,7 @@
 //!   only when it is whole (`launcher.save_begin`, `save_end`) – a save that breaks off
 //!   leaves the file as it was. A new file the app does not want is removed again.
 //! * [`Saves`] does that on a thread of its own, so the window never waits for the launcher.
+//! * [`Openings`] brings an address the app is asked to open while it runs already.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
 //!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
@@ -30,8 +31,10 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{Client, ClientOptions};
 
 mod apart;
+mod openings;
 
 pub use apart::{Ended, Next, Saves};
+pub use openings::Openings;
 
 /// Longest wait for each of the launcher's two answers when a file is saved. It moves the
 /// copy and syncs the folder, which takes a while on a busy or slow storage; the windows
