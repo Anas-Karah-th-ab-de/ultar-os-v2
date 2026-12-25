@@ -39,6 +39,8 @@ RNG="-device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
 # storm to see there, the storm part runs behind VT-d
 PCIARGS=""
 [ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on" && PCIARGS="ohne-sturm"
+# (QEMU from 10.2 on translates an emulated device's DMA only when told to: amd-vi.sh)
+[ "${IOMMU:-intel}" = amd ] && case "$(qemu-system-x86_64 -device amd-iommu,help 2>&1)" in *dma-remap=*) UNIT="$UNIT,dma-remap=on" ;; esac
 MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
   QARGS="$RNG" SMP="${SMP:-2}" timeout 900 \
