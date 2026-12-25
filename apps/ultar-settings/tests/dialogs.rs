@@ -78,18 +78,22 @@ fn opened(app: &mut App, purpose: DialogPurpose) -> f32 {
 #[test]
 fn every_dialog_keeps_off_the_edge_of_its_card() {
     let world = world();
+    let mut wrong: Vec<String> = Vec::new();
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         for size in [content_size(1440.0, 900.0), Size::new(360.0, 760.0)] {
             for (area, purpose) in every_dialog() {
                 let mut app = app(&world, lang, ThemeKind::Dark, size, area);
                 let inset = opened(&mut app, purpose);
-                assert!(inset >= INSET, "{lang:?} {size:?} {purpose:?}: {inset}");
+                let at = format!("{lang:?} {} {purpose:?}", size.w);
+                if inset < INSET {
+                    wrong.push(format!("{at}: {inset} points from the edge"));
+                }
                 let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui));
                 let problems = audit::problems(&drawn);
-                let cut = |p: &&Problem| matches!(p, Problem::Cut { .. });
-                let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
-                assert!(cut.is_empty(), "{lang:?} {size:?} {purpose:?}: {cut:?}");
+                let cut = problems.iter().filter(|p| matches!(p, Problem::Cut { .. }));
+                wrong.extend(cut.map(|p| format!("{at}: {p}")));
             }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
