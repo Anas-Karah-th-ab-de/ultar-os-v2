@@ -12,9 +12,41 @@ root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ult
 app camera
 warte Immer erlauben :: 15
 foto dialog
-lies
 klick Immer erlauben
 warte PRUEFGERAET :: 20
-foto bild
+root? ^camera$ :: cat /data/ultar/camerad/people/*/apps
+neu
+app camera
+warte PRUEFGERAET :: 20
+fehlt Einmal erlauben
+foto ohne-frage
+neu
+app settings settings://apps
+pause 3
+foto apps
 lies
-root ls -laR /data/ultar/camerad; cat /data/ultar/camerad/people/*/apps
+== 9.11 Foto mit Zoom und Selbstauslöser, Galerie
+esp J 0
+app camera
+warte selbst gebaut :: 20
+text +
+pause 1
+foto zoom2
+fehlt selbst gebaut
+text +
+pause 1
+foto zoom4
+text -
+text -
+pause 1
+da selbst gebaut
+klick Auslöser sofort
+klick Auslöser 3 s
+foto ausloeser
+klick Galerie @495,0
+warte Foto in :: 6
+foto laeuft
+warte Gespeichert :: 12
+foto gespeichert
+root? ffd8ff :: f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
+lies
