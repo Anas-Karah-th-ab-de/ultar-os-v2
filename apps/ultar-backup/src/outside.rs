@@ -185,7 +185,10 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
 /// tells of changes any more.
 pub fn changed(ticks: &Receiver<()>, wait: Duration) -> bool {
     use std::sync::mpsc::RecvTimeoutError;
-    let there = !matches!(ticks.recv_timeout(wait), Err(RecvTimeoutError::Disconnected));
+    let there = !matches!(
+        ticks.recv_timeout(wait),
+        Err(RecvTimeoutError::Disconnected)
+    );
     while ticks.try_recv().is_ok() {}
     there
 }
@@ -207,7 +210,10 @@ mod tests {
             size_bytes: 32 << 30,
             ..Mounted::default()
         };
-        let state = [drive("file:///m/sdb1", ""), drive("file:///m/FOTOS", "FOTOS")];
+        let state = [
+            drive("file:///m/sdb1", ""),
+            drive("file:///m/FOTOS", "FOTOS"),
+        ];
         let known = Known {
             drives: state.into_iter().map(named).collect(),
             ..Known::default()

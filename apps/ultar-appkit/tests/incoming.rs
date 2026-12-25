@@ -78,7 +78,10 @@ fn new_rows_are_counted_and_added_only_after_the_yes() {
     assert_eq!(app.note, Some(Note::Added(2)));
     let rows = app.rows_of("items");
     assert_eq!(rows[0]["name"], "Schraube M4", "it stays as it is");
-    assert_eq!((rows[1]["code"].as_str(), rows[1]["quantity"].as_str()), ("0013", "2,5"));
+    assert_eq!(
+        (rows[1]["code"].as_str(), rows[1]["quantity"].as_str()),
+        ("0013", "2,5")
+    );
     assert_eq!(rows[2]["name"], "Dübel");
     // kept in the data area
     let again = App::open(app.plan.clone(), places);
@@ -91,7 +94,11 @@ fn what_the_app_exported_comes_back_as_nothing_new() {
     let row = |name: &str, code: &str, price: &str| {
         let fields = [("name", name), ("code", code), ("price", price)];
         let of = |(k, v): (&str, &str)| (k.to_owned(), v.to_owned());
-        fields.into_iter().filter(|(_, v)| !v.is_empty()).map(of).collect()
+        fields
+            .into_iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(of)
+            .collect()
     };
     let rows = vec![row("Öl", "0007", "1.250,50"), row("=1+1", "", "3")];
     app.rows.insert("items".into(), rows);
@@ -102,7 +109,11 @@ fn what_the_app_exported_comes_back_as_nothing_new() {
     assert_eq!(sheet[1][1], "0007", "a code keeps its zeros");
     assert_eq!(sheet[2][0], "=1+1", "what was typed is no formula");
     let price = book.value(0, 1, 4);
-    assert_eq!(price, ultar_office::sheet::Value::Num(1250.5), "a number is one");
+    assert_eq!(
+        price,
+        ultar_office::sheet::Value::Num(1250.5),
+        "a number is one"
+    );
     app.sheet_read("items", "Lager.xlsx", Some(&sheet));
     let new = app.intake.rows.take().unwrap();
     assert_eq!((new.rows.len(), new.known), (0, 2), "{new:?}");
@@ -120,7 +131,10 @@ fn columns_are_found_by_name_in_any_script_and_a_sheet_without_them_is_refused()
     assert_eq!(by_id.rows[0].get("quantity").map(String::as_str), Some("1"));
     let none = grid(&[&["Farbe", "Form"], &["rot", "rund"]]);
     assert_eq!(read(table, &[], &none, "a.csv"), Err(Fault::NoColumn));
-    assert_eq!(read(table, &[], &grid(&[&[""]]), "a.csv"), Err(Fault::Empty));
+    assert_eq!(
+        read(table, &[], &grid(&[&[""]]), "a.csv"),
+        Err(Fault::Empty)
+    );
     let (mut app, _) = app("refused");
     app.sheet_read("items", "a.csv", Some(&none));
     let Some(Note::NoColumn(fields)) = &app.note else {
@@ -155,7 +169,12 @@ fn days_codes_and_choices_come_as_the_app_keeps_them() {
     let grid = grid_of(&book).unwrap();
     assert_eq!(grid[1], ["2026-12-25", "0042", "OFFEN", "42"]);
     let mut table = stock().table("items").unwrap().clone();
-    let kinds = [FieldKind::Date, FieldKind::Code, FieldKind::Choice, FieldKind::Number];
+    let kinds = [
+        FieldKind::Date,
+        FieldKind::Code,
+        FieldKind::Choice,
+        FieldKind::Number,
+    ];
     table.fields.truncate(4);
     for (f, (kind, name)) in table.fields.iter_mut().zip(kinds.into_iter().zip(&grid[0])) {
         (f.kind, f.name) = (kind, name.clone());
@@ -163,7 +182,10 @@ fn days_codes_and_choices_come_as_the_app_keeps_them() {
     }
     let new = read(&table, &[], &grid, "x.xlsx").unwrap();
     let row: Vec<&str> = new.rows[0].values().map(String::as_str).collect();
-    assert!(row.contains(&"offen"), "a choice as the plan writes it: {row:?}");
+    assert!(
+        row.contains(&"offen"),
+        "a choice as the plan writes it: {row:?}"
+    );
     let csv = "Tag;Nr\r\n25.12.2026;Stra\u{df}e\r\n";
     let latin: Vec<u8> = csv.chars().map(|c| c as u8).collect();
     let book = book_from(&latin, "LISTE.CSV").unwrap();
@@ -194,7 +216,11 @@ fn a_running_number_goes_on_and_a_scanned_code_finds_its_row_or_fills_the_form()
     ]);
     app.sheet_read("items", "x", Some(&sheet));
     app.act(Act::Bring(Bring::Take), &tr);
-    let places: Vec<&str> = app.rows_of("items").iter().map(|r| r["place"].as_str()).collect();
+    let places: Vec<&str> = app
+        .rows_of("items")
+        .iter()
+        .map(|r| r["place"].as_str())
+        .collect();
     assert_eq!(places, ["L-8", "L-7", "L-9"], "no number twice");
     let scan = Act::Bring(Bring::Scan {
         table: "items".into(),
@@ -202,13 +228,19 @@ fn a_running_number_goes_on_and_a_scanned_code_finds_its_row_or_fills_the_form()
     });
     app.act(scan.clone(), &tr);
     app.code_read(" 2 ");
-    assert_eq!((app.note.clone(), app.chosen["items"]), (Some(Note::Saved), 1));
+    assert_eq!(
+        (app.note.clone(), app.chosen["items"]),
+        (Some(Note::Saved), 1)
+    );
     assert_eq!(app.intake.scan, None, "the camera is not needed any more");
     app.act(scan.clone(), &tr);
     app.code_read("4711");
     assert_eq!(app.note, Some(Note::NewCode("4711".into())));
     assert_eq!(app.form["items"]["code"], "4711");
-    assert!(!app.chosen.contains_key("items"), "a new row, not the old one");
+    assert!(
+        !app.chosen.contains_key("items"),
+        "a new row, not the old one"
+    );
     app.act(scan, &tr);
     app.act(Act::Bring(Bring::EndScan), &tr);
     app.code_read("2");

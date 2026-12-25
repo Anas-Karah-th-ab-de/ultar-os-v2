@@ -151,7 +151,10 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         "backup.target",
         "the app Backup asks for the drive when a backup is set up; no share, no account",
     ),
-    ("backup.target_path", "the app Backup makes its own folder on the drive"),
+    (
+        "backup.target_path",
+        "the app Backup makes its own folder on the drive",
+    ),
     ("backup.folders", "the app Backup lists what is backed up"),
     ("backup.encrypted", "a backup is always encrypted"),
     // apps and helper

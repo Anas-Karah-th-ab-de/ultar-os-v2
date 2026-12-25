@@ -89,7 +89,12 @@ fn scan() -> Act {
 fn list(dir: &Path) -> std::path::PathBuf {
     let mut book = Workbook::new();
     let names = field_names();
-    let head = ["Farbe", names[1].as_str(), names[0].as_str(), names[2].as_str()];
+    let head = [
+        "Farbe",
+        names[1].as_str(),
+        names[0].as_str(),
+        names[2].as_str(),
+    ];
     let rows = [
         ["rot", "'0012", "Schraube M4", "250"],
         ["blau", "'4006381333931", "Textmarker", "12"],
@@ -132,13 +137,19 @@ fn a_sheet_is_read_a_code_is_scanned_and_a_sheet_is_written() {
     click(&mut p, &screen, bring(Bring::Take));
     until(&mut p, "the rows", |p| p.app.note == Some(Note::Added(2)));
     let kept = std::fs::read_to_string(dir.join("data/rows-items.json")).unwrap();
-    assert!(kept.contains("\"0012\"") && kept.contains("Textmarker"), "{kept}");
+    assert!(
+        kept.contains("\"0012\"") && kept.contains("Textmarker"),
+        "{kept}"
+    );
 
     click(&mut p, &screen, scan());
     until(&mut p, "a code", |p| {
         !matches!(p.app.note, None | Some(Note::Added(_)))
     });
-    assert_eq!((&p.app.note, p.app.code.as_str()), (&Some(Note::Saved), EAN));
+    assert_eq!(
+        (&p.app.note, p.app.code.as_str()),
+        (&Some(Note::Saved), EAN)
+    );
     assert_eq!(p.app.chosen["items"], 1, "the row with that code");
     assert!(launcher.woken(), "the camera service was woken first");
     until(&mut p, "the camera is let go", |_| camera.free());

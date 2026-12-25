@@ -343,7 +343,9 @@ mod tests {
         let table: toml::Table = manifest("local.x", "1.0.0", p).parse().unwrap();
         let list = |section: &str, key: &str| {
             let list = table[section][key].as_array().unwrap();
-            list.iter().map(|v| v.as_str().unwrap().to_owned()).collect()
+            list.iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect()
         };
         [
             list("permissions", "bus"),
@@ -361,7 +363,10 @@ mod tests {
         assert!(bus.contains(&"launcher.pick".to_owned()), "{bus:?}");
         assert!(bus.contains(&"camera.prepare".to_owned()), "{bus:?}");
         assert!(SAVE.iter().all(|s| bus.contains(&(*s).to_owned())));
-        assert_eq!((&devices, &optional), (&vec!["camera".to_owned()], &devices));
+        assert_eq!(
+            (&devices, &optional),
+            (&vec!["camera".to_owned()], &devices)
+        );
         assert_eq!(files, ["app:data:rw"], "never an area of the person");
         // no scan: no camera; no document: nothing is written
         p.documents.clear();

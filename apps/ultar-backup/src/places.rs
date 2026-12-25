@@ -55,8 +55,8 @@ impl Places {
     }
 
     /// The folders of a run: every area but those left out.
-    pub fn folders(&self, left_out: &[String]) -> Vec<PathBuf> {
-        let wanted = |a: &&str| !left_out.iter().any(|l| l == a);
+    pub fn folders(&self, skipped: &[String]) -> Vec<PathBuf> {
+        let wanted = |a: &&str| !skipped.iter().any(|l| l == a);
         let areas = self.areas().into_iter().filter(wanted);
         areas.map(|a| self.areas.join(a)).collect()
     }
@@ -149,13 +149,19 @@ mod tests {
         }
         let places = Places::new(&dir);
         assert_eq!(places.areas(), ["documents", "home"]);
-        assert_eq!(places.folders(&["home".to_owned()]), [dir.join("documents")]);
+        assert_eq!(
+            places.folders(&["home".to_owned()]),
+            [dir.join("documents")]
+        );
         assert_eq!(places.back("neu"), dir.join("documents/neu"));
         assert_eq!(places.back("alt"), dir.join("documents/alt (2)"));
         std::fs::create_dir_all(places.part().join("halb")).unwrap();
         assert!(!places.part().exists(), "what an ended run left is gone");
         let sticks = places.sticks();
-        assert_eq!((sticks.len(), sticks[0].root.clone()), (1, dir.join("removable/STICK")));
+        assert_eq!(
+            (sticks.len(), sticks[0].root.clone()),
+            (1, dir.join("removable/STICK"))
+        );
         assert_eq!(places.backup("a1"), None);
         let there = dir.join("removable/STICK/Ultar-Backup/a1");
         std::fs::create_dir_all(&there).unwrap();

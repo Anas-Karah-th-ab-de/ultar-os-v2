@@ -106,7 +106,12 @@ impl Program {
             let Some(target) = self.built.targets.get(&a.node).cloned() else {
                 continue;
             };
-            let text = self.win.ui_mut().text(a.node).unwrap_or_default().to_owned();
+            let text = self
+                .win
+                .ui_mut()
+                .text(a.node)
+                .unwrap_or_default()
+                .to_owned();
             let (again, to) = handle(&mut self.app, target, &a.kind, text, &self.tr);
             dirty |= again;
             focus = to.or(focus);

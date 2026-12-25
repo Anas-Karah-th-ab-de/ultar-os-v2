@@ -151,7 +151,11 @@ impl Scanner {
                 }
             }
         };
-        if std::thread::Builder::new().name("scan".into()).spawn(work).is_err() {
+        if std::thread::Builder::new()
+            .name("scan".into())
+            .spawn(work)
+            .is_err()
+        {
             let _ = tell.try_send(Seen::Fault(CameraFault::Broken));
         }
         Scanner { seen, over }
@@ -191,4 +195,3 @@ fn watch(stream: &Stream, tell: &SyncSender<Seen>, over: &AtomicBool) -> Option<
     }
     None
 }
-
