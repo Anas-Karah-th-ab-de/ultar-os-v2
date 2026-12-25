@@ -16,7 +16,7 @@
 use super::actions::NOTHING;
 use super::{AppError, Browser, SystemAnswer};
 use crate::chrome::refused::Offer;
-use crate::engine::{TabId, WebEngine};
+use crate::engine::{EngineError, TabId, WebEngine};
 use crate::model::homes::Kept;
 use crate::model::tabs::{Asked, By, Tab};
 use crate::privacy::gate::home::{leads, Home, Leads, Net};
@@ -351,7 +351,12 @@ impl<E: WebEngine> Browser<E> {
         let Some(gate) = self.home_gate(ip, tab.private) else {
             return Ok(None);
         };
-        let Some(new) = self.engine.create_home_tab(gate)? else {
+        // (as many tabs as the engine keeps are open already: nothing is opened, the window stays)
+        let new = match self.engine.create_home_tab(gate) {
+            Err(EngineError::Limit) => None,
+            made => made?,
+        };
+        let Some(new) = new else {
             return Ok(None);
         };
         let open = match self.outside.home.open.remove(&tab.engine) {
