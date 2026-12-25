@@ -228,7 +228,8 @@ impl<E: WebEngine> Browser<E> {
         }
         self.refused_home(id)?;
         self.refresh()?;
-        if self.state.tabs.active().is_some_and(|t| t.refused.is_some()) {
+        let shown = self.state.tabs.active();
+        if shown.is_some_and(|t| t.refused.is_some()) {
             let _ = self.ui.focus(self.chrome.address);
         }
         Ok(())

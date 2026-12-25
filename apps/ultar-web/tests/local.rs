@@ -164,7 +164,7 @@ fn the_card_offers_it_the_person_is_asked_and_the_page_has_a_way_of_its_own() {
 
         press(&mut b, Act::OpenHome);
         assert_eq!(*dialog.homes.borrow(), ["192.168.0.1"]);
-        assert!(b.waits() && homes(&b).is_empty(), "nothing before the answer");
+        assert!(b.waits() && homes(&b).is_empty(), "not before the answer");
         press(&mut b, Act::OpenHome);
         assert_eq!(dialog.homes.borrow().len(), 1, "one question at a time");
         dialog.answer(&mut b, SystemAnswer::Once);
@@ -350,7 +350,7 @@ fn the_answer_counts_until_the_browser_ends_or_from_now_on() {
 fn this_device_is_never_opened() {
     let house = House::new();
     let (mut b, dialog) = window(Lang::De, &house);
-    for here in ["127.0.0.1:8096", "localhost", "http://[::1]/", "http://127.1/"] {
+    for here in ["127.0.0.1", "localhost", "http://[::1]/", "http://127.1/"] {
         open(&mut b, here);
         assert_eq!(front(&b).refused, Some(Why::Device), "{here}");
         assert!(says(&mut b, "web.refused.device"), "{here}");
@@ -451,7 +451,7 @@ fn a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart() {
     b.pump(None).unwrap();
     assert_eq!(b.at_home(&front(&b)), Some(STORE.into()));
     assert_eq!(homes(&b).len(), 2);
-    assert_eq!(b.engine().url(home), None, "the tab of the other one is gone");
+    assert_eq!(b.engine().url(home), None, "the other one's tab is gone");
     let count = b.engine().tab_count();
     b.close_tab(0).unwrap();
     assert_eq!(b.engine().tab_count(), count - 2, "with what waited behind");

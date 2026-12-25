@@ -69,7 +69,8 @@ fn arrived(
     book: &Book,
     round: &str,
 ) -> Result<Vec<String>, Failure> {
-    engine.load(tab, &format!("http://internet.example:{}/seite-{round}", AT.1))?;
+    let address = format!("http://internet.example:{}/seite-{round}", AT.1);
+    engine.load(tab, &address)?;
     let (end, done) = (Instant::now() + PATIENCE, format!("/fertig-{round}"));
     let got = || book.lock().map(|b| b.clone()).unwrap_or_default();
     while !got().iter().any(|l| l.ends_with(&done)) {

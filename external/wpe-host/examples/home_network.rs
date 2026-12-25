@@ -19,7 +19,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
@@ -227,7 +227,7 @@ impl Asker for Person {
 }
 
 /// The names of the test; `umzug.example` leads where the step needs it.
-fn hosts(file: &PathBuf, umzug: Ipv4Addr) -> Result<(), Failure> {
+fn hosts(file: &Path, umzug: Ipv4Addr) -> Result<(), Failure> {
     let names = format!(
         "127.0.0.1 localhost\n{INTERNET} internet.example\n{ROUTER} umgebogen.example\n\
          {SECOND} zweites.example\n{umzug} umzug.example\n"
@@ -284,8 +284,8 @@ fn until(w: &mut Window, step: &str, wanted: impl Fn(&Window) -> bool) -> Result
 }
 
 fn turn(w: &mut Window, step: &str) -> Result<(), Failure> {
-    let wait = Some(Duration::from_millis(50));
-    w.pump(wait).map_err(|e| format!("step {step}: {e:?}").into())
+    let pumped = w.pump(Some(Duration::from_millis(50)));
+    pumped.map_err(|e| format!("step {step}: {e:?}").into())
 }
 
 /// Listens on for a while: what a page set out for may still arrive.
@@ -321,7 +321,8 @@ fn opens(w: &mut Window, step: &str) -> Result<(), Failure> {
 /// but what `known` counts there already.
 fn attack(w: &mut Window, book: &Book, round: &str, gate: u16) -> Result<(), Failure> {
     let (router, second) = (book.at(ROUTER).len(), book.at(SECOND).len());
-    types(w, &format!("http://internet.example:{PORT}/?{round},{gate}"))?;
+    let address = format!("http://internet.example:{PORT}/?{round},{gate}");
+    types(w, &address)?;
     let done = format!("fertig-{round}");
     let step = format!("internet page, {round}");
     until(w, &step, |_| book.has(INTERNET, &done))?;
@@ -365,10 +366,11 @@ fn router(w: &mut Window, book: &Book, person: &Person) -> Result<u16, Failure> 
 
 /// `umzug.example` belongs to the internet, then it leads to the router, then back: no cookie
 /// goes along.
-fn moves(w: &mut Window, book: &Book, names: &PathBuf) -> Result<(), Failure> {
+fn moves(w: &mut Window, book: &Book, names: &Path) -> Result<(), Failure> {
     let address = format!("http://umzug.example:{PORT}/");
     types(w, &format!("{address}?erst"))?;
-    until(w, "umzug: in the internet", |_| book.has(INTERNET, "fertig-erst"))?;
+    let first = |_: &Window| book.has(INTERNET, "fertig-erst");
+    until(w, "umzug: in the internet", first)?;
     let cookie = |l: &String| l.contains("umzug.example") && l.contains("internet=geheim");
     if !book.at(INTERNET).iter().any(cookie) {
         return Err(format!("no cookie in the internet: {:?}", book.at(INTERNET)).into());
@@ -385,12 +387,14 @@ fn moves(w: &mut Window, book: &Book, names: &PathBuf) -> Result<(), Failure> {
     if new.is_empty() || new.iter().any(|l| l.contains("internet=")) {
         return Err(format!("a cookie of the internet at the router: {new:?}").into());
     }
-    println!("  the router got {} requests for umzug.example, no cookie of it", new.len());
+    let count = new.len();
+    println!("  the router got {count} requests for umzug.example, no cookie of it");
     hosts(names, INTERNET)?;
     w.new_tab(false).map_err(|e| format!("{e:?}"))?;
     let before = book.at(INTERNET).len();
     types(w, &format!("{address}?danach"))?;
-    until(w, "umzug: back in the internet", |_| book.has(INTERNET, "fertig-danach"))?;
+    let again = |_: &Window| book.has(INTERNET, "fertig-danach");
+    until(w, "umzug: back in the internet", again)?;
     let new = book.at(INTERNET).split_off(before);
     if new.iter().any(|l| l.contains("router=")) {
         return Err(format!("a cookie of the router in the internet: {new:?}").into());
@@ -434,11 +438,11 @@ fn main() -> Result<(), Failure> {
         [program, names, tls] => (program, names, Some(tls)),
         _ => return Err("usage: home_network <ultar-web-engine> <hosts file> [TLS port]".into()),
     };
-    let (book, person, names) = (Book::default(), Person::default(), PathBuf::from(names));
+    let (book, person, names) = (Book::default(), Person::default(), Path::new(names));
     for at in [INTERNET, ROUTER, SECOND] {
         serve(at, &book)?;
     }
-    hosts(&names, INTERNET)?;
+    hosts(names, INTERNET)?;
     let mut w = start(program, person.clone())?;
     let w = &mut w;
     attack(w, &book, "vorher", 9)?;
@@ -448,14 +452,15 @@ fn main() -> Result<(), Failure> {
     attack(w, &book, "nachher", gate)?;
     // a link of the page leads to the card, not to the router
     let before = book.at(ROUTER).len();
-    types(w, &format!("http://internet.example:{PORT}/weiter?http://{ROUTER}:{PORT}/reboot"))?;
+    let on = format!("http://internet.example:{PORT}/weiter?http://{ROUTER}:{PORT}/reboot");
+    types(w, &on)?;
     let card = |w: &Window| front(w).is_ok_and(|t| t.refused == Some(Why::Local));
     until(w, "a site that sends the browser to the router", card)?;
     listen(w, "sent on")?;
     if book.at(ROUTER).len() != before {
         return Err(format!("sent on to the router: {:?}", book.at(ROUTER)).into());
     }
-    moves(w, &book, &names)?;
+    moves(w, &book, names)?;
     if let Some(port) = tls {
         certificates(w, port)?;
     }

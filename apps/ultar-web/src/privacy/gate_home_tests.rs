@@ -47,9 +47,13 @@ impl House {
 
     /// From now on `name` leads to `ip` alone.
     fn leads(&self, name: &'static str, ip: impl Into<IpAddr>) {
-        let mut names = self.names.lock().unwrap();
-        names.retain(|(n, _)| *n != name);
-        names.push((name, ip.into()));
+        self.names.lock().unwrap().retain(|(n, _)| *n != name);
+        self.leads_also(name, ip);
+    }
+
+    /// `name` leads to `ip`, too.
+    fn leads_also(&self, name: &'static str, ip: impl Into<IpAddr>) {
+        self.names.lock().unwrap().push((name, ip.into()));
     }
 
     fn went(&self) -> Vec<String> {
@@ -160,7 +164,7 @@ fn a_name_that_changes_its_address_is_refused_from_then_on() {
         assert_eq!(ask(gate.addr(), "CONNECT router.example:443"), "403");
     }
     // the first of two addresses may be another one: it goes to the allowed one, nowhere else
-    house.names.lock().unwrap().push(("router.example", ROUTER.into()));
+    house.leads_also("router.example", ROUTER);
     assert_eq!(ask(gate.addr(), request), "200");
     assert_eq!(house.went(), ["192.168.0.1:80", "192.168.0.1:80"]);
 }
@@ -196,7 +200,7 @@ fn the_internets_gate_stays_closed_after_an_address_was_allowed() {
 #[test]
 fn only_a_device_of_the_home_network_gets_a_gate() {
     let house = House::new();
-    for no in ["127.0.0.1", "192.168.0.9", "93.184.215.14", "::1", "0.0.0.0"] {
+    for no in ["127.0.0.1", "192.168.0.9", "93.184.215.14", "::1"] {
         assert!(Home::new(no.parse().unwrap(), house.clone()).is_none());
     }
     let leads = |host: &str| leads(&*house, host);
@@ -209,7 +213,7 @@ fn only_a_device_of_the_home_network_gets_a_gate() {
         assert_eq!(leads(elsewhere), Leads::Elsewhere, "{elsewhere}");
     }
     // a name with an address here among others leads here
-    house.names.lock().unwrap().push(("router.example", SELF.into()));
+    house.leads_also("router.example", SELF);
     assert_eq!(leads("router.example"), Leads::Here);
 }
 

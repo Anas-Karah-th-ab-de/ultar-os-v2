@@ -148,7 +148,8 @@ impl<E: WebEngine> Browser<E> {
     /// device: an address of the internet, or a name that leads there or elsewhere by now.
     pub(super) fn why_not_reached(&self, tab: &Tab) -> Option<Why> {
         let home = &self.outside.home;
-        let gate = self.at_home(tab).and_then(|ip| home.gates.get(&(ip, tab.private)));
+        let key = self.at_home(tab).map(|ip| (ip, tab.private));
+        let gate = key.and_then(|key| home.gates.get(&key));
         let sites = gate.map_or_else(|| self.outside.sites.clone(), Gate::sites);
         let why = sites.why(&crate::url::host_of(&tab.url)?, tab.asked.at)?;
         let leads_out = guard::check(&tab.url) != Err(Blocked::Local);
@@ -299,7 +300,8 @@ impl<E: WebEngine> Browser<E> {
         if answer == SystemAnswer::Deny || !self.wanted(&wish) {
             return self.refresh();
         }
-        let private = self.state.tabs.by_engine(wish.tab).is_some_and(|t| t.private);
+        let tab = self.state.tabs.by_engine(wish.tab);
+        let private = tab.is_some_and(|t| t.private);
         let kept = match answer == SystemAnswer::Always && !private {
             true => Kept::Always,
             false => Kept::Now,
@@ -389,7 +391,8 @@ impl<E: WebEngine> Browser<E> {
         let key = (ip, private);
         if !home.gates.contains_key(&key) {
             let device = Home::new(ip, home.net.clone()?)?;
-            home.gates.insert(key, Gate::start_home(device, pages).ok()?);
+            let gate = Gate::start_home(device, pages).ok()?;
+            home.gates.insert(key, gate);
         }
         home.gates.get(&key).map(|gate| gate.addr().port())
     }
