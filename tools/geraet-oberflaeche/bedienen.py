@@ -69,7 +69,9 @@ def foto(name):
 LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
-        rc, o = roh("lesen"); out = []
+        for _ in range(4):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab: dann noch einmal
+            rc, o = roh("lesen"); out = []
+            if "timed out" not in o: break
         if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
