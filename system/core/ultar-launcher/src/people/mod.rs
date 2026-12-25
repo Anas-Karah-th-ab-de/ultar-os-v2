@@ -27,6 +27,7 @@ pub mod swap;
 
 pub(crate) use answer::{answer, ask_who, personal};
 
+use crate::clean::Owner;
 use crate::config::Config;
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -142,10 +143,14 @@ impl People {
         matches!(self.gate, Gate::Free | Gate::Open)
     }
 
-    /// Whether `uid` is in front (everybody, where nobody is told apart).
-    pub(crate) fn is_uid_in_front(&self, uid: u32) -> bool {
-        let same = |p: &Person| p.uid == uid;
-        !self.told_apart() || (self.gate == Gate::Open && self.front.as_ref().is_some_and(same))
+    /// Which files in place a clean-up for `uid` may take: those of their user id where nobody is
+    /// told apart, otherwise all of them while they are in front (`None`: they are not).
+    pub(crate) fn cleaned_for(&self, uid: u32) -> Option<Owner> {
+        if !self.told_apart() {
+            return Some(Owner::Only(uid));
+        }
+        let in_front = self.front.as_ref().is_some_and(|p| p.uid == uid);
+        (in_front && self.gate == Gate::Open).then_some(Owner::InPlace)
     }
 
     /// Whether what happens once for a person who signed in may happen for `user`: they are in
