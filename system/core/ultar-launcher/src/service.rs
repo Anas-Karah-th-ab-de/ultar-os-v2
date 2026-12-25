@@ -56,6 +56,8 @@ const START_THREADS: usize = 4;
 const START_QUEUE: usize = 16;
 /// The app whose window is the picker of files (`launcher.pick`).
 pub(crate) const PICKER_APP: &str = "files";
+/// The shell's identity: the desktop and the phone.
+const SHELL: &str = "system.shell";
 
 /// Answers `launcher.start` on threads of their own, so a slow cell start
 /// never holds up `stop`, `list` or `revoke` on the bus thread (review
@@ -256,6 +258,10 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
             let identity = crate::rightsfile::bus_identity(app);
             launcher.handover.opened_with(&identity, uri);
             launcher.say_used();
+        }
+        // the shell has no window to say it in; every other caller has
+        if let (Err(error), SHELL) = (&started, &*caller) {
+            launcher.start_refused(app, s.role, *error);
         }
         started.map_err(code)
     })

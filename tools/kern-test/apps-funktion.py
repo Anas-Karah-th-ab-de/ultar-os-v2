@@ -1128,16 +1128,22 @@ def traces(m, app, uid):
            [f"in group: {g}" for g in groups]
 
 
+def kill(m, app, signal):
+    """Ends the running app with this signal; its user."""
+    now = m.state(app)
+    pid, uid = now["pid"], now["uid"]
+    # the launcher names the cell's first process, which waits for the app: the app is its child
+    # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
+    inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
+    m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+    return uid
+
+
 def crash(m, app, empty):
     said = []
     for signal in ("SEGV", "KILL"):
         m.start(app)
-        now = m.state(app)
-        pid, uid = now["pid"], now["uid"]
-        # the launcher names the cell's first process, which waits for the app: the app is its child
-        # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
-        inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
-        m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+        uid = kill(m, app, signal)
         m.wait(f"{signal}: the launcher still says it runs",
                lambda: m.state(app)["state"] not in ("running", "starting", "stopping"))
         said.append(m.state(app).get("signal", "?"))

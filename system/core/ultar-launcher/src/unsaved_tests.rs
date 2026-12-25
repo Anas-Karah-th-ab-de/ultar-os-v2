@@ -13,18 +13,18 @@ use ultar_bus::messages::notify::{PostReply, SERVICE};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_service::log::Logger;
 
-const OFFICE: &str = "foreign.deb-office";
+pub(crate) const OFFICE: &str = "foreign.deb-office";
 const MANIFEST: &str = "id = \"foreign.deb-office\"\nversion = \"1.0-1\"\nkind = \"compat-deb\"\n\
     exec = \"/usr/bin/office\"\nargs = []\nname = \"Büro\"\npackage = \"office\"\n\
     [permissions]\nnetwork = \"none\"\nfiles = []\n[foreign]\nlan = false\n";
 const SOON: Duration = Duration::from_secs(10);
 
-struct Device {
+pub(crate) struct Device {
     dir: PathBuf,
-    launcher: Arc<Launcher>,
+    pub(crate) launcher: Arc<Launcher>,
     _broker: Broker,
     /// What the notification service was asked to show.
-    posts: mpsc::Receiver<Post>,
+    pub(crate) posts: mpsc::Receiver<Post>,
 }
 
 fn connect(dir: &Path, who: &str) -> Client {
@@ -33,7 +33,7 @@ fn connect(dir: &Path, who: &str) -> Client {
 
 impl Device {
     /// With the program installed; `heard`: the notification service is there.
-    fn new(tag: &str, heard: bool) -> Self {
+    pub(crate) fn new(tag: &str, heard: bool) -> Self {
         let dir = format!("ulaunch-unsaved-{tag}-{}", std::process::id());
         let dir = std::env::temp_dir().join(dir);
         let _ = std::fs::remove_dir_all(&dir);

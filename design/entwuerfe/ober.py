@@ -61,7 +61,8 @@ def board(rows):
 
 # ---------- the texts of the built surface ----------
 HOMES = {'settings': 'apps/ultar-settings', 'keys': 'system/core/ultar-settingsd', 'web': 'apps/ultar-web',
-         'calendar': 'apps/ultar-calendar', 'desk': 'platform/ultar-desktop', 'files': 'apps/ultar-files'}
+         'calendar': 'apps/ultar-calendar', 'desk': 'platform/ultar-desktop', 'files': 'apps/ultar-files',
+         'launcher': 'system/core/ultar-bus/locales/launcher/'}  # (with a “/” at the end: the folder of the files itself)
 _texts = {}
 
 
@@ -69,7 +70,8 @@ def texts(home, lang):
     """key -> text (or form -> text, for a number) of a language file."""
     if (home, lang) not in _texts:
         out_, forms = {}, None
-        for line in open(os.path.join(REPO, HOMES[home], 'locales', lang + '.ftl'), encoding='utf-8'):
+        folder = HOMES[home] if HOMES[home].endswith('/') else HOMES[home] + '/locales'
+        for line in open(os.path.join(REPO, folder, lang + '.ftl'), encoding='utf-8'):
             if forms is not None and (m := re.match(r'\s+\*?\[(\w+)\] (.*)', line)):
                 forms[m.group(1)] = m.group(2).strip()
             elif m := re.match(r'([a-z][\w.-]*) = (.*)', line):

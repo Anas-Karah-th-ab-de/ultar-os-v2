@@ -383,6 +383,9 @@ impl DesktopApp {
                     self.shell.d.notes.post_local(&app, now);
                     self.rebuild(Outcome::surfaces())?;
                 }
+                Err(PortError::NotStarted) => {
+                    eprintln!("ultar-desktop: launch {app}: not started by the launcher");
+                }
                 // No answer in time: the launcher is there and may still start it (its
                 // window comes); the bar stays usable.
                 Err(PortError::Slow) => {
