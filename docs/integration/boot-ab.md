@@ -398,6 +398,8 @@ fails with ENOSPC.
 The anchor in a hardware TPM: `python3 tools/kern-test/tpmnv.py --geraet [least floor]`, as root under the Linux of the same
 computer (`/dev/tpmrm0`), reads both indices and judges them by the loader's attributes; nothing is written (`--selbsttest`: on a
 swtpm, run by `secureboot.sh`; empty, half made, foreign indices and a floor below the one asked for are red).
+**Device, 2026-12-25** (Beelink GTi15, Intel PTT, installed and started with a package of version 9018, read under Ubuntu):
+`TPM of INTC`, counter 9019 (`0x22060014`), base 1 (`0x22062804`), `TPM-ANKER: ALLES OK (INTC, floor 9018)`.
 
 The loader's write-back cut: kill points are timed from the firmware's "BdsDxe: starting" line; whether a cut
 fell before, during or after the table write is not observable from outside, the gate checks the invariant (one
@@ -416,7 +418,8 @@ trial start and a fallback were not run on a device.
 ## Open
 
 * OFFEN-PLAN P3.1 – Secure Boot: built and tested in QEMU, release signing built (`secure-boot.md`); enrolment on a device, real release keys, `dbx`.
-* OFFEN-PLAN P3.3 – TPM anchor run in QEMU only (swtpm), not on a hardware TPM; clearing both halves lowers it.
+* OFFEN-PLAN P3.3 – clearing both halves of the anchor (variable store and TPM) lowers the floor; on a hardware TPM the anchor is made and read
+  (Intel PTT, 2026-12-25), a cleared variable store was only tried in QEMU.
 * OFFEN-PLAN P3.5 – the rescue floor is only in the UEFI variable.
 * OFFEN-PLAN P3.4 – key ceremony (offline root) by the owner; roots and revocation list change only with a new loader.
 
