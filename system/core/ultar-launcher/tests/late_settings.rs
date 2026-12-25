@@ -9,9 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Get, GetReply, PersonValues, SettingValue};
-use ultar_bus::{
-    Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
-};
+use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
 use ultar_launcher::follow;
 use ultar_service::{Lifecycle, StopCause};
 

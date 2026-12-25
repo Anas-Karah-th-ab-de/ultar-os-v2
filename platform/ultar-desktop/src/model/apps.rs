@@ -421,7 +421,11 @@ const SYSTEM_SENDERS: [(&str, &str, IconId); 11] = [
     ("org.ultar.session", "desk.note.app.session", IconId::Lock),
     ("org.ultar.screend", "desk.app.remote", IconId::ScreenShare),
     ("system.modeld", "desk.note.app.modeld", IconId::Spark),
-    ("tech.code-craft.account", "desk.note.app.account", IconId::User),
+    (
+        "tech.code-craft.account",
+        "desk.note.app.account",
+        IconId::User,
+    ),
 ];
 
 /// Icon and name of the app `id` wherever the shell names one (notifications, the lock
