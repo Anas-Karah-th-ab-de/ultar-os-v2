@@ -35,6 +35,25 @@ pub fn format_size(bytes: u64, translator: &Translator) -> String {
     translator.t_args(SIZE_KEYS[unit], &[("value", Arg::Str(&value))])
 }
 
+/// The name a drive is shown with, the same everywhere: its `label`; without one what it is (`kind`: `usb`, `card` or
+/// `disk`, `DriveKind::word`) and how big (0 bytes: not known). Never the kernel's name of a partition.
+pub fn drive_name(kind: &str, label: &str, bytes: u64, translator: &Translator) -> String {
+    let label = label.trim();
+    if !label.is_empty() {
+        return String::from(label);
+    }
+    let (sized, plain) = match kind {
+        "usb" => ("drive.usb", "drive.usb.plain"),
+        "card" => ("drive.card", "drive.card.plain"),
+        _ => ("drive.disk", "drive.disk.plain"),
+    };
+    if bytes == 0 {
+        return translator.t(plain).into_owned();
+    }
+    let size = format_size(bytes, translator);
+    translator.t_args(sized, &[("size", Arg::Str(&size))])
+}
+
 /// Formats a percentage, e.g. `85%` (German: `85 %`).
 pub fn format_percent(percent: i64, translator: &Translator) -> String {
     let value = format_int(percent, translator.lang());
@@ -45,6 +64,21 @@ pub fn format_percent(percent: i64, translator: &Translator) -> String {
 mod tests {
     use super::*;
     use crate::lang::Lang;
+
+    #[test]
+    fn a_drive_has_its_label_or_its_kind_and_size() {
+        let name = |lang, kind, label, bytes| drive_name(kind, label, bytes, &Translator::new(lang));
+        assert_eq!(name(Lang::Ar, "usb", " STICK ", 1 << 30), "STICK");
+        let stick = |lang| name(lang, "usb", "", 32 << 30);
+        assert_eq!(stick(Lang::Ar), "ذاكرة USB بسعة 32.0 غيغابايت");
+        assert_eq!(stick(Lang::En), "USB drive 32.0 GB");
+        assert_eq!(stick(Lang::De), "USB-Speicher 32,0 GB");
+        assert_eq!(name(Lang::Ar, "card", "", 0), "بطاقة ذاكرة");
+        assert_eq!(name(Lang::En, "card", " ", 0), "Memory card");
+        assert_eq!(name(Lang::De, "card", "", 0), "Speicherkarte");
+        assert_eq!(name(Lang::De, "disk", "", 1 << 40), "Festplatte 1,0 TB");
+        assert_eq!(name(Lang::En, "disk", "", 0), "Disk");
+    }
 
     #[test]
     fn sizes_pick_a_fitting_unit() {

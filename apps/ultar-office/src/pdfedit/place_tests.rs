@@ -54,6 +54,10 @@ fn ink_is_moved_with_its_strokes_and_leaves_its_old_place() {
     let after = marks_of(&out).pieces;
     assert_eq!(after.len(), 1, "moved, not copied");
     assert!(near(after[0].rect, to) && after[0].id == piece.id);
+    // one that was taken off its page is still in the file, but it is not put back by a move
+    let (page, id) = (piece.page, piece.id);
+    let gone = update(&arc(out), &[Change::Remove { page, id }], STAMP).expect("gone");
+    assert_eq!(place(&gone, &piece, to), Err(EditError::Missing));
 }
 
 #[test]

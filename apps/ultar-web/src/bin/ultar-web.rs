@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_web::app::{Browser, FilesApp, Paths};
+use ultar_web::app::{Browser, BusFiles, FilesApp, Handoff, Paths};
 use ultar_web::engine::choice::{choose, Engine};
 use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
@@ -209,15 +209,18 @@ fn show<E: WebEngine>(
         ultar_ui::Size::new(992.0, 584.0),
         tr,
     )?;
-    let files = Box::new(FilesApp {
-        program: PathBuf::from("/usr/bin/ultar-files"),
-    });
+    let bus = std::env::var_os("ULTAR_BUS_SOCKET").map(PathBuf::from);
+    let files: Box<dyn Handoff> = match &bus {
+        Some(socket) => Box::new(BusFiles::new(socket.clone())),
+        None => Box::new(FilesApp {
+            program: PathBuf::from("/usr/bin/ultar-files"),
+        }),
+    };
     // the TV image: arrows, OK and Back of a remote control operate the window too
     let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
-    if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
-        let socket = PathBuf::from(bus);
+    if let Some(socket) = bus {
         // a page's file field: the Files window chooses, the file comes open (launcher.pick)
         let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
         browser = browser

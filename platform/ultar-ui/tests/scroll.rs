@@ -10,8 +10,8 @@ use ultar_ui::event::{ActionKind, Event, Key, PointerButton};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::{ColorRole, ThemeKind, DARK};
 use ultar_ui::ui::{NodeId, Role, Ui};
-use ultar_ui::widgets::{Button, Label, Scroll, Select, Slider};
-use ultar_ui::{Lang, Point, Size};
+use ultar_ui::widgets::{Button, Dialog, Label, Scroll, Select, Slider};
+use ultar_ui::{Lang, Point, Rect, Size};
 
 const SURFACE: Size = Size::new(720.0, 420.0);
 
@@ -471,4 +471,31 @@ fn a_press_on_a_half_visible_widget_does_not_move_the_content() {
     common::shift_tab(&mut ui);
     assert_eq!(ui.focused(), Some(g.checkbox));
     assert!(ui.rect(g.checkbox).unwrap().y >= view.y);
+}
+
+/// A dialog with a long part that scrolls and a button below it, in a window `high` points high:
+/// the rectangles of the part and the button.
+fn long_dialog(high: f32) -> (Rect, Rect) {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(720.0, high));
+    let root = ui.root();
+    let dialog = ui.add(root, Dialog::new(Label::data("Long"))).unwrap();
+    let part = ui.add(dialog, Scroll::new()).unwrap();
+    for i in 0..12 {
+        let row = Button::new(Label::data(&format!("Choice {i}")));
+        ui.add(part, row).unwrap();
+    }
+    let ok = ui.add(dialog, Button::new(Label::data("OK"))).unwrap();
+    ui.open_dialog(dialog).unwrap();
+    ui.layout();
+    (ui.rect(part).unwrap(), ui.rect(ok).unwrap())
+}
+
+#[test]
+fn a_dialog_in_a_low_window_scrolls_its_long_part_and_keeps_the_buttons() {
+    let (whole, ok) = long_dialog(900.0);
+    assert!(whole.h >= 12.0 * 32.0, "all of it is shown: {whole:?}");
+    assert!(ok.y >= whole.y + whole.h);
+    let (part, ok) = long_dialog(300.0);
+    assert!(part.h > 0.0 && part.h < whole.h, "it gives way: {part:?}");
+    assert!(ok.y >= part.y + part.h && ok.y + ok.h <= 300.0, "{ok:?}");
 }

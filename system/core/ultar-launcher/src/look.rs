@@ -89,6 +89,11 @@ impl Look {
         true
     }
 
+    /// The language's tag (the schema's default while none is known).
+    pub fn lang(&self) -> &str {
+        self.lang.as_deref().unwrap_or("ar")
+    }
+
     /// The environment of an app (only what is known).
     pub fn env(&self) -> Vec<(String, String)> {
         let mut env = Vec::new();

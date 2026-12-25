@@ -334,3 +334,77 @@ fn forgetting_needs_the_tap_and_only_settings_may_ask() {
         assert!(!ultar_dialog_core::may_ask_forget(other), "{other}");
     }
 }
+
+/// An ordinary step of the helper (`sysdialog.consent`): "Allow" is a yes with a grant for it,
+/// "Deny" and the dimmed part are none, and there is no password field.
+#[test]
+fn the_helpers_step_is_allowed_or_denied_with_a_tap() {
+    use ultar_bus::messages::sysdialog::{ActionSubject, AskConsent, AuthResult};
+    let step = ActionSubject::new("open_app", &[("app", "editor")]);
+    let ask = Question::Consent(AskConsent {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        subject: step.clone(),
+        why: None,
+    });
+    let mut d = Dialogs::default();
+    for (click, result) in [
+        (DialogClick::Accept, AuthResult::Authorized),
+        (DialogClick::Safe, AuthResult::Cancelled),
+    ] {
+        d.ask(1, ask.clone(), 0);
+        let effects = tap(&mut d, click);
+        let [DialogEffect::Reply(1, Answer::Authenticate(reply))] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(reply.result, result);
+        let digest = reply.grant.map(|g| g.digest);
+        assert_eq!(digest, (click == DialogClick::Accept).then(|| step.digest()));
+    }
+}
+
+/// "Was that you?" (`sysdialog.owner`): "Confirm" hands over what was typed as the PIN of the
+/// person in front, the rest of the sheet says that nobody was there.
+#[test]
+fn was_that_you_checks_the_pin_of_the_person_in_front() {
+    use ultar_bus::messages::auth::{Method, Outcome, Secret, UserInfo};
+    use ultar_bus::messages::sysdialog::{AskOwner, AuthResult, AuthenticateReply, Doubt};
+    let ask = || {
+        Question::Owner(AskOwner {
+            doubt: Doubt::Voice,
+        })
+    };
+    let answer = |id, result| {
+        let reply = AuthenticateReply::plain(result);
+        vec![DialogEffect::Reply(id, Answer::Authenticate(reply))]
+    };
+    let mut d = Dialogs {
+        owner: Some(UserInfo {
+            name: "sara".into(),
+            display_name: "Sara".into(),
+            has_pin: true,
+            admin: false,
+        }),
+        ..Dialogs::default()
+    };
+    d.ask(1, ask(), 0);
+    assert_eq!(
+        choose(&mut d, DialogClick::Authenticate, 0),
+        Choice::Submit,
+        "the program takes the PIN out of the field"
+    );
+    let effects = d.submit_password(Secret::new("4711".into()), 0);
+    assert!(matches!(
+        effects.as_slice(),
+        [DialogEffect::Verify { user, method: Method::Pin, .. }] if user == "sara"
+    ));
+    assert_eq!(
+        d.verified(Some(Outcome::Granted), 0),
+        answer(1, AuthResult::Authorized)
+    );
+    d.ask(2, ask(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        answer(2, AuthResult::Cancelled)
+    );
+}

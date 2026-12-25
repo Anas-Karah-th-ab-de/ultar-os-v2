@@ -17,12 +17,13 @@ use crate::model::Mobile;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+use ultar_bus::messages::agent_words;
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
@@ -119,6 +120,8 @@ pub struct Link {
     zone: String,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
+    /// `shell.person` as last told: whose home screen this is (the lock screen waits for it).
+    person: Kept<ShellPerson>,
     /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
     look: super::look::Follow,
     /// Answers of the network service that took their time.
@@ -165,6 +168,7 @@ impl Link {
             brightness: None,
             zone: super::tz::DEFAULT.into(),
             shown: Kept::default(),
+            person: Kept::default(),
             look: super::look::Follow::default(),
             net_tx,
             net_rx,
@@ -177,6 +181,12 @@ impl Link {
     pub fn show(&mut self, windows: &[ShellWindow]) {
         self.shown
             .set(&self.client, super::bus_map::shown_apps(windows));
+    }
+
+    /// The first picture for `user` (`None`: nobody) is drawn: the lock may lift for them.
+    pub fn drawn_for(&mut self, user: &Option<String>) {
+        let user = user.clone();
+        self.person.set(&self.client, ShellPerson { user });
     }
 
     /// The time zone's name.
@@ -215,6 +225,7 @@ impl Link {
     pub fn poll(&mut self, m: &mut Mobile, tr: &Translator) -> bool {
         // told again where a restarted broker does not have it (one comparison otherwise)
         self.shown.flush(&self.client);
+        self.person.flush(&self.client);
         let mut changed = self.ask_again(m, tr);
         let t = &self.topics;
         while let Some(n) = next(&t.net) {
@@ -276,8 +287,11 @@ impl Link {
                     m.wifi.joined(&ssid, outcome);
                 }
                 NetAnswer::Helper(text) => {
-                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
-                    m.status.assistant.question.answer = Some(words);
+                    let say = |t: &ultar_bus::Text| {
+                        super::bus_map::text_of(t, tr).unwrap_or_default()
+                    };
+                    let parts = text.map(|t| agent_words::parts(&t, &say));
+                    m.status.assistant.question.answer = Some(parts);
                 }
             }
         }
@@ -426,12 +440,26 @@ impl Link {
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
             | Effect::Theme(_)) => self.run_quick(e),
-            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
-            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
-            Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
+            e @ (Effect::Restart | Effect::PowerOff | Effect::LockNow | Effect::SignOut) => {
+                self.leave(e)
+            }
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The effects of the power menu.
+    fn leave(&self, effect: &Effect) -> Result<(), ultar_bus::BusError> {
+        let c = &self.client;
+        match effect {
+            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
+            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
+            Effect::SignOut => {
+                super::bus_topics::sign_out(c.clone());
+                Ok(())
+            }
+            _ => c.call(&lock::Lock {}, CALL).map(|_| ()),
+        }
     }
 
     /// The effects of the Wi-Fi list and the theme tile.

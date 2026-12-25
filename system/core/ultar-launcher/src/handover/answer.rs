@@ -71,7 +71,7 @@ impl Handover {
     /// Answers `file_ticket`, `file_send`, `file_receive`, `file_keep`, `pick`,
     /// `pick_ticket`, `pick_place`, `file_offer`, `file_offer_arm`, `file_discard`,
     /// `save_begin` and `save_end`.
-    pub fn answer(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
+    pub fn answer(&self, request: IncomingRequest, start_picker: &StartPicker<'_>) {
         let _ = match request.method() {
             "file_offer" => Self::respond_fd::<FileOffer>(request, |caller, call, fd| {
                 self.offer(caller, &call.service, fd)

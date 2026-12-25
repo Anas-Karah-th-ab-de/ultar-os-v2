@@ -2,7 +2,7 @@
 //! system dialog, the screen's text only as data, an answer also without a model.
 
 use super::*;
-use crate::toolbox_more::{FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
+use crate::toolbox_sight::{FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
 use crate::tools;
 use std::cell::RefCell;
 

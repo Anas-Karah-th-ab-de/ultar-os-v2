@@ -91,6 +91,8 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          reading the state first does not do it. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
+         You install, update and remove no app of the Store: offer to open its page there, where \
+         the person does it. \
          Never work out a number yourself: use calculate and say its result. \
          Never invent a tool. When a tool fails, read why, correct the arguments or use another \
          tool; when only a part can be done, do that part and name exactly what stands in the way \
@@ -220,6 +222,14 @@ fn cut_off(answer: &str) -> Option<String> {
 
 /// What the model's answer means; `None` when it kept to no form.
 pub fn read(answer: &str) -> Option<Move> {
+    let mut read = form_of(answer)?;
+    if let Move::Use(call) = &mut read {
+        crate::place::settle(call);
+    }
+    Some(read)
+}
+
+fn form_of(answer: &str) -> Option<Move> {
     // a model that thinks aloud all the same: what it thought is no answer, and a tool named
     // there is not used
     let answer = answer.rsplit("</think>").next()?;

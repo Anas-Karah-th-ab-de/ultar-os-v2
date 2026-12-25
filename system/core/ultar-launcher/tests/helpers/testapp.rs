@@ -7,6 +7,7 @@
 //! ultar-launcher-testapp run                   print "TESTAPP running", then wait to be stopped
 //! ultar-launcher-testapp window                as `info`, then wait to be stopped (one second with the URI trash:///short)
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
+//! ultar-launcher-testapp notes                 write a note (trash:///note-<x>), say what it finds
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
 //!                               [--person-files DIR] [--see-processes]
@@ -61,6 +62,35 @@ fn run() {
     }
 }
 
+/// The notes in `dir`, by name.
+fn notes_in(dir: &str) -> String {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut names: Vec<String> = entries
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("note-"))
+        .collect();
+    names.sort();
+    names.join(",")
+}
+
+/// One person's things as an app sees them: its own data and the person's documents. The notes
+/// written before by the same person are there, those of another person never.
+fn notes() {
+    let documents = std::env::var("ULTAR_AREAS").unwrap_or_default() + "/documents";
+    let uri = std::env::var("ULTAR_OPEN_URI").unwrap_or_default();
+    if let Some(note) = uri.strip_prefix("trash:///") {
+        for dir in [".", &documents] {
+            let _ = std::fs::write(format!("{dir}/{note}"), note);
+        }
+    }
+    out(&format!(
+        "NOTES data=[{}] documents=[{}]",
+        notes_in("."),
+        notes_in(&documents)
+    ));
+    run();
+}
+
 mod attack;
 
 fn main() {
@@ -75,6 +105,7 @@ fn main() {
             }
             run();
         }
+        Some("notes") => notes(),
         Some("exit") => std::process::exit(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
         Some("crash") => std::process::abort(),
         Some("attack") => std::process::exit(attack::main(&args[1..])),

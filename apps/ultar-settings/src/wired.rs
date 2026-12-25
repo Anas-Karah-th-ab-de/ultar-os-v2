@@ -158,6 +158,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("assistant.see_screen", "agentd"),
     // the helper's figure over every window (HL-1)
     ("assistant.figure", "shell"),
+    ("assistant.glow", "shell"),
+    ("assistant.suggest", "agentd"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),
     ("assistant.reach.settings", "agentd"),

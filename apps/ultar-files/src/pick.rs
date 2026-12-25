@@ -14,10 +14,26 @@ pub struct Pick {
     pub purpose: Purpose,
     /// The requester's ticket.
     pub ticket: String,
+    /// The app that asked, as the launcher named it in the address (its id).
+    pub asker: Option<String>,
     /// "Save as": the name of the new file (suggested by the request, changed by the person).
     pub name: String,
     /// A choice this window asks for itself (no requester, nothing goes to the launcher).
     pub local: Option<Local>,
+    /// The only places offered: names of areas and `removable` for the drives, as the launcher
+    /// named them for an app that can use no other place (`None`: all).
+    pub within: Option<Vec<String>>,
+}
+
+impl Pick {
+    /// Whether the area `area` is offered.
+    pub fn offers(&self, area: &AreaId) -> bool {
+        let name = match area {
+            AreaId::Drive(_) => "removable".to_owned(),
+            other => other.dir_name(),
+        };
+        self.within.as_ref().is_none_or(|w| w.contains(&name))
+    }
 }
 
 /// What a folder choice of the window itself is for.
@@ -40,10 +56,32 @@ pub fn choose_folder(s: &mut State, local: Local) -> Vec<Effect> {
     s.outside.pick = Some(Pick {
         purpose: Purpose::Folder,
         ticket: String::new(),
+        asker: None,
         name: String::new(),
         local: Some(local),
+        within: None,
     });
     crate::update::go(s, start)
+}
+
+/// The name shown for the app that asks: an app of the system by its name in the person's
+/// language, any other by its id (the launcher's word, never the app's own).
+pub fn asker_name(tr: &ultar_i18n::Translator, id: &str) -> String {
+    let key = format!("files.asker.{id}");
+    match tr.try_t(&key) {
+        Some(name) => name.into_owned(),
+        None => crate::outer::app_name(id),
+    }
+}
+
+/// What the asking app gets, said beside the choice (`None`: nobody asked, or a folder).
+pub fn said_for(pick: &Pick) -> Option<(&'static str, &str)> {
+    let key = match pick.purpose {
+        Purpose::Folder => return None,
+        Purpose::Save => "files.pick.for_save",
+        Purpose::File | Purpose::Edit => "files.pick.for",
+    };
+    pick.asker.as_deref().map(|app| (key, app))
 }
 
 /// The folder `to` was chosen for `local`.
@@ -58,7 +96,7 @@ pub fn local_chosen(local: Local, to: Loc) -> Vec<Effect> {
 /// and never a link (it could point anywhere).
 pub fn target(s: &State) -> Option<Loc> {
     let pick = s.outside.pick.as_ref()?;
-    if s.in_trash() || s.error.is_some() {
+    if s.in_trash() || s.error.is_some() || !pick.offers(&s.folder.area) {
         return None;
     }
     match pick.purpose {
@@ -83,7 +121,9 @@ pub fn target(s: &State) -> Option<Loc> {
 /// Whether handing over `loc` would replace a file that is there ("Save as").
 pub fn replaces(s: &State, loc: &Loc) -> bool {
     let save = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::Save);
-    save && loc.name().is_some_and(|name| s.item(name).is_some())
+    let unseen = &s.sides.over.unseen;
+    let there = |name: &str| s.item(name).is_some() || unseen.iter().any(|n| n == name);
+    save && loc.name().is_some_and(there)
 }
 
 /// "Choose" / "Save here": the choice goes out, or first the question whether the file there is
@@ -168,8 +208,10 @@ mod tests {
         s.outside.pick = Some(Pick {
             purpose,
             ticket: "0123456789abcdef".into(),
+            asker: None,
             name: String::new(),
             local: None,
+            within: None,
         });
         for (name, kind) in [
             ("a.pdf", Kind::File),
@@ -223,6 +265,25 @@ mod tests {
         assert_eq!(target(&s), None);
     }
 
+    /// An app that works with paths can use nothing outside its own areas (OFFEN-PLAN 9.2d).
+    #[test]
+    fn a_place_that_is_not_offered_is_no_answer() {
+        let mut s = state(Purpose::Save);
+        let within = |s: &mut State, names: &[&str]| {
+            let names = names.iter().map(|n| (*n).to_owned()).collect();
+            let pick = s.outside.pick.as_mut().unwrap();
+            (pick.name, pick.within) = ("neu.docx".into(), Some(names));
+        };
+        within(&mut s, &["documents", "removable"]);
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Drive("USB".into()));
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Pictures);
+        assert_eq!(target(&s), None);
+        within(&mut s, &["media-pictures"]);
+        assert!(target(&s).is_some());
+    }
+
     #[test]
     fn answers_name_the_place_for_apps_and_for_services() {
         let loc = Loc::root(AreaId::Documents).child("عقود 1").unwrap();
@@ -238,7 +299,7 @@ mod tests {
             name: "USB".into(),
             uri: "file:///run/ultar/media/u/USB".into(),
             area: AreaId::Drive("USB".into()),
-            internal: false,
+            ..Drive::default()
         };
         let on = Loc::root(usb.area.clone()).child("m").unwrap();
         assert_eq!(

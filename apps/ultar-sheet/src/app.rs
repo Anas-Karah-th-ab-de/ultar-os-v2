@@ -403,6 +403,8 @@ impl SheetApp {
                 px,
             )
             .map_err(|_| UiError::InvalidSize)?;
+        let said = crate::said::said(&mut self.core, &frame);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, canvas)
     }
 

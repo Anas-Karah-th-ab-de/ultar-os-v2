@@ -11,7 +11,7 @@ use ultar_bus::messages::agent::{Answer, Ask, Reach, ACT_KEY};
 use ultar_bus::messages::launcher::{InstanceState, Role, Start, StartReply};
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -21,10 +21,10 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
-subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "settings.person", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
-        "office.tools", "office.read", "office.change"]
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "sysdialog.consent", "launcher.start",
+        "office.tools", "office.describe", "office.read", "office.change"]
 
 [[rule]]
 identity = "app.office-suite"
@@ -162,7 +162,7 @@ pub fn serve_settings(world: &World) {
 pub fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(ask) = request.decode::<Authenticate>() {
+        if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
             let shown = ask.clone();
             let mut asked = s.asked_to_confirm.lock().unwrap();
             asked.push((ask.action.key, ask.action.args));
@@ -229,6 +229,7 @@ pub fn bench(tag: &str, installed: bool, idle_s: u64, time_ms: u64) -> Bench {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     let state_dir = world.subdir("agent-state");
@@ -293,14 +294,7 @@ pub fn use_tool(helper_tool: &str, tool: &str, place: &str, args: &str) -> Strin
 /// Asks with the model saying `first` and then answering; waits first until the helper
 /// thinks with a model.
 pub fn ask(b: &Bench, first: &str) -> Answer {
-    let script = [first.to_owned(), "{\"say\":\"ok\"}".to_owned()];
-    let mut answer = None;
-    assert!(wait_until(WAIT, || {
-        *b.seen.script.lock().unwrap() = script.to_vec();
-        answer = call(&b.shell, &Ask::new("my document")).ok();
-        answer.as_ref().is_some_and(|a| !a.steps.is_empty())
-    }));
-    answer.unwrap()
+    ask_all(b, &[first.to_owned(), "{\"say\":\"ok\"}".to_owned()])
 }
 
 pub fn document(b: &Bench) -> String {
@@ -318,9 +312,31 @@ pub fn told(b: &Bench) -> String {
     b.seen.prompts.lock().unwrap().last().cloned().unwrap()
 }
 
-/// The arguments of every run of the office program so far.
+/// The arguments of every run of the office program that could reach a document. (Asked for
+/// its tools only, it gets no folder: that run is left out.)
 pub fn runs(b: &Bench) -> Vec<Vec<String>> {
     let log = std::fs::read_to_string(b.world.dir.join("runs.log")).unwrap_or_default();
-    let run = |line: &str| line.split('\t').map(str::to_owned).collect();
-    log.lines().map(run).collect()
+    let run = |line: &str| -> Vec<String> { line.split('\t').map(str::to_owned).collect() };
+    let runs = log.lines().map(run);
+    runs.filter(|run| run.iter().any(|a| a == "--allow-dir"))
+        .collect()
+}
+
+/// The runs that could change one.
+pub fn changing(b: &Bench) -> Vec<Vec<String>> {
+    let mut runs = runs(b);
+    runs.retain(|run| run.iter().all(|a| a != "--read-only"));
+    runs
+}
+
+/// Asks with the model saying all of `script`, one line for each turn; waits first until the
+/// helper thinks with a model.
+pub fn ask_all(b: &Bench, script: &[String]) -> Answer {
+    let mut answer = None;
+    assert!(wait_until(WAIT, || {
+        *b.seen.script.lock().unwrap() = script.to_vec();
+        answer = call(&b.shell, &Ask::new("my document")).ok();
+        answer.as_ref().is_some_and(|a| !a.steps.is_empty())
+    }));
+    answer.unwrap()
 }

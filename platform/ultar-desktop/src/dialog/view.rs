@@ -45,6 +45,11 @@ pub fn asker_name(raw: &str, tr: &Translator) -> String {
     name
 }
 
+/// A text of another service in the person's language.
+pub(super) fn said(text: &ultar_bus::Text, tr: &Translator) -> String {
+    label_of(text, tr).resolve(tr).into_owned()
+}
+
 /// Whether `raw` has the shape of an app id (`org.ultar.camera`): lowercase parts with dots.
 fn is_app_id(raw: &str) -> bool {
     raw.split('.').count() >= 3
@@ -58,13 +63,16 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
         Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
+        Some(Question::Consent(a)) => asker_name(&a.app_name, tr),
         Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
         Some(Question::Print(a)) => asker_name(&a.app_name, tr),
         Some(
             Question::Keep { .. }
             | Question::BtPair(_)
             | Question::Handoff(_)
-            | Question::Forget(_),
+            | Question::Owner(_)
+            | Question::Forget(_)
+            | Question::DrivePassword(_),
         )
         | None => tr.t("dialog.system").into_owned(),
     }
@@ -407,7 +415,10 @@ pub fn build(
         Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Forget(a) => forget(&mut view, root, a)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
-        Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
+        Question::Authenticate(a) => super::secret::auth(&mut view, d, a, now_ms, tr)?,
+        Question::Owner(a) => super::secret::owner(&mut view, d, a, now_ms)?,
+        Question::Consent(a) => super::consent::consent(&mut view, root, a, tr)?,
+        Question::DrivePassword(a) => super::drive::ask(&mut view, d, a, tr)?,
         Question::Keep { value, .. } => keep(
             &mut view,
             value,
@@ -419,62 +430,6 @@ pub fn build(
     let height = view.ui.content_size().h;
     view.ui.set_size(Size::new(WIDTH, height))?;
     Ok(Some(view))
-}
-
-fn auth(
-    view: &mut View,
-    d: &Dialogs,
-    a: &ultar_bus::messages::sysdialog::Authenticate,
-    now_ms: u64,
-    tr: &Translator,
-) -> Result<NodeId, UiError> {
-    let root = view.ui.root();
-    let action = label_of(&a.shown(), tr).resolve(tr).into_owned();
-    let app = asker_name(&a.app_name, tr);
-    let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
-    texts(view, Label::key("dialog.auth.title"), text)?;
-    let name = d
-        .admin
-        .as_ref()
-        .map_or(String::new(), |u| u.display_name.clone());
-    let field = TextField::password(Label::key_with("dialog.auth.password", &[("user", &name)]))
-        .max_len(ultar_bus::messages::auth::MAX_SECRET)
-        .labelled();
-    let field = view.ui.add(root, field)?;
-    view.mark(field, Target::Password);
-    let waiting = d.wrong_until.map_or(0, |t| t.saturating_sub(now_ms));
-    let error = match (d.admin.is_none(), d.wrong_until) {
-        (true, _) => Some(Label::key("dialog.auth.no_admin")),
-        (false, Some(_)) if waiting > 0 => Some(Label::key_with(
-            "lock.error.wait",
-            &[("seconds", &waiting.div_ceil(1000).to_string())],
-        )),
-        (false, Some(_)) => Some(Label::key("lock.error.wrong")),
-        _ => None,
-    };
-    view.ui.set_error(field, error)?;
-    let blocked = d.checking || waiting > 0 || d.admin.is_none();
-    view.ui.set_disabled(field, blocked)?;
-    let row = view
-        .ui
-        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    let cancel = button(
-        view,
-        row,
-        "dialog.cancel",
-        ButtonVariant::Plain,
-        Target::Deny,
-    )?;
-    let ok = button(
-        view,
-        row,
-        "dialog.auth.confirm",
-        ButtonVariant::Primary,
-        Target::Confirm,
-    )?;
-    view.ui.set_disabled(ok, blocked)?;
-    view.ui.set_loading(ok, d.checking)?;
-    Ok(if blocked { cancel } else { field })
 }
 
 fn keep(

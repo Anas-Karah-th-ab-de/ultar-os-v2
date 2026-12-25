@@ -11,6 +11,7 @@ mod compose;
 mod compose_table;
 mod cursor;
 mod grabs;
+pub(crate) mod helper_sign;
 pub mod idle;
 mod input;
 mod key_helpers;
@@ -25,6 +26,8 @@ mod outputs;
 pub mod panel_hide;
 pub mod phone;
 mod picker;
+mod places;
+mod reader;
 mod requests;
 mod session;
 mod shell;
@@ -34,6 +37,7 @@ mod sticky_keys;
 mod tags;
 mod text;
 mod transfer;
+mod tree;
 mod visual;
 mod window;
 mod windows;
@@ -47,9 +51,11 @@ pub use key_repeat::KeyRepeat;
 pub use layers::{Placed, CALL_BAND_PERCENT};
 pub use output_config::{Identify, OutputManagement, Provisional, MAX_QUEUED_SETUPS};
 pub use picker::Picker;
+pub use reader::READER_MS;
 pub use session::{Grant, Session, INDICATOR_MS};
 pub use shell::ShellSession;
 pub use transfer::Transfers;
+pub use tree::{Trees, ANSWER_MS};
 pub use visual::Visual;
 pub use window::Window;
 pub use workspaces::{fit as thumbnail_fit, Workspaces};
@@ -122,6 +128,8 @@ pub struct Client {
     pub capture_masked: bool,
     /// Where its app comes from (the launcher's file by uid, at connect; never the client).
     pub origin: Option<crate::decor_marks::Badge>,
+    /// It answers questions for its operating trees (`TreeRequest::Tell`).
+    pub tells_trees: bool,
 }
 
 impl Client {
@@ -140,6 +148,7 @@ impl Client {
             capture: None,
             capture_masked: false,
             origin: None,
+            tells_trees: false,
         }
     }
 
@@ -365,7 +374,7 @@ impl State {
         let event = Event::Welcome {
             version: PROTOCOL_VERSION,
             transport,
-            rights: c.rights,
+            rights: c.rights.union(Rights::TREES),
             max_buffer_bytes: self.config.limits.client_bytes,
         };
         self.send(client, event);
@@ -389,10 +398,12 @@ impl State {
                 .collect(),
             None => return,
         };
+        self.drag_client_gone(client);
         for key in keys {
             self.destroy_surface(key);
         }
         self.transfers.client_gone(client);
+        self.trees_forget(client);
         self.forget_thumbnail_budget(client);
         let cancelled = self.transfers.take_cancelled();
         for (to, id) in cancelled {
@@ -503,6 +514,7 @@ impl State {
             self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
             self.tags_deadline(),
+            self.trees_deadline(),
         ]
         .into_iter()
         .flatten()

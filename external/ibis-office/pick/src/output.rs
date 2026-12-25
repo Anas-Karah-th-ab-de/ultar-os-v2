@@ -32,7 +32,7 @@ pub struct Answer {
 }
 
 /// One line of the answer: a path without anything that could forge another line.
-fn line(path: &Path) -> Result<&str, FsError> {
+pub(crate) fn line(path: &Path) -> Result<&str, FsError> {
     path.to_str()
         .filter(|p| path.is_absolute() && !p.chars().any(char::is_control))
         .ok_or(FsError::Outside)

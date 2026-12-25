@@ -2308,6 +2308,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-compositor",
+ "ultar-files",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9429,9 +9440,11 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-compositor",
+ "ultar-i18n",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9584,6 +9597,7 @@ name = "ultar-dialog-core"
 version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
+ "serde_json",
  "ultar-bus",
  "ultar-svckit",
 ]
@@ -10092,6 +10106,7 @@ dependencies = [
  "hmac 0.13.0",
  "pbkdf2 0.13.0",
  "serde_json",
+ "sha1 0.11.0",
  "sha2 0.11.1",
  "ultar-brand",
  "ultar-hal-system",
@@ -10342,6 +10357,7 @@ dependencies = [
 name = "ultar-office-pick"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
@@ -10644,6 +10660,7 @@ dependencies = [
 name = "ultar-shell-host"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
@@ -10954,9 +10971,12 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "ultar-bus",
+ "ultar-ext4grow",
  "ultar-hal",
  "ultar-hal-linux",
+ "ultar-luks",
  "ultar-service",
+ "ultar-slots",
  "ultar-svckit",
 ]
 

@@ -9,10 +9,12 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Answer, AskVoice, Brain};
 use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::sysdialog::{AskOwner, AuthResult, AuthenticateReply};
 use ultar_bus::messages::voice::{Enroll, EnrollKind, Phase, SetEnabled, VoiceOutcome, VoiceState};
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TypedSubscription};
 use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
@@ -22,8 +24,8 @@ const POLICY: &str = r#"
 identity = "system.voiced"
 register = ["voice"]
 publish = ["voice.state"]
-subscribe = ["audio.mic", "lock.state"]
-call = ["audio.capture", "audio.play", "agent.ask_voice"]
+subscribe = ["audio.mic", "lock.state", "session.state"]
+call = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
 [[rule]]
 identity = "system.audiod"
@@ -37,6 +39,10 @@ identity = "system.stand_in"
 register = ["agent"]
 
 [[rule]]
+identity = "system.sysdialog"
+register = ["sysdialog"]
+
+[[rule]]
 identity = "system.shell"
 call = ["voice.*"]
 subscribe = ["voice.state", "audio.mic_state"]
@@ -44,6 +50,10 @@ subscribe = ["voice.state", "audio.mic_state"]
 [[rule]]
 identity = "system.lock"
 publish = ["lock.state"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 const WHISPER: &str = r#"#!/usr/bin/env python3
@@ -114,11 +124,14 @@ pub fn word_then_request(base: f32, request: &[f32]) -> Vec<f32> {
 }
 
 /// What was seen: the microphone state the sound server published (every change after the
-/// start, `true` for in use), and what the helper was asked.
+/// start, `true` for in use), what the helper was asked, and how often the system dialog
+/// asked "was that you?" (it waits for `answer`).
 #[derive(Default)]
 pub struct Seen {
     pub capture: Mutex<Vec<bool>>,
     pub asked: Mutex<Vec<(String, bool)>>,
+    pub questions: AtomicUsize,
+    pub answer: Mutex<Option<AuthResult>>,
 }
 
 pub struct Bench {
@@ -138,6 +151,11 @@ impl Bench {
     /// The folder the service takes its speech models from (`--models`).
     pub fn models(&self) -> PathBuf {
         self.dir.join("models")
+    }
+
+    /// `name` signs in on the device (`None`: the person in front signs out).
+    pub fn in_front(&self, name: Option<&str>) {
+        self._world.person_in_front(name);
     }
 
     /// The lock screen on the bench's bus (it says whether the session is locked).
@@ -178,8 +196,21 @@ fn audiod_binary() -> PathBuf {
     .clone()
 }
 
-/// The helper of the bench.
+/// The helper of the bench, and the system dialog with the person before it.
 fn stand_ins(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        if request.decode::<AskOwner>().is_ok() {
+            s.questions.fetch_add(1, Ordering::SeqCst);
+            let mut answer = None;
+            wait_until(Duration::from_secs(50), || {
+                answer = s.answer.lock().unwrap().take();
+                answer.is_some()
+            });
+            let result = answer.unwrap_or(AuthResult::Cancelled);
+            let _ = request.reply(&AuthenticateReply::plain(result));
+        }
+    });
     let s = seen.clone();
     world.serve("system.stand_in", "agent", move |request| {
         if let Ok(ask) = request.decode::<AskVoice>() {
@@ -256,6 +287,7 @@ pub fn bench(tag: &str, install: bool) -> Bench {
             "system.voiced",
             "system.audiod",
             "system.stand_in",
+            "system.sysdialog",
             "system.shell",
             "system.lock",
         ],

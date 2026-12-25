@@ -48,4 +48,17 @@ if echo falsch | "$TOOL" check "$W/b.img" 2>/dev/null; then
   echo "FEHLER: falsches Passwort angenommen"; exit 1
 fi
 echo "ok 2"
+
+echo "== 3: drives and partitions of other systems (OFFEN-PLAN 9.9b, 9.6a), their data through dm-crypt"
+cat > "$W/dm.sh" <<'E'
+#!/bin/sh
+# <image> <passphrase file> <data>: writes the data through dm-crypt
+set -eu
+name="ultar-luks-l$$"
+sudo -n cryptsetup open --key-file "$2" "$1" "$name"
+sudo -n tee "/dev/mapper/$name" < "$3" > /dev/null || { sudo -n cryptsetup close "$name"; exit 1; }
+sudo -n cryptsetup close "$name"
+E
+chmod +x "$W/dm.sh"
+DM="$W/dm.sh" bash tools/kern-test/luks-laufwerke.sh
 echo "LUKS2-Interop: bestanden"

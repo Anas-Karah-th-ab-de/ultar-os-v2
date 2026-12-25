@@ -177,6 +177,17 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         super::clip_origin::REQUEST_OPCODE => super::clip_origin::decode_request(r)?,
         super::marks::MARK_WINDOW | super::marks::SENSOR_MARKS => super::marks::decode(opcode, r)?,
         super::front_window::REQUEST_OPCODE => Request::FrontWindow,
+        super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST => {
+            Request::Tree(super::TreeRequest::decode(opcode, r)?)
+        }
+        super::places::ASK_OPCODE | super::places::PUT_OPCODE => {
+            Request::Places(super::PlacesRequest::decode(opcode, r)?)
+        }
+        super::helper_sign::REQUEST_OPCODE => super::helper_sign::decode(r)?,
+        super::drag::REQUEST_OPCODE => Request::AcceptDrag {
+            surface: surface(r)?,
+            accept: r.bool()?,
+        },
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,

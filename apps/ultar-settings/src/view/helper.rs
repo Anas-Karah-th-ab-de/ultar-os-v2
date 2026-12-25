@@ -7,6 +7,7 @@ use super::{k, section, Cx};
 use crate::action::Act;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::{Entry, StepOutcome, ACT_KEY};
+use ultar_bus::messages::agent_words;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
@@ -15,20 +16,15 @@ use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, Row, Tone};
 /// Most requests shown, newest first.
 pub const MAX_SHOWN: usize = 10;
 
-/// How a request went as a whole: its worst step (`None`: it only answered).
+/// How a request went as a whole, by its answer (`None`: it only answered).
 pub fn verdict(entry: &Entry) -> Option<(&'static str, Tone)> {
-    let has = |outcome| entry.steps.iter().any(|s| s.outcome == outcome);
-    if entry.steps.is_empty() {
-        None
-    } else if has(StepOutcome::NotAllowed) {
-        Some(("app.settings.helper.refused", Tone::Danger))
-    } else if has(StepOutcome::Failed) {
-        Some(("app.settings.helper.failed", Tone::Danger))
-    } else if has(StepOutcome::NotConfirmed) {
-        Some(("app.settings.helper.unconfirmed", Tone::Warning))
-    } else {
-        Some(("app.settings.helper.done", Tone::Success))
-    }
+    let went = agent_words::verdict(Some(&entry.said), &entry.steps)?;
+    Some(match went {
+        StepOutcome::Done => ("app.settings.helper.done", Tone::Success),
+        StepOutcome::NotConfirmed => ("app.settings.helper.unconfirmed", Tone::Warning),
+        StepOutcome::Failed => ("app.settings.helper.failed", Tone::Danger),
+        StepOutcome::NotAllowed => ("app.settings.helper.refused", Tone::Danger),
+    })
 }
 
 /// When it was, as a key and its number: minutes, hours or days ago.

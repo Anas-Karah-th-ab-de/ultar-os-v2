@@ -1,16 +1,36 @@
 //! Another person is in front ([`crate::person`], OFFEN-PLAN 5.3a): the helper turns to what it
 //! keeps for them and to what they allow it.
 
-use super::{AgentService, Kept, Limits};
+use super::{AgentService, Front, Kept, Limits};
 use crate::activity::Log;
 use crate::flows::Store;
+use crate::habits::Habits;
 use crate::memory::Book;
 use crate::person;
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::settings::PersonValues;
 use ultar_bus::RawEvent;
 use ultar_svckit::Bus;
 
+impl Front {
+    /// Whether the settings in effect are those of the person in front: the settings service
+    /// says whose they are after the last change of a change of persons.
+    pub(super) fn has_own_values(&self) -> bool {
+        self.values.as_ref().is_none_or(|whose| *whose == self.person)
+    }
+}
+
 impl AgentService {
+    /// `settings.person`: whose values the settings are now. Those of the person in front are
+    /// read now and no earlier – until then they were those of the person before, who may have
+    /// allowed more.
+    pub(super) fn follow_values(&mut self, event: &RawEvent, bus: &Bus<'_, Self>) {
+        if let Ok(values) = event.decode::<PersonValues>() {
+            self.front.values = Some(values.user);
+            self.read_settings(bus);
+        }
+    }
+
     /// `session.state`: who is in front. What the person before had running is stopped (its
     /// answer would come to somebody else), then nothing of theirs is left: notes, tasks,
     /// flows, the list, the ways back, flows that wait – and what they allowed. Until the
@@ -23,6 +43,8 @@ impl AgentService {
             return;
         }
         self.cancel(bus);
+        self.take_suggestion_back(bus);
+        self.suggest = Default::default();
         self.front.person = state.user;
         let person = self.front.person.as_deref();
         let home = person.and_then(|name| person::home(self.front.dir.as_deref()?, name));
@@ -30,6 +52,7 @@ impl AgentService {
         self.kept = home.map(|dir| Kept {
             flows: Store::open(&dir),
             memory: Book::open(&dir),
+            habits: Habits::open(&dir),
         });
         self.guard.undo = Default::default();
         self.triggers.forget_flows();

@@ -13,10 +13,35 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = Akkustand: {arg0} %
+agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
+agent.tells.no_battery = Dieses Gerät hat keinen Akku.
+agent.tells.storage = Freier Platz:
+    {arg0}
+agent.tells.storage_own = Auf diesem Gerät sind {arg0} von {arg1} GB frei.
+agent.tells.storage_all = Auf diesem Gerät sind {arg0} von {arg1} GB frei. Auf den Speichern:
+    {arg2}
+agent.tells.devices = Verbunden: {arg0}
+    Nicht verbunden: {arg1}
+agent.tells.devices_here = Verbunden: {arg0}
+agent.tells.devices_away = Nicht verbunden: {arg0}
+agent.tells.no_devices = Es ist kein Gerät gekoppelt.
+agent.tells.notes = Deine Notizen:
+    {arg0}
+agent.tells.notes_none = Dazu habe ich mir nichts gemerkt.
+agent.tells.tasks = Deine Aufgaben:
+    {arg0}
+agent.tells.tasks_none = Es gibt keine Aufgaben.
 agent.sources = Quellen:
 agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}
+agent.suggest.open_app = Um diese Zeit öffnest du oft „{arg0}“. Jetzt öffnen?
+agent.suggest.start_usual = Um diese Zeit startest du oft „{arg0}“. Jetzt starten?
+agent.suggest.flow_run = Um diese Zeit lässt du oft „{arg0}“ laufen. Jetzt starten?
+agent.suggest.mute = Um diese Zeit schaltest du oft den Ton aus. Jetzt ausschalten?
+agent.suggest.unmute = Um diese Zeit schaltest du oft den Ton ein. Jetzt einschalten?
 agent.link_warning = Vorsicht: Diese Antwort enthält einen Link, der verdächtig aussieht. Prüfe ihn, bevor du ihn öffnest.
+agent.tried = Das hat nicht geklappt. Was ich versucht habe, steht in der Liste darunter.
 agent.too_many_steps = Hier halte ich an: Die Schritte für diesen Auftrag sind aufgebraucht. Was schon erledigt ist, steht in der Liste darunter – sag mir, womit ich weitermachen soll.
 agent.minimal.help = Auf diesem Gerät gibt es kein Sprachmodell und auf keinem gekoppelten Gerät eines, das es verleiht. Ich verstehe im Moment nur feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
 agent.model_silent = Das Sprachmodell hat diesmal nicht geantwortet – vielleicht startet es noch. Frag bitte gleich noch einmal. Bis dahin verstehe ich feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
@@ -28,6 +53,22 @@ agent.model.too_long = Diese Anfrage ist zu lang für das Sprachmodell. Frage na
 agent.model.slow = Das Sprachmodell hat zu lange gebraucht, deshalb habe ich es angehalten. Frage noch einmal, am besten kürzer.
 agent.model.limit = Die Grenze für das Cloud-Modell ist erreicht, deshalb wurde nichts gesendet. Mit dem nächsten Tag oder Monat zählt sie neu.
 agent.model.gone = Das Sprachmodell ist beim Antworten ausgefallen. Es startet von selbst neu; frage gleich noch einmal.
+agent.confirm.data = Der Helfer hat in dieser Anfrage Texte aus anderen Quellen gelesen, deshalb fragt er vor jeder Änderung.
+agent.place.documents = Dokumente
+agent.place.downloads = Downloads
+agent.place.desktop = Schreibtisch
+agent.place.home = Persönlicher Ordner
+agent.place.removable = Speicher
+agent.place.media-pictures = Bilder
+agent.place.media-music = Musik
+agent.place.media-videos = Videos
+agent.change.cells = In „{arg0}“ auf dem Blatt „{arg1}“ eintragen und speichern: {arg2}
+agent.change.cells_here = In „{arg0}“ eintragen und speichern: {arg1}
+agent.change.replace_first = Im Dokument {arg0} die erste Stelle mit „{arg1}“ durch „{arg2}“ ersetzen und speichern
+agent.change.insert = Im Dokument {arg0} bei Absatz {arg1} diesen Text einfügen und speichern: „{arg2}“
+agent.change.empty = (leer)
+agent.change.more = {arg0} … und {arg1} weitere
+agent.change.cut = {arg0} … (gekürzt, insgesamt {arg1} Zeichen)
 agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten
 agent.action.suspend = Dieses Gerät schlafen legen
@@ -40,6 +81,7 @@ agent.action.web_lookup = Im Internet nachschlagen: „{arg0}“ – genau diese
 agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben schwarz; nichts wird gespeichert)
+agent.action.see_part = Dem Helfer einmal einen Teil des Bildschirms zeigen (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben verborgen; nichts wird gespeichert)
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.action.file_open = Das Dokument {arg0} in seiner App öffnen (Seite {arg1})
 agent.action.sheet_write = In die Tabelle {arg0} ab {arg1} schreiben: {arg2} – und speichern

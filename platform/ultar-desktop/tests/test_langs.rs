@@ -211,6 +211,12 @@ fn system_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
+        (
             "dialog-keep",
             Question::Keep {
                 key: "display.mode".into(),
@@ -269,6 +275,18 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "send_text",
+                    &[("number", "+49 30 1234567"), ("text", "Bin in zehn Minuten da")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
+            }),
+        ),
+        (
             "dialog-forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),
@@ -282,6 +300,7 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
+            owner: Some(user()),
             ..Dialogs::default()
         };
         d.ask(1, q, 0);

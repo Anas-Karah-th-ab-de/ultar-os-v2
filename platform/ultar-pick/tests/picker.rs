@@ -55,7 +55,10 @@ fn world(tag: &str) -> World {
             let mut open = std::fs::OpenOptions::new();
             let (file, name) = match (call.purpose, call.start.as_str()) {
                 (_, "files://cancel/") => {
-                    let _ = request.reply(&PickReply { name: None });
+                    let _ = request.reply(&PickReply {
+                        name: None,
+                        path: None,
+                    });
                     return;
                 }
                 (_, "files://refuse/") | (Purpose::Folder, _) => {
@@ -73,6 +76,7 @@ fn world(tag: &str) -> World {
             };
             let reply = PickReply {
                 name: Some(name.to_owned()),
+                path: None,
             };
             let _ = request.reply_with_fds(&reply, &[file.unwrap().as_fd()]);
         })
