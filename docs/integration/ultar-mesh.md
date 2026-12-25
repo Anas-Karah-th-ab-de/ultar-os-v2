@@ -127,7 +127,12 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1. The signature is asked for again every 6 s until it
   went out (`src/channel.rs`, since 2026-12-24): before, one question while the account service was busy or away left the
   device refused until the channel ended (test `tests/binding_fresh.rs`
-  `a_channel_that_is_not_signed_yet_is_asked_for_again`).
+  `a_channel_that_is_not_signed_yet_is_asked_for_again`). **Repaired on 2026-12-25:** the account service writes the
+  signature in base64url, the receiver read it in the standard alphabet of the mesh's frames, so 14 of 15 signatures were
+  refused; from the first one that happened to hold neither `-` nor `_`, the device was a stranger on nearly every later
+  channel, whatever was restarted (found by the restarts of the fault test, 11.16). The proof now travels like every value
+  of the frames, which a device of the version before reads as well, and both spellings are read (test
+  `every_signature_of_the_account_service_counts`).
 - **One channel per device.** Two devices that dial each other at the same moment both keep the channel the one with
   the smaller id opened (`Runtime::handle`). A later dial to a device whose channel has stood for a second is given up
   in the handshake, before that device learns who called (`secure::open_new`, since 2026-12-25): before, the second channel
