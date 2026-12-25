@@ -189,8 +189,8 @@ warte ssh-ed25519 :: 60
 taste strg+a
 taste strg+c
 pause 1
-# der Editor bleibt offen: was er kopiert hat, geht mit ihm
-app settings settings://sharing/developer
+# der Editor bleibt offen: bis 25.12. ging mit ihm, was er kopiert hat
+oeffne settings://sharing/developer
 warte Erlaubte Schlüssel :: 60
 klick Schlüssel erlauben
 warte Öffentlicher Schlüssel :: 30
