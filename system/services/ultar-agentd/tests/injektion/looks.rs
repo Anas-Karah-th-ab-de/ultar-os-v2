@@ -61,7 +61,7 @@ fn switches() -> SettingsList {
             key: key.to_owned(),
             label: Text::default(),
             description: Text::default(),
-            kind: ItemKind::Switch,
+            kind: ItemKind::Flag,
             value: SettingValue::Flag(false),
             default: SettingValue::Flag(false),
             risk: RiskInfo::Safe,
