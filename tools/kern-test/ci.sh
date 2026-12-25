@@ -266,7 +266,7 @@ tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
 # one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
 tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
-tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
