@@ -51,13 +51,14 @@ pub struct TrapFrame {
     pub ss: u64,
 }
 
-const _: () = assert!(core::mem::size_of::<TrapFrame>() % 64 == 0 && core::mem::offset_of!(TrapFrame, cs) == 1184);
+const _: () = assert!(core::mem::size_of::<TrapFrame>().is_multiple_of(64) && core::mem::offset_of!(TrapFrame, cs) == 1184);
 
 impl TrapFrame {
     pub fn zeroed() -> TrapFrame {
         // SAFETY: every field is a `u64` or an array of `u8`/`u64` – all-zero bytes are a valid value.
         unsafe { core::mem::zeroed() }
     }
+    #[allow(clippy::wrong_self_convention)] // no constructor: whether the trap came from a program
     pub fn from_user(&self) -> bool {
         self.cs & 3 == 3
     }
@@ -538,7 +539,8 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     if f.vector != VEC_SYSCALL {
         crate::kernspeed::count(f.vector);
     }
-    match { f.vector } {
+    let vector = f.vector; // (some guards change `f`)
+    match vector {
         // a core that waits for a disk inside the kernel only acknowledges the tick (irqwait.rs)
         VEC_TIMER if crate::irqwait::in_wait() => crate::proc::lend::tick(f),
         VEC_TIMER => {

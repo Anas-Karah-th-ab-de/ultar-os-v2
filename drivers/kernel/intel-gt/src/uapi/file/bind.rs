@@ -60,7 +60,7 @@ impl<B: Backend> File<B> {
         handle: u32,
         offset: u64,
     ) -> Result<(), Errno> {
-        let aligned = (range | addr) % PAGE == 0 && range != 0;
+        let aligned = (range | addr).is_multiple_of(PAGE) && range != 0;
         let fits = addr.checked_add(range).is_some_and(|e| e <= VA_END);
         if !aligned || !fits || handle != 0 || offset != 0 {
             return Err(Errno::Inval);

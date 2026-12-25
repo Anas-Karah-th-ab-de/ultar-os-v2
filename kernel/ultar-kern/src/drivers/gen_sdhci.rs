@@ -217,7 +217,7 @@ impl Driver for Drv {
             "[sdhci] {} : SD{}-Karte {} MB (Controller v{ver}, {base_mhz} MHz)",
             sd.name,
             if sd.sdhc { "HC/XC" } else { "SC" },
-            sd.sectors * 512 >> 20
+            (sd.sectors * 512) >> 20
         );
         bl.push(Box::new(sd));
         Ok(())
@@ -307,9 +307,9 @@ fn csd_sectors(sd: &Sd) -> u64 {
         (c_size + 1) * 1024 // jede Einheit = 512 KB = 1024 Sektoren
     } else {
         // v1 (SDSC): C_SIZE = CSD[73:62], C_SIZE_MULT = CSD[49:47], READ_BL_LEN = CSD[83:80]
-        let read_bl_len = ((r2 >> 8) & 0xf) as u32; // RESP[83:80]
+        let read_bl_len = (r2 >> 8) & 0xf; // RESP[83:80]
         let c_size = (((r2 & 0x3) << 10) | (r1 >> 22)) as u64; // RESP[73:62]
-        let c_size_mult = ((r1 >> 7) & 0x7) as u32; // RESP[49:47]
+        let c_size_mult = (r1 >> 7) & 0x7; // RESP[49:47]
         let blocks = (c_size + 1) * (1u64 << (c_size_mult + 2));
         let bl_bytes = 1u64 << read_bl_len;
         blocks * bl_bytes / 512
@@ -324,7 +324,7 @@ impl BlockDev for Sd {
         self.sectors
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
-        if buf.len() % 512 != 0 {
+        if !buf.len().is_multiple_of(512) {
             return Err("length not a multiple of 512".into());
         }
         let count = buf.len() / 512;
@@ -366,7 +366,7 @@ impl BlockDev for Sd {
     }
 
     fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
-        if buf.len() % 512 != 0 {
+        if !buf.len().is_multiple_of(512) {
             return Err("length not a multiple of 512".into());
         }
         if lba + (buf.len() / 512) as u64 > self.sectors {

@@ -11,7 +11,7 @@
 //! abgelegt hat. Zwischen den Seiten des Programms stehen in dieser Sicht nur die Eintrittsseiten (`kpti::vorlage`):
 //! `AddrSpace::next` legt eine eigene Kopie ihrer Tabellen an, wo das Programm daneben etwas bekommt.
 
-use super::{tab, AddrSpace, ADDR, KPML4, OWN, P, USER_HIGH};
+use super::{tab, ADDR, KPML4, USER_HIGH};
 use core::sync::atomic::Ordering;
 
 /// Einträge der obersten Tabelle unter dem oberen Benutzerbereich.

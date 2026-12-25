@@ -177,6 +177,13 @@ unsafe fn bs(st: *mut SystemTable, idx: usize) -> usize {
     (*(*st).boot).f[idx]
 }
 
+/// Keine Speicherkarte, oder die Firmware lässt sich nicht verlassen: hier ist Schluss, eine Meldung bleibt stehen.
+fn stehen() -> ! {
+    loop {
+        core::hint::spin_loop();
+    }
+}
+
 /// Alles Nötige von der Firmware holen und sie danach verlassen.
 ///
 /// # Safety
@@ -220,7 +227,7 @@ pub unsafe fn take_over(image: Handle, st: *mut SystemTable) -> Boot {
     let mut buf: *mut u8 = core::ptr::null_mut();
     if alloc_pool(2, cap, &mut buf) != 0 {
         print(st, "Ultar-Kern: kein Speicher für die Speicherkarte\n");
-        loop {}
+        stehen();
     }
     let runtime = (*st).runtime;
     let mut tries = 0;
@@ -228,7 +235,7 @@ pub unsafe fn take_over(image: Handle, st: *mut SystemTable) -> Boot {
         let (mut size, mut key, mut dsize, mut dver) = (cap, 0usize, 0usize, 0u32);
         if get_map(&mut size, buf, &mut key, &mut dsize, &mut dver) != 0 {
             print(st, "Ultar-Kern: GetMemoryMap fehlgeschlagen\n");
-            loop {}
+            stehen();
         }
         // Ab hier keine Firmware-Ausgabe mehr: jeder Aufruf kann die Karte ändern
         if exit(image, key) == 0 {
@@ -236,7 +243,7 @@ pub unsafe fn take_over(image: Handle, st: *mut SystemTable) -> Boot {
         }
         tries += 1;
         if tries > 4 {
-            loop {}
+            stehen();
         }
     }
 }

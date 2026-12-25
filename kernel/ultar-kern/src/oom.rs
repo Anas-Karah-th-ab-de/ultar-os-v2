@@ -16,11 +16,9 @@
 
 use crate::groups::policy::{self, Victim};
 use crate::groups::{self, Denied};
-use crate::proc::{self, Proc, State, PROCS};
+use crate::proc::{self, Proc, Procs, State, PROCS};
 use crate::trap::TrapFrame;
-use alloc::boxed::Box;
 use alloc::string::String;
-use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Status of a process ended for lack of memory: killed by signal 9.
@@ -44,7 +42,7 @@ fn alive(p: &Proc) -> bool {
 
 /// Ends the processes of `victim`: (how many, in which group, bytes they held, whether that is the whole group –
 /// of the session only the largest process is ended). Without a list of them: there may be no memory for one now.
-fn end(ps: &mut Vec<Box<Proc>>, victim: Victim) -> (usize, u16, u64, bool) {
+fn end(ps: &mut Procs, victim: Victim) -> (usize, u16, u64, bool) {
     match victim {
         Victim::Group(g) => {
             let (used, mut n) = (groups::memory(g), 0);
@@ -58,8 +56,8 @@ fn end(ps: &mut Vec<Box<Proc>>, victim: Victim) -> (usize, u16, u64, bool) {
         }
         Victim::LargestOfSession => {
             let size = |p: &Proc| p.g.space.as_ref().map(|s| s.resident.load(Ordering::Relaxed)).unwrap_or(0);
-            let of_session = |p: &&Box<Proc>| alive(p) && groups::branch_of(p.g.res) == groups::SESSION;
-            let best = ps.iter().filter(of_session).max_by_key(|p| (size(p), p.pid)).map(|p| (p.tgid, size(p) * 4096));
+            let of_session = |p: &Proc| alive(p) && groups::branch_of(p.g.res) == groups::SESSION;
+            let best = ps.iter().filter(|p| of_session(p)).max_by_key(|p| (size(p), p.pid)).map(|p| (p.tgid, size(p) * 4096));
             if let Some((t, _)) = best {
                 proc::kill_group(ps, t, KILLED);
             }

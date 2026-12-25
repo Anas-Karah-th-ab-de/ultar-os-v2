@@ -151,11 +151,13 @@ pub(crate) fn udp(sport: u16, dport: u16, payload: &[u8]) -> Vec<u8> {
     u
 }
 
+/// A wait for an answer: number, interface, the frames that came meanwhile.
+type Waiting = (u64, usize, Vec<Vec<u8>>);
 /// The kernel's own waits for an answer (`ping`, ARP before it): number, interface and the ARP and ICMP frames that
 /// `socket::poll` took from the card meanwhile. That one runs on any core as soon as programs run (a driver process
 /// that hands its frames over): it took the answer first and the ping reported none, although the card worked - what
 /// looked like a card dead after DMA faults (OFFEN-PLAN 7.27, e1000e "1 of 7").
-static WAITS: Mutex<Vec<(u64, usize, Vec<Vec<u8>>)>> = Mutex::new(Vec::new());
+static WAITS: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
 static WAIT_NR: AtomicU64 = AtomicU64::new(1);
 /// Frames kept for one wait at most.
 const WAIT_FRAMES: usize = 32;

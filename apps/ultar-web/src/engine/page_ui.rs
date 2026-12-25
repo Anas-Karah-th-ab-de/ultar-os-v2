@@ -114,6 +114,87 @@ pub enum PageAnswer {
     Files(Vec<String>),
 }
 
+/// What a field of a form lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormKind {
+    /// It is empty.
+    Empty,
+    /// A box to tick is not ticked.
+    Tick,
+    /// None of several choices is taken.
+    Choose,
+    /// Nothing is chosen from a list.
+    List,
+    /// No file is chosen.
+    File,
+    /// It holds no e-mail address.
+    Email,
+    /// It holds no web address.
+    Address,
+    /// It does not look as the page wants it (detail: how, in the page's words, if it says so).
+    Pattern,
+    /// It has too few characters (detail: how many it needs).
+    Short,
+    /// It has too many characters (detail: how many it may have).
+    Long,
+    /// Its value is too small (detail: the smallest).
+    Low,
+    /// Its value is too large (detail: the largest).
+    High,
+    /// It holds no number.
+    Number,
+    /// Its value does not fit.
+    Value,
+    /// The page says it itself (detail: its words).
+    Page,
+}
+
+impl FormKind {
+    /// Every kind, in the order of the wire codes, which start at 1.
+    pub const ALL: [FormKind; 15] = [
+        FormKind::Empty,
+        FormKind::Tick,
+        FormKind::Choose,
+        FormKind::List,
+        FormKind::File,
+        FormKind::Email,
+        FormKind::Address,
+        FormKind::Pattern,
+        FormKind::Short,
+        FormKind::Long,
+        FormKind::Low,
+        FormKind::High,
+        FormKind::Number,
+        FormKind::Value,
+        FormKind::Page,
+    ];
+
+    /// Wire code.
+    pub fn code(self) -> u8 {
+        self as u8 + 1
+    }
+
+    /// From a wire code.
+    pub fn from_code(c: u8) -> Option<FormKind> {
+        let at = usize::from(c).checked_sub(1)?;
+        Self::ALL.get(at).copied()
+    }
+}
+
+/// Longest detail of a [`FormFault`] in bytes (a pattern's description, the page's own words).
+pub const MAX_FORM_TEXT: usize = 300;
+
+/// Why a form was not sent: what the first field lacks that is not filled in as the page wants
+/// it. WebKit would say it in the page, in English: that is the language every page is told, and
+/// a page can read the words (`validationMessage`). So the window says it, where no page reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormFault {
+    /// What.
+    pub kind: FormKind,
+    /// A number, or words of the page (data).
+    pub detail: String,
+}
+
 /// What is under the pointer when the page's context menu is asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PageContext {

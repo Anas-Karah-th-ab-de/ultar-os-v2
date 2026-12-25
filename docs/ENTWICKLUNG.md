@@ -17,6 +17,8 @@ Für den Kern zusätzlich:
 ```bash
 sudo apt install rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools
 tools/kern-test/ci.sh                          # Kern bauen, in QEMU starten, prüfen
+rustup component add rust-src                  # einmal, für den nächsten Schritt
+tools/ci/kern-clippy.sh                        # Clippy für Kern, Lader und Treiberkisten
 ```
 
 Ein Abbild für eine virtuelle Maschine baut `tools/vm/make-vmware.sh`.
@@ -72,7 +74,7 @@ Muss ein deutscher Text eines dieser Wörter benutzen (Zitat, Name, fremdes Prog
 | Job in `.github/workflows/ci.yml` | Prüft |
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
-| `test` | Clippy (den Kern noch nicht, OFFEN-PLAN 7.36), Tests, Sprachkataloge |
+| `test` | Clippy, auch für Kern, Lader und Treiberkisten (`tools/ci/kern-clippy.sh`); Tests, Sprachkataloge |
 | `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
@@ -82,7 +84,7 @@ Muss ein deutscher Text eines dieser Wörter benutzen (Zitat, Name, fremdes Prog
 | `supply-chain`, `sign-chain-staging` | Lizenzen, Meldungen, SBOM; Signierkette mit Wegwerfschlüsseln |
 | `static-aarch64` | statischer Bau für ARM |
 | `reproducible`, `reproducible-image` | bitgleiche Bauten |
-| `fuzz` | Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
+| `fuzz` | Clippy des Fuzz-Projekts, Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
 
 Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `gegenprobe.yml` (sonntags: jedes Tor des Kerns muss auf einen
 eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Bildzeiten),

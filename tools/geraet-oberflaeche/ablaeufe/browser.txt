@@ -1,5 +1,6 @@
-# Browser: Tracking-Schutz mit der echten Liste, Geräte im Heimnetz, ein selbst ausgestelltes Zertifikat; Zeitstempel-Anbieter ohne TLS
-# (OFFEN-PLAN 2.10b, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende „weg“ fahren.
+# Browser: Tracking-Schutz mit der echten Liste, Formulare, Zertifikate, Geräte im Heimnetz; Zeitstempel-Anbieter ohne TLS
+# (OFFEN-PLAN 2.10b, 2.25, 2.26, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende „weg“ fahren.
+# „formular“ und „zertifikate“ brauchen das Bündel der Engine mit Protokoll 7 (ab 25.12.2026).
 # Die „Seite aus dem Internet“ kommt vom Gerät selbst: 203.0.113.96 ist eine Adresse für Beispiele, tuntest hält sie (geraet-ober.sh), hinaus
 # geht davon nichts. Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet.
 # Das Gerät im Heimnetz steht in /data/ultar/entwickler-heim/heimgeraet (proben/browser/gegenueber.sh):
@@ -48,6 +49,52 @@ taste strg+l
 text 203.0.113.96:8096/schutz.html?wieder{lauf}
 taste enter
 root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/wieder{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/wieder{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/wieder{lauf}" $L)
+
+== formular Einem Formular fehlt etwas: das Fenster sagt es in der Sprache der Person, WebKits englische Blase bleibt weg (2.26)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && cp /data/ultar/entwickler-heim/browser-probe/browser/formular.html . && chmod 644 formular.html
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096/formular.html
+taste enter
+warte =Abschicken :: 60
+klick =Abschicken
+warte Fülle das markierte Feld aus :: 15
+fehlt Fill out this field
+fehlt Angekommen
+foto meldung
+# das Feld hat schon die Tastatur
+text Mona
+klick =Abschicken
+warte Angekommen :: 15
+
+== zertifikate Nur mit Internet: drei öffentliche Prüfseiten (badssl.com), deren Zertifikat kein Browser annehmen darf (2.25)
+anmelden
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text https://expired.badssl.com/
+taste enter
+warte Diese Seite kann sich nicht ausweisen :: 60
+da abgelaufen
+fehlt Diese Seite funktioniert nicht mehr
+foto abgelaufen
+# ohne Seite davor führt „Zurück“ zur Startseite
+klick =Zurück
+weg Diese Seite kann sich nicht ausweisen :: 15
+taste strg+l
+text https://wrong.host.badssl.com/
+taste enter
+warte Diese Seite kann sich nicht ausweisen :: 60
+da gilt nicht für
+taste strg+l
+text https://self-signed.badssl.com/
+taste enter
+warte kennt dieses Gerät nicht :: 60
+foto aussteller
 
 == pruefgeraet Nur am Gerät: das Prüfgerät (ESP32-S3) ist das Gegenüber (vorher wlan.txt „da“)
 anmelden

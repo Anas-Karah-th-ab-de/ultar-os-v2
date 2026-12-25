@@ -57,7 +57,7 @@ struct Picture {
     mem: Arc<DmaBuf>,
     /// Slot of the handle that drives it, plus one; 0: nobody.
     holder: usize,
-    modes: Vec<(u32, u32)>,
+    modes: Modes,
     edid: Vec<u8>,
     /// The console's mode and its serial (counts every change).
     want: (u32, u32),
@@ -111,12 +111,15 @@ fn attach(b: &Bound, pages: u64) -> i64 {
     inner.bufs.push(p.mem.clone());
     p.holder = b.slot + 1;
     p.attaches += 1;
-    crate::kprintln!("[pci-griff] {} -> anzeige (treiberprozess, anzeigebruecke), bildspeicher {} MB", b.dev.id(), p.mem.pages * 4096 >> 20);
+    crate::kprintln!("[pci-griff] {} -> anzeige (treiberprozess, anzeigebruecke), bildspeicher {} MB", b.dev.id(), (p.mem.pages * 4096) >> 20);
     (p.mem.addr | p.mem.pages << 48) as i64
 }
 
+/// Modes (width, height), the preferred one first.
+type Modes = Vec<(u32, u32)>;
+
 /// Reads `[count, edid length, modes, EDID]` from the process.
-fn read_modes(arg: u64, bytes: u64) -> Result<(Vec<(u32, u32)>, Vec<u8>), i64> {
+fn read_modes(arg: u64, bytes: u64) -> Result<(Modes, Vec<u8>), i64> {
     let head = with(|p| proc::read_user(p.space(), arg, 8)).flatten().ok_or(-EFAULT)?;
     let word = |b: &[u8], at: usize| u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
     let (n, e) = (word(&head, 0) as usize, word(&head, 4) as usize);
@@ -124,7 +127,7 @@ fn read_modes(arg: u64, bytes: u64) -> Result<(Vec<(u32, u32)>, Vec<u8>), i64> {
         return Err(-EINVAL);
     }
     let body = with(|p| proc::read_user(p.space(), arg + 8, n * 8 + e)).flatten().ok_or(-EFAULT)?;
-    let modes: Vec<(u32, u32)> = (0..n).map(|i| (word(&body, i * 8), word(&body, i * 8 + 4))).collect();
+    let modes: Modes = (0..n).map(|i| (word(&body, i * 8), word(&body, i * 8 + 4))).collect();
     if modes.iter().any(|m| !sane(*m, bytes)) {
         return Err(-EINVAL);
     }
@@ -253,7 +256,7 @@ pub fn line() -> Option<String> {
         p.addr >> 8,
         p.addr >> 3 & 0x1f,
         p.addr & 7,
-        p.mem.pages * 4096 >> 20,
+        (p.mem.pages * 4096) >> 20,
         p.want.0,
         p.want.1,
         p.shown.0,
