@@ -6,7 +6,9 @@
 # EDITION=phone: with the phone's small office apps doc and sheet (for PARTS=zweites).
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
-# ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign, examples/modemdoppel and examples/huelldoppel); PARTS: which parts (see apps-funktion.py).
+# ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, ultar-reader, upkg-keygen, upkg-sign, examples/catalog-sign, examples/modemdoppel and examples/huelldoppel); PARTS: which parts (see apps-funktion.py).
+# PARTS=huelle: the desktop shell itself (apps_huelle.py): the clipboard's history, the window menu, a second display.
+# PARTS=fern: the app “Remote view” with a second machine (apps_fern.py; APPS_BIN also holds ultar-mesh and ultar-screend).
 # PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
 # Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of
 # make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there), or
@@ -22,8 +24,10 @@ IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
 programs=""
 for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done
 SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd \
-  ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond ultar-audiod ultar-camerad"
+  ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond ultar-audiod ultar-camerad ultar-reader"
 MORE=""; [[ "$programs" != *ultar-store* ]] || MORE="--features ultar-store/gui"
+if part huelle; then SERVICES="$SERVICES ultar-desktop"; fi
+if part fern; then SERVICES="$SERVICES ultar-mesh ultar-screend" MORE="$MORE -p ultar-mesh -p ultar-screend"; fi
 if part fremd; then SERVICES="$SERVICES ultar-foreign ultar-wayland" MORE="$MORE -p ultar-foreign -p ultar-wayland"; fi
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -31,7 +35,7 @@ if [ -z "${APPS_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-busd -p ultar-logd -p ultar-devd -p ultar-compositor -p ultar-launcher -p ultar-settingsd \
     -p ultar-taskd -p ultar-auth -p ultar-desktop -p ultar-pkg -p ultar-volumed -p ultar-call -p ultar-sessiond \
-    -p ultar-audiod -p ultar-camerad $(for p in $programs; do printf -- '-p %s ' "$p"; done) $MORE --bins
+    -p ultar-audiod -p ultar-camerad -p ultar-reader $(for p in $programs; do printf -- '-p %s ' "$p"; done) $MORE --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-launcher -p ultar-catalog -p phone-e2e -p ultar-shell-host --example appstest --example appsprobe \
     --example catalog-sign --example modemdoppel --example huelldoppel
@@ -65,6 +69,8 @@ if [ "$PARTS" != fremd ]; then
   cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
 fi
+# what may reach the machine from outside: as shipped (without the file nothing may, and the devices of the mesh stay unseen)
+install -D -m 0644 rootfs/etc/ultar/firewall "$WORK/etc/ultar/firewall"
 python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
 cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"
@@ -94,6 +100,12 @@ if part fremd; then
   mkdir -p "$WORK/usr/lib/ultar/foreign"; mv "$WORK/bin/ultar-wayland" "$WORK/usr/lib/ultar/foreign/"
   mcopy -s -o -i "$WORK/esp.img" "$WORK/usr" ::/
 fi
+# the speech output where the image has it (the kernel shows the folder at /pkg)
+if part ton; then
+  bash tools/sprachausgabe/baue-espeak.sh out/sprachausgabe
+  mkdir -p "$WORK/pkg/usr/lib/ultar/pkg/espeak-ng"; cp -r out/sprachausgabe/bin "$WORK/pkg/usr/lib/ultar/pkg/espeak-ng/"
+  mcopy -s -o -i "$WORK/esp.img" "$WORK/pkg/usr" ::/
+fi
 # the data disk: empty, small enough to be filled in a moment
 truncate -s 512M "$WORK/data.ext4"
 mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 "$WORK/data.ext4"
@@ -101,8 +113,9 @@ python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.
 SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
-timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
-  2>&1 | tee "$LOG" || true
+# (all parts took 1500 s on a loaded computer up to "laden", 25.12.2026: what came after it was cut off without a word)
+timeout "${LIMIT:=5400}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
+  2>&1 | tee "$LOG" || [ "${PIPESTATUS[0]}" != 124 ] || echo "FEHLER: nach $LIMIT s abgebrochen, die Teile danach liefen nicht"
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1

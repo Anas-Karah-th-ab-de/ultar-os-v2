@@ -498,7 +498,8 @@ impl DisksApp {
         self.spaces.as_ref()?.iter().find(|s| s.id == id)
     }
 
-    /// Builds the tree (also after a size change); the focus stays on the button it was on.
+    /// Builds the tree (also after a size change); the focus stays on the button it was on, unless
+    /// a question is over it now.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
         let focus = self.ui.focused().and_then(|node| {
             let hit = self.buttons.iter().find(|(n, _)| *n == node);
@@ -520,7 +521,9 @@ impl DisksApp {
             same.or_else(|| swapped(&target).and_then(|t| self.button(&t)))
         });
         if let Some(node) = node {
-            self.ui.focus(node)?;
+            // behind the question that has just opened it cannot be there: the question has it
+            // then (QEMU, 25.12.2026: as an error it ended the app at a click on "Format…")
+            let _ = self.ui.focus(node);
         }
         Ok(())
     }

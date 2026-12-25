@@ -16,9 +16,9 @@ pub const PANEL: &str = "assistant";
 
 /// Reads the state (`None`: no cloud-model service on this device).
 pub fn load(state: &mut State, ports: &mut Ports) {
-    state.status.cloud = ports.cloud.state().ok();
-    state.status.helper.brain = ports.cloud.brain();
-    state.status.helper.activity = ports.cloud.activity();
+    state.status.cloud = ports.assistant.cloud.state().ok();
+    state.status.helper.brain = ports.assistant.cloud.brain();
+    state.status.helper.activity = ports.assistant.cloud.activity();
 }
 
 /// `true` for the actions of this section.
@@ -62,7 +62,7 @@ fn provider(c: &mut Ctl<'_>, index: usize) -> Outcome {
         provider: chosen.id.clone(),
         ..Configure::default()
     };
-    let result = c.ports.cloud.configure(choice);
+    let result = c.ports.assistant.cloud.configure(choice);
     done(c, result)
 }
 
@@ -76,7 +76,7 @@ fn model(c: &mut Ctl<'_>, index: usize) -> Outcome {
         endpoint: cloud.endpoint,
         model: chosen.id.clone(),
     };
-    let result = c.ports.cloud.configure(choice);
+    let result = c.ports.assistant.cloud.configure(choice);
     done(c, result)
 }
 
@@ -98,7 +98,7 @@ fn limit(c: &mut Ctl<'_>, act: Act, index: usize) -> Outcome {
 }
 
 fn set_limits(c: &mut Ctl<'_>, limits: Limits) -> Outcome {
-    let result = c.ports.cloud.set_limits(limits);
+    let result = c.ports.assistant.cloud.set_limits(limits);
     let saved = result.is_ok();
     let mut out = done(c, result);
     if saved {
@@ -132,7 +132,7 @@ fn address(c: &mut Ctl<'_>) -> PortResult<()> {
         endpoint: endpoint.unwrap_or_default(),
         model: String::new(),
     };
-    c.ports.cloud.configure(choice)
+    c.ports.assistant.cloud.configure(choice)
 }
 
 /// The primary button of one of the section's dialogs.
@@ -140,15 +140,15 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
     let (result, said) = match purpose {
         DialogPurpose::CloudKey => {
             let key = fields(c).first().map(|f| f.trim().to_owned());
-            let stored = c.ports.cloud.set_key(key.as_deref().unwrap_or(""));
+            let stored = c.ports.assistant.cloud.set_key(key.as_deref().unwrap_or(""));
             (stored, "app.settings.cloud.saved")
         }
         DialogPurpose::CloudAddress => (address(c), "app.settings.cloud.address.saved"),
         DialogPurpose::HelperForget => (
-            c.ports.cloud.clear_activity(),
+            c.ports.assistant.cloud.clear_activity(),
             "app.settings.helper.forgotten",
         ),
-        _ => (c.ports.cloud.clear_key(), "app.settings.cloud.cleared"),
+        _ => (c.ports.assistant.cloud.clear_key(), "app.settings.cloud.cleared"),
     };
     if let Err(e) = result {
         return dialog_error(c.state, e.text());

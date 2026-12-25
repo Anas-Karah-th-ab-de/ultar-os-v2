@@ -24,12 +24,16 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         ultar_look::keys::WALLPAPER_SLIDESHOW_MINUTES,
         "the shell shows one picture, not a series",
     ),
+    ("colour.profile", "each display has its own on the Displays page"),
     (
-        "colour.",
-        "colour management of the compositor is being built",
+        "colour.intent",
+        "a profile of a matrix and curves knows only one way",
+    ),
+    (
+        "colour.calibration_reminder_days",
+        "no measuring device is supported",
     ),
     // bar and windows
-    ("bar.displays", "the shell draws one bar"),
     ("dock.position", "no upright dock"),
     (
         "windows.snap_suggest",

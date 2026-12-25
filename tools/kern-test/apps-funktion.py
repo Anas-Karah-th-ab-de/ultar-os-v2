@@ -94,6 +94,49 @@ def wide_words(png, box, times=3):
     return found
 
 
+def button_words(png, s):
+    """The word in every button with an edge (as `screen_text.words`, the box is the button's): tesseract takes the edge
+    for letters or leaves the word out, so what the edge encloses is read by itself."""
+    from PIL import Image, ImageOps
+    areas, open_ = [], []
+    for y in range(0, s.h, 4):
+        runs, still = edged(s, 0, s.w, y), []
+        for x0, x1, top in open_:
+            same = next((r for r in runs if abs(r[0] - x0) <= 2 and abs(r[1] - x1) <= 2), None)
+            if same:
+                runs.remove(same)
+                still.append((x0, x1, top))
+            elif 12 <= y - top <= 56:
+                areas.append((x0, top, x1, y))
+        open_ = still + [(x0, x1, y) for x0, x1 in runs]
+    found, image = [], Image.open(png).convert("L")
+    for box in areas:
+        x0, y0, x1, y1 = box
+        inside = ImageOps.autocontrast(image.crop((x0 + 8, y0, x1 - 8, y1)))
+        inside.resize((inside.width * 3, inside.height * 3)).save(png + ".button.png")
+        out = subprocess.run(["tesseract", png + ".button.png", "-", "-l", "eng", "--psm", "7"],
+                             capture_output=True, text=True, timeout=120).stdout
+        found += [(w, box, 0.0) for w in out.split()]
+    return found
+
+
+def edged(s, x0, x1, y, ground=None):
+    """The runs in row `y` that are not of the ground they lie on (the commonest colour of the row, if none is
+    named), 40–220 pixels wide: (x0, x1)."""
+    row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
+    ground = ground or max(set(row), key=row.count)
+    runs, start = [], None
+    for x, p in enumerate(row + [ground]):
+        other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
+        if other and start is None:
+            start = x
+        elif not other and start is not None:
+            if 40 <= x - start <= 220:
+                runs.append((x0 + start, x0 + x))
+            start = None
+    return runs
+
+
 def place_of(found, phrase):
     """The centre of `phrase` among those words, or None."""
     want = phrase.lower().split()
@@ -107,7 +150,11 @@ def place_of(found, phrase):
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
-    def __init__(self, img, disk, prefix, net, extra=()):
+    #: the fixed address and the router: one of 11.7.7.96/29, so that this computer (11.7.7.2) is behind the router and
+    #: not a device of the local network
+    address = "11.7.7.100/29 11.7.7.99"
+
+    def __init__(self, img, disk, prefix, net, extra=(), card="virtio-net-pci,netdev=n"):
         self.dir = tempfile.mkdtemp(prefix="ultar-apps-fn-")
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
@@ -122,7 +169,7 @@ class Machine(vmin.Vm):
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
                 "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
-                "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
+                "-netdev", net if net.startswith("dgram,") else f"user,id=n,{net}", "-device", card,
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -134,8 +181,7 @@ class Machine(vmin.Vm):
     def boot(self, command):
         if not self.until(PROMPT, 120):
             raise Fehler("no shell prompt")
-        # one of 11.7.7.96/29: this computer (11.7.7.2) is behind the router then, and not a device of the local network
-        self.p.stdin.write(b"ipfest 11.7.7.100/29 11.7.7.99\r")
+        self.p.stdin.write(f"ipfest {self.address}\r".encode())
         self.p.stdin.flush()
         if not self.until(rb"\[netz\] fest[^\r\n]*[\r\n]", 60):
             raise Fehler("no fixed address")
@@ -206,26 +252,47 @@ class Machine(vmin.Vm):
 
     def says(self, name, words, seconds=10):
         """Until every one of `words` is on the screen."""
-        begin = time.time()
+        begin, aside = time.time(), False
         end = begin + seconds
         while True:
             text = screen_text.norm(self.read(name))
             low = text.lower().replace(" ", "")
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
             if missing and time.time() > begin + 3:
-                _, png = self.picture(name)
+                if not aside:
+                    aside = self.aside()
+                s, png = self.picture(name)
                 missing = [w for w in missing if not self.in_rows(png, lambda ws, w=w: place_of(ws, w))]
+                buttons_ = button_words(png, s) if missing else []
+                missing = [w for w in missing if not place_of(buttons_, w)]
             if not missing:
                 return text
             if time.time() > end:
                 raise Fehler(f"not on the screen: {missing} (read: {text[:300]})")
             self.pump(0.5)
 
+    def aside(self):
+        """The pointer into the corner: its picture covers a few letters of what it last clicked near (CI 25.12.2026:
+        “alt.rar”)."""
+        self.move(self.size[0] - 2, self.size[1] - 2)
+        self.pump(0.3)
+        return True
+
+    def find(self, name, phrase, box=None):
+        """The centre of `phrase` on the screen (or in `box` of it), `None` when it is not there."""
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            _, png = self.picture(name)
+            at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
+                  or self.in_rows(png, lambda ws: place_of(ws, phrase), box))
+            if at:
+                return at
+        return None
+
     def row_of(self, name, word):
         """The strip of the screen around `word`, `None` when it is not there."""
-        _, png = self.picture(name)
-        at = (screen_text.find(png, word, (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, word)))
+        at = self.find(name, word)
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
     def row(self, name, word, seconds=60):
@@ -238,31 +305,35 @@ class Machine(vmin.Vm):
         return row
 
     def click_text(self, name, phrase, box=None):
-        _, png = self.picture(name)
-        at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, phrase)))
+        at = self.find(name, phrase, box)
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
 
-    def in_rows(self, png, look):
-        """What `look` finds in the words of one row of the screen after the other: tesseract leaves words out of the
-        whole screen that it reads in their row, large, in one language."""
-        w, h = self.size
-        rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
+    def in_rows(self, png, look, box=None):
+        """What `look` finds in the words of one row of the screen (or of `box`) after the other: tesseract leaves words
+        out of the whole screen that it reads in their row, large, in one language."""
+        x0, y0, x1, y1 = box or (0, 0, *self.size)
+        rows = (wide_words(png, (x0, y, x1, min(y1, y + 70))) for y in range(y0, y1 - 30, 40))
         return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None, first=None):
         """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
         misreads), the one in the row of the word `beside`; `first` runs right before the click."""
-        _, png = self.picture(name)
-        words = screen_text.words(png, (0, 0, *self.size))
-        row = [b[1] for w, b, _ in words if beside and beside in w]
-        def fits(found):
-            return [b for w, b, _ in found
-                    if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            s, png = self.picture(name)
+            words = screen_text.words(png, (0, 0, *self.size))
+            row = [b[1] for w, b, _ in words if beside and beside in w]
 
-        hits = fits(words) or self.in_rows(png, fits)
+            def fits(found, row=row):
+                return [b for w, b, _ in found
+                        if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+
+            hits = fits(words) or self.in_rows(png, fits) or fits(button_words(png, s))
+            if hits:
+                break
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         if first:
@@ -674,38 +745,39 @@ def picker_gone(m, what):
     m.pump(0.5)
 
 
-def buttons(s, x0, x1, y0, y1):
+def buttons(s, x0, x1, y0, y1, ground=None):
     """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
     ground they lie on (tesseract does not read the words of these small buttons)."""
-    rows = []
-    for y in range(y0, y1, 2):
-        row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
-        ground = max(set(row), key=row.count)
-        runs, start = [], None
-        for x, p in enumerate(row + [ground]):
-            other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
-            if other and start is None:
-                start = x
-            elif not other and start is not None:
-                if 40 <= x - start <= 220:
-                    runs.append((x0 + start, x0 + x, y))
-                start = None
-        rows.append(runs)
+    rows = [[(a, b, y) for a, b in edged(s, x0, x1, y, ground)] for y in range(y0, y1, 2)]
     most = max(map(len, rows), default=0)
     rows = [r for r in rows if most and len(r) == most]
     return rows[len(rows) // 2] if rows else []
 
 
-def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+def frame_of(m, name):
+    """The picker's window: what the security frame encloses."""
     s = m.shot(name)
-    green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
+    green = [(x, y) for y in range(0, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
     if not green:
         raise Fehler("the picker has no security frame")
-    (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
-    found = buttons(s, left + 4, right - 4, low - 60, low - 8)
+    xs, ys = [x for x, _ in green], [y for _, y in green]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def choose_file(m, name, phrase):
+    """Clicks a file in the picker, never its name in the title of a window behind it (CI 25.12.2026)."""
+    m.click_text(name, phrase, frame_of(m, name))
+
+
+def press(m, name, which):
+    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
+    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+    left, _, right, low = frame_of(m, name)
+    s = m.shot(name)
+    # the bar's own colour: the name field beside the buttons is wider than what shows of the bar
+    corner = ((low - 8) * s.w + right - 8) * 3
+    found = buttons(s, left + 4, right - 4, low - 60, low - 8, s.px[corner:corner + 3])
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
     x0, x1, y = found[-1 - min(which, 1)]
@@ -760,7 +832,7 @@ def pick_editor(m):
     picker(m, "auswahl-oeffnen", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-oeffnen", "auswahl")
+    choose_file(m, "auswahl-oeffnen", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-gewaehlt", 0)
     picker_gone(m, "chosen")
@@ -850,7 +922,7 @@ def pick_beside_files(m):
     picker(m, "auswahl-neben", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-neben", "auswahl")
+    choose_file(m, "auswahl-neben", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-neben-gewaehlt", 0)
     m.wait("the picker is still there", lambda: pickers(m) == own, 15)
@@ -1177,6 +1249,44 @@ def rings(m, wav):
     if apps_geraete.heard(wav, None) > ended + 0.3:
         raise Fehler("it rings on after the call ended")
     return f"{ended - before:.1f} s of ringtone at the sound card, silent after the call"
+
+
+def reader(m, wav):
+    """The screen reader with its real speech output (eSpeak NG in its cell, OFFEN-PLAN 1.5) at the card: it says that
+    it is on, then a single letter as it is typed (the program drops the last byte of its input: a letter alone would be
+    nothing), and is silent again when it is switched off."""
+    total = lambda: apps_geraete.heard(wav, None)  # noqa: E731
+
+    def silent(what):
+        for _ in range(20):
+            before = total()
+            m.pump(2)
+            if total() == before:
+                return before
+        raise Fehler(f"{what}: it does not stop speaking")
+
+    def said(what, do, least):
+        before = silent("before " + what)
+        do()
+        m.wait(f"{what}: nothing to hear at the sound card", lambda: total() >= before + least, 20)
+        return silent(what) - before
+
+    m.start("settings", "settings://appearance")
+    m.pump(2)
+    on = said("switched on", lambda: m.must("setze accessibility.screen_reader true"), 0.5)
+    field = said("the search field", lambda: m.key("ctrl+f"), 0.5)
+    letter = said("the letter a", lambda: m.key("a"), 0.1)
+    rest = m.sh("pidof espeak-ng")
+    m.must("setze accessibility.screen_reader false")
+    before = silent("switched off")
+    m.key("b")
+    m.pump(3)
+    if total() != before:
+        raise Fehler("it speaks although it is off")
+    m.stop("settings")
+    if rest:
+        raise Fehler(f"the speech output stays behind: {rest}")
+    return f"heard: that it is on {on:.1f} s, the search field {field:.1f} s, the letter a {letter:.1f} s; silent when off"
 
 
 def browser_sound(m):
@@ -1577,9 +1687,10 @@ def eject_stick(m, kind):
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
     outside(kind, files)
-    # pulled out: the app no longer offers to mount it
+    # pulled out: the app no longer offers to mount it (the notice “…” can be pulled out now. may still stand there)
+    stick, notice = f"{kind.upper()}STICK", rf"\S*{kind.upper()}STICK\S* can be pulled out now"
     m.wait("the pulled stick is still shown", lambda: not re.search(
-        f"{MOUNT}|ejected|{kind.upper()}STICK", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+        f"{MOUNT}|ejected|{stick}", re.sub(notice, "", m.read(f"dienste-{kind}-weg"))), 20)
     m.stop("disks")
 
 
@@ -1666,12 +1777,16 @@ def phone(m):
     m.click_text("dienste-zurueckrufen", "Call again")
     m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 30)
     modem(m, "ende", rb"MODEM: frei")
-    m.wait("the calls are not in the history on disk", lambda: "\n".join(
-        m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")).count("0933111222") >= 2, 20)
+    # each person has a list of their own (OFFEN-PLAN 1.6); nothing of it stands in the device's
+    m.wait("the calls are not in the person's history on disk", lambda: "\n".join(
+        m.sh(f"cat {WORK_BEHIND}/data/calls/people/{PERSON}/calls.log")).count("0933111222") >= 2, 20)
+    if any("0933111222" in x for x in m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log 2>/dev/null")):
+        raise Fehler("the calls stand in the device's list too")
     return "a call rang in the system's band, answered, shown, ended; called back; both in the history"
 
 
 WORK_BEHIND = "/data/dienste"
+PERSON = "tester"  # who is signed in (examples/appstest/asking.rs)
 BEHIND = {"disks": drives, "phone": phone}
 
 
@@ -1717,6 +1832,18 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def last_words(m, app):
+    """An app that ended by itself leaves only an empty screen: how it ended and the last lines it wrote."""
+    try:
+        ok, state, _ = m.ask(f"stand {app}")
+        if not ok or "state=running" in state:
+            return ""
+        lines = m.ask(f"ausgabe {app}")[2]
+    except Fehler:
+        return ""
+    return f" ({app}: {state}; its last lines: {' / '.join(lines[-8:])[:600]})"
+
+
 def main():
     global SITE
     img, disk, prefix, parts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -1734,10 +1861,12 @@ def main():
             said = run()
             print(f"FUNKTION {part} {app}: OK ({said}; {time.time() - t:.0f} s)", flush=True)
             good.append(app)
+            return True
         except Fehler as e:
             seen = "" if part == "rechte" or "read:" in str(e) else f" (screen: {m.read(f'{part}-{app}-fehler')[:300]})"
-            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
+            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}{last_words(m, app)}", flush=True)
             bad.append(f"{part}/{app}")
+            return False
 
     def machine(name, work, apps, run, options="", extra=(), own=None):
         m = Machine(img, own or disk, f"{prefix}-{name}", net, extra)
@@ -1855,6 +1984,8 @@ def main():
                 "media", "files://media-music/ton.wav")))
             step(m, "ton", "phone", lambda: rings(m, prefix + "-ton.wav"))
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
+            m.ask("stop browser")
+            step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
@@ -1872,6 +2003,12 @@ def main():
             machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
+    if "huelle" in parts:
+        import apps_huelle
+        apps_huelle.run(sys.modules[__name__], machine, prefix, verdict)
+    if "fern" in parts:
+        import apps_fern
+        apps_fern.run(sys.modules[__name__], img, disk, prefix, verdict)
     if "rechte" in parts:
         manifests = {}
         for app in ids:

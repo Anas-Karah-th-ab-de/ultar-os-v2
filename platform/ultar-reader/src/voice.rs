@@ -1,17 +1,17 @@
-//! The speech output of the package `espeak-ng` (GPL, a program of its own: only its command
-//! line and the sound it writes are used, `docs/archiv/integration/ultar-voiced.md`). The text goes in
-//! on standard input, the speech comes out as it is made and goes to the sound server just
-//! ahead of the ear, so that silence comes at once when the person wants it.
+//! The speech output (`ultar_speech`: eSpeak NG, a program of its own in a cell without files or
+//! network). The text goes in, the speech comes out as it is made and goes to the sound server
+//! just ahead of the ear, so that silence comes at once when the person wants it.
 
 use crate::mouth::Turn;
 use crate::script::Piece;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use ultar_audio_stream::client::Stream;
 use ultar_audio_stream::{Class, Direction, Hello};
+use ultar_speech::{Speaker, Words};
 
 /// Words a minute at 100 %.
 const NORMAL: u32 = 175;
@@ -33,27 +33,13 @@ pub trait Voice: Send {
     fn speak(&mut self, piece: &Piece, rate: u16, letters: bool, turn: &Turn);
 }
 
-/// The `espeak-ng` program and the sound server's socket for this service.
+/// The program that speaks and the sound server's socket for this service.
 #[derive(Clone, Debug)]
 pub struct Espeak {
     /// The program.
-    pub bin: PathBuf,
-    /// Its data (`None`: where it was built for).
-    pub data: Option<PathBuf>,
+    pub speaker: Speaker,
     /// The stream socket of the sound server.
     pub sound: PathBuf,
-}
-
-/// The program's voice for a language tag (`en` is the American one, as in voice control); a tag
-/// with anything but letters and `-` has none.
-fn voice_of(lang: &str) -> Option<&str> {
-    let plain = |c: char| c.is_ascii_alphabetic() || c == '-';
-    match lang {
-        "en" => Some("en-us"),
-        "" => None,
-        tag if tag.len() <= 12 && tag.chars().all(plain) => Some(tag),
-        _ => None,
-    }
 }
 
 /// Words a minute at `rate` percent.
@@ -153,23 +139,13 @@ impl Playing {
 
 impl Espeak {
     fn start(&self, piece: &Piece, rate: u16, letters: bool) -> Option<Child> {
-        let voice = voice_of(&piece.lang)?;
-        let mut command = Command::new(&self.bin);
-        command.args(["-v", voice, "-s", &speed(rate).to_string()]);
-        command.args(["--stdout", "--stdin"]);
-        if letters {
-            command.arg("--punct");
-        }
-        if let Some(data) = &self.data {
-            command.arg(format!("--path={}", data.display()));
-        }
-        let quiet = command.stdin(Stdio::piped()).stdout(Stdio::piped());
-        let mut child = quiet.stderr(Stdio::null()).spawn().ok()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            // it reads everything before it speaks; a broken pipe shows as no sound
-            let _ = stdin.write_all(piece.text.as_bytes());
-        }
-        Some(child)
+        let words = Words {
+            text: &piece.text,
+            lang: &piece.lang,
+            pace: Some(speed(rate)),
+            signs: letters,
+        };
+        self.speaker.start(&words).ok()
     }
 
     /// Plays what the program says until it ends, hangs, or the turn is over.
@@ -210,7 +186,7 @@ impl Espeak {
 
 impl Voice for Espeak {
     fn there(&self) -> bool {
-        self.bin.is_file()
+        self.speaker.there()
     }
 
     fn speak(&mut self, piece: &Piece, rate: u16, letters: bool, turn: &Turn) {
@@ -230,12 +206,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn voices_and_speeds_stay_in_their_range() {
-        assert_eq!(voice_of("ar"), Some("ar"));
-        assert_eq!(voice_of("en"), Some("en-us"));
-        assert_eq!(voice_of("pt-BR"), Some("pt-BR"));
-        assert_eq!(voice_of("../de"), None);
-        assert_eq!(voice_of(""), None);
+    fn the_speed_stays_in_its_range() {
         assert_eq!(speed(100), 175);
         assert_eq!(speed(300), 450);
         assert_eq!(speed(10), 80);

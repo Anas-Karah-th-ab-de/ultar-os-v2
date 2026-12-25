@@ -24,6 +24,9 @@ const DAYLIGHT: u16 = 6500;
 /// Longest wait for the night light in seconds: the computer may have slept or its clock been set.
 const LOOK_S: u64 = 15 * 60;
 
+/// The setting that says whether pictures are worked out for each display's own colours.
+pub const MANAGEMENT: &str = "colour.management";
+
 /// How the colours of a display are worked out; the empty profile at [`DAYLIGHT`]: not at all.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Colours {
@@ -151,7 +154,12 @@ impl Pictures {
     }
 
     fn colours(&mut self, core: &Core, c: &Connected, kelvin: u16, ports: &Ports<'_>) {
-        let profile = text(core.raw(&profile_key(c)));
+        // (switched off, every display shows pictures as they are; the night light stays)
+        let managed = core.raw(MANAGEMENT) != Some(&SettingValue::Flag(false));
+        let profile = match managed {
+            true => text(core.raw(&profile_key(c))),
+            false => "",
+        };
         let shows = match profile {
             "" => None,
             PROFILE_OWN => own_colours(&c.details),

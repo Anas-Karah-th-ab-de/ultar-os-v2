@@ -18,7 +18,8 @@
 //! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
 //! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
 //! not the caller. `pick`, `pick_place` and `pick_ticket` need no pseudo method: the person chooses in
-//! the Files window what the caller gets. `file_offer`, `file_discard` and `save_begin`
+//! the Files window what the caller gets; `ask_right` needs none, the person decides in the system
+//! dialog ([`crate::askright`]). `file_offer`, `file_discard` and `save_begin`
 //! need none either: the caller proves with an open descriptor that it means a file the
 //! person chose for it (`file_offer` is also only answered for a service that holds
 //! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
@@ -410,6 +411,27 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
     }
 }
 
+/// The files an app hands over, picks or saves (`handover`).
+fn answer_files(request: IncomingRequest, launcher: &Arc<Launcher>) {
+    let caller = request.caller().to_owned();
+    match request.method() {
+        "pick" if !launcher.may_pick(&caller) => {
+            launcher.refused(&caller);
+            let _ = request.fail(ErrorCode::PermissionDenied);
+            return;
+        }
+        "file_offer" => {
+            let own = launcher.own_places(&caller);
+            launcher.handover.answer_offer(request, &own);
+        }
+        _ => {
+            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
+            launcher.handover.answer(request, &start);
+        }
+    }
+    launcher.say_used();
+}
+
 /// Answers one request of a caller who may ask it.
 fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
     // the Store's changes: asked about first, on a thread of their own
@@ -420,6 +442,11 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
             drop(admins);
             return crate::confirm::answer(request, launcher);
         }
+    }
+    if method == "ask_right" {
+        // who may take rights back may have the person asked for any app; an app, for itself
+        let for_any = lock(admins).holds(request.caller(), "revoke");
+        return crate::askright::answer(request, launcher, for_any);
     }
     let _ = match request.method() {
         "list" | "resolve" | "candidates" | "rests" => answer_query(request, launcher),
@@ -432,22 +459,7 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         }
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
         | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
-        | "save_end" => {
-            let caller = request.caller().to_owned();
-            if method == "pick" && !launcher.may_pick(&caller) {
-                launcher.refused(&caller);
-                let _ = request.fail(ErrorCode::PermissionDenied);
-                return;
-            }
-            if method == "file_offer" {
-                let own = launcher.own_places(&caller);
-                launcher.handover.answer_offer(request, &own);
-                return launcher.say_used();
-            }
-            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
-            launcher.handover.answer(request, &start);
-            return launcher.say_used();
-        }
+        | "save_end" => return answer_files(request, launcher),
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);

@@ -100,7 +100,9 @@ impl Launcher {
         self.openings.clear();
         self.forget_pickers();
         self.places.person_left();
-        lock(&self.core).people.era += 1;
+        let mut core = lock(&self.core);
+        core.people.era += 1;
+        core.people.refused.forget();
     }
 
     /// Other files lie in place now: their sizes, shares and folders are read afresh.

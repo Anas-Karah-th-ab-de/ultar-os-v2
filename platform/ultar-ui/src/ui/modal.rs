@@ -71,8 +71,10 @@ impl Ui {
         self.layers.open.contains(&id)
     }
 
-    /// Shows a dialog or sheet above everything else. Focus moves into it (to its default
-    /// action, else to its first operable widget) and stays there until it closes.
+    /// Shows a dialog or sheet above everything else. Focus moves into it and stays there until
+    /// it closes: a dialog that asks for a text starts in its first field (finding on the G1: a
+    /// new user's name had to be clicked first), any other at its default action, else at its
+    /// first operable widget.
     pub fn open_dialog(&mut self, id: NodeId) -> Result<(), UiError> {
         if self.dialog(id)?.open {
             return Ok(());
@@ -104,12 +106,24 @@ impl Ui {
         let dangerous = preferred.is_some_and(|b| {
             matches!(&self.nodes[b.index()].widget, Widget::Button(w) if w.variant == ButtonVariant::Danger)
         });
-        let start = if dangerous { cancel } else { preferred };
+        let start = match self.first_field(id) {
+            _ if dangerous => cancel,
+            Some(field) => Some(field),
+            None => preferred,
+        };
         let first = start
             .filter(|target| !self.is_disabled(*target))
             .or_else(|| self.focus_order().first().copied());
         self.set_focus(first, visible);
         Ok(())
+    }
+
+    /// The first text field of the open dialog `id`. Not of a sheet or a panel: they show much
+    /// more than a question, and a phone would bring up its keyboard with them.
+    fn first_field(&self, id: NodeId) -> Option<NodeId> {
+        let asks = self.dialog(id).is_ok_and(|d| d.kind == DialogKind::Dialog);
+        let is_field = |n: &NodeId| matches!(self.nodes[n.index()].widget, Widget::TextField(_));
+        self.focusable().filter(|_| asks).find(is_field)
     }
 
     /// Opens a panel next to `anchor` (the widget that opened it, usually a button of the

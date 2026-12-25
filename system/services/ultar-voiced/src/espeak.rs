@@ -1,42 +1,34 @@
-//! Text to speech with the `espeak-ng` package: one process per answer, the text on its
-//! standard input, the speech as a WAV file on its standard output. The clip is handed to the
-//! audio service; nothing is written to disk.
+//! Text to speech with the `espeak-ng` package (`ultar_speech`: a program of its own in a cell
+//! without files or network): one process per answer, the text goes in, the speech comes out as a
+//! WAV file. The clip is handed to the audio service; nothing is written to disk.
 
 use crate::audio::decode_wav;
 use crate::engine::{EngineError, Speaker};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::messages::voice::{Play, MAX_CHUNK_SAMPLES};
+use ultar_speech::Words;
 
 /// How long one answer may take to synthesise.
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest text spoken at once (bytes); the rest is cut at a character boundary.
 pub const MAX_TEXT: usize = 2_000;
 
-/// The eSpeak NG voice of a language tag.
-pub fn voice_of(language: &str) -> Option<&'static str> {
-    match language {
-        "ar" => Some("ar"),
-        "en" => Some("en-us"),
-        "de" => Some("de"),
-        _ => None,
-    }
-}
-
 /// The speech output of the `espeak-ng` package.
-pub struct EspeakSpeaker {
-    bin: PathBuf,
-    data: Option<PathBuf>,
-}
+pub struct EspeakSpeaker(ultar_speech::Speaker);
 
 impl EspeakSpeaker {
-    /// The program `bin`; `data` is the directory that holds `espeak-ng-data` (`None`: the
-    /// one compiled into the program).
+    /// The program of the image, in its cell.
+    pub fn shipped() -> Self {
+        Self(ultar_speech::Speaker::shipped())
+    }
+
+    /// The program `bin` of a test, without the cell; `data` is the directory that holds
+    /// `espeak-ng-data` (`None`: the one compiled into the program).
     pub fn new(bin: PathBuf, data: Option<PathBuf>) -> Self {
-        Self { bin, data }
+        Self(ultar_speech::Speaker::other(bin, data))
     }
 }
 
@@ -54,30 +46,23 @@ pub fn limited(text: &str) -> &str {
 
 impl Speaker for EspeakSpeaker {
     fn installed(&self) -> bool {
-        self.bin.is_file()
+        self.0.there()
     }
 
     fn synthesize(&self, text: &str, language: &str) -> Result<Play, EngineError> {
-        if !self.bin.is_file() {
+        if !self.0.there() {
             return Err(EngineError::Missing("espeak-ng"));
         }
-        let voice = voice_of(language).ok_or_else(|| EngineError::Failed("language".into()))?;
-        let mut command = Command::new(&self.bin);
-        command.args(["-v", voice, "--stdout", "--stdin"]);
-        if let Some(data) = &self.data {
-            command.arg(format!("--path={}", data.display()));
-        }
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| EngineError::Failed(format!("start: {e}")))?;
-        let text = limited(text).to_owned();
-        if let Some(mut stdin) = child.stdin.take() {
-            // the process reads all of it before it speaks; a write error shows below
-            let _ = stdin.write_all(text.as_bytes());
-        }
+        let words = Words {
+            text: limited(text),
+            lang: language,
+            pace: None,
+            signs: false,
+        };
+        let mut child = self.0.start(&words).map_err(|e| match e.kind() {
+            ErrorKind::InvalidInput => EngineError::Failed("language".into()),
+            _ => EngineError::Failed(format!("start: {e}")),
+        })?;
         let bytes = match read_output(&mut child) {
             Ok(bytes) => bytes,
             Err(why) => {
@@ -127,14 +112,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn languages_map_to_voices() {
-        assert_eq!(voice_of("ar"), Some("ar"));
-        assert_eq!(voice_of("en"), Some("en-us"));
-        assert_eq!(voice_of("de"), Some("de"));
-        assert_eq!(voice_of("../x"), None);
-    }
-
-    #[test]
     fn long_text_is_cut_at_a_character() {
         let text = "ع".repeat(MAX_TEXT);
         let cut = limited(&text);
@@ -156,6 +133,10 @@ mod tests {
     #[test]
     fn a_program_that_fails_or_writes_no_speech_is_reported() {
         let failing = program("fails", "cat > /dev/null; exit 3");
+        assert_eq!(
+            failing.synthesize("x", "../en"),
+            Err(EngineError::Failed("language".into()))
+        );
         assert!(matches!(
             failing.synthesize("x", "en"),
             Err(EngineError::Failed(why)) if why.starts_with("ended")

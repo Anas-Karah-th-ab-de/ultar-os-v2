@@ -848,6 +848,32 @@ umgebung = { PARTS = "funktion", APPS_ONLY = "editor" }
 rot = 'FUNKTION .*editor: FEHLER'
 
 [[probe]]
+tor = ["APPS-FUNKTION"]
+fehler = "the speech output swallows the last byte of what it is to say: a letter alone is silent"
+datei = "system/core/ultar-speech/src/lib.rs"
+alt = """    out.push('\\n');
+    out"""
+neu = """    out"""
+umgebung = { PARTS = "ton" }
+rot = 'FUNKTION ton leser: FEHLER the letter a: nothing to hear'
+
+[[probe]]
+tor = ["APPS-FUNKTION (huelle)"]
+fehler = "a chosen entry of the clipboard's history is not pasted"
+datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
+alt = "if self.locked() || !own || !self.user_action(client, serial) {"
+neu = "if self.locked() || own || !self.user_action(client, serial) {"
+rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
+
+[[probe]]
+tor = ["APPS-FUNKTION (fern)"]
+fehler = "no frame at the shown screen says that somebody watches"
+datei = "platform/ultar-compositor/src/viewed_frame.rs"
+alt = "if state.shown() != Some(Shown::Screen(o.id)) {"
+neu = "if state.shown() == Some(Shown::Screen(o.id)) {"
+rot = 'FUNKTION fern gesehen: FEHLER no frame says that somebody watches'
+
+[[probe]]
 tor = ["SVC"]
 fehler = "a display change nobody confirmed stays after a restart of the service"
 datei = "platform/ultar-displayd/src/core.rs"

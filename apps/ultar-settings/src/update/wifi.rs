@@ -51,7 +51,7 @@ pub fn follow(state: &mut State, ports: &mut Ports) {
 }
 
 /// Reads everything again after a change: the state, a fresh list, the saved networks.
-fn reload(state: &mut State, ports: &mut Ports) {
+pub(super) fn reload(state: &mut State, ports: &mut Ports) {
     state.status.wifi.networks = None;
     super::load_status(state, ports, StatusKind::Wifi);
     load_known(state, ports);
@@ -157,6 +157,7 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
             c.state.status.wifi.ask_password(&ssid, security);
             ask(c.state, DialogPurpose::WifiJoin)
         }
+        NetworkClick::AskSignIn(ssid) => super::net_sign_in::begin(c.state, Some(ssid)),
         NetworkClick::Disconnect => {
             let result = c.ports.status.change_net(NetCall::Disconnect);
             changed(c, result)
@@ -266,6 +267,11 @@ fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outco
         Joined::Failed => {
             show_failure(c, port_error);
             Outcome::default()
+        }
+        // a company's network: its sign-in is asked for anew, not a password alone
+        Joined::AskPassword if c.state.status.wifi.asks_sign_in(ssid) => {
+            c.state.status.wifi.cancel_join();
+            super::net_sign_in::begin(c.state, Some(ssid.to_owned()))
         }
         Joined::AskPassword => ask(c.state, DialogPurpose::WifiJoin),
         Joined::Unexpected => {

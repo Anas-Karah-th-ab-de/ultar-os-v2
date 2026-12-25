@@ -5,8 +5,8 @@
 //! bring them back, Super+N = calendar and notifications, Super+K = continue on another
 //! device, Super+P = display modes (steps; Enter confirms, Esc cancels), Super+1…9 = app n
 //! of the bar, Super+I = Settings, Super+E = Files, Print or Super+Shift+S = screenshot,
-//! Super+H = the helper, Super+Shift+H = ask it what is on the screen; Super+V (clipboard history) has no service yet. Esc closes what is
-//! open. The compositor sends none of them while the session is locked, and keeps
+//! Super+H = the helper, Super+Shift+H = ask it what is on the screen, Super+V = what was
+//! copied last. Esc closes what is open. The compositor sends none of them while the session is locked, and keeps
 //! Super+Space for the input language.
 
 use super::bar::{calendar, launch, search, FILES, SETTINGS};
@@ -16,6 +16,7 @@ use super::{Effect, Outcome, Shell};
 use crate::model::services::Call;
 use crate::model::{Open, StartView};
 use crate::view::projection::MODES;
+use crate::view::Target;
 use ultar_ui::event::Key;
 
 /// Linux key codes of the shortcuts.
@@ -27,6 +28,7 @@ mod code {
     pub const S: u16 = 31;
     pub const D: u16 = 32;
     pub const X: u16 = 45;
+    pub const V: u16 = 47;
     pub const N: u16 = 49;
     pub const R: u16 = 19;
     pub const P: u16 = 25;
@@ -52,6 +54,7 @@ pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
         // No "Run" dialog: Super+R opens the search too (it starts apps and commands).
         code::S | code::R => search(s),
         code::D => show_desktop(s, true),
+        code::V => s.toggle(Open::Clips),
         code::N => calendar(s),
         // Incognito of the helper: Super+Shift+P.
         code::P if shift => super::helper::incognito(s),
@@ -108,7 +111,11 @@ fn step_projection(s: &mut Shell) -> Outcome {
     Outcome::surfaces()
 }
 
-pub(super) fn on_popup_key(s: &mut Shell, key: &Key) -> Outcome {
+/// A key the popup did not use itself; `focused`: what has the keys in it.
+pub(super) fn on_popup_key(s: &mut Shell, key: &Key, focused: Option<&Target>) -> Outcome {
+    if let Some(out) = super::clips::on_key(s, key, focused) {
+        return out;
+    }
     match (s.d.open, key) {
         // Esc in the join dialog: back to the networks.
         (Open::Quick(crate::model::QuickPage::WifiJoin), Key::Escape) => super::network::cancel(s),

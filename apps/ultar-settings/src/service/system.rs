@@ -81,6 +81,11 @@ pub trait SystemPort {
     fn candidates(&mut self, kind: launcher::Kind) -> PortResult<Vec<String>>;
     /// Takes a granted permission back; whether it is still granted.
     fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool>;
+    /// The launcher asks the person in the system dialog whether the app gets a permission
+    /// back that it declares; the answer comes from [`SystemPort::app_asked`].
+    fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()>;
+    /// The person's answer, once it is there.
+    fn app_asked(&mut self) -> Option<PortResult<launcher::AskRightReply>>;
     /// The device's own storage first, then the mounted drives.
     fn drives(&mut self) -> PortResult<Vec<Drive>>;
 }
@@ -94,6 +99,7 @@ pub struct BusSystem {
     told: Option<TypedSubscription<users::LocalUsers>>,
     ssh: super::ssh::BusSsh,
     app_test: super::app_test::BusAppTest,
+    asking: super::asking::Asking<launcher::AskRightReply>,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -120,6 +126,7 @@ impl BusSystem {
         BusSystem {
             ssh: super::ssh::BusSsh::new(&client),
             app_test: super::app_test::BusAppTest::new(&client),
+            asking: super::asking::Asking::default(),
             told: client.subscribe::<users::LocalUsers>().ok(),
             client,
             auto_login: false,
@@ -318,6 +325,25 @@ impl SystemPort for BusSystem {
         };
         let reply = call(&self.client, &revoke, CALL_TIMEOUT)?;
         Ok(reply.granted)
+    }
+
+    fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()> {
+        if self.asking.busy() {
+            return Err(PortError::Failed);
+        }
+        let ask = launcher::AskRight {
+            app: Some(app.to_owned()),
+            permission: permission.to_owned(),
+        };
+        let client = self.client.clone();
+        let limit = ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
+        let wait = std::time::Duration::from_millis(limit);
+        self.asking
+            .begin("app-right", move || call(&client, &ask, wait))
+    }
+
+    fn app_asked(&mut self) -> Option<PortResult<launcher::AskRightReply>> {
+        self.asking.answer()
     }
 
     fn drives(&mut self) -> PortResult<Vec<Drive>> {

@@ -148,6 +148,7 @@ Rules kept: one set, stroke 1.5 at 24, two sizes (16, 24), outline. One icon = o
 | `clock` | time | no | Account, SettingsDisplay, SettingsDisplayLight, SettingsDrivers |
 | `bag` | Ultar Store | no | AppGrid, CalendarSheet, CompactApps, CompactHome, CompactLock, DesktopBottom, DesktopTop, Lock, Main, Overview, QuickSettings, Toasts, WindowMenu |
 | `calendar` | Calendar (app) | no | – (draft of wave 4: Calendar) |
+| `pin` | pin: stays until it is taken away | no | – (draft of wave 4: ClipboardHistory) |
 | `folder` | Files (app) | no | AppGrid, CalendarSheet, CompactApps, CompactHome, DesktopBottom, DesktopTop, Main, Menus, Overview, QuickSettings, Toasts, WindowMenu |
 | `access` | accessibility | no | Account, Login, SettingsDisplay, SettingsDisplayLight, SettingsDrivers |
 | `spark` | Assistant | yes | Account, AppGrid, CompactApps, CompactHome, CompactStore, Installer, QuickSettings, SettingsDisplay, SettingsDisplayLight, SettingsDrivers, Store, SurfaceStates |
@@ -233,7 +234,7 @@ Rules kept: one set, stroke 1.5 at 24, two sizes (16, 24), outline. One icon = o
 
 ## Named in section 4, not needed on these boards (keep in the table, not drawn yet)
 
-main menu (three lines), restore (two squares), pen, clipboard, scissors, share/export, import, undo, unlock, eye crossed, microphone crossed, speaker muted, video crossed, calendar sheet, star, pin, cloud variants.
+main menu (three lines), restore (two squares), pen, clipboard, scissors, share/export, import, undo, unlock, eye crossed, microphone crossed, speaker muted, video crossed, calendar sheet, star, cloud variants.
 
 ## Open
 

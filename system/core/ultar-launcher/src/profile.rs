@@ -3,7 +3,7 @@
 //!
 //! | | `app.standard` (store) | `app.system` (KM Code Craft) |
 //! |---|---|---|
-//! | grantable | `network`, `background` | all app permissions (never the system UI ones, S-7) |
+//! | grantable | `network`, `network.local`, `background` | all app permissions (never the system UI ones, S-7) |
 //! | granted at installation | nothing (the user decides) | everything it declares |
 //! | memory default / most | 256 / 1024 MiB | 256 / 4096 MiB |
 //! | processes default / most | 64 / 256 | 128 / 1024 |
@@ -84,6 +84,7 @@ const STANDARD: Profile = Profile {
     name: ProfileName::Standard,
     grantable: PermissionSet::EMPTY
         .with(Permission::Network)
+        .with(Permission::LocalNetwork)
         .with(Permission::Background),
     granted_at_install: false,
     memory_default_mb: 256,

@@ -426,12 +426,22 @@ pub enum Event {
     Tree(super::TreeEvent),
     /// Where the windows stand, for the shell that asked (`proto::places`).
     Places(Vec<super::WindowPlace>),
+    /// The person wants a window's menu: Alt+Space, or the secondary button on its title bar
+    /// (sent to clients with the shell right; `proto::window_menu`).
+    WindowMenu {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// Where, logical points of the desktop.
+        x: i32,
+        /// Where, logical points of the desktop.
+        y: i32,
+    },
 }
 
 impl Event {
     /// The highest opcode this library knows. A later compositor may send more: a client
     /// passes them over.
-    pub const LAST: u16 = super::places::EVENT_OPCODE;
+    pub const LAST: u16 = super::window_menu::EVENT_OPCODE;
 
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
@@ -484,6 +494,7 @@ impl Event {
             Event::Drag(_) => super::drag::EVENT_OPCODE,
             Event::Tree(tree) => tree.opcode(),
             Event::Places(_) => super::places::EVENT_OPCODE,
+            Event::WindowMenu { .. } => super::window_menu::EVENT_OPCODE,
         }
     }
 

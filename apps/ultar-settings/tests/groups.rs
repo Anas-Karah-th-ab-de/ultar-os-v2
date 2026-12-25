@@ -302,7 +302,8 @@ fn apps_storage_and_updates_show_their_services() {
         .view
         .node(Act::AppRevoke(0, 1))
         .expect("background switch");
-    assert!(app.ui.is_disabled(asked), "granting is the system dialog's");
+    let grantable = !app.ui.is_disabled(asked);
+    assert!(grantable, "switched on it asks in the system dialog (3.18)");
     click(&mut app, granted);
     assert_eq!(log(&world), ["launcher.revoke org.ultar.files network"]);
     assert!(!app.state.more.apps[0].permissions[0].1);
