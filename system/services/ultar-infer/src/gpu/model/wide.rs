@@ -133,13 +133,13 @@ impl GpuModel<'_> {
     /// `ids` in den Blöcken, in denen sie gerechnet werden: höchstens `most` Spalten und höchstens, was dieses
     /// Modell kann
     pub(crate) fn blocks<'t>(&self, mut ids: &'t [u32], most: u32) -> Vec<&'t [u32]> {
+        let widths = widths(ids.len(), most.min(self.shape.cols));
         let take = |n: u32| {
             let (block, rest) = ids.split_at(n as usize);
             ids = rest;
             block
         };
-        let most = most.min(self.shape.cols);
-        widths(ids.len(), most).into_iter().map(take).collect()
+        widths.into_iter().map(take).collect()
     }
 
     /// Höchste Blockbreite, wenn der Prompt auch durch die Schicht `extra` (MTP-Block) geht
