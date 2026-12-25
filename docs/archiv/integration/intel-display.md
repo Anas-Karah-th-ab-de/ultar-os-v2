@@ -257,8 +257,8 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
    | `sparen` | the last screen may go off, then the display engine rests (DC9, without DMC firmware) and comes back with the picture | `rest.rs`, `sleep.rs` |
    | `grafik` | contexts of the graphics unit start with the settings Linux recommends | `ultar-intel-gt` `prime.rs`, `intel-gt.md` 2c |
 
-   The brightness of an external monitor (DDC/CI, `/proc/ultar/anzeige` `helligkeit<n>=<now>/<most>`) needs no word: it only talks over the
-   monitor's own control line (`geraet-helligkeit.sh`). After 1.0 (decision of the session of 25.12.2026, the owner may change it): the pointer in a
+   The brightness of an external monitor (DDC/CI, `/proc/ultar/anzeige` `helligkeit<n>=<now>/<most>`; `ioctl` `0x5546_4201` reads and
+   `0x5546_4202` sets it on `/dev/fbN`) needs no word: it only talks over the monitor's own control line (`geraet-helligkeit.sh`). After 1.0 (decision of the session of 25.12.2026, the owner may change it): the pointer in a
    plane of its own and Intel graphics up to 2020 (display 9).
 0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
    firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,

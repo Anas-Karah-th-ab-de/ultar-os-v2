@@ -428,7 +428,13 @@ mod tests {
             x ^= x >> 7;
             x ^= x << 17;
             now += x >> 8 & 0xff;
-            let l = Look { present: x & 7 != 0, link: x & 0x38 != 0, button: x & 0x3c0 == 0, fault: x & 0xfc00 == 0, changed: x & 0xf_0000 == 0 };
+            let l = Look {
+                present: x & 7 != 0,
+                link: x & 0x38 != 0,
+                button: x & 0x3c0 == 0,
+                fault: x & 0xfc00 == 0,
+                changed: x & 0xf_0000 == 0,
+            };
             match s.look(now, l) {
                 Step::BringUp => {
                     assert!(!set_up);
