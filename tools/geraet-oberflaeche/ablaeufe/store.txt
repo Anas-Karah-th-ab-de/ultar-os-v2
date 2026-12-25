@@ -85,6 +85,9 @@ weg Der Code nennt das Netz
 root? kein Pruefnetz :: grep -rqs Pruefnetz /data/ultar/net /data/ultar/settings && echo Pruefnetz gespeichert || echo kein Pruefnetz
 neu
 app camera
+pause 5
+# (beim ersten Mal fragt das System nach dem Recht)
+wenn die Kamera verwenden lassen :: klick =Immer erlauben
 warte Keine Kamera :: 30
 da Erneut versuchen
 foto kamera
