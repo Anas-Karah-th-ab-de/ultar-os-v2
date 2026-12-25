@@ -35,6 +35,9 @@ PROGRAMS = {
             "answer": "No"},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
+    # X11=1: an editor of the old kind (Motif) that knows only X11
+    "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
+                  "answer": "No"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor

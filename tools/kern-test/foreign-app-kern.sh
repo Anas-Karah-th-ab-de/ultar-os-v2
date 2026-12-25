@@ -12,6 +12,8 @@
 # closed by its own button), FILE=<.deb | .msi | .exe> (default mousepad.deb of the area; Windows programs need an
 # area with the component "windows"), SHOT is then the beginning of the pictures' names. Last line then:
 # "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
+# X11=1 (with HAND=1): the app is an editor that knows only X11 (OFFEN-PLAN 3.21; nedit of an area built with
+# TEST_EXTRA="nedit"), started by a package of its own.
 # ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
 # tools/angriffstest compares its lines "FREMD: ATTACK …" with those of a native app and of Ubuntu). Last line then:
 # "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
@@ -24,7 +26,7 @@ AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
 FILE="${FILE:-$AREA/mousepad.deb}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}" = 1 ]; } \
+[ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}" != 00 ]; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -40,16 +42,25 @@ truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" 
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest"
+# a small package of its own: packed <name> <what its entry starts> [program to put at /usr/bin/<name>]
+packed() {
+  local P="$WORK/paket"
+  mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
+  if [ -n "${3:-}" ]; then cp "$3" "$P/usr/bin/$1"; strip "$P/usr/bin/$1"; fi
+  printf 'Package: %s\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: test\n' "$1" \
+    >"$P/DEBIAN/control"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$1" "$2" >"$P/usr/share/applications/$1.desktop"
+  FILE="$WORK/$1.deb"; dpkg-deb --root-owner-group --build "$P" "$FILE" >/dev/null; rm -rf "$P"
+}
+if [ "${X11:-0}" = 1 ]; then
+  [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
+  packed x11editor /usr/bin/nedit
+fi
 if [ "${ATTACK:-0}" = 1 ]; then
   # the attacking program as a package like any other: what it is to do and what it says lie in its own home
   PROGRAMS="$PROGRAMS ultar-launcher-testapp"
-  P="$WORK/paket"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
-  cp "$APP_BIN/ultar-launcher-testapp" "$P/usr/bin/ultar-angriff"; strip "$P/usr/bin/ultar-angriff"
-  printf 'Package: ultar-angriff\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: attack\n' \
-    >"$P/DEBIAN/control"
-  printf '[Desktop Entry]\nType=Application\nName=Angriff\nExec=/usr/bin/ultar-angriff attack --args %s --report %s\n' \
-    /data/attack.args /data/attack.txt >"$P/usr/share/applications/ultar-angriff.desktop"
-  FILE="$WORK/ultar-angriff.deb"; dpkg-deb --root-owner-group --build "$P" "$FILE" >/dev/null; rm -rf "$P"
+  packed ultar-angriff "/usr/bin/ultar-angriff attack --args /data/attack.args --report /data/attack.txt" \
+    "$APP_BIN/ultar-launcher-testapp"
 fi
 for b in $PROGRAMS; do
   cp "$APP_BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true

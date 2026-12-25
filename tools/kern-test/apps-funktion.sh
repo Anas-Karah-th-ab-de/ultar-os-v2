@@ -3,13 +3,14 @@
 # apps-e2e.sh shows only that each starts with a window). The same image, services, manifests and launcher as there,
 # plus the settings and the task service and a data disk of its own (ext4), so that a restart and a full partition
 # can be tried. Verdict line: "APPS-FUNKTION: ALLES OK" (one line "FUNKTION <part> <app>: OK …" per app).
+# EDITION=phone: with the phone's small office apps doc and sheet (for PARTS=zweites).
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
 # ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source tools/vm/system-apps.sh
-system_apps "${LANG_CODE:-en}"  # what the screen says is read with tesseract
+system_apps "${LANG_CODE:-en}" "${EDITION:-desktop}"  # what the screen says is read with tesseract
 IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
 programs=""
 for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done
@@ -71,7 +72,7 @@ SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
 timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" \
-  ${PARTS:-funktion auswahl kaputt voll absturz speicher neustart laden dienste ton kamera rechte} 2>&1 | tee "$LOG" || true
+  ${PARTS:-funktion auswahl zweites kaputt voll absturz speicher neustart laden dienste ton kamera rechte} 2>&1 | tee "$LOG" || true
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1

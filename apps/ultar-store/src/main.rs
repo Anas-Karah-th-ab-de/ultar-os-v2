@@ -47,8 +47,7 @@ use ultar_ui::{Lang, Size};
 const COMPOSITOR_DEFAULT: &str = "/run/ultar/ui/compositor.sock";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // The background service of the manifest's `[service]`: no window, only the look for
-    // app updates (src/service.rs).
+    // The manifest's `[service]`: no window, only the look for app updates (src/service.rs).
     if std::env::args().skip(1).any(|arg| arg == "--service") {
         return ultar_store::service::run();
     }
