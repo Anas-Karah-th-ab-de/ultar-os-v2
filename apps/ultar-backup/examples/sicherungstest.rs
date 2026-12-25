@@ -30,7 +30,7 @@ fn need<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
     result.unwrap_or_else(|e| fail(&format!("{what}: {e:?}")))
 }
 
-/// The device: the app's data and the areas below `work`, the drive as its cell shows it.
+/// The device: the app's data and the areas below `work`, and the drive.
 struct Device {
     work: PathBuf,
     drive: PathBuf,
@@ -38,14 +38,12 @@ struct Device {
 
 impl Device {
     fn new(drive: &str, work: &str) -> Device {
-        let work = PathBuf::from(work);
+        let (work, drive) = (PathBuf::from(work), PathBuf::from(drive));
         let _ = std::fs::remove_dir_all(&work);
-        for dir in ["data", "areas/documents/Ordner", "areas/removable"] {
+        for dir in ["data", "areas/documents/Ordner"] {
             need(std::fs::create_dir_all(work.join(dir)), dir);
         }
-        let shown = work.join("areas/removable/STICK");
-        need(std::os::unix::fs::symlink(drive, &shown), "the drive in the cell");
-        Device { work, drive: shown }
+        Device { work, drive }
     }
 
     fn documents(&self) -> PathBuf {
@@ -58,7 +56,10 @@ impl Device {
 
     fn order(&self, order: Order) -> Result<Outcome, Fault> {
         let store = Store(self.work.join("data"));
-        let places = Places(self.work.join("areas"));
+        let places = Places {
+            areas: self.work.join("areas"),
+            drives: self.drive.parent().unwrap_or(&self.drive).to_owned(),
+        };
         order.run(&store, &places, &Plan::default(), Arc::new(Meter::default()))
     }
 

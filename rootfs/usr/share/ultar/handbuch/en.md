@@ -399,6 +399,24 @@ The "Processes" tab lists every process with its owner, CPU and memory; the sear
 
 > Planned: load per processor core, drive throughput and history graphs.
 
+## app-backup · Backup
+<!-- such: backup, back up, save data, copy, restore data, data backup, bring files back, deleted file, earlier version, passphrase -->
+
+The Backup app puts your files on a drive, encrypted: documents, pictures, videos, music, desktop, downloads and your home folder. Earlier versions are kept in case something was deleted or overwritten.
+
+1. Connect a USB stick or a hard disk and open "Backup".
+2. "Set up a backup": choose the drive and enter a passphrase twice, at least 10 characters. Write it down and keep it apart from the drive: without it the backup is lost, nobody can reset it.
+3. "Back up now" adds a new version. What you untick is not backed up.
+4. By itself: Settings › Backup – every hour, every day or every week, and how many versions are kept. If the drive is not connected, the backup runs as soon as it is back; after some days a notification reminds you.
+5. "Bring files back": choose the version and the area. The files go to a new folder in your documents; what is there stays as it is.
+6. "Check" reads the whole backup and says whether it is whole.
+
+On another device, "Open an existing one" opens the same backup with the passphrase. The format is open (restic): another computer can read it with the passphrase too.
+
+Known limit: files are backed up, not the data of apps, programs or settings. A whole area always comes back. This is tested on Linux; it has not run on the device with a real stick yet.
+
+> Planned: backup to the Ultar account and to a network share.
+
 ## app-manual · Handbook
 <!-- such: handbook app, read the handbook, reading view, read the manual, sections -->
 
@@ -670,24 +688,6 @@ Ultar OS protects you through isolation, signatures and your consent: every app 
 - The developer access (SSH) is off; switched on, the system asks before it starts (Settings › Sharing).
 
 Secure Boot with own keys is prepared. Known limit: on real hardware the start chain is still being tested.
-
-## backup · Backup
-<!-- such: backup, back up, save data, copy, restore data, data backup, bring files back, deleted file, earlier version, passphrase -->
-
-The Backup app puts your files on a drive, encrypted: documents, pictures, videos, music, desktop, downloads and your home folder. Earlier versions are kept in case something was deleted or overwritten.
-
-1. Connect a USB stick or a hard disk and open "Backup".
-2. "Set up a backup": choose the drive and enter a passphrase twice, at least 10 characters. Write it down and keep it apart from the drive: without it the backup is lost, nobody can reset it.
-3. "Back up now" adds a new version. What you untick is not backed up.
-4. By itself: Settings › Backup – every hour, every day or every week, and how many versions are kept. If the drive is not connected, the backup runs as soon as it is back; after some days a notification reminds you.
-5. "Bring files back": choose the version and the area. The files go to a new folder in your documents; what is there stays as it is.
-6. "Check" reads the whole backup and says whether it is whole.
-
-On another device, "Open an existing one" opens the same backup with the passphrase. The format is open (restic): another computer can read it with the passphrase too.
-
-Known limit: files are backed up, not the data of apps, programs or settings. A whole area always comes back. This is tested on Linux; it has not run on the device with a real stick yet.
-
-> Planned: backup to the Ultar account and to a network share.
 
 ## fix-general · What to do when something goes wrong
 <!-- such: problem, error, does not work, doesn't work, not working, broken, trouble, crash, hangs, stuck -->

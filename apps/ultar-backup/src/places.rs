@@ -31,14 +31,26 @@ pub struct Stick {
     pub free: u64,
 }
 
-/// The areas of the person as the cell shows them (`/areas`).
+/// The areas of the person and the drives as the cell shows them.
 #[derive(Clone, Debug)]
-pub struct Places(pub PathBuf);
+pub struct Places {
+    /// The areas (`/areas`).
+    pub areas: PathBuf,
+    /// The drives, a folder each (`/areas/removable`).
+    pub drives: PathBuf,
+}
 
 impl Places {
+    /// The places below `areas`, the drives among them.
+    pub fn new(areas: impl Into<PathBuf>) -> Places {
+        let areas = areas.into();
+        let drives = areas.join(DRIVES);
+        Places { areas, drives }
+    }
+
     /// The areas there are.
     pub fn areas(&self) -> Vec<&'static str> {
-        let there = |a: &&str| self.0.join(a).is_dir();
+        let there = |a: &&str| self.areas.join(a).is_dir();
         AREAS.into_iter().filter(there).collect()
     }
 
@@ -46,12 +58,12 @@ impl Places {
     pub fn folders(&self, left_out: &[String]) -> Vec<PathBuf> {
         let wanted = |a: &&str| !left_out.iter().any(|l| l == a);
         let areas = self.areas().into_iter().filter(wanted);
-        areas.map(|a| self.0.join(a)).collect()
+        areas.map(|a| self.areas.join(a)).collect()
     }
 
     /// The drives that can be written, by name.
     pub fn sticks(&self) -> Vec<Stick> {
-        let Ok(entries) = std::fs::read_dir(self.0.join(DRIVES)) else {
+        let Ok(entries) = std::fs::read_dir(&self.drives) else {
             return Vec::new();
         };
         let roots = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir());
@@ -85,14 +97,14 @@ impl Places {
     /// The folder files are brought back to before they are whole. Only the one that holds the turn
     /// ([`crate::store::Store::turn`]) uses it; what an ended run left there goes first.
     pub fn part(&self) -> PathBuf {
-        let part = self.0.join(BACK).join(PART);
+        let part = self.areas.join(BACK).join(PART);
         let _ = std::fs::remove_dir_all(&part);
         part
     }
 
     /// A folder that is not there yet, below the documents, for what is brought back.
     pub fn back(&self, name: &str) -> PathBuf {
-        let root = self.0.join(BACK);
+        let root = self.areas.join(BACK);
         let first = root.join(name);
         let more = (2..1000).map(|n| root.join(format!("{name} ({n})")));
         let mut all = std::iter::once(first.clone()).chain(more);
@@ -135,7 +147,7 @@ mod tests {
         for area in ["documents/alt", "home", "trash", "removable/STICK"] {
             std::fs::create_dir_all(dir.join(area)).unwrap();
         }
-        let places = Places(dir.clone());
+        let places = Places::new(&dir);
         assert_eq!(places.areas(), ["documents", "home"]);
         assert_eq!(places.folders(&["home".to_owned()]), [dir.join("documents")]);
         assert_eq!(places.back("neu"), dir.join("documents/neu"));

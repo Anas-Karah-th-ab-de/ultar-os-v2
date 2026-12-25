@@ -3,7 +3,7 @@
 //!
 //! A file comes back as an app of the person would make it now: with its name, what is in it, its
 //! date, and whether it is a program. Whose it was and who else could read it is not taken over;
-//! links come back as links, pipes and devices do not.
+//! links come back as links where there are any, pipes and devices do not.
 
 use crate::drive::Meter;
 use rustic_core::repofile::{Node, NodeType};
@@ -138,8 +138,9 @@ pub fn bring<S: IndexedFull>(
                 std::fs::create_dir(&path)?;
                 folders.push((path, node));
             }
+            // (a file system without links: the files are what counts)
             link @ NodeType::Symlink { .. } => {
-                std::os::unix::fs::symlink(link.to_link(), &path)?;
+                let _ = std::os::unix::fs::symlink(link.to_link(), &path);
             }
             _ => {}
         }

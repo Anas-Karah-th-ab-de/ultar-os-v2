@@ -399,6 +399,24 @@ Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; d
 
 > Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
 
+## app-backup · Datensicherung
+<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung, dateien zurückholen, gelöschte datei, frühere fassung, passphrase -->
+
+Die App Datensicherung legt deine Dateien verschlüsselt auf ein Laufwerk: Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads und deinen persönlichen Ordner. Frühere Fassungen bleiben erhalten, falls etwas gelöscht oder überschrieben wurde.
+
+1. Schließe einen USB-Stick oder eine Festplatte an und öffne „Datensicherung“.
+2. „Sicherung einrichten“: Laufwerk wählen und zweimal eine Passphrase eingeben, mindestens 10 Zeichen. Schreib sie auf und bewahre sie getrennt vom Laufwerk auf: Ohne sie sind die gesicherten Dateien verloren, niemand kann sie zurücksetzen.
+3. „Jetzt sichern“ legt eine neue Fassung an. Was du abwählst, wird nicht gesichert.
+4. Von selbst: Einstellungen › Datensicherung – jede Stunde, jeden Tag oder jede Woche, und wie viele Fassungen bleiben. Ist das Laufwerk gerade nicht angeschlossen, wird gesichert, sobald es wieder da ist; nach einigen Tagen erinnert dich eine Mitteilung.
+5. „Dateien zurückholen“: Fassung und Bereich wählen. Die Dateien kommen in einen neuen Ordner in deinen Dokumenten; was dort liegt, bleibt, wie es ist.
+6. „Prüfen“ liest die ganze Sicherung und sagt, ob sie heil ist.
+
+Auf einem anderen Gerät öffnet „Vorhandene öffnen“ dieselbe Sicherung mit der Passphrase. Das Format ist offen (restic): Auch ein anderer Rechner kann sie mit der Passphrase lesen.
+
+Bekannte Grenze: Gesichert werden Dateien, nicht die Daten der Apps, die Programme oder die Einstellungen. Zurück kommt immer ein ganzer Bereich. Geprüft ist das unter Linux; am Gerät mit einem echten Stick ist es noch nicht gelaufen.
+
+> Ziel: Sicherung ins Ultar-Konto und auf eine Netzfreigabe.
+
 ## app-manual · Handbuch
 <!-- such: handbuch-app, handbuch lesen, leseansicht, anleitung lesen, abschnitte -->
 
@@ -670,24 +688,6 @@ Ultar OS schützt dich durch Abschottung, Signaturen und deine Zustimmung: Jede 
 - Der Entwicklerzugang (SSH) ist aus; eingeschaltet fragt das System, bevor er startet (Einstellungen › Freigaben).
 
 Secure Boot mit eigenen Schlüsseln ist vorbereitet. Bekannte Grenze: Auf echter Hardware ist die Startkette noch in Prüfung.
-
-## backup · Datensicherung
-<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung, dateien zurückholen, gelöschte datei, frühere fassung, passphrase -->
-
-Die App Datensicherung legt deine Dateien verschlüsselt auf ein Laufwerk: Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads und deinen persönlichen Ordner. Frühere Fassungen bleiben erhalten, falls etwas gelöscht oder überschrieben wurde.
-
-1. Schließe einen USB-Stick oder eine Festplatte an und öffne „Datensicherung“.
-2. „Sicherung einrichten“: Laufwerk wählen und zweimal eine Passphrase eingeben, mindestens 10 Zeichen. Schreib sie auf und bewahre sie getrennt vom Laufwerk auf: Ohne sie sind die gesicherten Dateien verloren, niemand kann sie zurücksetzen.
-3. „Jetzt sichern“ legt eine neue Fassung an. Was du abwählst, wird nicht gesichert.
-4. Von selbst: Einstellungen › Datensicherung – jede Stunde, jeden Tag oder jede Woche, und wie viele Fassungen bleiben. Ist das Laufwerk gerade nicht angeschlossen, wird gesichert, sobald es wieder da ist; nach einigen Tagen erinnert dich eine Mitteilung.
-5. „Dateien zurückholen“: Fassung und Bereich wählen. Die Dateien kommen in einen neuen Ordner in deinen Dokumenten; was dort liegt, bleibt, wie es ist.
-6. „Prüfen“ liest die ganze Sicherung und sagt, ob sie heil ist.
-
-Auf einem anderen Gerät öffnet „Vorhandene öffnen“ dieselbe Sicherung mit der Passphrase. Das Format ist offen (restic): Auch ein anderer Rechner kann sie mit der Passphrase lesen.
-
-Bekannte Grenze: Gesichert werden Dateien, nicht die Daten der Apps, die Programme oder die Einstellungen. Zurück kommt immer ein ganzer Bereich. Geprüft ist das unter Linux; am Gerät mit einem echten Stick ist es noch nicht gelaufen.
-
-> Ziel: Sicherung ins Ultar-Konto und auf eine Netzfreigabe.
 
 ## fix-general · Vorgehen bei Problemen
 <!-- such: problem, fehler, funktioniert nicht, geht nicht, kaputt, hilfe problem, störung, absturz, hängt -->

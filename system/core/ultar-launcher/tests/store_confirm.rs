@@ -10,7 +10,7 @@ mod common;
 
 use common::World;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
     History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP,
@@ -105,8 +105,12 @@ fn declined<T: std::fmt::Debug>(result: Result<T, BusError>) -> bool {
     )
 }
 
+/// A launcher lets two changes wait at once and counts them for its process: one setup at a time.
+static ALONE: Mutex<()> = Mutex::new(());
+
 /// The bus with the launcher, the stand-in dialog, the Store and the administrator's tool.
 struct Setup {
+    _alone: MutexGuard<'static, ()>,
     world: World,
     answers: Arc<Dialog>,
     store: Client,
@@ -117,6 +121,7 @@ struct Setup {
 }
 
 fn setup(tag: &str) -> Setup {
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let mut world = World::new(tag);
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
     let broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
@@ -146,6 +151,7 @@ fn setup(tag: &str) -> Setup {
         .call(&List {}, Duration::from_secs(1))
         .is_ok()));
     Setup {
+        _alone: alone,
         builder: client(&world, "builder.sock"),
         world,
         answers,

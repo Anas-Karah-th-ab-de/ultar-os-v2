@@ -100,7 +100,7 @@ impl World {
     }
 
     fn places(&self) -> Places {
-        Places(self.dir.join("areas"))
+        Places::new(self.dir.join("areas"))
     }
 
     fn stick(&self) -> PathBuf {

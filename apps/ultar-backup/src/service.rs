@@ -119,7 +119,7 @@ pub fn at_home() -> (Store, Places) {
     let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     let areas = var("ULTAR_AREAS").unwrap_or_else(|| "/areas".into());
     let data = var("HOME").unwrap_or_else(|| "/data".into());
-    (Store(PathBuf::from(data)), Places(PathBuf::from(areas)))
+    (Store(PathBuf::from(data)), Places::new(areas))
 }
 
 /// Adds a version; what the person is told about it, and until when nothing is tried again.

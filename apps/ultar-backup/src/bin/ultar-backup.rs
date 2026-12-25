@@ -49,7 +49,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Options> {
         match arg.as_str() {
             "--compositor" => o.compositor = Some(args.next()?.into()),
             "--bus" => o.bus = Some(args.next()?.into()),
-            "--areas" => o.places = Places(args.next()?.into()),
+            "--areas" => o.places = Places::new(args.next()?),
             "--data" => o.store = Store(args.next()?.into()),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,

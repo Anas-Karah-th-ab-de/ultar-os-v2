@@ -55,7 +55,7 @@ impl World {
             settled: true,
             ..Known::default()
         };
-        let places = Places(self.0.join("areas"));
+        let places = Places::new(self.0.join("areas"));
         BackupApp::new(ui, self.store(data), places, Outside::with(known)).unwrap()
     }
 
