@@ -6,10 +6,10 @@
 //! scheduler goes down the tree from the root and takes at each level the child whose clock is furthest behind
 //! ([`order`]); within one group its threads take turns as ever. Threads that are direct members of a group
 //! stand beside its child groups like one child of weight 100.
-//! The clocks compare only who wants a processor at the same time ([`present`], [`place`]): a group that slept
-//! comes back where the others are, without what it saved up meanwhile; and nobody is ahead or behind by more
-//! than [`APART_US`] of its own processor time – a group that ran alone on idle processors for an hour does not pay
-//! for that later, and one that cannot use its share (a single thread) does not collect it.
+//! The clocks compare only who wants a processor at the same time ([`present`]): a group that slept comes back
+//! where the others are ([`arrive`]) – it has nothing of what it saved up meanwhile, and who had the machine alone
+//! until then pays nothing for that; and nobody is ahead or behind by more than [`APART_US`] of its own processor
+//! time – one that cannot use its share (a single thread) does not collect it.
 //! Real-time threads and the background class are chosen before that (`prio.rs`; the background class has
 //! clocks of its own), and every 16th pick asks neither class nor weight, so nobody waits for ever.
 //!
@@ -23,7 +23,7 @@
 
 use super::{chain, is_live, parent, GroupError, FIXED, MAX_DEPTH, MAX_GROUPS, NO_LIMIT, ROOT};
 use core::cmp::Ordering;
-use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
 /// Weight of a group nobody set one for, as Linux.
 pub const WEIGHT: u64 = 100;
@@ -35,6 +35,8 @@ const COARSE: u64 = 16;
 
 /// Furthest two clocks of one level stand apart, in processor time of the group that is ahead or behind (µs).
 const APART_US: u64 = 1_000_000;
+/// Without a look of the scheduler for this long (µs) nobody waited for a processor meanwhile: a slice is 20 ms.
+const QUIET_US: u64 = 50_000;
 /// Classes with an order by weight (`prio::Tune::class` 1 and 2).
 const CLASSES: usize = 2;
 
@@ -45,8 +47,9 @@ struct Line {
     /// The last look ([`LOOK`]) at which a thread of it had a processor or waited for one, and at which one waited.
     seen: AtomicU64,
     waits: AtomicU64,
-    /// The look at which it came back: the one before found nothing of it.
+    /// The look at which it came back (the one before found nothing of it), and who else did ([`CAME`]).
     back: AtomicU64,
+    next: AtomicU32,
 }
 
 /// What a look of the scheduler finds among the lines of one group: (look, lowest clock) of those that wait, and of
@@ -54,8 +57,9 @@ struct Line {
 struct Order {
     waiting: [AtomicU64; 2],
     active: [AtomicU64; 2],
-    /// Where the order stood last.
+    /// Where the order stood last, and the furthest any clock of it came.
     at: AtomicU64,
+    last: AtomicU64,
 }
 
 struct Cpu {
@@ -77,11 +81,22 @@ struct Cpu {
 }
 
 impl Line {
-    const NEW: Line = Line { clock: AtomicU64::new(0), seen: AtomicU64::new(0), waits: AtomicU64::new(0), back: AtomicU64::new(0) };
+    const NEW: Line = Line {
+        clock: AtomicU64::new(0),
+        seen: AtomicU64::new(0),
+        waits: AtomicU64::new(0),
+        back: AtomicU64::new(0),
+        next: AtomicU32::new(0),
+    };
 }
 
 impl Order {
-    const NEW: Order = Order { waiting: [const { AtomicU64::new(0) }; 2], active: [const { AtomicU64::new(0) }; 2], at: AtomicU64::new(0) };
+    const NEW: Order = Order {
+        waiting: [const { AtomicU64::new(0) }; 2],
+        active: [const { AtomicU64::new(0) }; 2],
+        at: AtomicU64::new(0),
+        last: AtomicU64::new(0),
+    };
 }
 
 static CPU: [Cpu; MAX_GROUPS] = [const {
@@ -100,8 +115,11 @@ static CPU: [Cpu; MAX_GROUPS] = [const {
     }
 }; MAX_GROUPS];
 
-/// Looks of the scheduler since the start, of all cores.
+/// Looks of the scheduler since the start, of all cores, and the time of the last one (time stamp).
 static LOOK: AtomicU64 = AtomicU64::new(1);
+static LOOKED: AtomicU64 = AtomicU64::new(0);
+/// The lines that came back at the look now: a list through [`Line::next`] ([`name`]; 0: its end).
+static CAME: AtomicU32 = AtomicU32::new(0);
 /// Groups with a `cpu.max` (the scheduler asks nothing while this is 0).
 static BOUND: AtomicU64 = AtomicU64::new(0);
 
@@ -132,7 +150,7 @@ pub(super) fn reset(g: u16) {
         [&l.clock, &l.seen, &l.waits, &l.back].into_iter().for_each(|a| a.store(0, Relaxed));
     }
     for o in &c.order {
-        o.waiting.iter().chain(&o.active).chain([&o.at]).for_each(|a| a.store(0, Relaxed));
+        o.waiting.iter().chain(&o.active).chain([&o.at, &o.last]).for_each(|a| a.store(0, Relaxed));
     }
 }
 
@@ -168,26 +186,54 @@ fn ordered(class: u8) -> Option<usize> {
     (class as usize).checked_sub(1).filter(|&c| c < CLASSES)
 }
 
-/// A look of the scheduler begins; its number, for [`present`] and [`order`].
+/// A look of the scheduler begins; its number, for [`present`] and [`order`]. After a quiet time a number is left
+/// out, so that everybody comes back: who left while nobody else had to wait was never missed.
 pub fn look() -> u64 {
-    LOOK.fetch_add(1, Relaxed) + 1
+    let t = crate::arch::rdtsc();
+    let n = 1 + (t.saturating_sub(LOOKED.swap(t, Relaxed)) > ticks(QUIET_US)) as u64;
+    LOOK.fetch_add(n, Relaxed) + n
+}
+
+/// Where a thread of group `g` is counted, upwards to the root: among the direct members of its group (`false`), then
+/// with its group among the siblings of that (`true`), and so on.
+fn stands(g: u16) -> impl Iterator<Item = (u16, bool)> {
+    core::iter::once((g, false)).chain(chain(g).take_while(|&x| x != ROOT).map(|x| (x, true)))
+}
+
+/// The line of such a place in class index `c`, and the order it stands in.
+fn line(x: u16, own: bool, c: usize) -> (&'static Line, &'static Order) {
+    if own {
+        (&cpu(x).own[c], &cpu(parent(x)).order[c])
+    } else {
+        (&cpu(x).direct[c], &cpu(x).order[c])
+    }
+}
+
+/// The number of such a place in the list of [`CAME`]; [`named`]: the place of a number.
+fn name(x: u16, own: bool, c: usize) -> u32 {
+    ((x as u32) << 2 | (own as u32) << 1 | c as u32) + 1
+}
+
+fn named(n: u32) -> (&'static Line, &'static Order) {
+    let n = n - 1;
+    line((n >> 2) as u16, n & 2 != 0, n as usize & 1)
 }
 
 /// Look `now` finds a thread of group `g` in class `class` that has a processor or, `waits`, is ready for one. Told
-/// for every such thread before the first [`order`] of the look.
+/// for every such thread; then [`arrive`], then [`order`].
 pub fn present(g: u16, class: u8, waits: bool, now: u64) {
     let Some(c) = ordered(class) else { return };
-    let (mut line, mut above) = (&cpu(g).direct[c], g);
-    loop {
+    for (x, own) in stands(g) {
+        let (line, order) = line(x, own, c);
         // (who was told already at this look, was told on all levels above as well)
         if line.waits.load(Relaxed) == now || !waits && line.seen.load(Relaxed) == now {
             return;
         }
-        let order = &cpu(above).order[c];
         let last = line.seen.swap(now, Relaxed);
         if last != now {
             if last + 1 != now {
                 line.back.store(now, Relaxed);
+                line.next.store(CAME.swap(name(x, own, c), Relaxed), Relaxed);
             }
             lowest(&order.active, line, now);
         }
@@ -195,10 +241,19 @@ pub fn present(g: u16, class: u8, waits: bool, now: u64) {
             line.waits.store(now, Relaxed);
             lowest(&order.waiting, line, now);
         }
-        if above == ROOT {
-            return;
-        }
-        (line, above) = (&cpu(above).own[c], parent(above));
+    }
+}
+
+/// Everybody of look `now` was told: those that came back stand where the others are – or, with nobody else there,
+/// where the furthest one stopped – unless they were ahead of that.
+pub fn arrive(now: u64) {
+    let mut n = CAME.swap(0, Relaxed);
+    while n != 0 {
+        let (line, order) = named(n);
+        n = line.next.load(Relaxed);
+        let at = found(&order.active, now).unwrap_or(order.last.load(Relaxed));
+        line.clock.fetch_max(at, Relaxed);
+        order.at.fetch_max(at, Relaxed);
     }
 }
 
@@ -210,14 +265,17 @@ fn lowest(slot: &[AtomicU64; 2], line: &Line, now: u64) {
     }
 }
 
+/// The lowest clock look `now` found, if any.
+fn found(slot: &[AtomicU64; 2], now: u64) -> Option<u64> {
+    (slot[0].load(Relaxed) == now).then(|| slot[1].load(Relaxed))
+}
+
 /// Where `line`, of a group of weight `weight`, stands in `order` at look `now`; its clock is set there.
 fn place(line: &Line, weight: u64, order: &Order, now: u64) -> u64 {
-    let found = |s: &[AtomicU64; 2]| (s[0].load(Relaxed) == now).then(|| s[1].load(Relaxed));
-    let at = found(&order.waiting).or(found(&order.active)).unwrap_or(order.at.load(Relaxed));
+    let at = found(&order.waiting, now).or(found(&order.active, now)).unwrap_or(order.at.load(Relaxed));
     order.at.store(at, Relaxed);
     let apart = scaled(ticks(APART_US) / COARSE, WEIGHT, weight);
-    let least = if line.back.load(Relaxed) == now { at } else { at.saturating_sub(apart) };
-    let clock = line.clock.load(Relaxed).clamp(least, at.saturating_add(apart));
+    let clock = line.clock.load(Relaxed).clamp(at.saturating_sub(apart), at.saturating_add(apart));
     line.clock.store(clock, Relaxed);
     clock
 }
@@ -243,29 +301,26 @@ pub fn order(a: u16, b: u16, class: u8, now: u64) -> Ordering {
         k += 1;
     }
     // at the end of a way stand the direct members of the group it ends in
-    let stands = |(way, n): &([u16; MAX_DEPTH + 2], usize)| {
-        let above = cpu(way[k - 1]);
-        let (line, weight) = if k < *n { (&cpu(way[k]).own[c], weight(way[k])) } else { (&above.direct[c], WEIGHT) };
-        place(line, weight, &above.order[c], now)
+    let at = |(way, n): &([u16; MAX_DEPTH + 2], usize)| {
+        let own = k < *n;
+        let x = if own { way[k] } else { way[k - 1] };
+        let (line, order) = line(x, own, c);
+        place(line, if own { weight(x) } else { WEIGHT }, order, now)
     };
-    stands(&a).cmp(&stands(&b))
+    at(&a).cmp(&at(&b))
 }
 
 /// Books `ran` time stamp ticks of a thread of group `g` in class `class`.
 pub fn ran(g: u16, class: u8, ran: u64) {
-    let c = ordered(class);
-    if let Some(c) = c {
-        cpu(g).direct[c].clock.fetch_add(ran / COARSE, Relaxed);
+    if let Some(c) = ordered(class) {
+        for (x, own) in stands(g) {
+            let (line, order) = line(x, own, c);
+            let more = scaled(ran / COARSE, WEIGHT, if own { weight(x) } else { WEIGHT });
+            order.last.fetch_max(line.clock.fetch_add(more, Relaxed) + more, Relaxed);
+        }
     }
-    let bound = BOUND.load(Relaxed) != 0;
-    for x in chain(g) {
-        let k = cpu(x);
-        if let Some(c) = c {
-            k.own[c].clock.fetch_add(scaled(ran / COARSE, WEIGHT, k.weight.load(Relaxed)), Relaxed);
-        }
-        if bound && k.quota.load(Relaxed) != NO_LIMIT {
-            spend(k, ran);
-        }
+    if BOUND.load(Relaxed) != 0 {
+        chain(g).map(cpu).filter(|k| k.quota.load(Relaxed) != NO_LIMIT).for_each(|k| spend(k, ran));
     }
 }
 

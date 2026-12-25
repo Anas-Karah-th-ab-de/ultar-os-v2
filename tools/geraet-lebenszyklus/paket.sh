@@ -12,6 +12,7 @@
 # SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
 # Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/integration/secure-boot.md).
 # KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>: schon Gebautes nehmen.
+# LABOR_KERN="xhci-irq …": der Laborkern bekommt diese Merkmale dazu – etwas, das ausgeliefert noch aus ist, am Gerät fahren.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "GERAET-PAKET: FEHLER ($*)"; exit 1; }
@@ -24,7 +25,7 @@ MEDIUM=$(realpath "$1"); N=$2; OUT=$3
 mkdir -p "$OUT/teile"; OUT=$(realpath "$OUT"); T=$OUT/teile
 DEV=system/core/ultar-secure/keys/verity-dev.secret
 if [ -z "${KERN_FERNTEST:-}" ]; then
-  FERNTEST_LABOR=1 KERN_FEATURES="verity-labor ferntest" env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$T/bau.log" 2>&1 || { tail -20 "$T/bau.log"; fail "Laborkern"; }
+  FERNTEST_LABOR=1 KERN_FEATURES="verity-labor ferntest${LABOR_KERN:+ $LABOR_KERN}" env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$T/bau.log" 2>&1 || { tail -20 "$T/bau.log"; fail "Laborkern"; }
   KERN_FERNTEST=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
 if [ -z "${BIN:-}" ]; then

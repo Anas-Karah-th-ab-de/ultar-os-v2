@@ -46,10 +46,10 @@ use crate::kernspeed::Src;
 use crate::proc::FdKind;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-/// Generations in the table: as many as a [`Key`] can name. With 4096 of them one of the few busy objects of a machine
+/// Generations in the table: fewer than a [`Key`] could name ([`SET`] is none of them). With 4096 of them one of the few busy objects of a machine
 /// at rest (a descriptor table, a socket) shared its place with a quiet one at every other start, and the quiet one's
 /// waiter ran twenty times a second for nothing (`ultar-btd` on the G1, 25.12.2026).
-const SLOTS: usize = 1 << 16;
+const SLOTS: usize = 1 << 15;
 /// The first keys are fixed ([`Key::ANY`] and the classes); objects hash to the rest.
 const FIXED: usize = 16;
 /// Most keys one wait notes; a wait for more watches [`Key::ANY`].

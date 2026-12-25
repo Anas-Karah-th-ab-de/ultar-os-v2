@@ -7,6 +7,8 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod locate;
+
 use rustix::fd::OwnedFd;
 use rustix::fs::{FileType, Mode, OFlags};
 use std::fs::File;

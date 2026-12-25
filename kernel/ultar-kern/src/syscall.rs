@@ -15,6 +15,8 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod pollset;
+
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
 const ESRCH: i64 = 3;
@@ -25,6 +27,7 @@ const ENOMEM: i64 = 12;
 const EACCES: i64 = 13;
 /// `mmap` protection bit: executable pages.
 const PROT_EXEC: u64 = 4;
+const EINTR: i64 = 4;
 const EFAULT: i64 = 14;
 const EEXIST: i64 = 17;
 const ENOTEMPTY: i64 = 39;
@@ -514,7 +517,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         4 => Res::Val(sys_stat_path(-100, a[0], a[1], 0)),
         6 => Res::Val(sys_stat_path(-100, a[0], a[1], 0x100)),
         5 => Res::Val(sys_fstat(a[0], a[1])),
-        7 => sys_poll(a[0], a[1], a[2] as i64),
+        7 => pollset::sys_poll(a[0], a[1], a[2] as i64),
         8 => Res::Val(sys_lseek(a[0], a[1] as i64, a[2])),
         9 => Res::Val(sys_mmap(a[0], a[1], a[2], a[3], a[4] as i32 as i64, a[5])),
         // mlock/munlock/mlockall/munlockall (149–152): Speicher wird nie ausgelagert – nichts zu tun
@@ -639,7 +642,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         169 => Res::Val(sys_reboot(a[2], a[3])),
         213 | 291 => Res::Val(sys_epoll_create(if nr == 291 { a[0] } else { 0 })),
         233 => Res::Val(sys_epoll_ctl(a[0], a[1], a[2] as i32 as i64, a[3])),
-        232 | 281 | 441 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        232 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        // epoll_pwait, epoll_pwait2 (its limit is a timespec)
+        281 | 441 => masked(a[4], a[5], || sys_epoll_wait(a[0], a[1], a[2], if nr == 441 { limit_ms(a[3]) } else { a[3] as i32 as i64 })),
         284 | 290 => Res::Val({
             let (init, fl) = (a[0] & 0xffff_ffff, if nr == 290 { a[1] } else { 0 });
             with(|p| p.add_fd(Fd { kind: FdKind::EventFd(Arc::new(spin::Mutex::new(init)), fl & 1 != 0), cloexec: fl & 0x80000 != 0, flags: 2 | (fl as u32 & 0x800) }, 0)).unwrap_or(-EBADF)
@@ -762,8 +767,13 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         263 => Res::Val(sys_unlink(a[0] as i32 as i64, a[1], a[2] & 0x200 != 0)),
         269 | 439 => Res::Val(crate::perm::sys_access(a[0] as i32 as i64, a[1], a[2], if nr == 439 { a[3] } else { 0 })),
         // select: timeval (microseconds), rounded up to whole milliseconds
-        23 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
-        270 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        23 => pollset::sys_select(a[0], [a[1], a[2], a[3]], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
+        // pselect6: the last argument points to the mask and its size
+        270 => {
+            let word = |o| get(a[5], 16).and_then(|b| crate::le::u64_at(&b, o)).unwrap_or(0);
+            let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
+            masked(mask, size, || pollset::sys_select(a[0], [a[1], a[2], a[3]], limit_ms(a[4])))
+        }
         130 | 34 => {
             if nr == 130 {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
@@ -775,7 +785,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::BlockWith(Wait::Signal, -4)
         }
         // ppoll: the timespec with its nanoseconds (rounded up to whole milliseconds, never to 0 early)
-        271 => sys_poll(a[0], a[1], if a[2] == 0 { -1 } else { get(a[2], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        271 => masked(a[3], a[4], || pollset::sys_poll(a[0], a[1], limit_ms(a[2]))),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
         302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
@@ -1803,17 +1813,19 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
 /// `fallback` is the mode of an entry that has gone meanwhile.
 fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let a = crate::perm::of(host).unwrap_or(crate::perm::Attr { mode: fallback, uid: 0, gid: 0 });
-    let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
+    let mut b = stat_buf(a.mode, size, crate::perm::number(host), crate::perm::rdev(host));
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
     let (uid, gid) = crate::isolation::idmaps::shown(a.uid, a.gid);
     b[28..32].copy_from_slice(&uid.to_le_bytes());
     b[32..36].copy_from_slice(&gid.to_le_bytes());
-    // a regular file on ext4: its inode and link count (two names of a hard link are one file)
-    if a.mode & 0o170000 == 0o100000 {
-        if let Some((ino, links)) = fs::disk_ino_links(host) {
-            b[8..16].copy_from_slice(&ino.to_le_bytes());
+    // on ext4 the number of its inode, which a rename leaves alone, and for a regular file the link count
+    // (two names of a hard link are one file; a directory's count would hide what is mounted or lies in
+    // memory below it from a program that counts on it, `find`)
+    if let Some((ino, links)) = fs::disk_ino_links(host) {
+        b[8..16].copy_from_slice(&ino.to_le_bytes());
+        if a.mode & 0o170000 == 0o100000 {
             b[16..24].copy_from_slice(&links.max(1).to_le_bytes());
         }
     }
@@ -1830,10 +1842,6 @@ pub(crate) fn sys_close(fd: u64) -> i64 {
         Some(f) => crate::ofile::close(f),
         None => -EBADF,
     }
-}
-
-pub(crate) fn ino(path: &str) -> u64 {
-    path.bytes().fold(1469598103934665603u64, |h, c| (h ^ c as u64).wrapping_mul(1099511628211)) | 1
 }
 
 fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
@@ -3443,6 +3451,30 @@ fn poll_done() {
     with(|p| p.poll_dl = None);
 }
 
+/// The limit of a wait from the program's `timespec` at `at` in milliseconds; -1: none (a null pointer).
+fn limit_ms(at: u64) -> i64 {
+    if at == 0 {
+        return -1;
+    }
+    get(at, 16).map_or(-1, |b| timespec_ms_up(&b) as i64)
+}
+
+/// A wait that brings a signal mask (`ppoll`, `pselect6`, `epoll_pwait`; `signal::mask_for_wait`).
+fn masked(mask: u64, size: u64, wait: impl FnOnce() -> Res) -> Res {
+    if mask == 0 {
+        return wait();
+    }
+    if let Err(e) = crate::signal::mask_for_wait(mask, size) {
+        return Res::Val(e);
+    }
+    match wait() {
+        // nothing there, and a signal this mask lets through: its handler runs before the old mask is back, also
+        // with a limit of 0
+        Res::Val(0) if with(|p| crate::signal::due(p).is_some()).unwrap_or(false) => Res::BlockWith(Wait::Signal, -EINTR),
+        r => r,
+    }
+}
+
 /// A wait time given as `timespec` in milliseconds, rounded up (1 ns waits 1 ms, not 0); huge values saturate.
 fn timespec_ms_up(b: &[u8]) -> u64 {
     // a short buffer reads as 0 (the slices panicked on fewer than 16 bytes)
@@ -3490,102 +3522,6 @@ fn sys_timerfd_settime(fd: u64, flags: u64, new: u64, old: u64) -> i64 {
     // a thread blocked in read or poll on this timer looks at the new deadline
     crate::waitkey::Key::of(&t).changed(crate::kernspeed::Src::TimerFd);
     0
-}
-
-fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
-    let Some(b) = get(fds, (n.min(256) * 8) as usize) else { return Res::Val(-EFAULT) };
-    let fdl: Vec<i64> = b.chunks_exact(8).map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as i64).collect();
-    let seen = watch_fds(&fdl, None);
-    poll_input();
-    let inp = input_ready();
-    let mut out = b.clone();
-    let mut ready = 0;
-    for (i, c) in b.chunks_exact(8).enumerate() {
-        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        let ev = u16::from_le_bytes([c[4], c[5]]);
-        let kind_ready = ready_of(fd as i64, ev as u32, inp) as u16;
-        out[i * 8 + 6..i * 8 + 8].copy_from_slice(&kind_ready.to_le_bytes());
-        if kind_ready != 0 {
-            ready += 1;
-        }
-    }
-    if ready > 0 || timeout == 0 {
-        poll_done();
-        put(fds, &out);
-        return Res::Val(ready);
-    }
-    let _ = has_sock_or_pipe(&b);
-    let tdl = with(|p| timer_deadline(p, &fdl)).unwrap_or(0);
-    match poll_wait(timeout, tdl, seen) {
-        Res::Val(v) => {
-            put(fds, &out);
-            Res::Val(v)
-        }
-        r => r,
-    }
-}
-
-/// enthält die poll-Liste Sockets oder Rohre? (dann bei Netz-/Rohrereignissen neu prüfen)
-fn has_sock_or_pipe(b: &[u8]) -> bool {
-    b.chunks_exact(8).any(|c| {
-        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        with(|p| matches!(p.fd(fd as u64).map(|d| &d.kind), Some(FdKind::Sock(_)) | Some(FdKind::PipeR(_)))).unwrap_or(false)
-    })
-}
-
-fn sys_select(n: u64, rfds: u64, wfds: u64, timeout_ms: i64) -> Res {
-    let n = n.min(1024) as usize;
-    let bytes = n.div_ceil(64) * 8;
-    let rd = if rfds != 0 { get(rfds, bytes) } else { None };
-    let wr = if wfds != 0 { get(wfds, bytes) } else { None };
-    let bit = |v: &Vec<u8>, i: usize| v[i / 8] & (1 << (i % 8)) != 0;
-    let asked: Vec<i64> = (0..n).filter(|&i| rd.as_ref().is_some_and(|v| bit(v, i)) || wr.as_ref().is_some_and(|v| bit(v, i))).map(|i| i as i64).collect();
-    let seen = watch_fds(&asked, None);
-    poll_input();
-    let inp = input_ready();
-    let mut ro = vec![0u8; bytes];
-    let mut wo = vec![0u8; bytes];
-    let mut cnt = 0;
-    for i in 0..n {
-        let ev = ready_of(i as i64, 5, inp);
-        let kind = if ev & 0x20 != 0 { None } else { Some(ev & 1 != 0) };
-        let wready = ev & 4 != 0;
-        if let Some(v) = &rd {
-            if bit(v, i) && kind == Some(true) {
-                ro[i / 8] |= 1 << (i % 8);
-                cnt += 1;
-            }
-        }
-        if let Some(v) = &wr {
-            if bit(v, i) && kind.is_some() && wready {
-                wo[i / 8] |= 1 << (i % 8);
-                cnt += 1;
-            }
-        }
-    }
-    if cnt > 0 || timeout_ms == 0 {
-        poll_done();
-        if rfds != 0 {
-            put(rfds, &ro);
-        }
-        if wfds != 0 {
-            put(wfds, &wo);
-        }
-        return Res::Val(cnt);
-    }
-    let tdl = with(|p| timer_deadline(p, &asked)).unwrap_or(0);
-    match poll_wait(timeout_ms, tdl, seen) {
-        Res::Val(v) => {
-            if rfds != 0 {
-                put(rfds, &ro);
-            }
-            if wfds != 0 {
-                put(wfds, &wo);
-            }
-            Res::Val(v)
-        }
-        r => r,
-    }
 }
 
 // ------------------------------------------------------------------ Netz
@@ -4938,6 +4874,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             watch: Vec::new(),
             blocked_at: 0,
             looks: (0, false),
+            again: false,
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)

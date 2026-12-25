@@ -1,6 +1,6 @@
 //! The bus policy of the services that handle the person's documents: signing (OFFEN-PLAN
 //! 11.3) and printing (OFFEN-PLAN 11.20). Each gets its part and nothing beyond; only the PDF
-//! reader may use them.
+//! reader may sign, only the apps with a print dialog may print.
 
 use crate::policy_tests::{id, policy};
 use ultar_bus::Pattern;
@@ -17,6 +17,7 @@ fn the_signing_service_gets_exactly_its_part() {
     assert!(policy.may_subscribe(&docsignd, &topic("session.state")));
     assert!(policy.may_call(&docsignd, "sysdialog", "doc_sign"));
     assert!(policy.may_call(&docsignd, "session", "users"));
+    assert!(policy.may_call(&docsignd, "timestamp", "stamp"));
     for (service, method) in [
         ("sysdialog", "authenticate"),
         ("sysdialog", "permission"),
@@ -57,9 +58,39 @@ fn the_signing_service_gets_exactly_its_part() {
     }
 }
 
+/// The time stamp service (OFFEN-PLAN 11.3) has the way into the network: only the signing
+/// service may ask it, and it reaches nobody on the bus.
+#[test]
+fn only_the_signing_service_asks_for_time_stamps() {
+    let policy = policy();
+    let stampd = id("system.stampd");
+    assert!(policy.may_register(&stampd, "timestamp"));
+    assert!(!policy.may_register(&stampd, "docsign"));
+    for (service, method) in [
+        ("docsign", "sign_pdf"),
+        ("sysdialog", "doc_sign"),
+        ("session", "users"),
+        ("settings", "get"),
+        ("launcher", "list"),
+    ] {
+        assert!(
+            !policy.may_call(&stampd, service, method),
+            "{service}.{method}"
+        );
+    }
+    for caller in ["app.pdf", "app.doc", "system.shell", "system.printd"] {
+        assert!(
+            !policy.may_call(&id(caller), "timestamp", "stamp"),
+            "{caller}"
+        );
+        assert!(!policy.may_register(&id(caller), "timestamp"), "{caller}");
+    }
+}
+
 /// The print service (OFFEN-PLAN 11.20): offers `print` and asks the system dialog – nothing
-/// else on the bus. Only the PDF reader may print, and only it may hand the job's data over as a
-/// descriptor; nobody else can offer `print` or ask the dialog's print question.
+/// else on the bus. Only the apps with a print dialog may print, and they may hand over a
+/// descriptor only for the job's data; nobody else can offer `print` or ask the dialog's print
+/// question.
 #[test]
 fn the_print_service_gets_exactly_its_part() {
     let policy = policy();
@@ -80,16 +111,27 @@ fn the_print_service_gets_exactly_its_part() {
             "{service}.{method}"
         );
     }
-    let pdf = id("app.pdf");
-    for method in ["printers", "add", "remove", "print"] {
-        assert!(policy.may_call(&pdf, "print", method), "{method}");
-    }
-    assert!(policy.may_pass_fd(&pdf, "print", "print"));
-    assert!(!policy.may_pass_fd(&pdf, "print", "add"));
-    for caller in [
-        "app.doc",
+    for name in [
+        "app.pdf",
         "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.images",
+    ] {
+        let app = id(name);
+        for method in ["printers", "add", "remove", "print", "discover"] {
+            assert!(policy.may_call(&app, "print", method), "{name} {method}");
+        }
+        assert!(policy.may_pass_fd(&app, "print", "print"), "{name}");
+        assert!(!policy.may_pass_fd(&app, "print", "add"), "{name}");
+        assert!(!policy.may_register(&app, "print"), "{name}");
+    }
+    for caller in [
         "app.files",
+        "app.browser",
+        "app.media",
+        "app.camera",
+        "app.settings",
         "system.foreign",
         "system.mesh",
     ] {

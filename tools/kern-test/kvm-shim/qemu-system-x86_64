@@ -7,6 +7,8 @@ real=""
 IFS=: read -ra dirs <<< "$PATH"
 for d in "${dirs[@]}"; do
   [ "$(cd "$d" 2>/dev/null && pwd)" = "$self_dir" ] && continue
+  # the wrapper of another checkout is not QEMU: two of them in PATH called each other without end
+  case "${d%/}" in */kvm-shim) continue ;; esac
   if [ -x "$d/qemu-system-x86_64" ]; then real="$d/qemu-system-x86_64"; break; fi
 done
 [ -n "$real" ] || { echo "kvm-shim: qemu-system-x86_64 not found" >&2; exit 127; }

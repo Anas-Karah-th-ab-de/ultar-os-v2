@@ -45,8 +45,8 @@ impl PrintPort for Service {
             address: address.to_owned(),
             formats: vec![Format::Pdf, Format::PwgRaster],
             color: true,
-            duplex: false,
             resolutions: vec![300],
+            ..Printer::default()
         };
         self.printers.lock().unwrap().push(printer.clone());
         AddOutcome::Added(printer)
@@ -92,9 +92,8 @@ fn raster_printer() -> Printer {
         name: "Raster printer".into(),
         address: "192.168.1.20".into(),
         formats: vec![Format::PwgRaster],
-        color: false,
-        duplex: false,
         resolutions: vec![75],
+        ..Printer::default()
     }
 }
 
@@ -144,24 +143,24 @@ fn raster_pages(data: &[u8]) -> usize {
 #[test]
 fn a_printer_is_added_by_its_address_and_gets_the_file_as_it_is() {
     let mut app = opened("print-pdf", "plain3.pdf");
-    assert!(!shows(&mut app, "pdf.print"), "no print service, no Print");
+    assert!(!shows(&mut app, "print.open"), "no print service, no Print");
     let s = service(true, Vec::new());
     app.set_printer(Some(s.clone())).expect("ui");
-    assert!(shows(&mut app, "pdf.print"));
+    assert!(shows(&mut app, "print.open"));
     ctrl(&mut app, 'p');
     settled(&mut app);
     // no printer yet: the address field is open at once
-    assert_eq!(app.print_status(), Some("pdf.print.none"));
+    assert_eq!(app.print_status(), Some("print.none"));
     type_text(&mut app, "192.168.1.30");
     press(&mut app, Key::Enter);
     settled(&mut app);
     assert_eq!(*s.added.lock().unwrap(), ["192.168.1.30"]);
     assert_eq!(app.print_status(), None);
-    click(&mut app, "pdf.print.more");
-    click(&mut app, "pdf.print.print");
+    click(&mut app, "print.more_name");
+    click(&mut app, "print.print");
     settled(&mut app);
-    assert_eq!(app.print_status(), Some("pdf.print.sent"));
-    assert_eq!(app.edit_status(), Some("pdf.print.sent"));
+    assert_eq!(app.print_status(), Some("print.sent"));
+    assert_eq!(app.edit_status(), Some("print.sent"));
     assert!(!app.printing().0, "the dialog closes after a sent job");
     let jobs = s.jobs.lock().unwrap();
     let (job, data) = &jobs[0];
@@ -185,7 +184,7 @@ fn a_printer_found_in_the_home_network_is_added_with_one_tap() {
     ctrl(&mut app, 'p');
     settled(&mut app);
     // no printer yet: the search ran by itself and offers what answered
-    assert!(shows(&mut app, "pdf.print.found"));
+    assert!(shows(&mut app, "print.found"));
     let id = app
         .ui
         .a11y_tree()
@@ -213,16 +212,16 @@ fn a_printer_without_pdf_gets_pictures_of_the_pages_and_no_is_no() {
     let mut app = opened("print-raster", "plain3.pdf");
     let s = service(false, vec![raster_printer()]);
     app.set_printer(Some(s.clone())).expect("ui");
-    click(&mut app, "pdf.print");
+    click(&mut app, "print.open");
     settled(&mut app);
-    click(&mut app, "pdf.print.print");
+    click(&mut app, "print.print");
     settled(&mut app);
-    assert_eq!(app.print_status(), Some("pdf.print.declined"));
+    assert_eq!(app.print_status(), Some("print.declined"));
     assert!(app.printing().0 && s.jobs.lock().unwrap().is_empty());
     *s.yes.lock().unwrap() = true;
-    click(&mut app, "pdf.print.print");
+    click(&mut app, "print.print");
     settled(&mut app);
-    assert_eq!(app.print_status(), Some("pdf.print.sent"));
+    assert_eq!(app.print_status(), Some("print.sent"));
     let jobs = s.jobs.lock().unwrap();
     let (job, data) = &jobs[0];
     assert_eq!(
@@ -249,9 +248,9 @@ fn a_locked_document_leaves_only_as_pictures_of_its_pages() {
     app.set_printer(Some(s.clone())).expect("ui");
     ctrl(&mut app, 'p');
     settled(&mut app);
-    click(&mut app, "pdf.print.print");
+    click(&mut app, "print.print");
     settled(&mut app);
-    assert_eq!(app.print_status(), Some("pdf.print.sent"));
+    assert_eq!(app.print_status(), Some("print.sent"));
     let jobs = s.jobs.lock().unwrap();
     let (job, data) = &jobs[0];
     assert_eq!(job.format, Format::PwgRaster);

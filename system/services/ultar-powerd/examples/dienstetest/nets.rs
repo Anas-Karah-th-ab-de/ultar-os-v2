@@ -226,5 +226,5 @@ pub fn check(run: &Run, admin: &Client) -> Result<(), String> {
         (text.contains("192.0.2.1") && !text.contains("127.0.0.53")).then_some(text)
     })?;
     println!("REGELN: ok {}", own.trim().replace('\n', ", "));
-    rechte::check(admin)
+    rechte::now(admin)
 }

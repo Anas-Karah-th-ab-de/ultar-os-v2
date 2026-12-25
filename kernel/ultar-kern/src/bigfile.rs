@@ -81,7 +81,7 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
         node = crate::ofile::node_at(path);
         node.clone()
     };
-    let obj = Arc::new(match crate::fs::ext4_at(path) {
+    let obj = match crate::fs::ext4_at(path) {
         Some((mount, rel)) => {
             let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
             let (size, file) = (l.size, keep()?);
@@ -110,7 +110,9 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
             };
             MemObj::from_source(size, alloc::boxed::Box::new(pages_of))?
         }
-    });
+    };
+    // the kernel's, not the caller's group's: the list below keeps its place in memory after the last reader is gone
+    let obj = crate::heap::kernel(|| Arc::new(obj));
     let mut open = OPEN.lock();
     open.retain(|_, o| o.strong_count() > 0);
     // shared table: its nodes belong to the kernel, not to the caller's group (OFFEN-PLAN 3.24)

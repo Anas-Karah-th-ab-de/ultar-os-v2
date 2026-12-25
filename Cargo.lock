@@ -9585,6 +9585,7 @@ version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
  "ultar-bus",
+ "ultar-svckit",
 ]
 
 [[package]]
@@ -9623,6 +9624,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -9636,11 +9638,16 @@ version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
  "p256 0.14.0",
+ "rustls-graviola",
+ "rustls-pki-types",
+ "rustls-webpki",
  "serde",
  "sha2 0.11.1",
+ "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+ "ureq 3.5.2",
  "zeroize",
 ]
 
@@ -9699,6 +9706,8 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-place",
+ "ultar-printing",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9714,6 +9723,18 @@ version = "0.9.10"
 dependencies = [
  "tract-onnx",
  "ultar-hal-npu",
+]
+
+[[package]]
+name = "ultar-fertigung"
+version = "0.9.10"
+dependencies = [
+ "ed25519-dalek 2.2.0",
+ "getrandom 0.2.17",
+ "sha2 0.11.1",
+ "tempfile",
+ "ultar-ident",
+ "ultar-signer",
 ]
 
 [[package]]
@@ -9862,6 +9883,8 @@ dependencies = [
 name = "ultar-ident"
 version = "0.9.10"
 dependencies = [
+ "chacha20poly1305 0.10.1",
+ "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
  "hmac 0.13.0",
  "sha2 0.11.1",
@@ -9878,7 +9901,9 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
  "ultar-place",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10090,6 +10115,7 @@ dependencies = [
 name = "ultar-media"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-pick",
  "ultar-place",
@@ -10339,6 +10365,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10422,10 +10449,23 @@ name = "ultar-print"
 version = "0.9.10"
 dependencies = [
  "mdns-sd",
+ "rustls",
+ "rustls-graviola",
  "serde",
+ "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-printing"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -10564,6 +10604,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -11307,6 +11348,19 @@ name = "void"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
+
+[[package]]
+name = "wake-e2e"
+version = "0.9.10"
+dependencies = [
+ "toml 0.8.23",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-update",
+]
 
 [[package]]
 name = "walkdir"

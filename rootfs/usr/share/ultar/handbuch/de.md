@@ -134,6 +134,19 @@ Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bi
 
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
+## print · Drucken
+<!-- such: drucken, drucker, drucker hinzufügen, drucker einrichten, ausdrucken, beidseitig, schwarzweiß, exemplare, seiten auswählen, netzwerkdrucker, ipp -->
+
+Drucken geht mit Strg+P oder dem Knopf „Drucken“ in PDF-Leser, Textverarbeitung, Tabellenkalkulation und Texteditor, in Bilder unter „Mehr“. Gedruckt wird, was du gerade siehst, auch ohne vorher zu speichern.
+
+1. Drucker wählen. Ist noch keiner da, sucht Ultar OS im Heimnetz; tippe auf einen Fund oder gib die Adresse des Druckers ein (etwa 192.168.1.20). Das System fragt dich, bevor ein Drucker hinzukommt.
+2. Exemplare, Seiten (alle, diese Seite oder eine Auswahl wie 1-3, 5), beidseitig und Farbe einstellen. Was der Drucker nicht kann, ist grau mit Grund.
+3. „Drucken“, dann im Systemfenster bestätigen. Ohne dein Ja geht nichts an den Drucker.
+
+Der Weg zum Drucker ist verschlüsselt, wenn der Drucker das kann; kann er es nicht, steht „Unverschlüsselt“ im Dialog. Weist sich ein Drucker plötzlich anders aus als bisher, fragt das System: Nach einem Zurücksetzen oder Austausch ist das normal, sonst brich ab.
+
+Bekannte Grenzen: nur Netzwerkdrucker mit IPP (fast alle der letzten Jahre), kein USB; geprüft mit einem nachgebauten Drucker, an einem echten noch nicht.
+
 ## mobile · Ultar auf dem Handy
 <!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, apps verschieben, ziehen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
@@ -270,41 +283,43 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
 - Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
-- Drucken (Strg+P): Drucker und Exemplare wählen, „Drucken“. Einen Drucker fügst du mit seiner Adresse im Heimnetz hinzu (etwa 192.168.1.20); das System fragt dich vorher und vor jedem Auftrag.
+- Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
-- Formulare: Textfeld oder Kontrollkästchen antippen.
-- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei.
+- Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.
+- Formulare: Textfeld, Kontrollkästchen, Optionsfeld oder Liste antippen.
+- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei. Hat das Dokument ein Unterschriftsfeld, tippe darauf und gib den Namen ein, der darin stehen soll.
 - Strg+Z nimmt die letzte Änderung zurück, Strg+S speichert – als Kopie daneben, falls ein anderes Programm die Datei inzwischen geändert hat; ein PDF aus der Systemauswahl unter neuem Namen.
 - Ein „•“ vor dem Titel zeigt Ungespeichertes; beim Schließen fragt der Leser nach (Speichern, Nicht speichern, Abbrechen).
 - „Nachtmodus“ (Strg+Umschalt+N) zeigt die Seiten dunkel, auch beim nächsten Start.
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen, Drucker im Netz von selbst finden, beidseitig drucken und ein Zeitstempel für die Signatur.
+> Ziel: ein Zeitstempel für die Signatur, sobald ein Anbieter eingetragen ist.
 
 ## app-editor · Texteditor
-<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->
+<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->
 
 Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF-16, Windows-1256, Windows-1252) und Zeilenende (LF/CRLF) beim Speichern bei. Arabische Zeilen laufen von rechts nach links, die Pfeiltasten bewegen sich sichtbar.
 
+- Jedes Dokument hat einen Reiter: Strg+T oder „+“ öffnet einen neuen, Strg+Tab wechselt, Strg+W schließt. „Neu“ und „Öffnen“ nehmen einen eigenen Reiter. Haben nicht alle Platz, zeigt der Pfeil neben „+“ die ganze Liste.
+- Beim nächsten Start sind die Dateien, die zuletzt offen waren, wieder da, mit der Stelle, an der du warst. Ungespeicherter Text kommt auch nach einem Absturz oder Stromausfall zurück (gesichert alle 10 Sekunden).
 - Öffnen mit Strg+O über die Systemauswahl oder aus Dateien; Speichern mit Strg+S, Speichern unter mit Strg+Umschalt+S.
-- Neu, Speichern, Rückgängig und Wiederholen sind Knöpfe; Klick setzt die Schreibmarke, Ziehen markiert.
-- Ungespeicherte Änderungen: Fragen bei Schließen, Neu und Öffnen.
+- Suchen und Ersetzen mit Strg+F und Strg+H, auch mit regulären Ausdrücken; Rechtschreibung mit F7.
+- Alles davon gibt es auch als Knopf; Klick setzt die Schreibmarke, Ziehen markiert.
+- Ungespeicherte Änderungen erkennst du am Punkt vor dem Namen. Gefragt wird, wenn du den Reiter oder das Fenster schließt; bei mehreren Dokumenten einmal für alle.
 - Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
-
-> Ziel: Suchen und Ersetzen, Hervorhebung von Quelltext, Reiter, automatisches Sichern, Wiederherstellen der Sitzung und ein Öffnen-Knopf (auf dem Handy ohne Tastatur fehlt Öffnen heute).
 
 ## app-images · Bilder
 <!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr -->
@@ -318,13 +333,9 @@ Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardwa
 ## app-media · Medien
 <!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
 
-Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
 
-Video spielt Medien nur als H.264 in MP4. Was sich nicht abspielen lässt, nennt den Grund.
-
-Bekannte Grenzen: Die App hat keinen eigenen Lautstärkeregler – nutze die Lautstärke des Systems (Schnelleinstellungen). Videos der Kamera (Motion-JPEG in AVI) spielt Medien noch nicht ab.
-
-> Ziel: Lautstärke in der App, gespeicherte Wiedergabelisten, Zufall und Wiederholen, Kamera-Videos abspielen.
+Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
 <!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
@@ -662,7 +673,7 @@ Sag dem Helfer dabei möglichst genau, was du getan hast und welche Meldung kam.
 
 - Schnell: In den Schnelleinstellungen den Regler hochziehen und über den Pfeil das richtige Ausgabegerät wählen (zum Beispiel Kopfhörer statt Lautsprecher).
 - Lautstärke je App unter Einstellungen › Ton prüfen.
-- Die App Medien hat keinen eigenen Regler; dort gilt die Lautstärke des Systems.
+- In der App Medien den Regler unten und „Stumm“ (M) prüfen; er gilt nur für diese App.
 - Keine Tonkarte: ein USB-Headset anschließen oder Einstellungen › Treiber und Hardware prüfen.
 
 ## fix-bluetooth · Bluetooth-Gerät verbindet nicht
@@ -701,7 +712,7 @@ Textverarbeitung, Tabellenkalkulation und Texteditor bieten nach einem Absturz d
 
 Öffnet oder speichert eine App eine Datei nicht, nennt sie den Grund – lies ihn zuerst. Meist ist das Format nicht unterstützt, die Datei beschädigt, der Ort nicht erlaubt oder das Laufwerk voll; was jeweils hilft, steht unten.
 
-- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video nur als H.264/MP4. Ultar Office öffnet mehr Formate.
+- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Ultar Office öffnet mehr Formate.
 - „beschädigt“: Die Datei ist kaputt; eine Kopie oder die automatisch gesicherte Fassung versuchen.
 - „nicht erlaubt“: Die App darf diesen Ort nicht; über die Systemauswahl („Öffnen“, Strg+O) oder aus Dateien öffnen.
 - Speichern scheitert: Ist das Laufwerk voll oder schreibgeschützt? Mit „Speichern unter“ an einen anderen Ort sichern.
@@ -711,9 +722,7 @@ Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, �
 ## fix-media · Video oder Musik spielt nicht
 <!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
 
-Medien spielt Video nur als H.264 in MP4; andere Formate, auch die AVI-Videos der Kamera, lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe die Lautstärke des Systems – die App hat keinen eigenen Regler (siehe „Kein Ton“). Untertitel erscheinen nur, wenn die .srt-Datei neben dem Video liegt.
-
-> Ziel: Kamera-Videos in Medien abspielen.
+Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Untertitel kommen aus einer Datei neben dem Video (.srt, .vtt, .ass), aus der Videodatei selbst oder über „Untertiteldatei hinzufügen…“.
 
 ## fix-storage · Speicher voll
 <!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->

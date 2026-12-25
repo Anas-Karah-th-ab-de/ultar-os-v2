@@ -11,6 +11,7 @@
 //! | `cpu.weight` | share of a busy machine beside the sibling groups ([`super::share`]), 100 at first | 1 to 10000 |
 //! | `cpu.max` | `<quota> <period>` in µs, processor time of all processors together (`max`: no bound) | the same; the period may be left out |
 //! | `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`: processor time of the group and the groups below it, ended processes included; `nr_periods`, `nr_throttled`, `throttled_usec`: how often and how long `cpu.max` stopped it | – |
+//! | `io.stat` | `0:0 rbytes=… wbytes=…`: what the disks read and wrote for the group and the groups below it, all disks together (`diskstat.rs`); empty while there was nothing | – |
 //! | `memory.current`, `memory.peak` | bytes charged now / highest value | – |
 //! | `memory.max` | explicit limit or `max` | bytes (suffix `K`/`M`/`G`) or `max` |
 //! | `memory.high` | size from which the group is slowed down ([`super::high`]), or `max` | the same |
@@ -41,7 +42,7 @@ use core::fmt::Write;
 
 /// Where the tree is found in the host's file tree.
 pub const ROOT_PATH: &str = "/sys/fs/cgroup";
-const FILES: [&str; 21] = [
+const FILES: [&str; 22] = [
     "cgroup.controllers",
     "cgroup.events",
     "cgroup.freeze",
@@ -50,6 +51,7 @@ const FILES: [&str; 21] = [
     "cpu.max",
     "cpu.stat",
     "cpu.weight",
+    "io.stat",
     "memory.current",
     "memory.events",
     "memory.high",
@@ -146,6 +148,10 @@ fn file_text(g: u16, file: &str) -> Option<String> {
             format!("usage_usec {all}\nuser_usec {}\nsystem_usec {sys}\n{}", all - sys, share::stat_text(g))
         }
         "cpu.weight" => format!("{}\n", share::weight(g)),
+        "io.stat" => match super::disk(g) {
+            [0, 0] => String::new(),
+            [read, written] => format!("0:0 rbytes={read} wbytes={written}\n"),
+        },
         "cpu.max" => share::max_text(g),
         "memory.current" => format!("{}\n", u.mem.0),
         "memory.peak" => format!("{}\n", u.mem.1),
@@ -171,11 +177,11 @@ fn file_text(g: u16, file: &str) -> Option<String> {
 
 /// Node at a path of the tree (or `/sys`, `/sys/fs`).
 pub fn open(path: &str) -> Option<Node> {
-    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt { name: String::from(name), kind: Kind::Dir, size: 0 }]);
+    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt::new(name, Kind::Dir)]);
     match path {
         "/sys" => {
-            let mut v = alloc::vec![DirEnt { name: String::from("fs"), kind: Kind::Dir, size: 0 }];
-            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::Dir, size: 0 }));
+            let mut v = alloc::vec![DirEnt::new("fs", Kind::Dir)];
+            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt::new(*n, Kind::Dir)));
             return Some(Node::Dir(v));
         }
         "/sys/fs" => return Some(dir("cgroup")),
@@ -184,11 +190,11 @@ pub fn open(path: &str) -> Option<Node> {
     match resolve(path)? {
         (g, Some(file)) => file_text(g, file).map(|s| Node::File(Arc::new(s.into_bytes()))),
         (g, None) => {
-            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::File, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
             super::for_children(g, |c| {
                 let mut buf = [0u8; MAX_NAME];
                 let n = super::name(c, &mut buf);
-                v.push(DirEnt { name: String::from_utf8_lossy(&buf[..n]).into_owned(), kind: Kind::Dir, size: 0 });
+                v.push(DirEnt::new(String::from_utf8_lossy(&buf[..n]).into_owned(), Kind::Dir));
             });
             Some(Node::Dir(v))
         }

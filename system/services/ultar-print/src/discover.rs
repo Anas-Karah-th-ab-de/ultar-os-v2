@@ -1,8 +1,8 @@
 //! Finding printers in the home network: mDNS/DNS-SD (RFC 6762/6763) with mdns-sd (MIT OR
-//! Apache-2.0, github.com/keepsimple1/mdns-sd). The service only asks for `_ipp._tcp` – it
-//! registers nothing, so it never announces itself – for [`WAIT`] at most, keeps the printers
-//! whose address is in the local network ([`crate::address::is_local`]) and stops the asking
-//! again. What it finds is only offered: adding one still goes through `print.add`, the
+//! Apache-2.0, github.com/keepsimple1/mdns-sd). The service only asks for `_ipps._tcp` and
+//! `_ipp._tcp` – it registers nothing, so it never announces itself – for [`WAIT`] at most,
+//! keeps the printers whose address is in the local network ([`crate::address::is_local`]) and
+//! stops the asking again. A printer that answers for both is offered once, encrypted. What it finds is only offered: adding one still goes through `print.add`, the
 //! person's yes in the system dialog and the printer's own answer.
 
 use crate::address::{self, IPP_PATH};
@@ -13,6 +13,10 @@ use ultar_bus::messages::print::{Found, MAX_ADDRESS, MAX_FOUND};
 
 /// The DNS-SD type of IPP printers (IPP Everywhere, PWG 5100.14 §4.2).
 pub const SERVICE_TYPE: &str = "_ipp._tcp.local.";
+/// The one of printers that can be reached encrypted (IPPS).
+pub const SECURE_TYPE: &str = "_ipps._tcp.local.";
+/// How long one of the two is listened to before the other has its turn.
+const TURN: Duration = Duration::from_millis(100);
 /// How long the network is asked.
 pub const WAIT: Duration = Duration::from_secs(3);
 /// Longest name shown.
@@ -21,7 +25,7 @@ const MAX_NAME: usize = 64;
 /// One answer as DNS-SD gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
-    /// `<instance>._ipp._tcp.local.`
+    /// `<instance>._ipp._tcp.local.` (or `_ipps`)
     pub fullname: String,
     /// Its addresses.
     pub addresses: Vec<IpAddr>,
@@ -52,23 +56,39 @@ pub fn found(answer: &Answer, local: impl Fn(IpAddr) -> bool) -> Option<Found> {
         IpAddr::V4(v4) => v4.to_string(),
         IpAddr::V6(v6) => format!("[{v6}]"),
     };
-    let typed = format!("ipp://{host}:{}{path}", answer.port);
+    let of = [(SECURE_TYPE, "ipps"), (SERVICE_TYPE, "ipp")];
+    let named = of
+        .iter()
+        .find_map(|(kind, scheme)| Some((answer.fullname.strip_suffix(kind)?, *scheme)));
+    let (instance, scheme) = named.unwrap_or((&answer.fullname, "ipp"));
+    let typed = format!("{scheme}://{host}:{}{path}", answer.port);
     // only what print.add would take itself
     let target = address::parse(&typed).filter(|_| typed.len() <= MAX_ADDRESS)?;
-    let instance = answer
-        .fullname
-        .strip_suffix(SERVICE_TYPE)
-        .map(|n| n.trim_end_matches('.'))
-        .unwrap_or(&answer.fullname);
     let name = answer
         .ty
         .as_deref()
         .filter(|t| !t.trim().is_empty())
-        .unwrap_or(instance);
+        .unwrap_or(instance.trim_end_matches('.'));
     Some(Found {
-        name: crate::service::shown(name, MAX_NAME),
+        name: crate::describe::shown(name, MAX_NAME),
         address: target.uri(),
     })
+}
+
+/// Puts `printer` on the `list`; one that is there in the clear gives way to the same one
+/// encrypted (the same name on the same host), never the other way round.
+fn put(list: &mut Vec<Found>, printer: Found) {
+    let of = |f: &Found| address::parse(&f.address).map(|t| (t.host, t.secure));
+    let new = of(&printer);
+    let same = |f: &&mut Found| {
+        let hosts = (of(f), new.as_ref());
+        f.name == printer.name && matches!(hosts, (Some((a, _)), Some((b, _))) if a == *b)
+    };
+    match list.iter_mut().find(same) {
+        Some(there) if new.is_some_and(|(_, secure)| secure) => *there = printer,
+        Some(_) => {}
+        None => list.push(printer),
+    }
 }
 
 /// Asks the network for `wait`; the printers found whose address passes `local`.
@@ -77,13 +97,12 @@ pub fn find(wait: Duration, local: impl Fn(IpAddr) -> bool) -> Vec<Found> {
         return Vec::new();
     };
     let mut list: Vec<Found> = Vec::new();
-    if let Ok(events) = daemon.browse(SERVICE_TYPE) {
-        let end = Instant::now() + wait;
-        while let Some(left) = end.checked_duration_since(Instant::now()) {
-            let Ok(event) = events.recv_timeout(left) else {
-                break;
-            };
-            let ServiceEvent::ServiceResolved(info) = event else {
+    let kinds = [SECURE_TYPE, SERVICE_TYPE];
+    let asked: Vec<_> = kinds.iter().filter_map(|t| daemon.browse(t).ok()).collect();
+    let end = Instant::now() + wait;
+    while Instant::now() < end && !asked.is_empty() && list.len() < MAX_FOUND {
+        for events in &asked {
+            let Ok(ServiceEvent::ServiceResolved(info)) = events.recv_timeout(TURN) else {
                 continue;
             };
             let answer = Answer {
@@ -98,17 +117,15 @@ pub fn find(wait: Duration, local: impl Fn(IpAddr) -> bool) -> Vec<Found> {
                 ty: info.get_property_val_str("ty").map(str::to_owned),
             };
             if let Some(printer) = found(&answer, &local) {
-                if !list.iter().any(|p| p.address == printer.address) {
-                    list.push(printer);
-                }
-            }
-            if list.len() >= MAX_FOUND {
-                break;
+                put(&mut list, printer);
             }
         }
-        let _ = daemon.stop_browse(SERVICE_TYPE);
+    }
+    for kind in kinds {
+        let _ = daemon.stop_browse(kind);
     }
     let _ = daemon.shutdown();
+    list.truncate(MAX_FOUND);
     list
 }
 
@@ -177,6 +194,30 @@ mod tests {
         assert_eq!(found(&a, home), None);
         let long = answer(&["192.168.1.20"], None, Some(&"x".repeat(500)));
         assert!(found(&long, home).unwrap().name.chars().count() <= MAX_NAME + 1);
+    }
+
+    #[test]
+    fn a_printer_that_answers_both_ways_is_offered_once_and_encrypted() {
+        let open = answer(&["192.168.1.20"], Some("ipp/print"), Some("HP M110"));
+        let mut secure = open.clone();
+        secure.fullname = format!("Büro Drucker.{SECURE_TYPE}");
+        secure.port = 443;
+        let encrypted = "ipps://192.168.1.20:443/ipp/print";
+        for order in [[&open, &secure], [&secure, &open]] {
+            let mut list = Vec::new();
+            for one in order {
+                put(&mut list, found(one, home).unwrap());
+            }
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0].address, encrypted);
+        }
+        secure.ty = None;
+        assert_eq!(found(&secure, home).unwrap().name, "Büro Drucker");
+        // the same model on another host is another printer
+        let mut list = vec![found(&open, home).unwrap()];
+        let other = answer(&["192.168.1.21"], None, Some("HP M110"));
+        put(&mut list, found(&other, home).unwrap());
+        assert_eq!(list.len(), 2);
     }
 
     #[test]

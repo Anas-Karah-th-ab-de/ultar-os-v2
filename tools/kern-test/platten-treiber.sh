@@ -26,12 +26,9 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${PLATTEN_TREIBER_LOG:-out/platten-treiber.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/platten-treiber.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
-TARGET="${PLATTEN_TREIBER_TARGET:-$SCRATCH/target}"
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-blocktreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  platten-treiber: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin platten-treiber "${PLATTEN_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-blocktreiber
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "$TARGET/x86_64-unknown-linux-gnu/release/ultar-blocktreiber" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-blocktreiber" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 # the owner's switch names the one disk of the run (nothing else of the machine leaves the kernel)
 schalter() {

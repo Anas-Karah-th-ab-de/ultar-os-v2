@@ -119,7 +119,6 @@ pub(crate) struct ConnEntry {
 }
 
 /// Last value of a retained topic.
-#[derive(PartialEq, Eq)]
 pub(crate) struct Retained {
     pub(crate) version: u16,
     pub(crate) payload: Vec<u8>,

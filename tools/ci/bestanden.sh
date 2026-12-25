@@ -6,6 +6,8 @@
 # "Run workflow" (they run every job in full, also to catch a flaky pass), and only a passed run is remembered.
 #   bestanden.sh pruefen <job>   writes treffer=true|false to $GITHUB_OUTPUT
 #   bestanden.sh merken <job>    remembers the pass of <job> for this tree
+# A hit leaves out/ci-logs/uebernommen.txt (where the pass comes from) and, from this computer's store, the results the
+# passed job had there (tore/ergebnis.json, *.log of its top folder): the job that sums up the kernel shares needs them.
 # A merge onto main (23.12.2026): when the merged branch was a merge train (`offen/zug-*`, full depth) and the merge gives
 # exactly its tree, a job that passed in the train's CI run passed for this tree too, whichever computer it ran on
 # (`zug_bestanden`, GitHub API): main does not test the same bytes a second time.
@@ -60,8 +62,7 @@ job_name() {
   case "$1" in
     kernel-[1-5]) echo "Kernel gates in QEMU (part ${1#kernel-} of 5)" ;;
     installer) echo "Graphical installation on the Ultar kernel (QEMU, A to Z)" ;;
-    vmware-1) echo "VMware disk driven by emulated input (QEMU, lock screen to apps; usb ps2 usb-hd)" ;;
-    vmware-2) echo "VMware disk driven by emulated input (QEMU, lock screen to apps; usb-xga bt)" ;;
+    vmware) echo "VMware disk driven by emulated input (QEMU, lock screen to apps)" ;;
     apps_kern) echo "Every system app on the Ultar kernel (QEMU, launcher to window)" ;;
   esac
 }
@@ -72,6 +73,8 @@ zug_bestanden() {
   JOB_NAME=$name TREE=$tree timeout 90 python3 -I "$(dirname "${BASH_SOURCE[0]}")/zug_bestanden.py"
 }
 
+uebernommen() { rm -rf out/ci-logs; mkdir -p out/ci-logs; echo "$1" > out/ci-logs/uebernommen.txt; }
+
 case "$cmd" in
   pruefen)
     [ -f "$mark" ] || { [ -n "$voll" ] && [ -f "$voll" ] && mark=$voll; }
@@ -79,10 +82,13 @@ case "$cmd" in
       echo "BESTANDEN: Treffer - $job hat mit Baum $tree und diesen Werkzeugen hier schon bestanden:"
       sed 's/^/  /' "$mark"
       echo "treffer=true" >>"$out"
+      uebernommen "auf $(hostname) bestanden: $(head -1 "$mark")"
+      [ ! -d "$mark.d" ] || cp -r "$mark.d/." out/ci-logs/
       { echo "### $job: schon bestanden"; echo; echo "Gleicher Quellbaum \`$tree\`, gleiche Werkzeuge, auf $(hostname):"; echo; sed 's/^/    /' "$mark"; } \
         >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     elif zug=$(zug_bestanden "$job"); then
       echo "BESTANDEN: Treffer - $job hat mit Baum $tree im Merge-Zug bestanden: $zug"
+      uebernommen "im Merge-Zug bestanden: $zug"
       echo "treffer=true" >>"$out"
       printf '### %s: im Merge-Zug bestanden\n\nGleicher Quellbaum `%s`: %s\n' "$job" "$tree" "$zug" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     else
@@ -92,6 +98,12 @@ case "$cmd" in
   merken)
     mkdir -p "$dir"
     find "$dir" -type f -mtime +30 -delete 2>/dev/null || true
+    find "$dir" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+    rm -rf "$mark.d"
+    if [ -d out/ci-logs ]; then
+      mkdir -p "$mark.d/tore"
+      cp out/ci-logs/*.log "$mark.d/" 2>/dev/null || true; cp out/ci-logs/tore/ergebnis.json "$mark.d/tore/" 2>/dev/null || true
+    fi
     printf 'Lauf %s/%s/actions/runs/%s (Versuch %s), Commit %s, %s\n%s\n' "${GITHUB_SERVER_URL:-}" "${GITHUB_REPOSITORY:-}" \
       "${GITHUB_RUN_ID:-?}" "${GITHUB_RUN_ATTEMPT:-?}" "$(git rev-parse HEAD)" "$(date -u +%FT%TZ)" "$tools" >"$mark.tmp"
     mv "$mark.tmp" "$mark"

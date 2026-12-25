@@ -142,7 +142,7 @@ die Einhängetabelle), `msync` und das Sichern beim `munmap` (`filemap::sync_ran
 
 QEMU/TCG lokal, 17.12.2026.
 
-`tools/kern-test/platten-treiber.sh` (in `ci.sh` als 5o8): Startplatte am Kerntreiber (`1af4:1001`), zweite Platte
+`tools/kern-test/platten-treiber.sh` (Tor in `ci.sh`): Startplatte am Kerntreiber (`1af4:1001`), zweite Platte
 `1af4:1042` hinter `intel-iommu` mit Remapping, 64 MiB ext4 mit drei Dateien. Je mit **einem** und mit **zwei** Kernen:
 
 | Was | Ergebnis |
@@ -184,8 +184,8 @@ ungebunden kein Port; Status und Steuerports beider Kanäle erreichbar; Tastatur
 reichende, ungerade und dreibreite Zugriffe, eine Wortfolge an `0x60` abgewiesen (`EPERM`), mehr als ein Sektor
 (`EINVAL`), Ziel in fremdem Speicher (`EFAULT`).
 
-**Startplatte:** `tools/kern-test/start-platte.sh` (in `ci.sh` als 5o9) baut den Kern mit `startplatte` als zweites
-Abbild (`out/ultar-kern-startplatte-esp.img`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
+**Startplatte:** `tools/kern-test/start-platte.sh` (Tor `START-PLATTE`) baut den Kern mit `startplatte` in
+einen eigenen Bauordner (`kernel/ultar-kern/target/startplatte`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
 (`/data`). Je mit virtio-blk (`1af4:1042`), NVMe (`1b36:0010`) und AHCI (`8086:2922`), je mit einem und zwei Kernen,
 hinter `intel-iommu` mit Remapping – 85 Prüfungen:
 

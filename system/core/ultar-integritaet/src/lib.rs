@@ -32,6 +32,9 @@
 //!   Marke. Bis sie fest ist, gilt der Sektor als nie geschrieben.
 //! * Ein Sektor, dessen letztes Überschreiben noch nicht fest ist, bekommt vor dem nächsten einen Flush
 //!   (sonst stünden drei Fassungen gegen zwei Marken).
+//! * Sektoren, auf die noch nichts zeigt ([`Integritaet::schreiben_neu`]): Daten und Marken zusammen, ohne Flush und
+//!   ohne die Regel. Das Dateisystem macht die Blöcke einer neuen Datei mit seinem eigenen Flush fest, bevor sein Journal
+//!   sie einträgt; bis dahin darf jeder von ihnen unlesbar sein. Alle anderen Sektoren derselben Gruppen bleiben lesbar.
 //! * Nach dem Öffnen weiß niemand, ob ein Eintrag seine neue oder seine vorige Marke meint: die Gruppe wird
 //!   vor ihrem ersten Überschreiben gelesen, die passende Marke gilt ([`Stand`]). So übersteht ein Sektor
 //!   auch beliebig viele Abbrüche nacheinander.
@@ -50,7 +53,8 @@
 //! [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt ([`platz_lesen`], [`platz_schreiben`]).
 //! Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in zwei Durchgängen mit einem Flush dazwischen,
 //! zusammenhängende Sektoren in einem Befehl, die Stücke eines Durchgangs zusammen ([`Platte::schreiben_viele`]):
-//! ein Befehl je Markensektor nacheinander machte am G1 aus 1 MiB zwölf Millisekunden (24.12.2026, 82 MB/s).
+//! ein Befehl je Markensektor nacheinander machte am G1 aus 1 MiB zwölf Millisekunden (24.12.2026, 82 MB/s). Neue
+//! Sektoren kosten einen Durchgang ohne Flush, gelesen werden nur die Gruppen am Rand.
 //!
 //! SHA-256 rechnet die Software der Kiste `sha2` oder, wer eine schnellere hat (der Kern mit den Befehlen des
 //! Prozessors), gibt sie mit [`Schluessel::mit`] mit: gleiche Marken, nur schneller.

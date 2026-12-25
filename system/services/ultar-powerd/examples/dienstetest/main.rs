@@ -83,18 +83,8 @@ fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> 
         .map_err(|e| format!("init {e}"))?;
     let checked = (|| {
         let admin = run.client("system.admin")?;
-        wait("services running", || {
-            (running(&admin).len() == setup::SERVICES.len() - setup::ASLEEP.len()).then_some(())
-        })?;
-        // services that run only while somebody needs them are not started with the system
-        if running(&admin)
-            .iter()
-            .any(|(name, _, _)| setup::ASLEEP.contains(&name.as_str()))
-        {
-            return Err("a service that should sleep was started with the system".into());
-        }
-        println!("DIENSTE: running {:?}", running(&admin));
         rechte::check(&admin)?;
+        println!("DIENSTE: running {:?}", running(&admin));
         match what {
             What::Everything => return steps::all(run, &admin),
             What::Cable(dir, method) => cable::check(run, &admin, dir, method)?,

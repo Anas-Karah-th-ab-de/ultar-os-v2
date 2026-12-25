@@ -97,7 +97,7 @@ pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), 
     // the service that spoke TLS with it woke up, and runs as its file says: no right, no network
     let eapd = running(admin).into_iter().find(|(name, _, _)| name == "eapd");
     println!("KABEL: {:?}", eapd.ok_or("eapd does not run")?);
-    rechte::check(admin)?;
+    rechte::now(admin)?;
     let elsewhere = SignIn {
         domain: Some("anderswo.example".into()),
         ..right.clone()

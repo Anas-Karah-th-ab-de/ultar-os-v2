@@ -7,10 +7,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . tools/kern-test/dienste-bild.sh
-T=x86_64-unknown-linux-gnu
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target $T -p ultar-eap --example eap-partner
-PARTNER="${CARGO_TARGET_DIR:-target}/$T/release/examples/eap-partner"
 services_build
+PARTNER="$DIENSTE_BIN/examples/eap-partner"
+if [ ! -x "$PARTNER" ]; then
+  T=x86_64-unknown-linux-gnu
+  RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target $T -p ultar-eap --example eap-partner
+  PARTNER="${CARGO_TARGET_DIR:-target}/$T/release/examples/eap-partner"
+fi
 if [ "${BUILD_ONLY:-0}" = 1 ]; then exit 0; fi
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 services_image "$WORK/esp.img"

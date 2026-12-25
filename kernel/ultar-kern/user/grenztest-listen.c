@@ -13,6 +13,8 @@
 #define TALKERS 24
 #define WORDS 100000
 #define CALLS 12
+/* bytes left in the full group */
+#define SMALL (64 << 10)
 
 struct outcome {
     char step[48];           /* the call it is at */
@@ -101,7 +103,7 @@ static int calls(void) {
     return worked;
 }
 
-/* child in the group: many epoll entries, then no page left, then every call that gathers something */
+/* child in the group: many epoll entries, then (nearly) no page left, then every call that gathers something */
 static int full_group(void) {
     static char *mine[512];
     static size_t len[512];
@@ -128,6 +130,9 @@ static int full_group(void) {
     for (size_t size = MB; size >= 4096; size /= 2)
         while (got < 512 && (mine[got] = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_POPULATE, fd, 0)) != MAP_FAILED) len[got++] = size;
     out->full = got > 0 && got < 512 && errno == ENOMEM;
+    /* room for the small objects a call leaves behind (an open file): those are never refused – a program whose
+     * group they carry over its limit is ended, as ever. None of the lists fits in there. */
+    for (size_t room = 0; room < SMALL && got > 0; room += len[got]) got--, munmap(mine[got], len[got]);
     calls();
     out->done = 1;
     for (int i = 0; i < got; i++) munmap(mine[i], len[i]);
@@ -175,7 +180,7 @@ void list_tests(void) {
     check("Listen: ein epoll-Objekt mit 20000 Einträgen, die Gruppe bis zur letzten Seite gefüllt", out->entries == ENTRIES && out->full);
     if (st != 0) say("       (Status %#x beim Aufruf %s)\n", st, out->step);
     check("Listen: kein Aufruf beendet das Programm", back_in_time && WIFEXITED(st) && WEXITSTATUS(st) == 0 && out->done);
-    check(pf("Listen: jeder Aufruf geht oder antwortet ENOMEM%s", out->said), out->wrong == 0 && out->refused >= 2);
+    check(pf("Listen: jeder Aufruf geht oder antwortet ENOMEM%s", out->said), out->wrong == 0 && out->refused >= 4);
     check("Listen: die Gruppe wächst dabei nicht über ihre Grenze", over <= 64 * 1024 && keyed_num(G "/memory.events", "oom_kill") == 0);
     check(pf("Listen: mit Platz gehen alle, vorher (%d) und nachher (%d)", out->room, out->after), out->room == CALLS && out->after == CALLS);
     for (int i = 0; i < TALKERS; i++) if (talker[i] > 0) kill(talker[i], SIGKILL), waitpid(talker[i], NULL, 0);

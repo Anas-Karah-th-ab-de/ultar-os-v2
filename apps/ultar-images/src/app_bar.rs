@@ -43,7 +43,7 @@ impl ImagesApp {
     ) -> Result<(), UiError> {
         let label = sign.map_or(Label::key(command.key()), Label::data);
         let variant = match command {
-            Command::Prev | Command::Next | Command::Text => ButtonVariant::Plain,
+            Command::Prev | Command::Next | Command::Text | Command::More => ButtonVariant::Plain,
             _ => ButtonVariant::Quiet,
         };
         let reading = !matches!(self.text.state, TextState::Off);
@@ -98,7 +98,8 @@ impl ImagesApp {
             self.command_button(zoom, command, None, Sizing::AUTO)?;
         }
         self.command_button(bar, Command::Turn, None, Sizing::AUTO)?;
-        self.command_button(bar, Command::Text, None, Sizing::AUTO)
+        self.command_button(bar, Command::Text, None, Sizing::AUTO)?;
+        self.command_button(bar, Command::More, None, Sizing::AUTO)
     }
 
     /// A phone's bar above the picture: the name, and the two commands on the picture.
@@ -108,7 +109,8 @@ impl ImagesApp {
         self.title(title)?;
         let edit = self.group(bar, Space::S4, false)?;
         self.command_button(edit, Command::Turn, None, Sizing::AUTO)?;
-        self.command_button(edit, Command::Text, None, Sizing::AUTO)
+        self.command_button(edit, Command::Text, None, Sizing::AUTO)?;
+        self.command_button(edit, Command::More, None, Sizing::AUTO)
     }
 
     /// A phone's bars below the picture: the zoom as signs, then stepping, each as wide as
