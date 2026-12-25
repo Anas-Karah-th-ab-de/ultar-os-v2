@@ -7,7 +7,7 @@
 //! lesen --zeichen /usr/lib/ultar/ocr picture.png          what each model named, with its place
 //! ```
 //!
-//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher <MB> MB`.
+//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher bis <MB> MB`.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -29,10 +29,7 @@ fn picture(path: &str) -> Result<Picture, Failed> {
 
 /// The most memory the process had so far, in MB.
 fn memory() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let line = status.lines().find(|l| l.starts_with("VmHWM:"));
-    let number = line.and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok());
-    number.unwrap_or(0) / 1024
+    ultar_hal_linux::process::peak_memory().unwrap_or(0) / 1024
 }
 
 fn named(marks: &[Mark]) -> String {
@@ -74,7 +71,7 @@ fn main() -> Result<(), Failed> {
         args.remove(0);
     }
     let [models, pictures @ ..] = args.as_slice() else {
-        return Err("lesen [--zeichen] <models> <picture> …".into());
+        return Err("lesen [--zeichen] <models> <picture> ...".into());
     };
     let begun = Instant::now();
     let mut engine = Engine::load(Path::new(models))?;
@@ -95,7 +92,7 @@ fn main() -> Result<(), Failed> {
         }
     }
     println!(
-        "LESEN: {} Bilder, {lines} Zeilen, je Bild {:.2} s, Speicher höchstens {} MB",
+        "LESEN: {} Bilder, {lines} Zeilen, je Bild {:.2} s, Speicher bis {} MB",
         pictures.len(),
         took.as_secs_f32() / pictures.len().max(1) as f32,
         memory()

@@ -10497,6 +10497,7 @@ dependencies = [
  "png 0.17.16",
  "tract-onnx",
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-hal-npu",
  "ultar-service",
  "ultar-svckit",

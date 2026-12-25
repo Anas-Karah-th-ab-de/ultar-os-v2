@@ -103,10 +103,11 @@ pub fn digit(c: char) -> bool {
 
 /// Signs that join Latin words and numbers when they stand between two of them: "14:30", "a@b.de".
 const JOINTS: &str = ":*./+-@_&=#~?%'";
-/// ... and the parts of a number.
-const COMMAS: &str = ",٫٬،";
-/// Signs that belong to the number they touch.
-const UNITS: &str = "%€$£°";
+/// ... and the parts of a number: the comma, the Arabic signs of the decimals and the thousands,
+/// the Arabic comma.
+const COMMAS: &str = ",\u{66b}\u{66c}\u{60c}";
+/// Signs that belong to the number they touch: percent, dollar, euro, pound, degree.
+const UNITS: &str = "%$\u{20ac}\u{a3}\u{b0}";
 
 /// Which characters of an Arabic line, as it is seen from the left, keep their direction: Latin
 /// words and numbers (of either script) with what joins them and one space between two of them

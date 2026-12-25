@@ -24,10 +24,14 @@ const SPECK: usize = 4;
 const MARGIN: usize = 6;
 /// A sign this far from a word (steps) has a blank between them.
 const BLANK: usize = 6;
-/// Signs a number may hold, beside its digits.
-const SIGNS: &str = ".,:/%+-€$٫٬٪،";
-/// Signs of the sentence that may stand beside a number.
-const STOPS: &str = ".,:،؛";
+/// The comma of Arabic, and the sign of the decimals between Arabic digits.
+const COMMA: &str = "\u{60c}";
+const DECIMALS: &str = "\u{66b}";
+/// Signs a number may hold, beside its digits: those of ASCII, the euro, the Arabic signs of the
+/// decimals, the thousands and the percentage, the Arabic comma.
+const SIGNS: &str = ".,:/%+-$\u{20ac}\u{66b}\u{66c}\u{66a}\u{60c}";
+/// Signs of the sentence that may stand beside a number (the last two: comma and semicolon of Arabic).
+const STOPS: &str = ".,:\u{60c}\u{61b}";
 
 fn single(m: &Mark) -> Option<char> {
     let mut chars = m.text.chars();
@@ -252,8 +256,8 @@ fn decimal_signs(number: &mut [Mark]) {
     for i in 1..number.len().saturating_sub(1) {
         let digit = |m: &Mark| single(m).filter(|c| read::digit(*c));
         let (before, after) = (digit(&number[i - 1]), digit(&number[i + 1]));
-        if let (Some(before), Some(_), "،") = (before, after, number[i].text.as_str()) {
-            let sign = if before.is_ascii_digit() { "," } else { "٫" };
+        if let (Some(before), Some(_), COMMA) = (before, after, number[i].text.as_str()) {
+            let sign = if before.is_ascii_digit() { "," } else { DECIMALS };
             number[i].text = sign.to_owned();
         }
     }

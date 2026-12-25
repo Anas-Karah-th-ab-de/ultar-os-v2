@@ -22,6 +22,9 @@ use std::time::Duration;
 
 const _: () = assert!(usize::BITS == 64, "64-bit targets only");
 
+/// The log of the Ultar kernel as a file: every line it wrote, and a poll that wakes with the next.
+pub const LOG_FILE: &str = "/proc/ultar/protokoll";
+
 /// `SYSLOG_ACTION_READ_ALL`.
 const SYSLOG_READ_ALL: i32 = 3;
 

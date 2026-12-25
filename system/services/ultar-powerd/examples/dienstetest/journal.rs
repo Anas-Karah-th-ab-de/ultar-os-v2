@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const LOG: &str = "/proc/ultar/protokoll";
+const LOG: &str = ultar_hal_linux::kernel::LOG_FILE;
 /// Longest time until the line is in a file (the service gathers for one second).
 const LATEST: Duration = Duration::from_secs(8);
 
