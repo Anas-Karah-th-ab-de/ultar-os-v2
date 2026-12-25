@@ -103,7 +103,10 @@ fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
     world.borrow_mut().system.connect.outputs = Some(one("card0"));
     world.borrow_mut().system.connect.inputs = Some(one("mic0"));
     let mut app = open(&world);
-    assert!(app.view.node(Act::SoundOutput).is_none(), "nothing to choose");
+    assert!(
+        app.view.node(Act::SoundOutput).is_none(),
+        "nothing to choose"
+    );
     let mut both = one("card0");
     both.push(out("usb0", "USB Audio 0", false));
     world.borrow_mut().system.connect.outputs = Some(both.clone());
@@ -117,7 +120,11 @@ fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
     world.borrow_mut().system.connect.inputs = Some(both);
     app.poll().unwrap();
     choose_next(&mut app, Act::SoundInput);
-    assert!(last(&world).starts_with("audio.set_input"), "{}", last(&world));
+    assert!(
+        last(&world).starts_with("audio.set_input"),
+        "{}",
+        last(&world)
+    );
 }
 
 #[test]

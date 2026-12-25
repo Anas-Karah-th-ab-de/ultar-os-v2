@@ -2,12 +2,13 @@
  * One call that changes a second word and wakes who waits on either (FUTEX_WAKE_OP): Qt 6 gives its semaphores back this
  * way; who takes several at once waits on the second word, was never woken, and the program stood still while it painted
  * its window (OFFEN-PLAN 2.19, 25.12.2026). Then: waits that are not over early, waits for one of several things, and
- * waiters who are handed on to another word. */
+ * waiters who are handed on to another word; and locks whose holder ended (`proc/robust.rs`). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <limits.h>
 #include <linux/futex.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -151,8 +152,63 @@ static void guests(void (*check)(const char *, int)) {
     for (int i = 0; i < 4; i++) pthread_join(t[i], NULL);
 }
 
+/* a lock that tells when its holder died, in memory another process has, too */
+static pthread_mutex_t *robust(void) {
+    pthread_mutex_t *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_setrobust(&a, PTHREAD_MUTEX_ROBUST);
+    pthread_mutexattr_setpshared(&a, PTHREAD_PROCESS_SHARED);
+    pthread_mutex_init(m, &a);
+    return m;
+}
+
+/* takes the lock and ends with it after 300 ms */
+static void *holder(void *m) {
+    pthread_mutex_lock(m);
+    usleep(300000);
+    return NULL;
+}
+
+/* what the next one hears who asks for the lock, after two seconds at the latest; it can be used again then */
+static int next(pthread_mutex_t *m) {
+    struct timespec end;
+    clock_gettime(CLOCK_REALTIME, &end);
+    end.tv_sec += 2;
+    int r = pthread_mutex_timedlock(m, &end);
+    if (r != EOWNERDEAD) return r;
+    return pthread_mutex_consistent(m) == 0 && pthread_mutex_unlock(m) == 0 && pthread_mutex_lock(m) == 0
+        && pthread_mutex_unlock(m) == 0 ? EOWNERDEAD : -1;
+}
+
+static void dead_holders(void (*check)(const char *, int)) {
+    pthread_mutex_t *m = robust();
+    pthread_t t;
+    pthread_create(&t, NULL, holder, m);
+    usleep(100000);
+    check("Sperre: ihr Halter, ein Faden, endet; der Wartende bekommt sie und erfährt es", next(m) == EOWNERDEAD);
+    pthread_join(t, NULL);
+    pid_t c = fork();
+    if (c == 0) pthread_mutex_lock(m), pause();
+    usleep(200000);
+    kill(c, SIGKILL);
+    check("Sperre: ihr Halter, ein anderer Prozess, wird beendet", next(m) == EOWNERDEAD);
+    waitpid(c, NULL, 0);
+    c = fork();
+    if (c == 0) pthread_mutex_lock(m), execl("/proc/self/exe", "weckertest", "--sleep", "0", (char *)NULL), _exit(1);
+    waitpid(c, NULL, 0);
+    check("Sperre: ihr Halter startet ein anderes Programm", next(m) == EOWNERDEAD);
+    int r = syscall(SYS_set_robust_list, NULL, 8) == -1 && errno == EINVAL;
+    c = fork();
+    if (c == 0) syscall(SYS_set_robust_list, (void *)16L, 24), _exit(0);
+    int st = -1;
+    check("Sperre: eine Liste, die es nicht gibt, stört das Ende nicht", r && waitpid(c, &st, 0) == c && st == 0);
+    munmap(m, 4096);
+}
+
 void words(void (*check)(const char *, int)) {
     second_word(check);
     times(check);
     guests(check);
+    dead_holders(check);
 }

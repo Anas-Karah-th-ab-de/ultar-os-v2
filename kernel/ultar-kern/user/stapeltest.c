@@ -11,7 +11,9 @@
  *    function, `read` as its first use): the kernel puts the pages in place as at an access of the program.
  *    Below the growth area it stays EFAULT.
  * 4. Memory `mmap` gives without the right to write has none: the guard page the C library puts below the stack of
- *    every thread is nothing but that. Until 25.12.2026 such a page became writable at its first use.
+ *    every thread is nothing but that. Until 25.12.2026 such a page became writable at its first use. What a runtime
+ *    that makes code (Java, JavaScript, Wine) does with such memory still works: open a piece, write, make it
+ *    executable.
  * Built-in counter-checks (the test would notice a missing protection): the same runs with the marker
  * page put directly below the growth area by MAP_FIXED, and with the guard page left writable – the
  * marker must then be overwritten. A test that cannot see an overwrite proves nothing.
@@ -203,16 +205,17 @@ static void *below_my_stack(void *arg) {
     pthread_attr_t a;
     void *low = arg;
     size_t size = 0;
-    if (pthread_getattr_np(pthread_self(), &a) == 0 && pthread_attr_getstack(&a, &low, &size) == 0) *((volatile char *)low - 1) = 1;
+    int known = pthread_getattr_np(pthread_self(), &a) == 0 && pthread_attr_getstack(&a, &low, &size) == 0;
+    if (known) *((volatile char *)low - 1) = 1;
     return NULL;
 }
 
 /* the signal that ends a child which writes one byte: at `p`, or below the stack of a thread it starts (0: none did) */
-static int writer(volatile char *p) {
+static int writer(volatile void *p) {
     pid_t c = fork();
     if (c == 0) {
         pthread_t t;
-        if (p) *p = 1;
+        if (p) *(volatile char *)p = 1;
         else if (pthread_create(&t, NULL, below_my_stack, NULL) || pthread_join(t, NULL)) _exit(3);
         _exit(0);
     }
@@ -230,12 +233,35 @@ static void never_writable(void) {
     check("Schutzseite, die die C-Bibliothek unter jeden Fadenstapel legt: schreiben -> SIGSEGV", writer(NULL) == SIGSEGV);
 }
 
+/* sets the rights of two pages at `code` and calls what is there; -1: the rights were refused */
+static int call(unsigned char *code) {
+    return mprotect(code, 2 * PAGE, PROT_READ | PROT_EXEC) == 0 ? ((int (*)(void))code)() : -1;
+}
+
+/* a large reservation without any right, of which pieces are opened: how a runtime takes memory for the code it makes */
+static void made_code(void) {
+    static const unsigned char gives_42[] = {0xb8, 42, 0, 0, 0, 0xc3}; /* mov eax, 42; ret */
+    unsigned char *heap = mmap(NULL, 64UL << 20, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    unsigned char *code = heap + 16 * PAGE;
+    int open = heap != MAP_FAILED && mprotect(code, 2 * PAGE, PROT_READ | PROT_WRITE) == 0;
+    if (open) memcpy(code, gives_42, sizeof gives_42);
+    check("Reservierung ohne Rechte: ein Stück beschreibbar, dann ausführbar, der Code läuft", open && call(code) == 42);
+    int shut = open && writer(code) == SIGSEGV && writer(code + PAGE) == SIGSEGV;
+    check("sie ist danach nicht beschreibbar, und neben dem Stück war sie es nie",
+          shut && writer(code - 1) == SIGSEGV && writer(code + 2 * PAGE) == SIGSEGV);
+    open = open && mprotect(code, 2 * PAGE, PROT_READ | PROT_WRITE) == 0;
+    if (open) code[1] = 43;
+    check("wieder beschreibbar, geändert, wieder ausführbar", open && call(code) == 43);
+    if (heap != MAP_FAILED) munmap(heap, 64UL << 20);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     kernel_stack_pages();
     main_stack();
     thread_stack();
     never_writable();
+    made_code();
     printf("STAPELTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails ? 1 : 0;
 }

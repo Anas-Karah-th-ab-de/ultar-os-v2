@@ -542,7 +542,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 | 273 => Res::Val(0),
+        149 | 150 | 151 | 152 => Res::Val(0),
+        273 if a[1] == proc::robust::HEAD => Res::Val(with(|p| p.robust = a[0]).map_or(-ESRCH, |()| 0)),
+        273 => Res::Val(-EINVAL),
         28 => Res::Val(sys_madvise(a[0], a[1], a[2])),
         // setpgid, getpgid: real process groups (the terminal stops a program with all it started)
         109 => Res::Val(sys_setpgid(a[0] as i32 as i64, a[1] as i32 as i64)),
@@ -1207,6 +1209,7 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let _one = of.node().hold_bytes();
     let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
@@ -2621,6 +2624,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
     }
+    let _one = of.node().hold_bytes();
     // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
@@ -4932,6 +4936,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             altstack: if thread { proc::AltStack::default() } else { p.altstack },
             fault: None,
             clear_tid: if flags & CHILD_CLEARTID != 0 { ctid } else { 0 },
+            robust: 0,
             sigmask: p.sigmask,
             pending: 0,
             sus_mask: None,

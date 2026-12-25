@@ -305,12 +305,7 @@ impl Packed {
     }
 
     /// What lies packed from `from` to `to`, when it is at most `max` bytes packed and unpacked.
-    pub(crate) fn read(
-        &self,
-        e: &mut Ebml,
-        (from, to): (u64, u64),
-        max: usize,
-    ) -> Option<Vec<u8>> {
+    pub(crate) fn read(&self, e: &mut Ebml, (from, to): (u64, u64), max: usize) -> Option<Vec<u8>> {
         let data = e.range(from, to, max)?;
         match self {
             Packed::Plain => Some(data),
