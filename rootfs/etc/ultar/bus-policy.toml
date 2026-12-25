@@ -133,7 +133,7 @@ subscribe = ["settings.changed", "devices.capabilities"]
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
-call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
+call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
 subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
 
 
@@ -786,12 +786,13 @@ subscribe = ["mesh.state", "mesh.handoff_progress"]
 
 # Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
-# through a notification with a Stop button. The viewer app asks, types and stops.
+# through a notification with a Stop button. mesh.state says whether any device has the right to
+# ask: without one the service sleeps. The viewer app asks, types and stops.
 [[rule]]
 identity  = "system.screend"
 register  = ["screend"]
 call      = ["mesh.view_ready", "mesh.view_picture", "mesh.view_locked", "mesh.view_stop", "notify.post", "notify.dismiss", "notify.take_invoked"]
-subscribe = ["mesh.view_serve", "notify.invoked", "session.state"]
+subscribe = ["mesh.view_serve", "mesh.state", "notify.invoked", "session.state"]
 
 [[rule]]
 identity  = "app.remote"

@@ -256,17 +256,7 @@ fn publish(
             state.deliver(receiver, frame.clone());
         }
     }
-    // a retained topic that says what it said before is no news to a sleeping service
-    let mut news = true;
-    if retain {
-        let retained = Retained {
-            version: event.version,
-            payload: event.payload,
-            owner: owner.clone(),
-        };
-        let before = state.retained.insert(event.target, retained);
-        news = before.as_ref() != state.retained.get(&topic);
-    }
+    let news = !retain || keep(state, event, &owner);
     if wants_ack {
         state.ack(conn, id);
     }
@@ -274,6 +264,19 @@ fn publish(
         super::wake::published(state, rules, &topic, &owner);
     }
     Ok(())
+}
+
+/// Keeps what a retained topic said. `false` when it said the same before: that is no news to a
+/// sleeping service.
+fn keep(state: &mut State, event: Envelope, owner: &str) -> bool {
+    let retained = Retained {
+        version: event.version,
+        payload: event.payload,
+        owner: owner.to_owned(),
+    };
+    let known = state.retained.get(&event.target) == Some(&retained);
+    state.retained.insert(event.target, retained);
+    !known
 }
 
 fn request(
