@@ -612,6 +612,14 @@ neu = 'if a.status == 0xffff {'
 rot = 'FAIL  .*the bad sector is an error'
 
 [[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "a file system that could not write its journal is taken for one that is written"
+datei = "kernel/ultar-kern/src/ext4/journal/rest.rs"
+alt = 'STOPPED.store(true, Ordering::Release);'
+neu = 'STOPPED.store(false, Ordering::Release);'
+rot = 'FAIL  /data says that nothing is written any more'
+
+[[probe]]
 tor = ["START-PLATTE"]
 fehler = "no driver of the kernel takes the boot disk over when the driver process reports none"
 datei = "kernel/ultar-kern/src/proc/carried.rs"
@@ -1103,6 +1111,14 @@ neu = 'crate::fs::foreign_read(mount, rel, first * PAGE & 0x7fff_ffff, &mut out)
 rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
 
 [[probe]]
+tor = ["FREMD-PLATTEN"]
+fehler = "statfs does not say that a disk is only read"
+datei = "kernel/ultar-kern/src/syscall/statfs.rs"
+alt = 'flag(place.read_only, ST_RDONLY)'
+neu = 'flag(false, ST_RDONLY)'
+rot = 'FAIL  not everything says that the two disks are only read'
+
+[[probe]]
 tor = ["SICHERUNG"]
 fehler = "every piece of a backup opens its file anew, and the kernel reads all of it each time"
 datei = "apps/ultar-backup/src/drive.rs"
@@ -1133,6 +1149,14 @@ datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new, keep))?;'
 neu = 'let done = rename_on_fat(old, old).or_else(|| rename_on_ext4(old, new, keep))?;'
 rot = 'GROSSDATEI: FAIL renamed by its name alone'
+
+[[probe]]
+tor = ["STICK-SCHREIBEN"]
+fehler = "sockets stay behind in memory when the folder they are in gets another name"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'x.rename(&from, &to).inspect(|()| tmpfs::carry(old, new))'
+neu = 'x.rename(&from, &to)'
+rot = 'FAIL  renaming a folder with sockets on the sticks'
 
 [[probe]]
 tor = ["STICK-SCHREIBEN"]
@@ -1215,8 +1239,8 @@ rot = 'LAUNCHER: FEHLER'
 tor = ["PERSONEN"]
 fehler = "what lies in place counts as the next person's before the things of the person before are away"
 datei = "system/core/ultar-launcher/src/people/mod.rs"
-alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(io)?;'
-neu = 'journal::write(root, &Phase::In(to.clone())).map_err(io)?;'
+alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(state)?;'
+neu = 'journal::write(root, &Phase::In(to.clone())).map_err(state)?;'
 rot = 'FAIL  PERSONEN: a power cut mixes two people'
 
 [[probe]]

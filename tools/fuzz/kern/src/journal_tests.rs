@@ -536,7 +536,8 @@ fn a_new_file_with_fsync_costs_two_flushes() {
 }
 
 /// A superblock that is gone while the file system is in use: every change is refused, and what stands
-/// there is not made to look right again – with the change waiting in memory, and with none.
+/// there is not made to look right again – with the change waiting in memory, and with none. Once a
+/// change could not be written the file system says that it takes no more (`statfs`, `EROFS`).
 #[test]
 fn a_lost_superblock_ends_writing() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -545,7 +546,7 @@ fn a_lost_superblock_ends_writing() {
         let img = mkfs(&dir, &["-b", "1024"], "16M", None);
         set_disk(std::fs::read(&img).unwrap());
         let fs = Ext4::probe(0, 0).unwrap();
-        assert!(fs.open_rw());
+        assert!(fs.open_rw() && !fs.stopped());
         if waiting {
             fs.mkdir("vorher").unwrap();
         }
@@ -553,7 +554,7 @@ fn a_lost_superblock_ends_writing() {
         damaged[1024 + 56..1024 + 58].fill(0);
         set_disk(damaged.clone());
         assert_eq!(fs.mkdir("eins").is_ok(), waiting);
-        assert!(!waiting || !fs.sync());
+        assert!(!waiting || !fs.sync() && fs.stopped());
         assert!(fs.mkdir("zwei").is_err() || !fs.sync());
         assert!(disk()[1024..2048] == damaged[1024..2048], "{waiting}");
         let _ = std::fs::remove_dir_all(dir);
