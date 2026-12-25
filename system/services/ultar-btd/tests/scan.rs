@@ -150,8 +150,8 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
     assert!(h.is_scanning());
 
     // classic: two nameless devices in one result (14-octet layout), one in the 15-octet
-    // layout, one with its name in the extended inquiry result. The signal is the one a device was
-    // found with: lists sorted by it stay as they are while the person aims
+    // layout, one with its name in the extended inquiry result. The signal is the latest; the lists
+    // go by the one a device was found with, and stay as they are while the person aims
     let (a, b, c) = (Addr::public(A), Addr::public(B), Addr::public(C));
     h.packet(&inquiry_rssi(
         &[(A, 0x5a020c, -70), (B, 0x240404, -80)],
@@ -163,8 +163,9 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
     h.packet(&eir(C, 0x002540, -50, "K380"));
     assert_eq!(h.devices[&b].rssi, Some(-80), "the second in one result");
     let g = &h.devices[&Addr::public(G)];
-    assert_eq!(g.rssi, Some(-75), "the 15-octet layout read");
-    assert_eq!(h.devices[&c].rssi, Some(-60), "not the latest signal");
+    assert_eq!(g.found, Some(-75), "the 15-octet layout read");
+    let signal = |d: &Addr| (h.devices[d].rssi, h.devices[d].found);
+    assert_eq!(signal(&c), (Some(-50), Some(-60)), "the latest, the first");
     assert_eq!(name_of(&h, c), "K380");
     assert!(
         !ops(&drain(&mut h)).contains(&op::REMOTE_NAME_REQUEST),
@@ -195,9 +196,9 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
     h.packet(&adv(0, E, -78, Some((false, "P"))));
     h.packet(&adv(3, F, -40, Some((true, "Beacon"))));
     assert_eq!(name_of(&h, d), "Mouse");
-    assert_eq!(h.devices[&d].rssi, Some(-71));
+    assert_eq!(h.devices[&d].rssi, Some(-65));
     assert_eq!(name_of(&h, e), "Pen");
-    assert_eq!(h.devices[&e].rssi, Some(-80));
+    assert_eq!(h.devices[&e].rssi, Some(-78));
     assert!(!h.devices.contains_key(&f), "not connectable");
     assert_eq!(h.devices.len(), 6, "one entry per address");
     assert!(h.take_up().contains(&Up::Changed));
