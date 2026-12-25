@@ -1437,6 +1437,23 @@ def use_source(m, before_last=0):
     m.click(*found[before_last])
 
 
+def offered(m, words):
+    """The updates name `words` from the newest stick. The Store lists a stick some seconds after the kernel has it (on
+    a busy host more, CI 25.12.2026): until then the last source of the page is the one before, and is taken again."""
+    for left in (3, 2, 1, 0):
+        m.click_text("laden-bereich", "Updates")
+        try:
+            m.says("laden-updates", words, 20 if left else 60)
+            return
+        except Fehler:
+            if not left:
+                raise
+        m.click_text("laden-bereich", "Offline sources")
+        m.pump(8)
+        m.scroll(10)
+        use_source(m)
+
+
 def version(m):
     ok, text, _ = m.ask(f"stand {PROBE}")
     return dict(p.split("=", 1) for p in text.split() if "=" in p)["version"] if ok else None
@@ -1493,8 +1510,7 @@ def shop_update(m):
     note = f"{WORK_SHOP}/data/appdata/{PROBE}/notiz"
     m.must(f"sh echo da > {note}")
     stick(m, "neu")
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
+    offered(m, ["From 1.0.0 to", "1.1.0"])
     press_beside(m, "laden-aktualisieren", "From 1")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
@@ -1507,8 +1523,7 @@ def shop_refused(m):
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-fremd", ["Signature check failed"], 60)
     stick(m, "falsch", page_open=True)
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["1.2.0"], 60)
+    offered(m, ["1.2.0"])
     press_beside(m, "laden-aktualisieren", "From 1")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)
