@@ -115,6 +115,28 @@ fn a_receiver_that_forgets() {
     }
 }
 
+/// Four of five packets are lost, data and acknowledgements alike, 430 packets long: a wait of the
+/// timer brings one segment across at best. The whole takes more than an hour, and still it is no
+/// stall (CI run 51788015667, `tools/fuzz/regressions/tcp/four-of-five-packets-lost`).
+#[test]
+fn a_way_that_loses_four_of_five_is_slow_and_ends() {
+    let mut n = 0;
+    let way = Way { delay: 628, each: 441, sack: false, stamps: false, ..Way::default() };
+    let o = transfer(way, 59_625, |_, _| {
+        n += 1;
+        if n <= 430 && n % 5 != 0 { Fate::Lost } else { Fate::Arrives }
+    });
+    assert!(o.is_some_and(|o| o.took > 3_600_000_000), "{o:?}");
+}
+
+/// What a transfer that never ends is: a stall, also while the way goes on losing packets.
+#[test]
+fn a_way_that_lets_nothing_through_is_a_stall() {
+    assert_eq!(transfer(Way::default(), 10_000, |_, _| Fate::Lost), None);
+    let deaf = |data, _| if data { Fate::Arrives } else { Fate::Lost };
+    assert_eq!(transfer(Way::default(), 10_000, deaf), None, "no acknowledgement arrives");
+}
+
 /// Everything at once, across the wrap of the sequence numbers and of the clock, with every mix of
 /// options: it ends.
 #[test]
