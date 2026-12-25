@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::ocr::{Coding, Read, ReadOutcome, TextLine};
+use ultar_bus::messages::ocr::{Read, ReadOutcome, TextLine};
 use ultar_bus::{BusError, Client, ClientOptions};
 
 /// How long one reading may take (the models are loaded at the first request).
@@ -38,19 +38,13 @@ impl TextError {
     }
 }
 
-/// Reads the text of a JPEG file (the call on the bus; a test's stand-in).
-pub type Reader = dyn Fn(Vec<u8>) -> Result<Vec<TextLine>, TextError> + Send + Sync;
+/// Reads the text of a picture file (the call on the bus; a test's stand-in).
+pub type Reader = dyn Fn(Read) -> Result<Vec<TextLine>, TextError> + Send + Sync;
 
 /// The service on the bus at `bus`, called as `app`. Each reading opens its own connection: it runs
 /// on the reading's thread and is rare.
 pub fn bus_reader(bus: PathBuf, app: &'static str) -> Arc<Reader> {
-    Arc::new(move |data: Vec<u8>| {
-        let ask = Read {
-            coding: Coding::Jpeg,
-            data,
-        };
-        in_turn(PATIENCE, || read(&bus, app, &ask))
-    })
+    Arc::new(move |ask: Read| in_turn(PATIENCE, || read(&bus, app, &ask)))
 }
 
 type Answer = Result<Vec<TextLine>, TextError>;

@@ -100,11 +100,12 @@ impl ImagesApp {
         let Shown::Picture(picture) = &self.shown else {
             return;
         };
-        let picture = Arc::clone(picture);
+        let (picture, name) = (Arc::clone(picture), self.name().to_owned());
         self.text.black = None;
         self.text.scan.start(move || {
             let rgba: Vec<u8> = picture.rows().flatten().copied().collect();
-            Some(Shot::from_rgba(picture.width, picture.height, &rgba))
+            let shot = Shot::from_rgba(picture.width, picture.height, &rgba);
+            Some(shot.of_file(&name))
         });
     }
 

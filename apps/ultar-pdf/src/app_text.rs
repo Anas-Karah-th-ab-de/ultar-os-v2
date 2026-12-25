@@ -60,7 +60,7 @@ pub(crate) struct TextNodes {
 fn read_page(doc: &PdfDoc, page: usize, reader: &Reader) -> Result<Vec<HiddenLine>, TextError> {
     let drawn = doc.render_print(page, DPI, true);
     let (w, h, rgb) = drawn.ok_or(TextError::Failed)?;
-    let shot = Shot { w, h, rgb };
+    let shot = Shot::new(w, h, rgb);
     if shot.blank() {
         return Ok(Vec::new());
     }

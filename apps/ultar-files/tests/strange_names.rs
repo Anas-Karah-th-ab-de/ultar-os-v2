@@ -23,7 +23,7 @@ fn root() -> Root {
     let root = Root::new();
     root.write(&format!("documents/{STRANGE}"), b"MZ");
     root.write(&format!("documents/{PLAIN}"), b"x");
-    root.write("documents/\u{61C}Ordner\u{200E}/x.txt", b"x");
+    root.write("documents/\u{61C}Reise\u{200E}/x.txt", b"x");
     root
 }
 
@@ -34,16 +34,15 @@ fn drawn(app: &mut App) -> Vec<String> {
     seen.texts.into_iter().map(|t| t.text).collect()
 }
 
-/// The marks stand in no name that is drawn, and the whole name is there to be read.
+/// The marks stand in no name that is drawn, and they are to be seen in it (a tile cuts a name
+/// off behind the second one).
 fn shown_in(app: &mut App, place: &str) {
     let texts = drawn(app);
-    let named = |t: &&String| t.contains("Bild") || t.contains("Ordner");
-    for text in texts.iter().filter(named) {
-        let hidden = ['\u{200E}', '\u{200F}', '\u{61C}'];
-        assert!(!text.contains(hidden), "{place}: {text:?}");
-    }
-    let whole = texts.iter().any(|t| t.contains(SEEN));
-    assert!(whole, "{place}: {texts:?}");
+    let hidden = ['\u{200E}', '\u{200F}', '\u{61C}'];
+    let strange = texts.iter().find(|t| t.contains(hidden));
+    assert_eq!(strange, None, "{place}");
+    let seen = |t: &String| t.contains("\u{FFFD}Bild.jpg\u{FFFD}");
+    assert!(texts.iter().any(seen), "{place}: {texts:?}");
 }
 
 #[test]
@@ -104,12 +103,12 @@ fn a_question_names_the_file_with_its_marks() {
 fn the_way_to_a_folder_shows_the_marks_in_it() {
     let root = root();
     let (mut app, _) = app(&root, Mode::Window, Lang::De, Some("files://documents/"));
-    let folder = node(&app, &Target::Item("\u{61C}Ordner\u{200E}".into()));
+    let folder = node(&app, &Target::Item("\u{61C}Reise\u{200E}".into()));
     double_click(&mut app, folder);
-    assert_eq!(app.state.folder.parts, ["\u{61C}Ordner\u{200E}"]);
+    assert_eq!(app.state.folder.parts, ["\u{61C}Reise\u{200E}"]);
     let texts = drawn(&mut app);
-    let named: Vec<_> = texts.iter().filter(|t| t.contains("Ordner")).collect();
+    let named: Vec<_> = texts.iter().filter(|t| t.contains("Reise")).collect();
     assert!(!named.is_empty(), "{texts:?}");
-    let seen = |t: &&String| t.contains("\u{FFFD}Ordner\u{FFFD}");
+    let seen = |t: &&String| t.contains("\u{FFFD}Reise\u{FFFD}");
     assert!(named.iter().all(seen), "{named:?}");
 }

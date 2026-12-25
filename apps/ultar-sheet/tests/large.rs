@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::Instant;
 use ultar_i18n::Lang;
 use ultar_office::docx::read_zip_entry;
+use ultar_office::sheet::Sheet;
 use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_office::xlsx::{MAX_CELLS, MAX_PART_BYTES};
 use ultar_sheet::app::{Out, SheetApp};
@@ -163,4 +164,23 @@ fn everything_at_once_can_be_too_much() {
     let refused = file::save(&path, &a.core.book.wb, file::Format::csv(','), 0);
     assert_eq!(refused.unwrap_err(), DocError::TooBig);
     assert!(!path.exists());
+}
+
+/// A change of the whole workbook – rows put in, a sort, a new sheet – keeps a copy of it for
+/// undo: of a large one only as many as the memory has room for, of a small one a hundred.
+#[test]
+fn undo_of_a_large_list_ends_before_the_memory_does() {
+    for (cells, kept) in [(1_000_000, 4), (1000, 100)] {
+        let mut book = Book::new();
+        let sheet = &mut book.wb.sheets[0];
+        (0..cells).for_each(|r| sheet.set(r / 10, r % 10, "x"));
+        for _ in 0..(kept + 2).min(101) {
+            book.structural(|wb, _| wb.sheets.push(Sheet::new("new")));
+        }
+        let mut steps = 0;
+        while book.undo() {
+            steps += 1;
+        }
+        assert_eq!(steps, kept, "{cells} cells");
+    }
 }
