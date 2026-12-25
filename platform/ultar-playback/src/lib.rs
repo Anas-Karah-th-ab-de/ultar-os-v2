@@ -22,10 +22,13 @@ mod avi;
 mod avi_sound;
 pub mod clock;
 mod ebml;
+mod effort;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
 pub mod gain;
 mod h264;
+#[cfg(test)]
+mod hostile_tests;
 mod look;
 pub mod mkv;
 pub mod pictures;
@@ -35,6 +38,8 @@ pub mod sink;
 pub mod source;
 pub mod text;
 pub mod video;
+
+pub use effort::Effort;
 
 /// Sound of the sound card: 48 kHz, stereo, 16 bit.
 pub const RATE: u32 = 48_000;
