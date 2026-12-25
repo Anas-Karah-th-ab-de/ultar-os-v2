@@ -18,6 +18,7 @@ const SECOND: Duration = Duration::from_secs(1);
 /// A launcher without processes that goes off now; one window of [`OFFICE`] was open.
 fn going_off(tag: &str) -> (Arc<Launcher>, Key, Instant) {
     let dir = std::env::temp_dir().join(format!("ulaunch-saves-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
     let d = dir.display();
     let config = Config::parse(&format!(
         "uid_first = 20000\nuid_last = 20063\nstop_grace_ms = 500\n[paths]\n\
