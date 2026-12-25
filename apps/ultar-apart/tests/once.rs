@@ -2,10 +2,11 @@
 //! its helper costs that file only. (That the next one is ready: `tests/ready.rs`.)
 #![allow(clippy::unwrap_used)]
 
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ultar_apart::{Lost, Reader, Readers, Rooms};
+use ultar_apart::{Helper, Lost, Reader, Readers, Room, Rooms};
 
 const LONG: Duration = Duration::from_secs(60);
 const MOST: usize = 64;
@@ -72,6 +73,25 @@ fn what_a_file_does_to_its_helper_costs_that_file_only() {
     assert_eq!(ask(b"b", LONG), Ok(0u64.to_le_bytes().to_vec()));
     let mut large = readers.next().unwrap();
     assert!(large.write_all(&vec![b'b'; (9 << 20) + 1]).is_err());
+}
+
+/// Should the memory for the answer ever be one that grows, the helper makes it no longer: it ends
+/// where it was full. (Here that is a plain file.)
+#[test]
+fn a_helper_makes_nothing_longer_than_it_was() {
+    const LONG_IS: u64 = 1 << 20;
+    let place = std::env::temp_dir().join(format!("ultar-apart-long-{}", std::process::id()));
+    let out = File::create(&place).unwrap();
+    out.set_len(LONG_IS).unwrap();
+    let question = Room::new(1).unwrap();
+    question.file().write_all(b"m").unwrap();
+    let program = Path::new(env!("CARGO_BIN_EXE_ultar-apart-probe"));
+    let mut helper =
+        Helper::sharing(program, "--once", Some(question.file()), Some(&out)).unwrap();
+    let answer = helper.ask(&1u64.to_le_bytes(), MOST, LONG, &|| false);
+    let size = out.metadata().unwrap().len();
+    std::fs::remove_file(&place).unwrap();
+    assert_eq!((answer, size), (Err(Lost::Broken), LONG_IS + 1));
 }
 
 #[test]

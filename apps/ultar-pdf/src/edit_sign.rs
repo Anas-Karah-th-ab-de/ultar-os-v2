@@ -1,9 +1,9 @@
 //! Signing digitally (OFFEN-PLAN 11.3, `docs/archiv/integration/ultar-docsign.md`): the reader has the
 //! signature update written, with an invisible signature field on the shown page
-//! (`ultar_office::pdfedit::sign`, in the helper that reads the document), sends only the SHA-256 of the covered bytes to the
-//! signing service (`docsign.sign_pdf`) and puts the CMS signature it gets into the room
-//! left for it. The person says yes in the system dialog, which the service opens; the key
-//! never comes into the reader, which reads untrusted files.
+//! (`ultar_office::pdfedit::sign`, in the process that reads the document), sends only the
+//! SHA-256 of the covered bytes to the signing service (`docsign.sign_pdf`) and puts the CMS
+//! signature it gets into the room left for it. The person says yes in the system dialog, which
+//! the service opens; the key never comes into the reader, which reads untrusted files.
 //!
 //! The signature is the last change: like every change it is in the file once saved, and
 //! "undo" takes it back before that.
@@ -90,7 +90,8 @@ impl App {
         let document = self.title_name().unwrap_or_default();
         let work: ChangeWork = Box::new(move |bytes| {
             let made = apart::change(&bytes, prepare).map_err(error_key)?;
-            let room = made.hole.and_then(|hole| Prepared::of(made.bytes.to_vec(), hole));
+            let whole = made.bytes.to_vec();
+            let room = made.hole.and_then(|hole| Prepared::of(whole, hole));
             let prepared = room.ok_or("pdf.sign.failed")?;
             let reply = port.sign(prepared.digest(), &document);
             let SignOutcome::Signed(cms) = reply.outcome else {

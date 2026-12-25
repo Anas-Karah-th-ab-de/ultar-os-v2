@@ -45,8 +45,13 @@ fn shed(space: u64) -> bool {
     true
 }
 
-/// The last step, once the socket is held: no file can be opened any more.
-fn close_files() {
+/// The last step, once the socket is held: no file can be opened any more, and none gets longer
+/// than the memory for the `answer` is. (That has its size before the helper starts and cannot
+/// grow, [`Kept`]; whoever writes on gets an error there. So this is one byte more: it holds should
+/// the memory ever not.)
+fn close_files(answer: &File) {
+    let long = answer.metadata().map_or(0, |m| m.len());
+    let _ = ultar_sys::set_limit(Resource::FileSize, long + 1, long + 1);
     let _ = ultar_sys::set_limit(Resource::OpenFiles, 0, 0);
 }
 
@@ -78,9 +83,11 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// Takes it from where it was handed over; a word a library prints does not get into it.
     fn take() -> io::Result<Shared> {
         let question = io::stderr().as_fd().try_clone_to_owned()?;
         let answer = io::stdout().as_fd().try_clone_to_owned()?;
+        let _ = ultar_sys::silence();
         Ok(Shared {
             question,
             answer: File::from(answer),
@@ -117,7 +124,7 @@ pub fn serve_sharing(
     let Some(since) = watched else {
         return ExitCode::from(2);
     };
-    close_files();
+    close_files(&shared.answer);
     loop {
         let question = match crate::take(&mut socket, limits.question) {
             Ok(question) => question,

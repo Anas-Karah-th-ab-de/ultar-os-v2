@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
+use ultar_pdf::apart::{self, Times};
 use ultar_pdf::app::{App, Out};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::geom::Point;
@@ -54,7 +55,8 @@ pub fn ui(lang: Lang, theme: ThemeKind, size: (f32, f32)) -> Ui {
     .expect("ui")
 }
 
-/// A reader for `uri` (a `files://documents/…` address), not yet pumped.
+/// A reader for `uri` (a `files://documents/…` address), not yet pumped. It reads documents as the
+/// program does, in a process apart.
 pub fn reader(
     uri: Option<&str>,
     areas: &Path,
@@ -62,6 +64,8 @@ pub fn reader(
     theme: ThemeKind,
     size: (f32, f32),
 ) -> App {
+    // (`tests/apart.rs` has set a program of its own before)
+    apart::read_apart(env!("CARGO_BIN_EXE_ultar-pdf").into(), Times::USUAL);
     let doc = App::open(uri, areas);
     let data = areas.join("data");
     std::fs::create_dir_all(&data).expect("data dir");

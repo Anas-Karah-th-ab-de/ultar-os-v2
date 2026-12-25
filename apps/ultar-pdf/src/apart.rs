@@ -12,6 +12,7 @@ use crate::text::PageText;
 use crate::wire::{pixels, Ask, Bytes, Head, Memory, Server, Work, Written};
 use crate::worker::MAX_FILE;
 use serde::de::DeserializeOwned;
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -24,11 +25,6 @@ use ultar_office::pdfedit::{EditError, PageMarks};
 
 /// The argument by which the program knows that it is the helper.
 pub const FLAG: &str = "--read-pdf";
-/// Longest work: opening a document (a large damaged one is searched through whole), one page of
-/// it, and a change.
-const OPENING: Duration = Duration::from_secs(60);
-const PAGE: Duration = Duration::from_secs(20);
-const CHANGE: Duration = Duration::from_secs(300);
 /// Address space of the helper: the largest document, the same again as a new file, and pages.
 const SPACE: u64 = 3 << 30;
 /// Longest question (a change may hold the words of many scanned pages) and answer; a picture for
@@ -36,13 +32,46 @@ const SPACE: u64 = 3 << 30;
 const MOST_ASKED: usize = 64 << 20;
 const MOST_TOLD: usize = 64 << 20;
 const MOST_DRAWN: usize = 128 << 20;
+/// Most bytes a change adds to the end of a document, besides eight for each of the question
+/// (the words it puts there).
+const MOST_ADDED: u64 = 64 << 20;
 
-static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+/// Longest work of the library on one question.
+#[derive(Clone, Copy, Debug)]
+pub struct Times {
+    /// Opening a document (a large damaged one is searched through whole).
+    pub opening: Duration,
+    /// Its bookmarks, or one page: a picture, the words.
+    pub page: Duration,
+    /// A change: hundreds of pages may be blacked out at once.
+    pub change: Duration,
+}
+
+impl Times {
+    /// The program's.
+    pub const USUAL: Times = Times {
+        opening: Duration::from_secs(60),
+        page: Duration::from_secs(20),
+        change: Duration::from_secs(300),
+    };
+}
+
+static PROGRAM: OnceLock<(PathBuf, Times)> = OnceLock::new();
 
 /// From now on documents are read by helpers of `program`, which calls [`serve`] when it is
 /// started with [`FLAG`]; without this they are read where they are asked for (tests).
-pub fn read_apart(program: PathBuf) {
-    let _ = PROGRAM.set(program);
+pub fn read_apart(program: PathBuf, times: Times) {
+    let _ = PROGRAM.set((program, times));
+}
+
+fn times() -> Times {
+    PROGRAM.get().map_or(Times::USUAL, |set| set.1)
+}
+
+/// So long a page is worked on that nobody waits for any more. (To give it up at once is no gain
+/// for most of them: a new library has to open the document again.)
+pub(crate) fn patience() -> Duration {
+    times().page / 6
 }
 
 impl Memory for Shared {
@@ -60,7 +89,7 @@ pub fn serve() -> ExitCode {
     let limits = Limits {
         question: MOST_ASKED,
         space: SPACE,
-        time: CHANGE + Duration::from_secs(5),
+        time: Times::USUAL.change + Duration::from_secs(5),
     };
     let mut server = Server::default();
     ultar_apart::serve_sharing(&limits, |shared, question| server.reply(shared, question))
@@ -88,7 +117,7 @@ enum Library {
 impl Library {
     /// Starts one for `bytes`; new bytes go into `out`.
     fn start(bytes: &Kept, out: Option<&Room>) -> Library {
-        let apart = PROGRAM.get().map(|program| {
+        let apart = PROGRAM.get().map(|(program, _)| {
             let file = bytes.file().ok_or(Lost::Start)?;
             Helper::sharing(program, FLAG, Some(file), out.map(Room::file))
         });
@@ -105,19 +134,18 @@ impl Library {
     fn ask(
         &mut self,
         bytes: &Bytes,
-        ask: &Ask,
+        question: &[u8],
         (most, time): (usize, Duration),
         stop: &dyn Fn() -> bool,
     ) -> Result<(Vec<u8>, Vec<u8>), Lost> {
-        let question = postcard::to_allocvec(ask).map_err(|_| Lost::Broken)?;
         match self {
             Library::Apart(helper) => {
-                let answer = helper.ask(&question, most, time, stop)?;
+                let answer = helper.ask(question, most, time, stop)?;
                 Ok((answer, Vec::new()))
             }
             Library::Here(server) => {
                 let mut here = Here(bytes, Vec::new());
-                let work = AssertUnwindSafe(|| server.reply(&mut here, &question));
+                let work = AssertUnwindSafe(|| server.reply(&mut here, question));
                 let answer = catch_unwind(work).map_err(|_| Lost::Broken)?;
                 Ok((answer, here.1))
             }
@@ -131,6 +159,8 @@ pub struct Pdf {
     password: String,
     /// `None`: the last question ended it.
     library: Option<Library>,
+    /// The pages it could not be asked to draw without ending: nothing about them is asked again.
+    lost: BTreeSet<usize>,
     pub info: PdfInfo,
     /// The size of each page in points.
     pub sizes: Vec<(f32, f32)>,
@@ -161,6 +191,7 @@ impl Pdf {
             bytes,
             password: String::new(),
             library: None,
+            lost: BTreeSet::new(),
             info,
             sizes,
         }
@@ -173,15 +204,25 @@ impl Pdf {
         bounds: (usize, Duration),
         stop: &dyn Fn() -> bool,
     ) -> Result<Vec<u8>, Lost> {
+        let page = ask.page();
+        if page.is_some_and(|(page, _)| self.lost.contains(&page)) {
+            return Err(Lost::Broken);
+        }
         let mut library = match self.library.take() {
             Some(library) => library,
             None => begin(&self.bytes, &self.password, stop)
                 .map_err(|_| Lost::Broken)?
                 .0,
         };
-        let answer = library.ask(&self.bytes, ask, bounds, stop)?;
-        self.library = Some(library);
-        Ok(answer.0)
+        let answer = library.ask(&self.bytes, &ask.sent()?, bounds, stop);
+        match (&answer, page) {
+            (Ok(_), _) => self.library = Some(library),
+            (Err(Lost::Broken | Lost::Slow), Some((page, true))) => {
+                self.lost.insert(page);
+            }
+            _ => {}
+        }
+        Ok(answer?.0)
     }
 
     fn told<T: DeserializeOwned>(
@@ -196,14 +237,15 @@ impl Pdf {
 
     /// The bookmarks; none when they cannot be read.
     pub fn outline(&mut self, stop: &dyn Fn() -> bool) -> Vec<OutlineItem> {
-        let mut all: Vec<OutlineItem> = self.told(&Ask::Outline, PAGE, stop).unwrap_or_default();
+        let all: Option<Vec<OutlineItem>> = self.told(&Ask::Outline, times().page, stop);
+        let mut all = all.unwrap_or_default();
         all.retain(|o| o.page < self.sizes.len());
         all
     }
 
     /// The form fields, notes and other annotations; `None`: they cannot be read.
     pub fn marks(&mut self, stop: &dyn Fn() -> bool) -> Option<PageMarks> {
-        let mut all: PageMarks = self.told(&Ask::Marks, OPENING, stop)?;
+        let mut all: PageMarks = self.told(&Ask::Marks, times().opening, stop)?;
         let there = |page: usize| page < self.sizes.len();
         all.fields.retain(|f| there(f.page));
         all.notes.retain(|n| there(n.page));
@@ -220,7 +262,7 @@ impl Pdf {
         depth: usize,
         stop: &dyn Fn() -> bool,
     ) -> Result<Option<(u32, u32, Vec<u8>)>, Lost> {
-        let answer = self.raw(ask, (MOST_DRAWN, PAGE), stop)?;
+        let answer = self.raw(ask, (MOST_DRAWN, times().page), stop)?;
         Ok(pixels(answer, depth))
     }
 
@@ -258,14 +300,14 @@ impl Pdf {
 
     /// The words of `page` with their places; none when they cannot be read.
     pub fn words(&mut self, page: usize, stop: &dyn Fn() -> bool) -> PageText {
-        let words: Option<PageText> = self.told(&Ask::Words { page }, PAGE, stop);
+        let words: Option<PageText> = self.told(&Ask::Words { page }, times().page, stop);
         words.filter(PageText::is_whole).unwrap_or_default()
     }
 
     /// The text of `page` in lines; none when it cannot be read.
     pub fn text(&mut self, page: usize) -> String {
-        self.told(&Ask::Text { page }, PAGE, &|| false)
-            .unwrap_or_default()
+        let text = self.told(&Ask::Text { page }, times().page, &|| false);
+        text.unwrap_or_default()
     }
 }
 
@@ -275,28 +317,29 @@ fn begin(
     password: &str,
     stop: &dyn Fn() -> bool,
 ) -> Result<(Library, Head), OpenError> {
-    let mut library = Library::start(bytes, None);
+    let bad = OpenError::Damaged;
     let ask = Ask::Open {
         long: bytes.len() as u64,
         password: password.to_owned(),
     };
-    let answer = library.ask(bytes, &ask, (MOST_TOLD, OPENING), stop);
-    let (answer, _) = answer.map_err(|_| OpenError::Damaged)?;
-    let head: Result<Head, OpenError> =
-        postcard::from_bytes(&answer).map_err(|_| OpenError::Damaged)?;
+    let ask = ask.sent().map_err(|_| bad)?;
+    let mut library = Library::start(bytes, None);
+    let answer = library.ask(bytes, &ask, (MOST_TOLD, times().opening), stop);
+    let (answer, _) = answer.map_err(|_| bad)?;
+    let head: Result<Head, OpenError> = postcard::from_bytes(&answer).map_err(|_| bad)?;
     Ok((library, head?))
 }
 
 /// The passages of a document of another kind ([`crate::library`]); none when it cannot be read.
 pub(crate) fn passages(bytes: &Bytes, kind: &str) -> Vec<Passage> {
-    let ask = Ask::Passages {
-        long: bytes.len() as u64,
-        kind: kind.to_owned(),
+    let (long, kind) = (bytes.len() as u64, kind.to_owned());
+    let bounds = (MOST_TOLD, times().opening);
+    let told = || {
+        let ask = Ask::Passages { long, kind }.sent().ok()?;
+        let answer = Library::start(bytes, None).ask(bytes, &ask, bounds, &|| false);
+        postcard::from_bytes(&answer.ok()?.0).ok()
     };
-    let bounds = (MOST_TOLD, OPENING);
-    let answer = Library::start(bytes, None).ask(bytes, &ask, bounds, &|| false);
-    let told = answer.ok().and_then(|a| postcard::from_bytes(&a.0).ok());
-    told.unwrap_or_default()
+    told().unwrap_or_default()
 }
 
 /// The document after a change.
@@ -310,14 +353,16 @@ pub(crate) struct Made {
 /// cannot be made.
 pub(crate) fn change(bytes: &Bytes, work: Work) -> Result<Made, EditError> {
     let bad = EditError::Unreadable;
-    let room = Room::new(MAX_FILE).ok();
     let appends = work.appends();
-    let ask = Ask::Change {
-        long: bytes.len() as u64,
-        work,
-    };
+    let long = bytes.len() as u64;
+    let ask = Ask::Change { long, work }.sent().map_err(|_| bad)?;
+    // The room has its size before the library starts, and it does not grow: whatever a document
+    // does to the library, it cannot write the memory full.
+    let added = MOST_ADDED + 8 * ask.len() as u64;
+    let most = if appends { long + added } else { MAX_FILE };
+    let room = Room::new(most.min(MAX_FILE)).ok();
     let mut library = Library::start(bytes, room.as_ref());
-    let answer = library.ask(bytes, &ask, (MOST_TOLD, CHANGE), &|| false);
+    let answer = library.ask(bytes, &ask, (MOST_TOLD, times().change), &|| false);
     let (answer, here) = answer.map_err(|_| bad)?;
     let written: Result<Written, EditError> = postcard::from_bytes(&answer).map_err(|_| bad)?;
     let Written { long, hole } = written?;
@@ -329,6 +374,9 @@ pub(crate) fn change(bytes: &Bytes, work: Work) -> Result<Made, EditError> {
         }
         _ => Kept::whole(&[&here]),
     };
-    let whole = !new.is_empty() && (!appends || new.starts_with(bytes));
-    whole.then(|| Arc::new(new)).map(|bytes| Made { bytes, hole }).ok_or(bad)
+    if new.is_empty() || (appends && !new.starts_with(bytes)) {
+        return Err(bad);
+    }
+    let bytes = Arc::new(new);
+    Ok(Made { bytes, hole })
 }

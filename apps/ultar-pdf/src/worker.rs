@@ -2,7 +2,7 @@
 //! thumbnails, page text and search. The window never waits for it: it sends what it wants
 //! ([`Want`], newest wins, visible pages first) and takes the answers with `try_recv`.
 
-use crate::apart::Pdf;
+use crate::apart::{patience, Pdf};
 use crate::place::ReadError;
 use crate::search::{find_in_text, Hit};
 use crate::text::PageText;
@@ -15,7 +15,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::Arc;
-use ultar_apart::{Kept, Room};
+use std::time::Instant;
+use ultar_apart::{Kept, Lost, Room};
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfInfo};
 use ultar_office::pdfedit::PageMarks;
 
@@ -79,6 +80,26 @@ pub struct Want {
     pub texts: Vec<usize>,
     /// (page, scale) thumbnails.
     pub thumbs: Vec<(usize, f32)>,
+}
+
+/// One kind of work for a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Render,
+    Text,
+    Tile,
+    Thumb,
+}
+
+impl Want {
+    /// What comes first of all this, and for which page.
+    fn first(&self) -> Option<(Kind, usize)> {
+        let render = self.renders.first().map(|r| (Kind::Render, r.0));
+        let text = || self.texts.first().map(|page| (Kind::Text, *page));
+        let tile = || self.tiles.first().map(|t| (Kind::Tile, t.page));
+        let thumb = || self.thumbs.first().map(|t| (Kind::Thumb, t.0));
+        render.or_else(text).or_else(tile).or_else(thumb)
+    }
 }
 
 pub enum Cmd {
@@ -152,6 +173,21 @@ impl Inbox {
             }
         }
         self.gone.get()
+    }
+
+    /// Whether `work`, begun at `since`, is worked on no longer: the window is gone, or it has gone
+    /// on to another page ([`patience`]). So a page that never ends does not keep the person from
+    /// the others.
+    fn given_up(&self, since: Instant, work: (Kind, usize)) -> bool {
+        if self.look() {
+            return true;
+        }
+        let waiting = self.waiting.borrow();
+        let newest = waiting.iter().rev().find_map(|cmd| match cmd {
+            Cmd::Want(want) => Some(want),
+            _ => None,
+        });
+        since.elapsed() > patience() && newest.is_some_and(|want| want.first() != Some(work))
     }
 
     /// Keeps `cmd`; the last one (or none at all) says that the window is gone.
@@ -345,33 +381,38 @@ impl Worker {
         let Some(size) = self.doc.sizes.get(page).copied() else {
             return true;
         };
-        let (at, stop) = ((page, tile.scale()), || self.inbox.look());
+        let began = Instant::now();
+        let stop = || self.inbox.given_up(began, (Kind::Tile, page));
+        let at = (page, tile.scale());
         let evt = match self.doc.part(at, tile.area(size), &stop) {
             Ok(Some(img)) => Evt::Tile {
                 tile,
                 img: Arc::new(img),
             },
-            Ok(None) => return true,
+            Ok(None) | Err(Lost::Stopped) => return true,
             Err(_) => Evt::Failed { page },
         };
         self.tx.send(evt).is_ok()
     }
 
     fn draw(&mut self, page: usize, scale: f32, max_pixels: f32, thumb: bool) -> bool {
-        let stop = || self.inbox.look();
-        let img = self.doc.draw((page, scale), max_pixels, &stop);
-        let evt = match img.ok().flatten() {
-            Some(img) if thumb => Evt::Thumb {
+        let began = Instant::now();
+        let kind = if thumb { Kind::Thumb } else { Kind::Render };
+        let stop = || self.inbox.given_up(began, (kind, page));
+        let evt = match self.doc.draw((page, scale), max_pixels, &stop) {
+            Ok(Some(img)) if thumb => Evt::Thumb {
                 page,
                 scale,
                 img: Arc::new(img),
             },
-            Some(img) => Evt::Rendered {
+            Ok(Some(img)) => Evt::Rendered {
                 page,
                 scale,
                 img: Arc::new(img),
             },
-            None => Evt::Failed { page },
+            // (it can be asked for again)
+            Err(Lost::Stopped) => return true,
+            Ok(None) | Err(_) => Evt::Failed { page },
         };
         self.tx.send(evt).is_ok()
     }

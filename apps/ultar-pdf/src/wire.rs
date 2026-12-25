@@ -8,7 +8,7 @@ use crate::text::PageText;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::sync::Arc;
-use ultar_apart::Kept;
+use ultar_apart::{Kept, Lost};
 use ultar_office::hidden::HiddenLine;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfDoc, PdfInfo};
 use ultar_office::pdfedit::sign::{self, Signing};
@@ -47,6 +47,24 @@ pub(crate) enum Ask {
     Passages { long: u64, kind: String },
 }
 
+impl Ask {
+    /// The page it is about, and whether that is drawn.
+    pub fn page(&self) -> Option<(usize, bool)> {
+        match *self {
+            Ask::Draw { page, .. } | Ask::Part { page, .. } | Ask::Print { page, .. } => {
+                Some((page, true))
+            }
+            Ask::Words { page } | Ask::Text { page } => Some((page, false)),
+            _ => None,
+        }
+    }
+
+    /// As it goes to the library.
+    pub fn sent(&self) -> Result<Vec<u8>, Lost> {
+        postcard::to_allocvec(self).map_err(|_| Lost::Broken)
+    }
+}
+
 /// What a document says about itself when it was opened.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Head {
@@ -64,10 +82,7 @@ pub(crate) struct Written {
 /// A change of the document; `stamp`: the date written into new annotations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Work {
-    Update {
-        changes: Vec<Change>,
-        stamp: String,
-    },
+    Update { changes: Vec<Change>, stamp: String },
     /// The text in the boxes is highlighted, or its highlight taken away.
     Highlight {
         page: usize,
@@ -79,10 +94,7 @@ pub(crate) enum Work {
     /// Hidden text over pages that are pictures.
     Lay(Vec<(usize, Vec<HiddenLine>)>),
     /// Room for a signature on a page, or in a field with a look for it.
-    Sign {
-        page: usize,
-        stamp: String,
-    },
+    Sign { page: usize, stamp: String },
     SignField {
         field: FieldId,
         look: Vec<u8>,
@@ -194,7 +206,10 @@ impl Server {
                 let bytes = memory.whole(long);
                 bytes.map_or_else(Vec::new, |bytes| said(&passages(&bytes, &kind)))
             }
-            other => self.doc.as_ref().map_or_else(Vec::new, |doc| of(doc, other)),
+            other => {
+                let doc = self.doc.as_ref();
+                doc.map_or_else(Vec::new, |doc| of(doc, other))
+            }
         }
     }
 

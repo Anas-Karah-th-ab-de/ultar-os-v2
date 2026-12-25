@@ -238,7 +238,7 @@ fn main() -> ExitCode {
         return apart::serve();
     }
     if let Ok(own) = std::env::current_exe() {
-        apart::read_apart(own);
+        apart::read_apart(own, apart::Times::USUAL);
     }
     // the helper's door instead of the window (manifest `[service]`)
     if ultar_bus::doc_service::wanted() {

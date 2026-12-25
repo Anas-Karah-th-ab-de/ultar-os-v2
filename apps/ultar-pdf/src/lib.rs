@@ -27,12 +27,12 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod action;
+pub mod apart;
 pub mod app;
 mod app_open;
 mod app_search;
 pub mod app_text;
 mod app_wants;
-pub mod apart;
 pub mod build;
 pub mod cache;
 pub mod doc;

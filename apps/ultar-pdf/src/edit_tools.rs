@@ -2,9 +2,7 @@
 //! take the highlight away again), leave a note, sign by hand with the pointer or a finger.
 
 use crate::app::App;
-use crate::edit::{
-    now, plain_change, Drawn, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN,
-};
+use crate::edit::{now, plain_change, Drawn, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN};
 use crate::wire::Work;
 use ultar_office::pdfedit::{self, Change, Mark};
 use ultar_ui::ui::UiError;

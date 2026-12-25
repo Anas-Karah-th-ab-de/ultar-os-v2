@@ -24,6 +24,7 @@
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
 //! | an app's cell ([`cell`]): mounts, root switch, signals | `rustix::mount::*`, `rustix::process::{pivot_root, kill_process}` |
 //! | open descriptors over a Unix socket ([`fdpass`]) | `rustix::net::{sendmsg, recvmsg}` (`SCM_RIGHTS`, close-on-exec on arrival) |
+//! | what a process prints goes nowhere ([`silence`]) | `rustix::stdio::{dup2_stdout, dup2_stderr}` |
 //! | memory one program fills and another one reads ([`memory`]) | `rustix::fs::{memfd_create, fcntl_add_seals, fcntl_get_seals}` |
 //!
 //! What `rustix` 1.1 cannot do safely is in the module `raw` – the only
@@ -135,6 +136,8 @@ pub enum Resource {
     OpenFiles,
     /// `RLIMIT_AS`: address space in bytes.
     AddressSpace,
+    /// `RLIMIT_FSIZE`: length in bytes up to which files are written.
+    FileSize,
 }
 
 impl Resource {
@@ -144,6 +147,7 @@ impl Resource {
             Self::Processes => rustix::process::Resource::Nproc,
             Self::OpenFiles => rustix::process::Resource::Nofile,
             Self::AddressSpace => rustix::process::Resource::As,
+            Self::FileSize => rustix::process::Resource::Fsize,
         }
     }
 }
@@ -167,6 +171,15 @@ pub fn set_limit(resource: Resource, soft: u64, hard: u64) -> Result<(), Errno> 
         maximum: value(hard),
     };
     setrlimit(resource.kernel(), new).map_err(Errno::from)
+}
+
+/// Sends what this process prints nowhere from now on. For one whose standard output or error is
+/// something else: no word of a library may get into that.
+pub fn silence() -> std::io::Result<()> {
+    let nowhere = std::fs::File::options().write(true).open("/dev/null")?;
+    rustix::stdio::dup2_stdout(&nowhere)?;
+    rustix::stdio::dup2_stderr(&nowhere)?;
+    Ok(())
 }
 
 /// Sets the file mode creation mask and returns the previous one.

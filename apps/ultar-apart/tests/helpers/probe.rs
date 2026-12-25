@@ -62,8 +62,10 @@ fn take_all() -> Vec<u8> {
 /// The helper for one file.
 fn read(file: &[u8], out: &mut File) -> Vec<u8> {
     match file.split_first() {
-        // the file backwards, and how long it is
+        // the file backwards, and how long it is; a library that prints does not disturb it
         Some((b'b', rest)) => {
+            println!("a word on the way");
+            eprintln!("and another one");
             let back: Vec<u8> = rest.iter().rev().copied().collect();
             let written = out.write_all(&back).is_ok();
             let long = if written { rest.len() as u64 } else { 0 };
