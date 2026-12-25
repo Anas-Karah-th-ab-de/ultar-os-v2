@@ -511,7 +511,7 @@ mod asker_tests {
         assert!(made.contains("Lager") && !made.contains("local"), "{made}");
     }
 
-    /// The sentences put the name in quotes ("„{app}“ die Kamera verwenden lassen?"): it brings none.
+    /// The sentences put the name in quotes (`dialog.permission.title`): it brings none.
     #[test]
     fn an_app_made_here_is_quoted_once() {
         for lang in ultar_i18n::Lang::ALL {
