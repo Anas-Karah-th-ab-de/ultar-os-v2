@@ -44,6 +44,8 @@ pub(crate) struct Listing {
     pub(crate) base: Vec<String>,
     /// The list is shown beside the player.
     pub(crate) shown: bool,
+    /// The entry that played when the list was shown last: another one is scrolled into view.
+    pub(crate) marked: Option<String>,
     /// The name of the list to save, while it is asked for.
     pub(crate) naming: Option<String>,
 }

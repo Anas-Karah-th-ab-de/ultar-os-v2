@@ -49,16 +49,19 @@ impl Videos {
         self.0.join("media-videos").join(name)
     }
 
-    /// The window on the film `name`, held at its beginning.
-    fn open(&self, name: &str, lang: Lang, size: Size) -> MediaApp {
+    /// The window on the film `name` as the app starts it: nothing has been taken in yet.
+    fn start(&self, name: &str, lang: Lang, size: Size) -> MediaApp {
         let tr = ultar_media::i18n::translator(lang);
         let env = PaintEnv::new(lang, ThemeKind::Dark);
         let ui = Ui::new(env, InputMode::Pointer, size, tr).unwrap();
         let uri = format!("files://media-videos/{name}");
-        let mut app = MediaApp::with(ui, self.0.clone(), Some(&uri), "/nonexistent").unwrap();
-        until(&mut app, "the film", |a| a.picture_node().is_some());
-        let toggle = app.button(Command::Toggle).unwrap();
-        act(&mut app, toggle, ActionKind::Activated);
+        MediaApp::with(ui, self.0.clone(), Some(&uri), "/nonexistent").unwrap()
+    }
+
+    /// The window on the film `name`, held at its beginning.
+    fn open(&self, name: &str, lang: Lang, size: Size) -> MediaApp {
+        let mut app = self.start(name, lang, size);
+        hold(&mut app);
         app
     }
 }
@@ -79,6 +82,13 @@ fn until(app: &mut MediaApp, what: &str, done: impl Fn(&MediaApp) -> bool) {
         assert!(start.elapsed() < Duration::from_secs(30), "{what}");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// Waits for the film and halts it.
+fn hold(app: &mut MediaApp) {
+    until(app, "the film", |a| a.picture_node().is_some());
+    let toggle = app.button(Command::Toggle).unwrap();
+    act(app, toggle, ActionKind::Activated);
 }
 
 fn act(app: &mut MediaApp, node: ultar_ui::ui::NodeId, kind: ActionKind) {
@@ -241,13 +251,16 @@ fn a_chosen_file_of_pictures_becomes_the_track_shown() {
     assert_eq!((app.track(), app.tracks().len()), (shown, 3));
 }
 
+/// `accessibility.captions` off, as the app is started: the tracks are found after that, none is
+/// shown by itself, the menu has them.
 #[test]
 fn without_captions_no_picture_is_shown_by_itself() {
     let videos = Videos::new(&[("v.mkv", mkv_file_with_pictures())]);
-    let mut app = videos.open("v.mkv", Lang::En, WIDE);
+    let mut app = videos.start("v.mkv", Lang::En, WIDE);
     app.hide_captions().unwrap();
     until(&mut app, "both tracks", |a| a.tracks().len() == 2);
     assert_eq!(app.track(), None);
+    hold(&mut app);
     let slider = app.slider().unwrap();
     act(&mut app, slider, ActionKind::ValueChanged(0.5));
     for _ in 0..40 {
@@ -255,6 +268,8 @@ fn without_captions_no_picture_is_shown_by_itself() {
         assert!(!app.paints_subtitle());
         std::thread::sleep(Duration::from_millis(5));
     }
+    choose(&mut app, TRACK);
+    until(&mut app, "chosen", MediaApp::paints_subtitle);
 }
 
 /// `text` as a disc has it: white letters with a dark edge.

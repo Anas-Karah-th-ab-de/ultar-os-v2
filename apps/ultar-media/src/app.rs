@@ -79,6 +79,11 @@ pub(crate) struct Nodes {
     pub(crate) lists: Option<NodeId>,
     /// The entries of the play list (`media.list.item`).
     pub(crate) items: Vec<(NodeId, String)>,
+    /// The part of the window beside the play list, and the play list itself.
+    pub(crate) column: Option<NodeId>,
+    pub(crate) pane: Option<NodeId>,
+    /// The entries of the play list scroll in it.
+    pub(crate) scroll: Option<NodeId>,
     /// The field for the name of a list to save.
     pub(crate) name_field: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
@@ -503,13 +508,15 @@ impl MediaApp {
 
     /// Builds the tree (also after a size change, and when the player's state changed).
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let scrolled = self.scrolled();
         self.nodes = Nodes::default();
         (self.seen.second, self.seen.cue) = (None, None);
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         self.title_bar()?;
-        let root = self.ui.root();
+        self.beside()?;
+        let root = self.column();
         match self.middle() {
             Some(state) => {
                 // icon, words and button stay together in the middle of the room left
@@ -529,7 +536,8 @@ impl MediaApp {
             self.subtitle_bar()?;
             self.seek_bar()?;
             self.command_bar()?;
-            self.list_pane()?;
+            self.tool_bar()?;
+            self.list_pane(scrolled)?;
             self.name_dialog()?;
         }
         self.redraw()

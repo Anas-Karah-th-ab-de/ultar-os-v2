@@ -85,6 +85,57 @@ fn a_blu_rays_lines_are_shown_in_their_time_and_place() {
     assert_eq!(track.draw(99), None);
 }
 
+/// A line of a Blu-ray stays until a later set clears it, one of a DVD without an end of its own
+/// not for ever.
+#[test]
+fn a_line_stays_as_long_as_its_disc_says() {
+    let spots = Spots::framed(9, 5);
+    let canvas = (1920, 1080);
+    let sets = [
+        (1000, blu_ray(canvas, Some((&spots, (3, 7))))),
+        (91_000, blu_ray(canvas, None)),
+    ];
+    let track = sup_track(&source(sup(&sets)), &GO).unwrap();
+    assert_eq!(track.time(0), Some((ms(1000), ms(91_000))));
+    let line = |stop| dvd(&spots, (3, 7), stop);
+    let (packets, places) = sub(&[(0, 0, line(None)), (0, 0, line(Some(879)))]);
+    let lines = [(1000, places[0]), (91_000, places[1])];
+    let index = idx((720, 576), &[("de", 0, &lines)]);
+    let track = &idx_tracks(&index, &source(packets), &GO)[0];
+    assert_eq!(track.time(0), Some((ms(1000), ms(6000))));
+    assert_eq!(track.time(1).unwrap().1.as_secs(), 101);
+}
+
+/// The packets of two languages stand between each other's: each line is put together from its own.
+#[test]
+fn packets_of_other_languages_are_left_out() {
+    let spots = |step: usize| {
+        let mut spots = Spots::framed(200, 60);
+        for (i, colour) in spots.colours.iter_mut().enumerate() {
+            *colour = (i * step % 13 % 4) as u8;
+        }
+        spots
+    };
+    let lines = [7, 5].map(|step| dvd(&spots(step), (0, 0), None));
+    let alone = |number: u8| sub(&[(number, 0, lines[usize::from(number)].clone())]).0;
+    let (first, second) = (alone(0), alone(1));
+    assert!(first.len().min(second.len()) >= 2 * 2048, "more than one packet each");
+    let mut packs = [first.chunks(2048), second.chunks(2048)];
+    let mut mixed = Vec::new();
+    while mixed.len() < first.len() + second.len() {
+        for pack in &mut packs {
+            mixed.extend_from_slice(pack.next().unwrap_or_default());
+        }
+    }
+    let index = idx((720, 576), &[("de", 0, &[(0, 0)]), ("ar", 1, &[(0, 2048)])]);
+    let tracks = idx_tracks(&index, &source(mixed), &GO);
+    for (track, line) in tracks.iter().zip(&lines) {
+        let whole = vobsub::draw(line, &vobsub::Head::read(&index));
+        assert!(whole.is_some() && track.draw(0) == whole, "{track:?}");
+    }
+    assert_eq!(tracks.len(), 2);
+}
+
 /// A later set of an epoch names only what is new: the object comes from the set before it.
 #[test]
 fn an_object_stays_for_the_whole_epoch() {
