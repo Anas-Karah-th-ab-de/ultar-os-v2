@@ -137,7 +137,7 @@ try:
         m = until(rb"GROSSDATEI: PAUSE (\d+\.\d) ms", 120)
         check(m and float(m[1]) <= float(os.environ["PAUSE"]), f"keys and the network were left alone for {m[1].decode() if m else '?'} ms at most")
     if STANDS:
-        m = until(rb"GROSSDATEI: (?:GEWARTET (\d+ s[^\r\n]*)|FEHLER[^\r\n]*)\s", 120)
+        m = until(rb"GROSSDATEI: (?:GEWARTET (\d+ s[^\r\n]*)|FEHLER[^\r\n]*)[\r\n]", 120)
         check(m and m[1] and p.poll() is None, f"it was stored, and the machine runs on ({m[1 if m[1] else 0].decode() if m else 'no end'})")
 finally:
     p.kill()

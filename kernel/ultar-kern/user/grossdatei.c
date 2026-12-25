@@ -614,6 +614,7 @@ static void one_round(int me) {
   long ms = ms_now() - from;
   if (two->taken && two->at[me] == 0 && here() == 0) two->waited += ms;
   if (two->began && from - two->began > SETTLED_MS && ms > two->longest) two->longest = ms;
+  if (two->taken && two->at[me]) usleep(1000); // (perhaps it goes on on the first processor)
 }
 // the longest time in which nobody read the keyboard, the pointer and the network, in the last `ms` (us): the kernel names it
 // for each of the last eight spans of ten seconds
@@ -669,7 +670,7 @@ static int do_wait(const char *path, int programs) {
   if (two->took < 0 || !waited)
     return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor, "
                   "%ld ms at most\n", two->took, two->meanwhile, two->waited, two->longest), 1;
-  printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms\n", two->took / 1000, two->longest);
+  printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n", two->took / 1000, two->longest, two->waited);
   return 0;
 }
 
