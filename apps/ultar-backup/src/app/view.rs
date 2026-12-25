@@ -396,7 +396,9 @@ impl BackupApp {
         let choices: Vec<_> = backups.iter().map(choice).collect();
         let chosen = self.form.place.take().filter(|p| backups.contains(p));
         self.form.place = chosen.or_else(|| backups.first().cloned());
-        let chosen = backups.iter().position(|p| Some(p) == self.form.place.as_ref());
+        let chosen = backups
+            .iter()
+            .position(|p| Some(p) == self.form.place.as_ref());
         let ready = !choices.is_empty();
         if ready {
             self.places(page, "backup.other.which", choices, chosen)?;

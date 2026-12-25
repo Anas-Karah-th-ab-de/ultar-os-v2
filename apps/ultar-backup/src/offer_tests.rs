@@ -79,10 +79,7 @@ fn of_the_seven_drives_of_the_device_only_the_stick_is_offered() {
     assert_eq!(first(&offers), offers.first());
     // and no drive is called what the kernel calls it, wherever it is named
     let tr = crate::i18n::translator(Lang::De);
-    let called: Vec<String> = sticks
-        .iter()
-        .map(|s| known.called(&s.root, &tr))
-        .collect();
+    let called: Vec<String> = sticks.iter().map(|s| known.called(&s.root, &tr)).collect();
     assert_eq!(called[6], "ULTAR-PRUEF");
     assert_eq!(called[1], "Festplatte 2,0 GB");
     for name in called {

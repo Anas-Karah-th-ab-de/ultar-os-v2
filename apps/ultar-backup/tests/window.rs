@@ -348,4 +348,3 @@ fn every_page_builds_in_every_language_wide_and_on_a_phone() {
         shot(&mut app, &format!("{name}-whose"));
     }
 }
-

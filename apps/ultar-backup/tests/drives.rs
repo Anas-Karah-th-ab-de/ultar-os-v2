@@ -27,7 +27,9 @@ fn can_go(app: &BackupApp) -> bool {
 }
 
 fn chosen(app: &BackupApp) -> Option<usize> {
-    app.ui.radio_selected(app.node(Target::Place).unwrap()).unwrap()
+    app.ui
+        .radio_selected(app.node(Target::Place).unwrap())
+        .unwrap()
 }
 
 /// Turns of the window until `there`.

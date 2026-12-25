@@ -170,7 +170,7 @@ pub fn set_up(app: &mut BackupApp) {
 pub fn read(app: &mut BackupApp) -> String {
     let nodes = app.ui.a11y_tree().into_iter();
     let texts: Vec<String> = nodes
-        .flat_map(|n| [n.name, n.value])
+        .flat_map(|n| [n.name, n.value, n.description])
         .flatten()
         .map(|l| l.resolve(app.ui.translator()).into_owned())
         .collect();
