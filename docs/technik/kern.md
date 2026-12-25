@@ -102,6 +102,15 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   ist. Nach einem harten Halt zwischen beiden Namen lässt die Reparatur beim Einhängen einen stehen. Prüfung: `stick-schreiben.sh`.
   Verlangt ein Programm „nur, wenn dort nichts steht“ (`renameat2`), bleibt, was dort steht (seit 25.12.2026; davor wurde es ersetzt).
   Zwei Namen tauschen kann der Kern nicht (`EINVAL`).
+- **Sockets liegen nur im Speicher** (`uds.rs`), auch unter einem Ordner auf der Platte, und bleiben nach dem Ende ihres Programms stehen.
+  Beim Umbenennen eines Ordners gehen sie mit, samt Rechten, Zeiten und denen, die dort lauschen (`fs.rs`, `isolation/tmpfs.rs`, seit
+  25.12.2026; davor `EXDEV`: Hatte eine App einen hinterlassen, konnte sich niemand sonst anmelden, N-158).
+  `EXDEV` heißt nur noch „anderes Dateisystem“. Prüfung: `fdtest datei`, `stick-schreiben.sh`, `personen.sh`.
+- **Wo nichts geschrieben werden kann, sagen es alle gleich** (`syscall/statfs.rs`, `fs_late.rs`, seit 25.12.2026; davor meldete `statfs` jeden
+  Ort als beschreibbar, N-159): `EROFS` beim Versuch und bei `access`, `ST_RDONLY` in `statfs` und `fstatfs`, `ro` in `/proc/mounts`. Das gilt für
+  Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle und für ein ext4, dessen Journal sich nicht mehr schreiben lässt. Bei
+  dem landeten Dateien davor im Speicher und waren nach dem Neustart weg. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
+  meldet der Kern nicht, `/proc/self/mountinfo` gibt es nicht. Prüfung: `fdtest nurlesen`, `zelltest`, `platten-fehler.sh`.
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
@@ -207,8 +216,6 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 | Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an (N-157) | – |
-| Einen Ordner, in dem ein Programm einen Socket angelegt hat, kann der Kern nicht umbenennen: `EXDEV` (N-158) | – |
-| `statfs` meldet nie, dass ein Laufwerk nur lesbar ist (N-159) | OFFEN-PLAN 11.23 |
 
 ## Prüfen
 
