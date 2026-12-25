@@ -14,7 +14,8 @@ picture. Every start of a stream is written to the log as `KAMEMU start <width>x
 `KAMEMU stop <pictures>`.
 
 `mikro`: a microphone instead (QEMU's own sound card has none), Audio Class 1.0, 16 kHz, one channel, 440 Hz. It is shut
-when it is plugged in, as the one built into the G1: muted, at the least of its gain of 0 to 39 dB. Muted it sends zeros.
+when it is plugged in, as the one built into the G1 seems to be: muted, at the least of its gain of 0 to 39 dB. Muted it
+sends zeros.
 """
 import io, math, os, socket, struct, sys, threading, time
 

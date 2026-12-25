@@ -30,7 +30,7 @@
 #  - a scripted USB camera (kamera-usb.py, an isochronous one that refuses every video request before
 #    its first SET_INTERFACE) behind the driver itself: kameratest reads its small and its full picture;
 #  - a scripted USB microphone (the same script) that is muted and without gain when it is plugged in, as the one built into
-#    the G1 (OFFEN-PLAN 4.1a): both drivers, the process and the kernel's own, open it, and pcmtest hears its tone;
+#    the G1 seems to be (OFFEN-PLAN 4.1a): both drivers, the process and the kernel's own, open it, and pcmtest hears its tone;
 #  - the Bluetooth bridge, again with a made-up driver (`usbproz bt-geber`, QEMU has no USB
 #    Bluetooth controller): HCI_Reset answers, ACL data comes back, vendor commands EPERM, a
 #    restarted driver serves the same node, the node goes when the controller is taken away
