@@ -11,7 +11,7 @@ use spin::Mutex;
 use ultar_iwl::frame::{self, Bss};
 use ultar_iwl::ht::{self, cap, HtPeer, Width};
 use ultar_iwl::vht::{self, Trust, VhtPeer};
-use ultar_iwl::{cmd, Band};
+use ultar_iwl::{cmd, he, Band};
 
 /// Ob die nächste Verbindung 802.11ac nutzen darf: nach einer Verbindung damit, die nie Daten trug,
 /// geht ein Versuch ohne; klappt der, bleibt 802.11ac bis zum nächsten Start aus.
@@ -61,6 +61,14 @@ pub fn mode(r: &Radio) -> (&'static str, u32, u32) {
         (Some(h), None) => ("n", mhz(h.width()), h.max_mbit()),
         _ => ("legacy", 20, 54),
     }
+}
+
+/// Was ein Zugangspunkt mit 802.11ax böte, als Text: „802.11ax 80 MHz, up to 1200 Mbit/s“. Der
+/// Treiber nutzt es noch nicht (`ultar_iwl::he`).
+pub fn offered_he(bss: &Bss) -> Option<String> {
+    let peer = he::HePeer::parse(&bss.ies, Band::of_channel(bss.channel) == Band::B24)?;
+    let best = peer.best(u16::MAX)?;
+    Some(format!("802.11ax {} MHz, up to {} Mbit/s", best.mhz, best.kbit() / 1000))
 }
 
 impl Wlan {

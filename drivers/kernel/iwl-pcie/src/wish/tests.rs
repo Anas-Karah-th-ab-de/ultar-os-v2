@@ -166,6 +166,25 @@ fn a_search_follows_the_country_only_when_wished() {
     crate::lauf::retire();
 }
 
+#[test]
+fn what_802_11ax_would_bring_is_named_and_not_used() {
+    let (_one, card) = up(Vec::new());
+    let mut bss = wide();
+    // HE capabilities: 80 and 160 MHz at 5 GHz, two streams with MCS 0–11 up to 80 MHz, one at
+    // 160; operation: colour 5
+    bss.ies.extend_from_slice(&[255, 26, 35, 0, 0, 0, 0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    bss.ies.extend_from_slice(&[0xfa, 0xff, 0xfa, 0xff, 0xfe, 0xff, 0xfe, 0xff]);
+    bss.ies.extend_from_slice(&[255, 7, 36, 0, 0, 0, 5, 0xfc, 0xff]);
+    card.near(AP, &bss.ies);
+    on(|w| w.seen.list = vec![bss]);
+    let found = |t: &str| t.lines().any(|l| l.starts_with("bss ") && l.ends_with("\"netz\" 802.11ax 80 MHz, up to 1200 Mbit/s"));
+    assert!(found(&dev::text()), "{}", dev::text());
+    assert_eq!(width(&card), (2, 2), "802.11ac, 80 MHz");
+    let t = dev::text();
+    assert!(t.contains("mode 802.11ac 80 MHz, up to 866 Mbit/s\noffered 802.11ax 80 MHz, up to 1200 Mbit/s, not used yet\n"), "{t}");
+    crate::lauf::retire();
+}
+
 /// The width of the channel after a connection, and that of the rate control (0: 20 MHz …).
 fn width(card: &Card) -> (u8, u8) {
     dev::connect(AP, b"netz", None).unwrap();

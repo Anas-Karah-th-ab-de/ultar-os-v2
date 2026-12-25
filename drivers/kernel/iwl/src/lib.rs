@@ -37,6 +37,7 @@ pub mod ba;
 pub mod cmd;
 pub mod frame;
 pub mod guard;
+pub mod he;
 pub mod ht;
 pub mod power;
 pub mod regulatory;

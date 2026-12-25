@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 25.12.2026 (Zugangspunkt, Zweig `offen/w4-netz`: Linux an der nachgebildeten Karte, an keiner echten gelaufen) / 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
+Stand: 25.12.2026 (Zugangspunkt, Wechsel, Stromsparen, Länderregeln; Zweig `offen/w4-netz`: Linux an der nachgebildeten Karte, an keiner echten gelaufen) / 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
 
 ## Zweck
 
@@ -97,7 +97,7 @@ MSI-X-Tabelle, die nie abgebildet wird (jetzt `UPCI_REG_READ/WRITE`), und die Sa
 | Adresse | DHCP-Client des Kerns auf `wlan0`, sobald der Port offen ist |
 | Datenverkehr | 01./02.12.2026: Ping des Kerns über `wlan0` zum Router und ins Internet, auch nach einer Suche während der Verbindung. 10.12.2026 (c107, WPA2 an `Code-Craft-tech`): nach Anmeldung und DHCP lief die Sendewarteschlange voll (`tx queue full`). Korrektur unter „Datenpfad“ (4.3h), **am Gerät belegt 10.12.2026 abends**: 1 GiB von .68 vollständig mit 8,1 MB/s (≈ 65 Mbit/s, 802.11ac 80 MHz), HTTP zum Router und zu .68, Ping des Kerns 2 ms. **Eingehende Verbindungen** (`ssh` von .68) liefen in eine Zeitüberschreitung (4.3l, offen) |
 | Block Ack (A-MPDU) | Empfang: Sitzungen des Zugangspunkts werden angenommen (Fenster bis 64, ohne A-MSDU im A-MPDU), umgeordnet wird im Kern. Senden: die Firmware bündelt selbst. Seit 4.3h; am Gerät 10.12.2026: 3 Sitzungen angenommen, keine abgelehnt, `730076 aggregated`, `failed 0`, `bad index 0` |
-| Energie | Die Station bleibt immer wach (`MAC_PM_POWER_TABLE` ohne Energiesparen, Fassung nach der Befehlsliste der Firmware – c107: 3; Lebenszeichen alle drei DTIM-Abstände, mindestens 25 s, wie Linux), gesendet nach der Assoziation; Verlauf `power: always awake, keep-alive <n> s`. Vorher sendete der Treiber den Befehl nie. Seit 4.3l, am Gerät nicht belegt |
+| Energie | Die Station bleibt ab Werk immer wach (Stromsparen mit Schalter: unten, 4.3e) (`MAC_PM_POWER_TABLE` ohne Energiesparen, Fassung nach der Befehlsliste der Firmware – c107: 3; Lebenszeichen alle drei DTIM-Abstände, mindestens 25 s, wie Linux), gesendet nach der Assoziation; Verlauf `power: always awake, keep-alive <n> s`. Vorher sendete der Treiber den Befehl nie. Seit 4.3l, am Gerät nicht belegt |
 | ping | ICMP-Echo-Sockets wie Linux: `SOCK_DGRAM`/`IPPROTO_ICMP` für jeden Benutzer, `SOCK_RAW`/`IPPROTO_ICMP` nur für root; beide senden nur Echo-Anfragen und bekommen nur Antworten auf eigene Anfragen (`kernel/ultar-kern/src/socket/icmp.rs`). QEMU/TCG 10.12.2026 (`nettest`). busybox-`ping` kennt nur den Roh-Socket: ohne root `permission denied (are you root?)` (so gewollt). Als root hing er am Gerät nach der ersten Antwort – es fehlte der Zeitgeber `setitimer` (4.3j, behoben; QEMU belegt) |
 | Trennen und neu verbinden | Abbau in der Reihenfolge des Linux-Treibers; Beitritt über eine bestehende Verbindung; nach Neustart von `netd`; verliert der Zugangspunkt die Verbindung (verpasste Baken, Neustart des Zugangspunkts), endet sie sauber und ein gespeichertes Netz kommt von selbst zurück |
 | Einstellungen | `netd` meldet `net.wifi` = verbunden mit Netzname, Signal, Adresse, Router (Weg der Einstellungen-App) |
@@ -221,6 +221,43 @@ wechselt, wenn ein anderer Zugangspunkt mit demselben Namen **und derselben Sich
 bietet, und nimmt ihre Adresse mit; danach ruht das 30 s. Nimmt er sie nicht, geht sie sofort zurück und meidet ihn 10 min. Nur bei
 gespeicherten Netzen. Tests: `wifi::roam` (4, gegen die gespielten Zugangspunkte von `core_fakes`).
 
+### Stromsparen und Länderregeln (4.3e)
+
+Seit 25.12.2026, beide ab Werk aus, **an keiner echten Karte gelaufen**. `ultar-netd` (`wifi/care.rs`) gibt zwei Einstellungen an jede
+Karte weiter, auch an eine, die später kommt. Der Kern merkt sie sich (`drivers/wlan.rs`) und sagt sie jedem neuen Treiberprozess;
+im Treiber stehen sie in `ultar-iwl-pcie/src/wish.rs`. Ohne Schalter tut die Karte genau dasselbe wie vorher.
+
+* **Strom sparen** (`developer.wifi_power_save`; nl80211 `SET_POWER_SAVE`): 100 ms nach dem letzten Rahmen schläft die Firmware
+  zwischen den Baken und sagt das dem Zugangspunkt selbst. Während der Anmeldung bleibt die Station wach, erst mit dem offenen Port
+  darf sie schlafen; ein Umschalten wirkt sofort. Preis: Verbindungen von außen und die erste Antwort nach einer Pause warten bis
+  zur nächsten Bake. Befehl wie `iwlmld` ihn sendet (`MAC_PM_POWER_TABLE`, Fassung 3 mit 20, davor 40 Byte).
+* **Regeln des Landes** (`developer.wifi_country`; ein eigener Befehl dieses Kerns, Linux hält sich immer daran): Die Firmware kennt
+  das Land (sie hört die Baken und trägt die Tabellen aller Länder) und nennt in der Antwort auf `MCC_UPDATE` je Kanal, was erlaubt
+  ist. Danach richten sich die Suche (verbotene Kanäle fallen weg; gefragt wird nur, wo man zuerst senden darf), die Breite einer
+  Verbindung und der Zugangspunkt: `GET_WIPHY` nennt 5 GHz als frei, wenn das Land es erlaubt, und wie breit. Radar bleibt
+  tabu, denn dieser Treiber kann nicht darauf lauschen. Meldet die Firmware ein anderes Land, fragt der Treiber neu; ein eigenes Netz
+  auf einem dann verbotenen Kanal endet. Was die Zugangspunkte ringsum in ihren Baken über das Land sagen, kann die Regeln nur
+  enger machen, nie weiter – eine Bake kann jeder senden.
+* **Ohne Antwort der Firmware** (oder in einer Fassung, die der Treiber nicht kennt) gilt, was ohne Schalter gilt: eigenes Netz nur
+  auf 1 bis 11. Das prüft jetzt auch der Kern bei `START_AP`, vorher nur der Netzdienst.
+* **Belegt, Tests:** `ultar-iwl` (Befehle, Antwort, Reihenfolge der Kanäle, Baken), `ultar-iwl-pcie` `wish` (7, an der nachgebildeten
+  Karte mit einem Zugangspunkt), Kern `tools/fuzz/kern` `wlan_tests` (4), `ultar-hal-netlink` (2), `ultar-netd` `wifi::care` (3) und
+  `wifi::host`; 19 eingebaute Fehler, jeder macht einen Test rot. Aufbau der Antwort und Bedeutung der Bits nach den Kopfdateien des
+  Linux-Treibers (`fw/api/{power,nvm-reg}.h`), eigener Code. **Eine Antwort dieser Karte ist noch nie aufgezeichnet worden:** mit
+  eingeschalteter Einstellung steht sie als `country answer …` in `/sys/kernel/ultar/wlan`.
+* **Gerätelauf:** `tools/geraet-netz/netz-geraet.sh land` und `… sparen` (Prüfung, unten). Ob die Firmware 5 GHz für ein eigenes Netz
+  überhaupt freigibt, zeigt erst er: Karten von Intel tun das in vielen Ländern nicht.
+
+### 802.11ax (4.3e): was feststeht und was fehlt
+
+`ultar-iwl/src/he.rs` liest, was ein Zugangspunkt mit 802.11ax bietet (Breite bis 160 MHz, Ströme, Modulation, Farbe), und
+rechnet die beste Rate, die beide Seiten können. `/sys/kernel/ultar/wlan` nennt es je gefundenem Netz und für die Verbindung („offered
+802.11ax …, not used yet“). **Gesendet wird damit nichts:** Der Treiber kündigt 802.11ax nicht an. Die Firmware verlangt dafür andere
+Aufbauten von Link, MAC und Ratensteuerung und einen Funkkanal mit 160 MHz; davon gibt es mit dieser Karte keine Aufzeichnung von
+Linux, und erfundene Befehle lassen die Firmware abstürzen. Der Weg: auf dem G1 unter Ubuntu eine Verbindung zu einem
+802.11ax-Zugangspunkt mit `bpftrace` aufzeichnen (wie am 30.11.2026 für 802.11ac), dann die Befehle danach bauen. Dasselbe gilt für
+A-MSDU im A-MPDU.
+
 ### Zugangspunkt (4.3f)
 
 Gebaut am 25.12.2026, **an keiner echten Karte gelaufen** und deshalb ab Werk aus (Einstellung `developer.wifi_hotspot`). Die
@@ -235,8 +272,8 @@ Karte ist Station oder Zugangspunkt, nie beides: solange ihr Netz in der Luft is
 * **Anmeldung:** WPA3 (SAE) und WPA2 im selben Netz, Paar- und Gruppenschlüssel CCMP, geschützte Verwaltungsrahmen für WPA3.
 * **Schutz im Treiber, nicht im Dienst:** Daten gehen nur an und von Gästen, deren Handschlag fertig ist, nur entschlüsselt, jede
   Paketnummer einmal; ein Rahmen an alle geht nie im Klartext hinaus; ein Rahmen von einem Gast an einen anderen fällt weg.
-* **Kanäle:** 1 bis 11 mit 20 MHz, die überall erlaubt sind; genommen wird der leiseste von 1, 6 und 11. Bei 5 GHz sagt die Karte
-  ohne Landesregel nein (4.3e): die Wahl „5 GHz“ meldet dann `no_access_point`.
+* **Kanäle:** 1 bis 11 mit 20 MHz, die überall erlaubt sind; genommen wird der leiseste von 1, 6 und 11. 5 GHz gibt es nur mit den
+  Regeln des Landes (oben, 4.3e): sonst meldet die Wahl „5 GHz“ `no_access_point`.
 * **Belegt, Linux (G1 unter Ubuntu, 25.12.2026):** `tools/geraet-netz/zugangspunkt-hwsim.py` (`ZUGANGSPUNKT-LINUX: ALLES OK`): derselbe
   Zugangspunkt über den nl80211 von Linux (zwei gedachte Karten, `mac80211_hwsim`), Gegenstelle `wpa_supplicant` – WPA2 und WPA3 mit
   Pflicht zu geschützten Verwaltungsrahmen treten bei, je 20 Datagramme von 1200 Byte kommen unter den Schlüsseln hin und zurück,
@@ -254,8 +291,7 @@ Karte ist Station oder Zugangspunkt, nie beides: solange ihr Netz in der Luft is
 * **Gebündelte Rahmen:** Block Ack im Empfang und das Bündeln der Firmware beim Senden seit 4.3h (am Gerät belegt
   10.12.2026). Fenster höchstens 64; A-MSDU im A-MPDU wird nicht angeboten, einzelne A-MSDU entbündelt die Firmware.
 * **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** sind seit 05.12. auf `main` (Merge von `fix/wlan-tempo`), am Gerät ungetestet, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
-* Stromsparen (Power-Save) ist bewusst aus – die Station bleibt wach
-  (4.3l). Landeskennung ist „ZZ“ statt aus der Plattform.
+* Stromsparen und Länderregeln sind ab Werk aus (oben, 4.3e). Das Land nennt nur die Firmware; was das BIOS dazu sagt, wird nicht gelesen.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
   (`gen_iwl.rs`), obwohl der Treiber danach läuft – die Meldung ist veraltet und kein Fehler.
 * `ping` der Einstellungen (`ultar-shell` `sysx.rs`, HAL `IcmpSocket`) öffnet einen Roh-Socket und geht deshalb
@@ -356,8 +392,8 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 * siehe OFFEN-PLAN 4.3b – „4 von 48“ fehlgeschlagene Beitritte nachmessen.
 * siehe OFFEN-PLAN 4.3c – 5 GHz bevorzugen, 802.11ac mit 80 MHz (auf `main` seit 05.12., am Gerät ungetestet).
 * siehe OFFEN-PLAN 4.3d – gebündelte Rahmen (A-MPDU).
-* siehe OFFEN-PLAN 4.3e – 802.11ax/be, 160 MHz, 6 GHz.
-* siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
+* siehe OFFEN-PLAN 4.3e – Stromsparen und Länderregeln am Gerät; 802.11ax/be, 160 MHz, 6 GHz (erst Aufzeichnung).
+* siehe OFFEN-PLAN 4.3f – Zugangspunkt und Wechsel zwischen Zugangspunkten am Gerät.
 * siehe OFFEN-PLAN 4.3g – veraltete Meldung „gen-iwl FEHLER … W1a“.
 * siehe OFFEN-PLAN 4.3l – eingehende Verbindungen über `wlan0` (ARP-Zähler je Schnittstelle am Gerät lesen).
 * siehe OFFEN-PLAN 4.3m – Kabel und WLAN zugleich: SSH gestört (Gerätebeleg; Pakete einer getrennten Karte).

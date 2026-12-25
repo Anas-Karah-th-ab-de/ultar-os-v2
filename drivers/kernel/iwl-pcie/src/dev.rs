@@ -433,6 +433,9 @@ impl Wlan {
                 );
                 let (standard, width, mbit) = crate::ht::mode(&a.radio);
                 t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
+                if let Some(he) = crate::ht::offered_he(&a.bss) {
+                    t += &format!("offered {he}, not used yet\n");
+                }
                 t += &crate::keys::text(a);
             }
             None if self.hosting.on() => t += &self.host_text(),
@@ -442,7 +445,8 @@ impl Wlan {
         for b in &self.seen.list {
             let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
-            t += &format!("bss {} ch {} {} dBm {} {:?}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
+            let he = crate::ht::offered_he(b).map_or(String::new(), |h| format!(" {h}"));
+            t += &format!("bss {} ch {} {} dBm {} {:?}{he}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
         }
         t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight(), self.data_q.inflight());
         t += &self.ba_text();
