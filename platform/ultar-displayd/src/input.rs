@@ -97,6 +97,15 @@ fn within(value: i64, low: i64, high: i64) -> i64 {
     value.clamp(low, high)
 }
 
+/// The time of a double click a value of the setting stands for.
+pub(crate) fn double_click(ms: i64) -> u16 {
+    let limits = (
+        i64::from(MIN_DOUBLE_CLICK_MS),
+        i64::from(MAX_DOUBLE_CLICK_MS),
+    );
+    u16::try_from(within(ms, limits.0, limits.1)).unwrap_or(DEFAULT_DOUBLE_CLICK_MS)
+}
+
 /// The pointer size a word of the setting names; anything else is the default.
 fn size_word(t: &str) -> PointerSize {
     match t {
@@ -133,14 +142,7 @@ impl InputSettings {
             (ACCELERATION, SettingValue::Flag(on)) => self.acceleration = *on,
             (SIZE, SettingValue::Text(t)) => self.size = size_word(t),
             (LARGE_POINTER, SettingValue::Flag(on)) => self.large_pointer = *on,
-            (DOUBLE_CLICK_MS, SettingValue::Integer(v)) => {
-                let limits = (
-                    i64::from(MIN_DOUBLE_CLICK_MS),
-                    i64::from(MAX_DOUBLE_CLICK_MS),
-                );
-                self.double_click_ms = u16::try_from(within(*v, limits.0, limits.1))
-                    .unwrap_or(DEFAULT_DOUBLE_CLICK_MS);
-            }
+            (DOUBLE_CLICK_MS, SettingValue::Integer(v)) => self.double_click_ms = double_click(*v),
             (REPEAT, SettingValue::Flag(on)) => self.repeat = *on,
             (REPEAT_DELAY, SettingValue::Integer(v)) => {
                 let most = i64::from(MAX_KEY_REPEAT_DELAY_MS);

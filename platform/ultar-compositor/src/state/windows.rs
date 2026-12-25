@@ -42,17 +42,22 @@ impl State {
         best.or_else(|| self.layout.primary().map(|o| o.id))
     }
 
-    /// The area windows may use on an output: without the panels that are shown (a panel hidden
-    /// in place reserves nothing, `panel_hide.rs`) and above the keyboard on the screen.
+    /// The area windows may use on an output: without the panels that are shown and above the
+    /// keyboard on the screen.
     pub fn work_area(&self, output: OutputId) -> Rect {
+        self.above_keyboard(self.free_area(output), output)
+    }
+
+    /// An output without the panels that are shown (a panel hidden in place reserves nothing,
+    /// `panel_hide.rs`), whether or not the keyboard on the screen is there.
+    fn free_area(&self, output: OutputId) -> Rect {
         let Some(o) = self.layout.get(output) else {
             return Rect::new(0, 0, 1, 1);
         };
         let panels = self.panels_on(output).into_iter();
-        let free = panels.fold(o.logical_rect(), |area, (edge, size)| {
+        panels.fold(o.logical_rect(), |area, (edge, size)| {
             layers::reserve(area, edge, size, self.rtl())
-        });
-        self.above_keyboard(free, output)
+        })
     }
 
     pub(super) fn create_toplevel(&mut self, key: SurfaceKey) {
@@ -98,7 +103,10 @@ impl State {
         if w.mapped || w.state != WindowState::Normal || w.snap.is_some() || w.place.bare {
             return None;
         }
-        let (secure, own) = (w.secure, if w.decorated() { 0 } else { TITLEBAR });
+        if w.secure {
+            return self.dialog_frame(key).map(|frame| (i, frame));
+        }
+        let own = if w.decorated() { 0 } else { TITLEBAR };
         let work = self.work_area(self.layout.primary()?.id);
         let size = (
             work.w * NEW_WINDOW_SHARE.0 / NEW_WINDOW_SHARE.1,
@@ -106,22 +114,57 @@ impl State {
         );
         let limits = self.surface(key).map(|s| s.limits).unwrap_or_default();
         let (w, h) = wm::clamp_size(size.0, size.1, limits.min, limits.max, work);
-        let frame = if secure && self.session.shell.phone.on {
-            in_ring(work)
-        } else if secure {
-            let (fw, fh) = (w / 2, h / 2 + TITLEBAR);
-            Rect::new(
-                work.x + (work.w - fw) / 2,
-                work.y + (work.h - fh) / 2,
-                fw,
-                fh,
-            )
-        } else if let Some(wish) = self.windows[i].place.wish {
+        let frame = if let Some(wish) = self.windows[i].place.wish {
             self.kept_frame(key, wish)
         } else {
             wm::place_new(work, w, h - own, TITLEBAR, i)
         };
         Some((i, frame))
+    }
+
+    /// The frame of a system dialog: in the middle, as large as its program says the question
+    /// needs (without a word: half of a usual window) and never larger than the work area. Until
+    /// 25.12.2026 always half a window: on 1280 × 800 it cut off the answers. The keyboard on the
+    /// screen pushes it up as far as it reaches over it.
+    ///
+    /// On a phone it covers the work area under its trusted title bar ([`in_ring`]).
+    fn dialog_frame(&self, key: SurfaceKey) -> Option<Rect> {
+        let output = self.layout.primary()?.id;
+        let work = self.work_area(output);
+        if self.session.shell.phone.on {
+            return Some(in_ring(work));
+        }
+        let free = self.free_area(output);
+        let room = Rect::new(work.x, work.y, work.w, work.h - TITLEBAR);
+        let half = |side: i32| side * NEW_WINDOW_SHARE.0 / NEW_WINDOW_SHARE.1 / 2;
+        let limits = self.surface(key).map(|s| s.limits).unwrap_or_default();
+        let wish = match limits.min {
+            (0, 0) => (half(free.w), half(free.h - TITLEBAR)),
+            (w, h) => (w as i32, h as i32),
+        };
+        let (w, h) = wm::clamp_size(wish.0, wish.1, limits.min, limits.max, room);
+        let h = h + TITLEBAR;
+        let (x, y) = (free.x + (free.w - w) / 2, free.y + (free.h - h) / 2);
+        Some(Rect::new(x, y.min(work.max_y() - h), w, h))
+    }
+
+    /// The question of a system dialog that is shown needs another size than it had, or the work
+    /// area changed (the keyboard on the screen took its room).
+    pub(super) fn fit_dialog(&mut self, key: SurfaceKey) {
+        let shown = |i: &usize| self.windows[*i].secure && self.windows[*i].mapped;
+        let Some(i) = self.window_index(key).filter(shown) else {
+            return;
+        };
+        let Some(frame) = self.dialog_frame(key) else {
+            return;
+        };
+        let asked = self.windows[i].pending.map_or(self.windows[i].frame, |p| p.1);
+        if (frame.w, frame.h) != (asked.w, asked.h) {
+            self.configure_window(i, frame);
+        } else if frame != asked {
+            // the same size: its program has nothing to draw anew
+            self.move_frame(i, frame.x, frame.y);
+        }
     }
 
     /// Where a new window goes whose first picture has another size than it was offered (programs of

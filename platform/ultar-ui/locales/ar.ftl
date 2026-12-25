@@ -60,6 +60,7 @@ ui.a11y.level = المستوى {level}
 ui.search.clear = مسح البحث
 ui.password.show = إظهار كلمة المرور
 ui.toast.close = إغلاق الإشعار
+ui.keys.ctrl = Ctrl
 ui.edit.cut = قص
 ui.edit.copy = نسخ
 ui.edit.paste = لصق

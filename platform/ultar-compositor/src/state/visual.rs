@@ -8,7 +8,8 @@
 use super::{ClientId, State};
 use ultar_i18n::Lang;
 use ultar_surface::proto::{
-    AppLook, ColourFilter, ErrorCode, Event, LookLang, Request, Rights, DEFAULT_ZOOM_PERCENT,
+    AppEase, AppLook, ColourFilter, ErrorCode, Event, LookLang, Request, Rights,
+    DEFAULT_ZOOM_PERCENT,
 };
 use ultar_ui::tokens::ThemeKind;
 
@@ -85,6 +86,11 @@ impl State {
                 self.set_app_look(look);
                 Ok(())
             }
+            Request::ConfigureAppEase(ease) => {
+                self.require_visual_permission(client, Rights::OUTPUT_CONFIG)?;
+                self.set_app_ease(ease);
+                Ok(())
+            }
             // the signs of the system (`marks.rs`): the shell's alone
             r => self.marks_request(client, r),
         }
@@ -121,22 +127,34 @@ impl State {
         if self.session.manage.app_look.as_ref() == Some(&look) {
             return;
         }
-        let clients: Vec<ClientId> = self
-            .clients
-            .iter()
-            .filter(|(_, c)| c.hello)
-            .map(|(&id, _)| id)
-            .collect();
-        for client in clients {
-            self.send(client, Event::AppLook(look.clone()));
-        }
+        self.tell_apps(&Event::AppLook(look.clone()));
         self.session.manage.app_look = Some(look);
     }
 
-    /// Tells a new client the look of the app windows, if the display service told one.
+    /// The accessibility settings of every app window, told as the look is.
+    fn set_app_ease(&mut self, ease: AppEase) {
+        if self.session.manage.app_ease.replace(ease) != Some(ease) {
+            self.tell_apps(&Event::AppEase(ease));
+        }
+    }
+
+    /// Tells every client that said hello.
+    fn tell_apps(&mut self, event: &Event) {
+        let greeted = self.clients.iter().filter(|(_, c)| c.hello);
+        let clients: Vec<ClientId> = greeted.map(|(&id, _)| id).collect();
+        for client in clients {
+            self.send(client, event.clone());
+        }
+    }
+
+    /// Tells a new client the look and the accessibility settings of the app windows, if the
+    /// display service told them.
     pub(super) fn welcome_app_look(&mut self, client: ClientId) {
         if let Some(look) = self.session.manage.app_look.clone() {
             self.send(client, Event::AppLook(look));
+        }
+        if let Some(ease) = self.session.manage.app_ease {
+            self.send(client, Event::AppEase(ease));
         }
     }
 

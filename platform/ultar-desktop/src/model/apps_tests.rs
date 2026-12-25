@@ -86,6 +86,8 @@ fn named_never_shows_the_id() {
     let name = |id: &str| named(&[], id).1.resolve(&tr).into_owned();
     assert_eq!(name("org.ultar.phone"), tr.t("desk.app.phone"));
     assert_eq!(name("org.ultar.update"), tr.t("desk.note.app.update"));
+    // Gerätelauf 25.12.2026 (11.4): a notification of Ultar Office came from "App"
+    assert_eq!(name("office-suite"), tr.t("desk.app.office"));
     let unknown = name("com.example.thing");
     assert!(!unknown.contains("com.example"), "{unknown}");
     assert_eq!(unknown, tr.t(UNKNOWN_APP_KEY));

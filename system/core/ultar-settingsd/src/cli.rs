@@ -20,6 +20,9 @@ use ultar_service::SecretSource;
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Environment variable naming the bus socket.
 pub const SOCKET_ENV: &str = "ULTAR_BUS_SOCKET";
+/// The administrator's bus socket, when neither option nor environment names one (as `ulaunch`,
+/// `uinit` and `udevctl` do).
+pub const DEFAULT_SOCKET: &str = "/run/ultar/bus/system.sock";
 
 /// What the user asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,8 +48,8 @@ pub enum Command {
 /// A parsed command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
-    /// Bus socket (option or environment).
-    pub socket: Option<PathBuf>,
+    /// Bus socket (option, environment or [`DEFAULT_SOCKET`]).
+    pub socket: PathBuf,
     /// Output language when given explicitly.
     pub lang: Option<Lang>,
     /// Where the secret for token listeners is (never the secret itself):
@@ -111,14 +114,14 @@ pub fn parse(
     let mut args = args.into_iter();
     let mut socket = env_socket
         .filter(|path| !path.is_empty())
-        .map(PathBuf::from);
+        .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from);
     let (mut lang, mut token, mut count, mut help) = (None, None, None, false);
     let mut words = Vec::new();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(UsageError::Arguments);
         match arg.as_str() {
             "--help" | "-h" => help = true,
-            "--socket" => socket = Some(PathBuf::from(value()?)),
+            "--socket" => socket = PathBuf::from(value()?),
             "--token-file" | "--token-fd" => {
                 let source = match arg.as_str() {
                     "--token-file" => SecretSource::File(PathBuf::from(value()?)),

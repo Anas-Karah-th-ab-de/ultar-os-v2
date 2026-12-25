@@ -15,8 +15,6 @@ use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{HelperSign, Request, Role, SurfaceId};
 use ultar_ui::geom::Point;
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::InputMode;
-use ultar_ui::ui::Ui;
 use ultar_ui::widgets::FigureMood;
 
 /// The figure's surface and what it was built for.
@@ -73,7 +71,7 @@ impl ShellProgram {
         if was.is_some_and(|s| (s.mood, s.around, s.env) == (mood, around, env)) {
             return Ok(());
         }
-        let mut ui = Ui::new(env, InputMode::Touch, around.surface, self.tr.clone())?;
+        let mut ui = self.empty_tree(around.surface)?;
         let built = figure(&mut ui, mood, &around)?;
         let shown = Shown::new(ui, &built);
         let size = Some(around.surface);

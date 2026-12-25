@@ -12,6 +12,10 @@ wird abgelegt und in einer Zeile beschrieben; Raster zusätzlich als PNG je Seit
 ist. Die Zertifikate stellt openssl aus (Wegwerfschlüssel im Ordner); ohne openssl oder mit `--nur-offen` gibt es
 nur den offenen Weg. Nichts wird gedruckt, nichts geht weiter.
 
+Damit eine Prüfung am Gerät ohne Mensch am Drucker auskommt, antwortet er auch auf zwei einfache Fragen:
+`wget -q -O - http://<IP>:8631/stand` nennt die Zahl der Aufträge und die Zeile des letzten,
+`…/anderer-schluessel` wechselt im laufenden Betrieb den Schlüssel, wie nach einem Zurücksetzen.
+
 Letzte Zeile je Auftrag: „ERSATZDRUCKER: Auftrag 1 OK – …“ oder „… FEHLER – <Grund>“.
 Ende: 0, wenn alle Aufträge OK waren (mit --auftraege N nach dem N-ten), sonst 1.
 """
@@ -137,7 +141,7 @@ def png(seite):
 class Drucker:
     def __init__(self, wahl, adresse):
         self.wahl, self.adresse = wahl, adresse
-        self.nummer, self.schlecht, self.offen = 0, 0, {}
+        self.nummer, self.schlecht, self.offen, self.letzter = 0, 0, {}, "noch keiner"
         self.sperre, self.fertig = threading.Lock(), threading.Event()
         self.tls = None if wahl.nur_offen else ausweis(wahl)
 
@@ -163,6 +167,15 @@ class Drucker:
             (WORT, "pwg-raster-document-type-supported", ["srgb_8", "sgray_8"]),
             (WORT, "pwg-raster-document-sheet-back", "normal"),
         ]
+
+    def auskunft(self, was):
+        """Die zwei einfachen Fragen (siehe oben); alles andere: nichts."""
+        if was == "anderer-schluessel" and self.tls:
+            self.wahl.anderer_schluessel = True
+            self.tls = ausweis(self.wahl)
+            print("ERSATZDRUCKER: weist sich ab jetzt anders aus", flush=True)
+            return "OK"
+        return f"{self.nummer} Aufträge, {self.schlecht} FEHLER, letzter: {self.letzter}" if was == "stand" else ""
 
     def nimm(self, daten, sicher):
         """Beantwortet eine Anfrage; ein Auftrag wird abgelegt und beschrieben."""
@@ -208,9 +221,10 @@ class Drucker:
             urteil, inhalt = "FEHLER", f", {e}"
             self.schlecht += 1
         bereich = ",".join(angaben.get("page-ranges", ["alle"]))
-        print(f"ERSATZDRUCKER: Auftrag {self.nummer} {urteil} – „{eins('job-name')}“, {art}, {len(dokument)} Byte{inhalt}; "
-              f"{'verschlüsselt' if sicher else 'OFFEN'}, {eins('copies', 1)} Exemplare, Seiten {bereich}, {eins('sides')}, "
-              f"{eins('print-color-mode')}, {eins('media')} → {ziel}", flush=True)
+        self.letzter = (f"Auftrag {self.nummer} {urteil} – „{eins('job-name')}“, {art}, {len(dokument)} Byte{inhalt}; "
+                        f"{'verschlüsselt' if sicher else 'OFFEN'}, {eins('copies', 1)} Exemplare, Seiten {bereich}, {eins('sides')}, "
+                        f"{eins('print-color-mode')}, {eins('media')}")
+        print(f"ERSATZDRUCKER: {self.letzter} → {ziel}", flush=True)
         if self.wahl.auftraege and self.nummer >= self.wahl.auftraege:
             self.fertig.set()
 
@@ -252,7 +266,12 @@ def rumpf(strom):
 def bediene(drucker, weg):
     try:
         weg.settimeout(120)
-        sicher = weg.recv(1, socket.MSG_PEEK) == b"\x16"
+        anfang = weg.recv(32, socket.MSG_PEEK)
+        if anfang.startswith(b"GET /"):
+            text = drucker.auskunft(anfang[5:].split()[0].decode("latin-1")).encode() + b"\n"
+            weg.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(text) + text)
+            return
+        sicher = anfang[:1] == b"\x16"
         if sicher and not drucker.tls:
             return
         if sicher:

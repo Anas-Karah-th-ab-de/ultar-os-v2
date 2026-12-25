@@ -21,6 +21,7 @@ use ultar_bus::messages::mesh::{
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
 };
+use ultar_bus::messages::mesh_view::Viewing;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -65,11 +66,21 @@ pub struct MeshService {
     pub(crate) launcher: crate::apps::FromLauncher,
     /// The folder the person chose for received files ([`crate::inbox`]).
     pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
-    last: Option<MeshState>,
+    last: Published,
     /// What was published last on `mesh.relay`.
     pub(crate) last_relay: Option<RelayStatus>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
+}
+
+/// What was published last on `mesh.state`.
+#[derive(Default)]
+struct Published {
+    state: Option<MeshState>,
+    /// Published since the last [`TICK`].
+    lately: bool,
+    /// Something changed after that.
+    late: bool,
 }
 
 /// The device's key pair in `file` (mode 0600), created on first start.
@@ -151,7 +162,7 @@ impl MeshService {
             received_into: Arc::new(crate::inbox::ChosenFolder::load(
                 &state.join(crate::inbox::FILE),
             )),
-            last: None,
+            last: Published::default(),
             last_relay: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
@@ -206,16 +217,22 @@ impl MeshService {
                 }
             }
         }
-        if changed {
+        // The first change goes out at once, what follows it with the next tick: a device in the
+        // local network may change its name all the time, and each time is work for bus and shell.
+        if changed && self.last.lately {
+            self.last.late = true;
+        } else if changed {
             self.publish(bus);
         }
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.runtime.node.state();
-        if self.last.as_ref() != Some(&now) {
+        self.last.late = false;
+        if self.last.state.as_ref() != Some(&now) {
             bus.retain(&now);
-            self.last = Some(now);
+            self.last.state = Some(now);
+            self.last.lately = true;
         }
         self.publish_relay(bus);
     }
@@ -367,9 +384,13 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        let settings = ultar_bus::messages::settings::Changed::TOPIC;
-        let people = [SessionState::TOPIC, RemovedAccounts::TOPIC];
-        vec![LlmState::TOPIC, people[0], people[1], settings]
+        vec![
+            LlmState::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+            Viewing::TOPIC,
+            ultar_bus::messages::settings::Changed::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -382,6 +403,12 @@ impl Service for MeshService {
         }
         if let Ok(state) = event.decode::<LlmState>() {
             self.model_changed(&state, bus);
+        }
+    }
+
+    fn gone(&mut self, topic: &str, bus: &Bus<'_, Self>) {
+        if topic == Viewing::TOPIC {
+            self.viewer_gone(bus);
         }
     }
 
@@ -478,6 +505,10 @@ impl Service for MeshService {
         self.look_for_ignore(now, bus);
         self.look_for_apps(now, bus);
         self.listen_again(now, bus);
+        self.last.lately = false;
+        if self.last.late {
+            self.publish(bus);
+        }
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }

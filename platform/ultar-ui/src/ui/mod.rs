@@ -56,7 +56,9 @@ const MAX_PENDING: usize = 32;
 /// Handle of a node in a [`Ui`]: the slot (low 16 bits) and the 32-bit generation of the
 /// slot (above). A removed node's slot is reused with the next generation – a slot whose
 /// generation would wrap is retired instead – so an old
-/// handle never reaches the new node (it answers `UiError::UnknownNode`).
+/// handle never reaches the new node (it answers `UiError::UnknownNode`). Only [`Ui::clear`]
+/// begins to count anew: what was pressed is handled before a tree is built again, and no
+/// handle is kept over it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub(crate) u64);
 

@@ -475,6 +475,14 @@ neu = '!proven(&self.0, b"joiner", their_proof)'
 rot = 'VERBUND-ZWEI: FEHLER'
 
 [[probe]]
+tor = ["VERBUND-ZWEI"]
+fehler = "a device that lost its power stays connected for ever: no word goes over a quiet channel"
+datei = "system/services/ultar-mesh/src/runtime.rs"
+alt = 'let _ = open.sender.send(&word);'
+neu = 'let _ = (open, &word);'
+rot = 'VERBUND-ZWEI: FEHLER'
+
+[[probe]]
 tor = ["IPV6-E2E"]
 fehler = "the machine answers over IPv6 although IPv6 is off"
 datei = "kernel/ultar-kern/src/ip6.rs"

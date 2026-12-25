@@ -4,7 +4,7 @@
 //! Three parties talk to the mesh service:
 //! * the **viewer app** (`ultar-remote`): `mesh.view_start`, `mesh.view_input`,
 //!   `mesh.view_stop`, and it follows the topic `mesh.view` (waiting, running, picture
-//!   pieces, end);
+//!   pieces, end); while it watches it keeps `mesh.viewing`, which goes with it;
 //! * the **screen service** of the viewed device (`ultar-screend`, the only caller of
 //!   `mesh.view_ready` and `mesh.view_picture`): follows `mesh.view_serve` (a session
 //!   begins, the viewer's input, the end) and sends the damaged rectangles of its screen;
@@ -250,6 +250,12 @@ pub struct ViewState {
     pub watching: Option<String>,
 }
 
+/// `mesh.viewing` - the viewer app is here. It says so before it asks, and the value goes with
+/// its connection: an app that crashed or was ended sends no `mesh.view_stop`, and the other
+/// device went on showing its screen to nobody (found 25.12.2026 between two machines).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Viewing {}
+
 /// `mesh.view_start` - the viewer asks a paired device to show its screen.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct ViewStart {
@@ -332,6 +338,7 @@ version!(2, ServeEvent, ViewState, ViewInput);
 version!(
     1,
     ViewEvent,
+    Viewing,
     ViewStart,
     ViewStarted,
     ViewStop,
@@ -353,6 +360,12 @@ impl Topic for ServeEvent {
 impl Topic for ViewState {
     const TOPIC: &'static str = "mesh.view_state";
     const RETAINED: bool = true;
+}
+
+impl Topic for Viewing {
+    const TOPIC: &'static str = "mesh.viewing";
+    const RETAINED: bool = true;
+    const WITH_SENDER: bool = true;
 }
 
 macro_rules! call {
@@ -505,5 +518,7 @@ mod tests {
         );
         assert_eq!(ViewState::TOPIC, "mesh.view_state");
         const { assert!(ViewState::RETAINED) };
+        assert_eq!(Viewing::TOPIC, "mesh.viewing");
+        const { assert!(Viewing::RETAINED && Viewing::WITH_SENDER) };
     }
 }

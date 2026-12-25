@@ -36,8 +36,15 @@ nachahmen, bedienen oder mitlesen.
   hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
 - Bringt ein Programm seine eigene Fenstergröße mit (Linux, Windows, Android), öffnet das Fenster in der Mitte und liegt ganz auf dem
   Bildschirm, solange es darauf passt (`ultar-compositor/tests/open_size.rs`; Notepad++ in QEMU/KVM, 25.12.2026).
+- Ein Fenster im Vollbild (Film, Diaschau) hat den ganzen Bildschirm: Die Leiste darunter wird nicht gezeichnet und nimmt keinen Klick an.
+  Öffnet die Hülle etwas mit Tastatur, etwa die Startfläche, ist sie wieder da; Meldungen zeigen sich ohne sie (`ultar-compositor/tests/panel_hide.rs`).
 - Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
   Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
+- Große Schrift, hoher Kontrast, weniger Bewegung und die Doppelklickzeit gelten in jedem Fenster, auch in offenen: `ultar-displayd` sagt
+  sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`). Hülle, Sperrbildschirm und Systemdialoge
+  folgen ihnen selbst, am Handy mit höchstens einem Viertel größerer Schrift (`ultar-mobile/tests/render_sizes.rs`).
+- Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
+  (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
@@ -57,14 +64,15 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 | `WindowBeside` | ein Fenster füllt die Hälfte neben einem angedockten; das Ereignis `FreeHalf` sagt der Hülle vorher, dass sie frei ist | `tests/beside.rs` |
 
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
-(`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt.
+(`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt. Gefragt meldet die App sie vor jedem Zeichnen, auch wenn sie selbst etwas
+geändert hat (`ultar-compositor/tests/tree.rs`).
 
 ## Mehrere Bildschirme
 
 Jeder Bildschirm zeigt das Hintergrundbild. Mit „Leiste auf Bildschirmen: alle“ (`bar.displays`) hat jeder eine eigene Leiste, die sich
 für sich verbirgt; was man dort öffnet, geht auf demselben Bildschirm auf. Symbole, Dock und Meldungen bleiben auf dem Hauptbildschirm.
-Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Unter Linux geprüft (25.12.2026,
-`ultar-desktop/tests/e2e_displays.rs`), am Gerät offen.
+Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Geprüft am 25.12.2026 unter Linux
+(`ultar-desktop/tests/e2e_displays.rs`) und in QEMU/KVM mit zwei Bildschirmen (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
 
 ## Zwischenablage und Fenstermenü
 
@@ -77,7 +85,8 @@ Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
   des Arbeitsbereichs; das gewählte füllt sie, Escape lässt sie frei. Aus: `windows.snap_suggest`.
 
-Unter Linux geprüft (25.12.2026, `ultar-compositor/tests/{clipboard_history,window_menu,beside}.rs`, `ultar-desktop/tests/{e2e_clips,beside}.rs`).
+Geprüft am 25.12.2026 unter Linux (`ultar-compositor/tests/{clipboard_history,window_menu,beside}.rs`,
+`ultar-desktop/tests/{e2e_clips,beside}.rs`) und in QEMU/KVM (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
 
 ## Bildschirmleser und Sprachausgabe
 
@@ -92,6 +101,9 @@ Zelle. Der Dienst ruft sich selbst noch einmal auf, gibt alle Rechte ab und läs
 Rohre, Speicher, Ende); dann wird er zu eSpeak NG. Darin öffnet sich keine Datei, kein Socket und kein Prozess. Text geht über die
 Standardeingabe hinein, Ton über die Standardausgabe heraus. Zwei Eigenheiten fängt die Kiste ab: Das Programm verschluckt das letzte
 Zeichen seiner Eingabe (darum folgt immer ein Zeilenende), und Steuerzeichen im Text wären Befehle an die Stimme.
+
+In QEMU/KVM ist zu hören, dass der Leser sich meldet, ein Suchfeld und einen getippten Buchstaben sagt und danach schweigt (25.12.2026,
+`tools/kern-test/apps-funktion.py`, Teil „ton“).
 
 ## Schrift und Emoji
 
@@ -108,7 +120,7 @@ einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittl
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist am Gerät nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
+| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät | OFFEN-PLAN 1.5, 1.9 |
 | Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
 | Die volle Browser-Engine hat ihre eigenen Schriften, darunter noch keine für Emoji (`tools/release/web-bundle.sh`) | OFFEN-PLAN 1.5 |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |

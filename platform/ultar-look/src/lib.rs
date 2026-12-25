@@ -18,4 +18,7 @@ mod look;
 mod ui;
 
 pub use auto::{Choice, Theme};
-pub use look::{accent_word, font_percent, pack_id, Look, ACCENTS, FONT_RANGE, SYSTEM_PACK};
+pub use look::{
+    accent_word, font_percent, pack_id, text_scale, Look, ACCENTS, FONT_RANGE, LARGE_TEXT,
+    MOST_TEXT, SYSTEM_PACK,
+};

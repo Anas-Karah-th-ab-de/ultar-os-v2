@@ -21,6 +21,8 @@ use zeroize::Zeroizing;
 
 /// How long a station that has authenticated may take to associate (ms).
 const PATIENCE: u64 = 5_000;
+/// So many stations are known at all, guests or not: made-up addresses fill no memory.
+const KNOWN: usize = 64;
 /// How long the keys for all last, and how soon they change after somebody left (ms).
 const GROUP_LASTS: u64 = 3_600_000;
 const GROUP_AFTER: u64 = 10_000;
@@ -266,7 +268,8 @@ impl Host {
         let until = now + PATIENCE;
         match algorithm {
             0 if self.rules.offer != Offer::Wpa3 => {
-                if transaction != 1 {
+                let room = self.guests.len() < KNOWN || self.guests.contains_key(&mac);
+                if transaction != 1 || !room {
                     return Vec::new();
                 }
                 self.guests.entry(mac).or_default().ready = Some((until, None));
@@ -488,7 +491,8 @@ impl Host {
         self.guests
             .retain(|_, g| g.ready.is_some() || g.member.is_some());
         if now >= self.change && self.next.is_none() {
-            acts.extend(self.change_keys(random, now));
+            // new keys for all: every open station gets them first (`poll_one`)
+            self.next = Some(self.keys.next(&fresh(random)));
         }
         let mut due = self.change;
         for mac in self.guests.keys().copied().collect::<Vec<_>>() {
@@ -508,22 +512,6 @@ impl Host {
             }
         }
         (acts, due.max(now + 1))
-    }
-
-    /// New keys for all: every open station gets them first.
-    fn change_keys(&mut self, random: Random<'_>, now: u64) -> Vec<Act> {
-        let keys = self.keys.next(&fresh(random));
-        let mut acts = Vec::new();
-        for (mac, g) in &mut self.guests {
-            let first = g.member.as_mut().and_then(|r| r.keys.regroup(&keys, now));
-            acts.extend(first.map(|frame| Act::Eapol {
-                to: *mac,
-                frame,
-                protected: true,
-            }));
-        }
-        self.next = Some(keys);
-        acts
     }
 
     fn waits_for_group(&self) -> bool {

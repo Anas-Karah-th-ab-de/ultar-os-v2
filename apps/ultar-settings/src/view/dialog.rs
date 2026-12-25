@@ -251,13 +251,15 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
     let joined = near.iter().find(|p| Some(&p.id) == m.join.as_ref());
     let name = match purpose {
         DialogPurpose::MeshPairJoin => joined.map_or("", |p| p.name.as_str()),
+        // the other device lists this one by its name: that is where the number goes
+        DialogPurpose::MeshPairShow => m.state.as_ref().map_or("", |s| s.name.as_str()),
         _ => m.open().map_or("", |p| p.name.as_str()),
     };
     let text = |key: &str| Label::key_with(key, &[("name", name)]);
     match purpose {
         DialogPurpose::MeshPairShow => plain(
             "app.settings.mesh.pair.show",
-            k("app.settings.mesh.pair.show.text"),
+            text("app.settings.mesh.pair.show.text"),
             "app.settings.cancel",
             &[],
             false,

@@ -15,6 +15,7 @@ use crate::datadir::{self, DirError};
 use crate::error::LaunchError;
 use crate::launcher::{lock, Core, Launcher};
 use crate::msg::{lang_of, words};
+use rustix::fs::{fsync, open, renameat, statat, AtFlags, Mode, CWD};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::account_local::RemoveData;
 use ultar_bus::messages::launcher::{PersonOutcome, PersonRemove};
@@ -127,18 +128,19 @@ impl People {
         }
         let folder = documents.join(folder_name(home, documents, name, lang)?);
         areas::shared_dir(&folder, group);
+        // (this very folder: an app that works in the documents may put a link in its place)
+        let into = open(&folder, areas::DIR, Mode::empty())?;
+        let taken = |n: &String| statat(&into, n.as_str(), AtFlags::SYMLINK_NOFOLLOW).is_ok();
         for (area, key) in areas {
             let label = words(lang, key);
             let free = (1..MAX_FOLDERS)
-                .map(|n| folder.join(numbered(&label, n)))
-                .find(|at| std::fs::symlink_metadata(at).is_err())
+                .map(|n| numbered(&label, n))
+                .find(|n| !taken(n))
                 .ok_or(std::io::ErrorKind::AlreadyExists)?;
-            std::fs::rename(from.join(area), free)?;
+            renameat(CWD, from.join(area), &into, free.as_str())?;
         }
-        for dir in [&folder, documents] {
-            std::fs::File::open(dir)?.sync_all()?;
-        }
-        Ok(())
+        fsync(&into)?;
+        std::fs::File::open(documents)?.sync_all()
     }
 }
 
