@@ -275,7 +275,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 11.22 | Die App Aufgaben zeigt jetzt auch die Last jedes Prozessorkerns, Lesen und Schreiben der Platten je Programm und Verläufe als Kurven; die Liste springt nicht mehr unter dem Zeiger. Am Gerät fehlt ein Blick auf die neuen Kurven. Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Gerät | Gerät |
 | 11.23 | Eingebaut sind Rechnen, Kennwortstärke, Druckersuche, Inhaltssuche, Rechtschreibung (auch in Dokument und Tabelle), Tresor, Termine als .ics mit Serien, strenge Kennwortregeln und eine verschlüsselte Datensicherung auf ein Laufwerk (App „Datensicherung“, auch von selbst). Fehlt: Lauf am Gerät (Stick einrichten, sichern, zurückholen, Stick mitten im Lauf ziehen). | niedrig | Linux | Gerät |
 | 11.24 | Der Helfer wartet das Laden des Modells ab, auch bei geliehenem Modell und Sprache, und zählt auch das Einlesen nicht mehr als Denkzeit; ein geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“ (in der Probe-VM mit dem Gerätepaket gesehen). Am Gerät die erste Frage nach dem Einschalten ansehen. | hoch | Linux | Gerät |
-| 11.25 | In den deutschen Texten stehen „Sie“ und „du“ gemischt. | niedrig | in Arbeit | – |
+| 11.26 | In den deutschen Texten stehen „Sie“ und „du“ gemischt. | niedrig | in Arbeit | – |
 
 ## Fragen und Aufgaben für den Inhaber
 
