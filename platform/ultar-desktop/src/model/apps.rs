@@ -1,6 +1,7 @@
 //! Apps: the catalog (name, icon), the pinned ones of the bar and the windows that run,
 //! grouped per app the way the bar shows them (pinned first, then running ones).
 
+use crate::ports::bus::shell_id;
 use ultar_i18n::{collation, Translator};
 use ultar_surface::proto::ShellWindow;
 use ultar_ui::icon::IconId;
@@ -420,8 +421,10 @@ const SYSTEM_SENDERS: [(&str, &str, IconId); 6] = [
 
 /// Icon and name of the app `id` wherever the shell names one (notifications, the lock
 /// screen, search hits): the launcher's `catalog`, the parts of the system, the base
-/// system; anything else reads the neutral "App" – the id itself is never shown.
+/// system; anything else reads the neutral "App" – the id itself is never shown. An app of the
+/// system may be named as the launcher lists it (`office-suite`, as it signs its notifications).
 pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
+    let id = &shell_id(id);
     if let Some(a) = catalog.iter().find(|a| a.id == id) {
         return (a.icon, a.label());
     }
