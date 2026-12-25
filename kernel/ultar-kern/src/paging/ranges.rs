@@ -34,6 +34,11 @@ impl AddrSpace {
         self.sicht.upml4 != 0
     }
 
+    /// The lowest address a program can have here.
+    pub fn lowest(&self) -> u64 {
+        if self.own_view() { OWN_LOW } else { USER_LOW }
+    }
+
     /// The window below the upper user area that holds all of `[va, end)` in this address space, if any.
     pub fn low_window(&self, va: u64, end: u64) -> Option<(u64, u64)> {
         low_window(self.own_view(), va, end)

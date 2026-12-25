@@ -337,6 +337,18 @@ static int maps_line(uintptr_t addr, char *perms, char *name) {
     return found;
 }
 
+// whether this program can write there: a child tries
+static int writable(char *p) {
+    int st = -1;
+    pid_t c = fork();
+    if (c == 0) {
+        signal(SIGSEGV, SIG_DFL);
+        *(volatile char *)p = 1;
+        _exit(0);
+    }
+    return waitpid(c, &st, 0) == c && st == 0;
+}
+
 static void proc_self(const char *exe, const char *dir, const char *where) {
     char what[160], path[128], fdp[64];
     snprintf(what, sizeof what, "%s: readlink /proc/self/exe = %s", where, exe);
@@ -385,19 +397,22 @@ static void proc_self(const char *exe, const char *dir, const char *where) {
     snprintf(what, sizeof what, "%s: /proc/self/maps: an anonymous mapping, rw-p", where);
     check(m != MAP_FAILED && maps_line((uintptr_t)m + PG, pr, nm) && strcmp(pr, "rw-p") == 0, what);
     if (m != MAP_FAILED) munmap(m, 3 * PG);
-    // files: a library's code is there for everybody and yet a private mapping
-    static const struct { int prot, flags; const char *shown; } kinds[] = {
-        {PROT_READ | PROT_EXEC, MAP_PRIVATE, "r-xp"}, {PROT_READ, MAP_PRIVATE, "r--p"}, {PROT_READ | PROT_WRITE, MAP_PRIVATE, "rw-p"},
-        {PROT_READ | PROT_WRITE, MAP_SHARED, "rw-s"}, {PROT_READ, MAP_SHARED, "r--s"}};
+    // files: a library's code is there for everybody and yet a private mapping; no more rights than were asked for, in a
+    // small mapping (the kernel copies it), a large one (it lends the pages) and one of a memory object
+    static const struct { int prot, flags, pages; const char *shown; } kinds[] = {
+        {PROT_READ | PROT_EXEC, MAP_PRIVATE, 2, "r-xp"}, {PROT_READ | PROT_EXEC, MAP_PRIVATE, 32, "r-xp"},
+        {PROT_READ, MAP_PRIVATE, 2, "r--p"}, {PROT_READ | PROT_WRITE, MAP_PRIVATE, 2, "rw-p"},
+        {PROT_READ, MAP_PRIVATE, 2, "r--p"}, {PROT_READ | PROT_WRITE, MAP_SHARED, 2, "rw-s"}, {PROT_READ, MAP_SHARED, 2, "r--s"}};
     int file = memfd_create("maps", 0), right = file >= 0 && ftruncate(file, 2 * PG) == 0, exe_fd = open("/proc/self/exe", O_RDONLY);
-    for (int i = 0; i < 5; i++) {
-        m = mmap(NULL, 2 * PG, kinds[i].prot, kinds[i].flags, i < 3 ? exe_fd : file, 0);
-        right = right && m != MAP_FAILED && maps_line((uintptr_t)m, pr, nm) && !strcmp(pr, kinds[i].shown);
-        if (!right) printf("       %s, seen %s\n", kinds[i].shown, pr);
-        if (m != MAP_FAILED) munmap(m, 2 * PG);
+    for (int i = 0; i < 7; i++) {
+        size_t n = kinds[i].pages * PG;
+        m = mmap(NULL, n, kinds[i].prot, kinds[i].flags, i < 4 ? exe_fd : file, 0);
+        int ok = m != MAP_FAILED && maps_line((uintptr_t)m, pr, nm) && !strcmp(pr, kinds[i].shown), w = m != MAP_FAILED && writable(m + PG);
+        if (!ok || w != !!(kinds[i].prot & PROT_WRITE)) right = 0, printf("       mapping %d: %s wanted, %s seen, %s\n", i, kinds[i].shown, pr, w ? "writable" : "not writable");
+        if (m != MAP_FAILED) munmap(m, n);
     }
     close(file), close(exe_fd);
-    snprintf(what, sizeof what, "%s: /proc/self/maps: files, private and shared, with their rights", where);
+    snprintf(what, sizeof what, "%s: /proc/self/maps: files, private and shared, with the rights asked for", where);
     check(right, what);
     snprintf(what, sizeof what, "%s: /proc/self/maps: the code is executable", where);
     check(maps_line((uintptr_t)&proc_self, pr, nm) && pr[2] == 'x', what);
