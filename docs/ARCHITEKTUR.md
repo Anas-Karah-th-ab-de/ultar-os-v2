@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Architekten, technische Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Architekten, technische Prüfer
 
 Dieses Dokument zeigt das Ganze. Einzelheiten je Bereich stehen unter [technik/](technik/), Gründe für die Bauweise in
 [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
@@ -52,6 +52,8 @@ Ablauf, Partitionen und Rückfall: [technik/start-und-update.md](technik/start-u
 - **Dateien als offene Deskriptoren.** Eine App bekommt die gewählte Datei geöffnet, nie einen Pfad.
 - **Fenster.** Der Compositor vergibt Rollen wie Sperre oder Systemdialog nur an die Kennungen aus `compositor-rights.toml`.
 - **Geräte.** Ein Treiberprozess erreicht genau ein Gerät über `/dev/ultar/pci`; DMA geht nur in seinen eigenen Speicherbereich.
+- **Personen.** Angemeldet ist immer eine Person. Ihre Dateien, App-Daten und Rechte liegen vorn, die der anderen sind weggeräumt und nur dem
+  Starter erreichbar. Einzelheiten: [technik/dienste-und-bus.md](technik/dienste-und-bus.md).
 
 ## Beispiel: Eine App öffnet eine Datei
 
@@ -72,16 +74,16 @@ sequenceDiagram
 
 ## Größenordnung
 
-Gezählt am 24.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gleichen Aufruf je Ordner.
+Gezählt am 25.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gleichen Aufruf je Ordner.
 
 | Bereich | Zeilen Rust | Testfunktionen |
 |---|---|---|
-| `system/` | 427 000 | 4 200 |
-| `platform/` | 232 000 | 1 600 |
-| `apps/` | 176 000 | 1 600 |
-| `kernel/` | 89 000 | 90 (dazu Prüfprogramme in C und Läufe in QEMU) |
-| `drivers/` | 68 000 | 790 |
-| `server/`, `tools/`, `external/` | 59 000 | 750 |
+| `system/` | 500 000 | 4 950 |
+| `platform/` | 271 000 | 2 000 |
+| `apps/` | 218 000 | 2 000 |
+| `kernel/` | 105 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
+| `drivers/` | 88 000 | 1 100 |
+| `server/`, `tools/`, `external/` | 68 000 | 860 |
 
 ## Wichtige Pfade
 
@@ -91,7 +93,8 @@ Gezählt am 24.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gle
 | `/etc/ultar/ids.toml`, `/etc/ultar/bus-policy.toml` | feste Kennungen, Regeln des Systembusses |
 | `/etc/ultar/trusted-keys`, `/etc/ultar/update-keys` | Schlüssel, denen das Gerät vertraut |
 | `/data/ultar/programs/<id>` | installierte Apps |
-| `/data/ultar/areas/` | Dateien der Person |
+| `/data/ultar/areas/` | Dateien der Person, die angemeldet ist |
+| `/data/ultar/people/<uid>/` | Dateien und App-Daten der übrigen Personen |
 | `/data/ultar/<dienst>` | Daten je Dienst |
 
 | Pfad im Repository | Inhalt |
@@ -106,7 +109,8 @@ Gezählt am 24.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gle
 | Schwäche | Folge | Nummer |
 |---|---|---|
 | Intel-Grafik läuft im Kern | ein Fehler dort hält das System an | OFFEN-PLAN 7.24, 7.31 |
-| USB, Ton, WLAN und Startplatte ab Werk im Kern | Prozessbetrieb ist gebaut, aber nur mit Schalter aktiv | OFFEN-PLAN 7.24 |
-| Alte Oberfläche `platform/ultar-shell` noch im Repository | rund zwei Drittel der geduldeten Regelverstöße | – |
+| USB, Ton, WLAN und Startplatte ab Werk im Kern | Prozessbetrieb ist gebaut, je Klasse schaltbar, aber am Gerät noch nicht freigegeben | OFFEN-PLAN 7.24 |
+| Alte Oberfläche `platform/ultar-shell` noch im Repository | rund 70 Prozent der geduldeten Regelverstöße | – |
 | Kein Schlafzustand, keine Akku-Steuerung | nicht für Laptops geeignet | – |
+| Eine Person zur Zeit, keine Verschlüsselung je Person | wer den Kern überwindet, sieht alle Personen | – |
 | IPv6 gebaut, aber ausgeliefert ausgeschaltet | Geräte sind nur über IPv4 im Netz | OFFEN-PLAN 3.18 |

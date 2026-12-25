@@ -1,6 +1,6 @@
 # Ultar OS – Overview
 
-Status: 2026-12-25 · Based on: `main` 14af5f05 · For: investors, partners, customers, new staff
+Status: 2026-12-25 · Based on: `main` 14af5f05 and PR #236 · For: investors, partners, customers, new staff
 
 Also in [German](UEBERBLICK.md) (reference version) and [Arabic](UEBERBLICK.ar.md). No prior knowledge needed.
 
@@ -35,11 +35,12 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 | Capability | Strongest evidence |
 |---|---|
 | Installation, update, automatic fallback, rescue, and repair that keeps the data | Device, 2026-12-24 (laboratory image) |
-| Start with Secure Boot and own keys, data key in the TPM | Device, 2026-12-24 (test keys) |
-| Desktop with 15 system apps | QEMU; all apps also started on the device, 2026-12-11 |
+| Start with Secure Boot and own keys, data key in the TPM | Device, 2026-12-25 (test keys) |
+| Desktop with 16 system apps | QEMU; 15 of them also started on the device, 2026-12-11. The calendar is new and tested on Linux only |
+| Several people on one device, each with their own files | Device, 2026-12-25 |
 | Wired network, Wi-Fi, USB, sound, camera, NVMe | Device |
-| Helper with a local language model | Device (it answers); protection against injected instructions tested on Linux |
-| Linux and Windows programs in cells | QEMU, individual programs |
+| Helper with a local language model | Device, 2026-12-24 (it answers and reads the person's documents); protection against injected instructions tested on Linux |
+| Linux and Windows programs in cells | QEMU, individual programs, 2026-12-25; windows of Windows programs on Linux only so far |
 | Android programs | Runtime starts in QEMU; not proven with a real app |
 | Several devices working together (mesh) | QEMU with two machines, 2026-12-24; not proven between two real devices |
 
@@ -60,8 +61,8 @@ Release 1 shipped as version 0.9.9 on 2026-12-20. The project rates its own prod
 
 ## What makes it different
 
-- **Its own kernel.** About 89,000 lines of Rust in the kernel, plus its own drivers. The whole code base has a little over one million lines of Rust.
-- **Checkable claims.** Every statement names its level of evidence. About 9,000 test functions and automatic emulator runs back it up.
+- **Its own kernel.** About 105,000 lines of Rust in the kernel, plus its own drivers. The whole code base has about 1.25 million lines of Rust.
+- **Checkable claims.** Every statement names its level of evidence. About 11,000 test functions and automatic emulator runs back it up.
 - **Small.** The compressed installation image of 0.9.9 is 221 MB.
 - **Open about limits.** What does not work is written in the same documents as what does.
 
