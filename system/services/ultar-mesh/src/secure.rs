@@ -384,7 +384,10 @@ mod tests {
         while tx.send(&[7; 60_000]).is_ok() {
             assert!(begin.elapsed() < Duration::from_secs(20), "it waits on");
         }
-        assert!(tx.send(b"more").is_err(), "nothing goes behind half a message");
+        assert!(
+            tx.send(b"more").is_err(),
+            "nothing goes behind half a message"
+        );
         // the other end reads what was sent, and then the end
         assert!(std::io::copy(&mut there, &mut std::io::sink()).is_ok());
     }

@@ -77,7 +77,11 @@ impl State {
         let Some(display) = self.layer_output(key).map(|o| o.id) else {
             return false;
         };
-        let mut from_the_top = self.windows.iter().rev().filter(|w| w.visible() && !w.secure);
+        let mut from_the_top = self
+            .windows
+            .iter()
+            .rev()
+            .filter(|w| w.visible() && !w.secure);
         let front = from_the_top.find(|w| self.window_output(w.frame) == Some(display));
         front.is_some_and(|w| w.state == WindowState::Fullscreen)
     }
