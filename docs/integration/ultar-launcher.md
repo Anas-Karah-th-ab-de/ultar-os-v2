@@ -103,7 +103,10 @@ sender).
 
 The launcher says on `launcher.file_used` which file an app got: it was started with it, or the person chose it in the
 picker to open, to edit or to save into. The shell's "Recent" shows it beside its own openings. The launcher knows place
-and name itself, no app reports anything. Only an app that opens files by its manifest (`[open] schemes` has `files`)
+and name itself, no app reports anything. A document an app saved by name in an area it has itself is said too (since
+2026-12-25; found on the device: "Recent" stayed empty): the app shows it to the launcher anyway (`launcher.file_offer`,
+"continue on another device"), and it counts where the app may write (`Launcher::writable_places`) – a player that may only
+look goes through whole folders on its own. Only an app that opens files by its manifest (`[open] schemes` has `files`)
 counts, so an attachment chosen in the browser is no opened file; Files itself, a folder, a file that is not there and a
 file on a drive are not said. A new file that "save as" made and that was discarded again is said once more with
 `gone`: the shell forgets it. Tests `tests/file_used.rs`, `ultar-busd` `only_the_shell_hears_which_files_are_opened`.

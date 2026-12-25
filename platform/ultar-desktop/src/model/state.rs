@@ -165,6 +165,8 @@ pub struct OverviewState {
     pub files: super::file_search::FileIndex,
     /// The folders the file search looks in (`search.file_places`); none: every area.
     pub places: Vec<String>,
+    /// Apps that open by themselves at the sign-in (`apps.autostart`) and showed no window yet.
+    pub autostart: Vec<String>,
     /// The conversation with the helper (asked from the search or in its own sheet).
     pub helper: super::helper::Helper,
     /// Shown workspace and how many there are (`Event::Workspaces`); `None` until the
@@ -178,8 +180,9 @@ pub struct OverviewState {
 pub const MAX_THUMBS: usize = 12;
 
 impl OverviewState {
-    /// Takes a setting of the search (`search.source.*`, `search.arabic_variants`,
-    /// `search.file_places`, `privacy.file_history`); `false` for any other key or value.
+    /// Takes a setting of the search and of "Recent" (`search.source.*`, `apps.autostart`,
+    /// `search.arabic_variants`, `search.file_places`, `privacy.file_history`); `false` for any
+    /// other key or value.
     pub fn follow(&mut self, key: &str, value: &SettingValue) -> bool {
         match value {
             SettingValue::Flag(on) => {
@@ -195,6 +198,10 @@ impl OverviewState {
                     // the names of the old places go; the open search walks again at once
                     self.files = super::file_search::FileIndex::default();
                 }
+                true
+            }
+            SettingValue::List(apps) if key == "apps.autostart" => {
+                self.autostart.clone_from(apps);
                 true
             }
             _ => false,

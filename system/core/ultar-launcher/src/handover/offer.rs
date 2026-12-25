@@ -177,8 +177,11 @@ impl Handover {
         let place = match (&call.draft, fd) {
             (Some(name), fd) => return Draft::new(fd?, name).ok().map(What::Draft),
             (None, None) => self.chosen_place(caller, named?),
-            (None, Some(fd)) => (self.chosen_by(caller, fd, false).ok())
-                .or_else(|| self.own_file(fd, named?, own)),
+            (None, Some(fd)) => (self.chosen_by(caller, fd, false).ok()).or_else(|| {
+                let place = self.own_file(fd, named?, own)?;
+                self.note_own(caller, &place);
+                Some(place)
+            }),
         };
         place.map(What::Saved)
     }

@@ -162,8 +162,17 @@ Aufrufe, nie auf ein veröffentlichtes Thema.
 - Je Dienst ein Test, in dem jemand wechselt und ein Konto entfernt wird (`tests/person.rs` o. ä. in `ultar-settingsd`, `-call`,
   `-camerad`, `-audiod`, `-folderwatch`, `-contactsd`, `-calendard`, `-docsign`, `-agentd`, `-voiced`, `-llm-cloud`, `-notifyd`,
   `-mesh`, `-volumed`, `-apptestd`, `-foreign`).
-- Gegenproben (Linux, 25.12.2026): ohne den Vermerk `in B`, ohne Wiederherstellung, ohne Tor, ohne Tausch, ohne Rechte je
-  Person, ohne Prüfung des Rufers wird je mindestens eine dieser Prüfungen rot.
+- **Tore unter dem Ultar-Kern** (QEMU, 25.12.2026): `LAUNCHER` (zwei Personen, sieben harte Abbrüche des Starters, niemand vor
+  der ersten Anmeldung), `APPS` und `HELFER` ALLES OK; `PERSONEN` (`tools/kern-test/personen.sh`): Stromausfall mitten im Wechsel
+  über einer Platte mit flüchtigem Schreibpuffer, 80 Zustände, davon 52 mitten in einem Wechsel – danach liegen immer genau die
+  Sachen einer Person vorn, ganz, und die der anderen weggeräumt, ganz (0 Fehler).
+- **Am Gerät** (G1, 25.12.2026, Stand 91c1bbad3): zweite Person anlegen und sofort anmelden, „Benutzer wechseln“ und „Abmelden“
+  mit der Liste der offenen Apps, getrennte Dokumente in beide Richtungen.
+- Gegenproben (Linux, 25.12.2026), jede macht mindestens eine dieser Prüfungen rot: ohne den Vermerk `in B`, ohne
+  Wiederherstellung, ohne Tor, ohne Tausch, ohne Rechte je Person, ohne Prüfung des Rufers; Tor vor der ersten Anmeldung offen;
+  Sitzungsdienst meldet „kein Konto“, ohne den Anmeldedienst zu fragen; die Sperre hebt sich nach der Frist über jedem
+  Schreibtisch; kein Dienst folgt der Person, kein Dienst hört `account.removed` oder löscht darauf; die Regeldatei weckt dafür
+  niemanden; ein Konto geht, ohne dass der Starter seine Dateien nimmt; Laufwerke und Anrufe überleben den Wechsel.
 
 ## Offen
 
