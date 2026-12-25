@@ -3,7 +3,7 @@
 //! ([`Call`], run by the app through the ports). A service that never reported stays `None`:
 //! its controls are disabled with their reason.
 
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, Output};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::DayEvent;
@@ -13,6 +13,7 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::vpn::VpnState;
+use ultar_i18n::Translator;
 
 /// Most drives kept (a bound on what a message can ask for; each is an icon on the desktop).
 pub const MAX_DRIVES: usize = 32;
@@ -278,6 +279,13 @@ impl Services {
     pub fn set_outputs(&mut self, mut outputs: Vec<(String, String, bool)>) {
         outputs.truncate(MAX_OUTPUTS);
         self.more.outputs = outputs;
+    }
+
+    /// The same from the sound service's answer: each by the name it is read with.
+    pub fn outputs_said(&mut self, outputs: Vec<Output>, tr: &Translator) {
+        let named = outputs.into_iter();
+        let named = named.map(|o| (o.id, o.name.text(tr), o.active));
+        self.set_outputs(named.collect());
     }
 
     /// The power menu's entries that work now: (suspend, restart, power off, sign out).

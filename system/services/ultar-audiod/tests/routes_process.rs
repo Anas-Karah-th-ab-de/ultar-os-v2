@@ -131,6 +131,23 @@ impl Bench {
         nodes.into_iter().map(str::to_owned).collect()
     }
 
+    /// Starts the daemon (again) with the headsets `usb`.
+    fn run_headsets(&mut self, usb: &[[&str; 4]]) {
+        let nodes = self.headsets(usb);
+        let nodes: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        self.run(&nodes);
+    }
+
+    /// The output in use, as soon as it `is` what is expected.
+    fn used(&self, is: &dyn Fn(&Output) -> bool) -> Output {
+        let used = || {
+            let outputs = self.ask(&Outputs {}).outputs;
+            outputs.into_iter().find(|o| o.active).unwrap()
+        };
+        assert!(wait_until(WAIT, || is(&used())), "{:?}", used());
+        used()
+    }
+
     fn sock(&self, who: &str) -> PathBuf {
         self.sockets.join(format!("{who}.sock"))
     }
@@ -322,20 +339,7 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     let mut b = Bench::start("routes-again");
     let jabra = |node, socket| [node, socket, "Jabra Link 380", "S-1"];
     let other = ["pcm-usb0", "1-2", "Jabra Link 380", "S-2"];
-    let run = |b: &mut Bench, usb: &[[&str; 4]]| {
-        let nodes = b.headsets(usb);
-        let nodes: Vec<&str> = nodes.iter().map(String::as_str).collect();
-        b.run(&nodes);
-    };
-    let used = |b: &Bench| {
-        let outputs = b.ask(&Outputs {}).outputs;
-        outputs.into_iter().find(|o| o.active).unwrap()
-    };
-    let now = |b: &Bench, is: &dyn Fn(&Output) -> bool| {
-        assert!(wait_until(WAIT, || is(&used(b))), "{:?}", used(b));
-        used(b)
-    };
-    run(&mut b, &[jabra("pcm-usb0", "1-2")]);
+    b.run_headsets(&[jabra("pcm-usb0", "1-2")]);
     let id = b.ask(&Outputs {}).outputs[1].id.clone();
     assert!(
         !id.contains("S-1"),
@@ -347,7 +351,7 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     done(b.call_in(Some(&id)));
 
     b.headsets(&[]);
-    now(&b, &|o| o.id == "card0");
+    b.used(&|o| o.id == "card0");
     let absent = b.ask(&Routes {}).absent;
     assert_eq!(
         (absent.len(), absent[0].name.own.as_str()),
@@ -356,7 +360,7 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
 
     // another one of the same kind in its socket, with the number its node had
     b.headsets(&[other, jabra("pcm-usb1", "2-1.4")]);
-    let again = now(&b, &|o| o.id != "card0");
+    let again = b.used(&|o| o.id != "card0");
     assert_ne!(again.id, id, "another socket");
     assert_eq!(again.name.number, 2, "two that read the same");
     let routes = b.ask(&Routes {});
@@ -367,7 +371,28 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     assert_eq!((state.output, state.volume_percent), (again.name, 35));
 
     // moved while the device was off
-    run(&mut b, &[other, jabra("pcm-usb1", "1-3")]);
-    let after = now(&b, &|o| o.id.ends_with("@1-3"));
+    b.run_headsets(&[other, jabra("pcm-usb1", "1-3")]);
+    let after = b.used(&|o| o.id.ends_with("@1-3"));
     assert_eq!(b.state().volume_percent, 35, "after {}", after.id);
+}
+
+/// Two headsets nothing tells apart, as cheap ones are: the one that stays is not taken for the
+/// chosen one that was pulled out; what comes back is.
+#[test]
+fn a_twin_that_stays_is_not_the_one_that_was_pulled_out() {
+    let mut b = Bench::start("routes-twin");
+    let twin = |node, socket| [node, socket, "USB Headset", "000000000001"];
+    let stays = twin("pcm-usb1", "1-3");
+    b.run_headsets(&[twin("pcm-usb0", "1-2"), stays]);
+    let outputs = b.ask(&Outputs {}).outputs;
+    let id = outputs[1].id.clone();
+    assert!(id.ends_with("@1-2"), "{outputs:?}");
+    let numbers: Vec<u8> = outputs.iter().map(|o| o.name.number).collect();
+    assert_eq!(numbers, [0, 0, 2]);
+    assert_eq!(b.ask(&SetOutput { id }).outcome, AudioOutcome::Done);
+
+    b.headsets(&[stays]);
+    b.used(&|o| o.id == "card0");
+    b.headsets(&[stays, twin("pcm-usb0", "1-4")]);
+    b.used(&|o| o.id.ends_with("@1-4"));
 }
