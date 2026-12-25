@@ -51,8 +51,8 @@ command -v mmdebstrap >/dev/null || fail "mmdebstrap missing"
 # the build tree runs its own compilers). The arm64 build has not been run yet.
 ARCH=$(dpkg --print-architecture)
 case "$ARCH" in
-  amd64) TRIPLET=x86_64-linux-gnu; PKG_ARCH=x86_64; LD_WORD=x86-64 ;;
-  arm64) TRIPLET=aarch64-linux-gnu; PKG_ARCH=aarch64; LD_WORD=AArch64 ;;
+  amd64) TRIPLET=x86_64-linux-gnu; PKG_ARCH=x86_64; LD_WORD=x86-64; ISA=x86_64 ;;
+  arm64) TRIPLET=aarch64-linux-gnu; PKG_ARCH=aarch64; LD_WORD=AArch64; ISA=arm64 ;;
   *) fail "amd64 or arm64 (this machine: $ARCH)" ;;
 esac
 
@@ -76,10 +76,13 @@ libopensles-standalone $GL/libopensles-standalone.git c6982620c7dadeb90220b23c57
 wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 "
 # Ultar's additions to ATL (permissions asked in the system dialog, notifications through the
-# system): tools/foreign/android-ultar, applied to the copy that is built; part of the pin
+# system, the app's name in its window): tools/foreign/android-ultar, applied to the copy that is
+# built; and the code every app needs, compiled here (boot-image.sh). Part of the pin
 ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
-[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] || fail "no $ULTAR_ADD"
-PIN=$({ echo "$SOURCES"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java; } | sha256sum | cut -c1-8)
+[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] \
+  && [ -f "$ULTAR_ADD/boot-image.sh" ] || fail "no $ULTAR_ADD"
+additions() { cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java "$ULTAR_ADD/boot-image.sh"; }
+PIN=$({ echo "$SOURCES"; additions; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
 
 fetch() { # name url commit
@@ -106,7 +109,7 @@ done
   echo "$SOURCES" | while read -r name url commit licence; do
     if [ -n "$name" ]; then echo "$name $url $(git -C "$SRC/$name" rev-parse HEAD) $licence"; fi
   done
-  echo "ultar-additions tools/foreign/android-ultar $(cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java | sha256sum | cut -c1-16) GPL-3.0-or-later"
+  echo "ultar-additions tools/foreign/android-ultar $(additions | sha256sum | cut -c1-16) GPL-3.0-or-later"
 } >"$OUT/SOURCES"
 
 # --- the build tree (its own Ubuntu, the same release as the area) ---------------------------
@@ -143,6 +146,7 @@ else
 rm -rf "$BUILD/src" "$BUILD/stage" "$BUILD/.built"
 cp -a "$SRC" "$BUILD/src"
 python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" || fail "Ultar additions to ATL"
+cp "$ULTAR_ADD/boot-image.sh" "$BUILD/src/boot-image.sh"
 cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 #!/bin/sh
 # Runs in the build tree: builds and installs everything into / and lists what came new.
@@ -182,6 +186,7 @@ meson setup builddir --prefix=/usr --libdir=$LIB --buildtype=release \
 meson compile -C builddir -j "$J" >/tmp/atl-build.log 2>&1 || { tail -40 /tmp/atl-build.log; exit 1; }
 meson install -C builddir >/dev/null
 ldconfig
+sh /src/boot-image.sh "/usr/$LIB" "$4"
 # everything installed since the stamp (by creation time: installers keep the sources'
 # modification times), without development files
 mkdir -p /stage
@@ -205,7 +210,7 @@ INSIDE
 mount -t proc proc "$BUILD/proc"
 mount --bind /dev "$BUILD/dev"
 set +e
-chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" >"$OUT/build.log" 2>&1
+chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" "$ISA" >"$OUT/build.log" 2>&1
 built=$?
 set -e
 umount "$BUILD/dev" "$BUILD/proc"
@@ -242,9 +247,19 @@ if [ ! -L "$data/lib" ] || [ "$(readlink "$data/lib")" != "$app/lib" ]; then
   ln -s "$app/lib" "$data/lib"
 fi
 export ATL_SKIP_NATIVES_EXTRACTION=1
-# ART's cache (compiled code is not mapped from noexec data: ART falls back to its interpreter/JIT)
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
 mkdir -p "$ANDROID_DATA/dalvik-cache"
+# Nothing is compiled when an app starts. What all of them need lies compiled in the component (boot-image.sh); of the
+# app itself ART would make code at every start and could not use it: its data is not executable. Without a compiler it
+# interprets the app and compiles in memory what runs often (OFFEN-PLAN 2.23).
+set -- -X -Xcompiler:/usr/bin/false
+# the language of the device (LANG as the launcher sets it, de_DE.UTF-8); without this every app spoke English
+lang=${LANG:-}
+lang=${lang%%[.@]*}
+case "$lang" in
+  "" | C | POSIX | *[!A-Za-z_]*) ;;
+  *) set -- "$@" -X "-Duser.locale=$(echo "$lang" | tr _ -)" ;;
+esac
 # location and WebView stay off: Android apps cannot reach these on this version (the service
 # answers "unavailable"; docs/archiv/integration/ultar-foreign.md)
 unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
@@ -267,9 +282,9 @@ case "$(uname -r 2>/dev/null)" in
     if [ "$room" -ge 1024 ]; then heap=-Xmx256m; else heap=-Xmx64m; fi
     # in the app's log: what an app that ran out of memory had (the person is told by the system)
     echo "ultar-apk-run: heap ${heap#-Xmx}, room below 2 GiB: $room MiB" >&2
-    exec /usr/bin/android-translation-layer -X "$heap" "$app/base.apk" -l "$act" ;;
+    set -- "$@" -X "$heap" ;;
 esac
-exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"
+exec /usr/bin/android-translation-layer "$@" "$app/base.apk" -l "$act"
 RUN
 chmod 0755 "$P/opt/ultar-android/bin/ultar-apk-run"
 depends=$(grep -v '^$' "$BUILD/stage.depends" | grep -v -- '-dev$' | paste -sd, | sed 's/,/, /g')
@@ -332,12 +347,23 @@ fi
 grep -qs 'bwrap (Ultar cell)' "$TREE/usr/bin/bwrap" \
   || fail "the Linux area has no bwrap stand-in (build it with tools/foreign/make-linux-runtime.sh)"
 
-# --- self-test: ART runs a program of its own in the area (also used on the Ultar kernel) ----
+# --- self-test: ART runs a program of its own in the area (also used on the Ultar kernel), and with
+# the code the component brings instead of making its own ("ultar-art-image component") --------
 H="$BUILD/hello"
 rm -rf "$H"; mkdir -p "$H"
 cat >"$H/Hello.java" <<'JAVA'
+import java.io.BufferedReader;
+import java.io.FileReader;
 public class Hello {
-  public static void main(String[] args) { System.out.println("ultar-art-ok " + (6 * 7)); }
+  public static void main(String[] args) throws Exception {
+    System.out.println("ultar-art-ok " + (6 * 7));
+    String image = "none";
+    try (BufferedReader maps = new BufferedReader(new FileReader("/proc/self/maps"))) {
+      for (String l = maps.readLine(); l != null; l = maps.readLine())
+        if (l.contains(" r-xp ") && l.contains("/java/dex/art/oat/")) image = "component";
+    }
+    System.out.println("ultar-art-image " + image);
+  }
 }
 JAVA
 mount -t proc proc "$BUILD/proc"
