@@ -12269,11 +12269,13 @@ name = "werkstatt-e2e"
 version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
+ "ultar-appbuilder",
  "ultar-appkit",
  "ultar-bus",
  "ultar-camstream",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-launcher",
  "ultar-office",
  "ultar-surface",
  "ultar-ui",

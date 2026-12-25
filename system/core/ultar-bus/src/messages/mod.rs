@@ -215,6 +215,7 @@ pub mod launcher;
 mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;
+mod launcher_made;
 mod launcher_opening;
 mod launcher_own;
 mod launcher_people;

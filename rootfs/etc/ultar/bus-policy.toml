@@ -933,9 +933,12 @@ pass_fd   = ["shell.wallpaper", "print.print"]
 
 [[rule]]
 # apps/ultar-appbuilder/ultar-app.toml
+# install_made: only packages it signed itself (publisher `local`), and the launcher asks an
+# administrator before a new app or one that wants more rights; it holds neither launcher.store
+# nor launcher.admin
 identity  = "app.km-code-craft.appbuilder"
 register  = ["appbuilder"]
-call      = ["launcher.install"]
+call      = ["launcher.install_made"]
 
 [[rule]]
 # apps/ultar-codewerk/ultar-app.toml

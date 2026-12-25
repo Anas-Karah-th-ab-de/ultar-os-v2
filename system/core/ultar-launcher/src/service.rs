@@ -181,6 +181,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "install" | "install_cancel" | "free_items" | "free" | "cache_items" | "cache_free"
         | "rollback" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
+        "install_made" => admins.holds(caller, "install_made"),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "person_front" | "person_end" | "person_none" => admins.holds(caller, SESSION_METHOD),
         "person_remove" => admins.holds(caller, PEOPLE_METHOD),
@@ -410,17 +411,26 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
     }
 }
 
+/// Whether the person is asked first about what `request` changes: the Store's changes and the
+/// App-Builder's.
+fn asks_first(request: &IncomingRequest, admins: &Mutex<Admins>) -> bool {
+    match request.method() {
+        "install_made" => true,
+        "install" | "uninstall" | "rollback" => {
+            let admins = lock(admins);
+            !admins.allows(request.caller()) && admins.allows_store(request.caller())
+        }
+        _ => false,
+    }
+}
+
 /// Answers one request of a caller who may ask it.
 fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
-    // the Store's changes: asked about first, on a thread of their own
-    let method = request.method();
-    if matches!(method, "install" | "uninstall" | "rollback") {
-        let admins = lock(admins);
-        if !admins.allows(request.caller()) && admins.allows_store(request.caller()) {
-            drop(admins);
-            return crate::confirm::answer(request, launcher);
-        }
+    if asks_first(&request, admins) {
+        // on a thread of its own
+        return crate::confirm::answer(request, launcher);
     }
+    let method = request.method();
     let _ = match request.method() {
         "list" | "resolve" | "candidates" | "rests" => answer_query(request, launcher),
         "history" => request.respond::<History>(|h| launcher.history(&h.app).map_err(code)),

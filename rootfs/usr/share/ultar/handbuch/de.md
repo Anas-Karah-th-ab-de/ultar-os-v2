@@ -613,7 +613,7 @@ Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge
 
 In der laufenden App liest „Tabelle einlesen“ eine Tabelle ein, die du auswählst (xlsx, ods oder csv): Die Spalten erkennt sie an ihren Namen, was es schon gibt, bleibt, und vor dem Übernehmen siehst du, wie viele Einträge neu sind und welche Zeilen nicht passen. „Mit der Kamera scannen“ liest einen Strich- oder QR-Code; beim ersten Mal fragt das System, ob die App die Kamera benutzen darf. Gibt es den Code schon, steht sein Eintrag da, sonst ein neuer mit diesem Code.
 
-Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket ist mit dem Entwicklerschlüssel dieses Geräts signiert, den ein Administrator einmal als vertrauenswürdig eintragen muss. Einen Code kannst du auch eintippen.
+Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket trägt den Schlüssel dieses Geräts: Hier installiert es, sobald ein Administrator es bestätigt; andere Geräte nehmen es nicht an. Einen Code kannst du auch eintippen.
 
 ## foreign · Apps aus anderen Systemen
 <!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->

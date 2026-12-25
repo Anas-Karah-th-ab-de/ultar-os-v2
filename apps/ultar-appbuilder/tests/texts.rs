@@ -25,6 +25,7 @@ fn all_keys() -> Vec<&'static str> {
         "appbuilder.key.id",
         "appbuilder.key.public",
         "appbuilder.key.trust",
+        "appbuilder.key.here",
     ];
     for e in [
         AppError::Io,

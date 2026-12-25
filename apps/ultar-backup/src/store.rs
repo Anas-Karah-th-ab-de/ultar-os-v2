@@ -101,3 +101,31 @@ impl Store {
         matches!(self.turn(), Err(Fault::Busy))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_run_at_a_time_and_nothing_half_is_kept() {
+        let dir = std::env::temp_dir().join(format!("ultar-backup-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store(dir.join("data"));
+        assert_eq!(store.read(), Kept::default(), "nothing there yet");
+        let turn = store.turn().unwrap();
+        assert!(store.busy());
+        assert_eq!(store.turn().err(), Some(Fault::Busy));
+        drop(turn);
+        assert!(!store.busy());
+        // only the app's own user reads the key
+        store.change(|k| k.key = Secret::new("s3")).unwrap();
+        store.change(|k| k.name = "a1".into()).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::fs::metadata(dir.join("data/backup.json")).unwrap();
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+        let kept = store.read();
+        assert_eq!((kept.name.as_str(), kept.key.show()), ("a1", "s3"));
+        assert!(!dir.join("data/backup.json.part").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -1,8 +1,9 @@
 //! Around the app: a compositor in a thread that does what it is told, and a launcher on a real bus
 //! that hands over files as the person chose them.
+#![allow(dead_code)] // each test uses its part
 
 use std::os::fd::AsFd;
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -86,6 +87,30 @@ impl Screen {
             comp.add_stream(theirs);
         });
         ours
+    }
+
+    /// Lets programs connect at `socket`, as the device's compositor does.
+    pub fn listen(&self, socket: &Path) {
+        let listener = UnixListener::bind(socket).unwrap();
+        self.ask(move |comp| comp.set_listener(listener).unwrap());
+    }
+
+    /// Asks the window to close, as its close button does.
+    pub fn close(&self) {
+        self.ask(|comp| {
+            let key = comp.state.windows.iter().find(|w| w.mapped).unwrap().key;
+            comp.state.request_close(key);
+        });
+    }
+
+    /// How many colours the window shows: a window with text has many, an empty one hardly any.
+    pub fn colours(&self) -> usize {
+        self.ask(|comp| {
+            let screen = comp.state.layout.primary().unwrap().id;
+            let picture = comp.render_reference(screen).unwrap();
+            let pixels = picture.data().iter().copied();
+            pixels.collect::<std::collections::HashSet<u32>>().len()
+        })
     }
 
     /// Whether the app's window is on the screen.

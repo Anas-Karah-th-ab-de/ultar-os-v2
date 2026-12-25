@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 use ultar_appbuilder::agent::{self, Place};
-use ultar_appbuilder::{package, AppError};
+use ultar_appbuilder::{devkey, package, AppError};
 use ultar_bus::messages::appbuilder::SERVICE;
 use ultar_bus::{BusError, Client, ClientOptions};
 
@@ -96,7 +96,9 @@ fn main() -> ExitCode {
             return ExitCode::from(77);
         }
     };
-    let installer = |path: &Path| -> Result<String, AppError> { package::install(&client, path) };
+    let installer = |path: &Path| -> Result<String, AppError> {
+        package::install(&client, path, &devkey::load_or_create(&place.data)?)
+    };
     let idle = idle();
     loop {
         match endpoint.recv_timeout(idle) {

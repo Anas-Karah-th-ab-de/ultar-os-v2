@@ -613,7 +613,7 @@ The app runs like any other in its own cell, without network; its entries stay i
 
 In the running app, "Read a sheet" reads a spreadsheet you choose (xlsx, ods or csv): it knows the columns by their names, what is there already stays, and before you take it over you see how many entries are new and which lines do not fit. "Scan with the camera" reads a bar code or QR code; the first time the system asks whether the app may use the camera. If the code is there already, its entry is shown, otherwise a new one with this code.
 
-Known limit: this is tested on Linux (templates, extending, building, the app's window, importing a sheet, scanning a code with a simulated camera); it has not run on the device yet. The package is signed with this device's developer key, which an administrator must mark as trusted once. You can also type a code.
+Known limit: this is tested on Linux (templates, extending, building, the app's window, importing a sheet, scanning a code with a simulated camera); it has not run on the device yet. The package carries the key of this device: it installs here once an administrator confirms it; other devices do not accept it. You can also type a code.
 
 ## foreign · Apps from other systems
 <!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->

@@ -12,7 +12,9 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 ultar-appkit = { path = "../../apps/ultar-appkit", features = ["gui"] }
+ultar-appbuilder = { path = "../../apps/ultar-appbuilder" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-launcher = { path = "../../system/core/ultar-launcher" }
 ultar-camstream = { path = "../../system/core/ultar-camstream" }
 ultar-compositor = { path = "../../platform/ultar-compositor" }
 ultar-office = { path = "../../apps/ultar-office" }

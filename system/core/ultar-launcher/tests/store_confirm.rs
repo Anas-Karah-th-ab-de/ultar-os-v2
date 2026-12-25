@@ -3,7 +3,8 @@
 //! removal wait for an administrator in the system dialog (`sysdialog.authenticate`, here a
 //! stand-in that answers as told); a declined question leaves everything as it was. An
 //! update without new rights goes through without a question; the administrator is never
-//! asked.
+//! asked. The App-Builder installs what this device made, in the same way and nothing else
+//! (`launcher.install_made`, OFFEN-PLAN 11.13).
 
 mod common;
 
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    History, Install, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP,
+    History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP,
 };
 use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
@@ -34,6 +35,10 @@ register = ["sysdialog"]
 [[rule]]
 identity = "system.admin"
 call = ["launcher.*"]
+
+[[rule]]
+identity = "app.km-code-craft.appbuilder"
+call = ["launcher.install_made"]
 
 [[rule]]
 identity = "app.store"
@@ -105,6 +110,7 @@ struct Setup {
     world: World,
     answers: Arc<Dialog>,
     store: Client,
+    builder: Client,
     life: Lifecycle,
     serving: std::thread::JoinHandle<()>,
     broker: Broker,
@@ -118,6 +124,7 @@ fn setup(tag: &str) -> Setup {
         .listen(&world.path("dialog.sock"), fixed("system.sysdialog"))
         .listen(&world.path("admin.sock"), fixed("system.admin"))
         .listen(&world.path("store.sock"), fixed("app.store"))
+        .listen(&world.path("builder.sock"), fixed("app.km-code-craft.appbuilder"))
         .start()
         .unwrap();
     let answers = Arc::new(Dialog::default());
@@ -139,6 +146,7 @@ fn setup(tag: &str) -> Setup {
         .call(&List {}, Duration::from_secs(1))
         .is_ok()));
     Setup {
+        builder: client(&world, "builder.sock"),
         world,
         answers,
         store,
@@ -309,4 +317,96 @@ fn the_store_goes_back_to_the_version_before_only_after_a_question() {
     s.life.request_stop(StopCause::Request);
     drop(s.broker);
     s.serving.join().unwrap();
+}
+
+/// A package with this id and version, signed with the private key `key`.
+fn signed(s: &Setup, (id, version): (&str, &str), rights: &str, key: &str) -> String {
+    let names = "[form]\nnames = { ar = \"المخزن\", en = \"Stock\" }\n";
+    let text = format!(
+        "id = \"{id}\"\nversion = \"{version}\"\nkind = \"native\"\nname = \"app.stock.name\"\n\
+         exec = \"{}\"\nargs = [\"run\"]\n[permissions]\n{rights}\n{names}",
+        common::TESTAPP
+    );
+    let name = format!("{id}-{version}-{}", &key[..8]);
+    s.world.sign_with(&name, &text, key)
+}
+
+/// The App-Builder's call for a package and the public key it names.
+fn made(package: &str, key: &str) -> InstallMade {
+    InstallMade {
+        package: package.to_owned(),
+        key: key.to_owned(),
+    }
+}
+
+fn times(s: &Setup) -> usize {
+    s.answers.asked.load(Ordering::SeqCst)
+}
+
+/// Asked first, and the question says that this device made the app; a no installs nothing.
+#[test]
+fn an_app_this_device_made_is_installed_after_a_question() {
+    let s = setup("made-here");
+    let (own, public) = ultar_pkg::keygen();
+    let first = signed(&s, ("local.stock", "1.0.0"), "", &own);
+    assert!(declined(s.builder.call(&made(&first, &public), common::WAIT)));
+    let asked = s.answers.last.lock().unwrap().clone().unwrap();
+    assert_eq!(asked.app_id, "app.km-code-craft.appbuilder");
+    assert_eq!(asked.action.key, "launcher.confirm.made");
+    assert_eq!(shown(&s.answers), ["المخزن", "local.stock", "1.0.0"]);
+    assert_eq!(version_of(&s.store, "local.stock"), None);
+    s.answers.yes.store(true, Ordering::SeqCst);
+    let reply = s.builder.call(&made(&first, &public), common::WAIT).unwrap();
+    assert_eq!((reply.app.as_str(), reply.profile.as_str()), ("local.stock", "app.standard"));
+
+    // the same key again: no question without new rights, one with them
+    s.answers.yes.store(false, Ordering::SeqCst);
+    let second = signed(&s, ("local.stock", "1.1.0"), "", &own);
+    s.builder.call(&made(&second, &public), common::WAIT).unwrap();
+    assert_eq!(times(&s), 2);
+    let more = signed(&s, ("local.stock", "1.2.0"), "bus = [\"launcher.pick\"]", &own);
+    assert!(declined(s.builder.call(&made(&more, &public), common::WAIT)));
+    // another key never takes the app over, whatever the person would say
+    s.answers.yes.store(true, Ordering::SeqCst);
+    let (thief, thiefs) = ultar_pkg::keygen();
+    let stolen = signed(&s, ("local.stock", "2.0.0"), "", &thief);
+    assert!(s.builder.call(&made(&stolen, &thiefs), common::WAIT).is_err());
+    assert_eq!(version_of(&s.store, "local.stock").as_deref(), Some("1.1.0"));
+}
+
+/// The key given with a package makes nothing trusted: not another id, not a language pack, not a
+/// package of somebody else, and not the same key by another way.
+#[test]
+fn the_app_builder_installs_nothing_but_apps_of_this_device() {
+    let s = setup("made-only");
+    s.answers.yes.store(true, Ordering::SeqCst);
+    let (own, public) = ultar_pkg::keygen();
+    let (_, others) = ultar_pkg::keygen();
+    let local = signed(&s, ("local.stock", "1.0.0"), "", &own);
+    let language = "id = \"fr\"\nname = \"fr\"\nversion = \"1.0.0\"\nkind = \"locale\"\n";
+    let refused = [
+        (local.clone(), others.clone()),
+        (local.clone(), "no key".to_owned()),
+        (signed(&s, ("acme.stock", "1.0.0"), "", &own), public.clone()),
+        (signed(&s, ("stock", "1.0.0"), "", &own), public.clone()),
+        (signed(&s, ("store.good", "1.0.0"), "", &s.world.store_key), s.world.store_pub.clone()),
+        (s.world.sign_with("language", language, &own), public.clone()),
+    ];
+    for (package, key) in &refused {
+        let answer = s.builder.call(&made(package, key), common::WAIT);
+        assert!(answer.is_err() && !declined(answer), "{package}");
+    }
+    assert_eq!(times(&s), 0, "nobody is asked about what is refused anyway");
+    // the App-Builder has no other way, and nobody else has this one
+    let denied = |e: BusError| matches!(e, BusError::Remote(ErrorCode::PermissionDenied));
+    let other_way = s.builder.call(&install(local.clone()), common::WAIT);
+    assert!(denied(other_way.unwrap_err()));
+    let stranger = s.store.call(&made(&local, &public), common::WAIT);
+    assert!(denied(stranger.unwrap_err()));
+    // and once such an app is installed, its key opens no other door
+    s.builder.call(&made(&local, &public), common::WAIT).unwrap();
+    let next = signed(&s, ("local.other", "1.0.0"), "", &own);
+    assert!(s.store.call(&install(next), common::WAIT).is_err());
+    assert_eq!(times(&s), 1);
+    assert!(!s.world.path("state/own-key").exists());
 }
