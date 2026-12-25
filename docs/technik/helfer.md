@@ -114,11 +114,13 @@ Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig hei�
 |---|---|---|---|---|---|
 | Qwen3.6 35B-A3B Q4_K_XL | 22,9 GB | Grafik | 36 von 36 in zwei Läufen | 54 von 56 | 3–7 s |
 | Ministral 3 3B Q4_K_M | 2,1 GB | 4,6 GB | 18 (6 von 6 · 6 von 6 · 6 von 6) | 26 (8 von 10 · 8 von 8 · 10 von 10) | 13–17 s |
-| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | @QWEN3@ | 16 s |
+| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | nicht zu Ende | 16 s |
 | Qwen2.5 0,5B Q4_K_M | 0,4 GB | – | 9 | – | 19 s |
 
 Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2, 4 Fäden neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
-große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026.
+große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026. Bei den schwereren Anfragen verlor sich Qwen3 1,7B in langen Ketten von
+Schritten; neben den Bauten lief dabei die Zeit ab.
+
 - **Arabisch:** Ministral trifft die Werkzeuge besser, schreibt aber holprig, mischt Schriften und gab einmal eine richtige Fundstelle
   falsch wieder. Qwen3 1,7B schreibt sauberer, trifft deutsche Befehle aber nur zur Hälfte. Vorgabe ist Ministral: Ein falsches
   Werkzeug wiegt schwerer als ein holpriger Satz, und Handlungen und Zustände sagt der Helfer dann mit eigenen Worten an.
@@ -146,7 +148,8 @@ zeichnen. Bis 16 Spalten, also auch beim Erzeugen, bleibt es bei den Kernen je S
 | Qwen4 35B-A3B, Prompt mit 512 Token | 60 Token/s | 209 Token/s |
 | Fehler der Logits gegen die CPU-Referenz (`gcheck --kv32`): Qwen3.6 mit 767, Qwen4 mit 128 Token | 1,2e-6, 1,3e-6 | 1,3e-6, 1,3e-6 |
 
-@Q4LANG@
+Bei Qwen4 lagen breite und schmale Blöcke nach 767 Token um höchstens 3,8 % des größten Logits auseinander; das wahrscheinlichste
+Token war in 8 von 8 Schritten gleich, ebenso 48 erzeugte Token, mit und ohne Vorhersage.
 
 **Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
 Q8_0-Matrizen je Schicht (`qkv`, 4 % bei zwei, 50–63 % bei fünf Spalten), `ssm_out` und der geteilte Experte werden langsamer.
