@@ -137,7 +137,7 @@ foto ringe
 root! usettings set assistant.enabled true && usettings set assistant.act true && usettings set appearance.theme dark
 frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
 warte =Bestätigen :: 60
-da alle 5 Minuten
+da alle 5 | 5 Minuten
 da Farbwelt
 fehlt setting_set
 foto frage

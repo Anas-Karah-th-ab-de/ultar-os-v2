@@ -16,6 +16,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+                         (`da a | b`: eines von beiden, etwa wenn der Satz an verschiedenen Stellen umbrechen kann)
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   gilt <a> = <b> :: <schritt>   den Schritt nur, wenn beides gleich ist, etwa ein {name} aus `merke`
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
@@ -375,7 +376,7 @@ def lauf(datei, marken):
             elif w == "pause": time.sleep(float(r))
             elif w == "foto": foto(f"{ab}-{r}"); sag(f"   foto {ab}-{r}")
             elif w in ("da", "fehlt"):
-                f = funde(r); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
+                f = next((g for g in map(funde, r.split(" | ")) if g), []); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("frage", "bild"): sag(f"   {w} {r} -> {frage(r, 'enter' if w == 'frage' else 'super+shift+h'):.0f} s")
             elif w == "fertig": sag(f"   fertig nach {fertig(r or 900, 20):.0f} s")
