@@ -273,6 +273,15 @@ rot = 'FAIL  slow disk: the machine was not restarted for it'
 
 [[probe]]
 tor = ["PANIK-TEST"]
+fehler = "the first processor waits for another one that stores a large file, and nobody reads the keyboard and the network"
+datei = "kernel/ultar-kern/src/paging/mark.rs"
+alt = 'crate::proc::between::standing(&mut next);'
+neu = 'next += 1;'
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: keys and the network reach the other programs'
+
+[[probe]]
+tor = ["PANIK-TEST"]
 fehler = "a core that waits for one that hangs counts as at work as long as any disk does"
 datei = "kernel/ultar-kern/src/wachhund.rs"
 alt = 'let done = DONE[other % DONE.len()].load(Ordering::Relaxed);'

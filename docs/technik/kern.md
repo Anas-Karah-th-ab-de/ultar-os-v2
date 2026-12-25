@@ -95,7 +95,8 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 Hängt der erste Prozessor, startet der Wachhund des Chipsatzes das Gerät nach 60 bis 120 Sekunden neu (`wachhund.rs`). Als Lebenszeichen gelten
 der Zeitgeber und jede fertige Anfrage an eine Platte, auch während der erste Prozessor nur auf den schreibenden wartet: Eine große
-Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu.
+Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu. Tastatur, Zeiger und Netz
+bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`proc/between.rs`).
 
 ## Belegt und offen
 
