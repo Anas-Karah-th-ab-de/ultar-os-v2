@@ -324,11 +324,11 @@ fn with_the_cable_up_and_wifi_idle_no_page_borrows_from_the_other_interface() {
 /// [`cable_up_wifi_idle`] with Wi-Fi connected: Wi-Fi 5 at 80 MHz on channel 36, WPA2.
 fn wifi_connected() -> NetState {
     NetState {
-        ssid: Some("Code-Craft-tech".into()),
+        ssid: Some("Musternetz".into()),
         signal_percent: Some(78),
         wifi_link: Some(wlan()),
         wifi_radio: Some(WifiRadio {
-            bssid: "34:0a:33:f5:3a:d8".into(),
+            bssid: "02:00:00:00:00:d8".into(),
             frequency_mhz: 5180,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::Ac),
@@ -346,13 +346,13 @@ fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
         // the security type in the page's language (Arabic: "WPA2 الشخصي")
         let wpa2 = tr(lang, "app.settings.status.net.security.wpa2");
         for own in [
-            "Code-Craft-tech",
+            "Musternetz",
             "Wi-Fi 5 (802.11ac)",
             wpa2.as_str(),
             "80 MHz",
             "866 Mbit/s",
             "78 %",
-            "34:0a:33:f5:3a:d8",
+            "02:00:00:00:00:d8",
             "10.20.30.40/24",
             "10.20.30.1",
         ] {
@@ -380,10 +380,10 @@ fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
         }
         let net = page(&state, lang, "network");
         for other in [
-            "Code-Craft-tech",
+            "Musternetz",
             "802.11ac",
             "866 Mbit/s",
-            "34:0a:33",
+            "02:00:00",
             "10.20.30.40",
             "WPA2",
         ] {
@@ -398,21 +398,21 @@ fn the_radio_details_stay_away_while_wifi_is_not_connected() {
     // a stale radio record next to an idle link (the service clears it; the page must not rely on that)
     let state = NetState {
         wifi_radio: Some(WifiRadio {
-            bssid: "34:0a:33:f5:3a:d7".into(),
+            bssid: "02:00:00:00:00:d7".into(),
             frequency_mhz: 2412,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::N),
             width_mhz: Some(20),
         }),
-        ssid: Some("Code-Craft-tech".into()),
+        ssid: Some("Musternetz".into()),
         signal_percent: Some(90),
         ..cable_up_wifi_idle()
     };
     let wifi = page(&state, Lang::En, "wifi");
     for stale in [
         "802.11n",
-        "34:0a:33",
-        "Code-Craft-tech",
+        "02:00:00",
+        "Musternetz",
         "90 %",
         "20 MHz",
         "WPA2",
