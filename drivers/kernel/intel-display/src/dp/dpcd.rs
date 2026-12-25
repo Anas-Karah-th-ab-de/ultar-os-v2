@@ -85,6 +85,8 @@ pub struct Caps {
     /// The rates a built-in panel lists itself (port clock in kHz), each at its place in the list; 0: no such place,
     /// or a rate the PHY does not make.
     pub rates: [u32; 8],
+    /// Bits per colour to send: 8, or 6 where the monitor's EDID says it has no more (built-in panels).
+    pub bpc: u8,
 }
 
 impl Caps {
@@ -119,6 +121,7 @@ impl Caps {
                 eq,
             ),
             rates: [0; 8],
+            bpc: 8,
         })
     }
 
@@ -239,7 +242,8 @@ mod tests {
                 tps3: true,
                 tps4: false,
                 aux_rd_interval_us: (100, 400),
-                rates: [0; 8]
+                rates: [0; 8],
+                bpc: 8
             }
         );
         d[0x0e] = 0x82;

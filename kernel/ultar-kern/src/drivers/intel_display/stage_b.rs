@@ -56,7 +56,7 @@ impl Device {
             timing,
             plane: cfg,
             caps,
-            bpc: 8,
+            bpc: caps.bpc,
             wiring: o.wiring,
             panel: o.panel,
         };
@@ -143,7 +143,7 @@ impl Device {
             timing: rt.timing,
             plane,
             caps,
-            bpc: 8,
+            bpc: caps.bpc,
             wiring: self.wiring_of(rt.port),
             panel: self.is_panel(rt.port),
         })

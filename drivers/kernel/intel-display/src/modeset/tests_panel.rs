@@ -83,6 +83,19 @@ fn lights_the_panel_and_turns_it_off_again() {
 }
 
 #[test]
+fn a_panel_with_six_bits_per_colour_gets_six_and_dithering() {
+    let mut n = Notebook::new();
+    n.m.bpc = 6;
+    // three quarters of the data: the next rate below carries it
+    let cfg = enable_dp(&mut n.s, &n.m).unwrap();
+    assert_eq!((cfg.rate, cfg.lanes), (216_000, 2));
+    let func = n.s.get(ddi::func_ctl(0));
+    assert_eq!(ddi::bpc_from_bits(func), 6);
+    assert_eq!(n.s.get(pipe(0, regs::PIPE_MISC)), 0x50);
+    assert_eq!(n.s.get(ddi::msa_misc(0)), ddi::msa_misc_bits(6));
+}
+
+#[test]
 fn a_mode_beyond_the_panel_touches_nothing() {
     let Notebook { mut s, mut m, .. } = Notebook::new();
     m.timing.clock *= 2;

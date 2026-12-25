@@ -184,6 +184,7 @@ mod tests {
             tps4,
             aux_rd_interval_us: (100, 400),
             rates: [0; 8],
+            bpc: 8,
         }
     }
 

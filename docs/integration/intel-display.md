@@ -103,7 +103,8 @@ sequence without the Type-C part. `phy/c10.rs` has the PLL words for the four ra
 3.24, 4.32 and 6.75 Gbit/s, which only panels name; lane 0 leads, the lanes sleep in P2PG instead of P4PG, and a panel
 gets less boost than a socket at 5.4/8.1 Gbit/s. A panel of eDP 1.4 lists its rates itself (`SUPPORTED_LINK_RATES`) and
 may name no highest one: `dpcd::Caps::parse_panel` reads the list, the link is chosen from it, and training writes the
-place of the rate (`LINK_RATE_SET`) with `LINK_BW_SET` 0. `modeset/tests_panel.rs` runs it from the list to the picture
+place of the rate (`LINK_RATE_SET`) with `LINK_BW_SET` 0. A panel whose EDID names six bits per colour gets six, with
+dithering (`PIPE_MISC`); monitors at a socket get eight as before. `modeset/tests_panel.rs` runs it from the list to the picture
 and back. A screen is switched off only if the driver can light it again (`Device::comes_back`): not HDMI on ports A/B,
 not HDMI above 340 MHz that the firmware lit, not a mode it could not read.
 
@@ -350,7 +351,7 @@ turns it off (not because of a reset).
   (`disable_reports_a_port_that_does_not_go_idle`). Kernel-side logic moved into the crate where it is pure and tested:
   window choice (`Window::in_aperture/above_firmware`), buffer release (`optin::releasable`), EDID extension rewrite
   (`edid::claim_extensions`), opt-in parsing (`optin`), raw VBT bounds (`vbt::raw_vbt_range`).
-* Since 25.12.2026 (sound, panel, rest, C10): **211 unit tests**, all pass; counter-tests on a copy (wrong sleep state,
+* Since 25.12.2026 (sound, panel, rest, C10): **213 unit tests**, all pass; counter-tests on a copy (wrong sleep state,
   no `LINK_RATE_SET`, no boost, one wrong PLL word, a rate no PHY makes, the panel's list not read) each turn red.
 * Thunderbolt branch (04.12.2026, §3a): **167 unit tests**, 26 of them new – `tc` (mode from the live status incl. the
   captured Beelink `SDEISR`, connect on both routes, change DP-alt ↔ Thunderbolt, time-out, mode tracker, fate of a lit

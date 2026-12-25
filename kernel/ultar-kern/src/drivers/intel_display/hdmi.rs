@@ -58,7 +58,9 @@ impl Device {
     pub fn link_of(&mut self, o: Output) -> Option<Link> {
         let pr = self.probe(o);
         if let Some(c) = pr.caps.filter(|_| o.dp) {
-            return Some(Link::Dp(c));
+            // (monitors at a socket got 8 on every machine so far and take them)
+            let six = o.panel && pr.edid.as_deref().and_then(edid::colour_bits) == Some(6);
+            return Some(Link::Dp(dpcd::Caps { bpc: if six { 6 } else { 8 }, ..c }));
         }
         if o.hdmi && pr.connected {
             let e = pr.edid?;

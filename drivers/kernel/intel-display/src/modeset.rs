@@ -27,7 +27,7 @@ pub struct DpModeset {
     pub plane: PlaneConfig,
     /// Sink capabilities.
     pub caps: dpcd::Caps,
-    /// Bits per colour (8).
+    /// Bits per colour ([`dpcd::Caps::bpc`]).
     pub bpc: u8,
     /// How the board wires the port (whether the PCH pin counts for the port's mode).
     pub wiring: Wiring,
@@ -233,7 +233,7 @@ fn enable_pipe<H: Hw>(hw: &mut H, m: &DpModeset, cfg: link::LinkConfig) -> Resul
     hw.write(trans(t, regs::LINK_M1), mn.link_m);
     hw.write(trans(t, regs::LINK_N1), mn.link_n);
     hw.write(ddi::msa_misc(t), ddi::msa_misc_bits(m.bpc));
-    hw.write(pipe(t, regs::PIPE_MISC), 0);
+    hw.write(pipe(t, regs::PIPE_MISC), regs::pipe_misc(m.bpc));
     let lat = wm::read_latency(hw);
     let cpp = plane::bytes_per_pixel(m.plane.format).ok_or(Error::Invalid("pixel format"))?;
     let pw = wm::level0(
