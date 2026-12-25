@@ -12,12 +12,13 @@ use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::call::{CallState, Cellular, Emergency};
 use ultar_bus::messages::lock::{Lock, SERVICE};
 use ultar_bus::messages::security::SecurityFacts;
-use ultar_bus::messages::settings::Changed;
+use ultar_bus::messages::settings::{Changed, Get};
 use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::messages::{power, session};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_lock_core::notes::{Follow, Waiting};
+use ultar_lock_core::prefs::{self, LockPrefs};
 
 /// How long one call may take.
 const CALL: Duration = Duration::from_secs(3);
@@ -81,14 +82,27 @@ impl LockLink {
         self.notes.poll()
     }
 
-    /// Reads the look once (start).
-    pub fn read_look(&self, look: &mut super::look::Follow) {
+    /// Reads the settings once (start): the look, and what the shared lock screen follows
+    /// (time zone, sign-in, parental window).
+    pub fn read_settings(&self, look: &mut super::look::Follow, prefs: &mut LockPrefs) {
         look.read(&self.client);
+        for key in prefs::KEYS {
+            let reply = self.client.call(&Get { key: key.into() }, CALL);
+            let Some(value) = reply.ok().and_then(|r| r.value) else {
+                break;
+            };
+            prefs.on_changed(key, &value);
+        }
     }
 
-    /// Follows the look; `true` when it changed.
-    pub fn poll_look(&self, look: &mut super::look::Follow) -> bool {
-        look.poll(&self.changed)
+    /// Follows them; `true` when one changed.
+    pub fn poll_settings(&self, look: &mut super::look::Follow, prefs: &mut LockPrefs) -> bool {
+        let mut changed = false;
+        while let Some(Ok(Some(c))) = self.changed.as_ref().map(|s| s.try_recv()) {
+            changed |= look.apply(&c.key, &c.value);
+            changed |= prefs.on_changed(&c.key, &c.value);
+        }
+        changed
     }
 
     /// The last `security.state`, when a new one came.

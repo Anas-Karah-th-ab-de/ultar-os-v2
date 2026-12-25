@@ -29,6 +29,8 @@ pub(super) fn teardown(b: &mut Bound) {
     let how = reset::reset(d, pending || crate::iommu::stopped(dev).is_some());
     let back = how == ultar_iommu::stop::Reset::None || reset::back(d);
     let decision = decide(Seen { pending, reset: how, back });
+    // (its buffers leave the domain it really is in, OFFEN-PLAN 7.27)
+    crate::iommu::returned(dev);
     // 2. its vectors and bridges
     let inner = core::mem::take(&mut *b.inner.lock());
     for &v in &inner.vectors {

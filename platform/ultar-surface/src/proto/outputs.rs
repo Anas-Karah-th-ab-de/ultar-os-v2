@@ -148,6 +148,8 @@ pub struct OutputDetails {
     pub current: OutputMode,
     /// Every mode it offers (at most [`MAX_OUTPUT_MODES`]).
     pub modes: Vec<OutputMode>,
+    /// What it can do with its picture.
+    pub picture: super::OutputPicture,
 }
 
 impl OutputDetails {
@@ -165,6 +167,7 @@ impl OutputDetails {
         let n = self.modes.len().min(MAX_OUTPUT_MODES);
         w.u8(n as u8);
         self.modes[..n].iter().for_each(|m| m.encode(w));
+        self.picture.encode(w);
     }
 
     pub(crate) fn decode(r: &mut Reader<'_>) -> Result<OutputDetails, WireError> {
@@ -187,6 +190,7 @@ impl OutputDetails {
         let modes = (0..n)
             .map(|_| OutputMode::decode(r))
             .collect::<Result<_, _>>()?;
+        let picture = super::OutputPicture::decode(r)?;
         Ok(OutputDetails {
             id,
             connector,
@@ -196,6 +200,7 @@ impl OutputDetails {
             preferred,
             current,
             modes,
+            picture,
         })
     }
 }
@@ -406,6 +411,13 @@ mod tests {
             preferred: mode(1920, 1080),
             current: mode(1280, 720),
             modes: vec![mode(1920, 1080), mode(1280, 720)],
+            picture: super::super::OutputPicture {
+                brightness: Some(300),
+                primaries: Some([(655, 338), (307, 614), (154, 61), (320, 337)]),
+                gamma_centi: 220,
+                hdr_display: true,
+                hdr_plane: false,
+            },
         };
         let mut w = Writer::new(1);
         d.encode(&mut w);

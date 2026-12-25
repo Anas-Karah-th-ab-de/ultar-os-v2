@@ -77,6 +77,8 @@ struct Q {
     cq_db: u64,
     /// Queue id (0 = admin): completions must name it (`ultar_ringe::nvme`).
     qid: u16,
+    /// The controller's registers (a drive that was pulled out reads all ones there).
+    bar: u64,
 }
 
 struct Nvme {
@@ -199,8 +201,9 @@ impl Q {
             let c = self.cq + self.cq_head as u64 * 16;
             let (phase, irq) = (self.phase, self.irq);
             let there = || (rd::<u16>(c + 14) & 1 == 1) == phase;
-            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
-            if !done {
+            let over = start::vorbei(self.bar, there);
+            let done = if irq { LINE.wait(end, over) } else { poll(end, over) };
+            if !done || !there() {
                 break;
             }
             let dw3 = r32(c + 12);
@@ -251,8 +254,9 @@ impl Q {
             // longer than to its next timer tick, and reads the queue itself after every wake-up
             // (a lost interrupt costs time, the time limit below still ends the wait); the
             // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
-            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
-            if !done {
+            let over = start::vorbei(self.bar, there);
+            let done = if irq { LINE.wait(end, over) } else { poll(end, over) };
+            if !done || !there() {
                 break;
             }
             let entry = einordnen(r32(c), r32(c + 8), r32(c + 12), cid, self.qid, QN);
@@ -356,7 +360,7 @@ impl Driver for Drv {
             slot.store(0, Ordering::Relaxed);
         }
         w32(bar + 0x14, (r32(bar + 0x14) & !(3 << 14)) | (1 << 14));
-        poll(crate::arch::uptime_ms() + 3000, || (r32(bar + 0x1c) >> 2) & 3 == 2);
+        poll(crate::arch::uptime_ms() + 3000, || (r32(bar + 0x1c) >> 2) & 3 == 2 || start::weg(bar));
         if start::aus(bar) {
             Ok(())
         } else {

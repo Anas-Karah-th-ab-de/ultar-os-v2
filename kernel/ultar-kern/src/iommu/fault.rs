@@ -178,7 +178,7 @@ fn handle(f: Fault, action: Action) {
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
     LAST_REASON.store(f.reason, Ordering::Relaxed);
     let message = ultar_iommu::irte::fault_reason(f.reason).or(ultar_iommu::amd::reason(f.reason).filter(|_| f.reason & ultar_iommu::amd::REASON_INTERRUPT != 0));
-    if message.is_none() && action != Action::Stop {
+    if message.is_none() && !super::kontext::on_fault(b, d, func) && action != Action::Stop {
         // a device of a driver process that goes on faulting: the process ends and starts again
         crate::svcdev::pci::dma_fehler(b, d, func);
     }

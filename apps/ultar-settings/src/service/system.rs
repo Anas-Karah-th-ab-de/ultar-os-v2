@@ -23,6 +23,9 @@ pub struct AppEntry {
     pub version: String,
     /// Declared permissions: name, granted.
     pub permissions: Vec<(String, bool)>,
+    /// What it does without a window, and how often it woke since it was started (`None`: it
+    /// does not run, or this device puts no apps to sleep).
+    pub rest: Option<(launcher::Rest, u32)>,
 }
 
 /// How full the device's own storage or a mounted drive is.
@@ -44,6 +47,8 @@ pub struct Drive {
 pub trait SystemPort {
     /// The developer access (Sharing › Developer access).
     fn ssh(&mut self) -> &mut dyn super::ssh::SshPort;
+    /// The test mode for one's own applications (Sharing › Test your application).
+    fn app_test(&mut self) -> &mut dyn super::app_test::AppTestPort;
     /// The local users.
     fn users(&mut self) -> PortResult<Vec<LocalUser>>;
     /// Adds a user of `kind` (the Users page proposes `users.new_kind`); the users afterwards.
@@ -88,6 +93,7 @@ pub struct BusSystem {
     /// `account.users`.
     told: Option<TypedSubscription<users::LocalUsers>>,
     ssh: super::ssh::BusSsh,
+    app_test: super::app_test::BusAppTest,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -113,6 +119,7 @@ impl BusSystem {
     pub fn new(client: Client) -> BusSystem {
         BusSystem {
             ssh: super::ssh::BusSsh::new(&client),
+            app_test: super::app_test::BusAppTest::new(&client),
             told: client.subscribe::<users::LocalUsers>().ok(),
             client,
             auto_login: false,
@@ -138,6 +145,10 @@ impl BusSystem {
 impl SystemPort for BusSystem {
     fn ssh(&mut self) -> &mut dyn super::ssh::SshPort {
         &mut self.ssh
+    }
+
+    fn app_test(&mut self) -> &mut dyn super::app_test::AppTestPort {
+        &mut self.app_test
     }
 
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
@@ -234,6 +245,8 @@ impl SystemPort for BusSystem {
         // A launcher that does not answer for one app is not asked for the others: the page
         // opens at once instead of waiting a timeout per app (UI-UMBAU N10).
         let mut answers = true;
+        let rests = call(&self.client, &launcher::Rests {}, CALL_TIMEOUT);
+        let rests = rests.ok().filter(|r| r.enabled).map_or_else(Vec::new, |r| r.apps);
         for app in list.apps.into_iter().take(MAX_APPS_SHOWN) {
             let ask = launcher::Permissions {
                 app: app.app.clone(),
@@ -245,7 +258,9 @@ impl SystemPort for BusSystem {
             } else {
                 Vec::new()
             };
+            let rest = rests.iter().find(|r| r.app == app.app);
             apps.push(AppEntry {
+                rest: rest.map(|r| (r.rest, r.wakes)),
                 id: app.app,
                 version: app.version,
                 permissions: declared.into_iter().map(|p| (p.name, p.granted)).collect(),

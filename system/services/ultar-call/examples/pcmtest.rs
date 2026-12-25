@@ -1,18 +1,97 @@
 //! Test of the sound card's running streams on the Ultar kernel (`/dev/ultar/pcm`, right `sound`):
 //! plays 2 s of a 440 Hz tone through the output ring at the pace of the card and records at the
-//! same time. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered).
+//! same time. Before that the two directions by themselves: a descriptor that only plays runs no
+//! microphone. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered, and
+//! the node says where the sound is: `PCM_POSITION`).
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
-//! nothing; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
+//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
 //! – the card must play it on both – and switches it off again).
 
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::{Duration, Instant};
+use ultar_hal_linux::sound::node::{self, Position};
+
+/// Most the node may hold: 200 ms a writer may be ahead, 50 ms of silence in front of the first
+/// sound, 48 ms of packets on their way to a USB card, and what this program lags (frames).
+const HOLDS_MOST: u64 = 9600 + 2400 + 2304 + 960;
+
+/// What the node said about its places while the tone played.
+#[derive(Default)]
+struct Places {
+    first: Option<(Instant, Position)>,
+    last: Option<(Instant, Position)>,
+    asked: u32,
+    silent: u32,
+    /// Longest queue in front of the speaker, and the least and most of `played - recorded`.
+    longest: u64,
+    apart: Option<(i64, i64)>,
+    wrong: Option<String>,
+}
+
+impl Places {
+    /// One look; `(sent, got)`: frames this program wrote and read so far.
+    fn look(&mut self, f: &std::fs::File, sent: u64, got: u64) {
+        let Ok(p) = node::position(f) else {
+            self.silent += 1;
+            return;
+        };
+        let now = Instant::now();
+        self.asked += 1;
+        self.longest = self.longest.max(p.written.saturating_sub(p.played));
+        if let Some((_, before)) = self.last {
+            if p.written < before.written || p.played < before.played || p.read < before.read {
+                self.wrong = Some(format!("the places went back: {before:?} -> {p:?}"));
+            }
+        }
+        if p.written < sent || p.read < got || p.recorded < p.read {
+            self.wrong = Some(format!("{p:?} with {sent} written and {got} read"));
+        }
+        if self.first.is_some_and(|(at, _)| at.elapsed() > Duration::from_millis(500)) {
+            let apart = p.played as i64 - p.recorded as i64;
+            let (lo, hi) = self.apart.unwrap_or((apart, apart));
+            self.apart = Some((lo.min(apart), hi.max(apart)));
+        }
+        self.first.get_or_insert((now, p));
+        self.last = Some((now, p));
+    }
+
+    /// Says what was seen; `false`: the places are not those of a running card.
+    fn verdict(&self, output_only: bool) -> bool {
+        let (Some((t0, a)), Some((t1, b))) = (self.first, self.last) else {
+            println!("PCM: FEHLER the node never said where it is");
+            return false;
+        };
+        let rate = (b.played - a.played) as f64 / (t1 - t0).as_secs_f64().max(0.001);
+        let (lo, hi) = self.apart.unwrap_or_default();
+        println!(
+            "PCM: places: played {rate:.0} frames/s, queue at most {} ms, played - recorded {lo}..{hi}, {} looks, {} unanswered",
+            self.longest / 48,
+            self.asked,
+            self.silent
+        );
+        if let Some(w) = &self.wrong {
+            println!("PCM: FEHLER {w}");
+        }
+        // (a card that records nothing leaves the difference to the output alone)
+        let together = output_only || hi - lo <= 1_440;
+        self.wrong.is_none()
+            && (40_000.0..56_000.0).contains(&rate)
+            && (240..=HOLDS_MOST).contains(&self.longest)
+            && together
+            && self.silent * 4 <= self.asked
+    }
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let output_only = args.iter().any(|a| a == "--output-only");
     let mono = args.iter().any(|a| a == "--mono");
+    let seconds = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--sekunden="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(2);
     let node = args
         .iter()
         .find(|a| !a.starts_with("--"))
@@ -22,6 +101,10 @@ fn main() {
                 .to_string_lossy()
                 .into_owned()
         });
+    if let Err(what) = directions(&node, output_only) {
+        println!("PCM: FEHLER {what}");
+        std::process::exit(1);
+    }
     let mut f = open_streams(&node);
     if mono {
         mono_switch(b"1");
@@ -29,8 +112,9 @@ fn main() {
     let tone = tone(mono);
     let (mut written, mut recorded) = (0usize, 0usize);
     let start = Instant::now();
+    let mut places = Places::default();
     let mut buf = vec![0u8; 16384];
-    while start.elapsed() < Duration::from_secs(2) {
+    while start.elapsed() < Duration::from_secs(seconds) {
         let at = written % tone.len();
         let end = (at + 7680).min(tone.len());
         if let Ok(n) = f.write(&tone[at..end]) {
@@ -39,6 +123,7 @@ fn main() {
         if let Ok(n) = f.read(&mut buf) {
             recorded += n;
         }
+        places.look(&f, written as u64 / 4, recorded as u64 / 4);
         std::thread::sleep(Duration::from_millis(10));
     }
     if mono {
@@ -50,12 +135,63 @@ fn main() {
     // the card takes 48000 frames/s; the ring lets a writer run 200 ms ahead
     let paced = (40_000.0..56_000.0).contains(&rate);
     let heard = output_only || recorded >= 48_000 * 4;
-    if paced && heard {
+    let placed = places.verdict(output_only);
+    if paced && heard && placed {
         println!("PCM: ALLES OK");
     } else {
-        println!("PCM: FEHLER paced={paced} recorded={heard}");
+        println!("PCM: FEHLER paced={paced} recorded={heard} places={placed}");
         std::process::exit(1);
     }
+}
+
+/// The directions are apart: a descriptor that only plays runs no microphone, one that only records
+/// may be there beside it, and the microphone is off again when that one is closed.
+fn directions(node: &str, output_only: bool) -> Result<(), String> {
+    let open = |read: bool, write: bool| {
+        let mut how = std::fs::OpenOptions::new();
+        how.read(read).write(write).custom_flags(0o4000).open(node)
+    };
+    let bad = |r: std::io::Result<usize>| r.err().and_then(|e| e.raw_os_error()) == Some(9);
+    let mut play = open(false, true).map_err(|e| format!("open {node} to play: {e}"))?;
+    if open(false, true).is_ok() {
+        return Err("two descriptors play".into());
+    }
+    if !bad(play.read(&mut [0; 64])) {
+        return Err("a descriptor that only plays can be read".into());
+    }
+    if records(&play) {
+        return Err("the microphone runs although nobody records".into());
+    }
+    let mut mic = open(true, false).map_err(|e| format!("open {node} to record beside it: {e}"))?;
+    if !bad(mic.write(&[0; 64])) {
+        return Err("a descriptor that only records can be written".into());
+    }
+    if !output_only && !records(&mic) {
+        return Err("the microphone does not record".into());
+    }
+    drop(mic);
+    if records(&play) {
+        return Err("the microphone runs on after it was closed".into());
+    }
+    println!("PCM: directions apart, the microphone runs only while it is open");
+    Ok(())
+}
+
+/// Whether the microphone of the card moves within a quarter of a second.
+fn records(f: &std::fs::File) -> bool {
+    let recorded = || {
+        // (a driver process says where its card is after its next turn)
+        (0..50).find_map(|_| {
+            let place = node::position(f).ok();
+            if place.is_none() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            place.map(|p| p.recorded)
+        })
+    };
+    let before = recorded();
+    std::thread::sleep(Duration::from_millis(250));
+    recorded().zip(before).is_some_and(|(now, before)| now > before + 4_800)
 }
 
 /// Opens the streams without blocking; a second open must be refused (one opener).

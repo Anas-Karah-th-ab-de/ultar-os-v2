@@ -68,13 +68,18 @@ class Tisch(af.Machine):
         return at
 
     def frame(self, name):
-        """The window's box: where the screen differs clearly from the empty one."""
+        """The window's box: where the screen differs clearly from the empty one. Its top is taken at its right end: on a
+        program that draws its own title bar the mark of its origin stands out at the left."""
         from PIL import Image, ImageChops
         now = self.shot(name)
         pictures = [Image.frombytes("RGB", (s.w, s.h), s.px[:s.w * s.h * 3]) for s in (self.empty, now)]
         channels = ImageChops.difference(*pictures).split()
         most = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
-        return most.point(lambda v: 255 if v > EDGE else 0).getbbox()
+        there = most.point(lambda v: 255 if v > EDGE else 0)
+        if not (box := there.getbbox()):
+            return None
+        right = there.crop((max(box[0], box[2] - 60), box[1], box[2], box[3])).getbbox()
+        return box[0], box[1] + right[1], box[2], box[3]
 
     def still(self, name, seconds, fits):
         """The window's box as soon as it `fits` and stays the same for a second."""

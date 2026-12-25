@@ -3,17 +3,17 @@
 //! Unterlage: keine offene Norm – die Firmware-Schnittstelle ist nur aus dem offenen Linux-Treiber
 //! `iwlwifi` als Beschreibung bekannt; hier eigener Code, die Hersteller-Firmware wird nur geladen.
 //!
-//! Stufe W1a (dieser Stand): Gerät einschalten (Speicher-Dekodierung), Kennungen lesen (CSR_HW_REV,
-//! CSR_HW_RF_ID), die passende Firmware unter `/lib/firmware` finden und ihr TLV-Format auswerten
-//! (Fassung, Abschnitte, IML, Fähigkeiten) – `/proc/ultar/wlan`. Es wird nichts in das Gerät geschrieben
-//! außer dem PCI-Befehlsregister; kein DMA. Der Treiber bindet nicht (Fehlertext nennt die Stufe), damit
-//! das Gerät ehrlich als „ohne Treiber“ geführt bleibt, bis W1b (Firmware laden, ALIVE) läuft.
+//! Beim Start des Kerns erkennt der Treiber die Karte nur (Kennungen, `/proc/ultar/wlan`): ihre Firmware liegt auf einem
+//! Dateisystem, das später eingehängt wird; [`after_mount`] startet sie dann. Eine Karte, die danach dazukommt oder neu
+//! gebunden wird, startet gleich. Abmelden zur Laufzeit ([`Drv::remove`], OFFEN-PLAN 3.20): `wlan0` geht, eine
+//! Verbindung endet als getrennt, die Karte wird stillgelegt (`ultar_iwl_pcie::halt`), ihr Speicher geht zurück.
 
 use crate::driver::{Driver, Result};
 use crate::pci::PciDev;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
 
 pub struct Drv;
@@ -56,6 +56,23 @@ impl Driver for Drv {
     fn matches(&self, d: &PciDev) -> bool {
         d.vendor == 0x8086 && d.class == 0x02 && KNOWN.iter().any(|k| k.0 == d.device)
     }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let _run = RUN.lock();
+        FOUND.lock().retain(|f| f.pci != d.id());
+        let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?.addr;
+        if LIVE.lock().take_if(|l| l.0 == bar).is_none() {
+            return Ok(()); // only recognised, never started
+        }
+        ultar_iwl_pcie::lauf::retire();
+        if !ultar_iwl_pcie::halt::halt(&ultar_iwl_pcie::trans::Hw::new()) {
+            return Err("the card did not confirm that it stopped".into());
+        }
+        ultar_iwl_pcie::platform().dma_reset();
+        Ok(())
+    }
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
         let (_, name, prefix) = *KNOWN.iter().find(|k| k.0 == d.device).ok_or("unbekannt")?;
@@ -84,9 +101,16 @@ impl Driver for Drv {
             f.rf_id,
             f.gp_cntrl
         );
-        FOUND.lock().push(f);
-        // the firmware lies on a file system mounted later: `after_mount` starts the card
-        Err(alloc::format!("{}WLAN recognised, starts with its firmware after mounting (/proc/ultar/wlan)", crate::driver::DEFERRED))
+        let _run = RUN.lock();
+        let mut found = FOUND.lock();
+        found.retain(|x| x.pci != f.pci);
+        found.push(f);
+        if !MOUNTED.load(Ordering::Relaxed) {
+            // the firmware lies on a file system mounted later: `after_mount` starts the card
+            return Err(alloc::format!("{}WLAN recognised, starts with its firmware after mounting (/proc/ultar/wlan)", crate::driver::DEFERRED));
+        }
+        let i = found.len() - 1;
+        if start(&mut found[i]).is_some() { Ok(()) } else { Err("not started: /proc/ultar/wlan names the reason".into()) }
     }
 }
 
@@ -135,59 +159,74 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 
 /// 40-MHz-Kanäle auch im 2,4-GHz-Band nutzen (Entwickler-Datei `/data/ultar/entwickler/wlan-40mhz`;
 /// dort ungeprüft – im 5-GHz-Band gelten sie ohne die Datei).
-pub static WIDE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub static WIDE: AtomicBool = AtomicBool::new(false);
 
-/// Nach dem Einhängen der Dateisysteme: Firmware laden, Grundeinstellungen, `wlan0`. Geprüfte Karten
-/// starten von selbst (außer mit `/data/ultar/entwickler/wlan-aus`), andere nur mit
-/// `/data/ultar/entwickler/wlan-start`.
+/// Die Dateisysteme sind eingehängt: eine Karte startet gleich, wenn sie gebunden wird.
+static MOUNTED: AtomicBool = AtomicBool::new(false);
+/// Einer startet die Karte oder nimmt sie weg, nie zwei zugleich (Wiederanlauf aus der Netzabfrage).
+static RUN: Mutex<()> = Mutex::new(());
+
+/// Nach dem Einhängen der Dateisysteme: Firmware laden, Grundeinstellungen, `wlan0`.
 pub fn after_mount() {
-    // the two switches that do more than the tested path count only with developer access on
-    let developer = crate::fs::developer();
-    let forced = developer && crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
-    WIDE.store(developer && crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
-    let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
+    MOUNTED.store(true, Ordering::Relaxed);
+    let _run = RUN.lock();
     let mut found = FOUND.lock();
-    let mut running = Vec::new();
-    for f in found.iter_mut() {
-        if off || !(forced || AUTO_START.contains(&f.name)) {
-            continue;
-        }
-        let Some((path, data)) = firmware(f.prefix) else { continue };
-        crate::kprintln!("[wlan] {}: start with {path}", f.pci);
-        let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
-        let first = !crate::drivers::iwl_dev::present();
-        let mut r = bring_up(f.bar, f.dma, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
-        if first && crate::drivers::iwl_dev::present() {
-            let mac = crate::drivers::iwl_dev::mac().unwrap_or_default();
-            crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_net::WlanNet::new(mac)));
-            crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
-            r += "wlan0 ready\n";
-            *LIVE.lock() = Some((f.bar, f.dma, data, pnvm));
-            running.push(f.pci.clone());
-        }
-        f.boot = Some(r);
-    }
+    let running: Vec<(String, usize)> = found.iter_mut().filter_map(|f| start(f).map(|n| (f.pci.clone(), n))).collect();
     drop(found);
-    // The probe only recognises the card (the firmware is on a file system mounted later); now
-    // that it runs, the device table says so: `/sys/bus/pci/devices/<d>/driver` -> gen-iwl.
-    for b in crate::driver::DEVICES.lock().iter_mut().filter(|b| running.contains(&b.dev.id())) {
-        b.driver = Some("gen-iwl");
-        b.error = None;
-        b.tried = None;
+    // The probe only recognised the card; now that it runs, the device table says so, with its network interface:
+    // `/sys/bus/pci/devices/<d>/driver` -> gen-iwl.
+    for b in crate::driver::DEVICES.lock().iter_mut() {
+        if let Some((_, net)) = running.iter().find(|r| r.0 == b.dev.id()) {
+            b.driver = Some("gen-iwl");
+            (b.error, b.tried) = (None, None);
+            b.slots.net = alloc::vec![*net];
+        }
     }
 }
 
-/// Firmware starten und – für die Karte im Betrieb (`install`) – die Grundeinstellungen setzen.
-fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
+/// Startet die Karte `f`; der Platz ihrer Netzschnittstelle, wenn sie läuft. Geprüfte Karten starten von selbst (außer
+/// mit `/data/ultar/entwickler/wlan-aus`), andere nur mit `/data/ultar/entwickler/wlan-start`.
+fn start(f: &mut Found) -> Option<usize> {
+    // the two switches that do more than the tested path count only with developer access on
+    let developer = crate::fs::developer();
+    let forced = developer && crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
+    WIDE.store(developer && crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), Ordering::Relaxed);
+    if crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some() || !(forced || AUTO_START.contains(&f.name)) {
+        return None;
+    }
+    let (path, data) = firmware(f.prefix)?;
+    if crate::drivers::iwl_dev::present() {
+        f.boot = Some(String::from("not started: another card runs\n"));
+        return None;
+    }
+    crate::kprintln!("[wlan] {}: start with {path}", f.pci);
+    let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
+    let r = bring_up(f.bar, f.dma, &data, pnvm.as_deref().map(|p| p.as_slice()));
+    let mac = crate::drivers::iwl_dev::mac();
+    f.boot = Some(r + if mac.is_some() { "wlan0 ready\n" } else { "" });
+    let net = crate::drivers::iwl_net::WlanNet::new(mac?);
+    let mut nets = crate::driver::NET.lock();
+    nets.push(alloc::boxed::Box::new(net));
+    crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
+    *LIVE.lock() = Some((f.bar, f.dma, data, pnvm));
+    Some(nets.len() - 1)
+}
+
+/// Firmware starten und die Grundeinstellungen setzen.
+fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>) -> String {
     super::iwl_os::install(bar, dma);
     let (mut r, live) = crate::drivers::iwl_boot::start(fw, pnvm);
     for l in r.lines() {
         crate::kprintln!("[wlan] {l}");
     }
-    if let Some(t) = live.filter(|_| install) {
+    if let Some(t) = live {
         if let Err(e) = crate::drivers::iwl_dev::install(t) {
             crate::kprintln!("[wlan] Grundeinstellungen fehlgeschlagen: {e}");
             r += &format!("configure error {e}\n");
+            // nothing of a half-configured card keeps running, and its memory comes back
+            if ultar_iwl_pcie::halt::halt(&ultar_iwl_pcie::trans::Hw::new()) {
+                ultar_iwl_pcie::platform().dma_reset();
+            }
         }
     }
     r
@@ -195,9 +234,10 @@ fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>,
 
 /// Wiederanlauf der Karte im Betrieb nach einem Firmware-Absturz (aus der Netzabfrage).
 pub fn restart() {
+    let Some(_run) = RUN.try_lock() else { return };
     let Some((bar, dma, fw, pnvm)) = LIVE.lock().clone() else { return };
     crate::kprintln!("[wlan] Firmware-Wiederanlauf");
-    bring_up(bar, dma, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
+    bring_up(bar, dma, &fw, pnvm.as_deref().map(|p| p.as_slice()));
 }
 
 /// Namen unter `/lib/firmware`, die mit `prefix` beginnen und auf `suffix` enden.

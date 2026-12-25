@@ -35,7 +35,7 @@ pub(crate) struct Core {
     pub(crate) defaults: crate::defaults::Defaults,
     /// The autostart list and what was started this session.
     pub(crate) autostart: crate::defaults::Autostart,
-    /// The downloads clean-up (`storage.clean_downloads`, `_days`) and when it last ran.
+    /// The daily clean-ups: downloads, trash, caches (`crate::clean`, `crate::autoclean`).
     pub(crate) clean: crate::clean::Clean,
     /// The person's look, handed to every app it starts (`crate::look`).
     pub(crate) look: crate::look::Look,

@@ -360,6 +360,7 @@ impl BusTools<'_> {
             .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
             .or_else(|| self.run_codewerk(name, call))
+            .or_else(|| self.run_apptest(name, call))
             .or_else(|| self.run_docs(name, call))
             .or_else(|| self.run_find(name, call))
             .or_else(|| self.run_sight(name, call))

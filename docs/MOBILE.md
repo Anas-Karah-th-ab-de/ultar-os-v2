@@ -64,8 +64,11 @@ Favoritenzeile stehen, höchstens vier. Das wird am gebauten Bild gemessen, nich
 Datum in zwei Zeilen, Akku-Karte und große Schrift brauchen Platz. Passt eine Reihe mehr hinein, wenn die Zellen
 80 statt 96 Punkte hoch sind und die Abstände 8 statt 12, steht der Bildschirm enger (Tafel `CompactHomeLow`,
 Entwurf Welle 4, Freigabe des Inhabers steht aus). Bis dahin lag die Favoritenzeile mit einer vollen Seite unter der
-Navigationsleiste (360 × 760) oder unter dem Bildschirmrand (360 × 820); Prüfung `tests/home_heights.rs`: elf
-Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Favorit wird getroffen.
+Navigationsleiste (360 × 760) oder unter dem Bildschirmrand (360 × 820). Ein Hinweis über der Leiste (Vorschlag des
+Assistenten, Meldung des Verbunds) zählt mit: solange er steht, hat die Seite weniger Reihen, und wo daneben nicht eine
+stünde, weichen die zwei Karten – vorher lagen seine Knöpfe neben einer vollen Seite unter der Leiste. Prüfung
+`tests/home_heights.rs`: elf Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Favorit und die
+Antwort auf einen Vorschlag werden getroffen, die Fläche ohne Leisten hat dieselben Reihen.
 
 ## Woher die Daten kommen (Bus)
 

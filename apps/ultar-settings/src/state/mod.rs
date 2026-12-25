@@ -1,5 +1,6 @@
 //! The app's state: pure data, changed only by [`crate::update`].
 
+pub mod app_test;
 pub mod developer;
 pub mod display;
 pub mod flows;
@@ -38,6 +39,8 @@ pub enum SubPage {
     HelperMemory,
     /// Sharing › Developer access: the switch and the allowed keys.
     Developer,
+    /// Sharing › "Test your application" (the test mode).
+    AppTest,
     /// Notifications › an app: what it may do (index into the installed apps).
     NotifyApp(usize),
 }

@@ -92,10 +92,11 @@ class Cable:
 
 
 class Net(Cable):
-    """`base`: the first three numbers of its network; the router is .1, the machine gets .50."""
+    """`base`: the first three numbers of its network; the router is .1, the machine gets .50. Without `way_out` nobody is told
+    of the router: a network for its own devices."""
 
-    def __init__(self, name, base, work, zone=None, dns=None):
-        self.base, self.zone = base, zone or {}
+    def __init__(self, name, base, work, zone=None, dns=None, way_out=True):
+        self.base, self.zone, self.way_out = base, zone or {}, way_out
         self.router, self.guest, self.dns = base + ".1", base + ".50", dns or base + ".1"
         self.mac = bytes([2, 0, 0, 0, 1, sum(name.encode()) & 255])
         self.seen, self.asked, self.tcp, self.udp = [], [], {}, {53: self.names}
@@ -187,8 +188,8 @@ class Net(Cable):
         m = bytearray(240)
         m[0:3], m[4:8], m[16:20], m[20:24] = b"\2\1\6", d[4:8], ip(self.guest), ip(self.router)
         m[28:34], m[236:240] = d[28:34], b"\x63\x82\x53\x63"
-        for option, value in ((53, bytes([kind])), (54, ip(self.router)), (1, ip("255.255.255.0")), (3, ip(self.router)),
-                              (6, ip(self.dns)), (51, struct.pack(">I", 3600))):
+        given = [(53, bytes([kind])), (54, ip(self.router)), (1, ip("255.255.255.0")), (6, ip(self.dns)), (51, struct.pack(">I", 3600))]
+        for option, value in given + [(3, ip(self.router))] * self.way_out:
             m += bytes([option, len(value)]) + value
         self.send(b"\xff" * 6 + self.mac + b"\x08\x00" + udp(self.router, "255.255.255.255", 67, 68, bytes(m) + b"\xff"))
 
@@ -288,6 +289,18 @@ class Device:
         self.send(udp(self.ip, dst, sport, port, data))
         return self.wait(lambda s, d, pr, b: b[8:] if (s, pr, b[:4]) == (dst, 17, struct.pack(">2H", port, sport)) else None, seconds)
 
+    def name(self, name, server=None, by_tcp=False):
+        """The address behind `name`, as the name server the machine named says it; the error code without one."""
+        q = os.urandom(2) + b"\1\0\0\1\0\0\0\0\0\0" + b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0\0\1\0\1"
+        server = server or socket.inet_ntoa(self.options[6][:4])
+        if by_tcp:
+            a = (self.fetch(server, 53, struct.pack(">H", len(q)) + q, seconds=4) or b"")[2:]
+        else:
+            a = self.ask(server, 53, q, seconds=4) or b""
+        if len(a) < 12 or a[:2] != q[:2]:
+            return None
+        return socket.inet_ntoa(a[-4:]) if a[7] else a[3] & 15
+
     def fetch(self, dst, port, data=b"hallo", sport=None, seconds=2.0):
         """A TCP connection: the bytes that came back, "zu" for a refusal, None for silence."""
         sport = [self.fresh(), sport][sport is not None]
@@ -322,9 +335,10 @@ class Device:
         self.send(bytes(p))
         return self.wait(lambda s, d, pr, b: (b[0], b[1], s) if pr == 1 and number in b[4:] else None, seconds)
 
-    def lease(self, seconds=4.0, want=None):
-        """An address from the machine (DHCP); whether it got one. `options`: what came with it."""
+    def lease(self, seconds=4.0, want=None, name=b""):
+        """An address from the machine (DHCP); whether it got one. `options`: what came with it. `name`: what it calls itself."""
         def message(kind, extra=b""):
+            extra += bytes([12, len(name)]) * bool(name) + name
             m = bytearray(240)
             m[0:4], m[4:8], m[10], m[28:34], m[236:240] = b"\1\1\6\0", number, 0x80, self.mac, b"\x63\x82\x53\x63"
             m += bytes([53, 1, kind]) + b"\x37\3\1\3\6" + extra + b"\xff"

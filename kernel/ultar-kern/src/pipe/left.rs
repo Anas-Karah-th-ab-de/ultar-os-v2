@@ -33,6 +33,11 @@ pub fn later(fds: Vec<Fd>) {
     ANY.store(true, Ordering::Release);
 }
 
+/// Whether something is still to be closed.
+pub fn any() -> bool {
+    ANY.load(Ordering::Acquire)
+}
+
 /// The next message to close; `None`: nothing is left.
 fn next() -> Option<Vec<Fd>> {
     let mut left = LEFT.lock();
@@ -47,7 +52,7 @@ fn next() -> Option<Vec<Fd>> {
 
 /// Closes what was left. The caller holds no lock and is not on loan (`proc::lend`).
 pub fn settle() {
-    if !ANY.load(Ordering::Acquire) {
+    if !any() {
         return;
     }
     // (what travels in a socket closed here comes back to the list: `Drop for Pipe`)

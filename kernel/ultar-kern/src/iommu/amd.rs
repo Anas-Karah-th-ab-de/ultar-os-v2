@@ -170,6 +170,30 @@ pub(super) fn flush_domain(domain: u16) -> Result<(), Unconfirmed> {
     unit::on_every_unit(&[hw::inval_domain(domain)])
 }
 
+/// Where the device table entry of `d`, a device plugged in later, lies and what it says. `None`: no memory, or
+/// its requests carry the id of another device (the unit could not tell them apart: no driver).
+pub(super) fn entry_for(d: &super::Domain) -> Option<(u64, [u64; 4])> {
+    let id = hw::devid(d.bus, d.dev, d.func);
+    if requester(id) != id {
+        return None;
+    }
+    let irq = if super::ir::active() {
+        let t = super::zero_page()?;
+        irq::register(id, t);
+        hw::Interrupts::Remap(t)
+    } else {
+        hw::Interrupts::Pass
+    };
+    Some((DEVTAB.load(Ordering::Relaxed) + id as u64 * hw::DTE_BYTES, hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq)))
+}
+
+/// Has every unit drop what it cached of the device behind the device table entry at `at` (its entry, its
+/// interrupt table) and the pages of the domains `dids`.
+pub(super) fn flush_device(at: u64, dids: [u16; 2]) -> Result<(), Unconfirmed> {
+    let id = ((at - DEVTAB.load(Ordering::Relaxed)) / hw::DTE_BYTES) as u16;
+    unit::on_every_unit(&[hw::inval_dte(id), hw::inval_irt(id), hw::inval_domain(dids[0]), hw::inval_domain(dids[1])])
+}
+
 /// The status of every unit and the events since the last look (after the drivers started and
 /// after `iommu probe`).
 pub(super) fn report() {

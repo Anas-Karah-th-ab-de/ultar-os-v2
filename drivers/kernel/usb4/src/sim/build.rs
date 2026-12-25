@@ -152,5 +152,21 @@ pub fn dock(monitor: bool) -> SimRouter {
         proto_adapter(9, kind::USB3_UP, 0x0a, 0x0080_0000, 0x0000_4008),
     ));
     // vendor 8087, device 0x5786; upstream 1, highest adapter 9, depth 1, revision 0x10
-    router(0x5786_8087, 0x1010_0100 | 9 << 14 | 0x1b, a)
+    let mut r = router(0x5786_8087, 0x1010_0100 | 9 << 14 | 0x1b, a);
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x8087_5786_0000_0001);
+    r.drom = crate::drom::made(3, &[(1, b"Example Corp\0"), (2, b"Dock with a long name for two reads and more\0"), (0x81, &[0; 40])]);
+    r.set_uid(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    r
+}
+
+impl SimRouter {
+    /// Its unique id.
+    pub fn uid(&self) -> u64 {
+        self.space[7] as u64 | (self.space[8] as u64) << 32
+    }
+
+    /// Gives it another one.
+    pub fn set_uid(&mut self, uid: u64) {
+        (self.space[7], self.space[8]) = (uid as u32, (uid >> 32) as u32);
+    }
 }

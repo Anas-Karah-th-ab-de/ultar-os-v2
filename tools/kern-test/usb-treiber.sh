@@ -153,10 +153,14 @@ QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
   "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
 for pair in "3:-> /dev/ultar/pcm-usb0 (nur ausgabe, treiberprozess, tonbruecke)" "3:PCM: ALLES OK" \
-    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK" "3:usbtreiber: tonkarte laeuft: ausgabe 48000 hz"; do
+    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.ton" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber ton: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber ton: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
+# pcmtest opens the output twice in every run (first by itself, then with the input): between the two the driver may see no
+# gap, so each of the three runs starts it once or twice
+n=$(grep -acF -- "usbtreiber: tonkarte laeuft: ausgabe 48000 hz" "$LOG.ton" || true)
+if [ "$n" -ge 3 ] && [ "$n" -le 6 ]; then echo "ok    usb-treiber ton: ausgabe gestartet (x$n)"; else echo "FAIL  usb-treiber ton: ausgabe gestartet (x$n, erwartet 3 bis 6)"; fail=1; fi
 python3 - "$SCRATCH/usb.wav" <<'PY' || fail=1
 import math, os, struct, sys
 raw = open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b""

@@ -122,7 +122,11 @@ fn start(
     }
     heading(ui, body, Label::key("files.start.recent"))?;
     if s.sides.over.start.recent.is_empty() {
-        muted(ui, body, Label::key("files.start.none"))?;
+        let none = match s.sides.over.start.off {
+            true => "files.start.off",
+            false => "files.start.none",
+        };
+        muted(ui, body, Label::key(none))?;
     } else {
         let list = ui.add(
             body,

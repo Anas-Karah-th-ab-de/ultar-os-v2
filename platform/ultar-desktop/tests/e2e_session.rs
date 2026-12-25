@@ -15,6 +15,7 @@ use ultar_bus::messages::auth::{
 };
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::session::{SessionOutcome, SessionReply, SessionState, SignedIn};
+use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::keymap::Layout;
@@ -158,6 +159,7 @@ fn world(tag: &str) -> World {
 const SPACE: u16 = 57;
 const ENTER: u16 = 28;
 const GEHEIM1: [u16; 7] = [34, 18, 35, 18, 23, 50, 2];
+const LEILA: [u16; 5] = [38, 18, 23, 38, 30];
 
 /// A running lock screen program.
 struct Screen {
@@ -298,6 +300,26 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
     w.password();
     w.asked(&["leila"]);
     w.until("leila is back", |c| !c.state.locked());
+    w.end(screen);
+}
+
+/// `users.list_on_login` off: the accounts are not shown, and whoever has one types its name.
+#[test]
+fn where_the_accounts_are_not_listed_everybody_comes_in_by_name() {
+    let mut w = world("names");
+    let screen = w.screen();
+    let settingsd = Client::connect(&w.bus, ClientOptions::named("settingsd")).unwrap();
+    let (key, value) = ("users.list_on_login".to_owned(), SettingValue::Flag(false));
+    settingsd.publish(&Changed { key, value }).unwrap();
+    w.lock();
+    w.answers(0, SessionOutcome::Done);
+    w.keys(&[SPACE]);
+    // the caret waits in the field for the name; Enter leads on to the password
+    w.keys(&LEILA);
+    w.keys(&[ENTER]);
+    w.password();
+    w.asked(&["leila"]);
+    w.until("leila is in", |c| !c.state.locked());
     w.end(screen);
 }
 

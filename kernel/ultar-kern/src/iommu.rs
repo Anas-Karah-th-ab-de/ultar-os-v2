@@ -20,8 +20,7 @@
 //! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).
 //! "Schutz an" ([`active`]) gilt nur, wenn jede Einheit übersetzt.
 //!
-//! Unterbrechungs-Umleitung bleibt aus: die MSI (`msi`) behalten das einfache Format. Nur die
-//! DMA-Umleitung wird eingeschaltet.
+//! Die Unterbrechungen leitet [`ir`] um; ein im Betrieb angestecktes Gerät bekommt seine Domäne in [`neu`].
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 
@@ -31,10 +30,14 @@ mod dmar;
 mod domains;
 mod fault;
 pub mod ir;
+mod kontext;
+mod neu;
 mod qi;
 mod stopp;
 mod tables;
 pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, each_buffer, hide_buffers, isolates, text, DmaDev};
+pub use kontext::{check_domain, point_elsewhere, ready, returned};
+pub use neu::add_device;
 pub use stopp::{keep, lift_after_reset, stop_device, stopped};
 pub use ultar_iommu::stop::Why;
 use dmar::{owner, units};
@@ -126,8 +129,9 @@ impl State {
 enum Scope {
     /// One endpoint (type 1).
     Device { bus: u8, dev: u8, func: u8 },
-    /// A bridge and everything behind it (type 2): the bus range it forwards.
-    Bridge { first: u8, last: u8 },
+    /// A bridge and everything behind it (type 2). The buses it forwards are read when they are asked for: a hot-plug
+    /// slot gets its buses later.
+    Bridge { bus: u8, dev: u8, func: u8 },
 }
 
 /// One remapping unit as the DMAR describes it, and whether it switched on.
@@ -155,8 +159,9 @@ struct Domain {
     func: u8,
     did: u16,
     slpt: u64,
-    /// Physical address of the device's context entry (set by `build_root`).
+    /// Physical address of the device's context entry (set by `build_root`) and the words the kernel wrote there.
     ctx: u64,
+    want: [u64; 4],
     /// The pages of `slpt` with their users: the RMRR of the device and its DMA buffers.
     space: ultar_iommu::space::Space,
     /// Driver bound last (`attach`).
@@ -586,6 +591,7 @@ pub fn faults() -> u64 {
 /// Kern 0 has nothing to do: the faults the fault event took are evaluated (cheap when none).
 pub fn idle() {
     fault::work();
+    kontext::watch();
 }
 
 /// Ob der DMA-Schutz vollständig aktiv ist – jede Einheit übersetzt (für Protokoll/Selbsttest).

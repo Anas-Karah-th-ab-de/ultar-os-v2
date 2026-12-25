@@ -5,6 +5,7 @@
 
 use std::collections::VecDeque;
 use ultar_usb4::cm::Policy;
+use ultar_usb4::consent::Access;
 use ultar_usb4::ident;
 
 /// Descriptors per ring (as the kernel driver).
@@ -42,7 +43,7 @@ pub fn ready(v: u32) -> bool {
 pub fn policy() -> Policy {
     Policy {
         usb3: true,
-        pcie: false,
+        pcie: Access::Never,
         dp: true,
     }
 }
@@ -75,7 +76,7 @@ mod tests {
         assert!(integrated(0x8086, 0x7ec2));
         assert!(!integrated(0x1234, 0x7ec2));
         let p = policy();
-        assert!(p.usb3 && p.dp && !p.pcie);
+        assert!(p.usb3 && p.dp && p.pcie == Access::Never);
     }
 
     #[test]

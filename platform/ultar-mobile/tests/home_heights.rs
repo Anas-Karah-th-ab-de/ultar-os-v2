@@ -7,12 +7,20 @@ mod common;
 
 use common::*;
 use std::collections::BTreeSet;
+use ultar_bus::messages::agent::{AgentState, Brain};
+use ultar_bus::messages::agent_suggest::Suggestion;
+use ultar_bus::{Text, TextArg};
 use ultar_mobile::click::Click;
+use ultar_mobile::i18n::translator_or_keys;
 use ultar_mobile::model::apps::App;
+use ultar_mobile::model::helper::propose;
+use ultar_mobile::view::{self, metrics, Part};
 use ultar_mobile::{Effect, Look, MobileApp};
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
-use ultar_ui::tokens::ThemeKind;
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::Ui;
 use ultar_ui::Lang;
 
 /// Height of the navigation bar.
@@ -83,6 +91,54 @@ fn the_favourites_row_stands_above_the_navigation_bar_on_every_phone() {
                 let at = a.ui().rect(node).unwrap().center();
                 assert_eq!(tap_at(&mut a, at), [Effect::Launch(first)], "{what}");
             }
+        }
+    }
+}
+
+/// The home screen as a surface of its own, without the bars (how the shell shows it), has the
+/// same rows as in one tree with them.
+#[test]
+fn the_page_has_the_same_rows_without_the_bars() {
+    for h in [640.0, 720.0, 760.0, 820.0, 840.0, 915.0] {
+        let whole = full(Lang::De, Size::new(360.0, h), true);
+        let env = PaintEnv::new(Lang::De, ThemeKind::Dark);
+        let size = Size::new(360.0, h - metrics::status() - metrics::nav());
+        let tr = translator_or_keys(Lang::De);
+        let mut own = Ui::new(env, InputMode::Touch, size, tr).unwrap();
+        let built = view::build(&mut own, &whole.model, Part::Body).unwrap();
+        assert_eq!(built.fit.per_page(), whole.per_page(), "{h}");
+    }
+}
+
+/// A proposal of the assistant and a notice of the mesh stand above the navigation bar beside a
+/// full page, their buttons are reached with a tap (until 2026-12-25 they lay under it).
+#[test]
+fn a_notice_beside_a_full_page_is_reached() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for h in [640.0, 720.0, 760.0, 820.0, 915.0] {
+            let what = format!("{lang:?} {h}");
+            let mut a = full(lang, Size::new(360.0, h), true);
+            let alone = a.per_page();
+            a.model.status.helper.state = Some(AgentState {
+                brain: Brain::Local,
+                ..AgentState::default()
+            });
+            let open = TextArg::Verbatim("files".into());
+            let text = Text::key("agent.suggest.open_app").with(open);
+            propose(&mut a.model, Suggestion { id: 7, text });
+            a.rebuild().unwrap();
+            a.ui().layout();
+            let yes = Click::HelperProposal(true);
+            let node = a.built().node(&yes).expect("the proposal's button");
+            let rect = a.ui().rect(node).unwrap();
+            assert!(rect.bottom() <= h - NAV, "{what}: {rect:?}");
+            let dock = a.built().dock.unwrap();
+            let dock = a.ui().rect(dock).unwrap();
+            assert!(dock.bottom() <= rect.y, "{what}: the favourites {dock:?}");
+            assert_eq!(rows(&mut a).len() * 4, a.per_page(), "{what}");
+            assert!(a.per_page() <= alone, "{what}");
+            let sent = tap_at(&mut a, rect.center());
+            assert!(!sent.is_empty(), "{what}: the answer is sent");
         }
     }
 }

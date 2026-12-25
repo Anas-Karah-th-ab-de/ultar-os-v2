@@ -18,7 +18,7 @@ use spin::Mutex;
 mod fs_exfat;
 #[path = "fs_late.rs"]
 pub mod fs_late;
-pub use fs_late::{ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
+pub use fs_late::{eject, ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
 
 /// Files written to their disk piece by piece.
 #[path = "fs_piece.rs"]

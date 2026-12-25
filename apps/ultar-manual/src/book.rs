@@ -79,6 +79,7 @@ impl Section {
             "install",
             "first-start",
             "power",
+            "people",
             "desktop",
             "shortcuts",
             "windows",

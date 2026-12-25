@@ -137,6 +137,17 @@ impl Pos {
     }
 }
 
+/// Where the card is, in frames since the streams started (`Device::snd_position`): the place the
+/// next frame written gets (behind the card: [`LEAD`] in front of it), played, recorded, read.
+pub fn place(out: Pos, inn: Pos) -> [u64; 4] {
+    let next = if out.sw < out.hw {
+        out.hw + LEAD
+    } else {
+        out.sw
+    };
+    [next, out.hw, inn.hw, inn.sw].map(|bytes| bytes / 4)
+}
+
 /// Longest time the position of a running output stream may stand still: the card walks round its
 /// ring whether there is sound in it or not.
 pub const STILL: std::time::Duration = std::time::Duration::from_secs(1);

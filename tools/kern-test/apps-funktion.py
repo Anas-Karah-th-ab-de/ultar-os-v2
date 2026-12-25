@@ -1853,17 +1853,18 @@ def main():
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
-    if "kamera" in parts:
-        cam = Camera(prefix, "iso")
+    # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
+    for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
+        cam = Camera(f"{prefix}-{way}", way)
 
-        def watch(m):
+        def watch(m, cam=cam, name=name):
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            step(m, "kamera", "camera", lambda: camera(m, cam))
+            step(m, name, "camera", lambda: camera(m, cam))
 
         try:
-            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+            machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
     if "rechte" in parts:

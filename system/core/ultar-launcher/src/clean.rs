@@ -35,6 +35,8 @@ pub struct Clean {
     pub days: u16,
     /// When the folder was last cleaned (`None`: never).
     last_clean: Option<u64>,
+    /// What goes by itself after a while (`privacy.auto_clean.*`).
+    pub(crate) auto: crate::autoclean::AutoClean,
 }
 
 impl Default for Clean {
@@ -43,19 +45,20 @@ impl Default for Clean {
             enabled: false,
             days: DEFAULT_CLEAN_DAYS,
             last_clean: None,
+            auto: crate::autoclean::AutoClean::default(),
         }
     }
 }
 
 /// A whole number the schema accepts: within `min..=max` and on a step from `min`.
-fn whole(value: i64, min: i64, max: i64, step: i64) -> Option<i64> {
+pub(crate) fn whole(value: i64, min: i64, max: i64, step: i64) -> Option<i64> {
     (value >= min && value <= max && (value - min) % step == 0).then_some(value)
 }
 
 impl Clean {
-    /// Takes a setting that changed; `true` when it was one of these two and the value in
-    /// effect differs from before. A wrong type changes nothing; an out-of-range number
-    /// falls back to the schema default.
+    /// Takes a setting that changed; `true` when it was one of these (or one of
+    /// [`crate::autoclean::KEYS`]) and the value in effect differs from before. A wrong type
+    /// changes nothing; an out-of-range number falls back to the schema default.
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         let before = *self;
         match (key, value) {
@@ -65,7 +68,7 @@ impl Clean {
                     .and_then(|n| u16::try_from(n).ok())
                     .unwrap_or(DEFAULT_CLEAN_DAYS);
             }
-            _ => {}
+            _ => return self.auto.on_changed(key, value),
         }
         *self != before
     }
@@ -83,6 +86,7 @@ impl Clean {
     pub(crate) fn for_another(self) -> Self {
         Self {
             last_clean: None,
+            auto: self.auto.for_another(),
             ..self
         }
     }

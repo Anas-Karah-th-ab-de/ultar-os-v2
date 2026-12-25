@@ -3,6 +3,7 @@
 
 mod about;
 mod account;
+mod app_test;
 pub mod back;
 mod bluetooth;
 mod cloud;
@@ -386,6 +387,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if fix::owns(a) => fix::handle(c, a, kind),
         a if pages::owns(a) => pages::handle(c, a, kind),
         a if developer::owns(a) => developer::handle(c, a, kind),
+        a if app_test::owns(a) => app_test::handle(c, a, node, kind),
         a if notify_app::owns(a) => notify_app::handle(c, a, kind),
         _ => Outcome::default(),
     }

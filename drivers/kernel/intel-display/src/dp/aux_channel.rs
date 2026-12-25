@@ -14,6 +14,8 @@ pub const NATIVE_READ: u8 = 0x9;
 pub const I2C_WRITE: u8 = 0x0;
 /// Request: I2C read.
 pub const I2C_READ: u8 = 0x1;
+/// Request: how far the last I2C write is.
+pub const I2C_WRITE_STATUS: u8 = 0x2;
 /// Request flag: I2C middle-of-transaction (no stop after this message).
 pub const I2C_MOT: u8 = 0x4;
 /// Largest payload of one AUX message.
@@ -233,6 +235,52 @@ pub fn i2c_read<H: Hw>(
     Ok(())
 }
 
+/// Sends `data` (at most [`MAX_PAYLOAD`] octets) to I2C device `dev` (7-bit), start to stop. A sink that is not
+/// through with it yet (it defers, or names the octets written so far) is asked how far it is, never sent the data
+/// twice (DP 1.4 §2.7.7.1.5).
+pub fn i2c_write<H: Hw>(hw: &mut H, p: u8, ver: u8, dev: u8, data: &[u8]) -> Result<()> {
+    if data.is_empty() || data.len() > MAX_PAYLOAD {
+        return Err(AuxError::TooLong.into());
+    }
+    let (h, hl) = header(I2C_WRITE, u32::from(dev), data.len());
+    let mut msg = [0u8; 20];
+    msg[..hl].copy_from_slice(&h[..hl]);
+    msg[hl..hl + data.len()].copy_from_slice(data);
+    let (status, sl) = header(I2C_WRITE_STATUS, u32::from(dev), 0);
+    let mut send: &[u8] = &msg[..hl + data.len()];
+    let mut recv = [0u8; 20];
+    for _ in 0..32 {
+        let n = transfer(hw, p, ver, send, &mut recv)?;
+        // a native defer (the AUX side was busy): the message was not taken, it goes again
+        let taken = reply(recv[0], true) != Reply::Defer;
+        match reply(recv[0], false) {
+            Reply::Nack => return Err(AuxError::Nack.into()),
+            Reply::Ack if taken && (n < 2 || usize::from(recv[1]) >= data.len()) => return Ok(()),
+            Reply::Ack | Reply::Defer if taken => send = &status[..sl],
+            _ => {}
+        }
+        hw.delay_us(500);
+    }
+    Err(AuxError::Defer.into())
+}
+
+/// Reads `buf.len()` octets from I2C device `dev` (7-bit) as it gives them, without naming an offset first. A sink
+/// may answer with fewer than asked for; the rest is asked for again.
+pub fn i2c_receive<H: Hw>(hw: &mut H, p: u8, ver: u8, dev: u8, buf: &mut [u8]) -> Result<()> {
+    let mut at = 0;
+    while at < buf.len() {
+        let want = (buf.len() - at).min(MAX_PAYLOAD);
+        let (h, hl) = header(I2C_READ | I2C_MOT, u32::from(dev), want);
+        match request(hw, p, ver, &h[..hl], false, &mut buf[at..at + want])? {
+            0 => return Err(AuxError::Protocol.into()),
+            n => at += n,
+        }
+    }
+    let (h, hl) = header(I2C_READ, u32::from(dev), 0);
+    request(hw, p, ver, &h[..hl], false, &mut [])?;
+    Ok(())
+}
+
 /// Raises the AUX power request of a display-14 port and waits the 600 µs Intel prescribes
 /// (the status bit cannot be trusted on this generation).
 pub fn power_on<H: Hw>(hw: &mut H, p: u8) {
@@ -269,6 +317,7 @@ mod tests {
     use crate::dp::sink::FakeSink;
     use crate::error::Error;
     use crate::sim::Sim;
+    use alloc::vec;
 
     #[test]
     fn header_and_reply_codes() {
@@ -383,6 +432,30 @@ mod tests {
         let mut ext = [0u8; 16];
         i2c_read(&mut s, 6, 14, 0x50, None, 128, &mut ext).unwrap();
         assert_eq!(ext[0], 0x02);
+    }
+
+    #[test]
+    fn a_message_goes_to_an_i2c_device_and_its_answer_comes_back() {
+        let mut s = Sim::new();
+        let sink = FakeSink::attach(&mut s, 6);
+        sink.borrow_mut().monitor = Some(Default::default());
+        i2c_write(&mut s, 6, 14, 0x37, &[0x51, 0x82, 0x01, 0x10, 0xac]).unwrap();
+        let mut b = [0u8; 11];
+        i2c_receive(&mut s, 6, 14, 0x37, &mut b).unwrap();
+        assert_eq!(b, [0x6e, 0x88, 0x02, 0, 0x10, 0, 0, 100, 0, 50, 0xf2]);
+        // a slow sink: it takes the octets a few at a time and is asked how far it is; nothing arrives twice
+        sink.borrow_mut().monitor.as_mut().unwrap().slow = 3;
+        i2c_write(&mut s, 6, 14, 0x37, &[0x51, 0x84, 0x03, 0x10, 0, 20, 0xbc]).unwrap();
+        let got = sink.borrow().monitor.as_ref().unwrap().got.clone();
+        assert_eq!(got, [vec![0x51, 0x82, 0x01, 0x10, 0xac], vec![0x51, 0x84, 0x03, 0x10, 0, 20, 0xbc]]);
+        // answers that come in pieces
+        sink.borrow_mut().monitor.as_mut().unwrap().piece = 4;
+        i2c_receive(&mut s, 6, 14, 0x37, &mut b).unwrap();
+        assert_eq!(b[9], 20);
+        // nobody there; too long
+        sink.borrow_mut().monitor = None;
+        assert_eq!(i2c_write(&mut s, 6, 14, 0x37, &[1]), Err(Error::Aux(AuxError::Nack)));
+        assert_eq!(i2c_write(&mut s, 6, 14, 0x37, &[0; 17]), Err(Error::Aux(AuxError::TooLong)));
     }
 
     #[test]

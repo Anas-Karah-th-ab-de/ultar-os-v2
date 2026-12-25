@@ -1737,7 +1737,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            d if crate::svcdev::node(d).is_some() => match crate::svcdev::open(d, rights) {
+            d if crate::svcdev::node(d).is_some() => match crate::svcdev::open(d, rights, flags) {
                 Ok(k) => k,
                 Err(e) => return e,
             },
@@ -2979,6 +2979,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
             return with(|p| p.fd(fd).map(|d| if v { d.flags |= 0x800 } else { d.flags &= !0x800 }).map(|_| 0).unwrap_or(-EBADF)).unwrap_or(-EBADF);
         }
         _ => {}
+    }
+    if let Some(r) = crate::svcdev::pcm::sys_ioctl(fd, req, arg) {
+        return r;
     }
     if let Some(r) = crate::svcdev::tun::sys_ioctl(fd, req, arg) {
         return r;
@@ -4908,6 +4911,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             quit: false,
             tune: p.tune.inherit(),
             on_cpu: false,
+            closing: false,
             poll_dl: None,
             g,
             link,
@@ -5152,10 +5156,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     if !ps.iter().any(|c| mine(&c)) {
         return Res::Val(-ECHILD);
     }
-    let ended = ps.iter().enumerate().find_map(|(i, c)| match c.state {
-        State::Zombie(st) if mine(&c) && !c.on_cpu => Some((i, st)),
-        _ => None,
-    });
+    let ended = ps.iter().enumerate().filter(|(_, c)| mine(c)).find_map(|(i, c)| Some((i, c.ended()?)));
     if let Some((i, st)) = ended {
         let c = ps.remove(i);
         proc::took_child(&mut ps, &c);

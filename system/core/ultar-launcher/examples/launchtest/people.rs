@@ -157,7 +157,8 @@ fn killed(run: &Run, sessiond: &Client, notes: &mut Notes) -> Result<(), String>
         let done = change.join().unwrap_or_default();
         super::checks::wait_ready(notes.admin)?;
         let lies = places(run)?;
-        println!("LAUNCHER: killed {} ms into a change (done {done}): {lies} lies there", 3 * round * round);
+        let after = 3 * round * round;
+        println!("LAUNCHER: killed {after} ms into a change (done {done}): {lies} lies there");
         // the new launcher knows nobody in front: no app starts on anybody's files
         match notes.open("") {
             Err(BusError::Remote(ErrorCode::Service(ERROR_NOBODY))) => {}
@@ -181,6 +182,18 @@ fn places(run: &Run) -> Result<String, String> {
         return Ok(data);
     }
     Err(format!("people: mixed up: {data:?} and {documents:?}"))
+}
+
+/// Apps belong to somebody's session: before the first sign-in none starts, whoever asks. Then
+/// the first person of the run is in front.
+pub fn first(run: &Run, admin: &Client) -> Result<(), String> {
+    let notes = Notes { admin, read: 0 };
+    match notes.open("") {
+        Err(BusError::Remote(ErrorCode::Service(ERROR_NOBODY))) => {}
+        other => return Err(format!("people: nobody signed in yet, and an app: {other:?}")),
+    }
+    println!("LAUNCHER: people: nothing starts before the first sign-in");
+    front(&sessiond(run)?, PEOPLE[0])
 }
 
 /// The part of every run.
@@ -281,13 +294,16 @@ fn owner(root: &Path) -> Result<Option<u32>, String> {
 /// The launcher on the folder of a disk after a power cut, without cells (nothing is started).
 fn launcher_on(dir: &Path) -> Result<std::sync::Arc<Launcher>, String> {
     let d = dir.display();
+    // the launcher reads what it kept only for the range of user ids it was made for: the device's
+    let uids = Config::parse(super::CONFIG).map_err(text)?.uids;
     let config = format!(
-        "uid_first = 20000\nuid_last = 20063\nsystem_view = [\"/usr\"]\n\
+        "uid_first = {}\nuid_last = {}\nsystem_view = [\"/usr\"]\n\
          accept_missing = [\"ids\", \"cell\", \"groups\", \"net\"]\n[paths]\n\
          state_dir = \"{d}/launcher\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n\
          system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\n\
          programs_root = \"{d}/programs\"\nident_secret = \"{d}/ident\"\n\
-         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n"
+         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n",
+        uids.first, uids.last
     );
     for sub in ["keys/system", "cells"] {
         std::fs::create_dir_all(dir.join(sub)).map_err(text)?;

@@ -213,7 +213,7 @@ pub(super) fn accessibility() -> Vec<SettingDef> {
         // Hearing.
         SettingDef::flag("accessibility.visual_alert", P, false),
         SettingDef::flag("accessibility.mono_audio", P, false),
-        SettingDef::flag("accessibility.captions", P, false),
+        SettingDef::flag("accessibility.captions", P, true),
         // Typing.
         SettingDef::flag("accessibility.sticky_keys", P, false),
         SettingDef::flag("accessibility.slow_keys", P, false),

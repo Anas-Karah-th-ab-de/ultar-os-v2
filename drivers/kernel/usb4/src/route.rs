@@ -43,6 +43,23 @@ impl Route {
         Some((Route(self.0 & !(0xff << shift)), port))
     }
 
+    /// The adapter of the host this router hangs from.
+    pub fn first(self) -> Option<u8> {
+        Some((self.0 & 0xff) as u8).filter(|p| *p != 0)
+    }
+
+    /// Whether this router is `top` or hangs somewhere behind it.
+    pub fn is_below(self, top: Route) -> bool {
+        let mut at = self;
+        while at != top {
+            match at.parent() {
+                Some((p, _)) => at = p,
+                None => return false,
+            }
+        }
+        true
+    }
+
     /// Low dword as the packet header carries it.
     pub fn lo(self) -> u32 {
         self.0 as u32
@@ -78,6 +95,7 @@ mod t {
         assert_eq!(b.depth(), 2);
         assert_eq!(b.parent(), Some((Route(1), 3)));
         assert_eq!(a.parent(), Some((Route::HOST, 1)));
+        assert_eq!((b.first(), Route::HOST.first()), (Some(1), None));
         assert_eq!(Route::HOST.parent(), None);
         assert_eq!(Route::HOST.child(0), None);
         let mut r = Route::HOST;

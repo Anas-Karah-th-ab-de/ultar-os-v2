@@ -57,6 +57,21 @@ The helper can lock, suspend, restart or power off, but asks in the system windo
 
 You choose the power mode (Power saver, Balanced, Performance) in the quick settings or under Settings › Power; there you also set when the screen turns off.
 
+## people · Several people on one device
+<!-- such: user, users, switch user, person, people, family, second account, another account, share the device, add user, remove user, children -->
+
+One person is signed in at a time, and everybody has their own: files, app data, settings, notifications, contacts, appointments and what they allowed apps to do. The others see nothing of it, not even an administrator. Installed apps, Wi-Fi, printers and the mesh are shared.
+
+Adding: Settings › Users › "Add user"; an administrator confirms it.
+
+Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account; save there first.
+
+Locking is something else: your apps stay open, and only you can unlock. Others sign in after you have signed out.
+
+Removing: Settings › Users › "Remove". You choose whether the files stay – the administrator then has them under Documents › "Files of …" – or are deleted. App data, settings, contacts and appointments of the account always go with it.
+
+Known limit: the device is encrypted as a whole, not each person separately.
+
 ## desktop · The desktop at a glance
 <!-- such: desktop, interface, bar, taskbar, start menu, start surface, dock, icons, all apps, overview -->
 
