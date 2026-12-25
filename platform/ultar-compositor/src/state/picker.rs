@@ -112,8 +112,7 @@ impl State {
         if !phone || self.windows.get(index).is_none_or(|w| w.picker.is_none()) {
             return work;
         }
-        let t = crate::decor_marks::FRAME.ceil() as i32;
-        Rect::new(work.x + t, work.y + t, work.w - 2 * t, work.h - 2 * t)
+        super::windows::in_ring(work)
     }
 
     /// A picker on the phone stays where it is: nothing moves or shrinks it.

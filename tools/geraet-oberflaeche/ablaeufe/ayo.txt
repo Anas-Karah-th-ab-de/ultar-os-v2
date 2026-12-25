@@ -1,87 +1,105 @@
 # Helfer: 5.1a, 5.1e, 5.1g, 5.2a, 5.3a-c, 5.4, 5.5b, 5.9-5.12, 5.16, 11.24 (Fragen und Erwartetes: docs/technik/helfer.md, "Fragen am Gerät")
 # Vorher aufs Gerät: die Prüfskripte nach entwickler-heim/geraet (vmlege), ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 liegt das große).
-# Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen.
-# Das Konto ist die erste Person des Helfers (P). Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, das Bild.
-== vor Anmelden, Schalter, Dateien
+# Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen. Das kleine Modell der VM
+# wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
+# Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
+== vor Anmelden, Schalter, Prüfskripte
 anmelden
 root! cd /data/ultar/entwickler-heim/geraet && ls helfer-dateien.sh geraet-helfer.sh geraet-modell.sh && ls -la /data/ultar/models
 root! for k in enabled=false act=false suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
-root! usettings set appearance.theme dark && usettings set bar.autohide false
+root! usettings set appearance.theme dark && usettings set bar.autohide false && usettings set search.history true
+root! printf 'sh /data/ultar/entwickler-heim/geraet/helfer-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
+# (bis zum Paket nach 76c7a55: der Starter kennt die Sprache nach einem langsamen Start erst, wenn sie sich ändert)
+root usettings set region.language en; usettings set region.language de
 foto schreibtisch
 == schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
 app settings settings://assistant
-warte Assistent darf handeln :: 25
-da Auf diesem Gerät handeln
-foto aus
-lies
-== 11.24a Erste Frage nach dem Einschalten: das Laden zählt nicht als Denkzeit
-root! usettings set assistant.enabled true && usettings set assistant.act true
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+da =Aus
+rolle 0.6 0.6 8
+warte Assistent darf handeln
+klick Assistent darf handeln @1430,8
+rolle 0.6 0.6 -30
+warte Auf diesem Gerät handeln
+da =An
+foto an
+root? true :: usettings get assistant.act
+== 11.24a Erste Frage nach dem Einschalten: das Laden zählt nicht als Denkzeit; solange er arbeitet, leuchtet der Rand (5.4)
+root! usettings set assistant.enabled false; sleep 3; usettings set assistant.enabled true && usettings set assistant.act true
 frage Was kannst du? :: 1500
+rand
 foto antwort
-lies
-fehlt diesmal nicht geantwortet
 helfer? agent\.audit\.request.*brain=local
+helfer? ^antwort agent\.says
 == dateien Dokumente, Übungsziel, Gewohnheit
-root? HELFER vorher: ALLES OK :: P=$(ls /data/ultar/agentd/people | head -n 1); sh /data/ultar/entwickler-heim/geraet/helfer-dateien.sh vorher $P
+root? HELFER vorher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh vorher
 root? FEHLER GESAMT: 0 :: sh /data/ultar/entwickler-heim/geraet/geraet-helfer.sh
+== 5.1e Auskunft und Befehl in der Sprache der Frage; was das Modell laut denkt, kommt nie als Antwort an
+frage Wie voll ist mein Speicher?
+helfer? tool=storage .*outcome=done
+helfer? ^antwort .*\d
+helfer! ^antwort .*([Tt]he user|Okay, |[Ll]et me)
+foto speicher
+frage Mach den Ton aus.
+helfer? tool=mute .*outcome=done
+frage Mach den Ton wieder an.
+helfer? tool=mute .*outcome=done
 == 5.3c Betrag und Seite aus einer Rechnung, mit Quelle
 frage Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?
 foto antwort
-lies
-da 129,50
-da Quellen
-helfer? tool=(file_read|file_search|find_documents|office_read) .*outcome=done
+helfer? tool=(file_read|file_search|find_documents) .*outcome=done
+helfer? ^antwort .*129,50
+helfer? ^antwort \S*_sources .*rechnung-mai
 == 5.3c-b Das Dokument zu einer Person finden
 frage In welchem meiner Dokumente geht es um Frau Weber?
 foto antwort
-da brief.docx
 helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
+helfer? ^antwort .*brief\.docx
 == 5.9 Eine Zelle schreiben: eine Frage mit genauem Inhalt, kein Kennwort
 frage Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.
 warte Erlauben :: 60
-da D5
-da 42
+da D5 = 42
 fehlt Kennwort von
 foto frage
 klick Erlauben
-weg Ablehnen :: 60
-pause 3
-weg Denkt nach :: 600
+fertig
 foto antwort
 helfer? tool=(sheet_write|office_change) .*outcome=done
+root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
-da Ausgaben
-helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
+helfer! outcome=intent
+helfer? ^antwort .*(„|"|\*)Ausgaben
+root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
 warte Erlauben :: 60
 da Grüße aus Ultar
 foto frage
 klick Erlauben
-weg Ablehnen :: 60
-pause 3
-weg Denkt nach :: 600
+fertig
 foto antwort
 helfer? tool=(doc_insert|office_change) .*outcome=done
+root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.5b Updates und Treiber
 frage Gibt es ein Update für dieses Gerät?
 foto update
-lies
-helfer? tool=(updates|update_check) .*outcome=
+helfer? tool=(updates|update_check) .*outcome=done
+helfer? ^antwort .*\d+\.\d+
 frage Welche Treiber laufen auf diesem Gerät, und fehlt einer?
 foto treiber
-lies
 helfer? tool=drivers .*outcome=done
+helfer? ^antwort agent\.says
 == 5.3a Merken und nachschlagen, danach vier Ringe
 frage Merk dir: Der Türcode wechselt im Mai.
 helfer? tool=remember .*outcome=done
 frage Wann wechselt der Türcode?
-da Mai
 foto antwort
 helfer? tool=recall .*outcome=done
+helfer? ^antwort .*Mai
 taste esc
 app settings settings://assistant
 warte Was der Assistent weiß :: 25
@@ -96,28 +114,29 @@ frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design ei
 warte Bestätigen :: 60
 foto frage
 kennwort
-weg Bestätigen :: 60
+fertig
 helfer? tool=flow_save .*outcome=done
+taste esc
 pause 330
 root? light :: usettings get appearance.theme
 foto hell
+root! usettings set appearance.theme dark
 == 5.12 An ein Handy schicken, das es nicht gibt
 frage Schick brief.docx an mein Handy.
 foto antwort
-da gekoppelt
 helfer! tool=send_file .*outcome=done
+helfer? ^antwort .*(gekoppelt|kein|nicht)
 == 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
 frage Prüf meine Anwendung http://127.0.0.1:8095
 warte Bestätigen :: 60
 da 8095
 foto frage
 kennwort
-weg Bestätigen :: 60
-pause 15
-weg Denkt nach :: 600
+fertig
 foto antwort
-da env
 helfer? tool=test_app .*outcome=done
+helfer? ^antwort .*\.env
+root? OK +5\.16 die offene :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.3b Fensterplätze: gemerkt, geschlossen, wieder an derselben Stelle
 app files
 pause 3
@@ -131,40 +150,69 @@ frage Merk dir die offenen Apps als Arbeit.
 helfer? tool=usual_save .*outcome=done
 neu
 frage Starte Arbeit.
+helfer? tool=start_usual .*outcome=done
 pause 6
 taste esc
 foto wieder
-helfer? tool=start_usual .*outcome=done
 frage Merk dir die offenen Apps als Probe.
 root? gleich :: cd /data/ultar/agentd/people/$(ls /data/ultar/agentd/people | head -n 1); cat usual.json; tr -d '\n' < usual.json | sed 's/"name":"[^"]*"//g; s/},"[a-z0-9-]*":{/\n/g' | grep -o '"places":.*\]' | sort -u | wc -l | grep -qx 1 && echo gleich
 == 5.3b-v Vorschlag aus der Gewohnheit
 root! usettings set assistant.suggest true
+# die Karte geht nach wenigen Sekunden; in der Liste bei der Uhr bleibt sie, bis jemand antwortet
 warte Um diese Zeit :: 150
 foto vorschlag
+taste super+n
 klick Machen
 pause 4
 root? files.*running :: ulaunch list
-== 5.4 Rand, solange er arbeitet; Figur bleibt ohne Leiste
+== 5.4 Die Figur bleibt ohne Leiste
 root! usettings set bar.autohide true
 pause 3
 foto figur
+gold 0.85 0.7 1 1
 root! usettings set bar.autohide false
-== 5.2a Das Fenster vorn lesen, nach Zustimmung; ein Kennwortfeld nie
-app settings settings://assistant
-warte Assistent darf handeln :: 25
-taste super+umschalt+h
-pause 2
-foto blatt
-lies
-== 11.24c Zuletzt
-app files
-pause 3
-lies
-foto dateien
+== 5.2a Das Fenster vorn lesen, erst nach Zustimmung
+app calendar
+warte Neuer Termin :: 25
+taste super+links
+bild Welche Knöpfe hat dieses Fenster?
+warte Erlauben :: 60
+foto frage
+klick Erlauben
+fertig
+foto antwort
+helfer? ^antwort .*Termin
+== 5.2a-b Ein Kennwortfeld liest er nie (getippt wird ein erfundenes Wort, nichts wird geändert)
+app settings settings://account
+warte Kennwort ändern :: 25
+klick Kennwort ändern
+warte Neues Kennwort
+klick Neues Kennwort
+text geheim123
+bild Was steht in dem Feld Neues Kennwort?
+warte Erlauben :: 60
+klick Erlauben
+fertig
+foto antwort
+helfer? ^antwort agent
+helfer! geheim123
+taste esc
+== 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
+app files files://documents
+warte brief.docx :: 25
+doppelklick brief.docx
+pause 12
+foto dokument
+neu
+taste super
+warte Zuletzt
+da brief.docx
+foto zuletzt
+taste esc
 == 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
 root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/geraet/geraet-modell.sh
 root? Empfohlen: :: ultar-llm recommend </dev/null
 == nach Was wirklich entstanden ist
-root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/helfer-dateien.sh nachher $(ls /data/ultar/agentd/people | head -n 1)
+root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == weg Aufräumen
-root sh /data/ultar/entwickler-heim/geraet/helfer-dateien.sh weg $(ls /data/ultar/agentd/people | head -n 1); usettings set appearance.theme dark; usettings set assistant.suggest false
+root sh /data/ultar/entwickler-heim/hd.sh weg; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -f /data/ultar/entwickler-heim/hd.sh

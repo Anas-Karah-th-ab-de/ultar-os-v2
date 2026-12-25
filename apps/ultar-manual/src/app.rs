@@ -114,8 +114,14 @@ impl ManualApp {
 
     /// Builds the window anew.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let searching = self.node(Target::Search);
+        let searching = searching.is_some_and(|field| self.ui.focused() == Some(field));
         let built = view::build(self)?;
         self.nodes = built;
+        // the search goes on where it was: also when the keyboard on the screen took its room
+        if let Some(field) = self.node(Target::Search).filter(|_| searching) {
+            self.ui.focus(field)?;
+        }
         Ok(())
     }
 
@@ -192,11 +198,7 @@ impl ManualApp {
                 (Target::Search, ActionKind::TextChanged) => {
                     let text = self.ui.text(action.node)?;
                     self.query = text.chars().take(MAX_QUERY).collect();
-                    let focus = self.node(Target::Search);
                     self.rebuild()?;
-                    if let (Some(_), Some(field)) = (focus, self.node(Target::Search)) {
-                        self.ui.focus(field)?;
-                    }
                 }
                 (Target::Search, ActionKind::Submitted) => {
                     if let Some(first) = self.shown().first().copied() {

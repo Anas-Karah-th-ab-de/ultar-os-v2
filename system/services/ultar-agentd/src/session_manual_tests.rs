@@ -141,3 +141,42 @@ fn a_model_answers_from_the_handbook_section() {
     assert!(seen[1].contains("[fix-sound]"), "{}", seen[1]);
     assert!(seen[1].contains("Problem lösen"), "{}", seen[1]);
 }
+
+/// A model that takes too long.
+struct TooSlow;
+impl Thinker for TooSlow {
+    fn think(&self, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn trouble(&self) -> Trouble {
+        Trouble::Slow
+    }
+}
+
+/// The handbook's words never pass for the model's own: they say why it is silent. And what
+/// stands in a file of the person is no matter of the handbook: "rechnung-mai.pdf" got its
+/// lines about the PDF reader (test device, 25.12.2026).
+#[test]
+fn the_handbook_says_why_the_model_is_silent_and_leaves_files_alone() {
+    let notes = Notes::default();
+    let ask = |words: &str, brain| answer(words, brain, &TooSlow, &notes, &open()).text;
+    let sound = ask("Warum habe ich keinen Ton?", Brain::Local);
+    assert_eq!(sound.key, "agent.manual_instead");
+    assert_eq!(sound.args.len(), 3);
+    assert_eq!(sound.args[2], TextArg::Key("agent.model.slow".to_owned()));
+    for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
+        let line = |l: &str| l.starts_with("agent.manual_instead = {") || l.contains("{arg2}");
+        assert!(catalogue.lines().any(line), "{lang}");
+    }
+    for question in [
+        "Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?",
+        "What is the amount in \"invoice.pdf\"?",
+        "كم المبلغ في rechnung-mai.pdf؟",
+    ] {
+        assert_eq!(ask(question, Brain::Local).key, "agent.model.slow");
+        assert_eq!(ask(question, Brain::Minimal).key, "agent.minimal.help");
+    }
+    // a question about the reader itself is one for the handbook
+    let sign = ask("Wie unterschreibe ich ein PDF?", Brain::Minimal);
+    assert_eq!(sign.key, "agent.manual");
+}

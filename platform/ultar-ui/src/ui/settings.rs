@@ -19,6 +19,7 @@ impl Ui {
             return Err(UiError::InvalidSize);
         }
         if size != self.size {
+            self.dirty.lower |= size.h < self.size.h;
             self.size = size;
             self.dirty.layout = true;
             self.dirty.full = true;
