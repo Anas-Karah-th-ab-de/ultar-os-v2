@@ -14,6 +14,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
+                         (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
@@ -215,7 +216,7 @@ def esp(was, neben):
     return o
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
-FRAGE, RAND = [""], []
+FRAGE, RAND = ["", 0], []   # die letzte Frage und wann vor ihr zuletzt eine beantwortet war
 def golden(png):   # die gefüllten Knöpfe und ob der rechte Rand leuchtet
     from PIL import Image
     b = Image.open(io.BytesIO(png)).convert("RGB"); r, _, bl = b.getpixel((b.width - 3, b.height // 2)); GR[:] = b.size
@@ -230,11 +231,12 @@ def fertig(s=900, nach=0):   # „Senden“ ist erst wieder golden, wenn die Ant
             if time.time() - t >= nach: return time.time() - t
             time.sleep(1); continue
         if not steht(zl, *BLATT): bef("taste super+h"); time.sleep(1.5); continue
-        if any(a < f[0] < c and b < f[1] < d for f in suche("Senden", zl) for a, b, c, d in kn): return time.time() - t
+        if any(a < f[0] < c and b < f[1] < d for f in suche("Senden", zl) for a, b, c, d in kn) and ("\nantwort " in schritte() or time.time() - t > 25):
+            return time.time() - t   # (die Antwort steht im Verlauf: gleich nach dem Senden ist der Knopf noch einen Augenblick golden)
         time.sleep(1)
     raise Fehler(f"der Helfer ist nach {s} s nicht fertig")
 def frage(r, taste="enter"):
-    t, _, s = r.partition(" :: "); FRAGE[0] = t
+    t, _, s = r.partition(" :: "); FRAGE[:] = [t, verlauf()[1].get("at", 0)]
     root("date +%s000 > /tmp/frage-seit")
     for v in range(4):   # Super+H schließt ein offenes Blatt, Esc hält eine laufende Anfrage an: nur öffnen, wenn keines da ist
         if steht(tesseract_zeilen(foto(None)), *BLATT): break
@@ -242,12 +244,15 @@ def frage(r, taste="enter"):
     else: raise Fehler("das Blatt des Helfers geht nicht auf")
     bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
     return fertig(s or 900)
-def schritte():
+def verlauf():   # sein Protokoll seit der letzten Frage und der jüngste Eintrag seines Verlaufs
     o = root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-; echo; echo =VERLAUF=; "
              "cat \"$(ls -t /data/ultar/agentd/people/*/activity.json | head -n 1)\"")[1]
     o, _, v = o.partition("=VERLAUF="); v = v.strip()
-    for e in (json.loads(v)["entries"] if v.startswith("{") else [])[-1:]:
-        if e["request"].strip() == FRAGE[0].strip(): o += f"antwort {e['said']['key']} " + " | ".join(str(w) for a in e["said"].get("args", []) for w in a.values()).replace("\n", " / ")
+    return o, ((json.loads(v)["entries"] if v.startswith("{") else []) or [{}])[-1]
+def schritte():
+    o, e = verlauf()
+    if e and e["at"] != FRAGE[1] and e["request"].strip() == FRAGE[0].strip():
+        o += f"\nantwort {e['said']['key']} " + " | ".join(str(w) for a in e["said"].get("args", []) for w in a.values()).replace("\n", " / ")
     return o
 def merke(name, muster, cmd):
     t = time.time(); m = None if cmd else re.search(muster, GELESEN[0])
@@ -313,7 +318,7 @@ def lauf(datei, marken):
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}" + (f" (leuchtete auf {sum(RAND)} von {len(RAND)} Bildern, jetzt: {hell})" if w == "rand" else f" {kn}"))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("helfer?", "helfer!"):
-                o = schritte().strip(); gut = bool(re.search(r, o)) == (w == "helfer?")
+                o = schritte().strip(); gut = bool(re.search(r, o, re.M)) == (w == "helfer?")
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:400] for l in o.splitlines()[-12:] if l.strip()))
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))

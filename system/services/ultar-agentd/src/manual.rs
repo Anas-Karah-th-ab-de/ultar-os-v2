@@ -73,13 +73,16 @@ impl Section {
         self.planned_count() > 0
     }
 
+    /// Whether `paragraph` is about something planned.
+    fn is_planned(&self, paragraph: &str) -> bool {
+        paragraph
+            .trim_start()
+            .starts_with(planned_marker(self.lang))
+    }
+
     /// How many paragraphs of the section are about something planned.
     pub fn planned_count(&self) -> usize {
-        let marker = planned_marker(self.lang);
-        self.body
-            .lines()
-            .filter(|l| l.trim_start().starts_with(marker))
-            .count()
+        self.body.lines().filter(|l| self.is_planned(l)).count()
     }
 }
 
@@ -433,6 +436,12 @@ pub fn for_model(topic: &str) -> Option<String> {
     );
     if cut {
         text.push_str("(the section goes on in the handbook)\n");
+        // what is planned stands at its end, and a model that does not know it promises it
+        let planned = best.body.split("\n\n").filter(|p| best.is_planned(p));
+        for paragraph in planned.filter(|p| !body.contains(p.trim_end())) {
+            text.push_str(paragraph.trim_end());
+            text.push('\n');
+        }
     }
     if best.has_planned() {
         text.push_str(&format!(

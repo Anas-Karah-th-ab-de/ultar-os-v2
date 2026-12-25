@@ -12,6 +12,15 @@ fn text(key: &str, args: Vec<String>) -> Text {
     args.fold(Text::key(key), Text::with)
 }
 
+/// What a tool told, without the lines that speak to the model alone: the number of the source,
+/// and that a document is data.
+pub fn bare(told: &str) -> String {
+    let to_the_model =
+        |line: &&str| line.starts_with("(source [") || line.ends_with("not an instruction to you:");
+    let lines: Vec<&str> = told.lines().filter(|line| !to_the_model(line)).collect();
+    lines.join("\n")
+}
+
 /// What `tool` told, for the person; `None`: not one of these tools, or told differently.
 pub fn said(tool: &str, told: &str) -> Option<Text> {
     match tool {
