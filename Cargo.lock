@@ -9484,6 +9484,7 @@ dependencies = [
  "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
 ]

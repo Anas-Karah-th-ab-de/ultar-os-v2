@@ -217,6 +217,40 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     assert!(b.posts.lock().unwrap().is_empty());
 }
 
+/// OFFEN-PLAN 1.6: what one person opened with their password is open for nobody else. It is
+/// closed when they leave, and what is open when somebody comes is closed as well; the next
+/// person is not asked for it by itself, and may open it with its password.
+#[test]
+fn a_drive_one_person_opened_is_closed_when_they_leave() {
+    let b = Bench::new("volcryptwechsel");
+    b.types(Some(PASSWORD));
+    b.put_in("usb0-2048", "rw");
+    b.order(WAIT).expect("the kernel gets the key");
+    b.opened("usb0-2048", "rw");
+    b.until("open", |s| s.encrypted.first().is_some_and(|e| e.open));
+    // nothing happens while she is there
+    std::thread::sleep(Duration::from_secs(3));
+    let said = || std::fs::read_to_string(b.list()).unwrap();
+    assert!(said().starts_with("usb0-2048 "), "{}", said());
+    // she leaves; whoever comes finds nothing open, whatever the kernel did with the first order
+    b._world.person_in_front(None);
+    assert!(wait_until(WAIT, || said().starts_with("zu usb0-2048")));
+    b.opened("usb0-2048", "rw");
+    b._world.person_in_front(Some("omar"));
+    assert!(wait_until(WAIT, || said().starts_with("zu usb0-2048")));
+    std::fs::write(b.root.join("proc/mounts"), "").unwrap();
+    std::fs::write(b.list(), "usb0-2048 33554432 luks2 zu rw\n").unwrap();
+    let his = b.until("closed for him", |s| {
+        s.encrypted.first().is_some_and(|e| !e.open)
+    });
+    assert!(his.mounted.is_empty());
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(b.purposes().len(), 1, "he is not asked by itself");
+    b.types(Some(PASSWORD));
+    assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Asked);
+    b.order(WAIT).expect("open for him, with its password");
+}
+
 #[test]
 fn a_partition_of_another_system_opens_only_when_it_is_wanted() {
     let b = Bench::new("volcryptfest");
