@@ -214,9 +214,10 @@ mikrofon() {
 local mic way ready
 for way in 1 0; do
   ready="?tonkarte mic-usb0"; [ $way = 1 ] || ready="?nichts zu tun"
-  python3 tools/kern-test/kamera-usb.py "$SCRATCH/mic.sock" "$SCRATCH/mic.log" mikro & mic=$!
-  for _ in $(seq 50); do [ -S "$SCRATCH/mic.sock" ] && break; sleep 0.1; done
-  IOMMU=$way QARGS="-chardev socket,id=mic,path=$SCRATCH/mic.sock -device usb-redir,chardev=mic,bus=xhci.0" SMP="${SMP:-2}" \
+  # (a socket of its own: the file of the round before is there before its successor listens)
+  python3 tools/kern-test/kamera-usb.py "$SCRATCH/mic$way.sock" "$SCRATCH/mic.log" mikro & mic=$!
+  for _ in $(seq 50); do [ -S "$SCRATCH/mic$way.sock" ] && break; sleep 0.1; done
+  IOMMU=$way QARGS="-chardev socket,id=mic,path=$SCRATCH/mic$way.sock -device usb-redir,chardev=mic,bus=xhci.0" SMP="${SMP:-2}" \
     timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "$ready" \
     "/bin/pcmtest /dev/ultar/mic-usb0 --nur-aufnehmen" > "$LOG.mikrofon$way" 2>&1 || true
   kill $mic 2>/dev/null; wait $mic 2>/dev/null

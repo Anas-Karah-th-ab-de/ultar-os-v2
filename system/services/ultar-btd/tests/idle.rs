@@ -114,7 +114,7 @@ fn an_idle_stack_sleeps_and_a_wish_wakes_it_at_once() {
     std::thread::sleep(Duration::from_millis(600));
     let idle = waits.load(Ordering::Relaxed) - before;
     assert!(idle <= 1, "{idle} waits in 600 ms while nothing is due");
-    // a wish is answered without waiting for a timer (the answer would take up to 10 s)
+    // a wish is answered without waiting for a timer (the answer would take up to a minute)
     let t = Instant::now();
     stack.command(Cmd::Scan(true)).unwrap();
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
@@ -137,15 +137,17 @@ fn the_service_is_told_of_a_change_at_once_and_of_a_burst_once() {
     until("told of the scan", || {
         told.load(Ordering::Relaxed) == before + 1
     });
-    assert!(t.elapsed() < Duration::from_millis(400), "{:?}", t.elapsed());
-    // on and off many times: at most the news of one and a half seconds
-    for on in [false, true].repeat(10) {
+    // (not at the thread's next look, a minute later; a busy machine may take half a second)
+    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+    // off and on many times and off in the end (what comes back within one round of the thread is no
+    // change): at most the news of one and a half seconds
+    for on in [&[false, true].repeat(10)[..], &[false]].concat() {
         stack.command(Cmd::Scan(on)).unwrap();
     }
     until("the last change is told too", || {
         std::thread::sleep(Duration::from_millis(700));
         let s = stack.snapshot();
-        s.scanning && told.load(Ordering::Relaxed) > before + 1
+        !s.scanning && told.load(Ordering::Relaxed) > before + 1
     });
     let more = told.load(Ordering::Relaxed) - before - 1;
     assert!(more <= 3, "told {more} times of one burst");
@@ -154,9 +156,7 @@ fn the_service_is_told_of_a_change_at_once_and_of_a_burst_once() {
     let so_far = told.load(Ordering::Relaxed);
     drop(stack);
     until("ended", || shared.lock().unwrap().ended);
-    until("told of the end", || {
-        told.load(Ordering::Relaxed) > so_far
-    });
+    until("told of the end", || told.load(Ordering::Relaxed) > so_far);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -166,9 +166,8 @@ fn gegenprobe_the_fallback_polls_every_50_ms() {
     let (stack, waits, dir) = spawn(false, "poll");
     std::thread::sleep(Duration::from_millis(100));
     let before = waits.load(Ordering::Relaxed);
-    std::thread::sleep(Duration::from_millis(600));
-    let polled = waits.load(Ordering::Relaxed) - before;
-    assert!(polled >= 6, "only {polled} waits in 600 ms");
+    // (one that sleeps waits once a minute)
+    until("polls", || waits.load(Ordering::Relaxed) - before >= 12);
     stack.command(Cmd::Scan(true)).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

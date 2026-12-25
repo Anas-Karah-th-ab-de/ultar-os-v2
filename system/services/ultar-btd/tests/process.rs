@@ -5,6 +5,7 @@
 
 use rustix::pty::{grantpt, openpt, ptsname, unlockpt, OpenptFlags};
 use rustix::termios::{tcgetattr, tcsetattr, OptionalActions};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -150,15 +151,22 @@ fn answer(mut air: std::fs::File, heard: &Mutex<Vec<u16>>) {
     }
 }
 
-/// How often the threads of process `pid` fell asleep so far: every wake-up ends in one.
-fn sleeps(pid: u32) -> u64 {
+/// How often each thread of process `pid` fell asleep so far: every wake-up ends in one.
+fn sleeps(pid: u32) -> BTreeMap<String, u64> {
     let tasks = std::fs::read_dir(format!("/proc/{pid}/task")).unwrap();
-    let of = |status: String| {
-        let line = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"));
-        line.and_then(|n| n.trim().parse::<u64>().ok())
+    let of = |task: std::fs::DirEntry| {
+        let status = std::fs::read_to_string(task.path().join("status")).ok()?;
+        let word = |name| {
+            status
+                .lines()
+                .find_map(|l| l.strip_prefix(name))
+                .map(str::trim)
+        };
+        let count = word("voluntary_ctxt_switches:")?.parse().ok()?;
+        let thread = format!("{} {}", word("Name:")?, task.file_name().display());
+        Some((thread, count))
     };
-    let status = |t: std::fs::DirEntry| std::fs::read_to_string(t.path().join("status")).ok();
-    tasks.flatten().filter_map(status).filter_map(of).sum()
+    tasks.flatten().filter_map(of).collect()
 }
 
 struct Running {
@@ -212,14 +220,20 @@ fn an_idle_service_with_a_controller_wakes_less_than_once_a_second() {
     let pid = r.daemon.0.id();
     let before = sleeps(pid);
     std::thread::sleep(Duration::from_secs(8));
-    let idle = sleeps(pid) - before;
-    assert!(idle < 8, "{idle} wake-ups in 8 s while nobody wants anything");
+    let mut woken = sleeps(pid);
+    for (thread, count) in &mut woken {
+        *count -= before.get(thread).copied().unwrap_or(0);
+    }
+    let idle: u64 = woken.values().sum();
+    assert!(idle < 8, "{idle} wake-ups in 8 s at rest: {woken:?}");
     // asleep, but not deaf: what changes is told without waiting for the next look (10 s)
     let on = call(&r.shell, &Scan { on: true }).unwrap().outcome;
     assert_eq!(on, BtOutcome::Done);
     let took = r.state_is("scanning", |s| s.scanning);
     assert!(took < Duration::from_secs(3), "{took:?}");
-    assert!(r.heard.lock().unwrap().contains(&LE_SET_SCAN_ENABLE));
+    // (the news of it comes before the last of its commands)
+    let heard = || r.heard.lock().unwrap().contains(&LE_SET_SCAN_ENABLE);
+    assert!(wait_until(WAIT, heard), "the controller scans");
     assert_eq!(r.daemon.terminate(), Some(0));
     drop(r.world);
 }
