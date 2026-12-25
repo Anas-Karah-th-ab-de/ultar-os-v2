@@ -75,6 +75,21 @@ echo mine >"$T/a/.wine/drive_c/mine.txt"
 app "$T/a"
 ok "the next start keeps the prefix" grep -qx mine "$T/a/.wine/drive_c/mine.txt"
 
+# the file dialog: Ultar's library in the place of Wine's, Wine's own under another name
+K="$T/pick"
+mkdir -p "$K/x86_64" "$K/i386"
+for a in x86_64 i386; do echo "ours $a" >"$K/$a/comdlg32.dll"; echo "wine $a" >"$K/$a/cdlgwine.dll"; done
+app "$T/a" ULTAR_WINE_PICK="$K"
+ok "the file dialog is Ultar's (64 bit)" grep -qx "ours x86_64" "$T/a/.wine/$S/comdlg32.dll"
+ok "the file dialog is Ultar's (32 bit)" grep -qx "ours i386" "$T/a/.wine/$W/comdlg32.dll"
+ok "Wine's own dialog is beside it" grep -qx "wine x86_64" "$T/a/.wine/$S/cdlgwine.dll"
+ok "the chosen files lie at C:\\ultar" [ "$(readlink "$T/a/.wine/drive_c/ultar")" = "$T/a/.ultar-files" ]
+rm "$T/a/.wine/$S/comdlg32.dll"; echo "of a new Wine" >"$T/a/.wine/$S/comdlg32.dll"
+app "$T/a" ULTAR_WINE_PICK="$K"
+ok "and is again after Wine put its own back" grep -qx "ours x86_64" "$T/a/.wine/$S/comdlg32.dll"
+app "$T/b" ULTAR_WINE_PICK="$T/none"
+ok "an area without it keeps Wine's dialog" [ ! -e "$T/b/.wine/$S/cdlgwine.dll" ]
+
 # a Wine newer than the template, a template that is not whole, none at all: Wine makes its own
 touch -d @1700000099 "$T/wine.inf"; app "$T/c"; touch -d @1700000000 "$T/wine.inf"
 ok "another Wine than the template's: wineboot" grep -q wineboot "$T/calls"
@@ -85,9 +100,23 @@ ok "wineboot ends with 1 but made a whole prefix: it is used" no grep -q "could 
 app "$T/f" ULTAR_WINE_TEMPLATE="$T/none" BOOT_MAKES=0
 ok "wineboot made nothing: said" grep -q "could not be made" "$T/app.log"
 
+# a template that cannot be copied (a cell without links, no room): the reason is said, and Wine makes one itself
+mkdir -p "$T/refuses"
+printf '#!/bin/sh\necho "cp: cannot create symbolic link: Operation not permitted" >&2\nexit 1\n' >"$T/refuses/cp"
+chmod +x "$T/refuses/cp"
+app "$T/i" PATH="$T/refuses:$T/bin:$PATH"
+ok "a copy that failed: its reason is said" grep -q "could not be copied: .*not permitted" "$T/app.log"
+ok "and Wine makes the prefix itself" grep -q wineboot "$T/calls"
+
 # broken prefixes
 mkdir -p "$T/g/.wine/drive_c"; app "$T/g"
 ok "one that was broken off is made again" [ -L "$T/g/.wine/$S/kernel32.dll" ]
+# (as Wine leaves it when its cell ends in the middle: both registries and the first libraries are there)
+mkdir -p "$T/j/.wine/$S"; echo half | tee "$T/j/.wine/$S/kernel32.dll" "$T/j/.wine/system.reg" "$T/j/.wine/user.reg" >"$T/j/.wine/half"
+app "$T/j"
+ok "one that was broken off late looks whole and is made again too" [ -L "$T/j/.wine/$S/kernel32.dll" -a ! -e "$T/j/.wine/half" ]
+echo kept >"$T/j/.wine/kept"; app "$T/j"
+ok "a whole one stays when the installer has to run again" [ -e "$T/j/.wine/kept" ]
 mkdir -p "$T/h/.wine/drive_c" "$T/h/.ultar-wine"; echo letter >"$T/h/.wine/drive_c/letter.txt"
 echo x.exe >"$T/h/.ultar-wine/program"; app "$T/h"
 ok "one with a program in it is never thrown away" grep -qx letter "$T/h/.wine/drive_c/letter.txt"

@@ -2,7 +2,8 @@
 //! to the next letter, in a left-to-right line back. Up and down follow the layout (and keep
 //! their column), Home and End go to the start/end of the line. `Ctrl+B/I/U` toggle the
 //! formats, `Ctrl+S` saves, `Ctrl+N` starts a new document, `Ctrl+O` opens one, `Ctrl+A/C/X/V/Z/Y/F` as usual,
-//! `Ctrl+Enter` breaks the page, `Ctrl+Plus/Minus` zoom, `Ctrl+Arrow` moves by words.
+//! `Ctrl+Enter` breaks the page, `Ctrl+Plus/Minus` zoom, `Ctrl+Arrow` moves by words, `F7`
+//! checks the spelling.
 
 use crate::action::Out;
 use crate::app::App;
@@ -17,7 +18,7 @@ impl App {
         let Event::Key { key, modifiers: m } = event else {
             return Ok(());
         };
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         if m.ctrl && !m.alt {
@@ -42,6 +43,7 @@ impl App {
             Key::Tab => self.typed("    "),
             Key::Backspace => self.edit(|d| d.backspace()),
             Key::Delete => self.edit(|d| d.delete()),
+            Key::F(7) => self.do_cmd(Cmd::Spell),
             _ => self.navigate(key, m.shift, false),
         }
     }
@@ -71,6 +73,7 @@ impl App {
             'n' => self.new_doc(),
             'o' => self.open_other(),
             'f' => self.do_cmd(Cmd::Find),
+            'p' => self.do_cmd(Cmd::Print),
             'a' => {
                 self.doc.select_all();
                 self.moved()
@@ -116,7 +119,7 @@ impl App {
     /// Clipboard text that arrived: the app's own formatted blocks when it is the text copied
     /// here, otherwise plain text.
     pub fn pasted(&mut self, text: &str) -> Result<(), UiError> {
-        if self.ask.is_some() || text.is_empty() {
+        if self.asking() || text.is_empty() {
             return Ok(());
         }
         self.doc.burst_break();

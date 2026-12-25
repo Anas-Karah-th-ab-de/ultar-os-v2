@@ -1,10 +1,12 @@
 //! What the fake network and sound services of the tests hold.
 
 use crate::service::fake::Shared;
-use ultar_bus::messages::audio::{AppVolume, Output};
+use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::net::{Ipv4Trial, JoinOutcome, NetworkInfo, WifiSecurity};
+use ultar_bus::messages::net::{
+    Hotspot, Ipv4Trial, Ipv6State, JoinOutcome, NetworkInfo, WifiSecurity,
+};
 
 /// The network and sound services of the tests: their data in the shared world.
 #[derive(Debug, Clone)]
@@ -44,4 +46,25 @@ pub struct ConnectWorld {
     pub level: (Option<u8>, bool),
     /// `modem.summary` (`None`: no such topic).
     pub modem: Option<ModemSummary>,
+    /// `audio.routes` (`None`: the call fails) and the rules of the network service.
+    pub rules: RulesWorld,
+}
+
+/// What the person chose per network, per app and for calls.
+#[derive(Debug, Clone, Default)]
+pub struct RulesWorld {
+    /// `audio.routes` (`None`: the call fails).
+    pub sound: Option<RoutesReply>,
+    /// `net.ipv6` (`None`: no such topic).
+    pub ipv6: Option<Ipv6State>,
+    /// The rules, the sign-in, the VPN and sharing the internet.
+    pub net: crate::service::net::NetWorld,
+    /// The app and the permission the launcher asks the person about.
+    pub asked: Option<(String, String)>,
+    /// What the person answers (`None`: nothing yet).
+    pub answer: Option<crate::service::system::Answer>,
+    /// `net.hotspot` (`None`: no such topic) and the password of its Wi-Fi.
+    pub hotspot: Option<Hotspot>,
+    /// `net.hotspot_password`.
+    pub hotspot_password: Option<Secret>,
 }

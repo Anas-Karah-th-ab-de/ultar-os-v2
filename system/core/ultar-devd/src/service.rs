@@ -4,6 +4,9 @@ use crate::access::ADMIN_METHODS;
 use crate::daemon::Daemon;
 use crate::recheck::HEALTH_INTERVAL;
 use std::time::Instant;
+use ultar_bus::messages::device_external::{
+    AllowExternal, External, ExternalDevices, ExternalReply, ForbidExternal,
+};
 use ultar_bus::messages::device_service::{
     ClearQuarantine, List, Rescan, Rollback, Shutdown, ShutdownReply, Switch, SERVICE,
 };
@@ -15,6 +18,10 @@ use ultar_service::log::{Level, Record};
 /// kernel refuses the event socket (`/sys/kernel/uevent_seqnum`; nothing to wait on then). With
 /// the socket it waits without a time limit ([`Daemon::serve`]).
 pub const KERNEL_EVENT_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// When a question to the person could not be put (the notification service is still starting), it is
+/// tried again after this time.
+const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whether the daemon keeps serving after a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +68,21 @@ impl Daemon {
             "rescan" => request.respond::<Rescan>(|call| Ok(self.rescan(call.address.as_deref()))),
             // the bus policy alone decides who may ask (Settings and the phone)
             "identity" => request.respond::<DeviceIdentity>(|_| Ok(self.identity())),
+            "external" => request.respond::<External>(|_| {
+                Ok(ExternalDevices {
+                    devices: self.external.list(),
+                })
+            }),
+            "allow_external" => request.respond::<AllowExternal>(|call| {
+                let refused = self.external.allow(&call.id).err();
+                self.log_external("devd.external_allowed", &call.id, refused.is_none());
+                Ok(ExternalReply { refused })
+            }),
+            "forbid_external" => request.respond::<ForbidExternal>(|call| {
+                let refused = self.external.forbid(&call.id).err();
+                self.log_external("devd.external_forbidden", &call.id, refused.is_none());
+                Ok(ExternalReply { refused })
+            }),
             // Only a well-formed request stops the daemon.
             "shutdown" => request.respond::<Shutdown>(|_| {
                 flow = Flow::Stop;
@@ -104,12 +126,16 @@ impl Daemon {
                 }
                 self.note_kernel_events();
             }
+            let again = self.external_step();
             let left = look.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 look = Instant::now() + self.recheck();
                 continue;
             }
-            let ready = ultar_sys::poll_readable(&[bell.as_fd(), events.as_fd()], Some(left))
+            let left = if again { left.min(ASK_AGAIN) } else { left };
+            let mut wait = vec![bell.as_fd(), events.as_fd()];
+            wait.extend(self.asker.as_ref().map(|a| a.bell().as_fd()));
+            let ready = ultar_sys::poll_readable(&wait, Some(left))
                 .map_err(|errno| BusError::Io(std::io::Error::from_raw_os_error(errno.0)))?;
             if ready.get(1) == Some(&true) {
                 // every event that is there now, then one look at the hardware for all of them
@@ -142,6 +168,7 @@ impl Daemon {
             if Instant::now() >= look {
                 look = Instant::now() + self.recheck();
             }
+            self.external_step();
             match endpoint.recv_timeout(KERNEL_EVENT_POLL) {
                 Ok(request) => {
                     if self.handle(request) == Flow::Stop {

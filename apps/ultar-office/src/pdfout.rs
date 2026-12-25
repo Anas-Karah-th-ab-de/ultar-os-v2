@@ -7,6 +7,8 @@
 //! is in [`crate::pdf`]. Coordinates are in point with the origin at the top left of a page
 //! (the writer flips them).
 
+use crate::hidden::{self, HiddenLine};
+use hayro::kurbo::Affine;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -44,8 +46,12 @@ pub struct Page {
     w: f32,
     h: f32,
     content: String,
+    /// What was drawn, packed ([`Pdf::settle`]).
+    packed: Option<Vec<u8>>,
     fonts: BTreeSet<usize>,
     images: BTreeSet<usize>,
+    /// It holds text nobody sees ([`Page::hidden`]).
+    hidden: bool,
 }
 
 /// A document under construction.
@@ -65,6 +71,9 @@ struct TtfInfo {
     metrics: u16,
     hmtx: (usize, usize),
 }
+
+/// The font of the hidden text in the resources of a page.
+const HIDDEN: &str = "H";
 
 fn be16(d: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]))
@@ -217,6 +226,13 @@ impl Page {
         );
     }
 
+    /// Text nobody sees: what stands on a picture of the page, to be searched and copied.
+    pub fn hidden(&mut self, lines: &[HiddenLine]) {
+        self.hidden = true;
+        let ops = hidden::draw(lines, HIDDEN, Affine::IDENTITY);
+        self.content.push_str(&ops);
+    }
+
     pub fn size(&self) -> (f32, f32) {
         (self.w, self.h)
     }
@@ -285,8 +301,10 @@ impl Pdf {
             w,
             h,
             content: String::new(),
+            packed: None,
             fonts: BTreeSet::new(),
             images: BTreeSet::new(),
+            hidden: false,
         });
         self.pages.len() - 1
     }
@@ -297,6 +315,15 @@ impl Pdf {
 
     pub fn page_count(&self) -> usize {
         self.pages.len()
+    }
+
+    /// Page `i` is finished: it is packed at once, so that a document of many pages takes
+    /// little memory while it grows. Nothing more can be drawn on it.
+    pub fn settle(&mut self, i: usize) {
+        if let Some(p) = self.pages.get_mut(i).filter(|p| p.packed.is_none()) {
+            p.packed = Some(flate(p.content.as_bytes()));
+            p.content = String::new();
+        }
     }
 
     /// One shaped glyph on a page: font number, glyph number, size in point, the pen position
@@ -346,6 +373,8 @@ impl Pdf {
         let font_ids: Vec<usize> = (0..self.fonts.len()).map(|_| take(&mut next, 5)).collect();
         let image_ids: Vec<usize> = (0..self.images.len()).map(|_| take(&mut next, 1)).collect();
         let page_ids: Vec<usize> = (0..self.pages.len()).map(|_| take(&mut next, 2)).collect();
+        let hidden = self.pages.iter().any(|p| p.hidden);
+        let hidden = hidden.then(|| take(&mut next, hidden::OBJECTS));
         w.object(catalog, &format!("<< /Type /Catalog /Pages {tree} 0 R >>"));
         let kids: Vec<String> = page_ids.iter().map(|p| format!("{p} 0 R")).collect();
         w.object(
@@ -367,30 +396,28 @@ impl Pdf {
         for (im, id) in self.images.iter().zip(&image_ids) {
             write_image(&mut w, im, *id);
         }
+        for (i, (dict, data)) in hidden.into_iter().flat_map(hidden_font).enumerate() {
+            let id = hidden.unwrap_or(0) + i;
+            match data {
+                Some(data) => w.stream(id, &dict, &data, false),
+                None => w.object(id, &format!("<< {dict} >>")),
+            }
+        }
+        let of = Numbers {
+            tree,
+            fonts: font_ids,
+            images: image_ids,
+            hidden,
+        };
         for (p, id) in self.pages.iter().zip(&page_ids) {
-            let res_f: String = p
-                .fonts
-                .iter()
-                .map(|&i| format!("/F{i} {} 0 R ", font_ids[i]))
-                .collect();
-            let res_i: String = p
-                .images
-                .iter()
-                .map(|&i| format!("/I{i} {} 0 R ", image_ids[i]))
-                .collect();
-            w.object(
-                *id,
-                &format!(
-                    "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /Font << {res_f}>> /XObject << {res_i}>> >> >>",
-                    num(p.w),
-                    num(p.h),
-                    id + 1
-                ),
-            );
-            w.stream(id + 1, "", &flate(p.content.as_bytes()), true);
+            write_page(&mut w, p, *id, &of);
         }
         w.trailer(catalog, info)
     }
+}
+
+fn hidden_font(first: usize) -> [hidden::FontObject; hidden::OBJECTS] {
+    hidden::font(first as u32)
 }
 
 fn take(next: &mut usize, n: usize) -> usize {
@@ -494,7 +521,8 @@ fn to_unicode(used: &BTreeMap<u16, String>) -> String {
     let mut s = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
     );
-    let all: Vec<(&u16, &String)> = used.iter().collect();
+    // a glyph that stands for no letter of its own (a mark drawn apart) has no text
+    let all: Vec<(&u16, &String)> = used.iter().filter(|(_, t)| !t.is_empty()).collect();
     for chunk in all.chunks(100) {
         let _ = writeln!(s, "{} beginbfchar", chunk.len());
         for (g, t) in chunk {
@@ -504,6 +532,44 @@ fn to_unicode(used: &BTreeMap<u16, String>) -> String {
     }
     s.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
     s
+}
+
+/// The numbers of the objects the pages refer to.
+struct Numbers {
+    tree: usize,
+    fonts: Vec<usize>,
+    images: Vec<usize>,
+    hidden: Option<usize>,
+}
+
+/// Page `p` as object `id`, its content as the one after it.
+fn write_page(w: &mut Out, p: &Page, id: usize, of: &Numbers) {
+    let mut res_f: String = p
+        .fonts
+        .iter()
+        .map(|&i| format!("/F{i} {} 0 R ", of.fonts[i]))
+        .collect();
+    if let Some(font) = of.hidden.filter(|_| p.hidden) {
+        let _ = write!(res_f, "/{HIDDEN} {font} 0 R ");
+    }
+    let res_i: String = p
+        .images
+        .iter()
+        .map(|&i| format!("/I{i} {} 0 R ", of.images[i]))
+        .collect();
+    w.object(
+        id,
+        &format!(
+            "<< /Type /Page /Parent {} 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /Font << {res_f}>> /XObject << {res_i}>> >> >>",
+            of.tree,
+            num(p.w),
+            num(p.h),
+            id + 1
+        ),
+    );
+    let content = p.content.as_bytes();
+    let content = p.packed.clone().unwrap_or_else(|| flate(content));
+    w.stream(id + 1, "", &content, true);
 }
 
 fn write_image(w: &mut Out, im: &Image, id: usize) {

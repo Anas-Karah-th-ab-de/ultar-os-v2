@@ -1,7 +1,7 @@
 //! The repair of a FAT volume that was not closed cleanly (a hard stop during a change, or a
 //! stick pulled out of another system): what `fsck.fat` would put right, done at the mount.
 
-use crate::common::{flush, put32, read_bytes, write_bytes, Dev, R};
+use crate::common::{filled, flush, put32, read_bytes, write_bytes, Dev, Reach, R};
 use crate::fat::{Fat, Place};
 use crate::fat_dir::{set_first, Ent, Listing, FREE};
 use alloc::vec;
@@ -17,19 +17,20 @@ struct Todo {
 impl Fat {
     /// Puts the volume right and marks it clean: long-name entries without their short entry
     /// are dropped, every chain is cut to what its entry names (a file whose chain is shorter
-    /// than its size gets the size of the chain; an entry whose chain is gone or belongs to
-    /// another entry already is dropped), `.` and `..` name their folders, every cluster that
-    /// no entry names is freed, and all table copies and the free count are written anew.
+    /// than its size gets the size of the chain; a folder whose chain is gone or belongs to
+    /// another entry already is dropped, a file is empty then – and dropped when it is the other
+    /// name of one that was just renamed), `.` and `..` name their folders, every cluster that no
+    /// entry names is freed, and all table copies and the free count are written anew.
     /// Gives how many entries were changed or dropped.
     pub fn repair(&mut self, dev: &mut impl Dev) -> R<usize> {
         if !self.marked {
             self.begin(dev)?;
         }
-        let mut reach = vec![false; self.table.clusters as usize + 2];
+        let mut reach = filled(Reach::Free, self.table.clusters as usize + 2)?;
         let mut fixed = 0;
         if let Place::Chain(r) = self.root() {
             for c in self.table.chain(r)? {
-                reach[c as usize] = true;
+                reach[c as usize] = Reach::Taken;
             }
         }
         let mut todo = vec![Todo {
@@ -51,7 +52,7 @@ impl Fat {
         }
         for c in 2..self.table.clusters + 2 {
             let v = self.table.get(c);
-            if !reach[c as usize] && v != 0 && v != self.table.bad() {
+            if reach[c as usize] == Reach::Free && v != 0 && v != self.table.bad() {
                 self.table.set(c, 0);
             }
         }
@@ -73,7 +74,7 @@ impl Fat {
         l: &Listing,
         e: &Ent,
         t: &Todo,
-        reach: &mut [bool],
+        reach: &mut [Reach],
         todo: &mut Vec<Todo>,
     ) -> R<usize> {
         if e.dot() {
@@ -87,7 +88,7 @@ impl Fat {
         };
         let chain = self.walk(e, need, reach);
         if chain.is_empty() {
-            if e.dir() {
+            if e.dir() || reach.get(e.first as usize) == Some(&Reach::First) {
                 self.drop_entry(dev, l, e)?;
                 return Ok(1);
             }
@@ -118,16 +119,20 @@ impl Fat {
 
     /// The chain of `e` as far as it is whole and its own, at most `need` clusters (marked in
     /// `reach`).
-    fn walk(&self, e: &Ent, need: u64, reach: &mut [bool]) -> Vec<u32> {
+    fn walk(&self, e: &Ent, need: u64, reach: &mut [Reach]) -> Vec<u32> {
         let mut chain = Vec::new();
         let mut c = e.first;
         while e.first != 0 && (chain.len() as u64) < need {
             let v = self.table.get(c);
-            if !self.table.valid(c) || reach[c as usize] || v == 0 || v == self.table.bad() {
+            let free = self.table.valid(c) && reach[c as usize] == Reach::Free;
+            if !free || v == 0 || v == self.table.bad() {
                 break;
             }
+            reach[c as usize] = match chain.is_empty() {
+                true => Reach::First,
+                false => Reach::Taken,
+            };
             chain.push(c);
-            reach[c as usize] = true;
             if self.table.is_end(v) {
                 break;
             }

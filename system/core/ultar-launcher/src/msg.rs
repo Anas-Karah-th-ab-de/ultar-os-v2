@@ -4,7 +4,7 @@
 
 use ultar_bus::i18n::Part;
 
-pub use ultar_bus::msg::{language, Lang};
+pub use ultar_bus::msg::{lang_of, language, Lang};
 
 /// Everything `ulaunch` and the daemon can say.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,6 +39,8 @@ pub enum Msg {
     NoOpen,
     /// Not enough free space for the installation.
     NoSpace,
+    /// Nobody is signed in.
+    Nobody,
     /// Other refusal; the key follows.
     Refused,
     /// The request was done; details follow.
@@ -51,7 +53,7 @@ pub enum Msg {
 
 impl Msg {
     /// Every message (for the completeness test).
-    pub const ALL: [Msg; 19] = [
+    pub const ALL: [Msg; 20] = [
         Msg::Usage,
         Msg::BadArguments,
         Msg::BusFailed,
@@ -67,6 +69,7 @@ impl Msg {
         Msg::Busy,
         Msg::NoOpen,
         Msg::NoSpace,
+        Msg::Nobody,
         Msg::Refused,
         Msg::Done,
         Msg::ListHeader,
@@ -75,9 +78,10 @@ impl Msg {
 }
 
 /// Synopsis of `ulaunch` (language independent).
-pub const SYNOPSIS: &str = "ulaunch [--bus PATH] [--lang ar|en|de] (list | start APP [--service] \
-[--token N] | stop APP [--service] | permissions APP | grant APP PERMISSION | revoke APP PERMISSION \
-| install FILE.uap | uninstall APP [--keep-data])";
+pub const SYNOPSIS: &str = "ulaunch [--bus PATH] [--lang ar|en|de] (list \
+| start APP [URI] [--service] [--token N] | stop APP [--service] | permissions APP \
+| grant APP PERMISSION | revoke APP PERMISSION | install FILE.uap \
+| uninstall APP [--keep-data])";
 
 impl Msg {
     /// The key of the text in the catalog.
@@ -98,6 +102,7 @@ impl Msg {
             Msg::Busy => "ulaunch.busy",
             Msg::NoOpen => "ulaunch.no_open",
             Msg::NoSpace => "ulaunch.no_space",
+            Msg::Nobody => "ulaunch.nobody",
             Msg::Refused => "ulaunch.refused",
             Msg::Done => "ulaunch.done",
             Msg::ListHeader => "ulaunch.list_header",
@@ -115,6 +120,11 @@ pub fn text(lang: Lang, msg: Msg) -> String {
     ultar_bus::msg::operator_text(&PART, lang, msg.key())
 }
 
+/// The text of `key` in `lang` (names of folders, [`crate::people`]).
+pub fn words(lang: Lang, key: &str) -> String {
+    ultar_bus::msg::operator_text(&PART, lang, key)
+}
+
 /// The message for a service error code of the contract.
 pub fn for_code(code: u32) -> Msg {
     use ultar_bus::messages::launcher as c;
@@ -130,6 +140,7 @@ pub fn for_code(code: u32) -> Msg {
         c::ERROR_BUSY => Msg::Busy,
         c::ERROR_NO_OPEN => Msg::NoOpen,
         c::ERROR_NO_SPACE => Msg::NoSpace,
+        c::ERROR_NOBODY => Msg::Nobody,
         _ => Msg::Refused,
     }
 }
@@ -151,6 +162,7 @@ mod tests {
         assert!(SYNOPSIS.starts_with("ulaunch"));
         assert_eq!(for_code(1), Msg::UnknownApp);
         assert_eq!(for_code(15), Msg::NoSpace);
+        assert_eq!(for_code(17), Msg::Nobody);
         assert_eq!(for_code(99), Msg::Refused);
         for code in 1..=11 {
             let _ = for_code(code);

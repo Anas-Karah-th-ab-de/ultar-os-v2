@@ -213,8 +213,8 @@ impl Ui {
         }
     }
 
-    /// Keys the focused widget did not use: Escape, the menu key, default action, focus
-    /// movement by arrows and scrolling.
+    /// Keys the focused widget did not use: Escape, the menu key (Shift+F10 where a keyboard has
+    /// none), default action, focus movement by arrows and scrolling.
     fn unclaimed_key(&mut self, focus: Option<NodeId>, key: Key, out: &mut Vec<Action>) -> bool {
         match key {
             // One Escape: the tooltip goes and the layer under it closes too.
@@ -227,10 +227,8 @@ impl Ui {
                 tip || closed || toast
             }
             Key::Enter => self.modal_default(out),
-            Key::Menu => focus.is_some_and(|id| {
-                self.set_focus(Some(id), true);
-                self.open_registered_menu(id, None, out)
-            }),
+            Key::Menu => self.menu_at(focus, out),
+            Key::F(10) if self.input.modifiers.shift => self.menu_at(focus, out),
             Key::PageUp | Key::PageDown | Key::Home | Key::End => {
                 focus.is_some_and(|id| self.scroll_key(id, key, false, out))
             }
@@ -247,6 +245,14 @@ impl Ui {
             Key::ArrowLeft | Key::ArrowRight => self.move_focus(self.towards_end(key), false),
             _ => false,
         }
+    }
+
+    /// Opens the nearest registered menu above the focused widget.
+    fn menu_at(&mut self, focus: Option<NodeId>, out: &mut Vec<Action>) -> bool {
+        focus.is_some_and(|id| {
+            self.set_focus(Some(id), true);
+            self.open_registered_menu(id, None, out)
+        })
     }
 
     fn popup_key(&mut self, key: Key, modifiers: Modifiers, out: &mut Vec<Action>) -> bool {

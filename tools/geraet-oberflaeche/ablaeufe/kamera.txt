@@ -1,0 +1,220 @@
+# Kamera (4.1c, 4.19, 6.13, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
+# Stange. Es steckt am Gerät (in der Probe-VM durchgereicht: probe-vm.sh vm5 sitzung 6 usb) und hört über seine serielle Leitung auf `esp`.
+# Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer. `kameratest` (cargo build -p ultar-call --example kameratest, statisch)
+# liegt in /data/geraet oder /data/ultar/entwickler-heim/geraet. Das Recht für die Kamera gibt 7.10a: einzelne Abschnitte brauchen es vorher.
+== da Kamera steckt
+anmelden
+esp J 0
+esp U 1
+pause 5
+root? kamera-voll :: ls /dev/ultar/
+root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
+== 7.10a „Immer“ für die Kamera geben und zurücknehmen
+# (Ausgangslage: die App hat das Recht noch nicht, auch wenn der Ablauf schon einmal lief)
+esp J 0
+root uinit stop camerad; sleep 1; rm -f /data/ultar/camerad/people/*/apps; uinit start camerad; true
+app camera
+warte Immer erlauben :: 15
+foto dialog
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+root? ^camera$ :: cat /data/ultar/camerad/people/*/apps
+neu
+app camera
+warte PRUEFGERAET :: 20
+fehlt Einmal erlauben
+neu
+app settings settings://apps
+warte Kamera verwenden :: 20
+foto recht
+klick Kamera verwenden @690,-10
+weg Kamera verwenden :: 10
+foto zurueck
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Einmal erlauben :: 15
+foto wieder-gefragt
+klick Ablehnen
+warte Die Kamera ist nicht erlaubt :: 10
+foto abgelehnt
+neu
+app camera
+warte Einmal erlauben :: 15
+klick Einmal erlauben
+warte PRUEFGERAET :: 20
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Immer erlauben :: 15
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+== 9.11 Foto mit Zoom und Selbstauslöser, Galerie
+esp J 0
+app camera
+warte selbst gebaut :: 20
+text +
+pause 1
+foto zoom2
+fehlt selbst gebaut
+text +
+pause 1
+foto zoom4
+text -
+text -
+pause 1
+da selbst gebaut
+klick Auslöser sofort
+klick Auslöser 3 s
+foto ausloeser
+root touch /data/ultar/entwickler-heim/davor; sleep 1
+klick Galerie >0.5
+foto laeuft
+root? ffd8ff :: for i in $(seq 20); do f=$(find /data/ultar/areas/media-pictures/Kamera -type f -newer /data/ultar/entwickler-heim/davor | head -1); [ -n "$f" ] && break; sleep 1; done; ls -la "$f"; head -c 3 "$f" | od -An -tx1 | tr -d ' '
+foto gespeichert
+klick Galerie
+warte Eine Aufnahme anklicken :: 10
+foto galerie
+lies
+== 4.1c Video mit Ton
+lege geraet-oberflaeche/avi-ton.sh geraet
+esp J 0
+app camera
+warte selbst gebaut :: 20
+klick =Video
+pause 1
+taste enter
+pause 2
+foto frage
+# („Erlauben“ steht rechts daneben; allein liest die Texterkennung den goldenen Knopf nicht immer)
+wenn Video ohne Ton :: klick Video ohne Ton @130,0
+warte Aufnahme 0 :: 10
+pause 6
+foto laeuft
+taste enter
+warte Gespeichert :: 10
+foto gespeichert
+root f=$(ls -t /data/ultar/areas/media-videos/Kamera/* | head -1); ls -la $f; sh /data/ultar/entwickler-heim/geraet/avi-ton.sh $f
+== code Reiter „Code“: Adresse, WLAN, Strichcode (9.11)
+esp J kamera/adresse.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Adresse öffnen :: 15
+foto adresse
+klick Adresse öffnen
+warte Diese Adresse :: 10
+da example.org
+foto adresse-frage
+klick =Öffnen
+root? ^browser.*running :: for i in $(seq 40); do ulaunch list | grep -q "^browser.*running" && break; sleep 1; done; ulaunch list | grep ^browser
+pause 5
+foto adresse-offen
+neu
+esp J kamera/wlan.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Ultar-Pruefnetz :: 15
+foto wlan
+klick Verbinden
+warte Der Code nennt das Netz :: 40
+da Ultar-Pruefnetz
+foto wlan-frage
+taste esc
+neu
+esp J kamera/strichcode.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte 4006381333931 :: 15
+da EAN-13
+foto strichcode
+klick Text kopieren
+pause 1
+neu
+app editor
+warte Texteditor :: 25
+taste strg+a
+taste strg+v
+warte 4006381333931 :: 10
+foto eingefuegt
+taste strg+a
+taste entf
+esp J 0
+== 6.13 Der QR-Code eines zweiten Geräts: „Koppeln“ führt zur Frage in den Einstellungen, auch wenn sie schon offen sind
+# Das zweite Gerät ist das Programm „Pruefhandy“ auf demselben Rechner (docs/technik/verbund.md); seinen Code zeigt das Bild vor der Linse.
+root sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+app settings settings://mesh
+warte Deine eigenen Geräte finden sich :: 20
+wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
+warte Dieses Gerät :: 15
+fehlt Pruefhandy
+root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
+merke verweis (settings://mesh/pair\?\S+) :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh zeigen
+esp QR {verweis}
+oeffne app:camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Kopplungscode eines Geräts :: 15
+foto code
+klick =Koppeln
+warte Der gescannte QR-Code gehört zu :: 30
+da Kopple nur, wenn
+foto frage
+klick =Koppeln #1
+warte Meine gekoppelten Geräte :: 20
+da Pruefhandy
+foto gekoppelt
+root? gekoppelt direkt :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
+esp J 0
+root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+klick Pruefhandy
+warte Zurück zum Verbund
+rolle 0.58 0.6 30
+klick =Kopplung aufheben
+warte Kopplung mit diesem Gerät aufheben
+klick =Kopplung aufheben #1
+weg Pruefhandy
+klick Deine eigenen Geräte finden sich @640,-12
+warte Der Verbund ist aus
+== 4.19 Kamera, die nur unkomprimierte Bilder liefert
+esp J 0
+esp U 2
+pause 5
+root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
+app camera
+warte selbst gebaut :: 20
+foto bild
+taste enter
+warte Gespeichert :: 10
+root f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
+neu
+esp U 1
+== 11.13 Eine selbst gebaute App („Lager“ aus der Vorlage) scannt mit der Kamera, erst nach der Frage des Systems
+# (c). Vorher made_app und ultar-appkit-run nach /data/ultar/entwickler-heim/neu legen: ultar-appbuilder --example made_app, ultar-appkit --bin
+# ultar-appkit-run, beide statisch. Der Schlüssel in /data/lager/key bleibt liegen: Der Name einer App gehört ihm auch nach dem Entfernen (1.6).
+anmelden
+esp J kamera/strichcode.jpg
+root ulaunch uninstall local.lager; rm -rf /data/lager/Apps /data/lager.log; mkdir -p /data/lager; chmod 755 /data/lager; P=/data/ultar/entwickler-heim/neu; chmod 755 $P/made_app; (cd /; $P/made_app stock Lager $P/ultar-appkit-run /data/lager de > /data/lager.log 2>&1 &); sleep 3; cat /data/lager.log
+warte selbst gebaut :: 30
+foto frage
+kennwort
+root? MADE-APP: local.lager :: for i in $(seq 30); do grep -q '^MADE-APP' /data/lager.log && break; sleep 1; done; cat /data/lager.log
+app local.lager
+warte Erfassen und ändern :: 20
+klick Erfassen und ändern
+klick Mit der Kamera scannen
+warte Einmal erlauben :: 15
+foto dialog
+klick Ablehnen
+warte darf die Kamera nicht benutzen :: 10
+foto abgelehnt
+klick Mit der Kamera scannen
+warte Einmal erlauben :: 15
+klick Einmal erlauben
+warte 4006381333931 :: 20
+foto gescannt
+== ende Prüfgerät wie vorher: nur Tastatur und Maus
+esp J 0
+esp U 0

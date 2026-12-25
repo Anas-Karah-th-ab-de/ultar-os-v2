@@ -24,8 +24,11 @@ pub const TMP: &str = "/tmp";
 pub const VAR_TMP: &str = "/var/tmp";
 /// Name of the old root during the switch.
 const OLD: &str = ".old";
-/// Size of the cell's root tree (only directories for mount points).
-const ROOT_OPTIONS: &str = "size=1048576,mode=0755";
+/// The cell's root tree (only directories for mount points): root's, as everywhere – without a name
+/// it would belong to the launcher, which mounts it.
+const ROOT_OPTIONS: &str = "size=1048576,mode=0755,uid=0,gid=0";
+/// The cell's `/dev`: only the nodes bound there, root's too.
+const DEV_OPTIONS: &str = "size=65536,mode=0755,uid=0,gid=0";
 
 /// `root` + host path `path` (absolute).
 fn inside(root: &Path, path: &Path) -> PathBuf {
@@ -136,8 +139,7 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
         }
         DevMode::Binds => {
             let target = mount_point(root, dev)?;
-            sys_cell::mount_tmpfs(&target, "size=65536,mode=0755")
-                .map_err(|_| CellFailure::Mounts)?;
+            sys_cell::mount_tmpfs(&target, DEV_OPTIONS).map_err(|_| CellFailure::Mounts)?;
             for node in sys_cell::DEV_NODES {
                 bind_node(dev, &target, node)?;
             }
@@ -149,6 +151,18 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
             Ok(())
         }
     }
+}
+
+/// What Linux programs look for in `/dev` beside the nodes, in the cell's own (`dev`, before the
+/// switch): their streams by name, and a place for shared memory (`shm_open`, named semaphores) –
+/// the cell's private `/tmp`, with its limit and gone with it.
+fn dev_links(dev: &Path) -> Result<(), CellFailure> {
+    let shared = [("shm", TMP)];
+    let links = sys_cell::STREAM_LINKS.iter().chain(&shared);
+    links
+        .into_iter()
+        .try_for_each(|(name, to)| std::os::unix::fs::symlink(to, dev.join(name)))
+        .map_err(|_| CellFailure::Mounts)
 }
 
 /// The directories an app from another system sees besides the Linux area, each read-only:
@@ -212,6 +226,62 @@ fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
     Ok(())
 }
 
+/// Largest database of an area the app is added to.
+const MAX_DB: usize = 64 * 1024;
+
+/// `text`, a database of the Linux area, with `line` after it; `None` where it names `id` already
+/// (the Android area does) or is no small file of lines.
+fn with_app(mut text: Vec<u8>, id: u32, line: &str) -> Option<Vec<u8>> {
+    let id = id.to_string();
+    let its = |l: &[u8]| l.split(|b| *b == b':').nth(2) == Some(id.as_bytes());
+    if text.len() > MAX_DB || !text.ends_with(b"\n") || text.split(|b| *b == b'\n').any(its) {
+        return None;
+    }
+    text.extend_from_slice(line.as_bytes());
+    Some(text)
+}
+
+/// The database `name` of the area as it lies in the cell's `etc`. The scripts of an installed
+/// package write this area: a link in the place of the file (or of the folder) names a file of the
+/// device, which this process, before the switch and with the launcher's rights, would read for the
+/// app – another app's data, another person's. Nothing behind a link is read.
+fn area_db(root: &Path, name: &str) -> Option<Vec<u8>> {
+    use rustix::fs::{open, openat, Mode, OFlags};
+    use std::io::Read;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let etc = open(root.join("etc"), flags | OFlags::DIRECTORY, Mode::empty()).ok()?;
+    let file = std::fs::File::from(openat(&etc, name, flags, Mode::empty()).ok()?);
+    let whole = file.metadata().ok()?;
+    if !whole.is_file() || whole.len() > MAX_DB as u64 {
+        return None;
+    }
+    let mut text = Vec::new();
+    file.take(MAX_DB as u64 + 1).read_to_end(&mut text).ok()?;
+    Some(text)
+}
+
+/// The Linux area knows no app: its databases with the app after them, laid over them in this cell
+/// alone. Without a name programs that ask who they are fail (`ssh`: "No user exists for uid"), and
+/// the X server of the cell, which lets its own user in by name, lets nobody in (OFFEN-PLAN 3.21).
+/// The app starts without it too: it is no part of what confines the app.
+fn area_user_db(root: &Path, (uid, gid): (u32, u32)) {
+    let lines = [
+        ("passwd", format!("app:x:{uid}:{gid}:app:{DATA}:/bin/sh\n")),
+        ("group", format!("app:x:{gid}:\n")),
+    ];
+    for ((name, line), id) in lines.into_iter().zip([uid, gid]) {
+        let text = area_db(root, name);
+        let Some(text) = text.and_then(|text| with_app(text, id, &line)) else {
+            continue;
+        };
+        let own = root.join(format!(".{name}"));
+        if write_readable(&own, &text).is_ok() {
+            let at = root.join("etc").join(name);
+            let _ = sys_cell::bind(&own, &at, BindMode::ReadOnly);
+        }
+    }
+}
+
 /// Where the host keeps its name servers (ultar-netd, then the kernel's own DHCP).
 const HOST_RESOLV: [&str; 2] = ["/run/ultar/net/resolv.conf", "/etc/resolv.conf"];
 
@@ -229,6 +299,23 @@ fn write_readable(at: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)
 }
 
+/// The places of the person the app may use.
+fn bind_areas(root: &Path, plan: &CellPlan) -> Result<(), CellFailure> {
+    for (host, name, rw) in &plan.areas {
+        if !host.is_dir() || !super::valid_area_name(name) {
+            continue; // not made on this system: the app shows the area as missing
+        }
+        let target = mount_point(root, &Path::new(AREAS).join(name))?;
+        let mode = if *rw {
+            BindMode::WritableNoExec
+        } else {
+            BindMode::ReadOnly
+        };
+        sys_cell::bind(host, &target, mode).map_err(|_| CellFailure::Mounts)?;
+    }
+    Ok(())
+}
+
 /// Builds the view at `plan.root` and switches to it (stage 2, pid 1 of
 /// the cell, in its own mount namespace).
 pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
@@ -238,7 +325,12 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     let tmp = mount_point(root, Path::new(TMP))?;
     sys_cell::mount_tmpfs(&tmp, &tmp_options(plan)).map_err(|_| CellFailure::Mounts)?;
     match &plan.foreign.runtime {
-        Some(runtime) => bind_runtime(root, runtime)?,
+        Some(runtime) => {
+            bind_runtime(root, runtime)?;
+            plan.identity
+                .iter()
+                .for_each(|ids| area_user_db(root, *ids));
+        }
         None => {
             let var_tmp = mount_point(root, Path::new(VAR_TMP))?;
             sys_cell::bind(&tmp, &var_tmp, BindMode::WritableNoExec)
@@ -258,19 +350,11 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     }
     let kept = plan.limits.drop_rights.map_or(0, |drop| !drop);
     devices(root, plan.dev, kept)?;
-    bind_dirs(root, &plan.shares)?;
-    for (host, name, rw) in &plan.areas {
-        if !host.is_dir() || !super::valid_area_name(name) {
-            continue; // not made on this system: the app shows the area as missing
-        }
-        let target = mount_point(root, &Path::new(AREAS).join(name))?;
-        let mode = if *rw {
-            BindMode::WritableNoExec
-        } else {
-            BindMode::ReadOnly
-        };
-        sys_cell::bind(host, &target, mode).map_err(|_| CellFailure::Mounts)?;
+    if plan.foreign.runtime.is_some() && plan.dev == DevMode::Binds {
+        dev_links(&inside(root, Path::new(sys_cell::DEV)))?;
     }
+    bind_dirs(root, &plan.shares)?;
+    bind_areas(root, plan)?;
     if let Some(host) = plan.own.publish.as_ref().filter(|h| h.is_dir()) {
         let target = mount_point(root, Path::new(PUBLISH))?;
         sys_cell::bind(host, &target, BindMode::WritableNoExec).map_err(|_| CellFailure::Mounts)?;
@@ -318,6 +402,39 @@ mod tests {
             "own\n"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_area_gets_the_app_after_its_own_users() {
+        let area = b"root:x:0:0:root:/root:/bin/bash\n".to_vec();
+        let line = "app:x:20000:20000:app:/data:/bin/sh\n";
+        let text = with_app(area.clone(), 20000, line).unwrap();
+        assert_eq!(text, [&area[..], line.as_bytes()].concat());
+        // it is there already, as in the Android area; a file that is none
+        assert_eq!(with_app(text, 20000, line), None);
+        assert_eq!(with_app(b"root:x:0:0".to_vec(), 20000, line), None);
+        assert_eq!(with_app(vec![b'\n'; MAX_DB + 1], 20000, line), None);
+    }
+
+    /// The script of a package may put a link in the place of the area's database (or of its
+    /// folder): the file of the device it names – another app's – never comes into the cell.
+    #[test]
+    fn a_link_in_the_area_brings_no_file_of_the_device_into_the_cell() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("ulaunch-areadb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (root, other) = (dir.join("cell"), dir.join("other-app"));
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("passwd"), "of another app\n").unwrap();
+        symlink(other.join("passwd"), root.join("etc/passwd")).unwrap();
+        std::fs::write(root.join("etc/group"), "root:x:0:\n").unwrap();
+        assert_eq!(area_db(&root, "passwd"), None);
+        assert_eq!(area_db(&root, "group"), Some(b"root:x:0:\n".to_vec()));
+        std::fs::remove_dir_all(root.join("etc")).unwrap();
+        symlink(&other, root.join("etc")).unwrap();
+        assert_eq!(area_db(&root, "passwd"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

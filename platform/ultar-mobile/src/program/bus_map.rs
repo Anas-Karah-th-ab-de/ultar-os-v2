@@ -7,11 +7,11 @@ use crate::model::quick::Toggle;
 use crate::model::{Mobile, Note};
 use ultar_bus::messages::call::Cellular;
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellWindows, WindowOf};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::Translator;
+use ultar_i18n::{session, Translator};
 use ultar_surface::proto::{ShellWindow, WindowState};
 use ultar_ui::icon::IconId;
 
@@ -36,10 +36,17 @@ pub fn shell_id(id: &str) -> String {
 
 /// The report `shell.windows` for the compositor's window list: the launcher's ids of the
 /// apps with at least one window that is not minimised (the launcher holds none of them;
-/// on the phone "home" minimises, so an app left with "home" is named no more).
+/// on the phone "home" minimises, so an app left with "home" is only one with a window), of
+/// all with a window, and of those asked to close all of theirs.
 pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
-    let shown = |w: &&ShellWindow| w.state != WindowState::Minimized;
-    ShellWindows::of(windows.iter().filter(shown).map(|w| launcher_id(&w.app_id)))
+    fn seen(w: &ShellWindow) -> WindowOf<'_> {
+        WindowOf {
+            app: launcher_id(&w.app_id),
+            minimised: w.state == WindowState::Minimized,
+            closing: w.closing,
+        }
+    }
+    ShellWindows::of_windows(&windows.iter().map(seen).collect::<Vec<_>>())
 }
 
 /// The installed apps in home screen order: the system apps first (in their order), then
@@ -96,7 +103,7 @@ pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
         notify::Body::Verbatim(s) => s.clone(),
     };
     let time = crate::model::time::LocalTime::at(p.timestamp_ms, offset_s)
-        .map(|t| t.clock())
+        .map(|t| t.clock(tr))
         .unwrap_or_default();
     let actions = p
         .post
@@ -108,6 +115,7 @@ pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
     Note {
         id: p.id,
         app: shell_id(&p.post.app_id),
+        sender: p.sender.clone(),
         title,
         body,
         time,
@@ -156,19 +164,12 @@ pub fn apply_vpn(m: &mut Mobile, v: &VpnState) {
 }
 
 /// The next appointment of the day after `minute` (`14:00 · Dentist`).
-pub fn next_of(events: &[calendar::DayEvent], minute: u16) -> Option<String> {
+pub fn next_of(events: &[calendar::DayEvent], minute: u16, tr: &Translator) -> Option<String> {
     events
         .iter()
         .filter(|e| e.start_minute >= minute)
         .min_by_key(|e| e.start_minute)
-        .map(|e| {
-            format!(
-                "{:02}:{:02} · {}",
-                e.start_minute / 60,
-                e.start_minute % 60,
-                e.title
-            )
-        })
+        .map(|e| format!("{} · {}", session::clock(e.start_minute, tr), e.title))
 }
 
 #[cfg(test)]
@@ -198,16 +199,24 @@ mod tests {
             unresponsive: false,
             output: ultar_surface::proto::OutputId::default(),
             workspace: 0,
+            waiting: false,
+            on_top: false,
+            closing: false,
         };
         let mut list = vec![
             window(1, "org.ultar.files", WindowState::Maximized),
             window(2, "foreign.apk-chat", WindowState::Maximized),
         ];
         assert_eq!(shown_apps(&list).apps, ["files", "foreign.apk-chat"]);
-        // "home": every window is minimised
+        // "home": every window is minimised, and still there
         list[0].state = WindowState::Minimized;
         list[1].state = WindowState::Minimized;
-        assert!(shown_apps(&list).apps.is_empty());
+        let home = shown_apps(&list);
+        assert!(home.apps.is_empty() && home.closing.is_empty());
+        assert_eq!(home.open, ["files", "foreign.apk-chat"]);
+        // swiped away in the recent apps
+        list[0].closing = true;
+        assert_eq!(shown_apps(&list).closing, ["files"]);
         // opened again from the recent apps, the other one closed
         list[1].state = WindowState::Maximized;
         list.remove(0);
@@ -245,6 +254,7 @@ mod tests {
                 category: notify::Category::Call,
                 actions: Vec::new(),
             },
+            show: Default::default(),
         };
         let n = note_from(&p, &tr, 0);
         assert_eq!(
@@ -252,6 +262,36 @@ mod tests {
             (7, "org.ultar.phone", "")
         );
         assert_eq!((n.body.as_str(), n.time.as_str()), ("Layla", "19:56"));
+    }
+
+    /// An app ended without anybody having asked it to (`ultar-launcher`, `unexpected.rs`).
+    #[test]
+    fn the_launchers_notice_names_the_app_and_its_button_opens_it() {
+        let key = |word: &str| Text::key(&format!("launcher.fell.{word}"));
+        let posted = notify::Posted {
+            id: 8,
+            timestamp_ms: 0,
+            sender: "system.launcher".into(),
+            post: notify::Post {
+                app_id: "camera".into(),
+                title: key("crashed").with(TextArg::Verbatim("Camera".into())),
+                body: notify::Body::Localized(key("crashed.why")),
+                urgency: notify::Urgency::Normal,
+                category: notify::Category::System,
+                actions: vec![notify::Action {
+                    id: notify::OPEN_APP.into(),
+                    label: key("again"),
+                }],
+            },
+            show: Default::default(),
+        };
+        for lang in Lang::ALL {
+            let n = note_from(&posted, &crate::i18n::translator(lang).unwrap(), 0);
+            assert_eq!(n.app, "org.ultar.camera");
+            assert!(n.title.contains("Camera") && !n.body.is_empty(), "{lang:?}");
+            assert_eq!(n.actions.len(), 1, "{lang:?}: the button has its words");
+            assert_eq!(n.actions[0].0, notify::OPEN_APP);
+        }
     }
 
     #[test]
@@ -325,7 +365,8 @@ mod tests {
             title: title.into(),
         };
         let events = [e(600, "A"), e(840, "B"), e(720, "C")];
-        assert_eq!(next_of(&events, 700).as_deref(), Some("12:00 · C"));
-        assert_eq!(next_of(&events, 900), None);
+        let tr = Translator::new(ultar_i18n::Lang::En);
+        assert_eq!(next_of(&events, 700, &tr).as_deref(), Some("12:00 · C"));
+        assert_eq!(next_of(&events, 900, &tr), None);
     }
 }

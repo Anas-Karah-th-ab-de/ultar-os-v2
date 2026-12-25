@@ -55,6 +55,8 @@ pub struct Ap {
     pub replay: u64,
     /// The key of a finished SAE exchange (then the handshake runs the WPA3 way).
     pub pmk: Option<[u8; 32]>,
+    /// Asks for a sign-in (802.1X), then the handshake with this key management.
+    pub eap: Option<KeyMgmt>,
     /// Sends no name: its beacon has an empty SSID, it answers only a probe for its name.
     pub hidden: bool,
 }
@@ -70,12 +72,33 @@ impl Ap {
     }
 
     fn mgmt(&self) -> KeyMgmt {
-        if self.pmk.is_some() {
+        if let Some(m) = self.eap {
+            m
+        } else if self.pmk.is_some() {
             KeyMgmt::Sae
         } else {
             KeyMgmt::Psk
         }
     }
+}
+
+/// What WPA3 needs of the driver and of the access point.
+#[derive(Default)]
+pub struct SaeSide {
+    /// The driver can send authentication frames (WPA3 possible).
+    pub can: bool,
+    /// The access point does not answer authentication frames.
+    pub silent: bool,
+    /// The access point's side of a running exchange and its confirm.
+    pub running: Option<(Sae, Vec<u8>)>,
+}
+
+/// The scans the station asked for.
+#[derive(Default)]
+pub struct Scans {
+    pub count: usize,
+    /// The names the last one probed for.
+    pub probed: Vec<Vec<u8>>,
 }
 
 #[derive(Default)]
@@ -89,18 +112,18 @@ pub struct Air {
     pub connects: usize,
     pub disconnects: usize,
     pub done: bool,
-    /// The driver can send authentication frames (WPA3 possible).
-    pub sae: bool,
-    /// The access point does not answer authentication frames.
-    pub sae_silent: bool,
-    /// The access point's side of a running SAE exchange and its confirm.
-    pub sae_ap: Option<(Sae, Vec<u8>)>,
+    pub sae: SaeSide,
     /// Every RSN element the station sent: in an association request, in message 2.
     pub rsn_sent: Vec<Vec<u8>>,
-    /// The names the last scan probed for.
-    pub probed: Vec<Vec<u8>>,
+    /// The server behind an access point with a sign-in.
+    pub server: super::enterprise_tests::Server,
     /// The kernel has no station (its driver started again and lost the link silently).
     pub station_gone: bool,
+    /// How the station hears its access point (`None`: -45 dBm).
+    pub dbm: Option<i8>,
+    pub scans: Scans,
+    /// What the card was told to do beside connecting.
+    pub told: Vec<(&'static str, bool)>,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -109,7 +132,7 @@ impl Air {
     /// What a scan reports of `ap`: a hidden one without its name unless it was probed for.
     pub fn seen_as(&self, ap: &Ap) -> Bss {
         let name = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap_or_default();
-        if !ap.hidden || self.probed.contains(&name) {
+        if !ap.hidden || self.scans.probed.contains(&name) {
             return ap.bss.clone();
         }
         let mut bss = ap.bss.clone();
@@ -132,10 +155,10 @@ impl Air {
             let Ok(SaeStep::Send { body, .. }) = sae.receive(1, 0, &data[4..]) else {
                 panic!("the station's commit");
             };
-            self.sae_ap = Some((sae, body));
+            self.sae.running = Some((sae, body));
             (1, 0, commit)
         } else {
-            let (mut sae, confirm) = self.sae_ap.take().unwrap();
+            let (mut sae, confirm) = self.sae.running.take().unwrap();
             match sae.receive(2, 0, &data[4..]) {
                 Ok(SaeStep::Done { pmk, .. }) => {
                     ap.pmk = Some(*pmk.expose());
@@ -158,7 +181,7 @@ impl Air {
             .iter_mut()
             .find(|a| a.bss.bssid == p.bssid)
             .unwrap();
-        assert_eq!(p.rsn.is_some(), ap.pass.is_some());
+        assert_eq!(p.rsn.is_some(), ap.pass.is_some() || ap.eap.is_some());
         self.rsn_sent.extend(p.rsn.clone());
         let bssid = p.bssid;
         let mut events = vec![WifiEvent::Connected {
@@ -180,9 +203,12 @@ impl Air {
     }
 
     pub fn ap_answer(&mut self, to: [u8; 6], bytes: &[u8]) {
+        if bytes[1] != 3 {
+            return self.server_answer(to, bytes);
+        }
         let f = KeyFrame::parse(bytes).unwrap();
         let ap = self.aps.iter_mut().find(|a| a.bss.bssid == to).unwrap();
-        let pass = ap.pass.unwrap();
+        let pass = ap.pass.unwrap_or_default();
         let ssid = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap();
         let mgmt = ap.mgmt();
         let pmk = match ap.pmk {
@@ -204,7 +230,7 @@ impl Air {
             ap.replay += 1;
             let mut data = ultar_netproto::ie::find_raw(&ap.bss.ies, 48).unwrap();
             data.extend(gtk_kde(1, ap.gtk()));
-            if mgmt == KeyMgmt::Sae {
+            if matches!(mgmt, KeyMgmt::Sae | KeyMgmt::EapSha256) {
                 data.extend(igtk_kde(4, &IGTK));
             }
             let m3 = frame_of(
@@ -284,7 +310,8 @@ impl WifiDriver for FakeAir {
     }
     fn trigger_scan_for(&mut self, i: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        air.probed = ssids.to_vec();
+        air.scans.probed = ssids.to_vec();
+        air.scans.count += 1;
         air.events.push_back(WifiEvent::ScanDone(i));
         Ok(())
     }
@@ -302,10 +329,10 @@ impl WifiDriver for FakeAir {
     }
     fn authenticate(&mut self, _: u32, to: &Bss, _: &[u8], data: &[u8]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        if !air.sae {
+        if !air.sae.can {
             return Err(NetError::Unavailable);
         }
-        if !air.sae_silent {
+        if !air.sae.silent {
             air.sae_answer(to.bssid, data);
         }
         Ok(())
@@ -342,8 +369,20 @@ impl WifiDriver for FakeAir {
         Ok(())
     }
     fn signal(&mut self, _: u32, _: [u8; 6]) -> Result<Option<i8>, NetError> {
-        let gone = self.0.lock().unwrap().station_gone;
-        (!gone).then_some(Some(-45)).ok_or(NetError::Kernel(107))
+        let a = self.0.lock().unwrap();
+        let dbm = a.dbm.unwrap_or(-45);
+        (!a.station_gone)
+            .then_some(Some(dbm))
+            .ok_or(NetError::Kernel(107))
+    }
+    fn save_power(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        self.0.lock().unwrap().told.push(("save power", on));
+        Ok(())
+    }
+    fn follow_country(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        // (what a kernel without this command says)
+        self.0.lock().unwrap().told.push(("country", on));
+        Err(NetError::Kernel(95))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Ok(self.0.lock().unwrap().events.pop_front())
@@ -361,6 +400,8 @@ pub struct Net {
     /// The kernel runs DHCP (as on Ultar); `kernel_lease` is what it holds.
     pub kernel: bool,
     pub kernel_lease: Option<Lease>,
+    /// How often the address was taken away.
+    pub taken: usize,
 }
 
 pub struct FakeIp(pub Arc<Mutex<Net>>);
@@ -411,7 +452,9 @@ impl IpLayer for FakeIp {
         Ok(())
     }
     fn deconfigure(&mut self, _: &str) -> Result<(), NetError> {
-        self.0.lock().unwrap().configured = None;
+        let mut n = self.0.lock().unwrap();
+        n.configured = None;
+        n.taken += 1;
         Ok(())
     }
     fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
@@ -446,6 +489,7 @@ pub fn ap(n: u8, ssid: &[u8], mbm: i32, pass: Option<&'static str>, rsn: Option<
         ptk: None,
         replay: 0,
         pmk: None,
+        eap: None,
         hidden: false,
     }
 }

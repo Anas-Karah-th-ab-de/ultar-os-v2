@@ -4,7 +4,9 @@ use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 mod cpu;
-pub use cpu::{cli, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
+pub use cpu::{cli, continue_on, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
+mod msr;
+pub use msr::{no_msr, try_rdmsr};
 mod tls;
 mod tsc;
 pub use tsc::{calibrate_tsc, rdtsc, sleep_us, tsc_bericht, tsc_khz, uptime_ms, uptime_ns};
@@ -313,7 +315,7 @@ pub fn cpu_name(out: &mut [u8; 48]) -> &str {
 }
 
 /// Neustart über den Reset-Port des Chipsatzes (Rückfall, wenn die Firmware nicht mag)
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub fn reboot_hw() -> ! {
     // SAFETY: 0xCF9 (chipset reset control) and 0x64 command 0xFE (8042 pulse reset) restart the
     // machine; that is the purpose of this function and nothing after it needs memory.
@@ -450,6 +452,7 @@ pub unsafe fn hwp_an() {
     // = performance (only where CPUID reports that field: bit 10)
     crate::paging::wrmsr(IA32_HWP_REQUEST, lowest | (highest << 8));
     HWP_MAX.fetch_max(highest, Ordering::Relaxed);
+    crate::takt::begins(l6);
 }
 
 /// gesetzte Prozessor-Schutzbits (für Anzeige und /proc/ultar/sicherheit)

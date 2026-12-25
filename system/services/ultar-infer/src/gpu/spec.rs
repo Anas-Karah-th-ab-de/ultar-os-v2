@@ -24,7 +24,7 @@ use std::time::Instant;
 use super::cli::{self, Res};
 use super::model::{
     GpuModel, Key, LayerW, Out, Q4Mtp, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
-    VOLL,
+    VOLL, WIDE,
 };
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
@@ -75,6 +75,8 @@ pub struct Mtp {
     /// Zeilen des Ausgabekopfs fuer Entwuerfe (Teilvokabular moeglich, Pruefung immer voll)
     pub head_rows: u32,
     mtok: Buffer,
+    /// breiteste Prompt-Bloecke, die auch durch den MTP-Block gehen
+    cols: u32,
     recs: HashMap<(u32, u32, Option<u32>), Recorder>,
     /// Entwurfskopf ueber ein Teilvokabular: kompakte Zeilen, Index → Token-ID, Matrix
     sub: Option<(Buffer, Buffer, WRef)>,
@@ -133,11 +135,16 @@ impl Mtp {
                 shn: wget(m, w, &format!("{p}shared_head_norm.weight"))?,
             })),
         };
+        let cols = match &blk {
+            Block::Std(b) => m.cols_with(&b.layer),
+            Block::Q4(q) => m.cols_with(q.layer()),
+        };
         Ok(Mtp {
             blk,
             k,
             head_rows: head_rows.clamp(1, m.n_vocab),
-            mtok: m.ctx.buffer(MAXN as u64 * 4, MemKind::Device)?,
+            mtok: m.ctx.buffer(cols as u64 * 4, MemKind::Device)?,
+            cols,
             recs: HashMap::new(),
             sub: None,
             adaptive: false,
@@ -346,23 +353,36 @@ impl Mtp {
     /// Befehlspuffer: [Ruecksprung] + MTP-Block (n Spalten aus mtok/hm) + `ndraft` Einzelschritte
     fn run(&mut self, m: &mut GpuModel, n: u32, ndraft: u32, rb: Option<u32>) -> VkResult<()> {
         let key = (n, ndraft, rb);
+        // Reste eines Prompts haben fast jedes Mal eine andere Breite: nur die letzte bleibt aufgehoben
+        let keep = |w: u32| w <= SNAPN || w == WIDE || w == n;
+        self.recs.retain(|k, _| keep(k.0));
+        self.play(m, key, |me, m, r| {
+            if let Some(c) = rb {
+                me.rec_rollback(m, r, c)?;
+            }
+            let tok = m.b.io.tok.addr;
+            me.rec_block(m, r, me.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
+            if me.gate.is_some() {
+                me.rec_conf(m, r, 0)?;
+            }
+            (1..=ndraft).try_for_each(|j| me.rec_step(m, r, j))
+        })
+    }
+
+    /// Fuehrt den Befehlspuffer `key` aus; gibt es ihn noch nicht, zeichnet `record` ihn auf
+    fn play(
+        &mut self,
+        m: &mut GpuModel,
+        key: (u32, u32, Option<u32>),
+        record: impl FnOnce(&Self, &GpuModel, &mut Recorder) -> VkResult<()>,
+    ) -> VkResult<()> {
         let mut rec = match self.recs.remove(&key) {
             Some(r) => r,
             None => {
                 let mut r = m.ctx.recorder()?;
                 r.begin()?;
                 r.timestamp();
-                if let Some(c) = rb {
-                    self.rec_rollback(m, &mut r, c)?;
-                }
-                let tok = m.b.io.tok.addr;
-                self.rec_block(m, &mut r, self.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
-                if self.gate.is_some() {
-                    self.rec_conf(m, &mut r, 0)?;
-                }
-                for j in 1..=ndraft {
-                    self.rec_step(m, &mut r, j)?;
-                }
+                record(self, m, &mut r)?;
                 r.timestamp();
                 r.end()?;
                 r
@@ -398,22 +418,7 @@ impl Mtp {
 
     /// Entwurf j+1 als eigener Befehlspuffer (Schluessel n = 0)
     fn run_step(&mut self, m: &mut GpuModel, j: u32) -> VkResult<()> {
-        let key = (0, j, None);
-        let mut rec = match self.recs.remove(&key) {
-            Some(r) => r,
-            None => {
-                let mut r = m.ctx.recorder()?;
-                r.begin()?;
-                r.timestamp();
-                self.rec_step(m, &mut r, j)?;
-                r.timestamp();
-                r.end()?;
-                r
-            }
-        };
-        let res = m.submit_wait(&mut rec);
-        self.recs.insert(key, rec);
-        res
+        self.play(m, (0, j, None), |me, m, r| me.rec_step(m, r, j))
     }
 
     /// Nach einer Pruefrunde: Ruecksprung, MTP-Block ueber die n behaltenen Spalten und neue Entwuerfe. Liefert die
@@ -506,30 +511,27 @@ impl Mtp {
     /// Prefill: Hauptblock (Endzustaende → hm), dann MTP-Block ueber dieselben Positionen um eins versetzt;
     /// liefert den ersten erzeugten Token
     fn prefill(&mut self, m: &mut GpuModel, prompt: &[u32], k: u32) -> VkResult<u32> {
-        let nb = prompt.len().div_ceil(MAXN as usize);
-        let mut first = 0;
-        for (i, ch) in prompt.chunks(MAXN as usize).enumerate() {
-            let p0 = (i * MAXN as usize) as u32;
-            let last = i + 1 == nb;
+        let (mut first, mut p0) = (0, 0u32);
+        for ch in m.blocks(prompt, self.cols) {
+            let n = ch.len() as u32;
+            let last = (p0 + n) as usize == prompt.len();
             m.b.io.tok.write(0, ch)?;
-            let out = if last { Out::Last } else { Out::None };
             m.run(Key {
-                n: ch.len() as u32,
-                out,
+                n,
+                out: if last { Out::Last } else { Out::None },
                 adv: ADV_POS | ADV_HM | ADV_VOUT,
                 reps: 1,
             })?;
             let next = if last {
                 m.b.io.vout.read::<u32>(0, 1)?[0]
             } else {
-                prompt[p0 as usize + ch.len()]
+                prompt[(p0 + n) as usize]
             };
             first = next;
-            let mut mt: Vec<u32> = ch[1..].to_vec();
-            mt.push(next);
-            self.mtok.write(0, &mt)?;
+            self.mtok.write(0, &[&ch[1..], &[next]].concat())?;
             m.b.io.st.write(8, &[p0 + 1])?;
-            self.run(m, ch.len() as u32, if last { k - 1 } else { 0 }, None)?;
+            self.run(m, n, if last { k - 1 } else { 0 }, None)?;
+            p0 += n;
         }
         Ok(first)
     }

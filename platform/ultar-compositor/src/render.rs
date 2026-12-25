@@ -21,6 +21,8 @@ pub struct Renderer {
     /// The frame to present with the accessibility view effects applied (only
     /// while an effect is active; the clean `frames` keep the incremental composition).
     shown: HashMap<u32, Image>,
+    /// The picture in the display's own colours (`colour.rs`), for outputs that have some.
+    coloured: HashMap<u32, Image>,
     /// Pointer images by output scale, pointer size and shape.
     cursors: HashMap<CursorKey, Image>,
     masks: HashMap<u32, pixels::CornerMask>,
@@ -34,6 +36,15 @@ type CursorKey = (u32, PointerSize, CursorShape);
 
 /// What a shadow depends on: device frame, blur, offset, opacity bits.
 type ShadowKey = (Rect, i32, i32, u32);
+
+/// Where a dragged window would go, over everything.
+fn paint_preview(env: &PaintEnv, place: Rect, frame: &mut Image, clip: &Rect) {
+    let accent = env.palette().get(ColorRole::Accent);
+    let accent = crate::decor::to_pixel(accent.with_alpha(tokens::state::PRESSED_OVERLAY));
+    if let (Some(r), Some(tile)) = (place.intersect(clip), Image::new(1, 1, accent)) {
+        pixels::scale(frame, r, clip, &tile, false);
+    }
+}
 
 /// Device rectangle of a logical one on an output.
 pub fn to_device(o: &Output, r: Rect) -> Rect {
@@ -69,10 +80,16 @@ impl Renderer {
         self.shown.get(&output).or_else(|| self.frames.get(&output))
     }
 
+    /// What the display gets: [`Renderer::frame`], in its own colours where it has some.
+    pub fn presented(&self, output: u32) -> Option<&Image> {
+        self.coloured.get(&output).or_else(|| self.frame(output))
+    }
+
     /// Forgets the frame of a removed output.
     pub fn forget(&mut self, output: u32) {
         self.frames.remove(&output);
         self.shown.remove(&output);
+        self.coloured.remove(&output);
         self.shadow_cache.remove(&output);
     }
 
@@ -115,6 +132,18 @@ impl Renderer {
         }
         let damage = self.apply_effects(state, output, &frame, rects);
         self.frames.insert(output.id.0, frame);
+        self.apply_colours(state, output, damage)
+    }
+
+    /// Works the presented picture out in the display's colours. Returns the damage to present.
+    fn apply_colours(&mut self, state: &State, o: &Output, damage: Vec<Rect>) -> Vec<Rect> {
+        let before = self.coloured.remove(&o.id.0);
+        let table = state.session.manage.pictures.colours(o.id);
+        let Some((table, from)) = table.zip(self.frame(o.id.0)) else {
+            return damage;
+        };
+        let (picture, damage) = table.present(from, before, damage);
+        self.coloured.extend(picture.map(|p| (o.id.0, p)));
         damage
     }
 
@@ -199,22 +228,15 @@ impl Renderer {
             }
             paint(state, o, placed, frame, clip, (&mask, shadow.as_ref()));
         }
+        crate::viewed_frame::paint_screen(state, o, frame, clip);
+        let env = PaintEnv::new(state.config.lang, state.config.theme);
+        if let Some(role) = state.glow() {
+            crate::state::helper_sign::paint(env.palette().get(role), o, frame, clip);
+        }
         paint_marks(state, o, frame, clip);
         self.paint_number(state, o, frame, clip);
         if let Some(preview) = state.pointer.snap_preview {
-            let env = PaintEnv::new(state.config.lang, state.config.theme);
-            let accent = crate::decor::to_pixel(
-                env.palette()
-                    .get(ColorRole::Accent)
-                    .with_alpha(tokens::state::PRESSED_OVERLAY),
-            );
-            let d = to_device(o, preview);
-            if let Some(r) = d.intersect(clip) {
-                let tile = Image::new(1, 1, accent);
-                if let Some(tile) = tile {
-                    pixels::scale(frame, r, clip, &tile, false);
-                }
-            }
+            paint_preview(&env, to_device(o, preview), frame, clip);
         }
         self.paint_cursor(state, o, frame, clip);
     }
@@ -395,7 +417,7 @@ fn paint(
     if let Some(w) = window {
         let f = to_device(o, w.frame);
         if let Some(shadow) = shadow {
-            shadow.paint(frame, clip, &f);
+            shadow.paint(frame, clip, (&f, mask.radius() as i32));
         }
         if let Some((_, title)) = w.title.cache.as_ref().filter(|_| w.decorated()) {
             let t = Rect::new(f.x, f.y, f.w, content.y - f.y);
@@ -418,6 +440,7 @@ fn paint(
         pixels::scale(frame, content, clip, image, surface.opaque);
     }
     if let Some(w) = window {
+        crate::viewed_frame::paint_window(state, o, (w, mask.radius()), frame, clip);
         crate::origin_tag::paint(state, o, w, frame, clip);
     }
     if let Some(w) = window.filter(|w| w.framed() && w.decorated()) {

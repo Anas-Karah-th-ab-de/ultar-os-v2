@@ -34,10 +34,7 @@ fn flow_of(call: &Call) -> Result<Flow, Outcome> {
         ));
     };
     let Some(steps) = flows::parse_steps(call.arg("steps")) else {
-        return Err(done(
-            false,
-            "steps are written as: tool arg=value; tool arg=value",
-        ));
+        return Err(done(false, flows::STEPS_FORM));
     };
     Ok(Flow {
         name: call.arg("name").trim().to_owned(),
@@ -67,7 +64,7 @@ impl BusTools<'_> {
             };
             let action = subject_of(tool, call);
             let agreed = self
-                .confirmed_for(&action)
+                .confirmed_by_administrator(&action)
                 .is_some_and(|approval| approval.spend(&action));
             if !agreed {
                 return (

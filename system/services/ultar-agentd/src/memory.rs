@@ -36,7 +36,13 @@ pub struct Note {
     pub at: u64,
     /// What to remember: one line.
     pub text: String,
+    /// When it last answered a question ([`Book::recall`], Unix seconds, to the day).
+    #[serde(default)]
+    pub used: Option<u64>,
 }
+
+/// How long a note counts as just used: it is not written again for every question.
+const USED_AGAIN: u64 = 86_400;
 
 /// One task.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -79,6 +85,65 @@ pub fn clean(text: &str) -> Option<String> {
     let words: Vec<&str> = words.filter(|w| !w.is_empty()).collect();
     let line = words.join(" ");
     (!line.is_empty() && line.len() <= MAX_TEXT).then_some(line)
+}
+
+/// Words of a question that say nothing about what it is about.
+const COMMON: [&str; 40] = [
+    "wann",
+    "welche",
+    "welcher",
+    "welches",
+    "warum",
+    "wieso",
+    "wird",
+    "werden",
+    "sind",
+    "habe",
+    "hast",
+    "kann",
+    "kannst",
+    "gibt",
+    "eine",
+    "einen",
+    "einer",
+    "mein",
+    "meine",
+    "meinen",
+    "meiner",
+    "nicht",
+    "oder",
+    "bitte",
+    "mach",
+    "zeig",
+    "what",
+    "when",
+    "where",
+    "which",
+    "does",
+    "have",
+    "with",
+    "this",
+    "that",
+    "from",
+    "your",
+    "please",
+    // "what" and "why" in Arabic
+    "\u{645}\u{627}\u{630}\u{627}",
+    "\u{644}\u{645}\u{627}\u{630}\u{627}",
+];
+
+/// The words of `text` (in small letters) that may say what it is about.
+fn telling(text: &str) -> Vec<&str> {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    words
+        .filter(|w| w.chars().count() >= 4 && !COMMON.contains(w))
+        .collect()
+}
+
+/// Whether one of `words` stands in `text`.
+fn has_one(text: &str, words: &[&str]) -> bool {
+    let text = text.to_lowercase();
+    telling(&text).iter().any(|w| words.contains(w))
 }
 
 /// The number an entry is named by (`12` or `#12`).
@@ -126,20 +191,26 @@ fn refused(why: Refused, full: &'static str) -> &'static str {
     }
 }
 
+/// How many of `lines` a model may get at once.
+fn room_for(lines: &[String]) -> usize {
+    let mut bytes = 0;
+    let fits = |line: &&String| {
+        bytes += line.len() + 1;
+        bytes <= MAX_TOLD_BYTES
+    };
+    lines.iter().take(MAX_TOLD).take_while(fits).count()
+}
+
 /// `lines` (newest first) under `head`, cut to what a model may get at once.
 fn told(head: &str, lines: &[String], none: &str) -> String {
     if lines.is_empty() {
         return none.to_owned();
     }
     let mut text = head.to_owned();
-    let mut shown = 0;
-    for line in lines.iter().take(MAX_TOLD) {
-        if text.len() + line.len() + 1 > head.len() + MAX_TOLD_BYTES {
-            break;
-        }
+    let shown = room_for(lines);
+    for line in &lines[..shown] {
         text.push('\n');
         text.push_str(line);
-        shown += 1;
     }
     if shown < lines.len() {
         text.push_str(&format!(
@@ -174,10 +245,19 @@ impl Book {
         }
     }
 
-    /// Keeps a note; what a model is told about it.
+    /// Keeps a note; what a model is told about it. The same words again are the same note.
     pub fn remember(&self, text: &str, now: u64) -> Result<String, &'static str> {
         let text = clean(text).ok_or(TOO_LONG)?;
-        let id = self.notes.add(&Note { at: now, text });
+        let notes = self.notes();
+        if let Some((id, _)) = notes.iter().find(|(_, n)| n.text == text) {
+            return Ok(format!("kept as note #{id}"));
+        }
+        let note = Note {
+            at: now,
+            text,
+            used: None,
+        };
+        let id = self.notes.add(&note);
         let id =
             id.map_err(|why| refused(why, "there are already 200 notes; forget some first"))?;
         Ok(format!("kept as note #{id}"))
@@ -191,24 +271,61 @@ impl Book {
             Some((
                 id,
                 Note {
-                    at: n.at,
                     text: clean(&n.text)?,
+                    ..n
                 },
             ))
         })
         .collect()
     }
 
-    /// The notes for a model, newest first: all, or those that contain `about`.
-    pub fn recall(&self, about: &str) -> String {
+    /// Whether a note has a word of `request` in it: the helper then knows that it may look.
+    pub fn may_answer(&self, request: &str) -> bool {
+        let request = request.to_lowercase();
+        let words = telling(&request);
+        let notes = self.notes();
+        notes.iter().any(|(_, n)| has_one(&n.text, &words))
+    }
+
+    /// The notes for a model, newest first: all, those that contain `about`, or – when none
+    /// does – those with a word of it. The ones that were looked up like this are the ones the
+    /// helper needs: they keep the day (the person sees it, "what the helper knows"). Asking for
+    /// all of them says nothing about any.
+    pub fn recall(&self, about: &str, now: u64) -> String {
         let about = clean(about).unwrap_or_default().to_lowercase();
         let notes = self.notes();
-        let fits = notes
-            .iter()
-            .rev()
-            .filter(|(_, n)| n.text.to_lowercase().contains(&about));
-        let lines: Vec<String> = fits.map(|(id, n)| format!("#{id}: {}", n.text)).collect();
+        let find = |fits: &dyn Fn(&str) -> bool| -> Vec<&(u32, Note)> {
+            notes.iter().rev().filter(|(_, n)| fits(&n.text)).collect()
+        };
+        let mut fits = find(&|text| text.to_lowercase().contains(&about));
+        if fits.is_empty() {
+            let words = telling(&about);
+            fits = find(&|text| has_one(text, &words));
+        }
+        let line = |(id, n): &&(u32, Note)| format!("#{id}: {}", n.text);
+        let lines: Vec<String> = fits.iter().map(line).collect();
+        if !about.is_empty() {
+            for (id, note) in &fits[..room_for(&lines)] {
+                self.used(*id, note, now);
+            }
+        }
         told(NOTES_HEAD, &lines, "no note is kept about this")
+    }
+
+    /// The note answered a question at `now`; written at most once a day (and not at all when
+    /// the disk is full: the note itself stays as it is).
+    fn used(&self, id: u32, note: &Note, now: u64) {
+        let just = |at: u64| now.saturating_sub(at) < USED_AGAIN;
+        if !note.used.is_some_and(just) {
+            let used = Some(now);
+            self.notes.put(
+                id,
+                &Note {
+                    used,
+                    ..note.clone()
+                },
+            );
+        }
     }
 
     /// Whether a removal of notes (`tasks`: of tasks) would find what it names.

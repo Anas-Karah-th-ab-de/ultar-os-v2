@@ -3,7 +3,9 @@
 //! input (the same rules as `archive`: checked names, no links, bounded entries and bytes).
 
 use super::archive::{format_of, note, parts_of, Format, Unpack};
+use super::volumes::Source;
 use super::{Fs, FsError, Loc};
+use sevenz_rust2::EntryDecision;
 use std::io::{BufReader, Read, Seek};
 
 /// Memory a decoder may take for its dictionary (KiB): 7z and xz archives name their own.
@@ -26,9 +28,8 @@ pub(super) fn unpacked<'a>(
             let input = BufReader::new(input);
             Box::new(lzma_rust2::XzReader::new_mem_limit(input, true, DECODER_KB))
         }
-        Format::TarZst => Box::new(
-            ruzstd::decoding::StreamingDecoder::new(input).map_err(|_| FsError::BadRecord)?,
-        ),
+        // (one frame or many)
+        Format::TarZst => Box::new(super::zst::Unpacked::new(input)),
         // (several streams in a row, as parallel packers write them, are one file)
         Format::TarBz2 => Box::new(bzip2::read::MultiBzDecoder::new(input)),
         Format::Zip | Format::SevenZ | Format::Rar => return Err(FsError::BadRecord),
@@ -61,23 +62,27 @@ pub(super) fn un7z(
         e => e,
     })?;
     let mut end = Ok(());
-    let walked = archive.for_each_entries(|entry, data| {
+    let walked = archive.for_each_entries_with_decision(|entry, data| {
         let one = unpack.entry().and_then(|()| {
             let parts = parts_of(entry.name().as_bytes());
+            let date = super::dates::of_7z(entry);
             let one = parts.and_then(|parts| {
                 if entry.is_directory() {
-                    unpack.folder(&parts).map(|_| ())
+                    unpack.made(&parts, date)
                 } else if entry.is_anti_item() {
                     Err(FsError::Link)
                 } else {
-                    unpack.file(&parts, data)
+                    unpack.file(&parts, date, data)
                 }
             });
             note(one, failed)
         });
-        // `false` ends the walk: cancelled, full, or a bound reached
+        // cancelled, full, or a bound reached: nothing after it is tried, or it would hide that
         end = one;
-        Ok(end.is_ok())
+        Ok(match end {
+            Ok(()) => EntryDecision::Continue,
+            Err(_) => EntryDecision::Stop,
+        })
     });
     end?;
     walked.map_err(|e| match e {
@@ -93,7 +98,7 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
     let Some((format, _)) = archive.name().and_then(format_of) else {
         return false;
     };
-    let Ok(file) = fs.open_read(archive) else {
+    let Ok(file) = Source::open(fs, archive) else {
         return false;
     };
     match format {
@@ -114,14 +119,19 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
                 Err(e) => needs(&e),
                 // reading the first file's start shows whether the content is locked
                 Ok(mut archive) => archive
-                    .for_each_entries(|_, data| {
+                    .for_each_entries_with_decision(|_, data| {
                         let mut byte = [0u8; 1];
-                        data.read(&mut byte).map(|_| false).map_err(Into::into)
+                        let read = data.read(&mut byte).map(|_| EntryDecision::Stop);
+                        read.map_err(Into::into)
                     })
                     .is_err_and(|e| needs(&e)),
             }
         }
-        Format::Rar => super::rar::locked(file, super::rar_set::of(fs, archive)),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            let file = file.into_file();
+            file.is_some_and(|f| super::rar::locked(f, set))
+        }
         _ => false,
     }
 }
@@ -171,7 +181,7 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
         .name()
         .and_then(format_of)
         .ok_or(FsError::BadRecord)?;
-    let file = fs.open_read(archive)?;
+    let file = Source::open(fs, archive)?;
     let mut out = Listing::default();
     match format {
         Format::Zip => {
@@ -185,7 +195,10 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
                 }
             }
         }
-        Format::Rar => return super::rar::list(file, super::rar_set::of(fs, archive)),
+        Format::Rar => {
+            let file = file.into_file().ok_or(FsError::BadRecord)?;
+            return super::rar::list(file, super::rar_set::of(fs, archive));
+        }
         Format::SevenZ => {
             let archive = reader(file, None)?;
             for entry in &archive.archive().files {

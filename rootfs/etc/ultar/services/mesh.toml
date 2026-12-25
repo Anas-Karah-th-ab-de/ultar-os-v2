@@ -1,4 +1,4 @@
-# Device mesh (docs/integration/ultar-mesh.md): finds the person's other devices in the
+# Device mesh (docs/archiv/integration/ultar-mesh.md): finds the person's other devices in the
 # local network, pairs with a six-digit code, hands over what the person is doing, files
 # and the clipboard – nothing arrives without a yes on this device. Listens on port 47810
 # (TCP and UDP) only while the mesh is on; /etc/ultar/firewall opens the port to this user
@@ -8,25 +8,25 @@
 #
 # The kind of device follows the edition (ULTAR_EDITION: phone, desktop, server).
 #
-# Files (docs/integration/ultar-mesh.md "Files through the launcher"): the person's file
+# Files (docs/archiv/integration/ultar-mesh.md "Files through the launcher"): the person's file
 # areas (/data/ultar/areas) are reachable for the launcher only. With --files launcher
 # the launcher opens the one file that is sent and makes the one that is received (in
 # the downloads) and hands this service the open descriptor over the bus; the service
 # itself reads no folder of the person (no --share; --inbox stays unused). Without --jobs
 # no job of another device runs; with it (the folder of launcher.toml [jobs]) such a job
 # runs in a cell the launcher builds for it and never in this service
-# (docs/integration/ultar-mesh.md "Jobs in a cell"). Over the internet it goes through the relay of the Ultar
+# (docs/archiv/integration/ultar-mesh.md "Jobs in a cell"). Over the internet it goes through the relay of the Ultar
 # account server, signed in with the device token the account service writes after the
 # person signs in (read before every connection; signed out: no relay).
 #
-# Shared clipboard (docs/integration/mesh-clipboard.md): this user (833) holds the right
+# Shared clipboard (docs/archiv/integration/mesh-clipboard.md): this user (833) holds the right
 # ui.clipboard-bridge in compositor-rights.toml and reads the clipboard through the
 # compositor only while the mesh is on: text (16 KiB) and pictures (4 MiB), never a
 # password, never while the session is locked. It is off per device until the person
 # switches "Share the clipboard" on in Settings > Mesh. One short notice per arrival
 # (at most one in ten seconds) goes to the notification service.
 #
-# Device identity (docs/DEVICE-IDENTITY.md §4.1): the mesh key is public in
+# Device identity (docs/archiv/DEVICE-IDENTITY.md §4.1): the mesh key is public in
 # /run/ultar/mesh/key.pub (--public-key-file); the account service signs "this mesh key
 # belongs to this device key" into mesh.binding beside the relay token (--binding-file,
 # read before every link, never written here). A paired device that saw a device key
@@ -44,6 +44,7 @@ args = [
     "--public-key-file", "/run/ultar/mesh/key.pub",
     "--binding-file", "/data/ultar/account-relay/mesh.binding",
     "--compositor", "/run/ultar/ui/compositor.sock",
+    "--activities", "/run/ultar/mesh/activities",
 ]
 # Its own user (833) without kernel rights: ports above 1024 and its own folders; group
 # accountrelay (838) to read the relay token and the binding. /run/ultar/mesh holds the
@@ -58,9 +59,18 @@ dirs = ["/data/ultar/mesh", "/data/ultar/mesh/state", "/data/ultar/mesh/inbox"]
 public_dirs = ["/run/ultar/mesh"]
 notify = true
 after = ["bus"]
-restart = "always"
+# Runs while the mesh is on: the other devices reach it at any moment. Off, it has nothing to do and
+# ends (docs/archiv/architecture/dienste-bei-bedarf.md); it starts with the system to write its public key
+# and to say that it is off. A call (the switch, an app that says what is open in it) wakes it; what
+# the apps said is kept in --activities, readable for this user only.
+wake = ["call:mesh", "topic:account.removed"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "48M"
-"pids.max" = "48"
+# Threads: some 25 of its own, one for each paired device and each file on its way, two for each job
+# it lends its power to (as many as it has cores), and what others in the local network may take:
+# 32 devices it is not paired with, 16 channels being opened (src/ways.rs, src/net.rs).
+"pids.max" = "128"
 "cpu.weight" = "50"

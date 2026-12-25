@@ -90,6 +90,18 @@ pub struct Place {
     pub shown: bool,
     /// Phone mode: no title bar.
     pub bare: bool,
+    /// Before its first frame: the frame it opens with instead of the usual one – the place
+    /// the person kept for its app (`places.rs`).
+    pub wish: Option<Rect>,
+    /// It came without the person's sign and opened behind the window in use; nobody has turned
+    /// to it yet (`windows.rs`, `put_behind`): the bar marks its app.
+    pub waiting: bool,
+    /// The person keeps it above the others (`window_menu.rs`).
+    pub on_top: bool,
+    /// Until then (ms) its app is taken to be closing it: it was asked to (`windows.rs`,
+    /// `request_close`). 0: it was not. After that the person went on with it, as when they
+    /// answered "Save the changes?" with "Cancel".
+    pub closing_until: u64,
 }
 
 impl Window {
@@ -115,6 +127,10 @@ impl Window {
                 workspace,
                 shown: true,
                 bare: false,
+                wish: None,
+                waiting: false,
+                on_top: false,
+                closing_until: 0,
             },
             layout: None,
         }
@@ -129,6 +145,15 @@ impl Window {
     /// Visible on screen.
     pub fn visible(&self) -> bool {
         self.mapped && self.state != WindowState::Minimized && self.place.shown
+    }
+
+    /// Where it stands and how; a minimised one, where it comes back to.
+    pub(super) fn stands(&self) -> (Rect, WindowState) {
+        let frame = self.pending.map_or(self.frame, |(_, frame)| frame);
+        match self.state {
+            WindowState::Minimized => (frame, self.back.state),
+            state => (frame, state),
+        }
     }
 
     /// The content rectangle (logical).

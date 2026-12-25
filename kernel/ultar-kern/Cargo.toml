@@ -41,12 +41,20 @@ ultar-iwl = { path = "../../drivers/kernel/iwl" }
 ultar-iwl-pcie = { path = "../../drivers/kernel/iwl-pcie" }
 # USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
+ultar-hda = { path = "../../drivers/kernel/hda" }
+ultar-uvc = { path = "../../drivers/kernel/uvc" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
 # DisplayLink dock, GPL-2.0-only: only with the feature `displaylink`, never in a shipped kernel
 ultar-dl3 = { path = "../../drivers/kernel/dl3", optional = true }
 ultar-lvm = { path = "../../drivers/kernel/lvm" }
 # Intel VT-d: identity pages without reaching past a region, context entries, domain ids (pure, host-tested)
 ultar-iommu = { path = "../../drivers/kernel/iommu" }
+# PCI Express: hot-plug slots, setting up what was plugged in, errors (AER) (pcie/; pure, host-tested)
+ultar-pcie = { path = "../../drivers/kernel/pcie" }
+# the firmware's tables as data: devices they describe, who handles PCIe errors; no AML is run (drivers/kernel/acpi)
+ultar-acpi = { path = "../../drivers/kernel/acpi" }
+# Intel 10-gigabit network cards: reset, rings, teardown, the E610's firmware commands (pure, checked against a card of registers)
+ultar-ixgbe = { path = "../../drivers/kernel/ixgbe" }
 # processor protection: which mitigations a CPU needs (CPUID, ARCH_CAPABILITIES), pure, host-tested
 ultar-cpu-schutz = { path = "../../drivers/kernel/cpu-schutz" }
 # what devices report through DMA rings (virtio, NVMe, xHCI, e1000), checked before use (pure, host-fuzzed)
@@ -58,6 +66,8 @@ ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
 ultar-usbnetz = { path = "../../drivers/kernel/usbnetz" }
 # firewall rules: rule file, inbound default deny (also per user), outgoing blocks (pure, host-tested)
 ultar-firewall = { path = "../../drivers/kernel/firewall" }
+# the way out for the devices behind a card of ours: address and port translation (pure, host-tested)
+ultar-nat = { path = "../../drivers/kernel/nat" }
 # IPv6: addresses of both families, neighbour discovery, autoconfiguration (pure, host-tested)
 ultar-ip6 = { path = "../../drivers/kernel/ip6" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)
@@ -99,13 +109,13 @@ konsole = []
 # Never in a shipped kernel: tools/release/check-kern-verity.sh refuses it (mark ULTAR-KENNUNG:VERITY=…).
 verity-labor = []
 # The system partition's signature only through a certificate of the offline root (OFFEN-PLAN 7.34 b,
-# docs/integration/verity-start.md): the update key alone no longer makes a system partition this kernel mounts.
+# docs/archiv/integration/verity-start.md): the update key alone no longer makes a system partition this kernel mounts.
 # Off: switched on only once every delivery signs with UVR2 (tools/release/key-ceremony.sh, VERITY_CERT).
 verity-nur-wurzel = ["ultar-verity/nur-wurzel"]
 # The kernel carries the block driver program (`ultar-blocktreiber`, a static program whose path
 # the build passes in `ULTAR_BLOCKTREIBER`) and starts it itself for a disk controller that is
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such
-# a controller (src/proc/carried.rs, docs/integration/block-bruecke.md).
+# a controller (src/proc/carried.rs, docs/archiv/integration/block-bruecke.md).
 startplatte = []
 # The xHCI controllers get their interrupt (second design, src/drivers/gen_xhci/irq.rs): for the run on the device
 # that OFFEN-PLAN 4.7b waits for, and for tools/kern-test/xhci-irq.sh. Off in the shipped kernel.

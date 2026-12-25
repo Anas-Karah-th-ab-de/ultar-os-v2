@@ -1,8 +1,10 @@
 //! One worksheet part written: view, columns, rows and cells (formulas with their result).
 
+use super::package::Package;
+use super::strings::{text_of, Numbers};
 use super::styles_out::{s_attr, StyleTables};
 use crate::docx::esc;
-use crate::sheet::{cell_name, col_name, fmt_num, Sheet, Value, Workbook};
+use crate::sheet::{cell_name, col_name, exact, Sheet, Value, Workbook};
 
 /// The `<pane>` of a sheet with frozen rows or columns (empty without).
 fn pane_xml(sh: &Sheet) -> String {
@@ -20,12 +22,17 @@ fn pane_xml(sh: &Sheet) -> String {
     format!(r#"<pane{x}{y} topLeftCell="{corner}" activePane="{active}" state="frozen"/>"#)
 }
 
+/// What Excel knows as an error; it takes a file with any other one for damaged.
+const ERRORS: [&str; 6] = ["#DIV/0!", "#N/A", "#NAME?", "#NUM!", "#REF!", "#VALUE!"];
+
 /// The `<c>` of a formula: the formula and its calculated result.
 fn formula_cell(rf: &str, sa: &str, f: &str, v: &Value) -> String {
     let (ty, vv) = match v {
-        Value::Num(n) => ("", fmt_num(*n)),
+        Value::Num(n) if !n.is_finite() => (r#" t="e""#, "#NUM!".into()),
+        Value::Num(n) => ("", exact(*n)),
         Value::Bool(b) => (r#" t="b""#, if *b { "1".into() } else { "0".into() }),
-        Value::Err(e) => (r#" t="e""#, e.clone()),
+        Value::Err(e) if ERRORS.contains(&e.as_str()) => (r#" t="e""#, e.clone()),
+        Value::Err(_) => (r#" t="e""#, "#VALUE!".into()),
         Value::Text(x) => (r#" t="str""#, x.clone()),
         Value::Empty => (r#" t="str""#, String::new()),
     };
@@ -36,64 +43,67 @@ fn formula_cell(rf: &str, sa: &str, f: &str, v: &Value) -> String {
     )
 }
 
-/// The `<c>` of a cell that holds text (an inline string).
-fn text_cell(rf: &str, sa: &str, text: &str) -> String {
-    format!(
-        r#"<c r="{rf}"{sa} t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
-        esc(text)
-    )
-}
-
-/// The `<c>` of a constant: a number, a truth value or text.
-fn constant_cell(rf: &str, sa: &str, raw: &str) -> String {
+/// The `<c>` of a constant: a number, a truth value or the number of its text.
+fn constant_cell<'a>(rf: &str, sa: &str, raw: &'a str, texts: &mut Numbers<'a>) -> String {
+    if let Some(text) = text_of(raw) {
+        let (number, _) = texts.of(text);
+        return format!(r#"<c r="{rf}"{sa} t="s"><v>{number}</v></c>"#);
+    }
     match crate::sheet::literal(raw) {
-        Value::Num(n) => format!(r#"<c r="{rf}"{sa}><v>{}</v></c>"#, fmt_num(n)),
         Value::Bool(b) => format!(r#"<c r="{rf}"{sa} t="b"><v>{}</v></c>"#, b as u8),
-        _ => text_cell(rf, sa, raw),
+        number => {
+            let number = number.num().unwrap_or_default();
+            format!(r#"<c r="{rf}"{sa}><v>{}</v></c>"#, exact(number))
+        }
     }
 }
 
 /// The `<sheetData>` rows of a sheet.
-fn rows_xml(wb: &Workbook, si: usize, t: &StyleTables, calc: &mut crate::calc::Calc) -> String {
+fn write_rows<'a>(
+    out: &mut Package,
+    (wb, si): (&'a Workbook, usize),
+    t: &StyleTables,
+    calc: &mut crate::calc::Calc,
+    texts: &mut Numbers<'a>,
+) -> Result<(), String> {
     let sh = &wb.sheets[si];
-    let mut s = String::from("<sheetData>");
+    out.text("<sheetData>")?;
     let mut cur_row: Option<u32> = None;
     for (&(r, c), raw) in &sh.cells {
         if cur_row != Some(r) {
             if cur_row.is_some() {
-                s.push_str("</row>");
+                out.text("</row>")?;
             }
             let ht = sh
                 .heights
                 .get(&r)
                 .map(|h| format!(r#" ht="{h}" customHeight="1""#))
                 .unwrap_or_default();
-            s.push_str(&format!(r#"<row r="{rr}"{ht}>"#, rr = r + 1));
+            out.text(&format!(r#"<row r="{rr}"{ht}>"#, rr = r + 1))?;
             cur_row = Some(r);
         }
         let rf = format!("{}{}", col_name(c), r + 1);
         let sa = s_attr(&t.index, &sh.style(r, c));
-        if let Some(f) = raw.strip_prefix('=') {
-            s.push_str(&formula_cell(&rf, &sa, f, &calc.value(wb, si, r, c)));
-        } else if let Some(text) = raw.strip_prefix('\'') {
-            s.push_str(&text_cell(&rf, &sa, text));
-        } else {
-            s.push_str(&constant_cell(&rf, &sa, raw));
-        }
+        out.text(&match raw.strip_prefix('=') {
+            Some(f) => formula_cell(&rf, &sa, f, &calc.value(wb, si, r, c)),
+            None => constant_cell(&rf, &sa, raw, texts),
+        })?;
     }
     if cur_row.is_some() {
-        s.push_str("</row>");
+        out.text("</row>")?;
     }
-    s.push_str("</sheetData>");
-    s
+    out.text("</sheetData>")
 }
 
-pub(super) fn sheet_xml(
-    wb: &Workbook,
-    si: usize,
+/// Writes the part of the sheet number `si`.
+pub(super) fn write_sheet<'a>(
+    out: &mut Package,
+    (wb, si): (&'a Workbook, usize),
     t: &StyleTables,
     calc: &mut crate::calc::Calc,
-) -> String {
+    texts: &mut Numbers<'a>,
+) -> Result<(), String> {
+    out.part(&format!("xl/worksheets/sheet{}.xml", si + 1))?;
     let sh = &wb.sheets[si];
     let (rows, cols) = sh.extent();
     let dim = if rows == 0 {
@@ -121,7 +131,7 @@ pub(super) fn sheet_xml(
         }
         s.push_str("</cols>");
     }
-    s.push_str(&rows_xml(wb, si, t, calc));
-    s.push_str(r#"<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>"#);
-    s
+    out.text(&s)?;
+    write_rows(out, (wb, si), t, calc, texts)?;
+    out.text(r#"<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>"#)
 }

@@ -4,8 +4,10 @@
 //! shell (`<state>/<person>/history.json`) is read at start and written when they change. The
 //! overview search offers matching entries as a group; choosing one runs it again.
 
+use super::desk_files;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::launcher::FileUsed;
 use ultar_i18n::arabic;
 
 /// Most entries kept (the newest first; older ones fall out).
@@ -22,8 +24,8 @@ pub enum Record {
     App(String),
     /// A Settings panel the person jumped to.
     Setting(String),
-    /// A file the person opened from the shell (desktop, start, search): its `files://`
-    /// URI and its name.
+    /// A file the person opened from the shell (desktop, start, search) or in an app
+    /// ([`FileUsed`]): its `files://` URI and its name.
     File(String, String),
 }
 
@@ -43,6 +45,8 @@ impl Record {
 pub struct History {
     /// The entries, at most [`MAX_ENTRIES`].
     pub entries: Vec<Record>,
+    /// Changed by an app's file since it was kept ([`Self::take_unsaved`]).
+    unsaved: bool,
 }
 
 impl History {
@@ -62,6 +66,36 @@ impl History {
         self.entries.retain(|e| e != &entry);
         self.entries.insert(0, entry);
         self.entries.truncate(MAX_ENTRIES);
+    }
+
+    /// An app opened or saved a file (`launcher.file_used`, OFFEN-PLAN 11.24 c): it is
+    /// remembered like one opened from the shell, or forgotten when it was removed again. The
+    /// caller gates on the setting.
+    pub fn file_used(&mut self, used: &FileUsed) {
+        let Some(uri) = desk_files::files_form(&used.uri) else {
+            return;
+        };
+        let before = self.entries.clone();
+        if used.gone {
+            let this = |e: &Record| matches!(e, Record::File(u, _) if *u == uri);
+            self.entries.retain(|e| !this(e));
+        } else {
+            self.record(Record::File(uri, used.name.clone()));
+        }
+        self.unsaved |= self.entries != before;
+    }
+
+    /// Forgets the opened files (`privacy.file_history` off); the rest stays.
+    pub fn forget_files(&mut self) {
+        let before = self.entries.len();
+        self.entries.retain(|e| !matches!(e, Record::File(..)));
+        self.unsaved |= self.entries.len() != before;
+    }
+
+    /// Whether [`Self::file_used`] or [`Self::forget_files`] changed the entries since the last
+    /// call.
+    pub fn take_unsaved(&mut self) -> bool {
+        std::mem::take(&mut self.unsaved)
     }
 
     /// Forgets everything (the setting switched off, or a clear).
@@ -102,8 +136,15 @@ pub(crate) fn person_file(dir: Option<&Path>, user: &str, name: &str) -> Option<
     Some(dir.join(user).join(name))
 }
 
-/// Writes `text` to `file` atomically (a part file, then renamed), making its folder.
-pub(crate) fn write_atomic(file: &Path, text: &str) -> bool {
+/// Deletes everything the shell keeps for `user` beside it (their account was removed).
+pub fn forget(dir: Option<&Path>, user: &str) {
+    if let Some(dir) = dir.filter(|_| plain(user)) {
+        let _ = std::fs::remove_dir_all(dir.join(user));
+    }
+}
+
+/// Writes `bytes` to `file` atomically (a part file, then renamed), making its folder.
+pub(crate) fn write_atomic(file: &Path, bytes: impl AsRef<[u8]>) -> bool {
     let Some(parent) = file.parent() else {
         return false;
     };
@@ -111,7 +152,7 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> bool {
         return false;
     }
     let part = file.with_extension("part");
-    std::fs::write(&part, text).is_ok() && std::fs::rename(&part, file).is_ok()
+    std::fs::write(&part, bytes).is_ok() && std::fs::rename(&part, file).is_ok()
 }
 
 /// Where the person's history is kept (`None` when there is no folder or the name is unsafe).
@@ -129,7 +170,10 @@ pub fn load(dir: Option<&Path>, user: &str) -> History {
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<Record>>(&t).ok())
         .unwrap_or_default();
-    let mut h = History { entries };
+    let mut h = History {
+        entries,
+        unsaved: false,
+    };
     h.entries.truncate(MAX_ENTRIES);
     h
 }
@@ -159,6 +203,23 @@ mod tests {
         let p = std::env::temp_dir().join(format!("desk-history-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         p
+    }
+
+    /// The account was removed: everything the shell kept for that person goes, and nothing else.
+    #[test]
+    fn a_removed_person_leaves_nothing_beside_the_shell() {
+        let state = dir("removed");
+        let mut h = History::default();
+        h.record(Record::Search("secret".into()));
+        for user in ["anna", "bert"] {
+            save(&h, Some(&state), user);
+        }
+        for name in ["anna", "..", "", "../desk", "clara"] {
+            forget(Some(&state), name);
+        }
+        assert!(!state.join("anna").exists() && state.exists());
+        assert_eq!(load(Some(&state), "bert"), h);
+        let _ = std::fs::remove_dir_all(&state);
     }
 
     #[test]

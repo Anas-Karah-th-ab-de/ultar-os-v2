@@ -7,6 +7,7 @@ use super::net;
 use super::pid::PidNs;
 use super::rights::Rights;
 use super::tmpfs::{self, Tmpfs};
+use super::userns::Kind;
 use super::{Isolation, NsRef};
 use crate::fs;
 use crate::proc::{self, FdKind, Proc, Shared, State, PROCS};
@@ -36,7 +37,7 @@ pub const CLONE_NEWPID: u64 = 0x2000_0000;
 /// `clone`/`unshare` flag: new network namespace (own loopback, see [`super::net`]).
 pub use super::net::CLONE_NEWNET;
 /// Namespace kinds the kernel does not have: cgroup, uts, ipc, user.
-pub const CLONE_NEW_UNSUPPORTED: u64 = 0x0200_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000;
+pub const CLONE_NEW_UNSUPPORTED: u64 = 0x0200_0000 | 0x0400_0000 | 0x0800_0000;
 
 const MS_RDONLY: u64 = 1;
 const MS_NOEXEC: u64 = 8;
@@ -112,6 +113,7 @@ pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW_GET => crate::svcdev::pci::get_window(),
         net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard.number()).unwrap_or(0),
         net::PR_ULTAR_NET_NS_GET => with(|p| p.g.iso.net.ns as i64).unwrap_or(0),
+        super::signals::PR_ULTAR_CELL_SIGNALS => super::signals::allow_in_cell(),
         PR_ULTAR_RIGHTS_GET => with(|p| p.g.iso.rights.bits() as i64).unwrap_or(0),
         PR_ULTAR_RIGHTS_DROP => {
             with(|p| p.g.iso.rights.drop_mask(arg));
@@ -265,6 +267,11 @@ fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64
             let options = if data == 0 { String::new() } else { ustr(data).ok_or(-EFAULT)? };
             let quota = crate::isolation::tmpfs::parse_size(&options).map_err(|_| -EINVAL)?;
             let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
+            // Whose it is: an id in the options is one of the caller's namespace; without one it belongs to who mounts it
+            // (Linux). Until 25.12.2026 it was root's then, and who had mounted it could make nothing in it.
+            let ns = iso.userns.as_ref();
+            let whose = |kind: Kind, said: Option<u32>, own: u32| said.map_or(Some(own), |id| ns.map_or(Some(id), |n| n.named(kind, id))).ok_or(-EINVAL);
+            let (uid, gid) = (whose(Kind::User, uid, iso.cred.euid())?, whose(Kind::Group, gid, iso.cred.egid())?);
             let tree = Tmpfs::create(quota);
             crate::perm::store(&tree.host_root(), crate::perm::Attr { mode: crate::perm::S_IFDIR | mode, uid, gid });
             Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs", true))
@@ -425,17 +432,14 @@ pub fn sys_unshare(flags: u64) -> i64 {
         return -EINVAL;
     }
     with_threads(|p, threads| {
-        // a user namespace (userns.rs): the right SET_ID, one thread, once, and a window that allows id 0
-        // inside (none, or one with root_in_cell) – checked before anything else changes
+        // a user namespace (userns.rs): one thread, and what `idmaps::make` asks for – checked
+        // before anything else changes
+        let mut user_ns = None;
         if flags & CLONE_NEWUSER != 0 {
-            if !p.g.iso.rights.has(Rights::SET_ID) {
-                return -EPERM;
-            }
-            if threads > 1 || p.g.iso.userns.is_some() {
-                return -EINVAL;
-            }
-            if p.g.iso.ids.is_some_and(|w| !w.root_in_cell) {
-                return -EPERM;
+            match super::idmaps::make(&p.g.iso) {
+                Err(e) => return e,
+                Ok(_) if threads > 1 => return -EINVAL,
+                Ok(ns) => user_ns = Some(ns),
             }
         }
         if flags & (CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET) != 0 && !p.g.iso.rights.has(Rights::MOUNT) {
@@ -465,8 +469,8 @@ pub fn sys_unshare(flags: u64) -> i64 {
         if let Some(ns) = child_ns {
             p.g.iso.pid_ns_children = ns;
         }
-        if flags & CLONE_NEWUSER != 0 {
-            p.g.iso.userns = Some(super::userns::UserNs::default());
+        if user_ns.is_some() {
+            p.g.iso.userns = user_ns;
         }
         0
     })
@@ -476,7 +480,7 @@ pub fn sys_unshare(flags: u64) -> i64 {
 /// `CLONE_NEWUSER`.
 pub const CLONE_NEWUSER: u64 = 0x1000_0000;
 
-/// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt` or `/proc/<pid>/ns/pid`.
+/// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt`, `…/pid` or `…/user`.
 pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
     with_threads(|p, threads| {
         let target = match p.fd(fd).map(|d| &d.kind) {
@@ -484,10 +488,16 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
             Some(_) => return -EINVAL,
             None => return -EBADF,
         };
-        if !p.g.iso.rights.has(Rights::MOUNT) {
+        if !matches!(target, NsRef::User(_)) && !p.g.iso.rights.has(Rights::MOUNT) {
             return -EPERM;
         }
         match target {
+            NsRef::User(ns) => {
+                if nstype != 0 && nstype != CLONE_NEWUSER || threads > 1 {
+                    return -EINVAL;
+                }
+                return super::idmaps::enter(&mut p.g.iso, ns);
+            }
             NsRef::Mnt(ns) => {
                 if nstype != 0 && nstype != CLONE_NEWNS || threads > 1 {
                     return -EINVAL;
@@ -512,7 +522,8 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
     .unwrap_or(-ESRCH)
 }
 
-/// `symlinkat(target, dirfd, linkpath)`: symbolic links exist on tmpfs mounts; elsewhere `EPERM` as before.
+/// `symlinkat(target, dirfd, linkpath)`: symbolic links exist on tmpfs mounts, and on a disk where a cell may make
+/// them ([`super::links`]); elsewhere `EPERM`.
 pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
     let (Some(target), Some(link)) = (ustr(target), ustr(linkpath)) else { return -EFAULT };
     if target.is_empty() {
@@ -525,13 +536,9 @@ pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
         Ok(l) => l,
         Err(e) => return e,
     };
-    // links are made in tmpfs; on a disk only by a cell holding CELL_CHOWN, on its own writable
-    // mounts (the Linux area's installation cell: packages carry links) – never by the host or an
-    // app cell, so no host service meets a link an app planted in its data
     let disk = !tmpfs::is_private(&loc.host);
-    if disk && !(loc.confined && crate::perm::cell_owns(&parent(&loc.host))) {
-        return -EPERM;
-    }
+    let owner = if disk { super::links::maker(&loc) } else { Some((0, 0)) };
+    let Some(owner) = owner else { return -EPERM };
     if loc.read_only {
         return -EROFS;
     }
@@ -544,20 +551,13 @@ pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
     if let Err(e) = crate::perm::may_create(&loc.host) {
         return e;
     }
-    let made = if disk {
-        fs::disk_symlink(&loc.host, &target)
-    } else {
-        tmpfs::symlink(&loc.host, &target)
-    };
-    if made {
-        // a link on disk has no attributes to record (storing them would reach its target)
-        if !disk {
-            crate::perm::created(&loc.host, crate::perm::S_IFLNK, 0o777);
-        }
-        0
-    } else if disk {
-        -EROFS
-    } else {
-        -EEXIST
+    if disk {
+        // (its owner stands in its inode)
+        return fs::disk_symlink(&loc.host, &target, owner).err().unwrap_or(0);
     }
+    if !tmpfs::symlink(&loc.host, &target) {
+        return -EEXIST;
+    }
+    crate::perm::created(&loc.host, crate::perm::S_IFLNK, 0o777);
+    0
 }

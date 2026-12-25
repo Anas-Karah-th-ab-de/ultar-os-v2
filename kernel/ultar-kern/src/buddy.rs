@@ -21,7 +21,8 @@ pub(crate) const ST_SLAB: u8 = 4;
 
 /// Per-page record. `state`/`order` describe a free block at its first page; `owner` is the group
 /// charged for an allocated block (first page), the heap chunk slot (`ST_HEAP`, every page) or the
-/// size class of a slab (`ST_SLAB`, every page).
+/// size class of a slab (`ST_SLAB`, every page). While a page is used (`ST_USED`) nobody here looks at
+/// `order`: it counts the further address spaces that map the page (`mem::share_page`, copy on write).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct Meta {
@@ -262,11 +263,19 @@ impl Buddy {
         Some(addr)
     }
 
+    /// Another owner for the used pages at `addr` if `heir` names one: (the old one, the new one).
+    pub(crate) fn inherit(&mut self, addr: u64, heir: impl Fn(u16) -> Option<u16>) -> Option<(u16, u16)> {
+        let m = self.meta(addr).filter(|m| m.state == ST_USED)?;
+        let new = heir(m.owner)?;
+        Some((core::mem::replace(&mut m.owner, new), new))
+    }
+
     /// Give `pages` pages at `addr` back; returns the recorded owner, `None` for a block that is not
-    /// allocated (double free – ignored and counted).
+    /// allocated or still shared (double free – ignored and counted).
     pub(crate) fn give(&mut self, addr: u64, pages: u64, state: u8) -> Option<u16> {
+        // (a used page that another address space still maps is never handed out again: `mem::release_page`)
         let owner = match self.meta(addr) {
-            Some(m) if m.state == state => m.owner,
+            Some(m) if m.state == state && (state != ST_USED || m.order == 0) => m.owner,
             _ => return None,
         };
         let all = state != ST_USED;

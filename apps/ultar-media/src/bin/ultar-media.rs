@@ -7,10 +7,11 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::MediaApp;
-use ultar_surface::client::{Client, WindowConfig};
+use ultar_pick::{Continued, Picker};
+use ultar_surface::client::{Client, ClientError, WindowConfig};
 use ultar_surface::proto::{Request, WindowState};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
@@ -48,7 +49,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         match arg.as_str() {
             "--compositor" => o.compositor = Some(args.next()?.into()),
             "--areas" => o.areas = args.next()?.into(),
-            // the bus: only for the system's picker ("Add a subtitle file…")
+            // the bus: only for the system's picker ("Open…", "Add a subtitle file…")
             "--bus" => o.bus = Some(args.next()?.into()),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
@@ -59,7 +60,21 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
-fn run(o: Options) -> Result<(), String> {
+/// Asks the compositor for the whole screen, or for the window again.
+fn show_full(window: &mut UiWindow, full: bool) -> Result<(), ClientError> {
+    let state = if full {
+        WindowState::Fullscreen
+    } else {
+        WindowState::Normal
+    };
+    let surface = window.window().surface();
+    window
+        .client_mut()
+        .send(&Request::SetState { surface, state })
+}
+
+/// The window and the player in it.
+fn open(o: Options) -> Result<(UiWindow, MediaApp), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let theme = if o.light {
         ThemeKind::Light
@@ -77,10 +92,20 @@ fn run(o: Options) -> Result<(), String> {
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = MediaApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
-    app.set_picker(ultar_pick::Picker::connect(o.bus.as_deref(), APP_ID));
+    app.set_picker(Picker::connect(o.bus.as_deref(), APP_ID))
+        .map_err(|e| format!("{e:?}"))?;
+    if std::env::var("ULTAR_CAPTIONS").is_ok_and(|word| word == "off") {
+        app.hide_captions().map_err(|e| format!("{e:?}"))?;
+    }
     std::mem::swap(window.ui_mut(), &mut app.ui);
+    Ok((window, app))
+}
+
+fn run(o: Options) -> Result<(), String> {
+    let (mut window, mut app) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
     let mut full = false;
+    let (mut shared, started) = (Continued::new(APP_ID), Instant::now());
     loop {
         let wait = if app.moving() { POLL_MOVING } else { POLL };
         let actions = window.dispatch(Some(wait)).map_err(|e| e.to_string())?;
@@ -90,30 +115,28 @@ fn run(o: Options) -> Result<(), String> {
         let keys = window.take_unhandled_keys();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
             app.poll()?;
-            app.actions(actions)?;
             keys.into_iter().try_for_each(|k| app.key(k))
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        if let Some(played) = app.take_played() {
+            eprintln!("ultar-media: {played}");
+        }
+        // a film is watched without touching anything
+        window.keep_awake(app.moving()).map_err(|e| e.to_string())?;
         // "Full screen" (board MediaVideo): the compositor decides
         if app.fullscreen() != full {
             full = app.fullscreen();
-            let state = if full {
-                WindowState::Fullscreen
-            } else {
-                WindowState::Normal
-            };
-            let surface = window.window().surface();
-            window
-                .client_mut()
-                .send(&Request::SetState { surface, state })
-                .map_err(|e| e.to_string())?;
+            show_full(&mut window, full).map_err(|e| e.to_string())?;
         }
+        app.tell(&mut shared, started.elapsed());
         window.draw().map_err(|e| e.to_string())?;
     }
 }
@@ -129,7 +152,8 @@ fn main() -> ExitCode {
         },
         None => {
             eprintln!(
-                "usage: ultar-media [--compositor PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]"
+                "usage: ultar-media [--compositor PATH] [--areas DIR] [--lang ar|en|de] \
+                 [--light] [URI]"
             );
             ExitCode::from(2)
         }

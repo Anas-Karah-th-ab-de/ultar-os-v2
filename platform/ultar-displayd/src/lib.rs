@@ -19,6 +19,9 @@
 //!   [`core`]).
 //! * `display.identify` shows the numbers on the displays, `display.detect`
 //!   looks for displays again, `display.outputs` (retained) lists them.
+//! * It sets the picture of each display ([`picture`]): the brightness
+//!   (backlight or DDC/CI), a colour profile (`display.add_profile`,
+//!   `display.remove_profile`; ICC with matrix and curves) and the night light.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -26,8 +29,10 @@
 #![warn(missing_docs)]
 
 pub mod changes;
+pub mod colour;
 pub mod core;
 pub mod daemon;
+pub mod icc;
 pub mod idle;
 pub mod ids;
 pub mod input;
@@ -35,8 +40,12 @@ pub mod key_helpers;
 pub mod link;
 pub mod look;
 pub mod msg;
+pub mod night;
+pub mod picture;
 pub mod plan;
 pub mod ports;
+pub mod profiles;
 pub mod service;
+pub mod sun;
 pub mod values;
 pub mod visual;

@@ -356,6 +356,14 @@ pub fn content_images(v: &Value, tmp: &mut Vec<String>) -> Result<Vec<String>, S
     Ok(out)
 }
 
+/// Darf das Modell vor der Antwort laut denken? Nein sagt der Fragende wie bei `llama-server`:
+/// `"chat_template_kwargs": {"enable_thinking": false}`.
+fn may_think(b: &Value) -> bool {
+    let wish = b.get("chat_template_kwargs");
+    let wish = wish.and_then(|k| k.get("enable_thinking"));
+    wish.and_then(Value::as_bool).unwrap_or(true)
+}
+
 pub fn params_from(h: &Handle, b: &Value) -> GenParams {
     let mut p = GenParams {
         max_tokens: h.cfg.default_max_tokens,
@@ -419,8 +427,9 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
     if b.is_null() || !b.is_object() {
         return err(w, 400, "ungültiges JSON");
     }
-    let params = params_from(h, b);
-    let json_only = params.grammar.as_deref() == Some(JSON_GBNF);
+    let mut params = params_from(h, b);
+    params.chat = chat;
+    let at_once = params.grammar.as_deref() == Some(JSON_GBNF) || !may_think(b);
     // Base64-Bilder als Dateien – nach der Antwort wieder löschen
     let mut tmp_imgs: Vec<String> = Vec::new();
     let input = if chat {
@@ -450,7 +459,7 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
         if msgs.is_empty() {
             return err(w, 400, "messages ist leer");
         }
-        Input::Chat { msgs, json_only }
+        Input::Chat { msgs, at_once }
     } else {
         let prompt = match b.get("prompt") {
             Some(Value::String(s)) => s.clone(),
@@ -512,6 +521,10 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                 Ok(Event::Started { model: m }) => model = m,
                 Ok(Event::Text(t)) => text.push_str(&t),
                 Ok(Event::Done(st)) => {
+                    let text = match st.thought {
+                        0 => text.as_str(),
+                        late => text.get(late..).unwrap_or_default().trim_start(),
+                    };
                     let choice = if chat {
                         json!({"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": st.finish})
                     } else {

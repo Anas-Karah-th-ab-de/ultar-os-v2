@@ -19,12 +19,65 @@ pub struct PixelArea {
     pub name: Label,
     /// The current frame; `None` until the application sets one.
     pub(crate) frame: Option<Rc<Canvas>>,
+    /// The text the frame shows, when the application says it ([`PictureText`]).
+    pub(crate) text: Option<Rc<PictureText>>,
+}
+
+/// The text an application drew into a picture itself (the editor, the terminal, a page of a
+/// document): a screen reader and the helper read it instead of the pixels
+/// ([`crate::ui::Ui::set_picture_text`]). Only what is shown, never the whole file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PictureText {
+    /// The lines (or cells of a grid) in reading order.
+    pub lines: Vec<PictureLine>,
+    /// The caret or selection: the line and the first and last place in characters.
+    pub caret: Option<(usize, usize, usize)>,
+}
+
+/// One line of a [`PictureText`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PictureLine {
+    /// The text.
+    pub text: String,
+    /// What it is called where the text alone does not say it (the address of a cell, `B3`);
+    /// empty: a line of running text.
+    pub note: String,
+    /// Where it stands: points from the top left corner of the picture.
+    pub rect: Rect,
+}
+
+impl PictureText {
+    /// Most lines one picture says.
+    pub const MAX_LINES: usize = 1024;
+
+    /// Adds a line of running text; an empty one is left out. Returns its number, if it was
+    /// added.
+    pub fn push(&mut self, text: &str, rect: Rect) -> Option<usize> {
+        self.push_cell(text, "", rect)
+    }
+
+    /// Adds the content of the cell `note`; an empty one is left out.
+    pub fn push_cell(&mut self, text: &str, note: &str, rect: Rect) -> Option<usize> {
+        if text.trim().is_empty() || self.lines.len() >= Self::MAX_LINES {
+            return None;
+        }
+        self.lines.push(PictureLine {
+            text: text.to_owned(),
+            note: note.to_owned(),
+            rect,
+        });
+        Some(self.lines.len() - 1)
+    }
 }
 
 impl PixelArea {
     /// A picture without a frame yet.
     pub fn new(name: Label) -> PixelArea {
-        PixelArea { name, frame: None }
+        PixelArea {
+            name,
+            frame: None,
+            text: None,
+        }
     }
 
     /// Width and height of the current frame in device pixels.
@@ -48,7 +101,7 @@ impl PartialEq for PixelArea {
             (None, None) => true,
             _ => false,
         };
-        self.name == other.name && same
+        self.name == other.name && same && self.text == other.text
     }
 }
 

@@ -7,12 +7,13 @@ use crate::action::Target;
 use crate::foreign::{self, Phase, Sheet};
 use ultar_bus::messages::foreign::{Inspected, NetworkChoice};
 use ultar_ui::layout::{Flex, Sizing};
+use ultar_ui::text::{isolate, plain_name};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Checkbox, InfoBar, Label, Progress, Row, Scroll, Text, Tone};
 
 /// Height of a dialog's title, buttons, padding and margins around the list (points).
-const CHROME: f32 = 224.0;
+const CHROME: f32 = 192.0;
 /// Least and most height of the list of facts and choices.
 const MIN_LIST: f32 = 160.0;
 const MAX_LIST: f32 = 520.0;
@@ -24,7 +25,7 @@ pub fn title(sheet: &Sheet) -> Label {
         Phase::Problem(_) => "files.foreign.title.problem",
         _ => "files.foreign.title",
     };
-    Label::key_with(key, &[("name", &sheet.file)])
+    Label::key_with(key, &[("name", &plain_name(&sheet.file))])
 }
 
 /// Keys of the sheet's buttons: (close or cancel, confirm).
@@ -54,7 +55,7 @@ pub fn body(ui: &mut Ui, b: &mut Built, dialog: NodeId, sheet: &Sheet) -> Result
         Phase::Done(_) => muted(
             ui,
             dialog,
-            Label::key_with("files.foreign.done", &[("name", &sheet.file)]),
+            Label::key_with("files.foreign.done", &[("name", &plain_name(&sheet.file))]),
         ),
         Phase::Problem(key) => muted(ui, dialog, Label::key(*key)),
     }
@@ -86,7 +87,10 @@ fn ready(
     let warning = InfoBar::new(Tone::Warning, Label::key("files.foreign.unchecked"))
         .message(Label::key("files.foreign.unchecked_hint"));
     ui.add(scroll, warning)?;
-    facts(ui, scroll, i)?;
+    // what it is in one line, then what it may use: that is what the person decides, and a new
+    // window on a small screen shows it without scrolling; every fact in full comes last
+    let what = Label::data(&summary(ui, i));
+    ui.add(scroll, Text::new(what))?;
     muted(ui, scroll, Label::key("files.foreign.may_use"))?;
     let net = sheet.choices.network == NetworkChoice::Internet;
     let internet = Checkbox::new(Label::key("files.foreign.internet"), net)
@@ -107,7 +111,19 @@ fn ready(
         let id = ui.add(scroll, Checkbox::new(Label::key(key), on).wide())?;
         b.mark(id, Target::ForeignFolder(word.to_owned()));
     }
-    Ok(())
+    muted(ui, scroll, Label::key("files.foreign.details"))?;
+    facts(ui, scroll, i)
+}
+
+/// What it is in one line: its kind, its size, its own name and version (the file's words apart
+/// from ours, whatever their direction).
+fn summary(ui: &Ui, i: &Inspected) -> String {
+    let tr = ui.translator();
+    let kind = tr.t(foreign::kind_key(i.source)).into_owned();
+    let size = ultar_i18n::units::format_size(i.size_bytes, tr);
+    let name = format!("{} {}", i.name, i.version);
+    let name = isolate(&plain_name(name.trim()));
+    [kind, size, name].join(" · ")
 }
 
 /// What the file says about itself (its own words, as data).
@@ -116,15 +132,16 @@ fn facts(ui: &mut Ui, parent: NodeId, i: &Inspected) -> Result<(), UiError> {
     let publisher = if i.publisher.is_empty() {
         Label::key("files.foreign.no_publisher")
     } else {
-        Label::key_with("files.foreign.publisher_said", &[("name", &i.publisher)])
+        let name = plain_name(&i.publisher);
+        Label::key_with("files.foreign.publisher_said", &[("name", &name)])
     };
     let rows = [
         (
             "files.foreign.kind",
             Label::key(foreign::kind_key(i.source)),
         ),
-        ("files.foreign.name", Label::data(&i.name)),
-        ("files.foreign.version", Label::data(&i.version)),
+        ("files.foreign.name", Label::name(&i.name)),
+        ("files.foreign.version", Label::name(&i.version)),
         ("files.prop.size", Label::data(&size)),
         ("files.foreign.publisher", publisher),
     ];

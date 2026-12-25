@@ -1,7 +1,7 @@
 //! # ultar-update – the system updater of Ultar OS
 //!
 //! **Area:** system core (area 3 of the seven areas, plan §3.0). Design, threat model, formats
-//! and state machine: `docs/SYSTEM-UPDATE.md`. Closes review finding S16.
+//! and state machine: `docs/archiv/SYSTEM-UPDATE.md`. Closes review finding S16.
 //!
 //! ## What it guarantees
 //!
@@ -31,6 +31,8 @@
 //! * [`settings`] + [`follow`] – the `updates.*` settings of `settingsd` mapped onto the policy
 //!   under the administrator's ceiling (`/etc/ultar/update.conf`), followed at start and on
 //!   `settings.changed`; [`notify`] posts the update notifications and the drive offer.
+//! * [`rest`] + [`runstate`] – the service runs only when it is needed: when it may end, and
+//!   what the next run knows of the last one.
 //! * [`cli`] – the `uupdate` command; [`signtool`] / [`signcli`] – the publisher's
 //!   `uupdate-sign`.
 //! * [`msg`] – message catalogues (Arabic first, English, German); every state and error is a
@@ -71,6 +73,7 @@ pub mod notify;
 pub mod partctl;
 pub mod policy;
 pub mod reject;
+pub mod rest;
 pub mod runstate;
 pub mod segfile;
 pub mod service;

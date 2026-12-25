@@ -21,6 +21,7 @@ mod kopf;
 mod layer;
 mod moe;
 mod q4;
+mod wide;
 
 use crate::vk::{
     Buffer, CopyRegion, Ctx, Kernels, MemKind, Recorder, VkError, VkResult, WRef, Weights,
@@ -31,8 +32,9 @@ pub use kopf::{Kopf, VOLL};
 pub(crate) use layer::LayerW;
 use layer::{load_layers, Mix};
 pub(crate) use q4::Q4Mtp;
+pub use wide::WIDE;
 
-/// Hoechste Spaltenzahl eines Blocks
+/// Hoechste Spaltenzahl eines Blocks mit den Kernen je Spalte (Prompt-Bloecke koennen breiter sein: `wide.rs`)
 pub const MAXN: u32 = 16;
 const D: u32 = 2048;
 const NH: u32 = 16;
@@ -102,12 +104,23 @@ pub(crate) struct Shape {
     pub(crate) n_lin: u64,
     pub(crate) n_full: u64,
     pub(crate) max_chunks: u32,
+    /// Spalten, fuer die die Arbeitspuffer reichen: `WIDE` oder `MAXN`
+    pub(crate) cols: u32,
+}
+
+/// So lange darf ein Befehlspuffer hoechstens rechnen. Rechnet der Prozessor statt einer Grafikeinheit (llvmpipe, nur
+/// fuer Tests), braucht ein Block neben anderen Bauten auch einmal eine Minute.
+fn patience(ctx: &Ctx) -> Duration {
+    let software = ctx.info().name.starts_with("llvmpipe");
+    Duration::from_secs(if software { 900 } else { 20 })
 }
 
 /// Aufgezeichnete Befehlspuffer und Logit-Rueckgabepuffer (bei Bedarf angelegt)
 #[derive(Default)]
 struct Cache {
     recs: HashMap<Key, Recorder>,
+    /// breite Bloecke: je Teil der Schichten ein Befehlspuffer
+    wide: HashMap<(Key, usize), Recorder>,
     /// Prozessor-gecachter Puffer fuer Logits
     lrb: std::cell::RefCell<Option<Buffer>>,
 }
@@ -142,7 +155,7 @@ pub struct GpuModel<'a> {
     pub last_gpu_ms: f64,
 }
 
-/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
+/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/archiv/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
 pub(crate) fn moe_grouped() -> bool {
     std::env::var("ULTAR_MOEG")
         .map(|v| v == "1")
@@ -183,6 +196,7 @@ impl<'a> GpuModel<'a> {
             n_lin,
             n_full,
             max_chunks: opts.ctx.div_ceil(ATTN_CHUNK),
+            cols: wide::cols(&layers, &opts),
         };
         let sizes = Sizes {
             n_lin,
@@ -190,24 +204,24 @@ impl<'a> GpuModel<'a> {
             n_vocab,
             max_chunks: shape.max_chunks,
             n_rot: desc.rope.n_rot as u64,
+            cols: shape.cols,
+            streams: desc.q4.as_ref().map_or(1, |q| q.hc as u32),
         };
         let b = Bufs::new(ctx, &opts, &sizes)?;
         b.mem.rope.write(0, &rope_table(&desc, opts.ctx))?;
         let output = wget(g, w, "output.weight")?;
-        let m = GpuModel {
+        let mut s = SeqKernels::new(ctx)?;
+        s.kv32 = opts.kv32;
+        Ok(GpuModel {
             ctx,
             g,
             k: Kernels::new(ctx)?,
-            s: {
-                let mut s = SeqKernels::new(ctx)?;
-                s.kv32 = opts.kv32;
-                s
-            },
+            s,
             layers,
             io: Io {
                 out_norm: q4::wr(w, &desc.output_norm)?,
                 emb: wget(g, w, "token_embd.weight")?,
-                q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
+                q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts, shape.cols)?,
                 kopf: Kopf::for_model(ctx, g, &output, &desc, &opts)?,
             },
             output,
@@ -219,8 +233,7 @@ impl<'a> GpuModel<'a> {
             cache: Cache::default(),
             last_profile: vec![],
             last_gpu_ms: 0.0,
-        };
-        Ok(m)
+        })
     }
 
     /// Gelesene Gewichtsbytes je Decode-Token (dicht + 8 Experten je Schicht + Ausgabekopf)
@@ -273,7 +286,7 @@ impl<'a> GpuModel<'a> {
     /// Fuehrt einen fertig aufgezeichneten Befehlspuffer aus (Zeiten wie `run`)
     pub(crate) fn submit_wait(&mut self, rec: &mut Recorder) -> VkResult<()> {
         rec.submit()?;
-        rec.wait(Duration::from_secs(20))?;
+        rec.wait(patience(self.ctx))?;
         let t = rec.times_ns()?;
         if t.len() >= 2 {
             self.last_gpu_ms = (t[t.len() - 1] - t[0]) / 1e6;
@@ -283,6 +296,9 @@ impl<'a> GpuModel<'a> {
 
     /// Fuehrt den (bei Bedarf aufgezeichneten) Befehlspuffer `key` einmal aus und wartet
     pub fn run(&mut self, key: Key) -> VkResult<()> {
+        if key.n > MAXN && self.shape.cols > MAXN {
+            return self.run_wide(key);
+        }
         let mut rec = match self.cache.recs.remove(&key) {
             Some(r) => r,
             None => {
@@ -308,7 +324,7 @@ impl<'a> GpuModel<'a> {
             }
         };
         rec.submit()?;
-        let res = rec.wait(Duration::from_secs(20));
+        let res = rec.wait(patience(self.ctx));
         if res.is_ok() {
             let t = rec.times_ns()?;
             self.last_gpu_ms = (t[t.len() - 1] - t[0]) / 1e6;
@@ -326,14 +342,13 @@ impl<'a> GpuModel<'a> {
         if pos as usize + ids.len() > self.opts.ctx as usize {
             return Err(VkError("Kontext zu lang".into()));
         }
-        let bs = bs.clamp(1, MAXN) as usize;
-        let nb = ids.len().div_ceil(bs);
-        for (i, ch) in ids.chunks(bs).enumerate() {
+        let blocks = self.blocks(ids, bs);
+        for (i, ch) in blocks.iter().enumerate() {
+            let last = i + 1 == blocks.len();
             self.b.io.tok.write(0, ch)?;
-            let out = if i + 1 == nb { Out::Last } else { Out::None };
             self.run(Key {
                 n: ch.len() as u32,
-                out,
+                out: if last { Out::Last } else { Out::None },
                 adv: ADV_POS,
                 reps: 1,
             })?;

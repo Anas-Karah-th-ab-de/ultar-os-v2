@@ -93,7 +93,7 @@ fn start_all(socket: &str, compositor: &str) -> Result<(Kids, Client), &'static 
     }
     let me = std::env::current_exe().map_err(|_| "current-exe")?;
     // Fork + exec instead of posix_spawn: the Ultar kernel releases a vfork
-    // parent only when the child exits (kernel gap K10 in docs/COMPOSITOR.md),
+    // parent only when the child exits (kernel gap K10 in docs/archiv/COMPOSITOR.md),
     // so posix_spawn would block here for the compositor's whole life.
     // Setting the (unchanged) user id makes std take the fork path. The
     // children print to the console; nothing is piped.

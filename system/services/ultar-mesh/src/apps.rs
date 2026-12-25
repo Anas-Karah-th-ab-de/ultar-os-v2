@@ -44,14 +44,20 @@ impl Node {
             return Vec::new();
         }
         self.config.apps = apps;
-        let peers = self.links.keys();
-        peers
-            .map(|peer| Effect::Send(peer.clone(), self.hello()))
-            .collect()
+        self.greet_all()
     }
 }
 
 impl MeshService {
+    /// Sends and receives files through the launcher (`--files launcher`): the launcher
+    /// opens the one file in the person's areas and hands the open descriptor over the
+    /// bus; this service needs no folder of the person ([`crate::file_gate`]).
+    #[must_use]
+    pub fn with_launcher_files(mut self) -> Self {
+        self.launcher.files = true;
+        self
+    }
+
     /// Asks the launcher for its apps when it is time; the answer comes back to the loop.
     pub(crate) fn look_for_apps(&mut self, now: Instant, bus: &Bus<'_, Self>) {
         let due = self.launcher.apps_at.is_none_or(|at| now >= at);

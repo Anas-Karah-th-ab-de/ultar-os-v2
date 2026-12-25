@@ -1,4 +1,4 @@
-# App launcher (ultar-launcher, docs/integration/ultar-launcher.md): every
+# App launcher (ultar-launcher, docs/archiv/integration/ultar-launcher.md): every
 # app as its own user (ids 20000-49999, ids.toml [ranges]) in its own cell
 # (mount + pid namespaces, read-only system view, private /tmp, its data
 # directory 0700 as the only writable place, memory group apps/<app>), with
@@ -31,8 +31,9 @@ id_window = "20000-50015"
 # SECURITY-AUDIT V-06 (SA-8): the window bounds file_admin as a whole – the launcher's own entries (805), those of
 # the apps' users in the window, device nodes and /run/ultar; no file of root, a person or another service
 id_window_files = true
-# programs: the payloads of installed packages (launcher.toml [paths] programs_root)
-dirs = ["/data/ultar/launcher", "/data/ultar/appdata", "/data/ultar/areas", "/data/ultar/programs"]
+# programs: the payloads of installed packages (launcher.toml [paths] programs_root);
+# people: the files and app data of everybody who is not in front (people_root)
+dirs = ["/data/ultar/launcher", "/data/ultar/appdata", "/data/ultar/areas", "/data/ultar/programs", "/data/ultar/people"]
 # The user's files group: owner group of the file areas (/data/ultar/areas/*, launcher.toml);
 # the group ident (849): reads the installation secret (0640 root:ident) to derive the per-app ids.
 groups = [836, 849]
@@ -45,6 +46,9 @@ syscalls = "cell"
 # Netz: die Apps, die er startet, erben seinen Stand
 netz = "an"
 restart = "always"
+# Going off waits for a program that brings a file back into the person's (a minute at most, instances/stop.rs
+# SAVING), then for the two steps by force; everything else ends within stop_grace_ms (launcher.toml).
+stop_timeout_ms = 75000
 
 [cgroup]
 "memory.max" = "64M"

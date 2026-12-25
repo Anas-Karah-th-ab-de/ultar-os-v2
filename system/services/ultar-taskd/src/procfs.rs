@@ -1,18 +1,20 @@
 //! The kernel's process and load files, read and turned into shares.
 //!
 //! The Ultar kernel offers them in the Linux layout (`kernel/ultar-kern/src/procfs.rs`):
-//! `/proc/stat` (busy and idle time of all processors), `/proc/meminfo`, `/proc/uptime`,
-//! `/proc/cpuinfo`, `/proc/net/dev`, per process `status` (name, parent, ids, resident
-//! memory, threads) and `schedstat` (nanoseconds on a processor), and
-//! `/proc/ultar/gpu_busy_ns` (time the graphics unit worked). Only what both kernels write
-//! is read, so the same code runs on Linux for the tests. Every file is read with a bound;
-//! a file that is missing or malformed leaves its value out, it never fails the snapshot.
+//! `/proc/stat` (busy and idle time of all processors and of each), `/proc/meminfo`,
+//! `/proc/uptime`, `/proc/cpuinfo`, `/proc/net/dev`, `/proc/diskstats`, per process `status`
+//! (name, parent, ids, resident memory, threads), `schedstat` (nanoseconds on a processor) and
+//! `io` (what the disks moved for it), and `/proc/ultar/gpu_busy_ns` and `gpu_bytes` (time the
+//! graphics unit worked, memory in its buffers). Only what both kernels write is read, so the
+//! same code runs on Linux for the tests. Every file is read with a bound; a file that is
+//! missing or malformed leaves its value out, it never fails the snapshot.
 
+use crate::disks::{self, Moved};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ultar_bus::messages::tasks::{short_name, Interface, MAX_INTERFACES, MAX_PROCESSES};
+use ultar_bus::messages::tasks::{short_name, Interface, MAX_CORES, MAX_INTERFACES, MAX_PROCESSES};
 
 /// Longest file read (the process files are short; `/proc/net/dev` of 16 interfaces too).
 const MAX_FILE: u64 = 64 * 1024;
@@ -34,6 +36,8 @@ pub struct Raw {
     pub threads: u32,
     /// Nanoseconds on a processor since it started.
     pub run_ns: u64,
+    /// What the disks read and wrote for it since it started.
+    pub disk: Moved,
 }
 
 /// The machine at one moment.
@@ -41,6 +45,8 @@ pub struct Raw {
 pub struct Reading {
     /// Busy and total time of all processors (`/proc/stat`).
     pub cpu: Option<(u64, u64)>,
+    /// The same of each processor.
+    pub cores: Vec<(u64, u64)>,
     /// `MemTotal`, `MemAvailable` in bytes.
     pub memory: (u64, u64),
     /// Milliseconds since the start.
@@ -49,8 +55,12 @@ pub struct Reading {
     pub processors: u32,
     /// Nanoseconds the graphics unit worked.
     pub gpu_ns: Option<u64>,
+    /// Bytes in the graphics buffers of all programs.
+    pub gpu_bytes: Option<u64>,
     /// Bytes received and sent per interface.
     pub net: BTreeMap<String, (u64, u64)>,
+    /// What each disk did.
+    pub disks: BTreeMap<String, disks::Counted>,
     /// The processes.
     pub processes: Vec<Raw>,
 }
@@ -65,7 +75,21 @@ fn read(path: &Path) -> Option<String> {
 
 /// Busy and total time from `/proc/stat` (first line `cpu  user nice system idle iowait …`).
 pub fn cpu_times(stat: &str) -> Option<(u64, u64)> {
-    let line = stat.lines().find(|l| l.starts_with("cpu "))?;
+    times(stat.lines().find(|l| l.starts_with("cpu "))?)
+}
+
+/// Busy and total time of each processor (the lines `cpu0 …`, `cpu1 …`, in their order).
+pub fn core_times(stat: &str) -> Vec<(u64, u64)> {
+    let own = |l: &&str| {
+        let number = l.strip_prefix("cpu").and_then(|l| l.split(' ').next());
+        number.is_some_and(|n| n.parse::<u32>().is_ok())
+    };
+    let lines = stat.lines().filter(own).take(MAX_CORES);
+    lines.filter_map(times).collect()
+}
+
+/// Busy and total time of one `cpu` line.
+fn times(line: &str) -> Option<(u64, u64)> {
     let values: Vec<u64> = line
         .split_whitespace()
         .skip(1)
@@ -136,7 +160,8 @@ pub fn net(dev: &str) -> BTreeMap<String, (u64, u64)> {
     out
 }
 
-/// One process from its `status` and `schedstat`; `None` without a name or ids.
+/// One process from its `status` and `schedstat`; `None` without a name or ids. What the
+/// disks moved for it is not in there.
 pub fn process(pid: u32, status: &str, schedstat: Option<&str>) -> Option<Raw> {
     let field = |key: &str| {
         status
@@ -162,6 +187,7 @@ pub fn process(pid: u32, status: &str, schedstat: Option<&str>) -> Option<Raw> {
         memory_bytes,
         threads,
         run_ns,
+        disk: Moved::default(),
     })
 }
 
@@ -195,7 +221,11 @@ impl Tree {
             .filter_map(|pid| {
                 let status = self.text(&format!("{pid}/status"))?;
                 let sched = self.text(&format!("{pid}/schedstat"));
-                process(pid, &status, sched.as_deref())
+                let io = self.text(&format!("{pid}/io")).unwrap_or_default();
+                Some(Raw {
+                    disk: disks::of_process(&io),
+                    ..process(pid, &status, sched.as_deref())?
+                })
             })
             .collect()
     }
@@ -203,15 +233,18 @@ impl Tree {
     /// Everything at once.
     pub fn read(&self) -> Reading {
         let text = |rel: &str| self.text(rel).unwrap_or_default();
+        let number = |rel: &str| self.text(rel).and_then(|t| t.trim().parse().ok());
+        let stat = text("stat");
         Reading {
-            cpu: cpu_times(&text("stat")),
+            cpu: cpu_times(&stat),
+            cores: core_times(&stat),
             memory: memory(&text("meminfo")),
             uptime_ms: uptime_ms(&text("uptime")),
             processors: processors(&text("cpuinfo")),
-            gpu_ns: self
-                .text("ultar/gpu_busy_ns")
-                .and_then(|t| t.trim().parse().ok()),
+            gpu_ns: number("ultar/gpu_busy_ns"),
+            gpu_bytes: number("ultar/gpu_bytes"),
             net: net(&text("net/dev")),
+            disks: disks::counted(&text("diskstats")),
             processes: self.processes(),
         }
     }
@@ -231,35 +264,42 @@ pub fn permille(part: u64, whole: u64) -> Option<u32> {
 pub struct Shares {
     /// Load of all processors, tenths of a percent.
     pub cpu: Option<u32>,
+    /// Load of each processor, tenths of a percent.
+    pub cores: Vec<u32>,
     /// Graphics unit, tenths of a percent (at most 1000).
     pub gpu: Option<u32>,
     /// Per process id: share of one processor, tenths of a percent.
     pub per_process: BTreeMap<u32, u32>,
     /// Per interface: bytes per second received and sent.
     pub net: BTreeMap<String, (u64, u64)>,
+    /// Per process id: bytes per second the disks read and wrote for it.
+    pub disk: BTreeMap<u32, Moved>,
 }
 
 /// The shares from `before` to `now`, `wall` apart.
 pub fn shares(before: &Reading, now: &Reading, wall: Duration) -> Shares {
     let wall_ns = u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX);
-    let cpu = match (before.cpu, now.cpu) {
-        (Some(a), Some(b)) => permille(b.0.saturating_sub(a.0), b.1.saturating_sub(a.1)),
-        _ => None,
-    };
+    let load =
+        |a: &(u64, u64), b: &(u64, u64)| permille(b.0.saturating_sub(a.0), b.1.saturating_sub(a.1));
+    let cpu = before.cpu.zip(now.cpu).and_then(|(a, b)| load(&a, &b));
+    let cores = before.cores.iter().zip(&now.cores);
+    let cores = cores.map(|(a, b)| load(a, b).unwrap_or(0)).collect();
     let gpu = match (before.gpu_ns, now.gpu_ns) {
         (Some(a), Some(b)) => permille(b.saturating_sub(a), wall_ns).map(|p| p.min(1000)),
         _ => None,
     };
-    let earlier: BTreeMap<u32, u64> = before.processes.iter().map(|p| (p.pid, p.run_ns)).collect();
-    let per_process = now
-        .processes
-        .iter()
-        .filter_map(|p| {
-            let was = earlier.get(&p.pid)?;
-            Some((p.pid, permille(p.run_ns.saturating_sub(*was), wall_ns)?))
-        })
-        .collect();
     let ms = u64::try_from(wall.as_millis()).unwrap_or(u64::MAX).max(1);
+    let earlier: BTreeMap<u32, &Raw> = before.processes.iter().map(|p| (p.pid, p)).collect();
+    let (mut per_process, mut disk) = (BTreeMap::new(), BTreeMap::new());
+    for p in &now.processes {
+        let Some(was) = earlier.get(&p.pid) else {
+            continue;
+        };
+        if let Some(share) = permille(p.run_ns.saturating_sub(was.run_ns), wall_ns) {
+            per_process.insert(p.pid, share);
+        }
+        disk.insert(p.pid, p.disk.per_second(&was.disk, ms));
+    }
     let net = now
         .net
         .iter()
@@ -271,9 +311,11 @@ pub fn shares(before: &Reading, now: &Reading, wall: Duration) -> Shares {
         .collect();
     Shares {
         cpu,
+        cores,
         gpu,
         per_process,
         net,
+        disk,
     }
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/integration/ipv6.md): this script is the whole network of a QEMU
+"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/archiv/integration/ipv6.md): this script is the whole network of a QEMU
 machine – its card's frames come as UDP datagrams (`-netdev dgram`): router, neighbours, a piece of internet, and
 an attacker. No root, no address on the host.
 
@@ -32,6 +32,8 @@ def text(address):
 
 ROUTER, NEIGHBOUR, DNS, NET = ip("fe80::fe"), ip("2001:db8:1:2::77"), ip("2001:db8:1:2::53"), ip("2606:4700::1111")
 ALL, ANY, PREFIX = ip("ff02::1"), bytes(16), ip("2001:db8:1:2::")
+# what the DHCPv6 server gives, once the router speaks of one, and what a person sets
+GIVEN, GIVEN_DNS, SERVER, FIXED = ip("2001:db8:1:2::d6"), ip("2001:db8:1:2::54"), b"\0\3\0\1" + R_MAC, ip("2001:db8:1:2::5")
 SMALL_WAY = 1280
 # the same small way over IPv4 ("fragmentation needed"); the guest is .2
 NET4 = socket.inet_aton("10.79.0.1")
@@ -137,6 +139,7 @@ class Net:
         self.mac, self.mac4, self.quiet = None, None, False
         self.taken, self.probes, self.sources, self.reports, self.told = None, [], set(), 0, 0
         self.connections, self.back, self.v6_frames, self.told4 = {}, [], 0, 0
+        self.flags, self.asked = 0, []
         threading.Thread(target=self.run, daemon=True).start()
 
     def netdev(self):
@@ -176,10 +179,35 @@ class Net:
                 self.icmp(source, target, p[7], body)
             elif proto == 17 and checksum(source, target, 17, body) in (0, 0xffff):
                 self.back.append((source, target, 17, body))
+                if target == ip("ff02::1:2") and body[:4] == struct.pack(">HH", 546, 547):
+                    self.server(source, body[8:])
                 if body[2:4] == b"\0\7":
                     self.route(udp(target, source, 7, struct.unpack(">H", body[:2])[0], body[8:]))
             elif proto == 6:
                 self.tcp(source, target, body, p)
+
+    def server(self, source, m):
+        """A DHCPv6 server: one address to be renewed after 4 s, one name server. An attacker is faster and guesses."""
+        def option(kind, data):
+            return struct.pack(">HH", kind, len(data)) + data
+
+        options, at = {}, 4
+        while at < len(m):
+            kind, size = struct.unpack(">HH", m[at:at + 4])
+            options[kind], at = m[at + 4:at + 4 + size], at + 4 + size
+        self.asked.append((m[0], options))
+        head = option(1, options[1]) + option(2, SERVER) + option(7, b"\xff")
+        times = struct.pack(">II", 4, 7)
+
+        def association(address):
+            return option(3, options[3][:4] + times + option(5, address + struct.pack(">II", 60, 120)))
+
+        wrong = head + association(ip("2001:db8:66::1"))
+        self.send(udp(ip("fe80::ee"), source, 547, 546, bytes([7 - 5 * (m[0] == 1), m[1] ^ 1]) + m[2:4] + wrong), E_MAC)
+        self.send(udp(ip("2606:4700::bad"), source, 547, 546, bytes([7 - 5 * (m[0] == 1)]) + m[1:4] + wrong), E_MAC)
+        if m[0] in (1, 3, 5, 6):
+            answer = bytes([2 if m[0] == 1 else 7]) + m[1:4] + head + association(GIVEN) + option(23, GIVEN_DNS)
+            self.send(udp(ROUTER, source, 547, 546, answer))
 
     def four(self, f):
         """IPv4: only the ARP for the far end and TCP to it, behind a way that takes 1280 bytes."""
@@ -217,7 +245,7 @@ class Net:
     def advertise(self, prefix=PREFIX, hops=255, source=ROUTER, life=1800, dns=DNS):
         options = b"\1\1" + R_MAC + struct.pack(">BBBBIII", 3, 4, 64, 0xc0, 86400, 14400, 0) + prefix
         options += struct.pack(">BBHI", 25, 3, 0, 1800) + dns
-        self.group(icmp(source, ALL, struct.pack(">BBHBBHII", 134, 0, 0, 64, 0, life, 0, 0) + options, hops))
+        self.group(icmp(source, ALL, struct.pack(">BBHBBHII", 134, 0, 0, 64, self.flags, life, 0, 0) + options, hops))
 
     def tcp(self, source, target, body, whole):
         sport, dport, seq, ack, off, flags = struct.unpack(">HHIIBB", body[:14])
@@ -279,9 +307,19 @@ class Guest:
         self.p.stdin.flush()
         return since
 
+    def do(self, command, seconds=30):
+        """A command that ends: what it wrote until the prompt came back."""
+        since = self.start(command)
+        self.wait(r"\n[^\n]*ultar-kern[^\n>]*> ", seconds, since)
+        return self.out[since:]
+
     def run(self, part, seconds=120):
-        since = self.start(f"/bin/ip6test {part}")
+        return self.verdict(part, self.start(f"/bin/ip6test {part}"), seconds)
+
+    def verdict(self, part, since, seconds):
+        """Its last line, and the prompt after it: what is typed before that goes to the program."""
         m = self.wait(rf"IP6TEST-{part}: (ALLES OK|FEHLER)", seconds, since)
+        self.wait(rf"IP6TEST-{part}: (?:ALLES OK|FEHLER)[^\n]*\n[^>]*ultar-kern[^\n>]*> ", 20, since)
         return bool(m) and m.group(1) == "ALLES OK"
 
 
@@ -349,6 +387,11 @@ def judge(net, guest, parts, found, own, state):
         wrong.append("eine Adresse verraet die Netzkarte")
     if not net.reports or not net.told:
         wrong.append(f"Gruppenmeldungen {net.reports}, zu grosse Pakete {net.told}")
+    questions = [kind for kind, _ in net.asked]
+    if questions[:2] != [1, 3] or 5 not in questions or any(o[1] != net.asked[0][1][1] or net.mac in o[1] for _, o in net.asked):
+        wrong.append(f"DHCPv6: Fragen {questions}")
+    if not {GIVEN, FIXED} <= net.sources:
+        wrong.append("eine gegebene Adresse wurde nie benutzt")
     if "2001:db8:66:" in state or own not in state or "gateway=fe80::fe\n" not in state.replace("\r", ""):
         wrong.append("eine falsche Nachricht galt: " + " ".join(state.split()))
     if re.search(r"PANIK|kernel panic|AUSNAHME", guest.out):
@@ -376,16 +419,21 @@ def main():
                 own = m.group(1)
                 parts["host"] = guest.run("host")
                 parts["zelle"] = guest.run("zelle")
-                guest.start("ipfest 10.79.0.2/24 10.79.0.1")
-                time.sleep(1)
+                guest.do("ipfest 10.79.0.2/24 10.79.0.1")
                 parts["vier"] = guest.run("vier") and net.told4 > 0
                 since = guest.start("/bin/ip6test dienst")
                 if guest.wait("DIENST BEREIT", 30, since):
                     found = attacks(net, ip(own), ip(m.group(2)))
-                parts["dienst"] = bool(guest.wait("IP6TEST-dienst: ALLES OK", 60, since))
-                since = guest.start("cat /sys/class/net/eth0/ultar_ipv6")
-                time.sleep(1)
-                state = guest.out[since:]
+                parts["dienst"] = guest.verdict("dienst", since, 60)
+                state = guest.do("cat /sys/class/net/eth0/ultar_ipv6")
+                net.flags = 0x80
+                # (a router says it again and again: one that is lost on a busy computer does not count)
+                told = threading.Event()
+                threading.Thread(target=lambda: [net.advertise() for _ in iter(lambda: told.wait(2), True)], daemon=True).start()
+                net.advertise()
+                parts["server"] = guest.run("server")
+                told.set()
+                parts["fest"] = guest.run("fest")
                 parts["ende"] = guest.run("ende")
                 time.sleep(1)
                 before = net.v6_frames

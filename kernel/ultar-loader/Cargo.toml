@@ -58,7 +58,7 @@ ultar-slots = { path = "../../system/core/ultar-slots" }
 # product and company identity: names, brand texts (one no_std source for every program)
 ultar-brand = { path = "../../system/core/ultar-brand" }
 # start-image signature (`kernsig` + `kerncert`, Ed25519 + SHA-256, root → subkey chain) and the PE length;
-# without the default feature `alloc`: the loader has no heap (docs/integration/boot-ab.md)
+# without the default feature `alloc`: the loader has no heap (docs/archiv/integration/boot-ab.md)
 ultar-verity = { path = "../../system/core/ultar-verity", default-features = false }
 # the portable SHA-256 (the UEFI target is built without SSE)
 sha2 = { version = "0.10", default-features = false, features = ["force-soft"] }

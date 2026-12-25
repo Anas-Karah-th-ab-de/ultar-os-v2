@@ -4,7 +4,7 @@
 //! right `ui.clipboard-bridge`): it copies a selection to the paired devices
 //! and offers entries copied there for local pasting.
 //!
-//! Rules (docs/integration/mesh-clipboard.md):
+//! Rules (docs/archiv/integration/mesh-clipboard.md):
 //! - The bridge is told of a user copy (`Event::SelectionChange`) but never
 //!   while the session is locked, and a confidential selection (the content
 //!   of a password field) is never offered to it – it fails closed.
@@ -35,17 +35,20 @@ impl State {
     }
 
     /// The bridge offers a selection whose data it provides (copy came from
-    /// another device). Refused without the right or while locked.
+    /// another device), or the history an earlier one of this device. Refused without the
+    /// right or while locked (the history: nothing happens, `clipboard_history.rs`).
     pub(super) fn bridge_set_selection(
         &mut self,
         client: ClientId,
         mimes: Vec<String>,
     ) -> Result<(), ErrorCode> {
-        if !self.is_bridge(client) {
+        let history = self.is_history(client);
+        if !self.is_bridge(client) && !history {
             return Err(ErrorCode::Permission);
         }
         if self.locked() {
-            return Err(ErrorCode::Permission);
+            let refused = Err(ErrorCode::Permission);
+            return if history { Ok(()) } else { refused };
         }
         // Only the two types that travel; anything else is malformed.
         if mimes.len() > 2 || mimes.iter().any(|m| !bridge_mime(m)) {
@@ -53,13 +56,21 @@ impl State {
         }
         let was_remote = self.transfers.selection_remote();
         self.transfers
-            .set_selection(client, mimes.clone(), false, true);
+            .set_selection(client, mimes.clone(), false, !history);
         if let Some(focus) = self.focused_client() {
-            let withdrawn = mimes.is_empty() && was_remote;
-            self.send(focus, Event::SelectionOffer { mimes });
+            let withdrawn = (mimes.is_empty() || history) && was_remote;
+            let offered = mimes.clone();
+            self.send(focus, Event::SelectionOffer { mimes: offered });
             if withdrawn {
                 self.send(focus, Event::SelectionOrigin(None));
             }
+        }
+        if history {
+            // chosen again: as if it had been copied again, for the paired devices too
+            self.notify_bridge_selection(client, mimes, false);
+        } else if !mimes.is_empty() {
+            // (an offer taken back stays away: the history hears nothing it could offer again)
+            self.notify_history(client, &mimes, false);
         }
         Ok(())
     }
@@ -91,32 +102,37 @@ impl State {
         client: ClientId,
         mime: String,
     ) -> Result<(), ErrorCode> {
-        if !self.is_bridge(client) {
+        let history = self.is_history(client);
+        if !self.is_bridge(client) && !history {
             return Err(ErrorCode::Permission);
         }
-        if self.locked() {
+        if self.locked() && !history {
             return Err(ErrorCode::Permission);
         }
-        let confidential = self.transfers.selection_confidential();
+        let withheld = self.transfers.selection_confidential() || self.locked();
         let offered = self.transfers.selection_mimes();
         // Never the bridge's own offer (that would loop), never a password,
-        // only the two types that travel.
-        let owner = self
-            .transfers
-            .selection_owner()
-            .filter(|&o| o != client && !self.transfers.selection_remote());
+        // only the two types that travel. The history reads another device's copy too, one at
+        // a time.
+        let owner = self.transfers.selection_owner().filter(|&o| {
+            let free = match history {
+                true => !self.transfers.reads(client),
+                false => !self.transfers.selection_remote(),
+            };
+            o != client && free
+        });
         let (true, Some(owner)) = (
-            !confidential && bridge_mime(&mime) && offered.contains(&mime),
+            !withheld && bridge_mime(&mime) && offered.contains(&mime),
             owner,
         ) else {
             let transfer = self.transfers.empty();
             self.send(client, Event::TransferCancelled { transfer });
             return Ok(());
         };
-        let limit = if mime == CLIP_IMAGE_MIME {
-            CLIP_IMAGE_MAX
-        } else {
-            CLIP_TEXT_MAX
+        let limit = match (mime == CLIP_IMAGE_MIME, history) {
+            (true, _) => CLIP_IMAGE_MAX,
+            (false, true) => super::clipboard_history::HISTORY_TEXT_MAX,
+            (false, false) => CLIP_TEXT_MAX,
         };
         self.begin_transfer(owner, client, &offered, mime, limit)
     }
@@ -127,10 +143,15 @@ impl State {
             .is_some_and(|c| c.rights.contains(Rights::CLIPBOARD_BRIDGE))
     }
 
-    /// Tells every bridge client of a user copy. Sent only from
-    /// [`Request::SetSelection`], which already needs the focus, a recent
-    /// user action and (indirectly) an unlocked session.
-    pub(super) fn notify_bridge_selection(&mut self, mimes: Vec<String>, confidential: bool) {
+    /// Tells every other bridge client of a copy that `from` made. Sent only from
+    /// [`Request::SetSelection`], which already needs the focus, a recent user action and
+    /// (indirectly) an unlocked session, and for an entry of the history offered again.
+    pub(super) fn notify_bridge_selection(
+        &mut self,
+        from: ClientId,
+        mimes: Vec<String>,
+        confidential: bool,
+    ) {
         // A lock screen may copy too: nothing of that reaches the bridge.
         if self.locked() {
             return;
@@ -138,7 +159,7 @@ impl State {
         let ids: Vec<ClientId> = self
             .clients
             .iter()
-            .filter(|(_, c)| c.rights.contains(Rights::CLIPBOARD_BRIDGE))
+            .filter(|(&id, c)| id != from && c.rights.contains(Rights::CLIPBOARD_BRIDGE))
             .map(|(&id, _)| id)
             .collect();
         for id in ids {

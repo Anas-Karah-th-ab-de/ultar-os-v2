@@ -3,6 +3,14 @@
 use super::*;
 use ultar_ui::geom::Point;
 
+/// A choice in a dialog that is built again when it changes: it keeps the focus.
+pub(super) fn keeps_focus(target: &Target) -> bool {
+    use crate::packing::Field::{Format, Part};
+    use Target::{ForeignFolder, ForeignInternet, ForeignLan, Pack};
+    let sheet = matches!(target, ForeignInternet | ForeignLan | ForeignFolder(_));
+    sheet || matches!(target, Pack(Format | Part))
+}
+
 impl App {
     /// The names the tree shows as selected: the marked tiles (grid) or the marked rows of
     /// the table (list), in the order shown.
@@ -65,6 +73,21 @@ impl App {
             let _ = self.ui.set_context_menu(node, Some(menu.clone()));
         }
         self.built.menus_for = self.state.selected.clone();
+        // (the click that opened a menu has chosen its item just now)
+        if let Some(open) = self.ui.menu_owner() {
+            let _ = self.ui.refresh_context_menu(open);
+        }
+    }
+
+    /// The menu of the folder opened beside the items: it is about none of them.
+    pub(super) fn unselect(&mut self) {
+        for (node, _) in &self.built.item_nodes {
+            let _ = self.ui.set_item_selected(*node, false);
+        }
+        if let Some(table) = self.built.items {
+            let _ = self.ui.set_selected_rows(table, &[]);
+        }
+        self.read_selection();
     }
 
     /// "Send to ▸" asked for from the desktop: its targets open as a menu on the item, once
@@ -92,6 +115,37 @@ impl App {
         Ok(())
     }
 
+    /// "Save as" starts in the name field, on a phone only after a tap (the keyboard would cover
+    /// the folder).
+    fn start_in_name(&mut self) {
+        self.state.outside.naming = false;
+        let wide = self.ui.size().w > ultar_ui::tokens::layout::COMPACT_MAX;
+        if let Some(field) = self.built.node(&Target::PickName).filter(|_| wide) {
+            let _ = self.ui.focus(field);
+        }
+    }
+
+    /// "Show in folder": the selected item comes into view as soon as the window has its size (the
+    /// tree is built once before that).
+    pub(super) fn reveal_selected(&mut self) {
+        let size = self.ui.size();
+        if size.w <= 1.0 || size.h <= 1.0 {
+            return;
+        }
+        if self.state.outside.naming {
+            self.start_in_name();
+        }
+        if !self.state.outside.reveal {
+            return;
+        }
+        self.state.outside.reveal = false;
+        let selected = self.state.selected.first();
+        let node = selected.and_then(|n| self.built.node(&Target::Item(n.clone())));
+        if let Some(node) = node {
+            let _ = self.ui.scroll_into_view(node);
+        }
+    }
+
     /// The person goes on: a "Send to ▸" menu that did not open yet does not come any more.
     /// The state before their actions ([`fingerprint`]).
     pub(super) fn goes_on(&mut self, actions: &[Action]) -> String {
@@ -106,8 +160,25 @@ impl App {
         update::select(&mut self.state, names);
     }
 
-    /// "Save as": the name typed into the picker's field (kept, nothing is rebuilt).
-    pub(super) fn pick_name(&mut self, field: ultar_ui::ui::NodeId) {
+    /// The text of the field `target` changed: the search runs, a name or a password is kept
+    /// (nothing is rebuilt for it).
+    pub(super) fn typed(&mut self, target: &Target, node: ultar_ui::ui::NodeId) -> Vec<Effect> {
+        match target {
+            Target::Search => return self.searched(node),
+            Target::PickName => self.pick_name(node),
+            Target::Pack(field) => {
+                if let Some(Dialog::Pack(p)) = &mut self.state.dialog {
+                    p.typed(*field, self.ui.text(node).unwrap_or_default());
+                }
+                let _ = self.ui.set_error(node, None);
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// "Save as": the name typed into the picker's field.
+    fn pick_name(&mut self, field: ultar_ui::ui::NodeId) {
         let text = self.ui.text(field).unwrap_or_default().to_owned();
         if let Some(pick) = self.state.outside.pick.as_mut() {
             pick.name = text;
@@ -142,7 +213,7 @@ impl App {
         }
     }
 
-    pub(super) fn searched(&mut self, field: ultar_ui::ui::NodeId) -> Vec<Effect> {
+    fn searched(&mut self, field: ultar_ui::ui::NodeId) -> Vec<Effect> {
         let text = self.ui.text(field).unwrap_or_default().to_owned();
         update::search(&mut self.state, &text)
     }

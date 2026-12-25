@@ -1,4 +1,4 @@
-// ip6test – IPv6 on the Ultar kernel against the network tools/kern-test/ipv6-netz.py plays (docs/integration/ipv6.md).
+// ip6test – IPv6 on the Ultar kernel against the network tools/kern-test/ipv6-netz.py plays (docs/archiv/integration/ipv6.md).
 //
 //   ip6test aus      switched off there is no socket; switches it on, waits for the address: "ADRESSE <ip>"
 //   ip6test host     sockets, both families on one socket, large transfers, path MTU, outgoing blocks
@@ -217,6 +217,12 @@ static void loopback(void) {
     close(a), close(c), close(l);
     r = tcp_to("::1", 1, NULL);
     CHECK(r == ECONNREFUSED, "a closed port on ::1: %s", err(r));
+    // this device's own address: no rule opens the port to the outside, from here it is reached (finding N-2)
+    l = serve(SOCK_STREAM, "::", 7105, 0), r = tcp_to(own, 7105, NULL);
+    CHECK(l >= 0 && r == 0, "a service on its own public address, from the device itself (%s)", err(r));
+    r = tcp_to(own, 7106, NULL);
+    CHECK(r == ECONNREFUSED, "a closed port on it: %s", err(r));
+    close(l);
 }
 
 // an address of the other family on a socket for both
@@ -494,6 +500,70 @@ static void services(void) {
     rule("zu 8080"), rule("zu udp 8082");
 }
 
+// ------------------------------------------------------------------ addresses that are given
+
+#define STATE "/sys/class/net/eth0/ultar_ipv6"
+#define GIVEN "2001:db8:1:2::d6"
+#define FIXED "2001:db8:1:2::5"
+
+static char t[4096]; // the state file as `state` read it last
+
+// whether the state file has `line` within `seconds`
+static int state(const char *line, int seconds) {
+    for (int i = 0; i <= seconds * 10; i++) {
+        int fd = open(STATE, O_RDONLY);
+        ssize_t k = fd < 0 ? 0 : read(fd, t, sizeof t - 1);
+        close(fd);
+        t[k > 0 ? k : 0] = 0;
+        if (strstr(t, line)) return 1;
+        usleep(100000);
+    }
+    return 0;
+}
+
+// how many addresses it named
+static int stated(void) {
+    int n = 0;
+    for (const char *a = t; (a = strstr(a, "\naddress=")); a++) n++;
+    return n;
+}
+
+static int setting(const char *line) {
+    int fd = open(STATE, O_WRONLY), r = fd < 0 || write(fd, line, strlen(line)) != (ssize_t)strlen(line) ? errno : 0;
+    close(fd);
+    return r;
+}
+
+// the internet from exactly this address
+static int internet_from(const char *address) {
+    int s = socket(AF_INET6, SOCK_STREAM, 0);
+    struct timeval t = {8, 0};
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    struct sockaddr_in6 me = in6(address, 0, 0), far = in6(NET, 8080, 0);
+    int r = bind(s, (void *)&me, sizeof me) == 0 && connect(s, (void *)&far, sizeof far) == 0 && says(s, "INTERNET-OK");
+    close(s);
+    return r;
+}
+
+static void by_server(void) {
+    CHECK(state("address=" GIVEN "/128 preferred dhcp\n", 20), "an address from the DHCPv6 server");
+    CHECK(state("dhcp=bound\n", 0) && state("dns=2001:db8:1:2::54\n", 0), "its name server");
+    CHECK(internet_from(GIVEN), "the internet from it");
+    usleep(6000000); // T1 is 4 s
+    CHECK(state("address=" GIVEN "/128 preferred dhcp\n", 0) && state("dhcp=bound\n", 3), "renewed");
+    CHECK(!state("2001:db8:66:", 0), "nothing from who only guesses");
+}
+
+static void by_hand(void) {
+    const char *wrong[] = {"static " FIXED, "static fe80::1/64", "static " FIXED "/64 ff02::1", "static 10.0.0.1/24", "an"};
+    for (int i = 0; i < 5; i++) CHECK(setting(wrong[i]) == EINVAL, "refused: %s", wrong[i]);
+    CHECK(!setting("static " FIXED "/64 fe80::fe 2001:db8:1:2::53,2606:4700::1111"), "a fixed address");
+    CHECK(state("address=" FIXED "/64 preferred static\n", 10) && state("mode=static\n", 0), "in use");
+    CHECK(!state(" dhcp\n", 0) && stated() == 2, "beside the link-local one the only address");
+    CHECK(state("dns=2606:4700::1111\n", 0) && internet() && internet_from(FIXED), "the internet from it");
+    CHECK(!setting("auto") && addresses(20) && strcmp(own, FIXED), "what the network says again: %s", own);
+}
+
 int main(int argc, char **argv) {
     const char *what = argc > 1 ? argv[1] : "";
     if (!strcmp(what, "aus")) {
@@ -510,6 +580,10 @@ int main(int argc, char **argv) {
         cells();
     } else if (!strcmp(what, "dienst")) {
         services();
+    } else if (!strcmp(what, "server")) {
+        by_server();
+    } else if (!strcmp(what, "fest")) {
+        by_hand();
     } else if (!strcmp(what, "ende")) {
         CHECK(rule("ipv6 aus"), "ipv6 aus");
         int s = socket(AF_INET6, SOCK_STREAM, 0);

@@ -1,16 +1,22 @@
 //! One keyslot: passphrase → Argon2id (or PBKDF2) → XTS key of the keyslot area, which holds
 //! the AF-split master key; the digest tells the right key from a wrong one.
 
-use crate::{af, num, Error, Key, Params, Reader, Sectors, KEY_LEN, SECTOR, STRIPES};
-use argon2::{Algorithm, Argon2, Version};
+use crate::hash::Hash;
+use crate::{
+    af, num, Error, Key, Params, Reader, Rules, Secret, Sectors, KEY_LEN, SECTOR, STRIPES,
+};
+use argon2::{Algorithm, Argon2, Block, Version};
 use serde_json::Value;
-use sha2::Sha256;
 use zeroize::Zeroizing;
 
 /// Largest keyslot area read (a damaged header must not ask for gigabytes).
 const MAX_AREA: u64 = 16 << 20;
 /// Most PBKDF2 iterations accepted from a header (keeps a forged header from hanging the start).
-const MAX_ITER: u32 = 50_000_000;
+pub(crate) const MAX_ITER: u32 = 50_000_000;
+/// Most memory (KiB) an Argon2 keyslot may ask for.
+const MAX_MEMORY: u32 = 4 << 20;
+/// Most memory (KiB) times passes of an Argon2 keyslot: 64 GiB, some minutes on a slow phone.
+const MAX_WORK: u64 = 64 << 20;
 
 pub struct Sealed {
     /// Argon2id salt.
@@ -19,18 +25,25 @@ pub struct Sealed {
     pub area: Vec<u8>,
 }
 
-fn argon2id(
+/// Cost of Argon2: memory in KiB, passes, lanes.
+type Cost = (u32, u32, u32);
+
+/// `len` bytes of Argon2; memory that is not there is an error, never the end of the program.
+fn argon2(
     pass: &[u8],
     salt: &[u8],
-    memory: u32,
-    time: u32,
-    lanes: u32,
+    (memory, time, lanes): Cost,
     algo: Algorithm,
-) -> Result<Key, Error> {
-    let params = argon2::Params::new(memory, time, lanes, Some(KEY_LEN)).map_err(|_| Error::Kdf)?;
-    let mut out: Key = Zeroizing::new([0u8; KEY_LEN]);
+    len: usize,
+) -> Result<Secret, Error> {
+    let params = argon2::Params::new(memory, time, lanes, Some(len)).map_err(|_| Error::Kdf)?;
+    let mut room: Vec<Block> = Vec::new();
+    room.try_reserve_exact(params.block_count())
+        .map_err(|_| Error::Memory)?;
+    room.resize(params.block_count(), Block::default());
+    let mut out: Secret = Zeroizing::new(vec![0u8; len]);
     Argon2::new(algo, Version::V0x13, params)
-        .hash_password_into(pass, salt, &mut out[..])
+        .hash_password_into_with_memory(pass, salt, &mut out, &mut room[..])
         .map_err(|_| Error::Kdf)?;
     Ok(out)
 }
@@ -38,7 +51,7 @@ fn argon2id(
 /// PBKDF2-HMAC-SHA-256 of the master key: the stored digest.
 pub fn digest(key: &[u8], salt: &[u8], iterations: u32, len: usize) -> Vec<u8> {
     let mut out = vec![0u8; len];
-    pbkdf2::pbkdf2_hmac::<Sha256>(key, salt, iterations, &mut out);
+    Hash::Sha256.pbkdf2(key, salt, iterations, &mut out);
     out
 }
 
@@ -46,18 +59,14 @@ pub fn digest(key: &[u8], salt: &[u8], iterations: u32, len: usize) -> Vec<u8> {
 pub fn seal(key: &Key, pass: &[u8], p: &Params) -> Result<Sealed, Error> {
     let mut salt = [0u8; 32];
     crate::random(&mut salt)?;
-    let slot_key = argon2id(
-        pass,
-        &salt,
-        p.memory_kib,
-        p.time,
-        p.lanes,
-        Algorithm::Argon2id,
-    )?;
-    let split = af::split(&key[..], STRIPES)?;
+    let cost = (p.memory_kib, p.time, p.lanes);
+    let slot_key = argon2(pass, &salt, cost, Algorithm::Argon2id, KEY_LEN)?;
+    let split = af::split(Hash::Sha256, &key[..], STRIPES)?;
     let mut area = vec![0u8; split.len().div_ceil(4096) * 4096];
     area[..split.len()].copy_from_slice(&split);
-    Sectors::new(&slot_key).encrypt(0, &mut area);
+    Sectors::of(&slot_key)
+        .ok_or(Error::Kdf)?
+        .encrypt(0, &mut area);
     Ok(Sealed { salt, area })
 }
 
@@ -75,57 +84,79 @@ fn u32_of(v: &Value, what: &'static str) -> Result<u32, Error> {
         .ok_or(Error::Header(what))
 }
 
-/// The keyslot key the passphrase gives.
-fn slot_key(kdf: &Value, pass: &[u8]) -> Result<Key, Error> {
+/// The hash the header names in `v`, when `rules` allow it.
+fn hash_of(v: &Value, rules: Rules, what: &'static str) -> Result<Hash, Error> {
+    v.as_str()
+        .and_then(Hash::named)
+        .filter(|h| rules == Rules::Drive || *h == Hash::Sha256)
+        .ok_or(Error::Unsupported(what))
+}
+
+/// The keyslot key of `len` bytes the passphrase gives.
+fn slot_key(kdf: &Value, pass: &[u8], len: usize, rules: Rules) -> Result<Secret, Error> {
     let salt = b64(&kdf["salt"])?;
     match kdf["type"].as_str() {
         Some(t @ ("argon2id" | "argon2i")) => {
-            let algo = if t == "argon2id" {
-                Algorithm::Argon2id
-            } else {
-                Algorithm::Argon2i
+            let algo = match t {
+                "argon2id" => Algorithm::Argon2id,
+                _ => Algorithm::Argon2i,
             };
             let memory = u32_of(&kdf["memory"], "kdf memory")?;
-            if memory > 4 << 20 {
+            let time = u32_of(&kdf["time"], "kdf time")?;
+            if memory > MAX_MEMORY {
                 return Err(Error::Unsupported("kdf memory above 4 GiB"));
             }
-            argon2id(
-                pass,
-                &salt,
-                memory,
-                u32_of(&kdf["time"], "kdf time")?,
-                u32_of(&kdf["cpus"], "kdf cpus")?,
-                algo,
-            )
+            if u64::from(memory) * u64::from(time) > MAX_WORK {
+                return Err(Error::Unsupported("kdf cost"));
+            }
+            let lanes = u32_of(&kdf["cpus"], "kdf cpus")?;
+            argon2(pass, &salt, (memory, time, lanes), algo, len)
         }
         Some("pbkdf2") => {
-            if kdf["hash"] != "sha256" {
-                return Err(Error::Unsupported("pbkdf2 hash (only sha256)"));
-            }
+            let hash = hash_of(&kdf["hash"], rules, "pbkdf2 hash")?;
             let iter = u32_of(&kdf["iterations"], "kdf iterations")?;
             if iter > MAX_ITER {
                 return Err(Error::Unsupported("pbkdf2 iterations"));
             }
-            let mut out: Key = Zeroizing::new([0u8; KEY_LEN]);
-            pbkdf2::pbkdf2_hmac::<Sha256>(pass, &salt, iter, &mut out[..]);
+            let mut out: Secret = Zeroizing::new(vec![0u8; len]);
+            hash.pbkdf2(pass, &salt, iter, &mut out);
             Ok(out)
         }
         _ => Err(Error::Unsupported("kdf type")),
     }
 }
 
+/// Whether both hold the same bytes, in a time that does not depend on them.
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 /// Whether `key` matches the digest `d`.
-fn matches(key: &[u8], d: &Value) -> Result<bool, Error> {
-    if d["type"] != "pbkdf2" || d["hash"] != "sha256" {
-        return Err(Error::Unsupported("digest (only pbkdf2 sha256)"));
+fn matches(key: &[u8], d: &Value, rules: Rules) -> Result<bool, Error> {
+    if d["type"] != "pbkdf2" {
+        return Err(Error::Unsupported("digest (only pbkdf2)"));
     }
+    let hash = hash_of(&d["hash"], rules, "digest hash")?;
     let iter = u32_of(&d["iterations"], "digest iterations")?;
     if iter > MAX_ITER {
         return Err(Error::Unsupported("digest iterations"));
     }
     let want = b64(&d["digest"])?;
-    let got = digest(key, &b64(&d["salt"])?, iter, want.len());
-    Ok(!want.is_empty() && got.iter().zip(&want).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0)
+    if want.is_empty() || want.len() > 64 {
+        return Err(Error::Header("digest"));
+    }
+    let mut got = vec![0u8; want.len()];
+    hash.pbkdf2(key, &b64(&d["salt"])?, iter, &mut got);
+    Ok(same(&got, &want))
+}
+
+/// A key length AES-XTS has, when `rules` allow it.
+fn key_len(v: &Value, rules: Rules, what: &'static str) -> Result<usize, Error> {
+    match num(v) {
+        Some(n) if n == KEY_LEN as u64 => Ok(KEY_LEN),
+        Some(n) if n == KEY_LEN as u64 / 2 && rules == Rules::Drive => Ok(KEY_LEN / 2),
+        _ => Err(Error::Unsupported(what)),
+    }
 }
 
 /// Opens keyslot `s`: `Some(key)` when the passphrase is right.
@@ -134,39 +165,47 @@ pub fn open(
     d: &Value,
     read: &mut Reader<'_>,
     pass: &[u8],
-) -> Result<Option<Key>, Error> {
-    if s["type"] != "luks2" || num(&s["key_size"]) != Some(KEY_LEN as u64) {
-        return Err(Error::Unsupported("keyslot type or key size"));
+    rules: Rules,
+) -> Result<Option<Secret>, Error> {
+    if s["type"] != "luks2" {
+        return Err(Error::Unsupported("keyslot type"));
     }
+    let len = key_len(&s["key_size"], rules, "keyslot key size")?;
     let af = &s["af"];
-    if af["type"] != "luks1" || af["hash"] != "sha256" {
-        return Err(Error::Unsupported("AF (only luks1 sha256)"));
+    if af["type"] != "luks1" {
+        return Err(Error::Unsupported("AF (only luks1)"));
     }
+    let hash = hash_of(&af["hash"], rules, "AF hash")?;
     let stripes = num(&af["stripes"])
         .filter(|&n| n > 0 && n <= MAX_AREA / KEY_LEN as u64)
         .ok_or(Error::Header("stripes"))? as usize;
     let area = &s["area"];
-    if area["type"] != "raw"
-        || area["encryption"] != "aes-xts-plain64"
-        || num(&area["key_size"]) != Some(KEY_LEN as u64)
-    {
+    if area["type"] != "raw" || area["encryption"] != "aes-xts-plain64" {
         return Err(Error::Unsupported("keyslot area cipher"));
     }
+    let area_len = key_len(&area["key_size"], rules, "keyslot area cipher")?;
     let offset = num(&area["offset"]).ok_or(Error::Header("area offset"))?;
-    let need = (KEY_LEN * stripes) as u64;
+    let need = (len * stripes) as u64;
     let size = need.div_ceil(SECTOR) * SECTOR;
     if size > MAX_AREA || num(&area["size"]).is_none_or(|n| n < size) {
         return Err(Error::Header("area size"));
     }
-    let key = slot_key(&s["kdf"], pass)?;
-    let mut buf = Zeroizing::new(vec![0u8; size as usize]);
+    let key = slot_key(&s["kdf"], pass, area_len, rules)?;
+    let merged = material(read, (offset, size as usize), &key, (hash, len, stripes))?;
+    Ok(matches(&merged, d, rules)?.then_some(merged))
+}
+
+/// The master key in the keyslot area at `offset` (`size` bytes, whole sectors), decrypted with
+/// `key` and merged from its stripes.
+pub(crate) fn material(
+    read: &mut Reader<'_>,
+    (offset, size): (u64, usize),
+    key: &[u8],
+    (hash, len, stripes): (Hash, usize, usize),
+) -> Result<Secret, Error> {
+    let mut buf = Zeroizing::new(vec![0u8; size]);
     read(offset, &mut buf)?;
-    Sectors::new(&key).decrypt(0, &mut buf);
-    let merged = af::merge(&buf, KEY_LEN, stripes);
-    if !matches(&merged, d)? {
-        return Ok(None);
-    }
-    let mut out: Key = Zeroizing::new([0u8; KEY_LEN]);
-    out.copy_from_slice(&merged);
-    Ok(Some(out))
+    let area = Sectors::of(key).ok_or(Error::Kdf)?;
+    area.decrypt(0, &mut buf);
+    Ok(af::merge(hash, &buf, len, stripes))
 }

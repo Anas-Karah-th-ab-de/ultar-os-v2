@@ -1,4 +1,4 @@
-# Ultar handbook – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-agentd.md "Handbuch").
+# Ultar handbook – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-agentd.md "Handbuch").
 id          = "manual"
 version     = "0.1.0"
 publisher   = "km-code-craft"
@@ -24,7 +24,7 @@ multi_window = false
 [permissions]
 # "Ask the helper about this": the id of the open section to the shell, which opens the helper's
 # sheet with the question in its field (the person sends it). The handbook is part of the app.
-bus         = ["shell.ask_about"]
+bus         = ["tells:shell.ask_about"]
 files       = []
 network     = "none"
 background  = false

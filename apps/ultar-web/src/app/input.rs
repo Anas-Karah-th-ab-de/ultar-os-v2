@@ -3,7 +3,9 @@
 
 use super::{AppError, Browser, Overlay};
 use crate::engine::{KeyInput, PointerInput, WebEngine};
+use crate::model::tabs::Asked;
 use ultar_ui::event::{Event, Key, PointerButton};
+use ultar_ui::Point;
 
 /// Modifier bit: Shift.
 pub const SHIFT: u8 = 1;
@@ -144,12 +146,23 @@ impl<E: WebEngine> Browser<E> {
         Ok(true)
     }
 
-    fn history_step(&mut self, back: bool) -> Result<(), AppError> {
-        if let Some(tab) = self.state.tabs.active().map(|t| t.engine) {
+    /// One page back or forward. What stands in place of a page that was not opened goes with
+    /// it: from then on the engine is told where to go, it does not turn back by itself.
+    pub(super) fn history_step(&mut self, back: bool) -> Result<(), AppError> {
+        let tab = self.state.tabs.active();
+        if back && tab.is_some_and(|t| self.home_back(t)) {
+            self.leave_home()?;
+        }
+        if let Some(tab) = self.state.tabs.active_mut() {
+            let goes = if back { tab.can_back } else { tab.can_forward };
+            if goes {
+                (tab.refused, tab.asked) = (None, Asked::now(false));
+            }
+            let id = tab.engine;
             if back {
-                self.engine.back(tab)?;
+                self.engine.back(id)?;
             } else {
-                self.engine.forward(tab)?;
+                self.engine.forward(id)?;
             }
         }
         Ok(())
@@ -159,6 +172,7 @@ impl<E: WebEngine> Browser<E> {
     /// to the engine in page pixels and a press gives the page the keyboard focus; else to
     /// the widgets. A secondary click on the tab strip or the toolbar opens the menu.
     pub fn pointer(&mut self, event: Event) -> Result<(), AppError> {
+        self.page_finger(&event)?;
         if let Some(input) = self.page_input(&event) {
             if let (Some(tab), Some(page)) =
                 (self.state.tabs.active().map(|t| t.engine), self.chrome.page)
@@ -185,7 +199,9 @@ impl<E: WebEngine> Browser<E> {
         self.handle_actions(&response.actions)
     }
 
-    fn page_input(&self, event: &Event) -> Option<PointerInput> {
+    /// The place on the page (its pixels) under a point of the window; `None` beside the page
+    /// and while something is above it.
+    pub(super) fn on_page(&self, pos: Point) -> Option<(f32, f32)> {
         // a dialog of the browser (also one of a page's questions) or a menu is above the page
         if !matches!(self.overlay, Overlay::None)
             || self.ui.menu_owner().is_some()
@@ -195,6 +211,12 @@ impl<E: WebEngine> Browser<E> {
         }
         let rect = self.ui.rect(self.chrome.page?)?;
         let s = self.ui.env().scale;
+        let place = ((pos.x - rect.x) * s, (pos.y - rect.y) * s);
+        rect.contains(pos).then_some(place)
+    }
+
+    fn page_input(&self, event: &Event) -> Option<PointerInput> {
+        let s = self.ui.env().scale;
         let (pos, kind) = match *event {
             Event::PointerMove { pos } => (pos, 0),
             Event::PointerDown { pos, button } => (pos, 10 + button_number(button)),
@@ -202,10 +224,7 @@ impl<E: WebEngine> Browser<E> {
             Event::Scroll { pos, lines } => (pos, if lines == 0.0 { return None } else { 30 }),
             _ => return None,
         };
-        if !rect.contains(pos) {
-            return None;
-        }
-        let (x, y) = ((pos.x - rect.x) * s, (pos.y - rect.y) * s);
+        let (x, y) = self.on_page(pos)?;
         Some(match (kind, event) {
             (0, _) => PointerInput::Move { x, y },
             (30, Event::Scroll { lines, .. }) => PointerInput::Scroll {
@@ -230,6 +249,7 @@ impl<E: WebEngine> Browser<E> {
     /// Advances the window's clock and handles what it caused (toast timeouts).
     pub fn tick(&mut self, now_ms: u64) -> Result<(), AppError> {
         self.ui.advance_to(now_ms);
+        self.page_rests()?;
         self.vault_tick(now_ms)?;
         let actions = self.ui.take_actions();
         self.handle_actions(&actions)

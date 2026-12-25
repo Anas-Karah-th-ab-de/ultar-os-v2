@@ -15,7 +15,9 @@
 //!   one it was started to open – may offer **that file** for handing over to another
 //!   device ([`FileOffer`]). It proves which file it means with its open descriptor; it
 //!   cannot name a place. The offer gives nothing until the person asks to hand over
-//!   ([`FileOfferArm`], the shell's call): then the sending service redeems it once.
+//!   ([`FileOfferArm`], the shell's call): then the sending service redeems it once. What
+//!   it changed and has not saved it offers as a **draft** ([`FileOffer::draft`]): a sealed
+//!   copy in memory, bound to the same rules.
 //! * Saving into a file that was handed over goes through a copy the launcher makes
 //!   beside it and moves onto it when it is whole ([`SaveBegin`], [`SaveEnd`]); a new
 //!   file "save as" made and the app does not want is removed again ([`FileDiscard`]).
@@ -41,10 +43,13 @@ pub const CHOICE_METHOD: &str = "choice";
 pub const TICKET_SECONDS: u64 = 60;
 /// Most tickets that may be waiting to be used at once.
 pub const MAX_TICKETS: usize = 16;
-/// Most files the launcher remembers as chosen for one app (the oldest is forgotten).
+/// Most files one app may offer for handing over; the launcher remembers as many as chosen for
+/// the app, and those of one choice of several (`filepick::MAX_SEVERAL`) – the oldest is forgotten.
 pub const MAX_CHOSEN: usize = 16;
 /// Most files that may be offered at once, by all apps together.
 pub const MAX_OFFERS: usize = 64;
+/// Largest draft an app may offer ([`FileOffer::draft`]).
+pub const MAX_DRAFT_BYTES: u64 = 32 * 1024 * 1024;
 /// Most saves into handed-over files one app may have under way.
 pub const MAX_SAVING: usize = 4;
 /// Longest place a caller may name (bytes).
@@ -155,6 +160,9 @@ pub struct FileSendReply {
     pub name: String,
     /// Its size in bytes when it was opened.
     pub size: u64,
+    /// It lies nowhere yet: what an app showed and had not saved ([`FileOffer::draft`]).
+    /// (Version 2)
+    pub draft: bool,
 }
 
 /// `launcher.file_receive`: makes a new, hidden part file in the area [`RECEIVE_AREA`]
@@ -223,6 +231,11 @@ pub struct Pick {
     /// Where the window starts: a `files://` place without a query; for
     /// [`Purpose::Save`] its last part is the name to suggest. Empty: the documents.
     pub start: String,
+    /// The app works with paths in the areas of its own manifest (Ultar Office): a choice its
+    /// cell shows is answered with [`PickReply::path`], without a descriptor. For
+    /// [`Purpose::Save`] only places of its own areas are offered and the launcher makes no
+    /// file; any other existing file comes as a descriptor for reading. (Version 2)
+    pub by_path: bool,
 }
 
 /// Reply to [`Pick`]; with a choice, beside the open descriptor.
@@ -230,18 +243,33 @@ pub struct Pick {
 pub struct PickReply {
     /// The shown name of what was chosen (data); `None`: cancelled – no descriptor.
     pub name: Option<String>,
+    /// [`Pick::by_path`] only: the chosen file as the caller's cell shows it (`/areas/…`), when
+    /// it lies in an area the caller's manifest declares; no descriptor then. (Version 2)
+    pub path: Option<String>,
 }
 
 /// `launcher.file_offer`, with **one descriptor**: the app offers the file it shows for
 /// handing over by `service`. The descriptor must be open on a regular file the person
 /// chose for this app (the launcher compares device and inode with the file it reaches
-/// itself at each such place – no place can be named). A file has one offer (a new one
-/// replaces it), an app at most [`MAX_CHOSEN`]. The offer is redeemed with [`FileSend`],
-/// and only after [`FileOfferArm`].
+/// itself at each such place), or on one in an area the app has itself ([`FileOffer::place`]).
+/// A file has one offer (a new one replaces it), an app at most [`MAX_CHOSEN`]. The offer is
+/// redeemed with [`FileSend`], and only after [`FileOfferArm`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct FileOffer {
     /// The bus identity of the service that will send the file (`system.mesh`).
     pub service: String,
+    /// The app shows something it has not saved: the descriptor is then a **sealed** copy in
+    /// memory of what a save would write (at most [`MAX_DRAFT_BYTES`]), and this is the name
+    /// it shall get on the other device ([`file_name_ok`]). An app has one draft; a new one
+    /// replaces it. (Version 2)
+    pub draft: Option<String>,
+    /// Where the file lies when nobody chose it one by one, but the app has its area itself
+    /// (`files` of its signed manifest) – the next song of an album: its address
+    /// (`files://media-music/a.mp3`). The descriptor stays the proof: the offer counts only when
+    /// the launcher reaches the very same file there. Without a descriptor: the place the person
+    /// chose for the app to save at ([`Pick::by_path`]), where it makes the file itself; what lies
+    /// there when the person hands over is what goes. (Version 2)
+    pub place: Option<String>,
 }
 
 /// Reply to [`FileOffer`].
@@ -311,17 +339,36 @@ pub struct SaveEndReply {
     pub saved: bool,
 }
 
+/// `launcher.show_file`: shows one file in its folder in the Files window, selected ("Show in
+/// folder" of the browser's downloads). Only a plain file that is there, in an area the calling
+/// app has itself, while the app has a window; nothing is opened and nothing is handed over.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ShowFile {
+    /// The file: a `files://<area>/<path>` address or `/areas/<area>/<path>`, as the app sees it.
+    pub place: String,
+}
+
+/// Reply to [`ShowFile`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileShown {
+    /// A Files window was started for it.
+    pub shown: bool,
+}
+
 macro_rules! launcher_call {
     ($call:ty, $method:literal, $reply:ty) => {
         launcher_call!($call, $method, $reply, 1);
     };
     ($call:ty, $method:literal, $reply:ty, $version:literal) => {
+        launcher_call!($call, $method, $reply, $version, 1);
+    };
+    ($call:ty, $method:literal, $reply:ty, $version:literal, $reply_version:literal) => {
         impl Message for $call {
             // 2 for `file_receive`: the folder of the received file was added (10.12.2026)
             const VERSION: u16 = $version;
         }
         impl Message for $reply {
-            const VERSION: u16 = 1;
+            const VERSION: u16 = $reply_version;
         }
         impl Call for $call {
             const SERVICE: &'static str = SERVICE;
@@ -331,18 +378,21 @@ macro_rules! launcher_call {
     };
 }
 
-launcher_call!(FileSend, "file_send", FileSendReply);
+// 2 for the reply of `file_send` and for `file_offer`: drafts (25.12.2026)
+launcher_call!(FileSend, "file_send", FileSendReply, 1, 2);
 launcher_call!(FileReceive, "file_receive", FileReceiveReply, 2);
 launcher_call!(FileKeep, "file_keep", FileKeepReply);
-launcher_call!(Pick, "pick", PickReply);
+// 2 for `pick` and its reply: choices of an app that works with paths (24.12.2026)
+launcher_call!(Pick, "pick", PickReply, 2, 2);
 launcher_call!(FileTicket, "file_ticket", Ticket);
 launcher_call!(PickTicket, "pick_ticket", PickTicketReply);
 launcher_call!(PickPlace, "pick_place", PickPlaceReply);
-launcher_call!(FileOffer, "file_offer", Offer);
+launcher_call!(FileOffer, "file_offer", Offer, 2);
 launcher_call!(FileOfferArm, "file_offer_arm", Armed);
 launcher_call!(FileDiscard, "file_discard", Discarded);
 launcher_call!(SaveBegin, "save_begin", SaveBeginReply);
 launcher_call!(SaveEnd, "save_end", SaveEndReply);
+launcher_call!(ShowFile, "show_file", FileShown);
 
 #[cfg(test)]
 mod tests {
@@ -370,6 +420,7 @@ mod tests {
         assert_eq!(Pick::METHOD, "pick");
         assert_eq!(FileTicket::METHOD, "file_ticket");
         assert_eq!(PickTicket::METHOD, "pick_ticket");
+        assert_eq!(ShowFile::METHOD, "show_file");
         const { assert!(TICKET_SECONDS < PICK_SECONDS) };
         const { assert!(PICK_CALL_SECONDS > PICK_SECONDS) };
     }

@@ -3,14 +3,13 @@
 
 use crate::app::{Ask, TasksApp};
 use crate::model::{self, Tab, PROCESS_COLUMNS, SERVICE_COLUMNS, STARTUP_COLUMNS};
-use ultar_bus::messages::tasks::{ServiceAction, SnapshotReply};
-use ultar_i18n::units::format_size;
+use ultar_bus::messages::tasks::ServiceAction;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::tokens::{ColorRole, SizeClass, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, EmptyState, Label, Progress, Scroll, SearchField, Table, Tabs, Text,
+    Button, ButtonVariant, EmptyState, Label, Scroll, SearchField, Table, Tabs, Text,
 };
 
 /// What a node is for.
@@ -22,6 +21,8 @@ pub enum Target {
     Search,
     /// The table of the shown tab.
     Table,
+    /// The place around the table (its scroll bar).
+    List,
     /// "End" under the process table.
     End,
     /// A service button.
@@ -71,7 +72,8 @@ impl TasksApp {
         let focus = self.ui.focused().and_then(|n| self.nodes.target(n));
         self.build()?;
         if let Some(node) = focus.and_then(|t| self.nodes.node(&t)) {
-            self.ui.focus(node)?;
+            // (behind a question that has just opened it cannot be there: the question has it)
+            let _ = self.ui.focus(node);
         }
         Ok(())
     }
@@ -120,6 +122,7 @@ impl TasksApp {
     ) -> Result<NodeId, UiError> {
         let root = self.ui.root();
         let scroll = self.ui.add_sized(root, Scroll::new(), Sizing::grow(1))?;
+        self.nodes.mark(scroll, Target::List);
         let mut table = Table::new(
             Label::key(name),
             columns.iter().map(|c| Label::key(*c)).collect(),
@@ -162,29 +165,33 @@ impl TasksApp {
             .text(&self.chosen.filter);
         let node = self.ui.add_sized(line, field, Sizing::grow(1))?;
         self.nodes.mark(node, Target::Search);
-        let shown = self.shown_processes();
-        let row = self
-            .chosen
-            .pid
-            .and_then(|pid| shown.iter().position(|p| p.pid == pid));
-        let refs: Vec<&_> = shown.iter().collect();
-        let (rows, _) = model::process_rows(&refs, self.ui.translator());
-        let sort = Some(self.chosen.sort);
-        let table = self.table("tasks.processes", &PROCESS_COLUMNS, sort, (rows, row))?;
+        let row = self.chosen_row().cloned();
+        let row = row.and_then(|row| self.rows.iter().position(|r| *r == row));
+        let columns = &PROCESS_COLUMNS[..self.process_columns()];
+        let (rows, _) = model::process_rows(&self.rows, columns.len(), self.ui.translator());
+        let sort = Some(self.chosen.sort).filter(|(column, _)| *column < columns.len());
+        let table = self.table("tasks.processes", columns, sort, (rows, row))?;
         self.fill_processes(table)?;
         let chosen = self.chosen.pid.is_some();
         self.buttons(&[("tasks.end", Target::End, ButtonVariant::Danger, chosen)])
     }
 
-    /// Puts the rows in (keyed by pid: the selection follows its process). A process that is
+    /// How many columns of the process table are shown: a narrow window leaves out the last
+    /// one, the disks.
+    fn process_columns(&self) -> usize {
+        let narrow = self.ui.size_class() == SizeClass::Compact;
+        PROCESS_COLUMNS.len() - usize::from(narrow)
+    }
+
+    /// Puts the rows in (keyed by the process: the selection follows it). A process that is
     /// gone takes its selection with it.
     fn fill_processes(&mut self, table: NodeId) -> Result<(), UiError> {
-        let shown = self.shown_processes();
-        let refs: Vec<&_> = shown.iter().collect();
-        let (rows, keys) = model::process_rows(&refs, self.ui.translator());
+        let columns = self.process_columns();
+        let (rows, keys) = model::process_rows(&self.rows, columns, self.ui.translator());
         self.ui.set_table_rows_keyed(table, rows, keys)?;
         let row = self.ui.selected_rows(table)?.first().copied();
-        self.chosen.pid = row.and_then(|r| shown.get(r)).map(|p| p.pid);
+        let row = row.and_then(|r| self.rows.get(r)).filter(|r| !r.ended);
+        self.chosen.pid = row.map(|r| r.process.pid);
         Ok(())
     }
 
@@ -194,7 +201,7 @@ impl TasksApp {
                 .then(|| self.shown_services().iter().position(|s| &s.name == name))
                 .flatten()
         });
-        let (rows, _) = model::service_rows(&self.shown_services(), self.ui.translator());
+        let (rows, _) = model::service_rows(&self.shown_services());
         let table = self.table("tasks.services", &SERVICE_COLUMNS, None, (rows, row))?;
         self.fill_services(table)?;
         let chosen = self
@@ -235,7 +242,7 @@ impl TasksApp {
 
     fn fill_services(&mut self, table: NodeId) -> Result<(), UiError> {
         let shown = self.shown_services();
-        let (rows, keys) = model::service_rows(&shown, self.ui.translator());
+        let (rows, keys) = model::service_rows(&shown);
         if self
             .ui
             .set_table_rows_keyed(table, rows.clone(), keys)
@@ -299,6 +306,9 @@ impl TasksApp {
     /// Replaces the rows of the shown table; `false` when there is none to update (the tab
     /// is built anew instead).
     pub(crate) fn update_rows(&mut self) -> Result<bool, UiError> {
+        if self.chosen.tab == Tab::Performance {
+            return self.update_performance();
+        }
         let Some(table) = self.nodes.node(&Target::Table) else {
             return Ok(false);
         };
@@ -306,106 +316,9 @@ impl TasksApp {
             Tab::Processes => self.fill_processes(table)?,
             Tab::Services => self.fill_services(table)?,
             Tab::Startup => self.fill_startup(table)?,
-            Tab::Performance => return Ok(false),
+            Tab::Performance => {}
         }
         Ok(true)
-    }
-
-    /// A block of the performance tab: its title, a bar (when there is a share) and a line.
-    fn block(&mut self, title: &str, share: Option<f32>, line: Label) -> Result<(), UiError> {
-        let root = self.ui.root();
-        let card = self
-            .ui
-            .add(root, Flex::column().gap(Space::S8).padding(pad()))?;
-        self.ui.add(card, Text::new(Label::key(title)))?;
-        if let Some(share) = share {
-            self.ui
-                .add(card, Progress::new(Label::key(title)).value(share))?;
-        }
-        let text = Text::new(line).color(ColorRole::TextMuted);
-        self.ui.add(card, text).map(|_| ())
-    }
-
-    fn performance(&mut self) -> Result<(), UiError> {
-        let Some(s) = self.heard.snapshot.clone() else {
-            return Ok(());
-        };
-        let tr = self.ui.translator();
-        let count = ultar_i18n::numbers::format_uint(u64::from(s.processors), tr.lang());
-        let cpu = match s.cpu_permille {
-            Some(p) => {
-                let value = model::percent(p, tr);
-                Label::key_with(
-                    "tasks.perf.cpu_detail",
-                    &[("value", &value), ("count", &count)],
-                )
-            }
-            None => Label::key("tasks.perf.unmeasured"),
-        };
-        let share = |p: Option<u32>| p.map(|p| p.min(1000) as f32 / 1000.0);
-        self.block("tasks.perf.cpu", share(s.cpu_permille), cpu)?;
-        self.memory(&s)?;
-        let gpu = match s.gpu_permille {
-            Some(p) => Label::data(&model::percent(p, self.ui.translator())),
-            None => Label::key("tasks.perf.unmeasured"),
-        };
-        self.block("tasks.perf.gpu", share(s.gpu_permille), gpu)?;
-        self.network(&s)?;
-        self.storage()?;
-        self.muted(model::uptime(s.uptime_ms))
-    }
-
-    fn memory(&mut self, s: &SnapshotReply) -> Result<(), UiError> {
-        let used = s.memory_total.saturating_sub(s.memory_available);
-        let tr = self.ui.translator();
-        let (u, t) = (format_size(used, tr), format_size(s.memory_total, tr));
-        let line = Label::key_with("tasks.perf.memory_detail", &[("used", &u), ("total", &t)]);
-        let share = (s.memory_total > 0).then(|| used as f32 / s.memory_total as f32);
-        self.block("tasks.perf.memory", share, line)
-    }
-
-    fn network(&mut self, s: &SnapshotReply) -> Result<(), UiError> {
-        let root = self.ui.root();
-        let card = self
-            .ui
-            .add(root, Flex::column().gap(Space::S8).padding(pad()))?;
-        self.ui
-            .add(card, Text::new(Label::key("tasks.perf.network")))?;
-        if s.interfaces.is_empty() {
-            let text = Text::new(Label::key("tasks.perf.no_network")).color(ColorRole::TextMuted);
-            self.ui.add(card, text)?;
-        }
-        for i in &s.interfaces {
-            let tr = self.ui.translator();
-            let (down, up) = (model::rate(i.rx_per_s, tr), model::rate(i.tx_per_s, tr));
-            let args = [("name", i.name.as_str()), ("down", &down), ("up", &up)];
-            let text = Text::new(Label::key_with("tasks.perf.interface", &args));
-            self.ui.add(card, text.color(ColorRole::TextMuted))?;
-        }
-        Ok(())
-    }
-
-    fn storage(&mut self) -> Result<(), UiError> {
-        let spaces = self.heard.spaces.clone().unwrap_or_default();
-        for space in spaces.iter().filter(|s| s.total_bytes > 0) {
-            let tr = self.ui.translator();
-            let used = space.total_bytes.saturating_sub(space.free_bytes);
-            let own = space.id == ultar_bus::messages::volumes::INTERNAL || space.name.is_empty();
-            let name = if own {
-                tr.t("tasks.perf.storage_own").into_owned()
-            } else {
-                space.name.clone()
-            };
-            let (free, total) = (
-                format_size(space.free_bytes, tr),
-                format_size(space.total_bytes, tr),
-            );
-            let args = [("name", name.as_str()), ("free", &free), ("total", &total)];
-            let line = Label::key_with("tasks.perf.storage_detail", &args);
-            let share = used as f32 / space.total_bytes as f32;
-            self.block("tasks.perf.storage", Some(share), line)?;
-        }
-        Ok(())
     }
 
     /// The question before something is ended: what is lost, "Cancel" first, ending in red.

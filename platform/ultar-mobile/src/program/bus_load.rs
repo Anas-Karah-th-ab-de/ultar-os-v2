@@ -18,7 +18,7 @@ const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 
 /// What one service says at the start.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     Apps,
     Notes,
@@ -45,16 +45,28 @@ impl Link {
     /// Asks for everything; `outputs`: the phone's panel, for the settings service.
     pub fn load(&mut self, m: &mut Mobile, tr: &Translator, outputs: &[OutputInfo]) {
         self.start.displays = outputs.iter().map(panel).collect();
+        // the settings first: they say the zone the times are written in
         self.start.missing = vec![
+            Part::Settings,
             Part::Apps,
             Part::Notes,
-            Part::Settings,
             Part::Data,
             Part::Torch,
             Part::Next,
             Part::Display,
         ];
         self.ask_missing(m, tr, FIRST_PAUSE);
+    }
+
+    /// Notifications and the next appointment are written when they arrive: they are asked for
+    /// once more when the language, the zone or the way the person reads times is another one.
+    pub fn write_again(&mut self) {
+        for part in [Part::Notes, Part::Next] {
+            if !self.start.missing.contains(&part) {
+                self.start.missing.push(part);
+            }
+        }
+        self.start.again = Some((Instant::now(), FIRST_PAUSE));
     }
 
     /// Asks the services that were not there, when it is time; `true` when one answered.
@@ -119,7 +131,7 @@ impl Link {
                 }
             }
             Part::Next => {
-                if self.load_next(m) {
+                if self.load_next(m, tr) {
                     return Err(Missing);
                 }
             }
@@ -137,6 +149,11 @@ impl Link {
         ] {
             if let Some(settings::SettingValue::Flag(on)) = value {
                 m.quick.set(t, on);
+            }
+        }
+        for key in crate::model::helper::KEYS {
+            if let Some(value) = self.get(key) {
+                m.status.helper.setting(key, &value);
             }
         }
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {

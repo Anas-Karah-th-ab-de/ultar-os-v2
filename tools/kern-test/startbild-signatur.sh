@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start-image signature in QEMU (OFFEN-PLAN P3.2, P3.5, P3.7; docs/integration/boot-ab.md):
+# Start-image signature in QEMU (OFFEN-PLAN P3.2, P3.5, P3.7; docs/archiv/integration/boot-ab.md):
 # the A/B loader starts a slot's kernel and \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature
 # (uverity-mk kern-sign: trailer UKS2, Ed25519 of a subkey whose certificate chains to a built-in root; the
 # laboratory loader also trusts the development key as a root; P3.4).
@@ -36,13 +36,18 @@ if [ -z "${KERN:-}" ]; then
   KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
 cp "$KERN" "$W/kernel.efi"
-LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
-bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "STARTBILD: FEHLER (loader build)"; exit 1; }
-cp "$LOADER" "$W/loader-release.efi"
-LOADER_FEATURES=labor bash scripts/build-loader.sh >>"$W/build-loader.log" 2>&1 \
-  || { tail -20 "$W/build-loader.log"; echo "STARTBILD: FEHLER (laboratory loader build)"; exit 1; }
-cp "$LOADER" "$W/loader-labor.efi"
-cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
-MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+# LOADER_RELEASE, LOADER_LABOR (vorbau.sh lader): the two loaders already built
+if [ -n "${LOADER_RELEASE:-}" ] && [ -n "${LOADER_LABOR:-}" ]; then
+  cp "$LOADER_RELEASE" "$W/loader-release.efi"; cp "$LOADER_LABOR" "$W/loader-labor.efi"
+else
+  LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+  bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "STARTBILD: FEHLER (loader build)"; exit 1; }
+  cp "$LOADER" "$W/loader-release.efi"
+  LOADER_FEATURES=labor bash scripts/build-loader.sh >>"$W/build-loader.log" 2>&1 \
+    || { tail -20 "$W/build-loader.log"; echo "STARTBILD: FEHLER (laboratory loader build)"; exit 1; }
+  cp "$LOADER" "$W/loader-labor.efi"
+fi
+MK=${UVERITY_MK:-}
+[ -n "$MK" ] || { cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk; MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk; }
 
 python3 tools/kern-test/startbild.py "$W" "$MK"

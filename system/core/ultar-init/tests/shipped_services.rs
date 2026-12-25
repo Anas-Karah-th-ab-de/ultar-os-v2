@@ -15,7 +15,7 @@ use ids::ids;
 /// service file, one line each: `# root: …`, `# root-why: …`, `# root-until: …`; the test
 /// below compares them. A service without a user and without an entry fails the test, and so
 /// does an entry without a root service. Since plan 5.6 (SECURITY-AUDIT S-09) only the two
-/// one-time steps are left: `updated` runs as 841, `verbund` as 852.
+/// one-time steps are left: `updated` runs as 841.
 struct Root {
     name: &'static str,
     /// The concrete privilege the service uses as root.
@@ -45,17 +45,17 @@ const ROOT_ALLOWED: [Root; 2] = [
     },
     Root {
         name: "ident",
-        privilege: "reads the kernel's raw hardware anchors in /proc/ultar/ident and creates the installation secret 0600/0640 in /data/ultar/ident, once at every start, and ends",
-        why_no_right: "the Ultar kernel lists the raw anchors (serial numbers, MAC addresses) only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
+        privilege: "reads the kernel's raw hardware anchors and the TPM's key in /proc/ultar/ident and ident_key and opens or creates the installation secret in /data/ultar/ident, once at every start, and ends",
+        why_no_right: "the Ultar kernel gives the raw anchors (serial numbers, MAC addresses) and the TPM's key only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
         until: "the kernel opens /proc/ultar/ident to a group of its own (or hands the hashed anchors to a service over a node of its own); then a user ident without rights",
     },
 ];
 
 /// Services with contact to the network (beyond the loopback address), and how: none runs as root,
 /// each runs under exactly this system call filter profile (SECURITY-AUDIT S-09, plan 5.6;
-/// `docs/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
+/// `docs/archiv/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
 /// later capability.
-const NETWORK_FACING: [(&str, &str, &str); 9] = [
+const NETWORK_FACING: [(&str, &str, &str); 8] = [
     (
         "accountd",
         "app",
@@ -84,22 +84,25 @@ const NETWORK_FACING: [(&str, &str, &str); 9] = [
         "the switch of the developer access: whether its SSH port opens",
     ),
     ("updated", "app", "downloads signed releases over HTTPS"),
-    (
-        "verbund",
-        "app",
-        "the test disk's Verbund: discovery (UDP), pairing, commands of paired devices (TCP)",
-    ),
 ];
 
 /// Services beside [`NETWORK_FACING`] that keep the network (`netz = "an"`), and why. Every other shipped
 /// file says `netz = "aus"` (OFFEN-PLAN 7.33 a): the kernel then refuses it every internet socket.
-const NETWORK_KEPT: [(&str, &str); 4] = [
+const NETWORK_KEPT: [(&str, &str); 6] = [
+    (
+        "apptestd",
+        "connects to the applications an administrator confirmed for a test",
+    ),
     (
         "launcher",
         "the apps it starts inherit its state, and apps use the network",
     ),
     ("foreign", "the cells of foreign programs inherit its state"),
     ("printd", "sends print jobs to printers over IPP"),
+    (
+        "stampd",
+        "asks the time stamp provider the owner has entered",
+    ),
     ("voiced", "talks to its own whisper server on 127.0.0.1"),
 ];
 
@@ -230,7 +233,7 @@ fn every_kept_right_is_justified_and_no_service_keeps_every_right() {
 }
 
 /// The sound server is the only holder of the kernel's pcm node: every other program plays and
-/// records through its stream socket (docs/integration/ultar-audiod.md).
+/// records through its stream socket (docs/archiv/integration/ultar-audiod.md).
 #[test]
 fn only_the_sound_server_keeps_the_sound_right() {
     let bit = RIGHT_NAMES.iter().position(|n| *n == "sound").unwrap();
@@ -294,7 +297,7 @@ fn the_allow_list_names_only_shipped_root_services_once() {
 /// has its own user since plan 5.6, the seat its own user (on the A30's Linux kernel it stays
 /// root, `LINUX_ROOT_ALLOWED`). `firstboot`, the other entry of the allow-list, comes into the
 /// installation image only (once, before the first login) and may never come into a release
-/// image as root (docs/ROADMAP-SECURITY.md, S1).
+/// image as root (docs/archiv/ROADMAP-SECURITY.md, S1).
 const IMAGE_ROOT_ALLOWED: [&str; 1] = ["ident"];
 
 fn image_services() -> Vec<String> {
@@ -475,10 +478,10 @@ fn source_constant(file: &str, name: &str) -> Option<u32> {
         .find_map(|rest| rest.strip_suffix(';')?.trim().parse().ok())
 }
 
-/// The ids the kernel and the legacy surface name for the two services that left root (plan 5.6)
-/// are the users their service files and ids.toml name.
+/// The id the kernel names for the updater, which left root (plan 5.6), is the user its service
+/// file and ids.toml name.
 #[test]
-fn the_kernel_and_the_surface_name_the_users_of_the_updater_and_the_verbund() {
+fn the_kernel_names_the_user_of_the_updater() {
     let specs: Vec<ServiceSpec> = shipped().into_iter().map(|(_, _, spec)| spec).collect();
     let uid = |name: &str| {
         specs
@@ -493,12 +496,6 @@ fn the_kernel_and_the_surface_name_the_users_of_the_updater_and_the_verbund() {
     assert_eq!(
         (kernel, uid("updated"), listed("updated")),
         (Some(841), Some(841), Some(841))
-    );
-    // ultar-shell hands shell.fern, bildschirm.raw and teilen to the Verbund's group
-    let surface = source_constant("platform/ultar-shell/src/fern.rs", "VERBUND_GID");
-    assert_eq!(
-        (surface, uid("verbund"), listed("verbund")),
-        (Some(852), Some(852), Some(852))
     );
 }
 
@@ -525,6 +522,20 @@ fn every_shipped_service_says_whether_it_has_the_network() {
         if spec.confinement.devices.is_some() {
             assert_eq!(want, Netz::Aus, "{path:?}: a driver with the network");
         }
+    }
+}
+
+/// `--voice` and `--espeak` name a stand-in of the tests, which speaks without the cell of the
+/// image's speech output (`ultar_speech::Speaker::other`): no shipped service may.
+#[test]
+fn the_speech_output_of_the_image_runs_in_its_cell() {
+    for (path, _, spec) in shipped() {
+        let bare = ["--voice", "--voice-data", "--espeak", "--espeak-data"];
+        let named = spec.program.args.iter().find(|a| {
+            let option = a.split('=').next().unwrap_or(a);
+            bare.contains(&option)
+        });
+        assert_eq!(named, None, "{path:?}");
     }
 }
 

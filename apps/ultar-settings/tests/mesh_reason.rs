@@ -69,6 +69,11 @@ fn refused(relay: RelayState) -> Option<RelayStatus> {
     refused_for(relay, RefusalReason::Expired, 3)
 }
 
+fn press(app: &mut App, act: Act) {
+    let id = app.view.node(act).unwrap();
+    click(app, id);
+}
+
 fn texts(app: &mut App) -> String {
     let tr = app.ui.translator().clone();
     app.ui
@@ -124,6 +129,55 @@ fn the_relay_is_a_row_and_a_refused_device_says_why() {
         let t = texts(&mut app);
         assert!(t.contains("الطريق عبر الإنترنت"), "{state:?}");
         assert!(!t.contains("app.settings.mesh"), "a key without text: {t}");
+    }
+}
+
+/// VM, 25.12.2026: the only paired device was refused, and the page said that none was ever paired.
+#[test]
+fn the_only_paired_device_says_why_it_is_refused() {
+    let world = board_world(1, true);
+    let mut only = mesh();
+    only.peers.retain(|p| p.id == "office-id");
+    world.borrow_mut().system.mesh.state = Some(only);
+    world.borrow_mut().system.mesh.relay =
+        refused_for(RelayState::NoToken, RefusalReason::Withdrawn, 0);
+    let size = content_size(1440.0, 900.0);
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "mesh");
+    let t = texts(&mut app);
+    assert!(
+        t.contains("Refused:") && t.contains("Pair again with ultar-office"),
+        "{t}"
+    );
+    assert!(!t.contains("No device is paired yet"), "{t}");
+}
+
+/// A refused device has no page of its own: "Remove" on its card unpairs it, in reach or not, and
+/// only after the question.
+#[test]
+fn a_refused_device_is_removed_from_its_card() {
+    for away in [false, true] {
+        let world = board_world(1, true);
+        let mut only = mesh();
+        only.peers.retain(|p| p.id == "office-id");
+        only.peers[0].paired = away;
+        only.peers[0].reachable = !away;
+        world.borrow_mut().system.mesh.state = Some(only);
+        world.borrow_mut().system.mesh.relay =
+            refused_for(RelayState::Online, RefusalReason::Withdrawn, 0);
+        let size = content_size(1440.0, 900.0);
+        let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "mesh");
+        assert!(texts(&mut app).contains("Remove ultar-office"));
+        press(&mut app, Act::MeshForget(0));
+        assert!(texts(&mut app).contains("ultar-office is forgotten"));
+        press(&mut app, Act::DialogCancel);
+        assert!(!log(&world).iter().any(|l| l.starts_with("mesh.unpair")));
+        press(&mut app, Act::MeshForget(0));
+        press(&mut app, Act::DialogOk);
+        assert_eq!(
+            log(&world).last().map(String::as_str),
+            Some("mesh.unpair office-id")
+        );
+        assert!(!texts(&mut app).contains("Remove ultar-office"));
     }
 }
 
@@ -321,4 +375,35 @@ fn app_with(world: &Shared, lang: Lang) -> App {
         content_size(1440.0, 900.0),
         "mesh",
     )
+}
+
+/// The code is shown in two groups ("482 913"); typed that way, or in the digits of an Arabic
+/// keyboard, it pairs as well.
+#[test]
+fn a_code_is_taken_the_way_the_other_device_shows_it() {
+    let arabic = |c: char| c.to_digit(10).and_then(|d| char::from_u32(0x0660 + d));
+    let gap = format!("{} {}", &FAKE_CODE[..3], &FAKE_CODE[3..]);
+    let native: String = gap.chars().map(|c| arabic(c).unwrap_or(c)).collect();
+    for typed in [gap, native] {
+        let (world, mut app) = open(None, ThemeKind::Dark, Lang::Ar);
+        press(&mut app, Act::MeshNearPair(1));
+        let field = app.view.dialog_fields[0];
+        app.ui.set_text(field, &typed).unwrap();
+        press(&mut app, Act::DialogOk);
+        assert_eq!(last(&world), "mesh.pair_join board-id", "{typed}");
+        assert!(app.state.dialog.is_none(), "{typed}");
+    }
+}
+
+/// Where the number goes on the other device: its list of nearby devices has this one by its name.
+/// "Pair a device" over there only shows a second code (two installed devices, 2026-12-25).
+#[test]
+fn the_shown_code_says_where_the_other_device_takes_it() {
+    let (_, mut app) = open(None, ThemeKind::Dark, Lang::En);
+    press(&mut app, Act::MeshPair);
+    let t = texts(&mut app);
+    assert!(
+        t.contains("choose “ultar-pc” there under Settings › Mesh › Nearby devices"),
+        "{t}"
+    );
 }

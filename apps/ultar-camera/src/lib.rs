@@ -8,7 +8,8 @@
 //! * [`pdf`]: the scanned pages as one PDF file.
 //! * [`video`]: recording (the camera's pictures in an AVI file).
 //! * [`mic`]: the sound of a video, only after the person's yes in the system dialog.
-//! * [`code`]: QR codes.
+//! * [`code`], [`web`]: QR codes and bar codes, what they lead to, web addresses.
+//! * [`zoom`], [`timer`], [`fingers`]: the middle of the picture, the self-timer, two fingers.
 //! * [`store`]: where photos and scans are saved and how they are named.
 //! * [`gallery`]: what the camera took, with small pictures (the gallery in the window).
 //! * [`app`]: the window.
@@ -18,10 +19,15 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+mod app_bar;
+mod app_code;
 mod app_gallery;
+mod app_input;
+mod app_text;
 mod app_work;
 pub mod code;
 pub mod corners;
+pub mod fingers;
 pub mod frame;
 pub mod gallery;
 pub mod i18n;
@@ -30,4 +36,7 @@ pub mod pdf;
 pub mod scan;
 pub mod source;
 pub mod store;
+pub mod timer;
 pub mod video;
+pub mod web;
+pub mod zoom;

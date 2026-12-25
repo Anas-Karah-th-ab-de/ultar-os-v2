@@ -57,7 +57,7 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
         .padding(Padding::symmetric(Space::S12, Space::S4));
     let bar = b.flex(root, flex, Sizing::AUTO.with_height(metrics::status()))?;
     let clock = match (time, m.now) {
-        (true, Some(t)) => t.clock(),
+        (true, Some(t)) => t.clock(b.ui.translator()),
         _ => String::new(),
     };
     let spec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
@@ -100,23 +100,27 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
     Ok(())
 }
 
-/// The navigation bar: recent apps, home screen, back – evenly spread.
-pub fn nav(b: &mut Builder<'_>, root: NodeId) -> Result<(), UiError> {
+/// The navigation bar: recent apps (marked while a window waits behind the app in front), home
+/// screen, back – evenly spread.
+pub fn nav(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let flex = Flex::row()
         .main(MainAlign::SpaceBetween)
         .cross(CrossAlign::Center);
     let bar = b.flex(root, flex, Sizing::AUTO.with_height(metrics::nav()))?;
+    let waits = m.window_waits();
+    let recents = if waits {
+        "mobile.nav.recents_waiting"
+    } else {
+        "mobile.nav.recents"
+    };
     for (icon, key, click) in [
-        (IconId::Workspaces, "mobile.nav.recents", Click::Recents),
+        (IconId::Workspaces, recents, Click::Recents),
         (IconId::Home, "mobile.nav.home", Click::Home),
         (IconId::Back, "mobile.nav.back", Click::Back),
     ] {
-        b.click(
-            bar,
-            IconButton::new(icon, Label::key(key)),
-            Sizing::AUTO,
-            click,
-        )?;
+        let marked = waits && click == Click::Recents;
+        let button = IconButton::new(icon, Label::key(key)).calling(marked);
+        b.click(bar, button, Sizing::AUTO, click)?;
     }
     Ok(())
 }

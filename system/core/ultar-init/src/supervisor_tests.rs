@@ -312,110 +312,45 @@ fn a_service_is_switched_only_by_the_one_its_file_names() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// The assistant switched off and on again while its model was still loading: the model service
+/// took longer to leave than the person to change their mind, and stayed off (test device,
+/// 25.12.2026).
 #[test]
-fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
-    use ultar_bus::messages::init::WakeOutcome;
-    let dir = temp("wake");
-    // leaves by itself after a moment, like a service nobody needs
-    let brief = "exec = \"/bin/sh\"\nargs = [\"-c\", \"sleep 0.3\"]\nmanual = true\n\
-                 restart = \"on-failure\"\nwake = [\"call:ocr\"]\nidle_stop = 60";
-    let other = "exec = \"/bin/sleep\"\nargs = [\"30\"]\nmanual = true";
-    let mut sup = supervisor(&dir, vec![spec("reader", brief), spec("other", other)]);
-    sup.tick(Instant::now());
-    assert_eq!(sup.state_of("reader"), Some(ServiceState::Stopped));
-    // a name nobody is woken by, even the name of a service: nobody
-    for name in ["llm", "other", "reader"] {
-        assert_eq!(
-            sup.wake(name, "system.x", Instant::now()),
-            WakeOutcome::Nobody
-        );
+fn a_service_switched_on_while_it_leaves_starts_again() {
+    let dir = temp("switch-leaving");
+    // it ignores the polite end, so it leaves only with the hard one
+    let stubborn = "exec = \"/bin/sh\"\nstop_timeout_ms = 400\n\
+        args = [\"-c\", \"trap '' TERM; while :; do sleep 1; done\"]";
+    let me = ultar_sys::euid();
+    let model = format!("{stubborn}\nuser = {me}\nmanual = true\nswitch = \"system.llmbus\"");
+    let mut sup = supervisor(&dir, vec![spec("model", &model)]);
+    let (keeper, t0) = ("system.llmbus", Instant::now());
+    let running = |s: &Supervisor| s.state_of("model") == Some(ServiceState::Running);
+    sup.switch("model", true, keeper, t0).unwrap();
+    assert!(drive(&mut sup, running));
+    let first = sup.status()[0].pid;
+    let at = |n: u32| t0 + SWITCH_PAUSE * n;
+    let leaving = Ok(ServiceState::Stopping);
+    assert_eq!(sup.switch("model", false, keeper, at(1)), leaving);
+    assert_eq!(
+        sup.switch("model", false, keeper, at(1)),
+        leaving,
+        "off twice"
+    );
+    assert_eq!(sup.switch("model", true, keeper, at(2)), leaving);
+    assert_eq!(
+        sup.switch("model", true, keeper, at(2)),
+        leaving,
+        "on twice"
+    );
+    let again = |s: &Supervisor| running(s) && s.status()[0].pid != first;
+    assert!(drive(&mut sup, again), "it is on again");
+    // off, on, and off again before it is gone: the last word counts
+    for (n, on) in [(3, false), (4, true), (5, false)] {
+        assert_eq!(sup.switch("model", on, keeper, at(n)), leaving);
     }
-    assert_eq!(sup.state_of("other"), Some(ServiceState::Stopped));
-    assert_eq!(
-        sup.wake("ocr", "system.captured", Instant::now()),
-        WakeOutcome::Coming
-    );
-    assert_eq!(sup.state_of("reader"), Some(ServiceState::Running));
-    // a call while it runs without offering its name: it starts again once it has ended
-    assert_eq!(
-        sup.wake("ocr", "system.captured", Instant::now()),
-        WakeOutcome::Coming
-    );
-    assert!(drive(&mut sup, |s| s
-        .status()
-        .iter()
-        .any(|u| u.name == "reader" && u.restarts == 1)));
-    // nobody called during the second run: it rests, not counted as a failure
-    assert!(drive(&mut sup, |s| s.state_of("reader")
-        == Some(ServiceState::Done)));
-    assert_eq!(
-        sup.wake("ocr", "system.captured", Instant::now()),
-        WakeOutcome::Coming
-    );
-    sup.begin_shutdown(Instant::now());
-    assert_eq!(
-        sup.wake("ocr", "system.captured", Instant::now()),
-        WakeOutcome::Unable
-    );
-    assert!(drive(&mut sup, Supervisor::shutdown_done));
-}
-
-/// Three services that sleep: one woken by a topic, one by `device` appearing, one by a timer.
-fn sleepers(dir: &std::path::Path, device: &std::path::Path) -> Supervisor {
-    let life = "manual = true\nrestart = \"on-failure\"\nidle_stop = 60";
-    let run = "exec = \"/bin/sleep\"\nargs = [\"30\"]";
-    let file = |wake: &str| format!("{run}\n{life}\nwake = [\"{wake}\"]");
-    let specs = vec![
-        spec("hears", &file("topic:mesh.peer")),
-        spec("sees", &file(&format!("path:{}", device.display()))),
-        spec("ticks", &file("timer:10s")),
-    ];
-    supervisor(dir, specs)
-}
-
-#[test]
-fn a_topic_wakes_its_service_once() {
-    use ultar_bus::messages::init::WakeOutcome;
-    let dir = temp("topic");
-    let mut sup = sleepers(&dir, &dir.join("device"));
-    let now = Instant::now();
-    sup.tick(now);
-    assert_eq!(sup.state_of("hears"), Some(ServiceState::Stopped));
-    // a topic nobody is woken by; a call of that name is not the topic
-    let wake = |sup: &mut Supervisor, name: &str| sup.wake(name, "system.meshd", now);
-    assert_eq!(wake(&mut sup, "topic:net.state"), WakeOutcome::Nobody);
-    assert_eq!(wake(&mut sup, "mesh.peer"), WakeOutcome::Nobody);
-    assert_eq!(wake(&mut sup, "topic:mesh.peer"), WakeOutcome::Coming);
-    assert_eq!(sup.state_of("hears"), Some(ServiceState::Running));
-    // published again while it runs: it hears that itself, nothing is started twice
-    assert_eq!(wake(&mut sup, "topic:mesh.peer"), WakeOutcome::Coming);
-    let status = sup.status();
-    assert_eq!(
-        status.iter().find(|u| u.name == "hears").unwrap().restarts,
-        0
-    );
-    sup.begin_shutdown(Instant::now());
-    assert!(drive(&mut sup, Supervisor::shutdown_done));
-}
-
-#[test]
-fn a_path_that_appears_and_a_timer_wake_their_services() {
-    let dir = temp("pathtimer");
-    let device = dir.join("device");
-    let mut sup = sleepers(&dir, &device);
-    let start = Instant::now();
-    let after = |s: u64| start + Duration::from_secs(s);
-    sup.tick(start);
-    // the path is looked at every 2 s; it wakes when it appears
-    sup.tick(after(3));
-    assert_eq!(sup.state_of("sees"), Some(ServiceState::Stopped));
-    std::fs::write(&device, b"").unwrap();
-    sup.tick(after(6));
-    assert_eq!(sup.state_of("sees"), Some(ServiceState::Running));
-    // the timer fires one interval after the start of the system
-    assert_eq!(sup.state_of("ticks"), Some(ServiceState::Stopped));
-    sup.tick(after(11));
-    assert_eq!(sup.state_of("ticks"), Some(ServiceState::Running));
+    let gone = |s: &Supervisor| s.state_of("model") == Some(ServiceState::Stopped);
+    assert!(drive(&mut sup, gone));
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
@@ -564,3 +499,6 @@ fn the_task_service_may_not_touch_protected_or_root_services() {
     // unknown: left to `control`, which says so
     assert!(crate::control::tasks_may_control(&sup, "nothing"));
 }
+
+#[path = "supervisor_wake_tests.rs"]
+mod waking;

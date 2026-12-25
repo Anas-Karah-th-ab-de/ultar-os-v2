@@ -1,4 +1,4 @@
-//! The reader with a system picker (`docs/integration/file-picker.md`): "open" asks the
+//! The reader with a system picker (`docs/archiv/integration/file-picker.md`): "open" asks the
 //! person in the Files window and reads the open file that is handed over – for reading
 //! only, without a path or an address. The test plays the window: it answers with the
 //! file the launcher would hand over.
@@ -35,6 +35,8 @@ fn a_document_from_the_picker_opens_from_the_file_handed_over() {
     assert!(app.title().starts_with("plain3.pdf"));
     assert_eq!(app.doc.uri, None, "the reader has no address for it");
     assert_eq!(app.activity_uri(), None);
+    // the page travels to another device all the same, behind an address without a file
+    assert_eq!(app.place().as_deref(), Some("files:///#page=1"));
     assert!(!a.join("data").join("recents").exists());
     // a locked document: the same open file is read again with the password
     let locked = File::open(fixture("locked.pdf")).expect("fixture");

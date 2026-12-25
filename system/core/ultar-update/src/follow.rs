@@ -1,10 +1,11 @@
-//! Following the person's settings and the mounted drives at runtime.
+//! Following the person's settings, the network and the mounted drives at runtime.
 //!
 //! [`follow_settings`] reads the `updates.*` settings at start (until `settingsd` answers) and
 //! then follows `settings.changed`, mapping them onto the policy under the administrator's
-//! ceiling. [`follow_volumes`] watches `volumes.state` and, while `updates.offline_usb` is on,
+//! ceiling. [`follow_network`] takes from `net.state` whether the connection is metered (the
+//! automatic run waits on a metered or unknown one). [`follow_volumes`] watches `volumes.state` and, while `updates.offline_usb` is on,
 //! offers an update found on a newly plugged-in drive (through `notifyd`, when notifying is on).
-//! Both threads end when the bus connection ends.
+//! The threads end when the bus connection ends.
 
 use crate::bootctl::BootControl;
 use crate::error::UpdateError;
@@ -16,9 +17,10 @@ use crate::settings::{policy_relevant, Ceiling, UpdateSettings, KEYS};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_bus::messages::net::{Internet, NetState};
 use ultar_bus::messages::settings::{Changed, Get};
 use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::Client;
+use ultar_bus::{BusError, Client, TypedSubscription};
 
 /// How long a `settings.get` call may take.
 const GET_TIMEOUT: Duration = Duration::from_secs(3);
@@ -64,52 +66,109 @@ pub fn read_initial(client: &Client, settings: &mut UpdateSettings) -> bool {
     true
 }
 
-/// Maps the settings onto the stored policy (keeping its rate limit) under the ceiling.
-fn apply<B: BootControl>(
-    core: &Core<B>,
-    settings: &UpdateSettings,
-    ceiling: &Ceiling,
-) -> Result<(), UpdateError> {
-    core.apply_policy(|stored| settings.policy(stored, ceiling))
+/// Follows the settings and applies them.
+struct Follower<B: BootControl> {
+    core: Arc<Core<B>>,
+    client: Client,
+    ceiling: Ceiling,
+    shared: Arc<Mutex<UpdateSettings>>,
 }
 
-/// Spawns the thread that follows the settings: reads them at start, applies them, and applies
-/// every later change of a policy-relevant key. The shared settings are kept current for the
-/// notification and drive-offer paths.
+impl<B: BootControl> Follower<B> {
+    /// Reads and applies them all; false when `settingsd` did not answer.
+    fn read(&self) -> bool {
+        let mut settings = UpdateSettings::default();
+        let known = read_initial(&self.client, &mut settings);
+        if known {
+            *lock(&self.shared) = settings;
+            self.apply();
+            self.core.alarm.settle();
+        }
+        known
+    }
+
+    /// Maps the settings onto the stored policy (keeping its rate limit) under the ceiling.
+    fn apply(&self) {
+        let settings = lock(&self.shared).clone();
+        let policy = |stored: &Policy| settings.policy(stored, &self.ceiling);
+        let _ = self.core.apply_policy(policy);
+    }
+
+    fn follow(&self, changes: &TypedSubscription<Changed>, mut known: bool) {
+        while !known {
+            std::thread::sleep(READ_PAUSE);
+            if !self.client.is_connected() {
+                return;
+            }
+            known = self.read();
+        }
+        loop {
+            match changes.recv() {
+                Ok(change) => {
+                    let taken = lock(&self.shared).take(&change.key, &change.value);
+                    if taken && policy_relevant(&change.key) {
+                        self.apply();
+                    }
+                }
+                // more changes at once than the connection holds: read them all again
+                Err(BusError::Lagged(_)) => {
+                    self.read();
+                }
+                Err(_) => return,
+            }
+        }
+    }
+}
+
+/// Reads the settings, applies them, and spawns the thread that applies every later change of a
+/// policy-relevant key. The first try is over when this returns: the service may have slept
+/// while the person changed a setting, and neither the first call nor the first automatic run
+/// may go by the policy stored before. `settingsd` not answering yet, the thread tries again.
+/// The shared settings are kept current for the notification and drive-offer paths.
 pub fn follow_settings<B: BootControl + 'static>(
     core: Arc<Core<B>>,
     client: Client,
     ceiling: Ceiling,
     shared: Arc<Mutex<UpdateSettings>>,
 ) {
+    // Subscribe before reading, so no change between the two is lost.
+    let Ok(changes) = client.subscribe::<Changed>() else {
+        return;
+    };
+    let follower = Follower {
+        core,
+        client,
+        ceiling,
+        shared,
+    };
+    let known = follower.read();
     let _ = std::thread::Builder::new()
         .name("update-settings".into())
-        .spawn(move || {
-            // Subscribe before reading, so no change between the two is lost.
-            let Ok(changes) = client.subscribe::<Changed>() else {
-                return;
-            };
-            let mut settings = UpdateSettings::default();
-            while client.is_connected() {
-                if read_initial(&client, &mut settings) {
-                    break;
-                }
-                std::thread::sleep(READ_PAUSE);
-            }
-            if !client.is_connected() {
-                return;
-            }
-            *lock(&shared) = settings.clone();
-            let _ = apply(&core, &settings, &ceiling);
-            while let Ok(change) = changes.recv() {
-                let relevant = {
-                    let mut current = lock(&shared);
-                    current.take(&change.key, &change.value) && policy_relevant(&change.key)
-                };
-                if relevant {
-                    let snapshot = lock(&shared).clone();
-                    let _ = apply(&core, &snapshot, &ceiling);
-                }
+        .spawn(move || follower.follow(&changes, known));
+}
+
+/// What `state` says about downloading: metered or not, or nothing (no way to the internet).
+fn metered(state: &NetState) -> Option<bool> {
+    matches!(state.internet, Internet::Connected | Internet::Checking).then_some(state.metered)
+}
+
+/// Spawns the thread that takes from `net.state` whether the connection is metered. What the
+/// (retained) topic said before is taken over when this returns, so that the first automatic
+/// run does not go by the network of the last one.
+pub fn follow_network<B: BootControl + 'static>(
+    core: Arc<Core<B>>,
+    states: TypedSubscription<NetState>,
+) {
+    while let Ok(Some(state)) = states.try_recv() {
+        core.connection(metered(&state));
+    }
+    let _ = std::thread::Builder::new()
+        .name("update-network".into())
+        .spawn(move || loop {
+            match states.recv() {
+                Ok(state) => core.connection(metered(&state)),
+                Err(BusError::Lagged(_)) => {}
+                Err(_) => return,
             }
         });
 }
@@ -147,8 +206,15 @@ pub fn follow_volumes(
                 return;
             };
             let mut seen = run_state.get().drives;
-            while let Ok(volumes) = state.recv() {
-                seen.retain(|id| volumes.mounted.iter().any(|m| &m.id == id));
+            loop {
+                let volumes = match state.recv() {
+                    Ok(volumes) => volumes,
+                    Err(BusError::Lagged(_)) => continue,
+                    Err(_) => return,
+                };
+                // (an update may lie on an Ultar medium, whose partitions no shell shows)
+                let all = || volumes.mounted.iter().chain(&volumes.boot);
+                seen.retain(|id| all().any(|m| &m.id == id));
                 let (offline, notify) = {
                     let s = lock(&settings);
                     (s.offline_usb, s.notify)
@@ -157,13 +223,13 @@ pub fn follow_volumes(
                     run_state.change(|k| k.drives.clone_from(&seen));
                     continue;
                 }
-                for drive in &volumes.mounted {
+                for drive in all() {
                     if seen.contains(&drive.id) {
                         continue;
                     }
                     seen.push(drive.id.clone());
                     if notify && has_bundle(&drive.uri, &roots) {
-                        poster.post(&usb_offer(&drive.name));
+                        poster.post(&usb_offer(&drive.label));
                     }
                 }
                 run_state.change(|k| k.drives.clone_from(&seen));

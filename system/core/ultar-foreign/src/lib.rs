@@ -1,4 +1,4 @@
-//! # ultar-foreign – apps from other systems (`docs/FREMD-APPS.md`)
+//! # ultar-foreign – apps from other systems (`docs/archiv/FREMD-APPS.md`)
 //!
 //! **Area:** system services (area 4). Takes a file of the person (`.deb`; `.exe`,
 //! `.msi` follow in a later stage; `.apk` since stage P5) or a package name, asks an administrator
@@ -29,11 +29,14 @@ pub mod harvest;
 pub mod ico;
 pub mod jobs;
 pub mod layout;
+pub mod memory;
 pub mod msi;
 pub mod pe;
+pub mod people;
 pub mod service;
 pub mod sources;
 pub mod state;
+pub mod symbol;
 pub mod windows;
 pub mod winread;
 

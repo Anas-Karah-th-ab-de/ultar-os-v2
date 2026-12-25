@@ -4,8 +4,12 @@
 //! bus; the service posts the notifications they ask for. The daily downloads clean-up is
 //! the launcher's (it owns the person's file areas).
 
+use serde::{Deserialize, Serialize};
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency};
+use ultar_bus::messages::volumes_disks::WorkState;
 use ultar_bus::{Text, TextArg};
+
+use crate::crypt::UnlockError;
 
 /// The sender identity of the volume service's notifications (the shell names it).
 pub const APP_ID: &str = "org.ultar.volumed";
@@ -14,7 +18,7 @@ pub const APP_ID: &str = "org.ultar.volumed";
 pub const MOUNT_ACTION: &str = "mount";
 
 /// The state of the periodic work between ticks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Jobs {
     /// A low-space warning is out (not posted again until the space rose).
     low_warned: bool,
@@ -57,14 +61,22 @@ pub fn low_space_post(percent: u8) -> Post {
     }
 }
 
-/// The notification that offers a removable drive (`name`) instead of mounting it: one
-/// button ([`MOUNT_ACTION`]) mounts it for the person in front.
+/// `key` with the drive's label; for a drive without one the text that names none.
+fn named(key: &str, label: &str) -> Text {
+    match label.trim() {
+        "" => Text::key(&format!("{key}_plain")),
+        label => Text::key(key).with(TextArg::Verbatim(label.to_owned())),
+    }
+}
+
+/// The notification that offers a removable drive (its label: `name`) instead of mounting it:
+/// one button ([`MOUNT_ACTION`]) mounts it for the person in front.
 pub fn drive_post(name: &str) -> Post {
     Post {
         urgency: Urgency::Normal,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key("volumed.drive.title").with(TextArg::Verbatim(name.to_owned())),
+        title: named("volumed.drive.title", name),
         body: Body::Localized(Text::key("volumed.drive.body")),
         actions: vec![Action {
             id: MOUNT_ACTION.to_owned(),
@@ -73,7 +85,45 @@ pub fn drive_post(name: &str) -> Post {
     }
 }
 
-/// The notification that says how formatting the drive `name` went.
+/// The notification that says why an encrypted drive did not open.
+pub fn unlock_post(why: UnlockError) -> Post {
+    let body = match why {
+        UnlockError::Password => "volumed.unlock.password",
+        UnlockError::Unsupported => "volumed.unlock.unsupported",
+        UnlockError::Memory => "volumed.unlock.memory",
+        UnlockError::NoFiles => "volumed.unlock.no_files",
+        UnlockError::Gone => "volumed.unlock.gone",
+    };
+    Post {
+        urgency: Urgency::Normal,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key("volumed.unlock.title"),
+        body: Body::Localized(Text::key(body)),
+        actions: Vec::new(),
+    }
+}
+
+/// The notification about a change of a disk that ended so; `erases`: all of it was to be erased,
+/// which takes hours – then the end is said in any case, else only when it did not work.
+pub fn disk_post(end: WorkState, erases: bool) -> Option<Post> {
+    let (title, urgency) = match end {
+        WorkState::Done if erases => ("volumed.disk.erased", Urgency::Normal),
+        WorkState::InUse => ("volumed.disk.in_use", Urgency::Normal),
+        WorkState::Failed => ("volumed.disk.failed", Urgency::High),
+        _ => return None,
+    };
+    Some(Post {
+        urgency,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key(&format!("{title}.title")),
+        body: Body::Localized(Text::key(&format!("{title}.body"))),
+        actions: Vec::new(),
+    })
+}
+
+/// The notification that says how formatting the drive labelled `name` went.
 pub fn format_post(name: &str, ok: bool) -> Post {
     let (title, body, urgency) = if ok {
         (
@@ -92,7 +142,7 @@ pub fn format_post(name: &str, ok: bool) -> Post {
         urgency,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key(title).with(TextArg::Verbatim(name.to_owned())),
+        title: named(title, name),
         body: Body::Localized(Text::key(body)),
         actions: Vec::new(),
     }
@@ -152,5 +202,13 @@ mod tests {
         assert_eq!(drive.actions.len(), 1);
         assert_eq!(drive.actions[0].id, MOUNT_ACTION);
         assert_eq!(drive.actions[0].label.key, "volumed.drive.mount");
+        // without a label nobody reads the kernel's name of the partition
+        let plain = drive_post("");
+        assert_eq!(plain.title.key, "volumed.drive.title_plain");
+        assert!(plain.title.args.is_empty());
+        assert_eq!(
+            format_post(" ", true).title.key,
+            "volumed.format.done.title_plain"
+        );
     }
 }

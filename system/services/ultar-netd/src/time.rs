@@ -5,6 +5,7 @@
 
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The time servers, asked in this order until one answers.
@@ -23,6 +24,24 @@ static AUTOMATIC: AtomicBool = AtomicBool::new(true);
 /// The settings service said what the setting is.
 static KNOWN: AtomicBool = AtomicBool::new(false);
 
+/// The network has said the time since this service started. Whoever sets the clock holds it, so
+/// that the correction for the clock chip ([`crate::chip`]) never comes after the network's.
+static SAID: Mutex<bool> = Mutex::new(false);
+
+/// Whether the network has said the time since this service started.
+pub fn said() -> bool {
+    SAID.lock().is_ok_and(|said| *said)
+}
+
+/// Does `what` to the clock unless the network has said the time already.
+pub fn before_the_network<T>(what: impl FnOnce() -> Option<T>) -> Option<T> {
+    let said = SAID.lock().ok()?;
+    if *said {
+        return None;
+    }
+    what()
+}
+
 /// A setting changed (`settings.changed`).
 pub fn on_setting(key: &str, value: &ultar_bus::messages::settings::SettingValue) {
     if let (KEY, ultar_bus::messages::settings::SettingValue::Flag(on)) = (key, value) {
@@ -31,28 +50,9 @@ pub fn on_setting(key: &str, value: &ultar_bus::messages::settings::SettingValue
     }
 }
 
-/// Asks the settings service for the setting, until it answered once.
-pub fn read_setting<S: ultar_svckit::Service>(bus: &ultar_svckit::Bus<'_, S>) {
-    // asked at most every half minute: a settings service that is not there must not keep a
-    // helper thread of this service busy
-    static NEXT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-    let Ok(mut next) = NEXT.lock() else { return };
-    if KNOWN.load(Ordering::Relaxed) || next.is_some_and(|at| Instant::now() < at) {
-        return;
-    }
-    *next = Some(Instant::now() + Duration::from_secs(30));
-    drop(next);
-    let _ = bus.later(|client| {
-        let get = ultar_bus::messages::settings::Get {
-            key: KEY.to_owned(),
-        };
-        if let Ok(reply) = client.call(&get, Duration::from_secs(2)) {
-            if let Some(value) = reply.value {
-                on_setting(KEY, &value);
-            }
-        }
-        Box::new(|_: &mut S, _: &ultar_svckit::Bus<'_, S>| {})
-    });
+/// Whether the settings service has said what the setting is.
+pub fn known() -> bool {
+    KNOWN.load(Ordering::Relaxed)
 }
 
 /// The setting `datetime.automatic` (until the settings service said so: on, its default).
@@ -123,7 +123,7 @@ pub fn correction(ours: u64, theirs: u64) -> Option<u64> {
 }
 
 /// Sets the system clock (`None`: not allowed or not possible).
-fn set(seconds: u64) -> Option<()> {
+pub(crate) fn set(seconds: u64) -> Option<()> {
     let time = rustix::time::Timespec {
         tv_sec: i64::try_from(seconds).ok()?,
         tv_nsec: 0,
@@ -137,6 +137,8 @@ pub fn sync(resolve: &dyn Fn(&str) -> Option<Ipv4Addr>) -> Option<String> {
     let theirs = SERVERS
         .iter()
         .find_map(|name| resolve(name).and_then(ask))?;
+    let mut said = SAID.lock().ok()?;
+    *said = true;
     let ours = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());

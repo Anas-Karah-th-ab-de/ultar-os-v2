@@ -52,11 +52,15 @@ fn defaults_are_root_without_rights_in_the_system_slice() {
 
 #[test]
 fn faulty_files_are_refused_as_a_whole() {
-    let cases: [(&str, &str); 10] = [
+    let cases: [(&str, &str); 11] = [
         ("exec = \"/bin/true\"\nfrob = 1", "syntax"),
         ("exec = \"/bin/true\"\nrights = [\"root\"]", "unknown right"),
         ("exec = \"bin/true\"", "path"),
         ("exec = \"/bin/true\"\ndirs = [\"rel\"]", "path"),
+        (
+            "exec = \"/bin/true\"\ndirs = [\"/a\"]\nowners_kept = [\"/a/b\", \"/ab\"]",
+            "path",
+        ),
         ("exec = \"/bin/true\"\nname = \"Bad Name\"", "name"),
         ("exec = \"/bin/true\"\nafter = [\"../x\"]", "name"),
         ("exec = \"/bin/true\"\nstart_timeout_ms = 0", "bounds"),
@@ -201,8 +205,17 @@ fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
     assert!(!seat.confinement.root_on_linux);
     assert!(ServiceSpec::parse(file, "a").is_err());
     assert_eq!(DEVICE_NODE_SERVICES, ["seat"]);
-    assert_eq!(RIGHT_NAMES.len(), 18);
+    assert_eq!(RIGHT_NAMES.len(), 19);
     assert_eq!(ALL_RIGHTS, (1 << RIGHT_NAMES.len()) - 1);
+}
+
+#[test]
+fn the_internal_right_device_consent_is_kept_only_by_the_device_service() {
+    let file = "exec = \"/usr/bin/a\"\nuser = 804\nrights = [\"device_consent\"]\n";
+    let devd = ServiceSpec::parse(file, "devd").unwrap();
+    assert_eq!(devd.confinement.rights, 1 << 18);
+    assert!(ServiceSpec::parse(file, "seat").is_err());
+    assert_eq!(DEVICE_CONSENT_SERVICES, ["devd"]);
 }
 
 #[test]
@@ -344,6 +357,12 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
             Trigger::Timer(std::time::Duration::from_secs(6 * 3600)),
         ]
     );
+    // devices without a fixed name: every entry of the folder that begins so
+    let sleeps = "manual = true\nrestart = \"on-failure\"\nwake = ";
+    for path in ["/media/*", "/dev/ultar/hci*"] {
+        let spec = ServiceSpec::parse(&file(&format!("{sleeps}[\"path:{path}\"]")), "a").unwrap();
+        assert_eq!(spec.life.wake, vec![Trigger::Path(path.into())]);
+    }
     let plain = ServiceSpec::parse(&file(""), "a").unwrap();
     assert!(plain.life.wake.is_empty() && plain.life.idle_stop.is_none());
     let refused = [
@@ -356,6 +375,8 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
         "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:Net State\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"path:dev/x\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/dev/../etc\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/media/*/x\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/media/**\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:5s\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:10\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:+1h\"]",

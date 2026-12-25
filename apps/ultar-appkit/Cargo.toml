@@ -19,7 +19,7 @@ required-features = ["gui"]
 [features]
 default = []
 # The window of a running app: widgets and the compositor surface.
-gui = ["dep:ultar-ui", "dep:ultar-surface"]
+gui = ["dep:ultar-ui", "dep:ultar-surface", "dep:ultar-bus", "dep:ultar-pick", "dep:ultar-camstream", "dep:ultar-codes", "dep:zune-jpeg"]
 
 [dependencies]
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
@@ -31,7 +31,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false, optional = true }
 ultar-surface = { path = "../../platform/ultar-surface", optional = true }
+# "Read a sheet": the person chooses the file in the Files window (launcher.pick).
+ultar-pick = { path = "../../platform/ultar-pick", optional = true }
+# "Scan with the camera": wakes the camera service (camera.prepare), its pictures, the codes in them.
+ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
+ultar-camstream = { path = "../../system/core/ultar-camstream", optional = true }
+ultar-codes = { path = "../../platform/ultar-codes", optional = true }
+zune-jpeg = { version = "0.5", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
-ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+# the camera's pictures of the tests (already in the lock file)
+jpeg-encoder = "0.6"
+ultar-camstream = { path = "../../system/core/ultar-camstream" }
+ultar-ui = { path = "../../platform/ultar-ui" }

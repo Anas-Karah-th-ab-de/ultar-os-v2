@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/integration/block-bruecke.md):
+# A disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/archiv/integration/block-bruecke.md):
 # the owner's switch \ultar\treiberprozess names virtio-blk 1af4:1042, the kernel binds no driver to
 # it, and ultar-blocktreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping.
 # The kernel's block layer asks the process over the block bridge and waits in place; the waiting
@@ -26,12 +26,9 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${PLATTEN_TREIBER_LOG:-out/platten-treiber.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/platten-treiber.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
-TARGET="${PLATTEN_TREIBER_TARGET:-$SCRATCH/target}"
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-blocktreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  platten-treiber: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin platten-treiber "${PLATTEN_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-blocktreiber
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "$TARGET/x86_64-unknown-linux-gnu/release/ultar-blocktreiber" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-blocktreiber" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 # the owner's switch names the one disk of the run (nothing else of the machine leaves the kernel)
 schalter() {
@@ -180,21 +177,25 @@ case " ${PLATTEN_ARTEN:-virtio} " in *" virtio "*)
 # a driver that breaks the bridge's rule with a request in hand (plattenproz treiber): a system call
 # that is not made on loan, then one that computes past the request's time without answering. With one processor nobody else can run
 # the driver: each request fails after its time, the console is back and programs run on.
+# With two the second read comes while the driver still computes: it fails at once, not after a time of its own.
 BAD="treiberprozess /bin/plattenproz 1af4:1042 -- treiber"
 schalter virtio
 for CORES in ${PLATTEN_KERNE:-1 2}; do
   RUN="regelbruch-smp$CORES"
+  again=(); [ "$CORES" = 1 ] || again=("lesen 1 1")
   MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
     QARGS="-drive file=$SCRATCH/leer.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c,disable-legacy=on,iommu_platform=on" \
     SMP="$CORES" WAIT="${WAIT:-180}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
     "$BAD frech" "/bin/plattenproz warte" "lesen 1 0" "/bin/plattenproz ende" \
-    "$BAD haengt" "/bin/plattenproz warte" "lesen 1 0" "/bin/plattenproz ende" "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
+    "$BAD haengt" "/bin/plattenproz warte" "lesen 1 0" "${again[@]}" "/bin/plattenproz ende" "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
   want "$LOG.$RUN" 2 "PLATTENPROZ-TREIBER: BEREIT"
   want "$LOG.$RUN" 2 "PLATTENPROZ-WARTE: ALLES OK"
   want "$LOG.$RUN" 2 "PLATTENPROZ-ENDE: ALLES OK"
   # (with two processors the other one makes the put-off call: the first request may be answered)
   [ "$CORES" = 1 ] && want "$LOG.$RUN" 2 "Fehler: treiberprozess antwortet nicht"
-  [ "$CORES" = 1 ] || want "$LOG.$RUN" 1 "Fehler: treiberprozess antwortet nicht"
+  [ "$CORES" = 1 ] || want "$LOG.$RUN" 2 "Fehler: treiberprozess antwortet nicht"
+  n=$(sed -n '/BEREIT (haengt)/,$p' "$LOG.$RUN" | grep -ac "ohne antwort" || true)
+  if [ "$n" = 1 ]; then echo "ok    platten-treiber $RUN: a driver that hangs costs its time once"; else echo "FAIL  platten-treiber $RUN: a driver that hangs costs its time $n times"; fail=1; fi
   if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
 done
 # counter-check: without VT-d the kernel cannot isolate the disk and keeps its own driver although

@@ -2,12 +2,14 @@
 """Two Ultar machines in one network find each other, pair and exchange files (OFFEN-PLAN 6.2): this script is the
 network – the frames of both QEMU cards come as UDP datagrams (`-netdev dgram`), go to the other machine, and a small
 DHCP server gives each an address. Neither machine is told the other's address; meshpaar (ultar-mesh example) runs on
-both and is explained there.
+both and is explained there. The common network is each machine's second card: the first one is its way to the internet,
+as with a cable to one network and Wi-Fi to the other (two installed devices never found each other, 25.12.2026).
 
    verbund-zwei.py <esp.img with /bin/meshpaar and /bin/ultar-mesh> [<log prefix>]
 
-Right is: both say `MESHPAAR: ALLES OK`, and no frame between them carried the files' content in the clear. Last line
-`VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
+Right is: both say `MESHPAAR: ALLES OK`, no frame between them carried the files' content in the clear, and when the
+second machine then loses its power the first one notices it (nothing ends the connection; Ultar's kernel does not look
+by itself). Last line `VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
 import os
 import re
 import socket
@@ -22,6 +24,7 @@ SERVER, MY_MAC = "192.0.2.1", bytes.fromhex("020000000001")
 MARK = b"NUR-FUER-DAS-ANDERE-GERAET-"
 CODE, VARS = "/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
+PROMPT = rb"ultar-kern[^\n>]*> "
 
 
 def ip(text):
@@ -42,6 +45,8 @@ class Port:
     def __init__(self, number):
         self.address = f"192.0.2.{50 + number}"
         self.mac = f"52:54:00:00:00:{number:02x}"
+        # (an address only once the first card has its own: the card that is first stays the way out)
+        self.open = False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
         self.sock.bind(("127.0.0.1", 0))
@@ -97,7 +102,7 @@ class Net:
             if d[p] == 53:
                 kind = d[p + 2]
             p += 2 + d[p + 1]
-        if kind in (1, 3):
+        if kind in (1, 3) and port.open:
             self.lease(port, d, 2 if kind == 1 else 5)
         return True
 
@@ -105,8 +110,9 @@ class Net:
         m = bytearray(240)
         m[0:3], m[4:8], m[16:20], m[20:24] = b"\2\1\6", d[4:8], ip(port.address), ip(SERVER)
         m[28:34], m[236:240] = d[28:34], b"\x63\x82\x53\x63"
-        for option, value in ((53, bytes([kind])), (54, ip(SERVER)), (1, ip("255.255.255.0")), (3, ip(SERVER)),
-                              (6, ip(SERVER)), (51, struct.pack(">I", 3600))):
+        # (no router: a card with one would be the way out instead of the first one, whose network names none either)
+        for option, value in ((53, bytes([kind])), (54, ip(SERVER)), (1, ip("255.255.255.0")), (6, ip(SERVER)),
+                              (51, struct.pack(">I", 3600))):
             m += bytes([option, len(value)]) + value
         m += b"\xff"
         udp = struct.pack(">4H", 67, 68, 8 + len(m), 0) + m
@@ -124,8 +130,8 @@ class Machine:
             ["qemu-system-x86_64", "-machine", "q35", *accel, "-m", "1024", "-smp", "2", "-cpu", "max", "-display", "none",
              "-no-reboot", "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive",
              f"if=pflash,format=raw,file={work}/{name}.fd", "-drive", f"file={image},if=none,id=b,format=raw,snapshot=on",
-             "-device", "virtio-blk-pci,drive=b", "-netdev", port.netdev(),
-             "-device", f"virtio-net-pci,netdev=n,mac={port.mac}", "-serial", "stdio"],
+             "-device", "virtio-blk-pci,drive=b", "-netdev", "user,id=weg,restrict=on", "-device", "virtio-net-pci,netdev=weg",
+             "-netdev", port.netdev(), "-device", f"virtio-net-pci,netdev=n,mac={port.mac}", "-serial", "stdio"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -148,18 +154,34 @@ class Machine:
         self.p.stdin.write(line.encode() + b"\r")
         self.p.stdin.flush()
 
+    def card(self, name, right, limit=240):
+        """Whether the state of its network card `name` becomes `right`; asked again only at its next prompt (what is
+        typed while it still answers loses its beginning)."""
+        end = time.time() + limit
+        while time.time() < end and self.p.poll() is None:
+            start = len(self.out)
+            self.order(f"cat /sys/class/net/{name}/ultar_ipv4")
+            while time.time() < end and not re.search(PROMPT, bytes(self.out[start:])):
+                time.sleep(0.1)
+            if re.search(right, bytes(self.out[start:])):
+                return True
+            time.sleep(1)
+        return False
+
 
 def play(table, bag, net):
     """What went wrong, or nothing."""
     for machine, port in ((table, net.ports[0]), (bag, net.ports[1])):
-        if not machine.wait(rb"ultar-kern[^\n>]*> ", 180):
+        if not machine.wait(PROMPT, 180):
             return f"{machine.name} did not start"
-        for _ in range(60):
-            machine.order("cat /sys/class/net/eth0/ultar_ipv4")
-            if machine.wait(b"address=" + port.address.encode(), 2):
-                break
-        else:
-            return f"{machine.name} has no address"
+        way_out = rb"active=1\s[\s\S]*address=10\.0\.2\."
+        if not machine.card("eth0", way_out):
+            return f"{machine.name}: its first card is not the way out"
+        port.open = True
+        if not machine.card("eth1", b"address=" + port.address.encode()):
+            return f"{machine.name} has no address in the common network"
+        if not machine.card("eth0", way_out, 10):
+            return f"{machine.name}: its first card is not the way out any more"
     table.order("/bin/meshpaar zeigt")
     code = table.wait(rb"MESHPAAR CODE (\d{6})", 120)
     if not code:
@@ -175,6 +197,10 @@ def play(table, bag, net):
         return f"{net.clear} frames carried the files in the clear"
     if net.broadcasts == 0 or net.between < 1000:
         return f"the network saw {net.between} frames, {net.broadcasts} broadcasts"
+    bag.p.kill()
+    gone = table.wait(rb"MESHPAAR WEG: (nach|FEHLER)", 180)
+    if not gone or gone.group(1) != b"nach":
+        return f"{table.name} still takes {bag.name} for connected, whose power went"
     return ""
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Crash loop of a driver process under the service manager on the Ultar kernel (OFFEN-PLAN 7.27,
-# docs/integration/treiber-sicherheit.md): ultar-init runs ultar-zufallsquelle as a service with its shipped rights;
+# docs/archiv/integration/treiber-sicherheit.md): ultar-init runs ultar-zufallsquelle as a service with its shipped rights;
 # the device writes outside its domain at every start, the kernel ends the driver and resets the device, init starts it
 # again with growing pauses and gives up after ten short runs (about 80 s). Meanwhile a second service goes on
 # without a restart; afterwards the device is free and healthy (a good driver takes it)
@@ -11,9 +11,8 @@ cd "$(dirname "$0")/../.."
 W=$(mktemp -d "${TMPDIR:-/tmp}/init-schleife.XXXXXX"); trap 'rm -rf "$W"' EXIT
 LOG="${OUT:-out/init-schleife.log}"; mkdir -p "$(dirname "$LOG")"
 if [ -z "${INIT_BIN:-}" ]; then
-  RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked --target x86_64-unknown-linux-gnu -p ultar-init -p ultar-zufallsquelle \
-    || { echo "INIT-SCHLEIFE: FEHLER (build)"; exit 1; }
-  INIT_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
+  source tools/kern-test/gate-bin.sh; gate_bin INIT-SCHLEIFE "${CARGO_TARGET_DIR:-target}" -p ultar-init -p ultar-zufallsquelle
+  INIT_BIN=$BIN
 fi
 cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 mdel -i "$W/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true

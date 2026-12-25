@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Staging run of the release signing chain with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4, SECURITY-AUDIT
-# B-12; docs/integration/release.md, "Staging run of the signing chain"). Runs in the CI (job sign-chain-staging).
+# B-12; docs/archiv/integration/release.md, "Staging run of the signing chain"). Runs in the CI (job sign-chain-staging).
 #
 # The real server scripts run in a scratch tree, against keys made for this run only:
 #   * builder side: tools/release/mkverity.sh (verity area of a small ext4 system image), uupdate-sign manifest
@@ -37,7 +37,7 @@
 # SIGND=<ultar-signd> takes a built signing service (the CI passes the one of `ci-release.sh signd`); without it
 # `ci-release.sh signd` runs first.
 #
-# CHAIN=delivery runs the same chain as the GitHub delivery does it (docs/integration/delivery.md): the online keys
+# CHAIN=delivery runs the same chain as the GitHub delivery does it (docs/archiv/integration/delivery.md): the online keys
 # (update, os, start subkeys, db) behind tools/release/kms-signer.sh and a stand-in `aws` (fake-aws.sh with throw-away
 # keys of test-signer.sh), the offline root still a file; the certificates and the db certificate as
 # kms-ceremony.sh files makes them; deliver.sh update / deliver.sh os in place of the portal and publish-release.sh;
@@ -53,6 +53,10 @@ export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
 TD=${CARGO_TARGET_DIR:-$REPO/target}
 V=$REPO/tools/release/vps
 T=$(mktemp -d); chmod 0755 "$T"
+# started as root, the signing service runs as nobody (svc below), who cannot get into a TMPDIR below /root
+if [ "$(id -u)" = 0 ] && ! setpriv --reuid=65534 --regid=65534 --clear-groups -- test -x "$T"; then
+  rmdir "$T"; T=$(mktemp -d -p /tmp); chmod 0755 "$T"
+fi
 SIGND_PID=
 # the Secure Boot db key of the run (SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; set below) goes along through sudo
 asroot() {
@@ -266,6 +270,10 @@ printf 'displayName = "Ultar OS v2 staging"\nsata0:0.fileName = "UltarOS-v2-medi
 python3 tools/vm/vmware-vm.py zip "$IVM" "$T/files/${IMGN%.img}-vmware.zip"
 rm -rf "$M" "$T/vm" "$T/tree"
 ok "system.ext4 (root ${ROOT:0:16}…), kernel.efi, $(basename "$T/files/$IMGN.xz"), $(basename "$T/files/${IMGN%.img}-vmware.zip"), upload ZIP"
+if [ "$CHAIN" = server ]; then
+  # the same db key on a smartcard (SoftHSM); PFLICHT=1 in the CI: there it must not be left out
+  bash tools/release/test-token.sh "$RMK" "$T/kernel.efi" "$SB_DB_KEY" "$SB_DB_CERT" "$SB_PASS_FILE" || fail "db key on a PKCS#11 token"
+fi
 
 if [ "$CHAIN" = delivery ]; then
 DL=$T/web/downloads; mkdir -p "$DL" "$T/served" "$T/gh"

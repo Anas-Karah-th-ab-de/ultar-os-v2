@@ -54,6 +54,7 @@ fn bar_commands() -> Vec<Cmd> {
         Cmd::InsCol,
         Cmd::DelCol,
         Cmd::Find,
+        Cmd::Spell,
         Cmd::Tab(0),
         Cmd::Tab(1),
         Cmd::AddSheet,

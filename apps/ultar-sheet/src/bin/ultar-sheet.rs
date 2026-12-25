@@ -18,11 +18,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
-use ultar_sheet::app::{Out, Report, SheetApp, State};
+use ultar_pick::{Continued, Picked, Picker, Purpose};
+use ultar_printing::{BusPrinter, PrintPort};
+use ultar_sheet::app::{Out, SheetApp, State};
 use ultar_sheet::book::Book;
 use ultar_sheet::file::{self, DocError, Opened};
 use ultar_surface::client::{Client, WindowConfig};
@@ -106,12 +108,11 @@ struct Session {
     app: SheetApp,
     loaded: Receiver<Loaded>,
     reader: Sender<Loaded>,
-    bus: Option<Bus>,
     /// "Open" and "save as" ask the person in the Files window (`launcher.pick`).
     picker: Picker,
-    /// The launcher's offer of the saved workbook (it travels with the activity).
-    offering: Offering,
-    reported: Option<Option<(Report, Option<String>)>>,
+    /// What the device mesh was told about the workbook.
+    continued: Continued,
+    started: Instant,
 }
 
 fn open(o: &Options) -> Result<Session, String> {
@@ -143,6 +144,9 @@ fn open(o: &Options) -> Result<Session, String> {
         .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok());
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
+    let printer = bus.clone().map(BusPrinter);
+    app.set_printer(printer.map(|p| Arc::new(p) as Arc<dyn PrintPort>))
+        .map_err(|e| format!("{e:?}"))?;
     match o.uri.as_deref() {
         Some(uri) => app.open_uri(uri).map_err(|e| format!("{e:?}"))?,
         None => app.offer_recovery_new().map_err(|e| format!("{e:?}"))?,
@@ -153,10 +157,9 @@ fn open(o: &Options) -> Result<Session, String> {
         app,
         loaded,
         reader,
-        bus,
         picker,
-        offering: Offering::default(),
-        reported: None,
+        continued: Continued::new(APP_ID),
+        started: Instant::now(),
     })
 }
 
@@ -168,62 +171,34 @@ fn load(reader: Sender<Loaded>, path: PathBuf) {
     });
 }
 
-/// Tells the device mesh which workbook, sheet and cell is open (only when it changed).
-fn report(s: &mut Session) {
-    let Some(bus) = &s.bus else {
-        return;
-    };
-    use ultar_bus::messages::mesh::{Activity, SetActivity};
-    let now = s.app.report();
-    // the saved workbook travels with the activity: offered by descriptor, never by place
-    let key = s.app.shared_key();
-    let file = s.offering.id(bus, key.as_deref(), || s.app.shared_file());
-    let shown = (now.uri.is_some() || file.is_some()).then_some((now, file));
-    if s.reported.as_ref() == Some(&shown) {
-        return;
-    }
-    let activity = shown.as_ref().map(|(r, file)| Activity {
-        app: APP_ID.to_owned(),
-        title: r.name.clone(),
-        uri: r.uri.clone(),
-        file: file.clone(),
-    });
-    let _ = bus.call(&SetActivity { activity }, Duration::from_millis(300));
-    s.reported = Some(shown);
-}
-
 /// One event and what follows from it; `false` when the window closes.
 fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
-    let wait = if matches!(s.app.state(), State::Loading(_)) || s.app.saving() {
-        POLL_LOADING
-    } else {
-        POLL
-    };
+    let busy = matches!(s.app.state(), State::Loading(_)) || s.app.saving();
+    let wait = if busy { POLL_LOADING } else { POLL };
     let actions = s.window.dispatch(Some(wait)).map_err(|e| e.to_string())?;
     let closing = s.window.window().close_requested();
     let keys = s.window.take_unhandled_keys();
-    let pointer = s.window.take_pointer_events();
+    let mut pointer = s.window.take_pointer_events();
+    pointer.extend(s.window.take_touch_events());
     let pasted = s.window.take_pasted();
     std::mem::swap(s.window.ui_mut(), &mut s.app.ui);
     let app = &mut s.app;
     let result = (|| {
+        app.turn(actions, pointer)?; // (of the window as it was drawn, before it is built anew)
         if app.ui.size() != *size {
             *size = app.ui.size();
             app.rebuild()?;
         }
-        while let Ok((path, result)) = s.loaded.try_recv() {
-            app.loaded(path, result)?;
-        }
-        app.take_picked()?;
-        app.poll_save()?;
-        while let Some(picked) = s.picker.take() {
-            match picked {
-                Picked::Open(file, name) => app.picked_open(file, &name)?,
-                Picked::Save(file, name) => app.picked_save(file, &name)?,
-                Picked::Failed => app.pick_failed()?,
+        // (what comes by itself builds the window anew: it waits for the person's hand)
+        if !app.ui.is_busy() {
+            while let Ok((path, result)) = s.loaded.try_recv() {
+                app.loaded(path, result)?;
             }
+            app.take_picked()?;
+            app.poll_save()?;
+            app.poll_print()?;
+            deliver(&s.picker, app)?;
         }
-        app.turn(actions, pointer)?;
         for key in keys {
             app.key(key)?;
         }
@@ -248,9 +223,23 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
     if closing {
         s.window.keep_open();
     }
-    report(s);
+    if let Some(bus) = s.picker.bus() {
+        s.app.tell(bus, &mut s.continued, s.started.elapsed());
+    }
     s.window.draw().map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Hands what the picker brought (`launcher.pick`) to the app.
+fn deliver(picker: &Picker, app: &mut SheetApp) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => app.picked_open(file, &name)?,
+            Picked::Save(file, name) => app.picked_save(file, &name)?,
+            Picked::Failed => app.pick_failed()?,
+        }
+    }
+    Ok(())
 }
 
 /// Does what the app asked of the window; `false` for closing.

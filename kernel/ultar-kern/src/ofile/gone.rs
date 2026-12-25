@@ -1,12 +1,10 @@
-//! Which file a descriptor stands for after its name changed (docs/OFFEN-PLAN.md 6.1a).
+//! What `fstat` says about a file or directory that lost its name while it is open (docs/OFFEN-PLAN.md 6.1a).
 //!
-//! A descriptor keeps the path it was opened at. After a rename that path names nothing, or another
-//! file: `fstat` answered with a made-up entry for a renamed file (another inode number than `stat` of the
-//! new name) and with the *new* file for a replaced one. The launcher compares the two to know whether
-//! an app shows the file the person chose: the second save of a file was refused (Beelink 05.12.2026),
-//! and a descriptor of the file that had been replaced counted as the new one.
+//! A descriptor stands for the file it opened ([`super::Node`]). For a file that was replaced by a rename
+//! `fstat` used to answer with the *new* file: the launcher compares the two to know whether an app shows
+//! the file the person chose, and the second save of a file was refused (Beelink 05.12.2026).
 
-use super::{OpenFile, OPEN};
+use super::{Node, OpenFile};
 use crate::perm::Attr;
 use crate::proc::FdKind;
 use alloc::string::String;
@@ -19,53 +17,48 @@ pub struct Gone {
     pub attr: Attr,
     /// Its size now.
     pub size: u64,
-    /// A number no named file has: the bit [`MARK`] and the place of its content in memory, which stays
+    /// A number no named file has: the bit [`MARK`] and the place of its node in memory, which stays
     /// the same, and nobody else's, as long as it is open.
     pub ino: u64,
-    /// Where it was opened (for the device number).
+    /// Where it was last (for the device number).
     pub path: String,
 }
 
 /// Neither the inode numbers of the disks (`fs::disk_ino_links`) reach this bit, nor are they even in
-/// the memory trees (`syscall::ino` sets bit 0).
+/// the memory trees (`perm::number`: made from a path they are odd, those of entries in memory small).
 const MARK: u64 = 1 << 62;
-
-/// Before the file at `path` is removed or replaced: its mode and owner are kept for the
-/// descriptors that are open on it.
-pub fn leaving(path: &str) {
-    let open = OPEN.lock().iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade());
-    if let Some(content) = open {
-        let attr = crate::perm::of(path);
-        content.lock().left = attr;
-    }
-}
-
-/// Where the file of a description opened at `opened` is now; without a name: `opened`.
-pub fn host_of(of: &OpenFile, opened: &str) -> String {
-    of.path().unwrap_or_else(|| String::from(opened))
-}
 
 impl OpenFile {
     /// A new description of the same file at position 0 (opened again through `/proc/self/fd`): this
     /// file, also when it was renamed, replaced or removed meanwhile.
     pub fn again(&self) -> Arc<OpenFile> {
-        Arc::new(OpenFile { content: self.content.clone(), pos: AtomicU64::new(0) })
+        let made = self.made.as_ref().and_then(|_| super::made::open(&self.node.last(), self.data(), false));
+        made.unwrap_or_else(|| Arc::new(OpenFile { node: self.node.clone(), content: self.content.clone(), pos: AtomicU64::new(0), made: None }))
     }
 }
 
-/// The file behind `fd` of the calling process when it has no name any more; `None` for every
-/// other descriptor.
+/// The file or directory behind `fd` of the calling process when it has no name any more; `None` for
+/// every other descriptor.
 pub fn gone(fd: u64) -> Option<Gone> {
-    let (of, path) = crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, path, .. }) => Some((of.clone(), path.clone())),
+    enum Size {
+        Known(u64, u32),
+        Of(Arc<OpenFile>),
+    }
+    let (node, size): (Arc<Node>, Size) = crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, .. }) => Some((of.node().clone(), Size::Of(of.clone()))),
+        Some(FdKind::Dir(d)) => Some((d.node.clone(), Size::Known(4096, 0o040755))),
+        Some(FdKind::Mem(m, d)) => d.file.clone().map(|n| (n, Size::Known(m.size(), 0o100755))),
         _ => None,
     })
     .flatten()?;
-    let c = of.content.lock();
-    if c.path.is_some() {
+    if node.path().is_some() {
         return None;
     }
-    let attr = c.left.unwrap_or(Attr { mode: 0o100755, uid: 0, gid: 0 });
-    let ino = MARK | (Arc::as_ptr(&of.content) as *const () as u64 & (MARK - 1) & !1);
-    Some(Gone { attr, size: c.size(), ino, path })
+    let (size, mode) = match size {
+        Size::Known(n, mode) => (n, mode),
+        Size::Of(of) => (of.len(), 0o100755),
+    };
+    let attr = node.left().unwrap_or(Attr { mode, uid: 0, gid: 0 });
+    let ino = MARK | (Arc::as_ptr(&node) as *const () as u64 & (MARK - 1) & !1);
+    Some(Gone { attr, size, ino, path: node.last() })
 }

@@ -6,11 +6,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use ultar_bus::messages::ocr::TextLine;
+use ultar_bus::messages::ocr::Read;
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp};
 use ultar_images::app_text::{TextCommand, TextState};
-use ultar_images::text::{Reader, TextError};
+use ultar_textscan::{Reader, TextError, TextLine};
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -49,6 +49,7 @@ fn line(text: &str, x: u32, y: u32) -> TextLine {
         w: 200,
         h: 40,
         sure: 95,
+        ..TextLine::default()
     }
 }
 
@@ -59,8 +60,8 @@ type Seen = Arc<Mutex<Vec<Vec<u8>>>>;
 fn service(answer: Result<Vec<TextLine>, TextError>) -> (Arc<Reader>, Seen) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let keep = seen.clone();
-    let reader: Arc<Reader> = Arc::new(move |jpeg: Vec<u8>| {
-        keep.lock().unwrap().push(jpeg);
+    let reader: Arc<Reader> = Arc::new(move |asked: Read| {
+        keep.lock().unwrap().push(asked.data);
         answer.clone()
     });
     (reader, seen)
@@ -263,7 +264,7 @@ fn the_answer_arrives_from_the_reading_thread() {
     )
     .unwrap();
     let uri = Some("files://documents/receipt.png");
-    let mut app = ImagesApp::new(ui, root.clone(), uri).unwrap();
+    let mut app = ImagesApp::new(ui, root.clone(), uri, Default::default()).unwrap();
     app.set_reader(reader).unwrap();
     let wait = |app: &mut ImagesApp, done: &dyn Fn(&ImagesApp) -> bool| {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);

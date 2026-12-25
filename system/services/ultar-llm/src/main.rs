@@ -72,11 +72,11 @@ fn main() {
                 println!("{}", serde_json::to_string_pretty(&json!({"recommend": r, "catalog": ultar_llm::models::CATALOG})).unwrap());
             } else {
                 println!("Gerät: {} · {} · GPU {}", r.why, r.cpu, r.gpu.clone().unwrap_or_else(|| "–".into()));
-                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat, r.vision.unwrap_or("– (zu wenig Speicher)"));
+                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat.unwrap_or("- (fixed commands or another device of your own)"), r.vision.unwrap_or("– (zu wenig Speicher)"));
                 if cmd == "catalog" {
                     println!();
                     for e in ultar_llm::models::CATALOG {
-                        let mark = if e.id == r.chat || Some(e.id) == r.vision { "★" } else { " " };
+                        let mark = if [r.chat, r.vision].contains(&Some(e.id)) { "★" } else { " " };
                         println!("{mark} {:<16} {:<26} {:>6} MB Datei, {:>6} MB RAM  {}  HF {}{}", e.id, e.name, e.size_mb, e.ram_mb, e.langs, e.hf_repo, if e.ollama.is_empty() { String::new() } else { format!(" · Ollama {}", e.ollama) });
                     }
                     println!("\nLaden: ultar-llm pull <id>   (Ollama: <id>@ollama)");
@@ -129,6 +129,15 @@ fn main() {
     }
 }
 
+/// Mit AVX2 weiter, wo Prozessor und Kern es können (cpubuild.rs, OFFEN-PLAN 3.17); kehrt sonst zurück.
+fn with_avx2() {
+    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
+    if let Some(why) = ultar_llm::cpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        eprintln!("ultar-llm: {why} – rechne ohne AVX2");
+    }
+}
+
 fn serve(args: &[String]) -> Result<(), String> {
     // mit der Laufzeit der Grafikeinheit im System rechnet der Bau mit Vulkan (gpubuild.rs)
     #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
@@ -136,12 +145,7 @@ fn serve(args: &[String]) -> Result<(), String> {
     {
         eprintln!("ultar-llm: {why} – rechne auf dem Prozessor");
     }
-    // sonst mit AVX2, wo Prozessor und Kern es können (cpubuild.rs, OFFEN-PLAN 3.17)
-    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
-    if let Some(why) = ultar_llm::cpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
-    {
-        eprintln!("ultar-llm: {why} – rechne ohne AVX2");
-    }
+    with_avx2();
     let (c, p) = load_cfg(args)?;
     eprintln!(
         "ultar-llm {}: {:?}, {} CPUs ({} schnelle), {} MB RAM, SIMD {}, Threads {}/{}, Kontext {}",
@@ -275,6 +279,8 @@ fn chat(args: &[String]) -> Result<(), String> {
 
 /// `bench [--tokens N] [--engine infer|llama] [--threads T]`: misst den Rechenkern, den der Dienst nehmen würde
 fn bench(args: &[String]) -> Result<(), String> {
+    // gemessen wird der Bau, mit dem der Dienst auf dem Prozessor rechnet
+    with_avx2();
     let (mut c, p) = load_cfg(args)?;
     if let Some(e) = opt(args, "--engine") {
         c.engine = e;

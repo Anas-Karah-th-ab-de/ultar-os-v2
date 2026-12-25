@@ -10,8 +10,10 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{launcher_id, Resolve, Role, Start};
@@ -21,6 +23,7 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_terminal::app::{OpenError, Opener, Terminal};
 use ultar_ui::event::{Event, Key};
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -57,8 +60,12 @@ fn shortcut(event: &Event) -> bool {
     }
 }
 
-/// Links open with the app the launcher chose for them.
-struct BusOpener(Bus);
+/// The window; the opener asks it for a token while the terminal works.
+type Shared = Rc<RefCell<UiWindow>>;
+
+/// Links open with the app the launcher chose for them, and that app comes up with the keyboard
+/// (the compositor's token for the click goes along; without it the browser opened inactive).
+struct BusOpener(Bus, Shared);
 
 impl Opener for BusOpener {
     fn open(&mut self, uri: &str) -> Result<(), OpenError> {
@@ -72,10 +79,11 @@ impl Opener for BusOpener {
             )
             .map_err(|_| OpenError::Failed)?;
         let app = reply.app.ok_or(OpenError::NoApp)?;
+        let bought = self.1.try_borrow_mut().map(|mut w| w.activation_token());
         let start = Start {
             app: launcher_id(&app).to_owned(),
             role: Role::Ui,
-            activation_token: None,
+            activation_token: bought.ok().and_then(Result::ok).flatten(),
             uri: Some(uri.to_owned()),
             new_window: false,
         };
@@ -129,7 +137,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 /// The window and the terminal in it.
-fn open(o: Options) -> Result<(UiWindow, Terminal), String> {
+fn open(o: Options) -> Result<(Shared, Terminal), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let theme = if o.light {
         ThemeKind::Light
@@ -150,19 +158,22 @@ fn open(o: Options) -> Result<(UiWindow, Terminal), String> {
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let data = o.data.is_dir().then_some(o.data);
     let mut term = Terminal::with_data(tree, o.home, data).map_err(|e| e.to_string())?;
+    std::mem::swap(window.ui_mut(), &mut term.ui);
+    let window = Rc::new(RefCell::new(window));
     // without the bus the terminal works; only links do not open
     if let Some(bus) = o
         .bus
         .and_then(|b| Bus::connect(&b, ClientOptions::named(APP_ID)).ok())
     {
-        term.set_opener(Box::new(BusOpener(bus)));
+        term.set_opener(Box::new(BusOpener(bus, window.clone())));
     }
-    std::mem::swap(window.ui_mut(), &mut term.ui);
     Ok((window, term))
 }
 
 /// One event and the program's output; `false` when the window closes.
-fn turn(window: &mut UiWindow, term: &mut Terminal, size: &mut Size) -> Result<bool, String> {
+fn turn(shared: &Shared, term: &mut Terminal, size: &mut Size) -> Result<bool, String> {
+    let mut window = shared.borrow_mut();
+    window.set_finger(Rested::Marks, term.wheel_turn());
     let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
     if window.window().close_requested() {
         return Ok(false);
@@ -170,12 +181,15 @@ fn turn(window: &mut UiWindow, term: &mut Terminal, size: &mut Size) -> Result<b
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
     std::mem::swap(window.ui_mut(), &mut term.ui);
+    // a link may be opened: the opener borrows the window then
+    drop(window);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        term.actions(actions)?;
         if term.ui.size() != *size {
             *size = term.ui.size();
             term.rebuild()?;
         }
-        term.actions(actions)?;
         for e in pointer {
             term.pointer(e)?;
         }
@@ -188,6 +202,7 @@ fn turn(window: &mut UiWindow, term: &mut Terminal, size: &mut Size) -> Result<b
     RUNNING.store(term.busy(), Ordering::Relaxed);
     FINDING.store(term.finding(), Ordering::Relaxed);
     let copied = term.take_copy();
+    let mut window = shared.borrow_mut();
     std::mem::swap(window.ui_mut(), &mut term.ui);
     result.map_err(|e| format!("{e:?}"))?;
     if let Some(text) = copied {
@@ -201,9 +216,9 @@ fn turn(window: &mut UiWindow, term: &mut Terminal, size: &mut Size) -> Result<b
 }
 
 fn run(o: Options) -> Result<(), String> {
-    let (mut window, mut term) = open(o)?;
+    let (window, mut term) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
-    while turn(&mut window, &mut term, &mut size)? {}
+    while turn(&window, &mut term, &mut size)? {}
     Ok(())
 }
 

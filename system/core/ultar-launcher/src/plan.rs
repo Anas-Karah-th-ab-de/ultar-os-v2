@@ -39,11 +39,34 @@ pub const BUS_SOCKET: &str = "bus.sock";
 /// The compositor's variable for the activation token.
 pub const ACTIVATION_ENV: &str = "ULTAR_ACTIVATION_TOKEN";
 
+/// Share of a busy machine (`cpu.weight`) of an app's background service; its window has the
+/// 100 of a group nobody set anything for.
+const SERVICE_WEIGHT: &str = "30";
+
 /// What a start needs.
 pub(crate) struct Prepared {
     pub(crate) plan: CellPlan,
     pub(crate) env: Vec<(String, String)>,
     pub(crate) restart: Option<Restart>,
+    pub(crate) room: Room,
+}
+
+/// The memory of an app in bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Room {
+    /// What the manifest asks for: one window, and its background service.
+    pub(crate) each: u64,
+    /// The most an app of its profile gets.
+    pub(crate) most: u64,
+}
+
+impl Room {
+    /// `memory.max` of the app's group with `windows` windows: each further one is another process
+    /// with as much of its own ([`crate::open::Further`]).
+    pub(crate) fn of(self, windows: u64) -> u64 {
+        let all = self.each.saturating_mul(windows.max(1));
+        all.min(self.most.max(self.each))
+    }
 }
 
 fn group(
@@ -77,7 +100,14 @@ fn group(
                 Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
                     Err(LaunchError::Platform(Feature::Groups))
                 }
-                _ => Ok(Some(dir)),
+                _ => {
+                    // (a kernel without the file lets both run alike)
+                    let weight = dir.join("cpu.weight");
+                    if role == Role::Service && weight.is_file() {
+                        let _ = std::fs::write(weight, SERVICE_WEIGHT);
+                    }
+                    Ok(Some(dir))
+                }
             }
         }
         _ => Err(LaunchError::Platform(Feature::Groups)),
@@ -170,7 +200,8 @@ fn publish_dir(
 /// * With it, in the system profile (KM Code Craft's own apps, e.g. the browser that must open a router's
 ///   page): the host's network as before.
 /// * With it, in any other profile: a namespace of its own with the barrier – the internet, but no host
-///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/integration/zell-netz.md`).
+///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/archiv/integration/zell-netz.md`);
+///   with `network.local` as well the devices of the local network, by the wider form of the barrier.
 ///   A kernel without the barrier stops the start unless the operator accepted `net-guard`.
 fn network(
     platform: &crate::platform::Platform,
@@ -193,7 +224,12 @@ fn network(
         .require(Feature::NetGuard, accepted)
         .map_err(LaunchError::Platform)?;
     let both = own && guard;
-    Ok((both, both.then_some(NetGuard::Internet)))
+    let reach = if entry.granted.has(Permission::LocalNetwork) {
+        NetGuard::Lan
+    } else {
+        NetGuard::Internet
+    };
+    Ok((both, both.then_some(reach)))
 }
 
 /// An app from another system (`foreign.rs`): every isolation feature is required –
@@ -257,6 +293,7 @@ fn foreign_cell(
         .filter(|b| b.join(crate::foreign::BRIDGE_PROGRAM).is_file());
     plan.view.clear();
     plan.foreign.runtime = Some(runtime);
+    let more = crate::foreign::environment(core.look.lang(), &plan.program.exec);
     plan.program = crate::foreign::bridged(&plan.program, bridge.is_some());
     plan.foreign.bridge = bridge;
     // sound: only with the bridge directory (it holds the program that plays)
@@ -280,14 +317,8 @@ fn foreign_cell(
     if let Some(app_bus) = &core.config.paths.app_bus {
         plan.shares.retain(|dir| dir != app_bus);
     }
-    let lang = core
-        .look
-        .env()
-        .into_iter()
-        .find(|(k, _)| k == "ULTAR_LANG")
-        .map_or_else(|| "ar".to_owned(), |(_, v)| v);
     env.retain(|(k, _)| k != "PATH");
-    env.extend(crate::foreign::environment(&lang));
+    env.extend(more);
     Ok(())
 }
 
@@ -350,7 +381,7 @@ pub(crate) fn prepare(
         Some(both) => both,
         None => network(platform, accepted, &entry)?,
     };
-    let profile = entry.profile.profile();
+    let profile = entry.profile.profile().of(id);
     let limits = profile
         .limits(&manifest.limits)
         .map_err(|e| LaunchError::Package(PackageError::Profile(e)))?;
@@ -363,7 +394,16 @@ pub(crate) fn prepare(
         .cell_root
         .join(format!("{id}-{}", role.word()));
     datadir::ensure_private_dir(&root).map_err(|_| LaunchError::StartFailed)?;
-    let group_dir = group(core, id, role, limits.memory_bytes, limits.pids)?;
+    let room = Room {
+        each: limits.memory_bytes,
+        most: u64::from(profile.memory_max_mb) << 20,
+    };
+    // the service of an app starts beside its windows: they keep the room they have
+    let windows = core.instances.get(&(id.clone(), Role::Ui));
+    let windows = windows
+        .and_then(|i| i.more.as_ref())
+        .map_or(1, |m| m.windows);
+    let group_dir = group(core, id, role, room.of(windows), limits.pids)?;
     let dev = dev_mode(cell, platform);
     let (keep, camera) = kept_rights(
         manifest.kernel_rights,
@@ -495,5 +535,10 @@ pub(crate) fn prepare(
     if foreign {
         foreign_cell(core, id, &mut plan, &mut env)?;
     }
-    Ok(Prepared { plan, env, restart })
+    Ok(Prepared {
+        plan,
+        env,
+        restart,
+        room,
+    })
 }

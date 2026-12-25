@@ -3,6 +3,7 @@
 use super::key::is_valid_segment;
 use crate::value::Value;
 use std::fmt;
+use ultar_bus::messages::timestamp::is_address;
 
 /// Why a value is not acceptable for a setting.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,10 +90,12 @@ pub enum TextFormat {
     /// Host name with optional port.
     Host,
     /// Empty, or the absolute path of a folder. Never typed: the person chooses the folder in
-    /// Files (`docs/integration/file-picker.md`).
+    /// Files (`docs/archiv/integration/file-picker.md`).
     Path,
     /// Empty, or the absolute path of a file, chosen in Files like [`TextFormat::Path`].
     File,
+    /// Empty, or an address on the web that begins with `https://` or `http://`.
+    Web,
 }
 
 fn digits(text: &str, len: usize) -> Option<u32> {
@@ -119,6 +122,7 @@ fn is_resolution(text: &str) -> bool {
             .is_some_and(|(width, height)| side(width) && side(height))
 }
 
+/// One the clocks can go by: a name nobody knows would leave them all at UTC without a word.
 fn is_time_zone(text: &str) -> bool {
     let part = |part: &str| {
         !part.is_empty()
@@ -126,7 +130,8 @@ fn is_time_zone(text: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'+' || b == b'-')
     };
-    text == "UTC" || (text.len() <= 64 && text.contains('/') && text.split('/').all(part))
+    let named = text.len() <= 64 && text.contains('/') && text.split('/').all(part);
+    text == "UTC" || (named && ultar_i18n::tz::known(text))
 }
 
 fn is_host(text: &str) -> bool {
@@ -183,6 +188,7 @@ impl TextFormat {
             TextFormat::Host => "host",
             TextFormat::Path => "path",
             TextFormat::File => "file",
+            TextFormat::Web => "web",
         }
     }
 
@@ -204,6 +210,7 @@ impl TextFormat {
             TextFormat::Path | TextFormat::File => {
                 text.is_empty() || (text.starts_with('/') && text.len() <= 4096 && clean())
             }
+            TextFormat::Web => text.is_empty() || is_address(text),
         }
     }
 

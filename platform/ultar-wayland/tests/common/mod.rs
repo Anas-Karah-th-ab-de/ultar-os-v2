@@ -3,6 +3,9 @@
 #![allow(dead_code)]
 
 pub mod app;
+pub mod area;
+pub mod hand;
+pub mod launcher;
 pub mod native;
 pub mod wl;
 
@@ -68,7 +71,8 @@ impl Harness {
         Harness::launch(name, program, env, config)
     }
 
-    fn launch(name: &str, program: &[&str], env: &[(&str, &str)], config: Config) -> Harness {
+    /// A fresh directory for the test `name` and a compositor that listens at `socket` in it.
+    fn stage(name: &str, socket: &str, config: Config) -> (PathBuf, PathBuf, Compositor) {
         let dir = std::env::temp_dir().join(format!("uwl-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("run")).unwrap();
@@ -77,9 +81,29 @@ impl Harness {
             Box::new(Headless::new(&[SCREEN])),
             Box::new(MonotonicClock::default()),
         );
-        let sock = dir.join("compositor");
+        let sock = dir.join(socket);
         comp.set_listener(UnixListener::bind(&sock).unwrap())
             .unwrap();
+        (dir, sock, comp)
+    }
+
+    fn launch(name: &str, program: &[&str], env: &[(&str, &str)], config: Config) -> Harness {
+        Harness::launch_with(name, program, env, config, Stdio::inherit())
+    }
+
+    /// Same as [`Harness::start_with`], with `input` as the bridge's standard input.
+    pub fn start_input(name: &str, program: &[&str], env: &[(&str, &str)], input: Stdio) -> Self {
+        Harness::launch_with(name, program, env, Config::default(), input)
+    }
+
+    fn launch_with(
+        name: &str,
+        program: &[&str],
+        env: &[(&str, &str)],
+        config: Config,
+        input: Stdio,
+    ) -> Harness {
+        let (dir, sock, comp) = Harness::stage(name, "compositor", config);
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ultar-wayland"));
         cmd.args([
             "--compositor",
@@ -92,6 +116,7 @@ impl Harness {
         ])
         .args(program)
         .env("ULTAR_LANG", "en")
+        .stdin(input)
         .stdout(Stdio::null());
         for (k, v) in env {
             cmd.env(k, v);
@@ -298,6 +323,11 @@ pub fn mapped(
         h.find(color).0
     );
     h.find(color).1.unwrap()
+}
+
+/// The person asks for what opens next: it comes in front of the others, with the keyboard.
+pub fn person_asks(h: &mut Harness) {
+    h.comp.state.set_focus(None);
 }
 
 /// Alt+Tab: the compositor focuses the other window.

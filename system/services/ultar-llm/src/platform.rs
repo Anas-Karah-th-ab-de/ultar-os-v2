@@ -318,14 +318,18 @@ impl Profile {
         }
     }
 
+    /// Kontext in Token. Die Regeln des Helfers mit seinen Werkzeugen sind schon rund 3900 Token lang (`modelltest`,
+    /// 25.12.2026): wo ein Modell für ihn empfohlen wird (`models::recommend`), müssen es 8192 sein.
     pub fn auto_ctx(&self) -> u32 {
         let gb = self.mem_total as f64 / 1e9;
         match self.kind {
             Kind::Mobile => {
                 if gb < 2.5 {
                     2048
-                } else {
+                } else if gb < 5.0 {
                     4096
+                } else {
+                    8192
                 }
             }
             Kind::Desktop => {

@@ -9,6 +9,7 @@ use crate::model::drag::DropOn;
 use crate::model::home::menu;
 use crate::model::{Mobile, Screen};
 use crate::view::Built;
+use ultar_bus::messages::notify::OPEN_APP;
 use ultar_ui::event::ActionKind;
 use ultar_ui::geom::Point;
 use ultar_ui::ui::NodeId;
@@ -127,18 +128,25 @@ pub fn rename(m: &mut Mobile, name: &str) -> bool {
 }
 
 /// The notifications of the quick settings: dismiss one, clear all, or a button of one (the
-/// app does the work through `notify.invoke`; the notification goes with the tap).
+/// app does the work through `notify.invoke`; the notification goes with the tap). "Open"
+/// ([`OPEN_APP`]) opens the app, as a tap on its icon.
 pub fn notes_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
     match click {
         Click::Dismiss(id) => {
             m.dismiss(id);
             effects.push(Effect::Dismiss(id));
         }
-        Click::NoteAction(id, i) => {
-            let note = m.notes.iter().find(|n| n.id == id);
-            if let Some((action, _)) = note.and_then(|n| n.actions.get(i)).cloned() {
+        Click::NoteAction(id, action) => {
+            let has =
+                |n: &&crate::model::Note| n.id == id && n.actions.iter().any(|(a, _)| *a == action);
+            let note = m.notes.iter().find(has);
+            if let Some((app, sender)) = note.map(|n| (n.app.clone(), n.sender.clone())) {
                 m.dismiss(id);
-                effects.push(Effect::Invoke(id, action));
+                let opens = action == OPEN_APP;
+                effects.push(Effect::Invoke(id, action, sender));
+                if opens {
+                    crate::app::open_app(m, &app, effects);
+                }
             }
         }
         Click::ClearAll => {

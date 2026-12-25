@@ -1,4 +1,4 @@
-//! Every app of the base system (`model::apps::all_base_apps`, 17) starts from the app grid,
+//! Every app of the base system (`model::apps::all_base_apps`, 18) starts from the app grid,
 //! the bar, the start surface and the search with an id the launcher knows: its launcher id
 //! (`ports::bus::launcher_id`) is one the VMware image installs (`tools/vm/system-apps.sh`,
 //! `SYSTEM_APPS`) and the manifest id (`apps/*/ultar-app.toml`) of a release package
@@ -130,7 +130,7 @@ fn reveal(h: &mut Harness, target: &Target) {
 #[test]
 fn every_base_app_is_a_package_of_the_launcher_or_the_shells_assistant() {
     let (image, packages) = (vmware_apps(), release_apps());
-    assert_eq!(ids().len(), 17);
+    assert_eq!(ids().len(), 19);
     let catalog: Vec<String> = session().catalog.into_iter().map(|a| a.id).collect();
     for app in ids() {
         let id = launcher_id(&app);

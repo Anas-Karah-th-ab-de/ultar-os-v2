@@ -1,0 +1,39 @@
+[package]
+name = "ultar-backup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS backup: the person's files, encrypted and with their earlier versions, on a drive (area 6, apps)"
+
+[lib]
+name = "ultar_backup"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-backup"
+path = "src/bin/ultar-backup.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# When to back up (settings.get), which drives there are (volumes.state), the notice that a backup
+# is overdue (notify.post), the way to the settings (launcher.start).
+ultar-bus = { path = "../../system/core/ultar-bus" }
+# The backup itself: encrypted, compressed, every piece of a file stored once, in the open format of
+# restic – any computer can read it with the passphrase (Apache-2.0 OR MIT).
+rustic_core = { version = "=0.14.0", default-features = false }
+bytes = "1"
+# How many threads that library may use (it has a pack in memory for each).
+rayon = "1"
+bytesize = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+getrandom = "0.2"
+# The passphrase and the key leave no copy behind.
+zeroize = "1"
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }

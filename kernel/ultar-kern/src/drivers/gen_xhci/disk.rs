@@ -1,5 +1,6 @@
 //! USB mass storage of the xHCI driver (Bulk-Only transport, SCSI) as a block device of the kernel.
 
+use super::unmap::{INQUIRY, UNMAP};
 use super::{r32, w32, Hc, HC};
 use crate::driver::{BlockDev, Result, BLOCK};
 use crate::iommu::dma_alloc;
@@ -49,6 +50,8 @@ pub(super) struct UsbDisk {
     left: alloc::sync::Arc<core::sync::atomic::AtomicBool>,
     /// The device refused SYNCHRONIZE CACHE: it has no cache of its own, nothing to flush.
     no_flush: bool,
+    /// Most blocks one UNMAP names, 0: it has no such command; `None`: not asked yet (`unmap.rs`).
+    pub(super) unmap: Option<u64>,
 }
 
 /// Pages of a disk's buffer: 64 KiB of data, then the page of the command and status blocks.
@@ -93,7 +96,7 @@ impl UsbDisk {
     pub(super) fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, BUF_PAGES).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: crate::driver::disk_name(format!("usb{n}")), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false };
+        let mut d = UsbDisk { iface, name: crate::driver::disk_name(format!("usb{n}")), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false, unmap: None };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
             if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
@@ -110,7 +113,8 @@ impl UsbDisk {
         let last = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
         d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
         d.sectors = last + 1;
-        if d.bsize == 0 || d.bsize > 4096 {
+        // (the kernel counts in sectors of 512 bytes: a block is a whole number of them, `read` divides by it)
+        if !matches!(d.bsize, 512 | 1024 | 2048 | 4096) {
             return Err(format!("Sektoren zu {} Byte", d.bsize));
         }
         Ok(d)
@@ -154,6 +158,10 @@ impl UsbDisk {
                         crate::kprintln!("[usb-disk] {}: no cache to flush (sense {:02x}/{:02x})", self.name, sense.0, sense.1);
                     }
                     self.no_flush = true;
+                    return Err(last);
+                }
+                // a question or a hint it does not know: not asked again either
+                if matches!(cb[0], INQUIRY | UNMAP) {
                     return Err(last);
                 }
                 last = format!("{REFUSED}, sense {:02x}/{:02x}", sense.0, sense.1);
@@ -203,10 +211,18 @@ impl UsbDisk {
         hc.transfer_msc(self.slot, self.dout, cbw, 31, 2000).ok_or("CBW")?;
         let mut got = 0;
         if len > 0 {
-            got = hc.transfer_msc(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000).ok_or("Daten")?;
+            match hc.transfer_msc(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000) {
+                Some(n) => got = n,
+                // a device that does not know the question stops the pipe (cleared by now) and says so in the CSW
+                // (Bulk-Only 6.7.2)
+                None if matches!(cb[0], INQUIRY | UNMAP) => {}
+                None => return Err("Daten".into()),
+            }
         }
         let csw = cbw + 512;
-        hc.transfer_msc(self.slot, self.din, csw, 13, 2000).ok_or("CSW")?;
+        // (a stick may take its time to let go of many blocks)
+        let patience = if cb[0] == UNMAP { 10_000 } else { 2000 };
+        hc.transfer_msc(self.slot, self.din, csw, 13, patience).ok_or("CSW")?;
         if r32(csw) != 0x5342_5355 {
             return Err("CSW falsch".into());
         }
@@ -224,9 +240,45 @@ impl UsbDisk {
         cb[0] = if write { 0x2A } else { 0x28 };
         cb[2..6].copy_from_slice(&(lba as u32).to_be_bytes());
         cb[7..9].copy_from_slice(&(n as u16).to_be_bytes());
+        self.command(&cb, n * self.bsize, !write).map(|_| ())
+    }
+
+    /// One command with `len` bytes of data in the buffer, on the disk's controller.
+    fn command(&mut self, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let mut g = HC.lock();
         let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
-        self.scsi(hc, &cb, n * self.bsize, !write).map(|_| ())
+        self.scsi(hc, cb, len, input)
+    }
+
+    /// A command that sends the few bytes `data`.
+    pub(super) fn send(&mut self, cb: &[u8], data: &[u8]) -> core::result::Result<(), String> {
+        // (the buffer of a disk that left may be back with the allocator: `release`)
+        if self.gone() || data.len() > 512 {
+            return Err("Geraet abgezogen".into());
+        }
+        // SAFETY: at most 512 bytes into the 64-KiB data part of the disk's own DMA buffer; no transfer is under way.
+        unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), self.buf as *mut u8, data.len()) };
+        self.command(cb, data.len(), false).map(|_| ())
+    }
+
+    /// A command that answers with at most `N` bytes; what it left out is zero.
+    pub(super) fn ask<const N: usize>(&mut self, cb: &[u8]) -> core::result::Result<[u8; N], String> {
+        let got = self.command(cb, N, true)?.min(N);
+        let mut answer = [0u8; N];
+        // SAFETY: `got <= N` bytes (a page of data at most, `unmap.rs`) of the 64-KiB data part of the disk's own
+        // DMA buffer; the transfer has ended.
+        unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, answer.as_mut_ptr(), got) };
+        Ok(answer)
+    }
+
+    /// Forgets what was read of the sectors `lba..end`: they are read again from the device.
+    pub(super) fn forget(&mut self, lba: u64, end: u64) {
+        self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
+    }
+
+    /// 512-byte sectors in one block of the device.
+    pub(super) fn per_block(&self) -> u64 {
+        (self.bsize / 512).max(1) as u64
     }
 }
 
@@ -315,8 +367,7 @@ impl BlockDev for UsbDisk {
             self.rw(true, lba + (i * 64) as u64, chunk.len() / 512)?;
         }
         // written windows are read again from the device
-        let end = lba + (buf.len() / 512) as u64;
-        self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
+        self.forget(lba, lba + (buf.len() / 512) as u64);
         Ok(())
     }
     /// The device left: its buffer and its read cache go back. Every access fails before it touches them
@@ -337,14 +388,17 @@ impl BlockDev for UsbDisk {
         if self.no_flush {
             return Ok(());
         }
-        let cb = [SYNC_CACHE, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let mut g = HC.lock();
-        let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
-        match self.scsi(hc, &cb, 0, false) {
+        match self.command(&[SYNC_CACHE, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, false) {
             Ok(_) => Ok(()),
             Err(e) if e == REFUSED => Ok(()),
             Err(e) => Err(e),
         }
+    }
+    fn discards(&mut self) -> u64 {
+        self.unmap_most()
+    }
+    fn discard(&mut self, lba: u64, count: u64) -> Result<()> {
+        self.unmap_blocks(lba, count)
     }
 }
 

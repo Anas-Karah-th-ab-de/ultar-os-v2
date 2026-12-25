@@ -8,8 +8,6 @@ use crate::origin::Origin;
 use crate::toolbox::BusTools;
 use crate::tools::Limits;
 use crate::undo::{self, Journal};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use ultar_bus::messages::agent::{AskMode, Undo, UndoOutcome, UndoStep, Undone};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::{ErrorCode, IncomingRequest, RawEvent, Text, TextArg};
@@ -121,6 +119,7 @@ impl AgentService {
         }
         let (id, limits) = self.begin(Origin::Undo, AskMode::Act);
         let (audit_log, reach) = (self.guard.audit.clone(), self.reach_words());
+        let gone = self.front.gone.clone();
         let _ = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -131,9 +130,10 @@ impl AgentService {
                 limits: limits.clone(),
                 flows: None,
                 memory: None,
-                stop: Arc::new(AtomicBool::new(false)),
+                stop: gone,
                 audit: audit_log,
                 undo: None,
+                sofar: Default::default(),
             };
             let (of, changes) = journal.take(asked.request).unwrap_or_default();
             let _ = request.reply(&undone(of, tools.take_back(&changes, &limits)));

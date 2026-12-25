@@ -88,6 +88,7 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
         Open::Overview | Open::None => {}
         Open::Quick(_)
         | Open::Calendar
+        | Open::Clips
         | Open::Helper
         | Open::KeyboardMenu
         | Open::SignsMenu
@@ -104,7 +105,10 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
         | Open::Start(_)
         | Open::Projection(_)
         | Open::MeshSend
+        | Open::Leave(_)
         | Open::DeskMenu(..)
+        | Open::WindowMenu(..)
+        | Open::Beside(_)
         | Open::ItemMenu(..)
         | Open::Rename(_) => popup.offset.1 += bottom_panel,
     }

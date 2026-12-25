@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Baut auf dem Baurechner das Paket der Geräteprüfung „Lebenszyklus“ aus EINEM Labor-Installationsmedium
-# (docs/integration/installer-boot.md, „Life cycle on a device“):
+# (docs/archiv/integration/installer-boot.md, „Life cycle on a device“):
 #   paket.sh <labor-medium.img> <fassung> <ordner>
 # Das Medium: make-vmware.sh INSTALLER_IMG=1 LABOR=1 LAB_ROLLBACK_INDEX=<fassung>; <fassung> mindestens die Untergrenze des
 # Laders auf dem Prüfgerät (docs/STAND.md 1.1m) – paket.sh vergleicht sie mit dem Kern des Mediums.
@@ -10,8 +10,10 @@
 # selbst zurück); der Kern, der vom Stick startet, bleibt der des Mediums. Update-Schlüssel: Wegwerfschlüssel dieses
 # Pakets. Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel.
 # SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
-# Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/integration/secure-boot.md).
-# KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>: schon Gebautes nehmen.
+# Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/archiv/integration/secure-boot.md).
+# KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>, VERBUND_PROBEN=<Archiv>: schon
+# Gebautes nehmen.
+# LABOR_KERN="xhci-irq …": der Laborkern bekommt diese Merkmale dazu – etwas, das ausgeliefert noch aus ist, am Gerät fahren.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "GERAET-PAKET: FEHLER ($*)"; exit 1; }
@@ -24,7 +26,7 @@ MEDIUM=$(realpath "$1"); N=$2; OUT=$3
 mkdir -p "$OUT/teile"; OUT=$(realpath "$OUT"); T=$OUT/teile
 DEV=system/core/ultar-secure/keys/verity-dev.secret
 if [ -z "${KERN_FERNTEST:-}" ]; then
-  FERNTEST_LABOR=1 KERN_FEATURES="verity-labor ferntest" env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$T/bau.log" 2>&1 || { tail -20 "$T/bau.log"; fail "Laborkern"; }
+  FERNTEST_LABOR=1 KERN_FEATURES="verity-labor ferntest${LABOR_KERN:+ $LABOR_KERN}" env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$T/bau.log" 2>&1 || { tail -20 "$T/bau.log"; fail "Laborkern"; }
   KERN_FERNTEST=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
 if [ -z "${BIN:-}" ]; then
@@ -47,7 +49,9 @@ sb() { # <efi>: Authenticode, wenn verlangt
 if [ -n "${SB_DB:-}" ]; then
   openssl x509 -in "$SB_DB/db.crt" -noout -subject | grep -qi laborator || fail "SB_DB: nur ein Prüfschlüssel (Name mit „laboratory“)"
 fi
-make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei || fail "dauerlast und Messprogramme"
+make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei fdtest messtest || fail "dauerlast und Messprogramme"
+# Verbund und Starter des Abbilds (geraet-verbund.sh, geraet-gegenstelle.sh): die Prüfungen selbst, ohne Programme daneben
+[ -n "${VERBUND_PROBEN:-}" ] || { VERBUND_PROBEN=$T/verbund-proben.tgz; bash tools/kern-test/verbund-proben.sh "$VERBUND_PROBEN" || fail "Prüfungen des Verbunds"; }
 
 # 1) Das Medium zerlegen
 python3 - "$MEDIUM" "$T" "$N" <<'PY' || fail "Medium"
@@ -151,7 +155,9 @@ for i in 0 1; do
   python3 tools/release/esp-park.py "$OUT/$NAME" hide >/dev/null || fail "$NAME parken"
 done
 cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" kernel/ultar-kern/user/dauerlast "$OUT/"
-mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei "$OUT/proben/")
+mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei fdtest messtest "$OUT/proben/")
+gcc -O2 -static -o "$OUT/proben/schreibtempo" tools/kern-test/schreibtempo.c || fail "schreibtempo"
+cp "$VERBUND_PROBEN" "$OUT/proben/verbund-proben.tgz"
 rm -r "${OUT:?}/teile"
 python3 - "$OUT" "$N" "$(git rev-parse HEAD 2>/dev/null || echo unbekannt)" <<'PY'
 import hashlib, json, os, sys
@@ -161,7 +167,8 @@ def summe(p):
     with open(p, "rb") as f:
         for b in iter(lambda: f.read(1 << 22), b""): h.update(b)
     return h.hexdigest()
-json.dump({"fassung": int(n), "commit": commit, "sha256": {x: summe(os.path.join(out, x)) for x in sorted(os.listdir(out))}},
+dateien = sorted(os.path.relpath(os.path.join(d, x), out) for d, _, namen in os.walk(out) for x in namen)
+json.dump({"fassung": int(n), "commit": commit, "sha256": {x: summe(os.path.join(out, x)) for x in dateien}},
           open(os.path.join(out, "paket.json"), "w"), indent=1)
 PY
 echo "GERAET-PAKET: OK ($OUT, Fassung $N, $((N + 1)), defekt $((N + 2)); $(du -sh "$OUT" | cut -f1))"

@@ -1,4 +1,4 @@
-//! The controls that work through the system services (docs/integration/system-services.md):
+//! The controls that work through the system services (docs/archiv/integration/system-services.md):
 //! each is enabled from its service's report and makes exactly its contract's call; without a
 //! report it stays disabled with its reason.
 
@@ -11,10 +11,11 @@ use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::{DriveKind, Mounted};
+use ultar_desktop::model::places::DeskItem;
 use ultar_desktop::model::quick::TileId;
 use ultar_desktop::model::services::Call;
-use ultar_desktop::model::{Open, QuickPage};
-use ultar_desktop::shell::{Effect, Opening, Outcome};
+use ultar_desktop::model::{Open, QuickPage, Shape};
+use ultar_desktop::shell::{icon_item, open_menu, Effect, Opening, Outcome};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
 use ultar_ui::event::ActionKind;
@@ -172,6 +173,8 @@ fn volume_output_and_screenshot() {
 #[test]
 fn the_power_menu_follows_power_actions_and_the_session() {
     let mut h = served();
+    // (with apps open it asks first: tests/leave.rs)
+    h.shell.d.windows.clear();
     h.click_popup(Target::Power);
     assert_eq!(h.shell.d.open, Open::PowerMenu);
     let calls: Vec<Vec<Effect>> = (200..205)
@@ -185,7 +188,11 @@ fn the_power_menu_follows_power_actions_and_the_session() {
     assert_eq!(calls[1], vec![Effect::Service(Call::Restart)]);
     assert_eq!(calls[2], vec![Effect::Service(Call::PowerOff)]);
     assert_eq!(calls[3], vec![Effect::Service(Call::SignOut)]);
-    assert_eq!(calls[4], vec![Effect::Lock], "switch user: the lock screen");
+    let switch = vec![Effect::Service(Call::SwitchUser)];
+    assert_eq!(
+        calls[4], switch,
+        "the session ends, the sign-in offers the accounts"
+    );
     let entries = h.shell.d.svc.power_entries();
     assert_eq!(
         entries,
@@ -229,6 +236,57 @@ fn a_mounted_drive_is_a_bar_tile_that_opens_and_ejects() {
         ThemeKind::Dark,
     );
     assert!(h.bar.node(&Target::Drive(0)).is_none());
+}
+
+/// Befund G1 (24.12.2026): a stick with several partitions had more drives than the bar has
+/// tiles for them, and the fifth one was nowhere – no icon, no tile, no word. Now every drive is an
+/// icon on the desktop, and the bar's last tile stands for those without a tile of their own.
+#[test]
+fn a_fifth_drive_is_not_lost() {
+    let stick = |i: u32| Mounted {
+        id: format!("kern:usb0-{i}"),
+        name: format!("usb0-{i}"),
+        uri: format!("file:///media/usb0-{i}"),
+        kind: DriveKind::Usb,
+        // the last one lies on the stick the system runs from
+        internal: i == 5,
+        ..Mounted::default()
+    };
+    let with = |n: u32| {
+        let mut d = board_desktop(Lang::De, ThemeKind::Dark);
+        d.svc.set_drives((1..=n).map(stick).collect());
+        Harness::with(d, Lang::De, ThemeKind::Dark)
+    };
+    let four = with(4);
+    assert!(four.bar.node(&Target::Drive(3)).is_some());
+    assert!(four.bar.node(&Target::MoreDrives).is_none());
+    let mut h = with(5);
+    let icons = ultar_desktop::view::desk::shown(&h.shell.d);
+    let drive = |i: &DeskItem| matches!(i, DeskItem::Drive(_));
+    assert_eq!(icons.iter().filter(|i| drive(i)).count(), 5);
+    assert!(h.bar.node(&Target::Drive(2)).is_some() && h.bar.node(&Target::Drive(3)).is_none());
+    h.click_bar(Target::MoreDrives);
+    let page = Effect::Launch {
+        app: "org.ultar.files".into(),
+        open: Opening::uri("files://home/?action=device"),
+    };
+    assert_eq!(h.take(), vec![page.clone()]);
+    // the same in the dock of the other arrangement
+    let mut d = board_desktop(Lang::De, ThemeKind::Dark);
+    d.svc.set_drives((1..=5).map(stick).collect());
+    let mut dock = Harness::shaped(d, Lang::De, ThemeKind::Dark, Shape::TOP, SCREEN);
+    dock.click_side(Target::MoreDrives);
+    assert_eq!(dock.take(), vec![page]);
+    dock.click_side(Target::Drive(0));
+    assert_eq!(dock.take().len(), 1, "a drive's tile in the dock opens it");
+    // what the system runs from is opened, never ejected
+    let mut ejects = |i| {
+        let icon = Target::Desk(DeskItem::Drive(i));
+        h.right_background(Some(icon), (200, 200));
+        let (_, menu) = open_menu(&h.shell).expect("the drive's menu");
+        menu.items.iter().any(|m| m.id == icon_item::EJECT)
+    };
+    assert!(ejects(0) && !ejects(4));
 }
 
 #[test]
@@ -348,20 +406,17 @@ fn the_bluetooth_page_follows_a_scan_and_says_when_nothing_was_found() {
     assert!(text.contains("Progress"), "busy bar while scanning");
     assert!(text.contains("desk.bt.searching"));
 
-    // devices found while scanning: shown at once, named and nearer first, a nameless one by
-    // its address, each pairable
+    // devices found while scanning: shown at once, named first, else in the service's order (also
+    // when another one is louder just now), a nameless one by its address, each pairable
     h.shell.d.svc.set_bt_devices(vec![
         found("C0:BB:AA:00:00:D4/r", "", -50),
-        found("11:22:33:44:55:B2", "BT-Tastatur", -70),
         found("C0:BB:AA:00:00:C3/r", "BT-Maus", -60),
+        found("11:22:33:44:55:B2", "BT-Tastatur", -40),
     ]);
     h.apply(Outcome::surfaces());
     let text = popup_widgets(&h);
     let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} not shown"));
-    assert!(
-        at("BT-Maus") < at("BT-Tastatur"),
-        "the stronger signal first"
-    );
+    assert!(at("BT-Maus") < at("BT-Tastatur"), "the service's order");
     assert!(
         at("BT-Tastatur") < at("C0:BB:AA:00:00:D4/r"),
         "nameless last, by address"
@@ -409,4 +464,25 @@ fn the_bluetooth_page_says_that_a_headset_gives_no_sound_yet() {
         assert!(text.contains("desk.bt.audio_unsupported"), "{text}");
         assert!(!text.contains("desk.bt.found") && !text.contains("desk.bt.paired"));
     }
+}
+
+/// The sheet of the clock claims nothing about appointments the calendar service did not say.
+#[test]
+fn the_calendar_says_when_the_day_could_not_be_read() {
+    let mut h = served();
+    let mut says = |unread| {
+        h.shell.d.svc.day = None;
+        h.shell.d.svc.more.day_unread = unread;
+        h.click_bar(Target::Clock);
+        let tree = h.popup.as_mut().unwrap().view.ui.a11y_tree();
+        let labels = (tree.iter()).flat_map(|n| [&n.name, &n.value, &n.description]);
+        let said = labels.flatten().map(|l| l.resolve(&h.shell.tr));
+        let said: Vec<String> = said.map(|text| text.into_owned()).collect();
+        h.click_bar(Target::Clock);
+        ["desk.cal.no_events", "desk.cal.unread"]
+            .map(|key| said.iter().any(|line| *line == h.shell.tr.t(key)))
+    };
+    assert_eq!(says(None), [true, false]);
+    assert_eq!(says(Some((2026, 11, 22))), [false, true]);
+    assert_eq!(says(Some((2026, 11, 21))), [true, false], "another day");
 }

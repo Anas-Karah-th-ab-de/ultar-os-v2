@@ -108,17 +108,29 @@ impl App {
                 let place = crate::uri::of_loc(&loc);
                 self.ports.places.share(&place, &target);
             }
-            Want::Shares => self.state.outside.outer.shares = self.ports.places.shares(),
+            Want::Shares => self.read_shares(),
             Want::Unshare(id) => {
                 let key = if self.ports.places.unshare(&id) {
                     "files.notice.unshared"
                 } else {
-                    "files.notice.share_failed"
+                    "files.notice.unshare_failed"
                 };
                 self.state.notice = Some(update::notice_of(key, ""));
-                self.state.outside.outer.shares = self.ports.places.shares();
+                self.read_shares();
             }
         }
+    }
+
+    /// Reads the person's shares, and whether the item of each is still there.
+    pub(crate) fn read_shares(&mut self) {
+        let shares = self.ports.places.shares();
+        let there = |s: &crate::service::Share| {
+            crate::outer::share_loc(s).is_some_and(|l| self.fs.stat(&l).is_ok())
+        };
+        let gone = shares.iter().filter(|s| !there(s)).map(|s| s.id.clone());
+        let gone = gone.collect();
+        let outer = &mut self.state.outside.outer;
+        (outer.shares, outer.gone) = (shares, gone);
     }
 
     /// Copies `items` of a separated area into the folder `to` of the person; `open`: the
@@ -149,7 +161,7 @@ impl App {
         std::thread::spawn(move || {
             let _ = tx.send((copy_pairs(pairs), opened));
         });
-        self.imports = Some(rx);
+        self.between.imports = Some(rx);
     }
 
     /// Opens (or makes) what `item` needs in `to` and adds its files to `pairs`; the new
@@ -261,13 +273,13 @@ impl App {
     /// Follows the copies out and the answers of the broker; `true` when the window changes.
     pub(crate) fn poll_outer(&mut self) -> bool {
         let mut changed = false;
-        if let Some(rx) = self.imports.take() {
+        if let Some(rx) = self.between.imports.take() {
             match rx.try_recv() {
                 Ok(done) => {
                     self.imported(done);
                     changed = true;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => self.imports = Some(rx),
+                Err(std::sync::mpsc::TryRecvError::Empty) => self.between.imports = Some(rx),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
             }
         }

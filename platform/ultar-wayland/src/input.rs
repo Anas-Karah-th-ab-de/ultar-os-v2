@@ -14,11 +14,8 @@ use wayland_server::protocol::{
 };
 use wayland_server::Resource;
 
-/// Key code of Escape.
-const ESCAPE: u16 = 1;
-
 /// The wl_surface of a native surface and its geometry origin (logical).
-fn target(state: &State, native: SurfaceId) -> Option<(ObjectId, WlSurface, (f64, f64))> {
+pub fn target(state: &State, native: SurfaceId) -> Option<(ObjectId, WlSurface, (f64, f64))> {
     let id = state.objects.by_native.get(&native)?.clone();
     let s = state.objects.surfaces.get(&id)?;
     let origin = s
@@ -28,7 +25,8 @@ fn target(state: &State, native: SurfaceId) -> Option<(ObjectId, WlSurface, (f64
     Some((id, s.wl.clone(), origin))
 }
 
-fn pos(fixed: i32, origin: f64) -> f64 {
+/// A native position in the surface.
+pub fn pos(fixed: i32, origin: f64) -> f64 {
     f64::from(fixed) / 256.0 + origin
 }
 
@@ -37,10 +35,6 @@ pub fn pointer_enter(state: &mut State, native: SurfaceId, x: i32, y: i32) {
     let Some((id, wl, o)) = target(state, native) else {
         return;
     };
-    if crate::drag::holds(state, &id) {
-        crate::drag::motion(state, &wl, pos(x, o.0), pos(y, o.1));
-        return;
-    }
     state.drags.press = None;
     pointer_leave_current(state);
     let serial = state.serials.next(0);
@@ -69,7 +63,6 @@ pub fn pointer_leave_current(state: &mut State) {
 /// The pointer left a window.
 pub fn pointer_leave(state: &mut State, native: SurfaceId) {
     // the button is no longer held there: taken by the compositor (locked session)
-    crate::drag::cancel(state);
     state.drags.press = None;
     if target(state, native).map(|t| t.0) == state.seat.pointer_focus {
         pointer_leave_current(state);
@@ -81,8 +74,7 @@ pub fn motion(state: &mut State, native: SurfaceId, x: i32, y: i32) {
     let Some((id, wl, o)) = target(state, native) else {
         return;
     };
-    let dragging = crate::drag::holds(state, &id);
-    if dragging || state.seat.pointer_focus.as_ref() != Some(&id) {
+    if state.seat.pointer_focus.as_ref() != Some(&id) {
         pointer_enter(state, native, x, y);
         return;
     }
@@ -104,8 +96,8 @@ pub fn button(
     let Some((id, wl, _)) = target(state, native) else {
         return;
     };
-    if !pressed && crate::drag::released(state, button) {
-        return;
+    if !pressed {
+        crate::drag::released(state, button);
     }
     if pressed && dismiss_popups(state, &id) {
         return;
@@ -219,6 +211,7 @@ pub fn keyboard_focus(state: &mut State, native: SurfaceId, focused: bool) {
         state.seat.window_focus = None;
         move_keyboard(state, None);
     }
+    crate::x11::shell::keyboard(state);
 }
 
 /// The newest grabbing popup of a window.
@@ -294,10 +287,6 @@ pub fn key(
     character: u32,
     native_serial: u32,
 ) {
-    // Escape ends a drag and is not the app's
-    if code == ESCAPE && key_state == 1 && crate::drag::cancel(state) {
-        return;
-    }
     let Some(focus) = state.seat.key_focus.clone() else {
         return;
     };

@@ -8,8 +8,7 @@
 #   sperre tcp 25            (ausgehend: nichts an Port 25, gleich an wen)
 #   sperre ziel 192.0.2.0/24 (ausgehend: nichts an dieses Netz; die Loopback ist nie gesperrt)
 # Eine fehlerhafte Zeile gilt nicht (Kernprotokoll: [firewall] … übergangen).
-# Verbund-Ports (47800/47801) öffnen sich nur, solange der Ultar-Verbund AN ist, und nur für seinen Dienst (Benutzer 852).
-# Geräteverbund v2 (ultar-mesh, Benutzer 833 in services/mesh.toml): der Port ist nur für den Dienst
+# Geräteverbund (ultar-mesh, Benutzer 833 in services/mesh.toml): der Port ist nur für den Dienst
 # selbst offen, und der lauscht nur, solange der Verbund eingeschaltet ist (mesh.enabled) – aus oder
 # abgestürzt: zu. Ohne Kopplung mit sechsstelligem Code nimmt der Dienst nichts an.
 offen 47810 nutzer 833

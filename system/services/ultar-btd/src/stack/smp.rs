@@ -1,9 +1,8 @@
-//! The Security Manager Protocol (Core Vol 3 Part H), **LE Secure Connections only**:
-//! Just Works, Numeric Comparison and Passkey Entry, both roles, as a state machine
-//! without I/O. Legacy pairing is refused (`AuthRequirements`), keys shorter than 128
-//! bits are refused (`EncryptionKeySize`), a peer public key equal to ours is refused
-//! (reflection, CVE-2020-26558), an unexpected PDU ends the pairing. The primitives come
-//! from [`super::crypto`]; this file only orders them.
+//! The Security Manager Protocol (Core Vol 3 Part H), **LE Secure Connections only**: Just Works,
+//! Numeric Comparison and Passkey Entry, both roles, as a state machine without I/O. Refused are
+//! legacy pairing (`AuthRequirements`), keys shorter than 128 bits (`EncryptionKeySize`) and a peer
+//! public key equal to ours (reflection, CVE-2020-26558); an unexpected PDU ends the pairing. The
+//! primitives come from [`super::crypto`]; this file only orders them.
 
 use super::crypto::{f4, f5, f6, g2, random, swap, CryptoError, KeyPair};
 use super::hci::Addr;
@@ -66,6 +65,8 @@ struct Secrets {
     dh: Zeroizing<[u8; 32]>,
     ltk: Zeroizing<[u8; 16]>,
     irk: Option<Zeroizing<[u8; 16]>>,
+    /// The identity address that came before the news of the encryption.
+    identity: Option<Addr>,
 }
 
 /// Our nonce, the peer's nonce and the peer's confirm value (big-endian).
@@ -164,13 +165,24 @@ impl Smp {
                 Ok(Vec::new())
             }
             (0x0D, Phase::WaitCheck) => self.on_check(body),
+            // A USB controller brings data and events on two pipes: who the device is may be here
+            // before the news that the link is encrypted. It counts only after that news.
+            (0x08, Phase::WaitEncryption) if self.central && self.k.irk.is_none() => {
+                self.k.irk = Some(Zeroizing::new(arr16(body)?));
+                Ok(Vec::new())
+            }
+            (0x09, Phase::WaitEncryption) if self.k.irk.is_some() && self.k.identity.is_none() => {
+                self.k.identity = Some(identity_addr(body)?);
+                Ok(Vec::new())
+            }
             (0x08, Phase::WaitIdentity) => {
-                self.k.irk = Some(Zeroizing::new(swap(&arr16(body)?)));
+                self.k.irk = Some(Zeroizing::new(arr16(body)?));
                 self.phase = Phase::WaitIdentityAddr;
                 Ok(Vec::new())
             }
-            (0x09, Phase::WaitIdentityAddr) => self.on_identity_addr(body),
-            (0x0B, Phase::Idle) if self.central => Ok(self.start()),
+            (0x09, Phase::WaitIdentityAddr) => Ok(self.identified(identity_addr(body)?)),
+            // most keyboards ask at once, while our request is on its way: nothing starts twice
+            (0x0B, _) if self.central => Ok(self.start()),
             (0x01, _) if !pairable => Err(reason::NOT_SUPPORTED),
             _ => Err(reason::UNSPECIFIED),
         }
@@ -492,24 +504,25 @@ impl Smp {
             return vec![Out::Failed(reason::UNSPECIFIED)];
         }
         if self.central && self.pres[6] & ID_KEY != 0 {
-            self.phase = Phase::WaitIdentity;
+            if let Some(addr) = self.k.identity.take() {
+                return self.identified(addr);
+            }
+            self.phase = match self.k.irk {
+                Some(_) => Phase::WaitIdentityAddr,
+                None => Phase::WaitIdentity,
+            };
             return Vec::new();
         }
         self.finish(None)
     }
 
-    fn on_identity_addr(&mut self, body: &[u8]) -> Result<Vec<Out>, u8> {
-        if body.len() != 7 || body[0] > 1 {
-            return Err(reason::INVALID_PARAMS);
-        }
-        let mut bytes = [0u8; 6];
-        bytes.copy_from_slice(&body[1..]);
-        let addr = Addr {
-            bytes,
-            random: body[0] == 1,
-        };
-        let irk = self.k.irk.take().ok_or(reason::UNSPECIFIED)?;
-        Ok(self.finish(Some((irk, addr))))
+    /// The device said who it is. That counts when it changes its address, or names the one it has on
+    /// air (its key then tells it under later private ones); a key of zeros is none (§3.6.4).
+    fn identified(&mut self, addr: Addr) -> Vec<Out> {
+        let known = addr.fixed() && (self.peer.private() || addr == self.peer);
+        let key = |irk: &Zeroizing<[u8; 16]>| known && irk.iter().any(|b| *b != 0);
+        let irk = self.k.irk.take().filter(key);
+        self.finish(irk.map(|irk| (irk, addr)))
     }
 
     fn finish(&mut self, identity: Option<(Zeroizing<[u8; 16]>, Addr)>) -> Vec<Out> {
@@ -552,6 +565,16 @@ impl Smp {
 
 fn crypto(_: CryptoError) -> u8 {
     reason::UNSPECIFIED
+}
+
+fn identity_addr(body: &[u8]) -> Result<Addr, u8> {
+    match body {
+        [random @ (0 | 1), addr @ ..] => Ok(Addr {
+            bytes: addr.try_into().map_err(|_| reason::INVALID_PARAMS)?,
+            random: *random == 1,
+        }),
+        _ => Err(reason::INVALID_PARAMS),
+    }
 }
 
 fn arr16(body: &[u8]) -> Result<[u8; 16], u8> {

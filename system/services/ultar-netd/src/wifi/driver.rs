@@ -70,6 +70,14 @@ pub trait WifiDriver: Send {
     fn authorize(&mut self, ifindex: u32, peer: [u8; 6]) -> Result<(), NetError>;
     /// Signal of the access point (dBm).
     fn signal(&mut self, ifindex: u32, peer: [u8; 6]) -> Result<Option<i8>, NetError>;
+    /// The station dozes between the beacons, or stays awake.
+    fn save_power(&mut self, _ifindex: u32, _on: bool) -> Result<(), NetError> {
+        Err(NetError::Unavailable)
+    }
+    /// The card keeps to the rules of the country its firmware names.
+    fn follow_country(&mut self, _ifindex: u32, _on: bool) -> Result<(), NetError> {
+        Err(NetError::Unavailable)
+    }
     /// Next event (no wait).
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError>;
     /// Descriptor to wait on.
@@ -131,6 +139,12 @@ impl WifiDriver for Nl80211 {
     }
     fn signal(&mut self, ifindex: u32, peer: [u8; 6]) -> Result<Option<i8>, NetError> {
         Nl80211::signal(self, ifindex, peer)
+    }
+    fn save_power(&mut self, ifindex: u32, on: bool) -> Result<(), NetError> {
+        Nl80211::save_power(self, ifindex, on)
+    }
+    fn follow_country(&mut self, ifindex: u32, on: bool) -> Result<(), NetError> {
+        Nl80211::follow_country(self, ifindex, on)
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Nl80211::next_event(self, None)

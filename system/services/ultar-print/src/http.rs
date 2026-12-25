@@ -1,8 +1,10 @@
 //! The little HTTP/1.1 IPP needs (RFC 8010 §4: `POST`, `Content-Type: application/ipp`):
 //! one request per connection, the attributes and the document sent chunked as they are
 //! read, the answer read with a bound. Only to an address the caller checked; no redirects,
-//! no proxies, no cookies.
+//! no proxies, no cookies. Encrypted ([`Way::Secure`], [`crate::tls`]) nothing is sent before
+//! the printer has shown the key it is known by.
 
+use crate::tls::{self, Expect, Key};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
@@ -29,6 +31,29 @@ pub enum HttpError {
     Answer(u16),
     /// The document to send could not be read, or was longer than allowed.
     Document,
+    /// No encrypted connection is possible there.
+    Tls,
+    /// The printer showed this key, not the one it is known by; nothing was sent.
+    Key(Key),
+}
+
+/// How a request goes to the printer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// As it is (`ipp://`).
+    Open,
+    /// Encrypted (`ipps://`), to a printer with this key.
+    Secure(Expect),
+}
+
+/// Where a request goes: the address, the `Host` field and the path.
+pub struct To<'a> {
+    /// The checked address.
+    pub addr: SocketAddr,
+    /// `host:port`.
+    pub host: &'a str,
+    /// The printer's path.
+    pub path: &'a str,
 }
 
 /// Posts `head` (and then `document`, to its end, at most `max_document` bytes) to `path`
@@ -41,11 +66,51 @@ pub fn post(
     document: Option<&mut dyn Read>,
     max_document: u64,
 ) -> Result<Vec<u8>, HttpError> {
-    let stream = TcpStream::connect_timeout(&addr, CONNECT).map_err(|_| HttpError::Connect)?;
-    let _ = stream.set_read_timeout(Some(STALL));
-    let _ = stream.set_write_timeout(Some(STALL));
+    let to = To { addr, host, path };
+    post_over(Way::Open, &to, head, document, max_document).map(|(body, _)| body)
+}
+
+/// The same over `way`: the answer's body and, encrypted, the printer's key.
+pub fn post_over(
+    way: Way,
+    to: &To<'_>,
+    head: &[u8],
+    document: Option<&mut dyn Read>,
+    max_document: u64,
+) -> Result<(Vec<u8>, Option<Key>), HttpError> {
+    let stream = TcpStream::connect_timeout(&to.addr, CONNECT).map_err(|_| HttpError::Connect)?;
     let _ = stream.set_nodelay(true);
-    let mut w = std::io::BufWriter::with_capacity(PIECE + 16, &stream);
+    let patient = |stream: &TcpStream| {
+        let _ = stream.set_read_timeout(Some(STALL));
+        let _ = stream.set_write_timeout(Some(STALL));
+    };
+    match way {
+        Way::Open => {
+            patient(&stream);
+            let body = exchange(&mut &stream, to, head, document, max_document)?;
+            Ok((body, None))
+        }
+        Way::Secure(expect) => {
+            let host = to.host.rsplit_once(':').map_or(to.host, |(h, _)| h);
+            let host = host.trim_matches(['[', ']']);
+            let (mut secure, key) = tls::connect(stream, host, expect)?;
+            patient(&secure.sock);
+            let body = exchange(&mut secure, to, head, document, max_document)?;
+            Ok((body, Some(key)))
+        }
+    }
+}
+
+/// One request and its answer over an open connection.
+fn exchange<S: Read + Write>(
+    stream: &mut S,
+    to: &To<'_>,
+    head: &[u8],
+    document: Option<&mut dyn Read>,
+    max_document: u64,
+) -> Result<Vec<u8>, HttpError> {
+    let To { host, path, .. } = to;
+    let mut w = std::io::BufWriter::with_capacity(PIECE + 16, &mut *stream);
     let length = match document {
         None => format!("Content-Length: {}\r\n", head.len()),
         Some(_) => "Transfer-Encoding: chunked\r\n".to_owned(),
@@ -65,7 +130,7 @@ pub fn post(
     }
     w.flush().map_err(io)?;
     drop(w);
-    read_answer(&mut BufReader::new(&stream))
+    read_answer(&mut BufReader::new(stream))
 }
 
 fn chunk(w: &mut impl Write, data: &[u8]) -> std::io::Result<()> {
@@ -158,7 +223,7 @@ fn read_answer(r: &mut impl BufRead) -> Result<Vec<u8>, HttpError> {
             if size == 0 {
                 return Ok(body);
             }
-            if body.len() + size > MAX_BODY {
+            if size > MAX_BODY - body.len() {
                 return Err(HttpError::Answer(status));
             }
             let start = body.len();
@@ -178,9 +243,14 @@ fn read_answer(r: &mut impl BufRead) -> Result<Vec<u8>, HttpError> {
             Ok(body)
         }
         None => {
-            r.take(MAX_BODY as u64 + 1)
-                .read_to_end(&mut body)
-                .map_err(|_| HttpError::Io)?;
+            // (a printer that ends the encrypted connection without saying so is common; an
+            // answer that was cut there is no whole IPP message)
+            match r.take(MAX_BODY as u64 + 1).read_to_end(&mut body) {
+                Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => {
+                    return Err(HttpError::Io)
+                }
+                _ => {}
+            }
             if body.len() > MAX_BODY {
                 return Err(HttpError::Answer(status));
             }
@@ -259,6 +329,13 @@ mod tests {
         let (addr, _) = server(b"HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\n\r\n");
         assert!(matches!(
             post(addr, "h", "/p", b"HEAD-END", None, 0),
+            Err(HttpError::Answer(200))
+        ));
+        // a piece larger than any memory, after a small one
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+        let huge = format!("{head}3\r\nabc\r\nfffffffffffffffe\r\n");
+        assert!(matches!(
+            read_answer(&mut huge.as_bytes()),
             Err(HttpError::Answer(200))
         ));
         let (addr, _) = server(b"HTTP/1.1 200 OK\r\n\r\n");

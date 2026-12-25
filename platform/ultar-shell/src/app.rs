@@ -121,9 +121,6 @@ pub enum Screen {
     Security,
     Account,
     Vpn,
-    Verbund,
-    /// Weitergeben an ein anderes Gerät: Datei (falls offen) oder diese App/Bildschirm
-    Weitergeben(Option<String>),
     /// Zellen & Container, eine Zelle, Grafikkarten, Empfehlung vor dem Installieren
     Zellen,
     Zelle(String),
@@ -267,7 +264,7 @@ pub struct App {
     /// Hintergrundbild des Startbildschirms (None = noch nicht nachgesehen)
     wall: Option<Option<tools::Pic>>,
     tg: app_telegram::TelegramState,
-    #[allow(dead_code)] // written but never read; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // written but never read; kept, see docs/referenz/WARNUNGEN.md
     spotify: app_spotify::SpotifyState,
     cloud: app_cloud::CloudState,
     mon_tab: usize,
@@ -404,37 +401,12 @@ impl App {
 
     /// Für Bildschirmfotos ohne Gerät: Sprache setzen und einen Bildschirm direkt öffnen.
     /// Fern-Navigation (Test über die Tür): Bildschirm öffnen, Sprache nur vorübergehend (nicht gespeichert).
-    /// Anweisung an den Helfer von einem anderen Gerät (Ultar-Verbund, auch per Stimme weitergeleitet)
+    /// Anweisung an den Helfer über die Tür des Entwicklerzugangs (`ultar-sshd`, `helfer <text>`)
     pub fn remote_helfer(&mut self, text: String) {
         self.buddy_run(text);
         if let Some(a) = self.buddy.answer.take() {
             self.buddy_show(a);
         }
-    }
-
-    /// vom Verbund empfangene Datei öffnen (Bild → Fotoansicht, sonst Dateiansicht)
-    pub fn remote_datei(&mut self, pfad: String) {
-        let low = pfad.to_lowercase();
-        if [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]
-            .iter()
-            .any(|e| low.ends_with(e))
-        {
-            self.go(Screen::Photo(pfad));
-        } else if let Some(s) = Self::office_screen_for(&pfad) {
-            self.go(s);
-        } else {
-            self.go(Screen::Viewer(pfad));
-        }
-    }
-
-    /// Weitergeben-Geste: offene Datei/offenes Bild mitnehmen, sonst diese App/diesen Bildschirm
-    pub fn weitergeben_oeffnen(&mut self) {
-        let datei = match self.stack.last().map(|s| &s.0) {
-            Some(Screen::Photo(p)) | Some(Screen::Viewer(p)) => Some(p.clone()),
-            Some(Screen::Weitergeben(_)) => return,
-            _ => None,
-        };
-        self.go(Screen::Weitergeben(datei));
     }
 
     pub fn remote_open(&mut self, screen: &str, lang: Option<&str>) {
@@ -587,7 +559,6 @@ impl App {
             "security" => Screen::Security,
             "account" => Screen::Account,
             "vpn" => Screen::Vpn,
-            "verbund" => Screen::Verbund,
             "zellen" => Screen::Zellen,
             z if z.starts_with("zelle:") => Screen::Zelle(z[6..].into()),
             z if z.starts_with("empfehlung:") => Screen::Empfehlung(z[11..].into()),
@@ -1845,12 +1816,10 @@ impl App {
             Screen::Security => self.s_security(ui, area, sc),
             Screen::Account => self.s_account(ui, area, sc),
             Screen::Vpn => self.s_vpn(ui, area, sc),
-            Screen::Verbund => self.s_verbund(ui, area, sc),
             Screen::Zellen => self.s_zellen(ui, area, sc),
             Screen::Zelle(n) => self.s_zelle(ui, area, n.clone(), sc),
             Screen::Gpu => self.s_gpu(ui, area, sc),
             Screen::Empfehlung(d) => self.s_empfehlung(ui, area, d.clone(), sc),
-            Screen::Weitergeben(d) => self.s_weitergeben(ui, area, d.clone(), sc),
             Screen::StoreCloud => self.s_store_cloud(ui, area, sc),
             Screen::Updates => self.s_updates(ui, area),
             Screen::Radio => self.s_radio(ui, area, sc),
@@ -2461,7 +2430,6 @@ impl App {
             Screen::Net | Screen::WifiPw(..) => "net",
             Screen::Bluetooth => "bluetooth",
             Screen::Vpn => "vpn",
-            Screen::Verbund | Screen::Weitergeben(_) => "verbund",
             Screen::Zellen | Screen::Zelle(_) | Screen::Gpu | Screen::Empfehlung(_) => "zellen",
             Screen::Phone => "phone",
             Screen::Messages | Screen::MessageNew => "messages",
@@ -3111,12 +3079,6 @@ impl App {
                     String::new()
                 },
                 Screen::Vpn,
-            ),
-            (
-                Ic::Chip,
-                "Device cluster",
-                app_cloud::verbund_kurz(self),
-                Screen::Verbund,
             ),
             (
                 Ic::Box,
@@ -5704,7 +5666,7 @@ fn tz_label(m: i32) -> String {
 
 /// Benachrichtigungen lesen: eine je Zeile, Format "Titel\tText" (Text optional), neueste zuerst.
 /// Quellen: /run/ultar/notify.log (flüchtig) und /data/ultar/notify.log. Dienste/Apps hängen an.
-#[allow(dead_code)] // not used by anything yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // not used by anything yet; kept, see docs/referenz/WARNUNGEN.md
 fn read_notifications() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for p in ["/run/ultar/notify.log", "/data/ultar/notify.log"] {

@@ -1,5 +1,5 @@
 //! `ultar-camerad` – the one holder of the camera (UI plan §3.3, S23;
-//! `docs/integration/ultar-foreign.md` § Camera).
+//! `docs/archiv/integration/ultar-foreign.md` § Camera).
 //!
 //! **Everybody comes through here.** The kernel's camera node opens only with the kernel
 //! right `camera`, which this service alone holds: the camera app (socket for the system's
@@ -19,6 +19,7 @@
 //! | The camera node: one JPEG per read | [`source`] |
 //! | The socket, who is on the other end, the camera while somebody watches | [`engine`] |
 //! | The bus side: `camera.prepare`, who is allowed (`launcher.list`, `foreign.cameras`) | [`service`] |
+//! | Which apps may have pictures | [`who`] |
 //! | The person's answers for the system's own apps (system dialog, kept "always") | [`grants`] |
 //!
 //! **Who gets pictures.** The kernel says who connected (`SO_PEERCRED`). At every new
@@ -38,9 +39,12 @@
 //! first allowed connection is served and closed with the last (opening starts the
 //! camera, closing stops it).
 //!
-//! **One size at a time.** The camera gives one picture size at a time: whoever comes first
-//! sets it; a reader that asks for the other size while somebody watches is answered "in
-//! use". Readers of the same size share the pictures. Nobody is interrupted.
+//! **One camera and one size at a time.** A camera gives one picture size at a time, and one
+//! camera is open at a time: whoever comes first sets both; a reader that asks for the other
+//! size or another camera while somebody else watches is answered "in use". Readers of the same
+//! size share the pictures. Nobody is interrupted – only the app that watches alone turns to
+//! another camera itself: the open one stops, the other starts, and where it does not, the first
+//! goes on. A reader that asks for it is told how many cameras there are, also while it watches.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -50,5 +54,6 @@ pub mod grants;
 pub use ultar_camstream::proto;
 pub mod service;
 pub mod source;
+pub mod who;
 
 pub use service::CameraService;

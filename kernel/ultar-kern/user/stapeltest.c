@@ -7,6 +7,15 @@
  *    12 MiB deep and dies of SIGSEGV.
  * 2. Thread stack: a 64-KiB stack with a PROT_NONE guard page below it and a marker page below that;
  *    a thread recursing over its end dies of SIGSEGV, the marker stays untouched.
+ * 3. A call may name a buffer in a part of the main stack the program never touched (a large array of a
+ *    function, `read` as its first use): the kernel puts the pages in place as at an access of the program.
+ *    Below the growth area it stays EFAULT.
+ * 4. Memory `mmap` gives without the right to write has none: the guard page the C library puts below the stack of
+ *    every thread is nothing but that. Until 25.12.2026 such a page became writable at its first use. What a runtime
+ *    that makes code (Java, JavaScript, Wine) does with such memory still works: open a piece, write, make it
+ *    executable.
+ * 5. What `madvise` answers is so: until 25.12.2026 it said yes to everything, and the C library took the guard page
+ *    of every thread's stack for closed.
  * Built-in counter-checks (the test would notice a missing protection): the same runs with the marker
  * page put directly below the growth area by MAP_FIXED, and with the guard page left writable – the
  * marker must then be overwritten. A test that cannot see an overwrite proves nothing.
@@ -162,10 +171,121 @@ static void thread_stack(void) {
     munmap(r, len);
 }
 
+/* pages of the main stack, `mb` MiB below this frame, that nobody but the kernel has touched so far */
+static void kernel_first(const char *who, long mb) {
+    char *deep = (char *)__builtin_frame_address(0) - (mb << 20), text[] = "vom Kern", zero[16] = "x", none[16] = "", what[160];
+    int p[2];
+    ssize_t r = pipe(p) == 0 && write(p[1], text, sizeof text) == sizeof text ? read(p[0], deep, sizeof text) : -2;
+    snprintf(what, sizeof what, "%s: read in einen nie berührten Teil des Hauptstapels (%zd)", who, r);
+    check(what, r == sizeof text && !memcmp(deep, text, sizeof text));
+    r = write(p[1], deep - (1 << 20), sizeof zero);
+    snprintf(what, sizeof what, "%s: write aus einem nie berührten Teil gibt Nullen (%zd)", who, r);
+    check(what, r == sizeof zero && read(p[0], zero, sizeof zero) == sizeof zero && !memcmp(zero, none, sizeof zero));
+    errno = 0;
+    r = write(p[1], "y", 1) == 1 ? read(p[0], (char *)(stack_top() - STACK_MAX - PAGE), 1) : -2;
+    snprintf(what, sizeof what, "%s: read unter den Stapelbereich -> EFAULT", who);
+    check(what, r == -1 && errno == EFAULT);
+    close(p[0]);
+    close(p[1]);
+}
+
+static void kernel_stack_pages(void) {
+    kernel_first("Kern zuerst", 2);
+    fflush(stdout);
+    pid_t c = fork();
+    if (c == 0) {
+        fails = 0;
+        kernel_first("Kern zuerst, im Kind", 5);
+        _exit(fails ? 1 : 0);
+    }
+    int st = 0;
+    check("Kern zuerst: Kind lief durch", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
+/* writes the byte below its own stack: the last one of the guard page the C library made */
+static void *below_my_stack(void *arg) {
+    pthread_attr_t a;
+    void *low = arg;
+    size_t size = 0;
+    int known = pthread_getattr_np(pthread_self(), &a) == 0 && pthread_attr_getstack(&a, &low, &size) == 0;
+    if (known) *((volatile char *)low - 1) = 1;
+    return NULL;
+}
+
+/* the signal that ends a child which writes one byte: at `p`, or below the stack of a thread it starts (0: none did) */
+static int writer(volatile void *p) {
+    pid_t c = fork();
+    if (c == 0) {
+        pthread_t t;
+        if (p) *(volatile char *)p = 1;
+        else if (pthread_create(&t, NULL, below_my_stack, NULL) || pthread_join(t, NULL)) _exit(3);
+        _exit(0);
+    }
+    int st = 0;
+    waitpid(c, &st, 0);
+    return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
+}
+
+static void never_writable(void) {
+    volatile char *none = mmap(NULL, PAGE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    volatile char *read_only = mmap(NULL, PAGE, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    check("mmap ohne Rechte und nur zum Lesen: schreiben -> SIGSEGV", writer(none) == SIGSEGV && writer(read_only) == SIGSEGV);
+    int zero = *read_only == 0 && mprotect((void *)read_only, PAGE, PROT_READ | PROT_WRITE) == 0;
+    check("mmap nur zum Lesen: Nullen; nach mprotect geht Schreiben", zero && writer(read_only) == 0);
+    check("Schutzseite, die die C-Bibliothek unter jeden Fadenstapel legt: schreiben -> SIGSEGV", writer(NULL) == SIGSEGV);
+}
+
+/* `madvise` with `advice` for the page at `p`: 1 done, 0 refused as unknown, -1 anything else */
+static int advised(volatile void *p, int advice) {
+    if (madvise((void *)p, PAGE, advice) == 0) return 1;
+    return errno == EINVAL ? 0 : -1;
+}
+
+/* What `madvise` says it did is so. The C library (from glibc 2.42 on) asks it for the guard page below every thread's
+ * stack, and libraries with random numbers for a page a child finds empty; refused, both take their other way. */
+static void advice(void) {
+    volatile char *p = mmap(NULL, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    check("madvise mit einem Rat, den es nicht gibt: EINVAL", advised(p, -1) == 0);
+    p[0] = p[PAGE] = 7;
+    int guard = advised(p, 102 /* MADV_GUARD_INSTALL */);
+    check("madvise MADV_GUARD_INSTALL: die Seite ist gesperrt, oder EINVAL", guard == 0 || (guard == 1 && writer(p) == SIGSEGV));
+    int wipe = advised(p + PAGE, 18 /* MADV_WIPEONFORK */), st = 0;
+    pid_t c = fork();
+    if (c == 0) _exit(p[PAGE] == 0 ? 0 : 1);
+    int empty = waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    check("madvise MADV_WIPEONFORK: das Kind findet die Seite leer, oder EINVAL", wipe == 0 || (wipe == 1 && empty));
+}
+
+/* sets the rights of two pages at `code` and calls what is there; -1: the rights were refused */
+static int call(unsigned char *code) {
+    return mprotect(code, 2 * PAGE, PROT_READ | PROT_EXEC) == 0 ? ((int (*)(void))code)() : -1;
+}
+
+/* a large reservation without any right, of which pieces are opened: how a runtime takes memory for the code it makes */
+static void made_code(void) {
+    static const unsigned char gives_42[] = {0xb8, 42, 0, 0, 0, 0xc3}; /* mov eax, 42; ret */
+    unsigned char *heap = mmap(NULL, 64UL << 20, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    unsigned char *code = heap + 16 * PAGE;
+    int open = heap != MAP_FAILED && mprotect(code, 2 * PAGE, PROT_READ | PROT_WRITE) == 0;
+    if (open) memcpy(code, gives_42, sizeof gives_42);
+    check("Reservierung ohne Rechte: ein Stück beschreibbar, dann ausführbar, der Code läuft", open && call(code) == 42);
+    int shut = open && writer(code) == SIGSEGV && writer(code + PAGE) == SIGSEGV;
+    check("sie ist danach nicht beschreibbar, und neben dem Stück war sie es nie",
+          shut && writer(code - 1) == SIGSEGV && writer(code + 2 * PAGE) == SIGSEGV);
+    open = open && mprotect(code, 2 * PAGE, PROT_READ | PROT_WRITE) == 0;
+    if (open) code[1] = 43;
+    check("wieder beschreibbar, geändert, wieder ausführbar", open && call(code) == 43);
+    if (heap != MAP_FAILED) munmap(heap, 64UL << 20);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
+    kernel_stack_pages();
     main_stack();
     thread_stack();
+    never_writable();
+    advice();
+    made_code();
     printf("STAPELTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails ? 1 : 0;
 }

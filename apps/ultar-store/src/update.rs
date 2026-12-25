@@ -6,7 +6,8 @@
 use crate::action::{Command, StoreAction, StoreEvent};
 use crate::error::{BackendError, StoreError};
 use crate::state::{
-    default_free_entries, Area, FreeEntry, FreeSpace, OpKind, OpState, Operation, Store, Surface,
+    default_free_entries, Area, FreeEntry, FreeSpace, InstalledApp, OpKind, OpState, Operation,
+    Store, Surface,
 };
 
 impl Store {
@@ -310,31 +311,17 @@ impl Store {
     pub fn event(&mut self, ev: StoreEvent) -> Vec<Command> {
         match ev {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
-            StoreEvent::Installed(list) => {
-                self.installed = list;
+            StoreEvent::Held(held) => {
+                self.page.held = held;
                 Vec::new()
             }
+            StoreEvent::Installed(list) => self.installed_arrived(list),
             StoreEvent::Runtime(area) => {
                 self.set_runtime(area);
                 Vec::new()
             }
-            StoreEvent::Phase { app, phase } => {
-                if let Some(op) = self.operation.as_mut() {
-                    if let Some(s) = op.states.get_mut(&app) {
-                        *s = OpState::Running(None);
-                        op.phase = Some(phase);
-                    }
-                }
-                Vec::new()
-            }
-            StoreEvent::Progress { app, percent } => {
-                if let Some(op) = self.operation.as_mut() {
-                    if let Some(s) = op.states.get_mut(&app) {
-                        *s = OpState::Running(percent);
-                    }
-                }
-                Vec::new()
-            }
+            StoreEvent::Phase { app, phase } => self.goes_on(&app, None, Some(phase)),
+            StoreEvent::Progress { app, percent } => self.goes_on(&app, percent, None),
             StoreEvent::OperationDone { app, result } => self.operation_done(app, result),
             StoreEvent::FreeItems(items, required, available) => {
                 self.apply_free_items(items, required, available)
@@ -365,6 +352,17 @@ impl Store {
                 Vec::new()
             }
             StoreEvent::History(history) => self.history_arrived(history),
+        }
+    }
+
+    /// The installed apps. A page opened from outside (`store://app/<id>`, "Details in Store")
+    /// was there before this first answer: only now is it known that its app has versions.
+    fn installed_arrived(&mut self, list: Vec<InstalledApp>) -> Vec<Command> {
+        self.installed = list;
+        let open = self.open_app.clone().filter(|app| self.is_installed(app));
+        match open {
+            Some(app) if self.page.history_of(&app).is_none() => vec![Command::History(app)],
+            _ => Vec::new(),
         }
     }
 
@@ -436,6 +434,24 @@ impl Store {
                 vec![Command::ReloadInstalled]
             }
         }
+    }
+
+    /// The operation on an app got further: how much of it is done, or a new phase of it.
+    fn goes_on(
+        &mut self,
+        app: &str,
+        percent: Option<f32>,
+        phase: Option<crate::component::OpPhase>,
+    ) -> Vec<Command> {
+        if let Some(op) = self.operation.as_mut() {
+            if let Some(state) = op.states.get_mut(app) {
+                *state = OpState::Running(percent);
+                if phase.is_some() {
+                    op.phase = phase;
+                }
+            }
+        }
+        Vec::new()
     }
 
     /// The outcome of an operation: success, no-space (free list), or reason.

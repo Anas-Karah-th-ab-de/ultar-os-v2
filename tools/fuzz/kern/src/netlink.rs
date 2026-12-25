@@ -142,6 +142,33 @@ pub mod isolation {
             }
         }
     }
+
+    /// `isolation/rights.rs`: the one right `genl.rs` asks for.
+    pub mod rights {
+        /// A right.
+        pub struct Rights;
+        impl Rights {
+            /// To manage the network.
+            pub const NET_ADMIN: Rights = Rights;
+        }
+    }
+
+    /// `isolation/calls.rs`: whether the calling process holds it.
+    pub mod calls {
+        use core::sync::atomic::{AtomicBool, Ordering};
+        pub(crate) static HOLDS: AtomicBool = AtomicBool::new(true);
+        pub fn holds(_: super::rights::Rights) -> bool {
+            HOLDS.load(Ordering::Relaxed)
+        }
+    }
+
+    /// `isolation/links.rs`: whose links on a disk belong to an app.
+    pub mod links {
+        /// The user ids of apps begin at 20000 (`rootfs/etc/ultar/ids.toml`).
+        pub fn of_an_app(owner: u32) -> bool {
+            owner >= 20000
+        }
+    }
 }
 
 /// The addresses of the cards (`dhcp.rs`).
@@ -241,8 +268,11 @@ pub mod drivers {
         use alloc::vec::Vec;
         use spin::Mutex;
         use ultar_iwl::frame::Bss;
+        use ultar_iwl::regulatory::Rules;
         use ultar_iwl::Mac;
         pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
+        use ultar_iwl_pcie::host::{Order, Seen};
+        use ultar_iwl_pcie::wish::Wish;
 
         /// The card as the fuzzer set it up.
         pub struct Card {
@@ -253,6 +283,10 @@ pub mod drivers {
             pub results: Vec<Bss>,
             pub events: VecDeque<Event>,
             pub link: Option<(Mac, u8, i8)>,
+            /// What it was told to do beside connecting.
+            pub wish: Wish,
+            /// The country it is in.
+            pub country: Option<Rules>,
         }
 
         pub(crate) static CARD: Mutex<Card> = Mutex::new(Card {
@@ -262,6 +296,11 @@ pub mod drivers {
             results: Vec::new(),
             events: VecDeque::new(),
             link: None,
+            wish: Wish {
+                save_power: false,
+                country: false,
+            },
+            country: None,
         });
 
         fn answer() -> Result<(), String> {
@@ -331,6 +370,25 @@ pub mod drivers {
         pub fn try_next_event() -> Option<Event> {
             CARD.lock().events.pop_front()
         }
+        /// As an access point (`genl/host.rs`) it takes every order and has the other end of its link as a guest.
+        pub fn host(_order: Order) -> Result<(), String> {
+            answer()
+        }
+        pub fn guests() -> Vec<Seen> {
+            let of = |(mac, _, signal_dbm)| Seen { mac, idle_ms: 1000, signal_dbm, open: true };
+            CARD.lock().link.map(of).into_iter().collect()
+        }
+        pub fn wished() -> Wish {
+            CARD.lock().wish
+        }
+        pub fn wish(wish: Wish) -> Result<(), String> {
+            CARD.lock().wish = wish;
+            answer()
+        }
+        pub fn rules() -> Option<Rules> {
+            let c = CARD.lock();
+            c.country.clone().filter(|_| c.wish.country)
+        }
 
         /// The scan results from now on (fuzzer).
         pub fn set_results(results: Vec<Bss>) {
@@ -388,12 +446,15 @@ pub fn reset(
         results: alloc::vec::Vec::new(),
         events: alloc::collections::VecDeque::new(),
         link: None,
+        wish: Default::default(),
+        country: None,
     });
     *drivers::wlan::CARD.lock() = card;
     isolation::net::NS.store(
         if host { 0 } else { 7 },
         core::sync::atomic::Ordering::Relaxed,
     );
+    isolation::calls::HOLDS.store(true, core::sync::atomic::Ordering::Relaxed);
     // closing every descriptor ends the sockets of the last run (rtnl drops dead ones itself)
     syscall_proc::PROC.lock().fds.clear();
     syscall_proc::MEMORY.lock().clear();
@@ -402,6 +463,13 @@ pub fn reset(
 /// Puts `bytes` at address 0x1000 of the caller's memory (for `setsockopt`).
 pub fn set_memory(bytes: &[u8]) {
     *syscall_proc::MEMORY.lock() = bytes.to_vec();
+}
+
+/// Closes descriptor `fd`.
+pub fn close(fd: u64) {
+    if let Some(slot) = syscall_proc::PROC.lock().fds.get_mut(fd as usize) {
+        *slot = None;
+    }
 }
 
 /// The queue behind descriptor `fd`.

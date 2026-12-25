@@ -135,6 +135,8 @@ pub mod calls {
     pub const CLONE: u32 = 56;
     /// `futex`.
     pub const FUTEX: &[u32] = &[202];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [59, 322];
 }
 
 /// The numbers of this architecture (see the x86_64 list for the names, in the same order).
@@ -155,6 +157,8 @@ pub mod calls {
     pub const CLONE: u32 = 220;
     /// `futex`.
     pub const FUTEX: &[u32] = &[98];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [221, 281];
 }
 
 /// The numbers of 32-bit ARM (EABI): the TV box. After the list of x86_64 (without iopl and
@@ -176,6 +180,8 @@ pub mod calls {
     pub const CLONE: u32 = 120;
     /// `futex`, `futex_time64`.
     pub const FUTEX: &[u32] = &[240, 422];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [11, 387];
 }
 
 /// Where a jump of the program goes.
@@ -349,6 +355,60 @@ pub fn program() -> Option<Vec<Instruction>> {
     Some(program)
 }
 
+/// The program of [`refuse_programs`].
+pub fn no_programs() -> [Instruction; 5] {
+    let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
+    [
+        step(LOAD, NUMBER, 0),
+        step(IF_EQUAL, calls::PROGRAMS[0], 2),
+        step(IF_EQUAL, calls::PROGRAMS[1], 1),
+        step(RETURN, ALLOW, 0),
+        step(RETURN, refuse(EPERM), 0),
+    ]
+}
+
+/// The program that lets the calls of `numbers` (this machine's) go on; every other one – also of
+/// another architecture's table – fails. `None` where it would not fit.
+pub(crate) fn pass(numbers: &[u32]) -> Option<Vec<Instruction>> {
+    let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
+    let mut program = vec![
+        step(LOAD, ARCHITECTURE, 0),
+        step(IF_EQUAL, calls::ARCHITECTURE, 1),
+        step(RETURN, refuse(ENOSYS), 0),
+        step(LOAD, NUMBER, 0),
+    ];
+    // (over the calls still to compare and the refusal)
+    for (at, number) in numbers.iter().enumerate() {
+        let over = u8::try_from(numbers.len() - at).ok()?;
+        program.push(step(IF_EQUAL, *number, over));
+    }
+    program.extend([step(RETURN, refuse(EPERM), 0), step(RETURN, ALLOW, 0)]);
+    Some(program)
+}
+
+/// The program of [`allow_only`] on Linux ([`pass`]). `None` where it would not fit, or on a
+/// machine whose calls have other numbers than the filter's (x86_64).
+pub fn only(wanted: &ultar_sysfilter::Filter) -> Option<Vec<Instruction>> {
+    if !cfg!(target_arch = "x86_64") {
+        return None;
+    }
+    let numbers = (0..ultar_sysfilter::NUMMERN as u32).filter(|n| wanted.erlaubt(u64::from(*n)));
+    pass(&numbers.collect::<Vec<u32>>())
+}
+
+/// From now on this thread, everything it starts and the program it becomes may make only the
+/// calls of `wanted`: with the filter of the Ultar kernel, on Linux with a program ([`only`]).
+/// Needs [`crate::set_no_new_privileges`] first. An error: nothing was narrowed.
+pub fn allow_only(wanted: &ultar_sysfilter::Filter) -> Result<(), Errno> {
+    if crate::ultar_rights().is_ok() {
+        return raw::ultar_syscall_limit(wanted);
+    }
+    if !available() {
+        return Err(Errno::ENOSYS);
+    }
+    raw::seccomp_set_filter(&only(wanted).ok_or(Errno::ENOSYS)?)
+}
+
 /// Whether this kernel can filter system calls with a program.
 pub fn available() -> bool {
     raw::seccomp_available()
@@ -365,6 +425,17 @@ pub fn refuse_dangerous_calls() -> Result<bool, Errno> {
     raw::seccomp_set_filter(&program).map(|()| true)
 }
 
+/// For a process that only reads what it was handed and starts no program: `execve` and
+/// `execveat` fail with `EPERM` from now on. A second filter beside [`refuse_dangerous_calls`]
+/// (of two verdicts the stricter one holds) – that one also refuses the calls of another
+/// architecture, whose numbers this one does not know. Answers as that function does.
+pub fn refuse_programs() -> Result<bool, Errno> {
+    if !available() {
+        return Ok(false);
+    }
+    raw::seccomp_set_filter(&no_programs()).map(|()| true)
+}
+
 #[cfg(test)]
 #[path = "seccomp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

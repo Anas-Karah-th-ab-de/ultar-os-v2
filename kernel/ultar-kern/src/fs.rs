@@ -18,7 +18,7 @@ use spin::Mutex;
 mod fs_exfat;
 #[path = "fs_late.rs"]
 pub mod fs_late;
-pub use fs_late::{ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
+pub use fs_late::{eject, ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
 
 /// Files written to their disk piece by piece.
 #[path = "fs_piece.rs"]
@@ -26,17 +26,58 @@ pub mod piece;
 
 #[path = "fs_sync.rs"]
 mod fs_sync;
-pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
+pub use fs_sync::{at_rest, journal_poll, settle_all, sync_all, sync_path};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
 pub mod fs_rw;
+#[path = "fs_times.rs"]
+pub mod times;
+#[path = "fs_turns.rs"]
+mod fs_turns;
+pub(crate) use fs_turns::Turns;
+#[path = "fs_long.rs"]
+mod fs_long;
+pub(crate) use fs_long::give_way;
+use fs_long::Long;
+
+/// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Fifo = 1,
+    Char = 2,
+    Dir = 4,
+    Block = 6,
+    File = 8,
+    Link = 10,
+    Socket = 12,
+}
+
+impl Kind {
+    /// A directory, else a file (file systems without anything else).
+    pub fn of(dir: bool) -> Kind {
+        if dir { Kind::Dir } else { Kind::File }
+    }
+
+    /// Of the type bits of a mode.
+    pub fn of_mode(mode: u32) -> Kind {
+        [Kind::Fifo, Kind::Char, Kind::Dir, Kind::Block, Kind::Link, Kind::Socket].into_iter().find(|k| *k as u32 == mode >> 12 & 15).unwrap_or(Kind::File)
+    }
+}
 
 #[derive(Clone)]
 pub struct DirEnt {
     pub name: String,
-    pub dir: bool,
+    pub kind: Kind,
     pub size: u64,
+    /// The number `stat` gives it, where an ext4 stores one (0: `perm::number` has it).
+    pub ino: u64,
+}
+
+impl DirEnt {
+    pub fn new(name: impl Into<String>, kind: Kind) -> DirEnt {
+        DirEnt { name: name.into(), kind, size: 0, ino: 0 }
+    }
 }
 
 pub enum Node {
@@ -84,7 +125,12 @@ enum Mnt {
 }
 
 /// Einhängepunkte: (Pfad, Dateisystem) – längster passender Pfad gewinnt
-static MOUNTS: Mutex<Vec<(String, Mnt)>> = Mutex::new(Vec::new());
+static MOUNTS: Turns<Vec<(String, Mnt)>> = Turns::new(Vec::new());
+
+/// This core takes the file systems and never gives them back (test kernels only, `testfehler warten`).
+pub fn hold() {
+    core::mem::forget(MOUNTS.lock());
+}
 /// Programme, die `busybox` mitbringt (für /bin/<name> ohne eigene Datei)
 static APPLETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// RAM-Schicht: Pfad → Inhalt; Verzeichnisse als Schlüssel mit abschließendem '/'
@@ -98,6 +144,9 @@ pub const EIO_NODE: &str = "ultar/eio";
 const DEVS: [&str; 7] = ["null", "zero", "tty", "console", "urandom", "random", "ptmx"];
 /// Geräte für Oberflächenprogramme (nur mit Bildschirm)
 const UI_DEVS: [&str; 3] = ["fb0", "input/event0", "input/event1"];
+
+/// Most bytes [`Fat::overwrite`] writes with one request: what the drivers move with one command.
+const RUN: usize = 64 << 10;
 
 fn rd(disk: usize, lba: u64, n: usize) -> Option<Vec<u8>> {
     // up to 4 MiB at once: refused memory reads as a failed read
@@ -143,7 +192,7 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
     let fat_start = part + reserved;
     let root_start = fat_start + nfats * fatsz;
     let data_start = root_start + root_secs;
-    let clusters = (total - (data_start - part)) / spc;
+    let clusters = total.checked_sub(data_start - part)? / spc;
     if clusters < 4085 {
         return None; // FAT12 nicht unterstützt
     }
@@ -199,6 +248,9 @@ fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>
     ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
 }
 
+/// Stands for the name a partition of an MBR does not have; never the system's root.
+const MBR_PART: &str = "mbr";
+
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
 /// FAT-Startpartition als /boot/efi – ohne ext4 wird FAT selbst zu /.
 pub fn mount() {
@@ -237,6 +289,10 @@ pub fn mount() {
                         cands.push((first, name, (last + 1).saturating_sub(first)));
                     }
                 }
+            } else {
+                // without a GPT an MBR names the partitions: a stick or a card as shops sell it. Until 2026-12-25 one
+                // that was put in before the start was not mounted at all, only one put in later (`fs_late::starts`)
+                cands.extend(fs_late::mbr(disk).into_iter().map(|(first, sectors)| (first, String::from(MBR_PART), sectors)));
             }
         }
         for (p, name, sectors) in cands {
@@ -253,6 +309,8 @@ pub fn mount() {
                 ntfss.push((x, alloc::format!("{dname}:{p}")));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
+            } else if let Some(line) = crate::crypt_laufwerk::found(disk, p, sectors) {
+                crate::kprintln!("{line}");
             } else if p != 0 {
                 // an LVM physical volume (Ubuntu's installation): its plain volumes, read only
                 volumes.extend(crate::lvm::ext4_volumes(disk, p));
@@ -271,6 +329,12 @@ pub fn mount() {
     if let Some(&(disk, first, sectors)) = lukss.iter().find(|c| boot.is_none_or(|b| b == c.0)) {
         if !exts.iter().any(|e| e.0 == ultar_slots::layout::DATA_PART) {
             crate::crypt::found(disk, first, sectors);
+        }
+    }
+    // the data partition of another installation: a drive like any encrypted one
+    for &(disk, first, sectors) in lukss.iter().filter(|c| boot.is_some_and(|b| b != c.0)) {
+        if let Some(line) = crate::crypt_laufwerk::found(disk, first, sectors) {
+            crate::kprintln!("{line}");
         }
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
@@ -302,8 +366,8 @@ pub fn mount() {
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
-        // with ext4 is their drive below /media (fs_rw::removable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::removable(e.1.disk)))
+        // with ext4 is their drive below /media (fs_rw::writable), never the system
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && e.0 != MBR_PART && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -328,12 +392,12 @@ pub fn mount() {
     } else if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data") {
         let (_, x, w) = exts.remove(i);
         crate::kprintln!("[fs] ext4 auf {w} als /data");
-        m.push((String::from("/data"), Mnt::Ext4(x, true)));
+        m.push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
-        // a removable drive's ext4 is written (the person's stick); other systems' disks never
-        let rw = fs_rw::removable(x.disk) && x.open_rw();
+        // a removable drive's ext4 is written (the person's stick), and one this system made; other systems' never
+        let rw = fs_rw::writable(x.disk, x.part) && x.open_rw();
         crate::kprintln!("[fs] ext4 auf {w} als {at}{}", if rw { "" } else { " (nur lesen)" });
         let _ = name;
         m.push((at, Mnt::Ext4(x, rw)));
@@ -404,7 +468,7 @@ pub fn mount() {
 pub fn attach_data(x: crate::ext4::Ext4) {
     x.open_rw();
     crate::kprintln!("[fs] ext4 on ultar-data-crypt as /data");
-    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x, true)));
+    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
 }
 
 impl Fat {
@@ -496,7 +560,9 @@ impl Fat {
             return rd(self.disk, self.root_start, self.root_secs as usize).unwrap_or_default();
         }
         let c = if clus == 0 { self.root_clus } else { clus };
-        self.chain(c, u64::MAX).unwrap_or_default()
+        // a folder has at most 65536 entries; a chain that runs in a circle ends there (until 25.12.2026 after 1 GiB,
+        // read again for every name that was looked up on such a stick)
+        self.chain(c, 65_536 * 32).unwrap_or_default()
     }
     /// Einträge: (Name, Verzeichnis?, Größe, Startcluster)
     fn list(&self, clus: u32) -> Vec<(String, bool, u64, u32)> {
@@ -555,35 +621,47 @@ impl Fat {
         }
         out
     }
-    /// vorhandene Datei an Ort und Stelle überschreiben (Größe und Cluster bleiben, Rest mit Leerzeichen)
+    /// An existing file overwritten where it lies (size and clusters stay, the rest becomes spaces). Clusters that lie side
+    /// by side go out in one request ([`RUN`]): the lock of all file systems is held meanwhile, and the start
+    /// partition may have clusters of 512 bytes. The log of the self test (256 KiB, every 10 s) went out in 512 requests; on
+    /// a busy computer every core that wanted a file stood still for seconds (KONSOLE-ZU, 25.12.2026).
     fn overwrite(&self, path: &str, data: &[u8]) -> bool {
         let Some((false, size, mut c)) = self.lookup(path) else { return false };
         let csize = (self.spc * self.bps) as usize;
+        let end = (size as usize).next_multiple_of(csize);
+        // (short of memory: cluster by cluster; for a moment only, so not the caller's memory)
+        let room = |n| crate::heap::kernel(|| crate::mem::try_vec(n));
+        let Some(mut buf) = [RUN.max(csize).min(end), csize].into_iter().find_map(room) else { return false };
         let mut off = 0usize;
-        while (2..0x0fff_fff7).contains(&c) && off < size as usize {
-            let mut blk = alloc::vec![b' '; csize];
-            let end = (off + csize).min(data.len());
-            if off < end {
-                blk[..end - off].copy_from_slice(&data[off..end]);
+        while (2..0x0fff_fff7).contains(&c) && off < end {
+            let (first, mut n) = (c, 0usize);
+            while c == first + n as u32 && (n + 1) * csize <= buf.len() && off + n * csize < end {
+                n += 1;
+                let Some(next) = self.next(c) else { return false };
+                c = next;
             }
-            let lba = self.data_start + (c as u64 - 2) * self.spc;
-            let ok = crate::driver::BLOCK
-                .lock()
-                .get_mut(self.disk)
-                .map(|d| {
-                    crate::ext4::disk_written(self.disk, lba, blk.len(), d.sector_size());
-                    d.write(lba, &blk).is_ok()
-                })
-                .unwrap_or(false);
-            if !ok {
+            let part = &mut buf[..n * csize];
+            part.fill(b' ');
+            let text = data.get(off..).unwrap_or(&[]);
+            let have = text.len().min(part.len());
+            part[..have].copy_from_slice(&text[..have]);
+            if !self.write_run(first, part) {
                 return false;
             }
-            off += csize;
-            let Some(n) = self.next(c) else { return false };
-            c = n;
+            off += part.len();
         }
         true
     }
+
+    /// Writes `part` into the clusters from `first` on, which lie side by side.
+    fn write_run(&self, first: u32, part: &[u8]) -> bool {
+        let lba = self.data_start + (first as u64 - 2) * self.spc;
+        let mut disks = BLOCK.lock();
+        let Some(d) = disks.get_mut(self.disk) else { return false };
+        crate::ext4::disk_written(self.disk, lba, part.len(), d.sector_size());
+        d.write(lba, part).is_ok()
+    }
+
     /// [`Fat::overwrite`] for `data` of exactly the file's length, then the device flushed – only on
     /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (the caller keeps
     /// the RAM layer's copy); `Some(false)`: a write failed.
@@ -692,63 +770,103 @@ pub(crate) fn ram_dir(path: &str) -> Option<Vec<DirEnt>> {
             Some(i) => (&rest[..i], true),
             None => (rest, false),
         };
-        out.insert(name.to_string(), DirEnt { name: name.to_string(), dir, size: if dir { 0 } else { v.len() as u64 } });
+        out.insert(name.to_string(), DirEnt { size: if dir { 0 } else { v.len() as u64 }, ..DirEnt::new(name, Kind::of(dir)) });
     }
     if !found {
         return None;
     }
+    drop(ram);
     // the listing of a large directory is one large buffer: it may be refused
     let mut list = crate::mem::try_with_capacity(out.len())?;
-    list.extend(out.into_values());
+    list.extend(out.into_values().map(|mut e| {
+        // (the node of a bound socket is an empty file here)
+        if e.kind == Kind::File && e.size == 0 {
+            e.kind = crate::perm::in_memory(&alloc::format!("{pre}{}", e.name)).map_or(e.kind, |a| Kind::of_mode(a.mode));
+        }
+        e
+    }));
     Some(list)
 }
 
-fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
-    match m {
+/// Of the type byte `t` an ext4 directory entry carries; without one (a file system without `filetype`) the
+/// inode `ino` tells.
+fn ext4_kind(x: &crate::ext4::Ext4, ino: u64, t: u8) -> Kind {
+    match t {
+        1 => Kind::File,
+        2 => Kind::Dir,
+        3 => Kind::Char,
+        4 => Kind::Block,
+        5 => Kind::Fifo,
+        6 => Kind::Socket,
+        7 => Kind::Link,
+        _ => x.inode(ino).map_or(Kind::File, |i| Kind::of_mode(u32::from(i.mode))),
+    }
+}
+
+fn folder(entries: impl Iterator<Item = (String, bool, u64)>) -> Node {
+    Node::Dir(entries.map(|e| DirEnt { size: e.2, ..DirEnt::new(e.0, Kind::of(e.1)) }).collect())
+}
+
+/// The node at `rel` on `m`, or (`Err`) a file that is too long to be read while the file systems are held.
+fn mnt_open(m: &Mnt, rel: &str) -> Option<Result<Node, Long>> {
+    let file = |d: Vec<u8>| Node::File(Arc::new(d));
+    let slow = |size: u64| fs_long::long(size, fs_long::SLOW_PIECE);
+    Some(Ok(match m {
+        Mnt::Gone => return None,
+        Mnt::Ext4(x, _) => return ext4_open(x, rel),
+        Mnt::Rw(x) => return Some(x.open(rel)?.map_err(Long::Rw)),
         Mnt::Fat(f) => match f.lookup(rel)? {
             // refused memory or a cluster that cannot be read: an I/O error (ENOMEM in a system call
             // that was refused memory), never an empty or shortened file
-            (false, size, c) => Some(f.chain(c, size).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))),
-            (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size, c) => f.chain(c, size).map_or(Node::Dev(EIO_NODE), file),
+            (true, _, c) => folder(f.list(c).into_iter().map(|e| (e.0, e.1, e.2))),
         },
         Mnt::Exfat(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Gone => None,
-        Mnt::Rw(x) => x.open(rel),
         Mnt::Ntfs(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Ext4(x, _) => {
-            // a name that was not found because a directory or an inode could not be read (a disk
-            // whose driver process is gone, a failing disk) is an I/O error, not a missing file
-            let refused = crate::ext4::read_errors(x.disk);
-            let Some((_, ino)) = x.lookup(rel) else {
-                return (crate::ext4::read_errors(x.disk) != refused).then_some(Node::Dev(EIO_NODE));
-            };
-            if ino.is_dir() {
-                Some(Node::Dir(
-                    x.list(&ino)
-                        .into_iter()
-                        .map(|(name, _, t)| DirEnt { name, dir: t == 2, size: 0 })
-                        .collect(),
-                ))
-            } else {
-                // a block that could not be read (a verified block that does not match its hash
-                // included, verity.rs) makes the file an I/O error instead of zeros
-                Some(x.read_res(&ino, 1 << 31).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
-            }
+    }))
+}
+
+fn ext4_open(x: &crate::ext4::Ext4, rel: &str) -> Option<Result<Node, Long>> {
+    // a name that was not found because a directory or an inode could not be read (a disk
+    // whose driver process is gone, a failing disk) is an I/O error, not a missing file
+    let refused = crate::ext4::read_errors(x.disk);
+    let Some((_, ino)) = x.lookup(rel) else {
+        return (crate::ext4::read_errors(x.disk) != refused).then_some(Ok(Node::Dev(EIO_NODE)));
+    };
+    if ino.is_dir() {
+        let entries = x.list(&ino).into_iter().map(|(name, ino, t)| DirEnt { ino, ..DirEnt::new(name, ext4_kind(x, ino, t)) });
+        return Some(Ok(Node::Dir(entries.collect())));
+    }
+    if fs_long::long(ino.size, fs_turns::PIECE) && ino.size <= 1 << 31 {
+        if let Some(l) = x.layout_of(&ino) {
+            return Some(Err(Long::Ext4(l)));
         }
     }
+    // a block that could not be read (a verified block that does not match its hash
+    // included, verity.rs) makes the file an I/O error instead of zeros; so does a file too
+    // large to be held here that `bigfile.rs` could not take (it was cut at 2 GiB before)
+    let whole = (ino.size <= 1 << 31).then(|| x.read_res(&ino, 1 << 31)).flatten();
+    Some(Ok(whole.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))))
 }
 
 fn fs_open(path: &str) -> Option<Node> {
     let m = MOUNTS.lock();
-    let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let (i, best) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
     let rel = &path[best.0.len().min(path.len())..];
-    mnt_open(&best.1, rel)
+    let mut found = mnt_open(&best.1, rel)?;
+    drop(m);
+    if let Ok(Node::Dir(list)) = &mut found {
+        list.iter_mut().filter(|e| e.ino != 0).for_each(|e| e.ino = disk_number(i, e.ino));
+    }
+    Some(found.unwrap_or_else(|long| long.read(i, rel)))
 }
 
 /// `/dev/ultar`: `part` and the raw A/B partition nodes; in installer mode `medium` and
@@ -761,38 +879,54 @@ fn raw_node(d: &str) -> Option<Node> {
     let installer = crate::rawpart::installer_medium().is_some();
     match d {
         "ultar" => {
-            let mut v: Vec<DirEnt> = crate::svcdev::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = crate::svcdev::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect();
             if !names.is_empty() {
-                v.push(DirEnt { name: "part".into(), dir: true, size: 0 });
+                v.push(DirEnt::new("part", Kind::Dir));
             }
             if !crate::rawpart::wechsel::names().is_empty() {
-                v.push(DirEnt { name: "wechsel".into(), dir: true, size: 0 });
+                v.push(DirEnt::new("wechsel", Kind::Dir));
             }
+            v.push(DirEnt::new("platte", Kind::Dir));
             if installer {
-                v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
-                v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
+                v.push(DirEnt::new("disk", Kind::Dir));
+                v.push(DirEnt::new("medium", Kind::File));
             }
             Some(Node::Dir(v))
         }
-        "net" => Some(Node::Dir(alloc::vec![DirEnt { name: "tun".into(), dir: false, size: 0 }])),
-        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "renderD128".into(), dir: false, size: 0 }])),
-        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "accel0".into(), dir: false, size: 0 }])),
-        "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
-        "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        "net" => Some(Node::Dir(alloc::vec![DirEnt::new("tun", Kind::File)])),
+        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt::new("renderD128", Kind::File)])),
+        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt::new("accel0", Kind::File)])),
+        "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
+        "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
-        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
-        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
+        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
+        crate::rawpart::platte::DIR => Some(Node::Dir(crate::rawpart::platte::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
+        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).or_else(|| crate::rawpart::platte::node(d)).map(Node::Dev),
     }
 }
 
 /// Knoten unter absolutem Pfad
 pub fn open(path: &str) -> Option<Node> {
+    let mut node = open_as_found(path)?;
+    let (dev, sys) = (path == "/dev" || path.starts_with("/dev/"), crate::devices::sysfs::is_tree(path));
+    if let Node::Dir(list) = &mut node {
+        // the kernel's trees list names: which are links or device nodes, the entries themselves tell
+        for e in list.iter_mut().filter(|e| sys || dev && e.kind == Kind::File) {
+            let entry = alloc::format!("{path}/{}", e.name);
+            let mode = if dev { crate::perm::of(&entry).map(|a| a.mode) } else { crate::devices::sysfs::link(&entry).map(|_| crate::perm::S_IFLNK) };
+            e.kind = mode.map_or(e.kind, Kind::of_mode);
+        }
+    }
+    Some(node)
+}
+
+fn open_as_found(path: &str) -> Option<Node> {
     if tmpfs::is_private(path) {
         return tmpfs::open(path);
     }
     // pseudo-terminals (pty.rs): /dev/pts lists the live ones, a slave opens for its owner only
     if path == "/dev/pts" {
-        return Some(Node::Dir(crate::pty::all().into_iter().map(|n| DirEnt { name: alloc::format!("{n}"), dir: false, size: 0 }).collect()));
+        return Some(Node::Dir(crate::pty::all().into_iter().map(|n| DirEnt::new(alloc::format!("{n}"), Kind::File)).collect()));
     }
     if let Some(n) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse::<u32>().ok()) {
         return crate::pty::all().contains(&n).then_some(Node::Dev("pts"));
@@ -819,30 +953,30 @@ pub fn open(path: &str) -> Option<Node> {
             return Some(Node::Dev("input/usb"));
         }
         if d == "input" && !crate::input::all().is_empty() {
-            return Some(Node::Dir(crate::input::all().into_iter().map(|n| DirEnt { name: alloc::format!("event{n}"), dir: false, size: 0 }).collect()));
+            return Some(Node::Dir(crate::input::all().into_iter().map(|n| DirEnt::new(alloc::format!("event{n}"), Kind::File)).collect()));
         }
     }
     if path == "/dev" {
-        let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt { name: n.to_string(), dir: false, size: 0 }).collect();
+        let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
         if crate::console::framebuffer().is_some() {
-            v.push(DirEnt { name: "fb0".into(), dir: false, size: 0 });
+            v.push(DirEnt::new("fb0", Kind::File));
         }
         for i in 1..4u8 {
             if crate::grafik::fb(i).is_some() {
-                v.push(DirEnt { name: alloc::format!("fb{i}"), dir: false, size: 0 });
+                v.push(DirEnt::new(alloc::format!("fb{i}"), Kind::File));
             }
         }
         if !crate::input::all().is_empty() {
-            v.push(DirEnt { name: "input".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("input", Kind::Dir));
         }
         // the service nodes (svcdev) and the pseudo-terminals are always there
-        v.push(DirEnt { name: "ultar".into(), dir: true, size: 0 });
-        v.push(DirEnt { name: "pts".into(), dir: true, size: 0 });
+        v.push(DirEnt::new("ultar", Kind::Dir));
+        v.push(DirEnt::new("pts", Kind::Dir));
         if crate::svcdev::dri::present() {
-            v.push(DirEnt { name: "dri".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("dri", Kind::Dir));
         }
         if crate::svcdev::accel::present() {
-            v.push(DirEnt { name: "accel".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("accel", Kind::Dir));
         }
         return Some(Node::Dir(v));
     }
@@ -874,7 +1008,7 @@ pub fn open(path: &str) -> Option<Node> {
             }
             for e in extra {
                 if !v.iter().any(|x| x.name == e) {
-                    v.push(DirEnt { name: e, dir: true, size: 0 });
+                    v.push(DirEnt::new(e, Kind::Dir));
                 }
             }
             for e in r.unwrap_or_default() {
@@ -888,16 +1022,16 @@ pub fn open(path: &str) -> Option<Node> {
         // a folder in memory (`mkdir /media`) shows what is mounted in it as well
         (None, Some(mut r)) => {
             let more = mounted_in(path).into_iter().filter(|e| !r.iter().any(|x| x.name == *e)).collect::<Vec<_>>();
-            r.extend(more.into_iter().map(|name| DirEnt { name, dir: true, size: 0 }));
+            r.extend(more.into_iter().map(|name| DirEnt::new(name, Kind::Dir)));
             Some(Node::Dir(r))
         }
         (None, None) => {
             if path == "/" {
-                return Some(Node::Dir(vec![DirEnt { name: "dev".into(), dir: true, size: 0 }, DirEnt { name: "proc".into(), dir: true, size: 0 }, DirEnt { name: "sys".into(), dir: true, size: 0 }]));
+                return Some(Node::Dir(vec![DirEnt::new("dev", Kind::Dir), DirEnt::new("proc", Kind::Dir), DirEnt::new("sys", Kind::Dir)]));
             }
             // Zwischenverzeichnis eines Einhängepunkts (z. B. /boot für /boot/efi)
             if MOUNTS.lock().iter().any(|(p, _)| p.starts_with(&alloc::format!("{path}/"))) {
-                return Some(Node::Dir(mounted_in(path).into_iter().map(|name| DirEnt { name, dir: true, size: 0 }).collect()));
+                return Some(Node::Dir(mounted_in(path).into_iter().map(|name| DirEnt::new(name, Kind::Dir)).collect()));
             }
             // busybox-Programm unter /bin/<name>
             for d in ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"] {
@@ -1159,13 +1293,21 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let m = MOUNTS.lock();
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
-        Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
+        Mnt::Ext4(x, rw) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| attr_of(&i, *rw && p.starts_with("/media/"))),
         // the installation medium's files (`Fat::overwrite`): root's and the installer's group, nobody
         // else's – the installer (uid 840) blackens the password of the remote installation's spec, and
         // on the installed system a stick left in does not show the spec to local users (N-16)
         Mnt::Fat(f) if f.overwrite => f.lookup(&path[p.len().min(path.len())..]).filter(|e| !e.0).map(|_| (0o100660, 0, crate::rawpart::INSTALLER_ID)),
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) | Mnt::Gone => None,
     }
+}
+
+/// Mode, owner and group of an inode; `drive`: of a drive of the person's that is written. Whose a file was on another
+/// computer says nothing here – the files group has the owner's rights, as on FAT (`persons_drive`); before, nobody
+/// could store anything on a stick with ext4.
+fn attr_of(i: &crate::ext4::Inode, drive: bool) -> (u32, u32, u32) {
+    let mode = i.mode as u32;
+    if drive { (mode | mode >> 3 & 0o070, i.uid, FILES_GROUP) } else { (mode, i.uid, i.gid) }
 }
 
 /// Store permission bits, owner and group on disk if `path` is a file or directory of a writable
@@ -1270,15 +1412,21 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     stored
 }
 
+/// Whether the kernel makes what is at `path` when somebody asks: nothing is ever stored there.
+pub fn is_made(path: &str) -> bool {
+    path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path)
+}
+
 /// Makes the file at `path`, or empties it (`open` with `O_CREAT` or `O_TRUNC`): not on the medium by
 /// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
-pub fn store_empty(path: &str) -> bool {
-    let stored = store_file_inner(path, Arc::new(Vec::new()), false).is_ok();
-    if stored {
+/// The kernel's control files hold nothing to empty.
+pub fn store_empty(path: &str) -> Result<(), i64> {
+    let stored = store_file_inner(path, Arc::new(Vec::new()), false);
+    if stored.is_ok() {
         crate::ftime::touch(path);
         crate::bigfile::forget(path);
     }
-    stored
+    if is_made(path) { Ok(()) } else { stored }
 }
 
 /// A same-length overwrite of a file on the installation medium's `ULTAR-INSTALL` partition
@@ -1298,19 +1446,10 @@ fn medium_overwrite(path: &str, data: &[u8]) -> Option<bool> {
 fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
-    if path == "/proc/ultar/verbund" {
-        crate::verbund::proc_schreiben(&data);
-        return Ok(());
-    }
-    if path == "/proc/ultar/firewall" {
-        for z in core::str::from_utf8(&data).unwrap_or("").lines() {
-            let _ = crate::firewall::befehl(z);
-        }
-        return Ok(());
-    }
     // control files are written directly (syscall::control_write); nothing is ever stored there
-    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
+    if is_made(path) {
         return Err(-ENOSPC);
     }
     if tmpfs::is_private(path) {
@@ -1319,7 +1458,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     }
     // a removable drive's FAT or exFAT (fs_rw): on the medium when this returns, else an error
     if let Some((i, rel)) = rw_target(path) {
-        let r = with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO));
+        let r = fs_long::store_rw(i, &rel, &data).unwrap_or_else(|| with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO)));
         if r.is_ok() {
             tmpfs::discard(path);
         }
@@ -1334,8 +1473,12 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     if taken_out(path) {
         return Err(-EIO);
     }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
+    }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
-    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync())) {
+    let whole = || with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync()));
+    match fs_long::store_ext4(i, &rel, &data, durable).or_else(whole) {
         Some(Ok(done)) => {
             tmpfs::discard(path);
             if done { Ok(()) } else { Err(-EIO) }
@@ -1397,7 +1540,9 @@ pub fn fat_has(rel: &str) -> bool {
 pub fn mounts() -> Vec<(String, &'static str, bool)> {
     MOUNTS.lock().iter().filter(|(_, m)| !matches!(m, Mnt::Gone)).map(|(p, m)| {
         let (t, rw) = match m {
-            Mnt::Fat(_) => ("vfat", true),
+            // read only – the start partition is written by the kernel itself, a removable drive's FAT is `Rw`. Said
+            // to be writable, the start partition of a built-in disk was a "USB drive" (G1, 24.12.2026)
+            Mnt::Fat(_) => ("vfat", !p.starts_with("/media/")),
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),
@@ -1427,6 +1572,17 @@ fn ext4_errno(e: &str) -> i64 {
         -21
     } else if e == crate::ext4::NOT_EMPTY {
         -39
+    } else if e == crate::msg::EXT4_TOO_BIG {
+        -27
+    } else if e == crate::msg::EXT4_SEALED {
+        // EPERM: as Linux for a file sealed with hashes
+        -1
+    } else if e == crate::msg::EXT4_NOT_FILE {
+        // ENXIO: as Linux for a pipe or a device that nobody serves
+        -6
+    } else if e == crate::msg::EXT4_ENCRYPTED {
+        // ENOKEY
+        -126
     } else {
         -5
     }
@@ -1440,9 +1596,18 @@ pub fn mkdir(path: &str) -> bool {
 /// an error (`ENOSPC` without room, else `EIO`) – never a directory in memory instead: files in it
 /// would seem stored and were not.
 pub fn mkdir_res(path: &str) -> Result<(), i64> {
+    make_dir(path).inspect(|()| {
+        crate::ftime::touch(path);
+        crate::ftime::entry(path);
+    })
+}
+
+/// The making itself ([`mkdir_res`]).
+fn make_dir(path: &str) -> Result<(), i64> {
     const EEXIST: i64 = 17;
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |done: bool| if done { Ok(()) } else { Err(-EEXIST) };
     if crate::devices::sysfs::is_tree(path) {
         return Err(-EEXIST);
@@ -1474,6 +1639,9 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     if taken_out(path) {
         return Err(-EIO);
     }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
+    }
     if tmpfs::store(&alloc::format!("{path}/"), Arc::new(Vec::new())) {
         Ok(())
     } else {
@@ -1481,15 +1649,37 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     }
 }
 
-/// A symbolic link on a writable ext4 (the caller checked the view: only cells make them there).
-pub fn disk_symlink(path: &str, target: &str) -> bool {
-    match ext4_target(path) {
-        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target)), Some(Ok(()))),
-        None => false,
+/// A symbolic link on a writable ext4 that belongs to `owner` (user, group); the caller asked whether it may be
+/// made there (`isolation/links.rs`). A failure says its reason in the log and has its own number, as with [`mkdir_res`].
+pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> Result<(), i64> {
+    const EIO: i64 = 5;
+    const EROFS: i64 = 30;
+    // (no other file system of a disk holds links here)
+    let Some((i, rel)) = ext4_target(path) else { return Err(-EROFS) };
+    match with_ext4(i, |x| x.symlink(&rel, target, owner)) {
+        Some(Ok(())) => {
+            crate::ftime::entry(path);
+            Ok(())
+        }
+        Some(Err(e)) => {
+            crate::kprintln!("[fs] {path}: {e} - link not made");
+            Err(ext4_errno(e))
+        }
+        None => Err(-EIO),
     }
 }
 
+/// Removes the file, link or empty directory at `path`; its folder's time is now.
 pub fn unlink(path: &str) -> bool {
+    let gone = remove(path);
+    if gone {
+        crate::ftime::entry(path);
+    }
+    gone
+}
+
+/// The removing itself ([`unlink`]).
+fn remove(path: &str) -> bool {
     if crate::devices::sysfs::is_tree(path) {
         return false;
     }
@@ -1502,6 +1692,7 @@ pub fn unlink(path: &str) -> bool {
         return crate::groups::files::rmdir(path);
     }
     if tmpfs::discard(path) || tmpfs::discard(&alloc::format!("{path}/")) {
+        crate::ftime::beside(path);
         return true;
     }
     if let Some((i, rel)) = rw_target(path) {
@@ -1515,9 +1706,12 @@ pub fn unlink(path: &str) -> bool {
     false
 }
 
-/// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
-/// nothing of the memory layer below `old` (that would stay behind).
-pub fn disk_dir_movable(old: &str, new: &str) -> bool {
+/// Whether `rename_dir` can move `old` to `new`: within one tree in memory, or both on the same writable
+/// file system and nothing of the memory layer below `old` (that would stay behind).
+pub fn dir_movable(old: &str, new: &str) -> bool {
+    if in_memory(old) && in_memory(new) {
+        return tmpfs::same_tree(old, new);
+    }
     if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
         return i == j;
     }
@@ -1526,9 +1720,25 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
     i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
 }
 
-/// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
-/// [`disk_dir_movable`] first): the error number of a failure.
-pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+/// Whether what is at `path` lives in memory and nowhere else.
+fn in_memory(path: &str) -> bool {
+    tmpfs::is_private(path) || nur_ram(path)
+}
+
+/// Moves a directory with its contents in memory or on one writable file system (`rename`; checked with
+/// [`dir_movable`] first): the error number of a failure.
+pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    move_dir(old, new).inspect(|()| {
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
+    })
+}
+
+/// The moving itself ([`rename_dir`]).
+fn move_dir(old: &str, new: &str) -> Result<(), i64> {
+    if in_memory(old) {
+        return tmpfs::rename_dir(old, new);
+    }
     crate::bigfile::forget_below(old);
     if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
         return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
@@ -1544,24 +1754,48 @@ pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
     }
 }
 
-/// Moves a file within one writable ext4 file system by its name alone (`rename`): `None` when that is
-/// not possible there – another file system, no journal, the memory layer holds it – the caller copies.
+/// Moves a file within one writable file system by its name alone (`rename`): `None` when that is not
+/// possible there – another file system, no journal, the memory layer holds it, a FAT where somebody has the
+/// new name – the caller copies.
 pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
+    if RAM.lock().contains_key(old) {
+        return None;
+    }
+    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;
+    if done.is_ok() {
+        crate::ftime::forget(old);
+        crate::ftime::forget(new);
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
+        tmpfs::discard(new);
+        crate::bigfile::forget(old);
+        crate::bigfile::forget(new);
+    }
+    Some(done)
+}
+
+fn rename_on_ext4(old: &str, new: &str) -> Option<Result<(), i64>> {
     let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
-    if i != j || RAM.lock().contains_key(old) {
+    if i != j {
         return None;
     }
     let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
     if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
         crate::kprintln!("[fs] {old} -> {new}: {e}");
     }
-    if done.is_ok() {
-        crate::ftime::renamed(old, new);
-        tmpfs::discard(new);
-        crate::bigfile::forget(old);
-        crate::bigfile::forget(new);
-    }
     Some(done.map_err(ext4_errno))
+}
+
+/// On a FAT or exFAT. (Until 25.12.2026 every file was copied: a film took minutes or did not fit in the memory, a
+/// backup was written twice.)
+fn rename_on_fat(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (rw_target(old)?, rw_target(new)?);
+    if i != j {
+        return None;
+    }
+    // (EEXIST: a file that has the new name cannot be replaced in one step, the copy leaves it whole until its
+    // successor is)
+    with_rw(i, |x| x.rename(&rel_old, &rel_new)).filter(|done| *done != Err(-17))
 }
 
 /// A hard link on one writable ext4 file system (`link`): `None` when not possible there (another
@@ -1572,28 +1806,33 @@ pub fn disk_hard_link(old: &str, new: &str) -> Option<Result<(), i64>> {
         return None;
     }
     Some(match with_ext4(i, |x| x.link(&rel_old, &rel_new))? {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            crate::ftime::entry(new);
+            Ok(())
+        }
         Err(e) => Err(ext4_errno(e)),
     })
 }
 
-/// Inode number and link count of an entry on an ext4 file system (a hard link shares both).
+/// The number of inode `ino` on the file system at place `i` of the table: no two entries share one.
+fn disk_number(i: usize, ino: u64) -> u64 {
+    (i as u64 + 1) << 40 | ino
+}
+
+/// Inode number and link count of an entry on an ext4 file system (a hard link shares both; a symbolic
+/// link has its own).
 pub fn disk_ino_links(path: &str) -> Option<(u64, u64)> {
     if RAM.lock().contains_key(path) {
         return None;
     }
     let (i, rel) = ext4_at(path)?;
     let (ino, links) = with_ext4(i, |x| x.ino_links(&rel))??;
-    Some(((i as u64 + 1) << 40 | ino, links))
+    Some((disk_number(i, ino), links))
 }
 
-/// Modification time (seconds) an ext4 keeps for the file at `path`; `None` off ext4.
-pub fn disk_mtime(path: &str) -> Option<u64> {
-    if RAM.lock().contains_key(path) {
-        return None;
-    }
-    let (i, rel) = ext4_at(path)?;
-    with_ext4(i, |x| x.lookup(&rel).map(|(_, inode)| u64::from(inode.mtime)))?
+/// The number (`st_ino`) of the entry at `path`: its inode's on ext4, else what the kernel keeps.
+pub fn number(path: &str) -> u64 {
+    disk_ino_links(path).map_or_else(|| crate::perm::number(path), |(ino, _)| ino)
 }
 
 /// ganzen Inhalt einer Datei lesen
@@ -1604,13 +1843,23 @@ pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
     }
 }
 
-/// Target of the symbolic link at `path` on a disk file system, without following it (`None` if the
-/// path is not a link). Parent directories must already be free of links (the path walker ensures that).
-pub fn disk_link(path: &str) -> Option<String> {
+/// Hands the symbolic link at `path` on a writable ext4 to `uid` and `gid` – the link, not what it leads to.
+pub fn set_link_owner(path: &str, uid: u32, gid: u32) -> bool {
+    let Some((i, rel)) = ext4_target(path) else { return false };
+    matches!(with_ext4(i, |x| x.set_link_owner(&rel, uid, gid)), Some(Ok(())))
+}
+
+/// Target, owner and group of the symbolic link at `path` on a disk file system, without following it (`None` if
+/// the path is not a link). Parent directories must already be free of links (the path walker ensures that).
+pub fn disk_link(path: &str) -> Option<(String, u32, u32)> {
     let m = MOUNTS.lock();
     let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match &best.1 {
-        Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
+        Mnt::Ext4(x, _) => {
+            let (target, uid, gid) = x.link_at(&path[best.0.len().min(path.len())..])?;
+            // (a drive of the person's: whose it was on another computer says nothing here, `disk_attr`)
+            Some(if best.0.starts_with("/media/") { (target, 0, 0) } else { (target, uid, gid) })
+        }
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) | Mnt::Gone => None,
     }
 }

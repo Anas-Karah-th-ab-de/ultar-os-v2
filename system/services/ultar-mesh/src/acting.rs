@@ -2,18 +2,19 @@
 //! device's helper, and a paired device's request is given to this device's helper
 //! (`agent.ask`).
 
+use crate::lending::Awaited;
 use crate::node::Effect;
 use crate::service::MeshService;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{Ask, Step};
-use ultar_bus::messages::mesh_remote::{Act, Acted};
+use ultar_bus::messages::llm::LOAD_TIME;
+use ultar_bus::messages::mesh_remote::{Act, Acted, ACT_TIME};
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_svckit::Bus;
 
-/// How long the helper here may take for a paired device's request.
-pub const HELPER_TIME: Duration = Duration::from_secs(140);
-/// How long the asking side waits for the other device.
-pub const ACT_TIME: Duration = Duration::from_secs(150);
+/// How long the helper here may take for a paired device's request; its model may have to load
+/// first (OFFEN-PLAN 11.24 a).
+pub const HELPER_TIME: Duration = Duration::from_secs(140).saturating_add(LOAD_TIME);
 
 impl MeshService {
     /// A paired device asks this device's helper.
@@ -34,19 +35,17 @@ impl MeshService {
     }
 
     fn remote_answered(&mut self, id: u64, by: String, ok: bool, steps: Vec<Step>) {
-        if let Some((request, _)) = self.acting.remove(&id) {
-            let _ = request.reply(&Acted { ok, steps, by });
+        if let Some(asked) = self.acting.remove(&id) {
+            let _ = asked.request.reply(&Acted { ok, steps, by });
         }
     }
 
-    /// Requests no device answered in time get "no".
+    /// Requests no device answered in time, or whose device is gone, get "no".
     pub(crate) fn expire_acting(&mut self, now: Instant) {
-        let late: Vec<u64> = self
-            .acting
-            .iter()
-            .filter(|(_, (_, until))| now >= *until)
-            .map(|(id, _)| *id)
-            .collect();
+        let node = &self.runtime.node;
+        let asked = self.acting.iter_mut();
+        let late = asked.filter_map(|(id, a)| a.over(node, now).then_some(*id));
+        let late: Vec<u64> = late.collect();
         for id in late {
             self.remote_answered(id, String::new(), false, Vec::new());
         }
@@ -67,7 +66,8 @@ impl MeshService {
         };
         match self.runtime.node.act(&act.device, &act.text) {
             Some((id, effects)) => {
-                self.acting.insert(id, (request, Instant::now() + ACT_TIME));
+                self.acting
+                    .insert(id, Awaited::new(request, act.device, ACT_TIME));
                 self.act(effects, bus);
             }
             None => {

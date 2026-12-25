@@ -1,5 +1,5 @@
 //! "Continue from ‹device›?" (`sysdialog.handoff`, board CompactMeshIncoming,
-//! docs/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
+//! docs/archiv/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
 //! encrypted channel, that this is a question of the system – Accept above Decline. Names and
 //! titles are data from another device and shown as plain text.
 
@@ -53,6 +53,17 @@ pub(crate) fn app_name(app: &str, tr: &ultar_i18n::Translator) -> String {
     name.chars().take(MAX_NAME).collect()
 }
 
+/// The name of who asks, as a person reads it: callers hand over a bus identity (`app.browser`,
+/// `system.power`), the helper's `helper` or an app id; none of them is shown raw.
+pub(crate) fn asker(raw: &str, tr: &ultar_i18n::Translator) -> String {
+    match raw.split_once('.') {
+        None if raw == "helper" => tr.t("mobile.helper.title").into_owned(),
+        Some(("system", _)) => tr.t("mobile.dialog.system").into_owned(),
+        Some(("app", id)) => app_name(id, tr),
+        _ => app_name(raw, tr),
+    }
+}
+
 /// "App · size · at the same place", as far as each part is known.
 pub fn detail(p: &AskHandoff, tr: &ultar_i18n::Translator) -> String {
     let mut parts: Vec<String> = Vec::new();
@@ -81,12 +92,17 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
         .overflow(Overflow::Wrap);
     b.add(
         column,
-        Text::new(Label::data(&what)).spec(strong),
+        Text::new(Label::name(&what)).spec(strong),
         Sizing::AUTO,
     )?;
     let line = detail(p, b.ui.translator());
     let line = Text::new(Label::data(&line)).spec(SMALL);
     b.add(column, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    if p.draft {
+        let who = p.from_name.chars().take(MAX_NAME).collect::<String>();
+        let unsaved = Label::key_with("mobile.dialog.handoff.draft", &[("name", &who)]);
+        b.add(column, Text::new(unsaved).spec(SMALL), Sizing::AUTO)?;
+    }
     Ok(())
 }
 

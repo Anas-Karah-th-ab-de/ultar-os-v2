@@ -25,14 +25,19 @@ mod level;
 mod listen;
 mod play;
 mod record;
+mod sides;
 pub use holders::Holder;
 pub use level::{percent as level_percent, LEVEL_FRAMES};
 use listen::Lis;
+pub use sides::{MicOpener, Routes};
 
 /// Frames mixed at once (5 ms).
 pub const PERIOD: usize = 240;
-/// Frames the card's queue is kept at (10 ms): the latency the card adds.
+/// Frames the queue of a card that does not say where it is is kept at (10 ms), by the clock.
 pub const QUEUE: u64 = 480;
+/// Frames the queue of a card that says where it is is kept at (60 ms): the kernel's drivers put
+/// 50 ms of silence in front of the first sound, and a USB card has 48 ms of packets on their way.
+pub const QUEUE_SEEN: u64 = 2880;
 /// The queue a card that does not take more is assumed to hold (200 ms).
 const FULL: u64 = 9600;
 /// Streams open at the same time at most.
@@ -44,6 +49,11 @@ const MAX_CONNS: usize = 32;
 const MAX_STEP_FRAMES: u64 = CARD_RATE as u64;
 /// How long a missing card waits before it is looked for again.
 pub const REOPEN: Duration = Duration::from_secs(2);
+/// How long the microphone stays on after the last one who heard it, so that whoever listens in
+/// pieces does not switch it on and off; the person's master switch turns it off at once.
+pub const LINGER: Duration = Duration::from_secs(1);
+/// Silence after which the output of a card stops until the next sound.
+pub const REST: Duration = Duration::from_secs(10);
 /// Samples of one chunk of the microphone for the bus (20 ms at 16 kHz).
 pub const CHUNK: usize = 320;
 
@@ -141,14 +151,10 @@ pub struct Engine {
     output: Option<String>,
     /// The card and the clock that paces it.
     card: CardState,
-    /// What the microphone side keeps: the far end of the echo canceller, the rates for the
-    /// bus topic and who records.
+    /// What the microphone side keeps: the rates for the bus topic and who records.
     echo: EchoState,
-    /// `accessibility.mono_audio`: both channels in every speaker.
-    mono: bool,
-    /// What everything played is multiplied with (per mille): volume and mute of cards whose
-    /// node has no control of its own.
-    master: u16,
+    /// What is done to the sound before the cards, and the outputs beside the default one.
+    outs: sides::Outs,
     clips: HashMap<u64, Clip>,
     /// Streams the mixer finished while mixing, to be taken away in `finish`.
     finished: Vec<u64>,
@@ -162,15 +168,17 @@ struct CardState {
     next_open: Option<Instant>,
     last: Option<Instant>,
     frac: f64,
-    queued: u64,
+    queue: play::Queue,
     fresh: bool,
-    /// Frames of silence the card still gets after the last sound (`play.rs`).
-    tail: u64,
+    /// When somebody heard the microphone last.
+    heard: Option<Instant>,
+    /// The microphone did not start: it is tried again then.
+    deaf: Option<Instant>,
+    /// When a card was lost while it played or recorded.
+    lost: Option<Instant>,
 }
 
 struct EchoState {
-    /// The mono sound in the card's queue, oldest first: the far end of the echo canceller.
-    reference: VecDeque<f32>,
     mic16: Resampler,
     far16: Resampler,
     bus_users: Vec<String>,
@@ -184,6 +192,22 @@ struct EchoState {
     mic_off: bool,
     /// The volume of apps the person turned down (per mille; the others play at 1000).
     app_gain: Vec<(Holder, u16)>,
+}
+
+impl EchoState {
+    fn new() -> Self {
+        EchoState {
+            mic16: Resampler::new(CARD_RATE, 16_000),
+            far16: Resampler::new(CARD_RATE, 16_000),
+            bus_users: Vec::new(),
+            bus_acc: Vec::new(),
+            mic_now: Vec::new(),
+            streams_now: Vec::new(),
+            level: level::Level::default(),
+            mic_off: false,
+            app_gain: Vec::new(),
+        }
+    }
 }
 
 impl Engine {
@@ -223,24 +247,14 @@ impl Engine {
                 next_open: None,
                 last: None,
                 frac: 0.0,
-                queued: 0,
+                queue: play::Queue::default(),
                 fresh: true,
-                tail: 0,
+                heard: None,
+                deaf: None,
+                lost: None,
             },
-            echo: EchoState {
-                reference: VecDeque::new(),
-                mic16: Resampler::new(CARD_RATE, 16_000),
-                far16: Resampler::new(CARD_RATE, 16_000),
-                bus_users: Vec::new(),
-                bus_acc: Vec::new(),
-                mic_now: Vec::new(),
-                streams_now: Vec::new(),
-                level: level::Level::default(),
-                mic_off: false,
-                app_gain: Vec::new(),
-            },
-            mono: false,
-            master: 1000,
+            echo: EchoState::new(),
+            outs: sides::Outs::default(),
             clips: HashMap::new(),
             finished: Vec::new(),
             next_id: 1,
@@ -305,7 +319,8 @@ impl Engine {
             && self.mix.is_empty()
             && self.echo.bus_users.is_empty()
             && !self.level_watched()
-            && self.card.tail == 0
+            && self.card.queue.tail == 0
+            && self.outs.quiet()
     }
 
     /// What happened since the last call.
@@ -315,13 +330,13 @@ impl Engine {
 
     /// Both channels summed into each (the accessibility setting), for every stream at once.
     pub fn set_mono(&mut self, on: bool) {
-        self.mono = on;
+        self.outs.mono = on;
     }
 
     /// Volume and mute of the output as a gain in per mille (1000: unchanged, 0: silence), for
     /// cards whose volume the card itself cannot set.
     pub fn set_master(&mut self, per_mille: u16) {
-        self.master = per_mille.min(1000);
+        self.outs.master = per_mille.min(1000);
     }
 
     /// Who asked for the microphone over the bus (`audio.capture`); empty: nobody.
@@ -349,8 +364,9 @@ impl Engine {
         self.maintain_card(now);
         self.accept(now);
         self.pump(now);
+        self.arrange(now);
         let far = self.play(frames);
-        self.record(far);
+        self.record(far, now);
         self.finish();
         self.publish_mic();
         self.publish_streams();
@@ -370,6 +386,9 @@ impl Engine {
     /// Sends the sound to the output `id`, opened at the next step; the streams go on there.
     pub fn set_output(&mut self, id: Option<String>) {
         if self.output != id {
+            if let Some(id) = &id {
+                self.close_side(id);
+            }
             self.output = id;
             self.reopen();
         }
@@ -380,25 +399,34 @@ impl Engine {
         if self.card.device.take().is_some() {
             self.events.push(Event::Card(false));
         }
-        self.card.queued = 0;
+        self.card.queue = play::Queue::default();
         self.card.fresh = true;
         self.card.next_open = None;
-        self.echo.reference.clear();
     }
 
+    /// The card that plays is gone. Where there is another one (the built-in card when a headset
+    /// was pulled out), the streams go on there at once; a card that fails again and again is
+    /// tried every two seconds.
     fn lose_card(&mut self, now: Instant) {
-        self.card.device = None;
         self.stats.card_lost += 1;
-        (self.card.queued, self.card.tail) = (0, 0);
-        self.echo.reference.clear();
-        self.events.push(Event::Card(false));
+        self.reopen();
+        let again = |t: Instant| now.saturating_duration_since(t) < REOPEN;
+        if !self.card.lost.replace(now).is_some_and(again) {
+            self.maintain_card(now);
+        }
+        if self.card.device.is_some() {
+            return;
+        }
         self.card.next_open = Some(now + REOPEN);
-        // the streams cannot go on: clients see the end and run silent
-        for c in self.conns.drain(..) {
-            if c.voice {
+        // the streams cannot go on: clients see the end and run silent; those of another
+        // output do
+        self.conns.retain(|c| {
+            let elsewhere = self.outs.holds(c.id);
+            if c.voice && !elsewhere {
                 self.mix.remove(c.id);
             }
-        }
+            elsewhere
+        });
         for (id, clip) in self.clips.drain() {
             self.mix.remove(id);
             self.events.push(Event::ClipDone {
@@ -409,7 +437,19 @@ impl Engine {
     }
 
     fn maintain_card(&mut self, now: Instant) {
-        if self.card.device.is_some() || self.card.next_open.is_some_and(|t| now < t) {
+        if let Some(dev) = &self.card.device {
+            // no write tells while it rests: a card that was pulled out is noticed here
+            let due = self.card.next_open.is_none_or(|t| now >= t);
+            if !due || !dev.resting() {
+                return;
+            }
+            self.card.next_open = Some(now + REOPEN);
+            if dev.there() {
+                return;
+            }
+            self.reopen();
+        }
+        if self.card.next_open.is_some_and(|t| now < t) {
             return;
         }
         match (self.opener)(self.output.as_deref()) {
@@ -502,10 +542,11 @@ impl Engine {
         };
         let mut dead = false;
         if let Some(play) = open.play.as_mut() {
-            let room = self.mix.room(id);
+            let mix = self.outs.mix_of(&mut self.mix, id);
+            let room = mix.room(id);
             if room > 0 {
                 match read_some(&mut c.sock, play.bytes_for(room)) {
-                    Ok(Some(b)) => self.mix.push(id, &play.take(&b)),
+                    Ok(Some(b)) => mix.push(id, &play.take(&b)),
                     Ok(None) => {}
                     Err(_) => dead = true,
                 }
@@ -519,7 +560,7 @@ impl Engine {
         }
         if dead {
             if c.voice {
-                self.mix.end(id);
+                self.outs.mix_of(&mut self.mix, id).end(id);
             }
             c.phase = Phase::Closing;
         }
@@ -528,6 +569,7 @@ impl Engine {
     fn finish(&mut self) {
         let mut gone = std::mem::take(&mut self.finished);
         gone.extend(self.mix.reap());
+        self.outs.reap(&mut gone);
         gone.sort_unstable();
         for id in &gone {
             if let Some(clip) = self.clips.remove(id) {

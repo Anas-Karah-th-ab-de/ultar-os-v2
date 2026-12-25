@@ -59,6 +59,11 @@ pub fn in_service(vector: u8) -> bool {
     rd(0x100 + 0x10 * (vector as u32 / 32)) & (1 << (vector % 32)) != 0
 }
 
+/// Whether an interrupt with `vector` waits in the local APIC until this core takes interrupts again (IRR bit set).
+pub fn requested(vector: u8) -> bool {
+    rd(0x200 + 0x10 * (vector as u32 / 32)) & (1 << (vector % 32)) != 0
+}
+
 /// Timer interrupts on all cores, fast or slow: a thread waiting for the GPU looks again after each.
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 /// Cores whose timer runs fast (one bit per core).
@@ -249,30 +254,30 @@ pub fn fast_timer(on: bool) {
     }
 }
 
-/// Time of all cores in timer steps of the fast rate ([`FAST_DIV`] per normal tick): busy
-/// and idle (the core sat in `hlt` when its timer came) – `/proc/stat`'s `cpu` line.
-static CPU_BUSY: AtomicU64 = AtomicU64::new(0);
-static CPU_IDLE: AtomicU64 = AtomicU64::new(0);
+/// Time of each core in timer steps of the fast rate ([`FAST_DIV`] per normal tick): idle (it sat in
+/// `hlt` when its timer came) and busy – `/proc/stat`'s `cpu` lines.
+static CORE_TIME: [[AtomicU64; 2]; crate::arch::MAXCPU] = [const { [const { AtomicU64::new(0) }; 2] }; crate::arch::MAXCPU];
 
-/// Busy and idle time of all cores in ticks of [`HZ`] (`/proc/stat`).
+/// Busy and idle time of core `core` in ticks of [`HZ`].
+pub fn core_times(core: usize) -> (u64, u64) {
+    let of = |busy: usize| CORE_TIME.get(core).map_or(0, |t| t[busy].load(Ordering::Relaxed) / FAST_DIV);
+    (of(1), of(0))
+}
+
+/// Busy and idle time of all cores in ticks of [`HZ`] (`/proc/stat`): the sum of [`core_times`].
 pub fn cpu_times() -> (u64, u64) {
-    (
-        CPU_BUSY.load(Ordering::Relaxed) / FAST_DIV,
-        CPU_IDLE.load(Ordering::Relaxed) / FAST_DIV,
-    )
+    (0..CORE_TIME.len()).map(core_times).fold((0, 0), |all, core| (all.0 + core.0, all.1 + core.1))
 }
 
 pub fn tick() {
     EPOCH.fetch_add(1, Ordering::Relaxed);
+    crate::takt::tick();
     let bit = 1u64 << (crate::percpu::id() % 64);
     let fast = FAST.load(Ordering::Relaxed) & bit != 0;
     // a fast step is 1/FAST_DIV of a normal tick
     let weight = if fast { 1 } else { FAST_DIV };
-    if IDLE.load(Ordering::Relaxed) & bit != 0 {
-        CPU_IDLE.fetch_add(weight, Ordering::Relaxed);
-    } else {
-        CPU_BUSY.fetch_add(weight, Ordering::Relaxed);
-    }
+    let busy = IDLE.load(Ordering::Relaxed) & bit == 0;
+    CORE_TIME[crate::percpu::id() % CORE_TIME.len()][usize::from(busy)].fetch_add(weight, Ordering::Relaxed);
     if crate::percpu::id() == 0 && crate::input::hot() { // core 0 reads the input devices: fast while in use
         fast_timer(true);
     } else if fast && !crate::svcdev::dri::waiting() && !crate::svcdev::accel::waiting() && !crate::drivers::gen_xhci::dl3::pictures_move() {
@@ -343,7 +348,7 @@ pub unsafe fn init() {
 
 // ------------------------------------------------------------------ SMP
 
-/// Stack of each further core: its scheduler loop runs on it, with everything the loop does for a
+/// Stack of each core: its scheduler loop runs on it, with everything the loop does for a
 /// process (ending a group: closing its files, freeing its address space; delivering signals) and
 /// the interrupts that arrive meanwhile, each with a saved frame of more than 1 KiB. The 32 KiB it
 /// had were not enough: the stack ran into the page in front of it (free pages and blocks damaged
@@ -351,32 +356,37 @@ pub unsafe fn init() {
 const SCHED_STACK: usize = 256 * 1024;
 /// Depth (from the top) beyond which [`sched_stack_deep`] reports a stack: the size it had before.
 const SCHED_DEEP: usize = 32 * 1024;
-/// Lowest address of each further core's stack (0 = unused slot).
+/// Lowest address of each core's stack (0 = unused slot).
 static SCHED_STACKS: [AtomicU64; arch::MAXCPU] = [const { AtomicU64::new(0) }; arch::MAXCPU];
 
-/// How many scheduler stacks got deeper than the old size since the last call (their marks are
-/// cleared), and whether one ran over its whole size.
-pub fn sched_stack_deep() -> (usize, bool) {
-    let (mut deep, mut over) = (0, false);
-    for slot in SCHED_STACKS.iter() {
-        let base = slot.load(Ordering::Relaxed);
-        if base == 0 {
-            continue;
-        }
-        // SAFETY: the stack was leaked in `start_aps` and lives for ever; the mark and the lowest
-        // bytes lie inside it. Another core may write there at the same time: the bytes are only
-        // compared with zero and cleared.
-        unsafe {
-            let mark = (base + (SCHED_STACK - SCHED_DEEP) as u64 - 256) as *mut u8;
-            let m = core::slice::from_raw_parts_mut(mark, 256);
-            if m.iter().any(|b| *b != 0) {
-                m.fill(0);
-                deep += 1;
-                over |= core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0);
-            }
-        }
+/// A scheduler stack with a guard page below it, for ever; its upper end. `None`: no memory for it.
+pub fn sched_stack() -> Option<u64> {
+    let stack = crate::kstack::KStack::new(SCHED_STACK)?.leak();
+    if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
+        slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
     }
-    (deep, over)
+    Some((stack.as_ptr() as u64 + stack.len() as u64) & !15)
+}
+
+/// Whether the scheduler stack this core runs on got deeper than the old size since the last call (its
+/// mark is cleared); then, whether it ran over its whole size. Every core asks for its own alone: what
+/// stands at the mark of another one may be in use there right now (until 25.12.2026 the first core
+/// cleared all of them, and one that was deep in its stack at that moment went on with zeroes).
+pub fn sched_stack_deep() -> Option<bool> {
+    let here = arch::stack_pointer();
+    let deep = |base: u64| base + (SCHED_STACK - SCHED_DEEP) as u64;
+    let mine = |base: &u64| *base != 0 && (deep(*base)..*base + SCHED_STACK as u64).contains(&here);
+    let base = SCHED_STACKS.iter().map(|s| s.load(Ordering::Relaxed)).find(mine)?;
+    // SAFETY: the stack was leaked in `sched_stack` and lives for ever; the mark and the lowest bytes
+    // lie inside it, below `here`: this core does not use them now, and nobody else does.
+    unsafe {
+        let mark = core::slice::from_raw_parts_mut((deep(base) - 256) as *mut u8, 256);
+        if mark.iter().all(|b| *b == 0) {
+            return None;
+        }
+        mark.fill(0);
+        Some(core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0))
+    }
 }
 
 extern "sysv64" fn ap_main() -> ! {
@@ -449,16 +459,13 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let vars = unsafe { write_start_code(tramp) };
     for &c in cpus.iter().filter(|&&c| c != me) {
         let before = ONLINE.load(Ordering::SeqCst);
-        let Some(stack) = crate::kstack::KStack::new(SCHED_STACK).map(|s| s.leak()) else {
+        let Some(top) = sched_stack() else {
             crate::kprintln!("[smp] {}", crate::msg::NO_SCHED_STACK);
             break;
         };
-        if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
-            slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
-        }
         // W^X: the start code is written while it is not executable, runs while it is read-only
         crate::paging::wx::set_kind(tramp, Kind::Writable);
-        *((vars + 16) as *mut u64) = (stack.as_ptr() as u64 + stack.len() as u64) & !15;
+        *((vars + 16) as *mut u64) = top;
         crate::paging::wx::set_kind(tramp, Kind::Code);
         icr(c, 0x4500);
         arch::sleep_us(10_000);

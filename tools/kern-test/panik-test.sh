@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kernel stop and its protections in QEMU (SECURITY-AUDIT K-08/K-09, PRE-PRODUCTION-REMEDIATION-PLAN 3.5/3.6,
-# kernel/ultar-kern/src/panik.rs, testfehler.rs, docs/integration/kernel-stopp.md):
+# kernel/ultar-kern/src/panik.rs, testfehler.rs, docs/archiv/integration/kernel-stopp.md):
 #   1. the shipped kernel: no fault on order (`testfehler` unknown), no record (`absturz` = -), user stacks that run
 #      over their end are caught and write nothing beside them (stapeltest, with its own counter-checks), the gate
 #      refuses a test kernel (check-kern-ferntest.sh),
@@ -9,10 +9,15 @@
 #      and restarts; the next start reports it, `absturz` shows it (panic text, series 1), the firmware no longer
 #      holds it (a later start shows `-`); three panics in a row early after the start: the third stays down,
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
-#      record kept, machine restarts,
-#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
-#      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it.
-# IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1).
+#      record kept, machine restarts; the same in a system call of a program, in its address space, and with the
+#      stack the scheduler loop of the first core stays on; nobody writes into the one of another core,
+#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine, also when core 0 only waits for another one
+#      that hangs while a disk works for a third; counter-check: with the watchdog's action switched off in QEMU
+#      (-action watchdog=none) the same hang is never ended – the restart came from it,
+#   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on, also
+#      when core 0 only waits for the core that stores; keys and the network reach the other programs meanwhile.
+# IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
+# (vorbau.sh kern-panik): the test kernel already built.
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -36,11 +41,15 @@ check "user stacks: STAPELTEST: ALLES OK (main and thread stack, with counter-ch
 grep -aE "^(ok  |FAIL) " "$W/aus.log" | sed 's/^/      stapeltest: /'
 check "shipped kernel: no stop" "$(hasnt "$W/aus.log" "[panik]")"
 
-# --- the test kernel: the same source with the faults on order, a short restart wait and watchdog
-( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 \
-  RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release --features konsole ) > "$W/build.log" 2>&1 \
-  || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
-cp kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi "$W/test.efi"
+# --- the test kernel: the same source with the faults on order, a short restart wait and watchdog; in a target directory
+# of its own, so that the shipped kernel's file stays as it is
+if [ -z "${TESTKERN:-}" ]; then
+  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 RUSTC_BOOTSTRAP=1 \
+    baupfad_cargo kernel/ultar-kern build --locked --release --features konsole --target-dir "$PWD/target/panik" ) > "$W/build.log" 2>&1 \
+    || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
+  TESTKERN=kernel/ultar-kern/target/panik/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
+cp "$TESTKERN" "$W/test.efi"
 check "the release gate refuses the test kernel" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$W/test.efi" >/dev/null 2>&1 && echo 1 || echo 0)"
 check "the test kernel carries its mark TESTFEHLER=AN" "$(TESTFEHLER_LABOR=1 bash tools/release/check-kern-ferntest.sh "$W/test.efi" >/dev/null 2>&1; echo $?)"
 cp "$IMG" "$W/test.img"
@@ -77,6 +86,19 @@ check "series: the next start shows the third record (folge 3)" "$(tr -d '\r' < 
 SMP=2 WAIT=120 q "$W/test.img" "testfehler kstapel" > "$W/kstapel.log" 2>&1
 check "kernel stack: the guard page catches the overrun (double fault, Kernel-Stapel übergelaufen)" "$(has "$W/kstapel.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
 check "kernel stack: record kept and restart" "$(grep -aq "Absturzprotokoll gesichert" "$W/kstapel.log" && grep -aq "QEMU-ENDE: selbst" "$W/kstapel.log"; echo $?)"
+# the same in a system call of a program: it runs with the program's page tables, and a program with pages below 2 GiB
+# has own copies of the kernel's page directories (paging/guard.rs, `show`; until 25.12.2026 without the guard page)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler kstapel-aufruf" "/bin/kerntest" > "$W/kstapel2.log" 2>&1
+check "kernel stack in a system call: the overrun was made" "$(has "$W/kstapel2.log" "[test] Kernel-Stapel im Aufruf von Prozess")"
+check "kernel stack in a system call: the guard page catches it there too" "$(has "$W/kstapel2.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
+# the stack the scheduler loop of the first core stays on (N-35; until 25.12.2026 the firmware's, without a guard page)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler planer" > "$W/planer.log" 2>&1
+check "scheduler stack of the first core: the overrun was made" "$(has "$W/planer.log" "[test] Stapel des Planers auf Kern 0: laeuft ueber sein unteres Ende")"
+check "scheduler stack of the first core: the guard page catches it" "$(has "$W/planer.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
+# that of another core: what it has there stays while the first core runs programs (until 25.12.2026 the first core cleared the
+# marks 32 KiB down in every stack, also where they were in use)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler planer-tief" "/bin/busybox sleep 3" > "$W/tief.log" 2>&1
+check "scheduler stack of another core: 40 KiB of it stay what they were" "$(has "$W/tief.log" "[test] Stapel des Planers auf Kern 1, 40 KiB tief: heil")"
 
 # --- 4. hanging kernel: the TCO watchdog restarts the machine
 t0=$(date +%s)
@@ -87,12 +109,36 @@ check "watchdog: the machine was restarted ($((t1 - t0)) s for start + hang)" "$
 # counter-check: the same, but QEMU ignores what the watchdog does (-action watchdog=none) – the hang then stays
 # for a minute: the restart above came from the watchdog
 QARGS="-global ICH9-LPC.noreboot=false -action watchdog=none" SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
+# it is only as alive as the one it waits for: a core that hangs with the file systems in its hands, while a third one's disk works
+QARGS="-global ICH9-LPC.noreboot=false" SMP=4 WAIT=120 q "$W/test.img" "testfehler warten" > "$W/wdt-wartet.log" 2>&1
+check "watchdog: the first core waits for one that hangs, the disks work on: the machine was restarted" \
+  "$(grep -aq "wartet auf einen, der haengt (Wachhund aktiv)" "$W/wdt-wartet.log" && grep -aq "QEMU-ENDE: selbst" "$W/wdt-wartet.log" && ! grep -aq "\[panik\]" "$W/wdt-wartet.log"; echo $?)"
 check "watchdog counter-check: without its restart the hang is never ended (it was the watchdog)" "$(grep -aq "haengt mit gesperrten Unterbrechungen" "$W/wdt-aus.log" && grep -aq "QEMU-ENDE: lief noch" "$W/wdt-aus.log"; echo $?)"
 
-# the shipped kernel back into the target directory (the test kernel must not stay there; its mark would be
-# refused by every gate anyway)
-( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release ) >> "$W/build.log" 2>&1
-check "the shipped kernel rebuilt in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"
+# --- 5. no hang: one system call stores 48 MiB on a slow disk (1.5 MB/s), and on the only core no timer interrupt reloads the
+# watchdog (10 s) meanwhile. Each finished request does: until 25.12.2026 the machine was restarted in the middle of the file
+# (noreboot=false: QEMU's watchdog restarts nothing without it, and these checks could not go wrong)
+mke2fs -q -t ext4 "$W/langsam.ext4" 96M
+python3 tools/kern-test/gptimg.py "$W/langsam.img" "ultar-data:linux:$W/langsam.ext4"
+LANGSAM="-global ICH9-LPC.noreboot=false -drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c"
+QARGS=$LANGSAM SMP=1 MEM=1536 WAIT=200 \
+  q "$W/test.img" "/bin/busybox time /bin/busybox dd if=/dev/zero of=/data/gross bs=1M count=48 conv=fsync" > "$W/langsam.log" 2>&1
+s=$(sed -nE 's/.*real[[:space:]]+([0-9]+)m ([0-9]+)\..*/\1 \2/p' "$W/langsam.log" | tail -1 | awk '{ print $1 * 60 + $2 }')
+check "slow disk: storing the file took longer than the watchdog waits (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
+check "slow disk: the machine was not restarted meanwhile" "$(grep -aq "Hardware-Wachhund aktiv" "$W/langsam.log" && grep -aq "QEMU-ENDE: lief noch" "$W/langsam.log"; echo $?)"
+# the same stored by one thread on another processor, while a second one of the program computes on the first: at its next tick that
+# one waits in the kernel for the other to leave it, its interrupts off (one thread of an address space at a time, paging/mark.rs).
+# The first processor reads the keyboard and the network for everybody: until 25.12.2026 they stood still all that time
+QARGS="$LANGSAM -nic user,model=virtio-net-pci" SMP=3 MEM=1536 STEHT="/bin/grossdatei warten /data" EINGABE_LOG="$W/warten.log" \
+  timeout 900 python3 tools/kern-test/eingabe-warten.py "$W/test.img" > "$W/steht.log" 2>&1
+s=$(sed -nE 's/.*GROSSDATEI: GEWARTET ([0-9]+).*/\1/p' "$W/warten.log" | tail -1)
+check "slow disk: the first processor waited for the one that stores longer than the watchdog does (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
+check "slow disk: the machine was not restarted for it" "$(grep -aq "Hardware-Wachhund aktiv" "$W/warten.log" && grep -aq "^ok .*the machine runs on" "$W/steht.log"; echo $?)"
+grep -aE "^(ok  |FAIL)" "$W/steht.log" | sed 's/^/      /'
+check "slow disk: keys and the network reach the other programs while the first processor waits" "$(has "$W/steht.log" "EINGABE-WARTEN: ALLES OK")"
+
+# the test kernel must never lie where the shipped one is looked for
+check "the shipped kernel is still the one in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"
 
 if [ "$fail" = 0 ]; then echo "PANIK-TEST: ALLES OK ($n checks)"; else
   for f in "$W"/*.log; do echo "--- $f"; tail -25 "$f"; done

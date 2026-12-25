@@ -223,6 +223,7 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
         title: "Call".into(),
         minimized: false,
         focused: true,
+        waiting: false,
     }];
     let mut a = app(Lang::En, ThemeKind::Dark, m);
     // the status bar leaves the end free for the compositor's three slots
@@ -235,14 +236,49 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
     assert!(!text.contains("org.ultar"), "never an id: {text}");
     // "Stop" closes the windows of the app that uses the microphone
     assert_eq!(
-        tap(&mut a, &Click::StopSensor(1)),
+        tap(&mut a, &Click::StopSensor("phone".into())),
         vec![Effect::Window(7, WinAction::Close)]
     );
     // nobody records: no room, no section
     a.model.status.signs = Default::default();
     rebuilt(&mut a);
     assert_eq!(ultar_mobile::view::bars::marks_room(&a.model), 0.0);
-    assert!(a.built().node(&Click::StopSensor(0)).is_none());
+    assert!(a
+        .built()
+        .node(&Click::StopSensor("camera".into()))
+        .is_none());
+}
+
+/// A window that opened behind the app in front (nobody asked for it here): "recent apps" in
+/// the navigation bar carries the mark and says it, until the person turned to it.
+#[test]
+fn a_window_that_waits_marks_the_recent_apps() {
+    let window = |id, app: &str, waiting: bool| Window {
+        id,
+        app: app.into(),
+        title: "x".into(),
+        minimized: false,
+        focused: !waiting,
+        waiting,
+    };
+    let mut m = sample(false);
+    m.windows = vec![
+        window(8, "org.ultar.files", true),
+        window(7, "org.ultar.phone", false),
+    ];
+    let mut a = app(Lang::En, ThemeKind::Dark, m);
+    let marked = |a: &mut MobileApp| {
+        let node = a.built().node(&Click::Recents).expect("the button");
+        match a.ui().widget(node) {
+            Some(ultar_ui::widgets::Widget::IconButton(button)) => button.calls,
+            other => panic!("no button: {other:?}"),
+        }
+    };
+    assert!(marked(&mut a));
+    assert!(said(&mut a).contains("Recent apps, a new window is waiting"));
+    a.model.windows[0].waiting = false;
+    rebuilt(&mut a);
+    assert!(!marked(&mut a) && !said(&mut a).contains("is waiting"));
 }
 
 #[test]

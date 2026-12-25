@@ -126,6 +126,8 @@ pub struct Sources {
     pub characters: bool,
     /// Remembered searches and opened results (`search.history`).
     pub history: bool,
+    /// Opened files among them (`privacy.file_history`).
+    pub opened_files: bool,
     /// Arabic matches without regard to vowel marks and letter variants.
     pub arabic_variants: bool,
     /// The helper answers on this device (`agent.state` was seen).
@@ -143,6 +145,7 @@ impl Default for Sources {
             commands: true,
             characters: true,
             history: true,
+            opened_files: true,
             arabic_variants: true,
             helper: false,
         }
@@ -151,7 +154,7 @@ impl Default for Sources {
 
 impl Sources {
     /// The settings the search follows.
-    pub const KEYS: [&'static str; 9] = [
+    pub const KEYS: [&'static str; 10] = [
         "search.source.apps",
         "search.source.store",
         "search.source.settings",
@@ -160,6 +163,7 @@ impl Sources {
         "search.source.commands",
         "search.source.characters",
         "search.history",
+        "privacy.file_history",
         "search.arabic_variants",
     ];
 
@@ -174,6 +178,7 @@ impl Sources {
             "search.source.commands" => &mut self.commands,
             "search.source.characters" => &mut self.characters,
             "search.history" => &mut self.history,
+            "privacy.file_history" => &mut self.opened_files,
             "search.arabic_variants" => &mut self.arabic_variants,
             _ => return false,
         };

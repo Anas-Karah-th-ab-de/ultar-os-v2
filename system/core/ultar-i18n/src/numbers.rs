@@ -51,9 +51,14 @@ pub struct Separators {
     pub decimal: char,
 }
 
-/// Separators of a language (`group` / `decimal` in its `lang.toml`). Arabic with Western digits
-/// uses `1,234.5` like English (CLDR `ar`, `latn`).
+/// Separators of a language (`group` / `decimal` in its `lang.toml`), or those the person chose
+/// (`region.format.numbers`). Arabic with Western digits uses `1,234.5` like English (CLDR `ar`,
+/// `latn`).
 pub fn separators(lang: Lang) -> Separators {
+    #[cfg(feature = "std")]
+    if let Some(chosen) = crate::session::separators() {
+        return chosen;
+    }
     lang.info().separators
 }
 

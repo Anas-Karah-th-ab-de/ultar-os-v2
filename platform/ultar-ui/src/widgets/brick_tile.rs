@@ -29,13 +29,9 @@ pub(super) fn paint_tile(
         p.fill(rect, Some(Radius::Control), bg);
     }
     let gap = Space::S4.points();
-    // The symbol grows and shrinks with the tile (a dock may be higher or lower than the bar):
-    // a pointer target inside a touch target.
-    let side = size::TARGET_POINTER_MIN * rect.w.min(rect.h) / size::TARGET_TOUCH_MIN;
-    let top = rect.y + (rect.h - side - gap - DOT) / 2.0;
-    let square = Rect::new(rect.x + (rect.w - side) / 2.0, top, side, side);
+    let square = symbol_square(rect);
     super::app_symbol::paint(p, square, icon);
-    let below = top + side + gap;
+    let below = square.bottom() + gap;
     if active {
         let width = Space::S16.points();
         let bar = Rect::new(rect.x + (rect.w - width) / 2.0, below, width, DOT);
@@ -55,6 +51,19 @@ pub(super) fn paint_tile(
             p.fill(r, Some(Radius::Round), dot);
         }
     }
+}
+
+/// Where a tile's symbol is, with room for the dots below it. It grows and shrinks with the
+/// tile (a dock may be higher or lower than the bar): a pointer target inside a touch target.
+fn symbol_square(rect: Rect) -> Rect {
+    let side = size::TARGET_POINTER_MIN * rect.w.min(rect.h) / size::TARGET_TOUCH_MIN;
+    let top = rect.y + (rect.h - side - Space::S4.points() - DOT) / 2.0;
+    Rect::new(rect.x + (rect.w - side) / 2.0, top, side, side)
+}
+
+/// The mark of something that waits ([`super::Brick::calls`]) on the tile's symbol.
+pub(super) fn paint_call(p: &mut Painter<'_>, rect: Rect, v: &Visual) {
+    style::call_mark(p, (rect, symbol_square(rect)), v);
 }
 
 /// The app grid's cell: the tile (touch size, at rest) at the top, the name below.

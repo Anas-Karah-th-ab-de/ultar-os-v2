@@ -31,8 +31,8 @@ pub mod item {
 impl Editor {
     /// The clipboard holds another device's entry (`Some`) or not; the menu follows.
     pub fn set_paste_from(&mut self, from: Option<PasteFrom>) -> Result<(), UiError> {
-        if self.paste_from != from {
-            self.paste_from = from;
+        if self.tools.paste_from != from {
+            self.tools.paste_from = from;
             self.set_menu()?;
         }
         Ok(())
@@ -41,7 +41,7 @@ impl Editor {
     /// The menu of the text as it is now (selection, clipboard).
     pub fn text_menu(&self) -> Menu {
         let tr = self.ui.translator();
-        let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
+        let ctrl = |k: &str| Label::shortcut(tr, &format!("Ctrl+{k}"));
         let selected = self.doc.selection().is_some();
         let mut cut = MenuItem::new(item::CUT, Label::key("ui.edit.cut")).shortcut(ctrl("X"));
         let mut copy = MenuItem::new(item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));
@@ -50,7 +50,7 @@ impl Editor {
             copy = copy.disabled();
         }
         let mut items = vec![cut, copy];
-        match &self.paste_from {
+        match &self.tools.paste_from {
             Some(from) => {
                 let paste = Label::key_with("ui.edit.paste_from", &[("device", &from.device)]);
                 items.push(

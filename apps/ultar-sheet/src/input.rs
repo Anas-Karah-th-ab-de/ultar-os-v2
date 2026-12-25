@@ -10,8 +10,6 @@ use ultar_ui::event::{Action, Event, Key, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::ui::UiError;
 
-/// Two presses within this time on one cell are a double click.
-const DOUBLE_CLICK: Duration = Duration::from_millis(450);
 /// A finger that moves further than this many points scrolls instead of selecting.
 const TOUCH_SLOP: f32 = 8.0;
 
@@ -37,7 +35,7 @@ pub enum Drag {
 impl SheetApp {
     /// `true` while the grid has the keyboard (keys then bypass the widgets).
     pub fn grid_focused(&self) -> bool {
-        self.ask.is_none()
+        !self.asking()
             && self.state == State::Ready
             && self.ui.focused().is_some()
             && self.ui.focused() == self.nodes.grid
@@ -51,8 +49,11 @@ impl SheetApp {
             return Ok(());
         };
         self.pointer.mods = modifiers;
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
+        }
+        if key == Key::F(7) {
+            return self.run(crate::cmd::Cmd::Spell);
         }
         let ctrl = modifiers.ctrl || modifiers.meta;
         if !self.grid_focused() {
@@ -72,6 +73,7 @@ impl SheetApp {
                 Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'h') => {
                     return self.open_find(true)
                 }
+                Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'p') => return self.open_print(),
                 _ => return Ok(()),
             }
         }
@@ -91,6 +93,7 @@ impl SheetApp {
             Fx::Save => return self.save(crate::ask::Then::Nothing),
             Fx::Find => return self.open_find(false),
             Fx::Replace => return self.open_find(true),
+            Fx::Print => return self.open_print(),
             Fx::FormulaBar => {
                 if let Some(f) = self.nodes.formula {
                     self.ui.focus(f)?;
@@ -102,7 +105,7 @@ impl SheetApp {
 
     /// Clipboard text that arrived.
     pub fn pasted(&mut self, text: &str) -> Result<(), UiError> {
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
         }
         self.core.paste(text);
@@ -135,7 +138,7 @@ impl SheetApp {
 
     /// A pointer event (the widgets saw it too): selection, resizing and scrolling.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
         }
         match event {
@@ -198,10 +201,12 @@ impl SheetApp {
             }
             Hit::Cell(r, c) => {
                 let now = Instant::now();
+                // the person's time of a double click (`accessibility.double_click_ms`)
+                let most = Duration::from_millis(u64::from(self.ui.double_click_ms()));
                 let double = self
                     .pointer
                     .last_click
-                    .is_some_and(|(t, at)| at == (r, c) && now.duration_since(t) < DOUBLE_CLICK);
+                    .is_some_and(|(t, at)| at == (r, c) && now.duration_since(t) <= most);
                 if shift {
                     self.core.sel.extend_to(r, c);
                 } else {
@@ -283,9 +288,12 @@ impl SheetApp {
         self.pointer.drag = Drag::None;
     }
 
-    /// Wheel: rows (columns with Shift).
+    /// Wheel: rows (columns with Shift). A touchpad turns it by parts of a row; they add up.
     fn scroll(&mut self, lines: f32) -> Result<(), UiError> {
-        let n = (lines * 3.0).round() as i64;
+        let all = self.pointer.turned + lines * 3.0;
+        let whole = all.round();
+        self.pointer.turned = if all.is_finite() { all - whole } else { 0.0 };
+        let n = whole as i64;
         self.scroll_by(
             if self.pointer.mods.shift { 0 } else { n },
             if self.pointer.mods.shift { n } else { 0 },
@@ -320,7 +328,7 @@ impl SheetApp {
                 self.pointer.drag = Drag::ColSize(c, pos.x, w);
             }
             Hit::RowEdge(r) => {
-                let h = row_points(self.core.book.sheet(), r, true);
+                let h = row_points(self.core.book.sheet(), r, self.core.touch);
                 self.pointer.drag = Drag::RowSize(r, pos.y, h);
             }
             _ => self.pointer.drag = Drag::Finger(pos, pos, false, hit),
@@ -337,19 +345,15 @@ impl SheetApp {
                     return Ok(());
                 }
                 // drag the content: the finger moves up, the sheet moves up (rows go on)
-                let row_h = row_points(self.core.book.sheet(), self.core.first.0, true).max(1.0);
-                let dy = ((last.y - pos.y) / row_h).trunc() as i64;
-                let col_w = col_points(self.core.book.sheet(), self.core.first.1).max(1.0);
-                let sign = if self.core.book.sheet().rtl {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let dx = (sign * (last.x - pos.x) / col_w).trunc() as i64;
-                let moved = Point::new(
-                    if dx != 0 { pos.x } else { last.x },
-                    if dy != 0 { pos.y } else { last.y },
-                );
+                let (sheet, (row, col)) = (self.core.book.sheet(), self.core.first);
+                let row_h = row_points(sheet, row, self.core.touch).max(1.0);
+                let dy = ((last.y - pos.y) / row_h).round();
+                let sign = if sheet.rtl { -1.0 } else { 1.0 };
+                let col_w = sign * col_points(sheet, col).max(1.0);
+                let dx = ((last.x - pos.x) / col_w).round();
+                // what is beside whole rows and columns counts with the finger's next step
+                let moved = Point::new(last.x - dx * col_w, last.y - dy * row_h);
+                let (dy, dx) = (dy as i64, dx as i64);
                 self.pointer.drag = Drag::Finger(start, moved, true, hit);
                 if dy != 0 || dx != 0 {
                     self.scroll_by(dy, dx)?;

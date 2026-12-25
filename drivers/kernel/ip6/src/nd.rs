@@ -38,8 +38,10 @@ pub struct Advert {
     pub lifetime: u16,
     /// preference (RFC 4191): 1 high, 0 medium, -1 low
     pub preference: i8,
-    /// addresses are given by DHCPv6 (this kernel has no client for it; shown only)
+    /// addresses are given by DHCPv6 (`dhcp6`)
     pub managed: bool,
+    /// DHCPv6 has other things to say: name servers
+    pub other: bool,
     /// Ethernet address of the router
     pub mac: Option<[u8; 6]>,
     /// MTU of the link
@@ -150,6 +152,7 @@ fn advert(h: &Head, m: &[u8]) -> Option<Advert> {
             _ => 0,
         },
         managed: f[5] & 0x80 != 0,
+        other: f[5] & 0x40 != 0,
         mac: mac_of(&opts, 1),
         ..Advert::default()
     };

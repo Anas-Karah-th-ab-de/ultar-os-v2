@@ -63,14 +63,16 @@ pub fn build(checked: &Checked, key: &DevKey) -> Result<PathBuf, AppError> {
     result
 }
 
-/// Asks the launcher to install `package` (it verifies the signature against the device's
-/// trusted keys). Answers the installed app id.
+/// Asks the launcher to install `package`, which this device built and signed with `key`: it
+/// takes one of the publisher `local` after an administrator's yes, and no other. Answers the
+/// installed app id.
 #[cfg(feature = "bus")]
-pub fn install(bus: &ultar_bus::Client, package: &Path) -> Result<String, AppError> {
+pub fn install(bus: &ultar_bus::Client, package: &Path, key: &DevKey) -> Result<String, AppError> {
     use ultar_bus::messages::launcher;
     use ultar_bus::{BusError, ErrorCode};
-    let call = launcher::Install {
+    let call = launcher::InstallMade {
         package: package.display().to_string(),
+        key: key.public_hex.clone(),
     };
     match bus.call(&call, std::time::Duration::from_secs(60)) {
         Ok(reply) => Ok(reply.app),
@@ -82,6 +84,13 @@ pub fn install(bus: &ultar_bus::Client, package: &Path) -> Result<String, AppErr
                 ErrorCode::UnknownService | ErrorCode::UnknownMethod | ErrorCode::ServiceGone,
             ),
         ) => Err(AppError::NoLauncher),
+        Err(BusError::Remote(ErrorCode::Service(launcher::ERROR_DECLINED))) => {
+            Err(AppError::Declined)
+        }
+        Err(BusError::Remote(ErrorCode::Service(launcher::ERROR_NAME_TAKEN))) => {
+            let (name, offer) = crate::kit::name_taken(package);
+            Err(AppError::NameTaken { name, offer })
+        }
         Err(_) => Err(AppError::Refused),
     }
 }

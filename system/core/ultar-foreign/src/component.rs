@@ -1,7 +1,7 @@
 //! The component „Linux-Programme“ (with Wine: „Windows-Programme“): the Linux area as a
 //! signed component, installed from a drive or the person's areas (where the Ultar Store
 //! puts its downloads) and unpacked by the service into `<root>/linux`
-//! (`docs/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
+//! (`docs/archiv/integration/ultar-foreign.md`, „Der Linux-Bereich als Komponente“).
 //!
 //! A component is two files side by side:
 //!
@@ -353,10 +353,11 @@ pub enum Updated {
     Cancelled,
 }
 
-/// The confirmation text.
-fn confirm_text(found: &Found) -> Text {
+/// The confirmation text (`room`: [`crate::memory::ROOM`]).
+fn confirm_text(found: &Found, room: &Path) -> Text {
     let part = &found.manifest.component;
-    Text {
+    let small = !part.android.is_empty() && crate::memory::small_heap(room);
+    let text = Text {
         key: if !part.android.is_empty() {
             "foreign.confirm.runtime.android"
         } else if choose::has_windows(part) {
@@ -369,7 +370,8 @@ fn confirm_text(found: &Found) -> Text {
             TextArg::Verbatim(found.manifest.version.clone()),
             TextArg::Verbatim(found.signer.chars().take(64).collect()),
         ],
-    }
+    };
+    crate::memory::asked(text, small)
 }
 
 /// Who asked for an update and for what.
@@ -437,7 +439,7 @@ fn update_in(
         return Err(Failure::Space);
     }
     jobs::step(client, job, Step::Confirm, 5, Vec::new());
-    if !jobs::confirm(client, caller, confirm_text(&found))? {
+    if !jobs::confirm(client, caller, confirm_text(&found, &ctx.room))? {
         return Ok(Updated::Cancelled);
     }
     let progress = |step, percent| jobs::step(client, job, step, percent, Vec::new());

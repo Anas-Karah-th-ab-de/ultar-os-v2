@@ -124,6 +124,32 @@ fn a_stream_that_stands_still_is_noticed() {
 }
 
 #[test]
+fn a_card_that_begins_again_lets_the_places_count_on() {
+    use crate::{Pos, LEAD, RING};
+    let ring = RING as u64;
+    let mut p = Pos::default();
+    p.advance(40_000);
+    // output: the program was ahead; its sound goes on behind the silence, where the card is in the ring
+    p.sw = 50_000;
+    let mut out = p.again();
+    assert_eq!((out.hw, out.sw), (ring, 50_000));
+    assert_eq!(out.advance(4_096), (0, 4_096));
+    assert_eq!(out.behind(), Some(4_096));
+    assert_eq!(out.sw, ring + 4_096 + LEAD);
+    // input: what was not recorded comes as silence, at most what the ring holds
+    p.sw = 20_000;
+    let mut inn = p.again();
+    assert_eq!(inn.ready(), RING - 20_000);
+    p.sw = 0;
+    assert_eq!(p.again().ready(), LEAD as usize);
+    // at the very end of the ring nothing is skipped
+    let mut full = Pos::default();
+    full.advance(40_000);
+    full.advance(0);
+    assert_eq!(full.again().hw, ring);
+}
+
+#[test]
 fn ac97_change_of_entry_between_the_two_registers() {
     use crate::{ac97_look, AC97_PART};
     use std::cell::Cell;
@@ -149,4 +175,22 @@ fn ac97_change_of_entry_between_the_two_registers() {
         n.get()
     };
     assert!(ac97_look(civ, || full) < crate::RING as u32);
+}
+
+#[test]
+fn the_place_of_the_streams_is_told_in_frames_and_a_late_writer_lands_behind_the_silence() {
+    use crate::{place, Pos, LEAD};
+    let at = |hw, sw| {
+        let mut p = Pos::default();
+        (p.hw, p.sw) = (hw, sw);
+        p
+    };
+    // 60 ms queued; 10 ms of the microphone wait
+    assert_eq!(
+        place(at(19_200, 30_720), at(19_200, 17_280)),
+        [7_680, 4_800, 4_800, 4_320]
+    );
+    // the writer fell behind: what comes next sounds after the silence put in front of it
+    let [next, played, ..] = place(at(19_200, 9_600), Pos::default());
+    assert_eq!((next - played, played), (LEAD / 4, 4_800));
 }

@@ -13,6 +13,8 @@ media.count = {index} von {count}
 media.loading = Wird geöffnet …
 media.empty.title = Nichts abzuspielen
 media.empty.message = Öffne eine Ton- oder Videodatei aus „Dateien“.
+media.empty.choose = Öffne eine Ton- oder Videodatei – hier oder aus „Dateien“.
+media.open = Öffnen…
 media.error.title = Diese Datei kann nicht abgespielt werden
 media.error.missing = Die Datei gibt es nicht mehr.
 media.error.denied = Für diese Datei fehlt die Berechtigung.
@@ -33,7 +35,10 @@ media.list.choose = Wiedergabeliste
 media.list.folder = Dieser Ordner
 media.list.save = Liste speichern
 media.list.base = Liste
-media.list.count = {count} Dateien
+media.list.count = { $count ->
+    [one] Eine Datei
+   *[other] { $count } Dateien
+}
 media.shuffle.on = Zufällige Reihenfolge: an
 media.shuffle.off = Zufällige Reihenfolge: aus
 media.repeat.off = Wiederholen: aus

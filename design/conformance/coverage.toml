@@ -1,4 +1,4 @@
-# Design conformance coverage: every action of docs/ui/CLICKS.md and where it is implemented.
+# Design conformance coverage: every action of docs/referenz/CLICKS.md and where it is implemented.
 # status: ok | different | missing | dead.  `test` names the automated test that proves ok/different.
 # Checked by tools/design-conformance/static_checks.py (every CLICKS action listed, no stale entry).
 
@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -129,7 +129,7 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "ok"
 impl = "platform/ultar-ui/src/widgets/tabs.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:8"
+boards = "Bricks:8, TasksPerformance:4, TasksPerformancePhone:4"
 note = "click/arrows (RTL mirrored)/Home/End ok; tabs as wide as their labels, strip 327.6 (board 327.7)"
 
 [action."sheet.close"]
@@ -178,7 +178,7 @@ note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/sheets.rs + src/app/desktop/topics.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "CalendarSheet:3"
+boards = "CalendarSheet:3, CallHereOutput:1, CallHereVideo:1"
 note = "gone here and at the service (notify.dismiss); notify.dismissed removes it"
 
 [action."cal.month"]
@@ -720,7 +720,7 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneInCall:1"
+boards = "CallHereOutput:1, PhoneInCall:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.output"]
@@ -769,14 +769,14 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneInCall:1"
+boards = "CallHereOutput:1, PhoneInCall:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.decline"]
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneIncoming:1"
+boards = "CallHereVideo:1, PhoneIncoming:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.decline.msg"]
@@ -790,7 +790,7 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneIncoming:1"
+boards = "CallHereVideo:1, PhoneIncoming:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."projection.mode"]
@@ -1010,11 +1010,11 @@ test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.lid"]
-status = "different"
-impl = "apps/ultar-settings"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+note = "withheld: the kernel reports no lid and cannot put the device to sleep; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 [action."display.resolution"]
 status = "different"
 impl = "apps/ultar-settings"
@@ -1220,45 +1220,45 @@ boards = "AppGrid:1"
 note = "the Store's removal dialog (store://app/<id>?action=remove; the Store holds the uninstall right); disabled for base apps"
 
 [action."display.autobrightness"]
-status = "different"
-impl = "apps/ultar-settings + settingsd display.auto_brightness (needs sensors)"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "CompactDisplay:1"
-note = "new settingsd key display.auto_brightness"
+note = "withheld: the kernel reports no light sensor; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 
 [action."mobile.app"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/app_home.rs + src/model/home.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/{clicks,arrange}.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactHome:7"
+boards = "CompactHome:7, CompactHomeLow:16"
 note = "tap starts the app full screen (compositor phone mode); long press: menu Open, favourites, move earlier/later, new folder, into/out of a folder (kept per person); moving by dragging, Details in the Store and Remove app are not in the phone shell (Store/Settings)"
 
 [action."mobile.apps"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/view/all.rs + src/app_home.rs"
 test = "platform/ultar-mobile/tests/arrange.rs"
-boards = "CompactHome:1"
+boards = "CompactHome:1, CompactHomeLow:1"
 note = "the button beside the page dots opens All apps (every app by name, also favourites and folders); a swipe up on home still opens the search"
 
 [action."mobile.home"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/search.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactHome:1"
+boards = "CompactHome:1, CompactHomeLow:1"
 note = "finds apps as one types; the on-screen keyboard is the input method's"
 
 [action."mobile.status"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -1342,8 +1342,8 @@ note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no imple
 status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CompactMeshIncoming:1, MeshIncoming:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.back"]
 status = "ok"
@@ -1363,8 +1363,8 @@ note = "SettingsMeshReason: a device the mesh refused (mesh.relay v2) shows its 
 status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CompactMeshIncoming:1, MeshIncoming:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.device"]
 status = "ok"
@@ -1448,21 +1448,21 @@ status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.cancel"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.target"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:2, MeshSend:3"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.toggle"]
 status = "ok"
@@ -1642,16 +1642,16 @@ note = ""
 # 4.1c – the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026)
 [action."camera.mode"]
 status = "different"
-impl = "apps/ultar-camera/src/app.rs (Tabs camera.mode)"
-test = "apps/ultar-camera/tests/{window,video_sound}.rs"
+impl = "apps/ultar-camera/src/app_bar.rs (Tabs camera.mode; beside the picture a Select)"
+test = "apps/ultar-camera/tests/{window,video_sound,lens}.rs"
 boards = "CameraMic:3, CompactCameraMic:3"
-note = "click proven; the app has a fourth tab (QR code) and draws tabs, not round radio buttons"
+note = "click proven; the app has a fourth choice (codes), and its pills have the corners of the toolkit"
 [action."camera.record"]
-status = "different"
-impl = "apps/ultar-camera/src/app.rs (button camera.record / camera.stop), app_work.rs begin_recording"
-test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video)"
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter; camera.record / camera.stop), app_work.rs begin_recording"
+test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video), platform/ultar-ui/tests/shutter.rs"
 boards = "CameraMic:1, CompactCameraMic:1"
-note = "click proven (question, then recording; after no the line says \"video without sound\"); the button is a text button, not the round red one of the board"
+note = "click proven (question, then recording; after no the line says \"video without sound\")"
 [action."perm.allow"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
@@ -2219,3 +2219,1330 @@ impl = "apps/ultar-phone/src/view/contacts.rs (card, remove dialog) + src/app_co
 test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
 boards = "PhoneContacts:1"
 note = "asks first; calls stay in the history"
+
+# personen-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/personen.py)
+[action."desk.leave.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/leave.rs, platform/ultar-desktop/src/shell/leave.rs"
+test = "platform/ultar-desktop/tests/leave.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; has the focus, Escape does the same"
+
+[action."desk.leave.confirm"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/leave.rs, platform/ultar-desktop/src/model/leave.rs, system/core/ultar-launcher/src/people"
+test = "platform/ultar-desktop/tests/{leave,leave_windows,e2e_person}.rs, tools/personen-e2e/tests/personen_e2e.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; without open apps nobody is asked; the windows are asked to close first"
+
+[action."login.name"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs (heading), platform/ultar-desktop/src/app/lock_carry.rs, platform/ultar-lock-core/src/session.rs (asks_name, name_typed)"
+test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/src/session.rs"
+boards = "LoginByName:1"
+note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
+
+[action."mobile.leaving.anyway"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.leaving.stay"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.power.cancel"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.power.signout"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/model/session.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4; only where somebody else has an account"
+
+[action."mobile.signin.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/lib.rs (back)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.signin.user"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/session.rs (offers_people)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:2"
+note = "Entwurf Welle 4; a locked session offers nobody else"
+# personen-w4: Ende
+
+# werkstatt-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/werkstatt.py)
+[action."backup.again"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.area"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:4, BackupRemove:4, CompactBackup:4"
+note = "Entwurf Welle 4"
+
+[action."backup.back"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1, BackupVersions:1"
+note = "Entwurf Welle 4"
+
+[action."backup.check"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4; damage is told: apps/ultar-backup/tests/vault.rs"
+
+[action."backup.folder"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:2"
+note = "Entwurf Welle 4"
+
+[action."backup.go"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.goon"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.now"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4; by itself: apps/ultar-backup/src/service.rs"
+
+[action."backup.other"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.forget"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4; only what was chosen goes: apps/ultar-backup/tests/vault.rs"
+
+[action."backup.others.keep"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.remove"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:2, BackupRemove:2, CompactBackup:2"
+note = "Entwurf Welle 4"
+
+[action."backup.place"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:2"
+note = "Entwurf Welle 4"
+
+[action."backup.quit"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.restore"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:1"
+note = "Entwurf Welle 4; own way back, apps/ultar-backup/src/back.rs"
+
+[action."backup.settings"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4; launcher.start settings://backup with the token of the press"
+
+[action."backup.setup"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.stop"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.version"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:2"
+note = "Entwurf Welle 4"
+
+[action."backup.versions"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.words"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.build"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.check"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.install"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.project"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.rename"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state,kit,package}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs, tools/werkstatt-e2e/tests/names.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."kit.code"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.field"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:3"
+note = "Entwurf Welle 4"
+
+[action."kit.find"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import.leave"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import.take"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.save"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.scan"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
+test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.scan.stop"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
+test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitScan:1"
+note = "Entwurf Welle 4"
+
+[action."spell.close"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.ignore"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.skip"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.take"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:2, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+# werkstatt-w4: Ende
+
+[action."mobile.page"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (dots), src/view/fit.rs (rows of a page)"
+test = "platform/ultar-mobile/tests/home_heights.rs, platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHomeLow:2"
+note = "Entwurf Welle 4; the pages follow the rows that stand above the favourites"
+
+[action."mobile.recents"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/view/recents.rs"
+test = "platform/ultar-mobile/tests/clicks.rs, platform/ultar-mobile/tests/e2e.rs"
+boards = "CompactHomeLow:1"
+note = "Entwurf Welle 4; the navigation bar every screen has"
+
+[action."mobile.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/app.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHomeLow:1"
+note = "Entwurf Welle 4; the navigation bar every screen has"
+
+# leistung-w4: Ende
+
+[action."network.share"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the row says how it stands or what is in the way"
+
+[action."network.share.port"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the first port until the person has chosen one"
+
+[action."network.share.lan"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; this device itself stays out of reach either way"
+
+[action."network.share.start"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; off: sharing ends with the device"
+
+[action."network.share.password"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; read from the network service only when asked for"
+
+[action."network.share.wifi"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a dialog with name and password; what is empty stays"
+
+[action."network.share.band"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a Wi-Fi card only"
+
+# verbund-w4: Anfang (Tafeln: design/entwuerfe/verbund.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+
+[action."call.output"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/calls.rs; the sound server switches (audio.set_output)"
+test = "platform/ultar-desktop/tests/calls.rs"
+boards = "CallHereOutput:1"
+note = "Entwurf Welle 4; only with more than one output on this computer"
+
+[action."remote.fullscreen"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running)"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.keyboard"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/app/"
+test = "apps/ultar-remote/tests/touch.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4; only after a finger touched the window; what is written goes over as text"
+
+[action."remote.keys"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/keys.rs"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.quality"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/picture.rs"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.stop"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running)"
+test = "apps/ultar-remote/tests/window.rs, tools/view-e2e/tests/view_e2e"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."view.allow"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
+boards = "ViewIncoming:1, ViewIncomingMany:1"
+note = "Entwurf Welle 4; the phone shows its whole screen only"
+
+[action."view.deny"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs"
+boards = "ViewIncoming:1, ViewIncomingMany:1"
+note = "Entwurf Welle 4; has the focus; no answer counts as this"
+
+[action."view.stop"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/watched.rs, src/ports/bus_mesh.rs (ViewStop); platform/ultar-mobile/src/view/watched.rs"
+test = "platform/ultar-desktop/tests/watched.rs, platform/ultar-mobile/tests/watched.rs"
+boards = "CompactViewWatched:1, ViewWatched:1"
+note = "Entwurf Welle 4; the pill of both shells"
+
+[action."view.what"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs (what_it_sees), platform/ultar-dialog-core/src/share.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
+boards = "ViewIncoming:3, ViewIncomingMany:6"
+note = "Entwurf Welle 4; cards up to three windows, more of them one line each"
+
+# verbund-w4: Ende
+
+# kamera-w4: Anfang (Tafeln: design/entwuerfe/kamera.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+
+[action."camera.copy"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (code_action)"
+test = "apps/ultar-camera/tests/codes.rs (a_bar_code_is_read_and_copied)"
+boards = "CameraCodeBar:1, CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4; never offered where a password or a pairing stands in the code"
+
+[action."camera.gallery"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_gallery.rs"
+test = "apps/ultar-camera/tests/gallery.rs"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; on a phone the symbol alone"
+
+[action."camera.net.join"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (to_settings)"
+test = "apps/ultar-camera/tests/codes.rs (a_network_goes_to_settings_and_its_password_nowhere_else)"
+boards = "CameraCodeNet:1"
+note = "Entwurf Welle 4; Settings ask before anything is joined"
+
+[action."camera.next"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (build_next), app_work.rs (next_camera)"
+test = "apps/ultar-camera/tests/lens.rs (another_camera_takes_over_while_the_first_still_runs)"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; only with more than one camera"
+
+[action."camera.open"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (build_question)"
+test = "apps/ultar-camera/tests/codes.rs (a_web_address_opens_after_the_persons_yes)"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4"
+
+[action."camera.open.no"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs"
+test = "apps/ultar-camera/tests/codes.rs (no_and_escape_open_nothing)"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4; has the focus"
+
+[action."camera.open.yes"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (follow); src/bin/ultar-camera.rs (launcher.resolve, launcher.start)"
+test = "apps/ultar-camera/tests/codes.rs"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4"
+
+[action."camera.shoot"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter), app_work.rs (shoot)"
+test = "apps/ultar-camera/tests/window.rs, lens.rs"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; pressed again it stops the self-timer"
+
+[action."camera.timer"]
+status = "ok"
+impl = "apps/ultar-camera/src/timer.rs, app_work.rs (count_down)"
+test = "apps/ultar-camera/tests/lens.rs (the_self_timer_counts_and_then_takes_the_photo)"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; the seconds stand in the picture, 40 % of its shorter side"
+
+[action."camera.zoom"]
+status = "ok"
+impl = "apps/ultar-camera/src/zoom.rs, app_input.rs (keys, wheel), fingers.rs"
+test = "apps/ultar-camera/tests/lens.rs (the_middle_of_the_picture_is_shown_and_taken)"
+boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraPhoto:3"
+note = "Entwurf Welle 4; a part of the picture, no lens"
+
+[action."net.code.cancel"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4; has the focus for an open network"
+
+[action."net.code.connect"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4; one net.join (net.join_hidden for a hidden one)"
+
+[action."net.code.password"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1"
+note = "Entwurf Welle 4; filled in from the code; the state never holds it"
+
+[action."net.code.remember"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4"
+
+# kamera-w4: Ende
+
+# text-w4: text from pictures and blacking out (5.2b, 5.7; drafts of wave 4, design/entwuerfe/texterkennung.py)
+[action."text.scan"]
+status = "ok"
+impl = "apps/ultar-files/src/view/items.rs (menu), src/update.rs (scannable), src/app/text.rs (scan_text)"
+test = "apps/ultar-files/tests/scan_text.rs"
+boards = "FilesTextMenu:1"
+note = "Entwurf Welle 4"
+
+[action."text.line"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Line); in a picture apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:4, FilesText:4, ImagesText:4"
+note = "Entwurf Welle 4"
+
+[action."text.copy"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::All), apps/ultar-pdf/src/app_text.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.table"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Table), system/core/ultar-bus/src/messages/ocr.rs (table)"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/text.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.close"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.stop"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfBlack:1, PdfBlackAsk:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.scan"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs, apps/ultar-office/src/pdfedit (hidden text)"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.save"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs, src/edit_save.rs (save)"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.mark"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:6, PdfTextReading:4"
+note = "Entwurf Welle 4; a drag over the page, not single buttons"
+
+[action."images.text"]
+status = "ok"
+impl = "apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-images/tests/text.rs"
+boards = "CompactImagesBlack:1, ImagesText:1"
+note = "Entwurf Welle 4"
+
+[action."black.start"]
+status = "ok"
+impl = "apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-images/tests/black.rs"
+boards = "ImagesText:1"
+note = "Entwurf Welle 4"
+
+[action."black.mark"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:4, PdfBlack:6, PdfBlackAsk:4"
+note = "Entwurf Welle 4"
+
+[action."black.go"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs (black_out)"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.discard"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.yes"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-office/src/pdfedit/redact.rs"
+test = "apps/ultar-pdf/tests/black.rs"
+boards = "PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.no"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs"
+test = "apps/ultar-pdf/tests/black.rs"
+boards = "PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."camera.tone"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (build_look), app_input.rs (chosen), scan/enhance.rs"
+test = "apps/ultar-camera/tests/window.rs"
+boards = "CameraDocument:1, CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.text"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (read_sheet)"
+test = "apps/ultar-camera/tests/text.rs"
+boards = "CameraDocument:1, CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.discard"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_input.rs (pressed), app_text.rs (Document::clear)"
+test = "apps/ultar-camera/tests/window.rs"
+boards = "CameraDocument:1"
+note = "Entwurf Welle 4"
+
+[action."camera.finish"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (finish), pdf.rs"
+test = "apps/ultar-camera/tests/{text,window}.rs"
+boards = "CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.finish.now"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (finish)"
+test = "apps/ultar-camera/tests/text.rs (nobody_has_to_wait_for_the_text)"
+boards = "CameraDocument:1"
+note = "Entwurf Welle 4"
+
+# text-w4: Ende
+
+# medien-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/medien.py)
+[action."editor.alltabs"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs (in_sight, open_all)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.closing"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
+test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
+boards = "EditorClosing:3"
+note = "Entwurf Welle 4"
+
+[action."editor.find"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/dialog.rs"
+test = "apps/ultar-editor/tests/find.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.new"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/clicks.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.newtab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4; an untouched new document gives its tab"
+
+[action."editor.open"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
+test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (save)"
+test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
+boards = "EditorClosing:1, EditorTabs:1, PrintDialog:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save.as"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
+test = "apps/ultar-editor/tests/{find,window}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.spell"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-editor/tests/spell.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.step"]
+status = "ok"
+impl = "apps/ultar-editor/src/app.rs (actions)"
+test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
+boards = "EditorClosing:2, EditorTabs:2"
+note = "Entwurf Welle 4"
+
+[action."editor.tab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorClosing:3, EditorTabs:7"
+note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
+
+[action."editor.tabclose"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
+test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
+boards = "EditorClosing:3, EditorTabs:3"
+note = "Entwurf Welle 4; the last tab closes the window"
+
+[action."images.actual"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Actual"
+
+[action."images.background"]
+status = "ok"
+impl = "apps/ultar-images/src/app_wall.rs"
+test = "apps/ultar-images/tests/wall.rs"
+boards = "ImagesMore:1"
+note = "shell.wallpaper; the desktop side: platform/ultar-desktop/tests/e2e_wallpaper.rs"
+
+[action."images.cut"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "Command::Cut"
+
+[action."images.cut.apply"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Apply"
+
+[action."images.cut.cancel"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Cancel"
+
+[action."images.cut.frame"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "pointer, finger and arrow keys"
+
+[action."images.cut.ratio"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "crop::Ratio"
+
+[action."images.cut.turn"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Turn"
+
+[action."images.cut.whole"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Whole"
+
+[action."images.fit"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Fit"
+
+[action."images.leave.cancel"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Cancel"
+
+[action."images.leave.drop"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Drop"
+
+[action."images.leave.save"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/pick.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Save; the window goes once the file is whole"
+
+[action."images.more"]
+status = "ok"
+impl = "apps/ultar-images/src/app_more.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "only what can be done now"
+
+[action."images.next"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1, ImagesShow:1"
+note = "also arrow keys and Page Down; during the show ShowCommand::Next"
+
+[action."images.open"]
+status = "ok"
+impl = "apps/ultar-images/src/app_files.rs"
+test = "apps/ultar-images/tests/pick.rs"
+boards = "ImagesEmpty:1, ImagesMore:1"
+note = "launcher.pick; the folder of the file is looked for meanwhile"
+
+[action."images.prev"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1, ImagesShow:1"
+note = "also arrow keys and Page Up; during the show ShowCommand::Prev"
+
+[action."images.print"]
+status = "ok"
+impl = "apps/ultar-images/src/app_print.rs"
+test = "apps/ultar-images/tests/print.rs"
+boards = "ImagesMore:1"
+note = "the dialog of ultar-printing"
+
+[action."images.save"]
+status = "ok"
+impl = "apps/ultar-images/src/app_files.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "launcher.save_begin; coded and written apart"
+
+[action."images.show"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesMore:1"
+note = "Command::Show"
+
+[action."images.show.end"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "ShowCommand::End"
+
+[action."images.show.pause"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "ShowCommand::Pause"
+
+[action."images.show.time"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "TIMES"
+
+[action."images.stop"]
+status = "ok"
+impl = "apps/ultar-images/src/load.rs"
+test = "apps/ultar-images/tests/files.rs"
+boards = "ImagesOpening:1"
+note = "the helper process that paints drawings is ended (ultar-apart)"
+
+[action."images.turn"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Turn"
+
+[action."images.undo"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "menu, Ctrl+Z and the toast"
+
+[action."images.zoom"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:2, ImagesMore:2"
+note = "Command::ZoomOut, Command::ZoomIn"
+
+[action."media.jump"]
+status = "ok"
+impl = "apps/ultar-media/src/app_bar.rs (jump), app.rs (seek_by)"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaListPhone:2, MediaPictures:2, MediaPicturesPhone:2"
+note = "Entwurf Welle 4; also the arrow keys"
+
+[action."media.open"]
+status = "ok"
+impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
+test = "apps/ultar-media/tests/open.rs"
+boards = "MediaEmpty:1"
+note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
+
+[action."pdf.edit"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1, PdfStamped:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_at, hold_drag, hold_key)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; one undo step for all moves in a row"
+
+[action."pdf.hold.corner"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (part_at, sized)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:4, PdfHeldPhone:4"
+note = "Entwurf Welle 4; 44 points for a finger"
+
+[action."pdf.hold.delete"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_delete)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.done"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold_build.rs (held_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.next"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_next, things)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; reaches form fields too"
+
+[action."pdf.hold.size"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_size)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:2, PdfHeldPhone:2"
+note = "Entwurf Welle 4"
+
+[action."pdf.save"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_save.rs (save)"
+test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.cancel"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_action)"
+test = "apps/ultar-pdf/tests/edit.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.field"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (signature_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.go"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
+test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
+boards = "PdfSignField:1, PdfStamped:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.name"]
+status = "ok"
+impl = "apps/ultar-pdf/src/look.rs (signature)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.undo"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
+note = "Entwurf Welle 4"
+
+[action."print.add"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (search, add)"
+test = "apps/ultar-pdf/tests/print.rs, system/services/ultar-print/tests/{process,secure}.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.cancel"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (act)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.color"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.copies"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (copies)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:2, PrintDialogPhone:2"
+note = "Entwurf Welle 4"
+
+[action."print.open"]
+status = "ok"
+impl = "apps/ultar-{editor,doc,sheet,images,pdf}/src (print.rs, app/print.rs, app_print.rs)"
+test = "apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1"
+note = "Entwurf Welle 4; changes not saved yet are printed too"
+
+[action."print.pages"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (parts, ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.printer"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (rows)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.range"]
+status = "ok"
+impl = "apps/ultar-printing/src/pages.rs (parse)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/pages.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; European, Arabic and Persian digits"
+
+[action."print.refuse"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
+
+[action."print.remove"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (forget)"
+test = "system/services/ultar-print/tests/process.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.send"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (print)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.sides"]
+status = "ok"
+impl = "apps/ultar-printing/src/raster.rs (back), apps/ultar-office/src/pwg.rs (Turn)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/raster.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; the backs as PWG 5102.4 asks"
+
+[action."print.trust"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs, system/services/ultar-print/src/work.rs (trust)"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
+
+[action."privacy.time_stamp"]
+status = "ok"
+impl = "system/core/ultar-settingsd (seed privacy) + apps/ultar-settings/src/service/bus.rs + system/services/ultar-docsign (provider.rs)"
+test = "apps/ultar-settings/tests/security_page.rs, system/services/ultar-docsign/tests/stamp.rs"
+boards = "SettingsTimeStamp:1"
+note = "Entwurf Welle 4; delivered empty"
+
+[action."sheet.beyond.ok"]
+status = "ok"
+impl = "apps/ultar-sheet/src/ask.rs"
+test = "apps/ultar-sheet/tests/large.rs"
+boards = "SheetBeyond:1"
+note = "Entwurf Welle 4; Ask::Beyond, Escape is the same answer"
+
+[action."sheet.losses.ok"]
+status = "ok"
+impl = "apps/ultar-sheet/src/losses.rs"
+test = "apps/ultar-sheet/tests/lossy.rs"
+boards = "SheetLosses:1, SheetLossesPhone:1"
+note = "Ask::Lossy; Escape is the same answer"
+
+[action."sheet.losses.show"]
+status = "ok"
+impl = "apps/ultar-sheet/src/build.rs"
+test = "apps/ultar-sheet/tests/lossy.rs"
+boards = "SheetLosses:1, SheetLossesPhone:1"
+note = "Cmd::Losses"
+
+# medien-w4: Ende
+
+# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py)
+
+[action."browser.settings.search"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/protection.rs (add_switch) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs, apps/ultar-web/tests/clicks.rs (menu_settings_and_shortcuts)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4; locked without a filter list, as the engine says it (engine::Filter)"
+
+[action."browser.settings.tor"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.clear"]
+status = "ok"
+impl = "apps/ultar-web/src/app/places.rs (clear_history)"
+test = "apps/ultar-web/tests/clicks.rs (the_history_outlives_the_window_and_settings_clear_it)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (settings_action)"
+test = "apps/ultar-web/tests/protection.rs"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.open"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs"
+boards = "BrowserLocalAsk:1, BrowserLocalOffer:1"
+note = "Entwurf Welle 4; the person is asked in the system dialog, once per address"
+
+[action."browser.local.outside"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart)"
+boards = "BrowserLocalOutside:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.keep"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
+test = "apps/ultar-web/tests/local.rs (the_answer_counts_until_the_browser_ends_or_from_now_on)"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs, apps/ultar-web/tests/protection.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."perm.once"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (permission)"
+test = "platform/ultar-desktop/tests/home_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs (the_browsers_question_for_an_address_at_home_has_three_answers)"
+boards = "BrowserLocalAsk:1"
+note = "Entwurf Welle 4"
+
+# browser-w4: Ende

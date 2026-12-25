@@ -3,6 +3,10 @@
 # mounted below /media; `umount` takes it away (refused while a file on it is open), `mount` brings it back;
 # pulled out while mounted it goes from /proc/mounts, and writing there is an error instead of a file in
 # memory; put in again it is a new drive with the files written before. fsck finds nothing on both.
+# A third disk is prepared to do harm: the chains of its folders run in a circle; it is read all the same, and soon.
+# So are two last sticks (stick_falsch.py): one names blocks of 256 bytes, one a configuration of 4 bytes; they are turned
+# away and the system goes on. In a second run with one processor a keyboard of 15 interfaces does not answer: it is waited for
+# seconds, not minutes. A hub of 120 ports stops answering: it is left alone.
 # Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
 # `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
@@ -13,7 +17,26 @@ LOG="${WECHSEL_LOG:-$T/log}"
 truncate -s 64M "$T/fat.img" "$T/ext4.img"
 mkfs.fat -F 32 -n FATSTICK "$T/fat.img" >/dev/null
 mkfs.ext4 -q -F -L EXTSTICK "$T/ext4.img"
-Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci"
+truncate -s 64M "$T/kreis.img"; mkfs.fat -F 32 "$T/kreis.img" >/dev/null
+echo rund > "$T/rund.txt"; mmd -i "$T/kreis.img" ::/KREIS; mcopy -i "$T/kreis.img" "$T/rund.txt" ::/KREIS/DATEI.TXT
+python3 - "$T/kreis.img" <<'PY'
+import struct, sys
+with open(sys.argv[1], "r+b") as f:
+    b = f.read(512)
+    reserved, fats, size = struct.unpack("<H", b[14:16])[0], b[16], struct.unpack("<I", b[36:40])[0]
+    for n in range(fats):
+        for cluster in (2, 3):  # the root folder and KREIS: each is its own successor
+            f.seek((reserved + n * size) * 512 + cluster * 4)
+            f.write(struct.pack("<I", cluster))
+PY
+python3 tools/kern-test/stick_falsch.py "$T/falsch" 256 & sticks=$!
+python3 tools/kern-test/stick_falsch.py "$T/kurz" 512 4 & sticks="$sticks $!"
+python3 tools/kern-test/stick_falsch.py "$T/stumm" hub 120 > "$T/hub" & sticks="$sticks $!"
+python3 tools/kern-test/stick_falsch.py "$T/tasten" tastatur 15 > "$T/tastatur" & sticks="$sticks $!"
+trap 'kill $sticks 2>/dev/null; rm -rf "$T"' EXIT
+for _ in {1..50}; do [ -S "$T/falsch" ] && [ -S "$T/kurz" ] && [ -S "$T/stumm" ] && [ -S "$T/tasten" ] && break; sleep 0.1; done
+Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci -drive file=$T/kreis.img,if=none,id=k,format=raw -device virtio-blk-pci,drive=k"
+Q="$Q -chardev socket,id=falsch,path=$T/falsch -chardev socket,id=kurz,path=$T/kurz"
 for k in fat ext4; do Q="$Q -blockdev driver=file,node-name=f$k,filename=$T/$k.img -blockdev driver=raw,node-name=s$k,file=f$k"; done
 # the drives are named after their place in the list of disks: found by pattern
 cat > "$T/a.sh" <<'EOS'
@@ -23,9 +46,9 @@ echo "ORT $d"
 case $1 in
 schreiben)
   echo "inhalt $2" > $d/datei.txt && echo "GESCHRIEBEN $2"
-  $b sleep 1000 < $d/datei.txt &
+  exec 3< $d/datei.txt
   $b umount $d 2>/dev/null && echo "FALSCH: ausgehaengt mit offener datei" || echo "BELEGT $2"
-  kill $!; wait 2>/dev/null
+  exec 3<&-
   $b umount $d && echo "AUSGEHAENGT $2"
   $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts"
   echo x > $d/nachher.txt 2>/dev/null && echo "FALSCH: in den speicher geschrieben" || echo "KEIN-ORT $2"
@@ -36,17 +59,31 @@ weg)
   $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts nach dem abziehen" || echo "WEG $2"
   echo x > $d/verloren.txt 2>/dev/null && echo "FALSCH: nach dem abziehen geschrieben" || echo "FEHLER-STATT-SPEICHER $2" ;;
 lesen) echo "DA $2 $($b cat $d/datei.txt) $($b cat $d/zweite.txt)" ;;
+kreis) echo "KREIS $($b ls /media/vdb-0/KREIS | $b sort -u) $($b cat /media/vdb-0/KREIS/DATEI.TXT)" ;;
+hub)
+  t=$($b date +%s)
+  for i in 1 2 3 4 5 6 7 8; do $b sleep 1; done
+  echo "HUB $(($($b date +%s) - t))" ;;
+vorher) $b date +%s > /tmp/vorher ;;
+nachher) echo "STUMM $(($($b date +%s) - $($b cat /tmp/vorher)))" ;;
 esac
 EOS
 cp "$IMG" "$T/esp.img"; mcopy -o -i "$T/esp.img" "$T/a.sh" ::/bin/wechsel.sh
-steps=()
+steps=("/bin/busybox sh /bin/wechsel.sh kreis")
 for k in fat ext4; do
   steps+=("!device_add usb-storage,id=u$k,bus=xhci.0,drive=s$k" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh schreiben $k"
     "/bin/busybox sleep 4" "!device_del u$k" "?abgezogen - ausgehaengt" "/bin/busybox sh /bin/wechsel.sh weg $k")
 done
 # the first one again: a new disk with the files of before
-steps+=("!device_add usb-storage,id=u3,bus=xhci.0,drive=sfat" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh lesen fat" "/bin/busybox sleep 4")
+steps+=("!device_add usb-storage,id=u3,bus=xhci.0,drive=sfat" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh lesen fat" "/bin/busybox sleep 4"
+  "!device_add usb-redir,id=uf,bus=xhci.0,chardev=falsch" "?Sektoren zu 256 Byte" "/bin/busybox echo STEHT-NOCH"
+  "!device_add usb-redir,id=uk,bus=xhci.0,chardev=kurz" "?Konfiguration zu kurz" "/bin/busybox echo STEHT-WEITER")
 MONITOR="$T/mon" QARGS="$Q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-60}" timeout 900 python3 tools/kern-test/qtest.py "$T/esp.img" "${steps[@]}" > "$LOG" 2>&1 || true
+HUB="-monitor unix:$T/mon2,server,nowait -device qemu-xhci,id=xhci -chardev socket,id=stumm,path=$T/stumm -chardev socket,id=tasten,path=$T/tasten"
+MONITOR="$T/mon2" QARGS="$HUB" SMP=1 MEM=1024 WAIT="${WAIT:-60}" timeout 400 python3 tools/kern-test/qtest.py "$T/esp.img" \
+  "/bin/busybox sh /bin/wechsel.sh vorher" "!device_add usb-redir,id=ut,bus=xhci.0,chardev=tasten" "?device attached (Tastatur" \
+  "/bin/busybox sh /bin/wechsel.sh nachher" \
+  "!device_add usb-redir,id=uh,bus=xhci.0,chardev=stumm" "?Hub mit 120" "/bin/busybox sh /bin/wechsel.sh hub" >> "$LOG" 2>&1 || true
 fail=0
 want() { grep -aq -- "^$1" "$LOG" && echo "ok    $2" || { echo "FAIL  $2"; fail=1; }; }
 for k in fat ext4; do
@@ -59,6 +96,17 @@ for k in fat ext4; do
   want "FEHLER-STATT-SPEICHER $k" "$k: writing after that is an error"
 done
 want "DA fat inhalt fat zweite" "put in again: its files are there"
+want "KREIS DATEI.TXT rund" "folders whose chains run in a circle are read, once"
+want ".*Sektoren zu 256 Byte" "a stick with blocks of 256 bytes is turned away"
+want "STEHT-NOCH" "the system goes on after it"
+want ".*Konfiguration zu kurz" "a stick with a configuration of 4 bytes is turned away"
+want "STEHT-WEITER" "the system goes on after that one"
+want "HUB [0-9]" "a hub that does not answer is given up, the system goes on"
+# (else a device that answers later than the driver waits writes into memory that is somebody else's by then)
+n=$(grep -c ZURUECKGENOMMEN "$T/hub")
+[ "$n" -ge 3 ] && echo "ok    a request without an answer is taken back" || { echo "FAIL  a request without an answer is taken back ($n)"; fail=1; }
+want "HUB \([89]\|1[0-5]\)[^0-9]*$" "afterwards it is asked only now and then: eight seconds take $(grep -aoP '^HUB \K[0-9]+' "$LOG")"
+want "STUMM \(1\?[0-9]\|2[0-5]\)[^0-9]*$" "a keyboard of 15 interfaces that does not answer keeps the first processor seconds ($(grep -aoP '^STUMM \K[0-9]+' "$LOG"))"
 grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
 fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }
 # (no journal replay first: after a quiet moment the kernel has emptied it)

@@ -4,7 +4,8 @@
 //! * For an **app** the broker copies the item into `Freigegeben/` of the app's data
 //!   ([`super::copy`]); ending the share removes the copy at once. A folder for an app from
 //!   another system needs an administrator in the system dialog
-//!   (`launcher.confirm.share_folder`); a single file does not (decision E2).
+//!   (`launcher.confirm.share_folder`); a single file does not (decision E2). Sharing the same
+//!   item with the same app again makes the copy anew, under the name the app knows.
 //! * For a **paired device** nothing is copied: the device's mesh asks
 //!   ([`Launcher::peer_list`], [`Launcher::peer_ticket`]) and gets what is shared with exactly
 //!   that device – listed one folder at a time, a file under a ticket that the mesh redeems
@@ -18,7 +19,7 @@ use super::walk::{self, Rule};
 use crate::appid::AppId;
 use crate::handover::{Place, Refusal};
 use crate::launcher::{lock, Launcher};
-use rustix::fs::{open, openat, statat, AtFlags, FileType, Mode, OFlags};
+use rustix::fs::{open, openat, renameat, statat, AtFlags, FileType, Mode, OFlags};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use ultar_bus::messages::launcher::{
@@ -175,7 +176,13 @@ impl Launcher {
         if !target_ok(target) {
             return Err(Refusal::Invalid);
         }
-        let (dir, parsed, kind) = self.shared_source(place)?;
+        let source = self.shared_source(place)?;
+        let same = |k: &&Kept| k.share.place == place && k.share.target == target;
+        let known = lock(&self.places.shares).kept.iter().find(same).cloned();
+        if let Some(known) = known {
+            return self.share_again(known, &source);
+        }
+        let (dir, parsed, kind) = source;
         let id = new_id().ok_or(Refusal::Storage)?;
         let copy = match target.strip_prefix(TARGET_APP) {
             Some(app) => self.copy_into(app, &dir, parsed.name())?,
@@ -209,6 +216,34 @@ impl Launcher {
         Ok(id)
     }
 
+    /// `known` is shared once more: a paired device reads the item itself and sees no second
+    /// one; an app's copy is made anew, under the name the app knows.
+    fn share_again(
+        &self,
+        known: Kept,
+        (dir, place, _): &(OwnedFd, Place, ItemKind),
+    ) -> Result<String, Refusal> {
+        let id = known.share.id;
+        let Some(app) = known.share.target.strip_prefix(TARGET_APP) else {
+            return Ok(id);
+        };
+        let new = self.copy_into(app, dir, place.name())?;
+        if new != known.copy {
+            let shared = self.shared_of(app).ok_or(Refusal::Storage)?;
+            copy::remove_tree(&shared, &known.copy, 0);
+            if renameat(&shared, new.as_str(), &shared, known.copy.as_str()).is_err() {
+                copy::remove_tree(&shared, &new, 0);
+                return Err(Refusal::Storage);
+            }
+        }
+        let mut table = lock(&self.places.shares);
+        if let Some(k) = table.kept.iter_mut().find(|k| k.share.id == id) {
+            k.share.since = now_secs();
+        }
+        let _ = table.save();
+        Ok(id)
+    }
+
     /// Copies `name` of `from` into the app's `Freigegeben`; the copy's name.
     fn copy_into(&self, app: &str, from: &OwnedFd, name: &str) -> Result<String, Refusal> {
         let (data, owner) = self.area_root(app)?;
@@ -236,18 +271,16 @@ impl Launcher {
         if kept.copy.is_empty() || !ultar_bus::messages::launcher::name_ok(&kept.copy) {
             return;
         }
-        let Ok((data, _)) = self.area_root(app) else {
-            return;
-        };
-        let shared = openat(
-            &data,
-            ultar_bus::messages::launcher::SHARED_FOLDER,
-            walk::dir_flags(),
-            Mode::empty(),
-        );
-        if let Ok(shared) = shared {
+        if let Some(shared) = self.shared_of(app) {
             copy::remove_tree(&shared, &kept.copy, 0);
         }
+    }
+
+    /// The folder `Freigegeben` of an app's data, open; `None` when there is none.
+    fn shared_of(&self, app: &str) -> Option<OwnedFd> {
+        let (data, _) = self.area_root(app).ok()?;
+        let name = ultar_bus::messages::launcher::SHARED_FOLDER;
+        openat(&data, name, walk::dir_flags(), Mode::empty()).ok()
     }
 
     /// Every share, oldest first.

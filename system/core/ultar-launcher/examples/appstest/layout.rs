@@ -2,7 +2,8 @@
 //! files and policies with their paths moved there, the launcher's and init's settings.
 
 use super::{
-    Run, AREAS, ASKING, BEHIND, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES, TRUSTED,
+    Run, AREAS, ASKING, BEHIND, ETC, FOREIGN, LAUNCHER, MESH, MORE_SERVICES, NOTICES, PROFILE, RUN,
+    SERVICES, SHELL, TRUSTED,
 };
 use std::path::{Path, PathBuf};
 
@@ -103,8 +104,26 @@ impl Run {
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
         }
+        if self.console {
+            let (name, text) = SHELL;
+            let mut shell = self.service(text);
+            if !shell.contains("/ultar-desktop\"") {
+                return Err(format!("{name}.toml: another program than ultar-desktop"));
+            }
+            if !self.desktop {
+                shell = shell.replace("/ultar-desktop\"", "/huelldoppel\"");
+            }
+            std::fs::write(services.join(format!("{name}.toml")), shell)
+                .map_err(|e| io(name, e))?;
+        }
         let asking = ASKING.iter().filter(|_| self.asks());
-        for (name, text) in asking.chain(BEHIND.iter().filter(|_| self.behind)) {
+        let behind = BEHIND.iter().filter(|_| self.behind);
+        let behind = behind.chain(MESH.iter().filter(|_| self.mesh));
+        let foreign = [FOREIGN];
+        let foreign = foreign.iter().filter(|_| self.foreign);
+        let notices = [NOTICES];
+        let notices = notices.iter().filter(|_| self.desktop);
+        for (name, text) in asking.chain(behind).chain(foreign).chain(notices) {
             std::fs::write(services.join(format!("{name}.toml")), self.service(text))
                 .map_err(|e| io(name, e))?;
         }

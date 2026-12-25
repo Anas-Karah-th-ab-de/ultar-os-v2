@@ -35,6 +35,30 @@ fn finds_the_parts_of_the_source_tree() {
         .all(|p| !p.dir.to_string_lossy().contains("/tests/")));
 }
 
+/// The pack shipped with the image has every part that has German texts. The script's pattern
+/// did not reach the parts that come with a contract (`locales/agent/de.ftl`): eight were
+/// missing, and the helper's and the launcher's sentences stood there in English (G1, 24.12.2026).
+#[test]
+fn the_shipped_pack_has_every_part_with_german_texts() {
+    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
+    let out = temp("shipped");
+    let mut script = std::process::Command::new("sh");
+    script.arg(root.join("scripts/locale-packs.sh")).arg(&out);
+    let made = script.output().unwrap();
+    let why = String::from_utf8_lossy(&made.stderr);
+    assert!(made.status.success(), "{why}");
+    let mut german = 0;
+    for part in find_parts(root) {
+        let Ok(text) = fs::read_to_string(part.dir.join("de.ftl")) else {
+            continue;
+        };
+        let packed = fs::read_to_string(out.join("de").join(format!("{}.ftl", part.name)));
+        assert_eq!(packed.ok().as_deref(), Some(&*text), "{}", part.name);
+        german += 1;
+    }
+    assert!(german > 40, "{german}");
+}
+
 #[test]
 fn scaffold_lists_every_reference_key() {
     let out = temp("new");

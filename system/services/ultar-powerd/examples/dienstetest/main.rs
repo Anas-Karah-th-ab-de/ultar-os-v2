@@ -7,23 +7,44 @@
 //! sign-in through the credential store, notification buttons back to their sender
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,
+//! the task service woken by the task manager's question with the load of every processor,
+//! services that go to rest and come back with the next call,
 //! signing out, and power off through `init.power` (every service ends with code 0). On the
 //! Ultar kernel also: no root process beyond the test and init, and every service with the user,
 //! rights and system call filter of its file (`/proc/ultar/rechte`).
 //! Last line: `DIENSTE: ALLES OK` or `DIENSTE: FEHLER <what>`.
 //!
 //! ```text
-//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root]
+//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root] [--cable DIR --method M | --nets]
 //! ```
+//!
+//! With `--cable` only the sign-in at a cable is checked (`cable.rs`), with `--nets` only the rules
+//! for networks and apps (`nets.rs`).
 
+#[path = "cable.rs"]
+mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "hotspot.rs"]
+mod hotspot;
+#[path = "journal.rs"]
+mod journal;
+#[path = "launcher.rs"]
+mod launcher;
+#[path = "load.rs"]
+mod load;
+#[path = "nets.rs"]
+mod nets;
 #[path = "rechte.rs"]
 mod rechte;
+#[path = "rest.rs"]
+mod rest;
 #[path = "setup.rs"]
 mod setup;
 #[path = "steps.rs"]
 mod steps;
+#[path = "test_mode.rs"]
+mod test_mode;
 
 use setup::Run;
 use std::process::Command;
@@ -59,7 +80,16 @@ pub fn running(admin: &Client) -> Vec<(String, u32, u32)> {
         .unwrap_or_default()
 }
 
-fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
+/// What is checked.
+enum What {
+    Everything,
+    /// Where the certificates of the cable's sign-in lie, and the method.
+    Cable(std::path::PathBuf, String),
+    Nets,
+    Hotspot,
+}
+
+fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> {
     let config = run.layout(group_root).map_err(|e| format!("layout {e}"))?;
     let mut init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
@@ -68,19 +98,15 @@ fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
         .map_err(|e| format!("init {e}"))?;
     let checked = (|| {
         let admin = run.client("system.admin")?;
-        wait("services running", || {
-            (running(&admin).len() == setup::SERVICES.len() - setup::ASLEEP.len()).then_some(())
-        })?;
-        // services that run only while somebody needs them are not started with the system
-        if running(&admin)
-            .iter()
-            .any(|(name, _, _)| setup::ASLEEP.contains(&name.as_str()))
-        {
-            return Err("a service that should sleep was started with the system".into());
-        }
-        println!("DIENSTE: running {:?}", running(&admin));
         rechte::check(&admin)?;
-        steps::all(run, &admin)
+        println!("DIENSTE: running {:?}", running(&admin));
+        match what {
+            What::Everything => return steps::all(run, &admin),
+            What::Cable(dir, method) => cable::check(run, &admin, dir, method)?,
+            What::Nets => nets::check(run, &admin)?,
+            What::Hotspot => hotspot::check(run)?,
+        }
+        steps::end(run)
     })();
     if checked.is_err() {
         let pid = rustix::process::Pid::from_raw(init.id() as i32).ok_or("pid")?;
@@ -92,6 +118,11 @@ fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [ask, kind, what] = words.as_slice() {
+        if ask == "--ask" {
+            return println!("{}", nets::ask(kind, what));
+        }
+    }
     let value = |name: &str| {
         let index = words.iter().position(|word| word == name)?;
         words.get(index + 1).map(std::path::PathBuf::from)
@@ -107,7 +138,14 @@ fn main() {
         work,
         fake_root,
     };
-    match test(&run, group_root.as_deref()) {
+    let method = value("--method").map_or("peap".into(), |m| m.display().to_string());
+    let what = match value("--cable") {
+        Some(dir) => What::Cable(dir, method),
+        None if words.iter().any(|w| w == "--nets") => What::Nets,
+        None if words.iter().any(|w| w == "--hotspot") => What::Hotspot,
+        None => What::Everything,
+    };
+    match test(&run, group_root.as_deref(), &what) {
         Ok(()) => println!("DIENSTE: ALLES OK"),
         Err(what) => println!("DIENSTE: FEHLER {what}"),
     }

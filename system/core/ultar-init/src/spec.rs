@@ -21,6 +21,7 @@
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
+//! | `owners_kept` | folders below its own whose entries keep their owners: at every start what lies below `dirs` and `public_dirs` is handed to the service, but not these (the Linux area of `foreign`: its files belong to root and the packages' users) | none |
 //! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
 //! | `syscalls` | system call filter profile of the Ultar kernel (`app`; `time`/`mount` add the one call of the right `set_time`/`mount`, `cell` the four calls that build cells under the right `mount`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
 //! | `netz` | `"aus"`: no internet socket for it and its children on the Ultar kernel (`EACCES`, loopback included; Unix sockets stay), never taken back; `"an"`: it needs the network. Every shipped file says one of the two (`tests/shipped_services.rs`) | the network, named in the start record (`netz=ohne-angabe`) |
@@ -33,7 +34,7 @@ use std::path::{Path, PathBuf};
 
 /// Names of the kernel rights a service file may keep, in bit order
 /// (`kernel/ultar-kern/src/isolation/rights.rs`).
-pub const RIGHT_NAMES: [&str; 18] = [
+pub const RIGHT_NAMES: [&str; 19] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -52,6 +53,7 @@ pub const RIGHT_NAMES: [&str; 18] = [
     "compute",
     "device_nodes",
     "device_handle",
+    "device_consent",
 ];
 /// The services that may keep the internal right `compute` (the GPU's and the NPU's nodes: model,
 /// speech, text recognition): fixed here, at the factory – any other name asking for it is refused.
@@ -59,8 +61,11 @@ pub const COMPUTE_SERVICES: [&str; 3] = ["llm", "voiced", "ocrd"];
 /// The services that may keep the internal right `device_nodes` (group and mode of device nodes
 /// below `/dev`): fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
+/// The services that may keep the internal right `device_consent` (which devices on a USB4 port may have
+/// PCIe): fixed here like [`COMPUTE_SERVICES`].
+pub const DEVICE_CONSENT_SERVICES: [&str; 1] = ["devd"];
 /// Mask of every right the kernel knows.
-pub const ALL_RIGHTS: u64 = 0x3ffff;
+pub const ALL_RIGHTS: u64 = 0x7ffff;
 /// The services that may keep the right `device_handle` (drive a PCI device from user mode, ADR
 /// `adr-treiber-benutzermodus`): the driver processes, fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_HANDLE_SERVICES: [&str; 17] = [
@@ -104,8 +109,12 @@ pub enum Restart {
     Never,
     /// Always, and never given up: a crash loop only stretches the pause to the longest
     /// back-off (the lock screen: a session must never stay locked without one, see
-    /// docs/COMPOSITOR.md §8a).
+    /// docs/archiv/COMPOSITOR.md §8a).
     Essential,
+    /// Only after a failure, and never given up for good: after a crash loop the device rests
+    /// [`crate::unit::DRIVER_REST`], then its driver gets one more try each time (a driver process:
+    /// what crashed it – a peer, a stick, the device itself – may be gone by then).
+    Driver,
 }
 
 /// Parent of the service's memory group.
@@ -236,16 +245,32 @@ struct ConfineFile {
     slice: Slice,
     #[serde(default)]
     cgroup: BTreeMap<String, String>,
-    #[serde(default)]
-    dirs: Vec<String>,
-    #[serde(default)]
-    public_dirs: Vec<String>,
+    #[serde(flatten)]
+    folders: FolderKeys,
     #[serde(default)]
     root_on_linux: bool,
     #[serde(default)]
     syscalls: Option<String>,
     #[serde(default)]
     netz: Option<Netz>,
+}
+
+/// The folders of a service.
+#[derive(Debug, Deserialize, Clone)]
+struct FolderKeys {
+    #[serde(default)]
+    dirs: Vec<String>,
+    #[serde(default)]
+    public_dirs: Vec<String>,
+    #[serde(default)]
+    owners_kept: Vec<String>,
+}
+
+impl FolderKeys {
+    /// Those the service gets as its own.
+    fn own(&self) -> impl Iterator<Item = &String> {
+        self.dirs.iter().chain(&self.public_dirs)
+    }
 }
 
 /// Whether a service may open internet sockets (`netz`).
@@ -351,6 +376,8 @@ pub struct Confinement {
     pub dirs: Vec<PathBuf>,
     /// Directories created for the service that others may pass through.
     pub public_dirs: Vec<PathBuf>,
+    /// Folders below them whose entries keep their owners.
+    pub owners_kept: Vec<PathBuf>,
     /// On a kernel without rights (Linux, the Galaxy A30 tree) the service stays root: its
     /// declared rights do not survive the change of user there. Only with a user of its own.
     pub root_on_linux: bool,

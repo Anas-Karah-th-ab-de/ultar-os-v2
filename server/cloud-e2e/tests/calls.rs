@@ -4,7 +4,7 @@
 //! the same safety number, and the server's database is the same before and after the call –
 //! it keeps nothing about it.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_call::e2e::audio::{self, FRAME};
@@ -45,6 +45,8 @@ struct Room {
     hz: f32,
     heard: Arc<Mutex<Vec<i16>>>,
     seen: Arc<AtomicU32>,
+    /// The camera is taken.
+    filmed: Arc<AtomicBool>,
 }
 
 struct Mic(Room, usize);
@@ -68,6 +70,9 @@ impl AudioIo for Mic {
 struct Cam(Room, u32);
 
 impl VideoIo for Cam {
+    fn camera(&mut self, on: bool) {
+        self.0.filmed.store(on, Ordering::Relaxed);
+    }
     fn capture(&mut self) -> Option<Picture> {
         self.1 += 1;
         Some(video::bars(self.1))
@@ -115,6 +120,7 @@ fn device(s: &Stack, user: &str, hz: f32) -> (E2eCall, String, Room) {
         hz,
         heard: Arc::default(),
         seen: Arc::default(),
+        filmed: Arc::default(),
     };
     let dev = TestDevice {
         base: s.base(),
@@ -205,19 +211,79 @@ fn both_heard_and_saw(anna_room: &Room, ben_room: &Room) {
     );
 }
 
-#[test]
-fn a_video_call_end_to_end_and_the_server_keeps_nothing() {
-    let s = Stack::start();
-    let (mut anna, _, anna_room) = device(&s, "anna", 440.0);
-    let (mut ben, ben_number, ben_room) = device(&s, "ben", 300.0);
+/// Anna and Ben, both signed in at the signalling socket, and Ben's number.
+fn both(s: &Stack) -> ((E2eCall, Room), (E2eCall, Room), String) {
+    let (anna, _, anna_room) = device(s, "anna", 440.0);
+    let (ben, number, ben_room) = device(s, "ben", 300.0);
     let start = Instant::now();
     while !(anna.ready() && ben.ready()) && start.elapsed() < Duration::from_secs(10) {
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(
-        anna.ready() && ben.ready(),
-        "both signed in at the signalling socket"
-    );
+    let ready = anna.ready() && ben.ready();
+    assert!(ready, "both signed in at the signalling socket");
+    ((anna, anna_room), (ben, ben_room), number)
+}
+
+/// Waits until `done`, for a computer that is busy with other tests; `false` after ten seconds.
+fn soon(done: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() > Duration::from_secs(10) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// Ben answers a video call for his desk, which takes only the voice: not one picture of his
+/// phone leaves until he switches its camera on in the call, and none after he switched it off.
+#[test]
+fn the_camera_is_off_until_it_is_switched_on_in_the_call() {
+    let s = Stack::start();
+    let ((mut anna, anna_room), (mut ben, ben_room), number) = both(&s);
+    let (mut ea, mut eb) = (Vec::new(), Vec::new());
+    let seen = |r: &Room| r.seen.load(Ordering::Relaxed);
+    let filmed = |r: &Room| r.filmed.load(Ordering::Relaxed);
+    anna.place(&number, true);
+    let rings = |e: &CallEvent| matches!(e, CallEvent::IncomingCall { video: true, .. });
+    assert!(until(&mut ben, rings, &mut eb), "{eb:?}");
+    assert!(ben.camera(false));
+    ben.answer();
+    let answered = |e: &CallEvent| matches!(e, CallEvent::Answered);
+    assert!(until(&mut anna, answered, &mut ea), "{ea:?}");
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(soon(|| seen(&ben_room) >= 10), "ben sees anna");
+    assert_eq!(seen(&anna_room), 0);
+    assert!(filmed(&anna_room) && !filmed(&ben_room));
+    ben.camera(true);
+    let shown = || seen(&anna_room) >= 5 && filmed(&ben_room);
+    assert!(soon(shown), "anna sees ben");
+    ben.camera(false);
+    assert!(soon(|| !filmed(&ben_room)), "the camera is let go");
+    // what was on its way arrives, and nothing after it
+    std::thread::sleep(Duration::from_secs(1));
+    let last = seen(&anna_room);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(seen(&anna_room), last);
+    anna.hangup();
+    let ended = |e: &CallEvent| matches!(e, CallEvent::Ended);
+    assert!(until(&mut ben, ended, &mut eb));
+
+    // the next call begins with the camera again
+    anna.place(&number, true);
+    assert!(until(&mut ben, rings, &mut eb), "{eb:?}");
+    ben.answer();
+    assert!(until(&mut anna, answered, &mut ea), "{ea:?}");
+    let again = || filmed(&ben_room) && seen(&anna_room) > last;
+    assert!(soon(again), "ben is seen again");
+    anna.hangup();
+}
+
+#[test]
+fn a_video_call_end_to_end_and_the_server_keeps_nothing() {
+    let s = Stack::start();
+    let ((mut anna, anna_room), (mut ben, ben_room), ben_number) = both(&s);
     let before = tables(&s);
     let (mut ea, mut eb) = (Vec::new(), Vec::new());
     anna.place(&ben_number, true);

@@ -17,7 +17,11 @@
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
-//  7. SO_PASSCRED (fdtest-absender.c).
+//  7. SO_PASSCRED (fdtest-absender.c); 8. a descriptor, a mapping, a lock stand for the file (fdtest-datei.c,
+//     record locks: fdtest-bereich.c),
+//  9. poll and select look at every descriptor of their list (fdtest-warten.c), 10. what was sent and is never
+// received is closed (fdtest-unterwegs.c), 11. every open of /proc has its own bytes (fdtest-gemacht.c), 12. the times
+// of files and folders (fdtest-zeit.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -553,11 +557,23 @@ static void stored_when_replaced(void) {
     check(holds("beiexec", "exec\n"), "the file execve closed is stored");
 }
 
+static int verdict(void) {
+    if (failures == 0)
+        printf("FDTEST: ALLES OK\n");
+    else
+        printf("FDTEST: %d FEHLER\n", failures);
+    return failures != 0;
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--leer")) return 0;
+    if (argc > 1 && !strcmp(argv[1], "bereich-nach-exec")) return pause();
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
+    if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), times(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "zeit")) return times(argv[2]), verdict();
+    if (argc > 2 && !strncmp(argv[1], "zeit-", 5)) return times_kept(argv[2], !strcmp(argv[1], "zeit-pruefen")), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());
     if (mkdir(dir, 0755) != 0 || chdir(dir) != 0) {
         printf("FDTEST: no working directory %s (%s)\n", dir, strerror(errno));
@@ -578,14 +594,13 @@ int main(int argc, char **argv) {
     seqpacket();
     stored_when_replaced();
     senders();
+    files(dir);
+    times(dir);
+    waits();
+    unterwegs(), made_files();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
-    rmdir("d");
-    rmdir("new");
+    rmdir("d"), rmdir("new");
     if (chdir("/") == 0) rmdir(dir);
-    if (failures == 0)
-        printf("FDTEST: ALLES OK\n");
-    else
-        printf("FDTEST: %d FEHLER\n", failures);
-    return failures != 0;
+    return verdict();
 }

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::llm::{LlmState, ModelClass, Trouble, MAX_ANSWER};
+use ultar_bus::messages::llm::{ModelClass, Trouble, MAX_ANSWER};
 
 /// Models up to this size count as small (about 2 billion parameters, 4-bit).
 pub const SMALL_BYTES: u64 = 1_700_000_000;
@@ -37,7 +37,7 @@ pub fn pick_class(models: &[(String, u64)], want: ModelClass) -> Option<&(String
 }
 
 /// The models of a `/v1/models` reply: id and size in bytes.
-fn model_list(reply: &Value) -> Vec<(String, u64)> {
+pub(crate) fn model_list(reply: &Value) -> Vec<(String, u64)> {
     reply["data"]
         .as_array()
         .map(|list| {
@@ -85,6 +85,7 @@ pub fn see_body(model: &str, system: &str, prompt: &str, jpeg: &[u8], max_tokens
         ],
         "max_tokens": max_tokens,
         "stream": false,
+        "chat_template_kwargs": {"enable_thinking": false},
     })
 }
 
@@ -188,7 +189,7 @@ impl Reply {
             }
             if looked.elapsed() >= self.until.look_every() {
                 if loading() {
-                    self.until.still_loading();
+                    self.until.not_thinking_yet();
                 }
                 looked = Instant::now();
             }
@@ -242,10 +243,19 @@ fn content_of(reply: &Value) -> &str {
 
 /// Reads the events of an answer until `[DONE]`; `words` gets each piece. An answer that
 /// failed or ended without `[DONE]` is none.
+///
+/// Before its first word the model reads what it is asked, and the model service says every half
+/// second with a comment (`:`) that it is at it. After a start those are the helper's rules as
+/// well, nearly 4000 tokens: without a graphics unit that alone takes longer than the time for
+/// thinking, and the first question got no answer (test device, 25.12.2026).
 fn read_events(reply: &mut Reply, words: &mut dyn FnMut(&str)) -> Result<String, Trouble> {
     let mut text = String::new();
     loop {
-        match stream_line(&reply.line()?) {
+        let line = reply.line()?;
+        if text.is_empty() && line.starts_with(':') {
+            reply.until.not_thinking_yet();
+        }
+        match stream_line(&line) {
             StreamLine::Words(w) => {
                 let w = cut(&w, MAX_ANSWER - text.len());
                 if !w.is_empty() {
@@ -326,42 +336,13 @@ impl Backend {
     }
 
     fn get(&self, path: &str) -> Option<Value> {
-        self.request("GET", path, "", Until::within(LOOK_TIME)).ok()
+        self.asked(path).ok()
     }
 
-    /// What the model service can do now: ready when it answers and a model is installed;
-    /// the class is that of the model in use, or of the largest installed one.
-    pub fn state(&self) -> LlmState {
-        self.state_with(None)
-    }
-
-    /// Like [`Backend::state`], but the largest installed model of the wanted class counts
-    /// (`assistant.model`); when none of that class is installed, the model in use or the
-    /// largest installed one counts, as without a choice.
-    pub fn state_with(&self, want: Option<ModelClass>) -> LlmState {
-        let health = self.get("/health");
-        let models = self.get("/v1/models");
-        let (Some(health), Some(models)) = (health, models) else {
-            return LlmState::default();
-        };
-        let list = model_list(&models);
-        let loaded = health["model"].as_str().unwrap_or("");
-        let chosen = want
-            .and_then(|c| pick_class(&list, c).cloned())
-            .or_else(|| {
-                list.iter()
-                    .find(|(id, _)| !loaded.is_empty() && id == loaded)
-                    .cloned()
-            })
-            .or_else(|| list.iter().max_by_key(|(_, bytes)| *bytes).cloned());
-        match chosen {
-            Some((id, bytes)) => LlmState {
-                ready: true,
-                model: id.chars().take(96).collect(),
-                class: class_of(bytes),
-            },
-            None => LlmState::default(),
-        }
+    /// What the model service answers to a look at `path`; [`Trouble::Slow`]: it is there, but
+    /// has not answered in time.
+    pub(crate) fn asked(&self, path: &str) -> Result<Value, Trouble> {
+        self.request("GET", path, "", Until::within(LOOK_TIME))
     }
 
     /// Lets the model answer; the largest installed model of the wanted class answers
@@ -395,8 +376,8 @@ impl Backend {
             body["response_format"] = json!({"type": "json_object"});
             body["temperature"] = json!(0);
         }
-        // `llama-server` in place of the system's model service reads this (that one switches
-        // thinking off for JSON by itself)
+        // a model that thinks aloud answers at once: what it thinks is part of no answer here,
+        // and would only use up the time and the words of the answer (OFFEN-PLAN 5.1e)
         body["chat_template_kwargs"] = json!({"enable_thinking": false});
         let path = "/v1/chat/completions";
         let mut reply = self.send("POST", path, &body.to_string(), until)?;
@@ -524,7 +505,7 @@ mod tests {
     #[test]
     fn a_missing_model_service_means_no_model() {
         let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
-        assert_eq!(nowhere.state(), LlmState::default());
+        assert_eq!(nowhere.state(), Default::default());
         let until = Until::within(LOOK_TIME);
         let ask = Asked {
             system: "s",

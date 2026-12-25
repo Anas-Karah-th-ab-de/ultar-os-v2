@@ -2,8 +2,9 @@
 //! the anchor (the last row clicked or toggled) – with a click, Space or the arrow keys.
 
 use super::{Action, ActionKind, Key, Modifiers};
+use crate::geom::Point;
 use crate::ui::{NodeId, Ui, UiError};
-use crate::widgets::{TableCursor, Widget};
+use crate::widgets::{TableCursor, TablePart, Widget};
 
 /// How a modified click or key changes a multi-selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +75,20 @@ impl Ui {
         out.push(changed(id));
         self.touch(id);
         self.reveal_row(id);
+    }
+
+    /// The checkbox of the header: every row is marked, or none when all of them were.
+    pub(crate) fn mark_table_all(&mut self, id: NodeId, out: &mut Vec<Action>) {
+        let Some(Widget::Table(table)) = self.slot_mut(id).map(|n| &mut n.widget) else {
+            return;
+        };
+        if table.chosen.len() < table.rows.len() {
+            table.chosen = (0..table.rows.len()).collect();
+        } else {
+            table.chosen.clear();
+        }
+        out.push(changed(id));
+        self.touch(id);
     }
 
     /// Ctrl+Space and Shift+Up/Down in a multi-selection table. `None` when the key is not
@@ -158,6 +173,78 @@ impl Ui {
         }
         out.push(changed(list));
         true
+    }
+
+    /// A row or item of a multi-selection that is dragged takes all marked ones with it, and its
+    /// menu is about all of them; one that is not marked stands alone: it becomes the chosen one.
+    pub(crate) fn choose_alone(&mut self, id: NodeId, part: Option<usize>, out: &mut Vec<Action>) {
+        match self.widget(id) {
+            Some(Widget::Table(table)) => {
+                let row = part.map(TablePart::decode);
+                if matches!(row, Some(TablePart::Row(r)) if !table.is_selected(r)) {
+                    let told = out.len();
+                    self.activate_table(id, part, out);
+                    if out.len() == told {
+                        // (the row the keys are at, which was unmarked)
+                        out.push(changed(id));
+                    }
+                }
+            }
+            Some(Widget::ListItem(item)) if !item.selected => {
+                let list = self.nodes[id.index()].parent;
+                let multi =
+                    |l: &NodeId| matches!(self.widget(*l), Some(Widget::List(l)) if l.multi);
+                let Some(list) = list.filter(multi) else {
+                    return;
+                };
+                if self.set_item_selected(id, true).is_ok() {
+                    out.push(changed(list));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What a menu that opens at `id` is about: the item or row under the pointer (`pos`), from
+    /// the keyboard the one with the focus ([`Ui::choose_alone`]). Beside the items of a
+    /// multi-selection it is about none of them: nothing stays marked.
+    pub(crate) fn choose_for_menu(
+        &mut self,
+        id: NodeId,
+        pos: Option<Point>,
+        out: &mut Vec<Action>,
+    ) {
+        let (row, multi) = match self.widget(id) {
+            Some(Widget::Table(table)) => {
+                let part = pos.map(|pos| self.part_at(id, pos).map(TablePart::decode));
+                let row = match part {
+                    Some(Some(TablePart::Row(r) | TablePart::Check(r))) => Some(r),
+                    Some(_) => None,
+                    None => table.selected,
+                };
+                (row, table.multi)
+            }
+            Some(Widget::List(list)) => (None, list.multi),
+            _ => return self.choose_alone(id, None, out),
+        };
+        match row {
+            Some(row) => self.choose_alone(id, Some(TablePart::Row(row).encode()), out),
+            None if multi && pos.is_some() => self.unmark_all(id, out),
+            None => {}
+        }
+    }
+
+    /// Nothing of a list or table is marked any more.
+    fn unmark_all(&mut self, id: NodeId, out: &mut Vec<Action>) {
+        if self.selected_rows(id).is_ok_and(|rows| rows.is_empty()) {
+            return;
+        }
+        for item in self.children(id).to_vec() {
+            let _ = self.set_item_selected(item, false);
+        }
+        let _ = self.set_selected_rows(id, &[]);
+        out.push(changed(id));
+        self.touch(id);
     }
 
     /// The selected rows of a table (the marked ones of a multi-selection table) or the

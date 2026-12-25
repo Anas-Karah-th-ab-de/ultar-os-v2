@@ -21,6 +21,10 @@ pub enum Target {
     TrashPlace,
     /// `files.search`.
     Search,
+    /// A phone's toolbar: shows the search field, or puts it away again.
+    SearchOpen,
+    /// A phone's toolbar: the button with the menu of the folder.
+    More,
     /// `files.newfolder`.
     NewFolder,
     /// Grid / list switch.
@@ -81,6 +85,8 @@ pub enum Target {
     Recent(usize),
     /// A storage tile of "This device" (`files.volume`): its index.
     Volume(usize),
+    /// An encrypted drive that is closed (`files.locked`): its index in `Over::closed`.
+    Locked(usize),
     /// A hit of the search everywhere: its index.
     Hit(usize),
     /// Shows or hides the preview pane (`files.preview`).
@@ -103,6 +109,12 @@ pub enum Target {
     Share(usize),
     /// "Stop sharing" beside share `index`.
     Unshare(usize),
+    /// "Copy again" beside share `index`: the app gets the item as it is now.
+    ShareAgain(usize),
+    /// A field of the question "Pack…" (`files.pack`).
+    Pack(crate::packing::Field),
+    /// The room of a side: what is let go there goes into its folder (`true`: the other side).
+    Side(bool),
 }
 
 /// Commands of the context menus and shortcuts.
@@ -158,6 +170,14 @@ pub enum Command {
     /// "Share with ▸": the apps and paired devices are the entries of the submenu
     /// (`crate::outer::SHARE_APP`, `SHARE_DEVICE` + index).
     ShareWith,
+    /// Show the items whose name begins with a dot, or hide them again (Ctrl+H).
+    Hidden,
+    /// Pack the selected items: ask for the kind of archive, a password, parts.
+    Pack,
+    /// Show the items as a list, or as tiles again.
+    List,
+    /// Read the text in the selected picture (OFFEN-PLAN 5.2b).
+    ScanText,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -173,7 +193,7 @@ pub const SHOW_IN_FOLDER: u32 = 900;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 24] = [
+    pub const ALL: [Command; 28] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -198,6 +218,10 @@ impl Command {
         Command::Glance,
         Command::Pin,
         Command::ShareWith,
+        Command::Hidden,
+        Command::Pack,
+        Command::List,
+        Command::ScanText,
     ];
 
     /// Menu item id.
@@ -237,6 +261,10 @@ impl Command {
             Command::SendToDevice => "files.cmd.send_to_device",
             Command::Pin => "files.cmd.pin",
             Command::ShareWith => "files.cmd.share",
+            Command::Hidden => "files.cmd.hidden",
+            Command::Pack => "files.cmd.pack",
+            Command::List => "files.cmd.list",
+            Command::ScanText => "textscan.scan",
         }
     }
 }
@@ -252,6 +280,8 @@ pub enum Effect {
     Peek(crate::fs::Loc),
     /// A quick look at an item (Space).
     Glance(crate::fs::Loc),
+    /// Read the text in a picture and show it.
+    ScanText(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
     /// Take one file (its path inside) out of an archive into a folder; a locked one asks
@@ -279,6 +309,8 @@ pub enum Effect {
     },
     /// `volumes.eject`.
     Eject(String),
+    /// `volumes.unlock`: the system dialog asks for the password of an encrypted drive.
+    Unlock(String),
     /// Create the folder and then rename it (new folder).
     NewFolder(Loc),
     /// Rename one item.
@@ -295,6 +327,8 @@ pub enum Effect {
     StartApp(String),
     /// Picker: answer the request with this place (`None`: cancelled) and close.
     Picked(Option<Loc>),
+    /// The chosen files of a request for several; they answer it.
+    PickedAll(Vec<Loc>),
     /// Work with the separated areas, the shares or a paired device (`crate::outer`).
     Outer(crate::outer::Want),
     /// Offer the file the person chose to a paired device of the mesh.

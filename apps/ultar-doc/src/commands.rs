@@ -54,14 +54,16 @@ pub enum Cmd {
     ZoomOut,
     PageToggle,
     Find,
+    Spell,
     Pdf,
+    Print,
     More,
 }
 
 use Cmd::*;
 
 /// All commands in tool bar order.
-pub const ALL: [Cmd; 46] = [
+pub const ALL: [Cmd; 48] = [
     New,
     Save,
     Undo,
@@ -106,9 +108,13 @@ pub const ALL: [Cmd; 46] = [
     PicSmaller,
     PageBreak,
     Paper,
+    Spell,
     Pdf,
+    Print,
     More,
 ];
+// one bit each in `Doc::format_key`, the size above them
+const _: () = assert!(ALL.len() <= 48);
 
 /// The three layout classes of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,7 +221,9 @@ pub fn key(cmd: Cmd) -> &'static str {
         ZoomOut => "doc.zoom.out",
         PageToggle => "doc.page",
         Find => "doc.find",
+        Spell => "doc.spell",
         Pdf => "doc.pdf",
+        Print => "print.open",
         More => "doc.more",
     }
 }
@@ -281,7 +289,9 @@ impl App {
             Open => return self.open_other(),
             SaveAs => return self.ask_file(Then::Stay, Purpose::Save),
             Find => return self.ask_for(Ask::Find),
+            Spell => return self.open_spell(),
             Pdf => return self.ask_file(Then::Stay, Purpose::Pdf),
+            Print => return self.open_print(),
             Picture => return self.ask_file(Then::Stay, Purpose::Picture),
             Color => return self.ask_for(Ask::Color),
             Highlight => return self.ask_for(Ask::Highlight),

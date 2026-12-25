@@ -6,7 +6,9 @@
 //! | Schreiben (Word) | .docx lesen/schreiben, .md, .txt | [`doc`], [`docx`] |
 //! | Tabellen (Excel) | .xlsx lesen/schreiben mit Formeln, .csv/.tsv | [`sheet`], [`xlsx`] |
 //! | Code (Notepad++) | jede Textdatei, Kodierungen, Hervorhebung | [`code`] |
+//! | PDF, Bilder, Kamera | verborgene Textschicht über einem eingescannten Blatt | [`hidden`] |
 //! | alle Bearbeiter | Änderung der Datei von außen erkennen | [`stamp`] |
+//! | alle Bearbeiter | Kopien ungesicherter Änderungen, je Fenster ein Platz | [`slots`] |
 //!
 //! Keine C-Bibliotheken, kein Ubuntu-Bereich: statisch gebaut läuft alles auf dem Linux-Kern des Handys und
 //! auf dem eigenen Ultar-Kern (Linux-ABI). Der KI-Agent greift über dieselben Funktionen zu – in der Oberfläche
@@ -14,8 +16,10 @@
 
 pub mod calc;
 pub mod code;
+pub mod csv;
 pub mod doc;
 pub mod docx;
+pub mod hidden;
 pub mod numfmt;
 pub mod pdf;
 mod pdf_text;
@@ -24,9 +28,11 @@ pub mod pdfout;
 pub mod pwg;
 pub mod replace;
 pub mod sheet;
+mod sheet_blocks;
 pub mod sheet_edit;
 pub mod sheet_find;
 pub mod sheet_refs;
+pub mod slots;
 pub mod spell;
 pub mod stamp;
 pub mod style;
@@ -118,7 +124,9 @@ pub fn read_book(path: &str) -> Result<sheet::Workbook, String> {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("Sheet1");
-            let mut sh = sheet::read_csv(&code::decode(&b).0);
+            let text = code::decode(&b).0;
+            let sh = csv::read_csv_within(&text, xlsx::MAX_CELLS);
+            let mut sh = sh.ok_or(xlsx::TOO_LARGE)?;
             sh.name = name.chars().take(31).collect();
             Ok(sheet::Workbook { sheets: vec![sh] })
         }
@@ -132,9 +140,10 @@ pub fn write_book(path: &str, wb: &sheet::Workbook, active: usize) -> Result<(),
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    let text = |sep| csv::write_csv(wb, active, sep).ok_or(xlsx::TOO_LARGE);
     let bytes = match ext.as_str() {
-        "csv" => sheet::write_csv(wb, active, ',').into_bytes(),
-        "tsv" => sheet::write_csv(wb, active, '\t').into_bytes(),
+        "csv" => text(',')?.into_bytes(),
+        "tsv" => text('\t')?.into_bytes(),
         _ => xlsx::write(wb)?,
     };
     write_atomic(path, &bytes)

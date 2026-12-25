@@ -1,4 +1,4 @@
-//! What the system services report (docs/integration/system-services.md): the retained topics
+//! What the system services report (docs/archiv/integration/system-services.md): the retained topics
 //! the shell follows, reduced to what its controls need, and the calls its controls make
 //! ([`Call`], run by the app through the ports). A service that never reported stays `None`:
 //! its controls are disabled with their reason.
@@ -14,8 +14,11 @@ use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::vpn::VpnState;
 
-/// Most drives shown on the bar.
-pub const MAX_DRIVES: usize = 4;
+/// Most drives kept (a bound on what a message can ask for; each is an icon on the desktop).
+pub const MAX_DRIVES: usize = 32;
+/// Most drives with a tile of their own on the bar or dock; one tile stands for the others
+/// (befund G1, 24.12.2026: the fifth drive was nowhere, without a word).
+pub const BAR_DRIVES: usize = 4;
 /// Most appointments shown for a day.
 pub const MAX_EVENTS: usize = 16;
 /// Most Bluetooth devices kept.
@@ -52,8 +55,10 @@ pub enum Call {
     Restart,
     /// `power.off`.
     PowerOff,
-    /// `session.sign_out`.
+    /// `session.sign_out` (answered when the person's apps have ended: run off the loop).
     SignOut,
+    /// `session.switch_user` without a name: the same, whoever signs in next.
+    SwitchUser,
     /// `notify.invoke {id, action}`.
     NoteAction(u64, String),
     /// `notify.dismiss {id}`.
@@ -110,6 +115,8 @@ pub enum Call {
     AskPassage(String, String),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
+    /// `agent.suggestion_answer`: "Do it" (`true`) or "Not now" to what the helper proposed.
+    AnswerSuggestion(u64, bool),
     /// `model.install {id}`: install the helper's language model (the model-pack service
     /// asks an administrator first; board HelperModelSheet).
     ModelInstall(String),
@@ -132,6 +139,8 @@ impl Call {
         matches!(
             self,
             Call::Networks
+                | Call::SignOut
+                | Call::SwitchUser
                 | Call::Join(..)
                 | Call::JoinHidden(..)
                 | Call::SetVpn(..)
@@ -202,6 +211,8 @@ pub struct BtFound {
 pub struct MoreReports {
     /// Audio outputs (id, name, active) from the last `audio.outputs`.
     pub outputs: Vec<(String, String, bool)>,
+    /// The day whose appointments the calendar service did not say when it was asked.
+    pub day_unread: Option<(u16, u8, u8)>,
     /// The signed-in person's name from the account service (`None`: not asked or no
     /// answer – the session's name is shown).
     pub account: Option<String>,
@@ -222,6 +233,10 @@ pub struct PowerReports {
     pub actions: Option<PowerActions>,
     /// `session.state`.
     pub session: Option<SessionState>,
+    /// A sign-out, restart or power off that waits for the windows to close.
+    pub leaving: Option<super::leave::Leave>,
+    /// How many people have an account (`account.users`).
+    pub accounts: usize,
 }
 
 impl Services {
@@ -245,6 +260,7 @@ impl Services {
         events.sort_by_key(|e| e.start_minute);
         events.truncate(MAX_EVENTS);
         self.day = Some((date, events));
+        self.more.day_unread = None;
     }
 
     /// Keeps the Bluetooth devices, at most [`MAX_BT_DEVICES`].
@@ -273,6 +289,18 @@ impl Services {
             p.is_some_and(|p| p.power_off),
             self.power.session.is_some(),
         )
+    }
+}
+
+impl PowerReports {
+    /// Whether "Switch user" leads anywhere: somebody else has an account.
+    pub fn can_switch_user(&self) -> bool {
+        self.session.is_some() && self.accounts > 1
+    }
+
+    /// Whose session is in front (`None`: the session service has not said).
+    pub fn front(&self) -> Option<Option<&str>> {
+        self.session.as_ref().map(|s| s.user.as_deref())
     }
 }
 
@@ -333,7 +361,7 @@ mod tests {
             kind: DriveKind::Usb,
             ..Mounted::default()
         };
-        s.set_drives((0..9).map(drive).collect());
+        s.set_drives((0..40).map(drive).collect());
         assert_eq!(s.drives.as_ref().map(Vec::len), Some(MAX_DRIVES));
         s.power.actions = Some(PowerActions {
             suspend: false,

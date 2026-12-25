@@ -62,7 +62,7 @@ out="$HOME/probe.txt"
 : >"$out"
 r() {{ echo "$1 $2" >>"$out"; }}
 r args "$*"
-r uid "$(id -u)"
+r uid "$(id -u) $(id -un) $(id -gn) $USER"
 r gid "$(id -g)"
 for p in /usr/bin/ultar-probe /etc/ultar-probe /var/lib/dpkg/ultar-probe /ultar-probe; do
   if touch "$p" 2>/dev/null; then r write-area "FAIL:$p"; fi
@@ -92,7 +92,7 @@ r end ok
 shift
 exec "$@"
 "#,
-        folders = foreign::folders::PROBE,
+        folders = [foreign::folders::PROBE, foreign::devnames::PROBE].join("\n"),
         secret = secret.display()
     )
 }
@@ -343,7 +343,7 @@ fn cell_isolation(probe: &str, uid: u32) {
         line(probe, "args").starts_with("-- /usr/bin/mousepad"),
         "{probe}"
     );
-    assert_eq!(line(probe, "uid"), uid.to_string());
+    assert_eq!(line(probe, "uid"), format!("{uid} app app app"));
     assert_eq!(line(probe, "write-area"), "done", "{probe}");
     assert_eq!(line(probe, "host-secret"), "hidden");
     // only the mount point of the shared compositor directory, nothing of the host's scratch
@@ -400,6 +400,7 @@ fn in_its_cell(s: &Scene, uid: u32) {
     );
     cell_isolation(&probe, uid);
     cell_environment(&probe);
+    foreign::devnames::check(&probe);
     println!("FOREIGN: cell ok (uid {uid})");
 }
 

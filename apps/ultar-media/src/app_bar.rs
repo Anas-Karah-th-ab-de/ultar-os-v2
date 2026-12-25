@@ -11,13 +11,13 @@ use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, IconButton, Label, Slider, Text};
 
 impl MediaApp {
-    fn bar(&mut self, flex: Flex, gap: Space) -> Result<NodeId, UiError> {
+    pub(crate) fn bar(&mut self, flex: Flex, gap: Space) -> Result<NodeId, UiError> {
         let flex = flex
             .padding(Padding::symmetric(Space::S12, Space::S8))
             .gap(gap)
             .cross(CrossAlign::Center);
-        let root = self.ui.root();
-        self.ui.add_sized(root, flex, Sizing::AUTO)
+        let column = self.column();
+        self.ui.add_sized(column, flex, Sizing::AUTO)
     }
 
     /// The file's name and its place among the media files of its folder.
@@ -80,7 +80,7 @@ impl MediaApp {
         };
         for command in Command::ALL {
             let node = match command {
-                // the tools of the boards MediaVideo/MediaMusic are built by `app_more`
+                // the tools of the boards MediaVideo/MediaMusic are built by `app_tools`
                 Command::Mute
                 | Command::Subtitles
                 | Command::Fullscreen
@@ -89,7 +89,8 @@ impl MediaApp {
                 | Command::Repeat
                 | Command::Save
                 | Command::SaveName
-                | Command::SaveCancel => continue,
+                | Command::SaveCancel
+                | Command::Open => continue,
                 Command::Prev => self.icon(bar, prev, "media.prev")?,
                 Command::Next => self.icon(bar, next, "media.next")?,
                 Command::Back => self.jump(bar, "−10", "media.back")?,
@@ -112,7 +113,12 @@ impl MediaApp {
         Ok(())
     }
 
-    fn icon(&mut self, bar: NodeId, icon: IconId, name: &str) -> Result<NodeId, UiError> {
+    pub(crate) fn icon(
+        &mut self,
+        bar: NodeId,
+        icon: IconId,
+        name: &str,
+    ) -> Result<NodeId, UiError> {
         self.ui.add(bar, IconButton::new(icon, Label::key(name)))
     }
 

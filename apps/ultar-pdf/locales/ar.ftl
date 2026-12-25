@@ -73,40 +73,35 @@ pdf.edit.working = جارٍ التطبيق…
 pdf.edit.unsaved = غير محفوظ
 pdf.edit.digital = توقيع رقمي
 pdf.sign.asking = يُرجى التأكيد في نافذة النظام…
-pdf.sign.done = تم التوقيع رقميًا، ولم يُحفظ بعد
+pdf.sign.done = تم التوقيع رقميًا بلا ختم زمني، ولم يُحفظ بعد
+pdf.sign.done_stamped = تم التوقيع رقميًا مع ختم زمني من {by}، ولم يُحفظ بعد
+pdf.sign.done_unstamped = تم التوقيع رقميًا ولكن بلا ختم زمني: لم يُجب المزوّد إجابة صالحة. ولم يُحفظ بعد.
+pdf.sign.done_changed = تم التوقيع رقميًا ولكن بلا ختم زمني: المزوّد يعرّف عن نفسه بخلاف ما سبق. إن كان ذلك صحيحًا فأدخله في الإعدادات من جديد. ولم يُحفظ بعد.
 pdf.sign.declined = لم يتم التوقيع: تم الرفض
 pdf.sign.no_person = لم يتم التوقيع: لا أحد مسجّل الدخول
 pdf.sign.busy = توقيع آخر ما زال ينتظر التأكيد
 pdf.sign.failed = تعذّر التوقيع
-pdf.print = طباعة
-pdf.print.title = طباعة
-pdf.print.print = اطبع
-pdf.print.copies = النسخ
-pdf.print.fewer = أقل
-pdf.print.more = أكثر
-pdf.print.add = أضف طابعة
-pdf.print.add_ok = أضف
-pdf.print.address = عنوان طابعة في الشبكة المنزلية
-pdf.print.remove = أزل الطابعة
-pdf.print.loading = جارٍ تحميل الطابعات …
-pdf.print.adding = يرجى التأكيد في نافذة النظام …
-pdf.print.printing = يرجى التأكيد في نافذة النظام، ثم تبدأ الطباعة …
-pdf.print.none = لا توجد طابعة بعد. أدخل عنوان طابعة في شبكتك المنزلية.
-pdf.print.searching = جارٍ البحث عن طابعات في شبكتك المنزلية …
-pdf.print.found = وُجدت في شبكتك المنزلية:
-pdf.print.found_none = لم تستجب أي طابعة. أدخل عنوانها.
-pdf.print.sent = أُرسل إلى الطابعة
-pdf.print.declined = لم تتم الطباعة: رُفض الطلب
-pdf.print.failed = فشلت الطباعة
-pdf.print.unreachable = الطابعة لا تستجيب
-pdf.print.refused = رفضت الطابعة المهمة
-pdf.print.busy = مهمة طباعة أخرى ما زالت تنتظر
-pdf.print.add_declined = لم تُضف: رُفض الطلب
-pdf.print.bad_address = هذا العنوان غير صالح
-pdf.print.not_local = يُسمح فقط بالطابعات في الشبكة المنزلية
-pdf.print.not_a_printer = لا تستجيب أي طابعة على هذا العنوان
-pdf.print.full = توجد 16 طابعة بالفعل
+pdf.held.next = العنصر التالي
+pdf.held.read = قراءة
+pdf.held.fill = تعبئة
+pdf.held.larger = تكبير
+pdf.held.smaller = تصغير
+pdf.held.ink = رسم
+pdf.held.shape = شكل
+pdf.held.text = نص
+pdf.held.stamp = ختم
+pdf.held.hint = اسحب أو استخدم مفاتيح الأسهم للنقل، والزوايا لتغيير الحجم.
+pdf.held.hint_move = اسحب أو استخدم مفاتيح الأسهم للنقل.
+pdf.sign.field = حقل التوقيع
+pdf.sign.field_hint = يُوقَّع الحقل رقميًا ويعرض هذا الاسم مع التاريخ والوقت. إذا بقي الاسم فارغًا فلا يعرض سوى التاريخ والوقت. ويُضاف ختم زمني إن أُدخل مزوّد له في الإعدادات.
+pdf.sign.name = الاسم في الحقل
+pdf.sign.look = موقَّع رقميًا: {when}
+pdf.sign.field_signed = هذا الحقل موقَّع من قبل.
+pdf.sign.field_wants = لم يتم التوقيع: الحقل يطلب توقيعًا من نوع آخر.
+pdf.sign.no_service = التوقيع الرقمي غير ممكن حاليًا.
 pdf.edit.undone = تم التراجع
+pdf.edit.saving = يجري الحفظ …
+pdf.edit.saving.close = يجري الحفظ، ثم يُغلق …
 pdf.edit.saved = تم الحفظ
 pdf.edit.saved_copy = تغيّر الملف في هذه الأثناء – حُفظ كنسخة بجانبه.
 pdf.edit.save_as = اختر مكان الحفظ…
@@ -116,3 +111,34 @@ pdf.edit.leave_hint = في المستند تغييرات لم تُحفظ بعد.
 pdf.edit.error.encrypted = لا يمكن للقارئ تعديل ملفات PDF المشفّرة.
 pdf.edit.error.unreadable = لا يمكن تعديل هذا الملف (بنيته غير مقروءة).
 pdf.edit.error.save = فشل الحفظ – التغييرات ما زالت موجودة.
+
+# شريط النص: النسخ (كجدول أيضًا) وقراءة نص الصفحات الممسوحة (5.2b، 5.7)
+pdf.text = نص
+pdf.text.hint = حدّد نصًا أو انسخ الصفحة كلها.
+pdf.text.selected = {count ->
+    [zero] لا كلمات محددة
+    [one] كلمة واحدة محددة
+    [two] كلمتان محددتان
+    [few] {count} كلمات محددة
+    [many] {count} كلمة محددة
+   *[other] {count} كلمة محددة
+}
+pdf.text.picture = هذه الصفحة صورة بلا نص.
+pdf.text.empty = لا نص في هذه الصفحة.
+pdf.text.scan = التعرّف على النص
+pdf.text.stop = إيقاف
+pdf.text.reading = جارٍ قراءة النص: الصفحة {page} من {pages}…
+pdf.text.found = عُثر على النص. يمكنك الآن البحث فيه وتحديده ونسخه، و«حفظ» يبقيه في الملف.
+pdf.text.none = لم يُعثر على نص في الصفحات الخالية منه.
+pdf.text.all_have = في كل الصفحات نص بالفعل.
+pdf.text.copy = نسخ
+pdf.text.copy_table = نسخ كجدول
+pdf.text.close = إغلاق
+# الحجب (5.7)
+pdf.black = حجب
+pdf.black.hint = انقر على الكلمات أو ارسم مستطيلًا فوق الموضع.
+pdf.black.ask = حجب نهائي؟
+pdf.black.ask_hint = يُزال ما تحت المساحات السوداء من المستند ومن نسخه السابقة أيضًا. وتزول معه روابط هذه الصفحات وملاحظاتها وحقولها وكل الملفات المرفقة، ولا يبقى التوقيع الرقمي صالحًا. بعد الحفظ لا يمكن استرجاعه.
+pdf.black.working = جارٍ الحجب…
+pdf.black.done = تم الحجب. بالحفظ يختفي المحتوى من الملف.
+pdf.black.error = تعذّرت إزالة المحتوى بأمان. المستند لم يتغيّر.

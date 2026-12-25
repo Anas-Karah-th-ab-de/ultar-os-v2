@@ -100,8 +100,14 @@ pub fn replay() {
 }
 
 /// Halts this core until the next interrupt unless `done()` holds once the core counts as
-/// waiting for `line`. Interrupts are off before and after. `true`: it halted.
+/// waiting for `line`. `true`: it halted. Interrupts are off from that look to the halt, and afterwards
+/// as they were before: a system call keeps them off, the polling path of core 0 has them on (left
+/// off there, its timer stood still and the hardware watchdog restarted the machine two minutes later).
 fn halt_unless(line: &Line, done: &mut impl FnMut() -> bool) -> bool {
+    crate::apic::without_interrupts(|| halt_unless_off(line, done))
+}
+
+fn halt_unless_off(line: &Line, done: &mut impl FnMut() -> bool) -> bool {
     let c = crate::percpu::id() % 64;
     let me = &IN_WAIT[c];
     if WAIT_APIC[c].load(Ordering::Relaxed) == 0 {
@@ -116,7 +122,7 @@ fn halt_unless(line: &Line, done: &mut impl FnMut() -> bool) -> bool {
     let halt = !done();
     if halt {
         // SAFETY: `sti; hlt` lets exactly the interrupts through that the trap handler admits
-        // for a waiting core (see the module text); `cli` restores what the kernel path expects.
+        // for a waiting core (see the module text); `cli` restores what `halt_unless` expects.
         unsafe { core::arch::asm!("sti; hlt; cli") };
     }
     crate::apic::set_idle(false);
@@ -284,6 +290,8 @@ impl Line {
             if self.usable() && crate::arch::uptime_ns().saturating_sub(start) > SPIN_NS {
                 let seen = self.count.load(Ordering::Relaxed);
                 let halted = halt_unless(self, &mut done);
+                // what a handler reported meanwhile is for a core that sleeps: this one may be busy for long
+                crate::proc::nap::to_user();
                 let fired = self.count.load(Ordering::Relaxed) != seen;
                 (unannounced, announced) = (halted && !fired, halted && fired);
             } else {

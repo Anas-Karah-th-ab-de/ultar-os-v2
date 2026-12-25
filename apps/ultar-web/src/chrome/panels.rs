@@ -3,18 +3,22 @@
 //! the settings and the permission prompt of a site. Each is built when it opens and
 //! removed when it closes.
 
-use crate::engine::{DownloadId, PermissionKind};
+use super::protection::add_switch;
+use crate::engine::{DownloadId, Filter, PermissionKind};
 use crate::model::downloads::{Download, State};
 use crate::model::permissions::Decision;
 use crate::model::settings::Settings;
 use crate::url::SearchEngine;
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Select, Switch, Text,
+    Button, ButtonVariant, Dialog, EmptyState, Label, Menu, MenuItem, Row, Scroll, Select, Switch,
+    Text,
 };
 
 /// Menu item: new tab.
@@ -44,6 +48,10 @@ pub const MENU_BOOKMARKS: u32 = 12;
 pub const MENU_HISTORY_CLEAR: u32 = 13;
 /// Menu item: keep the shown page, or stop keeping it.
 pub const MENU_BOOKMARK: u32 = 14;
+/// Menu item: the whole history in the library.
+pub const MENU_ALL_HISTORY: u32 = 15;
+/// Menu item: every bookmark in the library.
+pub const MENU_ALL_BOOKMARKS: u32 = 16;
 
 /// The submenus of the browser menu that list pages.
 pub struct Places {
@@ -55,12 +63,11 @@ pub struct Places {
 
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
-pub fn menu(on_page: bool, zoom: u16, places: Places) -> Menu {
+pub fn menu(tr: &Translator, on_page: bool, zoom: u16, places: Places) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
     if !on_page {
         site = site.disabled();
     }
-    let keys = |k: &str| Label::data(k);
     Menu::new(vec![
         MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
@@ -73,7 +80,7 @@ pub fn menu(on_page: bool, zoom: u16, places: Places) -> Menu {
             .submenu(places.bookmarks),
         MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads"))
             .icon(IconId::Download)
-            .shortcut(keys("Ctrl+J")),
+            .shortcut(Label::shortcut(tr, "Ctrl+J")),
         zoom_row(on_page, zoom).separated(),
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
@@ -120,10 +127,17 @@ pub struct ShieldView {
     pub host: String,
     /// Blocked on this page (`None`: the engine does not count).
     pub blocked: Option<u32>,
+    /// Whether the engine blocks ads and trackers at all.
+    pub filter: Filter,
     /// Protection for this site.
     pub site_on: bool,
-    /// Encrypted connection.
+    /// Encrypted connection to a site whose name was checked.
     pub secure: bool,
+    /// An `https` address: without `secure` one of the home network whose certificate nobody
+    /// vouches for (no other is opened).
+    pub tls: bool,
+    /// A page of the home network: whether it is opened without a question.
+    pub home: Option<bool>,
     /// The site's rights.
     pub rights: Vec<(PermissionKind, Decision)>,
 }
@@ -135,15 +149,18 @@ pub struct ShieldPanel {
     pub dialog: NodeId,
     /// "Protection for this site".
     pub site: NodeId,
+    /// "Open without asking", for a page of the home network (`browser.local.keep`).
+    pub home: Option<NodeId>,
     /// One choice per right.
     pub rights: Vec<(NodeId, PermissionKind)>,
     /// Close.
     pub close: NodeId,
 }
 
+/// A small line below something; a sentence takes as many lines as it needs.
 pub(super) fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S13))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -156,23 +173,55 @@ pub(super) fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
     )
 }
 
-/// Opens the page panel at the tracking-protection button.
+/// Opens the page panel at the tracking-protection button. In a window too low for all of it the
+/// rows scroll; what the connection is worth and "Close" stay whole below them.
 pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<ShieldPanel, UiError> {
     let dialog = panel(ui, Label::key("web.panel.title"))?;
     ui.add(dialog, Text::new(Label::data(&view.host)))?;
-    if let Some(blocked) = view.blocked {
+    if let Some(blocked) = view.blocked.filter(|_| view.filter == Filter::Active) {
         let count = blocked.to_string();
         ui.add(
             dialog,
             small(Label::key_with("web.panel.blocked", &[("count", &count)])),
         )?;
     }
-    let row = ui.add(dialog, Row::new(Label::key("web.panel.site")))?;
-    let site = ui.add(row, Switch::new(Label::key("web.panel.site"), view.site_on))?;
+    let rows = Scroll::new().flex(Flex::column().gap(Space::S12));
+    let rows = ui.add(dialog, rows.name(Label::key("web.panel.title")))?;
+    let site = add_switch(ui, rows, "web.panel.site", view.site_on, view.filter)?;
+    let home = match view.home {
+        Some(kept) => {
+            let name = || Label::key("web.panel.home");
+            let row = ui.add(rows, Row::new(name()))?;
+            Some(ui.add(row, Switch::new(name(), kept))?)
+        }
+        None => None,
+    };
+    let rights = add_rights(ui, rows, &view.rights)?;
+    add_connection(ui, dialog, view)?;
+    let mut close = Button::new(Label::key("web.panel.close"));
+    close.variant = ButtonVariant::Quiet;
+    let close = ui.add(dialog, close)?;
+    ui.set_cancel_action(dialog, Some(close))?;
+    ui.open_panel(dialog, anchor)?;
+    Ok(ShieldPanel {
+        dialog,
+        site,
+        home,
+        rights,
+        close,
+    })
+}
+
+/// A row with a choice for each right of the site.
+fn add_rights(
+    ui: &mut Ui,
+    rows: NodeId,
+    listed: &[(PermissionKind, Decision)],
+) -> Result<Vec<(NodeId, PermissionKind)>, UiError> {
     let mut rights = Vec::new();
     let options: Vec<Label> = Decision::ALL.iter().map(|d| Label::key(d.key())).collect();
-    for (kind, decision) in &view.rights {
-        let row = ui.add(dialog, Row::new(Label::key(kind.key())))?;
+    for (kind, decision) in listed {
+        let row = ui.add(rows, Row::new(Label::key(kind.key())))?;
         let index = Decision::ALL
             .iter()
             .position(|d| d == decision)
@@ -180,10 +229,15 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
         let select = Select::new(Label::key(kind.key()), options.clone()).selected(index);
         rights.push((ui.add(row, select)?, *kind));
     }
-    let state = if view.secure {
-        "web.panel.secure"
-    } else {
-        "web.panel.insecure"
+    Ok(rights)
+}
+
+/// What the connection to the site is worth.
+fn add_connection(ui: &mut Ui, dialog: NodeId, view: &ShieldView) -> Result<(), UiError> {
+    let state = match (view.secure, view.tls) {
+        (true, _) => "web.panel.secure",
+        (false, true) => "web.panel.unverified",
+        (false, false) => "web.panel.insecure",
     };
     let line = ui.add(dialog, Flex::row().cross(CrossAlign::Center).gap(Space::S4))?;
     let icon = if view.secure {
@@ -193,17 +247,7 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
     };
     ui.add(line, ultar_ui::widgets::Icon::new(icon).small())?;
     ui.add(line, small(Label::key(state)))?;
-    let mut close = Button::new(Label::key("web.panel.close"));
-    close.variant = ButtonVariant::Quiet;
-    let close = ui.add(dialog, close)?;
-    ui.set_cancel_action(dialog, Some(close))?;
-    ui.open_panel(dialog, anchor)?;
-    Ok(ShieldPanel {
-        dialog,
-        site,
-        rights,
-        close,
-    })
+    Ok(())
 }
 
 /// The nodes of the download list.
@@ -263,7 +307,7 @@ pub fn open_downloads(
     }
     for d in list.iter().rev() {
         let item = ui.add(dialog, Flex::column().gap(Space::S4))?;
-        ui.add(item, Text::new(Label::data(&d.name)))?;
+        ui.add(item, Text::new(Label::name(&d.name)))?;
         ui.add(item, small(status(d)))?;
         let buttons = ui.add(item, Flex::row().gap(Space::S8))?;
         match d.state {
@@ -304,8 +348,12 @@ pub struct SettingsDialog {
     pub close: NodeId,
 }
 
-/// Opens the settings.
-pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog, UiError> {
+/// Opens the settings; `filter`: whether the engine blocks ads and trackers at all.
+pub fn open_settings(
+    ui: &mut Ui,
+    settings: &Settings,
+    filter: Filter,
+) -> Result<SettingsDialog, UiError> {
     let root = ui.root();
     let dialog = ui.add(root, Dialog::new(Label::key("web.settings.title")))?;
     let names: Vec<Label> = SearchEngine::ALL
@@ -321,11 +369,8 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         row,
         Select::new(Label::key("web.settings.search"), names).selected(index),
     )?;
-    let row = ui.add(dialog, Row::new(Label::key("web.settings.protection")))?;
-    let protection = ui.add(
-        row,
-        Switch::new(Label::key("web.settings.protection"), settings.protection),
-    )?;
+    let key = "web.settings.protection";
+    let protection = add_switch(ui, dialog, key, settings.protection, filter)?;
     let row = ui.add(dialog, Row::new(Label::key("web.settings.tor")))?;
     let tor = ui.add(
         row,

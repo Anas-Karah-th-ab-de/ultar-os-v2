@@ -1,4 +1,4 @@
-//! qs.wifi.list, the join dialog, qs.vpn and qs.vpn.list (docs/integration/system-services.md
+//! qs.wifi.list, the join dialog, qs.vpn and qs.vpn.list (docs/archiv/integration/system-services.md
 //! §3): each click makes exactly its contract's call; the password goes from the field into
 //! `net.join` only; the networks and connections follow the service.
 
@@ -132,6 +132,29 @@ fn open_networks_page(h: &mut Harness) {
     h.shell.d.svc.wifi.set_networks(networks());
     h.shell.d.svc.wifi.set_known(vec!["KM-Office".into()]);
     h.apply(Outcome::surfaces());
+}
+
+/// A double click on "Forget": the next saved network moves up under the pointer. The second
+/// click spares it, a later one does not.
+#[test]
+fn a_second_click_on_forget_spares_the_network_that_moved_up() {
+    let mut h = harness();
+    open_networks(&mut h);
+    let saved = |h: &mut Harness, names: &[&str]| {
+        let names = names.iter().map(|n| (*n).to_owned()).collect();
+        h.shell.d.svc.wifi.set_known(names);
+        h.apply(Outcome::surfaces());
+    };
+    saved(&mut h, &["KM-Office", "Home"]);
+    h.click_popup(Target::WifiForget("KM-Office".into()));
+    assert_eq!(h.take().len(), 3);
+    saved(&mut h, &["Home"]);
+    h.click_popup(Target::WifiForget("Home".into()));
+    assert_eq!(h.take(), []);
+    std::thread::sleep(std::time::Duration::from_millis(520));
+    h.click_popup(Target::WifiForget("Home".into()));
+    let forget = Effect::Service(Call::Forget("Home".into()));
+    assert_eq!(h.take().first(), Some(&forget));
 }
 
 #[test]

@@ -9,8 +9,10 @@ use crate::backup::{self, BackupError};
 use crate::db::Db;
 use crate::entitlements::EntitlementKind;
 use crate::files::FileStore;
+use crate::status::{self, Report};
 use serde::de::DeserializeOwned;
 use std::fmt;
+use std::net::SocketAddr;
 use std::path::Path;
 
 /// A successful command: message key, its arguments and extra plain lines (lists).
@@ -22,6 +24,8 @@ pub struct Outcome {
     pub args: Vec<String>,
     /// Additional untranslated lines (identifiers), printed after the message.
     pub lines: Vec<String>,
+    /// What needs attention: further message keys; the command then ends with 1.
+    pub attention: Vec<&'static str>,
 }
 
 impl Outcome {
@@ -30,6 +34,7 @@ impl Outcome {
             key,
             args: args.iter().map(|a| (*a).to_string()).collect(),
             lines: Vec::new(),
+            attention: Vec::new(),
         }
     }
 }
@@ -45,6 +50,8 @@ pub enum CliError {
     Backup(BackupError),
     /// The backup was made, but files the database names are missing in the store.
     Incomplete(Vec<String>),
+    /// The running server does not answer.
+    Silent(std::io::Error),
     /// The description file could not be read.
     ReadMeta(std::io::Error),
     /// The description file is not valid JSON of the expected shape.
@@ -59,6 +66,7 @@ impl CliError {
             CliError::Admin(e) => e.message_key(),
             CliError::Backup(e) => e.message_key(),
             CliError::Incomplete(_) => "backup.error.incomplete",
+            CliError::Silent(_) => "status.error.silent",
             CliError::ReadMeta(_) => "cli.error.read_meta",
             CliError::ParseMeta(_) => "cli.error.parse_meta",
         }
@@ -71,6 +79,7 @@ impl CliError {
             CliError::Admin(e) => e.detail(),
             CliError::Backup(e) => e.detail(),
             CliError::Incomplete(missing) => missing.join(" "),
+            CliError::Silent(e) => e.to_string(),
             CliError::ReadMeta(e) => e.to_string(),
             CliError::ParseMeta(e) => e.to_string(),
         }
@@ -213,6 +222,50 @@ fn portal_status(db: &Db) -> Result<Outcome, CliError> {
     Ok(out)
 }
 
+/// The numbers of a running server, for a person and for scripts (`name=value`).
+fn describe(report: &Report) -> Outcome {
+    let key = match report.problems.as_slice() {
+        [] => "status.fine",
+        _ => "status.attention",
+    };
+    let (total, lately) = (&report.total, &report.lately);
+    let mut numbers = vec![
+        ("uptime", report.uptime),
+        ("answers", total.answers),
+        ("failed", total.failed),
+        ("limited", total.limited),
+        ("timeouts", total.timeouts),
+        ("bytes", total.bytes),
+        ("answers_5min", lately.answers),
+        ("failed_5min", lately.failed),
+        ("limited_5min", lately.limited),
+        ("connections", report.connections.0 as u64),
+        ("connections_most", report.connections.1 as u64),
+        ("transfers", report.transfers as u64),
+        ("sockets", report.sockets as u64),
+    ];
+    if let Some(disk) = report.disk {
+        numbers.extend([("disk_free", disk.free), ("disk_total", disk.total)]);
+    }
+    let mut out = Outcome::new(key, &[]);
+    out.lines = vec![format!("version={}", report.version)];
+    let line = |(name, value): (&str, u64)| format!("{name}={value}");
+    out.lines.extend(numbers.into_iter().map(line));
+    out.attention = report.problems.iter().map(|p| p.message_key()).collect();
+    out
+}
+
+/// `status`: asks the server that runs on this machine (its listener is at `addr`). `None`:
+/// another command.
+pub fn run_status(args: &[String], addr: SocketAddr) -> Option<Result<Outcome, CliError>> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words != ["status"] {
+        return None;
+    }
+    let report = status::ask(addr).map_err(CliError::Silent);
+    Some(report.map(|r| describe(&r)))
+}
+
 /// The commands that work on the database **file**, before it is opened (opening migrates it, or
 /// makes an empty one): `backup`, `backup-check`, `restore`. `None`: another command.
 pub fn run_offline(
@@ -222,10 +275,11 @@ pub fn run_offline(
 ) -> Option<Result<Outcome, CliError>> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (key, done) = match words.as_slice() {
-        ["backup", dir] => (
-            "backup.made",
-            backup::create(database, files, Path::new(dir)),
-        ),
+        ["backup", dir, before @ ..] if before.len() <= 1 => {
+            let before = before.first().map(Path::new);
+            let made = backup::create(database, files, Path::new(dir), before);
+            ("backup.made", made)
+        }
         ["backup-check", dir] => ("backup.whole", backup::check(Path::new(dir))),
         ["restore", dir] => (
             "backup.restored",

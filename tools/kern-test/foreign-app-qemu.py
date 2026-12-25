@@ -9,6 +9,8 @@ Prints "FOREIGN-APP-SHOT: <png> <w>x<h> colours=<n>" after the screenshot and pa
 through. Environment: SMP (2), MEM (3072), WAIT (until the shot, 4200 s), WAIT_DRAW (30 s), WAIT_END (1200 s)."""
 import os, re, select, socket, struct, subprocess, sys, time, zlib
 
+import zeilen  # beside this script
+
 img, disk, shot, command = sys.argv[1:5]
 mon = f"/tmp/ultar-fa-mon-{os.getpid()}.sock"
 ppm = f"/tmp/ultar-fa-{os.getpid()}.ppm"
@@ -21,7 +23,7 @@ args = ["qemu-system-x86_64", *accel, "-machine", "q35", "-m", os.environ.get("M
         "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot", "-vga", "std",
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
         "-drive", f"file={img},if=none,id=b,format=raw", "-device", "virtio-blk-pci,drive=b",
-        "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+        "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
         "-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n",
         "-monitor", f"unix:{mon},server,nowait", "-serial", "stdio"]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -42,8 +44,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
             if pattern is not None and re.search(pattern, log):
                 return True
     return None
@@ -94,6 +95,7 @@ try:
     read_until(rb"FOREIGN-APP-KERN: [^\n]*\n", float(os.environ.get("WAIT_END", "1200")))
 finally:
     p.kill()
+    zeilen.rest()
     for f in (vars_, ppm):
         try:
             os.remove(f)

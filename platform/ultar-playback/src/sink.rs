@@ -99,4 +99,46 @@ mod tests {
         assert_eq!(pcm, bytes);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Only what the server took counts as heard ([`crate::player::Player::heard`]).
+    #[test]
+    fn the_sound_the_server_took_is_counted() {
+        use crate::player::{Player, Status as Now};
+        use std::time::{Duration, Instant};
+        let played = |pcm: &Path| {
+            let song = crate::fixtures::wav(48_000, 0.3);
+            let fetch = Box::new(move |_: &_, _: &_| Ok((song, "audio/wav".to_owned())));
+            let p = Player::start_with(fetch, None, pcm.to_str().unwrap());
+            let start = Instant::now();
+            while p.status() != Now::Ended {
+                assert!(
+                    start.elapsed() < Duration::from_secs(20),
+                    "{:?}",
+                    p.status()
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            p.heard()
+        };
+        let path = std::env::temp_dir().join(format!("ultar-heard-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            s.read_exact(&mut [0u8; HELLO_LEN]).unwrap();
+            s.write_all(&Status::Ok.encode()).unwrap();
+            let mut pcm = Vec::new();
+            s.read_to_end(&mut pcm).unwrap();
+            pcm.len() as f64 / 4.0 / 48_000.0
+        });
+        let heard = played(&path);
+        assert_eq!(heard, Duration::from_secs_f64(server.join().unwrap()));
+        assert!(heard >= Duration::from_millis(290), "{heard:?}");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            played(Path::new("/nonexistent/pcm")),
+            Duration::ZERO,
+            "nobody took it"
+        );
+    }
 }

@@ -1,4 +1,4 @@
-//! An app's way to a file the person chooses (`docs/integration/file-picker.md`): the app
+//! An app's way to a file the person chooses (`docs/archiv/integration/file-picker.md`): the app
 //! asks the launcher (`launcher.pick`), the launcher starts the Files window as the picker
 //! and hands the chosen file over **open**. The app gets no path and needs no file area.
 //!
@@ -11,9 +11,13 @@
 //! * [`Saves`] does that on a thread of its own, so the window never waits for the launcher.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
-//!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
+//!   id is what it reports as its activity's file (`docs/archiv/integration/ultar-mesh.md`).
+//!   What it changed and has not saved it offers as a draft ([`Offering::draft`]).
+//! * [`Continued`] tells the device mesh all of that: title, place, file or draft; [`opened`]
+//!   does it once for a program from another system.
 //! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
 //!   from a file that was handed over.
+//! * [`Openings`]: the addresses the app is asked to open while it runs.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -24,14 +28,20 @@ use std::os::fd::AsFd;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use ultar_bus::messages::launcher::{
-    FileDiscard, FileOffer, Pick, SaveBegin, SaveEnd, PICK_CALL_SECONDS,
-};
+use ultar_bus::messages::launcher::{FileDiscard, Pick, SaveBegin, SaveEnd, PICK_CALL_SECONDS};
 use ultar_bus::{Client, ClientOptions};
 
 mod apart;
+mod continued;
+mod offering;
+mod openings;
 
-pub use apart::{Ended, Next, Saves};
+pub use apart::{Ended, Next, Saves, TELL_AFTER};
+pub use continued::{opened, Continued, Showing, SETTLED};
+pub use offering::{
+    file_key, first_change, offer, offer_draft, Offering, DRAFT_REST, DRAFT_SOON, SENDER,
+};
+pub use openings::Openings;
 
 /// Longest wait for each of the launcher's two answers when a file is saved. It moves the
 /// copy and syncs the folder, which takes a while on a busy or slow storage; the windows
@@ -39,12 +49,6 @@ pub use apart::{Ended, Next, Saves};
 const SAVE_TIME: Duration = Duration::from_secs(20);
 /// Longest wait for the launcher when a new file is given back (on the window's thread).
 const DISCARD_TIME: Duration = Duration::from_secs(5);
-/// Longest wait for the launcher when the shown file is offered (best effort, on the
-/// window's thread).
-const OFFER_TIME: Duration = Duration::from_millis(300);
-/// The bus identity of the service that sends files to the person's devices.
-pub const SENDER: &str = "system.mesh";
-
 /// A file that was handed over open, and that a document may live in from then on.
 pub struct Kept {
     file: File,
@@ -145,68 +149,6 @@ fn replaced(file: &File, copy: &File) -> bool {
     matches!((named(file), named(copy)), (Ok(false), Ok(true)))
 }
 
-/// Names the open `file` itself (device and inode), for [`Offering::id`].
-pub fn file_key(file: &File) -> Option<String> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = file.metadata().ok()?;
-    Some(format!("file:{}:{}", meta.dev(), meta.ino()))
-}
-
-/// Tells the device mesh what the app shows (`mesh.set_activity`), so the person can
-/// continue it on another device: `uri` is the place in the app, `file` the launcher's
-/// offer of the shown file ([`offer`]). Best effort; without the mesh nothing happens.
-pub fn report(bus: &Client, app: &str, title: &str, uri: Option<&str>, file: Option<String>) {
-    use ultar_bus::messages::mesh::{Activity, SetActivity};
-    let activity = Activity {
-        app: app.to_owned(),
-        title: title.to_owned(),
-        uri: uri.map(str::to_owned),
-        file,
-    };
-    let set = SetActivity {
-        activity: Some(activity),
-    };
-    let _ = bus.call(&set, OFFER_TIME);
-}
-
-/// Offers the app's open `file` for handing over to another device: the launcher checks
-/// that it is a file the person chose for this app and answers with the offer's id – what
-/// the app reports as its activity's file. `None`: no offer (no launcher, not such a file).
-/// The offer gives nothing until the person asks to hand over.
-pub fn offer(bus: &Client, file: &File) -> Option<String> {
-    let call = FileOffer {
-        service: SENDER.to_owned(),
-    };
-    let offered = bus.call_with_fds(&call, &[file.as_fd()], OFFER_TIME);
-    offered.ok().map(|(offer, _)| offer.offer)
-}
-
-/// The offer of the file an app shows; the launcher is asked again only when the app
-/// shows another file.
-#[derive(Default)]
-pub struct Offering {
-    shown: Option<String>,
-    id: Option<String>,
-}
-
-impl Offering {
-    /// The offer's id for the file the app shows now. `shown` names that file for the app
-    /// (its address or name; `None`: nothing to offer), `open` opens it when it has to be
-    /// offered.
-    pub fn id(
-        &mut self,
-        bus: &Client,
-        shown: Option<&str>,
-        open: impl FnOnce() -> Option<File>,
-    ) -> Option<String> {
-        if self.shown.as_deref() != shown {
-            self.shown = shown.map(str::to_owned);
-            self.id = shown.and_then(|_| open()).and_then(|f| offer(bus, &f));
-        }
-        self.id.clone()
-    }
-}
-
 pub use ultar_bus::messages::filepick::Purpose;
 
 /// What asking the person for a file led to.
@@ -258,7 +200,12 @@ impl Picker {
     /// The launcher's answer; `None`: the person chose nothing.
     fn call(bus: &Client, purpose: Purpose, start: String) -> Option<Picked> {
         let wait = Duration::from_secs(PICK_CALL_SECONDS);
-        let Ok((reply, mut fds)) = bus.call_with_fds(&Pick { purpose, start }, &[], wait) else {
+        let ask = Pick {
+            purpose,
+            start,
+            by_path: false,
+        };
+        let Ok((reply, mut fds)) = bus.call_with_fds(&ask, &[], wait) else {
             return Some(Picked::Failed);
         };
         let name = reply.name?;

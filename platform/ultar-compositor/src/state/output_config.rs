@@ -50,8 +50,16 @@ pub struct OutputManagement {
     pub(crate) revert_due: Option<SetupOutcome>,
     /// Screens dark without input (`idle.rs`).
     pub idle: super::idle::Idle,
+    /// The pointer without a button (`resting.rs`).
+    pub resting: super::resting::Resting,
     /// The person's look for every app window, once the display service told it (`visual.rs`).
     pub app_look: Option<ultar_surface::proto::AppLook>,
+    /// The accessibility settings of the app windows, once the display service told them.
+    pub app_ease: Option<ultar_surface::proto::AppEase>,
+    /// Brightness and colours of the displays (`picture.rs`).
+    pub pictures: super::picture::Pictures,
+    /// The windows of displays that are gone (`homes.rs`).
+    pub(super) homes: super::homes::Homes,
 }
 
 impl State {
@@ -99,23 +107,28 @@ impl State {
                     (enabled, delay_ms, per_second);
                 Ok(())
             }
-            Request::ConfigureIdle { screen_off_s } => {
-                self.require_output_config(client)?;
-                self.session.manage.idle.configure(screen_off_s, self.now);
-                Ok(())
-            }
-            Request::ConfigureWindows { edge_snap } => {
-                self.require_output_config(client)?;
-                self.config.edge_snap = edge_snap;
-                Ok(())
-            }
             Request::ConfigureKeyHelpers { .. } => self.apply_key_helpers(client, r),
             Request::ConfigureKeyboard {
                 switch_shortcut,
                 per_window,
             } => self.apply_keyboard(client, switch_shortcut, per_window),
-            _ => Ok(()),
+            other => self.behaviour_request(client, other),
         }
+    }
+
+    /// What happens without input, how windows behave, the click of a resting pointer.
+    fn behaviour_request(&mut self, client: ClientId, r: Request) -> Result<(), ErrorCode> {
+        self.require_output_config(client)?;
+        match r {
+            Request::ConfigureIdle(times) => self.session.manage.idle.configure(times, self.now),
+            Request::ConfigureWindows(rules) => {
+                self.config.rules = rules;
+                self.apply_workspaces();
+            }
+            Request::ConfigureDwell { ms } => self.set_dwell(ms),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// `ConfigureKeyboard`: the keys that switch the input language and whether every
@@ -159,7 +172,7 @@ impl State {
         Ok(())
     }
 
-    fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
+    pub(super) fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
         match self.clients.get(&client) {
             Some(c) if c.rights.contains(Rights::OUTPUT_CONFIG) => Ok(()),
             Some(_) => Err(ErrorCode::Permission),
@@ -318,9 +331,11 @@ impl State {
         let manage = &self.session.manage;
         let identify = manage.identify.as_ref().map(|i| i.until);
         let provisional = manage.provisional.as_ref().map(|p| p.deadline);
-        let now_due =
-            (manage.revert_due.is_some() || !manage.queued.is_empty() || !manage.detect.is_empty())
-                .then_some(self.now);
+        let now_due = (manage.revert_due.is_some()
+            || !manage.queued.is_empty()
+            || !manage.detect.is_empty()
+            || manage.pictures.waiting())
+        .then_some(self.now);
         let flash =
             (self.session.visual.flash_until > self.now).then_some(self.session.visual.flash_until);
         [identify, provisional, now_due, flash]

@@ -54,8 +54,8 @@ pub fn root() -> bool {
 pub struct World {
     pub dir: PathBuf,
     system_key: String,
-    store_key: String,
-    store_pub: String,
+    pub store_key: String,
+    pub store_pub: String,
     pub launcher: Option<Arc<Launcher>>,
     timer: Option<std::thread::JoinHandle<()>>,
 }
@@ -76,6 +76,18 @@ impl World {
             system_key,
             store_key,
             store_pub,
+            launcher: None,
+            timer: None,
+        }
+    }
+
+    /// The world another process made in `dir` (its keys are there, their private halves are not).
+    pub fn made_in(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_path_buf(),
+            system_key: String::new(),
+            store_key: String::new(),
+            store_pub: String::new(),
             launcher: None,
             timer: None,
         }
@@ -170,6 +182,9 @@ impl World {
             "viewer",
             "single",
             "multi",
+            "files",
+            "browser",
+            "office-suite",
         ] {
             let dir = tree.join("apps").join(app);
             std::fs::create_dir_all(&dir).unwrap();

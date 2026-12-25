@@ -6,7 +6,7 @@ use super::state::State;
 use super::BrokerConfig;
 use crate::error::ErrorCode;
 use crate::policy::{Policy, Rule};
-use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN};
+use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, FLAG_WITH_SENDER};
 
 struct Bench {
     state: State,
@@ -242,6 +242,85 @@ fn retained_values_are_replayed_to_the_new_subscription_only() {
     expect_ack(&late, 33);
     bench.feed(1, event(0, "power.state", 0, &[3])).unwrap();
     assert!(late.next().is_none());
+}
+
+#[test]
+fn a_value_kept_with_its_sender_ends_with_that_connection() {
+    let kept = FLAG_RETAIN | FLAG_WITH_SENDER | FLAG_ACK;
+    let mut bench = Bench::open();
+    let shell = bench.join(1, "system.shell");
+    let launcher = bench.join(2, "system.launcher");
+    let other = bench.join(3, "ui");
+    bench
+        .feed(2, envelope(Kind::Subscribe, 7, "shell.*"))
+        .unwrap();
+    expect_ack(&launcher, 7);
+    bench
+        .feed(1, event(1, "shell.windows", kept, &[1]))
+        .unwrap();
+    bench
+        .feed(1, event(2, "shell.mode", FLAG_RETAIN | FLAG_ACK, &[2]))
+        .unwrap();
+    expect_ack(&shell, 1);
+    expect_ack(&shell, 2);
+    for (topic, payload) in [("shell.windows", 1), ("shell.mode", 2)] {
+        // to who listens already it is an event like any other
+        let live = launcher.next().unwrap();
+        assert_eq!(
+            (live.target.as_str(), live.flags, live.payload),
+            (topic, 0, vec![payload])
+        );
+    }
+    // another connection may end, also one of the same identity
+    let _second = bench.join(4, "system.shell");
+    bench.state.remove_conn(4);
+    assert!(launcher.next().is_none());
+    // the sender ends: its value goes, the other one stays
+    bench.state.remove_conn(1);
+    let ended = launcher.next().unwrap();
+    assert_eq!(
+        (ended.kind, ended.target.as_str(), ended.flags),
+        (Kind::Event, "shell.windows", FLAG_WITH_SENDER)
+    );
+    assert!(ended.payload.is_empty() && launcher.next().is_none());
+    assert!(
+        other.next().is_none(),
+        "only who follows the topic hears it"
+    );
+    bench
+        .feed(3, envelope(Kind::Subscribe, 9, "shell.*"))
+        .unwrap();
+    expect_ack(&other, 9);
+    assert_eq!(other.next().unwrap().target, "shell.mode");
+    assert!(other.next().is_none());
+}
+
+#[test]
+fn a_new_sender_takes_the_value_over() {
+    let kept = FLAG_RETAIN | FLAG_WITH_SENDER;
+    let mut bench = Bench::open();
+    let (_old, _new) = (bench.join(1, "system.shell"), bench.join(2, "system.shell"));
+    let launcher = bench.join(3, "system.launcher");
+    bench
+        .feed(1, event(0, "shell.windows", kept, &[1]))
+        .unwrap();
+    bench
+        .feed(2, event(0, "shell.windows", kept, &[2]))
+        .unwrap();
+    bench.state.remove_conn(1);
+    bench
+        .feed(3, envelope(Kind::Subscribe, 5, "shell.windows"))
+        .unwrap();
+    expect_ack(&launcher, 5);
+    assert_eq!(launcher.next().unwrap().payload, vec![2]);
+    // sent once more without the mark it stays
+    bench
+        .feed(2, event(0, "shell.windows", FLAG_RETAIN, &[3]))
+        .unwrap();
+    assert_eq!(launcher.next().unwrap().payload, vec![3]);
+    bench.state.remove_conn(2);
+    assert!(launcher.next().is_none());
+    assert_eq!(bench.state.retained.len(), 1);
 }
 
 #[test]

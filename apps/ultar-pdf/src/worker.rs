@@ -34,6 +34,17 @@ pub enum Source {
     File(Arc<std::fs::File>),
 }
 
+impl Source {
+    /// Names the file (`None`: bytes in memory); another text for every file.
+    pub(crate) fn key(&self) -> Option<String> {
+        match self {
+            Source::Path(path) => Some(path.to_string_lossy().into_owned()),
+            Source::File(file) => ultar_pick::file_key(file),
+            Source::Bytes(_) => None,
+        }
+    }
+}
+
 /// Why the document did not open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
@@ -76,7 +87,7 @@ pub enum Cmd {
 }
 
 pub enum Evt {
-    Opened(Result<Opened, Failure>),
+    Opened(Result<Box<Opened>, Failure>),
     Rendered {
         page: usize,
         scale: f32,
@@ -176,7 +187,7 @@ pub fn run(source: Source, password: Option<String>, rx: Receiver<Cmd>, tx: Send
         outline,
         marks,
     };
-    if tx.send(Evt::Opened(Ok(opened))).is_err() {
+    if tx.send(Evt::Opened(Ok(Box::new(opened)))).is_err() {
         return;
     }
     Worker {

@@ -4,8 +4,10 @@
 pub mod bookmarks;
 pub mod downloads;
 pub mod history;
+pub mod homes;
 pub mod permissions;
 pub mod settings;
 pub mod store;
 pub mod tabs;
 pub mod vault;
+pub mod vault_write;

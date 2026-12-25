@@ -16,10 +16,11 @@ macro_rules! shipped {
 }
 
 /// The services of the run (shipped definitions).
-pub const SERVICES: [(&str, &str); 14] = [
+pub const SERVICES: [(&str, &str); 18] = [
     ("logd", shipped!("logd")),
     ("bus", shipped!("bus")),
     ("authd", shipped!("authd")),
+    ("accountd", shipped!("accountd")),
     ("sessiond", shipped!("sessiond")),
     ("powerd", shipped!("powerd")),
     ("notifyd", shipped!("notifyd")),
@@ -31,9 +32,18 @@ pub const SERVICES: [(&str, &str); 14] = [
     ("volumed", shipped!("volumed")),
     ("agentd", shipped!("agentd")),
     ("folderwatch", shipped!("folderwatch")),
+    ("eapd", shipped!("eapd")),
+    ("apptestd", shipped!("apptestd")),
+    ("taskd", shipped!("taskd")),
 ];
-/// Services that sleep until a call wakes them (`wake` in their definition).
-pub const ASLEEP: [&str; 1] = ["calendard"];
+/// Services that sleep until a call wakes them (`wake` in their definition). Not the calendar
+/// service: it looks for reminders at every word about who is in front, and the first one comes
+/// with the start (`topic:session.state`).
+pub const ASLEEP: [&str; 3] = ["eapd", "apptestd", "taskd"];
+/// Services that go to rest in the run, and how long they wait for that here (seconds; the
+/// shipped files say a minute). Long enough to be seen running before (`rechte.rs`).
+pub const RESTING: [&str; 4] = ["btd", "mediad", "taskd", "volumed"];
+const PATIENCE: u32 = 10;
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 
@@ -50,7 +60,7 @@ subscribe = ["folders.added"]
 "#;
 
 /// The test's own identities: a socket each, root only.
-pub const TEST_IDENTITIES: [&str; 7] = [
+pub const TEST_IDENTITIES: [&str; 8] = [
     "system.shell",
     "system.lock",
     "system.sysdialog",
@@ -58,7 +68,17 @@ pub const TEST_IDENTITIES: [&str; 7] = [
     "app.chat",
     "app.calendar",
     "app.settings",
+    "app.tasks",
 ];
+
+/// The service file `text` with the patience of the run.
+fn patient(text: &str) -> String {
+    let line = |l: &str| match l.starts_with("idle_stop") {
+        true => format!("idle_stop = {PATIENCE}\n"),
+        false => format!("{l}\n"),
+    };
+    text.lines().map(line).collect()
+}
 
 /// Where the run happens.
 pub struct Run {
@@ -79,6 +99,7 @@ impl Run {
         text.replace("/run/ultar/", &format!("{work}/run/"))
             .replace("/data/ultar/", &format!("{work}/data/"))
             .replace("/etc/ultar/", &format!("{work}/etc/"))
+            .replace("\"/home\"", &format!("\"{work}/home\""))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
 
@@ -112,11 +133,16 @@ impl Run {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services)?;
         std::fs::create_dir_all(self.at("root"))?;
+        std::fs::create_dir_all(self.at("home"))?;
         for (name, text) in SERVICES {
             let body = match name {
                 "bus" => self.bus(text),
                 "powerd" | "audiod" | "netd" | "btd" | "volumed" => self.with_root(text),
                 _ => self.moved(text),
+            };
+            let body = match RESTING.contains(&name) {
+                true => patient(&body),
+                false => body,
             };
             std::fs::write(services.join(format!("{name}.toml")), body)?;
         }

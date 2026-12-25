@@ -10,7 +10,7 @@
 #![feature(abi_x86_interrupt)]
 // What only the console of the test kernel calls (`shell.rs`) is unused in the shipped kernel and left out by the
 // linker. The test kernel is built from the same sources with the lints on: dead code of both shows there
-// (docs/OFFEN-WARNUNGEN.md).
+// (docs/referenz/WARNUNGEN.md).
 #![cfg_attr(not(feature = "konsole"), allow(dead_code, unused_imports))]
 
 extern crate alloc;
@@ -30,12 +30,14 @@ mod arch;
 mod console;
 mod cred;
 mod crypt;
+mod crypt_laufwerk;
 mod devices;
 mod devnum;
 mod input;
 mod memfd;
 mod scm;
 mod schutzprobe;
+mod script;
 mod shm;
 mod driver;
 mod drivers;
@@ -51,6 +53,7 @@ mod bild;
 mod install;
 mod iommu;
 mod ip6;
+mod karten;
 mod isolation;
 mod itimer;
 mod power;
@@ -79,6 +82,7 @@ mod msg;
 mod irqwait;
 mod msi;
 mod dhcp;
+mod diskstat;
 mod net;
 mod ofile;
 mod oom;
@@ -86,14 +90,17 @@ mod paging;
 mod panik;
 mod percpu;
 mod pci;
+mod pcie;
 mod perm;
 mod pipe;
 mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod reclock;
 mod verity;
 mod vpn;
+mod weiter;
 mod route;
 mod rtnl;
 mod genl;
@@ -111,12 +118,12 @@ mod slab;
 mod socket;
 mod sockopt;
 mod syscall;
+mod takt;
 mod testfehler;
 mod trap;
 mod trybuf;
 mod zuteilfehler;
 mod uds;
-mod verbund;
 mod vmplace;
 mod waitid;
 mod waitkey;
@@ -192,6 +199,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { kpti::firmware_phase(image, st) };
     // SAFETY: as above (owner's choice for machines without VT-d, \ultar\dma-schutz, iommu.rs).
     unsafe { iommu::firmware_phase(image, st) };
+    // SAFETY: as above (the port the system was started through stays open, pcie/aussen.rs).
+    unsafe { efi::startweg::firmware_phase(image, st) };
     // SAFETY: as above (devices for driver processes, \ultar\treiberprozess, drivers/mod.rs).
     unsafe { drivers::firmware_phase(image, st) };
     // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
@@ -220,6 +229,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     unsafe { efi::medium(image, st) };
+    // SAFETY: as above (the VPN lock of the last run, vpn.rs; after `medium`, which says what was
+    // started).
+    unsafe { vpn::firmware_phase(st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
     // SAFETY: firmware phase; `st` is what the firmware passed.
     unsafe { paging::wx::firmware::read_mat(st) };
@@ -244,6 +256,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::calibrate_tsc();
         bootslot::report();
         panik::melden();
+        vpn::melden();
         let fb = boot.fb.map(|f| (f.base, f.stride as u64 * f.height as u64 * 4));
         // Prozessor-Schutz an: SMEP/SMAP/UMIP (der Kern greift auf Benutzerspeicher nur über die Seitentabelle zu)
         arch::haerten();
@@ -296,6 +309,30 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         }
         apic::start_aps(boot.rsdp, tramp);
     }
+    let Some(top) = apic::sched_stack() else {
+        kprintln!("[smp] {}", msg::NO_FIRST_STACK);
+        ferntest::vor_halt();
+        arch::halt_forever();
+    };
+    // SAFETY: a new stack that lives for ever; `boot` moves to the heap, nothing else is taken along.
+    unsafe { arch::continue_on(top, weiter, alloc::boxed::Box::leak(alloc::boxed::Box::new(boot))) }
+}
+
+/// The start goes on here on a stack of the first core's own with a guard page below it, like those of the other
+/// cores: its scheduler loop never leaves it (until 25.12.2026 it stayed on the firmware's stack, N-35).
+extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
+    let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
+    maschine_melden(boot);
+    treiber_binden(boot);
+    netz_und_platten();
+    dienste_des_kerns();
+    let installiert = bereit(ruhig);
+    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
+    shell::nach_dem_start(boot.runtime, installiert)
+}
+
+/// What machine this is: the kernel's first lines, power, TPM and the screen of the firmware.
+fn maschine_melden(boot: &'static efi::Boot) {
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
@@ -309,7 +346,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     grafik::init_gop(boot.fb);
     geraet::init(boot.smbios, boot.rsdp);
     start::info();
+}
 
+/// Finds the devices, puts the DMA protection between them and the memory, and starts their drivers.
+fn treiber_binden(boot: &'static efi::Boot) {
     kernspeed::mark("hardware");
     startseite::startbild(35, "p_hw");
     match pci::init_ecam(boot.rsdp) {
@@ -318,6 +358,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
+    devices::acpi::init(boot.rsdp);
+    let devs = pcie::aussen::keep_out(devs);
     wachhund::init(&devs);
     bootslot::report_trial();
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
@@ -325,15 +367,21 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, &boot, &devs);
+        iommu::init(boot.rsdp, boot, &devs);
     }
+    pcie::separate(devs.iter().map(|d| ultar_pcie::Bdf::new(d.bus, d.dev, d.func)));
     driver::bind_all(devs);
+    pcie::start();
     grafik::ersatz_einrichten();
     // disk controllers handed to a driver process: the driver the kernel carries starts now,
     // before the disks are read (proc/carried.rs)
     proc::carried::start_disks();
     kernspeed::mark("treiber gebunden");
     iommu::report();
+}
+
+/// An address for the network, the partitions of the disks and their file systems.
+fn netz_und_platten() {
     kernspeed::mark("netz");
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
@@ -357,6 +405,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     drivers::disk_irq::confirm_start();
     drivers::gen_iwl::after_mount();
     kernspeed::mark("dateisysteme");
+}
+
+/// What the kernel reads from its file systems before the first program: rights, language, firewall, clock.
+fn dienste_des_kerns() {
     perm::standard_dirs();
     sprache::laden();
     power::optionen();
@@ -366,6 +418,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     start::entwickler_starten();
     ferntest::starten();
     verity::kennung();
+}
+
+/// The start is over: the self test of a test kernel, or the session of the installer or of the installed
+/// system. Returns whether this is an installed system.
+fn bereit(ruhig: bool) -> bool {
     kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();
@@ -378,6 +435,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let installiert = bootslot::rescue()
         || (!install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()));
     start::set_installed(installiert);
+    // the start itself may have gone deep; from here on what the scheduler loop needs is watched (`proc.rs`)
+    let _ = apic::sched_stack_deep();
     // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
     // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer.
     if install::startmedium_ist_installer() {
@@ -389,25 +448,26 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         startseite::startbild(100, "p_fertig");
         start::sitzung();
     }
-    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
-    shell::nach_dem_start(boot.runtime, installiert)
+    installiert
 }
 
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx {}\n{}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx {}\n{}\nkernstapel schutzseite {}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\nkonsole {}\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         paging::wx::text(),
+        // of the thread that reads this, in the tables its system call runs with
+        paging::guard_holds().map_or("- (kein Programm fragt)", |h| if h { "gilt" } else { "FEHLT" }),
         kaslr::text(),
         { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         iommu::ir::text(),
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },
-        if verbund::aktiv() { "an (47800/47801)" } else { "aus" },
         firewall::VERWORFEN.load(core::sync::atomic::Ordering::Relaxed),
         if zufall::seeded() { "gesaet" } else { "ungesaet" },
-        zufall::quellen()
+        zufall::quellen(),
+        if cfg!(feature = "konsole") { "im kern (Testkern)" } else { "nicht im kern" }
     )
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the Rust toolchain of the Code-Werkstatt (WERKSTATT-PLAN W3, docs/integration/ultar-codewerk.md):
+# Makes the Rust toolchain of the Code-Werkstatt (WERKSTATT-PLAN W3, docs/archiv/integration/ultar-codewerk.md):
 # the folder the app package carries as /app/rust, so the helper builds apps on the device without
 # network and without a C compiler.
 #

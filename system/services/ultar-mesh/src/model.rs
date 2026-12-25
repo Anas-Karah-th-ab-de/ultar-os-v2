@@ -49,12 +49,7 @@ impl Node {
                 .filter(|(_, c)| Some(*c) == class)
                 .map(|(m, _)| *m),
         );
-        let hello = self.hello();
-        let mut effects: Vec<Effect> = self
-            .links
-            .keys()
-            .map(|peer| Effect::Send(peer.clone(), hello.clone()))
-            .collect();
+        let mut effects = self.greet_all();
         effects.push(Effect::Changed);
         effects
     }

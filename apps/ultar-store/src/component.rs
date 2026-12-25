@@ -1,5 +1,5 @@
 //! Runtime components in the Store: „Linux programs“, „Windows programs“ and „Android
-//! apps“ are add-ons, not part of the base system (`docs/integration/ultar-foreign.md`,
+//! apps“ are add-ons, not part of the base system (`docs/archiv/integration/ultar-foreign.md`,
 //! „Der Linux-Bereich als Komponente“).
 //!
 //! An entry is shown only when the signed catalogue really offers the component for this
@@ -12,6 +12,7 @@
 //! This module is the model's side: what the service says about the Linux area, which
 //! entries count as installed, and which can be installed without taking a part away.
 
+pub mod check;
 pub mod fetch;
 pub mod install;
 #[cfg(feature = "bus")]

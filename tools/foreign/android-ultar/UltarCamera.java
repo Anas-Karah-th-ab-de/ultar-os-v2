@@ -1,5 +1,5 @@
 // KM Code Craft · Ultar OS – added to the Android Translation Layer by
-// tools/foreign/android-ultar/apply.py (docs/integration/ultar-foreign.md § Camera).
+// tools/foreign/android-ultar/apply.py (docs/archiv/integration/ultar-foreign.md § Camera).
 package android.atl;
 
 import android.system.ErrnoException;

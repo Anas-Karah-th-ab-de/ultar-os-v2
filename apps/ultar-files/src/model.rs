@@ -4,24 +4,32 @@ use crate::fs::copy::{Cancel, Policy, Progress};
 use crate::fs::trash::Trashed;
 use crate::fs::undo::UndoStack;
 use crate::fs::{AreaId, Entry, FsError, Kind, Loc};
+use ultar_bus::messages::volumes::DriveKind;
 use ultar_ui::widgets::Preview;
 
 /// Most folders kept in each direction of the history.
 pub const MAX_HISTORY: usize = 64;
 
 /// A mounted drive (`volumes.state`) whose folder the cell shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Drive {
     /// Id for `volumes.eject`.
     pub id: String,
-    /// Label ("USB").
+    /// The name it is shown with: its label, else what it is and how big
+    /// (`ultar_i18n::units::drive_name`, the same everywhere).
     pub name: String,
+    /// The label of its file system; empty: it has none.
+    pub label: String,
+    /// USB drive, memory card or built-in disk.
+    pub kind: DriveKind,
     /// Its URI (`file:///…/NAME`).
     pub uri: String,
     /// Its area.
     pub area: AreaId,
-    /// A read-only partition of a disk built into the computer (another system's).
+    /// It stays in the computer (a built-in disk, the drive the system runs from): no "Eject".
     pub internal: bool,
+    /// Its files can only be read.
+    pub read_only: bool,
 }
 
 /// One shown item.
@@ -105,8 +113,8 @@ pub enum JobKind {
     /// Take one file (its path inside the archive) out of an archive, beside it; with the
     /// password of a locked archive.
     ExtractOne(Loc, String, Option<String>, Option<Loc>),
-    /// Pack items into a new zip of this name in a folder.
-    Pack(Vec<Loc>, Loc, String),
+    /// Pack items into a new archive of this name in a folder.
+    Pack(Vec<Loc>, Loc, String, crate::fs::archive::How),
 }
 
 /// A running job as the window shows it.
@@ -144,6 +152,8 @@ pub enum Dialog {
     /// Ask for the password of a locked archive (board ArchivePassword): the archive, the one
     /// entry to take out (`None`: everything) and whether the last password was wrong.
     Password(Loc, Option<(String, Option<Loc>)>, bool),
+    /// "Pack…" (board FilesPack): the archive's name and kind, a password, parts.
+    Pack(Box<crate::packing::Packing>),
     /// Erase and format the drive (id, name): everything on it is lost.
     Format(String, String),
     /// What an archive holds (a look into it, nothing unpacked).
@@ -151,6 +161,8 @@ pub enum Dialog {
     /// A quick look at an item (Space): its picture, the start of its text, what an archive
     /// or folder holds.
     Glance(Loc, Box<crate::glance::Glance>),
+    /// The text in a picture (`crate::app::text`: the card is the app's, it reads on its own).
+    Text(Loc),
 }
 
 /// A short message at the bottom (toast), optionally with Undo.
@@ -233,6 +245,8 @@ impl std::ops::Deref for Places {
 /// A folder view that is not in front: another tab, or the second side of the window.
 #[derive(Debug)]
 pub struct Pane {
+    /// What it shows: the folder, or a page besides it (a new tab begins on the start page).
+    pub page: crate::overview::Page,
     /// The folder.
     pub folder: Loc,
     /// Its items (a tab behind keeps none: they are listed again when it comes to the front).
@@ -253,6 +267,7 @@ impl Pane {
     /// A view of `folder` (listed when it is shown).
     pub fn at(folder: Loc, look: Look) -> Pane {
         Pane {
+            page: crate::overview::Page::Folder,
             folder,
             items: Vec::new(),
             selected: Vec::new(),
@@ -326,6 +341,11 @@ pub struct Outside {
     pub devices: Vec<crate::service::Device>,
     /// The desktop asked for "Send to ▸" of the selected item.
     pub offer: Offer,
+    /// The selected item is scrolled into view with the next tree ("Show in folder").
+    pub reveal: bool,
+    /// "Save as" just opened: the name field gets the keyboard with the first tree that has a
+    /// size, so that Enter saves under the suggested name.
+    pub naming: bool,
     /// The separated areas, "show all data" and the shares (`crate::outer`).
     pub outer: crate::outer::Outer,
 }
@@ -337,6 +357,8 @@ pub struct Search {
     pub query: String,
     /// Names that match the search by name or content (`None`: no search).
     pub hits: Option<Vec<String>>,
+    /// A phone shows the field (a wide window always does).
+    pub open: bool,
 }
 
 /// How the items are shown.
@@ -346,6 +368,8 @@ pub struct Look {
     pub view: ViewMode,
     /// Sort key and ascending.
     pub sort: (SortKey, bool),
+    /// The person works with the fingers.
+    pub touch: bool,
 }
 
 /// What the window keeps for editing: the clipboard and the undo steps.
@@ -373,6 +397,7 @@ impl State {
             look: Look {
                 view: ViewMode::Grid,
                 sort: (SortKey::Name, true),
+                touch: false,
             },
             search: Search::default(),
             history: History::default(),

@@ -13,7 +13,7 @@ pub(super) fn appearance() -> Vec<SettingDef> {
         // Decision of 22.11.2026: dark ("Ultar Noir" with gold) is standard.
         SettingDef::choice("appearance.theme", P, &["dark", "light", "auto"], "dark"),
         SettingDef::choice("appearance.accent_color", P, accents, "gold"),
-        // The theme pack in use (docs/integration/themen.md): `ultar` is the system's own look,
+        // The theme pack in use (docs/archiv/integration/themen.md): `ultar` is the system's own look,
         // any other id names an installed pack (`/data/ultar/themes/<id>`, from the Store).
         SettingDef::text("appearance.theme_pack", P, TextFormat::Name, "ultar"),
         SettingDef::choice(
@@ -83,7 +83,8 @@ pub(super) fn windows() -> Vec<SettingDef> {
         SettingDef::flag("windows.edge_snap", P, true),
         SettingDef::flag("windows.snap_suggest", P, true),
         SettingDef::choice("workspaces.mode", P, &["dynamic", "fixed"], "dynamic"),
-        SettingDef::int("workspaces.count", P, (1, 36, 1), 4),
+        // the compositor's limit (`MAX_WORKSPACES`)
+        SettingDef::int("workspaces.count", P, (1, 8, 1), 4),
         SettingDef::flag("workspaces.primary_display_only", P, true),
         SettingDef::flag("windows.switch_current_workspace_only", P, false),
         SettingDef::flag("windows.hot_corner", P, false),

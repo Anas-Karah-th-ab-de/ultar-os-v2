@@ -12,7 +12,7 @@ use ultar_sheet::app::{Out, SheetApp, State};
 use ultar_sheet::ask::{Ask, Then};
 use ultar_sheet::cmd::Cmd;
 use ultar_sheet::file::{self, Format};
-use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
@@ -106,21 +106,6 @@ fn a_copy_keeps_the_changed_file_and_the_app_goes_on_in_the_copy() {
     assert!(a.question().is_none());
     assert_eq!(a1(&copy), "5");
     assert_eq!(a1(&path), "von außen");
-}
-
-/// Escape the way the window delivers it: to the widgets first, to the app if unused.
-fn escape(a: &mut SheetApp) {
-    let ev = Event::Key {
-        key: Key::Escape,
-        modifiers: Modifiers::NONE,
-    };
-    let r = a.ui.handle(ev);
-    let mut actions = r.actions;
-    actions.extend(a.ui.take_actions());
-    a.actions(actions).unwrap();
-    if !r.consumed {
-        a.key(ev).unwrap();
-    }
 }
 
 #[test]

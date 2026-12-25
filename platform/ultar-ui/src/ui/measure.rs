@@ -102,6 +102,8 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
         Widget::Row(w) => w.measure(cx, avail, control),
         Widget::Badge(w) => w.measure(cx, avail),
         Widget::Progress(w) => w.measure(cx, avail),
+        Widget::Graph(w) => w.measure(cx, avail),
+        Widget::Rings(w) => w.measure(avail),
         Widget::Checkbox(w) => w.measure(cx, avail, error, control),
         Widget::RadioGroup(_) => Size::default(),
         Widget::Tabs(_) => Size::default(),
@@ -114,11 +116,12 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
 }
 
 /// Where a widget that hosts one child puts it: (offset from its start, offset from its top).
-fn hosted_offset(widget: &Widget, size: Size, control: Size) -> Option<(f32, f32)> {
+/// `natural` is the height the widget needs; it may have been given more.
+fn hosted_offset(widget: &Widget, size: Size, natural: f32, control: Size) -> Option<(f32, f32)> {
     match widget {
         Widget::Row(r) => Some(r.control_offset(size, control)),
         Widget::InfoBar(_) => Some(InfoBar::control_offset(size, control)),
-        Widget::EmptyState(_) => Some(EmptyState::control_offset(size, control)),
+        Widget::EmptyState(_) => Some(EmptyState::control_offset(size, natural, control)),
         Widget::ListItem(_) => Some(ListItem::control_offset(size, control)),
         Widget::Checkbox(c) if c.wide => {
             Some(crate::widgets::Checkbox::control_offset(size, control))
@@ -244,7 +247,9 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
     } else if let Some(child) = nodes[id.index()].children.first().copied() {
         let control = measure(nodes, cx, child, frame.width);
         let size = Size::new(frame.width, frame.height);
-        if let Some((start, top)) = hosted_offset(&nodes[id.index()].widget, size, control) {
+        let natural = measure(nodes, cx, id, frame.width).h;
+        let widget = &nodes[id.index()].widget;
+        if let Some((start, top)) = hosted_offset(widget, size, natural, control) {
             let child_frame =
                 LogicalRect::new(frame.start + start, frame.top + top, control.w, control.h);
             arrange(nodes, cx, child, child_frame);
@@ -324,6 +329,8 @@ fn arrange_block(
         items.push((size.h, nodes[child.index()].sizing.grow));
         sizes.push(size);
     }
+    let gaps = flex.gap_points() * count.saturating_sub(1) as f32;
+    give_way(nodes, id, inner.height - gaps, &mut items);
     let mut slots: Vec<Slot> = Vec::with_capacity(count);
     distribute(
         inner.height,
@@ -344,6 +351,22 @@ fn arrange_block(
         let start = inner.start + cross_offset(flex.cross, inner.width - width);
         let frame = LogicalRect::new(start, inner.top + slot.offset, width, slot.extent);
         arrange(nodes, cx, child, frame);
+    }
+}
+
+/// A part that scrolls and is as high as its content gives way when all children together are
+/// higher than the room (a dialog in a low window): it scrolls, and what follows it – the
+/// buttons – stays in view.
+fn give_way(nodes: &[Node], id: NodeId, room: f32, items: &mut [(f32, u8)]) {
+    let over = items.iter().map(|(extent, _)| extent).sum::<f32>() - room;
+    let children = &nodes[id.index()].children;
+    let scrolls = |n: &usize| {
+        let child = &nodes[children[*n].index()];
+        let natural = child.sizing.height == Length::Auto && child.sizing.grow == 0;
+        natural && matches!(child.widget, Widget::Scroll(_))
+    };
+    if let Some(n) = (0..items.len()).find(scrolls).filter(|_| over > 0.0) {
+        items[n].0 = (items[n].0 - over).max(0.0);
     }
 }
 
@@ -417,6 +440,7 @@ impl Ui {
         self.layers.tip = None;
         self.replace_menu();
         self.rehover();
+        self.keep_typing_in_view();
     }
 
     /// Rebuilds the logical order and the paint steps: the main tree, then the open dialogs

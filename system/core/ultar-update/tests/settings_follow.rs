@@ -89,6 +89,7 @@ impl Settings {
                 "updates.window.until",
                 SettingValue::Text(time(s.window_until)),
             ),
+            ("datetime.timezone.name", SettingValue::Text(s.zone.clone())),
             ("updates.channel", SettingValue::Text(s.channel.clone())),
             ("updates.metered", SettingValue::Flag(s.metered)),
             ("updates.offline_usb", SettingValue::Flag(s.offline_usb)),
@@ -248,13 +249,15 @@ fn settings_reach_the_policy_at_start_and_on_change() {
         auto_system: false,
         window_from: 60,
         window_until: 270,
+        zone: "Europe/Berlin".into(),
         channel: "preview".into(),
         metered: true,
         ..UpdateSettings::default()
     };
     settingsd.seed(&person);
     wait_policy(&admin, "start", |p| {
-        !p.automatic && p.window == Some((60, 270)) && p.channel == "preview" && p.allow_metered
+        let window = p.window == Some((60, 270)) && p.zone == "Europe/Berlin";
+        !p.automatic && window && p.channel == "preview" && p.allow_metered
     });
     // The rate limit is not on the page: it stays as the administrator set it, also when the
     // settings change later (the follower derives from the stored policy under the engine lock).
@@ -275,14 +278,19 @@ fn settings_reach_the_policy_at_start_and_on_change() {
     assert_eq!(policy_of(&admin).rate_limit_kib, 300);
     settingsd.set("updates.window.from", SettingValue::Text("23:00".into()));
     wait_policy(&admin, "window", |p| p.window == Some((1380, 270)));
+    // the clock of the device goes by another zone now: so does the window
+    let zone = |name: &str| SettingValue::Text(name.into());
+    settingsd.set("datetime.timezone.name", zone("Asia/Beirut"));
+    wait_policy(&admin, "zone", |p| p.zone == "Asia/Beirut");
 
     // An invalid value is ignored: the last good one stays.
     settingsd.set("updates.window.from", SettingValue::Text("99:99".into()));
     settingsd.set("updates.channel", SettingValue::Text("beta".into()));
+    settingsd.set("datetime.timezone.name", zone("../etc"));
     std::thread::sleep(Duration::from_millis(200));
     let p = policy_of(&admin);
     assert_eq!(p.window, Some((1380, 270)));
-    assert_eq!(p.channel, "preview");
+    assert!(p.channel == "preview" && p.zone == "Asia/Beirut", "{p:?}");
 
     // A key that only steers notifying does not touch the policy.
     settingsd.set("updates.notify", SettingValue::Flag(false));
@@ -374,8 +382,7 @@ fn one_drive(id: &str, name: &str, at: &std::path::Path) -> VolumesState {
             internal: false,
             ..Mounted::default()
         }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
+        ..VolumesState::default()
     }
 }
 

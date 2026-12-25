@@ -2291,6 +2291,7 @@ dependencies = [
  "symphonia",
  "ultar-audio-stream",
  "ultar-mjpeg",
+ "ultar-subpictures",
  "zune-jpeg",
 ]
 
@@ -2304,6 +2305,10 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
+version = "0.9.10"
+
+[[package]]
+name = "ultar-subpictures"
 version = "0.9.10"
 
 [[package]]
@@ -2348,8 +2353,11 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
+ "quick-xml",
+ "rust-argon2",
  "rustix",
  "rustls",
  "rustls-graviola",
@@ -2371,7 +2379,9 @@ version = "0.1.0"
 dependencies = [
  "ultar-hal-gfx",
  "ultar-hal-wpe",
+ "ultar-i18n",
  "ultar-sys",
+ "ultar-ui",
  "ultar-web",
 ]
 

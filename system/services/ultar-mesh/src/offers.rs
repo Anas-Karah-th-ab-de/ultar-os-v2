@@ -14,19 +14,22 @@ use crate::wire::Frame;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::launcher_id;
 use ultar_bus::messages::mesh::{
     Activity, Capability, HandoffProgress, OfferState, SendOutcome, Stage, Target,
 };
 
 /// Offers one device may have open here at a time.
 pub const MAX_PENDING: usize = 4;
-/// Apps whose report of what is open is kept.
-pub const MAX_REPORTED: usize = 16;
 /// A transfer without a piece for this long has failed.
 pub const TRANSFER_SILENCE: Duration = Duration::from_secs(30);
 /// Longest a file to send may take to be hashed (4 GiB at about 10 MB/s).
 pub const HASH_TIME: Duration = Duration::from_secs(10 * 60);
+
+/// A file on its way out, and whether it is a draft (what an app showed and had not saved).
+struct Given {
+    file: transfer::Prepared,
+    draft: bool,
+}
 
 struct Sent {
     peer: String,
@@ -51,11 +54,12 @@ pub struct Offers {
     hash_at_once: Option<u64>,
 }
 
-/// The activity under the id the launcher knows the app by (surfaces say
-/// `org.ultar.files`, the launcher and an app's bus name say `files`).
-fn known_to_launcher(mut activity: Activity) -> Activity {
-    activity.app = launcher_id(&activity.app).to_owned();
-    activity
+impl Offers {
+    /// Something offered to or by `peer` is open.
+    pub(crate) fn with(&self, peer: &str) -> bool {
+        let given = self.sent.values().any(|s| s.peer == peer);
+        given || self.received.values().any(|r| r.peer == peer)
+    }
 }
 
 pub(crate) fn progress(offer: u64, peer: &str, outgoing: bool, state: OfferState) -> Effect {
@@ -72,49 +76,9 @@ pub(crate) fn send(peer: &str, frame: Frame) -> Effect {
 }
 
 impl Node {
-    /// An app reports the activity in front (`None`: nothing to hand over).
-    pub fn set_activity(&mut self, activity: Option<Activity>) {
-        self.activity = activity.filter(|a| !a.app.is_empty());
-    }
-
-    /// What would be handed over now.
-    pub fn in_front(&self) -> Option<&Activity> {
-        self.activity.as_ref()
-    }
-
-    /// The app with the bus name `name` says what is open in it (`None`: nothing). It is
-    /// kept under the app's id until the app says otherwise, and is in front as long as
-    /// nobody names another app. `false`: the app tried to speak for another one.
-    pub fn report(&mut self, name: &str, activity: Option<Activity>) -> bool {
-        let activity = activity.map(known_to_launcher);
-        if activity.as_ref().is_some_and(|a| a.app != name) {
-            return false;
-        }
-        self.reported.remove(name);
-        if let Some(a) = activity
-            .as_ref()
-            .filter(|_| self.reported.len() < MAX_REPORTED)
-        {
-            self.reported.insert(name.to_owned(), a.clone());
-        }
-        let in_front = self.activity.as_ref().is_none_or(|a| a.app == name);
-        if in_front {
-            self.activity = activity;
-        }
-        true
-    }
-
-    /// The shell names the app in front. What that app itself reported counts (it knows
-    /// the place or the file); without a report, the app is offered as it is.
-    pub fn set_front(&mut self, front: Option<Activity>) {
-        let front = front.map(known_to_launcher).filter(|a| !a.app.is_empty());
-        let reported = front.as_ref().and_then(|a| self.reported.get(&a.app));
-        self.activity = reported.cloned().or(front);
-    }
-
     /// The devices the activity in front can go to.
     pub fn targets(&self) -> Vec<Target> {
-        let Some(activity) = &self.activity else {
+        let Some(activity) = self.in_front() else {
             return Vec::new();
         };
         self.targets_of(activity)
@@ -149,7 +113,7 @@ impl Node {
     /// Hands the activity in front over. Without `target`: to the only possible device,
     /// or [`SendOutcome::Choose`] when there are several.
     pub fn send(&mut self, target: Option<&str>, now: Instant) -> (SendOutcome, Vec<Effect>) {
-        let Some(activity) = self.activity.clone() else {
+        let Some(activity) = self.in_front().cloned() else {
             return (SendOutcome::NoActivity, Vec::new());
         };
         let mut targets = self.targets_of(&activity);
@@ -188,7 +152,7 @@ impl Node {
         };
         let activity = Activity {
             app: String::new(),
-            title: file.name(),
+            title: file.file.name(),
             uri: None,
             file: None,
         };
@@ -204,18 +168,21 @@ impl Node {
     /// The file to send, open: handed over by the file gate against the ticket `path`
     /// when there is a gate (this service then reaches no folder of the person and can
     /// name no file), else opened by this service at `path` inside its shared folders.
-    fn outgoing(&self, path: &str) -> Option<transfer::Prepared> {
+    fn outgoing(&self, path: &str) -> Option<Given> {
         let at_once = self.offers.hash_at_once.unwrap_or(transfer::HASH_AT_ONCE);
-        match &self.gate {
+        let (file, draft) = match &self.gate {
             Some(gate) => {
-                let (file, name) = gate.open(path)?;
-                transfer::Outgoing::prepare(file, &name, at_once).ok()
+                let opened = gate.open(path)?;
+                let file = transfer::Outgoing::prepare(opened.file, &opened.name, at_once);
+                (file, opened.draft)
             }
             None => {
                 let real = transfer::shareable(Path::new(path), &self.config.share)?;
-                transfer::Outgoing::prepare_path(&real, at_once).ok()
+                (transfer::Outgoing::prepare_path(&real, at_once), false)
             }
-        }
+        };
+        let file = file.ok()?;
+        Some(Given { file, draft })
     }
 
     /// Files larger than `bytes` are hashed in a thread of their own
@@ -280,12 +247,13 @@ impl Node {
         &mut self,
         target: Target,
         activity: &Activity,
-        file: Option<transfer::Prepared>,
+        given: Option<Given>,
         now: Instant,
     ) -> (SendOutcome, Vec<Effect>) {
         self.offers.next += 1;
         let id = self.offers.next;
-        let (file, hashing) = match file {
+        let draft = given.as_ref().is_some_and(|g| g.draft);
+        let (file, hashing) = match given.map(|g| g.file) {
             Some(transfer::Prepared::Ready(file)) => (Some(file), None),
             Some(transfer::Prepared::Hashing(hashing)) => (None, Some(hashing)),
             None => (None, None),
@@ -300,6 +268,7 @@ impl Node {
                 .clone()
                 .filter(|_| target.stage == Stage::State),
             file: file.as_ref().map(|f| f.meta.clone()),
+            draft,
         };
         let peer = target.device.clone();
         // a file still being hashed is announced once its hash is known

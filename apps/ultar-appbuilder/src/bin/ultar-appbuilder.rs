@@ -37,7 +37,8 @@ fn worker() -> (Sender<Command>, Receiver<Event>) {
             ultar_bus::Client::connect(Path::new(&p), ultar_bus::ClientOptions::named(APP_ID)).ok()
         });
         let install = |p: &Path| match &bus {
-            Some(b) => ultar_appbuilder::package::install(b, p),
+            Some(b) => ultar_appbuilder::devkey::load_or_create(&data)
+                .and_then(|key| ultar_appbuilder::package::install(b, p, &key)),
             None => Err(AppError::NoLauncher),
         };
         for cmd in cmd_rx {
@@ -82,7 +83,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 _ => {}
             }
         }
-        while let Ok(ev) = ev_rx.try_recv() {
+        // what the work tells builds the page anew: it waits for the person's hand
+        while !win.ui_mut().is_busy() {
+            let Ok(ev) = ev_rx.try_recv() else {
+                break;
+            };
             s.event(ev);
             dirty = true;
         }
@@ -103,6 +108,10 @@ fn send(s: &mut State, target: Target, tx: &Sender<Command>) -> bool {
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
+        Err(e) => {
+            // One line in the launcher's log: why the window went.
+            eprintln!("ultar-appbuilder: stopped: {e}");
+            ExitCode::FAILURE
+        }
     }
 }

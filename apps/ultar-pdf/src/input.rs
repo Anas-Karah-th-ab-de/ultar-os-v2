@@ -37,7 +37,7 @@ impl App {
 
     /// A key the widgets did not use (or the window handed over before them).
     pub fn key(&mut self, key: Key, modifiers: Modifiers) -> Result<(), UiError> {
-        if self.ask.is_some() || self.edit.ask.is_some() {
+        if self.ask.is_some() || self.edit.ask.is_some() || self.hold_key(key, modifiers)? {
             return Ok(());
         }
         let effect = keys::apply(key, modifiers, self.key_context());
@@ -333,6 +333,10 @@ impl App {
         if clicked && (node == n.bar.open || node == n.dialogs.empty_open) {
             return self.ask_open();
         }
+        if clicked && self.text_click(a.node)? {
+            return Ok(());
+        }
+        let n = &self.nodes;
         if clicked && node == n.bar.find {
             return self.open_search();
         }

@@ -38,9 +38,9 @@ pub enum Msg {
 /// The text of a message.
 pub fn text(lang: Lang, msg: Msg) -> &'static str {
     match (msg, lang) {
-        (Msg::Usage, Lang::Ar) => "الاستعمال: ultar-displayd --bus مسار --compositor مسار [--log-socket مسار] [--token-file ملف] [--allow-root]",
-        (Msg::Usage, Lang::En) => "usage: ultar-displayd --bus PATH --compositor PATH [--log-socket PATH] [--token-file FILE] [--allow-root]",
-        (Msg::Usage, Lang::De) => "Aufruf: ultar-displayd --bus PFAD --compositor PFAD [--log-socket PFAD] [--token-file DATEI] [--allow-root]",
+        (Msg::Usage, Lang::Ar) => "الاستعمال: ultar-displayd --bus مسار --compositor مسار [--log-socket مسار] [--token-file ملف] [--profiles مجلد] [--allow-root]",
+        (Msg::Usage, Lang::En) => "usage: ultar-displayd --bus PATH --compositor PATH [--log-socket PATH] [--token-file FILE] [--profiles DIR] [--allow-root]",
+        (Msg::Usage, Lang::De) => "Aufruf: ultar-displayd --bus PFAD --compositor PFAD [--log-socket PFAD] [--token-file DATEI] [--profiles ORDNER] [--allow-root]",
         (Msg::BadArguments, Lang::Ar) => "خيارات غير صالحة (المسارات يجب أن تكون مطلقة)",
         (Msg::BadArguments, Lang::En) => "invalid options (paths must be absolute)",
         (Msg::BadArguments, Lang::De) => "ungültige Optionen (Pfade müssen absolut sein)",

@@ -16,7 +16,7 @@ use crate::wire::{self, Frame};
 use ultar_bus::messages::mesh::Right;
 
 /// Frames the source keeps in flight before it drops new ones (slow-link flow control).
-pub const WINDOW: u32 = 4;
+pub const WINDOW: u32 = 8;
 /// Longest input event the source takes from a viewer.
 pub const MAX_INPUT: usize = 256;
 /// Largest rectangle a frame may carry (in pixels); the source tiles below this.
@@ -147,12 +147,19 @@ impl Node {
     }
 
     /// The person on the source accepted the session `id` of `peer`; the stream begins at
-    /// `width` × `height`. A zero or absurd size refuses.
+    /// `width` × `height`. A zero or absurd size refuses. In a running session the picture
+    /// has a new size from now on: the viewer starts a new picture with it.
     pub fn view_accept(&mut self, peer: &str, id: u64, width: u32, height: u32) -> Vec<Effect> {
+        let sane = (1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height);
+        let runs = |s: &Served| s.peer == peer && s.id == id && s.streaming;
+        if sane && self.views.served.as_ref().is_some_and(runs) {
+            let accept = Frame::ViewAccept { id, width, height };
+            return vec![Effect::Send(peer.to_owned(), accept)];
+        }
         if !self.view_pending(peer, id) {
             return Vec::new();
         }
-        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+        if !sane {
             self.views.served = None;
             return vec![Effect::Send(peer.to_owned(), Frame::ViewRefuse { id })];
         }

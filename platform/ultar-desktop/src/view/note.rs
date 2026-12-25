@@ -40,13 +40,13 @@ fn small(label: Label) -> Text {
 }
 
 /// "now" or the local time of the notification.
-fn when(note: &Note, (now_ms, offset_s): (u64, i64)) -> Label {
+fn when(note: &Note, (now_ms, offset_s): (u64, i64), tr: &Translator) -> Label {
     if now_ms.saturating_sub(note.at_ms) < NOW_MS {
         return Label::key("desk.note.now");
     }
     let local = note.at_ms as i64 / 1000 + offset_s;
     let minutes = local.rem_euclid(86_400) / 60;
-    Label::data(&format!("{:02}:{:02}", minutes / 60, minutes % 60))
+    Label::data(&ultar_i18n::session::clock(minutes as u16, tr))
 }
 
 /// Adds the card of `note` to `parent`; `now` is the time and the zone offset.
@@ -79,7 +79,7 @@ pub fn card(
     let body = view
         .ui
         .add_sized(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
-    header(view, body, (name, note), now, style)?;
+    header(view, body, (name, note), when(note, now, tr), style)?;
     let title = Text::new(label_of(&note.title, tr)).spec(
         TextSpec::new(TypeSize::S15)
             .weight(Weight::Semibold)
@@ -99,19 +99,19 @@ pub fn card(
     let title = label_of(&note.title, tr).resolve(tr).into_owned();
     let name = Label::key_with("desk.cal.dismiss", &[("title", &title)]);
     let close = view.ui.add(card, IconButton::new(IconId::Close, name))?;
-    view.mark(close, Target::Dismiss(note.id));
+    view.mark_about(close, Target::Dismiss(note.id), note.at_ms);
     Ok(card)
 }
 
 /// note.action: the notification's buttons (≤ 3, board Toasts: the first primary, the
-/// others plain, 8 apart).
+/// others plain, 8 apart; what does not fit goes onto the next line).
 fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Result<(), UiError> {
     if note.actions.is_empty() {
         return Ok(());
     }
     let row = view.ui.add(
         body,
-        Flex::row().gap(Space::S8).padding(Padding {
+        Flex::row().wrap().gap(Space::S8).padding(Padding {
             start: None,
             end: None,
             top: Some(Space::S8),
@@ -126,7 +126,7 @@ fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Resul
         };
         let button = Button::new(label_of(&action.label, tr)).variant(variant);
         let id = view.ui.add(row, button)?;
-        view.mark(id, Target::NoteAction(note.id, i as u8));
+        view.mark_about(id, Target::NoteAction(note.id, i as u8), note.at_ms);
     }
     Ok(())
 }
@@ -136,7 +136,7 @@ fn header(
     view: &mut View,
     body: NodeId,
     (name, note): (Label, &Note),
-    now: (u64, i64),
+    when: Label,
     style: Style,
 ) -> Result<(), UiError> {
     let head = view.ui.add(
@@ -152,9 +152,9 @@ fn header(
     if style == Style::Compact {
         // Board CompactQuick: the sender at the start, the time at the end.
         view.ui.add(from, small(name))?;
-        view.ui.add(head, small(when(note, now)))?;
+        view.ui.add(head, small(when))?;
     } else {
-        for part in [name, Label::data("·"), when(note, now)] {
+        for part in [name, Label::data("·"), when] {
             view.ui.add(from, small(part))?;
         }
     }

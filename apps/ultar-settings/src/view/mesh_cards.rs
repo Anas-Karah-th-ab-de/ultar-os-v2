@@ -139,7 +139,8 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )?;
     let pair = Button::new(k("app.settings.mesh.pair")).variant(ButtonVariant::Primary);
     cx.act(header, pair, Act::MeshPair)?;
-    if peers.is_empty() {
+    // (one that is refused was paired: its card says why, also when it is the only one)
+    if peers.is_empty() && cx.state.status.mesh.refused().is_empty() {
         let row = cx
             .ui
             .add(card, Row::new(k("app.settings.mesh.none")).last())?;
@@ -171,8 +172,8 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 }
 
 /// The paired devices the mesh refused (board *SettingsMeshReason*, OFFEN-PLAN 6.3c): the
-/// reason the mesh names instead of "not paired", and "Pair again" – a new code, nothing else
-/// changes – while the device is in reach.
+/// reason the mesh names instead of "not paired", "Pair again" – a new code, nothing else
+/// changes – while the device is in reach, and "Remove", which asks as the device's page does.
 fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let mesh = &cx.state.status.mesh;
     let refused: Vec<(Peer, Refused, Option<usize>)> = mesh
@@ -180,7 +181,7 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .into_iter()
         .map(|(p, why, place)| (p.clone(), why.clone(), place))
         .collect();
-    for (p, why, place) in refused.into_iter().take(MAX_CARDS) {
+    for (n, (p, why, place)) in refused.into_iter().take(MAX_CARDS).enumerate() {
         let one = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
         let row = Row::new(name(&p.name)).sublabel(reason(&why)).last();
         let row = cx.ui.add(one, row)?;
@@ -189,15 +190,22 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let badge = Badge::new(k("app.settings.mesh.refused")).tone(Tone::Danger);
         cx.ui.add(line, badge)?;
-        let Some(i) = place else {
+        if let Some(i) = place {
+            let again = Button::new(k("app.settings.mesh.refused.pair"));
+            let again = cx.act(line, again, Act::MeshNearPair(i))?;
+            let who = Label::key_with("app.settings.mesh.refused.pair.name", &[("name", &p.name)]);
+            cx.ui.set_accessible_name(again, Some(who))?;
+        } else {
             let away = Text::new(k("app.settings.mesh.refused.away")).color(ColorRole::TextMuted);
             cx.ui.add(line, away)?;
-            continue;
-        };
-        let again = Button::new(k("app.settings.mesh.refused.pair"));
-        let again = cx.act(line, again, Act::MeshNearPair(i))?;
-        let who = Label::key_with("app.settings.mesh.refused.pair.name", &[("name", &p.name)]);
-        cx.ui.set_accessible_name(again, Some(who))?;
+        }
+        let gone = Button::new(k("app.settings.mesh.refused.remove")).variant(ButtonVariant::Quiet);
+        let gone = cx.act(line, gone, Act::MeshForget(n))?;
+        let who = Label::key_with(
+            "app.settings.mesh.refused.remove.name",
+            &[("name", &p.name)],
+        );
+        cx.ui.set_accessible_name(gone, Some(who))?;
     }
     Ok(())
 }

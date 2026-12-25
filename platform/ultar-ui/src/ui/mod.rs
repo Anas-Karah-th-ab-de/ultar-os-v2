@@ -1,6 +1,7 @@
 //! The widget tree with its interaction state: build it, feed it events, paint it.
 
 mod access;
+mod access_act;
 mod access_describe;
 mod access_tree;
 mod carry;
@@ -13,9 +14,11 @@ mod layers;
 mod measure;
 mod menus;
 mod modal;
+mod natural;
 mod picture;
 mod programmatic;
 mod render;
+mod rows;
 mod scrolling;
 mod settings;
 mod state;
@@ -25,12 +28,15 @@ mod tree;
 pub use access::{
     A11yNode, A11yState, Role, CELL_PARTS, MENU_LEVEL_PARTS, MENU_PARTS, TOAST_PARTS,
 };
+pub use carry::Rebuild;
 pub use edit_menu::{about_entry, edit_item, PasteFrom};
 pub use error::UiError;
+pub use rows::{Rows, SETTLE};
 pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
 pub(crate) use layers::{Drag, DragKind, Layers, MenuOrigin, MenuState, PaintStep, Tip};
 
+use crate::canvas::Canvas;
 use crate::geom::{Rect, Size};
 use crate::layout::{Flex, LogicalRect, Sizing};
 use crate::paint::{PaintEnv, Resources};
@@ -38,6 +44,7 @@ use crate::text::TextEngine;
 use crate::tokens::{ColorRole, InputMode, SizeClass, Space};
 use crate::widgets::{Label, Menu, Widget};
 use std::cell::RefCell;
+use std::rc::Rc;
 use ultar_i18n::Translator;
 
 /// Most nodes one tree may hold.
@@ -52,7 +59,9 @@ const MAX_PENDING: usize = 32;
 /// Handle of a node in a [`Ui`]: the slot (low 16 bits) and the 32-bit generation of the
 /// slot (above). A removed node's slot is reused with the next generation – a slot whose
 /// generation would wrap is retired instead – so an old
-/// handle never reaches the new node (it answers `UiError::UnknownNode`).
+/// handle never reaches the new node (it answers `UiError::UnknownNode`). Only [`Ui::clear`]
+/// begins to count anew: what was pressed is handled before a tree is built again, and no
+/// handle is kept over it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub(crate) u64);
 
@@ -109,6 +118,8 @@ pub(crate) struct Popup {
     pub(crate) select: NodeId,
     pub(crate) highlight: usize,
     pub(crate) scroll: usize,
+    /// What the list needs to show its options in full (points).
+    pub(crate) width: u16,
 }
 
 /// A widget held down by one pointer, and which of its parts (tab, radio option).
@@ -151,6 +162,8 @@ pub(crate) struct InputState {
     pub(crate) remote: crate::event::Remote,
     /// The node a middle press landed on (a middle click is reported on release over it).
     pub(crate) middle: Option<NodeId>,
+    /// When the mouse or a finger last did something (the clock of the tree).
+    pub(crate) hand_at: u64,
     /// The last key pressed, while no pointer or touch press came after it.
     pub(crate) last_key: Option<(crate::event::Key, crate::event::Modifiers)>,
 }
@@ -185,6 +198,8 @@ impl InputState {
 #[derive(Default)]
 struct Dirty {
     layout: bool,
+    /// The surface got lower: after the layout the field typed into is brought back into view.
+    lower: bool,
     /// Every cached measurement is stale (language, scale, input mode, catalogs).
     remeasure: bool,
     full: bool,
@@ -199,6 +214,15 @@ struct Access {
     double_click_ms: u16,
 }
 
+/// What lies behind the tree.
+#[derive(Debug)]
+struct Background {
+    /// The colour (`None`: nothing, the surface is transparent there).
+    role: Option<ColorRole>,
+    /// A picture over the colour ([`Ui::set_background_picture`]).
+    picture: Option<Rc<Canvas>>,
+}
+
 /// A widget tree, its layout, its interaction state and its drawing resources.
 pub struct Ui {
     pub(crate) nodes: Vec<Node>,
@@ -208,7 +232,7 @@ pub struct Ui {
     pub(crate) mode: InputMode,
     access: Access,
     size: Size,
-    background: Option<ColorRole>,
+    background: Background,
     pub(crate) tr: Translator,
     pub(crate) res: RefCell<Resources>,
     pub(crate) input: InputState,
@@ -269,7 +293,10 @@ impl Ui {
                 double_click_ms: crate::tokens::motion::DOUBLE_CLICK as u16,
             },
             size,
-            background: Some(ColorRole::Ground),
+            background: Background {
+                role: Some(ColorRole::Ground),
+                picture: None,
+            },
             tr: translator,
             res: RefCell::new(res),
             input: InputState::default(),

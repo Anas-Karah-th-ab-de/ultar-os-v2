@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/integration/delivery.md, "Key ceremony").
+# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/archiv/integration/delivery.md, "Key ceremony").
 # Run by the OWNER on his own computer, from the repository root. No AWS, no server of his own.
 #
 #   key-ceremony.sh keys <dir>
@@ -40,6 +40,13 @@
 #       the root replaces the update keys of the devices by the given ones (the update key is lost or stolen):
 #       tools/release/keys/update-rotation-<serial>.wurzel.uuk. Devices whose image does not name the root refuse
 #       it; for them the old update key signs the same serial (kms-ceremony.sh rotation) and stands first in the bundle.
+#   key-ceremony.sh geraete-wurzel <offline-dir>
+#       the KM root for device certificates (OFFEN-PLAN 7.17; docs/archiv/DEVICE-IDENTITY.md §12): a secret of its own in
+#       <offline-dir>/km-root.secret, like the start chain's root on a computer without a network and never the same key; its
+#       public half into rootfs/etc/ultar/km-roots/ultar.ed25519 (images built from then on know KM devices).
+#   key-ceremony.sh geraete-linie <offline-dir> <line's public key> <model> <from> <until> <days>
+#       allows a production line to certify the devices <from>..<until> of one model for <days> days:
+#       <offline-dir>/line-<model>-<from>.cert. The line's key is made at the line (`ultar-fertigung keygen`) and stays there.
 #
 # The roots stay offline as before: the start-chain root (system/core/ultar-secure/keys/boot-root.ed25519 holds its
 # public half) and Secure Boot's PK and KEK (tools/secureboot/sb.sh keys).
@@ -54,6 +61,10 @@ ohne_netz() {
 werkzeug() {
   MK=${UVERITY_MK:-$REPO/target/release/uverity-mk}
   [ -x "$MK" ] || cargo build -q --release --locked -p ultar-verity --features werkzeug --bin uverity-mk --manifest-path "$REPO/Cargo.toml" || fail "uverity-mk"
+}
+fertigung() {
+  FW=${ULTAR_FERTIGUNG:-$REPO/target/release/ultar-fertigung}
+  [ -x "$FW" ] || cargo build -q --release --locked -p ultar-fertigung --manifest-path "$REPO/Cargo.toml" || fail "ultar-fertigung"
 }
 case "${1:-}" in
 keys)
@@ -171,5 +182,29 @@ rotation-wurzel)
   "$US" rotate --wurzel --key "$D/boot-root.secret" --serial "$SERIAL" --created "$(date +%s)" "${PUBS[@]}" --out "$OUT" \
     --lang en || fail "rotate"
   echo "KEY-CEREMONY: OK ($OUT)" ;;
-*) sed -n '4,49p' "$0" >&2; exit 2 ;;
+geraete-wurzel)
+  D=${2:?offline directory}
+  [ ! -e "$D/km-root.secret" ] || fail "$D/km-root.secret exists"
+  ohne_netz
+  mkdir -p "$D"; chmod 0700 "$D"
+  fertigung
+  PUB=$("$FW" keygen --out "$D/km-root.secret" | sed -n 's/^public \([0-9a-f]\{64\}\)$/\1/p')
+  [[ $PUB =~ ^[0-9a-f]{64}$ ]] || fail "keygen"
+  mkdir -p "$REPO/rootfs/etc/ultar/km-roots"
+  printf '# KM root for device certificates, made %s (key-ceremony.sh geraete-wurzel)\n%s\n' "$(date -u +%F)" "$PUB" \
+    >"$REPO/rootfs/etc/ultar/km-roots/ultar.ed25519"
+  echo "KEY-CEREMONY: OK (KM root $PUB; commit rootfs/etc/ultar/km-roots/ultar.ed25519, never $D; next: geraete-linie)" ;;
+geraete-linie)
+  D=${2:?offline directory}; LINIE=${3:?public key of the line}; M=${4:?model}; FROM=${5:?from}; UNTIL=${6:?until}; DAYS=${7:?days}
+  [ -r "$D/km-root.secret" ] || fail "$D/km-root.secret missing (key-ceremony.sh geraete-wurzel)"
+  ohne_netz
+  fertigung
+  # neither key of the start chain or of the delivery may certify devices
+  ! grep -rqi "$LINIE" "$REPO/tools/release/keys" "$REPO/system/core/ultar-secure/keys" "$REPO/rootfs/etc/ultar" \
+    || fail "the line's key is a key of the delivery or a root"
+  OUT=$D/line-$M-$FROM.cert
+  "$FW" line --root "$D/km-root.secret" --key "$LINIE" --model "$M" --from "$FROM" --until "$UNTIL" --days "$DAYS" --out "$OUT" \
+    || fail "certificate of the line"
+  echo "KEY-CEREMONY: OK ($OUT; it goes to the production line, the root does not)" ;;
+*) sed -n '4,56p' "$0" >&2; exit 2 ;;
 esac

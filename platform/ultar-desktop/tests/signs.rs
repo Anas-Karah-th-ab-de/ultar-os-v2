@@ -16,6 +16,7 @@ use ultar_desktop::shell::{Effect, Opening};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
 use ultar_surface::proto::{Sensors, WindowAction};
+use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
 
 /// S23 (shell part): the camera service's report shows a recording tile; its list names
@@ -64,6 +65,7 @@ fn s34_a_remote_view_is_marked_on_both_devices_and_stopped_from_either() {
         d.svc.signs.view = ViewState {
             watched_by: seen.map(str::to_owned),
             watching: sees.map(str::to_owned),
+            ..ViewState::default()
         };
         let marks = d.svc.signs.take_change().expect("the first state");
         assert!(marks.screen, "blue mark: {seen:?} {sees:?}");
@@ -76,6 +78,71 @@ fn s34_a_remote_view_is_marked_on_both_devices_and_stopped_from_either() {
         h.apply(out);
         assert_eq!(h.take(), vec![Effect::Service(Call::ViewStop)]);
     }
+}
+
+/// Another device sees this screen: the pill says who and what, in every language inside the
+/// screen, and its button ends the view; nobody watches: no pill (OFFEN-PLAN 6.7).
+#[test]
+fn the_pill_says_who_watches_and_stops_it() {
+    use ultar_desktop::view::watched;
+    let small = Size::new(1024.0, 640.0);
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        for (one_window, what) in [
+            (false, "desk.watched.screen"),
+            (true, "desk.watched.window"),
+        ] {
+            let mut d = board_desktop(lang, ThemeKind::Dark);
+            let look = ultar_desktop::view::Look::new(lang, ThemeKind::Dark);
+            let tr = ultar_desktop::i18n::translator(lang).unwrap();
+            let none = watched::build(&d, look, small, &tr).unwrap();
+            assert!(none.is_none(), "nobody watches");
+            d.svc.signs.view = ViewState {
+                watched_by: Some("Das Notebook im Arbeitszimmer oben links".into()),
+                one_window,
+                ..ViewState::default()
+            };
+            let (mut view, place) = watched::build(&d, look, small, &tr).unwrap().unwrap();
+            let x = place.offset.0 as f32;
+            assert!(x >= 0.0 && x + place.surface.w <= small.w, "{lang:?}");
+            let (_, drawn) = ultar_ui::audit::record(|| render(&mut view, place.surface));
+            let problems = ultar_ui::audit::problems(&drawn);
+            assert!(problems.is_empty(), "{lang:?}: {problems:?}");
+            let shown: Vec<&str> = drawn.texts.iter().map(|t| t.text.as_str()).collect();
+            assert!(shown.contains(&tr.t(what).as_ref()), "{lang:?}: {shown:?}");
+            assert!(view.node(&Target::WatchedStop).is_some());
+        }
+    }
+}
+
+/// While the pill says it, the notification of the same is in the list, not over the windows.
+#[test]
+fn who_watches_is_said_once() {
+    use ultar_bus::messages::notify::{Body, Category, Post, Posted, Urgency};
+    let mut d = board_desktop(Lang::De, ThemeKind::Dark);
+    let before = d.banners(1).len();
+    d.notes.add(Posted {
+        id: 77,
+        timestamp_ms: 1,
+        sender: "system.screend".into(),
+        post: Post {
+            urgency: Urgency::High,
+            category: Category::System,
+            app_id: ultar_desktop::model::state::SCREEN_SERVICE.into(),
+            title: ultar_bus::Text::key("desk.note.screend"),
+            body: Body::Localized(ultar_bus::Text::key("desk.note.screend.body")),
+            actions: Vec::new(),
+        },
+        show: Default::default(),
+    });
+    assert!(d.notes.show_banner(77, 1));
+    assert_eq!(
+        d.banners(1).len(),
+        before + 1,
+        "no pill: the banner says it"
+    );
+    d.svc.signs.view.watched_by = Some("KM One".into());
+    assert_eq!(d.banners(1).len(), before);
+    assert!(d.notes.banners(1).iter().any(|n| n.id == 77), "still there");
 }
 
 /// S24: unsigned packages allowed – the shield gets its dot; a click opens Privacy &

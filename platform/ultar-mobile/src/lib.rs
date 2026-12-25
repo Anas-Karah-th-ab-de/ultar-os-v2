@@ -2,7 +2,7 @@
 //!
 //! It is built on its own and shares no code with the desktop shell (`ultar-desktop`); both
 //! only use the common toolkit (`ultar-ui`) and the language base (`ultar-i18n`). The layout
-//! follows the phone of the first Ultar OS ("Ultar Noir", `docs/MOBILE.md`):
+//! follows the phone of the first Ultar OS ("Ultar Noir", `docs/archiv/MOBILE.md`):
 //!
 //! * lock screen – dot-matrix clock, date and Hijri date, notifications, torch · unlock · camera;
 //! * home screen – brand mark and dot-matrix clock, date line, the cards "next" and "device",
@@ -20,15 +20,19 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod app_helper;
 pub mod app_home;
+pub mod app_leave;
 pub mod app_mesh;
 pub mod click;
 pub mod dialog;
 pub mod i18n;
+pub mod look;
 pub mod model;
 pub mod program;
 pub mod view;
 
-pub use app::{Effect, Look, MobileApp};
+pub use app::{Effect, MobileApp};
 pub use click::Click;
+pub use look::Look;
 pub use model::{Mobile, Screen};

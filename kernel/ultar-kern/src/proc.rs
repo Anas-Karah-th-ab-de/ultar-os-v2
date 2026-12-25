@@ -9,7 +9,7 @@ use crate::isolation::rights::Rights;
 use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
 use alloc::boxed::Box;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,9 +17,14 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 pub mod alarms;
+pub mod between;
 pub mod carried;
+mod grave;
 pub mod lend;
+pub mod list;
+mod loader;
 pub mod nap;
+pub mod robust;
 
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
@@ -37,6 +42,8 @@ pub const MMAP_BASE: u64 = 0x7e00_0000_0000;
 pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
+pub use grave::{bury, bury_all};
+use grave::tell_parent;
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -47,12 +54,11 @@ pub enum FdKind {
     Zero,
     Random,
     /// `no_exec`: opened below a `noexec` mount – may not be mapped executable
-    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs)
-    File { of: Arc<crate::ofile::OpenFile>, path: String, append: bool, write: bool, no_exec: bool },
-    /// `path` ist der Pfad im Dateibaum des Kerns; `view`/`tag`: path as the opening process saw it and the
-    /// view it was opened in (base for *at calls, see isolation::path)
-    /// (the listing is shared between duplicates of the descriptor – a directory can be large)
-    Dir { ents: Arc<Vec<fs::DirEnt>>, pos: usize, path: String, view: String, tag: crate::isolation::ViewTag },
+    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs). It knows
+    /// where the file is now; the path of the `open` is not kept (after a rename it names something else)
+    File { of: Arc<crate::ofile::OpenFile>, append: bool, write: bool, no_exec: bool },
+    /// A directory: its description (listing, position, base for *at calls), shared like a file's (ofile/dir.rs)
+    Dir(Arc<crate::ofile::OpenDir>),
     PipeR(Arc<Pipe>),
     PipeW(Arc<Pipe>),
     Sock(Arc<crate::socket::Handle>),
@@ -80,7 +86,7 @@ pub enum FdKind {
     RawPart(Arc<crate::rawpart::RawFd>),
     /// Anonymous memory object (`memfd_create`) or large file of a disk (bigfile.rs), and the position, shared by
     /// `dup` and `fork` like a file's (until 23.12.2026 every copy had its own: `(head -c 5; cat) < file` read from 0)
-    Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
+    Mem(Arc<crate::memfd::MemObj>, Arc<crate::ofile::MemFile>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
     /// Tunnel interface `/dev/net/tun` (svcdev/tun.rs)
@@ -134,7 +140,7 @@ impl Drop for UnixState {
     fn drop(&mut self) {
         if let UnixState::Listening(_, q) = self {
             for (r, w) in q.drain(..) {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::UnixListener);
                 w.changed(crate::kernspeed::Src::UnixListener);
@@ -178,8 +184,8 @@ impl Fd {
             FdKind::Null => FdKind::Null,
             FdKind::Zero => FdKind::Zero,
             FdKind::Random => FdKind::Random,
-            FdKind::File { of, path, append, write, no_exec } => FdKind::File { of: of.clone(), path: path.clone(), append: *append, write: *write, no_exec: *no_exec },
-            FdKind::Dir { ents, pos, path, view, tag } => FdKind::Dir { ents: ents.clone(), pos: *pos, path: path.clone(), view: view.clone(), tag: *tag },
+            FdKind::File { of, append, write, no_exec } => FdKind::File { of: of.clone(), append: *append, write: *write, no_exec: *no_exec },
+            FdKind::Dir(d) => FdKind::Dir(d.clone()),
             FdKind::PipeR(p) => {
                 p.readers.fetch_add(1, Ordering::SeqCst);
                 FdKind::PipeR(p.clone())
@@ -208,7 +214,7 @@ impl Fd {
             FdKind::Fb(f) => FdKind::Fb(f.clone()),
             FdKind::Eingabe(e) => FdKind::Eingabe(e.clone()),
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
-            FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
+            FdKind::Mem(m, d) => FdKind::Mem(m.clone(), d.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
             FdKind::Tun(t) => FdKind::Tun(t.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
@@ -226,7 +232,7 @@ impl Drop for Fd {
     fn drop(&mut self) {
         match &self.kind {
             FdKind::PipeR(p) => {
-                p.readers.fetch_sub(1, Ordering::SeqCst);
+                p.reader_gone();
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::PipeW(p) => {
@@ -234,7 +240,7 @@ impl Drop for Fd {
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::UnixConn(r, w) | FdKind::Pty(r, w, _) => {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::Close);
                 w.changed(crate::kernspeed::Src::Close);
@@ -247,16 +253,14 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
                 if of.last() && !of.finish_spool() {
                     crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
                 }
-                if let Some((path, bytes)) = of.take_written() {
-                    fs::store_file(&path, bytes);
-                }
+                let _ = of.store();
             }
             _ => {}
         }
@@ -267,12 +271,13 @@ impl Drop for Fd {
 pub enum Wait {
     Input,
     Child(i64),
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
     Pipe,
     Sleep(u64),
     Vfork(u64),
-    /// Futex: physische Adresse, Frist in ms (0 = keine)
-    Futex(u64, u64),
+    /// Futex: worauf gewartet wird (`paging/cow.rs`), Frist in ms (0 = keine), Stand von [`futex_wakes`]
+    /// vor dem Blick auf das Wort, und die Bits, von denen ein Weckruf eines nennen muss
+    Futex(crate::paging::FutexKey, u64, u64, u32),
     /// A blocking read, write, accept or connect: until what it saw before it looked moves (`waitkey`)
     Net(crate::waitkey::Seen),
     /// sigsuspend/pause: bis ein Signal kommt
@@ -281,6 +286,15 @@ pub enum Wait {
     Poll(crate::waitkey::Seen, u64),
     /// Warten auf die Grafik: bis zur nächsten Zeitgeber-Unterbrechung (Stand von `apic::epoch`)
     Tick(u64),
+    /// Above its group's `memory.high`: until this time (ms since start); its call is done (`brake`)
+    Brake(u64),
+}
+
+impl Wait {
+    /// Whether the thread makes its system call again when it goes on (else the call is done and has its result).
+    pub fn again(self) -> bool {
+        matches!(self, Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
+    }
 }
 
 /// Gemeinsam genutzter Zustand (Fäden einer Gruppe teilen ihn). Zugriff nur unter der Sperre `PROCS`.
@@ -422,6 +436,8 @@ pub struct Proc {
     /// the processor exception the next fault signal reports: address (`si_addr`, `cr2`) and `si_code`
     pub fault: Option<(u64, i32)>,
     pub clear_tid: u64,
+    /// where its list of held locks begins (`set_robust_list`, `proc/robust.rs`); 0: none
+    pub robust: u64,
     pub sigmask: u64,
     pub pending: u64,
     /// Maske vor sigsuspend (wird nach dem Handler wiederhergestellt)
@@ -434,6 +450,8 @@ pub struct Proc {
     pub tune: crate::prio::Tune,
     /// Kernstapel noch in Benutzung (erst danach freigeben)
     pub on_cpu: bool,
+    /// the process ended and its files are still being closed ([`bury`]): not yet for its parent ([`Proc::ended`])
+    pub closing: bool,
     /// Frist eines wiederholten poll/select/epoll_wait: (Aufrufstelle, Frist in ms)
     pub poll_dl: Option<(u64, u64)>,
     pub g: Shared<Group>,
@@ -451,6 +469,9 @@ pub struct Proc {
     /// The looks in a row of this one system call that found nothing (`recheck`), and whether the last
     /// thing that woke it was such a look; both end with the system call (`syscall_done`)
     pub looks: (u8, bool),
+    /// It stands before the system call it waited in and makes it again: first that look, then a signal
+    /// that came meanwhile (`signal::came_meanwhile`)
+    pub again: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -475,6 +496,16 @@ pub struct Proc {
 }
 
 impl Proc {
+    /// The status of a process its parent can take: it ended, has left its kernel stack, and its files are closed.
+    /// As on Linux a parent finds a lock its child held free, and a pipe it wrote to ended, once `wait` gave it the
+    /// child (until 25.12.2026 only after some core had passed its scheduler).
+    pub fn ended(&self) -> Option<i32> {
+        match self.state {
+            State::Zombie(status) if !self.on_cpu && !self.closing => Some(status),
+            _ => None,
+        }
+    }
+
     // Infallible (K-07, kept on purpose): only `end_group` takes the space, and only once no thread of
     // the group runs or stands on its kernel stack any more; the callers act for the calling thread
     // (`with`, a trap of the thread itself), whose group is therefore alive.
@@ -485,6 +516,13 @@ impl Proc {
     #[track_caller]
     pub fn space_mut(&mut self) -> &AddrSpace {
         self.g.space.as_ref().unwrap()
+    }
+    /// Processor time this thread had: counted for the thread, its process, its owner and its group, whose
+    /// place in line and whose `cpu.max` follow from it (`groups/share.rs`). The one place that books it.
+    fn booked(&mut self, ran: u64, in_kernel: u64) {
+        self.tune.run += ran;
+        crate::acct::book(&mut self.g, ran, in_kernel);
+        crate::groups::share::ran(self.g.res, self.tune.class(), ran);
     }
     pub fn fd(&mut self, n: u64) -> Option<&mut Fd> {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
@@ -586,7 +624,7 @@ pub fn read_user(sp: &AddrSpace, va: u64, len: usize) -> Option<Vec<u8>> {
     let mut out = crate::mem::try_with_capacity(len)?;
     let mut a = va;
     while out.len() < len {
-        let (pa, _) = sp.translate(a)?;
+        let pa = sp.translate(a)?;
         let n = (4096 - (a & 0xfff) as usize).min(len - out.len());
         // SAFETY: `translate` gave a present user page (U) of this address space; `n` stays inside that
         // page and RAM is identity-mapped. Only the core holding the space's mark changes it (mark.rs).
@@ -600,13 +638,11 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
     let mut off = 0;
     while off < data.len() {
         let a = va + off as u64;
-        let Some((pa, w)) = sp.translate(a) else { return false };
-        if !w {
-            return false;
-        }
+        // (a page shared since a `fork` is copied first, paging/cow.rs)
+        let Some(pa) = sp.writable_page(a) else { return false };
         let n = (4096 - (a & 0xfff) as usize).min(data.len() - off);
-        // SAFETY: as in `read_user`, and the page is writable for the program (`w`); a user page is
-        // never kernel data, so `data` (kernel memory) cannot overlap it.
+        // SAFETY: as in `read_user`, and the page is writable for the program and mapped by nobody else;
+        // a user page is never kernel data, so `data` (kernel memory) cannot overlap it.
         unsafe { core::ptr::copy_nonoverlapping(data[off..].as_ptr(), pa as *mut u8, n) };
         off += n;
     }
@@ -632,7 +668,7 @@ pub fn read_cstr_max(sp: &AddrSpace, va: u64, max: usize) -> Result<String, StrE
     let mut v = Vec::new();
     let mut a = va;
     loop {
-        let (pa, _) = sp.translate(a).ok_or(StrError::Fault)?;
+        let pa = sp.translate(a).ok_or(StrError::Fault)?;
         let in_page = (0x1000 - (a & 0xfff)) as usize;
         // SAFETY: `in_page` bytes from `pa` lie in the one present user page `translate` gave
         // (identity-mapped, see `read_user`).
@@ -859,6 +895,15 @@ const ELF_BAD: &str = "ELF beschädigt";
 /// Ein Programmteil oder sein Eintrittspunkt liegt außerhalb des Benutzerfensters.
 const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
+/// How far the break of a program bound to fixed addresses may grow from `brk`: inside the window its segments
+/// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
+fn fixed_brk_limit(brk: u64) -> u64 {
+    match crate::paging::low_window(brk, brk) {
+        Some(w) if brk > USER_LOW_END => w.1.min(brk + (256 << 20)),
+        _ => USER_LOW_END,
+    }
+}
+
 /// ELF64-Programm laden (statisch: ET_EXEC im Fenster 4 MB–256 MB oder PIE; dynamisch: mit ld.so aus dem
 /// Dateibaum) und Stapel mit argv, envp, auxv anlegen
 ///
@@ -872,12 +917,8 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     let lay = Layout::draw();
     let stack_top = lay.stack_top;
     let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
-    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3).map(|p| {
-        // the loader's name: the part of it that lies inside the file
-        let o = usize::try_from(u64le(p, 8)).unwrap_or(usize::MAX).min(data.len());
-        let n = usize::try_from(u64le(p, 32)).unwrap_or(usize::MAX);
-        String::from_utf8_lossy(&data[o..o.saturating_add(n).min(data.len())]).trim_end_matches('\0').to_string()
-    });
+    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3);
+    let interp = interp.map(|p| loader::name(data, u64le(p, 8), u64le(p, 32)));
     let base = match typ {
         2 => {
             if !WINDOW_OK.load(Ordering::Relaxed) {
@@ -909,8 +950,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     }
     // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
     let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
-    // a fixed-address program's break grows only inside the window its segments lie in
-    let brk_limit = if base == 0 { crate::paging::low_window(brk, brk).map_or(USER_LOW_END, |w| w.1) } else { brk + (1 << 30) };
+    let brk_limit = if base == 0 { fixed_brk_limit(brk) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
     let mut a = stack_top - 256 * 1024;
@@ -1031,10 +1071,10 @@ pub fn spawn_hintergrund_als(path: &str, argv: Vec<String>, envp: Vec<String>, r
 
 /// A driver process in the background, started by the kernel console (`treiberprozess`, for kernels
 /// that run without init): the one right `DEVICE_HANDLE` and the device window `window`, as init
-/// gives a service with `geraete` (docs/integration/pci-griff.md).
+/// gives a service with `geraete` (docs/archiv/integration/pci-griff.md).
 ///
 /// `input`: also `INPUT_INJECT`, for a driver whose devices are keyboards and mice (the USB
-/// controller's driver hands them over through `/dev/ultar/uinput`, docs/integration/usb-treiber.md).
+/// controller's driver hands them over through `/dev/ultar/uinput`, docs/archiv/integration/usb-treiber.md).
 pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: crate::svcdev::pci::DeviceWindow, input: bool) -> Result<u64, String> {
     let rights = if input { Rights::INPUT_DRIVER } else { Rights::DEVICE_HANDLE };
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
@@ -1117,7 +1157,7 @@ pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
     }
-    reap_orphans();
+    list::reap_orphans();
     waechter();
     for _ in 0..8 {
         if run_one() != Some(true) {
@@ -1138,13 +1178,23 @@ fn kill_vordergrund() {
     }
 }
 
+/// When the service manager was started (ms since the start of the kernel; 0: not yet).
+static INIT_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// See [`INIT_SINCE`].
+pub fn init_since() -> u64 {
+    INIT_SINCE.load(Ordering::Relaxed)
+}
+
 /// Programm als PID 1 starten (ultar-init), wenn sonst nichts läuft (Hintergrund-Dienste ausgenommen)
 pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
     // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
+    let pid = spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)?;
+    INIT_SINCE.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
+    Ok(pid)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console
@@ -1170,7 +1220,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
     let g = Group {
-        space: Some(Arc::new(img.space)),
+        space: Some(Arc::new(img.space.with_stack(img.stack_top, STACK_MAX))),
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
@@ -1201,21 +1251,21 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         gs_base: 0,
         altstack: AltStack::default(),
         fault: None,
-        clear_tid: 0,
+        clear_tid: 0, robust: 0,
         sigmask: 0,
         pending: 0,
         sus_mask: None,
         killed: None,
         quit: false,
         tune: Default::default(),
-        on_cpu: false,
+        on_cpu: false, closing: false,
         poll_dl: None,
         g: Shared::new(g),
         link: crate::isolation::pid::PidLink::new(crate::isolation::pid::PidNs::initial(), pid),
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false),
+        blocked_at: 0, looks: (0, false), again: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1249,7 +1299,6 @@ fn kstack_top(p: &Proc) -> u64 {
     (p.kstack.as_ptr() as u64 + p.kstack.len() as u64) & !63
 }
 
-static LAST: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
 static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
 
 /// Einen bereiten Faden auf diesem Kern laufen lassen. None: es gibt keine Prozesse; Some(false): nichts bereit.
@@ -1276,6 +1325,8 @@ fn run_one() -> Option<bool> {
         let space_of = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
         let mut busy: [(u64, usize); crate::arch::MAXCPU] = [(0, 0); crate::arch::MAXCPU];
         let mut busy_n = 0;
+        // (the same pass tells the order of the groups who wants a processor now, groups/share.rs)
+        let look = crate::groups::share::look();
         for p in ps.iter() {
             if let State::Running(c) = p.state {
                 if c != cpu && busy_n < busy.len() {
@@ -1283,28 +1334,32 @@ fn run_one() -> Option<bool> {
                     busy_n += 1;
                 }
             }
+            let waits = p.state == State::Ready;
+            if (waits || matches!(p.state, State::Running(_))) && !crate::groups::share::stands_still(p.g.res) {
+                crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
+            }
         }
+        crate::groups::share::arrive(look);
         let busy = &busy[..busy_n];
         let is_busy = |p: &Proc| {
             let sp = space_of(p);
             busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)
         };
-        let n = ps.len();
-        let last = LAST[cpu].load(Ordering::Relaxed) as usize;
-        // the first ready thread of each class in turn order (prio.rs); every 16th pick takes the
-        // first of any class, so a background thread never waits for ever
+        // the first ready thread of each class (`prio::ahead`); every 16th pick takes the one that had no
+        // processor for the longest time, whatever its class and group, so nobody waits for ever
         let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed) % 16 == 0;
         let mut first: [Option<usize>; 3] = [None; 3];
-        for k in 1..=n {
-            let i = (last + k) % n;
-            // (a thread of a held group runs only to end, groups/freeze.rs)
-            let held = ps[i].killed.is_none() && crate::groups::freeze::held(ps[i].g.res);
+        for i in 0..ps.len() {
+            if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
+                continue;
+            }
+            // (a thread of a group that is held or out of time runs only to end, groups/freeze.rs, share.rs)
+            let held = ps[i].killed.is_none() && crate::groups::share::stands_still(ps[i].g.res);
             // (a thread whose sibling works in the kernel on another core is passed: `nap`)
-            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !held && !nap::blocked(&ps[i]) {
+            if !held && !nap::blocked(&ps[i]) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
-                first[class] = first[class].or(Some(i));
-                if class == 0 {
-                    break;
+                if first[class].is_none_or(|f| crate::prio::ahead(&ps[i], &ps[f], class, look)) {
+                    first[class] = Some(i);
                 }
             }
         }
@@ -1317,7 +1372,7 @@ fn run_one() -> Option<bool> {
             drop(ps);
             return Some(nap::vain(raced));
         };
-        LAST[cpu].store(i as u64, Ordering::Relaxed);
+        ps[i].tune.turn = crate::prio::turn();
         if let Some(st) = ps[i].killed {
             let t = ps[i].tgid;
             end_group(&mut ps, t, st);
@@ -1333,7 +1388,8 @@ fn run_one() -> Option<bool> {
         // offene Signale vor dem Fortsetzen zustellen
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
-        match crate::signal::deliver(p, &mut fr) {
+        // (the pages its signal frame needs are its group's)
+        match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
             Ok(_) => *p.frame = fr,
             Err(sig) => {
                 let t = p.tgid;
@@ -1384,6 +1440,7 @@ fn run_one() -> Option<bool> {
     // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1394,13 +1451,12 @@ fn run_one() -> Option<bool> {
     {
         let mut ps = PROCS.lock();
         let mut ended = None;
-        let mut left = None;
+        let mut left = false;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
-            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
-            p.tune.run += ran;
-            crate::acct::book(&mut p.g, ran, in_kernel);
+            left = p.pid == p.tgid && p.ended().is_some();
+            p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
             }
@@ -1425,14 +1481,13 @@ fn run_one() -> Option<bool> {
         if let Some((tgid, st)) = ended {
             end_group(&mut ps, tgid, st);
         }
-        if let Some(pp) = left {
-            crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
+        if left {
+            tell_parent(&mut ps, me);
         }
     }
-    if crate::percpu::id() == 0 {
-        let (n, over) = crate::apic::sched_stack_deep();
-        if n > 0 && KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
-            crate::kprintln!("[smp] {n} scheduler stack(s) deeper than 32 KiB{}", if over { " – OVERFLOW" } else { "" });
+    if let Some(over) = crate::apic::sched_stack_deep() {
+        if KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
+            crate::kprintln!("[smp] scheduler stack of core {cpu} deeper than 32 KiB{}", if over { " – OVERFLOW" } else { "" });
         }
     }
     if let Some((pid, name, n, over)) = deep {
@@ -1470,7 +1525,7 @@ pub fn run_all() {
     let mut gemeldet = false;
     loop {
         TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
-        reap_orphans();
+        list::reap_orphans();
         let ran = match run_one() {
             None => break,
             Some(r) => r,
@@ -1540,6 +1595,7 @@ fn idle() {
 /// Planer der weiteren Kerne
 pub fn ap_loop() -> ! {
     loop {
+        crate::testfehler::reihum();
         match run_one() {
             Some(true) => {}
             _ => idle(),
@@ -1591,14 +1647,11 @@ fn wake(ps: &mut [Box<Proc>]) {
 fn wake_inner(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ms();
     let input = crate::syscall::input_ready();
-    // the table of thread groups only when someone waits for a child: this runs on every pass of
-    // every core's scheduler under the process lock, and two heap allocations each time made the
-    // lock the bottleneck of the whole machine on 16 cores
-    let need = ps.iter().any(|p| matches!(p.state, State::Blocked(Wait::Child(_) | Wait::Vfork(_))));
-    let all: Vec<(u64, u64, bool)> = if need { ps.iter().filter(|p| p.pid == p.tgid).map(|p| (p.pid, p.ppid, matches!(p.state, State::Zombie(_)))).collect() } else { Vec::new() };
-    let alive: Vec<u64> = if need { all.iter().filter(|x| !x.2).map(|x| x.0).collect() } else { Vec::new() };
-    for p in ps.iter_mut() {
-        if let State::Blocked(w) = p.state {
+    let kids = list::Kids::of(ps);
+    for i in 0..ps.len() {
+        if let State::Blocked(w) = ps[i].state {
+            let over = ps[i].killed.is_none() && child_wait_over(ps, &kids, ps[i].tgid, w);
+            let p = &mut ps[i];
             // killed while it was still running on another core (`end_group` only marks it then): whatever
             // it waits for, it goes on so that the scheduler ends it – a pause() would hold it forever
             if p.killed.is_some() {
@@ -1607,9 +1660,9 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
             }
             let go = match w {
                 Wait::Input => input,
-                Wait::Sleep(t) => now >= t,
+                Wait::Sleep(t) | Wait::Brake(t) => now >= t,
                 Wait::Pipe => true,
-                Wait::Futex(_, t) => {
+                Wait::Futex(_, t, ..) => {
                     if t != 0 && now >= t {
                         p.frame.rax = (-110i64) as u64;
                         true
@@ -1627,11 +1680,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 }
                 Wait::Net(s) => net_wakes(p, s, now),
                 Wait::Poll(g, t) => poll_wakes(p, g, t, now, input),
-                Wait::Child(pid) => {
-                    let mine = |x: &&(u64, u64, bool)| x.1 == p.tgid && (pid <= 0 || x.0 == pid as u64);
-                    all.iter().filter(mine).any(|x| x.2) || !all.iter().any(|x| mine(&x))
-                }
-                Wait::Vfork(c) => vfork_done(c, alive.contains(&c)),
+                Wait::Child(_) | Wait::Vfork(_) => over,
                 Wait::Tick(e) => crate::apic::epoch() != e,
             };
             if go {
@@ -1646,6 +1695,16 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 p.make_ready();
             }
         }
+    }
+}
+
+/// Whether the wait `w` of a thread of process `me` for a child is over (any other wait: no).
+fn child_wait_over(ps: &[Box<Proc>], kids: &list::Kids, me: u64, w: Wait) -> bool {
+    let lives = |c: u64| ps.iter().any(|p| p.pid == c && p.pid == p.tgid && !matches!(p.state, State::Zombie(_)));
+    match w {
+        Wait::Child(pid) => kids.over(ps, me, pid),
+        Wait::Vfork(c) => vfork_done(c, lives(c)),
+        _ => false,
     }
 }
 
@@ -1700,6 +1759,11 @@ fn recheck(p: &mut Proc, now: u64) -> bool {
 /// A system call of `p` is over: the next wait is a new one. One that only such a look ended has met a
 /// change that no source reported – or one of this very moment (counted, `kernspeed`).
 pub fn syscall_done(p: &mut Proc) {
+    p.again = false;
+    // the mask of the wait ends with it (`signal::mask_for_wait`)
+    if let Some(m) = p.sus_mask.take() {
+        p.sigmask = m;
+    }
     if core::mem::take(&mut p.looks).1 {
         crate::kernspeed::woke(13);
     }
@@ -1733,15 +1797,6 @@ fn poll_wakes(p: &mut Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input:
 
 fn has_sigfd(p: &Proc) -> bool {
     p.g.fds.iter().flatten().any(|f| matches!(f.kind, FdKind::SigFd(_)))
-}
-
-fn reap_orphans() {
-    {
-        let mut ps = PROCS.lock();
-        let pids: Vec<u64> = ps.iter().map(|p| p.pid).collect();
-        ps.retain(|p| p.on_cpu || !(p.state == State::Dead || matches!(p.state, State::Zombie(_)) && (p.ppid == 0 || !pids.contains(&p.ppid))));
-    }
-    trim_table();
 }
 
 /// Gives back the room of the process table once most of it is unused: a flood of processes left
@@ -1797,9 +1852,11 @@ const TABLE_KEEP: usize = 1024;
 pub fn kill_all() {
     crate::arch::kernel_cr3();
     let mut ps = PROCS.lock();
-    let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid).map(|p| p.tgid).collect();
-    for g in groups {
-        end_group(&mut ps, g, 9);
+    for i in 0..ps.len() {
+        if ps[i].pid == ps[i].tgid {
+            let g = ps[i].tgid;
+            end_group(&mut ps, g, 9);
+        }
     }
     ps.retain(|p| p.on_cpu || matches!(p.state, State::Running(_)) || p.killed.is_some() && !matches!(p.state, State::Zombie(_) | State::Dead));
 }
@@ -1820,6 +1877,14 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
                 p.blocked_at = crate::arch::uptime_ms();
             }
             match state {
+                // a wake call since this thread looked at the word (of another process that shares it):
+                // it may have been the one it is about to wait for
+                Some(State::Blocked(Wait::Futex(key, _, seen, _))) if seen != futex_wakes(key) => p.make_ready(),
+                Some(State::Blocked(w)) => {
+                    p.state = State::Blocked(w);
+                    p.again = w.again();
+                    crate::signal::came_meanwhile(p);
+                }
                 Some(s) => p.state = s,
                 None => p.make_ready(),
             }
@@ -1830,31 +1895,22 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
-/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`).
-static GRAVE: Mutex<Vec<Fd>> = Mutex::new(Vec::new());
-static GRAVE_SET: AtomicBool = AtomicBool::new(false);
-
-/// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
-/// of every core before it picks a thread, and before the machine is switched off - never under the
-/// process lock and never on a processor on loan (its owner holds locks of the file system).
-pub fn bury() {
-    if GRAVE_SET.swap(false, Ordering::AcqRel) {
-        let files = core::mem::take(&mut *GRAVE.lock());
-        drop(files);
-    }
-    // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
-    crate::filemap::settle();
-}
+/// How deep ends are nested right now ([`end_group`]; under the lock of `PROCS`).
+static ENDING: AtomicU64 = AtomicU64::new(0);
+const ENDING_MAX: u64 = 16;
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
     let me = current();
+    // An end that follows from an end that follows … (a chain of processes that asked to end with their parent):
+    // from a certain depth on the rest ends when the scheduler comes to it, so no chain is longer than this stack
+    let deep = ENDING.load(Ordering::Relaxed) >= ENDING_MAX;
     // A thread of the group is on another core: running there, or between giving up the processor
     // and the scheduler taking over (`on_cpu`: it still stands on its kernel stack with the group's
     // page tables loaded). Freeing the address space now would pull the page tables from under that
     // core. The group ends at that thread's next entry, or when its switch is complete (`run_one`).
-    if ps.iter().any(|t| t.tgid == tgid && (matches!(t.state, State::Running(c) if c != cpu) || (t.on_cpu && t.pid != me))) {
+    if deep || ps.iter().any(|t| t.tgid == tgid && (matches!(t.state, State::Running(c) if c != cpu) || (t.on_cpu && t.pid != me))) {
         for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
             t.killed = Some(status);
         }
@@ -1862,6 +1918,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     }
     let mut g = None;
     crate::itimer::forget(tgid);
+    crate::reclock::process_gone(tgid);
     for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());
@@ -1869,48 +1926,46 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     if tgid == 1 {
         INIT_WEG.store(true, Ordering::Relaxed);
     }
+    // (none of its own threads waits any more: who wakes now is another process)
+    robust::group(ps, tgid);
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
-        let fds = core::mem::take(&mut g.fds);
+        let mut fds = core::mem::take(&mut g.fds);
         let space = g.space.take();
         // Files leave after the process lock is released (`bury`): the last close of a written file
         // stores it, and the file system may wait for a disk behind a driver process - a wait that
         // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
         // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
-        let (files, rest): (Vec<Fd>, Vec<Fd>) = fds.into_iter().flatten().partition(|d| matches!(d.kind, FdKind::File { .. }));
-        drop(rest);
-        if !files.is_empty() {
-            GRAVE.lock().extend(files);
-            GRAVE_SET.store(true, Ordering::Release);
-        }
+        // (the table itself is kept: a process that ends for lack of memory needs none for it)
+        fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
+        let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();
         drop(space);
-    }
-    let orphans: Vec<(u64, u64, u8)> = ps.iter().filter(|c| c.ppid == tgid && c.tgid != tgid).map(|c| (c.tgid, c.pid, c.pdeathsig)).collect();
-    for c in ps.iter_mut().filter(|c| c.ppid == tgid) {
-        c.ppid = 0;
-    }
-    // PR_SET_PDEATHSIG: each child that asked for it learns that its parent ended
-    for (child, thread, sig) in orphans {
-        if sig != 0 {
-            crate::signal::send_locked(ps, child, thread, sig as u64);
+        if grave::lay(tgid, fds, mapped) {
+            // (its parent hears of the end when that is over)
+            ps.iter_mut().filter(|t| t.pid == tgid).for_each(|t| t.closing = true);
         }
     }
+    ENDING.fetch_add(1, Ordering::Relaxed);
+    leave_children(ps, tgid);
     end_pid_namespace(ps, tgid);
+    ENDING.fetch_sub(1, Ordering::Relaxed);
     vfork_parent_gone(tgid);
     tell_parent(ps, tgid);
 }
 
-/// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
-fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
-    // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
-    // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
-    // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
-    // signal that never comes again – the parent is told when the stack is left (`run_one`).
-    if let Some((pp, on_cpu)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.on_cpu)) {
-        if pp != 0 && !on_cpu {
-            crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
+/// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
+/// of the end.
+fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+    for i in 0..ps.len() {
+        if ps[i].ppid != tgid {
+            continue;
+        }
+        ps[i].ppid = 0;
+        let (child, thread, sig) = (ps[i].tgid, ps[i].pid, ps[i].pdeathsig);
+        if sig != 0 && child != tgid {
+            crate::signal::send_locked(ps, child, thread, sig as u64);
         }
     }
 }
@@ -1923,13 +1978,11 @@ fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
         return;
     }
     ns.mark_dead();
-    let victims: Vec<u64> = ps
-        .iter()
-        .filter(|p| p.pid == p.tgid && p.tgid != tgid && ns.contains(p.link.ns()) && !matches!(p.state, State::Zombie(_) | State::Dead))
-        .map(|p| p.tgid)
-        .collect();
-    for v in victims {
-        kill_group(ps, v, 9);
+    for i in 0..ps.len() {
+        let p = &ps[i];
+        if p.pid == p.tgid && p.tgid != tgid && ns.contains(p.link.ns()) && !matches!(p.state, State::Zombie(_) | State::Dead) {
+            kill_group(ps, ps[i].tgid, 9);
+        }
     }
 }
 
@@ -1940,14 +1993,16 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
         let mut ps = PROCS.lock();
         let me = current();
         if let Some(i) = ps.iter().position(|p| p.pid == me) {
+            robust::let_go(&mut ps, i);
             let tgid = ps[i].tgid;
             // CLONE_CHILD_CLEARTID: 0 schreiben und einen Wartenden wecken (pthread_join)
             let ct = ps[i].clear_tid;
             if ct != 0 {
                 if let Some(sp) = ps[i].g.space.as_ref() {
-                    write_user(sp, ct, &0u32.to_le_bytes());
-                    if let Some((pa, _)) = sp.translate(ct) {
-                        futex_wake_locked(&mut ps, pa, 1);
+                    // (never refused: who waits for the thread's end would wait for ever)
+                    crate::heap::undo(|| write_user(sp, ct, &0u32.to_le_bytes()));
+                    if let Some((key, _)) = sp.futex(ct) {
+                        futex_wake_for(&mut ps, key, 1, u32::MAX);
                     }
                 }
             }
@@ -2001,15 +2056,27 @@ pub fn kill_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     end_group(ps, tgid, status);
 }
 
-/// bis zu `n` Fäden wecken, die auf die Futex an `pa` warten
-pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
+/// Wake calls on futexes since the start, by key (several keys share a counter).
+static FUTEX_WAKES: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+
+/// The wake calls so far on `key` (or one that shares its counter). Who reads the futex word reads this first
+/// and gives it to its wait: a wake call that comes between the look and the wait would find nobody waiting
+/// and be lost. Threads of one process cannot meet there (`paging/mark.rs`), two processes with a shared
+/// word can.
+pub fn futex_wakes(key: crate::paging::FutexKey) -> u64 {
+    FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].load(Ordering::SeqCst)
+}
+
+/// bis zu `n` Fäden wecken, die auf die Futex `key` und eines der Bits von `mask` warten
+pub fn futex_wake_for(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, mask: u32) -> u64 {
+    FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].fetch_add(1, Ordering::SeqCst);
     let mut k = 0;
     for p in ps.iter_mut() {
         if k >= n {
             break;
         }
-        if let State::Blocked(Wait::Futex(a, _)) = p.state {
-            if a == pa {
+        if let State::Blocked(Wait::Futex(a, _, _, bits)) = p.state {
+            if a == key && bits & mask != 0 {
                 p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
@@ -2017,6 +2084,25 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
         }
     }
     k
+}
+
+/// Wakes up to `n` who wait on `key`; up to `more` of the others wait on `to` from now on. How many it reached.
+pub fn futex_requeue(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, (to, more): (crate::paging::FutexKey, u64)) -> u64 {
+    // (also for nobody: who has just looked at the word sees that there was a call)
+    let mut reached = futex_wake_for(ps, key, n, u32::MAX);
+    let most = reached + more;
+    for p in ps.iter_mut() {
+        if reached == most {
+            break;
+        }
+        if let State::Blocked(Wait::Futex(a, ..)) = &mut p.state {
+            if *a == key {
+                *a = to;
+                reached += 1;
+            }
+        }
+    }
+    reached
 }
 
 /// Books the time since the last tick on `me`: the end it was told, and whether its group is held.
@@ -2027,10 +2113,9 @@ fn book_lap(me: u64) -> (Option<i32>, bool) {
         .iter_mut()
         .find(|p| p.pid == me)
         .map(|p| {
-            p.tune.run += ran;
-            crate::acct::book(&mut p.g, ran, in_kernel);
+            p.booked(ran, in_kernel);
             crate::rlimit::cpu_pruefen(p);
-            (p.killed, crate::groups::freeze::held(p.g.res))
+            (p.killed, crate::groups::share::stands_still(p.g.res))
         })
         .unwrap_or((None, false))
 }
@@ -2045,7 +2130,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     if let Some(st) = killed {
         exit_thread(st, true);
     }
-    // its group was put to sleep (groups/freeze.rs): off the processor until it goes on
+    // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
     if held {
         switch_out(f, None);
     }
@@ -2075,7 +2160,7 @@ pub fn on_timer(f: &mut TrapFrame) {
             wake(&mut ps);
             crate::itimer::fire(&mut ps);
         });
-        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::freeze::held(p.g.res)).count();
+        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res)).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)
     };
@@ -2128,6 +2213,8 @@ pub fn end_siblings() {
     let me = current();
     let mut ps = PROCS.lock();
     let Some((tgid, space)) = ps.iter().find(|p| p.pid == me).map(|p| (p.tgid, p.g.space.clone())) else { return };
+    // the program ends with all its threads, the caller's too: their lists lie in the memory that goes
+    robust::group(&mut ps, tgid);
     let mut running = false;
     for t in ps.iter_mut().filter(|t| t.tgid == tgid && t.pid != me && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))) {
         t.clear_tid = 0;
@@ -2150,29 +2237,12 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
     unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
     crate::heap::clear_refused();
     let Some(kernel_page) = window_fault(v, f, cr2) else { return };
-    if v == 14 && (f.err & 1 == 0 || kernel_page) {
-        // reservierter mmap-Bereich oder Stapel: Seite jetzt belegen
+    // a page that is not there, or a write to one that is shared since a `fork` (paging/cow.rs)
+    let absent = f.err & 1 == 0 || kernel_page;
+    if v == 14 && (absent || f.err & 3 == 3) {
         use crate::paging::Fault;
-        let got = {
-            let mut ps = PROCS.lock();
-            let me = current();
-            match ps.iter_mut().find(|p| p.pid == me) {
-                Some(p) => {
-                    crate::heap::set_context(p.g.res);
-                    match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
-                            Some(_) => Fault::Mapped,
-                            None => Fault::NoMemory,
-                        },
-                        Some(r) => r,
-                        None => Fault::NotReserved,
-                    }
-                }
-                None => Fault::NotReserved,
-            }
-        };
-        match got {
-            Fault::Mapped => return,
+        match page_in(cr2, absent) {
+            Fault::Mapped => return brake(f, crate::heap::context()),
             // no page to be had: the process ends or tries again later – the machine keeps running
             Fault::NoMemory => crate::oom::fault(f),
             Fault::NotReserved => {}
@@ -2198,6 +2268,24 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
     }
     fatal_log(f, v, cr2);
     exit_current(sig as i32);
+}
+
+/// The page the running thread needs at `cr2`: put in place in a reserved range or on the main stack
+/// (`absent`), else taken out of the sharing with another process.
+fn page_in(cr2: u64, absent: bool) -> crate::paging::Fault {
+    use crate::paging::Fault;
+    let mut ps = PROCS.lock();
+    let me = current();
+    let Some(p) = ps.iter_mut().find(|p| p.pid == me) else { return Fault::NotReserved };
+    crate::heap::set_context(p.g.res);
+    let Some(s) = p.g.space.as_ref() else { return Fault::NotReserved };
+    if !absent {
+        return s.break_share(cr2);
+    }
+    match s.fault_in(cr2) {
+        Fault::NotReserved if cr2 < p.g.vm.stack_top && cr2 >= p.g.vm.stack_top - crate::rlimit::stapel(p) => s.grow_stack(cr2),
+        r => r,
+    }
 }
 
 /// A page fault of a user access in a low window: `Some(true)` when it met a kernel page (present,
@@ -2267,10 +2355,8 @@ pub fn on_syscall(f: &mut TrapFrame) {
         .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr), p.zuteilfehler))
         .unwrap_or((None, crate::groups::ROOT, true, false));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
-    if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
-        if let Some(p) = mine.map(|i| &ps[i]) {
-            crate::kernspeed::spinner(p.tgid, &p.name);
-        }
+    if let Some(p) = mine.map(|i| &ps[i]).filter(|_| matches!(nr, 232 | 228) && crate::kernspeed::sample()) {
+        crate::kernspeed::spinner(p.tgid, &p.name);
     }
     drop(ps);
     let t2 = crate::arch::rdtsc();
@@ -2285,21 +2371,13 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::heap::set_context(res);
     crate::heap::clear_refused();
     crate::percpu::me().errno = 0;
-    // only where a `memory.max` is set somewhere: remember the charge to see what this call added
-    let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
+    let before = charged_before(res);
     if !allowed {
         crate::isolation::sysfilter::refused(me, nr);
     }
-    // allocation failures are injected only inside this call (never in page faults, never for another
-    // process): the scheduler clears the mark when the call blocks or the thread ends
-    crate::percpu::me().zuteilfehler = inject as u64;
-    lend::note_call(nr);
-    crate::syscall::dispatch(f, allowed);
-    lend::note_call(u64::MAX);
-    crate::percpu::me().zuteilfehler = 0;
+    carry_out(f, allowed, inject);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
-    crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);
-    crate::kernspeed::syscall_nr(nr, run);
+    crate::kernspeed::syscall_time(t1.wrapping_sub(t0), nr, run);
     crate::oom::after_syscall(res, before);
     // the lowest bytes of the thread's kernel stack are never used: when they are not zero the call
     // ran over the stack – stop at once instead of going on with whatever it wrote below
@@ -2312,6 +2390,43 @@ pub fn on_syscall(f: &mut TrapFrame) {
     }
     if let Some(st) = killed {
         exit_thread(st, true);
+    }
+    if before != u64::MAX && crate::groups::memory(res) > before {
+        brake(f, res);
+    }
+}
+
+/// The call itself. Allocation failures are injected only inside it (never in page faults, never for another
+/// process): the scheduler clears the mark when the call blocks or the thread ends.
+fn carry_out(f: &mut TrapFrame, allowed: bool, inject: bool) {
+    crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(f.rax);
+    crate::testfehler::im_aufruf();
+    crate::syscall::dispatch(f, allowed);
+    if !lend::active() {
+        crate::pipe::settle();
+        crate::groups::settle();
+    }
+    lend::note_call(u64::MAX);
+    crate::percpu::me().zuteilfehler = 0;
+}
+
+/// Before a system call of a thread of group `g`: what can be taken back goes if memory is short
+/// (groups/reclaim.rs). Then what the group has charged, to see what the call adds – only where a bound is set
+/// somewhere (else `u64::MAX`).
+fn charged_before(g: u16) -> u64 {
+    crate::groups::reclaim::before_call(g);
+    let bounds = crate::groups::limits_set() || crate::groups::high::any();
+    if bounds { crate::groups::memory(g) } else { u64::MAX }
+}
+
+/// The running thread needed memory, and its call or page fault is done: if its group `g` is above its
+/// `memory.high`, it goes on later (groups/high.rs).
+fn brake(f: &TrapFrame, g: u16) {
+    let ms = crate::groups::high::brake(g);
+    // (a tick is 10 ms; a driver's thread on loan is waited for by a core that holds locks)
+    if ms >= 10 && !lend::active() {
+        switch_out(f, Some(State::Blocked(Wait::Brake(crate::arch::uptime_ms() + ms))));
     }
 }
 
@@ -2336,44 +2451,6 @@ pub fn table_states() -> (usize, usize, usize, usize, usize, usize, usize) {
     let ps = PROCS.lock();
     let n = |f: &dyn Fn(&State) -> bool| ps.iter().filter(|p| f(&p.state)).count();
     (ps.len(), n(&|s| *s == State::Ready), n(&|s| matches!(s, State::Blocked(_))), n(&|s| matches!(s, State::Running(_))), n(&|s| matches!(s, State::Zombie(_))), n(&|s| matches!(s, State::Exiting | State::Dead)), ps.capacity())
-}
-
-pub struct Info {
-    /// Kernel-wide number of the group (`pid`, `ppid`, `pgid` are the numbers the reader sees)
-    pub global: u64,
-    pub pid: u64,
-    pub ppid: u64,
-    pub pgid: u64,
-    pub name: String,
-    pub cmdline: Vec<String>,
-    pub exe: String,
-    pub state: State,
-    pub pages: u64,
-    pub auxv: Vec<u8>,
-    /// Resource group of the process
-    pub res: u16,
-    /// Processor time and wake-ups: the group's own, and its waited-for children's
-    pub acct: (crate::acct::Acct, crate::acct::Acct),
-    /// Threads alive
-    pub threads: usize,
-}
-
-/// Prozesse, wie der lesende Prozess sie sieht: only those visible in the reader's pid namespace, with the
-/// reader's numbers. Called from the kernel console (no current process) it lists everything.
-pub fn infos() -> Vec<Info> {
-    let ps = PROCS.lock();
-    let me = current();
-    let ns = ps.iter().find(|p| p.pid == me).map(|p| p.link.ns().clone()).unwrap_or_else(crate::isolation::pid::PidNs::initial);
-    ps.iter()
-        .filter(|p| p.pid == p.tgid)
-        .filter_map(|p| {
-            let pid = ns.local(p.pid)?;
-            let pages = p.g.space.as_ref().map(|s| s.resident.load(Ordering::Relaxed)).unwrap_or(0);
-            let (ppid, pgid) = (ns.local(p.ppid).unwrap_or(0), ns.local(p.pgid).unwrap_or(0));
-            let threads = ps.iter().filter(|t| t.tgid == p.tgid && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))).count().max(1);
-            Some(Info { global: p.pid, pid, ppid, pgid, name: p.name.clone(), cmdline: p.g.cmdline.clone(), exe: p.g.exe_host.clone(), state: p.state, pages, auxv: p.g.auxv.clone(), res: p.g.res, acct: p.g.acct, threads })
-        })
-        .collect()
 }
 
 /// This core's stack pointer lies below the thread's stack: the stack ran over. Logs which code
@@ -2466,13 +2543,15 @@ pub fn reader_mount_ns() -> Option<Arc<crate::isolation::mount::MountNs>> {
     PROCS.lock().iter().find(|p| p.pid == me).map(|p| p.g.iso.mnt.clone()).filter(|m| !m.is_initial())
 }
 
-/// Namespace of kind `kind` ("mnt" or "pid") of the group with the kernel-wide number `tgid`.
+/// Namespace of kind `kind` ("mnt", "pid" or "user") of the group with the kernel-wide number
+/// `tgid`.
 pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
     let ps = PROCS.lock();
     let p = ps.iter().find(|p| p.pid == tgid)?;
     match kind {
         "mnt" => Some(crate::isolation::NsRef::Mnt(p.g.iso.mnt.clone())),
         "pid" => Some(crate::isolation::NsRef::Pid(p.link.ns().clone())),
+        "user" => Some(crate::isolation::NsRef::User(p.g.iso.userns.clone())),
         _ => None,
     }
 }
@@ -2486,36 +2565,6 @@ pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
             each(p, &p.frame, &p.g.cmdline);
         }
     }
-}
-
-pub fn list() -> Vec<(u64, u64, String, State)> {
-    PROCS.lock().iter().map(|p| (p.pid, p.ppid, p.name.clone(), p.state)).collect()
-}
-
-/// Process ids of the thread groups that belong to resource group `g` (not its descendants), as the
-/// reader's pid namespace numbers them.
-pub fn group_members(g: u16) -> Vec<u64> {
-    let ps = PROCS.lock();
-    let me = current();
-    let ns = ps.iter().find(|p| p.pid == me).map(|p| p.link.ns().clone()).unwrap_or_else(crate::isolation::pid::PidNs::initial);
-    ps.iter().filter(|p| p.pid == p.tgid && p.g.res == g && !matches!(p.state, State::Dead)).filter_map(|p| ns.local(p.pid)).collect()
-}
-
-/// The network sockets and the reading ends of the connected Unix sockets that processes in
-/// resource group `g` or below hold (for `groups::freeze::look`, which asks them outside the lock).
-pub fn connections_in(g: u16) -> (Vec<Arc<crate::socket::Handle>>, Vec<Arc<Pipe>>) {
-    let (mut socks, mut pipes) = (Vec::new(), Vec::new());
-    let ps = PROCS.lock();
-    for p in ps.iter().filter(|p| p.pid == p.tgid && crate::groups::within(p.g.res, g)) {
-        for fd in p.g.fds.iter().flatten() {
-            match &fd.kind {
-                FdKind::Sock(s) => socks.push(s.clone()),
-                FdKind::UnixConn(rx, _) => pipes.push(rx.clone()),
-                _ => {}
-            }
-        }
-    }
-    (socks, pipes)
 }
 
 /// Whether the caller's window lets it move the process `tgid` into another memory group (V-06,

@@ -4,7 +4,7 @@
 //! one first – and the interfaces without cable quietly below (port, state, MAC). With several
 //! cards (eth0 without cable, eth1 connected) it is clear which one carries the traffic.
 
-use super::{k, muted, section, status, Cx};
+use super::{k, section, status, Cx};
 use crate::action::Act;
 use ultar_bus::messages::net::{AddressMethod, LinkState, NetLink, NetState};
 use ultar_ui::layout::Sizing;
@@ -60,6 +60,10 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<
     for &i in order.iter().filter(|&&i| up(&net.ethernet[i])) {
         connected(cx, content, &net.ethernet[i], i)?;
     }
+    super::net_share::build(cx, content)?;
+    super::net_ipv6::build(cx, content, net)?;
+    super::net_rules::entry(cx, content)?;
+    super::net_vpn::entry(cx, content)?;
     let rest: Vec<usize> = order
         .into_iter()
         .filter(|&i| !up(&net.ethernet[i]))
@@ -97,7 +101,7 @@ fn connected(cx: &mut Cx<'_>, content: NodeId, l: &NetLink, i: usize) -> Result<
         let button = Button::new(k("app.settings.net.renew.button"));
         cx.act(row, button, Act::NetRenew(i))?;
     } else {
-        muted(cx.ui, card, k("app.settings.net.fixed"))?;
+        cx.ui.add(card, Row::new(k("app.settings.net.fixed")))?;
     }
     address(cx, card, l, i)
 }

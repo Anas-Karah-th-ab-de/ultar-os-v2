@@ -6,7 +6,7 @@ from b1 import files_window, terminal_window, desk_icons
 from b2 import qt, notif, OFF, MOFF, ON
 from b7 import panel, mitem, msep, tab, tablist
 
-# ---------- new strings: key -> (Arabic, English); build.py writes them to docs/ui/CATALOG-PROPOSAL.md ----------
+# ---------- new strings: key -> (Arabic, English); build.py writes them to docs/archiv/ui/CATALOG-PROPOSAL.md ----------
 STR = {}
 def T(key, ar, en):
     assert STR.get(key, (ar, en)) == (ar, en), 'string key reused with another text: ' + key

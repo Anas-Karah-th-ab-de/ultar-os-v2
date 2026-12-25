@@ -8,8 +8,11 @@
 //!   publisher part – so no store package can name a system app;
 //! * an id the launcher knows (installed, or removed with its user id and
 //!   possibly its data kept) is only ever given to a package of the same
-//!   signer, and never in a lower version than the one installed last.
+//!   signer, and never in a lower version than the one installed last. A publisher's
+//!   new key is the same signer only when the old one signed so
+//!   ([`ultar_pkg::handover`], OFFEN-PLAN 2.7).
 
+mod signed;
 mod staging;
 
 use crate::appid::AppId;
@@ -23,50 +26,17 @@ use crate::profile::ProfileName;
 use crate::programs::Staged;
 use crate::store::Entry;
 use crate::version::order as version_order;
+use signed::verify;
+pub use signed::OwnKey;
 use staging::{unpack, usable};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
-use ultar_pkg::{SignedManifest, StreamLimits, StreamedPackage};
+use ultar_pkg::SignedManifest;
 
 /// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
 /// most a payload may hold unpacked ([`ultar_pkg::PayloadLimits::APP`]). The package is read
 /// in pieces ([`ultar_pkg::open_stream`]), so this bounds time and disk, not memory.
 pub const MAX_PACKAGE: u64 = 1 << 30;
-
-/// Verifies `package` against the system keys, then the store keys: one pass over the
-/// file, which hashes the payload piece by piece (`watch` hears how far). Nothing is
-/// unpacked here. A package of a revoked key is refused ([`crate::revoked`]).
-fn verify(
-    config: &Config,
-    package: &Path,
-    watch: ultar_pkg::Watch<'_>,
-) -> Result<(StreamedPackage, ProfileName), PackageError> {
-    let meta = std::fs::symlink_metadata(package).map_err(|_| PackageError::Read)?;
-    if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
-        return Err(PackageError::Read);
-    }
-    let revoked = crate::revoked::current(config)?;
-    let paths = &config.paths;
-    let mut keys = vec![paths.system_keys.as_path()];
-    if let Some(image) = crate::image_keys::image_keys_for(&paths.apps, package) {
-        keys.push(image);
-    }
-    let system_dirs = keys.len();
-    keys.push(paths.store_keys.as_path());
-    let limits = StreamLimits::up_to(MAX_PACKAGE);
-    ultar_pkg::open_stream_revoked(package, &keys, limits, watch, &revoked)
-        .map(|(index, signed)| {
-            if index < system_dirs {
-                (signed, ProfileName::System)
-            } else {
-                (signed, ProfileName::Standard)
-            }
-        })
-        .map_err(|e| match e.as_str() {
-            ultar_pkg::revoke::REVOKED => PackageError::Revoked,
-            _ => PackageError::Signature,
-        })
-}
 
 /// The signer every app from another system is recorded with (`launcher.install_foreign`):
 /// the SHA-256 of a fixed text, so no key of a package can ever be it.
@@ -113,12 +83,23 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
     not_downwards(previous, version)
 }
 
+/// Whether the hand-overs beside the store keys lead from the key `old` to the key `new` for the
+/// publisher of the app `id` (`acme` of `acme.game`; a system app has none: its key changes with
+/// the image, [`may_replace_system`]).
+pub(crate) fn handed_over(config: &Config, id: &AppId, old: &str, new: &str) -> bool {
+    let Some((publisher, _)) = id.as_str().split_once('.') else {
+        return false;
+    };
+    let all = ultar_pkg::handover::in_dir(&config.paths.store_keys);
+    ultar_pkg::handover::leads(&all, publisher, old, new)
+}
+
 /// Whether a system app (verified with a key of the system's own key directory) signed by
 /// `fingerprint` in `version` may take over `previous`, a system app too. The same signer: never
 /// downwards. Another signer only when the previous one is no longer a key of the system's key
 /// directory (`trusted`: the full identities it holds now): the system key is part of the verified
 /// system image and changes with it (a build without `SYSTEM_KEY` makes its own,
-/// `docs/integration/release.md`); after an update its apps are signed by the new key, and refusing
+/// `docs/archiv/integration/release.md`); after an update its apps are signed by the new key, and refusing
 /// them left every system app at the old version (OFFEN-PLAN 7.20, Beelink 10.12.2026). While the
 /// previous key is still trusted, a second system key takes over nothing (L-1).
 pub fn may_replace_system(
@@ -163,7 +144,7 @@ impl Launcher {
     /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
     /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Path::new(package), None)
+        self.install_with(package, Path::new(package), None, None)
     }
 
     /// Like [`Self::install`], but asks first, as [`Self::install_for`] does for a caller.
@@ -172,21 +153,23 @@ impl Launcher {
         package: &str,
         ask: &dyn Fn(&crate::confirm::Change) -> bool,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Path::new(package), Some(ask))
+        self.install_with(package, Path::new(package), None, Some(ask))
     }
 
     /// The installation `caller` asks for over the bus: `package` as the caller sees it
     /// (`crate::callerpath`). With `ask` a new app or language pack and an update that wants more
     /// than the installed version ([`crate::confirm::widens`]) are only installed when it
     /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
-    /// question and stays open meanwhile: what is installed is what was asked about.
+    /// question and stays open meanwhile: what is installed is what was asked about. `own`: the
+    /// package is one this device made ([`OwnKey`]).
     pub(crate) fn install_for(
         &self,
         caller: &str,
         package: &str,
+        own: Option<&OwnKey>,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, &self.named_by(caller, package)?, ask)
+        self.install_with(package, &self.named_by(caller, package)?, own, ask)
     }
 
     /// `package`: as the caller named it (its progress says so); `file`: where it lies.
@@ -194,6 +177,7 @@ impl Launcher {
         &self,
         package: &str,
         file: &Path,
+        own: Option<&OwnKey>,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
@@ -204,9 +188,9 @@ impl Launcher {
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
+        let watch = &mut |done, of| report.checked(done, of);
         let (mut streamed, profile_name) =
-            verify(&config, file, &mut |done, of| report.checked(done, of))
-                .map_err(LaunchError::Package)?;
+            verify(&config, file, own, watch).map_err(LaunchError::Package)?;
         mark.go_on()?;
         let signed = streamed.manifest.clone();
         let locale = crate::locale::package_of(&signed.bytes);
@@ -217,8 +201,12 @@ impl Launcher {
         // the question waits without the lock: other installations and freeing go on
         let change = match ask {
             None => None,
-            Some(_) => self.change_of_package(&config, locale.as_ref(), manifest.as_ref()),
+            Some(_) => {
+                let what = (locale.as_ref(), manifest.as_ref());
+                self.change_of_package(&config, what, (&signed, profile_name))?
+            }
         };
+        let change = change.map(|c| c.made_here(own.is_some()));
         let _programs = match (ask, change) {
             (Some(ask), Some(change)) => {
                 drop(programs);
@@ -246,23 +234,30 @@ impl Launcher {
     }
 
     /// What installing the verified package changes that the person is asked about: a language
-    /// pack not installed yet, or what [`Self::change_of`] says for an app.
+    /// pack not installed yet, or what [`Self::change_of`] says for an app. Nobody is asked about
+    /// an app that is refused anyway ([`Self::may_register`]).
     fn change_of_package(
         &self,
         config: &Config,
-        locale: Option<&crate::locale::LocalePackage>,
-        manifest: Option<&Manifest>,
-    ) -> Option<crate::confirm::Change> {
-        match (locale, manifest) {
+        (locale, manifest): (Option<&crate::locale::LocalePackage>, Option<&Manifest>),
+        (signed, profile_name): (&SignedManifest, ProfileName),
+    ) -> Result<Option<crate::confirm::Change>, LaunchError> {
+        if let Some(manifest) = manifest {
+            Self::may_register(&lock(&self.core), manifest, signed, profile_name)?;
+        }
+        Ok(match (locale, manifest) {
             (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
                 crate::confirm::Change::Install {
-                    app: pack.tag.clone(),
+                    app: crate::names::Named {
+                        name: pack.name.clone(),
+                        id: pack.tag.clone(),
+                    },
                     version: pack.version.clone(),
                 }
             }),
             (None, Some(manifest)) => self.change_of(manifest),
             (None, None) => None,
-        }
+        })
     }
 
     /// What installing `manifest` changes that the person is asked about: a new app (also one
@@ -270,7 +265,7 @@ impl Launcher {
     /// an update without new rights.
     fn change_of(&self, manifest: &Manifest) -> Option<crate::confirm::Change> {
         let core = lock(&self.core);
-        let app = manifest.id.to_string();
+        let app = manifest.names.named(core.look.lang(), manifest.id.as_str());
         let version = manifest.version.clone();
         if core.installed(&manifest.id).is_err() {
             return Some(crate::confirm::Change::Install { app, version });
@@ -387,7 +382,11 @@ impl Launcher {
                 let trusted = ultar_pkg::trusted_fingerprints(&core.config.paths.system_keys);
                 may_replace_system(previous, &signed.key_fingerprint, version, &trusted)
             } else {
-                may_replace(previous, &signed.key_fingerprint, version)
+                let (old, new) = (&previous.signer, &signed.key_fingerprint);
+                match handed_over(&core.config, &manifest.id, old, new) {
+                    true => not_downwards(previous, version),
+                    false => may_replace(previous, new, version),
+                }
             };
             allowed.map_err(LaunchError::Package)?;
         }

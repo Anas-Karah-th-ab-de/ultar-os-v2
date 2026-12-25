@@ -1,5 +1,5 @@
 //! Steering a device from the portal (ring, lock, message) and the bought helper key, end to end
-//! over HTTP (`docs/PORTAL-KONTO.md` §Geräte steuern, §Käufe).
+//! over HTTP (`docs/archiv/PORTAL-KONTO.md` §Geräte steuern, §Käufe).
 
 mod common;
 use base64::Engine;

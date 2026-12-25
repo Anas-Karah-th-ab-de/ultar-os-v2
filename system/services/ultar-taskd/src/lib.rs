@@ -13,6 +13,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod disks;
 pub mod owners;
 pub mod procfs;
 pub mod service;

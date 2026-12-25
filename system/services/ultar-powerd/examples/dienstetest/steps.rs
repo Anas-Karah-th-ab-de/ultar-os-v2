@@ -8,7 +8,7 @@ use std::time::Duration;
 use ultar_bus::messages::audio::{AudioOutcome, AudioState, SetVolume};
 use ultar_bus::messages::auth::{Method, Secret, SetOutcome, SetSecret};
 use ultar_bus::messages::bluetooth::{BluetoothState, BtOutcome, Set as SetBluetooth};
-use ultar_bus::messages::calendar::{Add, CalendarOutcome, Date, Day};
+use ultar_bus::messages::calendar::{CalendarOutcome, Date, Day, Entry, Put};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::media::{Button, Command, MediaOutcome, MediaState, Next, Update};
 use ultar_bus::messages::net::{
@@ -31,7 +31,7 @@ fn call<C: Call>(client: &Client, c: &C, what: &str) -> Result<C::Reply, String>
     wait(what, || client.call(c, CALL).ok())
 }
 
-fn latest<T: Topic + Clone>(
+pub fn latest<T: Topic + Clone>(
     client: &Client,
     what: &str,
     ok: impl Fn(&T) -> bool,
@@ -66,6 +66,7 @@ fn lock_screen(run: &Run) -> Result<(Client, Arc<AtomicU32>), String> {
 }
 
 fn sign_in(run: &Run, lock: &Client, shell: &Client) -> Result<(), String> {
+    crate::launcher::play(run)?;
     let installer = run.client("system.installer")?;
     let first = SetSecret {
         user: "amal".into(),
@@ -135,30 +136,39 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
         month: 11,
         day: 24,
     };
-    let add = Add {
-        date,
-        start_minute: 600,
-        duration_minutes: 30,
-        title: "doctor".into(),
+    let put = Put {
+        id: None,
+        instead_of: None,
+        event: Entry {
+            title: "doctor".into(),
+            date,
+            start_minute: 600,
+            duration_minutes: 30,
+            ..Entry::default()
+        },
     };
     // The calendar follows the session topic; it may take a moment after the sign-in.
-    wait("calendar.add", || {
-        app.call(&add, CALL)
+    let mut said = String::new();
+    let kept = wait("calendar.put", || {
+        let reply = app.call(&put, CALL);
+        said = format!("{reply:?}");
+        reply
             .ok()
             .filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
-    })?;
+    });
+    kept.map_err(|e| format!("{e}: {said}"))?;
     let day = call(shell, &Day { date }, "calendar.day")?;
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));
     }
-    // nobody started the calendar service: the first call above woke it
-    wait("calendard woken by the call", || {
+    // nobody started the calendar service: the word about the session or the call above woke it
+    wait("calendard woken", || {
         crate::running(admin)
             .iter()
             .any(|(name, _, _)| name == "calendard")
             .then_some(())
     })?;
-    println!("DIENSTE: calendar event of the person in front (the call woke the calendar service)");
+    println!("DIENSTE: calendar event of the person in front, the calendar service was woken");
     Ok(())
 }
 
@@ -189,7 +199,7 @@ fn devices(run: &Run, shell: &Client) -> Result<(), String> {
     Ok(())
 }
 
-fn media(run: &Run, lock: &Client) -> Result<(), String> {
+pub fn media(run: &Run, lock: &Client) -> Result<(), String> {
     let player = run.client("app.chat")?;
     let commands = player.subscribe::<Command>().map_err(|e| e.to_string())?;
     let up = Update {
@@ -216,7 +226,7 @@ fn media(run: &Run, lock: &Client) -> Result<(), String> {
     Ok(())
 }
 
-fn radios(shell: &Client) -> Result<(), String> {
+pub fn radios(shell: &Client) -> Result<(), String> {
     let net = latest::<NetState>(shell, "net state", |_| true)?;
     let airplane = call(shell, &SetAirplane { on: true }, "net.set_airplane")?.outcome;
     let bt = latest::<BluetoothState>(shell, "bluetooth state", |_| true)?;
@@ -396,13 +406,26 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     wifi_and_vpn(&shell)?;
     restart_after_kill(admin, &shell)?;
     crate::helper::all(run)?;
+    crate::test_mode::all(run)?;
+    crate::load::check(run)?;
+    crate::journal::check(run)?;
+    crate::rest::check(run, admin, &shell, &lock)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));
     }
     latest::<SessionState>(&shell, "signed out", |s| s.user.is_none())?;
     println!("DIENSTE: signed out behind the lock screen");
-    let off = call(&shell, &PowerOff {}, "power.off")?;
+    off(&shell)
+}
+
+/// The end of a run that signs nobody in (`--cable`).
+pub fn end(run: &Run) -> Result<(), String> {
+    off(&run.client("system.shell")?)
+}
+
+fn off(shell: &Client) -> Result<(), String> {
+    let off = call(shell, &PowerOff {}, "power.off")?;
     if off.outcome != ActionOutcome::Done {
         return Err(format!("power off {:?}", off.outcome));
     }

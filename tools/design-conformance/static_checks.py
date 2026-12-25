@@ -3,13 +3,15 @@
 
 Checks (each prints findings; exit 1 on any finding not listed in the known list):
   icons    every `data-icon` used on a board exists in ultar-ui (`src/icon/mod.rs`) with the same
-           SVG path data and the same "mirrors in RTL" flag as docs/ui/ICONS.md
+           SVG path data and the same "mirrors in RTL" flag as docs/referenz/ICONS.md
   tokens   design/tokens.toml and platform/ultar-ui/tokens.toml are identical; every colour on
            every board is a token colour of the board's theme
-  clicks   every `data-act` of every board is in docs/ui/CLICKS.md and the counts agree
+  clicks   every `data-act` of every board is in docs/referenz/CLICKS.md and the counts agree
   i18n     every key of ultar-ui's English catalogues exists in the Arabic one (no English left
            in Arabic, no placeholder keys), and the reverse
   coverage design/conformance/coverage.toml lists every action of CLICKS.md with a status
+  hold     an app that builds its page anew by itself (a service told something) waits while the
+           person holds a control (`Ui::is_busy`, `Rebuild`): else the click is lost
 
 Usage: static_checks.py <repo-root> [--inventory out/inventory.json] [--known file]
 """
@@ -52,7 +54,7 @@ def norm(d):
 def check_icons(repo, findings):
     b = board_icons(repo)
     t = toolkit_icons(repo)
-    icons_md = (repo / "docs/ui/ICONS.md").read_text()
+    icons_md = (repo / "docs/referenz/ICONS.md").read_text()
     for name in sorted(b):
         if name not in t:
             findings.append(f"icons: board icon `{name}` is missing in ultar-ui")
@@ -96,7 +98,7 @@ def check_tokens(repo, inv, findings):
 def clicks_table(repo):
     """board -> list of (n, name, action) from CLICKS.md."""
     out, board = {}, None
-    for line in (repo / "docs/ui/CLICKS.md").read_text().splitlines():
+    for line in (repo / "docs/referenz/CLICKS.md").read_text().splitlines():
         m = re.match(r"^## (\w+) \((\d+)\)", line)
         if m:
             board = m.group(1)
@@ -188,12 +190,34 @@ def check_coverage(repo, table, findings):
             findings.append(f"coverage: `{a}` claims `{e.get('status')}` without naming the test that proves it")
 
 
+# (their page is built anew only when the person does something)
+ONLY_THE_PERSON = {"apps/ultar-manual", "apps/ultar-codewerk"}
+
+
+def check_hold(repo, findings):
+    crates = {}
+    for part in ("apps", "platform"):
+        for f in sorted((repo / part).glob("*/**/*.rs")):
+            rel = f.relative_to(repo).parts
+            if "tests" not in rel and "target" not in rel:
+                crates.setdefault("/".join(rel[:2]), []).append(f.read_text())
+    clearing = {c: "\n".join(texts) for c, texts in crates.items() if any("ui.clear()" in t for t in texts)}
+    del clearing["platform/ultar-ui"]
+    # (a shell shows a new tree each time and carries the press over by the meaning of its nodes)
+    waits = re.compile(r"\.is_busy\(\)|\bRebuild\b|\bfn same_node\b")
+    for crate, text in sorted(clearing.items()):
+        if crate not in ONLY_THE_PERSON and not waits.search(text):
+            findings.append(f"hold: {crate} clears its page and never asks `Ui::is_busy`: a click is lost when "
+                            "the page is built anew between press and release (or list it in ONLY_THE_PERSON)")
+    return len(clearing)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("repo")
     ap.add_argument("--inventory")
     ap.add_argument("--known", help="file with accepted findings (one per line); new findings fail")
-    ap.add_argument("--only", nargs="*", default=["icons", "tokens", "clicks", "i18n", "coverage"])
+    ap.add_argument("--only", nargs="*", default=["icons", "tokens", "clicks", "i18n", "coverage", "hold"])
     a = ap.parse_args()
     repo = pathlib.Path(a.repo).resolve()
     inv = json.loads(pathlib.Path(a.inventory).read_text()) if a.inventory else None
@@ -210,6 +234,8 @@ def main():
         check_i18n(repo, findings)
     if "coverage" in a.only:
         check_coverage(repo, table, findings)
+    if "hold" in a.only:
+        print(f"hold: {check_hold(repo, findings)} crates clear their page")
     known = set()
     if a.known and pathlib.Path(a.known).exists():
         known = {l.strip() for l in pathlib.Path(a.known).read_text().splitlines() if l.strip() and not l.startswith("#")}

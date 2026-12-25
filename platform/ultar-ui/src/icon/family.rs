@@ -112,9 +112,45 @@ pub fn origin_sign(source: &str) -> Option<IconId> {
     }
 }
 
+/// The system a program comes from, as the word of its kind of package in the launcher's id
+/// (`foreign.deb-mousepad`: `deb`; `None`: no program of another system).
+pub fn package_kind(app_id: &str) -> Option<&str> {
+    app_id.strip_prefix("foreign.")?.split('-').next()
+}
+
+/// A readable name made from an id nothing names: its last part, without the kind of package
+/// of a program from another system (`foreign.deb-mousepad`: `Mousepad`).
+pub fn name_of_id(app_id: &str) -> String {
+    let last = app_id.rsplit('.').next().unwrap_or(app_id);
+    let short = match package_kind(app_id) {
+        Some(kind) => last
+            .strip_prefix(kind)
+            .map_or(last, |r| r.trim_start_matches('-')),
+        None => last,
+    };
+    let mut name: String = short.chars().take(1).flat_map(char::to_uppercase).collect();
+    name.extend(short.chars().skip(1));
+    name
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_id_gives_a_readable_name() {
+        for (id, name) in [
+            ("foreign.deb-mousepad", "Mousepad"),
+            ("foreign.exe-notepad-2", "Notepad-2"),
+            ("km-code-craft.appbuilder", "Appbuilder"),
+            ("notes", "Notes"),
+            ("", ""),
+        ] {
+            assert_eq!(name_of_id(id), name, "{id}");
+        }
+        assert_eq!(package_kind("foreign.apk-chat"), Some("apk"));
+        assert_eq!(package_kind("acme.apk-chat"), None);
+    }
 
     #[test]
     fn every_table_row_resolves() {

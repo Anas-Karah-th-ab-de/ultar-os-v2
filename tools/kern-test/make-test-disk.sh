@@ -30,7 +30,7 @@ for t in /usr/share/terminfo/l/linux /lib/terminfo/l/linux; do [ -f $t ] && { mk
 printf 'root:x:0:0:root:/root:/bin/bash\n' > $R/etc/passwd
 printf 'root:x:0:\n' > $R/etc/group
 printf 'Ultar OS (Ultar-Kern, Testwurzel)\n' > $R/etc/issue
-{ cat rootfs/etc/os-release; printf 'ID_LIKE=ubuntu\nVERSION_ID="0.2"\n'; } > $R/etc/os-release   # brand part: one source (docs/BRAND.md)
+{ cat rootfs/etc/os-release; printf 'ID_LIKE=ubuntu\nVERSION_ID="0.2"\n'; } > $R/etc/os-release   # brand part: one source (docs/referenz/MARKE.md)
 # ultar-init (statisch) und ein Beispieldienst, falls gebaut
 UI=target/x86_64-unknown-linux-gnu/release/ultar-init
 if [ -x $UI ]; then
@@ -40,17 +40,6 @@ if [ -x $UI ]; then
   printf 'exec = "/bin/bash"\nargs = ["-c", "sleep 3; echo --- ultar-ctl status ---; ultar-ctl status > /run/ctl.txt 2>&1; echo rc=$?; cat /run/ctl.txt"]\nconsole = true\noneshot = true\nrestart = "never"\n' > $R/etc/ultar/services/ctltest.toml
   printf 'exec = "/bin/bash"\nargs = ["-c", "while true; do date > /run/herzschlag; sleep 1; done"]\nrestart = "always"\n' > $R/etc/ultar/services/herzschlag.toml
   printf 'exec = "/bin/bash"\nargs = ["-c", "echo Dienst hallo laeuft unter ultar-init auf dem Ultar-Kern; sleep 2; echo Dienst hallo fertig"]\noneshot = true\nrestart = "never"\n' > $R/etc/ultar/services/hallo.toml
-fi
-# Ultar-Verbund (falls gebaut) samt Bibliotheken
-UV=target/release/ultar-verbund
-if [ -x $UV ]; then
-  cp $UV $R/usr/bin/ultar-verbund
-  for l in $(ldd "$UV" | grep -o '/[^ ]*'); do
-    d=$R$(dirname "$l"); mkdir -p "$d"; cp -L "$l" "$d/" 2>/dev/null || true
-    b=$(basename "$l"); [ -e $R/usr/lib/x86_64-linux-gnu/$b ] || cp -L "$l" $R/usr/lib/x86_64-linux-gnu/
-  done
-  printf 'ultar-kern\n' > $R/etc/hostname
-  mkdir -p $R/etc/ultar/services; { echo 'manual = true'; sed '/^after/d;/^\[cgroup\]/,$d' rootfs/etc/ultar/services/verbund.toml; } > $R/etc/ultar/services/verbund.toml
 fi
 # Büro-Apps als Befehlszeile (udoc, statisch – reines Rust) mit Beispieldateien, falls gebaut
 UD=target/x86_64-unknown-linux-gnu/release/udoc
@@ -83,12 +72,15 @@ fi
 # Der Ordner /data/ultar/entwickler hat wie auf einem Gerät genau einen Besitzer, den Nutzer des Schalters (850),
 # 0700, Dateien 0600 (SECURITY-AUDIT S-03) – sonst zählt er nicht; mkfs übernimmt den Besitzer des Bauenden,
 # debugfs setzt 850 (unten, nach mkfs).
-USSH=target/x86_64-unknown-linux-gnu/release/ultar-sshd
+# ULTAR_SSHD: das Programm; fehlt es, bricht der Bau ab (eine Platte ohne Zugang sah bisher aus wie ein Kern, der
+# nicht antwortet: CI-Lauf 51762113224).
+USSH=${ULTAR_SSHD:-target/x86_64-unknown-linux-gnu/release/ultar-sshd}
 ENTWICKLER_ORDNER=0
-if [ -x $USSH ] && [ "${ENTWICKLER:-0}" = 1 ]; then
+if [ "${ENTWICKLER:-0}" = 1 ]; then
+  [ -x "$USSH" ] || { echo "ENTWICKLER=1: kein ultar-sshd unter $USSH (cargo build --release --target x86_64-unknown-linux-gnu -p ultar-sshd, RUSTFLAGS=-Ctarget-feature=+crt-static)" >&2; exit 2; }
   command -v debugfs >/dev/null || { echo "ENTWICKLER=1 braucht debugfs (e2fsprogs)" >&2; exit 2; }
   ENTWICKLER_ORDNER=1
-  cp $USSH $R/usr/bin/ultar-sshd
+  cp "$USSH" $R/usr/bin/ultar-sshd
   mkdir -p $R/etc/ultar $R/data/ultar/entwickler
   chmod 700 $R/data/ultar/entwickler
   KEYS=$R/etc/ultar/entwickler.keys

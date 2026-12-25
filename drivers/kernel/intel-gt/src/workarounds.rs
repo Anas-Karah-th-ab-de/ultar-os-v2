@@ -15,7 +15,9 @@ use crate::Hw;
 pub struct Wa {
     /// Linux' name (the hardware issue numbers).
     pub name: &'static str,
+    /// The register (offset in the device's memory).
     pub reg: u32,
+    /// The bits it sets.
     pub bits: u32,
     /// Masked register: the upper 16 bits select which lower bits a write changes.
     pub masked: bool,

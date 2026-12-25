@@ -44,9 +44,18 @@ impl<E: Engine> Host<E> {
         }
     }
 
+    /// Says which protocol it speaks and whether its list against ads and trackers is at work: the
+    /// browser waits for both before it asks for anything, and leaves out what an older host does
+    /// not know.
+    pub(crate) fn greet(&mut self) -> Result<(), LinkError> {
+        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))?;
+        let filter = EngineEvent::Filter(self.engine.filter());
+        self.link.send(&HostEvent::Engine(filter))
+    }
+
     /// Serves the browser until it says `Quit` (`Ok`) or goes away.
     pub fn run(&mut self) -> Result<(), LinkError> {
-        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))?;
+        self.greet()?;
         loop {
             self.engine.iterate(true);
             if self.turn()? {
@@ -74,7 +83,12 @@ impl<E: Engine> Host<E> {
 
     fn apply(&mut self, command: Command) -> Result<(), LinkError> {
         match command {
-            Command::CreateTab(tab, private) => self.create_tab(tab, private),
+            Command::CreateTab(tab, private) => {
+                self.new_tab(tab, |engine| engine.create_tab(tab, private));
+            }
+            Command::HomeTab(tab, gate) => {
+                self.new_tab(tab, |engine| engine.create_home_tab(tab, gate));
+            }
             Command::CloseTab(tab) => {
                 if self.tabs.remove(&tab).is_some() {
                     self.engine.close_tab(tab);
@@ -133,17 +147,18 @@ impl<E: Engine> Host<E> {
             Command::Key(tab, key) if known(&tab) => self.engine.key(tab, input::key(key)),
             Command::Protection(tab, on) if known(&tab) => self.engine.protection(tab, on),
             Command::Edit(tab, command) if known(&tab) => self.engine.edit(tab, command),
+            Command::Insert(tab, text) if known(&tab) => self.engine.insert(tab, &text),
             Command::Download(tab, url) if known(&tab) => self.engine.download(tab, &url),
             Command::Zoom(tab, percent) if known(&tab) => self.engine.zoom(tab, percent),
             _ => {}
         }
     }
 
-    fn create_tab(&mut self, tab: TabId, private: bool) {
+    fn new_tab(&mut self, tab: TabId, make: impl FnOnce(&mut E) -> bool) {
         if self.tabs.len() >= MAX_TABS || self.tabs.contains_key(&tab) {
             return;
         }
-        if self.engine.create_tab(tab, private) {
+        if make(&mut self.engine) {
             // hidden until the browser shows it: a tab in the background renders nothing
             self.engine.visible(tab, false);
             self.tabs.insert(tab, Tab::default());
@@ -305,6 +320,7 @@ impl<E: Engine> Host<E> {
 /// What the engine reports, as the browser's event, where the two are the same thing.
 fn plain_event(happened: Happened) -> Option<EngineEvent> {
     Some(match happened {
+        Happened::Filter(filter) => EngineEvent::Filter(filter),
         Happened::Navigated {
             tab,
             url,

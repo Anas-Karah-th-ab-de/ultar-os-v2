@@ -4,6 +4,7 @@
 //! (system/core/ultar-settingsd/src/seed/services.rs).
 
 use ultar_bus::messages::settings::SettingValue;
+use ultar_i18n::session::Reading;
 
 /// The sign-in lists the users (else only the session user's name field).
 pub const LIST_ON_LOGIN: &str = "users.list_on_login";
@@ -34,10 +35,16 @@ pub const THEME: &str = ultar_look::keys::THEME_EFFECTIVE;
 pub const ACCENT: &str = ultar_look::keys::ACCENT;
 /// The text size in percent.
 pub const FONT_SIZE: &str = ultar_look::keys::FONT_SIZE;
+/// The theme pack in use.
+pub const THEME_PACK: &str = ultar_look::keys::THEME_PACK;
 /// The time zone of the clock.
 pub const ZONE: &str = "datetime.timezone.name";
 /// 12 or 24 hours.
 pub const CLOCK_FORMAT: &str = "datetime.clock_format";
+/// Which Arabic names the months have.
+pub const MONTH_NAMES: &str = "region.month_names";
+/// Whether the Hijri date stands beside the Gregorian one.
+pub const CALENDAR: &str = "region.calendar";
 
 /// The accent colours of the schema (gold first: the standard).
 pub const ACCENTS: [&str; 6] = ultar_look::ACCENTS;
@@ -45,13 +52,16 @@ pub const ACCENTS: [&str; 6] = ultar_look::ACCENTS;
 pub const FONT_RANGE: (u16, u16) = ultar_look::FONT_RANGE;
 
 /// Every key the lock screen reads.
-pub const KEYS: [&str; 16] = [
+pub const KEYS: [&str; 19] = [
     LANGUAGE,
     THEME,
     ACCENT,
     FONT_SIZE,
+    THEME_PACK,
     ZONE,
     CLOCK_FORMAT,
+    MONTH_NAMES,
+    CALENDAR,
     LIST_ON_LOGIN,
     PARENTAL,
     PARENTAL_FROM,
@@ -74,11 +84,6 @@ pub fn minutes(text: &str) -> Option<u16> {
     let (h, m) = text.split_once(':')?;
     let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
     (h < 24 && m < 60).then_some(h * 60 + m)
-}
-
-/// Minutes since midnight as `HH:MM` (for the message under the field).
-pub fn clock_text(min: u16) -> String {
-    format!("{:02}:{:02}", min / 60, min % 60)
 }
 
 /// A number the emergency button may call: an optional `+` then digits, 3–16 characters.
@@ -142,10 +147,12 @@ pub struct LookPrefs {
     pub accent: String,
     /// `appearance.font_size` in percent.
     pub font_percent: u16,
+    /// `appearance.theme_pack`: the pack's id (`ultar`: the system's own look).
+    pub pack: String,
     /// `datetime.timezone.name` (`None`: the clock's own offset).
     pub zone: Option<String>,
-    /// `datetime.clock_format` = h12.
-    pub h12: bool,
+    /// How they read dates and times: the clock, the months' names, the Hijri date.
+    pub reading: Reading,
 }
 
 impl Default for LookPrefs {
@@ -155,8 +162,9 @@ impl Default for LookPrefs {
             light: None,
             accent: ACCENTS[0].to_owned(),
             font_percent: 100,
+            pack: ultar_look::SYSTEM_PACK.to_owned(),
             zone: None,
-            h12: false,
+            reading: Reading::default(),
         }
     }
 }
@@ -262,10 +270,13 @@ impl LookPrefs {
             (FONT_SIZE, SettingValue::Integer(v)) => {
                 self.font_percent = ultar_look::font_percent(*v)
             }
+            (THEME_PACK, SettingValue::Text(t)) => self.pack = ultar_look::pack_id(t),
             (ZONE, SettingValue::Text(t)) => {
                 self.zone = ultar_i18n::tz::valid(t).then(|| t.clone());
             }
-            (CLOCK_FORMAT, SettingValue::Text(t)) => self.h12 = t == "h12",
+            (key, SettingValue::Text(t)) => {
+                self.reading.apply(key, t);
+            }
             _ => {}
         }
     }
@@ -302,11 +313,21 @@ mod tests {
         assert!(p.on_changed(THEME, &text("light")));
         assert_eq!(p.look.light, Some(true));
         assert!(p.on_changed(ACCENT, &text("blue")));
-        assert!(p.on_changed(CLOCK_FORMAT, &text("h12")) && p.look.h12);
+        assert!(p.on_changed(CLOCK_FORMAT, &text("h12")));
+        assert_eq!(p.look.reading.clock, ultar_i18n::datefmt::ClockStyle::H12);
+        assert!(p.on_changed(CALENDAR, &text("gregorian")) && !p.look.reading.hijri);
+        assert!(p.on_changed(MONTH_NAMES, &text("alternative")));
+        assert!(!p.on_changed(MONTH_NAMES, &text("roman")), "no such names");
         assert!(p.on_changed(ZONE, &text("Asia/Damascus")));
         assert_eq!(p.offset_s(1_795_636_560_000, 0), 10_800);
         assert!(p.on_changed(FONT_SIZE, &SettingValue::Integer(130)));
         assert_eq!(p.look.font_percent, 130);
+        assert_eq!(p.look.pack, "ultar", "the system's own look");
+        assert!(p.on_changed(THEME_PACK, &text("sand")));
+        assert_eq!(p.look.pack, "sand");
+        for key in [THEME_PACK, CLOCK_FORMAT, CALENDAR, MONTH_NAMES] {
+            assert!(KEYS.contains(&key), "{key} is read at the start as well");
+        }
     }
 
     #[test]
@@ -384,15 +405,13 @@ mod tests {
     }
 
     #[test]
-    fn minutes_and_clock_text_round_trip() {
+    fn minutes_and_numbers_are_checked() {
         assert_eq!(minutes("07:00"), Some(420));
         assert_eq!(minutes("00:00"), Some(0));
         assert_eq!(minutes("23:59"), Some(1439));
         assert_eq!(minutes("7:5"), Some(425));
         assert_eq!(minutes("24:00"), None);
         assert_eq!(minutes("07:00:00"), None);
-        assert_eq!(clock_text(420), "07:00");
-        assert_eq!(clock_text(1439), "23:59");
         assert!(valid_number("112") && valid_number("+49110") && !valid_number("11"));
     }
 }

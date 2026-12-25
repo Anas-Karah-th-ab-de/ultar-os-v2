@@ -1,26 +1,34 @@
 //! The bus side of the signing service.
 
-use crate::cms;
+use crate::cms::{self, Signed};
 use crate::keys::{valid_account, Identity, KeyError, Keys};
+use crate::provider::{Authorities, Damaged};
+use crate::tsp::{self, NoStamp, Stamped, Trust, NONCE_LEN};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::docsign::{
-    AskDocSign, SignOutcome, SignPdf, SignPdfReply, DIGEST_LEN, MAX_DOCUMENT_NAME, SERVICE,
+    AskDocSign, ForgetProvider, ForgetProviderReply, SignOutcome, SignPdf, SignPdfReply, TimeStamp,
+    DIGEST_LEN, MAX_DOCUMENT_NAME, MAX_SIGNATURE, PROVIDER_SETTING, SERVICE,
 };
 use ultar_bus::messages::session::{SessionState, Users};
+use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
+use ultar_bus::messages::timestamp::{self, Stamp, StampOutcome};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::serve::Done;
 use ultar_svckit::{Bus, Service};
 
-/// How long the shown name of the person is waited for.
+/// How long the shown name of the person and their setting are waited for.
 const NAME_WAIT: Duration = Duration::from_secs(2);
 
 /// The signing service.
 pub struct DocSignService {
     keys: Arc<Keys>,
+    /// What is known of the persons' providers of time stamps.
+    authorities: Arc<Authorities>,
     /// The person in front (`session.state`); read again after the dialog.
     front: Arc<Mutex<Option<String>>>,
     /// A signature is being asked for.
@@ -68,13 +76,122 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The answer to a question that was asked of a provider, with what it was about.
+struct Answer {
+    bytes: Vec<u8>,
+    imprint: [u8; 32],
+    nonce: [u8; NONCE_LEN],
+}
+
+impl Answer {
+    /// Asks the provider at `address` for a time stamp of `made`.
+    fn to(client: &Client, address: &str, made: &Signed) -> Result<Answer, &'static str> {
+        if !ultar_svckit::cpu::runs_graviola() {
+            return Err("processor");
+        }
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::getrandom(&mut nonce).map_err(|_| "random")?;
+        let ask = Stamp {
+            question: tsp::question(made.imprint(), &nonce),
+            address: address.to_owned(),
+        };
+        let wait = Duration::from_millis(timestamp::CALL_TIMEOUT_MS);
+        match client.call(&ask, wait).map_err(|_| "service")?.outcome {
+            StampOutcome::Answer(bytes) => Ok(Answer {
+                bytes,
+                imprint: *made.imprint(),
+                nonce,
+            }),
+            _ => Err("unreachable"),
+        }
+    }
+
+    fn judged(&self, trust: Option<&Trust>) -> Result<Stamped<'_>, NoStamp> {
+        tsp::judge(&self.bytes, (&self.imprint, &self.nonce), trust, now())
+    }
+}
+
+/// Why there is no time stamp, for the log.
+fn why(no: NoStamp) -> &'static str {
+    match no {
+        NoStamp::Refused => "refused",
+        NoStamp::Unreadable => "unreadable",
+        NoStamp::OtherQuestion => "other_question",
+        NoStamp::NotSigned => "not_signed",
+        NoStamp::NotTrusted => "not_trusted",
+    }
+}
+
+/// The address of the provider the person has entered; empty: none. `None`: nobody says.
+fn provider(client: &Client) -> Option<String> {
+    let key = PROVIDER_SETTING.to_owned();
+    match client.call(&Get { key }, NAME_WAIT).ok()?.value {
+        Some(SettingValue::Text(address)) => Some(address.trim().to_owned()),
+        _ => Some(String::new()),
+    }
+}
+
+/// The signature with its time stamp when the person has entered a provider, and what became of
+/// that (a word for the log).
+fn finish(
+    client: &Client,
+    authorities: &Authorities,
+    account: &str,
+    made: &Signed,
+) -> (SignPdfReply, &'static str) {
+    let without = |time_stamp| SignPdfReply {
+        outcome: SignOutcome::Signed(made.build(None)),
+        time_stamp,
+    };
+    let missing = |why| (without(TimeStamp::Missing), why);
+    let address = match provider(client) {
+        None => return missing("settings"),
+        Some(address) if address.is_empty() => {
+            authorities.forget(account);
+            return (without(TimeStamp::None), "none");
+        }
+        Some(address) => address,
+    };
+    let known = match authorities.of(account, &address) {
+        Ok(known) => known,
+        Err(Damaged) => return missing("authority"),
+    };
+    let answer = match Answer::to(client, &address, made) {
+        Ok(answer) => answer,
+        Err(why) => return missing(why),
+    };
+    let stamp = match answer.judged(known.as_ref()) {
+        Ok(stamp) => stamp,
+        // it would do for a provider nobody knows yet: only the authority is another one
+        Err(NoStamp::NotTrusted) if known.is_some() && answer.judged(None).is_ok() => {
+            return (without(TimeStamp::Changed), "changed");
+        }
+        Err(no) => return missing(why(no)),
+    };
+    let signature = made.build(Some(stamp.token));
+    if signature.len() > MAX_SIGNATURE {
+        return missing("too_long");
+    }
+    // what is not kept could not be missed the next time
+    if known.is_none() && !authorities.keep(account, &address, &stamp.authority) {
+        return missing("not_kept");
+    }
+    let reply = SignPdfReply {
+        outcome: SignOutcome::Signed(signature),
+        time_stamp: TimeStamp::Made { by: stamp.by },
+    };
+    (reply, "made")
+}
+
 /// Asks the person, makes their key at the first yes, signs. Runs beside the loop: the
 /// question waits for a person.
-fn work(client: &Client, keys: &Keys, front: &Mutex<Option<String>>, ask: Ask) -> SignOutcome {
-    let known = match keys.load(&ask.account) {
-        Ok(known) => known,
-        Err(_) => return SignOutcome::Failed,
-    };
+fn work(
+    client: &Client,
+    keys: &Keys,
+    front: &Mutex<Option<String>>,
+    ask: Ask,
+) -> Result<Signed, SignOutcome> {
+    let known = keys.load(&ask.account).map_err(|_| SignOutcome::Failed)?;
     let signer = known
         .as_ref()
         .map_or_else(|| shown_name(client, &ask.account), |id| id.name.clone());
@@ -85,23 +202,19 @@ fn work(client: &Client, keys: &Keys, front: &Mutex<Option<String>>, ask: Ask) -
     };
     let wait = Duration::from_millis(CALL_TIMEOUT_MS);
     if !client.call(&question, wait).is_ok_and(|r| r.accept) {
-        return SignOutcome::Declined;
+        return Err(SignOutcome::Declined);
     }
     // the yes counts for the person it was asked for
     if front.lock().ok().and_then(|f| f.clone()).as_deref() != Some(ask.account.as_str()) {
-        return SignOutcome::Declined;
+        return Err(SignOutcome::Declined);
     }
     let identity: Result<Identity, KeyError> = match known {
         Some(id) => Ok(id),
         None => keys.create(&ask.account, &signer, now()),
     };
-    match identity
-        .ok()
-        .and_then(|id| cms::sign(&id.key, &id.certificate, &ask.digest))
-    {
-        Some(cms) => SignOutcome::Signed(cms),
-        None => SignOutcome::Failed,
-    }
+    let identity = identity.map_err(|_| SignOutcome::Failed)?;
+    let made = cms::sign(&identity.key, &identity.certificate, &ask.digest);
+    made.ok_or(SignOutcome::Failed)
 }
 
 fn outcome_word(outcome: &SignOutcome) -> &'static str {
@@ -116,10 +229,12 @@ fn outcome_word(outcome: &SignOutcome) -> &'static str {
 }
 
 impl DocSignService {
-    /// The keys are kept in `keys`.
+    /// The keys are kept in `keys`, what is known of the persons' providers beside them.
     pub fn new(keys: Keys) -> Self {
+        let authorities = Authorities::new(keys.dir().to_owned());
         Self {
             keys: Arc::new(keys),
+            authorities: Arc::new(authorities),
             front: Arc::new(Mutex::new(None)),
             busy: Arc::new(AtomicBool::new(false)),
         }
@@ -145,13 +260,12 @@ impl DocSignService {
         let (digest, account) = match early {
             Ok(go) => go,
             Err(outcome) => {
-                let _ = request.reply(&SignPdfReply { outcome });
+                let _ = request.reply(&SignPdfReply::from(outcome));
                 return;
             }
         };
         if self.busy.swap(true, Ordering::SeqCst) {
-            let outcome = SignOutcome::Busy;
-            let _ = request.reply(&SignPdfReply { outcome });
+            let _ = request.reply(&SignPdfReply::from(SignOutcome::Busy));
             return;
         }
         let ask = Ask {
@@ -160,17 +274,27 @@ impl DocSignService {
             document: shown_document(&call.document),
             digest,
         };
+        self.start_work(request, ask, bus);
+    }
+
+    /// Asks and signs on a thread of its own; `request` gets the answer.
+    fn start_work(&mut self, request: IncomingRequest, ask: Ask, bus: &Bus<'_, Self>) {
         let app = ask.app.clone();
         let (keys, front, busy) = (self.keys.clone(), self.front.clone(), self.busy.clone());
+        let (authorities, account) = (self.authorities.clone(), ask.account.clone());
         let slot = Arc::new(Mutex::new(Some(request)));
         let answer = slot.clone();
         let started = bus.later(move |client| {
-            let outcome = work(client, &keys, &front, ask);
-            let word = outcome_word(&outcome);
-            if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
-                let _ = request.reply(&SignPdfReply { outcome });
-            }
+            let (reply, stamp) = match work(client, &keys, &front, ask) {
+                Ok(made) => finish(client, &authorities, &account, &made),
+                Err(outcome) => (outcome.into(), "none"),
+            };
+            let word = outcome_word(&reply.outcome);
+            // free before the answer is out: whoever has it may ask again at once
             busy.store(false, Ordering::SeqCst);
+            if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
+                let _ = request.reply(&reply);
+            }
             Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
                 let level = if word == "failed" {
                     Level::Error
@@ -178,14 +302,14 @@ impl DocSignService {
                     Level::Info
                 };
                 let record = Record::new(level, "docsignd.sign_pdf").word("outcome", word);
+                let record = record.word("time_stamp", stamp);
                 bus.log(record.id_or_invalid("app", &app));
             }) as Done<Self>
         });
         if !started {
             self.busy.store(false, Ordering::SeqCst);
             if let Some(request) = slot.lock().ok().and_then(|mut s| s.take()) {
-                let outcome = SignOutcome::Busy;
-                let _ = request.reply(&SignPdfReply { outcome });
+                let _ = request.reply(&SignPdfReply::from(SignOutcome::Busy));
             }
         }
     }
@@ -197,21 +321,32 @@ impl Service for DocSignService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
-        if request.method() == SignPdf::METHOD {
-            self.sign_pdf(request, bus);
-        } else {
-            let _ = request.fail(ErrorCode::UnknownMethod);
+        match request.method() {
+            SignPdf::METHOD => self.sign_pdf(request, bus),
+            ForgetProvider::METHOD => {
+                let account = self.front();
+                let known = account.is_some_and(|a| self.authorities.forget(&a));
+                let _ = request.reply(&ForgetProviderReply { known });
+            }
+            _ => {
+                let _ = request.fail(ErrorCode::UnknownMethod);
+            }
         }
     }
 
     fn event(&mut self, event: RawEvent, _bus: &Bus<'_, Self>) {
-        if let Ok(state) = event.decode::<SessionState>() {
+        if let Some(names) = ultar_svckit::person::removed(&event) {
+            for name in &names {
+                self.keys.forget(name);
+                self.authorities.forget(name);
+            }
+        } else if let Ok(state) = event.decode::<SessionState>() {
             // a name that is no safe file name is nobody: nothing is signed
             let user = state.user.filter(|u| valid_account(u));
             if let Ok(mut front) = self.front.lock() {

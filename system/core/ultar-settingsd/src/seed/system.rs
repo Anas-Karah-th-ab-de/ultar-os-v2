@@ -4,6 +4,7 @@
 
 use super::CONFIRM_SECONDS;
 use crate::schema::{Panel, Risk, Scope, SettingDef, TextFormat};
+use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_profile::Capability;
 
 pub(super) fn notifications() -> Vec<SettingDef> {
@@ -75,7 +76,13 @@ pub(super) fn region() -> Vec<SettingDef> {
         // `ultar-i18n`, read again whenever the choices are listed or a value is written).
         SettingDef::language(crate::schema::LANGUAGE_SETTING, P, "ar"),
         SettingDef::choice("region.format.date", P, &["dmy", "mdy", "ymd"], "dmy"),
-        SettingDef::choice("region.format.numbers", P, &["point", "comma"], "point"),
+        // (the signs of the language, unless the person wants the others)
+        SettingDef::choice(
+            "region.format.numbers",
+            P,
+            &["language", "point", "comma"],
+            "language",
+        ),
         SettingDef::text("region.format.currency", P, TextFormat::Currency, "SYP"),
         SettingDef::choice(
             "region.format.measurement",
@@ -131,6 +138,17 @@ pub(super) fn date_time() -> Vec<SettingDef> {
     ]
 }
 
+pub(super) fn network() -> Vec<SettingDef> {
+    const P: Panel = Panel::Network;
+    vec![
+        // IPv6 (OFFEN-PLAN 3.18): off until it has run on the device; the network service tells
+        // the kernel, which then has addresses, sockets and the same firewall rules for it.
+        SettingDef::flag("network.ipv6", P, false)
+            .scope(Scope::System)
+            .risk(Risk::AdminOnly),
+    ]
+}
+
 pub(super) fn privacy() -> Vec<SettingDef> {
     const P: Panel = Panel::Privacy;
     let switches = vec![
@@ -156,9 +174,14 @@ pub(super) fn privacy() -> Vec<SettingDef> {
         SettingDef::int("privacy.lock.after", P, (0, 3600, 1), 300),
         SettingDef::flag("privacy.lock.on_suspend", P, true),
         SettingDef::flag("privacy.file_history", P, true),
+        // Super+V: what was copied last (the desktop shell keeps it)
+        SettingDef::flag("privacy.clipboard_history", P, true).needs(&[Capability::Keyboard]),
         SettingDef::flag("privacy.auto_clean.trash", P, false),
         SettingDef::flag("privacy.auto_clean.temp", P, false),
         SettingDef::int("privacy.auto_clean.after_days", P, (1, 365, 1), 30),
+        // Digital signatures carry a time stamp of this provider; delivered empty: none (OFFEN-PLAN
+        // 11.3, the signing service asks it).
+        SettingDef::text(PROVIDER_SETTING, P, TextFormat::Web, ""),
     ]);
     defs
 }

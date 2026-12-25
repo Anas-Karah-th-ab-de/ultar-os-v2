@@ -29,6 +29,8 @@ pub enum Key {
     ReservedName,
     /// The name exists.
     NameTaken,
+    /// An account with this name was removed: what it had is not the next one's.
+    NameRetired,
     /// Not a valid display name.
     InvalidDisplayName,
     /// No such account.
@@ -49,6 +51,8 @@ pub enum Key {
     PictureInvalid,
     /// The home folder could not be made.
     HomeFailed,
+    /// The person's files could not be deleted or handed on; the account can be removed again.
+    FilesNotRemoved,
     /// The account file could not be written.
     StoreFailed,
     /// The account file is damaged (an administrator must repair it).
@@ -93,7 +97,7 @@ pub enum Key {
 
 impl Key {
     /// Every key (catalog completeness test).
-    pub const ALL: [Key; 41] = [
+    pub const ALL: [Key; 43] = [
         Key::NotAuthorized,
         Key::DialogUnavailable,
         Key::Busy,
@@ -105,6 +109,7 @@ impl Key {
         Key::InvalidName,
         Key::ReservedName,
         Key::NameTaken,
+        Key::NameRetired,
         Key::InvalidDisplayName,
         Key::UnknownUser,
         Key::LastAdmin,
@@ -115,6 +120,7 @@ impl Key {
         Key::NoFreeId,
         Key::PictureInvalid,
         Key::HomeFailed,
+        Key::FilesNotRemoved,
         Key::StoreFailed,
         Key::StoreDamaged,
         Key::NoServer,
@@ -151,6 +157,7 @@ impl Key {
             Key::InvalidName => "accountd.refused.invalid_name",
             Key::ReservedName => "accountd.refused.reserved_name",
             Key::NameTaken => "accountd.refused.name_taken",
+            Key::NameRetired => "accountd.refused.name_retired",
             Key::InvalidDisplayName => "accountd.refused.invalid_display_name",
             Key::UnknownUser => "accountd.refused.unknown_user",
             Key::LastAdmin => "accountd.refused.last_admin",
@@ -161,6 +168,7 @@ impl Key {
             Key::NoFreeId => "accountd.refused.no_free_id",
             Key::PictureInvalid => "accountd.refused.picture_invalid",
             Key::HomeFailed => "accountd.refused.home_failed",
+            Key::FilesNotRemoved => "accountd.refused.files_not_removed",
             Key::StoreFailed => "accountd.refused.store_failed",
             Key::StoreDamaged => "accountd.refused.store_damaged",
             Key::NoServer => "accountd.link.no_server",
@@ -244,17 +252,16 @@ mod catalogs {
             for k in Key::ALL {
                 assert!(keys.contains(&k.key()), "{lang}: {}", k.key());
             }
-            for a in ACTIONS {
-                assert!(
-                    keys.contains(&format!("accountd.action.{a}").as_str()),
-                    "{lang}: {a}"
-                );
-            }
-            assert_eq!(
-                keys.len(),
-                Key::ALL.len() + ACTIONS.len(),
-                "{lang}: nothing extra"
-            );
+            assert_eq!(keys.len(), Key::ALL.len(), "{lang}: nothing extra");
+        }
+    }
+
+    #[test]
+    fn the_system_dialog_has_the_text_of_every_question() {
+        let ask = ultar_bus::messages::sysdialog::PART;
+        for a in ACTIONS {
+            let key = format!("accountd.action.{a} = ");
+            assert!(ask.ar.contains(&key) && ask.en.contains(&key), "{a}");
         }
     }
 }

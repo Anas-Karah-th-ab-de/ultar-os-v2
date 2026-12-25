@@ -1,6 +1,6 @@
 #!/bin/sh
-# The Linux area of the apps from other systems (docs/integration/ultar-foreign.md,
-# docs/FREMD-APPS.md stage P2): a minimal Ubuntu tree whose programs run in the cells of
+# The Linux area of the apps from other systems (docs/archiv/integration/ultar-foreign.md,
+# docs/archiv/FREMD-APPS.md stage P2): a minimal Ubuntu tree whose programs run in the cells of
 # profile app.foreign (read-only, nosuid, nodev as their root) and whose package manager
 # runs only in ultar-foreign's installation cell.
 #
@@ -30,14 +30,15 @@
 #   component/                   the UNSIGNED component for the Ultar Store (tools/foreign/write-component.sh:
 #                                manifest, payload, archive, catalogue table) – packed for the portal with
 #                                tools/release/pack-upload.sh components OUT/component; the release
-#                                server signs it (docs/integration/portal-publish.md)
+#                                server signs it (docs/archiv/integration/portal-publish.md)
 #   foreign.linux-runtime-*.uap  the signed component and its archive (*.tar.gz, with ULTAR_PKG_KEY)
 #
 # Test builds: with TEST_EXTRA or TEST_PACKAGE the area gets etc/ultar-test-build and NO component is
 # written (with ULTAR_PKG_KEY the build fails): test packages must never reach a device.
 #
-# What the area has: apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe),
-# Noto fonts with Arabic, CA certificates, the locales ar/en/de, ALSA devices that play and record
+# What the area has: apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin and its way to the file chooser
+# portal, Xwayland (the bridge starts one for a program that knows only X11), Mesa (llvmpipe),
+# Noto fonts with Arabic, CA certificates, the locales ar/en/de with the words of GTK, ALSA devices that play and record
 # through the Ultar sound server, PulseAudio as a per-app daemon on top of them and a replacement for
 # xdg-utils (no bus in the cells: it says so and fails). What it never has: systemd, an SSH
 # server, set-id programs (removed here and after every dpkg run, and the area is mounted
@@ -126,7 +127,10 @@ for c in $COMPONENTS; do
   case "$c" in windows) ;; *) fail "COMPONENTS: unknown part $c (windows)" ;; esac
   [ "$c:$ARCH" != windows:arm64 ] || fail "COMPONENTS windows: amd64 only (Windows programs are x86)"
 done
-PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,pulseaudio,libgtk-3-0t64,libgtk-4-1,qt6-wayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
+PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,pulseaudio,libgtk-3-0t64,libgtk-4-1,qt6-wayland,qt6-xdgdesktopportal-platformtheme,xwayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
+# Ubuntu keeps the words of its own packages in packages of their own. Without them GTK speaks English inside an Arabic
+# program and, worse, lays its window out from left to right: it takes the direction from its Arabic translation.
+PACKAGES="$PACKAGES,language-pack-ar,language-pack-gnome-ar,language-pack-de,language-pack-gnome-de"
 rm -rf "$TREE"
 mmdebstrap --mode=root --variant=minbase --arch="$ARCH" --components=main,universe \
   --skip=cleanup/apt/lists \
@@ -193,6 +197,18 @@ case " $COMPONENTS " in
     in_chroot sh "$HERE/wine/make-prefix.sh" "$TREE" >"$OUT/wine-prefix.log" 2>&1 \
       || { tail -20 "$OUT/wine-prefix.log"; fail "the Wine prefix template"; }
     cat "$OUT/wine-prefix.log"
+    # the file dialog of Windows programs (wine/pick/comdlg32.c), built against the area's own Wine;
+    # the compiler leaves the area again
+    mkdir -p "$TREE/tmp/pick-ultar/pick"
+    for f in make-pick.sh pick/comdlg32.c pick/picktest.c; do tr -d '\r' <"$HERE/wine/$f" >"$TREE/tmp/pick-ultar/$f"; done
+    in_chroot chroot "$TREE" /usr/bin/env PICKTEST="${TEST_EXTRA:-}${TEST_PACKAGE:-}" TRIPLET="$TRIPLET" sh -ec '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64-win32 gcc-mingw-w64-i686-win32 \
+        >/tmp/pick-ultar/build.log 2>&1
+      sh /tmp/pick-ultar/make-pick.sh "/usr/lib/$TRIPLET/wine" /usr/lib/ultar/wine/pick >>/tmp/pick-ultar/build.log 2>&1
+      apt-get purge -y -q --autoremove gcc-mingw-w64-x86-64-win32 gcc-mingw-w64-i686-win32 >>/tmp/pick-ultar/build.log 2>&1
+    ' || { tail -20 "$TREE/tmp/pick-ultar/build.log"; fail "the file dialog of Windows programs was not built"; }
+    rm -rf "$TREE/tmp/pick-ultar"
     ;;
 esac
 if [ -n "${TEST_EXTRA:-}" ]; then
@@ -227,7 +243,7 @@ fi
 # --- the area's own settings -------------------------------------------------------------
 # No set-id program after any later dpkg run either (the installation cell runs dpkg).
 cat >"$TREE/etc/apt/apt.conf.d/99ultar" <<'APT'
-// Ultar Linux area (docs/integration/ultar-foreign.md)
+// Ultar Linux area (docs/archiv/integration/ultar-foreign.md)
 APT::Install-Recommends "false";
 APT::Install-Suggests "false";
 // the installation cell is the sandbox: no switch to _apt (no set-id in the cell)
@@ -244,7 +260,7 @@ DNS
 # PulseAudio (below) is for programs that speak nothing else; it comes with the package.
 # Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
 # the bridge directory of the cell, which plays it through the app's socket of the sound server
-# (docs/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
+# (docs/archiv/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
 # it asks the sound server, which lets an app record only while the person allows exactly this app;
 # any other app hears silence.
 cat >"$TREE/etc/asound.conf" <<'ALSA'
@@ -312,7 +328,7 @@ in_chroot chroot "$TREE" sh -ec '
 ' || { tail -20 "$TREE/tmp/alsa-ultar/build.log"; fail "the recording device (pcm_ultar) was not built"; }
 rm -rf "$TREE/tmp/alsa-ultar"
 [ -s "$TREE/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so" ] || fail "no pcm_ultar in the area"
-# PulseAudio for programs that speak nothing else (docs/integration/ultar-foreign.md, "PulseAudio"):
+# PulseAudio for programs that speak nothing else (docs/archiv/integration/ultar-foreign.md, "PulseAudio"):
 # the program's first connection starts a daemon of its own in its cell (autospawn), which plays
 # and records through the two ALSA devices above. The package's ALSA hook is put aside: with it
 # every plain ALSA program would start that daemon too.
@@ -370,11 +386,14 @@ need usr/bin/dpkg-deb
 need "usr/lib/$TRIPLET/libgtk-3.so.0"
 need "usr/lib/$TRIPLET/libgtk-4.so.1"
 ls "$TREE/usr/lib/$TRIPLET/qt6/plugins/platforms/"libqwayland*.so >/dev/null 2>&1 || fail "missing: Qt 6 Wayland plugin"
+need "usr/lib/$TRIPLET/qt6/plugins/platformthemes/libqxdgdesktopportal.so"
+need usr/bin/Xwayland
 ls "$TREE/usr/lib/$TRIPLET/"libgallium*.so "$TREE/usr/lib/$TRIPLET/dri/swrast_dri.so" >/dev/null 2>&1 \
   || ls "$TREE/usr/lib/$TRIPLET/dri/" | grep -q . || fail "missing: Mesa (llvmpipe)"
 ls "$TREE"/usr/share/fonts/truetype/noto/NotoSansArabic-*.ttf "$TREE"/usr/share/fonts/truetype/noto/NotoNaskhArabic-*.ttf >/dev/null 2>&1 \
   || fail "missing: Noto fonts with Arabic"
 need etc/ssl/certs/ca-certificates.crt
+for l in ar de; do need "usr/share/locale-langpack/$l/LC_MESSAGES/gtk30.mo"; need "usr/share/locale-langpack/$l/LC_MESSAGES/gtk40.mo"; done
 for l in ar_SY.utf8 en_US.utf8 de_DE.utf8; do
   chroot "$TREE" locale -a | grep -qx "$l" || fail "locale $l missing"
 done
@@ -385,6 +404,7 @@ case " $COMPONENTS " in
     need usr/lib/ultar/wine/ultar-wine-app
     need usr/lib/ultar/wine/prefix/system.reg
     need usr/lib/ultar/wine/prefix/drive_c/windows/system32/kernel32.dll
+    for f in x86_64/comdlg32.dll x86_64/cdlgwine.dll i386/comdlg32.dll i386/cdlgwine.dll; do need "usr/lib/ultar/wine/pick/$f"; done
     need "usr/lib/$TRIPLET/wine/x86_64-unix/winewayland.so"
     need "usr/lib/$TRIPLET/wine/i386-windows/kernel32.dll"
     # Wine finds its libraries through /proc/self/exe (the cells bring their own /proc)
@@ -403,7 +423,7 @@ mke2fs -q -t ext4 -L ultar-linux -m 0 -E root_owner=0:0 -d "$TREE" "$IMAGE" "${s
 e2fsck -fn "$IMAGE" >/dev/null 2>&1 || fail "the image does not check"
 (cd "$OUT" && sha256sum "$(basename "$IMAGE")" >"$(basename "$IMAGE").sha256")
 
-# the component is two files (docs/integration/ultar-foreign.md, „Der Linux-Bereich als
+# the component is two files (docs/archiv/integration/ultar-foreign.md, „Der Linux-Bereich als
 # Komponente“): the tree as a streamed archive of any size, and a small signed package that
 # pins its size and SHA-256 (the Store's and the launcher's package limits only see this one).
 # „Windows-Programme“ is the same area with Wine: its own file names, the same id.

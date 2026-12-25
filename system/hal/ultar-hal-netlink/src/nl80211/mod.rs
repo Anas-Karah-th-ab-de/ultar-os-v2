@@ -5,6 +5,8 @@
 //!
 //! Constants are those of `linux/nl80211.h` (checked against the header).
 
+mod care;
+pub mod host;
 mod parse;
 
 pub use parse::{parse_bss, parse_event, parse_interface};
@@ -217,6 +219,20 @@ pub enum WifiEvent {
         ifindex: u32,
         /// The whole 802.11 frame.
         frame: Vec<u8>,
+    },
+    /// As an access point: a management frame of a station.
+    Heard {
+        /// Interface.
+        ifindex: u32,
+        /// The whole 802.11 frame.
+        frame: Vec<u8>,
+    },
+    /// As an access point: data of a station that is no guest.
+    Stray {
+        /// Interface.
+        ifindex: u32,
+        /// The station.
+        from: [u8; 6],
     },
 }
 

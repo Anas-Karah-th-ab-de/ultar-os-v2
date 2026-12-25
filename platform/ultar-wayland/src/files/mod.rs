@@ -1,58 +1,72 @@
 //! Files of the person for an app from another system (OFFEN-PLAN 9.6d,
-//! `docs/integration/file-picker.md`).
+//! `docs/archiv/integration/file-picker.md`).
 //!
 //! The launcher gives the bridge a channel ([`ultar_bus::cellfiles`]) as its standard input. The
 //! bridge offers the app a session bus of its own cell ([`bus`]) with the file chooser portal
 //! ([`portal`]); a choice reaches the app as a copy with a path ([`kept`]), and what the app saves
 //! there goes back into the person's file. Everything runs with the app's own user: the bridge
 //! can do nothing the app could not ask for itself.
+//!
+//! A Windows program asks through files instead of the bus ([`slips`]).
+//!
+//! One thread serves the bus and the channel, a second one reads and writes the files
+//! ([`worker`]): a file of many gigabytes never holds the program's calls up.
 
 pub mod bus;
 pub mod kept;
 pub mod portal;
+mod slips;
 pub mod wire;
+mod worker;
 
 use bus::Bus;
-use kept::{Copies, Saver};
+use kept::Copies;
 use portal::Portal;
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
-use std::collections::VecDeque;
+use slips::Slips;
+use std::collections::BTreeMap;
 use std::fs::File;
+use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
-use ultar_bus::cellfiles::{Answer, Ask, Channel, CHANNEL_ENV};
+use ultar_bus::cellfiles::{arrived, Answer, Ask, Channel, ARRIVES, CHANNEL_ENV};
+use worker::{Done, Job, Question, Worker, SAVE_MARK};
 
-/// Longest wait for the launcher's answer to a save.
-const SAVE_WAIT: Duration = Duration::from_secs(10);
-/// How often the copies are looked at while there are any.
-const LOOK: Duration = Duration::from_millis(250);
 /// Name of the bus socket in the runtime directory.
 const SOCKET: &str = "bus";
+/// How often the bridge looks for a question of a Windows program, and for a program that listens
+/// to its answer at last.
+const LOOK: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 250_000_000,
+};
 
 type Told = (u32, Answer, Option<File>);
 
-/// The channel, with the answers that came while another was awaited.
+/// The channel to the launcher.
 struct Line {
     channel: Channel,
-    later: VecDeque<Told>,
-    last: u32,
     open: bool,
+    /// Who waits for the answer to a question about a save.
+    waiting: BTreeMap<u32, Sender<(Answer, Option<File>)>>,
 }
 
 impl Line {
     /// The next answer that is there.
     fn next(&mut self) -> Option<Told> {
-        if let Some(told) = self.later.pop_front() {
-            return Some(told);
-        }
-        while self.open && readable(self.channel.stream(), Duration::ZERO) {
+        while self.open && readable(self.channel.stream()) {
             match self.channel.next_answer() {
                 Ok(Some((id, answer, fd))) => return Some((id, answer, fd.map(File::from))),
                 Ok(None) => {}
-                Err(_) => self.open = false,
+                Err(_) => {
+                    self.open = false;
+                    self.waiting.clear();
+                }
             }
         }
         None
@@ -63,103 +77,107 @@ impl Line {
         self.open
     }
 
-    /// Asks and waits; any other answer is kept for later.
-    fn asked(&mut self, ask: &Ask, file: Option<&File>) -> Option<(Answer, Option<File>)> {
-        let mut others = std::mem::take(&mut self.later);
-        let until = Instant::now() + SAVE_WAIT;
-        let mut found = None;
-        self.ask(ask, file);
-        while self.open && found.is_none() && Instant::now() < until {
-            readable(self.channel.stream(), Duration::from_millis(100));
-            match self.next() {
-                Some((id, answer, file)) if id == ask.id() => found = Some((answer, file)),
-                Some(told) => others.push_back(told),
-                None => {}
-            }
+    /// Asks for the worker.
+    fn question(&mut self, question: Question) {
+        if self.ask(&question.ask, question.file.as_ref()) {
+            self.waiting.insert(question.ask.id(), question.answer);
         }
-        self.later = others;
-        found
     }
 
-    /// A number for a save; the portal's questions count up from 1.
-    fn number(&mut self) -> u32 {
-        self.last = self.last.wrapping_add(1) | 1 << 31;
-        self.last
-    }
-}
-
-impl Saver for Line {
-    fn save(&mut self, proof: &File, write: &mut dyn FnMut(&mut File) -> bool) -> Option<File> {
-        let id = self.number();
-        let (answer, copy) = self.asked(&Ask::Begin { id }, Some(proof))?;
-        let (Answer::Copy { ticket }, Some(mut copy)) = (answer, copy) else {
-            return None;
+    /// An answer about a save. The worker may have given it up: the launcher's copy then goes.
+    fn answered(&mut self, (id, answer, file): Told) {
+        let copy = match &answer {
+            Answer::Copy { ticket } => Some(*ticket),
+            _ => None,
         };
-        let keep = write(&mut copy);
-        let id = self.number();
-        let (answer, _) = self.asked(&Ask::End { id, ticket, keep }, None)?;
-        (answer == Answer::Saved(true)).then_some(copy)
+        let waiting = self.waiting.remove(&id);
+        let heard = waiting.is_some_and(|w| w.send((answer, file)).is_ok());
+        if let (false, Some(ticket)) = (heard, copy) {
+            let keep = false;
+            self.ask(&Ask::End { id, ticket, keep }, None);
+        }
     }
 }
 
-fn timespec(time: Duration) -> Timespec {
-    Timespec {
-        tv_sec: time.as_secs() as i64,
-        tv_nsec: i64::from(time.subsec_nanos()),
-    }
-}
-
-fn readable(stream: &UnixStream, wait: Duration) -> bool {
+fn readable(stream: &UnixStream) -> bool {
     let mut fds = [PollFd::from_borrowed_fd(stream.as_fd(), PollFlags::IN)];
-    poll(&mut fds, Some(&timespec(wait))).is_ok_and(|n| n > 0)
+    let now = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    poll(&mut fds, Some(&now)).is_ok_and(|n| n > 0)
 }
 
-/// The channel the launcher put on the standard input, if it did.
-fn channel() -> Option<UnixStream> {
-    if std::env::var(CHANNEL_ENV).ok()? != "0" {
-        return None;
+/// The channel the launcher gave: the standard input itself, or a descriptor that comes ahead of
+/// what the program reads there (`false`).
+fn channel() -> Option<(UnixStream, bool)> {
+    let input = std::io::stdin();
+    match std::env::var(CHANNEL_ENV).ok()?.as_str() {
+        "0" => {
+            let own: OwnedFd = input.as_fd().try_clone_to_owned().ok()?;
+            let stream = UnixStream::from(own);
+            stream.peer_addr().ok()?;
+            Some((stream, true))
+        }
+        ARRIVES => Some((arrived(input.as_fd()).ok()?, false)),
+        _ => None,
     }
-    let own: OwnedFd = std::io::stdin().as_fd().try_clone_to_owned().ok()?;
-    let stream = UnixStream::from(own);
-    stream.peer_addr().ok()?;
-    Some(stream)
 }
 
 /// The running service of the cell.
 pub struct Files {
+    /// The channel is the standard input: the program gets none.
+    pub takes_input: bool,
     socket: PathBuf,
     /// Closed to end the thread.
     stop: UnixStream,
+    /// The program got a file of the person.
+    given: Arc<AtomicBool>,
+    /// The program was ended in the middle of its work.
+    cut: Arc<AtomicBool>,
     thread: JoinHandle<()>,
 }
 
 impl Files {
     /// Starts it in the runtime directory `dir`; `None`: the launcher gave no channel, or the app
-    /// has no data directory – the app then runs without the chooser, as before.
-    pub fn start(dir: &Path) -> Option<Self> {
+    /// has no data directory – the app then runs without the chooser, as before. `windows`: the
+    /// program is a Windows program.
+    pub fn start(dir: &Path, windows: bool) -> Option<Self> {
         let home = std::env::var_os("HOME").map(PathBuf::from)?;
-        Self::with(channel()?, dir, &home)
+        let (stream, takes_input) = channel()?;
+        let files = Self::with(stream, dir, &home, windows)?;
+        Some(Self {
+            takes_input,
+            ..files
+        })
     }
 
     /// The same on the channel `stream` with the app's data at `home`.
-    pub fn with(stream: UnixStream, dir: &Path, home: &Path) -> Option<Self> {
+    pub fn with(stream: UnixStream, dir: &Path, home: &Path, windows: bool) -> Option<Self> {
         let socket = dir.join(SOCKET);
         let bus = Bus::new(&socket).ok()?;
         let copies = Copies::new(home).ok()?;
+        let slips = windows.then(|| Slips::new(copies.root()).ok()).flatten();
         let (stop, ended) = UnixStream::pair().ok()?;
         let line = Line {
             channel: Channel::new(stream),
-            later: VecDeque::new(),
-            last: 0,
             open: true,
+            waiting: BTreeMap::new(),
         };
+        let cut = copies.cut();
+        let worker = Worker::start(copies).ok()?;
+        let given = Arc::<AtomicBool>::default();
+        let told = Arc::clone(&given);
         let thread = std::thread::Builder::new()
             .name("ultar-wayland-files".into())
-            .spawn(move || serve(bus, line, copies, &ended))
+            .spawn(move || serve((bus, slips), line, worker, (&ended, &told)))
             .ok()?;
         Some(Self {
+            takes_input: true,
             socket,
             stop,
+            given,
+            cut,
             thread,
         })
     }
@@ -175,52 +193,158 @@ impl Files {
         ]
     }
 
-    /// The program ended: what it saved goes into the person's files, then it is over.
-    pub fn finish(self) {
+    /// Whether the program got a file of the person.
+    pub fn given(&self) -> bool {
+        self.given.load(Ordering::Relaxed)
+    }
+
+    /// The program ended: what it saved goes into the person's files, then it is over. `cut`: it
+    /// was ended, what it wrote last may be half a file.
+    pub fn finish(self, cut: bool) {
+        self.cut.store(cut, Ordering::Relaxed);
         drop(self.stop);
         let _ = self.thread.join();
     }
 }
 
-fn wait(bus: &Bus, line: &Line, ended: &UnixStream, busy: bool) -> bool {
+/// Waits until something is to be done, at most for `limit`; what of the last two is readable.
+fn wait(
+    (bus, limit): (&Bus, Option<&Timespec>),
+    line: &Line,
+    bell: &UnixStream,
+    ended: Option<&UnixStream>,
+) -> (bool, bool) {
     let mut fds = bus.poll_fds();
     if line.open {
         let stream = line.channel.stream();
         fds.push(PollFd::from_borrowed_fd(stream.as_fd(), PollFlags::IN));
     }
-    fds.push(PollFd::from_borrowed_fd(ended.as_fd(), PollFlags::IN));
-    let limit = timespec(LOOK);
-    let _ = poll(&mut fds, busy.then_some(&limit));
-    fds.last().is_some_and(|fd| !fd.revents().is_empty())
+    fds.push(PollFd::from_borrowed_fd(bell.as_fd(), PollFlags::IN));
+    let bell_at = fds.len() - 1;
+    if let Some(ended) = ended {
+        fds.push(PollFd::from_borrowed_fd(ended.as_fd(), PollFlags::IN));
+    }
+    let _ = poll(&mut fds, limit);
+    let there = |at: usize| fds.get(at).is_some_and(|fd| !fd.revents().is_empty());
+    (there(bell_at), there(bell_at + 1))
 }
 
-fn serve(mut bus: Bus, mut line: Line, mut copies: Copies, ended: &UnixStream) {
-    let mut portal = Portal::default();
+/// Who asks: the portal on the bus, or a Windows program through its files.
+struct Askers {
+    bus: Bus,
+    portal: Portal,
+    slips: Option<Slips>,
+}
+
+impl Askers {
+    /// The new questions for the launcher.
+    fn asks(&mut self) -> Vec<Ask> {
+        let calls = self.bus.step();
+        let asks = calls
+            .iter()
+            .filter_map(|call| self.portal.call(&mut self.bus, call));
+        let mut asks: Vec<Ask> = asks.collect();
+        asks.extend(self.slips.iter_mut().flat_map(Slips::look));
+        asks
+    }
+
+    fn slips(&mut self, id: u32) -> Option<&mut Slips> {
+        self.slips.as_mut().filter(|_| id & slips::MARK != 0)
+    }
+
+    fn waits(&mut self, id: u32) -> Option<bool> {
+        match self.slips(id) {
+            Some(slips) => slips.waits(id),
+            None => self.portal.waits(id),
+        }
+    }
+
+    fn file(&mut self, id: u32, path: Option<&Path>) {
+        match self.slips(id) {
+            Some(slips) => slips.file(id, path),
+            None => self.portal.file(&mut self.bus, id, path),
+        }
+    }
+
+    fn over(&mut self, id: u32, refused: bool) {
+        match self.slips(id) {
+            Some(slips) => slips.over(id, refused),
+            None => self.portal.over(&mut self.bus, id, refused),
+        }
+    }
+
+    fn end_all(&mut self) {
+        self.portal.end_all(&mut self.bus);
+        self.slips.iter_mut().for_each(Slips::end_all);
+    }
+
+    /// What the worker does with the launcher's answer to a question. Ends go the same way as
+    /// the files, so none comes before the last file is there.
+    fn job(&mut self, (id, answer, file): Told) -> Option<Job> {
+        match (answer, file) {
+            // the program gave the request up: the file is closed unread
+            (Answer::Chosen { name }, Some(file)) => self.waits(id).map(|new| Job::File {
+                id,
+                name,
+                file,
+                new,
+            }),
+            (Answer::Cancelled, _) => Some(Job::End(id, false)),
+            _ => Some(Job::End(id, true)),
+        }
+    }
+}
+
+/// Everything between the program, the launcher and the worker, until the program ended and
+/// the worker has put the last save away.
+fn serve(
+    (bus, slips): (Bus, Option<Slips>),
+    mut line: Line,
+    worker: Worker,
+    (ended, given): (&UnixStream, &AtomicBool),
+) {
+    let (windows, mut late) = (slips.is_some(), false);
+    let portal = Portal::default();
+    let mut askers = Askers { bus, portal, slips };
+    let (mut bell, mut jobs) = (worker.bell, Some(worker.jobs));
     loop {
-        let over = wait(&bus, &line, ended, copies.any());
-        for call in bus.step() {
-            if let Some(ask) = portal.call(&mut bus, &call) {
-                if !line.ask(&ask, None) {
-                    portal.nothing(&mut bus, ask.id(), true);
-                }
+        let ended = jobs.as_ref().map(|_| ended);
+        let limit = (windows || late).then_some(&LOOK);
+        let (rung, over) = wait((&askers.bus, limit), &line, &bell, ended);
+        if over {
+            // no new file is begun; the worker saves what there is, then its bell closes
+            worker.stop.store(true, Ordering::Relaxed);
+            jobs = None;
+        }
+        for ask in askers.asks() {
+            if !line.ask(&ask, None) {
+                askers.over(ask.id(), true);
             }
         }
-        if over {
-            return copies.finish(&mut line);
+        if rung && matches!(bell.read(&mut [0; 64]), Ok(0) | Err(_)) {
+            return;
         }
-        copies.save(&mut line, false);
-        while let Some((id, answer, file)) = line.next() {
-            match (answer, file) {
-                (Answer::Chosen { name }, Some(file)) => {
-                    portal.chosen(&mut bus, &mut copies, id, (&name, file));
+        worker.questions.try_iter().for_each(|q| line.question(q));
+        while let Some(told) = line.next() {
+            if told.0 & SAVE_MARK != 0 {
+                line.answered(told);
+            } else if let Some(job) = askers.job(told) {
+                let _ = jobs.as_ref().map(|jobs| jobs.send(job));
+            }
+        }
+        for done in worker.done.try_iter() {
+            match done {
+                Done::File(id, path) => {
+                    given.fetch_or(path.is_some(), Ordering::Relaxed);
+                    askers.file(id, path.as_deref());
                 }
-                (Answer::Cancelled, _) => portal.nothing(&mut bus, id, false),
-                _ => portal.nothing(&mut bus, id, true),
+                Done::End(id, refused) => askers.over(id, refused),
             }
         }
         if !line.open {
-            portal.end_all(&mut bus);
+            askers.end_all();
         }
-        bus.flush();
+        late = askers.portal.deliver(&mut askers.bus);
+        askers.bus.flush();
     }
 }

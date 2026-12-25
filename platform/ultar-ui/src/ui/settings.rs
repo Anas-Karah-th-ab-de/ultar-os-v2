@@ -2,8 +2,10 @@
 //! reduced motion.
 
 use super::{Ui, UiError};
+use crate::canvas::Canvas;
 use crate::geom::Size;
 use crate::tokens::{ColorRole, InputMode, ThemeKind};
+use std::rc::Rc;
 use ultar_i18n::{Direction, Lang};
 
 impl Ui {
@@ -17,6 +19,7 @@ impl Ui {
             return Err(UiError::InvalidSize);
         }
         if size != self.size {
+            self.dirty.lower |= size.h < self.size.h;
             self.size = size;
             self.dirty.layout = true;
             self.dirty.full = true;
@@ -86,7 +89,7 @@ impl Ui {
 
     /// The colour role painted behind the tree.
     pub fn set_background(&mut self, role: ColorRole) {
-        self.background = Some(role);
+        self.background.role = Some(role);
         self.dirty.full = true;
         self.layers.backdrop.ready = false;
     }
@@ -95,13 +98,27 @@ impl Ui {
     /// then holds premultiplied pixels of what the tree paints – a floating sheet with its
     /// shadow and round corners on a translucent surface).
     pub fn set_transparent_background(&mut self) {
-        self.background = None;
+        self.background.role = None;
         self.dirty.full = true;
         self.layers.backdrop.ready = false;
     }
 
     pub(crate) fn background(&self) -> Option<ColorRole> {
-        self.background
+        self.background.role
+    }
+
+    /// A picture behind the tree (the person's own desktop background): device pixels, drawn
+    /// 1:1 from the top corner over the background colour. It is no node: nothing can press
+    /// it, and a screen reader does not stop at it. Names that stand on it (the icons of the
+    /// desktop) get a ground of their own.
+    pub fn set_background_picture(&mut self, picture: Option<Rc<Canvas>>) {
+        self.background.picture = picture;
+        self.dirty.full = true;
+        self.layers.backdrop.ready = false;
+    }
+
+    pub(crate) fn background_picture(&self) -> Option<&Canvas> {
+        self.background.picture.as_deref()
     }
 
     /// accessibility.high_contrast: the high-contrast palette over the theme.

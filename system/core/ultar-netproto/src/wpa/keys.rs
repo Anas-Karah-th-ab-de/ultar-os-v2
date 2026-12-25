@@ -212,7 +212,7 @@ impl Ptk {
         anonce: &[u8; 32],
         snonce: &[u8; 32],
     ) -> Ptk {
-        if mgmt == super::KeyMgmt::Psk {
+        if !mgmt.newer() {
             return Ptk::derive(pmk, aa, spa, anonce, snonce);
         }
         let mut data = [0u8; 76];

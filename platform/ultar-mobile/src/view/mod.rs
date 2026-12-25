@@ -6,7 +6,10 @@ pub mod all;
 pub mod assistant;
 pub mod bars;
 pub mod clock;
+mod fit;
+pub mod helper;
 pub mod home;
+pub mod leaving;
 pub mod lock;
 pub mod mesh;
 pub mod quick;
@@ -14,7 +17,10 @@ pub mod recents;
 pub mod search;
 pub mod signin;
 pub mod signs;
+pub mod watched;
 pub mod wifi;
+
+pub use fit::Fit;
 
 use crate::click::Click;
 use crate::model::apps::App;
@@ -48,21 +54,10 @@ pub mod metrics {
     pub fn cell() -> f32 {
         grid(24.0)
     }
-}
-
-/// Rows of the app grid on a screen `height` points high (the old phone: three rows on a
-/// 760 point screen, four from 820).
-pub fn grid_rows(height: f32) -> usize {
-    if height >= metrics::grid(205.0) {
-        4
-    } else {
-        3
+    /// The same on a low phone ([`super::Fit`]).
+    pub fn close_cell() -> f32 {
+        grid(20.0)
     }
-}
-
-/// Apps on one page of the grid.
-pub fn per_page(height: f32) -> usize {
-    grid_rows(height) * metrics::COLUMNS
 }
 
 /// Handles of one built tree.
@@ -80,8 +75,12 @@ pub struct Built {
     pub targets: Option<NodeId>,
     /// The radio group of the model sizes (the helper's sheet).
     pub tiers: Option<NodeId>,
+    /// The field of the helper's page.
+    pub ask: Option<NodeId>,
     /// The app grid (swipes turn its pages).
     pub grid: Option<NodeId>,
+    /// Its rows.
+    pub fit: Fit,
     /// The password or PIN field (sign-in).
     pub password: Option<NodeId>,
     /// The password field of the Wi-Fi password step.
@@ -178,7 +177,7 @@ pub fn foreign_source(id: &str) -> Option<&'static str> {
 }
 
 /// The name of a grid cell: an app from another system says where it comes from, so it
-/// is never mistaken for an Ultar app (docs/FREMD-APPS.md, the source mark).
+/// is never mistaken for an Ultar app (docs/archiv/FREMD-APPS.md, the source mark).
 pub fn grid_label(app: &App) -> Label {
     match (foreign_source(&app.id), &app.key) {
         (Some(source), None) => Label::key_with(source, &[("name", &app.name)]),
@@ -210,6 +209,10 @@ pub enum Part {
     /// The body with room for the bars above and below it (the home screen is the
     /// background behind the bar panels).
     Background,
+    /// Only the pill while another device sees this screen (a surface of its own).
+    Watched,
+    /// Only the strip while an ending waits for the apps (a surface of its own).
+    Leaving,
 }
 
 /// The status bar shows the time (not on the lock screen and the quick settings, which show
@@ -218,15 +221,27 @@ pub fn status_time(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Quick)
 }
 
-/// The navigation bar is there (not while locked; the choice of a device covers it in a
-/// whole-screen tree, as the board's sheet does – the shell keeps its own bar surface).
+/// The navigation bar is there (not while locked; the choice of a device and the helper's sheet
+/// cover it in a whole-screen tree, as the boards' sheets do – the shell keeps its own bar
+/// surface).
 pub fn has_nav(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Mesh | Screen::Helper)
 }
 
-/// Builds `part` of `model`'s screen into `ui` (cleared first) and paints its clocks.
+/// Builds `part` of `model`'s screen into `ui` (cleared first) and paints its clocks. The home
+/// screen gets the rows of apps that stand on it: built with a guess, measured, and built once
+/// more when the guess was wrong.
 pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> {
-    start(ui, |b, root| {
+    let guess = Fit::guess(ui.size().h);
+    let built = build_with(ui, model, part, guess)?;
+    match Fit::measured(ui, &built) {
+        Some(fit) if fit != guess => build_with(ui, model, part, fit),
+        _ => Ok(built),
+    }
+}
+
+fn build_with(ui: &mut Ui, model: &Mobile, part: Part, fit: Fit) -> Result<Built, UiError> {
+    start(ui, fit, |b, root| {
         let screen = model.screen;
         if matches!(part, Part::Full | Part::Status) {
             bars::status(b, root, model, status_time(screen))?;
@@ -238,21 +253,27 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
         if matches!(part, Part::Full | Part::Body | Part::Background) {
             body(b, root, model)?;
             if model.power_menu {
-                quick::power_menu(b, root)?;
+                quick::power_menu(b, root, model)?;
             }
         }
-        if matches!(part, Part::Full | Part::Nav) && has_nav(screen) {
-            bars::nav(b, root)?;
+        let nav = has_nav(screen) || assistant::is_page(model);
+        if matches!(part, Part::Full | Part::Nav) && nav {
+            bars::nav(b, root, model)?;
         }
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;
         }
-        Ok(())
+        match part {
+            Part::Watched => watched::pill(b, root, model),
+            Part::Leaving => leaving::strip(b, root, model),
+            _ => Ok(()),
+        }
     })
 }
 
 fn body(b: &mut Builder<'_>, root: NodeId, model: &Mobile) -> Result<(), UiError> {
     let shown = body_of(b, root, model);
+    helper::notice(b, root, model)?;
     mesh::notice(b, root, model)?;
     shown
 }
@@ -279,21 +300,20 @@ pub fn build_lock(
     status: &Mobile,
     now_ms: u64,
 ) -> Result<Built, UiError> {
-    start(ui, |b, root| {
+    start(ui, Fit::default(), |b, root| {
         bars::status(b, root, status, false)?;
         match state.stage {
             ultar_lock_core::Stage::Cover | ultar_lock_core::Stage::Hidden => {
                 lock::cover(b, root, cover)
             }
-            ultar_lock_core::Stage::SignIn | ultar_lock_core::Stage::Checking => {
-                signin::body(b, root, state, now_ms)
-            }
+            _ => signin::body(b, root, state, now_ms),
         }
     })
 }
 
 fn start(
     ui: &mut Ui,
+    fit: Fit,
     fill: impl FnOnce(&mut Builder<'_>, NodeId) -> Result<(), UiError>,
 ) -> Result<Built, UiError> {
     ui.clear();
@@ -301,7 +321,10 @@ fn start(
     let root = ui.root();
     let mut b = Builder {
         ui,
-        built: Built::default(),
+        built: Built {
+            fit,
+            ..Built::default()
+        },
     };
     fill(&mut b, root)?;
     let built = b.built;

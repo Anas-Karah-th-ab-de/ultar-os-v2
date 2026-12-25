@@ -1,7 +1,7 @@
 //! Requests: start, stop, restart, status.
 
 use super::{ControlError, Supervisor};
-use crate::unit::UnitState;
+use crate::unit::{Unit, UnitState};
 use std::time::Instant;
 use ultar_bus::messages::init::{Action, Exit, ServiceState, ServiceStatus};
 
@@ -43,13 +43,14 @@ impl Supervisor {
         self.tick(now);
         self.units
             .get(name)
-            .map(|unit| unit.state.public())
+            .map(Unit::public)
             .ok_or(ControlError::Unknown)
     }
 
     /// Switches a service on or off for `caller`. Only the identity the service's file
     /// names (`switch = "system.x"`) may, and only for that service: to everyone else,
     /// and for every other service, it is unknown. Already on or already off is done.
+    /// Switched on while it is still leaving, it starts again once it is gone.
     ///
     /// Unlike [`Self::control`] this gives nothing back that the supervisor withheld: a
     /// service given up after crashes keeps its count, and one service is switched at
@@ -69,20 +70,24 @@ impl Supervisor {
             return Err(ControlError::Unknown);
         }
         let live = unit.is_live();
-        let wanted = if on {
-            live
-        } else {
-            !live && unit.state == UnitState::Stopped
+        // its process still runs, but was told to end (a loaded model takes its time to go)
+        let leaving = live && !unit.failing && matches!(unit.state, UnitState::Stopping { .. });
+        let settled = match (on, leaving) {
+            (true, true) => unit.start_after_stop,
+            (false, true) => !unit.start_after_stop,
+            (true, false) => live,
+            (false, false) => !live && unit.state == UnitState::Stopped,
         };
-        if wanted {
-            return Ok(unit.state.public());
+        if settled {
+            return Ok(unit.public());
         }
         let recent = |at: &Instant| now.saturating_duration_since(*at) < SWITCH_PAUSE;
         if self.switched.get(name).is_some_and(recent) {
             return Err(ControlError::TooSoon);
         }
         match (on, live) {
-            (true, _) => unit.state = UnitState::Waiting,
+            (true, true) => unit.start_after_stop = true,
+            (true, false) => unit.state = UnitState::Waiting,
             (false, false) => unit.state = UnitState::Stopped,
             (false, true) => {
                 unit.start_after_stop = false;
@@ -94,7 +99,7 @@ impl Supervisor {
         self.note(&format!("switch {word} {name} by={caller}"));
         self.tick(now);
         let unit = self.units.get(name).ok_or(ControlError::Unknown)?;
-        Ok(unit.state.public())
+        Ok(unit.public())
     }
 
     /// Whether this image has a service of that name (whatever its state).

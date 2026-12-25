@@ -4,8 +4,10 @@
 //! | Part | Module |
 //! |---|---|
 //! | Wi-Fi information elements of scan results: name, security | [`ie`] |
-//! | WPA2-Personal: passphrase → PMK, PTK, EAPOL-Key frames, RSN element, 4-way and group-key handshake | [`wpa`] |
-//! | DHCPv4 client: messages and the lease state machine | [`dhcp`] |
+//! | WPA2- and WPA3-Personal: keys, EAPOL-Key frames, SAE, handshakes; both sides | [`wpa`] |
+//! | The access point of a hotspot: its frames, and what each station may do | [`ap`] |
+//! | DHCPv4: messages, client and server | [`dhcp`] |
+//! | DNS: which name a question asks for | [`names`] |
 //!
 //! Everything here is a state machine fed with bytes and a time in
 //! milliseconds; the caller owns the sockets (`ultar-hal-netlink`) and the
@@ -18,8 +20,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod ap;
 pub mod dhcp;
 pub mod ie;
+pub mod names;
 pub mod wpa;
 
 /// A 6-byte hardware (MAC) address.

@@ -2,6 +2,7 @@
 
 use crate::grab::{encode_png, front_window, grab, grab_masked, jpeg_within, GrabError};
 use crate::save::save;
+use crate::sight::{look, windows, Where};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +13,7 @@ use ultar_bus::messages::capture::{
     Focus, FocusReply, Look, LookOutcome, LookReply, Screenshot, ScreenshotReply, ShotOutcome,
     Text, TextOutcome, TextReply, MAX_LOOK, SERVICE,
 };
+use ultar_bus::messages::capture_sight::{At, Region, SeenOutcome, SeenReply, Tree};
 use ultar_bus::messages::ocr::{self, Coding, ReadOutcome};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
@@ -122,6 +124,7 @@ impl CaptureService {
                         let read = ocr::Read {
                             coding: Coding::Jpeg,
                             data,
+                            screen: true,
                         };
                         match read_text(client, &read) {
                             Some(ReadOutcome::Lines(lines)) => {
@@ -207,19 +210,63 @@ impl CaptureService {
     }
 }
 
+impl CaptureService {
+    /// `capture.tree`, `.at`, `.region`: what the windows there show as texts and controls. The
+    /// compositor leaves out what is not the helper's to see; a window without an operating
+    /// tree is read from its picture. Nothing is saved.
+    fn sight(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let place = match request.method() {
+            Tree::METHOD => request.decode::<Tree>().map(|_| Where::Front),
+            At::METHOD => request.decode::<At>().map(|at| Where::Point(at.point)),
+            _ => request
+                .decode::<Region>()
+                .map(|r| Where::Part(r.output, r.part)),
+        };
+        let Ok(place) = place else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        };
+        if self.busy.swap(true, Ordering::SeqCst) {
+            let outcome = SeenOutcome::Busy;
+            let _ = request.reply(&SeenReply { outcome });
+            return;
+        }
+        let busy = self.busy.clone();
+        let socket = self.compositor.clone();
+        let started = bus.later(move |client| {
+            // what is at one point is told at once, or not at all
+            let quick = matches!(place, Where::Point(_));
+            let read = |read: ocr::Read| match (!quick).then(|| read_text(client, &read))? {
+                Some(ReadOutcome::Lines(lines)) => Some(lines),
+                _ => None,
+            };
+            let outcome = match look(&socket, place) {
+                Ok(told) => SeenOutcome::Windows(windows(&socket, told, read)),
+                Err(outcome) => outcome,
+            };
+            busy.store(false, Ordering::SeqCst);
+            let seen = matches!(outcome, SeenOutcome::Windows(_));
+            let _ = request.reply(&SeenReply { outcome });
+            let done: Done<Self> = Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
+                // only that it happened: never what was on the screen
+                bus.log(Record::new(Level::Info, "captured.sight").flag("seen", seen));
+            });
+            done
+        });
+        if !started {
+            self.busy.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
 /// How long the text recognition may take for one screen (being started and loading its
 /// models included).
 const READ_TIME: Duration = Duration::from_secs(30);
 
 /// Lines of a picture that was shrunk by `shrink`, in the screen's pixels.
-fn on_screen(mut lines: Vec<ocr::TextLine>, shrink: u32) -> Vec<ocr::TextLine> {
-    for l in &mut lines {
-        l.x *= shrink;
-        l.y *= shrink;
-        l.w *= shrink;
-        l.h *= shrink;
-    }
-    lines
+fn on_screen(lines: Vec<ocr::TextLine>, shrink: u32) -> Vec<ocr::TextLine> {
+    let lines = lines.into_iter().map(|l| l.scaled(shrink as f32));
+    lines.collect()
 }
 
 /// Only plain account names become folder names.
@@ -252,6 +299,8 @@ impl Service for CaptureService {
             self.look(request, bus);
         } else if request.method() == Focus::METHOD {
             self.focus(request, bus);
+        } else if [Tree::METHOD, At::METHOD, Region::METHOD].contains(&request.method()) {
+            self.sight(request, bus);
         } else {
             let _ = request.fail(ErrorCode::UnknownMethod);
         }

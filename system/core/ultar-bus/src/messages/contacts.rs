@@ -5,7 +5,7 @@
 //! and one number (a person with two numbers is two contacts). Names and numbers are data
 //! written by a person, not interface text – and personal data: the bus policy names
 //! every identity that may read them (the phone app; `ultar-foreign`, which hands a page
-//! only to an Android app the person allowed, `docs/integration/ultar-contactsd.md`).
+//! only to an Android app the person allowed, `docs/archiv/integration/ultar-contactsd.md`).
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};

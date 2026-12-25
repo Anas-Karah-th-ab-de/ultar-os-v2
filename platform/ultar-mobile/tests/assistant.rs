@@ -7,6 +7,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::agent_words::blocks;
 use ultar_bus::messages::model::{Fit, ModelState, Pack, Phase};
 use ultar_mobile::app::apply_click;
 use ultar_mobile::click::Click;
@@ -164,14 +165,24 @@ fn the_helpers_words_grow_in_the_sheet() {
         .assistant
         .question
         .progress(say("Look at the volume")));
-    let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
-    let ui = &*a.ui();
-    let (mut shown, mut stack) = (String::new(), vec![ui.root()]);
-    while let Some(n) = stack.pop() {
-        shown.push_str(&format!("{:?}\n", ui.widget(n)));
-        stack.extend(ui.children(n).iter());
-    }
+    let widgets = |m: &ultar_mobile::model::Mobile| {
+        let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
+        let ui = &*a.ui();
+        let (mut shown, mut stack) = (String::new(), vec![ui.root()]);
+        while let Some(n) = stack.pop() {
+            shown.push_str(&format!("{:?}\n", ui.widget(n)));
+            stack.extend(ui.children(n).iter());
+        }
+        shown
+    };
+    let shown = widgets(&m);
     assert!(shown.contains("Look at the volume") && !shown.contains("helper.thinking"));
-    m.status.assistant.question.answer = Some(Some("Look.".to_owned()));
+    // the answer comes without the signs of Markdown
+    m.status.assistant.question.answer = Some(Some(blocks("## Volume\nIt is **40**.")));
+    let shown = widgets(&m);
+    assert!(
+        shown.contains("It is 40.") && !shown.contains("## Volume"),
+        "{shown}"
+    );
     assert!(!m.status.assistant.question.progress(say("late")));
 }

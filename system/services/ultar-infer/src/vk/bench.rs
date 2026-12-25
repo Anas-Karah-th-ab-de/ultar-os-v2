@@ -11,7 +11,9 @@ use super::weights::{WRef, Weights};
 use crate::gguf::Gguf;
 
 mod kbench;
+mod mmbench;
 pub use kbench::kbench;
+pub use mmbench::mmbench;
 
 /// Liest `data` einmal komplett (ein Thread, nur SSE2-faehige Schleife) → GB/s
 pub fn cpu_read_gbs(data: &[u8]) -> f64 {

@@ -1,8 +1,8 @@
-//! The editor window: a tool bar (New, Open, Save, Undo, Redo, Find, the document's name), the
-//! text as a picture drawn by [`TextView`], a status line (line and column, encoding, line
-//! ends, the last message) and the questions ([`dialog`]): "save changes?" before closing, the
-//! name of a new document, find and replace, and what to do when the file was changed from
-//! outside since it was opened.
+//! The editor window: the open documents as tabs ([`strip`], [`tabs`]), a tool bar (New, Open,
+//! Save, Undo, Redo, Find), the text as a picture drawn by [`TextView`], a status line (line
+//! and column, encoding, line ends, the last message) and the questions ([`dialog`]): "save
+//! changes?" before closing, the name of a new document, find and replace, and what to do when
+//! the file was changed from outside since it was opened.
 
 use crate::doc::{Doc, DocError};
 use crate::find::Find;
@@ -15,15 +15,20 @@ use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
+use ultar_ui::Size;
 
 mod dialog;
 mod files;
 mod menu;
+mod print;
 mod recovery;
 mod saving;
 mod spell;
+mod strip;
+mod tabs;
 
 pub use menu::{item as menu_item, PasteFrom};
+pub use tabs::MAX_TABS;
 
 /// What the window has to do for the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,12 +54,10 @@ enum Then {
     /// Nothing: the document stays open (Ctrl+S, "Save").
     #[default]
     Stay,
+    /// Its tab closes.
+    CloseTab,
     /// The window closes.
     Close,
-    /// A new, empty document.
-    New,
-    /// The person chooses another file in the picker (Ctrl+O).
-    Open,
 }
 
 /// An open question.
@@ -62,6 +65,8 @@ enum Then {
 enum Ask {
     /// Unsaved changes; after the answer the editor goes on with [`Then`].
     Unsaved(Then),
+    /// The window closes and several documents have unsaved changes: save all, none, or stay.
+    Many,
     /// The name of a new document; after saving the editor goes on with [`Then`].
     Name(Then),
     /// The file was written by another program since it was opened or saved here:
@@ -75,10 +80,9 @@ enum Ask {
     Spell,
 }
 
+/// The buttons of the tool bar.
 #[derive(Default)]
-struct Nodes {
-    text: Option<NodeId>,
-    status: Option<NodeId>,
+struct Bar {
     new: Option<NodeId>,
     open: Option<NodeId>,
     save: Option<NodeId>,
@@ -86,7 +90,16 @@ struct Nodes {
     /// Undo and redo.
     steps: [Option<NodeId>; 2],
     find: Option<NodeId>,
-    title: Option<NodeId>,
+    spell: Option<NodeId>,
+    print: Option<NodeId>,
+}
+
+#[derive(Default)]
+struct Nodes {
+    strip: strip::StripNodes,
+    bar: Bar,
+    text: Option<NodeId>,
+    status: Option<NodeId>,
     dialog: Option<NodeId>,
     name_field: Option<NodeId>,
     ask_save: Option<NodeId>,
@@ -95,11 +108,24 @@ struct Nodes {
     finder: dialog::FindNodes,
 }
 
-/// The editor: its tree, its document and its text view.
+/// What the window helps with in whatever document is shown.
+#[derive(Default)]
+struct Tools {
+    /// Find and replace.
+    find: Find,
+    /// The spelling check (F7).
+    spell: ultar_spelling::Spelling,
+    /// Another device's entry on the clipboard (the menu says "Paste from …").
+    paste_from: Option<PasteFrom>,
+    /// The print dialog (Ctrl+P).
+    print: ultar_printing::Printing,
+}
+
+/// The editor: its tree, the shown document with its text view, and the other tabs.
 pub struct Editor {
     /// The widget tree (the window draws it).
     pub ui: Ui,
-    /// The open document.
+    /// The document that is shown.
     pub doc: Doc,
     view: TextView,
     areas: PathBuf,
@@ -108,18 +134,13 @@ pub struct Editor {
     message: Option<Label>,
     selecting: bool,
     out: Vec<Out>,
-    /// Find and replace.
-    find: Find,
+    tools: Tools,
     /// The save that is under way, and what waits for the picker's answer.
     flow: saving::Flow,
-    /// The spelling check (F7).
-    spell: spell::Spelling,
-    /// Another device's entry on the clipboard (the menu says "Paste from …").
-    paste_from: Option<PasteFrom>,
     /// The copy of unsaved text (crash, end of the session).
-    recovery: crate::recover::Recovery,
-    /// The copy found at the start, while it is asked about.
-    found: Option<crate::recover::Found>,
+    keep: recovery::Keep,
+    /// The documents in the other tabs.
+    shelf: tabs::Shelf,
 }
 
 impl Editor {
@@ -137,12 +158,10 @@ impl Editor {
             message: None,
             selecting: false,
             out: Vec::new(),
-            find: Find::default(),
+            tools: Tools::default(),
             flow: saving::Flow::default(),
-            spell: spell::Spelling::default(),
-            paste_from: None,
-            recovery: crate::recover::Recovery::default(),
-            found: None,
+            keep: recovery::Keep::default(),
+            shelf: tabs::Shelf::default(),
         };
         e.rebuild().map_err(|err| ViewError(format!("{err:?}")))?;
         let title = e.title();
@@ -178,6 +197,26 @@ impl Editor {
         self.draw_text()
     }
 
+    /// Builds the window anew when it no longer has the size `seen`. Its first real size brings
+    /// the line into sight that the address named (the document came from another device); a
+    /// lower one (the keyboard on the screen took its room) keeps the caret's line in sight.
+    pub fn sized(&mut self, seen: &mut Size) -> Result<(), UiError> {
+        let now = self.ui.size();
+        let before = std::mem::replace(seen, now);
+        if before == now {
+            return Ok(());
+        }
+        let lost = (before.h - now.h).max(0.0) * self.ui.env().scale;
+        let high = self.text_size().map_or(1, |s| s.1) + lost as u32;
+        let rows = self.view.rows(high);
+        let typing = lost > 0.0 && self.view.shows(self.doc.caret().line, rows);
+        self.rebuild()?;
+        if typing || before == Size::new(0.0, 0.0) {
+            self.show_caret()?;
+        }
+        Ok(())
+    }
+
     /// Says in the status line why the file did not open.
     pub fn open_failed(&mut self, e: DocError) -> Result<(), UiError> {
         let message = if e == DocError::TooBig {
@@ -204,13 +243,8 @@ impl Editor {
 
     /// The window title: the document's name, with a dot while unsaved.
     pub fn title(&self) -> String {
-        let tr = self.ui.translator();
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| tr.t("editor.untitled").into_owned());
-        let dot = if self.doc.dirty() { "• " } else { "" };
-        format!("{dot}{name} – {}", tr.t("app.editor.name"))
+        let name = self.marked(self.doc.name(), self.doc.dirty());
+        format!("{name} – {}", self.ui.translator().t("app.editor.name"))
     }
 
     /// What the window has to do (taken once).
@@ -224,35 +258,13 @@ impl Editor {
         // from the last tree would name another widget (the "Save" of the name question was
         // taken for the "Don't save" of the question before it)
         self.nodes = Nodes::default();
+        self.ui.clear();
+        self.ui
+            .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
+        self.build_strip()?;
+        self.build_bar()?;
         let ui = &mut self.ui;
-        ui.clear();
-        ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let root = ui.root();
-        let bar = ui.add(
-            root,
-            Flex::row()
-                .gap(Space::S8)
-                .padding(Padding::all(Space::S8))
-                .cross(CrossAlign::Center),
-        )?;
-        let plain = |key| Button::new(Label::key(key)).variant(ButtonVariant::Plain);
-        self.nodes.new = Some(ui.add(bar, plain("editor.new"))?);
-        self.nodes.open = Some(ui.add(bar, plain("editor.open"))?);
-        self.nodes.save = Some(ui.add(bar, Button::new(Label::key("editor.save")))?);
-        self.nodes.save_as = Some(ui.add(bar, plain("editor.save_as"))?);
-        self.nodes.steps[0] = Some(ui.add(bar, plain("editor.undo"))?);
-        self.nodes.steps[1] = Some(ui.add(bar, plain("editor.redo"))?);
-        self.nodes.find = Some(ui.add(bar, plain("editor.find"))?);
-        self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
-        let name = self
-            .doc
-            .name()
-            .map_or_else(|| Label::key("editor.untitled"), |n| Label::data(&n));
-        self.nodes.title = Some(ui.add_sized(
-            bar,
-            Text::new(name).color(ColorRole::TextMuted),
-            Sizing::grow(1),
-        )?);
         let text = ui.add_sized(
             root,
             PixelArea::new(Label::key("editor.text")),
@@ -270,14 +282,45 @@ impl Editor {
         self.buttons()?;
         self.status()?;
         self.set_menu()?;
+        self.tools.print.rebuilt(&mut self.ui)?;
         self.draw_text()
+    }
+
+    fn build_bar(&mut self) -> Result<(), UiError> {
+        let ui = &mut self.ui;
+        let bar = ui.add(
+            ui.root(),
+            Flex::row()
+                .wrap()
+                .gap(Space::S8)
+                .padding(Padding::all(Space::S8))
+                .cross(CrossAlign::Center),
+        )?;
+        let plain = |key| Button::new(Label::key(key)).variant(ButtonVariant::Plain);
+        self.nodes.bar = Bar {
+            new: Some(ui.add(bar, plain("editor.new"))?),
+            open: Some(ui.add(bar, plain("editor.open"))?),
+            save: Some(ui.add(bar, Button::new(Label::key("editor.save")))?),
+            save_as: Some(ui.add(bar, plain("editor.save_as"))?),
+            steps: [
+                Some(ui.add(bar, plain("editor.undo"))?),
+                Some(ui.add(bar, plain("editor.redo"))?),
+            ],
+            find: Some(ui.add(bar, plain("editor.find"))?),
+            spell: Some(ui.add(bar, plain("editor.spell"))?),
+            print: None,
+        };
+        if self.tools.print.offered() {
+            self.nodes.bar.print = Some(ui.add(bar, plain("print.open"))?);
+        }
+        Ok(())
     }
 
     fn buttons(&mut self) -> Result<(), UiError> {
         let b = &self.doc.buffer;
         let states = [
-            (self.nodes.steps[0], !b.can_undo()),
-            (self.nodes.steps[1], !b.can_redo()),
+            (self.nodes.bar.steps[0], !b.can_undo()),
+            (self.nodes.bar.steps[1], !b.can_redo()),
         ];
         for (node, off) in states {
             if let Some(n) = node {
@@ -300,7 +343,7 @@ impl Editor {
         let place = place.resolve(tr).into_owned();
         let b = &self.doc.buffer;
         let mut text = format!("{place}  ·  {}  ·  {}", b.enc.label(), b.eol.label());
-        if let Some(m) = &self.message {
+        if let Some(m) = self.saving_said().as_ref().or(self.message.as_ref()) {
             text = format!("{text}  ·  {}", m.resolve(tr));
         }
         self.ui.set_label(node, Label::data(&text))
@@ -329,6 +372,8 @@ impl Editor {
             .view
             .render(w, h, &self.doc, &marks)
             .map_err(|_| UiError::InvalidSize)?;
+        let said = self.view.said((w, h), &self.doc, &marks);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, frame)
     }
 
@@ -345,8 +390,11 @@ impl Editor {
             Effect::Save => return self.save(Then::Stay),
             Effect::New => return self.new_doc(),
             Effect::Open => return self.ask_open(),
+            Effect::CloseTab => return self.close_tab(self.shelf.shown),
+            Effect::NextTab(on) => return self.step_tab(on),
             Effect::Find(replace) => return self.open_find(replace),
             Effect::Spell => return self.open_spell(),
+            Effect::Print => return self.open_print(),
             Effect::SaveAs => {
                 let name = self.doc.name().unwrap_or_default();
                 self.flow.pick_then = None;
@@ -365,8 +413,7 @@ impl Editor {
             Effect::Moved => {}
             Effect::Changed => {
                 self.message = None;
-                let title = self.title();
-                self.out.push(Out::Title(title));
+                self.titled()?;
             }
         }
         let rows = self.rows();
@@ -379,7 +426,7 @@ impl Editor {
 
     /// A key the widgets did not use (with the text focused, every key comes here).
     pub fn key(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         let Event::Key { key, modifiers } = event else {
@@ -397,14 +444,24 @@ impl Editor {
         self.after(effect)
     }
 
-    /// `true` while the text has the keyboard (keys then bypass the widgets).
+    /// `true` while the text has the keyboard.
     pub fn text_focused(&self) -> bool {
-        self.ask.is_none() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+        !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+    }
+
+    /// `true` while keys go to the text and bypass the widgets: an open menu has them first.
+    pub fn takes_keys(&self) -> bool {
+        self.text_focused() && self.ui.menu_owner().is_none()
+    }
+
+    /// How far one turn of the wheel moves the text, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        self.view.wheel_turn()
     }
 
     /// A pointer event (the widgets saw it too): caret, selection and scrolling in the text.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         let Some(node) = self.nodes.text else {
@@ -423,8 +480,8 @@ impl Editor {
             Event::Scroll { pos, lines } => {
                 if self.ui.rect(node).is_some_and(|r| r.contains(pos)) {
                     let rows = self.rows();
-                    let total = self.doc.lines();
-                    self.view.scroll(lines.round() as isize * 3, total, rows);
+                    let (total, by) = (self.doc.lines(), self.view.wheel(lines));
+                    self.view.scroll(by, total, rows);
                     self.draw_text()?;
                 }
                 return Ok(());
@@ -453,24 +510,18 @@ impl Editor {
         self.after(Effect::Moved)
     }
 
-    /// The window was asked to close: `Out::Close` now, or after the "save changes?" answer.
-    pub fn close_requested(&mut self) -> Result<(), UiError> {
-        if !self.doc.dirty() {
-            self.out.push(Out::Close);
-            return Ok(());
-        }
-        if self.ask.is_none() && !self.flow.saves.covers(self.doc.revision(), Then::Close) {
-            self.ask = Some(Ask::Unsaved(Then::Close));
-            self.rebuild()?;
-        }
-        Ok(())
-    }
-
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? {
+                continue;
+            }
             if self.ask.is_some() {
                 self.dialog_action(&a)?;
+                continue;
+            }
+            if self.strip_action(&a)? {
                 continue;
             }
             if let ActionKind::MenuChosen(id) = a.kind {
@@ -482,7 +533,7 @@ impl Editor {
             if !matches!(a.kind, ActionKind::Activated | ActionKind::Submitted) {
                 continue;
             }
-            let n = &self.nodes;
+            let n = &self.nodes.bar;
             let node = Some(a.node);
             if node == n.save {
                 self.save(Then::Stay)?;
@@ -494,8 +545,10 @@ impl Editor {
                 self.after(Effect::Open)?;
             } else if node == n.find {
                 self.after(Effect::Find(false))?;
-            } else if node == n.finder.spell.open {
+            } else if node == n.spell {
                 self.after(Effect::Spell)?;
+            } else if node == n.print {
+                self.after(Effect::Print)?;
             } else if node == n.steps[0] {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();

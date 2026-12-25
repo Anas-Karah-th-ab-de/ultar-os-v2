@@ -33,8 +33,8 @@ ok()   { echo "ok    $1"; }
 bad()  { echo "FAIL  $1"; fail=1; }
 
 # 1. static ultar-sshd (reines Rust, läuft auf dem Ultar-Kern wie auf dem Handy)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -p ultar-sshd --target x86_64-unknown-linux-gnu >/dev/null
-USSH="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ultar-sshd"
+source tools/kern-test/gate-bin.sh; gate_bin SSH "${CARGO_TARGET_DIR:-target}" -p ultar-sshd
+USSH="$BIN/ultar-sshd"; export ULTAR_SSHD="$USSH"
 
 # 2. fresh TEST key pair – never a real key, regenerated every run
 KEY=$OUT/ssh-e2e-test_ed25519
@@ -113,7 +113,7 @@ else
   bad "scp up and back ($(tail -2 "$WORK/scp.err" | tr '\n' ' '))"
 fi
 
-# benchmark: scp 16 MiB up and down, sha256 equal (numbers go into docs/integration/ssh.md)
+# benchmark: scp 16 MiB up and down, sha256 equal (numbers go into docs/archiv/integration/ssh.md)
 head -c 16777216 /dev/urandom > "$WORK/up16.bin"
 t0=$(date +%s.%N)
 "${SCP[@]}" "$WORK/up16.bin" root@127.0.0.1:/tmp/ssh-e2e-up16.bin 2>/dev/null || true   # a failure shows below (sha256), the later checks still run

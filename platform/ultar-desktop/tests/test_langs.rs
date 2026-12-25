@@ -11,6 +11,7 @@ use common::*;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use ultar_bus::messages::auth::UserInfo;
+use ultar_bus::messages::print::Connection;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_desktop::dialog::{self, Dialogs, Question};
@@ -20,6 +21,7 @@ use ultar_desktop::model::{Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::{Look, Target, View};
 use ultar_i18n::Lang;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::audit;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -58,6 +60,21 @@ fn user() -> UserInfo {
         has_pin: true,
         admin: true,
     }
+}
+
+/// Found in the VM before the device run of 25 December 2026: "Benachrichtigun|gen", broken in
+/// the middle of the word because the switch and the button took the rest of the line.
+#[test]
+fn the_heading_of_the_notifications_is_one_line_in_german() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Dark);
+    h.shell.d.open = Open::Calendar;
+    h.apply(Outcome::surfaces());
+    let popup = h.popup.as_mut().unwrap();
+    let size = popup.size;
+    let (_, drawn) = audit::record(|| render(&mut popup.view, size));
+    let heading = |t: &&audit::DrawnText| t.text == "Benachrichtigungen";
+    let heading = drawn.texts.iter().find(heading).unwrap();
+    assert_eq!(heading.lines.len(), 1, "{heading:?}");
 }
 
 fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
@@ -167,7 +184,9 @@ fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     let t = LocalTime::at(BOARD_MS, 0);
     let mut s = LockState {
         user: Some(user()),
-        notes: vec![("org.ultar.phone".into(), 1), ("org.ultar.store".into(), 1)],
+        notes: ["org.ultar.phone", "org.ultar.store"]
+            .map(|app| Waiting::of(app, 1))
+            .into(),
         ..LockState::default()
     };
     s.locked();
@@ -210,6 +229,12 @@ fn system_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
+        (
             "dialog-keep",
             Question::Keep {
                 key: "display.mode".into(),
@@ -247,8 +272,24 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 document: Some("Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into()),
                 pages: 12,
                 copies: 2,
+                connection: Connection::Open,
             }),
         ),
+        (
+            "dialog-print-key",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                connection: Connection::NewKey,
+                ..Default::default()
+            }),
+        ),
+    ]
+}
+
+/// The questions of the helper: one step of it, and forgetting what it keeps.
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "dialog-forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
@@ -258,9 +299,40 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "send_text",
+                    &[
+                        ("number", "+49 30 1234567"),
+                        ("text", "Bin in zehn Minuten da"),
+                    ],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
+            }),
+        ),
+        (
             "dialog-forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),
+    ]
+}
+
+/// The password of an encrypted drive: to open it, and a new one.
+fn drive_questions() -> Vec<(&'static str, Question)> {
+    use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
+    let ask = |purpose| {
+        Question::DrivePassword(AskDrivePassword {
+            drive: "صور الرحلة 2026".into(),
+            purpose,
+            ..AskDrivePassword::default()
+        })
+    };
+    vec![
+        ("dialog-drive-open", ask(DriveSecret::Again)),
+        ("dialog-drive-new", ask(DriveSecret::New)),
     ]
 }
 
@@ -268,9 +340,11 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
     let questions = system_questions().into_iter().chain(document_questions());
+    let questions = questions.chain(helper_questions()).chain(drive_questions());
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
+            owner: Some(user()),
             ..Dialogs::default()
         };
         d.ask(1, q, 0);
@@ -320,4 +394,27 @@ fn the_audit_records_the_texts_of_the_bar() {
     );
     let (_, drawn) = audit::record(|| render(&mut h.bar, Size::new(SCREEN.w, 56.0)));
     assert!(!drawn.texts.is_empty());
+}
+
+/// VM, 25.12.2026: the German heading over the notifications read "Benachrichtigun-gen", broken
+/// inside the word, because its line held both controls besides.
+#[test]
+fn the_heading_of_the_notifications_is_one_line() {
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let d = board_desktop(lang, ThemeKind::Dark);
+        let mut h = Harness::shaped(d, lang, ThemeKind::Dark, Shape::default(), SCREEN);
+        board_notes(&mut h.shell.d, lang);
+        h.shell.d.open = Open::Calendar;
+        h.apply(Outcome::surfaces());
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        let title = tr.t("desk.cal.notes");
+        let sheet = h.popup.as_mut().expect("the sheet");
+        let (_, drawn) = audit::record(|| render(&mut sheet.view, sheet.size));
+        let heading = drawn
+            .texts
+            .iter()
+            .find(|t| t.text == title)
+            .expect("the heading");
+        assert_eq!(heading.lines.len(), 1, "{lang:?}: {:?}", heading.lines);
+    }
 }

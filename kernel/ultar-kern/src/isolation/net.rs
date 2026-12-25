@@ -1,4 +1,4 @@
-//! Network isolation of cells (stage 3, `docs/integration/zell-netz.md`): network namespaces and the
+//! Network isolation of cells (stage 3, `docs/archiv/integration/zell-netz.md`): network namespaces and the
 //! "internet only" barrier.
 //!
 //! * A **network namespace** (`unshare`/`clone` with `CLONE_NEWNET`) gets its own loopback: its
@@ -159,6 +159,10 @@ impl NetView {
 
     fn may_reach4(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
         if is_loopback(ip) {
+            // the device's name service is there for whoever has a way out (`socket/names.rs`)
+            if self.guard.on() && crate::socket::names::is(Ip::V4(ip), port) {
+                return Ok(());
+            }
             // the loopback of a namespace is its own; the host's is closed to the barrier
             return if self.ns == HOST && self.guard.on() { Err(-EACCES) } else { Ok(()) };
         }
@@ -170,7 +174,9 @@ impl NetView {
         }
         // every card's address and network, not only those of the first one
         let own = ip == dev.ip || ip == dev.broadcast || crate::route::own(ip) || crate::route::broadcast(ip);
-        if own || is_local_network(ip) && !(self.guard == Guard::Lan && is_lan(ip)) {
+        // (what is around this device is its local network, whatever addresses it has)
+        let around = crate::route::around(ip);
+        if own || (around || is_local_network(ip)) && !(self.guard == Guard::Lan && (around || is_lan(ip))) {
             return Err(-EACCES);
         }
         Ok(())

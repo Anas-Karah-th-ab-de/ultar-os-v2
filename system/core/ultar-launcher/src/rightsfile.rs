@@ -82,6 +82,31 @@ pub fn write_origins(rights: &Path, apps: &[(u32, &str)]) -> std::io::Result<()>
     crate::atomic::write(&path, render_origins(apps).as_bytes(), 0o644)
 }
 
+/// First line of the list of app user ids.
+const IDS_HEADER: &str =
+    "# Written by ultar-launcher: which app a user id is (network rules). Do not edit.\n";
+
+/// Name of the list of app user ids, beside the compositor's rights file (the network service
+/// reads it from there: a person's rule names an app, the kernel's rule its user id).
+pub const IDS_FILE: &str = "app-ids.toml";
+
+/// The list for `(uid, app id)` pairs of the installed apps: `uid = "<id>"`, sorted by uid.
+pub fn render_ids(apps: &[(u32, String)]) -> String {
+    let mut lines: Vec<&(u32, String)> = apps.iter().collect();
+    lines.sort_unstable();
+    let mut text = IDS_HEADER.to_owned();
+    for (uid, id) in lines {
+        text.push_str(&format!("{uid} = \"{id}\"\n"));
+    }
+    text
+}
+
+/// Writes the list beside the rights file `rights` (mode `0644`).
+pub fn write_ids(rights: &Path, apps: &[(u32, String)]) -> std::io::Result<()> {
+    let path = rights.with_file_name(IDS_FILE);
+    crate::atomic::write(&path, render_ids(apps).as_bytes(), 0o644)
+}
+
 /// First line of the broker's app map.
 const BUS_HEADER: &str =
     "# Written by ultar-launcher: bus identities of app user ids (apps that declare bus access). Do not edit.\n";
@@ -89,6 +114,11 @@ const BUS_HEADER: &str =
 /// The bus identity of the app `id`: `app.<id>`.
 pub fn bus_identity(id: &str) -> String {
     format!("app.{id}")
+}
+
+/// The bus identity of the installed app `id`.
+pub(crate) fn app_identity(id: &crate::appid::AppId) -> String {
+    bus_identity(ultar_bus::messages::launcher::launcher_id(id.as_str()))
 }
 
 /// The broker's app map for `(uid, app id)` pairs of apps that declare bus
@@ -127,6 +157,22 @@ mod tests {
         write_origins(&dir.join("apps.toml"), &[(20003, "linux")]).unwrap();
         let written = std::fs::read_to_string(dir.join(ORIGINS_FILE)).unwrap();
         assert!(written.ends_with("20003 = \"linux\"\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_list_of_ids_names_every_app() {
+        let apps = [(20003, "photos".to_owned()), (20001, "browser".to_owned())];
+        assert_eq!(
+            render_ids(&apps),
+            format!("{IDS_HEADER}20001 = \"browser\"\n20003 = \"photos\"\n")
+        );
+        let dir = std::env::temp_dir().join(format!("app-ids-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_ids(&dir.join("apps.toml"), &apps).unwrap();
+        let written = std::fs::read_to_string(dir.join(IDS_FILE)).unwrap();
+        assert_eq!(written, render_ids(&apps));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

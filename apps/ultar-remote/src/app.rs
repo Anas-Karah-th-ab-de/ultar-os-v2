@@ -1,21 +1,31 @@
 //! The window of the remote view: choose a device, wait for its person to say yes, then the
-//! other screen with a toolbar (stop, full screen, picture quality, send keys). Pointer and
-//! keys over the picture go to the other device. When the session ends the window says why
-//! (refused, stopped, locked, connection lost) and offers to try again.
+//! other screen with a toolbar (stop, full screen, picture quality, send keys). The pointer
+//! over the picture and every key go to the other device, Tab and Enter too; the toolbar has
+//! the keyboard after a click on it or Ctrl+Alt+Home, until Escape or a click on the picture.
+//! Fingers do the same (`touch`).
+//! When the session ends the window says why (refused, stopped, locked, connection lost) and
+//! offers to try again.
 
-use crate::keys::{self, Combo};
+use crate::keys::Combo;
 use crate::picture::{self, Quality, Remote};
 use crate::port::{Port, PortEvent};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::Peer;
-use ultar_bus::messages::mesh_view::{Button as Pad, EndReason, RemoteInput, ViewEvent};
+use ultar_bus::messages::mesh_view::EndReason;
 use ultar_ui::canvas::Canvas;
-use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
+use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Label, PixelArea, Select, Text};
+
+mod hand;
+mod news;
+mod touch;
+
+use hand::Mouse;
+pub use touch::LONG_PRESS;
 
 /// How long the window waits for the other person to say yes before it gives up.
 pub const WAIT_LIMIT: Duration = Duration::from_secs(90);
@@ -42,15 +52,6 @@ pub enum Wish {
     Fullscreen(bool),
 }
 
-/// The pointer as the window tracks it towards the other device.
-#[derive(Default)]
-struct Mouse {
-    /// The last position not sent yet (moves are held back to one per look).
-    pending: Option<(u32, u32)>,
-    /// The button held down.
-    held: Option<Pad>,
-}
-
 #[derive(Default)]
 struct Nodes {
     devices: Option<NodeId>,
@@ -60,6 +61,7 @@ struct Nodes {
     full: Option<NodeId>,
     quality: Option<NodeId>,
     keys: Option<NodeId>,
+    keyboard: Option<NodeId>,
     retry: Option<NodeId>,
     back: Option<NodeId>,
     picture: Option<NodeId>,
@@ -86,20 +88,14 @@ pub struct RemoteApp {
     pub dropped: u64,
 }
 
-fn pad(button: PointerButton) -> Pad {
-    match button {
-        PointerButton::Primary => Pad::Left,    // physical
-        PointerButton::Secondary => Pad::Right, // physical
-        PointerButton::Middle => Pad::Middle,
-    }
-}
-
 /// What the builders need to know besides the phase.
 struct Look {
     name: String,
     choice: usize,
     quality: Quality,
     fullscreen: bool,
+    /// The on-screen keyboard (`None`: no finger touched the window, no button for it).
+    keyboard: Option<bool>,
 }
 
 /// A bar of buttons under (or above) the content.
@@ -161,6 +157,14 @@ fn build_running(ui: &mut Ui, n: &mut Nodes, look: &Look) -> Result<(), UiError>
     let quality = ui.add(row, Select::new(Label::key("remote.quality"), qualities))?;
     ui.set_selected(quality, usize::from(look.quality == Quality::Sharp))?;
     n.quality = Some(quality);
+    if let Some(shown) = look.keyboard {
+        let label = if shown {
+            "remote.keyboard.hide"
+        } else {
+            "remote.keyboard"
+        };
+        n.keyboard = Some(ui.add(row, Button::new(Label::key(label)))?);
+    }
     let full = if look.fullscreen {
         "remote.leave_fullscreen"
     } else {
@@ -289,6 +293,7 @@ impl RemoteApp {
             choice: self.choice,
             quality: self.quality,
             fullscreen: self.fullscreen,
+            keyboard: self.mouse.touched.then_some(self.mouse.keyboard),
         };
         let ui = &mut self.ui;
         ui.clear();
@@ -335,8 +340,7 @@ impl RemoteApp {
             return Ok(());
         };
         self.remote = None;
-        self.mouse.held = None;
-        self.mouse.pending = None;
+        self.mouse.let_go();
         if self.port.start(&id) {
             self.phase = Phase::Waiting;
             self.waiting_since = Some(now);
@@ -357,8 +361,7 @@ impl RemoteApp {
     fn leave(&mut self, phase: Phase) -> Result<(), UiError> {
         self.phase = phase;
         self.remote = None;
-        self.mouse.held = None;
-        self.mouse.pending = None;
+        self.mouse.let_go();
         self.waiting_since = None;
         if self.fullscreen {
             self.fullscreen = false;
@@ -397,6 +400,7 @@ impl RemoteApp {
                     self.stop()?;
                 }
                 ActionKind::Activated if at == self.nodes.full => self.toggle_fullscreen()?,
+                ActionKind::Activated if at == self.nodes.keyboard => self.toggle_keyboard()?,
                 ActionKind::Activated if at == self.nodes.retry => self.begin(now)?,
                 ActionKind::Activated if at == self.nodes.back => self.leave(Phase::Choose)?,
                 _ => {}
@@ -412,109 +416,22 @@ impl RemoteApp {
         self.rebuild()
     }
 
-    fn send(&mut self, input: RemoteInput) {
-        self.flush_move();
-        if self.phase == Phase::Running && !self.port.input(input) {
-            self.dropped += 1;
-        }
-    }
-
-    fn flush_move(&mut self) {
-        if let Some((x, y)) = self.mouse.pending.take() {
-            if self.phase == Phase::Running && !self.port.input(RemoteInput::Move { x, y }) {
-                self.dropped += 1;
-            }
-        }
-    }
-
-    /// The remote position under window position `pos` (points); `clamp` keeps a drag that
-    /// left the picture on its edge.
-    fn remote_at(&mut self, pos: ultar_ui::Point, clamp: bool) -> Option<(u32, u32)> {
-        let screen = self.remote.as_ref().map(|r| (r.width(), r.height()))?;
-        let (x0, y0, w, h) = self.area()?;
-        let s = self.ui.env().scale;
-        let fit = picture::fit(screen, (w, h));
-        let (px, py) = ((pos.x - x0) * s, (pos.y - y0) * s);
-        if clamp {
-            Some(fit.clamped(px, py))
-        } else {
-            fit.to_remote(px, py)
-        }
-    }
-
-    /// A pointer event of the window: over the picture it goes to the other device.
-    pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.phase != Phase::Running {
-            return Ok(());
-        }
-        match event {
-            Event::PointerMove { pos } => {
-                if let Some(at) = self.remote_at(pos, self.mouse.held.is_some()) {
-                    if self.mouse.pending != Some(at) {
-                        self.mouse.pending = Some(at);
-                    }
-                }
-            }
-            Event::PointerDown { pos, button } => {
-                if let Some((x, y)) = self.remote_at(pos, false) {
-                    let button = pad(button);
-                    self.mouse.held = Some(button);
-                    self.send(RemoteInput::Button {
-                        x,
-                        y,
-                        button,
-                        down: true,
-                    });
-                }
-            }
-            Event::PointerUp { pos, button } => {
-                if self.mouse.held == Some(pad(button)) {
-                    if let Some((x, y)) = self.remote_at(pos, true) {
-                        self.mouse.held = None;
-                        self.send(RemoteInput::Button {
-                            x,
-                            y,
-                            button: pad(button),
-                            down: false,
-                        });
-                    }
-                }
-            }
-            Event::Scroll { pos, lines } => {
-                if let Some((x, y)) = self.remote_at(pos, false) {
-                    let lines = lines.round().clamp(-100.0, 100.0) as i16;
-                    if lines != 0 {
-                        self.send(RemoteInput::Wheel { x, y, lines });
-                    }
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// A key the toolbar did not use: F11 is the window's own, every other key goes to the
-    /// other device (keys without a code there, like Arabic letters, are dropped).
-    pub fn key(&mut self, event: Event) -> Result<(), UiError> {
-        let Event::Key { key, modifiers } = event else {
-            return Ok(());
-        };
-        if key == Key::F(11) {
-            return self.toggle_fullscreen();
-        }
-        if self.phase != Phase::Running {
-            return Ok(());
-        }
-        if let Some(seq) = keys::sequence(key, modifiers) {
-            for input in seq {
-                self.send(input);
-            }
-        }
-        Ok(())
-    }
-
     /// News from the mesh, the held-back pointer move, the picture, the wait limit.
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
+        // (the news build the window anew, and "Connect" means a place in the list: they wait for
+        // the person's hand. A running session goes on, its pictures build nothing)
+        if self.phase == Phase::Running || !self.ui.is_busy() {
+            self.news(now)?;
+        }
+        self.finger_rests(now);
+        self.flush_move();
+        if self.dirty && self.phase == Phase::Running {
+            self.redraw()?;
+        }
+        Ok(())
+    }
+
+    fn news(&mut self, now: Instant) -> Result<(), UiError> {
         for event in self.port.events() {
             match event {
                 PortEvent::Peers(peers) => self.peers_changed(peers)?,
@@ -534,67 +451,6 @@ impl RemoteApp {
             self.port.stop();
             self.leave(Phase::Refused)?;
         }
-        self.flush_move();
-        if self.dirty && self.phase == Phase::Running {
-            self.redraw()?;
-        }
         Ok(())
-    }
-
-    fn peers_changed(&mut self, peers: Vec<Peer>) -> Result<(), UiError> {
-        let before: Vec<(String, String)> = self
-            .candidates()
-            .iter()
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect();
-        self.peers = peers;
-        let after: Vec<(String, String)> = self
-            .candidates()
-            .iter()
-            .map(|p| (p.id.clone(), p.name.clone()))
-            .collect();
-        if before != after && self.phase == Phase::Choose {
-            return self.rebuild();
-        }
-        Ok(())
-    }
-
-    fn view_event(&mut self, event: ViewEvent) -> Result<(), UiError> {
-        match (self.phase, event) {
-            (Phase::Waiting, ViewEvent::Waiting { name }) => {
-                if let Some(t) = self.target.as_mut() {
-                    t.1 = name;
-                }
-                self.rebuild()
-            }
-            (Phase::Waiting, ViewEvent::Running { width, height }) => {
-                match Remote::new(width, height) {
-                    Some(r) => {
-                        self.remote = Some(r);
-                        self.phase = Phase::Running;
-                        self.waiting_since = None;
-                        self.rebuild()
-                    }
-                    None => {
-                        self.port.stop();
-                        self.leave(Phase::Ended(EndReason::Lost))
-                    }
-                }
-            }
-            (Phase::Running, ViewEvent::Picture { x, y, w, h, data }) => {
-                if let Some(r) = self.remote.as_mut() {
-                    self.dirty |= r.write(x, y, w, h, &data);
-                }
-                Ok(())
-            }
-            (Phase::Waiting | Phase::Running, ViewEvent::Ended { reason }) => {
-                let phase = match reason {
-                    EndReason::Refused => Phase::Refused,
-                    other => Phase::Ended(other),
-                };
-                self.leave(phase)
-            }
-            _ => Ok(()),
-        }
     }
 }

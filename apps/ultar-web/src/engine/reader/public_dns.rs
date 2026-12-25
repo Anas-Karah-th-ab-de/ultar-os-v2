@@ -2,6 +2,7 @@
 //! only addresses on the internet are kept. Without Tor a name could otherwise lead a page to
 //! this device or the local network (DNS rebinding past the guard, which sees only the name).
 
+use crate::privacy::gate::home::{outside, System};
 use crate::privacy::guard::local_ip;
 use std::net::SocketAddr;
 use ureq::config::Config;
@@ -24,7 +25,7 @@ impl Resolver for PublicResolver {
     ) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let all = self.system.resolve(uri, config, timeout)?;
         let mut kept = self.empty();
-        for addr in public(&all) {
+        for addr in outside(&System, &all) {
             kept.push(addr);
         }
         if kept.is_empty() {
@@ -34,8 +35,8 @@ impl Resolver for PublicResolver {
     }
 }
 
-/// The addresses of `all` a page may reach. The tests' own server on this machine passes in
-/// test builds only.
+/// The addresses of `all` a page may reach, as far as they say it themselves ([`outside`] asks
+/// the network, too). The tests' own server on this machine passes in test builds only.
 pub fn public(all: &[SocketAddr]) -> Vec<SocketAddr> {
     all.iter()
         .copied()

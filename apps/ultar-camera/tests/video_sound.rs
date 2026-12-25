@@ -60,7 +60,7 @@ fn app(camera: Result<Feed, Fault>, places: Places) -> CameraApp {
         ultar_camera::i18n::translator(Lang::En),
     )
     .unwrap();
-    let opener: Opener = Box::new(move || camera.clone().map(|f| Box::new(f) as Box<dyn Source>));
+    let opener: Opener = Box::new(move |_| camera.clone().map(|f| Box::new(f) as Box<dyn Source>));
     CameraApp::new(ui, opener, places).unwrap()
 }
 

@@ -1,4 +1,4 @@
-# Ultar drives – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-disks.md).
+# Ultar drives – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-disks.md).
 id          = "disks"
 version     = "0.1.0"
 publisher   = "km-code-craft"
@@ -24,7 +24,8 @@ multi_window = false
 [permissions]
 # The drive service: the drives and how full they are, eject and mount again, erase and format
 # a removable drive (the service refuses built-in disks whoever asks).
-bus         = ["volumes.state", "volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
+# volumes.unlock: open an encrypted drive; volumes.disks, disk_change: the partitions and the state of whole disks.
+bus         = ["hears:volumes.state", "volumes.usage", "volumes.eject", "volumes.mount", "volumes.unlock", "volumes.format", "volumes.disks", "volumes.disk_change"]
 files       = []
 network     = "none"
 background  = false

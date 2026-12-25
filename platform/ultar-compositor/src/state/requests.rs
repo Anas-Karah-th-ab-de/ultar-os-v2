@@ -8,8 +8,8 @@ use crate::pixels::Image;
 use crate::surface::{Buffer, Storage, Surface};
 use ultar_hal_gfx::shm::SealedMapping;
 use ultar_surface::proto::{
-    BufferId, ErrorCode, Event, OutputId, PixelFormat, Request, Rights, Role, SurfaceId,
-    MAX_DAMAGE, MAX_SIDE,
+    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE,
+    MAX_SIDE, PASSES_OVER,
 };
 
 type Outcome = Result<(), ErrorCode>;
@@ -46,37 +46,38 @@ impl State {
             | Request::DetectOutputs
             | Request::ConfigurePointer { .. }
             | Request::ConfigureKeyRepeat { .. }
-            | Request::ConfigureIdle { .. }
-            | Request::ConfigureWindows { .. }
+            | Request::ConfigureIdle(_)
+            | Request::ConfigureWindows(_)
+            | Request::ConfigureDwell { .. }
             | Request::ConfigureKeyHelpers { .. }
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
+            r @ (Request::ConfigureBrightness { .. } | Request::ConfigureColour { .. }) => {
+                self.picture_request(client, r)
+            }
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }
             | Request::ConfigureAppLook(_)
+            | Request::ConfigureAppEase(_)
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
-            Request::Hello { app_id, .. } => {
-                self.hello(client, app_id);
+            Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
+            Request::Hello {
+                version, app_id, ..
+            } => {
+                self.hello(client, version, app_id);
                 Ok(())
             }
+            Request::Tree(tree) => self.tree_request(client, tree),
+            Request::Places(places) => self.places_request(client, places),
+            Request::HelperSign(sign) => self.helper_sign(client, sign),
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
             Request::DestroySurface { surface } => {
                 let key = self.own_surface(client, surface)?;
                 self.destroy_surface(key);
                 Ok(())
             }
-            Request::SetTitle { surface, title } => {
-                let key = self.own_surface(client, surface)?;
-                if let Some(s) = self.surface_mut(key) {
-                    s.title = super::text::clean_title(&title);
-                }
-                if let Some(i) = self.window_index(key) {
-                    let f = self.windows[i].frame;
-                    self.damage_logical(Rect::new(f.x, f.y, f.w, crate::decor::TITLEBAR));
-                }
-                Ok(())
-            }
+            Request::SetTitle { surface, title } => self.set_title(client, surface, &title),
             Request::SetSizeLimits { surface, min, max } => {
                 let key = self.own_surface(client, surface)?;
                 let clamp = |(w, h): (u32, u32)| (w.min(MAX_SIDE), h.min(MAX_SIDE));
@@ -89,6 +90,7 @@ impl State {
                 let unchanged = self.surface(key).is_some_and(|s| s.limits == before);
                 if !unchanged {
                     self.place_unmapped(key);
+                    self.fit_dialog(key);
                 }
                 Ok(())
             }
@@ -96,10 +98,23 @@ impl State {
         }
     }
 
+    fn set_title(&mut self, client: ClientId, surface: SurfaceId, title: &str) -> Outcome {
+        let key = self.own_surface(client, surface)?;
+        if let Some(s) = self.surface_mut(key) {
+            s.title = super::text::clean_title(title);
+        }
+        if let Some(i) = self.window_index(key) {
+            let f = self.windows[i].frame;
+            self.damage_logical(Rect::new(f.x, f.y, f.w, crate::decor::TITLEBAR));
+        }
+        Ok(())
+    }
+
     /// A client said who it is: it is welcomed with the state it needs.
-    fn hello(&mut self, client: ClientId, app_id: String) {
+    fn hello(&mut self, client: ClientId, version: u16, app_id: String) {
         if let Some(c) = self.clients.get_mut(&client) {
             c.hello = true;
+            c.passes_over = version >= PASSES_OVER;
             c.app_id = app_id;
         }
         self.welcome(client);
@@ -210,8 +225,6 @@ impl State {
                 self.set_state_by(index, state, None, false);
                 Ok(())
             }
-            Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
-            Request::PickerFrame { surface, ticket } => self.picker_frame(client, surface, ticket),
             Request::SetCursorShape { surface, shape } => {
                 self.set_cursor_shape(client, surface, shape)
             }
@@ -221,6 +234,8 @@ impl State {
 
     fn apply_input(&mut self, client: ClientId, request: Request) -> Outcome {
         match request {
+            Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
+            Request::PickerFrame { surface, ticket } => self.picker_frame(client, surface, ticket),
             Request::Move { surface, serial } => {
                 self.start_move_request(client, surface, serial, None)
             }
@@ -259,32 +274,23 @@ impl State {
             Request::SetKeyboardLayout { index } => self.set_keyboard_layout(client, index),
             Request::SetKeyboardLayouts { names } => self.set_keyboard_layouts(client, &names),
             Request::SetPhoneMode { on } => self.set_phone_mode(client, on),
+            Request::SurfaceOnOutput { surface, output } => {
+                self.surface_on_output(client, surface, output)
+            }
             Request::SetPanelHidden { surface, hidden } => {
                 self.set_panel_hidden(client, surface, hidden)
             }
             Request::WindowThumbnail { .. }
             | Request::SwitchWorkspace { .. }
-            | Request::MoveToWorkspace { .. } => self.apply_overview(client, request),
+            | Request::MoveToWorkspace { .. }
+            | Request::WindowToOutput { .. }
+            | Request::WindowBeside { .. } => self.apply_overview(client, request),
             Request::Capture { output } => self.capture(client, output, false),
             Request::CaptureMasked { output } => self.capture(client, output, true),
+            Request::CaptureWindow { window, raise } => self.capture_window(client, window, raise),
+            Request::ViewerInput { window, input } => self.viewer_input(client, window, input),
             other => self.apply_transfer(client, other),
         }
-    }
-
-    /// `Capture`: the client gets the frames of `output` (needs the capture right).
-    fn capture(&mut self, client: ClientId, output: OutputId, masked: bool) -> Outcome {
-        let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
-        if !c.rights.contains(Rights::CAPTURE) {
-            return Err(ErrorCode::Permission);
-        }
-        if self.layout.get(output).is_none() {
-            return Err(ErrorCode::UnknownObject);
-        }
-        if let Some(c) = self.clients.get_mut(&client) {
-            c.capture = Some((output, 0));
-            c.capture_masked = masked;
-        }
-        Ok(())
     }
 
     /// The client answered a ping: it is responsive again.
@@ -492,7 +498,7 @@ impl State {
                 // Layers can change size with every commit: damage all.
                 self.damage_logical(r);
             }
-            if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+            if self.takes_room(key) {
                 // a panel that got or lost its content reserves or frees its edge
                 self.sync_work_area();
             }

@@ -9,20 +9,27 @@
 //! `--documents` to `$ULTAR_DOCUMENTS`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
+use ultar_bus::messages::net::NetCode;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pick::Openings;
 use ultar_settings::areas::{area_of_uri, index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
-use ultar_settings::service::openings::Openings;
+use ultar_settings::service::mesh::BusMesh;
 use ultar_settings::service::Ports;
+use ultar_settings::state::SubPage;
+use ultar_settings::update::pages::of_uri;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
@@ -46,31 +53,39 @@ struct Options {
     /// The image has no device mesh.
     without_mesh: bool,
     area: usize,
+    /// The page below the area (`settings://sharing/developer`).
+    page: SubPage,
     catalogs: Option<PathBuf>,
     documents: Option<PathBuf>,
     /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
     pair: Option<PairJoin>,
+    /// The Wi-Fi network of a code the camera read.
+    net: Option<NetCode>,
 }
 
-fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
+/// What the window shows first: the area `settings://<area>[/<page>]` names – else the start
+/// page – and the page below it.
+fn first(uri: Option<&str>) -> (usize, SubPage) {
+    let area = uri.and_then(area_of_uri).or_else(|| index_of(HOME));
+    (area.unwrap_or(0), uri.map(of_uri).unwrap_or_default())
+}
+
+/// What the window starts with; `uri` is the address the launcher hands over.
+fn parse(uri: Option<&str>, args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let (area, page) = first(uri);
     let mut o = Options {
         compositor: env("ULTAR_COMPOSITOR"),
         bus: env("ULTAR_BUS_SOCKET"),
         lang: Lang::from_env(),
         light: false,
         without_mesh: false,
-        // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else the start page
-        area: std::env::var("ULTAR_OPEN_URI")
-            .ok()
-            .and_then(|uri| area_of_uri(&uri))
-            .or_else(|| index_of(HOME))
-            .unwrap_or(0),
+        area,
+        page,
         catalogs: env("ULTAR_CATALOGS"),
         documents: env("ULTAR_DOCUMENTS"),
-        pair: std::env::var("ULTAR_OPEN_URI")
-            .ok()
-            .and_then(|uri| PairJoin::from_link(&uri)),
+        pair: uri.and_then(PairJoin::from_link),
+        net: uri.and_then(NetCode::from_link),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -80,7 +95,13 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             "--bus" => o.bus = Some(value()?.into()),
             "--lang" => o.lang = Lang::parse(&value()?).ok_or(AppError::Usage)?,
             "--light" => o.light = true,
-            "--area" => o.area = index_of(&value()?).ok_or(AppError::Usage)?,
+            "--area" => {
+                let area = index_of(&value()?).ok_or(AppError::Usage)?;
+                // the launcher names the area of the address once more (`[open] page_arg`)
+                if area != o.area {
+                    (o.area, o.page) = (area, SubPage::None);
+                }
+            }
             "--catalogs" => o.catalogs = Some(value()?.into()),
             "--documents" => o.documents = Some(value()?.into()),
             // the image has no such part (OFFEN-PLAN 6.6): no page for it
@@ -94,7 +115,12 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     Ok(o)
 }
 
-fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
+/// This window: the mesh's page asks it for the right to bring the camera up.
+type Shared = Rc<RefCell<UiWindow>>;
+
+fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue, window: &Shared) -> Ports {
+    let window = window.clone();
+    let token = move || window.try_borrow_mut().ok()?.activation_token().ok()?;
     Ports {
         // /etc/os-release, else /usr/lib/os-release (os-release(5)): an app's cell sees /usr only
         os_release: ["/etc/os-release", "/usr/lib/os-release"]
@@ -106,10 +132,11 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         devices: Box::new(BusDevices(bus.clone())),
         update: Box::new(BusUpdate::new(bus.clone())),
         account: Box::new(BusAccount(bus.clone())),
-        mesh: Box::new(ultar_settings::service::mesh::BusMesh::new(bus)),
+        net: Box::new(ultar_settings::service::net::BusNet::new(bus.clone())),
+        mesh: Box::new(BusMesh::new(bus).brings_up(token)),
         foreign: Box::new(ultar_settings::service::foreign::BusForeign::new(bus)),
-        cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
         assistant: ultar_settings::service::AssistantPorts {
+            cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
             voice: Box::new(ultar_settings::service::voice::BusVoice::new(bus)),
             models: Box::new(ultar_settings::service::models::BusModels::new(bus)),
             flows: Box::new(ultar_settings::service::flows::BusFlows::new(bus)),
@@ -127,9 +154,9 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
 /// window comes to the front with the token of that action.
 fn asked(
     window: &mut UiWindow,
-    openings: &mut Openings,
+    openings: &mut Option<Openings>,
 ) -> Result<Option<String>, ultar_surface::client::ClientError> {
-    let Some(asked) = openings.take() else {
+    let Some(asked) = openings.as_mut().and_then(Openings::take) else {
         return Ok(None);
     };
     if let Some(token) = asked.activation_token.filter(|token| *token != 0) {
@@ -140,8 +167,11 @@ fn asked(
     Ok(asked.uri)
 }
 
+fn surface_err(e: ultar_surface::client::ClientError) -> AppError {
+    AppError::Surface(e.to_string())
+}
+
 fn run(o: Options) -> Result<(), AppError> {
-    let surface_err = |e: ultar_surface::client::ClientError| AppError::Surface(e.to_string());
     let socket = o.compositor.ok_or(AppError::Usage)?;
     let bus_path = o.bus.ok_or(AppError::Usage)?;
     let bus = Bus::connect(&bus_path, ClientOptions::named(APP_ID))
@@ -173,56 +203,77 @@ fn run(o: Options) -> Result<(), AppError> {
         ultar_settings::i18n::translator(o.lang, None),
     )?;
     let ui = std::mem::replace(window.ui_mut(), placeholder);
+    let window = Rc::new(RefCell::new(window));
     let mut app = App::new(
         ui,
-        ports(&bus, documents, clipboard.clone()),
+        ports(&bus, documents, clipboard.clone(), &window),
         o.area.min(AREAS.len() - 1),
     )?;
+    app.marked_area_in_view();
     if o.without_mesh {
         app.leave_out_mesh()?;
     }
     if !o.light {
         app.apply_stored_theme();
     }
+    app.open_page(o.page)?;
     if let Some(join) = o.pair.clone() {
         app.offer_pairing(join)?;
     }
-    std::mem::swap(window.ui_mut(), &mut app.ui);
-    // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
-    window.set_shortcuts(Some(ultar_settings::update::back::is_shortcut));
-    let mut openings = Openings::follow(bus.clone(), APP_ID);
-    loop {
-        let size = window.ui_mut().size();
-        let actions = window.dispatch(Some(POLL)).map_err(surface_err)?;
-        let mut window_keys = window.take_unhandled_keys();
-        if window.window().close_requested() {
-            return Ok(());
-        }
-        let asked = asked(&mut window, &mut openings).map_err(surface_err)?;
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                app.resized()?;
-            }
-            app.actions(actions)?;
-            app.open_address(asked.as_deref())?;
-            // Escape the widget tree did not use, and the shortcuts: back (S15).
-            for key in window_keys.drain(..) {
-                app.key(key)?;
-            }
-            app.poll()
-        })();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        result?;
-        if let Some(text) = clipboard.0.borrow_mut().take() {
-            window.offer_text(text).map_err(surface_err)?;
-        }
-        window.draw().map_err(surface_err)?;
+    if let Some(net) = &o.net {
+        app.offer_network(net)?;
     }
+    std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
+    // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
+    let shortcuts = ultar_settings::update::back::is_shortcut;
+    window.borrow_mut().set_shortcuts(Some(shortcuts));
+    let mut openings = Openings::follow(bus.clone(), APP_ID);
+    while turn(&window, &mut app, &mut openings, &clipboard)? {}
+    Ok(())
+}
+
+/// One turn: what the person did, an address asked for meanwhile, the services. The window is not
+/// borrowed while the app works, so a page can ask it for a token. `false`: it was closed.
+fn turn(
+    window: &Shared,
+    app: &mut App,
+    openings: &mut Option<Openings>,
+    clipboard: &ClipboardQueue,
+) -> Result<bool, AppError> {
+    let mut front = window.borrow_mut();
+    let size = front.ui_mut().size();
+    let actions = front.dispatch(Some(POLL)).map_err(surface_err)?;
+    let keys = front.take_unhandled_keys();
+    if front.window().close_requested() {
+        return Ok(false);
+    }
+    let asked = asked(&mut front, openings).map_err(surface_err)?;
+    std::mem::swap(front.ui_mut(), &mut app.ui);
+    drop(front);
+    let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
+        if app.ui.size() != size {
+            app.resized()?;
+        }
+        app.open_address(asked.as_deref())?;
+        // Escape the widget tree did not use, and the shortcuts: back (S15).
+        keys.into_iter().try_for_each(|key| app.key(key))?;
+        app.poll()
+    })();
+    let mut front = window.borrow_mut();
+    std::mem::swap(front.ui_mut(), &mut app.ui);
+    result?;
+    if let Some(text) = clipboard.0.borrow_mut().take() {
+        front.offer_text(text).map_err(surface_err)?;
+    }
+    front.draw().map_err(surface_err)?;
+    Ok(true)
 }
 
 fn main() -> ExitCode {
-    match parse(std::env::args().skip(1)).and_then(run) {
+    let uri = std::env::var("ULTAR_OPEN_URI").ok();
+    match parse(uri.as_deref(), std::env::args().skip(1)).and_then(run) {
         Ok(()) => ExitCode::SUCCESS,
         Err(AppError::Usage) => ExitCode::from(2),
         Err(e) => {
@@ -245,5 +296,27 @@ mod tests {
         assert_eq!(area_of_uri("files://apps"), None);
         assert_eq!(area_of_uri("settings://home"), index_of(HOME));
         assert_eq!(area_of_uri("settings://history"), index_of("history"));
+    }
+
+    /// The VM of the device run, 25 December 2026: the first call showed only "Sharing", the
+    /// page came when the window was open already. The launcher names the area of the address
+    /// once more on the command line (`[open] page_arg` of the manifest).
+    #[test]
+    fn a_window_starts_on_the_page_below_an_area() {
+        let at = |uri: Option<&str>, args: &[&str]| {
+            let o = parse(uri, args.iter().map(|a| (*a).to_owned())).unwrap();
+            (o.area, o.page)
+        };
+        let [sharing, network, home] = ["sharing", "network", HOME].map(|a| index_of(a).unwrap());
+        let (area, developer) = ("settings://sharing", "settings://sharing/developer");
+        for args in [&[][..], &["--area", "sharing"]] {
+            assert_eq!(at(Some(developer), args), (sharing, SubPage::Developer));
+            assert_eq!(at(Some(area), args), (sharing, SubPage::None));
+        }
+        let other = at(Some(developer), &["--area", "network"]);
+        assert_eq!(other, (network, SubPage::None));
+        let vpn = at(Some("settings://network/vpn"), &["--area", "network"]);
+        assert_eq!(vpn, (network, SubPage::NetVpn));
+        assert_eq!(at(None, &[]), (home, SubPage::None));
     }
 }

@@ -4,10 +4,11 @@
 # drivers are the shipped ones. Classes: virtio-blk, NVMe, AHCI, xHCI (with a stick), virtio-net,
 # RTL8139, vmxnet3, HDA; with `alle` also SDHCI, IDE, e1000e, igb. Faults per class: SIGKILL while idle and in the middle of its work, a driver
 # that hangs (the kernel ends it), garbage in every DMA buffer, buffers gone from the device's page table (real
-# DMA faults), and seven kills and restarts in a row (memory, vectors, handles as before). After each: the
+# DMA faults), the device's entry naming the domain of another device (the kernel finds it, iommu/kontext.rs),
+# and seven kills and restarts in a row (memory, vectors, handles as before). After each: the
 # device bound again and used, a second driver process untouched, no kernel stop.
 # RTL8139 / dma-weg: the card reports its frames as sent although it could not read them, the driver has nothing to
-# notice - the kernel ends it when the faults go on (svcdev/pci/sturm.rs, docs/integration/treiber-sicherheit.md).
+# notice - the kernel ends it when the faults go on (svcdev/pci/sturm.rs, docs/archiv/integration/treiber-sicherheit.md).
 # Not here: the cap of a crash loop (ultar-init: cargo test -p ultar-init), virtio-gpu (no wait on its handle;
 # anzeige-treiber.sh), AC'97 (ton-treiber.sh), E610, BE200, NPU (no QEMU model).
 #   treiber-recovery.sh [<class> ... | alle]   (without: the eight classes of the CI, under 6 minutes)
@@ -30,12 +31,9 @@ fi
 if FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$TESTKERN" >/dev/null 2>&1; then
   echo "FAIL  treiber-recovery: the release gate takes the test kernel"; exit 1
 fi
-TARGET="${TREIBER_RECOVERY_TARGET:-$SCRATCH/target}"
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-blocktreiber -p ultar-netztreiber -p ultar-usbtreiber \
-  -p ultar-tontreiber -p ultar-zufallsquelle --target x86_64-unknown-linux-gnu --target-dir "$TARGET" \
-  && RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "TREIBER-RECOVERY: FEHLER (driver build)"; exit 1; }
-BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; TARGET="${TREIBER_RECOVERY_TARGET:-$SCRATCH/target}"
+gate_bin treiber-recovery "$TARGET" -p ultar-blocktreiber -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-zufallsquelle
+gate_bin treiber-recovery "$TARGET" -p ultar-call --example pcmtest
 cp "$IMG" "$SCRATCH/esp.img"
 mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true

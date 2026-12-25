@@ -68,6 +68,7 @@ impl Host {
             }
             Event::EncryptionChange { status, handle, on } => {
                 if let Some(i) = self.link(handle) {
+                    self.key_answered(self.links[i].id_addr, status);
                     self.encrypted(i, status == 0 && on);
                 }
             }
@@ -121,7 +122,14 @@ impl Host {
                 self.ready = Some(false);
                 self.up.push(Up::Ready(false));
             }
-            (op::LE_CREATE_CONNECTION_CANCEL, _) => {}
+            (op::LE_CREATE_CONNECTION_CANCEL, s) => self.taken_back(s),
+            // Command Disallowed: the controller is still busy with something else
+            (
+                op::LE_SET_ADDRESS_RESOLUTION
+                | op::LE_CLEAR_RESOLVING_LIST
+                | op::LE_ADD_TO_RESOLVING_LIST,
+                0x0C,
+            ) => self.keys_refused(),
             _ => {}
         }
         self.answered(opcode);
@@ -161,6 +169,7 @@ impl Host {
     }
 
     fn status(&mut self, opcode: u16, status: u8) {
+        let of_a_wait = opcode == op::LE_CREATE_CONNECTION && self.wait_answered(status);
         if status != 0 {
             self.up.push(Up::Failed { opcode, status });
             match opcode {
@@ -177,7 +186,7 @@ impl Host {
                 }
                 op::INQUIRY => self.discovery_ended(true, true),
                 op::REMOTE_NAME_REQUEST => self.name_done(None),
-                op::LE_CREATE_CONNECTION | op::CREATE_CONNECTION => {
+                op::LE_CREATE_CONNECTION | op::CREATE_CONNECTION if !of_a_wait => {
                     if let Some((a, _, _)) = self.want {
                         self.finish_want(&a, reason::UNSPECIFIED);
                         self.want = None;
@@ -204,12 +213,14 @@ impl Host {
             class: 0,
             appearance: None,
             rssi: None,
+            found: None,
             le: s.le,
             hid: false,
             audio: false,
             dual: false,
         });
         d.rssi = s.rssi.or(d.rssi);
+        d.found = d.found.or(s.rssi);
         if !s.le {
             d.class = s.class;
         }
@@ -278,6 +289,10 @@ impl Host {
     }
 
     fn le_connected(&mut self, status: u8, handle: u16, central: bool, addr: Addr) {
+        if status != 0 && self.wait_failed() {
+            return;
+        }
+        let back = status == 0 && central && self.came(&addr);
         let id_addr = self.bonds.find(&addr).map(|b| b.addr).unwrap_or(addr);
         let want = self.wants(&addr).or_else(|| self.wants(&id_addr));
         if status != 0 {
@@ -287,6 +302,7 @@ impl Host {
             }
             return;
         }
+        let want = want.or(back.then_some(Want::Connect));
         if central && want.is_none() {
             // A connection nobody asked for any more (cancelled, timed out): drop it.
             self.cmd(op::DISCONNECT, &[handle as u8, (handle >> 8) as u8, 0x13]);

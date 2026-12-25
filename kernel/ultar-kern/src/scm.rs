@@ -12,7 +12,7 @@
 //! them as new descriptors; it never reads past the next byte that carries descriptors, so the
 //! descriptors of two messages never arrive together. A plain `read` discards them.
 
-use crate::pipe::PushError;
+use crate::pipe::{later, PushError};
 use crate::proc::{Fd, FdKind, Proc};
 use alloc::vec::Vec;
 
@@ -116,13 +116,17 @@ fn copies(p: &mut Proc, nums: &[i32], into: &alloc::sync::Arc<crate::proc::Pipe>
         return Err(-ENOMEM);
     }
     for &n in nums {
-        let Some(d) = (n >= 0).then(|| p.fd(n as u64)).flatten() else { return Err(-EBADF) };
-        match &d.kind {
-            FdKind::UnixSock(_) => return Err(-EOPNOTSUPP),
-            FdKind::UnixConn(rx, _) if alloc::sync::Arc::ptr_eq(rx, into) || rx.carries_sockets() => return Err(-EOPNOTSUPP),
-            _ => {}
-        }
-        out.push(d.dup());
+        let refused = match (n >= 0).then(|| p.fd(n as u64)).flatten() {
+            None => EBADF,
+            Some(Fd { kind: FdKind::UnixSock(_), .. }) => EOPNOTSUPP,
+            Some(Fd { kind: FdKind::UnixConn(rx, _), .. }) if alloc::sync::Arc::ptr_eq(rx, into) || rx.carries_sockets() => EOPNOTSUPP,
+            Some(d) => {
+                out.push(d.dup());
+                continue;
+            }
+        };
+        later(out);
+        return Err(-refused);
     }
     Ok(out)
 }
@@ -142,8 +146,13 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         Ok(n) => n,
         Err(e) => return Step::Val(e),
     };
-    let claimed = credentials_in(ctl);
+    let mut claimed = credentials_in(ctl);
     crate::syscall::with(|p| {
+        // (ids as the sender's user namespace names them)
+        for c in &mut claimed {
+            let Some((uid, gid)) = crate::isolation::idmaps::named_in(p.g.iso.userns.as_ref(), c.1, c.2) else { return Step::Val(-EINVAL) };
+            (c.1, c.2) = (uid, gid);
+        }
         if !claimed.iter().all(|&c| may_claim(p, c)) {
             return Step::Val(-EPERM);
         }
@@ -161,18 +170,26 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
             if flags & MSG_NOSIGNAL == 0 {
                 p.pending |= 1 << (crate::signal::SIGPIPE - 1);
             }
+            later(fds);
             return Step::Val(-EPIPE);
         }
         if !tx.sent_by(sender(p, &claimed)) {
+            later(fds);
             return Step::Val(-ENOMEM);
         }
         let r = if fds.is_empty() { tx.push(data).map_err(|e| (e, fds)) } else { tx.push_with_rights(data, fds) };
-        match r {
-            Ok(n) => Step::Val(n as i64),
-            Err((PushError::Full, _)) if nonblock => Step::Val(-EAGAIN),
-            Err((PushError::Full, _)) => Step::Wait(seen),
-            Err((PushError::NoMemory, _)) => Step::Val(-ENOMEM),
-            Err((PushError::TooBig, _)) => Step::Val(-90),
+        let e = match r {
+            Ok(n) => return Step::Val(n as i64),
+            Err((e, fds)) => {
+                later(fds);
+                e
+            }
+        };
+        match e {
+            PushError::Full if nonblock => Step::Val(-EAGAIN),
+            PushError::Full => Step::Wait(seen),
+            PushError::NoMemory => Step::Val(-ENOMEM),
+            PushError::TooBig => Step::Val(-90),
         }
     })
     .unwrap_or(Step::Val(-EBADF))
@@ -204,6 +221,16 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
         if b.is_empty() {
             return Err(if nonblock { Step::Val(-EAGAIN) } else { Step::Wait(seen) });
         }
+        // (what is taken is gone: the caller's pages for it are made ready first)
+        let mut left = rx.next_read(&b, total);
+        let ready = iov.iter().all(|&(at, len)| {
+            let k = left.min(len as usize);
+            left -= k;
+            p.space().ready_to_write(at, k)
+        });
+        if !ready || !p.space().ready_to_write(ctl, ctl_room.min(4096) as usize) {
+            return Err(Step::Val(-EFAULT));
+        }
         let Some(crate::pipe::Taken { data, fds, sender }) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
         drop(b);
         if !scatter(p, iov, &data) {
@@ -221,7 +248,7 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
 }
 
 /// Copy `data` into the caller's buffers in order.
-fn scatter(p: &mut Proc, iov: &[(u64, u64)], data: &[u8]) -> bool {
+pub fn scatter(p: &mut Proc, iov: &[(u64, u64)], data: &[u8]) -> bool {
     let mut off = 0usize;
     for &(b, l) in iov {
         if off >= data.len() {
@@ -285,7 +312,8 @@ fn deliver(p: &mut Proc, fds: Vec<Fd>, ctl: u64, room: u64, cloexec: bool) -> (u
     let fit = (room.saturating_sub(16) / 4) as usize;
     let wanted = fds.len();
     let mut nums = Vec::new();
-    for mut f in fds.into_iter().take(fit) {
+    let mut fds = fds.into_iter();
+    for mut f in fds.by_ref().take(fit) {
         f.cloexec = cloexec;
         let n = p.add_fd(f, 0);
         if n < 0 {
@@ -293,6 +321,7 @@ fn deliver(p: &mut Proc, fds: Vec<Fd>, ctl: u64, room: u64, cloexec: bool) -> (u
         }
         nums.push(n as i32);
     }
+    later(fds.collect());
     if nums.is_empty() {
         return (0, MSG_CTRUNC);
     }

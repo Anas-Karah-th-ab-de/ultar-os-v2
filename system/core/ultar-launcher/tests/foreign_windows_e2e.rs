@@ -1,5 +1,5 @@
 //! End to end on Linux (root, real cells): Windows programs (`.exe`, `.msi`) of the person
-//! through `ultar-foreign` and the launcher – stage P4 of `docs/FREMD-APPS.md`.
+//! through `ultar-foreign` and the launcher – stage P4 of `docs/archiv/FREMD-APPS.md`.
 //!
 //! `tools/foreign/windows-e2e.sh` builds the Linux area with the component „Windows
 //! programs“ (and, for this test only, Xvfb/xwd for a screenshot) and sets:
@@ -70,6 +70,7 @@ r program "$(cat "$HOME/.ultar-wine/program" 2>/dev/null)"
 sleep 25
 xwd -root -display :7 -silent -out "$HOME/shot.xwd" 2>/dev/null
 r drives "$(ls "$HOME/.wine/dosdevices" 2>/dev/null | tr '\n' ' ')"
+r users "$(ls "$HOME/.wine/drive_c/users" 2>/dev/null | tr '\n' ' ')"
 export WINEPREFIX="$HOME/.wine" WINEDEBUG=-all
 unset TMPDIR
 # positive controls first: a Wine that does not run must not count as "refused"
@@ -290,6 +291,8 @@ fn cell_probe(probe: &str, case: &Case, uid: u32) {
     let program = line(probe, "program").to_lowercase();
     assert!(program.contains(case.program), "{probe}");
     assert_eq!(line(probe, "drives").trim(), "c:", "only C: – {probe}");
+    // the person's folders keep their name, whatever the cell calls its user
+    assert_eq!(line(probe, "users").trim(), "Public wine", "{probe}");
     // Wine runs in the cell and reaches what the cell sees, so the refusals below are real
     assert_eq!(line(probe, "c-drive"), "ok", "{probe}");
     assert_eq!(line(probe, "unix-cell"), "ok", "{probe}");

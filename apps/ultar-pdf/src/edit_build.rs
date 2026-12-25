@@ -5,7 +5,9 @@
 
 use crate::app::App;
 use crate::doc::DocState;
-use crate::edit::{EditAsk, Leaving, Tool, MAX_FIELD, MAX_NOTE};
+use crate::edit::{Drawn, EditAsk, Leaving, Tool, MAX_FIELD, MAX_NOTE};
+use crate::hold::Part;
+use crate::hold_build::HeldNodes;
 use crate::state::px_to_page;
 use ultar_office::pdfedit::FieldKind;
 use ultar_ui::event::{Action, ActionKind, Event};
@@ -27,11 +29,15 @@ pub(crate) struct EditNodes {
     pub sign: Option<NodeId>,
     /// "Sign digitally" (with the signing service).
     pub digital: Option<NodeId>,
+    pub black: Option<NodeId>,
+    /// "Next": picks the next field or annotation, and the buttons of what is picked.
+    pub next: Option<NodeId>,
+    pub held: HeldNodes,
     pub undo: Option<NodeId>,
     pub save: Option<NodeId>,
-    /// "Done" of the sign mode.
+    /// "Done" of the sign mode, "Black out" of the mode of that name.
     pub done: Option<NodeId>,
-    /// "Discard" / "Cancel" of the sign and note modes.
+    /// "Discard" / "Cancel" of the modes.
     pub discard: Option<NodeId>,
     /// The open question.
     pub ask: AskNodes,
@@ -52,15 +58,17 @@ pub(crate) struct AskNodes {
     pub drop: Option<NodeId>,
 }
 
+/// Longest name shown in a signature field.
+const MAX_NAME: usize = 80;
 /// How far a finger may move and still tap (logical points).
 const TAP_SLOP: f32 = 8.0;
 
 /// Text that breaks into lines.
-fn wrapped(label: Label) -> Text {
+pub(crate) fn wrapped(label: Label) -> Text {
     Text::new(label).spec(TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap))
 }
 
-fn plain(key: &str) -> Button {
+pub(crate) fn plain(key: &str) -> Button {
     Button::new(Label::key(key)).variant(ButtonVariant::Plain)
 }
 
@@ -98,46 +106,66 @@ impl App {
             Tool::Sign => {
                 self.hint(bar, "pdf.edit.sign_hint")?;
                 let done = self.ui.add(bar, Button::new(Label::key("pdf.edit.done")))?;
-                self.ui.set_disabled(done, self.edit.ink.is_empty())?;
+                self.ui.set_disabled(done, self.edit.drawn.ink.is_empty())?;
                 self.nodes.edit.done = Some(done);
                 self.nodes.edit.discard = Some(self.ui.add(bar, plain("pdf.edit.discard"))?);
             }
+            Tool::Black => self.black_buttons(bar)?,
         }
-        if let Some(key) = self.edit.status {
+        // a picked annotation says how it is moved, until there is something to tell
+        let held = self.edit.held.as_ref();
+        let how = held.filter(|h| h.movable()).map(|h| match h.resizable() {
+            true => "pdf.held.hint",
+            false => "pdf.held.hint_move",
+        });
+        if let Some(key) = self.saving_said().or(self.edit.status).or(how) {
             self.hint(bar, key)?;
         }
         Ok(())
     }
 
-    fn hint(&mut self, bar: NodeId, key: &str) -> Result<(), UiError> {
-        let text = Text::new(Label::key(key)).color(ColorRole::TextMuted);
+    pub(crate) fn hint(&mut self, bar: NodeId, key: &str) -> Result<(), UiError> {
+        let text = Text::new(self.status_label(key)).color(ColorRole::TextMuted);
         self.ui.add(bar, text)?;
         Ok(())
     }
 
+    /// The tools, or – while something is picked – what can be done with it; then the way to
+    /// the next field or annotation, "undo" and "save".
     fn edit_buttons(&mut self, bar: NodeId) -> Result<(), UiError> {
         let busy = self.edit.busy();
+        if self.edit.held.is_some() {
+            self.held_buttons(bar)?;
+        } else {
+            self.tool_buttons(bar, busy)?;
+        }
+        let things = self.has_things();
+        let ui = &mut self.ui;
+        let next = ui.add(bar, plain("pdf.held.next"))?;
+        ui.set_disabled(next, !things)?;
+        let undo = ui.add(bar, plain("pdf.edit.undo"))?;
+        let save = ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
+        ui.set_disabled(undo, busy || self.edit.steps.is_empty())?;
+        ui.set_disabled(save, busy || !self.edit.dirty())?;
+        let n = &mut self.nodes.edit;
+        (n.next, n.undo, n.save) = (Some(next), Some(undo), Some(save));
+        Ok(())
+    }
+
+    fn tool_buttons(&mut self, bar: NodeId, busy: bool) -> Result<(), UiError> {
         let ui = &mut self.ui;
         let n = &mut self.nodes.edit;
         n.highlight = Some(ui.add(bar, plain("pdf.edit.highlight"))?);
         n.note = Some(ui.add(bar, plain("pdf.edit.note"))?);
         n.sign = Some(ui.add(bar, plain("pdf.edit.sign"))?);
-        n.digital = None;
-        if self.edit.writing.signer.is_some() {
+        if self.system.signer.is_some() {
             n.digital = Some(ui.add(bar, plain("pdf.edit.digital"))?);
         }
-        let undo = ui.add(bar, plain("pdf.edit.undo"))?;
-        let save = ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
-        for id in [n.highlight, n.note, n.sign, n.digital]
-            .into_iter()
-            .flatten()
-        {
+        n.black = Some(ui.add(bar, plain("pdf.black"))?);
+        let tools = [n.highlight, n.note, n.sign, n.digital, n.black];
+        for id in tools.into_iter().flatten() {
             ui.set_disabled(id, busy)?;
         }
-        ui.set_disabled(undo, busy || self.edit.steps.is_empty())?;
-        ui.set_disabled(save, busy || !self.edit.dirty())?;
-        n.undo = Some(undo);
-        n.save = Some(save);
         Ok(())
     }
 
@@ -147,15 +175,7 @@ impl App {
             return Ok(());
         };
         let root = self.ui.root();
-        let title = match &ask {
-            EditAsk::Note { .. } | EditAsk::ShowNote(_) => Label::key("pdf.edit.note"),
-            EditAsk::Field(i) => match self.doc.marks.fields.get(*i) {
-                Some(f) if !f.name.is_empty() => Label::data(&f.name),
-                _ => Label::key("pdf.edit.field"),
-            },
-            EditAsk::Leave => Label::key("pdf.edit.leave"),
-        };
-        let dialog = self.ui.add(root, Dialog::new(title))?;
+        let dialog = self.ui.add(root, Dialog::new(self.ask_title(&ask)))?;
         self.nodes.edit.ask.dialog = Some(dialog);
         let focus = self.dialog_body(dialog, &ask)?;
         let row = self.ui.add(
@@ -167,6 +187,8 @@ impl App {
             EditAsk::Leave => (Some("pdf.edit.cancel"), "pdf.edit.save"),
             EditAsk::Note { .. } => (Some("pdf.edit.cancel"), "pdf.edit.add"),
             EditAsk::Field(_) => (Some("pdf.edit.cancel"), "pdf.edit.apply"),
+            EditAsk::Signature(_) => (Some("pdf.edit.cancel"), "pdf.edit.digital"),
+            EditAsk::Black => (Some("pdf.edit.cancel"), "pdf.black"),
         };
         if let Some(c) = cancel {
             self.nodes.edit.ask.cancel = Some(self.ui.add(row, plain(c))?);
@@ -187,9 +209,35 @@ impl App {
         self.ui.focus(focus.unwrap_or(ok))
     }
 
+    fn ask_title(&self, ask: &EditAsk) -> Label {
+        let marks = &self.doc.marks;
+        let named = |name: Option<&String>, key: &str| match name.filter(|n| !n.is_empty()) {
+            Some(n) => Label::data(n),
+            None => Label::key(key),
+        };
+        match ask {
+            EditAsk::Note { .. } | EditAsk::ShowNote(_) => Label::key("pdf.edit.note"),
+            EditAsk::Field(i) => {
+                let field = marks.fields.get(*i);
+                named(field.map(|f| &f.name), "pdf.edit.field")
+            }
+            EditAsk::Signature(id) => {
+                let field = marks.signatures.iter().find(|s| s.id == *id);
+                named(field.map(|s| &s.name), "pdf.sign.field")
+            }
+            EditAsk::Leave => Label::key("pdf.edit.leave"),
+            EditAsk::Black => Label::key("pdf.black.ask"),
+        }
+    }
+
     fn dialog_body(&mut self, dialog: NodeId, ask: &EditAsk) -> Result<Option<NodeId>, UiError> {
         let (key, text, most) = match ask {
             EditAsk::Note { .. } => ("pdf.edit.note_text", String::new(), MAX_NOTE),
+            EditAsk::Signature(_) => {
+                self.ui
+                    .add(dialog, wrapped(Label::key("pdf.sign.field_hint")))?;
+                ("pdf.sign.name", String::new(), MAX_NAME)
+            }
             EditAsk::Field(i) => {
                 let f = self.doc.marks.fields.get(*i);
                 if let Some(f) = f.filter(|f| f.kind == FieldKind::Choice) {
@@ -222,11 +270,8 @@ impl App {
                 self.ui.add(dialog, wrapped(Label::data(&text)))?;
                 return Ok(None);
             }
-            EditAsk::Leave => {
-                self.ui
-                    .add(dialog, wrapped(Label::key("pdf.edit.leave_hint")))?;
-                return Ok(None);
-            }
+            EditAsk::Black => return self.only_asked(dialog, "pdf.black.ask_hint"),
+            EditAsk::Leave => return self.only_asked(dialog, "pdf.edit.leave_hint"),
         };
         let field = TextField::new(Label::key(key))
             .labelled()
@@ -262,6 +307,8 @@ impl App {
                 }
                 Some(EditAsk::Note { .. }) => self.add_note(&typed)?,
                 Some(EditAsk::Field(_)) => self.set_field(&typed)?,
+                Some(EditAsk::Signature(_)) => self.sign_field(&typed)?,
+                Some(EditAsk::Black) => self.black_out()?,
                 Some(EditAsk::Leave) => {
                     self.edit.ask = None;
                     self.save_now()?;
@@ -298,8 +345,11 @@ impl App {
         if node == n.toggle {
             self.edit.bar = !self.edit.bar;
             self.edit.tool = Tool::Select;
-            self.edit.ink.clear();
+            self.edit.drawn = Drawn::default();
+            self.hold_none();
             self.rebuild()?;
+        } else if node == n.next {
+            self.hold_next()?;
         } else if node == n.night {
             self.toggle_night()?;
         } else if node == n.highlight && self.pick.selection.is_none() {
@@ -313,23 +363,35 @@ impl App {
             self.sign_tool()?;
         } else if node == n.digital {
             self.digital_sign()?;
+        } else if node == n.black {
+            self.black_tool()?;
         } else if node == n.undo {
             self.undo_change()?;
         } else if node == n.save {
             self.save()?;
+        } else if node == n.done && self.edit.tool == Tool::Black {
+            self.edit.ask = Some(EditAsk::Black);
+            self.rebuild()?;
         } else if node == n.done {
             self.sign_done()?;
         } else if node == n.discard {
             self.cancel_tool()?;
         } else {
-            return Ok(false);
+            return self.held_click(node);
         }
         Ok(true)
     }
 
-    /// A press on the page in the note or sign mode, or on a field or a note; `true` when it
-    /// was taken (no text selection starts).
+    /// A press on the page in the note or sign mode, on what is picked, or on a field, a
+    /// note or (with the edit bar) another annotation; `true` when it was taken (no text
+    /// selection starts).
     pub(crate) fn edit_press(&mut self, pos: Point) -> Result<bool, UiError> {
+        if self.edit.tool == Tool::Select {
+            if let Some(part) = self.part_at(pos, false) {
+                self.hold_grab(pos, part, None);
+                return Ok(true);
+            }
+        }
         let Some((page, p)) = self.point_under(pos) else {
             return Ok(false);
         };
@@ -344,38 +406,56 @@ impl App {
                 self.rebuild()?;
                 Ok(true)
             }
-            Tool::Select => {
-                let inside =
-                    |r: &[f32; 4]| p.0 >= r[0] && p.0 <= r[2] && p.1 >= r[1] && p.1 <= r[3];
-                let marks = &self.doc.marks;
-                if let Some(i) = marks
-                    .fields
-                    .iter()
-                    .position(|f| f.page == page && inside(&f.rect))
-                {
-                    self.field_click(i)?;
-                    return Ok(true);
-                }
-                if let Some(i) = marks
-                    .notes
-                    .iter()
-                    .position(|n| n.page == page && inside(&n.rect))
-                {
-                    self.edit.ask = Some(EditAsk::ShowNote(i));
-                    self.rebuild()?;
-                    return Ok(true);
-                }
-                Ok(false)
-            }
+            Tool::Black => self.black_press(page, p),
+            Tool::Select => self.select_press(pos, page, p),
         }
+    }
+
+    /// A press on a page without a tool.
+    fn select_press(&mut self, pos: Point, page: usize, p: (f32, f32)) -> Result<bool, UiError> {
+        let inside = |r: &[f32; 4]| p.0 >= r[0] && p.0 <= r[2] && p.1 >= r[1] && p.1 <= r[3];
+        let marks = &self.doc.marks;
+        let mut fields = marks.fields.iter();
+        if let Some(i) = fields.position(|f| f.page == page && inside(&f.rect)) {
+            self.field_click(i)?;
+            return Ok(true);
+        }
+        let mut signatures = marks.signatures.iter();
+        if let Some(s) = signatures.find(|s| s.page == page && inside(&s.rect)) {
+            let id = s.id;
+            self.signature_click(id)?;
+            return Ok(true);
+        }
+        let mut notes = marks.notes.iter();
+        let note = notes.position(|n| n.page == page && inside(&n.rect));
+        if self.edit.bar && self.hold_at(page, p) {
+            self.hold_grab(pos, Part::Body, None);
+            self.draw()?;
+            return Ok(true);
+        }
+        if let Some(i) = note {
+            self.edit.ask = Some(EditAsk::ShowNote(i));
+            self.rebuild()?;
+            return Ok(true);
+        }
+        if self.hold_none() {
+            self.rebuild()?;
+        }
+        Ok(false)
     }
 
     /// The pointer (or finger) moved while drawing.
     pub(crate) fn edit_drag(&mut self, pos: Point) -> Result<bool, UiError> {
-        if self.edit.tool != Tool::Sign || !self.edit.drawing {
+        if self.hold_drag(pos)? {
+            return Ok(true);
+        }
+        if self.edit.tool == Tool::Black {
+            return self.black_drag(pos);
+        }
+        if self.edit.tool != Tool::Sign || !self.edit.drawn.busy {
             return Ok(false);
         }
-        let Some(page) = self.edit.ink.last().map(|s| s.0) else {
+        let Some(page) = self.edit.drawn.ink.last().map(|s| s.0) else {
             return Ok(true);
         };
         if let Some(p) = self.point_on(page, pos) {
@@ -387,25 +467,35 @@ impl App {
 
     /// The press ended: a stroke ends (the "Done" button is enabled with the first one).
     pub(crate) fn edit_release(&mut self) -> Result<bool, UiError> {
+        if self.hold_release()? {
+            return Ok(true);
+        }
+        if self.edit.tool == Tool::Black {
+            return self.black_release();
+        }
         if self.edit.tool != Tool::Sign {
             return Ok(false);
         }
-        let first = self.edit.drawing && self.edit.ink.len() == 1;
-        self.edit.drawing = false;
+        let first = self.edit.drawn.busy && self.edit.drawn.ink.len() == 1;
+        self.edit.drawn.busy = false;
         if first {
             self.rebuild()?;
         }
         Ok(true)
     }
 
-    /// A finger on the page: in sign mode it draws (and does not pan); elsewhere a tap that
-    /// did not move opens a field or a note, or places a note. `true` when it was taken.
+    /// A finger on the page: where something is drawn it draws (and does not pan), on what is picked it
+    /// moves that; elsewhere a tap that did not move opens a field or a note, picks an
+    /// annotation or places a note. `true` when it was taken.
     pub(crate) fn edit_touch(&mut self, event: &Event) -> Result<bool, UiError> {
-        let sign = self.edit.tool == Tool::Sign;
+        let sign = matches!(self.edit.tool, Tool::Sign | Tool::Black);
+        if let Some(taken) = self.held_touch(event)? {
+            return Ok(taken);
+        }
         match *event {
             Event::TouchDown { id, pos } => {
                 self.edit.tap = Some((id, (pos.x, pos.y)));
-                if sign && !self.edit.drawing {
+                if sign && !self.edit.drawn.busy {
                     return self.edit_press(pos);
                 }
                 Ok(sign)
@@ -427,12 +517,39 @@ impl App {
                 if sign {
                     return self.edit_release();
                 }
-                if tap {
-                    return self.edit_press(pos);
+                if tap && self.edit_press(pos)? {
+                    self.hold_release()?;
+                    return Ok(true);
                 }
                 Ok(false)
             }
             _ => Ok(sign),
+        }
+    }
+
+    /// A finger that holds what is picked, or takes hold of it; `None`: this is about
+    /// something else.
+    fn held_touch(&mut self, event: &Event) -> Result<Option<bool>, UiError> {
+        let grab = self.edit.held.as_ref().and_then(|h| h.grab);
+        let holds = grab.and_then(|g| g.finger);
+        match *event {
+            // a second finger does nothing meanwhile
+            Event::TouchDown { .. } if holds.is_some() => Ok(Some(true)),
+            Event::TouchDown { id, pos } if self.edit.tool == Tool::Select => {
+                let Some(part) = self.part_at(pos, true) else {
+                    return Ok(None);
+                };
+                self.hold_grab(pos, part, Some(id));
+                Ok(Some(true))
+            }
+            Event::TouchMove { id, pos } if holds == Some(id) => self.hold_drag(pos).map(Some),
+            Event::TouchUp { id, .. } if holds == Some(id) => self.hold_release().map(Some),
+            Event::TouchCancel { .. } if holds.is_some() => {
+                self.hold_cancel()?;
+                Ok(Some(true))
+            }
+            Event::TouchMove { .. } | Event::TouchUp { .. } if holds.is_some() => Ok(Some(true)),
+            _ => Ok(None),
         }
     }
 
@@ -452,7 +569,7 @@ impl App {
     }
 
     /// A window point on `page` (also beside it, while a stroke goes on).
-    fn point_on(&mut self, page: usize, pos: Point) -> Option<(f32, f32)> {
+    pub(crate) fn point_on(&mut self, page: usize, pos: Point) -> Option<(f32, f32)> {
         let (x, y) = self.page_px(pos)?;
         let row = self.view.layout.rows.get(page).copied()?;
         let (vw, _) = self.view_px();

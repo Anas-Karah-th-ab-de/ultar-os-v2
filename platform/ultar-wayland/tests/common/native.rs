@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use ultar_compositor::Compositor;
 use ultar_surface::proto::{
-    BufferId, Event, PixelFormat, Rect, Request, Role, SurfaceId, PROTOCOL_VERSION,
+    BufferId, Event, PixelFormat, Rect, Request, Role, SurfaceId, CLIENT_VERSION,
 };
 use ultar_surface::wire::FrameReader;
 
@@ -29,7 +29,7 @@ impl Peer {
             events: Vec::new(),
         };
         p.send(&Request::Hello {
-            version: PROTOCOL_VERSION,
+            version: CLIENT_VERSION,
             app_id: "peer".into(),
             shared_memory: false,
         });

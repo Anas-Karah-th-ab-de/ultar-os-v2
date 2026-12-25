@@ -161,23 +161,31 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             Request::IdentifyOutputs { numbers, ms }
         }
         37 => Request::DetectOutputs,
-        62 => {
-            let screen_off_s = r.u32()?;
-            if screen_off_s > super::MAX_SCREEN_OFF_S {
-                return Err(WireError::BadValue);
-            }
-            Request::ConfigureIdle { screen_off_s }
+        62 | 63 | super::behaviour::KEEP_AWAKE | super::behaviour::CONFIGURE_DWELL => {
+            super::behaviour::decode(opcode, r)?
         }
-        63 => Request::ConfigureWindows {
-            edge_snap: r.bool()?,
-        },
         44..=47 => decode_input(opcode, r)?,
         56 | 57 => super::visual::decode(opcode, r)?,
+        super::picture::BRIGHTNESS | super::picture::COLOUR => super::picture::decode(opcode, r)?,
         super::app_look::REQUEST_OPCODE => super::app_look::decode_request(r)?,
+        super::ease::REQUEST_OPCODE => super::ease::decode_request(r)?,
         super::clip_origin::REQUEST_OPCODE => super::clip_origin::decode_request(r)?,
         super::marks::MARK_WINDOW | super::marks::SENSOR_MARKS => super::marks::decode(opcode, r)?,
         super::front_window::REQUEST_OPCODE => Request::FrontWindow,
+        super::drag::REQUEST_OPCODE => Request::AcceptDrag {
+            surface: surface(r)?,
+            accept: r.bool()?,
+        },
+        super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST => {
+            Request::Tree(super::TreeRequest::decode(opcode, r)?)
+        }
+        super::places::ASK_OPCODE | super::places::PUT_OPCODE => {
+            Request::Places(super::PlacesRequest::decode(opcode, r)?)
+        }
+        super::helper_sign::REQUEST_OPCODE => super::helper_sign::decode(r)?,
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
+        super::remote::CAPTURE_WINDOW => super::remote::decode_capture(r)?,
+        super::remote::VIEWER_INPUT => super::remote::decode_input(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,
             light: r.bool()?,
@@ -213,6 +221,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             surface: surface(r)?,
             shape: super::CursorShape::decode(r)?,
         },
+        super::CLIPBOARD_PASTE => Request::ClipboardPaste { serial: r.u32()? },
+        super::window_menu::WINDOW_TO_OUTPUT => super::window_menu::decode_request(r)?,
+        super::beside::WINDOW_BESIDE => super::beside::decode_request(r)?,
+        super::placed::SURFACE_ON_OUTPUT => super::placed::decode(r)?,
         _ => return Err(WireError::BadValue),
     })
 }

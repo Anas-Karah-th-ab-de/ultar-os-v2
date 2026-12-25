@@ -36,6 +36,13 @@ const NO_SHEET: &str =
 /// What a tool tells when the package is not named as a build named it.
 const NO_PACKAGE: &str = "package must be the place build_package told, files://documents/<folder>/out/<id>-<version>.uap";
 
+/// What `install_package` tells when the app's name is somebody else's on this device.
+const NAME_TAKEN: &str = "not installed: somebody else built an app of this name on this device \
+     already, and two cannot share it. Tell the person so and offer another name (the same with 2 \
+     after it, or one they choose); when they agree, app_change with steps \
+     [{\"op\":\"rename\",\"name\":\"<the new name>\"}], then build_package and \
+     install_package again";
+
 /// What a failed call tells the model.
 fn failure(error: &BusError) -> &'static str {
     match error {
@@ -55,6 +62,7 @@ fn failure(error: &BusError) -> &'static str {
         BusError::Remote(ErrorCode::Service(appbuilder::ERROR_REFUSED)) => {
             "the launcher refused the package: its key is not trusted on this device, or no administrator confirmed"
         }
+        BusError::Remote(ErrorCode::Service(appbuilder::ERROR_NAME_TAKEN)) => NAME_TAKEN,
         BusError::Remote(ErrorCode::Service(appbuilder::ERROR_TEMPLATE)) => {
             "no app was made: there is no such template, the name is missing or too long, or the sheet holds no table"
         }
@@ -287,7 +295,7 @@ mod tests {
             crate::tools::fixed_answer(failure(&gone)),
             Some("agent.appbuilder.unavailable")
         );
-        for code in 1..=8 {
+        for code in 1..=9 {
             let told = failure(&BusError::Remote(ErrorCode::Service(code)));
             assert_ne!(told, APPBUILDER_AWAY, "{code}");
             assert_eq!(crate::tools::fixed_answer(told), None, "{code}");

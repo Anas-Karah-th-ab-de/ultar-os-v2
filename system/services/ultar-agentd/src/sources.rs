@@ -19,7 +19,7 @@ pub struct Sources {
 }
 
 /// `%XX` in the last part of `address`, as the person knows the name.
-fn file_name(address: &str) -> String {
+pub(crate) fn file_name(address: &str) -> String {
     let name = address.rsplit('/').next().unwrap_or(address);
     let mut out = Vec::with_capacity(name.len());
     let mut bytes = name.bytes();

@@ -4,6 +4,7 @@
 
 pub mod bus;
 mod bus_calls;
+mod bus_faces;
 mod bus_mesh;
 mod bus_services;
 pub mod services;
@@ -25,6 +26,8 @@ pub enum PortError {
     /// The service is there but did not answer in time (it may still do what was asked,
     /// e.g. a slow app start the launcher finishes after the call gave up).
     Slow,
+    /// The app was not started, and the launcher tells the person why itself.
+    NotStarted,
 }
 
 impl fmt::Display for PortError {
@@ -33,6 +36,7 @@ impl fmt::Display for PortError {
             PortError::Unavailable => f.write_str("service unavailable"),
             PortError::Refused => f.write_str("service refused"),
             PortError::Slow => f.write_str("service did not answer in time"),
+            PortError::NotStarted => f.write_str("the app was not started"),
         }
     }
 }
@@ -51,20 +55,20 @@ pub trait SettingsPort: Send + Sync {
     fn revert(&self, key: &str) -> Result<(), PortError>;
 }
 
-/// The display service (`display.*`, docs/integration/system-services.md): it alone tells
+/// The display service (`display.*`, docs/archiv/integration/system-services.md): it alone tells
 /// the settings which displays are connected and gives the compositor their arrangement.
 pub trait DisplayPort: Send + Sync {
     /// Super+P: how the displays are used (provisional, "keep?" follows).
     fn project(&self, how: Projection) -> Result<(), PortError>;
 }
 
-/// The app launcher (`launcher.*`, docs/integration/ultar-launcher.md).
+/// The app launcher (`launcher.*`, docs/archiv/integration/ultar-launcher.md).
 pub trait LauncherPort: Send + Sync {
-    /// Starts an app's window or opens `open` in it (`launcher.start` version 2); `token`
-    /// lets its first window take the focus. `Refused` when the app does not declare the
-    /// URI's scheme or cannot take it while it runs (launcher errors 11 and 12). `true`: the
-    /// app was running already (nothing was started).
-    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<bool, PortError>;
+    /// Starts an app's window or opens `open` in it (`launcher.start` version 2), with the sign
+    /// that lets its window take the focus ([`Opening::token`]). `Refused` when the app does not
+    /// declare the URI's scheme or cannot take it while it runs (launcher errors 11 and 12).
+    /// `true`: the app was running already (nothing was started).
+    fn start(&self, app: &str, open: &Opening) -> Result<bool, PortError>;
     /// Ends the app's window program (`launcher.stop`; the launcher ends it, after its grace time
     /// by force).
     fn stop(&self, app: &str) -> Result<(), PortError>;

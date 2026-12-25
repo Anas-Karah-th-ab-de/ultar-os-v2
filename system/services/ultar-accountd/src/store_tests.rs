@@ -26,6 +26,7 @@ fn sample() -> Stored {
         auto_login: true,
     });
     s.retired.insert(1002);
+    s.removed.insert("omar".into());
     s.pictures = 2;
     s
 }
@@ -41,6 +42,20 @@ fn accounts_survive_a_round_trip_through_the_disk() {
     assert_eq!(load_picture(&dir, "anas").unwrap(), b"\x89PNG");
     remove_picture(&dir, "anas");
     assert!(load_picture(&dir, "anas").is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The names of removed accounts lie beside the account file, which a version that does not
+/// know them reads as before; a line that is no name is damage (nothing is created then).
+#[test]
+fn removed_names_have_a_file_of_their_own() {
+    let dir = temp("removed");
+    save(&dir, &sample()).unwrap();
+    assert_eq!(fs::read_to_string(dir.join(REMOVED)).unwrap(), "omar\n");
+    let users = fs::read_to_string(dir.join(FILE)).unwrap();
+    assert!(!users.contains("omar"));
+    fs::write(dir.join(REMOVED), "omar\n../x\n").unwrap();
+    assert_eq!(load(&dir), Err(StoreError::Damaged));
     let _ = fs::remove_dir_all(&dir);
 }
 

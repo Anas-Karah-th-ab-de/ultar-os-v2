@@ -10,7 +10,7 @@
 //! [`build`] rebuilds the whole tree for the current [`Store`] and fills a
 //! [`HitMap`]: every clickable node is bound to exactly one [`StoreAction`],
 //! so there are no dead clicks, and the click tests iterate the map to prove
-//! every `store.*` action of docs/ui/CLICKS.md does what it says.
+//! every `store.*` action of docs/referenz/CLICKS.md does what it says.
 
 use crate::action::StoreAction;
 use crate::catalog::Loc;
@@ -18,10 +18,11 @@ use crate::state::{OpState, Store};
 use std::collections::BTreeMap;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, Sizing};
+use ultar_ui::layout::{Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 use ultar_ui::widgets::{Label, Menu, MenuItem, Text, Widget};
 
 mod app_page;
@@ -150,6 +151,38 @@ impl HitMap {
             }
             None => Ok(()),
         }
+    }
+}
+
+/// The page in the window: what its places do, and whether the store has moved on since.
+#[derive(Default)]
+pub struct Page {
+    /// What each place does.
+    pub hits: HitMap,
+    late: Rebuild,
+}
+
+impl Page {
+    /// The store changed: the page is out of date.
+    pub fn outdated(&mut self) {
+        self.late.want();
+    }
+
+    /// Builds the page anew when it is out of date – the percent of a download does that many
+    /// times a second, so never while something is held or the menu is open. That clears the
+    /// input state; the caret stays in the search field while the user types (it restarts at the
+    /// end).
+    pub fn show(&mut self, ui: &mut Ui, store: &Store) -> Result<(), UiError> {
+        if !self.late.take(ui) {
+            return Ok(());
+        }
+        let field = self.hits.search_field();
+        let had_focus = field.is_some_and(|field| ui.focused() == Some(field));
+        build(ui, store, &mut self.hits)?;
+        if let Some(field) = self.hits.search_field().filter(|_| had_focus) {
+            let _ = ui.focus(field);
+        }
+        Ok(())
     }
 }
 
@@ -296,19 +329,39 @@ pub(crate) fn icon_by_name(name: &str) -> IconId {
         .unwrap_or(IconId::Package)
 }
 
-/// A muted secondary line.
+/// A muted secondary text; it breaks into lines, a long one is never cut.
 pub(crate) fn muted(
     ui: &mut Ui,
     parent: NodeId,
     label: Label,
     size: TypeSize,
 ) -> Result<NodeId, UiError> {
-    ui.add(
-        parent,
-        Text::new(label)
-            .spec(TextSpec::new(size))
-            .color(ColorRole::TextMuted),
-    )
+    ui.add(parent, paragraph(label, size, ColorRole::TextMuted))
+}
+
+/// Where the words of a card stand that are no rows, its title for one: as far from the card's
+/// edge as the text of the rows, which bring that space themselves.
+pub(crate) fn card_words(ui: &mut Ui, card: NodeId) -> Result<NodeId, UiError> {
+    let space = Padding::symmetric(Space::S16, Space::S12);
+    ui.add(card, Flex::column().gap(Space::S4).padding(space))
+}
+
+/// The summary on a card: two lines at most, the rest cut with "…" (the app page has it whole).
+pub(crate) fn summary(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+    let text = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+    ui.add(parent, text)
+}
+
+/// A text of `size` in `color` that breaks into lines.
+pub(crate) fn paragraph(label: Label, size: TypeSize, color: ColorRole) -> Text {
+    let spec = TextSpec::new(size).overflow(Overflow::Wrap);
+    Text::new(label).spec(spec).color(color)
+}
+
+/// One line that ends in "…" when its place is too narrow (a name).
+pub(crate) fn one_line(label: Label, spec: TextSpec) -> Text {
+    Text::new(label).spec(spec.overflow(Overflow::Ellipsis))
 }
 
 /// The kind of the main button on an app page.
@@ -371,6 +424,19 @@ pub(crate) fn percent_label(store: &Store, share: f32) -> Label {
         _ => "store.progress.percent",
     };
     Label::key_count(key, "percent", i64::from(percent as i32))
+}
+
+/// What the main button says while its operation runs: the part with its percent; without a
+/// number that the system installs it, and before the first part that it is being prepared.
+pub(crate) fn running_label(store: &Store, percent: Option<f32>) -> Label {
+    use crate::component::OpPhase;
+    if let Some(share) = percent {
+        return percent_label(store, share);
+    }
+    match store.operation.as_ref().and_then(|o| o.phase) {
+        Some(OpPhase::Unpack) => Label::key("store.badge.running"),
+        _ => Label::key("store.progress.preparing"),
+    }
 }
 
 /// True when the no-space surface is open (it replaces the app page content).

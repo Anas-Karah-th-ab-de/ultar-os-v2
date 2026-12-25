@@ -107,7 +107,8 @@ fn without_the_bus_right_no_file_is_handed_over() {
     assert!(denied(w.mesh.call_with_fds(
         &Pick {
             purpose: Purpose::File,
-            start: String::new()
+            start: String::new(),
+            by_path: false,
         },
         &[],
         WAIT
@@ -342,9 +343,13 @@ fn a_choice_that_is_no_file_of_the_areas_gives_nothing() {
         assert!(refused(got, ERROR_INVALID), "{}", bad.display());
     }
     assert_eq!(std::fs::read(&secret).unwrap(), b"s");
-    // no folder is ever handed over, and a start outside Files is no start
+    // no folder is ever handed over, an answer on the bus carries one file (several only go to a
+    // cell, one after the other), and a start outside Files is no start
     let nothing = |_: &str| Vec::new();
-    assert!(refused(w.pick(Purpose::Folder, "", nothing), ERROR_INVALID));
+    for purpose in [Purpose::Folder, Purpose::Several] {
+        let got = w.pick(purpose, "", nothing);
+        assert!(refused(got, ERROR_INVALID), "{purpose:?}");
+    }
     let outside = w.pick(Purpose::File, "file:///etc", nothing);
     assert!(refused(outside, ERROR_INVALID));
     // no Files window: the app is told at once
@@ -402,12 +407,14 @@ fn a_file_is_sent_only_against_the_ticket_of_the_persons_choice() {
 
 #[test]
 fn a_ticket_whose_time_is_over_gives_nothing() {
-    let w = world_with("ticket-old", PASS, Some(Duration::from_millis(60)));
+    // long enough that a slow device redeems the fresh one in time
+    let life = Duration::from_millis(1500);
+    let w = world_with("ticket-old", PASS, Some(life));
     w.write("documents/a.txt", b"chosen");
     let fresh = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
     assert!(w.redeem(&fresh.ticket).is_ok());
     let old = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
-    std::thread::sleep(Duration::from_millis(150));
+    std::thread::sleep(life + Duration::from_millis(200));
     assert!(refused(w.redeem(&old.ticket), ERROR_INVALID));
 }
 

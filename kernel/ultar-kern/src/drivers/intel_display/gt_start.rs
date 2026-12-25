@@ -145,6 +145,17 @@ pub fn ensure() -> bool {
     matches!(&*st, State::Running(_))
 }
 
+/// The driver leaves the device: the GT stops, the render node goes; a driver that binds again starts it with the next
+/// program. `true`: the hardware confirmed that the GT is reset.
+pub(super) fn leave() -> bool {
+    let mut st = STATE.lock();
+    let mut g = DEVICE.lock();
+    let halted = g.as_mut().is_none_or(super::gt_run::stop);
+    crate::svcdev::dri::withdraw();
+    *st = State::Waiting;
+    halted
+}
+
 fn start() -> Result<String, String> {
     let mut g = DEVICE.lock();
     let dev = g.as_mut().ok_or("no device")?;

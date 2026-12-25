@@ -63,6 +63,12 @@ fn sample_requests() -> Vec<Request> {
         Request::WindowThumbnail { window: 1, max_width: MAX_THUMBNAIL_SIDE, max_height: 1 },
         Request::SwitchWorkspace { index: 2 },
         Request::MoveToWorkspace { window: 7, index: ALL_WORKSPACES },
+        Request::WindowToOutput { window: 7, output: OutputId(2) },
+        Request::WindowBeside { window: 7, beside: 3 },
+        Request::SurfaceOnOutput { surface: s, output: OutputId(2) },
+        Request::WindowAction { window: 7, action: WindowAction::ToggleOnTop },
+        Request::WindowAction { window: 7, action: WindowAction::Move },
+        Request::WindowAction { window: 7, action: WindowAction::Resize },
         Request::CreateSurface { surface: s, role: Role::SystemDialog },
         Request::ConfigureOutputs { setup: Setup { serial: 3, arrangement: Arrangement::Single, provisional_ms: 15_000, outputs: vec![OutputSetup { output: OutputId(1), included: true, primary: true, mode: OutputMode { width: 800, height: 600, refresh_mhz: 60_000 }, scale_milli: 1000, position: (0, 0), transform: Transform::Rotate90 }] } },
         Request::ConfirmOutputs { serial: 3 },
@@ -109,12 +115,12 @@ fn sample_events() -> Vec<Event> {
         Event::SessionLocked { locked: true },
         Event::WindowList { windows: vec![] },
         Event::WindowList {
-            windows: vec![WindowEntry { app_id: "org.ultar.test.ui".into(), title: "نافذة".into(), mapped: true, shared_memory: true }],
+            windows: vec![WindowEntry { id: 3, app_id: "org.ultar.test.ui".into(), title: "نافذة".into(), mapped: true, shared_memory: true }],
         },
         Event::ShellKey { code: 125, modifiers: Modifiers(Modifiers::SUPER), serial: 9 },
         Event::WindowsChanged { windows: vec![] },
         Event::WindowsChanged {
-            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES }],
+            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES, waiting: true, on_top: true, closing: true }],
         },
         Event::KeyboardLayouts { names: vec![], active: 0 },
         Event::KeyboardLayouts { names: vec!["ar".into(), "en".into()], active: 1 },
@@ -122,9 +128,11 @@ fn sample_events() -> Vec<Event> {
         Event::WindowThumbnail { window: 3, width: 2, height: 1, data: vec![7; 8] },
         Event::WindowThumbnail { window: 3, width: 0, height: 0, data: vec![] },
         Event::Workspaces { current: 1, count: 2 },
+        Event::WindowMenu { window: 7, x: -5, y: 640 },
+        Event::FreeHalf { window: 7, half: (-640, 0, 640, 744) },
         Event::EdgeSwipe { edge: SwipeEdge::Bottom, held: true },
         Event::EdgeSwipe { edge: SwipeEdge::Side, held: false },
-        Event::OutputDetails(Box::new(OutputDetails { id: OutputId(2), connector: "eDP-1".into(), identity: OutputIdentity { manufacturer: "BOE".into(), product: 0x0abc, serial: 0, name: String::new() }, internal: true, size_mm: (344, 194), preferred: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, current: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, modes: vec![OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }] })),
+        Event::OutputDetails(Box::new(OutputDetails { id: OutputId(2), connector: "eDP-1".into(), identity: OutputIdentity { manufacturer: "BOE".into(), product: 0x0abc, serial: 0, name: String::new() }, internal: true, size_mm: (344, 194), preferred: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, current: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, modes: vec![OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }], picture: PICTURE })),
         Event::OutputSetupDone { serial: 3, outcome: SetupOutcome::Refused(SetupRefusal::Busy) },
         Event::OutputSetupDone { serial: 4, outcome: SetupOutcome::RevertedTimeout },
         Event::OutputsDetected { count: 2 },
@@ -133,6 +141,37 @@ fn sample_events() -> Vec<Event> {
 
 fn split(frame: &[u8]) -> (u16, &[u8]) {
     (u16::from_le_bytes([frame[4], frame[5]]), &frame[HEADER..])
+}
+
+const PICTURE: OutputPicture = OutputPicture {
+    brightness: Some(300),
+    primaries: Some([(655, 338), (307, 614), (154, 61), (320, 337)]),
+    gamma_centi: 220,
+    hdr_display: true,
+    hdr_plane: false,
+};
+
+/// The brightness and the colours of an output.
+fn picture_requests() -> Vec<Request> {
+    let output = OutputId(1);
+    let mut map = ColourMap {
+        matrix: [65_536, -120, 0, 0, 65_536, 0, 7, 0, 60_000],
+        curves: [[0; CURVE_SAMPLES]; 3],
+    };
+    for (i, v) in map.curves[2].iter_mut().enumerate() {
+        *v = i as u16 * 257;
+    }
+    vec![
+        Request::ConfigureBrightness {
+            output,
+            permille: 1000,
+        },
+        Request::ConfigureColour { output, map: None },
+        Request::ConfigureColour {
+            output,
+            map: Some(Box::new(map)),
+        },
+    ]
 }
 
 fn input_requests() -> Vec<Request> {
@@ -150,8 +189,17 @@ fn input_requests() -> Vec<Request> {
             delay_ms: 500,
             per_second: 25,
         },
-        Request::ConfigureIdle { screen_off_s: 300 },
-        Request::ConfigureWindows { edge_snap: false },
+        Request::ConfigureIdle(IdleTimes {
+            screen_off_s: 300,
+            dim_s: 120,
+            lock_s: 300,
+        }),
+        Request::ConfigureWindows(WindowRules::default()),
+        Request::ConfigureDwell { ms: 800 },
+        Request::KeepAwake {
+            surface: SurfaceId(3),
+            on: true,
+        },
         Request::ConfigureVisual {
             zoom: true,
             zoom_percent: 400,
@@ -174,9 +222,10 @@ fn every_request_round_trips_and_truncation_fails() {
             action: WindowAction::Back,
         },
     ];
-    let input = input_requests();
+    let input = input_requests().into_iter().chain(picture_requests());
     let bridge = [
         Request::BridgeSetSelection { mimes: mimes() },
+        Request::ClipboardPaste { serial: 77 },
         Request::BridgeReadSelection {
             mime: "image/png".into(),
         },
@@ -200,6 +249,41 @@ fn every_request_round_trips_and_truncation_fails() {
     }
     assert!(Request::decode(0, &[]).is_err());
     assert!(Request::decode(999, &[]).is_err());
+}
+
+/// Two branches had given out 80 and 81 for four requests (24.12.2026): a program that wanted
+/// the picture of a window would have kept the screen awake. Every number with a name of its own
+/// stands for one request, and none is one of those written out in the decoder.
+#[test]
+fn each_number_stands_for_one_request() {
+    let named = [
+        super::shell::PICKER_FRAME,
+        super::app_look::REQUEST_OPCODE,
+        super::ease::REQUEST_OPCODE,
+        super::clip_origin::REQUEST_OPCODE,
+        super::marks::MARK_WINDOW,
+        super::marks::SENSOR_MARKS,
+        super::capture::CAPTURE_MASKED,
+        super::front_window::REQUEST_OPCODE,
+        super::drag::REQUEST_OPCODE,
+        super::places::ASK_OPCODE,
+        super::places::PUT_OPCODE,
+        super::helper_sign::REQUEST_OPCODE,
+        super::remote::CAPTURE_WINDOW,
+        super::remote::VIEWER_INPUT,
+        super::behaviour::KEEP_AWAKE,
+        super::behaviour::CONFIGURE_DWELL,
+        super::CLIPBOARD_PASTE,
+        super::window_menu::WINDOW_TO_OUTPUT,
+        super::beside::WINDOW_BESIDE,
+        super::placed::SURFACE_ON_OUTPUT,
+    ];
+    let tree = super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST;
+    let mut seen: Vec<u16> = (1..=48).chain(56..=64).chain(tree).collect();
+    for number in named {
+        assert!(!seen.contains(&number), "{number}");
+        seen.push(number);
+    }
 }
 
 #[test]
@@ -330,7 +414,7 @@ fn limits_are_enforced_when_decoding() {
 #[test]
 fn shell_messages_refuse_bad_values() {
     // Unknown window action and display mode.
-    assert!(Request::decode(31, &[1, 0, 0, 0, 5]).is_err());
+    assert!(Request::decode(31, &[1, 0, 0, 0, 8]).is_err());
     assert!(Event::decode(41, &[2, 0]).is_err(), "unknown edge");
     assert!(Request::decode(41, &[2]).is_err(), "not a bool");
     // SetPanelHidden: surface and a strict bool, nothing less and nothing after it.
@@ -350,6 +434,9 @@ fn shell_messages_refuse_bad_values() {
     let many: Vec<ShellWindow> = (0..70)
         .map(|i| ShellWindow {
             workspace: 0,
+            waiting: false,
+            on_top: false,
+            closing: false,
             id: i,
             app_id: String::new(),
             title: String::new(),
@@ -382,6 +469,8 @@ fn rights_and_roles() {
     assert!(Rights::ALL.contains(Rights::CALL_SCREEN));
     assert!(Rights::ALL.contains(Rights::CLIPBOARD_BRIDGE));
     assert!(!Rights::SHELL.contains(Rights::CLIPBOARD_BRIDGE));
+    assert!(!Rights::SHELL.contains(Rights::CLIPBOARD_HISTORY));
+    assert!(Rights::ALL.contains(Rights::CLIPBOARD_HISTORY));
     assert_eq!(
         Role::Panel {
             edge: Edge::Top,
@@ -433,6 +522,9 @@ fn thumbnails_and_workspaces_out_of_bounds_are_refused() {
         unresponsive: false,
         output: OutputId(0),
         workspace: MAX_WORKSPACES as u8,
+        waiting: false,
+        on_top: false,
+        closing: false,
     };
     let frame = Event::WindowsChanged { windows: vec![w] }.encode().unwrap();
     assert!(

@@ -1,4 +1,4 @@
-//! The jobs for Android apps (`.apk`, stage P5 of `docs/FREMD-APPS.md`).
+//! The jobs for Android apps (`.apk`, stage P5 of `docs/archiv/FREMD-APPS.md`).
 //!
 //! 1. **Prepare** – a copy in the inbox, read by the service's APK reader in the
 //!    inspection cell ([`crate::apk`]): package, names, version, native code, the
@@ -265,11 +265,9 @@ pub fn install(
     let old = installed(state, &r.package).cloned();
     update_check(old.as_ref(), &r)?;
     step(client, req.job, Step::Confirm, 15, Vec::new());
-    if !confirm(
-        client,
-        &req.caller,
-        question(&r.label, Source::Apk, &req.choices, false),
-    )? {
+    let text = question(&r.label, Source::Apk, &req.choices, false);
+    let small = crate::memory::small_heap(&ctx.room);
+    if !confirm(client, &req.caller, crate::memory::asked(text, small))? {
         return Ok(None);
     }
     step(client, req.job, Step::Install, 40, Vec::new());

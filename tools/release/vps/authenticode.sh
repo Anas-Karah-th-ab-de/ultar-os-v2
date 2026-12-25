@@ -1,11 +1,11 @@
 # shellcheck shell=sh
 # Authenticode (UEFI Secure Boot, db key) of the release's start images on the release server
-# (docs/integration/secure-boot.md, "Release chain"; PRE-PRODUCTION-REMEDIATION-PLAN 2.1 and 2.5, audit B-07, B-11).
+# (docs/archiv/integration/secure-boot.md, "Release chain"; PRE-PRODUCTION-REMEDIATION-PLAN 2.1 and 2.5, audit B-07, B-11).
 # Sourced by sign-verity.sh (". authenticode.sh") and by its test (tools/release/test-authenticode.sh); not a program
 # of its own. Nothing is built here: the builder delivers the images, this only signs them. Needs sbsign and sbverify
 # (sbsigntool), openssl, GNU dd/head/stat; mtools for the installation medium.
 #
-# Order (docs/integration/boot-ab.md, "Start-image signature"): Authenticode FIRST, then the 256-byte start-image
+# Order (docs/archiv/integration/boot-ab.md, "Start-image signature"): Authenticode FIRST, then the 256-byte start-image
 # trailer (uverity-mk kern-sign) behind the signed PE image. The trailer then covers the certificate table, and the
 # loader hands the firmware exactly the signed PE image (pe::image_len counts the certificate table). The other
 # order breaks the start: sbsign hashes the trailer as image data and puts the certificate table behind it, the loader
@@ -18,7 +18,7 @@
 #                pkcs11 of libengine-pkcs11-openssl; SB_PKCS11_MODULE names the token's PKCS#11 module, e.g.
 #                /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so; the PIN in the URI as pin-source=file:… or asked).
 #                Needs OpenSSL 3: OpenSSL 4 removed engines, a token key is refused there with that reason
-#                Or "ext:<name>": the key stays in a key service (AWS KMS in the GitHub delivery, docs/integration/delivery.md);
+#                Or "ext:<name>": the key stays in a key service (AWS KMS in the GitHub delivery, docs/archiv/integration/delivery.md);
 #                ultar-sb-sign (tools/ultar-sb-sign; ULTAR_SB_SIGN, default /usr/local/lib/ultar-sign/ultar-sb-sign) builds
 #                the Authenticode signature itself and has only the digest signed by the program in ULTAR_SIGNER – no
 #                OpenSSL engine, works with OpenSSL 3 and 4
@@ -36,7 +36,7 @@ sb_open() {
   for t in sbsign sbverify openssl dd head stat; do command -v "$t" >/dev/null || sb_fail "$t missing (apt install sbsigntool openssl)"; done
   SB_KEY_IN=${SB_DB_KEY:-/var/lib/ultar-sign/sb/db.key}
   SB_CRT=${SB_DB_CERT:-/var/lib/ultar-sign/sb/db.crt}
-  [ -r "$SB_CRT" ] || sb_fail "no Secure Boot db certificate $SB_CRT (docs/integration/secure-boot.md, release keys)"
+  [ -r "$SB_CRT" ] || sb_fail "no Secure Boot db certificate $SB_CRT (docs/archiv/integration/secure-boot.md, release keys)"
   SB_SUBJ=$(openssl x509 -in "$SB_CRT" -noout -subject 2>/dev/null) || sb_fail "$SB_CRT is not a certificate"
   case "$SB_SUBJ" in
   *[Ll]aborator*|*[Dd]evelopment*) sb_fail "$SB_CRT is a laboratory key ($SB_SUBJ); a release is signed with the release db key" ;;
@@ -62,7 +62,7 @@ sb_open() {
     sb_engine_conf "$SB_DIR" || { sb_close; sb_fail "PKCS#11: set SB_PKCS11_MODULE to the token's module (and install libengine-pkcs11-openssl)"; }
     ;;
   *)
-    [ -r "$SB_KEY_IN" ] || sb_fail "no Secure Boot db key $SB_KEY_IN (docs/integration/secure-boot.md, release keys)"
+    [ -r "$SB_KEY_IN" ] || sb_fail "no Secure Boot db key $SB_KEY_IN (docs/archiv/integration/secure-boot.md, release keys)"
     if ! grep -q -e '-----BEGIN ENCRYPTED PRIVATE KEY-----' -e '^Proc-Type: 4,ENCRYPTED' "$SB_KEY_IN"; then
       sb_close
       sb_fail "$SB_KEY_IN is not encrypted with a passphrase; a release db key is (B-11, tools/secureboot/sb.sh keys)"

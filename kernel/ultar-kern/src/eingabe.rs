@@ -31,7 +31,7 @@ static NEU: AtomicBool = AtomicBool::new(false);
 static MX: AtomicI32 = AtomicI32::new(-1);
 static MY: AtomicI32 = AtomicI32::new(-1);
 static MT: AtomicI32 = AtomicI32::new(0);
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 static MRAD: AtomicI32 = AtomicI32::new(0);
 static MEREIGNIS: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// Diagnose: Ereignisse, die keinen Platz in der Schlange eines Lesers fanden
@@ -344,6 +344,10 @@ pub fn ioctl(art: u8, req: u64) -> Option<alloc::vec::Vec<u8>> {
     crate::input::ioctl(art, req)
 }
 
+/// Asks and sets the brightness of the monitor behind a frame buffer (`drivers/intel_display/helligkeit.rs`).
+pub const FBIO_ULTAR_BRIGHTNESS: u64 = 0x5546_4201;
+pub const FBIO_ULTAR_BRIGHTNESS_SET: u64 = 0x5546_4202;
+
 /// ioctl auf dem Bildspeicher `idx` (FBIOGET/FBIOPUT_VSCREENINFO, FSCREENINFO, VBLANK); None = unbekannt
 pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
     let fb = crate::grafik::fb(idx)?;
@@ -368,6 +372,9 @@ pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
             Some(v)
         }
         0x4611 => crate::grafik::fb_blank(idx, arg),
+        // Ultar: the monitor's brightness, two `u32` (now, most); set: the value itself. Without such a control: ENOTTY
+        FBIO_ULTAR_BRIGHTNESS => crate::grafik::helligkeit(idx).map(|(now, most)| [u32::from(now), u32::from(most)].iter().flat_map(|w| w.to_le_bytes()).collect()),
+        FBIO_ULTAR_BRIGHTNESS_SET => crate::grafik::helligkeit_setzen(idx, arg).then(alloc::vec::Vec::new),
         0x4606 => Some(alloc::vec::Vec::new()),
         _ => None,
     }
@@ -384,24 +391,23 @@ pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
     // SAFETY: `fb` is a framebuffer the display layer mapped (identity, `grafik::fb`) of
     // `stride * height * 4` bytes; `off + n` stays inside (clamped above).
     unsafe { core::ptr::copy_nonoverlapping(daten.as_ptr(), (fb.base + off) as *mut u8, n) };
-    if idx == 0 {
-        crate::drivers::virtio_gpu::wrote(off, n as u64, u64::from(fb.stride) * 4);
-    }
+    crate::drivers::virtio_gpu::wrote(idx, off, n as u64, u64::from(fb.stride) * 4);
     n as i64
 }
 
-/// aus dem Bildspeicher lesen (pread ab Versatz) – Bildschirmfoto für den Entwickler-Zugang und den System-Assistenten
-pub fn fb_lesen(idx: u8, off: u64, n: usize) -> alloc::vec::Vec<u8> {
-    let Some(fb) = crate::grafik::fb(idx) else { return alloc::vec::Vec::new() };
+/// aus dem Bildspeicher lesen (pread ab Versatz) – Bildschirmfoto für den Entwickler-Zugang und den System-Assistenten.
+/// `None`: kein Speicher für die Kopie (ein ganzes Bild sind bis zu 32 MiB).
+pub fn fb_lesen(idx: u8, off: u64, n: usize) -> Option<alloc::vec::Vec<u8>> {
+    let Some(fb) = crate::grafik::fb(idx) else { return Some(alloc::vec::Vec::new()) };
     let groesse = (fb.stride as u64) * (fb.height as u64) * 4;
     if off >= groesse {
-        return alloc::vec::Vec::new();
+        return Some(alloc::vec::Vec::new());
     }
     let n = (n as u64).min(groesse - off) as usize;
-    let mut v = alloc::vec![0u8; n];
+    let mut v = crate::mem::try_vec(n)?;
     // SAFETY: as in `fb_schreiben`: `off + n` lies inside the mapped framebuffer, `v` holds `n` bytes.
     unsafe { core::ptr::copy_nonoverlapping((fb.base + off) as *const u8, v.as_mut_ptr(), n) };
-    v
+    Some(v)
 }
 
 /// Ereignisse einspeisen (write auf /dev/input/eventN wie unter Linux): Fernsteuerung über den Entwickler-Zugang.

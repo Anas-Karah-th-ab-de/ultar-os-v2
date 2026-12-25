@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A computer that starts without a screen (OFFEN-PLAN 3.26, docs/integration/anzeige-treiber.md "Ohne Bildschirm"),
+# A computer that starts without a screen (OFFEN-PLAN 3.26, docs/archiv/integration/anzeige-treiber.md "Ohne Bildschirm"),
 # with ersatzbild (kernel/ultar-kern/user/ersatzbild.c). Three runs, QEMU always with -display none:
 #  1. no graphics card at all (-vga none): the kernel sets up a stand-in of 1920x1080 in memory – /dev/fb0 and the
 #     input nodes exist, a program's picture can be read back, it has one mode and cannot be mapped;
@@ -25,12 +25,11 @@ QARGS="-vga none" q "$IMG" "/bin/ersatzbild start" "zeige /proc/ultar/anzeige" "
 want "$LOG.1" "[anzeige] kein Bildschirm: Ersatzanzeige 1920x1080" "no graphics card: the stand-in is set up"
 want "$LOG.1" "ERSATZBILD-START: ALLES OK" "no graphics card: /dev/fb0 works"
 
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-anzeigetreiber --target x86_64-unknown-linux-gnu \
-  --target-dir "${ANZEIGE_TREIBER_TARGET:-$WORK/target}" || { echo "FAIL  ohne-bildschirm: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin ohne-bildschirm "${ANZEIGE_TREIBER_TARGET:-$WORK/target}" -p ultar-anzeigetreiber
 cp "$IMG" "$WORK/esp.img"; mmd -i "$WORK/esp.img" ::/ultar 2>/dev/null || true
 printf '1af4:1050\n' > "$WORK/treiberprozess"
 mcopy -o -i "$WORK/esp.img" "$WORK/treiberprozess" ::/ultar/treiberprozess
-mcopy -o -i "$WORK/esp.img" "${ANZEIGE_TREIBER_TARGET:-$WORK/target}/x86_64-unknown-linux-gnu/release/ultar-anzeigetreiber" ::/bin/
+mcopy -o -i "$WORK/esp.img" "$BIN/ultar-anzeigetreiber" ::/bin/
 MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" MONITOR="$WORK/mon" \
   QARGS="-vga none -device virtio-gpu-pci,iommu_platform=on -monitor unix:$WORK/mon,server,nowait" \

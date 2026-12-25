@@ -5,10 +5,15 @@ use super::{Run, RUN};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
+use ultar_bus::messages::launcher::{PersonFront, PersonOutcome, PERSON_CALL_SECONDS};
+use ultar_bus::Client;
 
 /// The administrator of the Store's part and the password (digits: the same keys in every layout;
 /// a throw-away value of this test, as in `desktoptest`).
 const ADMIN: (&str, &str) = ("tester", "739104826153");
+/// The person's user id (the first the account service gives).
+const PERSON: u32 = 1000;
 /// The user the authentication service runs as.
 const AUTHD_UID: u32 = 813;
 const SESSIOND_UID: u32 = 820;
@@ -16,7 +21,7 @@ const SESSIOND_UID: u32 = 820;
 impl Run {
     /// Whether a part runs in which the system dialog asks an administrator.
     pub(super) fn asks(&self) -> bool {
-        self.publisher.is_some() || self.behind
+        self.publisher.is_some() || self.behind || self.foreign
     }
 
     /// What the parts that ask need before the start: the publisher's key, the administrator.
@@ -71,6 +76,21 @@ impl Run {
         ultar_svckit::store::save(&dir.join("sessions"), &sessions)
             .map_err(|e| format!("session {e}"))?;
         own_tree(&dir, SESSIOND_UID).map_err(|e| format!("session {e}"))
+    }
+}
+
+/// Apps belong to somebody's session (OFFEN-PLAN 1.6): the person of this run signs in, as the
+/// session service would have it.
+pub fn sign_in(admin: &Client) -> Result<(), String> {
+    let person = PersonFront {
+        user: ADMIN.0.into(),
+        uid: Some(PERSON),
+        owner: Some(PERSON),
+    };
+    let wait = Duration::from_secs(PERSON_CALL_SECONDS);
+    match admin.call(&person, wait).map(|r| r.outcome) {
+        Ok(PersonOutcome::Done) => Ok(()),
+        other => Err(format!("sign in: {other:?}")),
     }
 }
 

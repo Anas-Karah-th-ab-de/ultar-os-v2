@@ -9,6 +9,16 @@ editor.undo = Rückgängig
 editor.redo = Wiederholen
 editor.status = Zeile {line}, Spalte {col}
 editor.saved = „{name}“ gespeichert
+editor.saving = „{name}“ wird gespeichert …
+editor.saving.close = „{name}“ wird gespeichert, danach wird geschlossen …
+editor.saving.many = {count ->
+    [one] Eine Datei wird gespeichert …
+   *[other] {count} Dateien werden gespeichert …
+}
+editor.saving.many.close = {count ->
+    [one] Eine Datei wird gespeichert, danach wird geschlossen …
+   *[other] {count} Dateien werden gespeichert, danach wird geschlossen …
+}
 editor.save_failed = „{name}“ ließ sich nicht speichern: {reason}
 editor.open_failed = Die Datei ließ sich nicht öffnen: {reason}
 editor.too_big = Die Datei ist zu groß, um sie hier zu öffnen (Grenze {mb} MB)
@@ -39,13 +49,6 @@ editor.find.replace_all = Alle ersetzen
 editor.find.replaced = Ersetzt: {n}
 editor.find.count = Treffer: {n}
 editor.spell = Rechtschreibung
-editor.spell.title = Rechtschreibung
-editor.spell.unknown = Nicht im Wörterbuch: {word}
-editor.spell.no_suggestion = Kein Vorschlag
-editor.spell.ignore = Ignorieren
-editor.spell.skip = Überspringen
-editor.spell.missing = Keine Wörterbücher installiert
-editor.spell.done = Rechtschreibprüfung beendet
 editor.outside.title = „{name}“ wurde inzwischen geändert
 editor.outside.message = Ein anderes Programm hat die Datei geschrieben, nachdem sie hier geöffnet wurde. Überschreiben verwirft diese Änderungen; eine Kopie lässt die Datei, wie sie ist.
 editor.outside.overwrite = Überschreiben
@@ -59,5 +62,15 @@ editor.recover.message = Es gibt eine Kopie mit Änderungen, die nicht gespeiche
 editor.recover.ok = Wiederherstellen
 editor.recover.discard = Kopie verwerfen
 editor.recover.done = Ungespeicherte Änderungen wiederhergestellt
+
+# Reiter und Sitzung (Tafel EditorTabs, OFFEN-PLAN 11.2)
+editor.tab.new = Neuer Reiter
+editor.tab.close = „{name}“ schließen
+editor.tab.all = Alle Reiter
+editor.tab.unsaved = {name}, nicht gespeichert
+editor.tab.full = Mehr als {n} Dokumente lassen sich hier nicht zugleich öffnen
+editor.ask.many.title = Änderungen speichern?
+editor.ask.many.save = Alle speichern
+editor.session.gone = Nicht wieder geöffnet: {names}
 
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

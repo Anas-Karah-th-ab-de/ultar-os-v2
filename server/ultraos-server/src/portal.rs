@@ -1,4 +1,4 @@
-//! Ultar accounts through the company portal `code-craft.tech/portal` (`docs/PORTAL-KONTO.md`).
+//! Ultar accounts through the company portal `code-craft.tech/portal` (`docs/archiv/PORTAL-KONTO.md`).
 //!
 //! The portal is the sign-in service: an Ultar account belongs to one **customer** account of the
 //! portal, its e-mail is mandatory. Staff accounts of the portal are never Ultar accounts.
@@ -290,9 +290,8 @@ pub async fn sign_in(
         |r| r.get(0),
     )?;
     tracing::info!(event = "portal_sign_in", linked);
-    let token =
-        crate::auth::issue_token_epoch(&st.secret, account_id, accounts::TOKEN_TTL_SECS, epoch)
-            .ok_or(ApiError::Internal)?;
+    let token = crate::auth::issue_session(&st.secret, account_id, accounts::TOKEN_TTL_SECS, epoch)
+        .ok_or(ApiError::Internal)?;
     Ok(Json(json!({
         "account_id": account_id,
         "token": token,

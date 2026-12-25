@@ -240,6 +240,38 @@ fn only_the_acknowledgement_of_our_syn_ends_the_handshake() {
     assert!(!crate::completes_handshake(false, 1001, 1001), "no ACK bit");
 }
 
+#[test]
+fn a_window_counts_only_with_an_acknowledgement_of_what_is_in_flight() {
+    let (una, nxt) = (u32::MAX - 10, 20);
+    assert!([una, u32::MAX, 0, 20].iter().all(|&a| crate::ack_fits(a, una, nxt)));
+    assert!([una - 1, 21, 1 << 31, 1 << 30].iter().all(|&a| !crate::ack_fits(a, una, nxt)));
+    assert!(crate::ack_fits(7, 7, 7) && !crate::ack_fits(8, 7, 7), "nothing in flight");
+}
+
+#[test]
+fn an_acknowledgement_nobody_can_make_is_found_out() {
+    let (una, nxt) = (u32::MAX - 10, 20);
+    let known = |ack| crate::ack_known(ack, una, nxt, 100);
+    assert!([una, 0, 20, una - 100].iter().all(|&a| known(a)));
+    assert!([21, una - 101, 1 << 30, 1 << 31, 3 << 30].iter().all(|&a| !known(a)));
+}
+
+/// Half a megabyte was acknowledged while the window of the peer closed: a segment it sent before,
+/// with data, is overtaken and comes now. It is a real one.
+#[test]
+fn an_overtaken_acknowledgement_counts_while_the_window_closes() {
+    let (mut widest, una, nxt) = (crate::Widest::default(), 500_000, 500_001);
+    assert!(!widest.knows(una - 100_000, una, nxt, 0), "never had such a window");
+    assert!(widest.knows(una, una, nxt, 1 << 20) && widest.knows(0, una, nxt, 0));
+    assert!(!widest.knows(una.wrapping_sub((1 << 20) + 1), una, nxt, 0));
+}
+
+#[test]
+fn a_question_whether_we_live_stands_one_before_what_comes_next() {
+    assert!(crate::asks_again(999, 1000) && crate::asks_again(u32::MAX, 0));
+    assert!(!crate::asks_again(1000, 1000) && !crate::asks_again(998, 1000));
+}
+
 /// The checksum as RFC 1071 describes it, word by word: what [`checksum`] must agree with.
 fn slow_sum(bytes: &[u8]) -> u16 {
     let mut s = 0u32;
@@ -360,4 +392,23 @@ fn segments_too_big_for_the_way_go_out_again_without_a_smaller_window() {
     assert_eq!(c.acked(1_240, 2_480), Act::Resend);
     assert_eq!(c.acked(12_120, 14_600), Act::Nothing);
     assert!(!c.recovering());
+}
+
+/// Before the first acknowledgement nothing is lost and nothing went out again, whichever number the
+/// connection begins with (found by the fuzz target `tcp`: with 2^31 no byte could be sent).
+#[test]
+fn the_first_flight_counts_right_wherever_the_numbers_begin() {
+    use crate::loss::{Flight, Loss};
+    for una in [0, 1, (1 << 31) - 1, 1 << 31, (1 << 31) + 1, u32::MAX - 999, u32::MAX] {
+        for sack in [false, true] {
+            let mut loss = Loss::new(1 << 20);
+            loss.agree(sack);
+            let flight = |bytes: u32| Flight { una, end: una.wrapping_add(bytes), smss: 1448 };
+            let first = loss.room(&flight(0), 65_535);
+            assert!(first >= 1448, "{una:#x}: room for {first}");
+            assert_eq!(loss.pipe(&flight(2896)), 2896, "{una:#x}");
+            assert_eq!(loss.room(&flight(1448), 65_535), first - 1448, "{una:#x}");
+            assert_eq!(loss.next(&flight(2896)), None, "{una:#x}");
+        }
+    }
 }

@@ -3,13 +3,17 @@
 //! the world outside (compositor, services); it never draws.
 
 mod bar;
+mod beside;
+mod clips;
 mod desk;
 mod desk_items;
+mod follow;
 mod grid;
 mod handoff;
 mod helper;
 mod history;
 mod keys;
+mod leave;
 mod media;
 mod menus;
 mod network;
@@ -20,9 +24,11 @@ mod signs_menu;
 mod sound;
 mod start;
 mod system_menu;
+mod window_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
 pub use desk_items::{item as icon_item, HOME_URI};
+pub use leave::open_apps;
 pub use menus::{open_menu, MenuKind, MENU_KEYBOARD_SETTINGS};
 pub use render::{build_bar, build_popup, status_icons, Popup};
 pub use shapes::{bar_panel, build_second, second_panel};
@@ -74,6 +80,16 @@ pub enum Effect {
     /// Keep the bar's pinned apps beside the shell (they are already in the state;
     /// OFFEN-PLAN 1.9).
     BarPins,
+    /// Put a window on a workspace, or on all of them.
+    ToWorkspace(u32, u8),
+    /// Put a window on another display.
+    ToDisplay(u32, ultar_surface::proto::OutputId),
+    /// The first window fills the half beside the second one.
+    Beside(u32, u32),
+    /// Put an entry of the clipboard's history where the person was typing.
+    PasteClip(u32),
+    /// Keep the pinned entries of the clipboard's history beside the shell.
+    KeepClips,
     /// Open a file with its default app (the launcher resolves the URI); none installed for
     /// it is said in a notice.
     OpenFile {
@@ -84,7 +100,7 @@ pub enum Effect {
     },
 }
 
-/// What an app start opens (`launcher.start` version 2, docs/integration/ultar-launcher.md):
+/// What an app start opens (`launcher.start` version 2, docs/archiv/integration/ultar-launcher.md):
 /// a place of the app as one URI of a scheme its manifest declares, or another window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opening {
@@ -92,6 +108,9 @@ pub struct Opening {
     pub uri: Option<String>,
     /// Another window even when the app runs.
     pub new_window: bool,
+    /// The compositor's sign of the click that asked for it: a start that is made again
+    /// (`app/desktop/relaunch.rs`) keeps it.
+    pub token: Option<u64>,
 }
 
 impl Opening {
@@ -104,7 +123,7 @@ impl Opening {
     pub fn uri(uri: impl Into<String>) -> Opening {
         Opening {
             uri: Some(uri.into()),
-            new_window: false,
+            ..Opening::default()
         }
     }
 
@@ -122,8 +141,8 @@ impl Opening {
     /// Another window of the app.
     pub fn new_window() -> Opening {
         Opening {
-            uri: None,
             new_window: true,
+            ..Opening::default()
         }
     }
 }
@@ -210,6 +229,8 @@ pub struct Shell {
     /// a start the launcher answers with „running already“ then meets a program that is ending
     /// or hangs, not one that is still starting.
     pub closed_apps: Vec<String>,
+    /// When a row was last taken out of a list by its "Forget" (`sheets::forgets`).
+    pub forgot: Option<std::time::Instant>,
 }
 
 impl std::fmt::Debug for Shell {
@@ -236,6 +257,7 @@ impl Shell {
             clock_shown: 0,
             desk_peek: Vec::new(),
             closed_apps: Vec::new(),
+            forgot: None,
         }
     }
 
@@ -246,6 +268,21 @@ impl Shell {
         if self.d.open != before {
             self.anchor = x.map(|x| (self.d.open, x));
         }
+    }
+
+    /// The person wants the menu of a window, at a point of the desktop.
+    pub fn on_window_menu(&mut self, window: u32, at: (i32, i32)) -> Outcome {
+        window_menu::wanted(self, window, at)
+    }
+
+    /// The person docked a window to one half of a display; the other one is free.
+    pub fn on_free_half(&mut self, half: crate::model::beside::Half) -> Outcome {
+        beside::free(self, half)
+    }
+
+    /// Something was copied: the clipboard's history takes it in.
+    pub fn on_copied(&mut self, content: crate::model::clips::Content) -> Outcome {
+        clips::copied(self, content)
     }
 
     /// Now in local time (the start of the epoch if the clock is off the calendar).
@@ -351,6 +388,15 @@ impl Shell {
                 if let Some(out) = sound::on_popup(self, target, kind) {
                     return out;
                 }
+                if let Some(out) = leave::on_popup(self, target, kind) {
+                    return out;
+                }
+                if let Some(out) = clips::on_popup(self, target, kind) {
+                    return out;
+                }
+                if let Some(out) = beside::on_popup(self, target, kind) {
+                    return out;
+                }
                 match handoff::on_popup(self, target, kind) {
                     Some(out) => out,
                     None => sheets::on_popup(self, target, kind),
@@ -364,6 +410,8 @@ impl Shell {
     pub fn on_surface(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match target {
             Target::Trash
+            | Target::Drive(_)
+            | Target::MoreDrives
             | Target::Start
             | Target::Overview
             | Target::AllApps
@@ -388,7 +436,8 @@ impl Shell {
             .map(|w| w.id)
             .collect();
         crate::model::apps::closed_apps(&mut self.closed_apps, &self.d.windows, &windows);
-        self.d.windows = windows;
+        out.effects.extend(history::windows_opened(self, &windows));
+        self.following(|s| s.d.windows = windows);
         if self.d.open == Open::Overview && !fresh.is_empty() {
             out.effects
                 .push(crate::view::overview::thumbnails(&self.d, &fresh));
@@ -420,8 +469,12 @@ impl Shell {
     }
 
     /// A key the open popup did not use (Esc, Enter, Super+P inside the panel).
-    pub fn on_popup_key(&mut self, key: &ultar_ui::event::Key) -> Outcome {
-        keys::on_popup_key(self, key)
+    pub fn on_popup_key(
+        &mut self,
+        key: &ultar_ui::event::Key,
+        focused: Option<&Target>,
+    ) -> Outcome {
+        keys::on_popup_key(self, key, focused)
     }
 
     /// The secondary button or the menu key on a bar node.
@@ -465,6 +518,16 @@ impl Shell {
         handoff::toast_action(self, act)
     }
 
+    /// The cross of a notification: it goes here and at the notification service; on what the
+    /// helper proposes it is "Not now".
+    pub fn note_closed(&mut self, id: u64) -> crate::model::services::Call {
+        let suggestion = (id == crate::model::suggest::NOTE)
+            .then(|| crate::model::suggest::answered(&mut self.d, None))
+            .flatten();
+        self.d.notes.dismiss(id);
+        suggestion.unwrap_or(crate::model::services::Call::NoteDismiss(id))
+    }
+
     /// A notification's button was pressed: the shell's own notice opens its place (a
     /// plugged-in drive) in Files; a service notification's button goes back to the sender.
     pub fn note_action(&mut self, id: u64, index: u8) -> Outcome {
@@ -472,11 +535,24 @@ impl Shell {
             return Outcome::none();
         };
         if crate::model::calls::is_call_note(id) {
+            if action == crate::model::calls::OUTPUT {
+                return sound::next_output(self);
+            }
             let d = &mut self.d;
             return match d.calls.pressed(id, &action, &mut d.notes) {
                 Some(call) => Outcome::effect_and_close(Effect::Service(call)),
                 None => Outcome::none(),
             };
+        }
+        // the windows that stay open at a sign-out, restart or power off (`model/leave.rs`)
+        if self.d.leave_pressed(&action) {
+            return Outcome::surfaces();
+        }
+        if id == crate::model::suggest::NOTE {
+            let call = crate::model::suggest::answered(&mut self.d, Some(&action));
+            return call.map_or_else(Outcome::none, |c| {
+                Outcome::effect_and_close(Effect::Service(c))
+            });
         }
         if own_note(id) {
             self.d.notes.dismiss(id);
@@ -486,9 +562,17 @@ impl Shell {
                 open: Opening::uri(action),
             })
         } else {
-            Outcome::effect(Effect::Service(crate::model::services::Call::NoteAction(
-                id, action,
-            )))
+            self.d.notes.press(id);
+            let told = Effect::Service(crate::model::services::Call::NoteAction(id, action));
+            match self.d.notes.opens(id, index as usize) {
+                // "Open": as a click on the app; the sender is told, too
+                Some(app) => {
+                    let mut out = sheets::open_app(self, &app);
+                    out.effects.push(told);
+                    out
+                }
+                None => Outcome::effect(told),
+            }
         }
     }
 }

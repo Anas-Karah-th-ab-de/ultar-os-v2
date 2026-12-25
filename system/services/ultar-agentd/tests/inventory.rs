@@ -1,4 +1,4 @@
-//! The inventory of the helper's tools (docs/integration/ultar-agentd.md, "Werkzeug-Inventar"):
+//! The inventory of the helper's tools (docs/archiv/integration/ultar-agentd.md, "Werkzeug-Inventar"):
 //! every tool of the list is used once, by the helper's own code, on a real broker that runs the
 //! **shipped** bus policy, against stand-ins for the services. A tool that is listed but not
 //! connected, or whose call the policy refuses, fails here – and a new tool without a line in
@@ -9,15 +9,17 @@ mod log_sink;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use ultar_agentd::approval::ADMINISTRATIVE;
 use ultar_agentd::toolbox::BusTools;
 use ultar_agentd::tools::{Call, Limits, Risk, Toolbox, TOOLS};
 use ultar_agentd::untrusted::confirm_reason;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::doc_actions::Told;
+use ultar_bus::messages::office::{Describe, Described, Description, Reply, ToolList};
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListReply, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
 };
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::{AskConsent, AuthResult, Authenticate};
 use ultar_bus::{Call as _, ErrorCode, Identity, Pattern, Policy, Text};
 use ultar_svckit::testkit::World;
 
@@ -46,7 +48,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 90] = [
+const LINES: [Line; 93] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_search", &[("words", "x")], C("store.search")),
@@ -100,6 +102,11 @@ const LINES: [Line; 90] = [
     ),
     ("app_templates", &[], C("appbuilder.app_templates")),
     ("app_show", &[("project", APP)], C("appbuilder.app_show")),
+    (
+        "test_app",
+        &[("address", "127.0.0.1:81")],
+        C("apptest.start"),
+    ),
     ("workshop", &[], Loop),
     ("code_start", &[("name", "x")], C("codewerk.act")),
     ("code_files", &[("project", APP)], C("codewerk.act")),
@@ -180,7 +187,8 @@ const LINES: [Line; 90] = [
     ("mute", &[("on", "true")], C("audio.set_mute")),
     ("media", &[("button", "next")], C("media.next")),
     ("screenshot", &[], C("capture.screenshot")),
-    ("see_screen", &[], C("capture.text")),
+    ("see_screen", &[], C("capture.region")),
+    ("see_part", &[("where", "pointer")], C("capture.at")),
     ("lock", &[], C("lock.lock")),
     ("notifications", &[], C("notify.list")),
     ("dismiss_notification", &[("id", "1")], C("notify.dismiss")),
@@ -218,6 +226,7 @@ const LINES: [Line; 90] = [
         C("pdf.look"),
     ),
     ("find_documents", &[("words", "x")], C("pdf.find")),
+    ("find_files", &[("name", "a.pdf")], C("pdf.files")),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],
@@ -297,6 +306,8 @@ fn policy() -> String {
 struct Seen {
     calls: Mutex<Vec<String>>,
     dialogs: Mutex<Vec<String>>,
+    /// Those of them that asked for an administrator's password.
+    passwords: Mutex<Vec<String>>,
     yes: AtomicBool,
 }
 
@@ -323,6 +334,20 @@ fn panels() -> ListReply {
     }
 }
 
+/// The office suite's tools as it describes them: what replaces changes, everything fits.
+fn described(asked: &Describe) -> Description {
+    let one = |name: &String| Described {
+        name: name.clone(),
+        changes: name.contains("replace"),
+        document: true,
+        about: String::new(),
+        schema: "{}".to_owned(),
+    };
+    Description {
+        tools: asked.tools.iter().map(one).collect(),
+    }
+}
+
 /// The stand-ins: every call is noted; what a tool needs an answer to for going on is answered,
 /// everything else is refused (the tool then fails – it got through, that is what counts here).
 fn serve(world: &World, seen: &Arc<Seen>) {
@@ -331,8 +356,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         world.serve("system.stand_in", service, move |request| {
             let call = format!("{service}.{}", request.method());
             if service == "sysdialog" {
-                if let Ok(ask) = request.decode::<Authenticate>() {
+                if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
                     let tool = ask.subject.as_ref().map(|s| s.tool.clone());
+                    if request.method() == Authenticate::METHOD {
+                        seen.passwords.lock().unwrap().extend(tool.clone());
+                    }
                     seen.dialogs.lock().unwrap().extend(tool);
                     let answer = match seen.yes.load(Ordering::SeqCst) {
                         true => AuthResult::Authorized,
@@ -346,7 +374,12 @@ fn serve(world: &World, seen: &Arc<Seen>) {
             let _ = match call.as_str() {
                 "settings.list" => request.reply(&panels()),
                 "pdf.look" | "sheet.look" | "doc.look" => request.reply(&Told::done("text")),
-                "office.tools" => request.reply(&ultar_bus::messages::office::ToolList::default()),
+                "office.tools" => request.reply(&ToolList::default()),
+                "office.describe" => {
+                    let answer = described(&request.decode().unwrap());
+                    request.reply(&answer)
+                }
+                "office.read" => request.reply(&Reply::default()),
                 "appbuilder.check_project" => {
                     request.reply(&ultar_bus::messages::appbuilder::ProjectReport::default())
                 }
@@ -364,7 +397,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     let dir = world.subdir("kept");
     let files = vec!["files".to_owned()];
     let shelf = ultar_agentd::usual::Shelf::open(&dir);
-    shelf.keep("Work", files).unwrap();
+    shelf.keep("Work", files, Vec::new()).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,
@@ -378,6 +411,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
         stop: Arc::new(AtomicBool::new(false)),
         audit: ultar_agentd::audit::Audit::to_logd(&log.path),
         undo: None,
+        sofar: Default::default(),
     };
     check(&tools, &seen);
 }
@@ -407,6 +441,8 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
         seen.yes.store(true, Ordering::SeqCst);
         for line in &LINES {
             seen.calls.lock().unwrap().clear();
+            // (the stand-ins fail most of them; each is a request of its own)
+            tools.sofar.vain.store(0, Ordering::SeqCst);
             let done = match line.2 {
                 Loop | T(_) => None,
                 _ => Some(tools.run(&call_of(line))),
@@ -457,9 +493,18 @@ fn without_a_yes_no_confirmed_tool_reaches_its_service() {
                 assert_ne!(tool.risk, Risk::Reads, "{}", tool.name);
                 seen.calls.lock().unwrap().clear();
                 seen.dialogs.lock().unwrap().clear();
+                seen.passwords.lock().unwrap().clear();
                 let (outcome, told) = tools.run(&call);
                 assert_eq!(outcome, StepOutcome::NotConfirmed, "{}: {told}", tool.name);
                 assert_eq!(*seen.dialogs.lock().unwrap(), [tool.name]);
+                // a password only for what an administrator decides
+                let password = !seen.passwords.lock().unwrap().is_empty();
+                assert_eq!(
+                    password,
+                    ADMINISTRATIVE.contains(&tool.name),
+                    "{}",
+                    tool.name
+                );
                 let calls = seen.calls.lock().unwrap();
                 assert!(
                     !calls.iter().any(|c| c == wanted),
@@ -485,11 +530,42 @@ fn an_unconnected_name_reaches_nobody() {
 }
 
 #[test]
-fn authenticate_is_the_only_way_to_the_dialog() {
+fn two_questions_are_the_only_ways_to_the_dialog() {
     let shipped = Policy::from_toml_str(SHIPPED).unwrap();
     let helper = Identity::new("system.agentd").unwrap();
-    assert!(shipped.may_call(&helper, Authenticate::SERVICE, Authenticate::METHOD));
+    let may = |method: &str| shipped.may_call(&helper, Authenticate::SERVICE, method);
+    assert!(may(Authenticate::METHOD) && may(AskConsent::METHOD));
+    for other in [
+        "permission",
+        "memory_forget",
+        "doc_sign",
+        "print",
+        "handoff",
+    ] {
+        assert!(!may(other), "{other}");
+    }
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));
+}
+
+/// The lists of the model test (`examples/modelltest*.tsv`) name tools the helper has, and the
+/// right way of today: until 2026-12-25 a sum done with `calculate` counted as wrong there.
+#[test]
+fn the_lists_of_the_model_test_name_the_tools_of_today() {
+    let lists = [
+        include_str!("../examples/modelltest-cases.tsv"),
+        include_str!("../examples/modelltest-schwer.tsv"),
+    ];
+    let lines = lists.iter().flat_map(|l| l.lines());
+    // (a line `# ar` says which language follows)
+    for line in lines.filter(|l| !l.is_empty() && !l.starts_with("# ")) {
+        let [request, tools, _] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("three columns: {line}");
+        };
+        for tool in tools.split('|') {
+            let known = tool == "-" || TOOLS.iter().any(|t| t.name == tool);
+            assert!(known, "{request}: {tool:?}");
+        }
+    }
 }
 
 /// Media, power, session and notifications answer only callers the shipped rules mark as
@@ -507,7 +583,8 @@ fn the_shipped_rules_let_the_services_accept_the_helper() {
             "{service}.system"
         );
     }
-    // and never more than its own narrow list
+    // and never more than its own narrow list (that an account was removed it only hears)
+    let calls = &rule[rule.find("\ncall ").unwrap()..];
     for wide in [
         "settings.admin",
         "\"settings.*\"",
@@ -517,6 +594,6 @@ fn the_shipped_rules_let_the_services_accept_the_helper() {
         "launcher.grant",
         "notify.invoke",
     ] {
-        assert!(!rule.contains(wide), "{wide}");
+        assert!(!calls.contains(wide), "{wide}");
     }
 }

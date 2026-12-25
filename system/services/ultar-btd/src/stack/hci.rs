@@ -2,6 +2,8 @@
 //! Linux HCI user channel and a UART controller carry. Every input is hostile: every
 //! length is checked, nothing is trusted to be in range, unknown events are kept as such.
 
+pub mod op;
+
 /// H4 packet types.
 pub const H4_CMD: u8 = 0x01;
 /// ACL data.
@@ -27,6 +29,17 @@ impl Addr {
             bytes,
             random: false,
         }
+    }
+
+    /// A resolvable private address: the device changes it every few minutes, and only who has
+    /// its identity key knows whose it is (Core Vol 6 Part B §1.3.2.2).
+    pub const fn private(&self) -> bool {
+        self.random && self.bytes[5] >> 6 == 0b01
+    }
+
+    /// An address the device keeps: a public or a static random one.
+    pub const fn fixed(&self) -> bool {
+        !self.random || self.bytes[5] >> 6 == 0b11
     }
 
     /// `AA:BB:CC:DD:EE:FF` (most significant first), `/r` appended for random.
@@ -71,52 +84,6 @@ impl Addr {
         }
         out
     }
-}
-
-/// Command opcodes (OGF << 10 | OCF).
-pub mod op {
-    #![allow(missing_docs)]
-    pub const INQUIRY: u16 = 0x0401;
-    pub const INQUIRY_CANCEL: u16 = 0x0402;
-    pub const CREATE_CONNECTION: u16 = 0x0405;
-    pub const DISCONNECT: u16 = 0x0406;
-    pub const ACCEPT_CONNECTION: u16 = 0x0409;
-    pub const REJECT_CONNECTION: u16 = 0x040A;
-    pub const LINK_KEY_REPLY: u16 = 0x040B;
-    pub const LINK_KEY_NEG_REPLY: u16 = 0x040C;
-    pub const PIN_CODE_NEG_REPLY: u16 = 0x040E;
-    pub const AUTH_REQUESTED: u16 = 0x0411;
-    pub const SET_CONN_ENCRYPTION: u16 = 0x0413;
-    pub const REMOTE_NAME_REQUEST: u16 = 0x0419;
-    pub const REMOTE_NAME_REQUEST_CANCEL: u16 = 0x041A;
-    pub const IO_CAPABILITY_REPLY: u16 = 0x042B;
-    pub const USER_CONFIRM_REPLY: u16 = 0x042C;
-    pub const USER_CONFIRM_NEG_REPLY: u16 = 0x042D;
-    pub const USER_PASSKEY_REPLY: u16 = 0x042E;
-    pub const USER_PASSKEY_NEG_REPLY: u16 = 0x042F;
-    pub const IO_CAPABILITY_NEG_REPLY: u16 = 0x0434;
-    pub const SET_EVENT_MASK: u16 = 0x0C01;
-    pub const RESET: u16 = 0x0C03;
-    pub const WRITE_SCAN_ENABLE: u16 = 0x0C1A;
-    pub const WRITE_INQUIRY_MODE: u16 = 0x0C45;
-    pub const WRITE_SSP_MODE: u16 = 0x0C56;
-    pub const WRITE_LE_HOST_SUPPORTED: u16 = 0x0C6D;
-    pub const WRITE_SC_HOST_SUPPORT: u16 = 0x0C7A;
-    pub const READ_LOCAL_VERSION: u16 = 0x1001;
-    pub const READ_BD_ADDR: u16 = 0x1009;
-    pub const READ_BUFFER_SIZE: u16 = 0x1005;
-    pub const LE_SET_EVENT_MASK: u16 = 0x2001;
-    pub const LE_READ_BUFFER_SIZE: u16 = 0x2002;
-    pub const LE_SET_ADV_PARAMS: u16 = 0x2006;
-    pub const LE_SET_ADV_DATA: u16 = 0x2008;
-    pub const LE_SET_ADV_ENABLE: u16 = 0x200A;
-    pub const LE_SET_SCAN_PARAMS: u16 = 0x200B;
-    pub const LE_SET_SCAN_ENABLE: u16 = 0x200C;
-    pub const LE_CREATE_CONNECTION: u16 = 0x200D;
-    pub const LE_CREATE_CONNECTION_CANCEL: u16 = 0x200E;
-    pub const LE_START_ENCRYPTION: u16 = 0x2019;
-    pub const LE_LTK_REPLY: u16 = 0x201A;
-    pub const LE_LTK_NEG_REPLY: u16 = 0x201B;
 }
 
 /// A command in H4 framing.
@@ -458,13 +425,20 @@ fn inquiry(code: u8, r: &mut Rd<'_>) -> Result<Vec<Seen>, Malformed> {
 
 fn le_meta(r: &mut Rd<'_>) -> Result<Event, Malformed> {
     Ok(match r.u8()? {
-        0x01 | 0x0A => {
+        sub @ (0x01 | 0x0A) => {
             let (status, handle, role, kind) = (r.u8()?, r.u16()?, r.u8()?, r.u8()?);
             let bytes = r.arr()?;
-            let addr = Addr {
+            let mut addr = Addr {
                 bytes,
                 random: kind & 1 == 1,
             };
+            if sub == 0x0A {
+                // who it is, where the controller resolved a private address; that one is on air
+                let (_ours, theirs): ([u8; 6], [u8; 6]) = (r.arr()?, r.arr()?);
+                if theirs != [0; 6] {
+                    (addr.bytes, addr.random) = (theirs, true);
+                }
+            }
             Event::LeConnected {
                 status,
                 handle,

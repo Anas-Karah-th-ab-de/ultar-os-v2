@@ -77,7 +77,7 @@ pub enum CallEvent {
     },
 }
 
-/// Proof of the device key towards the signalling server (docs/DEVICE-IDENTITY.md).
+/// Proof of the device key towards the signalling server (docs/archiv/DEVICE-IDENTITY.md).
 /// The key belongs to the cloud service; whoever wires the two services together implements this.
 pub trait SignalAuth: Send {
     /// First frame: names the device.
@@ -96,6 +96,11 @@ pub trait CallBackend: Send {
     fn answer(&mut self);
     /// Auflegen/ablehnen.
     fn hangup(&mut self);
+    /// The own camera of a video call, on or off, also before it is answered (`false`: this
+    /// backend cannot switch it).
+    fn camera(&mut self, _on: bool) -> bool {
+        false
+    }
     /// Neue Ereignisse abholen (nicht blockierend).
     fn poll(&mut self) -> Vec<CallEvent>;
     fn state(&self) -> CallState;

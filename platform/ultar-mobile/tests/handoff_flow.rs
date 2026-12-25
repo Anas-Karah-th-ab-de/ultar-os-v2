@@ -22,7 +22,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
 call = ["launcher.list", "launcher.start", "sysdialog.handoff", "llm.complete"]
-subscribe = ["llm.state"]
+subscribe = ["llm.state", "session.state", "account.removed", "settings.changed", "mesh.viewing"]
 
 [[rule]]
 identity = "system.llm"
@@ -201,10 +201,9 @@ fn desktop_dialog(question: AskHandoff) -> bool {
         view.target(a.node) == Some(&Target::AllowOnce) && a.kind == ActionKind::Activated
     });
     assert!(pressed, "the click reached Accept");
-    let effects = dialogs.answer(Answer::Handoff(true));
-    effects
-        .iter()
-        .any(|e| matches!(e, DialogEffect::Reply(1, Answer::Handoff(true))))
+    let yes = Answer::Handoff(HandoffDecision::plain(true));
+    let effects = dialogs.answer(yes.clone());
+    effects.contains(&DialogEffect::Reply(1, yes))
 }
 
 /// Both devices on, the phone paired with the desktop by its code.
@@ -227,6 +226,7 @@ fn editor_shows_a_letter(a: &Device) -> std::path::PathBuf {
             uri: Some(format!("file://{}#line=3", source.display())),
             file: Some(source.to_str().unwrap().to_owned()),
         }),
+        window: Some(1),
     };
     assert_eq!(call(&editor, &set).unwrap(), Done { ok: true });
     source
@@ -264,6 +264,7 @@ fn phone_swipes_the_card(a: &Device) -> ultar_mobile::Mobile {
             uri: None,
             file: None,
         }),
+        window: None,
     };
     let _ = call(&a.shell, &shell_set);
     let outcome = call(&a.shell, &HandoffSend { target: device }).unwrap();
@@ -292,9 +293,8 @@ fn a_phone_continues_an_app_on_a_desktop_at_the_same_place() {
         .serve("system.sysdialog", "sysdialog", move |request| {
             if let Ok(question) = request.decode::<AskHandoff>() {
                 let _ = tx.send(question.clone());
-                let _ = request.reply(&HandoffDecision {
-                    accept: desktop_dialog(question),
-                });
+                let accept = desktop_dialog(question);
+                let _ = request.reply(&HandoffDecision::plain(accept));
             }
         });
     let progress_a = a.shell.subscribe::<HandoffProgress>().unwrap();

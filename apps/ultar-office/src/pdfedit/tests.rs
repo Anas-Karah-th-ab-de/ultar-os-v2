@@ -2,7 +2,7 @@ use super::*;
 use crate::pdf::PdfDoc;
 
 /// A PDF from object bodies (numbered from 1) with a classic cross-reference table.
-fn classic(objects: &[&str]) -> Vec<u8> {
+pub(crate) fn classic(objects: &[&str]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
@@ -56,7 +56,7 @@ fn streamed(objects: &[&str]) -> Vec<u8> {
 const BAR: &str = "<< /Length 22 >>\nstream\n0 g 20 150 160 20 re f\nendstream";
 
 /// One page of 200×200 points with a black bar (and `extra` entries on the page).
-fn page_doc(extra: &str) -> Vec<&'static str> {
+pub(super) fn page_doc(extra: &str) -> Vec<&'static str> {
     let page =
         format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R {extra} >>");
     vec![
@@ -67,14 +67,14 @@ fn page_doc(extra: &str) -> Vec<&'static str> {
     ]
 }
 
-fn arc(b: Vec<u8>) -> Arc<Vec<u8>> {
+pub(super) fn arc(b: Vec<u8>) -> Arc<Vec<u8>> {
     Arc::new(b)
 }
 
-const STAMP: &str = "D:20261210120000Z";
+pub(super) const STAMP: &str = "D:20261210120000Z";
 
 /// The colour at a point of the page in the reader's coordinates (y up), rendered at 1:1.
-fn colour(bytes: &[u8], page: usize, x: u32, y: u32) -> (u8, u8, u8) {
+pub(super) fn colour(bytes: &[u8], page: usize, x: u32, y: u32) -> (u8, u8, u8) {
     let doc = PdfDoc::open(bytes.to_vec()).expect("opens");
     let img = doc.render_at(page, 1.0).expect("renders");
     let (px, py) = (x, img.h - y);
@@ -287,9 +287,16 @@ fn encrypted_and_broken_files_are_refused() {
     );
     let base = classic(&page_doc(""));
     assert_eq!(
-        update(&arc(base), &[highlight(3, [0.0; 4])], STAMP),
+        update(&arc(base.clone()), &[highlight(3, [0.0; 4])], STAMP),
         Err(EditError::Missing)
     );
+    // a trailer that counts to the end of the numbers: the next free one would be 0
+    let endless = String::from_utf8_lossy(&base).replace("/Size 5", "/Size 4294967295");
+    let (endless, place) = (arc(endless.into_bytes()), [20.0, 150.0, 180.0, 170.0]);
+    let refused = Err(EditError::Unreadable);
+    assert_eq!(update(&endless, &[highlight(0, place)], STAMP), refused);
+    let boxes = vec![place];
+    assert_eq!(redact(&endless, &[Blackout { page: 0, boxes }]), refused);
 }
 
 #[test]

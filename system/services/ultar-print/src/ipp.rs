@@ -26,6 +26,8 @@ pub mod tag {
     pub const ENUM: u8 = 0x23;
     /// `resolution`.
     pub const RESOLUTION: u8 = 0x32;
+    /// `rangeOfInteger`.
+    pub const RANGE: u8 = 0x33;
     /// `nameWithoutLanguage`.
     pub const NAME: u8 = 0x42;
     /// `keyword`.
@@ -156,7 +158,7 @@ impl Request {
 }
 
 /// The attributes the service asks a printer for.
-pub const WANTED: [&str; 8] = [
+pub const WANTED: [&str; 12] = [
     "printer-info",
     "printer-make-and-model",
     "printer-name",
@@ -165,6 +167,10 @@ pub const WANTED: [&str; 8] = [
     "sides-supported",
     "pwg-raster-document-resolution-supported",
     "printer-is-accepting-jobs",
+    "pwg-raster-document-sheet-back",
+    "page-ranges-supported",
+    "printer-uri-supported",
+    "uri-security-supported",
 ];
 
 /// `Get-Printer-Attributes` for the attributes of [`WANTED`].
@@ -189,6 +195,14 @@ pub struct JobTicket<'a> {
     pub color: bool,
     /// Both sides (long edge).
     pub duplex: bool,
+    /// Turned over the short edge instead (with `duplex`).
+    pub short_edge: bool,
+    /// The pages the printer is to print, first and last of each part (empty: all).
+    pub ranges: &'a [(u32, u32)],
+    /// The paper by its name (PWG 5101.1); what is another size is fitted to it.
+    pub media: &'a str,
+    /// `print-quality`: 3 draft, 4 normal, 5 high.
+    pub quality: i32,
 }
 
 /// The attributes of `Print-Job`; the document's data follows them.
@@ -199,14 +213,24 @@ pub fn print_job(id: u32, printer_uri: &str, job: &JobTicket<'_>) -> Vec<u8> {
     r.value(tag::MIME, "document-format", job.mime.as_bytes());
     r.group(tag::JOB);
     r.int("copies", i32::try_from(job.copies).unwrap_or(1));
-    let sides: &[u8] = if job.duplex {
-        b"two-sided-long-edge"
-    } else {
-        b"one-sided"
+    let sides: &[u8] = match (job.duplex, job.short_edge) {
+        (true, false) => b"two-sided-long-edge",
+        (true, true) => b"two-sided-short-edge",
+        _ => b"one-sided",
     };
     r.value(tag::KEYWORD, "sides", sides);
+    for (i, (first, last)) in job.ranges.iter().enumerate() {
+        let name = if i == 0 { "page-ranges" } else { "" };
+        let mut range = first.to_be_bytes().to_vec();
+        range.extend_from_slice(&last.to_be_bytes());
+        r.value(tag::RANGE, name, &range);
+    }
     let mode: &[u8] = if job.color { b"color" } else { b"monochrome" };
     r.value(tag::KEYWORD, "print-color-mode", mode);
+    // a printer that knows one of them not prints as it does by itself (no fidelity is asked)
+    r.value(tag::KEYWORD, "media", job.media.as_bytes());
+    r.value(tag::KEYWORD, "print-scaling", b"auto-fit");
+    r.value(tag::ENUM, "print-quality", &job.quality.to_be_bytes());
     r.finish()
 }
 
@@ -322,6 +346,10 @@ mod tests {
             copies: 2,
             color: false,
             duplex: true,
+            short_edge: false,
+            ranges: &[],
+            media: "iso_a5_148x210mm",
+            quality: 5,
         };
         let r = parse(&print_job(9, "ipp://h:631/ipp/print", &job)).unwrap();
         assert_eq!(r.id, 9);
@@ -338,6 +366,26 @@ mod tests {
             r.get("print-color-mode").unwrap().strings().next(),
             Some("monochrome")
         );
+        assert!(r.get("page-ranges").is_none(), "all pages: nothing said");
+        let media = r.get("media").unwrap();
+        assert_eq!(media.strings().next(), Some("iso_a5_148x210mm"));
+        let quality = r.get("print-quality").unwrap();
+        assert_eq!(quality.values, [(tag::ENUM, vec![0, 0, 0, 5])]);
+        let part = JobTicket {
+            short_edge: true,
+            ranges: &[(2, 4), (7, 7)],
+            ..job
+        };
+        let r = parse(&print_job(9, "ipp://h:631/ipp/print", &part)).unwrap();
+        assert_eq!(
+            r.get("sides").unwrap().strings().next(),
+            Some("two-sided-short-edge")
+        );
+        let ranges = r.get("page-ranges").unwrap();
+        assert_eq!(ranges.group, tag::JOB);
+        let bytes: Vec<_> = ranges.values.iter().map(|(t, v)| (*t, v.clone())).collect();
+        assert_eq!(bytes[0], (tag::RANGE, vec![0, 0, 0, 2, 0, 0, 0, 4]));
+        assert_eq!(bytes[1], (tag::RANGE, vec![0, 0, 0, 7, 0, 0, 0, 7]));
     }
 
     #[test]

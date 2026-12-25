@@ -96,6 +96,11 @@ impl<E: WebEngine> Browser<E> {
         page.or_else(|| self.ui.take_copy())
     }
 
+    /// An address for the system's clipboard.
+    pub(super) fn copy_address(&mut self, url: &str) {
+        self.state.page.copy = Some(crate::engine::page_ui::cut(url, MAX_COPIED_LINK));
+    }
+
     /// What a page copied: the window offers it to the system's clipboard.
     pub(super) fn copied(&mut self, text: String) {
         if !text.is_empty() {
@@ -154,7 +159,7 @@ impl<E: WebEngine> Browser<E> {
             }
             3 => {
                 if let Some(url) = c.link {
-                    self.state.page.copy = Some(crate::engine::page_ui::cut(&url, MAX_COPIED_LINK));
+                    self.copy_address(&url);
                     self.notify("web.ctx.link_copied");
                 }
             }
@@ -173,9 +178,9 @@ impl<E: WebEngine> Browser<E> {
                 let command = EditCommand::ALL[(n - 10) as usize];
                 self.engine.edit(tab, command)?;
             }
-            20 => self.engine.back(tab)?,
-            21 => self.engine.forward(tab)?,
-            22 => self.engine.reload(tab)?,
+            20 => self.history_step(true)?,
+            21 => self.history_step(false)?,
+            22 => self.reload()?,
             _ => {}
         }
         Ok(())

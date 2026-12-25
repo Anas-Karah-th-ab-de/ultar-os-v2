@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/integration/usb-treiber.md):
+# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/usb-treiber.md):
 # the switch \ultar\treiberprozess names the xHCI controller 1b36:000d, the kernel binds no driver to
 # it, and ultar-usbtreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; a
 # boot keyboard and a boot mouse reach the kernel as virtual input devices (/dev/ultar/uinput).
@@ -23,22 +23,27 @@
 #    over the sound bridge as /dev/ultar/pcm-usb0; pcmtest plays 2 s of 440 Hz through it at the
 #    card's pace (the tone is in what QEMU wrote into a WAV file), again after pulling and plugging
 #    the card (its node goes and comes) and after killing and restarting the driver;
-#  - the camera bridge (QEMU has no USB camera): in place of the driver a made-up one
-#    (`usbproz geber`) announces a camera behind the controller and hands over pictures; a program
-#    reads the small and the full picture from /dev/ultar/kamera(-voll), a second opener gets
-#    EBUSY, the node goes when the camera is taken away (`usbproz kamera`);
+#  - the camera bridge: in place of the driver a made-up one (`usbproz geber`) announces a camera
+#    behind the controller and hands over pictures; a program reads the small and the full picture
+#    from /dev/ultar/kamera(-voll), a second opener gets EBUSY, the node goes when the camera is
+#    taken away (`usbproz kamera`);
+#  - a scripted USB camera (kamera-usb.py, an isochronous one that refuses every video request before
+#    its first SET_INTERFACE) behind the driver itself: kameratest reads its small and its full picture;
 #  - the Bluetooth bridge, again with a made-up driver (`usbproz bt-geber`, QEMU has no USB
 #    Bluetooth controller): HCI_Reset answers, ACL data comes back, vendor commands EPERM, a
 #    restarted driver serves the same node, the node goes when the controller is taken away
 #    (`usbproz bt`);
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
-#    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
+#    bridge as a disk of the kernel's block layer (docs/archiv/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
 #    stick pulled (a read fails at once, its mount goes, OFFEN-PLAN 9.10d) and plugged in again as a new disk, the driver killed and restarted –
 #    with one processor (the waiting processor runs the driver itself) and with two;
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do; the sound card plays through the
 #    kernel's own class driver behind /dev/ultar/pcm-usb0.
+# TEILE=ton: only what measures the pace of sound (the sound card behind the process and, without the IOMMU, behind the
+# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others, TEILE=kamera: only the scripted
+# camera. Without it: everything.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
 # Log: $USB_TREIBER_LOG (default out/usb-treiber.log).
 set -u
@@ -70,25 +75,27 @@ for _ in 1 2 3 4 5; do
   LISTENER=
 done
 [ -n "$LISTENER" ] || { echo "FAIL  usb-treiber: no free port for the host listener"; exit 1; }
-trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-usbtreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: driver build"; exit 1; }
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-call --example pcmtest \
-  --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: pcmtest build"; exit 1; }
-BIN="${USB_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release"
+# (an outage of this machine's name service does not count against the kernel, OFFEN-PLAN 7.35 r)
+source tools/kern-test/namensdienst.sh; dns_watch "$SCRATCH"
+trap 'kill $LISTENER $DNS_WATCH 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+source tools/kern-test/gate-bin.sh; gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-usbtreiber
+gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest --example kameratest
 cp "$IMG" "$SCRATCH/esp.img"
 # room for the driver: the CI image also carries the compositor (static, large), which this gate does
 # not use - without this the 64 MiB image of the CI runner is full ("Disk full" at mcopy)
 mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
-mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-usbtreiber" "$BIN/examples/pcmtest" ::/bin/ || { echo "FAIL  usb-treiber: copy into the image"; exit 1; }
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-usbtreiber" "$BIN/examples/pcmtest" "$BIN/examples/kameratest" ::/bin/ || { echo "FAIL  usb-treiber: copy into the image"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1b36:000d\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
 START="treiberprozess /bin/ultar-usbtreiber 1b36:000d +eingabe"
+KARTE_TON="usb-audio,bus=xhci.0,audiodev=snd,id=ton"
+PCM_USB="/bin/pcmtest /dev/ultar/pcm-usb0 --output-only"
+fail=0
+# keyboard, mouse, hub, network adapter, tablet
+eingabe_und_netz() {
 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START" "/bin/usbproz pruefe voll" "/bin/usbproz absturz" "$START" "/bin/usbproz pruefe" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
-fail=0
 count() { grep -acF -- "$1" "$LOG" || true; }
 want() { # <count> <text>
   local n; n=$(count "$2")
@@ -120,10 +127,10 @@ hub 2 "USBPROZ-PRUEFE: ALLES OK"
 hub 1 "USBPROZ-ABSTURZ: ALLES OK"
 # a USB network adapter as the only network card: the frames of the kernel's stack go through the
 # driver process (QEMU's adapter offers RNDIS first and CDC-ECM second; the driver takes the standard class)
-NETZ=1 SMP="${SMP:-2}" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+dns_run "$LOG.netz" env NETZ=1 SMP="${SMP:-2}" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
   '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
-  "/bin/usbproz absturz" "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe" > "$LOG.netz" 2>&1 || true
+  "/bin/usbproz absturz" "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe"
 netz() { # <count> <text>
   local n; n=$(grep -acF -- "$2" "$LOG.netz" || true)
   if [ "$n" = "$1" ]; then echo "ok    usb-treiber netz: $2 (x$n)"; else echo "FAIL  usb-treiber netz: $2 (x$n, erwartet $1)"; fail=1; fi
@@ -134,9 +141,9 @@ netz 3 "NETTEST: ALLES OK"
 netz 1 "USBPROZ-ABSTURZ: ALLES OK"
 netz 1 "netz eth0 verbunden"
 # the same adapter over RNDIS: what a phone that shares its connection speaks
-NETZ=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+dns_run "$LOG.rndis" env NETZ=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START -- --rndis-zuerst" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
-  '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT" > "$LOG.rndis" 2>&1 || true
+  '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT"
 for pair in "2:(rndis)" "2:NETTEST: ALLES OK" "0:(cdc-ecm)"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.rndis" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber rndis: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber rndis: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
@@ -147,18 +154,22 @@ TABLETT=1 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$S
 for expect in "anschluss 7: tablett" "USBPROZ-TABLETT: ALLES OK" "anschluss 7: geraet weg"; do
   if grep -aqF -- "$expect" "$LOG.tablett"; then echo "ok    usb-treiber tablett: $expect"; else echo "FAIL  usb-treiber tablett: $expect"; fail=1; fi
 done
+}
 # a USB sound card: the sound of /dev/ultar/pcm-usb0 crosses the sound bridge and the driver process
-KARTE_TON="usb-audio,bus=xhci.0,audiodev=snd,id=ton"
-PCM_USB="/bin/pcmtest /dev/ultar/pcm-usb0 --output-only"
+ton() {
 QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP:-2}" timeout 1200 \
   python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?tonkarte pcm-usb0" "$PCM_USB" \
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
   "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
 for pair in "3:-> /dev/ultar/pcm-usb0 (nur ausgabe, treiberprozess, tonbruecke)" "3:PCM: ALLES OK" \
-    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK" "3:usbtreiber: tonkarte laeuft: ausgabe 48000 hz"; do
+    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.ton" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber ton: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber ton: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
+# pcmtest opens the output twice in every run (first by itself, then with the input): between the two the driver may see no
+# gap, so each of the three runs starts it once or twice
+n=$(grep -acF -- "usbtreiber: tonkarte laeuft: ausgabe 48000 hz" "$LOG.ton" || true)
+if [ "$n" -ge 3 ] && [ "$n" -le 6 ]; then echo "ok    usb-treiber ton: ausgabe gestartet (x$n)"; else echo "FAIL  usb-treiber ton: ausgabe gestartet (x$n, erwartet 3 bis 6)"; fail=1; fi
 python3 - "$SCRATCH/usb.wav" <<'PY' || fail=1
 import math, os, struct, sys
 raw = open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b""
@@ -181,7 +192,23 @@ if power(440) < 50 * power(300):
     sys.exit("FAIL  usb-treiber ton: no 440 Hz in what the card played")
 print("ok    usb-treiber ton: 440 Hz in what the card played (%d loud frames)" % len(loud))
 PY
+}
+# a scripted camera behind the driver itself
+kamera() {
+local cam
+python3 tools/kern-test/kamera-usb.py "$SCRATCH/cam.sock" "$SCRATCH/cam.log" iso & cam=$!
+for _ in $(seq 50); do [ -S "$SCRATCH/cam.sock" ] && break; sleep 0.1; done
+QARGS="-chardev socket,id=cam,path=$SCRATCH/cam.sock -device usb-redir,chardev=cam,bus=xhci.0" SMP="${SMP:-2}" timeout 600 \
+  python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?-> /dev/ultar/kamera" "/bin/kameratest" \
+  "/bin/kameratest /dev/ultar/kamera-voll" > "$LOG.usbkamera" 2>&1 || true
+kill $cam 2>/dev/null; wait $cam 2>/dev/null
+for pair in "1:-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kamerabruecke)" "2:KAMERA: ALLES OK"; do
+  n=$(grep -acF -- "${pair#*:}" "$LOG.usbkamera" || true)
+  if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber usb camera: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber usb camera: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
+done
+}
 # the camera bridge with a made-up driver: the kernel's side of a camera behind the driver process
+bruecken_und_stick() {
 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "treiberprozess /bin/usbproz 1b36:000d -- geber" "?USBPROZ-GEBER: BEREIT" "/bin/usbproz kamera" "?USBPROZ-GEBER: FERTIG" > "$LOG.kamera" 2>&1 || true
 for expect in "-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kamerabruecke)" "USBPROZ-KAMERA: ALLES OK" \
@@ -233,15 +260,25 @@ for CORES in 1 2; do
   # the stick holds what it held: the probes put their sector back, nothing else writes
   if cmp -s "$SCRATCH/stick.img" "$SCRATCH/stick-$CORES.img"; then echo "ok    usb-treiber speicher smp$CORES: stick unchanged"; else echo "FAIL  usb-treiber speicher smp$CORES: stick changed"; fail=1; fi
 done
+}
 # counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
 # over; the kernel's driver keeps it and the process finds nothing to take – the USB sound card then
 # plays through the kernel's own class driver behind the same node
+ohne_iommu() {
 IOMMU=0 QARGS="-audiodev none,id=snd -device $KARTE_TON" SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py \
   "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" "$PCM_USB" > "$LOG.ohne" 2>&1 || true
 for expect in "behaelt der kern) - nichts zu tun" "gen-xhci" "PCM: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.kamera" "$LOG.bt" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
-grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
+}
+rm -f "$LOG" "$LOG".*
+case "${TEILE:-}" in
+  ton) ton; ohne_iommu ;;
+  kamera) kamera ;;
+  rest) eingabe_und_netz; kamera; bruecken_und_stick ;;
+  *) eingabe_und_netz; ton; kamera; bruecken_und_stick; ohne_iommu ;;
+esac
+if cat "$LOG" "$LOG".* 2>/dev/null | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+grep -ahE "^(FEHLER |PCM: (FEHLER|places|written))" "$LOG" "$LOG".* 2>/dev/null | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

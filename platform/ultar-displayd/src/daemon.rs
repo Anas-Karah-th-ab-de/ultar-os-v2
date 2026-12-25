@@ -4,14 +4,17 @@
 
 use crate::core::{Core, Note, Ports};
 use crate::link::{self, LinkEvent, LinkHandle};
+use crate::picture::Pictures;
 use crate::ports::{BusSettings, CompositorPort, Publisher};
+use crate::profiles::Store;
 use crate::service;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::display_service::{
-    code, Apply, Detect, DetectReply, Identify, Keep, Outputs, Revert, SERVICE,
+    code, AddProfile, Apply, Detect, DetectReply, Identify, Keep, Outputs, RemoveProfile, Revert,
+    SERVICE,
 };
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, Topic};
@@ -75,6 +78,8 @@ pub struct Args {
     pub log_socket: Option<PathBuf>,
     /// Bus token file.
     pub token_file: Option<PathBuf>,
+    /// Where the colour profiles are kept (none: only until the service ends).
+    pub profiles: Option<PathBuf>,
     /// Start even as root (development).
     pub allow_root: bool,
 }
@@ -97,12 +102,8 @@ pub fn parse(
     env_socket: Option<String>,
 ) -> Result<Option<Args>, UsageError> {
     let mut it = words.into_iter();
-    let (mut bus, mut compositor, mut log_socket, mut token_file) = (
-        env_socket.filter(|s| !s.is_empty()).map(PathBuf::from),
-        None,
-        None,
-        None,
-    );
+    let mut bus = env_socket.filter(|s| !s.is_empty()).map(PathBuf::from);
+    let (mut compositor, mut log_socket, mut token_file, mut profiles) = (None, None, None, None);
     let mut allow_root = false;
     while let Some(word) = it.next() {
         let mut value = || it.next().map(PathBuf::from).ok_or(UsageError);
@@ -112,6 +113,7 @@ pub fn parse(
             "--compositor" => compositor = Some(value()?),
             "--log-socket" => log_socket = Some(value()?),
             "--token-file" => token_file = Some(value()?),
+            "--profiles" => profiles = Some(value()?),
             "--allow-root" => allow_root = true,
             _ => return Err(UsageError),
         }
@@ -125,6 +127,7 @@ pub fn parse(
         Some(&compositor),
         log_socket.as_ref(),
         token_file.as_ref(),
+        profiles.as_ref(),
     ];
     if !all.iter().flatten().all(|p| absolute(p)) {
         return Err(UsageError);
@@ -134,6 +137,7 @@ pub fn parse(
         compositor,
         log_socket,
         token_file,
+        profiles,
         allow_root,
     }))
 }
@@ -219,7 +223,8 @@ pub fn run(
     ready();
     logger.log(Level::Info, "displayd.ready");
     let settings = BusSettings::new(session.client().clone());
-    let mut lp = Loop::new(&link, logger);
+    let pictures = Pictures::new(Store::open(args.profiles.clone()));
+    let mut lp = Loop::new(&link, logger, pictures);
     lp.run(&rx, &settings, &BusPublisher(&session));
     link.stop();
     let _ = join.join();
@@ -239,6 +244,8 @@ struct Loop<'a> {
     logger: &'a Logger,
     started: Instant,
     detecting: Vec<Detecting>,
+    /// Brightness, colours and night light of each display.
+    pictures: Pictures,
     input: crate::input::InputSettings,
     /// The accessibility view settings (magnifier, colour filter).
     visual: crate::visual::VisualSettings,
@@ -251,13 +258,16 @@ struct Loop<'a> {
 }
 
 impl<'a> Loop<'a> {
-    fn new(link: &'a LinkHandle, logger: &'a Logger) -> Self {
+    fn new(link: &'a LinkHandle, logger: &'a Logger, pictures: Pictures) -> Self {
+        let mut core = Core::new();
+        core.set_profiles(pictures.profiles());
         Loop {
-            core: Core::new(),
+            core,
             link,
             logger,
             started: Instant::now(),
             detecting: Vec::new(),
+            pictures,
             input: crate::input::InputSettings::default(),
             visual: crate::visual::VisualSettings::default(),
             look: crate::look::LookSettings::default(),
@@ -275,6 +285,7 @@ impl<'a> Loop<'a> {
             let now = self.now();
             let due = [
                 self.core.next_deadline(),
+                self.pictures.next_deadline(),
                 self.detecting.iter().map(|d| d.until).min(),
             ]
             .into_iter()
@@ -302,6 +313,10 @@ impl<'a> Loop<'a> {
                 }
             }
             self.core.settle(self.now(), &ports);
+            let unix = SystemTime::now().duration_since(UNIX_EPOCH);
+            let unix = unix.map_or(0, |d| d.as_secs() as i64);
+            let now = self.now();
+            self.pictures.settle(&mut self.core, now, unix, &ports);
             self.expire_detects();
             self.log_notes();
         }
@@ -317,6 +332,7 @@ impl<'a> Loop<'a> {
             changed |= self.visual.on_changed(&key, &value);
             changed |= self.look.on_changed(&key, &value);
             changed |= self.idle.on_changed(&key, &value);
+            self.pictures.take(&key, &value);
         }
         changed
     }
@@ -342,7 +358,10 @@ impl<'a> Loop<'a> {
                 self.read_input(ports);
                 self.send_input(ports);
             }
-            Input::Link(LinkEvent::Gone) => self.core.on_compositor_gone(),
+            Input::Link(LinkEvent::Gone) => {
+                self.core.on_compositor_gone();
+                self.pictures.compositor_gone();
+            }
             Input::Link(LinkEvent::Event(e)) => self.compositor_event(e, ports),
             Input::Changed(c) => {
                 // The settings service did not answer at the start: it does now.
@@ -354,6 +373,7 @@ impl<'a> Loop<'a> {
                 if input || visual || look || late {
                     self.send_input(ports);
                 }
+                self.pictures.take(&c.key, &c.value);
                 self.core.on_announced(&c.key, c.value, now)
             }
             Input::Pending(p) => self.core.on_pending(&p.key, p.seconds, now),
@@ -400,6 +420,12 @@ impl<'a> Loop<'a> {
             m if m == Revert::METHOD => {
                 r.respond::<Revert>(|_| service::revert(core, ports).map_err(fail))
             }
+            m if m == AddProfile::METHOD => r.respond::<AddProfile>(|c| {
+                service::add_profile(core, &mut self.pictures, &c).map_err(fail)
+            }),
+            m if m == RemoveProfile::METHOD => r.respond::<RemoveProfile>(|c| {
+                service::remove_profile(core, &mut self.pictures, ports, &c).map_err(fail)
+            }),
             m if m == Detect::METHOD => {
                 self.detect(r);
                 Ok(())
@@ -500,6 +526,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(a.bus, PathBuf::from("/run/b"));
+        assert_eq!(a.profiles, None);
         assert!(!a.allow_root);
         assert_eq!(parse(words(&["-h"]), None), Ok(None));
         for bad in [
@@ -507,6 +534,7 @@ mod tests {
             &["--bus", "/b"],
             &["--bus", "b", "--compositor", "/c"],
             &["--bus", "/b", "--compositor", "/c", "--x"],
+            &["--bus", "/b", "--compositor", "/c", "--profiles", "here"],
             &["--bus"],
         ] {
             assert_eq!(parse(words(bad), None), Err(UsageError), "{bad:?}");

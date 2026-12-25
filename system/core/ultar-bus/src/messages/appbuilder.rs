@@ -1,7 +1,7 @@
 //! Contract of the App-Builder's helper service (`ultar-appbuilder-agent`, in the cell of the
 //! app `km-code-craft.appbuilder`): the three agent actions of its manifest – check an app
 //! project, build its signed package, install that package on this device for testing
-//! (docs/APP-RULES.md §9, WERKSTATT-PLAN).
+//! (docs/referenz/APP-REGELN.md §9, WERKSTATT-PLAN).
 //!
 //! A project is a folder of the person's documents, named as `files://documents/<path>`; the
 //! package a build made is named the same way (`…/out/<id>-<version>.uap`). The service signs
@@ -51,6 +51,9 @@ pub const ERROR_TEMPLATE: u32 = 6;
 pub const ERROR_RUNTIME: u32 = 7;
 /// `Service(code)`: the project is not an app from the kit (no readable plan).
 pub const ERROR_PLAN: u32 = 8;
+/// `Service(code)`: somebody else built an app of this name on this device: nothing is installed.
+/// Once the project was given another name ([`ChangeApp`], step `rename`) it has an id of its own.
+pub const ERROR_NAME_TAKEN: u32 = 9;
 /// Longest text of steps passed to [`ChangeApp`].
 pub const MAX_STEPS_TEXT: usize = 16 * 1024;
 /// Longest app name.

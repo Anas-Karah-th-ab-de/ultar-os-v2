@@ -5,13 +5,15 @@
 
 use super::actions::SUGGESTION_BASE;
 use super::{AppError, Browser};
-use crate::chrome::panels::{Places, MENU_BOOKMARK, MENU_HISTORY_CLEAR};
+use crate::chrome::panels::{
+    Places, MENU_ALL_BOOKMARKS, MENU_ALL_HISTORY, MENU_BOOKMARK, MENU_HISTORY_CLEAR,
+};
 use crate::engine::WebEngine;
 use crate::model::history::MAX_SUGGESTIONS;
 use ultar_ui::widgets::{Label, Menu, MenuItem, MAX_MENU_ITEMS};
 
-/// Most pages of one submenu: its own command fits beside them.
-const MAX_LISTED: usize = MAX_MENU_ITEMS - 1;
+/// Most pages of one submenu: its own two commands fit beside them.
+const MAX_LISTED: usize = MAX_MENU_ITEMS - 2;
 /// Longest name of a page in a menu, in characters.
 const MAX_NAME: usize = 48;
 
@@ -31,7 +33,7 @@ fn name(title: &str, url: &str) -> Label {
 impl<E: WebEngine> Browser<E> {
     /// The address of the shown page, if it can be kept.
     fn shown_page(&self) -> Option<(String, String)> {
-        let tab = self.state.tabs.active().filter(|t| !t.on_start_page())?;
+        let tab = self.state.tabs.active().filter(|t| t.shows_page())?;
         crate::url::host_of(&tab.url)?;
         Some((tab.url.clone(), tab.title.clone()))
     }
@@ -52,8 +54,10 @@ impl<E: WebEngine> Browser<E> {
         for e in &recent {
             items.push(MenuItem::new(self.offer(&e.url), name(&e.title, &e.url)));
         }
+        let all = MenuItem::new(MENU_ALL_HISTORY, Label::key("web.menu.history_all"));
+        items.push(all.separated());
         let clear = MenuItem::new(MENU_HISTORY_CLEAR, Label::key("web.settings.clear"));
-        items.push(clear.separated());
+        items.push(clear);
         Menu::new(items)
     }
 
@@ -71,7 +75,11 @@ impl<E: WebEngine> Browser<E> {
         if page.is_none() {
             this = this.disabled();
         }
-        let mut items = vec![this];
+        let mut all = MenuItem::new(MENU_ALL_BOOKMARKS, Label::key("web.menu.bookmarks_all"));
+        if self.state.bookmarks.newest().next().is_none() {
+            all = all.disabled();
+        }
+        let mut items = vec![this, all];
         let list = self.state.bookmarks.newest().take(MAX_LISTED);
         let list: Vec<_> = list.cloned().collect();
         for (n, b) in list.iter().enumerate() {

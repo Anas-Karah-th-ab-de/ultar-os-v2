@@ -69,9 +69,6 @@ pub enum DateOrder {
     Ymd,
 }
 
-/// Environment variable with the session's date order, set by the app launcher.
-pub const SESSION_DATE_ORDER: &str = "ULTAR_DATE_ORDER";
-
 impl DateOrder {
     /// All orders, as the schema lists them.
     pub const ALL: [DateOrder; 3] = [DateOrder::Dmy, DateOrder::Mdy, DateOrder::Ymd];
@@ -88,16 +85,6 @@ impl DateOrder {
     /// The order of a setting's word; `None` for anything else.
     pub fn parse(word: &str) -> Option<DateOrder> {
         DateOrder::ALL.into_iter().find(|o| o.id() == word.trim())
-    }
-
-    /// The order the app launcher handed this program ([`SESSION_DATE_ORDER`]); without it
-    /// or with an unknown word the default.
-    #[cfg(feature = "std")]
-    pub fn from_env() -> DateOrder {
-        std::env::var(SESSION_DATE_ORDER)
-            .ok()
-            .and_then(|word| DateOrder::parse(&word))
-            .unwrap_or_default()
     }
 
     /// Catalog key of the numeric pattern.

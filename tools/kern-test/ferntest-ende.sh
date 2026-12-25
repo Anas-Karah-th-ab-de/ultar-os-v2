@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The laboratory's remote test never needs a hand at the machine (kernel/ultar-kern/src/ferntest.rs,
-# docs/integration/installer-boot.md "Life cycle on a device"): builds a laboratory kernel (`ferntest`, faults on
+# docs/archiv/integration/installer-boot.md "Life cycle on a device"): builds a laboratory kernel (`ferntest`, faults on
 # order, heartbeat of 20 s instead of 10 min), then ferntest-ende.py: three times Ctrl+Alt+Del on a PS/2 and a USB
 # keyboard, also with a surface that hangs; power-off, kernel stop and a hanging kernel end in a restart. Counter-check:
 # the test image's own kernel, without the feature, with the same flag file.
@@ -10,14 +10,13 @@ cd "$(dirname "$0")/../.."
 IMG=${IMG:-out/ultar-kern-esp.img}
 W=$(mktemp -d "${TMPDIR:-/tmp}/ferntest-ende.XXXXXX")
 trap 'rm -rf "$W"' EXIT
-EFI=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
-bau() { ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release "$@" ); }
-if [ -z "${LABOR:-}" ]; then
-  ULTAR_TEST_FEHLER=1 ULTAR_FERNTEST_HERZ_S=20 bau --features "ferntest konsole"
-  cp "$EFI" "$W/labor.efi"
-  bau # the shipped kernel back into the target directory
-  LABOR=$W/labor.efi
+EFI=${KERN:-kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi}
+if [ -z "${LABOR:-}" ]; then   # in a target directory of its own: the shipped kernel's file stays as it is
+  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_FERNTEST_HERZ_S=20 RUSTC_BOOTSTRAP=1 \
+    baupfad_cargo kernel/ultar-kern build --locked --release --features "ferntest konsole" --target-dir "$PWD/target/ferntest" )
+  LABOR=kernel/ultar-kern/target/ferntest/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
+[ -f "$EFI" ] || bash scripts/build-kern.sh
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$EFI"
 echo "ok    the shipped kernel holds none of it"
 if FERNTEST_LABOR=0 TESTFEHLER_LABOR=1 bash tools/release/check-kern-ferntest.sh "$LABOR"; then echo "FERNTEST-ENDE: FEHLER (gate takes a laboratory kernel)"; exit 1; fi

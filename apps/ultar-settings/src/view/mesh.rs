@@ -1,4 +1,4 @@
-//! Settings › Mesh (boards *SettingsMesh*, *MeshDevice*; docs/ui/mesh.md §2.1, §2.3): the
+//! Settings › Mesh (boards *SettingsMesh*, *MeshDevice*; docs/archiv/ui/mesh.md §2.1, §2.3): the
 //! switch, this device and the paired devices as cards (`mesh_cards`), the devices in
 //! reach, and the page of one paired device with its grants. Device names are data from the network.
 

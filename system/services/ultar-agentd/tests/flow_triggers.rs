@@ -7,9 +7,10 @@ mod agent_bench;
 mod log_sink;
 
 use agent_bench::*;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use ultar_agentd::flows::{parse_steps, parse_trigger, Consent, Flow, Store};
-use ultar_bus::messages::agent::Brain;
+use ultar_bus::messages::agent::{Activity, Brain};
 use ultar_bus::messages::agent_flows::{
     FlowDelete, FlowPut, FlowPutOutcome, FlowSwitch, FlowTrigger, Flows,
 };
@@ -67,6 +68,7 @@ fn message(b: &Bench, words: &str) {
             body: Body::Verbatim(words.into()),
             actions: Vec::new(),
         },
+        show: Default::default(),
     };
     b.stand_in.publish(&posted).unwrap();
 }
@@ -81,8 +83,7 @@ fn drives(ids: &[&str]) -> VolumesState {
     });
     VolumesState {
         mounted: mounted.collect(),
-        ejected: Vec::new(),
-        formatting: Vec::new(),
+        ..VolumesState::default()
     }
 }
 
@@ -97,6 +98,40 @@ fn muted(b: &Bench) -> usize {
 
 fn quiet_for(secs: u64) {
     std::thread::sleep(Duration::from_secs(secs));
+}
+
+/// The person a flow runs for leaves while it waits for their word: it ends there, whatever is
+/// answered then, and nothing of it is in the next person's list (OFFEN-PLAN 1.6).
+#[test]
+fn a_flow_ends_with_the_person_it_runs_for() {
+    let b = bench_in("agent-trigger-left", None, None, true);
+    brain(&b, &Brain::Minimal);
+    let store = Store::open(b.state.as_ref().unwrap());
+    let evening = flow("evening", "on message", "power_off; mute on=true", true);
+    store.save(&evening, 0).unwrap();
+    let lock = b.world.client("system.lock");
+    lock.publish(&LockStatus { locked: false }).unwrap();
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    b.seen.hold.store(true, Ordering::SeqCst);
+    quiet_for(1);
+    message(&b, "good night");
+    let asked = || !b.seen.dialogs.lock().unwrap().is_empty();
+    assert!(
+        wait_until(WAIT, asked),
+        "the flow never came to its first step"
+    );
+    b.world.person_in_front(Some("omar"));
+    quiet_for(1);
+    b.seen.hold.store(false, Ordering::SeqCst);
+    quiet_for(2);
+    assert!(
+        !b.seen.powered_off.load(Ordering::SeqCst),
+        "amal's yes, in omar's session"
+    );
+    assert_eq!(muted(&b), 0);
+    let list = b.shell.subscribe::<Activity>().unwrap();
+    let list = list.recv_timeout(WAIT).unwrap();
+    assert!(list.entries.is_empty(), "{list:?}");
 }
 
 #[test]

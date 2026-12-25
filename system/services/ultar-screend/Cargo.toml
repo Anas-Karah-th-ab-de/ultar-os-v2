@@ -4,7 +4,7 @@ version = "0.9.10"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Screen service of Ultar OS: shows this device's screen to a paired device and takes its pointer and keys, only after the person here said yes (remote view, mesh item C1; system services, area 4)"
+description = "Screen service of Ultar OS: shows this device's screen to a paired device and takes its pointer, keys and text, only after the person here said yes (remote view, mesh item C1; system services, area 4)"
 
 [lib]
 name = "ultar_screend"
@@ -18,9 +18,9 @@ path = "src/bin/ultar-screend.rs"
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
-ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
-# The compositor's client library: the screen is read like the screenshot service does
-# (right ui.capture of this user only). tools/check-layers.toml allows exactly this edge.
+# The compositor's client library: the screen is read like the screenshot service does and
+# operated for the viewer (rights ui.capture and ui.remote-input of this user only).
+# tools/check-layers.toml allows exactly this edge.
 ultar-surface = { path = "../../../platform/ultar-surface", default-features = false }
 
 [dev-dependencies]

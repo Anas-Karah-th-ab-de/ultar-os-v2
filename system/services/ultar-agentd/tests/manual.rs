@@ -57,6 +57,25 @@ fn every_section_has_a_title_search_words_and_a_short_answer_in_every_language()
     }
 }
 
+/// The handbook describes the running system: a number written into it is wrong with the next
+/// update (G1 showed "0.9.5" on 0.9.10). Settings › About says the version.
+#[test]
+fn no_section_names_a_fixed_version_of_the_system() {
+    let number = |word: &str| {
+        let parts: Vec<&str> = word.trim_matches('.').split('.').collect();
+        let small = |p: &&str| p.parse::<u16>().is_ok_and(|n| n < 1000);
+        // (the last part of a date is a year, an address has four)
+        parts.len() == 3 && parts.iter().all(small)
+    };
+    for (lang, text) in SOURCES {
+        let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');
+        assert_eq!(words.find(|w| number(w)), None, "{lang}");
+        for word in ["Vorabversion", "Testversion", "pre-release", "تجريبي:"] {
+            assert!(!text.contains(word), "{lang}: {word}");
+        }
+    }
+}
+
 /// What is planned is marked in every language alike: a translation never turns a plan
 /// into something the system does.
 #[test]
@@ -72,7 +91,8 @@ fn planned_paragraphs_are_marked_alike_in_every_language() {
             );
         }
     }
-    assert!(de.iter().filter(|s| s.has_planned()).count() >= 20);
+    // the marks are read at all; how many there are falls with every plan that is built
+    assert!(de.iter().any(|s| s.has_planned()));
 }
 
 /// The handbook goes to a model as data between markers made of `<<<` and `>>>`
@@ -99,7 +119,7 @@ fn every_app_of_the_image_has_its_section() {
         .filter_map(|entry| entry.split(':').next())
         .collect();
     // doc and sheet left the image with Ultar Office (OF-1); office comes with its own delivery
-    assert_eq!(apps.len(), 15, "{apps:?}");
+    assert_eq!(apps.len(), 17, "{apps:?}");
     let de = ids("de");
     for app in apps {
         let id = format!("app-{app}");
@@ -108,7 +128,8 @@ fn every_app_of_the_image_has_its_section() {
 }
 
 /// Typical questions of people, in their words, and the section that answers them.
-const GERMAN: [(&str, &str); 18] = [
+const GERMAN: [(&str, &str); 22] = [
+    ("Wie lege ich einen zweiten Benutzer an?", "people"),
     (
         "Kannst du mir eine App für meine Kundentermine bauen?",
         "workshop-wish",
@@ -130,8 +151,12 @@ const GERMAN: [(&str, &str); 18] = [
     ("Der Helfer tut nichts", "fix-helper"),
     ("Bildschirm schwarz", "fix-display"),
     ("Was ist gerade auf meinem Bildschirm?", "helper-screen"),
+    ("Wie ändere ich das Hintergrundbild?", "app-images"),
+    ("Wie kann ich ein Foto zuschneiden?", "app-images"),
+    ("Wie schalte ich Untertitel ein?", "app-media"),
 ];
-const ENGLISH: [(&str, &str); 18] = [
+const ENGLISH: [(&str, &str); 22] = [
+    ("how do I switch to another user", "people"),
     (
         "Can you build me an app for my customer appointments?",
         "workshop-wish",
@@ -153,8 +178,12 @@ const ENGLISH: [(&str, &str); 18] = [
     ("how do I change the language to Arabic", "language"),
     ("can I print a pdf", "app-pdf"),
     ("explain what is on my screen", "helper-screen"),
+    ("how do I change the wallpaper", "app-images"),
+    ("crop a photo", "app-images"),
+    ("the film has no subtitles", "app-media"),
 ];
-const ARABIC: [(&str, &str); 18] = [
+const ARABIC: [(&str, &str); 22] = [
+    ("كيف أضيف مستخدمًا آخر", "people"),
     ("هل يمكنك بناء تطبيق لمواعيد عملائي؟", "workshop-wish"),
     ("لماذا لا يوجد صوت؟", "fix-sound"),
     ("الواي فاي لا يتصل", "fix-wifi"),
@@ -173,6 +202,9 @@ const ARABIC: [(&str, &str); 18] = [
     ("المساعد لا يفعل شيئًا", "fix-helper"),
     ("الشاشة سوداء", "fix-display"),
     ("ماذا يوجد على شاشتي؟", "helper-screen"),
+    ("كيف أغير الخلفية", "app-images"),
+    ("كيف أقتص صورة", "app-images"),
+    ("كيف أظهر ترجمة الفيلم", "app-media"),
 ];
 
 #[test]
@@ -216,11 +248,24 @@ fn what_a_model_is_told_names_the_section_and_its_plans() {
         "in the question's language: {told}"
     );
     assert!(told.contains("Drucken"), "{told}");
-    assert!(
-        told.contains("\"Ziel:\" are planned, not built yet"),
-        "a plan is said to be a plan: {told}"
-    );
     assert!(told.contains("name it"), "{told}");
+    for (question, id, plan) in [
+        ("Wie koppele ich Bluetooth?", "bluetooth", "Ein/Aus-"),
+        // so long that it is cut before its plan
+        (
+            "Wie richte ich eine Datensicherung ein?",
+            "app-backup",
+            "auf eine Netzfreigabe",
+        ),
+    ] {
+        let told = manual::for_model(question).expect("a section");
+        assert!(told.contains(&format!("[{id}]")), "{told}");
+        assert_eq!(told.matches(plan).count(), 1, "with its plan: {told}");
+        assert!(
+            told.contains("\"Ziel:\" are planned, not built yet"),
+            "a plan is said to be a plan: {told}"
+        );
+    }
     // a section id is answered in English; the model says it in the person's language
     let by_id = manual::for_model("fix-sound").expect("by id");
     assert!(by_id.contains("\"No sound\" [fix-sound]"), "{by_id}");

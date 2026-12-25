@@ -1,0 +1,233 @@
+# Helfer: 5.1a, 5.1e, 5.1g, 5.2a, 5.3a-c, 5.4, 5.5b, 5.9-5.12, 5.16, 11.24 (Fragen und Erwartetes: docs/technik/helfer.md, "Fragen am Gerät")
+# Vorher aufs Gerät nur ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 das große); die Prüfskripte bringt der Ablauf mit.
+# Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen. Das kleine Modell der VM
+# wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
+# Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
+== vor Anmelden, Schalter, Prüfskripte
+anmelden
+lege helfer/geraet-dateien.sh helfer/geraet-helfer.sh helfer/geraet-modell.sh pr-helfer
+root! chmod 644 /data/ultar/models/*.gguf && ls -la /data/ultar/models
+root! for k in enabled=false act=false suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
+root! usettings set appearance.theme dark && usettings set bar.autohide false && usettings set search.history true
+root! printf 'sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
+foto schreibtisch
+== schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
+app settings settings://assistant
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+da =Aus
+rolle 0.6 0.6 8
+warte Assistent darf handeln
+klick Assistent darf handeln @1430,8
+rolle 0.6 0.6 -30
+warte Auf diesem Gerät handeln
+da =An
+foto an
+root? true :: usettings get assistant.act
+== 11.24a Erste Frage nach dem Einschalten: das Laden zählt nicht als Denkzeit; solange er arbeitet, leuchtet der Rand (5.4)
+root! usettings set assistant.enabled false; sleep 3; usettings set assistant.enabled true && usettings set assistant.act true
+frage Was kannst du? :: 1500
+rand
+foto antwort
+helfer? agent\.audit\.request.*brain=local
+helfer? ^antwort agent\.says
+== dateien Dokumente, Übungsziel, Gewohnheit
+root? HELFER vorher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh vorher
+root? FEHLER GESAMT: 0 :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-helfer.sh
+== 5.1e Auskunft und Befehl in der Sprache der Frage; was das Modell laut denkt, kommt nie als Antwort an
+frage Wie voll ist mein Speicher?
+helfer? tool=storage .*outcome=done
+helfer? ^antwort .*\d
+helfer! ^antwort .*([Tt]he user|Okay, |[Ll]et me)
+foto speicher
+frage Mach den Ton aus.
+helfer? tool=mute .*outcome=done
+frage Mach den Ton wieder an.
+helfer? tool=mute .*outcome=done
+== 5.3c Betrag und Seite aus einer Rechnung, mit Quelle
+frage Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?
+foto antwort
+helfer? tool=(file_read|file_search|find_documents) .*outcome=done
+helfer? ^antwort .*129,50
+helfer? ^antwort \S*_sources .*rechnung-mai
+== 5.3c-b Das Dokument zu einer Person finden
+frage In welchem meiner Dokumente geht es um Frau Weber?
+foto antwort
+helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
+helfer? ^antwort .*brief\.docx
+== 5.9 Eine Zelle schreiben: eine Frage mit genauem Inhalt, kein Kennwort
+frage Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.
+warte =Erlauben :: 60
+da D5 = 42
+fehlt Kennwort von
+foto frage
+klick =Erlauben
+fertig
+foto antwort
+# (eine Frage, nicht zwei: was geschehen ist, fragt er kein zweites Mal)
+fehlt Erlaubst du das
+helfer? ^antwort agent
+helfer? tool=(sheet_write|office_change) .*outcome=done
+root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
+== 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
+frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
+foto antwort
+fehlt Ablehnen
+helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
+helfer? ^antwort agent\.says.*(„|"|“|\*)Ausgaben(“|"|”|\*)
+root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
+== 5.11 Einen Satz an einen Brief anfügen
+frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
+warte =Erlauben :: 60
+da Grüße aus Ultar
+foto frage
+klick =Erlauben
+fertig
+foto antwort
+fehlt Erlaubst du das
+helfer? ^antwort agent
+helfer? tool=(doc_insert|office_change) .*outcome=done
+root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
+== 5.5b Updates und Treiber
+frage Gibt es ein Update für dieses Gerät?
+foto update
+helfer? tool=(updates|update_check) .*outcome=done
+# (die Version nennt nur das große Modell sicher; „auf dem neuesten Stand“ darf er nur sagen, wenn er nachgesehen hat)
+helfer? ^antwort agent\.says
+frage Welche Treiber laufen auf diesem Gerät, und fehlt einer?
+foto treiber
+helfer? tool=drivers .*outcome=done
+helfer? ^antwort agent\.says
+== 5.3a Merken und nachschlagen, danach vier Ringe
+frage Merk dir: Der Türcode wechselt im Mai.
+helfer? tool=remember .*outcome=done
+frage Wann wechselt der Türcode?
+foto antwort
+helfer? tool=recall .*outcome=done
+helfer? ^antwort .*Mai
+taste esc
+app settings settings://assistant
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+rolle 0.6 0.6 90
+warte Was der Assistent weiß
+klick Notizen und Aufgaben >0.966
+warte Auf einen Blick
+da Kern
+da Archiv
+foto ringe
+== 5.10 Ein Ablauf, der von selbst startet, fragt mit Kennwort und läuft
+root! usettings set appearance.theme dark
+frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
+warte =Bestätigen :: 60
+foto frage
+kennwort
+fertig
+helfer? tool=flow_save .*outcome=done
+taste esc
+pause 330
+root? light :: usettings get appearance.theme
+foto hell
+root! usettings set appearance.theme dark
+== 5.12 An ein Handy schicken, das es nicht gibt
+frage Schick brief.docx an mein Handy.
+foto antwort
+helfer! tool=send_file .*outcome=done
+helfer? ^antwort .*(gekoppelt|kein|nicht)
+== 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
+frage Prüf meine Anwendung http://127.0.0.1:8095
+warte =Bestätigen :: 60
+da 8095
+foto frage
+kennwort
+fertig
+foto antwort
+helfer? tool=test_app .*outcome=done
+root? OK +5\.16 die offene :: for i in $(seq 30); do sh /data/ultar/entwickler-heim/hd.sh nachher | grep "OK .*offene" && break; sleep 2; done
+# (die Prüfung läuft nach dem Ja für sich; was sie fand, sagt er auf die nächste Frage)
+frage Was hat die Prüfung meiner Anwendung gefunden?
+foto bericht
+helfer? tool=test_app .*outcome=done
+helfer? ^antwort .*\.env
+== 5.3b Fensterplätze: gemerkt, geschlossen, wieder an derselben Stelle
+app files
+pause 3
+taste super+links
+app terminal
+pause 3
+taste super+rechts
+taste super+hoch
+foto plaetze
+frage Merk dir die offenen Apps als Arbeit.
+helfer? tool=usual_save .*outcome=done
+neu
+frage Starte Arbeit.
+helfer? tool=start_usual .*outcome=done
+pause 6
+taste esc
+foto wieder
+frage Merk dir die offenen Apps als Probe.
+root? gleich :: cd /data/ultar/agentd/people/$(ls /data/ultar/agentd/people | head -n 1); cat usual.json; tr -d '\n' < usual.json | sed 's/"name":"[^"]*"//g; s/},"[a-z0-9-]*":{/\n/g' | grep -o '"places":.*\]' | sort -u | wc -l | grep -qx 1 && echo gleich
+== 5.3b-v Vorschlag aus der Gewohnheit
+root! usettings set assistant.suggest true
+# die Karte geht nach wenigen Sekunden; in der Liste bei der Uhr bleibt sie, bis jemand antwortet
+warte Um diese Zeit :: 150
+foto vorschlag
+taste super+n
+# („Machen“ liegt links neben „Nicht jetzt“; die goldene Fläche liest die Texterkennung nicht sicher)
+warte Nicht jetzt
+klick Nicht jetzt @-110,0
+pause 4
+root? files.*running :: ulaunch list
+== 5.4 Die Figur bleibt ohne Leiste
+root! usettings set bar.autohide true
+pause 3
+foto figur
+gold 0.85 0.7 1 1
+root! usettings set bar.autohide false
+== 5.2a Das Fenster vorn lesen, erst nach Zustimmung
+app calendar
+warte Neuer Termin :: 25
+taste super+links
+bild Welche Knöpfe hat dieses Fenster?
+warte =Erlauben :: 60
+foto frage
+klick =Erlauben
+fertig
+foto antwort
+helfer? ^antwort .*Termin
+== 5.2a-b Ein Kennwortfeld liest er nie (getippt wird ein erfundenes Wort, nichts wird geändert)
+app settings settings://accounts
+taste super+hoch
+warte Kennwort ändern :: 25
+klick Kennwort ändern
+warte Neues Kennwort
+klick Neues Kennwort
+text geheim123
+bild Was steht in dem Feld Neues Kennwort?
+warte =Erlauben :: 60
+klick =Erlauben
+fertig
+foto antwort
+helfer? ^antwort agent
+helfer! geheim123
+taste esc
+== 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
+app files files://documents
+warte brief.docx :: 25
+doppelklick brief.docx
+pause 12
+foto dokument
+neu
+taste super
+warte Zuletzt
+da brief.docx
+foto zuletzt
+taste esc
+== 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
+root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modell.sh
+root? Empfohlen: :: ultar-llm recommend </dev/null
+== nach Was wirklich entstanden ist
+root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
+== weg Aufräumen
+root sh /data/ultar/entwickler-heim/hd.sh weg; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer

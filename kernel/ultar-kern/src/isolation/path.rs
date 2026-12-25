@@ -20,14 +20,23 @@ pub enum PathError {
     TooManyLinks,
     /// A directory descriptor from another view was used as the base.
     OtherView,
+    /// `/proc/self/fd/N` as a directory of the path, and descriptor N is none.
+    NotDir,
+    /// The directory behind a descriptor was removed, or moved out of the view.
+    Gone,
+    /// A link that belongs to an app was met by somebody else (`links.rs`).
+    OfAnApp,
 }
 
 impl PathError {
-    /// Linux error number (negative): `ELOOP` or `EXDEV`.
+    /// Linux error number (negative): `ELOOP`, `EXDEV`, `ENOTDIR`, `ENOENT` or `EACCES`.
     pub fn errno(self) -> i64 {
         match self {
             PathError::TooManyLinks => -40,
             PathError::OtherView => -18,
+            PathError::NotDir => -20,
+            PathError::Gone => -2,
+            PathError::OfAnApp => -13,
         }
     }
 }
@@ -38,6 +47,8 @@ pub struct View {
     root: String,
     confined: bool,
     tag: ViewTag,
+    /// The effective user id of the process the view belongs to.
+    user: u32,
 }
 
 /// A resolved path.
@@ -46,7 +57,7 @@ pub struct Loc {
     pub view: String,
     /// Path in the kernel's host tree.
     pub host: String,
-    /// The covering mount is read-only.
+    /// The covering mount is read-only, or the drive below `/media` is only read.
     pub read_only: bool,
     /// Nothing below the covering mount may be executed (`noexec`).
     pub no_exec: bool,
@@ -61,7 +72,7 @@ pub struct Loc {
 impl View {
     /// Snapshot the view of a group.
     pub fn of(iso: &Isolation) -> View {
-        View { mnt: iso.mnt.clone(), root: iso.root.clone(), confined: iso.confined(), tag: iso.view_tag() }
+        View { mnt: iso.mnt.clone(), root: iso.root.clone(), confined: iso.confined(), tag: iso.view_tag(), user: iso.cred.euid() }
     }
 
     /// Tag of this view.
@@ -73,7 +84,9 @@ impl View {
         let mut view = String::from("/");
         view.push_str(&parts.join("/"));
         let t = self.mnt.translate(&join(&self.root, &view));
-        Loc { view, host: t.host, read_only: t.opts.read_only, no_exec: t.opts.no_exec, confined: self.confined, tag: self.tag, mount_point: t.mount_point }
+        // (a drive that is only read answers `EROFS` when a file is opened to write, not first when it is stored)
+        let read_only = t.opts.read_only || crate::fs::fs_late::only_read(&t.host);
+        Loc { view, host: t.host, read_only, no_exec: t.opts.no_exec, confined: self.confined, tag: self.tag, mount_point: t.mount_point }
     }
 
     /// The view path that shows the host path `host` (what `/proc/self/fd/N` reads in a cell), or
@@ -108,6 +121,33 @@ impl View {
         self.walk_with(base, path, follow_last, true)
     }
 
+    /// The directory behind the entry at the components `parts` when that is `fd/N`, `cwd` or `root` of the
+    /// calling process in `/proc`: links that lead to the directory itself, as Linux follows them, not to
+    /// the text they read as. `None`: another entry, or a descriptor that is not open. A descriptor opened
+    /// in another view is no way into it, as for a relative path (`openat`).
+    fn behind(&self, parts: &[String]) -> Option<Result<String, PathError>> {
+        let fd = matches!(parts, [.., fd, n] if fd == "fd" && n.bytes().all(|b| b.is_ascii_digit()));
+        if !fd && !matches!(parts.last().map(String::as_str), Some("cwd" | "root")) {
+            return None;
+        }
+        let host = self.locate(parts).host;
+        let (_, entry) = crate::procfs::pid_entry(&host).filter(|e| e.0 == crate::proc::current_group())?;
+        match entry {
+            "root" => return Some(Ok(String::from("/"))),
+            "cwd" => return crate::syscall::with(|p| Ok(p.g.cwd.clone())),
+            _ => {}
+        }
+        let n = entry.strip_prefix("fd/")?.parse::<u64>().ok()?;
+        crate::syscall::with(|p| {
+            p.fd(n).map(|d| match &d.kind {
+                crate::proc::FdKind::Dir(d) if d.tag == self.tag => d.place(self).map_err(|_| PathError::Gone),
+                crate::proc::FdKind::Dir(_) => Err(PathError::OtherView),
+                _ => Err(PathError::NotDir),
+            })
+        })
+        .flatten()
+    }
+
     /// [`Self::walk`] with links resolved here (`links_here`) or purely lexical.
     fn walk_with(&self, base: &str, path: &str, follow_last: bool, links_here: bool) -> Result<Loc, PathError> {
         let mut parts: Vec<String> = Vec::new();
@@ -125,14 +165,27 @@ impl View {
                 }
                 _ => parts.push(c),
             }
+            let last = todo.iter().all(|c| c.is_empty() || c == ".");
+            match self.behind(&parts) {
+                Some(Ok(dir)) if !last || follow_last => {
+                    parts = dir.split('/').filter(|c| !c.is_empty()).map(String::from).collect();
+                    continue;
+                }
+                // (the entry itself, its last name in the path: the caller deals with it)
+                Some(Err(e)) if !last => return Err(e),
+                _ => {}
+            }
             if !links_here {
                 continue;
             }
-            if todo.iter().all(|c| c.is_empty() || c == ".") && !follow_last {
+            if last && !follow_last {
                 break;
             }
             let here = self.locate(&parts);
-            if let Some(target) = link_at(&here) {
+            if let Some((target, owner)) = link_and_owner(&here) {
+                if !super::links::followed(owner, self.user) {
+                    return Err(PathError::OfAnApp);
+                }
                 links += 1;
                 if links > MAX_LINKS {
                     return Err(PathError::TooManyLinks);
@@ -150,19 +203,25 @@ impl View {
 
 /// Target of the symbolic link at a resolved location, without following it.
 pub fn link_at(loc: &Loc) -> Option<String> {
+    link_and_owner(loc).map(|(target, _)| target)
+}
+
+/// [`link_at`] and whose the link is, as far as that decides who follows it: one in the kernel's trees or in a
+/// tmpfs, which only its cell sees, counts as root's.
+fn link_and_owner(loc: &Loc) -> Option<(String, u32)> {
     // the device tree's `driver` links (`devices/sysfs.rs`)
     if loc.host.starts_with("/sys/bus/") || loc.host.starts_with("/sys/dev/") {
-        return crate::devices::sysfs::link(&loc.host);
+        return crate::devices::sysfs::link(&loc.host).map(|t| (t, 0));
     }
     if tmpfs::is_private(&loc.host) {
-        return tmpfs::readlink(&loc.host);
+        return tmpfs::readlink(&loc.host).map(|t| (t, 0));
     }
     // Links on ext4 are followed here in every view: ext4 alone resolves a target only inside its own file
     // system, so a link into another mount (`/etc/resolv.conf -> ../run/ultar/net/resolv.conf`, the tmpfs of
     // the network service) was "No such file" on the host (G1 14.12.2026: no name resolution at all), and a
     // confined view must not leave absolute targets to ext4 either (it would resolve them against the disk's
     // root). Resolved against the view's root, as on Linux.
-    crate::fs::disk_link(&loc.host)
+    crate::fs::disk_link(&loc.host).map(|(target, owner, _)| (target, owner))
 }
 
 /// Parent directory of an absolute normalised path.

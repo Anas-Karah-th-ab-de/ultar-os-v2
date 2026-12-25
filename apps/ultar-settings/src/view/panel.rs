@@ -5,6 +5,7 @@ use super::{k, muted, title, Cx};
 use crate::action::Act;
 use crate::areas::AREAS;
 use crate::i18n::label;
+use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_bus::messages::settings::{ItemInfo, ItemKind, SettingValue};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Sizing};
@@ -39,7 +40,7 @@ pub enum Control {
 }
 
 /// Whether a text format names a place: the person chooses it in Files instead of typing
-/// a path (`docs/integration/file-picker.md`).
+/// a path (`docs/archiv/integration/file-picker.md`).
 pub fn is_place_format(format: &str) -> bool {
     matches!(format, "path" | "file")
 }
@@ -153,6 +154,32 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         return Ok(());
     }
     let card = cx.ui.add(content, Card::new())?;
+    rows(cx, card, id, &shown)
+}
+
+/// The rows of `keys` of panel `id` on a page of their own (those its page would show), in the
+/// order of `keys`.
+pub(crate) fn rows_of(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    id: &str,
+    keys: &[&str],
+) -> Result<(), UiError> {
+    let listed = cx.state.shown_rows(id);
+    let shown: Vec<(usize, ItemInfo)> = keys
+        .iter()
+        .filter_map(|key| listed.iter().find(|(_, item)| item.key == *key))
+        .map(|(i, item)| (*i, (*item).clone()))
+        .collect();
+    rows(cx, card, id, &shown)
+}
+
+fn rows(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    id: &str,
+    shown: &[(usize, ItemInfo)],
+) -> Result<(), UiError> {
     let count = shown.len();
     for (n, (index, item)) in shown.iter().enumerate() {
         // Without the developer option only rows that take effect are listed; with it, a
@@ -160,7 +187,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         // a value.
         let wired = crate::wired::takes_effect(id, &item.key);
         let sub = if wired {
-            label(&item.description, cx.tr)
+            describe(cx, item)
         } else {
             k("app.settings.panel.not_yet")
         };
@@ -171,6 +198,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         let parent = highlight(cx, card, &item.key)?;
         let row = cx.ui.add(parent, row)?;
         let shown_control = control(cx, row, *index, item, wired && item.writable)?;
+        warn_of(cx, parent, *index, item)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
             (true, false) => "app.settings.panel.read_only",
@@ -180,6 +208,39 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             cx.ui.set_disabled(node, true)?;
             cx.ui.set_tooltip(node, Some(k(note)))?;
         }
+    }
+    Ok(())
+}
+
+/// What a row says of its setting. The time window for updates goes by the clock of the device:
+/// its two rows name the time zone too.
+fn describe(cx: &Cx<'_>, item: &ItemInfo) -> Label {
+    let text = label(&item.description, cx.tr);
+    let zone = (item.key.starts_with("updates.window."))
+        .then(|| cx.state.time_zone())
+        .flatten();
+    let Some(zone) = zone else {
+        return text;
+    };
+    let text = text.resolve(cx.tr).into_owned();
+    let args = [("text", text.as_str()), ("zone", zone)];
+    Label::key_with("app.settings.panel.zone", &args)
+}
+
+/// What has to be said of a value that is taken as it is: a provider of time stamps without TLS.
+/// Whoever sits on the way can answer in its place, and the signing service keeps the authority
+/// behind the first answer (`ultar-docsign`, `tsp::judge`). Many providers have no other address,
+/// so it is not refused. The view keeps it: the app scrolls to it.
+fn warn_of(cx: &mut Cx<'_>, parent: NodeId, index: usize, item: &ItemInfo) -> Result<(), UiError> {
+    let SettingValue::Text(address) = &item.value else {
+        return Ok(());
+    };
+    let plain = address.trim().to_ascii_lowercase().starts_with("http://");
+    if item.key == PROVIDER_SETTING && plain {
+        let bar = InfoBar::new(Tone::Warning, k("app.settings.time_stamp.plain"));
+        let bar = bar.message(k("app.settings.time_stamp.plain.sub"));
+        let bar = cx.ui.add(parent, bar)?;
+        cx.view.warning = Some((Act::PanelItem(index), bar));
     }
     Ok(())
 }
@@ -295,8 +356,8 @@ fn default_app_select(
     };
     let options = default_options(&cx.state.more, &item.key, current);
     let selected = options.iter().position(|o| o == current).unwrap_or(0);
-    let labels = options.iter().map(|o| Label::data(o)).collect();
-    let select = Select::new(label(&item.label, cx.tr), labels).selected(selected);
+    let labels = options.iter().map(|o| super::names::app(cx.tr, o));
+    let select = Select::new(label(&item.label, cx.tr), labels.collect()).selected(selected);
     cx.act(row, select, Act::PanelItem(index))
 }
 

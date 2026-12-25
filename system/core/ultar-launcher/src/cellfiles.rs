@@ -1,7 +1,8 @@
-//! The files channel of apps from other systems (OFFEN-PLAN 9.6d, `docs/integration/file-picker.md`).
+//! The files channel of apps from other systems (OFFEN-PLAN 9.6d, `docs/archiv/integration/file-picker.md`).
 //!
-//! Their cell has no bus. The launcher gives the bridge in the cell of a Linux or Windows program
-//! one connected socket as its standard input ([`ultar_bus::cellfiles`]); over it the app asks for
+//! Their cell has no bus. The launcher gives the bridge in the cell one connected socket
+//! ([`ultar_bus::cellfiles`]): a Linux or Windows program's as its standard input, an Android app's
+//! ahead of the lines its runtime reads there. Over it the app asks for
 //! a file as a native one does with `launcher.pick`, and saves with `save_begin`/`save_end`. The
 //! rights are those of a native app: the person chooses in the Files window with the system's
 //! frame, the app gets that one file open and no path, only while its window runs. Who asks is
@@ -10,7 +11,7 @@
 use crate::handover::{CellAsker, Handover};
 use crate::instances::Key;
 use crate::launcher::{lock, Launcher};
-use crate::rightsfile::bus_identity;
+use crate::rightsfile::app_identity;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{mpsc, Arc, Mutex};
@@ -45,25 +46,24 @@ impl Starter {
     }
 }
 
-/// Whether the app `key` gets the channel: the window of a Linux or Windows program. An Android
-/// app's standard input is its runtime's ([`crate::instances::relays`]).
+/// Whether the app `key` gets the channel: the window of an app from another system.
 pub(crate) fn has_channel(key: &Key) -> bool {
-    key.1 == Role::Ui
-        && crate::foreign::is_foreign_id(&key.0)
-        && !crate::foreign::is_android_id(&key.0)
+    key.1 == Role::Ui && crate::foreign::is_foreign_id(&key.0)
 }
 
-/// Answers the questions of one cell until it closes its end. `pick` asks the person.
+/// Answers the questions of one cell until it closes its end. `pick` asks the person; `kept`
+/// tells them what an earlier run left in the app's folder, once for this start.
 pub fn answer_cell(
     stream: UnixStream,
     caller: &str,
     handover: &Handover,
     pick: &dyn Fn(ultar_bus::messages::filepick::Purpose, String, CellAsker),
+    kept: &dyn Fn(),
 ) {
     if stream.set_nonblocking(true).is_err() {
         return;
     }
-    let mut channel = Channel::new(stream);
+    let (mut channel, mut told) = (Channel::new(stream), false);
     loop {
         match ultar_sys::poll_readable(&[channel.stream().as_fd()], None) {
             Ok(ready) if ready.first() == Some(&true) => {}
@@ -101,6 +101,12 @@ pub fn answer_cell(
                     asker.say(&Answer::Refused, None);
                 }
             },
+            Ask::Kept { .. } => {
+                asker.say(&Answer::Saved(true), None);
+                if !std::mem::replace(&mut told, true) {
+                    kept();
+                }
+            }
         }
         std::thread::sleep(PAUSE);
     }
@@ -111,14 +117,13 @@ impl Launcher {
     /// Serves the channel of the app `key` on a thread of its own, which ends with the cell.
     pub(crate) fn serve_cell(self: &Arc<Self>, key: &Key, stream: Option<UnixStream>) {
         let Some(stream) = stream else { return };
-        let launcher = Arc::clone(self);
-        let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str()).to_owned();
+        let (launcher, app) = (Arc::clone(self), key.0.clone());
         // without the thread the channel closes: the bridge says "not available"
         let _ = std::thread::Builder::new()
             .name("ultar-launcher-files".into())
             .stack_size(256 * 1024)
             .spawn(move || {
-                let caller = bus_identity(&app);
+                let caller = app_identity(&app);
                 answer_cell(
                     stream,
                     &caller,
@@ -126,6 +131,7 @@ impl Launcher {
                     &|purpose, name, asker| {
                         launcher.pick_for_cell(&caller, purpose, name, asker);
                     },
+                    &|| launcher.tell_unsaved_aside(&app),
                 );
             });
     }
@@ -143,16 +149,14 @@ impl Launcher {
             return;
         }
         let (launcher, caller) = (Arc::clone(self), caller.to_owned());
-        let lost = asker.stream.try_clone().map(|stream| CellAsker {
-            stream,
-            id: asker.id,
-        });
+        let lost = asker.again();
         let queued = self.starter.run(Box::new(move || {
-            let start = |uri: &str| crate::service::start_picker(&launcher, &caller, uri);
+            let start =
+                |uri: &str, own| crate::service::start_picker(&launcher, &caller, (uri, own));
             let handover = &launcher.handover;
             handover.pick_from_cell(&caller, (purpose, &name), asker, &start);
         }));
-        if let (false, Ok(lost)) = (queued, lost) {
+        if let (false, Some(lost)) = (queued, lost) {
             lost.say(&Answer::Refused, None);
         }
     }
@@ -169,7 +173,7 @@ mod tests {
         assert!(has_channel(&key("foreign.deb-mousepad", Role::Ui)));
         assert!(has_channel(&key("foreign.exe-notepad", Role::Ui)));
         assert!(!has_channel(&key("foreign.deb-mousepad", Role::Service)));
-        assert!(!has_channel(&key("foreign.apk-chat", Role::Ui)));
+        assert!(has_channel(&key("foreign.apk-chat", Role::Ui)));
         assert!(!has_channel(&key("editor", Role::Ui)));
     }
 }

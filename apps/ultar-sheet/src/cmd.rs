@@ -35,6 +35,10 @@ pub enum Cmd {
     Save,
     /// Save under another name.
     SaveAs,
+    /// Print the shown sheet.
+    Print,
+    /// What a save would lose of the file.
+    Losses,
     /// Undo.
     Undo,
     /// Redo.
@@ -89,6 +93,8 @@ pub enum Cmd {
     ReplaceAll,
     /// Close the find bar.
     CloseFind,
+    /// Check the spelling.
+    Spell,
     /// Touch: the next tap extends the selection.
     Extend,
     /// Show a sheet.
@@ -109,7 +115,7 @@ fn next(list: &[Option<u32>], now: Option<u32>) -> Option<u32> {
 impl SheetApp {
     /// Runs a command of a button.
     pub fn run(&mut self, cmd: Cmd) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         if !matches!(
@@ -152,6 +158,11 @@ impl SheetApp {
             Cmd::Open => self.ask_open(),
             Cmd::Save => self.save(Then::Nothing),
             Cmd::SaveAs => self.ask_name(Then::Nothing),
+            Cmd::Print => self.open_print(),
+            Cmd::Losses => {
+                self.warn_lossy();
+                self.rebuild()
+            }
             Cmd::Tools => {
                 self.tools_open = !self.tools_open;
                 self.rebuild()
@@ -165,6 +176,7 @@ impl SheetApp {
                 self.core.find.open = false;
                 self.rebuild()
             }
+            Cmd::Spell => self.open_spell(),
             Cmd::Extend => {
                 self.core.extend = !self.core.extend;
                 self.rebuild()
@@ -264,6 +276,7 @@ impl SheetApp {
         self.upkeep.recovery.clear();
         let dir = self.upkeep.recovery.dir().to_owned();
         self.core = crate::core::Core::new(crate::book::Book::new());
+        self.waiting.spell.set_skipped(Vec::new());
         self.upkeep.recovery = crate::recover::Recovery::new(&dir, None);
         self.state = crate::app::State::Ready;
         self.upkeep.title_version = u64::MAX;

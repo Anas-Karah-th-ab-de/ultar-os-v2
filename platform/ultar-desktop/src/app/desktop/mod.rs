@@ -3,30 +3,40 @@
 mod actions;
 mod autohide;
 mod banners;
+mod clips;
+mod displays;
 mod effects;
+mod faces;
 mod figure;
 mod file_scan;
+mod followed;
+mod heard;
 pub mod link;
 mod locales;
 mod mesh_toasts;
 mod panels;
+mod person;
+mod places;
 mod relaunch;
+mod settings;
 mod signs;
 mod slow;
 mod topics;
+pub(crate) mod wallpaper;
+mod watched;
 
 use super::keyboard;
 use super::{primary, AppError, Options};
 use crate::host::{Host, HostEvent};
-use crate::model::time::{Clock, SystemClock};
+use crate::model::time::Clock;
 use crate::model::{Desktop, Open, Shape};
-use crate::ports::LauncherPort;
 use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;
+pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_surface::proto::{Event, Request, SurfaceId};
+use ultar_surface::proto::{Request, Rights, SurfaceId};
 use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -46,6 +56,8 @@ struct PopupSurface {
     id: SurfaceId,
     open: Open,
     offset: (i32, i32),
+    /// The bar it belongs to.
+    bar: SurfaceId,
 }
 
 /// The banners' surface.
@@ -59,6 +71,8 @@ struct BannerSurface {
     toasts: mesh_toasts::ToastSurface,
     /// The helper's figure above every window.
     figure: figure::FigureSurface,
+    /// The pill while another device sees this screen.
+    watched: watched::WatchedSurface,
 }
 
 /// The running shell.
@@ -87,6 +101,8 @@ pub struct DesktopApp {
     /// The shell's own folder for the per-person search history and desktop shortcuts
     /// (`None`: nothing kept across restarts).
     history_dir: Option<std::path::PathBuf>,
+    /// Names and pictures of the apps that are no part of the base system.
+    faces: faces::Faces,
 }
 
 impl std::fmt::Debug for DesktopApp {
@@ -110,24 +126,10 @@ fn read_services(link: &Link, d: &mut Desktop) {
     link.read_settings(d);
     d.presence.launcher = true;
     d.presence.bus = true;
-    read_apps(link, d);
+    faces::read_apps(link, d);
     // The Store's cached, signature-checked catalogue for the overview search
     // (search.source.store); no network. Absent or unverified: nothing offered.
     d.overview.store = crate::model::store::load_from_env();
-}
-
-/// The launcher's apps as they are now. Asked again whenever the app grid or the overview
-/// opens: an app installed after the shell started (from the Store, or the system's own apps
-/// still registering at the first start) was missing there until the next sign-in.
-fn read_apps(link: &Link, d: &mut Desktop) {
-    if let Ok(ids) = link.ports.installed() {
-        // the launcher answers (again): a start it was too slow for disabled nothing for good
-        d.presence.launcher = true;
-        if !ids.is_empty() {
-            // the launcher's apps and the shell's own assistant (no package of the launcher)
-            d.catalog = crate::model::apps::from_launcher(&ids);
-        }
-    }
 }
 
 /// What is kept beside the shell and in the desktop folder: the person's remembered
@@ -139,8 +141,15 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     if !d.overview.sources.history {
         d.overview.history.clear();
     }
+    if !d.overview.sources.opened_files {
+        d.overview.history.forget_files();
+    }
+    let on = d.overview.clips.on;
+    d.overview.clips = crate::model::clips::load(state, user);
+    d.overview.clips.switch(on);
     d.places.shortcuts = crate::model::places::load(state, user);
-    d.overview.helper.figure_at = crate::model::figure::load(state, user);
+    d.places.wallpaper = crate::model::wallpaper::Picture::load(state, user).map(Arc::new);
+    d.overview.helper.figure.at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
@@ -160,16 +169,17 @@ impl DesktopApp {
         clock: Arc<dyn Clock>,
     ) -> Result<DesktopApp, AppError> {
         let mut host = Host::connect(&options.compositor, APP_ID)?;
+        if host.client.rights().contains(Rights::CLIPBOARD_HISTORY) {
+            host.keep_clipboard();
+        }
         let mut d = Desktop::new(options.lang);
         if options.light {
             d.theme = ThemeKind::Light;
             d.values.dark = false;
         }
         d.outputs = host.client.outputs().to_vec();
-        let link = options
-            .bus
-            .as_deref()
-            .and_then(|p| Link::connect(p, APP_ID));
+        let bus = options.bus.as_deref();
+        let link = bus.and_then(|p| Link::connect(p, APP_ID));
         if let Some(link) = &link {
             read_services(link, &mut d);
         }
@@ -204,13 +214,23 @@ impl DesktopApp {
             slow: slow::SlowCalls::default(),
             layouts: keyboard::LayoutSync::default(),
             history_dir: options.state.clone(),
+            faces: faces::Faces::default(),
         };
-        app.apply_keyboard()?;
-        app.open_side_panels()?;
-        app.sync_background()?;
-        app.sync_figure()?;
-        app.follow_displays();
+        app.show_first()?;
         Ok(app)
+    }
+
+    /// Everything beside the bar for the first time.
+    fn show_first(&mut self) -> Result<(), AppError> {
+        self.show_faces();
+        self.apply_keyboard()?;
+        self.open_side_panels()?;
+        self.sync_background()?;
+        self.sync_others(false)?;
+        self.sync_figure()?;
+        self.sync_watched()?;
+        self.follow_displays();
+        Ok(())
     }
 
     /// The shell's state (tests, diagnosis).
@@ -244,17 +264,20 @@ impl DesktopApp {
     pub fn turn(&mut self) -> Result<(), AppError> {
         let seconds = self.shell.d.prefs.clock.seconds;
         let wait = time_to_tick(self.shell.clock.as_ref(), seconds);
-        let wait = self.wait_for_autohide(wait.min(BUS_POLL));
+        let wait = self.wait_for_autohide(wait.min(self.bus_poll()));
         let events = self.host.dispatch(Some(wait))?;
         for event in events {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
+        self.serve()?;
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;
         self.sample_metrics();
         self.finish_slow()?;
+        self.finish_faces()?;
+        self.leave_due()?;
         self.launch_due(None)?;
         self.relaunch_due()?;
         self.tick_banners()?;
@@ -293,7 +316,8 @@ impl DesktopApp {
         };
         let now = self.shell.clock.now_ms();
         let before = wifi_mark(&self.shell.d);
-        let (keys, any, calendar) = link.poll(&mut self.shell.d, now);
+        let polled = |shell: &mut Shell| link.poll(&mut shell.d, now);
+        let (keys, any, calendar) = self.shell.following(polled);
         if let Some(section) = self.shell.d.overview.helper.about.take() {
             let out = self.shell.ask_about(&section);
             self.rebuild(out)?;
@@ -354,6 +378,7 @@ impl DesktopApp {
         if let Some(effect) = self.shell.level_watch(now) {
             self.apply(Outcome::effect(effect))?;
         }
+        self.follow_call_outputs(now)?;
         if calendar && self.shell.d.open == Open::Calendar {
             if let Some(effect) = self.shell.day_request() {
                 self.apply(Outcome {
@@ -369,6 +394,7 @@ impl DesktopApp {
     fn sync_local(&mut self, keys: &[String]) -> Result<(), AppError> {
         self.sync_store_catalog(keys);
         self.resize_dock(keys)?;
+        self.sync_clips(keys)?;
         self.sync_history(keys)
     }
 
@@ -382,8 +408,10 @@ impl DesktopApp {
 
     /// search.history changed: keep the file beside the shell in step (save when on, delete
     /// when off). The entries are already in the state (`apply_setting` clears them on off).
+    /// So is a file an app opened (`launcher.file_used`).
     fn sync_history(&mut self, keys: &[String]) -> Result<(), AppError> {
-        if keys.iter().any(|k| k == "search.history") {
+        let used = self.shell.d.overview.history.take_unsaved();
+        if used || keys.iter().any(|k| k == "search.history") {
             self.apply(Outcome::effect(crate::shell::Effect::History))?;
         }
         Ok(())
@@ -408,15 +436,9 @@ impl DesktopApp {
         let outcome = match event {
             HostEvent::Action(id, action) => self.action(id, &action.kind, action.node),
             HostEvent::Key(id, key, _) if Some(id) == self.popup.map(|p| p.id) => {
-                if key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
-                    // Esc closes the newest banner first, then what is open (the shell
-                    // has the keyboard only while one of its popups is open).
-                    Outcome::none()
-                } else {
-                    self.shell.on_popup_key(&key)
-                }
+                self.popup_key(id, &key)
             }
-            HostEvent::Key(id, Key::Escape, _) if id == self.bar => {
+            HostEvent::Key(id, Key::Escape, _) if self.is_bar(id) => {
                 // Esc closes the newest banner first, then gives the keyboard back.
                 if self.shell.d.notes.hide_newest_banner() {
                     Outcome::surfaces()
@@ -424,7 +446,8 @@ impl DesktopApp {
                     self.release()
                 }
             }
-            HostEvent::Menu(id, node, _) if id == self.bar || self.is_panel(id) => {
+            HostEvent::Menu(id, node, _) if self.is_bar(id) || self.is_panel(id) => {
+                self.opened_from(id);
                 match self.target(id, node) {
                     Some(t) => self.shell.on_bar_menu(&t),
                     None => Outcome::none(),
@@ -437,18 +460,31 @@ impl DesktopApp {
                 self.shell.on_desk_menu(target.as_ref(), at)
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
-            HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Compositor(e) => self.heard(e)?,
             HostEvent::Clipboard(text) => self.shell.on_passage(&text),
+            HostEvent::Copied(mime, data) => self.copy_came(mime, data),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);
         self.apply(outcome)
     }
 
+    /// A key the open popup's tree did not use.
+    fn popup_key(&mut self, id: SurfaceId, key: &Key) -> Outcome {
+        if *key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
+            // Esc closes the newest banner first, then what is open (the shell
+            // has the keyboard only while one of its popups is open).
+            return Outcome::none();
+        }
+        let focused = self.host.view(id).and_then(|v| v.ui.focused());
+        let focused = focused.and_then(|node| self.target(id, node));
+        self.shell.on_popup_key(key, focused.as_ref())
+    }
+
     /// The middle of a node in screen points from the left: the bar and the side panels
     /// span the screen's width, a popup lies at its offset.
     fn control_x(&self, id: SurfaceId, node: ultar_ui::ui::NodeId) -> Option<f32> {
-        let origin = if id == self.bar || self.is_panel(id) || self.is_background(id) {
+        let origin = if self.is_bar(id) || self.is_panel(id) || self.is_background(id) {
             0.0
         } else {
             self.popup.filter(|p| p.id == id)?.offset.0 as f32
@@ -463,57 +499,6 @@ impl DesktopApp {
             surface: SurfaceId(0),
         });
         Outcome::none()
-    }
-
-    fn compositor(&mut self, event: Event) -> Result<Outcome, AppError> {
-        let d = &mut self.shell.d;
-        Ok(match event {
-            Event::ShellKey {
-                code, modifiers, ..
-            } => {
-                let shift = modifiers.has(ultar_surface::proto::Modifiers::SHIFT);
-                self.shell.on_shell_key_with(code, shift)
-            }
-            Event::WindowsChanged { windows } => {
-                self.link.iter_mut().for_each(|l| l.show(&windows));
-                self.shell.on_windows(windows)
-            }
-            Event::Workspaces { current, count } => {
-                d.overview.workspaces = Some((current, count));
-                Outcome::surfaces()
-            }
-            Event::WindowThumbnail {
-                window,
-                width,
-                height,
-                data,
-            } => match ultar_ui::widgets::Thumbnail::new(width.into(), height.into(), data) {
-                Some(thumb) => {
-                    d.overview.keep_thumb(window, thumb);
-                    Outcome::surfaces()
-                }
-                None => Outcome::none(),
-            },
-            Event::KeyboardLayouts { names, active } => {
-                let save = self.layouts.announced(&names, active);
-                d.layouts = crate::model::state::Layouts { names, active };
-                self.save_layout(save);
-                Outcome::surfaces()
-            }
-            Event::ShellFocusLost { .. } | Event::SessionLocked { locked: true } => {
-                self.shell.close()
-            }
-            Event::Output(_) | Event::OutputRemoved { .. } => {
-                d.outputs = self.host.client.outputs().to_vec();
-                self.follow_displays();
-                Outcome::surfaces()
-            }
-            Event::ActivationToken { token } => {
-                self.launch_due(Some(token))?;
-                Outcome::none()
-            }
-            _ => Outcome::none(),
-        })
     }
 
     /// Gives the compositor the input languages of the settings service (list, then the
@@ -574,10 +559,4 @@ fn time_to_tick(clock: &dyn Clock, seconds: bool) -> Duration {
     } else {
         Duration::from_millis(crate::model::time::LocalTime::ms_to_next_minute(now))
     }
-}
-
-/// Starts the shell on the system clock.
-pub fn run(options: &Options, user: &str, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
-    let mut app = DesktopApp::start(options, user, Arc::new(SystemClock::default()))?;
-    app.run(stop)
 }

@@ -7,16 +7,17 @@ use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
 use ultar_bus::messages::settings::SettingValue;
+use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
 use ultar_ui::event::{Action, Event, Response};
 use ultar_ui::tokens::SizeClass;
 use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
+mod address;
+
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
-/// Text factor of `accessibility.large_text` (the shell's).
-pub const LARGE_TEXT: f32 = 1.25;
 
 /// The Settings app.
 pub struct App {
@@ -84,7 +85,10 @@ impl App {
         app.state.compact = app.ui.size_class() == SizeClass::Compact;
         update::load_page(&mut app.state, &mut app.ports);
         app.follow_access();
+        app.follow_reading();
         view::build(&mut app.ui, &app.state, &mut app.view)?;
+        // this page is the one shown: the first change on it does not send it back to its top
+        app.shown = (app.state.area, app.state.sub);
         app.read_effective();
         app.seen_lang = app.stored_text(LANG_KEY);
         Ok(app)
@@ -97,35 +101,6 @@ impl App {
             rebuild_all: true,
             ..Outcome::default()
         })
-    }
-
-    /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
-    /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
-    pub fn offer_pairing(
-        &mut self,
-        join: ultar_bus::messages::mesh::PairJoin,
-    ) -> Result<(), AppError> {
-        update::offer_pairing(&mut self.state, join);
-        let out =
-            update::poll_pairing(&mut self.state, std::time::Instant::now()).unwrap_or(Outcome {
-                rebuild: true,
-                ..Outcome::default()
-            });
-        self.apply(out)
-    }
-
-    /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
-    /// it names. An address without a known page changes nothing.
-    pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
-        let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
-            return Ok(());
-        };
-        let out = update::open_area(&mut self.state, &mut self.ports, area);
-        self.apply(out)?;
-        match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
-            Some(join) => self.offer_pairing(join),
-            None => Ok(()),
-        }
     }
 
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).
@@ -169,6 +144,7 @@ impl App {
     /// direction: the whole window is built again). A new theme, accent or pack is drawn on
     /// the tree as it is: the page, the sub-page, the focus and the scroll stay (rule R4).
     fn follow_look(&mut self) -> bool {
+        self.follow_reading();
         self.follow_appearance(false);
         let stored = self.stored_text(LANG_KEY);
         if stored == self.seen_lang {
@@ -183,6 +159,18 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    /// The window writes dates, times and numbers as the settings say from now on
+    /// (`ultar_i18n::session`).
+    fn follow_reading(&self) {
+        let mut reading = session::reading();
+        for key in Reading::KEYS {
+            if let Some(SettingValue::Text(word)) = self.stored(key) {
+                reading.apply(key, word);
+            }
+        }
+        session::read_as(reading);
     }
 
     /// A language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10): the window speaks
@@ -258,6 +246,8 @@ impl App {
         if let (Some(typed), Some(field)) = (update::starts_search(&event), self.view.search) {
             // Ctrl+F, or a letter typed outside a field: on into the search field
             if self.state.dialog.is_none() && self.ui.focus(field).is_ok() {
+                // it stands above the list of areas and may have been scrolled away with it
+                self.ui.scroll_into_view(field)?;
                 if typed {
                     let response = self.ui.handle(event);
                     self.actions(response.actions)?;
@@ -347,7 +337,9 @@ impl App {
             };
             update::poll_level(&mut c);
             let forgot = update::poll_forget(&mut c);
-            [update::poll_join(&mut c), forgot]
+            let page = update::pages::poll(&mut c);
+            let users = update::users::poll(&mut c);
+            [update::poll_join(&mut c), forgot, page, users]
         };
         for out in answers.into_iter().flatten() {
             self.apply(out)?;
@@ -358,13 +350,22 @@ impl App {
     /// Follows the services: settings changed elsewhere (a revert after 15 s, quick
     /// settings), new displays, update progress. Rebuilds only when what is shown changed.
     pub fn poll(&mut self) -> Result<(), AppError> {
+        // the person clicks on the page they see: it stays until the control is let go and the
+        // open list or menu is closed
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         let before = (
             self.state.display.clone(),
             self.state.drivers.firmware.clone(),
             self.state.status.clone(),
         );
         self.follow_settings()?;
-        update::load_page_light(&mut self.state, &mut self.ports);
+        let asked = self.state.dialog.as_ref();
+        let lists = !asked.is_some_and(|d| d.purpose.names_row());
+        if lists {
+            update::load_page_light(&mut self.state, &mut self.ports);
+        }
         if let Some(out) = update::poll_pairing(&mut self.state, std::time::Instant::now()) {
             self.apply(out)?;
         }
@@ -378,9 +379,11 @@ impl App {
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
-        if let Some(out) = update::poll_account(&mut self.state, &mut self.ports) {
-            if self.state.dialog.is_none() {
-                self.apply(out)?;
+        if lists {
+            if let Some(out) = update::poll_account(&mut self.state, &mut self.ports) {
+                if self.state.dialog.is_none() {
+                    self.apply(out)?;
+                }
             }
         }
         if let Some(out) = update::poll_foreign(&mut self.state, &mut self.ports) {
@@ -411,6 +414,14 @@ impl App {
         let changed = self.ports.settings.changed();
         // the list of languages follows the packs (settingsd reads them anew when asked)
         let packs = self.ports.settings.locales_changed();
+        let unsaved = self.ports.settings.unsaved();
+        if unsaved != self.state.unsaved {
+            // every page says it as long as it is so (a dialog: once it is closed)
+            self.state.unsaved = unsaved;
+            if self.state.dialog.is_none() {
+                self.refresh_rows()?;
+            }
+        }
         if packs {
             ultar_i18n::registry::rescan();
         } else if !changed {
@@ -420,6 +431,7 @@ impl App {
         update::load_panels(&mut self.state, &mut self.ports);
         self.read_effective();
         self.follow_access();
+        self.follow_reading();
         if packs && self.follow_packs() {
             return self.apply(Outcome {
                 rebuild_all: true,
@@ -479,9 +491,7 @@ impl App {
         if let Some(on) = large {
             self.large = on;
         }
-        let _ = self
-            .ui
-            .set_text_scale(if self.large { LARGE_TEXT } else { 1.0 } * self.font);
+        let _ = (self.ui).set_text_scale(ultar_look::text_scale(self.font, self.large));
         if let Some(on) = contrast {
             self.ui.set_high_contrast(on);
         }
@@ -497,6 +507,7 @@ impl App {
     fn apply(&mut self, outcome: Outcome) -> Result<(), AppError> {
         let lang_changed = self.follow_look();
         self.follow_access();
+        let used = self.ui.focused().and_then(|n| self.view.act(n));
         if outcome.rebuild_all || lang_changed {
             view::build(&mut self.ui, &self.state, &mut self.view)?;
         } else if outcome.rebuild {
@@ -510,9 +521,15 @@ impl App {
                 view::page_failed(&mut self.ui, &mut self.view)?;
             }
         }
-        self.top_of_a_new_page();
+        let other = self.top_of_a_new_page();
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
+        }
+        if outcome.rebuild_all || (other && outcome.nav) {
+            self.marked_area_in_view();
+        }
+        if !other {
+            self.focus_again(used);
         }
         let reopen = (outcome.rebuild || outcome.rebuild_all) && self.state.dialog.is_some();
         if outcome.dialog || reopen {
@@ -530,16 +547,17 @@ impl App {
 
     /// Another page (area or sub-page) starts at its top: the scroll of the page it was opened
     /// from stayed in the content container, and a sub-page opened from far down showed its
-    /// middle (board CompactHelperMemory).
-    fn top_of_a_new_page(&mut self) {
+    /// middle (board CompactHelperMemory). `true` when it is another page.
+    fn top_of_a_new_page(&mut self) -> bool {
         let page = (self.state.area, self.state.sub);
         if page == self.shown {
-            return;
+            return false;
         }
         self.shown = page;
         if let Some(main) = self.view.main {
             let _ = self.ui.set_scroll_offset(main, 0.0);
         }
+        true
     }
 
     /// Number of messages shown so far (tests).

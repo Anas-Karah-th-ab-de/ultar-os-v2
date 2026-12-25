@@ -15,14 +15,18 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
+use ultar_editor::keys;
 use ultar_i18n::Lang;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_pick::{Continued, Picked, Picker, Purpose, Showing};
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
-use ultar_ui::event::{Event, Key};
+use ultar_ui::event::Event;
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -35,13 +39,13 @@ const POLL: Duration = Duration::from_millis(250);
 /// The same while a save is under way (its end comes from another thread).
 const POLL_SAVING: Duration = Duration::from_millis(30);
 
-/// The text has the keyboard: every key but Tab goes to the editor before the widgets
-/// (they would move the focus with the arrows).
+/// The text has the keyboard: every key but Tab and the menu key goes to the editor before the
+/// widgets (they would move the focus with the arrows).
 static TEXT_FOCUSED: AtomicBool = AtomicBool::new(true);
 
 fn shortcut(event: &Event) -> bool {
     TEXT_FOCUSED.load(Ordering::Relaxed)
-        && matches!(event, Event::Key { key, modifiers } if *key != Key::Tab || modifiers.ctrl)
+        && matches!(event, Event::Key { key, modifiers } if keys::for_text(*key, *modifiers))
 }
 
 struct Options {
@@ -79,8 +83,12 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 /// Hands what the picker brought (`launcher.pick`: the launcher starts the Files window
-/// and hands the chosen file over open – the editor gets no path) to the editor.
+/// and hands the chosen file over open – the editor gets no path) to the editor. It builds the
+/// window anew, so it waits for the person's hand.
 fn deliver(picker: &Picker, editor: &mut Editor) -> Result<(), ultar_ui::ui::UiError> {
+    if editor.ui.is_busy() {
+        return Ok(());
+    }
     while let Some(picked) = picker.take() {
         match picked {
             Picked::Open(file, name) => editor.picked_open(file, &name)?,
@@ -113,13 +121,14 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;
-    let copies = ultar_editor::recover::default_dir();
     if let Some(e) = failed {
         editor.open_failed(e).map_err(|e| format!("{e:?}"))?;
-        copies.into_iter().for_each(|dir| editor.keep_copies(dir));
-    } else if let Some(dir) = copies {
-        // unsaved text an earlier window left (a crash, the end of the session)
-        editor.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
+    if let Some(data) = ultar_editor::recover::data_dir() {
+        // the tabs of the last session, and unsaved text a window left (a crash, the end of
+        // the person's session)
+        let restored = editor.restore(&data, o.uri.is_some());
+        restored.map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     Ok((window, editor))
@@ -133,35 +142,25 @@ fn turn(
     picker: &Picker,
 ) -> Result<bool, String> {
     let poll = if editor.saving() { POLL_SAVING } else { POLL };
+    window.set_finger(Rested::Marks, editor.wheel_turn());
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
-    let keys = window.take_unhandled_keys();
-    let pointer = window.take_pointer_events();
+    let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());
     let pasted = window.take_pasted();
     let from = paste_from(window);
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     let result = (|| {
-        if editor.ui.size() != *size {
-            // the first real size: the line the address named (another device) is in sight
-            let first = *size == Size::new(0.0, 0.0);
-            *size = editor.ui.size();
-            editor.rebuild()?;
-            if first {
-                editor.show_caret()?;
-            }
-        }
+        // what was pressed belongs to the window as it was drawn: before it is built anew.
+        // The text sees the pointer first: a click that answers a question must not also land on
+        // the text below the question once it is gone
+        pointer.into_iter().try_for_each(|e| editor.pointer(e))?;
+        editor.actions(actions)?;
+        editor.sized(size)?;
         editor.poll_save()?;
+        editor.poll_print()?;
         deliver(picker, editor)?;
         editor.set_paste_from(from)?;
-        // the text sees the pointer first: a click that answers a question must not also
-        // land on the text below the question once it is gone
-        for event in pointer {
-            editor.pointer(event)?;
-        }
-        editor.actions(actions)?;
-        for key in keys {
-            editor.key(key)?;
-        }
+        keys.into_iter().try_for_each(|k| editor.key(k))?;
         if let Some(text) = pasted {
             editor.pasted(&text)?;
         }
@@ -170,7 +169,8 @@ fn turn(
         }
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
-    TEXT_FOCUSED.store(editor.text_focused(), Ordering::Relaxed);
+    TEXT_FOCUSED.store(editor.takes_keys(), Ordering::Relaxed);
+    window.set_typing(editor.text_focused()); // the on-screen keyboard, once a finger was there
     let out = editor.take_out();
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     result.map_err(|e| format!("{e:?}"))?;
@@ -218,51 +218,36 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
-/// What the device mesh was told last.
-#[derive(Default)]
-struct Shared {
-    offering: Offering,
-    file: Option<String>,
-    /// The line last said, and the one the caret is in now since when.
-    said: usize,
-    now: (usize, Duration),
-}
-
-/// How long the caret stays in a line before the mesh hears of it: not every key is a call.
-const SETTLED: Duration = Duration::from_millis(700);
-
-/// Tells the device mesh which document is open, with the launcher's offer of its saved
-/// file and the line the caret is in, so the person can continue there on another device.
-/// Said again only when the editor shows another file, or another line for [`SETTLED`].
-fn report(picker: &Picker, editor: &Editor, shared: &mut Shared, time: Duration) {
+/// Tells the device mesh which document is open, so the person can continue on another device:
+/// the line the caret is in, and the saved file or, with unsaved changes, a draft of the text.
+fn report(picker: &Picker, editor: &Editor, shared: &mut Continued, time: Duration) {
     let Some(bus) = picker.bus() else {
         return;
     };
-    let line = editor.doc.caret().line;
-    if shared.now.0 != line {
-        shared.now = (line, time);
-    }
-    let moved = shared.said != line && time.saturating_sub(shared.now.1) >= SETTLED;
-    let key = editor.doc.shared_key();
-    let open = || editor.doc.shared_file();
-    let file = shared.offering.id(bus, key.as_deref(), open);
-    if shared.file == file && !moved {
-        return;
-    }
-    if file.is_some() {
-        let title = editor.doc.name().unwrap_or_default();
-        let uri = ultar_editor::place::at_line(line);
-        ultar_pick::report(bus, APP_ID, &title, Some(&uri), file.clone());
-    }
-    shared.file = file;
-    shared.said = line;
+    let doc = &editor.doc;
+    let (name, file) = (editor.document_name(), doc.shared_key());
+    let place = ultar_editor::place::at_line(doc.caret().line);
+    let shows = Showing {
+        title: &name,
+        place: Some(&place),
+        file: file.as_deref(),
+        unsaved: doc.dirty().then(|| doc.revision()),
+    };
+    let open = || doc.shared_file();
+    shared.tell(bus, time, shows, open, || editor.draft());
 }
 
 fn run(o: Options) -> Result<(), String> {
     let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
+    std::mem::swap(window.ui_mut(), &mut editor.ui);
+    let printer = picker.bus().cloned().map(BusPrinter);
+    let printer = printer.map(|b| Arc::new(b) as Arc<dyn PrintPort>);
+    let offered = editor.set_printer(printer).map_err(|e| format!("{e:?}"));
+    std::mem::swap(window.ui_mut(), &mut editor.ui);
+    offered?;
     let mut size = Size::new(0.0, 0.0);
-    let mut shared = Shared::default();
+    let mut shared = Continued::new(APP_ID);
     let start = std::time::Instant::now();
     loop {
         match turn(&mut window, &mut editor, &mut size, &picker) {

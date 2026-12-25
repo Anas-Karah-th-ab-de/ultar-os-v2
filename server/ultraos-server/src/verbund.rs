@@ -13,6 +13,9 @@
 //! The identifiers of this module are German because devices in the field speak this protocol
 //! (JSON field names, routes); they are kept unchanged.
 
+use crate::error::ApiError;
+use crate::guard::ClientAddr;
+use crate::load::Kind;
 use crate::mesh_binding::{self, Caller, Refusal};
 use crate::{db, AppState};
 use axum::extract::ws::{Message, WebSocket};
@@ -20,7 +23,7 @@ use axum::{
     extract::{ws::WebSocketUpgrade, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
-    Json,
+    Extension, Json,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -169,7 +172,7 @@ struct Angaben<'a> {
     pk: &'a str,
     name: &'a str,
     ausgabe: &'a str,
-    /// The mesh key binding (`docs/DEVICE-IDENTITY.md` §4.1), if one was sent.
+    /// The mesh key binding (`docs/archiv/DEVICE-IDENTITY.md` §4.1), if one was sent.
     beglaubigung: Option<&'a str>,
 }
 
@@ -319,10 +322,17 @@ pub async fn geraete(State(st): State<Arc<AppState>>, h: HeaderMap) -> impl Into
 }
 
 /// `GET /v1/verbund/relais` — WebSocket relay between devices of one account.
-pub async fn relais_ws(State(st): State<Arc<AppState>>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.max_message_size(MAX_RAHMEN)
-        .max_frame_size(MAX_RAHMEN)
-        .on_upgrade(move |s| relais(s, st))
+pub async fn relais_ws(
+    State(st): State<Arc<AppState>>,
+    Extension(ClientAddr(ip)): Extension<ClientAddr>,
+    ws: WebSocketUpgrade,
+) -> Result<impl IntoResponse, ApiError> {
+    let place = st.load.enter(ip, Kind::Socket)?;
+    let ws = ws.max_message_size(MAX_RAHMEN).max_frame_size(MAX_RAHMEN);
+    Ok(ws.on_upgrade(move |socket| async move {
+        relais(socket, st).await;
+        drop(place);
+    }))
 }
 
 impl Hub {

@@ -15,12 +15,14 @@ mod brick_measure;
 mod brick_overview;
 mod brick_phone;
 mod brick_quick;
+mod brick_shutter;
 mod brick_tile;
 mod button;
 mod checkbox;
 mod containers;
 mod day_grid;
 mod dialog;
+mod graph;
 mod header_bar;
 mod info_bar;
 mod label;
@@ -32,6 +34,7 @@ mod picture;
 mod progress;
 mod qr;
 mod radio;
+mod rings;
 mod scroll;
 mod search_field;
 mod select;
@@ -53,21 +56,24 @@ pub use badge::Badge;
 pub use brick::{Brick, BrickKind, Picture};
 pub use brick_figure::{FigureMood, EDGE as FIGURE_EDGE};
 pub use brick_overview::{Thumbnail, MAX_MINIS, MINIATURE, STRIP, WORKSPACE_WIDTH};
+pub use brick_shutter::ShutterLook;
 pub use button::{Button, ButtonVariant, IconButton};
 pub use checkbox::Checkbox;
 pub use containers::{BarEdge, Card, CardTone, Icon, Row, Text};
 pub use day_grid::{DayCell, DayGrid, MAX_DAY_CELLS, WEEK};
 pub use dialog::{Dialog, DialogKind};
+pub use graph::{Graph, Readings};
 pub use header_bar::HeaderBar;
 pub use info_bar::{EmptyState, InfoBar};
 pub use label::{Label, LabelArg};
 pub use list::{List, ListItem};
 pub use list_tile::TILE_WIDTH;
 pub use menu::{Menu, MenuItem, MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_ROW_PARTS};
-pub use picture::PixelArea;
+pub use picture::{PictureLine, PictureText, PixelArea};
 pub use progress::Progress;
 pub use qr::{QrCode, QrCodeError, MAX_QR_BYTES};
 pub use radio::{Pictogram, RadioGroup, RadioLayout};
+pub use rings::{Ring, Rings};
 pub use scroll::Scroll;
 pub use search_field::SearchField;
 pub use select::{Select, MAX_VISIBLE_OPTIONS};
@@ -130,6 +136,8 @@ pub(crate) struct PaintCx<'a> {
     pub(crate) mode: InputMode,
     /// Rotation of progress rings, 0..1.
     pub(crate) spin: f32,
+    /// A picture lies behind the tree (`Ui::set_background_picture`).
+    pub(crate) on_picture: bool,
 }
 
 /// Any node of a UI tree.
@@ -161,6 +169,10 @@ pub enum Widget {
     Badge(Badge),
     /// A progress bar.
     Progress(Progress),
+    /// What a value was over the last readings.
+    Graph(Graph),
+    /// Things in rings, the nearest innermost.
+    Rings(Rings),
     /// A yes/no choice with its label.
     Checkbox(Checkbox),
     /// One of a few visible options.
@@ -221,6 +233,8 @@ widget_from!(
     Card,
     Badge,
     Progress,
+    Graph,
+    Rings,
     Checkbox,
     RadioGroup,
     Tabs,

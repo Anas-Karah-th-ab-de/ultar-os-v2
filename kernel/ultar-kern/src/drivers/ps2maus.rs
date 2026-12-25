@@ -211,7 +211,7 @@ pub fn wechsel_verwerfen() {
     WECHSEL.lock().leeren();
 }
 
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub fn absolut() -> bool {
     ABSOLUT.load(Ordering::Relaxed)
 }

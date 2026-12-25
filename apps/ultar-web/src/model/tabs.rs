@@ -1,6 +1,53 @@
 //! The tabs of a browser window.
 
 use crate::engine::TabId;
+use crate::privacy::gate::sites::Why;
+use std::time::{Duration, Instant};
+
+/// How long before the window hears of a page the engine may have set out for it.
+const SET_OUT: Duration = Duration::from_secs(2);
+
+/// Who wanted a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    /// The person: typed, or chosen from what the browser keeps.
+    Person,
+    /// The person, who typed the name alone: the browser put `https` before it.
+    PersonByName,
+    /// A page (a link, a site that sends the browser on), or another app.
+    Page,
+}
+
+/// When a page was asked for, and by whom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// Since then something of it can have come.
+    pub at: Instant,
+    /// It was reloaded: it comes from the site, not out of a store.
+    pub anew: bool,
+    /// Who wanted it. Unless the window knows better it was a page: what a page wants is never
+    /// opened in the home network by itself.
+    pub by: By,
+}
+
+impl Asked {
+    /// The window asks for it now.
+    pub fn now(anew: bool) -> Asked {
+        let (at, by) = (Instant::now(), By::Page);
+        Asked { at, anew, by }
+    }
+
+    /// The engine said that it is on the way to it. For the address the window asked for itself
+    /// (`same`) nothing counts that came before that: a page of the same name in another tab.
+    pub fn told(self, same: bool) -> Asked {
+        let now = Instant::now();
+        let at = now.checked_sub(SET_OUT).unwrap_or(now);
+        Asked {
+            at: if same { at.max(self.at) } else { at },
+            ..Asked::now(false)
+        }
+    }
+}
 
 /// One tab.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +74,13 @@ pub struct Tab {
     pub blocked: Option<u32>,
     /// The page process ended unexpectedly.
     pub crashed: bool,
+    /// The page was not opened, and why: the window says so in its place. Its address lies on
+    /// this device or in the home network ([`crate::privacy::guard`]), or the gate did not reach
+    /// it ([`crate::privacy::gate::sites`]). The engine shows an empty page meanwhile. One in the
+    /// home network can be opened from there (`app/home.rs`).
+    pub refused: Option<Why>,
+    /// When this page was asked for.
+    pub asked: Asked,
     /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
     /// engine said it; `None` when no field of the page has it.
     pub text_field: Option<u8>,
@@ -49,6 +103,8 @@ impl Tab {
             private,
             blocked: None,
             crashed: false,
+            refused: None,
+            asked: Asked::now(false),
             text_field: None,
             zoom: 100,
         }
@@ -57,6 +113,19 @@ impl Tab {
     /// `true` while the tab shows the start page.
     pub fn on_start_page(&self) -> bool {
         self.url.is_empty()
+    }
+
+    /// The page was not opened: the window says `why` in its place.
+    pub fn refuse(&mut self, why: Why) {
+        self.refused = Some(why);
+        self.asked.anew = false;
+        (self.loading, self.secure) = (false, false);
+        (self.blocked, self.text_field) = (None, None);
+    }
+
+    /// `true` while the tab shows a page (not the start page, no refused address).
+    pub fn shows_page(&self) -> bool {
+        !self.on_start_page() && self.refused.is_none()
     }
 
     /// The tab's label: the title, else the host, else `None` (the "New tab" text).

@@ -12,10 +12,13 @@
 //!   `family_latin` (or `family_mono`), also inside Arabic text, so that numbers look the
 //!   same in every language. Arabic-Indic digits belong to the Arabic block and use the
 //!   Arabic face.
-//! - Spaces and joiners take the font of the character before them.
+//! - Spaces and joiners take the font of the character before them (a space after an emoji does
+//!   not).
+//! - An emoji takes the pack with colours (`Fonts::pick_picture` in `emoji.rs`).
 //! - A character the preferred face lacks falls back along [`Fonts::pick`]'s chain.
 //! - Weights map to the files that exist, see [`Weight`].
 
+use super::emoji;
 use crate::tokens::typography;
 use rustybuzz::Face;
 use std::fmt;
@@ -235,7 +238,7 @@ impl std::error::Error for TextError {}
 /// The parsed embedded fonts, indexed by [`FontId`], and the font pack faces loaded so far.
 pub(crate) struct Fonts {
     faces: Vec<Face<'static>>,
-    packs: Vec<Option<Face<'static>>>,
+    pub(super) packs: Vec<Option<Face<'static>>>,
     /// Scripts whose packs were looked for.
     scripts: Vec<String>,
 }
@@ -311,6 +314,13 @@ impl Fonts {
         added
     }
 
+    /// Puts `face` into a pack slot, as if its pack had been read.
+    #[cfg(test)]
+    pub(crate) fn hold_pack(&mut self, slot: usize, face: Face<'static>) {
+        self.packs[slot] = Some(face);
+        self.scripts.push(super::font_packs::EMOJI.to_owned());
+    }
+
     pub(crate) fn face(&self, id: FontId) -> &Face<'static> {
         match id.pack_slot() {
             Some(slot) => self
@@ -322,7 +332,7 @@ impl Fonts {
         }
     }
 
-    /// The loaded pack face that has `ch`, nearest to `weight`.
+    /// The loaded pack face that has `ch`, nearest to `weight`; one with colours of its own last.
     fn pack_face(&self, ch: char, weight: Weight) -> Option<FontId> {
         let wanted = i32::from(weight.value());
         self.packs
@@ -330,7 +340,10 @@ impl Fonts {
             .enumerate()
             .filter_map(|(slot, face)| face.as_ref().map(|f| (slot, f)))
             .filter(|(_, face)| face.glyph_index(ch).is_some())
-            .min_by_key(|(_, face)| (i32::from(face.weight().to_number()) - wanted).abs())
+            .min_by_key(|(_, face)| {
+                let off = (i32::from(face.weight().to_number()) - wanted).abs();
+                (emoji::has_colours(face), off)
+            })
             .map(|(slot, _)| FontId::PACKS[slot])
     }
 
@@ -338,11 +351,17 @@ impl Fonts {
         self.face(id).glyph_index(ch).is_some()
     }
 
-    /// `true` when an embedded or loaded face has `ch`.
+    /// `true` when an embedded or loaded face has `ch` as a character of text (a picture with
+    /// colours of its own is none).
     pub(crate) fn any_glyph(&self, ch: char) -> bool {
         let loaded = self.packs.iter().flatten();
         let mut faces = self.faces.iter().chain(loaded);
-        faces.any(|f| f.glyph_index(ch).is_some())
+        faces.any(|f| f.glyph_index(ch).is_some() && !emoji::has_colours(f))
+    }
+
+    /// `true` when the packs of all these scripts were looked for.
+    pub(crate) fn looked_for(&self, scripts: &[&str]) -> bool {
+        scripts.iter().all(|s| self.scripts.iter().any(|x| x == s))
     }
 
     /// Pixels per font unit at `size` pixels per em.
@@ -364,7 +383,8 @@ impl Fonts {
         role: FontRole,
         weight: Weight,
     ) -> FontId {
-        if let Some(prev) = previous {
+        // (a space after an emoji is one of the text, not as wide as a picture)
+        if let Some(prev) = previous.filter(|p| !self.has_colours(*p)) {
             if is_neutral(ch) && self.has_glyph(prev, ch) {
                 return prev;
             }

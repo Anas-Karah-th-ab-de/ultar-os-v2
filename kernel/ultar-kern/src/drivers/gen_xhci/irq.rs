@@ -17,9 +17,11 @@
 //! `REGS`, and that by trying.
 //!
 //! Whether the interrupt keeps its word is counted by `ultar_zeiger::unterbrechung::Waechter`:
-//! reports found at a tick with an announced interrupt are a delivery, reports found without one
-//! (after interrupts came at all) were missed. Fast polling while somebody types or points stays
-//! (the reading happens at the tick); it is not switched off by deliveries any more.
+//! reports found at a tick with an announced interrupt are a delivery, reports found shortly before
+//! theirs are counted apart ([`on_its_way`]: it is held back by the moderation, or waits for the tick
+//! to end), reports found without one (after interrupts came at all) were missed. Fast polling while
+//! somebody types or points stays (the reading happens at the tick); it is not switched off by
+//! deliveries any more.
 //!
 //! Switched on only with the kernel feature `xhci-irq` (off until a device run shows the second
 //! design does not freeze: `docs/OFFEN-PLAN.md` 4.7b).
@@ -28,6 +30,7 @@ use super::{r32, w32};
 use crate::pci::PciDev;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
+use ultar_zeiger::unterbrechung::{Meldung, Waechter};
 
 /// USBCMD bit: interrupter enable. USBSTS bit: event interrupt (write 1 to clear).
 const CMD_INTE: u32 = 1 << 2;
@@ -46,17 +49,10 @@ static ANNOUNCED: AtomicBool = AtomicBool::new(false);
 /// Some controller got its interrupt.
 static SET_UP: AtomicBool = AtomicBool::new(false);
 /// What the interrupts did so far (only the tick touches it).
-static WATCH: Mutex<ultar_zeiger::unterbrechung::Waechter> =
-    Mutex::new(ultar_zeiger::unterbrechung::Waechter::new());
-
-/// Interrupts taken, ticks they brought reports to, and reports the tick found without one.
-pub fn counts() -> (u64, u64, u32) {
-    let (delivered, missed) = WATCH.try_lock().map(|w| w.zahlen()).unwrap_or((0, 0));
-    (COUNT.load(Ordering::Relaxed), delivered, missed)
-}
+static WATCH: Mutex<Waechter> = Mutex::new(Waechter::new());
 
 /// The line of `/proc/ultar/geraet`: `xhci-irq=aus` (switched off), `xhci-irq=keine` (on, but no
-/// controller got one) or `xhci-irq=<interrupts> <delivered> <missed>`.
+/// controller got one) or `xhci-irq=<interrupts> <delivered> <missed> <found shortly before theirs>`.
 pub fn line(on: bool) -> alloc::string::String {
     if !on {
         return alloc::string::String::from("xhci-irq=aus\n");
@@ -65,8 +61,9 @@ pub fn line(on: bool) -> alloc::string::String {
     if !SET_UP.load(Ordering::Relaxed) {
         return alloc::string::String::from("xhci-irq=keine\n");
     }
-    let (n, delivered, missed) = counts();
-    alloc::format!("xhci-irq={n} {delivered} {missed}\n")
+    let n = COUNT.load(Ordering::Relaxed);
+    let (delivered, early, missed) = WATCH.try_lock().map(|w| w.zahlen()).unwrap_or((0, 0, 0));
+    alloc::format!("xhci-irq={n} {delivered} {missed} {early}\n")
 }
 
 /// Gives the started controller an interrupt (its ring is polled as before when this fails).
@@ -115,14 +112,33 @@ fn on_interrupt(vector: u8) {
     crate::proc::device_wake();
 }
 
-/// The tick's look at the input devices (every tick of core 0): the only place reports are taken.
+/// Whether the interrupt of an event found just now cannot have come yet: its controller holds it back (the
+/// moderation counter runs, at most 250 µs after the one before), or it waits in this core's APIC for the tick to end.
+fn on_its_way() -> bool {
+    crate::apic::without_interrupts(|| {
+        let Some(regs) = REGS.try_lock() else { return false };
+        regs.iter().any(|&(vector, _, rt)| r32(rt + IMOD) >> 16 != 0 || crate::apic::requested(vector))
+    })
+}
+
+/// The tick's look at the input devices (every tick of core 0).
 pub fn timer_pump() {
     let announced = ANNOUNCED.swap(false, Ordering::Acquire);
     let before = crate::input::last_report();
-    super::pump_input();
+    if !super::pump_input() {
+        // the controller is in use elsewhere (sound, a disk): what was announced stays announced
+        ANNOUNCED.fetch_or(announced, Ordering::AcqRel);
+        return;
+    }
     let new = crate::input::last_report() != before;
+    let word = match announced {
+        true => Meldung::Kam,
+        // (asked only for a report nobody announced: a register of the controller is slow to read)
+        false if new && on_its_way() => Meldung::Unterwegs,
+        false => Meldung::Keine,
+    };
     if let Some(mut w) = WATCH.try_lock() {
-        w.takt(announced, COUNT.load(Ordering::Relaxed), new, crate::arch::uptime_ms());
+        w.takt(word, COUNT.load(Ordering::Relaxed), new, crate::arch::uptime_ms());
     }
 }
 

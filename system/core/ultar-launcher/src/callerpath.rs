@@ -41,6 +41,27 @@ fn on_host(paths: &Paths, app: &str, files: &[String], named: &str) -> Option<(P
     Some((base, rest.to_owned()))
 }
 
+/// The other way round: how the cell of an app with the declared areas `files` shows the host's
+/// path `host`; `None`: not at all.
+fn as_shown(paths: &Paths, files: &[String], host: &str) -> Option<String> {
+    if !normalised_absolute(host) {
+        return None;
+    }
+    let below = |root: &Path| {
+        let rest = host.strip_prefix(root.to_str()?.trim_end_matches('/'))?;
+        rest.strip_prefix('/').filter(|rest| !rest.is_empty())
+    };
+    if let Some(rest) = paths.areas_root.as_deref().and_then(below) {
+        let (area, _) = rest.split_once('/')?;
+        let declared = areas::declared(files).iter().any(|(name, _)| name == area);
+        return declared.then(|| format!("{AREAS}{rest}"));
+    }
+    let drives = paths.apps.drives_root.as_deref();
+    let drives = drives.filter(|_| areas::wants_drives(files));
+    let rest = drives.and_then(below)?;
+    Some(format!("{AREAS}{}/{rest}", areas::DRIVES))
+}
+
 /// `base`/`rest` when no part of `rest` is a link.
 fn without_links(base: &Path, rest: &str) -> Option<PathBuf> {
     let mut path = base.to_path_buf();
@@ -71,6 +92,48 @@ impl Launcher {
         on_host(&core.config.paths, id.as_str(), &manifest.files, named)
             .and_then(|(base, rest)| without_links(&base, &rest))
             .ok_or(LaunchError::Invalid)
+    }
+
+    /// The host's path `host` as the cell of the installed app `caller` shows it (`/areas/…`);
+    /// `None`: it lies in no area of its manifest.
+    pub(crate) fn shown_to(&self, caller: &str, host: &str) -> Option<String> {
+        let id = AppId::new(caller.strip_prefix("app.")?).ok()?;
+        let core = lock(&self.core);
+        let files = core.manifest(&id).ok()?.files;
+        let shown = as_shown(&core.config.paths, &files, host)?;
+        // without cells (a computer that lets an app run without) the app sees the host itself
+        let cells = (core.platform).require(Feature::Cell, &core.config.accept_missing);
+        Some(if cells == Ok(true) {
+            shown
+        } else {
+            host.to_owned()
+        })
+    }
+
+    /// What the signed manifest of the installed app `caller` says under `files`.
+    fn declared_files(&self, caller: &str) -> Vec<String> {
+        let id = caller.strip_prefix("app.").and_then(|i| AppId::new(i).ok());
+        let manifest = id.and_then(|id| lock(&self.core).manifest(&id).ok());
+        manifest.map(|m| m.files).unwrap_or_default()
+    }
+
+    /// The person's areas the installed app `caller` has itself, and `removable` for the drives.
+    pub(crate) fn own_places(&self, caller: &str) -> Vec<String> {
+        let files = self.declared_files(caller);
+        let areas = areas::declared(&files).into_iter().map(|(name, _)| name);
+        let drives = areas::wants_drives(&files).then(|| areas::DRIVES.to_owned());
+        areas.chain(drives).collect()
+    }
+
+    /// The areas the installed app `caller` may write, and `removable` for the drives.
+    pub(crate) fn writable_places(&self, caller: &str) -> Vec<String> {
+        let files = self.declared_files(caller);
+        let mut places: Vec<String> = (areas::declared(&files).into_iter())
+            .filter(|(name, writable)| *writable && name != "trash")
+            .map(|(name, _)| name)
+            .collect();
+        places.extend(areas::drives_writable(&files).then(|| areas::DRIVES.to_owned()));
+        places
     }
 }
 
@@ -104,6 +167,32 @@ mod tests {
         ] {
             assert_eq!(at(&files, named), Some(PathBuf::from(host)), "{named}");
         }
+    }
+
+    #[test]
+    fn a_place_of_the_host_is_named_as_the_cell_shows_it() {
+        let files = ["downloads:rw".to_owned(), "removable".to_owned()];
+        for (host, shown) in [
+            (
+                "/data/ultar/areas/downloads/a/b.docx",
+                Some("/areas/downloads/a/b.docx"),
+            ),
+            ("/media/STICK/b.docx", Some("/areas/removable/STICK/b.docx")),
+            ("/data/ultar/areas/documents/b.docx", None), // not declared
+            ("/data/ultar/areas/downloads", None),        // no file
+            ("/data/ultar/areas/downloads/../documents/b.docx", None),
+            ("/data/ultar/areasx/downloads/b.docx", None),
+            ("/data/ultar/appdata/store/b.docx", None),
+            ("/media", None),
+        ] {
+            let found = as_shown(&paths(), &files, host);
+            assert_eq!(found.as_deref(), shown, "{host}");
+            // the way back leads to the same file
+            if let Some(shown) = shown {
+                assert_eq!(at(&["downloads:rw", "removable"], shown), Some(host.into()));
+            }
+        }
+        assert_eq!(as_shown(&paths(), &files[..1], "/media/STICK/b.docx"), None);
     }
 
     #[test]

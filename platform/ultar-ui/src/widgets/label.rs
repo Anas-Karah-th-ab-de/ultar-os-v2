@@ -1,7 +1,7 @@
 //! Labels: every user-visible text is a catalog key; values that are data (resolutions,
 //! device names, numbers with units) are isolated so they keep their own direction.
 
-use crate::text::isolate;
+use crate::text::{isolate, plain_name};
 use std::borrow::Cow;
 use ultar_i18n::{Arg, Translator};
 
@@ -56,6 +56,15 @@ impl Label {
         }
     }
 
+    /// The same label with a whole number as one more argument (it drives the plural form; as
+    /// a text argument "1" would read "1 pages").
+    pub fn count(mut self, name: &str, count: i64) -> Label {
+        if let Label::Key { args, .. } = &mut self {
+            args.push((name.to_string(), LabelArg::Int(count)));
+        }
+        self
+    }
+
     /// A label showing a data value such as `3840 × 2160` or a device name.
     pub fn data(value: &str) -> Label {
         Label::Data(if value.is_empty() {
@@ -63,6 +72,17 @@ impl Label {
         } else {
             isolate(value)
         })
+    }
+
+    /// The name of a file: marks of direction in it are seen ([`plain_name`]).
+    pub fn name(name: &str) -> Label {
+        Label::data(&plain_name(name))
+    }
+
+    /// A shortcut named like the keys of the person's keyboard: `Ctrl+S` reads "Strg+S" in
+    /// German, as in the manual. `combo` is written as in the code.
+    pub fn shortcut(tr: &Translator, combo: &str) -> Label {
+        Label::data(&combo.replace("Ctrl", &tr.t("ui.keys.ctrl")))
     }
 
     /// The catalog key, if the label has one.
@@ -125,5 +145,20 @@ mod tests {
         assert_eq!(Label::key("missing.key").resolve(&tr), "missing.key");
         tr.set_lang(Lang::En);
         assert_eq!(Label::key("a").resolve(&tr), "Hello");
+    }
+
+    /// Gerätelauf 25.12.2026: the German menus said "Ctrl+O", the manual and the keys "Strg".
+    #[test]
+    fn a_shortcut_bears_the_names_of_the_keys() {
+        for (lang, catalog, shown) in [
+            (Lang::De, include_str!("../../locales/de.ftl"), "Strg+O"),
+            (Lang::En, include_str!("../../locales/en.ftl"), "Ctrl+O"),
+            (Lang::Ar, include_str!("../../locales/ar.ftl"), "Ctrl+O"),
+        ] {
+            let mut tr = Translator::empty(lang);
+            tr.add_source(lang, catalog).unwrap();
+            assert_eq!(Label::shortcut(&tr, "Ctrl+O"), Label::data(shown));
+            assert_eq!(Label::shortcut(&tr, "F5"), Label::data("F5"));
+        }
     }
 }

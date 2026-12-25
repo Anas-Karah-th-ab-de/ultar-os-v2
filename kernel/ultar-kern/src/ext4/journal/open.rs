@@ -10,6 +10,10 @@ impl Ext4 {
     /// is used for every change. `false`: it must not be written (an unknown layout, a journal that
     /// cannot be replayed). A file system without a journal is written as it always was.
     pub fn open_rw(&self) -> bool {
+        if let Some(what) = self.sb().and_then(|sb| super::super::gate::unknown(&sb)) {
+            crate::kprintln!("[ext4] {}", crate::msg::ext4_feature_refused(self.disk, what));
+            return false;
+        }
         match self.load_journal() {
             Ok(log) => {
                 *self.log.lock() = log;
@@ -61,18 +65,16 @@ impl Ext4 {
     /// The disk runs of the journal inode, in order and without holes.
     fn journal_runs(&self, ino: u64) -> Option<Vec<(u64, u64)>> {
         let node = self.inode(ino)?;
-        if node.flags & 0x80000 == 0 || node.flags & 0x1000_0000 != 0 || node.mode & 0xF000 != 0x8000 {
+        if u64::from(node.flags) & super::super::map::INLINE != 0 || node.mode & 0xF000 != 0x8000 {
             return None;
         }
-        let mut found = Vec::new();
-        self.extents(&node.block, &mut found);
         let (mut runs, mut next) = (Vec::new(), 0u64);
-        for (at, disk, len, _) in found {
-            if at != next || self.lba(disk, len).is_none() {
+        for e in self.mapped(&node)? {
+            if e.file_block != next || self.lba(e.disk_block, e.blocks).is_none() {
                 return None;
             }
-            next += len;
-            runs.push((disk, len));
+            next += e.blocks;
+            runs.push((e.disk_block, e.blocks));
         }
         // the inode's size bounds the journal, not blocks past it
         (next > 0 && next * self.bs <= node.size).then_some(runs)
@@ -96,6 +98,7 @@ impl Ext4 {
         let (sequence, written) = replay(sup, crc32c, &mut read, &mut write).map_err(|_| "journal damaged")?;
         self.write_home(&run)?;
         self.gd_cache.lock().clear();
+        self.forget_paths();
         self.flush_disk()?;
         sup.start = 0;
         sup.sequence = sequence.wrapping_add(1);

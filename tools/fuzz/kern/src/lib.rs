@@ -24,25 +24,64 @@ mod kern {
 #[rustfmt::skip]
 pub mod devnum;
 
+/// How the kernel reads the first line of a script (`script.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/script.rs"]
+#[rustfmt::skip]
+pub mod script;
+
+/// How the kernel reads the loader a program names (`proc/loader.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/proc"]
+#[rustfmt::skip]
+pub mod start {
+    pub mod loader;
+}
+
+/// What a futex call does to a second word (`syscall/futexop.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/syscall/futexop.rs"]
+#[rustfmt::skip]
+pub mod futexop;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
 #[rustfmt::skip]
 mod le;
 
-pub use kern::ext4::{Ext4, Inode, Spool};
+pub use kern::ext4::{Ext4, Inode, Ns, Spool, Times, SECOND};
 
 /// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
 #[cfg(test)]
 mod writer_tests;
+/// One name in a folder, without a list of all of them.
+#[cfg(test)]
+mod find_tests;
+#[cfg(test)]
+#[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
+#[rustfmt::skip]
+mod asked;
+/// What paths name, kept until the file system changes.
+#[cfg(test)]
+mod paths_tests;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
 mod hold_tests;
 /// Files with holes written in place (3.9).
 #[cfg(test)]
 mod sparse_tests;
+/// ext2, ext3 and what an ext4 has from there (3.9).
+#[cfg(test)]
+mod old_tests;
+/// Content in the inode, and features the writer does not know (3.9).
+#[cfg(test)]
+mod inline_tests;
 #[cfg(test)]
 mod journal_tests;
+/// Links on the data disk: the path walk follows them, never the file system (N-56).
+#[cfg(test)]
+mod plain_tests;
+/// The times of files and folders: given, noted, and as Linux' tools read them.
+#[cfg(test)]
+mod times_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.
@@ -58,6 +97,9 @@ pub mod genl;
 /// What rtnl.rs and genl.rs take from the rest of the kernel.
 pub mod netlink;
 pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
+/// nl80211: saving power, the rules of the country, where a network may begin (4.3e).
+#[cfg(test)]
+mod wlan_tests;
 
 /// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
 /// bytes come from a USB device.
@@ -66,6 +108,12 @@ pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
 pub mod hid;
 #[cfg(test)]
 mod hid_tests;
+
+/// Device modules of the kernel with tests of their own.
+#[cfg(test)]
+mod devices;
+#[cfg(test)]
+pub use devices::{iommu, pci};
 
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
@@ -93,6 +141,15 @@ pub mod driver {
         fn link(&self) -> Option<bool>;
     }
 
+    /// A driver of the kernel (`driver.rs` `Driver`, the part the modules in devices.rs use).
+    #[cfg(test)]
+    pub trait Driver: Sync {
+        fn name(&self) -> &'static str;
+        fn origin(&self) -> &'static str;
+        fn matches(&self, d: &crate::pci::PciDev) -> bool;
+        fn probe(&self, d: &crate::pci::PciDev) -> Result<()>;
+    }
+
     /// The network cards (index + 2 = interface index).
     pub static NET: spin::Mutex<Vec<alloc::boxed::Box<dyn NetDev>>> = spin::Mutex::new(Vec::new());
 
@@ -103,6 +160,8 @@ pub mod driver {
     pub enum Told {
         /// Sectors from this one on were written.
         Write(u64, Vec<u8>),
+        /// The same with [`write_new`].
+        New(u64, Vec<u8>),
         /// Everything before is on the medium.
         Flush,
         /// The test's own mark.
@@ -146,6 +205,24 @@ pub mod driver {
 
     /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
     pub fn write_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::Write)
+    }
+
+    /// The same for sectors nothing names before the next flush: a cut until then may leave them unreadable.
+    pub fn write_new(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::New)
+    }
+
+    /// [`write_dev`] or [`write_new`].
+    pub type Way = fn(&mut [Vec<u8>], usize, u64, &[u8]) -> Result<()>;
+
+    fn write_as(
+        bl: &mut [Vec<u8>],
+        disk: usize,
+        lba: u64,
+        data: &[u8],
+        how: fn(u64, Vec<u8>) -> Told,
+    ) -> Result<()> {
         let dev = bl
             .get_mut(disk)
             .ok_or_else(|| String::from("no such device"))?;
@@ -153,17 +230,43 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         if let Some(t) = TOLD.lock().as_mut() {
-            t.push(Told::Write(lba, data.to_vec()));
+            t.push(how(lba, data.to_vec()));
         }
         Ok(())
     }
 }
 
-/// The clock and the slot of the kernel: a system that is not on trial, time stands still.
+/// The clock and the slot of the kernel: a system that is not on trial, time stands still – but for the time
+/// stamp counter, which a test sets.
 pub mod arch {
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static TSC: AtomicU64 = AtomicU64::new(1);
     /// Milliseconds since the start.
     pub fn uptime_ms() -> u64 {
         0
+    }
+    /// The time stamp counter runs at 1 GHz.
+    pub fn tsc_khz() -> u64 {
+        1_000_000
+    }
+    /// See [`set_rdtsc`].
+    pub fn rdtsc() -> u64 {
+        TSC.load(Relaxed)
+    }
+    /// The time stamp counter stands at `t` now.
+    pub fn set_rdtsc(t: u64) {
+        TSC.store(t, Relaxed);
+    }
+
+    /// Waits: nothing to wait for here.
+    #[cfg(test)]
+    pub fn sleep_us(_us: u64) {}
+}
+/// Bookkeeping of processor time (`acct.rs`).
+pub mod acct {
+    /// Time stamp ticks in nanoseconds.
+    pub fn ns(ticks: u64) -> u64 {
+        ticks
     }
 }
 /// See [`arch`].
@@ -176,6 +279,10 @@ pub mod bootslot {
 
 /// Memory the kernel may refuse.
 pub mod mem {
+    /// Bytes of a page.
+    #[cfg(test)]
+    pub const PAGE: u64 = 4096;
+
     /// `n` zero bytes, or `None` above [`crate::MEMORY_LIMIT`].
     pub fn try_vec(n: usize) -> Option<alloc::vec::Vec<u8>> {
         (n <= crate::MEMORY_LIMIT).then(|| alloc::vec![0u8; n])
@@ -201,11 +308,21 @@ pub mod heap {
     }
 }
 
-/// Time and random numbers: fixed, so a run can be repeated.
+/// Time and random numbers: fixed, so a run can be repeated – but for the clock, which a test sets.
 pub mod syscall {
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static CLOCK: AtomicU64 = AtomicU64::new(1_765_000_000_123_456_789);
+    /// Nanoseconds since 1970.
+    pub fn wall_ns() -> u64 {
+        CLOCK.load(Relaxed)
+    }
+    /// The clock stands at `ns` now.
+    pub fn set_wall_ns(ns: u64) {
+        CLOCK.store(ns, Relaxed);
+    }
     /// Seconds since 1970.
     pub fn epoch_secs() -> u64 {
-        1_765_000_000
+        wall_ns() / 1_000_000_000
     }
     /// A random number (fixed).
     pub fn random_u64() -> u64 {
@@ -224,13 +341,18 @@ pub mod msg {
     pub const EXT4_IS_DIR: &str = "is a directory";
     pub const EXT4_NOT_EMPTY: &str = "directory not empty";
     pub const EXT4_FRAGMENTED: &str = "fragmented";
-    pub const EXT4_INLINE: &str = "inline data";
+    pub const EXT4_TOO_BIG: &str = "too big";
     pub const EXT4_BAD_NAME: &str = "bad name";
-    pub const EXT4_NOT_DENSE: &str = "not dense";
+    pub const EXT4_SEALED: &str = "sealed";
+    pub const EXT4_NOT_FILE: &str = "no file";
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
     pub const EXT4_ENCRYPTED: &str = "encrypted directory";
 
+    /// A feature the writer does not know.
+    pub fn ext4_feature_refused(disk: usize, what: &str) -> alloc::string::String {
+        alloc::format!("disk {disk}: {what}")
+    }
     /// The journal cannot be used.
     pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
         alloc::format!("journal {disk}: {why}")
@@ -284,6 +406,14 @@ pub mod sockopt;
 #[cfg(test)]
 mod sockopt_tests;
 
+/// The rules of record locks (`kernel/ultar-kern/src/reclock/table.rs`), unchanged (`reclock_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/reclock/table.rs"]
+#[rustfmt::skip]
+pub mod reclock_table;
+
+#[cfg(test)]
+mod reclock_tests;
+
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).
 #[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]
@@ -292,3 +422,10 @@ pub mod userns;
 
 #[cfg(test)]
 mod userns_tests;
+
+/// How processor time is divided among groups (`kernel/ultar-kern/src/groups/share.rs`), unchanged, with a small
+/// tree around it; tested under a model of the scheduler (`share_tests.rs`).
+#[cfg(test)]
+mod groups;
+#[cfg(test)]
+mod share_tests;

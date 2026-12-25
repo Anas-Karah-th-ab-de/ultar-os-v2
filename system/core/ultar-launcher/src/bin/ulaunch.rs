@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! ulaunch [--bus PATH] [--lang ar|en|de] list
-//!         | start APP [--service] [--token N] | stop APP [--service]
+//!         | start APP [URI] [--service] [--token N] | stop APP [--service]
 //!         | permissions APP | grant APP PERMISSION | revoke APP PERMISSION
 //!         | install FILE.uap | uninstall APP [--keep-data]
 //! ```
@@ -28,11 +28,15 @@ use ultar_launcher::msg::{for_code, language, text, Lang, Msg, SYNOPSIS};
 const DEFAULT_BUS: &str = "/run/ultar/bus/system.sock";
 /// How long an answer may take (a start waits for its cell).
 const WAIT: Duration = Duration::from_secs(20);
+/// How long an installation may take: a package of [`ultar_launcher::install::MAX_PACKAGE`] is
+/// read twice and written once.
+const INSTALL_WAIT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
     List,
-    Start(String, Role, Option<u64>),
+    /// The app, its role, the token of the user's action and the address it shall open.
+    Start(String, Role, Option<u64>, Option<String>),
     Stop(String, Role),
     Permissions(String),
     Grant(String, String),
@@ -46,7 +50,8 @@ fn command(rest: &[&str], service: bool, token: Option<u64>, keep: bool) -> Opti
     let owned = |s: &&str| (*s).to_owned();
     Some(match rest {
         ["list"] => Command::List,
-        ["start", app] => Command::Start(owned(app), role, token),
+        ["start", app] => Command::Start(owned(app), role, token, None),
+        ["start", app, uri] => Command::Start(owned(app), role, token, Some(owned(uri))),
         ["stop", app] => Command::Stop(owned(app), role),
         ["permissions", app] => Command::Permissions(owned(app)),
         ["grant", app, p] => Command::Grant(owned(app), owned(p)),
@@ -132,21 +137,8 @@ fn failure(lang: Lang, error: &BusError) -> ExitCode {
     ExitCode::from(1)
 }
 
-fn start(
-    client: &Client,
-    lang: Lang,
-    app: String,
-    role: Role,
-    activation_token: Option<u64>,
-) -> Result<ExitCode, BusError> {
-    let start = Start {
-        app,
-        role,
-        activation_token,
-        uri: None,
-        new_window: false,
-    };
-    let r = client.call(&start, WAIT)?;
+fn start(client: &Client, lang: Lang, start: &Start) -> Result<ExitCode, BusError> {
+    let r = client.call(start, WAIT)?;
     let line = format!(
         "{} pid={} already={} opened={}",
         r.state.word(),
@@ -175,8 +167,15 @@ fn run(client: &Client, lang: Lang, command: Command) -> Result<ExitCode, BusErr
             print_list(lang, &client.call(&List {}, WAIT)?.apps);
             ExitCode::SUCCESS
         }
-        Command::Start(app, role, activation_token) => {
-            start(client, lang, app, role, activation_token)?
+        Command::Start(app, role, activation_token, uri) => {
+            let asked = Start {
+                app,
+                role,
+                activation_token,
+                uri,
+                new_window: false,
+            };
+            start(client, lang, &asked)?
         }
         Command::Stop(app, role) => {
             done(lang, client.call(&Stop { app, role }, WAIT)?.state.word())
@@ -197,7 +196,7 @@ fn run(client: &Client, lang: Lang, command: Command) -> Result<ExitCode, BusErr
             )
         }
         Command::Install(package) => {
-            let r = client.call(&Install { package }, WAIT)?;
+            let r = client.call(&Install { package }, INSTALL_WAIT)?;
             done(lang, &format!("{} uid={} {}", r.app, r.uid, r.profile))
         }
         Command::Uninstall(app, keep_data) => {
@@ -236,7 +235,13 @@ mod tests {
         let (bus, cmd) =
             parse(&words(&["--bus", "/b", "start", "camera", "--token", "7"])).unwrap();
         assert_eq!(bus, PathBuf::from("/b"));
-        assert_eq!(cmd, Command::Start("camera".into(), Role::Ui, Some(7)));
+        assert_eq!(
+            cmd,
+            Command::Start("camera".into(), Role::Ui, Some(7), None)
+        );
+        let (_, cmd) = parse(&words(&["start", "images", "files://documents/a.png"])).unwrap();
+        let file = Some("files://documents/a.png".into());
+        assert_eq!(cmd, Command::Start("images".into(), Role::Ui, None, file));
         let (_, cmd) = parse(&words(&["stop", "x", "--service"])).unwrap();
         assert_eq!(cmd, Command::Stop("x".into(), Role::Service));
         let (_, cmd) = parse(&words(&["uninstall", "x", "--keep-data", "--lang", "de"])).unwrap();
@@ -248,6 +253,7 @@ mod tests {
         );
         for bad in [
             &["start"][..],
+            &["start", "x", "files://documents/a", "files://documents/b"],
             &["start", "x", "--token", "0"],
             &["list", "--service"],
             &["install", "f", "--keep-data"],

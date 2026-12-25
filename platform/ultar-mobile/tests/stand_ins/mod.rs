@@ -8,9 +8,11 @@ use ultar_bus::messages::auth::{
     Outcome, UserInfo, Users, UsersReply, Verify, VerifyReply, SERVICE as AUTH,
 };
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply, Start, SERVICE as LAUNCHER};
+use ultar_bus::messages::session::{SessionOutcome, SessionReply, SessionState, SignedIn};
 use ultar_bus::{Client, ClientOptions};
 
-/// A launcher on the bus (lists five apps, records starts), and the hardware services.
+/// A launcher on the bus (lists five apps, records starts and whether they came with the sign
+/// of the person's tap), and the hardware services.
 pub fn services(bus: &Path, stop: &Arc<AtomicBool>, starts: &Arc<Mutex<Vec<String>>>) {
     let (bus2, stop2, starts2) = (bus.to_owned(), stop.clone(), starts.clone());
     std::thread::spawn(move || {
@@ -34,7 +36,9 @@ pub fn services(bus: &Path, stop: &Arc<AtomicBool>, starts: &Arc<Mutex<Vec<Strin
                     .collect();
                 let _ = request.reply(&ListReply { apps });
             } else if let Ok(s) = request.decode::<Start>() {
-                starts2.lock().unwrap().push(s.app);
+                let sign = s.activation_token.map(|_| " with the sign");
+                let line = format!("{}{}", s.app, sign.unwrap_or_default());
+                starts2.lock().unwrap().push(line);
                 let reply = ultar_bus::messages::launcher::StartReply {
                     state: ultar_bus::messages::launcher::InstanceState::Running,
                     pid: 1,
@@ -83,8 +87,8 @@ fn hardware(bus: &Path, stop: &Arc<AtomicBool>, asked: &Arc<Mutex<Vec<String>>>)
     }
 }
 
-/// The authentication service: account "anas", password "geheim1" (none with `accounts` off).
-pub fn auth(bus: &Path, stop: &Arc<AtomicBool>, accounts: bool) {
+/// The authentication service: the accounts `names`, each with the password "geheim1".
+pub fn auth(bus: &Path, stop: &Arc<AtomicBool>, names: &'static [&'static str]) {
     let (bus3, stop3) = (bus.to_owned(), stop.clone());
     std::thread::spawn(move || {
         let client = Client::connect(&bus3, ClientOptions::named("authd")).unwrap();
@@ -94,16 +98,17 @@ pub fn auth(bus: &Path, stop: &Arc<AtomicBool>, accounts: bool) {
                 continue;
             };
             if request.decode::<Users>().is_ok() {
-                let anas = UserInfo {
-                    name: "anas".into(),
-                    display_name: "Anas".into(),
+                let user = |name: &&str| UserInfo {
+                    name: (*name).into(),
+                    display_name: (*name).into(),
                     has_pin: false,
-                    admin: true,
+                    admin: *name == "anas",
                 };
-                let users = if accounts { vec![anas] } else { Vec::new() };
+                let users = names.iter().map(user).collect();
                 let _ = request.reply(&UsersReply { users });
             } else if let Ok(v) = request.decode::<Verify>() {
-                let outcome = if v.user == "anas" && v.secret.expose() == "geheim1" {
+                let known = names.contains(&v.user.as_str());
+                let outcome = if known && v.secret.expose() == "geheim1" {
                     Outcome::Granted
                 } else {
                     Outcome::Denied {
@@ -114,4 +119,45 @@ pub fn auth(bus: &Path, stop: &Arc<AtomicBool>, accounts: bool) {
             }
         }
     });
+}
+
+/// The session service: whom it was asked to let in, and what it answers next.
+#[derive(Default)]
+pub struct Session {
+    pub asked: Mutex<Vec<String>>,
+    pub answers: Mutex<Vec<SessionOutcome>>,
+}
+
+/// Serves `session.signed_in` from `session.answers` (first to last), nobody signed in at first.
+pub fn session(bus: &Path, stop: &Arc<AtomicBool>) -> (Client, Arc<Session>) {
+    let client = Client::connect(bus, ClientOptions::named("sessiond")).unwrap();
+    client.publish(&SessionState::default()).unwrap();
+    let session = Arc::new(Session::default());
+    let (serving, stop, shared) = (client.clone(), stop.clone(), session.clone());
+    std::thread::spawn(move || {
+        let endpoint = serving.register("session").unwrap();
+        while !stop.load(Ordering::SeqCst) {
+            let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
+                continue;
+            };
+            let user = request.decode::<SignedIn>().unwrap().user;
+            let outcome = shared.answers.lock().unwrap().remove(0);
+            if outcome == SessionOutcome::Done {
+                let state = SessionState {
+                    user: Some(user.clone()),
+                    signed_in: vec![user.clone()],
+                };
+                serving.publish(&state).unwrap();
+            }
+            shared.asked.lock().unwrap().push(user);
+            let _ = request.reply(&SessionReply { outcome });
+        }
+    });
+    (client, session)
+}
+
+/// The user id of this process, as the compositor sees it.
+pub fn my_uid() -> u32 {
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    ultar_compositor::server::peer_of(&a).uid
 }

@@ -12,6 +12,11 @@
 //!   printer takes (PDF or PWG raster), read to its end. The service asks the person first
 //!   (`sysdialog.print`: app, document, printer, pages, copies).
 //!
+//! The way to the printer is encrypted (IPPS) wherever the printer can: the service keeps the
+//! key the printer had when it was added and refuses any other one until the person said yes
+//! to it ([`Connection::NewKey`]). A printer that cannot encrypt is named as such in every
+//! question ([`Connection::Open`]).
+//!
 //! The service never reads the document: the app (which already parsed it, in its cell)
 //! hands over PDF or the raster it drew; the service wraps it in IPP and sends it to the
 //! printer. The question of the system dialog, `sysdialog.print` ([`AskPrint`]), is defined
@@ -30,6 +35,8 @@ pub const MAX_PRINTERS: usize = 16;
 pub const MAX_COPIES: u32 = 99;
 /// Longest document name shown in the question.
 pub const MAX_DOCUMENT_NAME: usize = 128;
+/// Most parts of [`PrintJob::ranges`].
+pub const MAX_RANGES: usize = 64;
 
 /// What a printer takes.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +45,21 @@ pub enum Format {
     Pdf,
     /// `image/pwg-raster` (PWG 5102.4), which every IPP Everywhere printer takes.
     PwgRaster,
+}
+
+/// How a printer wants the back of a sheet drawn in PWG raster
+/// (`pwg-raster-document-sheet-back`, PWG 5102.4).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SheetBack {
+    /// As the front.
+    #[default]
+    Normal,
+    /// Mirrored along the way of the paper (across it when turned over the short edge).
+    Flipped,
+    /// Upside down when turned over the long edge.
+    Rotated,
+    /// Upside down when turned over the short edge.
+    ManualTumble,
 }
 
 /// A printer the person added.
@@ -53,10 +75,18 @@ pub struct Printer {
     pub formats: Vec<Format>,
     /// It prints in colour.
     pub color: bool,
-    /// It prints on both sides.
+    /// It prints on both sides, turned over the long edge (as a book).
     pub duplex: bool,
     /// The resolutions it takes for PWG raster (dots per inch), lowest first.
     pub resolutions: Vec<u32>,
+    /// It prints on both sides turned over the short edge too (as a pad).
+    pub short_edge: bool,
+    /// How it wants the backs drawn.
+    pub sheet_back: SheetBack,
+    /// It prints a chosen part of a PDF's pages itself (`page-ranges`).
+    pub page_ranges: bool,
+    /// What goes to it is encrypted (IPPS), with the key it had when it was added.
+    pub secure: bool,
 }
 
 /// `print.printers` – the printers the person added.
@@ -68,6 +98,22 @@ pub struct Printers;
 pub struct PrintersReply {
     /// In the order they were added.
     pub printers: Vec<Printer>,
+    /// What a dialog starts with.
+    pub defaults: PrintDefaults,
+}
+
+/// What a print dialog starts with, as the person set it (`printers.*`); they may change it for
+/// every job.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PrintDefaults {
+    /// The printer: the person's, else the one used last (`None`: neither is there).
+    pub printer: Option<u32>,
+    /// Both sides, where the printer can …
+    pub duplex: bool,
+    /// … turned over the short edge.
+    pub short_edge: bool,
+    /// Without colour.
+    pub greyscale: bool,
 }
 
 /// `print.add` – add a printer by its address.
@@ -145,7 +191,7 @@ pub struct PrintJob {
     pub document: String,
     /// The format of the data.
     pub format: Format,
-    /// Pages in the data (shown in the question).
+    /// Pages that are printed (shown in the question).
     pub pages: u32,
     /// Copies (1 to [`MAX_COPIES`]).
     pub copies: u32,
@@ -153,6 +199,11 @@ pub struct PrintJob {
     pub color: bool,
     /// On both sides (where the printer can).
     pub duplex: bool,
+    /// Turned over the short edge (only with `duplex`, where the printer can).
+    pub short_edge: bool,
+    /// The pages of the PDF the printer is to print, counted from 1, first and last of each
+    /// part in their order (empty: all; only for a printer with [`Printer::page_ranges`]).
+    pub ranges: Vec<(u32, u32)>,
 }
 
 /// What came of [`PrintJob`].
@@ -175,6 +226,9 @@ pub enum PrintOutcome {
     Refused,
     /// Another question is open; one at a time.
     Busy,
+    /// The printer showed another key than the one it was added with, and the person did not
+    /// accept it: nothing was sent.
+    KeyChanged,
 }
 
 /// Answer to [`PrintJob`].
@@ -184,9 +238,25 @@ pub struct PrintJobReply {
     pub outcome: PrintOutcome,
 }
 
+/// How the way to a printer is protected, as the question says it.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Connection {
+    /// Not known yet: the printer is being added.
+    #[default]
+    Unknown,
+    /// Encrypted, with the key the printer had when it was added.
+    Encrypted,
+    /// The printer cannot encrypt: the home network could read along.
+    Open,
+    /// The printer shows another key than before: the question is whether to trust it. Nothing
+    /// was sent yet.
+    NewKey,
+}
+
 /// `sysdialog.print` – the print service asks the person in front (system dialog, trusted
-/// frame) whether `app_name` may add the printer at `address` (`document` is `None`) or
-/// print `document` there. No answer in time counts as no.
+/// frame) whether `app_name` may add the printer at `address` (`document` is `None`), print
+/// `document` there, or go on with a printer that shows another key ([`Connection::NewKey`]).
+/// No answer in time counts as no.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct AskPrint {
     /// The app that asks (its identity on the bus, `app.pdf`).
@@ -201,6 +271,8 @@ pub struct AskPrint {
     pub pages: u32,
     /// Copies.
     pub copies: u32,
+    /// How the way to the printer is protected.
+    pub connection: Connection,
 }
 
 /// Answer to [`AskPrint`].
@@ -210,22 +282,16 @@ pub struct PrintAnswer {
     pub accept: bool,
 }
 
-macro_rules! version_one {
-    ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
+macro_rules! versions {
+    ($($n:literal: $($t:ty),*;)*) => { $( $( impl Message for $t { const VERSION: u16 = $n; } )* )* };
 }
-version_one!(
-    Printers,
-    PrintersReply,
-    AddPrinter,
-    AddPrinterReply,
-    RemovePrinter,
-    PrintJob,
-    PrintJobReply,
-    AskPrint,
-    PrintAnswer,
-    Discover,
-    DiscoverReply
-);
+versions! {
+    1: Printers, AddPrinter, RemovePrinter, PrintAnswer, Discover, DiscoverReply;
+    // 2 (24.12.2026): both sides over either edge, page ranges, the encrypted way
+    2: AddPrinterReply, PrintJob, PrintJobReply, AskPrint;
+    // 3 (25.12.2026): what the dialog starts with
+    3: PrintersReply;
+}
 
 macro_rules! call {
     ($t:ty, $service:expr, $method:literal, $reply:ty) => {
@@ -258,6 +324,8 @@ mod tests {
             copies: 2,
             color: false,
             duplex: true,
+            short_edge: true,
+            ranges: vec![(1, 2), (5, 5)],
         };
         assert_eq!(decode::<PrintJob>(&encode(&job).unwrap()).unwrap(), job);
         let printer = Printer {
@@ -268,6 +336,10 @@ mod tests {
             color: true,
             duplex: true,
             resolutions: vec![300, 600],
+            short_edge: false,
+            sheet_back: SheetBack::Rotated,
+            page_ranges: true,
+            secure: true,
         };
         let reply = AddPrinterReply {
             outcome: AddOutcome::Added(printer),

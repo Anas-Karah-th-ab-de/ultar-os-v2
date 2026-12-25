@@ -1,4 +1,4 @@
-//! The spreadsheet app with a system picker (`docs/integration/file-picker.md`): "open"
+//! The spreadsheet app with a system picker (`docs/archiv/integration/file-picker.md`): "open"
 //! and "save as" ask the person in the Files window and work on the open file that is
 //! handed over – the app has no path to it and writes nothing into its own areas. The
 //! test plays the window: it answers with the files the launcher would hand over.
@@ -52,6 +52,33 @@ fn cell(path: &Path, r: u32, c: u32) -> String {
     file::open(path).unwrap().book.sheets[0]
         .get(r, c)
         .to_owned()
+}
+
+/// "Continue there" (OFFEN-PLAN 6.4): sheet and cell travel although the app knows no address, and
+/// what is not saved goes as a draft of the whole workbook; the file stays as it was.
+#[test]
+fn a_workbook_goes_to_another_device_with_its_cell_and_what_is_not_saved() {
+    let d = dirs("pick-continue");
+    let path = d.areas.join("../budget.xlsx");
+    workbook(&path);
+    let mut a = picking_app(&d);
+    a.run(Cmd::Open).unwrap();
+    a.picked_open(chosen(&path), "budget.xlsx").unwrap();
+    picked(&mut a);
+    let sheet = a.core.book.sheet().name.clone();
+    let place = |cell: &str| format!("files:///#sheet={sheet}&cell={cell}");
+    assert_eq!(a.report().uri, place("A1"));
+    let (seen, file) = (a.core.book.version, a.core.book.shared_key());
+    put(&mut a, 4, 2, "11");
+    assert!(a.core.book.dirty() && a.core.book.version != seen);
+    assert_eq!(a.core.book.shared_key(), file, "still that file's workbook");
+    let (name, bytes) = a.draft().unwrap();
+    assert_eq!(name, "budget.xlsx");
+    let there = d.areas.join("../there.xlsx");
+    std::fs::write(&there, bytes).unwrap();
+    assert_eq!(cell(&there, 4, 2), "11");
+    assert_eq!(cell(&there, 0, 0), "7");
+    assert_eq!(cell(&path, 4, 2), "", "nothing was saved here");
 }
 
 #[test]

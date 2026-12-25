@@ -58,6 +58,13 @@ pub(crate) struct ToastInput {
     focus_return: Option<NodeId>,
 }
 
+impl ToastInput {
+    /// Whether a press went down on a button of a toast.
+    pub(crate) fn is_pressed(&self) -> bool {
+        self.press.is_some()
+    }
+}
+
 impl Ui {
     /// Shows a toast at the bottom of the surface. A toast with the same identifier is
     /// replaced; beyond three the oldest goes (it reports `ToastClosed` with the next event).
@@ -123,19 +130,27 @@ impl Ui {
     /// Geometry of every visible toast, newest at the bottom.
     pub(crate) fn toast_views(&mut self) -> Vec<(usize, ToastView)> {
         let size = self.size();
-        let count = self.layers.toasts.len();
         let mut cx = MeasureCx {
             res: self.res.get_mut(),
             env: &self.env,
             tr: &self.tr,
             mode: self.mode,
         };
-        let mut views = Vec::with_capacity(count);
-        for (index, shown) in self.layers.toasts.iter().enumerate() {
-            let place = count - 1 - index;
-            views.push((index, shown.toast.view(&mut cx, size, place)));
+        let (mut views, mut bottom) = (Vec::new(), None);
+        for (index, shown) in self.layers.toasts.iter().enumerate().rev() {
+            let (view, above) = shown.toast.view(&mut cx, size, bottom);
+            views.push((index, view));
+            bottom = Some(above);
         }
+        views.reverse();
         views
+    }
+
+    /// The height the visible toasts take from the lower edge of the surface: for a surface that
+    /// holds nothing else.
+    pub fn toasts_height(&mut self) -> f32 {
+        let (size, views) = (self.size(), self.toast_views());
+        views.first().map_or(0.0, |(_, view)| size.h - view.rect.y)
     }
 
     fn damage_toasts(&mut self) {

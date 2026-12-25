@@ -15,26 +15,26 @@
 //! on Linux – except executing a file without any execute bit. Being uid 0 *without* that right
 //! gives nothing beyond owning root's files. The kernel's own trees (`/proc`, `/dev`, `/sys`) are
 //! not subject to modes; their gates are rights – except `/proc/ultar/ident` (root `0400`, the raw
-//! hardware serials) and `/proc/ultar/absturz` (root `0400`, the last kernel stop) and the device nodes below `/dev`: they have
-//! owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
+//! hardware serials), `/proc/ultar/absturz` (root `0400`, the last kernel stop),
+//! `/proc/ultar/energie` (root `0400`, the energy counters) and the device nodes below `/dev`: they
+//! have owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
 //! others `0666`), changed with `FILE_ADMIN`, or within narrow bounds with the right `DEVICE_NODES`
-//! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no access by itself
+//! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no
+//! access by itself
 //! (raw devices need the right `RAW_DEVICE`, `FILE_ADMIN`, or group / other bits that grant it).
 //!
 //! In a cell (a confined view) without `FILE_ADMIN` no entry gets set-id bits (cleared silently), a
 //! change through a descriptor needs a writable mount of the view like the path calls, and the right
 //! `CELL_CHOWN` allows `chown` to any ids on the cell's own writable mounts only
-//! (`docs/integration/zell-chown.md`).
+//! (`docs/archiv/integration/zell-chown.md`).
 
 use crate::cred::Cred;
 use crate::fs;
-use crate::isolation::path::{parent, Loc, View};
+use crate::isolation::path::{link_at, parent, Loc, PathError, View, MAX_LINKS};
 use crate::isolation::rights::Rights;
 use crate::isolation::tmpfs;
 use crate::syscall::{locate, ustr, with};
-use alloc::collections::BTreeMap;
 use alloc::string::String;
-use spin::Mutex;
 
 /// File type bits of `st_mode`.
 pub const S_IFMT: u32 = 0o170000;
@@ -62,6 +62,7 @@ const EACCES: i64 = 13;
 const EFAULT: i64 = 14;
 const EINVAL: i64 = 22;
 const EROFS: i64 = 30;
+const EOPNOTSUPP: i64 = 95;
 const AT_SYMLINK_NOFOLLOW: u64 = 0x100;
 const AT_EACCESS: u64 = 0x200;
 /// "Leave unchanged" in `chown`.
@@ -82,8 +83,11 @@ mod dev;
 use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
-/// Host path → attributes, for entries that do not store them on disk.
-static ATTRS: Mutex<BTreeMap<String, Attr>> = Mutex::new(BTreeMap::new());
+mod times;
+pub use times::{sys_futimesat, sys_utime, sys_utimensat};
+
+mod kept;
+pub use kept::{forget, forget_tree, in_memory, inherit, moved, moved_tree, number, store};
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {
@@ -156,7 +160,7 @@ pub(crate) fn cell_owns(path: &str) -> bool {
 /// A descriptor names its entry by host path; in a cell a change through it (`fchmod`, `fchown`)
 /// needs the entry to be writable in the cell's view, as the path calls check `read_only` – else a
 /// file opened read-only from a read-only mount (or handed in from outside) could be changed.
-fn fd_writable(path: &str) -> Result<(), i64> {
+pub(crate) fn fd_writable(path: &str) -> Result<(), i64> {
     let Some((mnt, root, confined)) = with(|p| (p.g.iso.mnt.clone(), p.g.iso.root.clone(), p.g.iso.confined())) else {
         return Ok(());
     };
@@ -173,10 +177,24 @@ fn exempt(path: &str) -> bool {
 }
 
 /// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
-/// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`, and so is the record
-/// of the last kernel stop (`panik.rs`).
+/// (`ident.rs`) and the key of this machine's TPM (`efi/idkey.rs`) are root's `0400`, like Linux'
+/// `/sys/class/dmi/id/product_serial`, and so is the record of the last kernel stop (`panik.rs`).
+/// What the WLAN card hears is root's as well: the networks around tell where the machine is. In the
+/// device tree root also commands the card with that file.
 fn kernel_file(path: &str) -> Option<Attr> {
-    (path == crate::ident::PFAD || path == crate::panik::PFAD).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+    let closed = [
+        crate::ident::PFAD,
+        crate::efi::idkey::PFAD,
+        crate::panik::PFAD,
+        crate::kernspeed::ENERGY_PATH,
+        crate::drivers::gen_iwl::PATH,
+    ];
+    let mode = match path {
+        crate::devices::sysfs::WLAN_CONTROL => 0o600,
+        _ if closed.contains(&path) => 0o400,
+        _ => return None,
+    };
+    Some(Attr { mode: S_IFREG | mode, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.
@@ -189,7 +207,7 @@ pub fn of(path: &str) -> Option<Attr> {
     if let Some(a) = kernel_file(path) {
         return Some(a);
     }
-    if let Some(a) = ATTRS.lock().get(path).copied() {
+    if let Some(a) = in_memory(path) {
         return Some(a);
     }
     if dev_node(path) {
@@ -198,8 +216,8 @@ pub fn of(path: &str) -> Option<Attr> {
             let mode = if path == "/dev/ultar/medium" { 0o440 } else { 0o660 };
             return Some(Attr { mode: S_IFBLK | mode, uid: 0, gid: crate::rawpart::INSTALLER_ID });
         }
-        // an ejected drive (rawpart/wechsel.rs): the drive service's alone
-        if path.starts_with("/dev/ultar/wechsel/") {
+        // a partition below /media or a whole disk (rawpart/wechsel.rs, platte.rs): the drive service's alone
+        if path.starts_with("/dev/ultar/wechsel/") || path.starts_with("/dev/ultar/platte/") {
             return Some(Attr { mode: S_IFBLK | 0o600, uid: crate::rawpart::wechsel::VOLUMED_ID, gid: 0 });
         }
         // a terminal's slave: its owner's, group tty, like devpts' mode=0620
@@ -209,8 +227,11 @@ pub fn of(path: &str) -> Option<Attr> {
         return Some(Attr { mode: S_IFCHR | if raw_device(path) { 0o600 } else { 0o666 }, uid: 0, gid: 0 });
     }
     // a link itself (only reached without following it): the disk lookup below would follow it
-    if tmpfs::readlink(path).is_some() || fs::disk_link(path).is_some() {
+    if tmpfs::readlink(path).is_some() {
         return Some(Attr { mode: S_IFLNK | 0o777, uid: 0, gid: 0 });
+    }
+    if let Some((_, uid, gid)) = fs::disk_link(path) {
+        return Some(Attr { mode: S_IFLNK | 0o777, uid, gid });
     }
     if let Some((mode, uid, gid)) = fs::disk_attr(path) {
         return Some(Attr { mode, uid, gid });
@@ -226,16 +247,6 @@ pub fn of(path: &str) -> Option<Attr> {
         return Some(Attr { mode: mode | 0o020, uid, gid: fs::FILES_GROUP });
     }
     Some(Attr { mode, uid, gid })
-}
-
-/// Store the attributes of `path`: in the inode on a writable ext4, else in the table.
-pub fn store(path: &str, attr: Attr) {
-    if fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid) {
-        return;
-    }
-    let key = String::from(path);
-    // the table is shared by everybody: it belongs to the kernel
-    crate::heap::kernel(|| ATTRS.lock().insert(key, attr));
 }
 
 /// The directories every program expects: `/tmp` (anyone may add entries, the sticky bit protects
@@ -254,7 +265,7 @@ pub fn standard_dirs() {
 /// A process created the entry at `path`: type `kind`, permission bits `mode & ~umask` (links:
 /// `0777`), owned by the creator's effective ids – below a folder with the set-group-id bit by that
 /// folder's group, and a new folder there carries the bit on (Linux; the person's file areas, whose
-/// files every app with the area reads and writes: `docs/integration/ultar-launcher.md`). The bit on a
+/// files every app with the area reads and writes: `docs/archiv/integration/ultar-launcher.md`). The bit on a
 /// folder gives nobody an identity, so a cell inherits it although it can set none itself.
 pub fn created(path: &str, kind: u32, mode: u32) {
     if exempt(path) {
@@ -268,44 +279,7 @@ pub fn created(path: &str, kind: u32, mode: u32) {
         Some(dir) if dir.mode & SET_GID != 0 => (dir.gid, if kind == S_IFDIR { SET_GID } else { 0 }),
         _ => (cred.egid(), 0),
     };
-    store(path, Attr { mode: kind | perm | carried, uid: cred.euid(), gid });
-}
-
-/// The entry at `path` is gone.
-pub fn forget(path: &str) {
-    ATTRS.lock().remove(path);
-}
-
-/// A whole tree (a tmpfs) is gone.
-pub fn forget_tree(root: &str) {
-    ATTRS.lock().retain(|k, _| crate::isolation::mount::below(k, root).is_none());
-}
-
-/// The entry moved (`rename`; called while the old name is still there). Mode and owner go with it
-/// wherever they are kept: in the table, or in the old name's inode on a writable ext4 (the new name
-/// is a new inode there, root's and `0644` – a private file, written as `.name.new` with `0600` and
-/// renamed, came out readable for everybody, and its owner was refused `chmod` on it).
-pub fn moved(from: &str, to: &str) {
-    let kept = ATTRS.lock().remove(from);
-    let old = kept.or_else(|| fs::disk_attr(from).map(|(mode, uid, gid)| Attr { mode, uid, gid }));
-    match old {
-        Some(a) => store(to, a),
-        None => forget(to),
-    }
-}
-
-/// A directory moved with its contents: the entries kept in the table below it move along (on disk
-/// they are in the inodes, which stay).
-pub fn moved_tree(from: &str, to: &str) {
-    let mut t = ATTRS.lock();
-    let below = alloc::format!("{from}/");
-    let keys: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
-    for k in keys {
-        if let Some(a) = t.remove(&k) {
-            let renamed = alloc::format!("{to}{}", &k[from.len()..]);
-            crate::heap::kernel(|| t.insert(renamed, a));
-        }
-    }
+    kept::made(path, Attr { mode: kind | perm | carried, uid: cred.euid(), gid });
 }
 
 /// Whether ids `cred` have all of `want` (`R`/`W`/`X`) on an entry with `attr`.
@@ -377,6 +351,14 @@ pub fn may_remove(path: &str) -> Result<(), i64> {
     }
 }
 
+/// May the caller open again (`acc`, `truncate` as in [`may_open`]) a file without a name that has the
+/// attributes `a` and was last at `path`?
+pub fn may_reopen(a: &Attr, path: &str, acc: u64, truncate: bool) -> bool {
+    let (cred, admin, _) = subject();
+    let want = [R, W, R | W, R | W][(acc & 3) as usize] | if truncate { W } else { 0 };
+    admin && admin_reaches(path, want & W != 0) || allows(a, &at(path, &cred), want)
+}
+
 /// May the caller execute the file at `path`? Even `FILE_ADMIN` needs one execute bit to be set.
 pub fn may_exec(path: &str) -> Result<(), i64> {
     let (cred, admin, _) = subject();
@@ -402,7 +384,7 @@ pub fn may_open(path: &str, acc: u64, truncate: bool) -> Result<(), i64> {
 /// Gate of `open` at host path `path`: a socket node cannot be opened (`ENXIO`); an existing entry
 /// needs the permissions of the access mode, a new one write and search on its directory.
 pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(), i64> {
-    let known = ATTRS.lock().get(path).copied();
+    let known = in_memory(path);
     if matches!(known, Some(a) if a.mode & S_IFMT == S_IFSOCK) {
         return Err(-6);
     }
@@ -424,7 +406,10 @@ pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(
 /// on a writable mount.
 fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
     let p = ustr(path).ok_or(-EFAULT)?;
-    let loc = locate(dirfd, &p, follow)?;
+    let mut loc = locate(dirfd, &p, follow)?;
+    if follow {
+        loc = behind_link(loc)?;
+    }
     if of(&loc.host).is_none() {
         return Err(-ENOENT);
     }
@@ -438,6 +423,17 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
     Ok(loc.host)
 }
 
+/// What the link at `loc` leads to. Outside a cell the walk ends at a link that the disk follows by itself: a change of
+/// mode or owner is meant for the entry behind it, never for the link.
+fn behind_link(mut loc: Loc) -> Result<Loc, i64> {
+    for _ in 0..MAX_LINKS {
+        let Some(to) = link_at(&loc) else { return Ok(loc) };
+        let to = if to.starts_with('/') { to } else { alloc::format!("{}/{to}", parent(&loc.view)) };
+        loc = locate(-100, &to, true)?;
+    }
+    Err(PathError::TooManyLinks.errno())
+}
+
 /// Host path behind a descriptor of a file or directory.
 fn fd_path(fd: u64) -> Result<String, i64> {
     use crate::proc::FdKind;
@@ -445,7 +441,8 @@ fn fd_path(fd: u64) -> Result<String, i64> {
         // the file it is now, after a rename too; one without a name never means what stands at its old
         // name now (ofile/gone.rs)
         Some(FdKind::File { of, .. }) => of.path().ok_or(-2),
-        Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
+        Some(FdKind::Dir(d)) => d.node.path().ok_or(-2),
+        Some(FdKind::Mem(_, d)) if d.file.is_some() => d.file.as_ref().and_then(|n| n.path()).ok_or(-2),
         Some(_) => Err(-EINVAL),
         None => Err(-9),
     })
@@ -457,6 +454,10 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
     let cred = at(path, &cred);
     let admin = admin && admin_reaches(path, true);
     let Some(a) = of(path) else { return -ENOENT };
+    // a link on a disk has no mode (Linux: `EOPNOTSUPP`); what it leads to is not meant
+    if a.mode & S_IFMT == S_IFLNK && !tmpfs::is_private(path) {
+        return -EOPNOTSUPP;
+    }
     if !admin && node_admin(path) {
         let new = Attr { mode: a.mode & S_IFMT | mode as u32 & 0o777, ..a };
         return set_node(path, &a, new, &cred);
@@ -480,6 +481,11 @@ fn set_node(path: &str, old: &Attr, new: Attr, cred: &Cred) -> i64 {
     }
     store(path, new);
     0
+}
+
+/// [`chown_host`] with the ids as the caller's user namespace names them.
+fn chown_as_named(path: &str, uid: u32, gid: u32) -> i64 {
+    crate::isolation::idmaps::named(uid, gid).map_or(-EINVAL, |(uid, gid)| chown_host(path, uid, gid))
 }
 
 /// Owner changes need `FILE_ADMIN`; the owner itself may hand the entry to a group it belongs to.
@@ -530,7 +536,7 @@ pub fn sys_fchmod(fd: u64, mode: u64) -> i64 {
 /// `chown`, `lchown`, `fchownat`.
 pub fn sys_chown(dirfd: i64, path: u64, uid: u64, gid: u64, flags: u64) -> i64 {
     match target(dirfd, path, flags & AT_SYMLINK_NOFOLLOW == 0) {
-        Ok(host) => chown_host(&host, uid as u32, gid as u32),
+        Ok(host) => chown_as_named(&host, uid as u32, gid as u32),
         Err(e) => e,
     }
 }
@@ -539,7 +545,7 @@ pub fn sys_chown(dirfd: i64, path: u64, uid: u64, gid: u64, flags: u64) -> i64 {
 pub fn sys_fchown(fd: u64, uid: u64, gid: u64) -> i64 {
     match fd_path(fd) {
         Ok(host) if exempt(&host) => -EPERM,
-        Ok(host) => fd_writable(&host).map_or_else(|e| e, |()| chown_host(&host, uid as u32, gid as u32)),
+        Ok(host) => fd_writable(&host).map_or_else(|e| e, |()| chown_as_named(&host, uid as u32, gid as u32)),
         Err(e) => e,
     }
 }

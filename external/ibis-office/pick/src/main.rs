@@ -3,8 +3,9 @@
 //!
 //! Environment: `ULTAR_COMPOSITOR` (or `ULTAR_COMPOSITOR_SOCKET`) – the compositor's
 //! socket; `ULTAR_APP_ID` – the app id of the office cell; `ULTAR_AREAS` – where the granted
-//! areas are (default `/areas`); `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`,
-//! `ULTAR_FONT_SIZE` – language and look of the session.
+//! areas are (default `/areas`); `ULTAR_BUS_SOCKET` – the bus with the launcher, for the
+//! system's own choice of a file; `HOME` – the app's own data; `ULTAR_LANG`,
+//! `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE` – language and look of the session.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,9 +14,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use ultar_i18n::Lang;
 use ultar_office_pick::args::{self, Request};
+use ultar_office_pick::bridge::{self, Launcher};
 use ultar_office_pick::output::{Answer, EXIT_CANCELLED, EXIT_ERROR};
 use ultar_office_pick::place::{Roots, DEFAULT_AREAS};
-use ultar_office_pick::App;
+use ultar_office_pick::{shown, App};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
@@ -28,6 +30,37 @@ const APP_ID: &str = "office-suite";
 
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+/// The system's own choice of a file; `None`: not for this request or not here.
+fn system_choice(request: &Request) -> Option<Result<Answer, String>> {
+    let app_id = var("ULTAR_APP_ID").unwrap_or_else(|| APP_ID.to_owned());
+    let areas = var("ULTAR_AREAS").unwrap_or_else(|| DEFAULT_AREAS.to_owned());
+    let copies = PathBuf::from(var("HOME")?).join("picked");
+    let launcher = Launcher::connect(&PathBuf::from(var("ULTAR_BUS_SOCKET")?), &app_id)?;
+    let roots = Roots::open(&PathBuf::from(areas));
+    let answer = bridge::answer(request, &roots, &copies, &launcher)?;
+    Some(answer.map_err(|e| e.key().to_owned()))
+}
+
+/// The document that was opened or named to save is what the office shows from now on: said to the
+/// device mesh for "continue on another device" (`shown`), best effort and short.
+fn say_shown(request: &Request, answer: &Answer) {
+    let areas = var("ULTAR_AREAS").unwrap_or_else(|| DEFAULT_AREAS.to_owned());
+    let roots = Roots::open(&PathBuf::from(areas));
+    let document = shown::document(request, &roots, answer);
+    let Some((document, socket)) = document.zip(var("ULTAR_BUS_SOCKET")) else {
+        return;
+    };
+    let app_id = var("ULTAR_APP_ID").unwrap_or_else(|| APP_ID.to_owned());
+    let options = ultar_bus::ClientOptions {
+        reconnect: false,
+        connect_retry_for: std::time::Duration::from_millis(300),
+        ..ultar_bus::ClientOptions::named(&app_id)
+    };
+    if let Ok(bus) = ultar_bus::Client::connect(&PathBuf::from(socket), options) {
+        shown::tell(&bus, &app_id, &document);
+    }
 }
 
 /// Shows the dialog until it ends; the answer is not printed here.
@@ -81,14 +114,17 @@ fn main() -> ExitCode {
             return ExitCode::from(args::EXIT_USAGE);
         }
     };
-    match run(request) {
+    match system_choice(&request).unwrap_or_else(|| run(request.clone())) {
         Ok(answer) => {
             let mut out = std::io::stdout().lock();
             let written = out
                 .write_all(answer.stdout.as_bytes())
                 .and_then(|()| out.flush());
             match written {
-                Ok(()) => ExitCode::from(answer.code),
+                Ok(()) => {
+                    say_shown(&request, &answer);
+                    ExitCode::from(answer.code)
+                }
                 // the caller reads nothing: for it the dialog was not answered
                 Err(_) if answer.code == EXIT_CANCELLED => ExitCode::from(EXIT_CANCELLED),
                 Err(e) => {

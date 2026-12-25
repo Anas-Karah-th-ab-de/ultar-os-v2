@@ -11,6 +11,7 @@ mod archive_one;
 mod archive_pack;
 mod area;
 pub mod copy;
+mod dates;
 mod name;
 pub mod rar;
 pub mod rar_set;
@@ -19,6 +20,8 @@ pub mod search;
 pub mod thumb;
 pub mod trash;
 pub mod undo;
+mod volumes;
+mod zst;
 
 pub use area::{AreaId, AREAS};
 pub use name::{check_name, free_name, MAX_NAME};
@@ -165,6 +168,8 @@ pub enum FsError {
     WrongPassword,
     /// An archive is damaged or of a kind Files cannot read.
     BadArchive,
+    /// Unpacking an archive takes more memory than the app may use.
+    Memory,
 }
 
 impl FsError {
@@ -188,6 +193,7 @@ impl FsError {
             FsError::Io => "files.error.io",
             FsError::WrongPassword => "files.error.wrong_password",
             FsError::BadArchive => "files.error.bad_archive",
+            FsError::Memory => "files.error.memory",
         }
     }
 

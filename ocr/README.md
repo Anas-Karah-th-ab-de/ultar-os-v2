@@ -1,6 +1,6 @@
 # Modelle der Texterkennung
 
-Diese Dateien kommen ins Abbild nach `/usr/lib/ultar/ocr/` (Dienst `ultar-ocrd`, `docs/integration/texterkennung.md`).
+Diese Dateien kommen ins Abbild nach `/usr/lib/ultar/ocr/` (Dienst `ultar-ocrd`, `docs/archiv/integration/texterkennung.md`).
 
 | Datei | Herkunft (PP-OCRv5 „mobile“, PaddleOCR; ONNX aus `GreatV/oar-ocr` v0.3.0 auf GitHub) |
 |---|---|

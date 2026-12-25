@@ -1,0 +1,21 @@
+[package]
+name = "ultar-spelling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS spelling check of the writing apps: once round the texts of a document, and the question about a word the dictionaries do not know (area 6, apps)"
+
+[lib]
+name = "ultar_spelling"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The dictionaries (`ultar_office::spell`).
+ultar-office = { path = "../ultar-office" }
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }
+spellbook = "=0.4.2"

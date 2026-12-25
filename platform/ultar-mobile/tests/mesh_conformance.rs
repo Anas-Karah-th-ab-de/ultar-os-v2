@@ -4,13 +4,8 @@
 //! looked up in the build (by what it does, in reading order) and compared – box ±2 px, the
 //! board's colour at the sample point (±6 per channel), disabled and checked state, and the
 //! accessible name. The result per element is OK, DIFFERENT (with what differs) or MISSING;
-//! the tests require OK for all of them except two named deviations:
-//!
-//! * the device cards are the toolkit's radio cards (padding 12, a dot), 69/67 px high where
-//!   the board's (padding 8, icon, check) are 61.6/59.6 – `ultar-ui` has no device-card
-//!   layout yet (docs/ui/mesh.md §4);
-//! * the phone's buttons are touch targets of at least 44 px (the board's are 32 px inside a
-//!   44 px row): same top edge and width, 12 px taller.
+//! the tests require OK for all of them (since 24.12.2026: the boards show the toolkit's radio
+//! cards and touch-size buttons, OFFEN-PLAN 6.12).
 
 use ultar_bus::messages::mesh::{DeviceKind, SendOutcome, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
@@ -154,56 +149,21 @@ fn compare(row: &Row, got: &Found, canvas: &ultar_ui::canvas::Canvas) -> String 
     }
 }
 
-/// The two named deviations (see the header): a device card of the toolkit, a touch-size
-/// button. Everything but the box (and the unchosen card's surface colour) must still match.
-fn known(row: &Row, got: &Found) -> bool {
-    let (r, b) = (got.rect, row.rect);
-    let same = name_ok(&row.name, &got.name)
-        && got.disabled == row.disabled
-        && (row.checked.is_none() || got.checked == row.checked)
-        && (r.x - b.x).abs() <= SIZE_TOL
-        && (r.w - b.w).abs() <= SIZE_TOL;
-    match row.act.as_str() {
-        // "Ultar Klar" (Arabic 14 for the second line): the board's Chrome breaks the chosen
-        // card's second line, the toolkit's Naskh keeps it on one – one line (14.4) apart.
-        "mesh.send.target" => same && (r.y - b.y).abs() < 45.0 && (r.h - b.h).abs() < 16.0,
-        "mesh.send" | "mesh.send.cancel" | "mesh.accept" | "mesh.decline" => {
-            same && (r.y - b.y).abs() <= SIZE_TOL && (r.h - b.h).abs() <= 12.5
-        }
-        _ => false,
-    }
-}
-
-/// Compares every row of `board` with the pool; returns (problems, number of known ones).
-fn run(
-    board: &str,
-    pool: &[(String, Found)],
-    canvas: &ultar_ui::canvas::Canvas,
-) -> (Vec<String>, usize) {
+/// Compares every row of `board` with the pool; returns what differs.
+fn run(board: &str, pool: &[(String, Found)], canvas: &ultar_ui::canvas::Canvas) -> Vec<String> {
     let rows = manifest(board);
-    let (mut bad, mut accepted) = (Vec::new(), 0);
+    let mut bad = Vec::new();
     let mut next: std::collections::BTreeMap<&str, usize> = Default::default();
     for row in &rows {
         let k = next.entry(row.act.as_str()).or_insert(0);
         let got = pool.iter().filter(|(a, _)| *a == row.act).nth(*k);
         *k += 1;
-        let status = match got {
-            None => "MISSING".to_owned(),
-            Some((_, f)) => {
-                let s = compare(row, f, canvas);
-                if s != "OK" && known(row, f) {
-                    accepted += 1;
-                    "OK".into()
-                } else {
-                    s
-                }
-            }
-        };
+        let status = got.map_or("MISSING".to_owned(), |(_, f)| compare(row, f, canvas));
         if status != "OK" {
             bad.push(format!("{board}#{}\t{}\t{status}", row.i, row.act));
         }
     }
-    (bad, accepted)
+    bad
 }
 
 // ---- board CompactMeshSend -----------------------------------------------------------
@@ -248,15 +208,13 @@ fn the_choice_matches_board_compact_mesh_send() {
     let mut a = send_app(Lang::Ar, ThemeKind::Dark);
     let pool = send_pool(&mut a);
     let canvas = ultar_ui::snapshot::render(a.ui()).expect("renders");
-    let (bad, accepted) = run("CompactMeshSend", &pool, &canvas);
+    let bad = run("CompactMeshSend", &pool, &canvas);
     assert!(bad.is_empty(), "board CompactMeshSend:\n{}", bad.join("\n"));
     assert_eq!(
         manifest("CompactMeshSend").len(),
         5,
         "five clickable elements"
     );
-    // Exactly the cards (2) and the two buttons: the named deviations, nothing else.
-    assert_eq!(accepted, 4, "the known deviations cover exactly four boxes");
 }
 
 // ---- board CompactMeshIncoming -------------------------------------------------------
@@ -274,6 +232,7 @@ fn incoming(lang: Lang, theme: ThemeKind) -> (Ui, Vec<(String, Found)>) {
             app: "editor".into(),
             size: Some(1_258_291),
             stage: Stage::State,
+            draft: false,
         }),
         0,
     );
@@ -295,14 +254,13 @@ fn incoming(lang: Lang, theme: ThemeKind) -> (Ui, Vec<(String, Found)>) {
 fn the_question_matches_board_compact_mesh_incoming() {
     let (mut ui, pool) = incoming(Lang::Ar, ThemeKind::Dark);
     let canvas = ultar_ui::snapshot::render(&mut ui).expect("renders");
-    let (bad, accepted) = run("CompactMeshIncoming", &pool, &canvas);
+    let bad = run("CompactMeshIncoming", &pool, &canvas);
     assert!(
         bad.is_empty(),
         "board CompactMeshIncoming:\n{}",
         bad.join("\n")
     );
     assert_eq!(manifest("CompactMeshIncoming").len(), 2);
-    assert!(accepted <= 2, "only the touch-size buttons may differ");
 }
 
 #[test]

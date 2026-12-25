@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use ultar_editor::app::{menu_item, Editor, Out, PasteFrom};
+use ultar_editor::keys;
 use ultar_i18n::Lang;
 use ultar_ui::event::{Action, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
@@ -179,4 +180,48 @@ fn a_secondary_click_opens_the_menu_and_paste_asks_for_the_clipboard() {
     }])
     .unwrap();
     assert!(e.take_out().contains(&Out::Copy("abc".into())));
+}
+
+/// A key as the window hands it on: to the text while that has the keyboard, else to the widgets.
+fn press(e: &mut Editor, key: Key, shift: bool) {
+    let modifiers = Modifiers {
+        shift,
+        ..Modifiers::NONE
+    };
+    let event = Event::Key { key, modifiers };
+    if e.takes_keys() && keys::for_text(key, modifiers) {
+        return e.key(event).unwrap();
+    }
+    e.ui.handle(Event::Modifiers { modifiers });
+    let done = e.ui.handle(event);
+    e.actions(done.actions).unwrap();
+}
+
+/// Without a mouse: Shift+F10 (or the menu key) opens the menu of the text, and the menu then has
+/// the keys – the arrows choose in it, Enter takes, Escape closes. Before, the text swallowed them
+/// all (two installed devices, 25.12.2026).
+#[test]
+fn the_menu_opens_and_is_used_from_the_keyboard() {
+    let mut e = editor(Lang::En);
+    e.set_paste_from(km_one()).unwrap();
+    e.ui.layout();
+    for (key, shift) in [(Key::F(10), true), (Key::Menu, false)] {
+        press(&mut e, key, shift);
+        assert!(e.ui.menu_owner().is_some(), "{key:?} opens the menu");
+        press(&mut e, Key::Escape, false);
+        assert!(e.ui.menu_owner().is_none(), "Escape closes it");
+    }
+    press(&mut e, Key::F(10), true);
+    press(&mut e, Key::Enter, false);
+    assert!(e.ui.menu_owner().is_none());
+    assert!(
+        e.take_out().contains(&Out::Paste),
+        "the first item that is on"
+    );
+    assert_eq!(
+        e.doc.buffer.text, "",
+        "Enter was the menu's, not a new line"
+    );
+    press(&mut e, Key::Char('x'), false);
+    assert!(e.doc.dirty(), "the text has the keys again");
 }

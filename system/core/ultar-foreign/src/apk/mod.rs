@@ -1,4 +1,4 @@
-//! Android apps (`.apk`, stage P5 of `docs/FREMD-APPS.md`): what an APK says about
+//! Android apps (`.apk`, stage P5 of `docs/archiv/FREMD-APPS.md`): what an APK says about
 //! itself and whether its signature holds – read by the service's own code **inside the
 //! inspection cell** (no network, `nobody`, every right dropped), never in the service
 //! itself; the cell answers with a few bounded lines ([`Report::to_lines`]) that the
@@ -498,7 +498,12 @@ fn lib_name(entry: &str) -> Option<&str> {
 }
 
 fn place_here(file: &Path, package: &str) -> i32 {
-    use std::os::unix::fs::PermissionsExt;
+    place_in(Path::new(APPS_DIR), file, package)
+}
+
+/// Puts the app into `apps`, readable for everybody: it runs as a user of its own, and the
+/// service's strict umask (077) left its libraries and a new `apps` to root alone.
+fn place_in(apps: &Path, file: &Path, package: &str) -> i32 {
     if !package_ok(package) {
         return 2;
     }
@@ -510,13 +515,27 @@ fn place_here(file: &Path, package: &str) -> i32 {
         Some(r) if r.package == package && r.refusal().is_none() => {}
         _ => return 5,
     }
-    let dir = Path::new(APPS_DIR).join(package);
+    let dir = apps.join(package);
     let _ = std::fs::remove_dir_all(&dir);
-    let lib = dir.join("lib");
-    if std::fs::create_dir_all(&lib).is_err() || std::fs::copy(file, dir.join("base.apk")).is_err()
-    {
+    let (lib, apk) = (dir.join("lib"), dir.join("base.apk"));
+    if std::fs::create_dir_all(&lib).is_err() || std::fs::copy(file, &apk).is_err() {
         return 6;
     }
+    let code = place_libs(file, &lib);
+    if code != 0 {
+        let _ = std::fs::remove_dir_all(&dir);
+        return code;
+    }
+    let folders = [apps, dir.as_path(), lib.as_path()];
+    if folders.iter().all(|d| set_mode(d, 0o755)) && set_mode(&apk, 0o644) {
+        0
+    } else {
+        6
+    }
+}
+
+/// The app's native libraries for this machine, taken out of `file` into `lib`.
+fn place_libs(file: &Path, lib: &Path) -> i32 {
     let Ok(mut a) = std::fs::File::open(file)
         .map(std::io::BufReader::new)
         .map_err(|_| ())
@@ -531,30 +550,24 @@ fn place_here(file: &Path, package: &str) -> i32 {
         .cloned()
         .collect();
     if libs.len() > MAX_LIBS || libs.iter().map(|e| e.size).sum::<u64>() > MAX_LIBS_TOTAL {
-        let _ = std::fs::remove_dir_all(&dir);
         return 7;
     }
     for e in libs {
         let Some(name) = lib_name(&e.name) else {
             continue;
         };
-        let ok = a
-            .read(&e, MAX_LIB)
-            .ok()
-            .is_some_and(|data| std::fs::write(lib.join(name), data).is_ok());
-        if !ok {
-            let _ = std::fs::remove_dir_all(&dir);
+        let to = lib.join(name);
+        let put = |data: Vec<u8>| std::fs::write(&to, data).is_ok() && set_mode(&to, 0o644);
+        if !a.read(&e, MAX_LIB).is_ok_and(put) {
             return 7;
         }
     }
-    for (path, mode) in [
-        (dir.clone(), 0o755),
-        (lib, 0o755),
-        (dir.join("base.apk"), 0o644),
-    ] {
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
-    }
     0
+}
+
+fn set_mode(path: &Path, mode: u32) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).is_ok()
 }
 
 fn remove_here(package: &str) -> i32 {

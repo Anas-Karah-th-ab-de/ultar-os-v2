@@ -524,7 +524,6 @@
     "BrowserMenu",
     "CompactHelperModel",
     "CompactMeshIncoming",
-    "CompactMeshSend",
     "CompactStore",
     "CompactStoreApp",
     "DesktopBottom",
@@ -547,7 +546,6 @@
     "MeshPairJoin",
     "MeshPairQR",
     "MeshPairShow",
-    "MeshSend",
     "MeshStates",
     "Overview",
     "PhoneDial",
@@ -1193,7 +1191,6 @@
     "MeshPairJoin",
     "MeshPairQR",
     "MeshPairShow",
-    "MeshSend",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
@@ -1417,7 +1414,6 @@
     "MeshPairJoin",
     "MeshPairQR",
     "MeshPairShow",
-    "MeshSend",
     "PhoneContacts",
     "PhoneDial",
     "PhoneIncoming",
@@ -1694,6 +1690,18 @@
     "Toasts",
     "WindowMenu"
    ]
+  },
+  {
+   "name": "calendar",
+   "meaning": "Calendar (app)",
+   "mirrored_in_rtl": false,
+   "used_in": []
+  },
+  {
+   "name": "pin",
+   "meaning": "pin: stays until it is taken away",
+   "mirrored_in_rtl": false,
+   "used_in": []
   },
   {
    "name": "folder",
@@ -2034,7 +2042,6 @@
     "AssistantCloudLight",
     "AssistantDid",
     "AssistantReach",
-    "CompactMeshSend",
     "ExplorerDevice",
     "ExplorerStart",
     "HelperFlows",
@@ -2343,13 +2350,11 @@
    "meaning": "component Containers and server",
    "mirrored_in_rtl": false,
    "used_in": [
-    "CompactMeshSend",
     "ExplorerSendTo",
     "Installer",
     "MeshPairJoin",
     "MeshPairQR",
     "MeshPairShow",
-    "MeshSend",
     "SettingsMesh",
     "SettingsMeshLight",
     "SettingsMeshReason",

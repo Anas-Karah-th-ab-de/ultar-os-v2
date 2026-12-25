@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod net;
+pub mod relay;
 
 use std::path::PathBuf;
 use std::time::Instant;

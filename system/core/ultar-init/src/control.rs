@@ -21,11 +21,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{
-    Control, ControlReply, Power, PowerAction, PowerReply, Status, StatusReply, Switch,
-    ADMIN_METHOD, ERROR_ALREADY, ERROR_PROTECTED, ERROR_SHUTTING_DOWN, ERROR_TOO_SOON,
-    ERROR_UNKNOWN_SERVICE, MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD, TASKS_METHOD,
-    WAKE_METHOD,
+    Control, ControlReply, Energy, EnergyReply, Power, PowerAction, PowerReply, Status,
+    StatusReply, Switch, ADMIN_METHOD, ERROR_ALREADY, ERROR_PROTECTED, ERROR_SHUTTING_DOWN,
+    ERROR_TOO_SOON, ERROR_UNKNOWN_SERVICE, MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD,
+    TASKS_METHOD, WAKE_METHOD,
 };
+use ultar_bus::messages::power::PowerProfile;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
 
@@ -232,6 +233,40 @@ fn answer_power(
     halt
 }
 
+/// Gives the kernel the word of `profile`; `false`: it has no such file, or the processor no
+/// choice.
+fn give_energy(file: &Path, profile: PowerProfile) -> bool {
+    let word = match profile {
+        PowerProfile::Performance => "performance",
+        PowerProfile::Balanced => "balanced",
+        PowerProfile::Saver => "saver",
+    };
+    let opened = std::fs::OpenOptions::new().write(true).open(file);
+    opened.is_ok_and(|mut f| f.write_all(word.as_bytes()).is_ok())
+}
+
+/// Answers `init.energy`, for the power service like `init.power`.
+fn answer_energy(
+    request: IncomingRequest,
+    supervisor: &mut Supervisor,
+    admins: &Admins,
+) -> Option<Halt> {
+    let caller = request.caller().to_owned();
+    if !admins.allows_power(&caller) {
+        supervisor.note(&format!("refused request caller={caller} reason=not_power"));
+        let _ = request.fail(ErrorCode::PermissionDenied);
+        return None;
+    }
+    let _ = request.respond::<Energy>(|energy| {
+        let taken = give_energy(
+            Path::new(ultar_hal_system::ENERGY_PREFERENCE),
+            energy.profile,
+        );
+        Ok(EnergyReply { taken })
+    });
+    None
+}
+
 /// Answers one request; `Some` when it asked to end the machine.
 pub fn answer(
     request: IncomingRequest,
@@ -242,6 +277,7 @@ pub fn answer(
 ) -> Option<Halt> {
     match request.method() {
         "power" => return answer_power(request, supervisor, admins, pid1),
+        "energy" => return answer_energy(request, supervisor, admins),
         WAKE_METHOD => return answer_wake(request, supervisor, now),
         _ => {}
     }
@@ -357,6 +393,27 @@ fn answer_tasks_control(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_kernel_gets_the_word_of_the_profile() {
+        let file = std::env::temp_dir().join(format!("init-energy-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        assert!(
+            !give_energy(&file, PowerProfile::Saver),
+            "no such file: none is made"
+        );
+        assert!(!file.exists());
+        for (profile, word) in [
+            (PowerProfile::Saver, "saver"),
+            (PowerProfile::Balanced, "balanced"),
+            (PowerProfile::Performance, "performance"),
+        ] {
+            std::fs::write(&file, "").unwrap();
+            assert!(give_energy(&file, profile));
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), word);
+        }
+        let _ = std::fs::remove_file(&file);
+    }
 
     #[test]
     fn only_the_admin_pseudo_method_makes_an_administrator() {

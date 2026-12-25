@@ -220,6 +220,10 @@ fn errors_look_like_excels() {
     assert!(matches!(ev("=SUM(1,"), Value::Err(_)));
     assert!(matches!(ev("=(1"), Value::Err(_)));
     assert!(matches!(ev("=@@"), Value::Err(_)));
+    // a name in quotes that does not end, as one types it or a file brings it
+    for open in ["='", "='Blatt 1", "=1+'Blatt", "=SUM('"] {
+        assert!(matches!(ev(open), Value::Err(_)), "{open}");
+    }
 }
 
 #[test]
@@ -249,4 +253,112 @@ fn the_list_of_functions_is_complete() {
     ] {
         assert!(ultar_office::sheet::FUNCTIONS.contains(&f), "{f}");
     }
+}
+
+/// One cell in the last corner of the sheet makes the used part as large as the sheet: 17 thousand
+/// million places. What is counted and added up touches only the cells that hold something; what
+/// needs every place in its order says that this is too much.
+#[test]
+fn a_range_over_the_whole_sheet_costs_what_it_holds() {
+    let mut w = book();
+    let _ = w.set_ref(0, "XFD1048576", "1000");
+    let ev = |f: &str| w.eval_formula_at(0, f, NOW);
+    let all = "A1:XFD1048576";
+    let places = 1_048_576.0 * 16_384.0;
+    for (formula, expected) in [
+        (format!("=SUM({all})"), 1011.5),
+        (format!("=COUNT({all})"), 6.0),
+        (format!("=MAX({all})-MIN({all})"), 1004.5),
+        (format!("=COUNTA({all})"), 13.0),
+        (format!("=COUNTBLANK({all})"), places - 13.0),
+        ("=SUM(A:XFD)".to_owned(), 1011.5),
+        ("=SUM(1:1048576)".to_owned(), 1011.5),
+    ] {
+        assert_eq!(ev(&formula), Value::Num(expected), "{formula}");
+    }
+    assert_eq!(ev("=OR(C1:XFD1048576)"), Value::Bool(true));
+    let joined = Value::Text("1aTRUE-4.52b3ctextd10e1000".into());
+    assert_eq!(ev(&format!("=CONCAT({all})")), joined);
+    let too_much = Value::Err("#NUM!".into());
+    for formula in [
+        format!("=SUM({all}*2)"),
+        format!("=SUMIF({all},\">5\")"),
+        format!("=COUNTIF({all},\"a\")"),
+        format!("=VLOOKUP(2,{all},2,FALSE)"),
+        format!("=MATCH(2,{all})"),
+        format!("=INDEX({all},1,1)"),
+        format!("=SUMPRODUCT({all},B1:B2)"),
+        "=SUM(A1:A1048576*A1:XFD1)".to_owned(),
+    ] {
+        assert_eq!(ev(&formula), too_much, "{formula}");
+    }
+    // whole columns beside it are calculated as before
+    assert_eq!(ev("=SUM(D:D*2)"), Value::Num(-9.0));
+    assert_eq!(ev("=VLOOKUP(3,A:B,2,FALSE)"), Value::Text("c".into()));
+    // the table is put in order without going through every empty place
+    let order = |a: &str, b: &str| a.cmp(b);
+    let mut sorted = w.clone();
+    sorted
+        .sort_rows(0, (0, 0, 1_048_575, 16_383), 1, false, &order)
+        .unwrap();
+    assert_eq!(sorted.sheets[0].get(0, 1), "e");
+    assert_eq!(sorted.sheets[0].cells.len(), 13);
+}
+
+/// `=A1&A1` below itself thirty times would be a text of a thousand million letters.
+#[test]
+fn a_text_does_not_grow_without_end() {
+    let mut w = Workbook::new();
+    w.sheets[0].set(0, 0, "ab");
+    for r in 1..60 {
+        w.sheets[0].set(r, 0, &format!("=A{r}&A{r}"));
+        w.sheets[0].set(r, 1, &format!("=CONCAT(A{r},A{r})"));
+        w.sheets[0].set(r, 2, &format!("=TEXTJOIN(\"\",TRUE,A{r},A{r})"));
+    }
+    let value = |r: u32, c: u32| w.value_at(0, r, c, NOW);
+    for c in 0..3 {
+        assert!(matches!(value(13, c), Value::Text(t) if t.len() == 1 << 14));
+        assert_eq!(value(14, c), Value::Err("#VALUE!".into()), "{c}");
+        assert_eq!(value(59, c), Value::Err("#VALUE!".into()), "{c}");
+    }
+}
+
+/// Whoever made the file says how deep its formulas go: they do not end the app.
+#[test]
+fn a_formula_without_end_is_an_error() {
+    for many in [
+        "(".repeat(100_000),
+        "-".repeat(100_000),
+        "SUM(".repeat(100_000),
+        "2^".repeat(100_000) + "2",
+        "1+".repeat(100_000) + "1",
+        "1".to_owned() + &"%".repeat(100_000),
+    ] {
+        assert_eq!(err(&format!("={many}")), "#ERROR!", "{}", &many[..5]);
+    }
+    // what people write is far from that
+    assert_eq!(num(&format!("={}1", "1+".repeat(900))), 901.0);
+    let nested = format!("{}1{}", "1+IF(TRUE,".repeat(64), ")".repeat(64));
+    assert_eq!(num(&format!("={nested}")), 65.0);
+}
+
+/// The balance of a cash book reads the line above, over hundreds of lines – also where it is
+/// copied, sorted or searched, not only in the window.
+#[test]
+fn a_long_chain_has_its_values_everywhere() {
+    let mut w = Workbook::new();
+    w.sheets[0].set(0, 0, "1");
+    for r in 1..1000 {
+        w.sheets[0].set(r, 0, &format!("=A{r}+1"));
+    }
+    assert_eq!(w.value_at(0, 999, 0, NOW), Value::Num(1000.0));
+    assert_eq!(w.eval_formula_at(0, "=A1000*2", NOW), Value::Num(2000.0));
+    let copied = w.to_tsv(0, (0, 0, 999, 0), false);
+    assert_eq!(copied.lines().last(), Some("1000"));
+    let find = ultar_office::sheet_find::FindOpts {
+        in_values: true,
+        whole_cell: true,
+        ..Default::default()
+    };
+    assert_eq!(w.find_all(None, "777", &find), [(0, 776, 0)]);
 }

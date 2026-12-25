@@ -3,8 +3,9 @@
 # counts, per gate, how many of the five runs it passed (tools/ci/stabilitaet.py) and puts the table, and
 # the same table over the last 14 nights, into the run's summary. A gate that passes only sometimes
 # ("wackelt") turns this workflow red, even when the main run happened to be green.
-# On the owner's runners (ULTAR_STABIL_RUNNER, else ULTAR_BAU_RUNNER). Never by schedule on hosted ones: five runs take
-# about 600 minutes a night, the private repository's month has 2000 (measured 21.-23.12.2026, docs/integration/ci.md).
+# On the owner's runners: ULTAR_STABIL_RUNNER, else the places for long jobs (ci.yml, "Two places": two hours a night must
+# not hold the runners of the short ones). Never by schedule on hosted ones: five runs take
+# about 600 minutes a night, the private repository's month has 2000 (measured 21.-23.12.2026, docs/archiv/integration/ci.md).
 # Without an own runner the night counts as missing and the workflow is red; "Run workflow" still runs it hosted.
 name: Stabilitaet
 
@@ -23,8 +24,8 @@ concurrency:
 jobs:
   lauf:
     name: Kernel chain, run ${{ matrix.lauf }}
-    if: github.event_name == 'workflow_dispatch' || vars.ULTAR_STABIL_RUNNER || vars.ULTAR_BAU_RUNNER
-    runs-on: ${{ fromJSON(vars.ULTAR_STABIL_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    if: github.event_name == 'workflow_dispatch' || vars.ULTAR_STABIL_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER
+    runs-on: ${{ fromJSON(vars.ULTAR_STABIL_RUNNER || vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 175
     strategy:
       fail-fast: false
@@ -40,7 +41,11 @@ jobs:
           for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
           awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
           ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
-          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+          # (files still come and go while it ends: again until none of root's is left, three minutes at most)
+          for _ in $(seq 60); do
+            [ -d out ] && [ -n "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || break
+            sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} + 2>/dev/null || sleep 3
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -58,10 +63,15 @@ jobs:
       - name: Runner check (tools, KVM, packages)
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
       - name: The kernel chain, every gate (the run goes on after a failed gate)
-        # the same switches as main's kernel job; the long separate jobs (installer, VMware input, apps) stay out
+        # every gate of main's kernel shares in one job; the installer, the VMware disk and the apps stay out. The runs of one
+        # computer share what is built (vorbau.sh): the same bytes five times, so what differs is the gates' own doing
+        env:
+          KERN_TIEFE: voll
+          KERN_NEBEN: ${{ vars.ULTAR_KERN_NEBEN }}
         run: |
           mkdir -p out/tmp
-          PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh 2>&1 | tee out/stabilitaet-${{ matrix.lauf }}.txt || true
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH tools/kern-test/ci.sh --lauf kern 2>&1 | tee out/stabilitaet-${{ matrix.lauf }}.txt || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -69,12 +79,23 @@ jobs:
           path: out/stabilitaet-${{ matrix.lauf }}.txt
           retention-days: 30
           if-no-files-found: ignore
+      # why a gate failed tonight: its whole output and its protocols, for the morning
+      - name: Collect the protocols of the gates that failed
+        if: always()
+        run: bash tools/ci/protokolle.sh failure && rm -f out/ci-logs/stabilitaet-*.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stabilitaet-protokolle-${{ matrix.lauf }}
+          path: out/ci-logs
+          retention-days: 7
+          if-no-files-found: ignore
 
   auswertung:
     name: Pass rate per gate
     needs: lauf
     if: always()
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || vars.ULTAR_STABIL_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     permissions:
       contents: read
       actions: read   # the tables of the last nights
@@ -86,7 +107,11 @@ jobs:
           for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
           awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
           ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
-          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+          # (files still come and go while it ends: again until none of root's is left, three minutes at most)
+          for _ in $(seq 60); do
+            [ -d out ] && [ -n "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || break
+            sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} + 2>/dev/null || sleep 3
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
@@ -94,7 +119,7 @@ jobs:
       - name: Did the runs start?
         if: needs.lauf.result == 'skipped'
         run: |
-          echo "::error::no own runner (ULTAR_STABIL_RUNNER or ULTAR_BAU_RUNNER): this night was not measured"
+          echo "::error::no own runner (ULTAR_STABIL_RUNNER, ULTAR_NETZ_RUNNER or ULTAR_BAU_RUNNER): this night was not measured"
           exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -1,5 +1,6 @@
-//! The PHYs of display 14: C20 tables, message-bus access, PLL enable/disable and drive levels.
+//! The PHYs of display 14: C10 and C20 tables, message-bus access, PLL enable/disable and drive levels.
 
+pub mod c10;
 pub mod c20;
 pub mod c20_hdmi;
 pub mod cx0;
@@ -155,7 +156,7 @@ mod tests {
     fn drive_levels() {
         let mut s = Sim::new();
         let phy = sim_phy::attach(&mut s, 6);
-        pll::set_level(&mut s, 6, cx0::BOTH_LANES, 4, (1, 1)).unwrap();
+        pll::set_level(&mut s, 6, cx0::BOTH_LANES, 4, (1, 1), false).unwrap();
         let p = phy.borrow();
         // preset 5: swing 34, pre 0, post 5 on every lane
         assert_eq!(p.regs.get(&(0, c20::vdrovrd(0, 0, 1))), Some(&34));

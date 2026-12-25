@@ -14,7 +14,8 @@ const POLICY: &str = r#"
 identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
-subscribe = ["mesh.note", "session.state", "lock.state"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person",
+             "account.removed"]
 call = ["mesh.note_mirror"]
 
 [[rule]]
@@ -26,6 +27,18 @@ subscribe = ["notify.posted", "notify.dismissed"]
 identity = "app.*"
 call = ["notify.post", "notify.dismiss", "notify.take_invoked", "notify.invoke", "notify.list"]
 subscribe = ["notify.invoked"]
+
+[[rule]]
+identity = "system.updated"
+call = ["notify.post"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 fn start(world: &World) -> Daemon {
@@ -202,4 +215,68 @@ fn spy_is_refused(spy: &Client, id: u64) {
         call(spy, &Dismiss { id }).unwrap().outcome,
         NoteOutcome::Refused
     );
+}
+
+/// Another person comes in front (OFFEN-PLAN 1.6): nothing of the one before is open, listed or
+/// waits to be fetched, and it is there again when they come back. What the device itself says
+/// stays for all, and what comes while nobody is there waits for whoever comes.
+#[test]
+fn each_person_finds_only_their_own_notifications() {
+    let world = World::new(
+        "notes-person",
+        POLICY,
+        &[
+            "system.notifyd",
+            "system.shell",
+            "app.chat",
+            "system.updated",
+        ],
+    );
+    world.person_in_front(Some("anna"));
+    let mut daemon = start(&world);
+    let shell = world.client("system.shell");
+    let (chat, updated) = (world.client("app.chat"), world.client("system.updated"));
+    let dismissed = shell.subscribe::<Dismissed>().unwrap();
+    let post = |client: &Client| call(client, &note("chat", &["reply"])).unwrap().id;
+    let (pressed, open, update) = (post(&chat), post(&chat), post(&updated));
+    let reply = Invoke {
+        id: pressed,
+        action: "reply".into(),
+    };
+    assert_eq!(call(&shell, &reply).unwrap().outcome, NoteOutcome::Done);
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: pressed }
+    );
+    let listed = || {
+        let notes = call(&shell, &List {}).unwrap().notes;
+        notes.iter().map(|n| n.id).collect::<Vec<_>>()
+    };
+    world.person_in_front(None);
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: open }
+    );
+    assert_eq!(listed(), [update]);
+    assert!(call(&chat, &TakeInvoked {}).unwrap().invoked.is_empty());
+    let later = post(&chat);
+    world.person_in_front(Some("bert"));
+    assert!(dismissed.recv_timeout(Duration::from_millis(400)).is_err());
+    assert_eq!(listed(), [update, later]);
+    // she comes back, without a moment of nobody in between
+    world.person_in_front(Some("anna"));
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: later }
+    );
+    assert_eq!(listed(), [open, update]);
+    // an account that is removed: what waited for that person is gone
+    world.accounts_removed(&["bert"]);
+    world.person_in_front(Some("bert"));
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: open }
+    );
+    assert_eq!(listed(), [update]);
+    assert_eq!(daemon.terminate(), Some(0));
 }

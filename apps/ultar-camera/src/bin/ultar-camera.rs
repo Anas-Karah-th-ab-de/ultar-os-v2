@@ -5,19 +5,22 @@
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--node` (the camera service's socket) to
 //! `$ULTAR_CAMERA` (the launcher names it there), `--bus` to `$ULTAR_BUS_SOCKET`. With a bus the
-//! app asks the camera service to be there (`camera.prepare`) before it connects, and the
-//! gallery opens a shot in Images or Media (`launcher.start`).
+//! app asks the camera service to be there (`camera.prepare`) before it connects, the gallery
+//! opens a shot in Images or Media (`launcher.start`), and a web address of a code opens in the
+//! person's browser (`launcher.resolve`, then `launcher.start`); the text on paper is read by the
+//! text recognition service (`ocr.read`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_camera::app::{CameraApp, Opener, Wish};
 use ultar_camera::source::{ServiceCamera, Source, NODE_ENV};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
-use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::client::{Client, ClientError, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -79,7 +82,7 @@ fn now() -> u64 {
 /// asks the person in the system dialog whether this app may use the camera, so the answer
 /// may take as long as the dialog waits. Without a bus, or when the call fails, the socket's
 /// answer tells what is wrong.
-fn prepare(bus: Option<&std::path::Path>) {
+fn prepare(bus: Option<&Path>) {
     use ultar_bus::messages::camera::Prepare;
     use ultar_bus::{Client, ClientOptions};
     let Some(bus) = bus else { return };
@@ -111,33 +114,83 @@ fn mic_ask(bus: Option<PathBuf>) -> Option<ultar_camera::mic::MicAsk> {
         if !allowed {
             return None;
         }
-        ultar_camera::mic::open_stream(std::path::Path::new(SOUND_SOCKET))
+        ultar_camera::mic::open_stream(Path::new(SOUND_SOCKET))
     }))
 }
 
-/// Asks the launcher to start `app` with the shot `uri` (on a thread of its own: the launcher
-/// answers when the app is ready, the camera keeps showing its picture meanwhile).
-fn open_shot(bus: Option<&std::path::Path>, app: &'static str, uri: String) {
-    use ultar_bus::messages::launcher::{Role, Start};
+/// What the launcher is asked to open: an address, in this app or in the one the person chose for
+/// web addresses.
+struct Opening {
+    app: Option<&'static str>,
+    uri: String,
+    /// Of the person's click: with it the app comes up with the keyboard; without one Pictures,
+    /// the browser and Settings opened inactive, the keys stayed with the camera.
+    activation_token: Option<u64>,
+}
+
+/// Whether the launcher started an app for `opening`.
+fn started(bus: &Path, opening: Opening) -> bool {
+    use ultar_bus::messages::launcher::{Resolve, Role, Start};
     use ultar_bus::{Client, ClientOptions};
-    let Some(bus) = bus.map(std::path::Path::to_path_buf) else {
+    let Ok(client) = Client::connect(bus, ClientOptions::named(APP_ID)) else {
+        return false;
+    };
+    let uri = opening.uri;
+    let app = opening.app.map(str::to_owned).or_else(|| {
+        let ask = Resolve { uri: uri.clone() };
+        client.call(&ask, Duration::from_secs(5)).ok()?.app
+    });
+    let started = app.is_some_and(|app| {
+        let start = Start {
+            app,
+            role: Role::Ui,
+            activation_token: opening.activation_token,
+            uri: Some(uri),
+            new_window: false,
+        };
+        client.call(&start, Duration::from_secs(20)).is_ok()
+    });
+    client.close();
+    started
+}
+
+/// Asks the launcher on a thread of its own: it answers when the app is ready, the camera keeps
+/// showing its picture meanwhile. `failed` hears of an address no app opened.
+fn open_elsewhere(bus: Option<&Path>, opening: Opening, failed: &mpsc::Sender<()>) {
+    let failed = failed.clone();
+    let Some(bus) = bus.map(Path::to_path_buf) else {
+        let _ = failed.send(());
         return;
     };
     let _ = std::thread::Builder::new()
         .name("camera-open".into())
         .spawn(move || {
-            if let Ok(client) = Client::connect(&bus, ClientOptions::named(APP_ID)) {
-                let start = Start {
-                    app: app.to_owned(),
-                    role: Role::Ui,
-                    activation_token: None,
-                    uri: Some(uri),
-                    new_window: false,
-                };
-                let _ = client.call(&start, Duration::from_secs(20));
-                client.close();
+            let web = opening.app.is_none();
+            if !started(&bus, opening) && web {
+                let _ = failed.send(());
             }
         });
+}
+
+/// What the app asked for: text for the clipboard, something to be opened elsewhere.
+fn carry_out(
+    wish: Wish,
+    window: &mut UiWindow,
+    bus: Option<&Path>,
+    failed: &mpsc::Sender<()>,
+) -> Result<(), ClientError> {
+    let (app, uri) = match wish {
+        Wish::Copy(text) => return window.offer_text(text),
+        Wish::Web(uri) => (None, uri),
+        Wish::Open { app, uri } => (Some(app), uri),
+    };
+    let opening = Opening {
+        app,
+        uri,
+        activation_token: window.activation_token()?,
+    };
+    open_elsewhere(bus, opening, failed);
+    Ok(())
 }
 
 /// The window and the app in it (their trees are swapped in and out around every turn).
@@ -159,16 +212,16 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let (node, bus) = (o.node.clone(), o.bus.clone());
-    let opener: Opener = Box::new(move || {
+    let opener: Opener = Box::new(move |number| {
         prepare(bus.as_deref());
-        let opened = ServiceCamera::open_named(node.as_deref());
+        let opened = ServiceCamera::open_named(node.as_deref(), number);
         if let Err(fault) = &opened {
             // one line for the log (the launcher passes the app's output on): which step
             // failed, so "no camera" on the screen can be told from a missing socket
             let seen = node
                 .as_deref()
                 .map(|n| (n.display().to_string(), n.exists()));
-            eprintln!("camera.open_failed fault={fault:?} socket={seen:?}");
+            eprintln!("camera.open_failed fault={fault:?} camera={number} socket={seen:?}");
         }
         opened.map(|c| Box::new(c) as Box<dyn Source>)
     });
@@ -176,42 +229,56 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
     if let Some(ask) = mic_ask(o.bus.clone()) {
         app = app.with_mic(ask);
     }
+    if let Some(bus) = o.bus.clone() {
+        app = app.with_text(ultar_textscan::bus_reader(bus, APP_ID));
+    }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     Ok((window, app))
 }
 
 fn run(o: Options) -> Result<(), String> {
     let (mut window, mut app) = open(&o)?;
+    let (failed, failures) = mpsc::channel();
     let mut size = Size::new(0.0, 0.0);
     loop {
         let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         if window.window().close_requested() {
-            // a running recording is completed; leaving closes the node, the camera is free
-            let _ = app.stop_recording(Instant::now());
+            // a running recording is completed, a document that was to be saved is written;
+            // leaving closes the node, the camera is free
+            let _ = app.leave(Instant::now());
             return Ok(());
         }
         let keys = window.take_unhandled_keys();
         let pointer = window.take_pointer_events();
+        let fingers = window.take_touch_events();
         let result = (|| {
             let at = Instant::now();
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions, now(), at)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
             app.poll(at)?;
-            app.actions(actions, now(), at)?;
+            if failures.try_recv().is_ok() {
+                app.not_opened()?;
+            }
             pointer.into_iter().try_for_each(|e| app.pointer(e))?;
+            fingers.into_iter().try_for_each(|e| app.touch(e))?;
             keys.into_iter().try_for_each(|k| app.key(k, now(), at))
         })();
         let wish = app.take_wish();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
-        match wish {
-            Some(Wish::Copy(text)) => window.offer_text(text).map_err(|e| e.to_string())?,
-            Some(Wish::Open { app, uri }) => open_shot(o.bus.as_deref(), app, uri),
-            None => {}
+        if let Some(wish) = wish {
+            carry_out(wish, &mut window, o.bus.as_deref(), &failed).map_err(|e| e.to_string())?;
         }
+        // a recording and the self-timer go on without anybody touching anything; a picture
+        // alone does not keep a forgotten device open
+        window
+            .keep_awake(app.recording() || app.counting())
+            .map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }

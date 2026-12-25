@@ -1,4 +1,4 @@
-# cargo-deny (PRE-PRODUCTION-READY P7.7; docs/integration/release.md, "Supply chain" under "Structure"). The CI job
+# cargo-deny (PRE-PRODUCTION-READY P7.7; docs/archiv/integration/release.md, "Supply chain" under "Structure"). The CI job
 # `supply-chain` runs `cargo deny --locked check advisories bans sources`; licences and the SBOM are
 # checked by tools/ci/lieferkette.py (own crates carry no SPDX licence, cargo-deny would refuse them).
 
@@ -15,6 +15,11 @@ ignore = [
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4: AVX-512 backend not built (stable toolchain)" },
     # rustybuzz: unmaintained, no patch; replacement harfrust (ultar-ui) is open work.
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained, no known vulnerability; replacement open" },
+    # chrono, chrono-tz (25.12.2026): unmaintained, no newer version, no known vulnerability. ultar-ical names them because
+    # rrule and icalendar (repetition rules, calendar files) speak in their types; chrono also comes with keepass,
+    # russh-util, serde_with. To jiff as soon as those two have gone there (OFFEN-PLAN 11.23a).
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no known vulnerability; the types of rrule and icalendar" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no known vulnerability; the time zones of rrule" },
 ]
 
 [bans]

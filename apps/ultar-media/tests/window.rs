@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::{clock_text, Command, MediaApp};
 use ultar_place::OpenError;
-use ultar_playback::fixtures::{camera_avi, mp4_file, shade, wav};
+use ultar_playback::fixtures::{
+    camera_avi, mp4_file, shade, turned_files, wav, wide_files, SQUARES,
+};
 use ultar_playback::player::Status;
-use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -191,6 +193,91 @@ fn what_cannot_be_played_says_why_and_links_are_never_followed() {
     assert_eq!(open(&root, None, Lang::En, WIDE).status(), None);
 }
 
+/// Keeps the window as a picture below `ULTAR_MEDIA_SHOTS`.
+fn keep(app: &mut MediaApp, name: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+    }
+}
+
+/// The tools below the commands.
+const TOOLS: [Command; 6] = [
+    Command::Shuffle,
+    Command::Repeat,
+    Command::Mute,
+    Command::Subtitles,
+    Command::List,
+    Command::Fullscreen,
+];
+
+/// Everything that can be pressed or moved lies inside the window, nothing over anything else, no
+/// word is shortened, and the tools leave the film its room: two rows at most.
+fn assert_all_in_reach(app: &mut MediaApp, what: &str) {
+    let mut nodes: Vec<_> = Command::ALL
+        .into_iter()
+        .chain(TOOLS)
+        .map(|c| app.button(c).unwrap_or_else(|| panic!("{what}: {c:?}")))
+        .collect();
+    nodes.extend([app.volume_node().unwrap(), app.slider().unwrap()]);
+    app.ui.layout();
+    let size = app.ui.size();
+    let rects: Vec<_> = nodes.iter().map(|n| app.ui.rect(*n).unwrap()).collect();
+    for (i, r) in rects.iter().enumerate() {
+        let (right, below) = (r.x + r.w, r.y + r.h);
+        let inside = r.x >= 0.0 && right <= size.w + 0.5 && below <= size.h + 0.5;
+        assert!(inside, "{what}: {i} at {r:?}");
+        let over = |o: &&ultar_ui::Rect| {
+            o.x < right - 0.5 && r.x < o.x + o.w - 0.5 && o.y < below - 0.5 && r.y < o.y + o.h - 0.5
+        };
+        assert_eq!(rects[i + 1..].iter().find(over), None, "{what}: over {i}");
+    }
+    let mut rows: Vec<_> = rects.iter().map(|r| (r.y + r.h / 2.0) as i32).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    // (the time and the commands stand above them)
+    assert!(rows.len() <= 2 + 2, "{what}: {rows:?}");
+    let (_, seen) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut app.ui).unwrap());
+    let cut: Vec<_> = seen.texts.into_iter().filter(|t| t.truncated).collect();
+    assert!(cut.is_empty(), "{what}: {cut:?}");
+}
+
+/// The tools of a phone's window are as near as those of a wide one, on and off: before, the
+/// words of the first two took the whole width.
+#[test]
+fn every_tool_is_in_reach_in_every_window_and_language() {
+    let root = Root::new();
+    for lang in [Lang::En, Lang::De, Lang::Ar] {
+        for (w, h) in [
+            (360.0, 640.0),
+            (640.0, 360.0),
+            (900.0, 600.0),
+            (1200.0, 800.0),
+        ] {
+            let what = format!("{lang:?} {w} × {h}");
+            let mut app = open(&root, Some("a.wav"), lang, Size::new(w, h));
+            until(&mut app, |a| a.status() == Some(Status::Playing));
+            press(&mut app, Command::Toggle);
+            assert_all_in_reach(&mut app, &what);
+            for command in [Command::Shuffle, Command::Repeat, Command::Mute] {
+                press(&mut app, command);
+            }
+            assert_all_in_reach(&mut app, &format!("{what}, on"));
+            keep(&mut app, &format!("media-leiste-{}-{w}", lang.code()));
+        }
+    }
+}
+
+/// How much of the window is red, as the first pictures of the test video are.
+fn red_pixels(app: &mut MediaApp) -> usize {
+    let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+    let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+    let red = img.rgba.chunks(4).filter(|p| p[0] > 120 && p[1] < 70);
+    red.count()
+}
+
 #[test]
 fn every_button_is_inside_the_window_on_a_phone_and_wide() {
     let root = Root::new();
@@ -213,23 +300,19 @@ fn every_button_is_inside_the_window_on_a_phone_and_wide() {
                 "{lang:?} {command:?} {r:?}"
             );
         }
-        let img = ultar_ui::snapshot::Image::from_canvas(
-            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-        );
         if name == "c.mp4" {
-            // the red of the video's first pictures is on the screen
-            let red = img
-                .rgba
-                .chunks(4)
-                .filter(|p| p[0] > 120 && p[1] < 70)
-                .count();
+            // back at its start, however late a busy machine paused it (it is two seconds long
+            // and turns blue): the red of its first pictures is on the screen
+            press(&mut app, Command::Back);
+            let start = Instant::now();
+            while red_pixels(&mut app) <= 2000 && start.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+                app.poll().unwrap();
+            }
+            let red = red_pixels(&mut app);
             assert!(red > 2000, "{lang:?}: {red} red pixels");
         }
-        if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
-            let file = format!("media-{}-{}.png", lang.code(), size.w as u32);
-            let png = img.encode_png().unwrap();
-            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
-        }
+        keep(&mut app, &format!("media-{}-{}", lang.code(), size.w));
     }
     assert_eq!(clock_text(Duration::from_secs(75)), "1:15");
     assert_eq!(clock_text(Duration::from_secs(3725)), "1:02:05");
@@ -300,6 +383,54 @@ fn a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins
     until(&mut other, |a| a.status() == Some(Status::Playing));
     press(&mut other, Command::Toggle);
     assert_eq!(seek(&mut other, 0.5).as_deref(), Some("from the vtt"));
+}
+
+/// A film whose points are not square, as every DVD's, is not squeezed: 64 × 48 points stand
+/// there as 16:9.
+#[test]
+fn a_dvds_film_keeps_its_shape() {
+    let root = Root::new();
+    for (name, file) in wide_files() {
+        std::fs::write(root.0.join("media-music/أغاني").join(name), file).unwrap();
+        let mut app = open(&root, Some(name), Lang::En, WIDE);
+        until(&mut app, |a| a.picture_node().is_some());
+        let r = app.ui.rect(app.picture_node().unwrap()).unwrap();
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+        let red = |x: usize, y: usize| {
+            let at = (y * img.width as usize + x) * 4;
+            img.rgba[at] > 200 && img.rgba[at + 1] < 60
+        };
+        let (x, y) = ((r.x + r.w / 2.0) as usize, (r.y + r.h / 2.0) as usize);
+        let wide = (0..img.width as usize).filter(|x| red(*x, y)).count();
+        let high = (r.y as usize..(r.y + r.h) as usize).filter(|y| red(x, *y));
+        let ratio = wide as f32 / high.count() as f32;
+        assert!((ratio - 16.0 / 9.0).abs() < 0.03, "{name}: {ratio}");
+    }
+}
+
+/// A film from a phone held upright (its pictures lie on their side, the file says how to turn
+/// them) stands upright and is higher than wide.
+#[test]
+fn a_film_recorded_upright_stands_upright() {
+    let root = Root::new();
+    for (name, file) in turned_files() {
+        std::fs::write(root.0.join("media-music/أغاني").join(name), file).unwrap();
+        let mut app = open(&root, Some(name), Lang::En, WIDE);
+        until(&mut app, |a| a.picture_node().is_some());
+        let r = app.ui.rect(app.picture_node().unwrap()).unwrap();
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+        let (h, w) = (r.h, r.h * 48.0 / 64.0);
+        let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let quarters = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|(x, y)| {
+            let (x, y) = (cx + x * w / 4.0, cy + y * h / 4.0);
+            let at = (y as usize * img.width as usize + x as usize) * 4;
+            let point = [img.rgba[at], img.rgba[at + 1], img.rgba[at + 2]];
+            SQUARES.iter().position(|square| near(*square, point))
+        });
+        assert_eq!(quarters, [2, 0, 3, 1].map(Some), "{name}");
+    }
 }
 
 /// The colour in the middle of the picture area, as the window paints it.
@@ -383,6 +514,31 @@ fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
     assert!(said("media.error.title"), "the window says why");
 }
 
+/// A file that ended is said once, for the log of the device: how long, how many pictures, and
+/// how much of its sound the sound server took (here is none, so nothing was heard).
+#[test]
+fn what_a_file_did_is_said_when_it_ended() {
+    let root = Root::new();
+    let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
+    until(&mut app, |a| a.position().is_some_and(|p| p.0 == "c.mp4"));
+    let song = app.take_played().expect("the song ended");
+    assert!(
+        song.time >= Duration::from_millis(290) && song.pictures == 0,
+        "{song:?}"
+    );
+    assert_eq!(app.take_played(), None, "said once");
+    until(&mut app, |a| a.status() == Some(Status::Ended));
+    app.poll().unwrap();
+    let film = app.take_played().expect("the film ended");
+    assert!(
+        film.pictures > 0 && film.heard == Duration::ZERO,
+        "{film:?}"
+    );
+    let line = film.to_string();
+    assert!(line.starts_with("played to its end: "), "{line}");
+    assert!(line.ends_with(" pictures, 0.0 s of sound taken"), "{line}");
+}
+
 /// The player's sound goes to its own socket at the sound server, which the shipped service file
 /// makes for this app (`ultar-audiod` `tests/shipped_rights.rs`), never to another app's.
 #[test]
@@ -398,4 +554,26 @@ fn the_window_plays_at_its_own_sound_socket() {
     let app = MediaApp::new(ui, root.0.clone(), None).unwrap();
     assert_eq!(app.pcm, ultar_media::app::SOUND_SOCKET);
     assert_eq!(app.pcm, "/run/ultar/audio/app.media.sock");
+}
+
+/// The song ends between the press on a button and the release: the button does what it says; the
+/// next file waits for the release, but not until an open list is closed.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_song() {
+    let root = Root::new();
+    let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    app.ui.layout();
+    let mute = app.button(Command::Mute).unwrap();
+    let pos = app.ui.rect(mute).unwrap().center();
+    let button = PointerButton::Primary;
+    app.ui.handle(Event::PointerDown { pos, button });
+    std::thread::sleep(Duration::from_secs(1));
+    app.poll().unwrap();
+    assert_eq!(app.position().unwrap().0, "b.wav");
+    let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    let pressed = |a: &Action| a.node == mute && a.kind == ActionKind::Activated;
+    assert!(actions.iter().any(pressed), "{actions:?}");
+    app.actions(actions).unwrap();
+    until(&mut app, |a| a.position().unwrap().0 == "c.mp4");
 }

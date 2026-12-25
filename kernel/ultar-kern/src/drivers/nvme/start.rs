@@ -39,12 +39,14 @@ pub(super) struct Steuerung {
     bar: u64,
     /// The drive did not answer: no command before a restart.
     pub(super) haengt: bool,
+    /// The drive erases itself (`pflege.rs`): no command before that is over – a restart would break it off.
+    pub(super) loescht: bool,
     versuche: Versuche,
 }
 
 impl Steuerung {
     pub(super) fn new(bar: u64) -> Steuerung {
-        Steuerung { bar, haengt: false, versuche: Versuche::default() }
+        Steuerung { bar, haengt: false, loescht: false, versuche: Versuche::default() }
     }
 }
 
@@ -53,8 +55,23 @@ fn grenze(bar: u64) -> u64 {
     crate::arch::uptime_ms() + ((r64(bar) >> 24) & 0xff) * 500 + 1000
 }
 
+/// The controller was pulled out: its registers read all ones, it reaches no memory any more.
+pub(super) fn weg(bar: u64) -> bool {
+    r32(bar + CSTS) == u32::MAX
+}
+
+/// The wait for a completion is over when it is `there`, or when the drive was pulled out: then nothing comes any more, and
+/// the lock of every disk hangs on this wait. (Asked only after 50 ms: a register costs more than a look into memory.)
+pub(super) fn vorbei(bar: u64, there: impl Fn() -> bool) -> impl FnMut() -> bool {
+    let spaeter = crate::arch::uptime_ms() + 50;
+    move || there() || crate::arch::uptime_ms() > spaeter && weg(bar)
+}
+
 /// Switches the controller off; `false`: it did not confirm and may still use queues and buffers.
 pub(super) fn aus(bar: u64) -> bool {
+    if weg(bar) {
+        return true;
+    }
     w32(bar + CC, r32(bar + CC) & !1);
     poll(grenze(bar), || r32(bar + CSTS) & CSTS_READY == 0)
 }
@@ -105,6 +122,7 @@ impl Q {
             sq_db: bar + 0x1000 + (2 * qid as u64) * stride,
             cq_db: bar + 0x1000 + (2 * qid as u64 + 1) * stride,
             qid,
+            bar,
         })
     }
 
@@ -122,6 +140,9 @@ impl Nvme {
     /// Runs `auftrag` (commands on the I/O queue); when the drive does not answer, the controller is switched off and
     /// on and `auftrag` runs once more. Without a confirmed restart every access fails and touches no buffer.
     pub(super) fn sicher<T>(&mut self, mut auftrag: impl FnMut(&mut Nvme) -> core::result::Result<T, Ende>) -> Result<T> {
+        if self.steuerung.loescht {
+            return Err("NVMe: the drive erases itself".into());
+        }
         if self.steuerung.haengt {
             self.neustart("still without answer")?;
         }

@@ -77,19 +77,20 @@ pub fn parse_size(options: &str) -> Result<Option<u64>, ()> {
 }
 
 /// `mode=<octal>`, `uid=<n>`, `gid=<n>` among the options of a tmpfs mount: permission bits, owner
-/// and group of the tree's root directory. Without them the root is `0755`, owned by root (stricter
-/// than Linux' `1777`: nobody but root writes there unless the mounter says so).
-/// `Err(())`: malformed.
-pub fn parse_root_attr(options: &str) -> Result<(u32, u32, u32), ()> {
-    let (mut mode, mut uid, mut gid) = (0o755, 0, 0);
+/// and group of the tree's root directory. Without a mode it is `0755` (stricter than Linux' `1777`:
+/// nobody but the owner writes there unless the mounter says so); `None`: whose it is they do not say.
+/// `Err(())`: malformed, or the id that is none (-1).
+pub fn parse_root_attr(options: &str) -> Result<(u32, Option<u32>, Option<u32>), ()> {
+    let id = |v: &str| v.parse::<u32>().ok().filter(|id| *id != u32::MAX).ok_or(());
+    let (mut mode, mut uid, mut gid) = (0o755, None, None);
     for opt in options.split(',') {
         let opt = opt.trim();
         if let Some(v) = opt.strip_prefix("mode=") {
             mode = u32::from_str_radix(v, 8).ok().filter(|m| *m <= 0o7777).ok_or(())?;
         } else if let Some(v) = opt.strip_prefix("uid=") {
-            uid = v.parse().map_err(|_| ())?;
+            uid = Some(id(v)?);
         } else if let Some(v) = opt.strip_prefix("gid=") {
-            gid = v.parse().map_err(|_| ())?;
+            gid = Some(id(v)?);
         }
     }
     Ok((mode, uid, gid))
@@ -128,6 +129,7 @@ impl Drop for Tmpfs {
         RAM.lock().retain(|k, _| !k.starts_with(&pre));
         LINKS.lock().retain(|k, _| !k.starts_with(&pre));
         crate::perm::forget_tree(&self.host_root());
+        crate::ftime::forget_tree(&self.host_root());
     }
 }
 
@@ -175,14 +177,10 @@ impl Usage {
         match self.counted.get_mut(path) {
             Some(c) => *c = new,
             None => {
-                // the entry of the host tree is kept by the kernel; a tmpfs' own table is charged
-                // to whoever fills it and goes with the tree
+                // the tables' nodes belong to the kernel (they would keep the group of whoever filled
+                // them, [`inherit`]), the name to who made the entry
                 let key = path.to_string();
-                if quota_tree(path) == HOST {
-                    crate::heap::kernel(|| self.counted.insert(key, new));
-                } else {
-                    self.counted.insert(key, new);
-                }
+                crate::heap::kernel(|| self.counted.insert(key, new));
             }
         }
         self.used = self.used - old_bytes + new;
@@ -193,6 +191,22 @@ impl Usage {
         if let Some(c) = self.counted.remove(path) {
             self.used -= c;
         }
+    }
+}
+
+/// The entries that a removed group made – names, contents, targets of links – belong to its parent group from now
+/// on (`groups::settle`).
+pub fn inherit() {
+    use crate::heap::inherit::{content, name};
+    let trees = TREES.lock();
+    trees.values().flat_map(|u| u.counted.keys()).for_each(name);
+    for (at, target) in LINKS.lock().iter() {
+        name(at);
+        name(target);
+    }
+    for (at, data) in RAM.lock().iter() {
+        name(at);
+        content(data);
     }
 }
 
@@ -257,7 +271,7 @@ fn links_in(path: &str, list: &mut Vec<fs::DirEnt>) -> bool {
     if !crate::mem::try_reserve(list, own().count()) {
         return false;
     }
-    list.extend(own().map(|(k, t)| fs::DirEnt { name: k[pre.len()..].to_string(), dir: false, size: t.len() as u64 }));
+    list.extend(own().map(|(k, t)| fs::DirEnt { size: t.len() as u64, ..fs::DirEnt::new(&k[pre.len()..], fs::Kind::Link) }));
     true
 }
 
@@ -304,6 +318,47 @@ pub fn unlink(path: &str) -> bool {
     link || discard(path) || discard(&format!("{path}/"))
 }
 
+/// Whether the host paths `a` and `b` lie in the same tree.
+pub fn same_tree(a: &str, b: &str) -> bool {
+    quota_tree(a) == quota_tree(b)
+}
+
+/// Moves the directory `old` with everything in it to the free name `new` of the same tree: its entries get
+/// their new paths, nothing is copied. `ENOSPC`: the quota does not take the longer ones. (Before 24.12.2026
+/// `rename` of a folder with entries was `EXDEV` here, as between two file systems.)
+pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    const EIO: i64 = 5;
+    const ENOSPC: i64 = 28;
+    let below = format!("{old}/");
+    let done = with_tree(old, |u| {
+        let own: Vec<(String, u64)> = u.counted.range(below.clone()..).take_while(|(k, _)| k.starts_with(&below)).map(|(k, c)| (k.clone(), *c)).collect();
+        let (more, less) = (own.len() * new.len(), own.len() * old.len());
+        if more > less && u.used + (more - less) as u64 > u.quota {
+            return Err(-ENOSPC);
+        }
+        // both at once: nobody finds half of it in one place and half in the other
+        let (mut links, mut ram) = (LINKS.lock(), RAM.lock());
+        for (from, bytes) in own {
+            let to = format!("{new}{}", &from[old.len()..]);
+            u.forget(&from);
+            // (an entry costs its path)
+            let bytes = bytes - from.len() as u64 + to.len() as u64;
+            u.used += bytes;
+            crate::heap::kernel(|| {
+                if let Some(v) = ram.remove(&from) {
+                    ram.insert(to.clone(), v);
+                }
+                if let Some(t) = links.remove(&from) {
+                    links.insert(to.clone(), t);
+                }
+                u.counted.insert(to, bytes);
+            });
+        }
+        Ok(())
+    });
+    done.unwrap_or(Err(-EIO))
+}
+
 /// Create a symbolic link at `path`. Returns false if something exists there, the tree is gone or full.
 pub fn symlink(path: &str, target: &str) -> bool {
     if stat(path).is_some() || tree_id(path).is_none() {
@@ -316,6 +371,8 @@ pub fn symlink(path: &str, target: &str) -> bool {
         }
         let (k, t) = (path.to_string(), target.to_string());
         crate::heap::kernel(|| links.insert(k, t));
+        crate::ftime::touch(path);
+        crate::ftime::entry(path);
         true
     })
     .unwrap_or(false)

@@ -158,6 +158,12 @@ impl BtService {
         }
     }
 
+    /// There is a radio or a controller here.
+    fn there(&self) -> bool {
+        let radio = |r: &ultar_hal_linux::rfkill::Radio| r.kind == RadioKind::Bluetooth;
+        self.rfkill.radios().iter().any(radio) || runner::present(&self.root)
+    }
+
     fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.read();
         if self.last.as_ref() != Some(&now) {
@@ -226,14 +232,11 @@ impl BtService {
                     PairPhase::Failed
                 };
                 self.pairing = Some(Pairing { id, phase });
-                bus.log(Record::new(
-                    Level::Info,
-                    if reason == 0 {
-                        "btd.paired"
-                    } else {
-                        "btd.pair_failed"
-                    },
-                ));
+                bus.log(match reason {
+                    0 => Record::new(Level::Info, "btd.paired"),
+                    _ => Record::new(Level::Info, "btd.pair_failed")
+                        .count("reason", u64::from(reason)),
+                });
             }
         }
         for q in questions {
@@ -422,6 +425,13 @@ impl Service for BtService {
         self.keep_stack(bus);
         self.news(bus);
         self.publish(bus);
+    }
+
+    /// The controller is open (devices connect to it by themselves), or there is one that is
+    /// wanted on. Without a controller, or switched off, there is nothing to keep: a call, or
+    /// a controller that is put in, starts the service again.
+    fn in_use(&self) -> bool {
+        self.stack.is_some() || (self.saved.is_none_or(|s| s.on) && self.there())
     }
 }
 

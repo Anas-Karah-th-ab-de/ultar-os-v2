@@ -7,6 +7,7 @@ use super::helper::area_icon;
 use super::{Target, View};
 use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
+use ultar_bus::messages::agent_words::{parts, words_of};
 use ultar_bus::{Text as BusText, TextArg};
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -98,12 +99,22 @@ pub fn waiting_what(tool: &str, tr: &Translator) -> Label {
     }
 }
 
-/// The row after the steps while the request runs.
-fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(), UiError> {
+/// The row after the steps while the request runs; `loading`: its model is not loaded yet.
+fn live(
+    view: &mut View,
+    list: NodeId,
+    live: &Live,
+    loading: bool,
+    tr: &Translator,
+) -> Result<(), UiError> {
     match live {
         Live::Running => {
             let row = row(view, list, IconId::Clock)?;
-            let text = muted(Label::key("desk.helper.thinking"));
+            let text = muted(Label::key(if loading {
+                "desk.helper.thinking.loading"
+            } else {
+                "desk.helper.thinking"
+            }));
             view.ui.add_sized(row, text, Sizing::grow(1))?;
             let badge = Badge::new(Label::key("desk.helper.step.running")).tone(Tone::Info);
             view.ui.add(row, badge)?;
@@ -128,9 +139,36 @@ fn bubble() -> Flex {
         .padding(Padding::symmetric(Space::S16, Space::S12))
 }
 
+/// The answer: the words of a model part by part, a heading stands out, then what stands beside
+/// them (a warning, the sources).
+fn answer(view: &mut View, reply: NodeId, said: &BusText, tr: &Translator) -> Result<(), UiError> {
+    if words_of(said).is_none() {
+        // a sentence of the helper or of this sheet
+        return view
+            .ui
+            .add(reply, Text::new(label_of(said, tr)))
+            .map(|_| ());
+    }
+    let say = |text: &BusText| label_of(text, tr).resolve(tr).into_owned();
+    for part in parts(said, &say) {
+        let text = Text::new(Label::data(&part.text));
+        let strong = text.spec.weight(Weight::Semibold);
+        view.ui
+            .add(reply, if part.strong { text.spec(strong) } else { text })?;
+    }
+    Ok(())
+}
+
 /// One request: what was asked as the person's bubble at the end side, then one card with
-/// every step and the running row or the answer.
-pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(), UiError> {
+/// every step and the running row or the answer. `loading`: the model it waits for is not
+/// loaded yet.
+pub fn turn(
+    view: &mut View,
+    card: NodeId,
+    turn: &Turn,
+    loading: bool,
+    tr: &Translator,
+) -> Result<(), UiError> {
     let asked: String = turn.asked.chars().take(200).collect();
     let asked = Text::new(Label::data(&asked))
         .spec(
@@ -165,14 +203,11 @@ pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Resu
     // the words so far stand where the answer will stand, and grow into it
     if let (Some(words), None, None) = (&turn.saying, &turn.said, &turn.waiting) {
         let said = BusText::key("agent.says").with(TextArg::Verbatim(words.clone()));
-        view.ui.add(reply, Text::new(label_of(&said, tr)))?;
-        return Ok(());
+        return answer(view, reply, &said, tr);
     }
     match (&turn.said, live_now) {
-        (Some(said), _) => {
-            view.ui.add(reply, Text::new(label_of(said, tr)))?;
-        }
-        (None, Some(now)) => live(view, reply, &now, tr)?,
+        (Some(said), _) => answer(view, reply, said, tr)?,
+        (None, Some(now)) => live(view, reply, &now, loading, tr)?,
         (None, None) => {}
     }
     Ok(())
@@ -200,8 +235,8 @@ pub fn earlier(
         let asked: String = t.asked.chars().take(80).collect();
         view.ui
             .add_sized(row, muted(Label::data(&asked)), Sizing::grow(1))?;
-        if let Some(worst) = verdict(&t.steps) {
-            let (key, tone) = outcome(worst);
+        if let Some(went) = verdict(t) {
+            let (key, tone) = outcome(went);
             view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
         }
     }

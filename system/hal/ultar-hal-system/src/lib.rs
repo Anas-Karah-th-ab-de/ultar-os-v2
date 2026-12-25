@@ -37,6 +37,8 @@ use ultar_profile::{Capabilities, Capability, DeviceProfile, Edition, ProfileSou
 
 /// Default location of the edition file written by the image build.
 pub const EDITION_FILE: &str = "/etc/ultar/edition";
+/// What the processors prefer, speed or saving (Ultar kernel, `takt.rs`); written by the service manager only.
+pub const ENERGY_PREFERENCE: &str = "/sys/kernel/ultar/energy";
 
 /// Reads the profile inputs from the file system below a root directory.
 ///
@@ -83,6 +85,12 @@ impl SystemSource {
     /// `ultar-ident`; `None` when the file is missing or not readable.
     pub fn identity_anchors(&self) -> Option<String> {
         self.read("proc/ultar/ident")
+    }
+
+    /// The bytes that only this machine's TPM holds (`/proc/ultar/ident_key`, root only: 64
+    /// hexadecimal digits, empty without a TPM) for `ultar-ident`; `None` when the file is missing.
+    pub fn identity_key(&self) -> Option<String> {
+        self.read("proc/ultar/ident_key")
     }
 
     /// The rights table of the Ultar kernel (`/proc/ultar/rechte`: one line per process with

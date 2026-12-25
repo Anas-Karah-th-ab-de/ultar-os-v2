@@ -3,7 +3,7 @@
 //! the app grid in pages with dots, and the favourites row at the bottom (the dock). Recent
 //! apps come up with a swipe from the bottom edge.
 
-use super::{app_label, bars, clock, metrics, per_page, Builder};
+use super::{app_label, bars, clock, metrics, Builder};
 use crate::click::Click;
 use crate::model::apps::{self, App};
 use crate::model::home::{Folder, Item, FOLDER_KEY};
@@ -25,11 +25,13 @@ pub const CLOCK_HEIGHT: f32 = 48.0;
 pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let main = Flex::column()
         .padding(Padding::symmetric(Space::S16, Space::S8))
-        .gap(Space::S12);
+        .gap(b.built.fit.gap());
     let main = b.flex(root, main, Sizing::grow(1))?;
     search(b, main, m)?;
     header(b, main, m)?;
-    cards(b, main, m)?;
+    if b.built.fit.cards {
+        cards(b, main, m)?;
+    }
     grid(b, main, m)?;
     dock(b, main, m)?;
     Ok(())
@@ -54,12 +56,15 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
         Flex::column().cross(CrossAlign::End).gap(Space::S4),
         Sizing::grow(1),
     )?;
-    let time = now.clock();
-    let (area, width) = clock::area(&time, CLOCK_HEIGHT);
+    let tr = b.ui.translator().clone();
+    let time = now.dial();
+    let (area, width) = clock::area(&time, &now.clock(&tr), CLOCK_HEIGHT);
     let id = b.add(col, area, Sizing::width(width).with_height(CLOCK_HEIGHT))?;
     b.built.clocks.push((id, time));
-    let tr = b.ui.translator().clone();
-    let line = format!("{} · {}", now.date_line(&tr), now.hijri_line(&tr));
+    let line = match now.hijri_line(&tr) {
+        hijri if hijri.is_empty() => now.date_line(&tr),
+        hijri => format!("{} · {hijri}", now.date_line(&tr)),
+    };
     // a long date wraps instead of being cut (S29)
     let text = Text::new(Label::data(&line))
         .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
@@ -123,9 +128,10 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
     Ok(())
 }
 
-/// The search entry (opens the search) and voice search. Voice search is the assistant's: the
-/// button is there only while the launcher lists the assistant – without it the tap asked the
-/// launcher for an app it does not have, and nothing happened.
+/// The search entry (opens the search) and beside it the way to the assistant: its page while it
+/// runs or a model for it can be had, else voice search – that button is there only while the
+/// launcher lists the assistant as an app; without it the tap asked the launcher for an app it
+/// does not have, and nothing happened.
 fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let row = b.flex(
         parent,
@@ -133,8 +139,9 @@ fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
         Sizing::AUTO,
     )?;
     let voice = m.app(apps::ASSISTANT).is_some();
+    let helper = !voice && m.status.helper.offered(&m.status.assistant);
     let mut width = b.screen().w - 2.0 * Space::S16.points();
-    if voice {
+    if voice || helper {
         width -= super::TOUCH + Space::S8.points();
     }
     let pill = Brick::new(BrickKind::SearchPill { width }, Label::key("mobile.search"));
@@ -143,20 +150,22 @@ fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
         let mic = IconButton::new(IconId::Mic, Label::key("mobile.voice"));
         b.click(row, mic, Sizing::AUTO, Click::Voice)?;
     }
+    if helper {
+        let page = IconButton::new(IconId::Spark, Label::key("mobile.helper.title"));
+        b.click(row, page, Sizing::AUTO, Click::Helper)?;
+    }
     Ok(())
 }
 
 /// One page of the app grid (apps and folders), its dots and "All apps".
 fn grid(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
-    let per = per_page(b.screen().h);
     let all = m.grid_items();
-    let pages = apps::pages(&all, per);
+    let pages = apps::pages(&all, b.built.fit.per_page());
     let page = m.launcher.page.min(pages.len().saturating_sub(1));
     let area = b.flex(parent, Flex::column().gap(Space::S8), Sizing::grow(1))?;
     b.built.grid = Some(area);
     let shown = pages.get(page).copied().unwrap_or(&[]);
     item_rows(b, area, shown, m)?;
-    b.spacer(area)?;
     let row = b.flex(
         parent,
         Flex::row().cross(CrossAlign::Center).gap(Space::S8),
@@ -176,12 +185,13 @@ fn item_rows(
     items: &[Item],
     m: &Mobile,
 ) -> Result<(), UiError> {
+    let sizing = Sizing::grow(1).with_height(b.built.fit.cell());
     for chunk in items.chunks(metrics::COLUMNS) {
         let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
         for item in chunk {
             match item {
                 Item::App(app) => {
-                    app_cell(b, row, app, m, Place::Grid)?;
+                    app_cell(b, (row, sizing), app, m, Place::Grid)?;
                 }
                 Item::Folder(f) => {
                     let cell = Brick::new(
@@ -191,7 +201,7 @@ fn item_rows(
                         },
                         folder_label(f),
                     );
-                    let id = b.click(row, cell, Sizing::grow(1), Click::Folder(f.id))?;
+                    let id = b.click(row, cell, sizing, Click::Folder(f.id))?;
                     // an app dragged onto it goes in
                     b.ui.set_drop_target(id, true)?;
                 }
@@ -284,7 +294,7 @@ pub fn app_menu(app: &App, m: &Mobile, place: Place) -> Menu {
 /// dragged to another place and takes dragged apps (`model::drag`).
 pub fn app_cell(
     b: &mut Builder<'_>,
-    row: NodeId,
+    (row, sizing): (NodeId, Sizing),
     app: &App,
     m: &Mobile,
     place: Place,
@@ -296,7 +306,7 @@ pub fn app_cell(
         },
         super::grid_label(app),
     );
-    let id = b.click(row, cell, Sizing::grow(1), Click::App(app.id.clone()))?;
+    let id = b.click(row, cell, sizing, Click::App(app.id.clone()))?;
     b.ui.set_context_menu(id, Some(app_menu(app, m, place)))?;
     if place != Place::List {
         b.ui.set_draggable(id, true)?;
@@ -337,7 +347,7 @@ pub fn menu_rows(
     for chunk in apps.chunks(metrics::COLUMNS) {
         let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
         for app in chunk {
-            app_cell(b, row, app, m, place)?;
+            app_cell(b, (row, Sizing::grow(1)), app, m, place)?;
         }
         for _ in chunk.len()..metrics::COLUMNS {
             b.spacer(row)?;

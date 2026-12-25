@@ -7,14 +7,18 @@ use crate::provider::{
     endpoint_ok, pick_model, Answer, Ask, Failure, HelperHttp, HelperWay, Provider, Target,
 };
 use crate::usage::{Counter, Payer};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
 use ultar_bus::messages::llm::{Completion, Trouble, MAX_PROMPT};
 use ultar_bus::messages::llm_cloud::{
     ClearKey, CloudComplete, CloudState, Configure, ModelInfo, ProviderInfo, Refusal, Saved,
     SetKey, SetLimits, SERVICE,
 };
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
+use ultar_svckit::person::{forget_removed, own_folder, InFront};
 use ultar_svckit::{Bus, Service};
 
 /// Longest wait for a ticket of the account service.
@@ -46,8 +50,29 @@ fn fetch_ticket(client: &ultar_bus::Client) -> Option<Ticket> {
 
 type Checked = Result<Vec<ModelInfo>, Failure>;
 
+/// Whose key it is (OFFEN-PLAN 1.6): key, choice and count lie in a folder per person. What one
+/// person entered is paid by them and sends their words to the provider they chose – for nobody
+/// else.
+struct Whose {
+    state: PathBuf,
+    seal: PathBuf,
+    front: InFront,
+    /// Counts the changes: what was asked for the person before does not count for the next.
+    era: u64,
+}
+
+impl Whose {
+    /// The folder of the person in front; one that is never there while nobody is.
+    fn folder(&self) -> PathBuf {
+        let before = ["key", "config.json", "usage.json"];
+        let own = own_folder(&self.state, self.front.user(), &before);
+        own.unwrap_or_else(|| self.state.join("people/.nobody"))
+    }
+}
+
 /// The cloud model on the bus.
 pub struct LlmCloud {
+    whose: Whose,
     keys: KeyStore,
     file: ConfigFile,
     config: Config,
@@ -73,19 +98,23 @@ fn saved(refusal: Refusal) -> Saved {
 }
 
 impl LlmCloud {
-    /// The service with its key store, its stored choice and the providers it can ask
-    /// (the first one is the default).
-    pub fn new(
-        keys: KeyStore,
-        file: ConfigFile,
-        counter: Counter,
-        providers: Vec<Arc<dyn Provider>>,
-    ) -> Self {
-        let config = file.read();
+    /// The service with its folders – what people stored in `state`, what opens their keys in
+    /// `seal` – and the providers it can ask (the first one is the default).
+    pub fn new(state: &Path, seal: &Path, providers: Vec<Arc<dyn Provider>>) -> Self {
+        let whose = Whose {
+            state: state.to_owned(),
+            seal: seal.to_owned(),
+            front: InFront::default(),
+            era: 0,
+        };
+        let own = whose.folder();
+        let file = ConfigFile::new(&own);
         Self {
-            keys,
+            keys: KeyStore::new(&own, seal),
+            config: file.read(),
+            counter: Counter::new(&own),
+            whose,
             file,
-            config,
             providers,
             verified: false,
             models: Vec::new(),
@@ -94,7 +123,37 @@ impl LlmCloud {
             helper_until: 0,
             ticket: None,
             helper: Arc::new(HelperHttp),
-            counter,
+        }
+    }
+
+    /// Another person is in front, or nobody: their key, their choice and their count. What the
+    /// person before still waits for ends here.
+    fn follow_person(&mut self, state: SessionState, bus: &Bus<'_, Self>) {
+        if !self.whose.front.follow(state) {
+            return;
+        }
+        self.whose.era += 1;
+        for (_, request) in self.waiting.drain(..) {
+            let _ = request.fail(ErrorCode::NoReply);
+        }
+        let own = self.whose.folder();
+        self.keys = KeyStore::new(&own, &self.whose.seal);
+        self.file = ConfigFile::new(&own);
+        self.config = self.file.read();
+        self.counter = Counter::new(&own);
+        self.verified = false;
+        self.models.clear();
+        self.publish(bus);
+        self.check_stored(bus);
+    }
+
+    /// Asks once which models the stored key may use (no answer changes nothing).
+    fn check_stored(&mut self, bus: &Bus<'_, Self>) {
+        if let Some(key) = self.keys.read() {
+            self.check(key, bus, |service, checked, _, bus| {
+                service.checked(&checked);
+                service.publish(bus);
+            });
         }
     }
 
@@ -124,7 +183,7 @@ impl LlmCloud {
         bus: &Bus<'_, Self>,
     ) {
         let kept = self.ticket.clone().filter(|t| t.until > unix_now() + 30);
-        let helper = self.helper.clone();
+        let (helper, era) = (self.helper.clone(), self.whose.era);
         self.counter
             .begin(Payer::Helper, &self.config.limits, unix_now());
         self.next += 1;
@@ -153,7 +212,8 @@ impl LlmCloud {
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.ticket = ticket;
                 // no ticket, no connection or a refused ticket: nothing was answered for it
-                if matches!(said, Err(Failure::NotSent | Failure::Key)) {
+                let nothing = matches!(said, Err(Failure::NotSent | Failure::Key));
+                if nothing && service.whose.era == era {
                     service.counter.not_sent(Payer::Helper);
                 }
                 service.publish(bus);
@@ -214,7 +274,7 @@ impl LlmCloud {
     }
 
     /// Asks the provider for the models of `key` in the background; `then` gets the
-    /// outcome. `false`: nothing was started.
+    /// outcome, unless somebody else is in front by then. `false`: nothing was started.
     fn check(
         &mut self,
         key: String,
@@ -228,10 +288,13 @@ impl LlmCloud {
         if !endpoint_ok(&target.endpoint) {
             return false;
         }
+        let era = self.whose.era;
         bus.later(move |_| {
             let checked = provider.models(&target, &key);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                then(service, checked, &key, bus);
+                if service.whose.era == era {
+                    then(service, checked, &key, bus);
+                }
             })
         })
     }
@@ -329,7 +392,7 @@ impl LlmCloud {
         }
         let target = self.target(&*provider);
         self.next += 1;
-        let id = self.next;
+        let (id, era) = (self.next, self.whose.era);
         let started = bus.later(move |_| {
             let asked = Ask {
                 system: &ask.system,
@@ -338,16 +401,14 @@ impl LlmCloud {
             };
             let said = provider.complete(&target, &key, &asked);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                if service.whose.era != era {
+                    return; // the person who asked is no longer in front
+                }
                 service.said(&said, bus);
                 // a key kept unchecked (no network then) is checked again once an answer
                 // shows the provider can be reached, as at the start
                 if said.is_ok() && !service.verified {
-                    if let Some(key) = service.keys.read() {
-                        service.check(key, bus, |service, checked, _, bus| {
-                            service.checked(&checked);
-                            service.publish(bus);
-                        });
-                    }
+                    service.check_stored(bus);
                 }
                 if let Some(request) = service.take(id) {
                     let said = said.map(|a| a.text).map_err(|_| Trouble::Other);
@@ -396,11 +457,23 @@ impl Service for LlmCloud {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![AccountFeatures::TOPIC]
+        vec![
+            AccountFeatures::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        if event.topic != AccountFeatures::TOPIC {
+        if event.topic == SessionState::TOPIC {
+            if let Ok(state) = event.decode::<SessionState>() {
+                self.follow_person(state, bus);
+            }
+            return;
+        }
+        // (the key of a removed account goes: nobody pays for what they no longer see)
+        if forget_removed(Some(&self.whose.state), &event) || event.topic != AccountFeatures::TOPIC
+        {
             return;
         }
         let Ok(features) = event.decode::<AccountFeatures>() else {
@@ -419,13 +492,7 @@ impl Service for LlmCloud {
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
         self.publish(bus);
-        // a stored key: ask once which models it may use (no answer changes nothing)
-        if let Some(key) = self.keys.read() {
-            self.check(key, bus, |service, checked, _, bus| {
-                service.checked(&checked);
-                service.publish(bus);
-            });
-        }
+        self.check_stored(bus);
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {

@@ -2,18 +2,21 @@
 //! and the commands; the picture; on a phone the zoom commands in a second bar below it.
 //! The picture is read and decoded on its own thread; the window stays usable meanwhile.
 
-use crate::decode::{self, Film, Picture};
+use crate::app_leave::Then;
+use crate::app_play::Playing;
+pub use crate::command::Command;
+use crate::decode::Picture;
+use crate::drawing::Painter;
+use crate::load::{Loading, Read, What};
 use crate::place::{self, Place, ReadError};
-use crate::text::Reader;
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::touch::Touches;
 use ultar_ui::ui::{NodeId, Ui, UiError};
@@ -33,80 +36,41 @@ pub enum Shown {
     Failed(ReadError),
 }
 
-/// A command of the bars and keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Command {
-    /// The picture before this one in the folder.
-    Prev,
-    /// The picture after this one.
-    Next,
-    /// Smaller.
-    ZoomOut,
-    /// Larger.
-    ZoomIn,
-    /// As large as the window allows.
-    Fit,
-    /// One window pixel per picture pixel.
-    Actual,
-    /// A quarter turn clockwise.
-    Turn,
-    /// Read the text in the picture.
-    Text,
-}
-
-impl Command {
-    /// Every command, in the order of the bar.
-    pub const ALL: [Command; 8] = [
-        Command::Prev,
-        Command::Next,
-        Command::ZoomOut,
-        Command::ZoomIn,
-        Command::Fit,
-        Command::Actual,
-        Command::Turn,
-        Command::Text,
-    ];
-
-    pub(crate) fn key(self) -> &'static str {
-        match self {
-            Command::Prev => "images.prev",
-            Command::Next => "images.next",
-            Command::ZoomOut => "images.zoom_out",
-            Command::ZoomIn => "images.zoom_in",
-            Command::Fit => "images.fit",
-            Command::Actual => "images.actual",
-            Command::Turn => "images.turn",
-            Command::Text => "images.text",
-        }
-    }
-}
-
-type Loaded = (u64, Result<Read, ReadError>);
-
-/// A picture file read: its (first) picture, and the animation if it is one.
-pub struct Read {
-    /// The picture.
-    pub picture: Picture,
-    /// Its animation.
-    pub film: Option<Film>,
-}
-
-/// The animation that plays.
-struct Playing {
-    film: Film,
-    /// The picture shown, and until when.
-    at: usize,
-    until: Instant,
-    /// Rounds still to play (`None`: no end).
-    remaining: Option<u32>,
+/// What the pointer and the fingers do on the picture.
+#[derive(Default)]
+pub(crate) struct Hands {
+    /// Where a drag was last.
+    pub drag: Option<Point>,
+    /// The fingers on the picture.
+    pub touches: Touches,
+    /// The zoom when the pinch began and the picture's point between the fingers.
+    pub pinch: Option<(f32, (f32, f32))>,
 }
 
 /// The open picture's file and the pictures beside it.
-struct Folder {
+pub(crate) struct Folder {
     /// The granted areas.
-    areas: PathBuf,
-    place: Option<Place>,
-    siblings: Vec<String>,
+    pub areas: PathBuf,
+    pub place: Option<Place>,
+    pub siblings: Vec<String>,
+}
+
+/// What goes beyond looking at the picture.
+#[derive(Default)]
+pub(crate) struct Tools {
+    /// Who paints the drawings (`drawing`).
+    pub painter: Painter,
+    /// The pictures the person opens and saves (`app_files`).
+    pub files: crate::app_files::Files,
+    /// The cuts of the open picture, and the frame while one is made (`app_cut`).
+    pub changes: crate::app_cut::Changes,
+    pub cut: Option<crate::app_cut::Cutting>,
+    /// The slide show (`app_show`).
+    pub show: Option<crate::app_show::Show>,
+    /// The question about a cut that is not saved (`app_leave`).
+    pub leave: crate::app_leave::Leave,
+    /// The desktop that takes a picture as its background (`app_wall`).
+    pub wall: crate::app_wall::Wall,
 }
 
 /// A window narrower than this cannot hold every command in one bar: it gets the phone's
@@ -117,55 +81,54 @@ pub const WIDE_BAR: f32 = 820.0;
 pub struct ImagesApp {
     /// The widget tree (the binary swaps it into its window).
     pub ui: Ui,
-    folder: Folder,
+    pub(crate) folder: Folder,
     pub(crate) shown: Shown,
     pub(crate) view: View,
     pub(crate) buttons: Vec<(NodeId, Command)>,
     pub(crate) picture: Option<NodeId>,
-    pub(crate) drag: Option<Point>,
-    playing: Option<Playing>,
-    /// The fingers on the picture, and the zoom when the second one came down.
-    pub(crate) touches: Touches,
-    /// The zoom when the pinch began and the picture's point between the fingers.
-    pub(crate) pinch: Option<(f32, (f32, f32))>,
-    load: Option<Receiver<Loaded>>,
+    pub(crate) hands: Hands,
+    pub(crate) playing: Option<Playing>,
+    load: Option<Loading>,
+    /// The number of the picture shown (an answer about one before it is dropped).
     pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
     pub(crate) area_seen: Option<(u32, u32)>,
     /// The text of the picture (`app_text`).
     pub(crate) text: crate::app_text::TextPart,
+    /// The print dialog (`app_print`).
+    pub(crate) print: ultar_printing::Printing,
+    pub(crate) tools: Tools,
     /// Read and decode on the calling thread (tests).
     pub inline_work: bool,
 }
 
-/// Reads and decodes the picture at `place` (every name opened from its folder, no link
-/// followed).
-pub fn read(areas: &std::path::Path, place: &Place) -> Result<Read, ReadError> {
-    let folder = place::open_folder(areas, &place.folder)?;
-    let file = place::open_file(&folder, &place.name)?;
-    let bytes = decode::read_file(file)?;
-    let picture = decode::decode(&bytes)?;
-    let film = decode::film(&bytes);
-    Ok(Read { picture, film })
-}
-
 impl ImagesApp {
-    /// A window on the picture `uri` names (`files://…`), or an empty one.
-    pub fn new(ui: Ui, areas: PathBuf, uri: Option<&str>) -> Result<ImagesApp, UiError> {
-        ImagesApp::with(ui, areas, uri, false)
+    /// A window on the picture `uri` names (`files://…`), or an empty one; `painter` paints the
+    /// drawings it opens.
+    pub fn new(
+        ui: Ui,
+        areas: PathBuf,
+        uri: Option<&str>,
+        painter: Painter,
+    ) -> Result<ImagesApp, UiError> {
+        ImagesApp::start_on(ui, areas, uri, painter, false)
     }
 
-    /// Lets the window read the text of its picture with `reader` (the bus call).
-    pub fn set_reader(&mut self, reader: Arc<Reader>) -> Result<(), UiError> {
-        self.text.reader = Some(reader);
-        self.rebuild()
-    }
-
-    /// As [`ImagesApp::new`]; `inline_work` reads on the calling thread (tests).
+    /// As [`ImagesApp::new`]; `inline_work` reads on the calling thread, drawings too (tests).
     pub fn with(
         ui: Ui,
         areas: PathBuf,
         uri: Option<&str>,
+        inline_work: bool,
+    ) -> Result<ImagesApp, UiError> {
+        ImagesApp::start_on(ui, areas, uri, Painter::default(), inline_work)
+    }
+
+    fn start_on(
+        ui: Ui,
+        areas: PathBuf,
+        uri: Option<&str>,
+        painter: Painter,
         inline_work: bool,
     ) -> Result<ImagesApp, UiError> {
         let mut app = ImagesApp {
@@ -179,14 +142,17 @@ impl ImagesApp {
             view: View::default(),
             buttons: Vec::new(),
             picture: None,
-            drag: None,
+            hands: Hands::default(),
             playing: None,
-            touches: Touches::default(),
-            pinch: None,
             load: None,
             serial: 0,
             area_seen: None,
             text: crate::app_text::TextPart::default(),
+            print: ultar_printing::Printing::default(),
+            tools: Tools {
+                painter,
+                ..Tools::default()
+            },
             inline_work,
         };
         match uri.map(place::place_of) {
@@ -217,6 +183,12 @@ impl ImagesApp {
         Some((place.name.as_str(), index + 1, count))
     }
 
+    /// The name of the picture shown ("" without one).
+    pub(crate) fn name(&self) -> &str {
+        let place = self.folder.place.as_ref();
+        place.map_or("", |p| p.name.as_str())
+    }
+
     /// The node of the picture area (while a picture is shown).
     pub fn picture_node(&self) -> Option<NodeId> {
         self.picture
@@ -232,139 +204,106 @@ impl ImagesApp {
 
     /// Opens the picture at `place` and lists its folder's pictures.
     fn open(&mut self, place: Place) {
-        self.folder.siblings = place::open_folder(&self.folder.areas, &place.folder)
-            .map(|folder| place::pictures_in(&folder))
-            .unwrap_or_default();
-        // a picture with an ending the viewer does not list is still the one that was asked for
-        if !self.folder.siblings.contains(&place.name) {
-            self.folder.siblings.push(place.name.clone());
-            self.folder
-                .siblings
-                .sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
-        }
+        self.settle(place.clone());
         self.start(place);
     }
 
-    /// Starts reading the picture at `place`.
-    fn start(&mut self, place: Place) {
-        self.text.reset();
-        self.serial += 1;
-        self.shown = Shown::Loading;
-        self.playing = None;
-        self.drag = None;
-        if self.inline_work {
-            let result = read(&self.folder.areas, &place);
-            self.folder.place = Some(place);
-            self.take((self.serial, result));
-            return;
+    /// The picture shown lies at `place`: the other pictures of its folder are listed.
+    pub(crate) fn settle(&mut self, place: Place) {
+        let siblings = &mut self.folder.siblings;
+        *siblings = place::open_folder(&self.folder.areas, &place.folder)
+            .map(|folder| place::pictures_in(&folder))
+            .unwrap_or_default();
+        // a picture with an ending the viewer does not list is still the one that was asked for
+        if !siblings.contains(&place.name) {
+            siblings.push(place.name.clone());
+            siblings.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
         }
-        let (tx, rx) = channel();
-        let (areas, serial, at) = (self.folder.areas.clone(), self.serial, place.clone());
-        std::thread::spawn(move || {
-            let _ = tx.send((serial, read(&areas, &at)));
-        });
         self.folder.place = Some(place);
-        self.load = Some(rx);
     }
 
-    fn take(&mut self, (serial, result): Loaded) {
-        if serial != self.serial {
-            return;
+    /// Starts reading the picture at `place`.
+    pub(crate) fn start(&mut self, place: Place) {
+        let what = What::Place(self.folder.areas.clone(), place.clone());
+        self.start_reading(place, what);
+    }
+
+    /// Starts reading `what`, called as `place` says; what belonged to the picture before goes.
+    pub(crate) fn start_reading(&mut self, place: Place, what: What) {
+        self.text.reset();
+        self.serial += 1;
+        (self.playing, self.hands.drag) = (None, None);
+        (self.tools.changes, self.tools.cut) = (Default::default(), None);
+        self.tools.files.search = None;
+        self.shown = Shown::Loading;
+        self.folder.place = Some(place);
+        let painter = self.tools.painter.clone();
+        self.load = Some(Loading::start(what, painter, self.inline_work));
+        if self.inline_work {
+            self.take_loaded();
         }
-        self.shown = match result {
+    }
+
+    /// Takes the picture that was being read, once it is there.
+    fn take_loaded(&mut self) -> bool {
+        let Some(read) = self.load.as_ref().and_then(Loading::take) else {
+            return false;
+        };
+        self.load = None;
+        self.show(read);
+        true
+    }
+
+    /// Shows what was read, or why nothing was.
+    pub(crate) fn show(&mut self, read: Result<Read, ReadError>) {
+        self.shown = match read {
             Ok(Read { picture, film }) => {
                 self.view = View::of((picture.width, picture.height));
-                let start = |film: Film| Playing {
-                    at: 0,
-                    until: Instant::now() + film.frames[0].1,
-                    remaining: film.times,
-                    film,
-                };
                 let first = film.as_ref().map(|f| f.frames[0].0.clone());
                 // "less motion": an animation stands still
-                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(start);
+                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(Playing::of);
                 Shown::Picture(first.unwrap_or_else(|| Arc::new(picture)))
             }
             Err(e) => Shown::Failed(e),
         };
     }
 
-    /// Takes a picture that was read meanwhile; `true` when the window changed.
+    /// Takes what was finished meanwhile; `true` when the window changed. What builds it anew
+    /// waits for the person's hand; an animation goes on.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.poll_text() {
-            self.rebuild()?;
+        let now = Instant::now();
+        if !self.ui.is_busy() && self.finished(now)? {
             return Ok(true);
         }
-        if self.play(Instant::now()) {
+        if self.play(now) {
             self.redraw()?;
             return Ok(true);
         }
-        let Some(rx) = self.load.take() else {
-            return Ok(false);
-        };
-        match rx.try_recv() {
-            Ok(loaded) => {
-                self.take(loaded);
-                self.rebuild()?;
-                Ok(true)
-            }
-            Err(TryRecvError::Empty) => {
-                self.load = Some(rx);
-                Ok(false)
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.shown = Shown::Failed(ReadError::Damaged);
-                self.rebuild()?;
-                Ok(true)
-            }
-        }
+        Ok(false)
     }
 
-    /// Moves an animation on to the picture of the moment `now`; `true` when another one is
-    /// shown. While the text of the picture is read or marked it stands still.
-    pub fn play(&mut self, now: Instant) -> bool {
-        if self.text.busy() {
-            return false;
+    fn finished(&mut self, now: Instant) -> Result<bool, UiError> {
+        if self.poll_text() || self.take_loaded() {
+            self.rebuild()?;
+            return Ok(true);
         }
-        let Some(p) = &mut self.playing else {
-            return false;
-        };
-        let before = p.at;
-        while now >= p.until {
-            if p.at + 1 == p.film.frames.len() {
-                if let Some(remaining) = &mut p.remaining {
-                    *remaining = remaining.saturating_sub(1);
-                    if *remaining == 0 {
-                        // the last picture stays
-                        break;
-                    }
-                }
-                p.at = 0;
-            } else {
-                p.at += 1;
-            }
-            let shown_for = p.film.frames[p.at].1;
-            // after a pause (window hidden, a slow machine) it goes on, it does not race
-            p.until = (p.until + shown_for).max(now);
-            if p.until == now {
-                p.until += shown_for;
-                break;
-            }
+        if self.poll_print()? || self.poll_files()? || self.poll_wall()? || self.play_show(now)? {
+            return Ok(true);
         }
-        if p.at != before {
-            self.shown = Shown::Picture(p.film.frames[p.at].0.clone());
+        let long = self.load.as_mut().filter(|l| l.long());
+        if let Some(loading) = long {
+            loading.offered = true;
+            self.rebuild()?;
+            return Ok(true);
         }
-        p.at != before
+        Ok(false)
     }
 
-    /// How long the window may wait before it asks again: until the next picture of an
-    /// animation, at most `most`.
-    pub fn wait(&self, most: Duration) -> Duration {
-        let next = self.playing.as_ref().filter(|p| p.remaining != Some(0));
-        next.map_or(most, |p| {
-            let rest = p.until.saturating_duration_since(Instant::now());
-            rest.clamp(Duration::from_millis(5), most)
-        })
+    /// Gives the reading of a picture up that takes too long.
+    fn stop_loading(&mut self) -> Result<(), UiError> {
+        self.load = None;
+        self.shown = Shown::Failed(ReadError::Stopped);
+        self.rebuild()
     }
 
     pub(crate) fn size(&self) -> Option<(u32, u32)> {
@@ -377,11 +316,24 @@ impl ImagesApp {
     /// Whether `command` can do something now.
     pub fn enabled(&self, command: Command) -> bool {
         let at = self.position().map(|(_, index, count)| (index, count));
+        let picture = self.size().is_some();
         match command {
             Command::Prev => at.is_some_and(|(index, _)| index > 1),
             Command::Next => at.is_some_and(|(index, count)| index < count),
-            Command::Text => self.size().is_some() && self.text.can_read(),
-            _ => self.size().is_some(),
+            Command::Text => picture && self.text.can_read(),
+            Command::Print => picture && self.print.offered(),
+            Command::More => !self.more().is_empty(),
+            Command::Open => self.can_pick(),
+            Command::Stop => self.load.is_some(),
+            Command::Show => picture && at.is_some_and(|(_, count)| count > 1),
+            Command::Undo => self.tools.changes.can_undo(),
+            Command::Background => picture && self.tools.wall.offered(),
+            // turned or cut, it is another picture than the file's
+            Command::Save => {
+                let changed = self.tools.changes.any() || self.view.turn != 0;
+                picture && changed && self.can_pick()
+            }
+            _ => picture,
         }
     }
 
@@ -390,24 +342,57 @@ impl ImagesApp {
         if !self.enabled(command) {
             return Ok(());
         }
-        let step = match command {
-            Command::Prev => Some(-1isize),
-            Command::Next => Some(1),
-            _ => None,
-        };
-        if let (Some(step), Some(place), Some((_, index, _))) =
-            (step, self.folder.place.clone(), self.position())
-        {
-            let next = (index as isize - 1 + step) as usize;
-            if let Some(name) = self.folder.siblings.get(next).cloned() {
-                self.start(Place { name, ..place });
+        let leaves = matches!(
+            command,
+            Command::Prev | Command::Next | Command::Open | Command::Show
+        );
+        if leaves && !self.free_to(Then::Run(command))? {
+            return Ok(());
+        }
+        match command {
+            Command::Prev => self.step(-1),
+            Command::Next => self.step(1),
+            Command::Text => {
+                self.read_text();
+                self.rebuild()
             }
-            return self.rebuild();
+            Command::More => self.open_more(),
+            Command::Print => self.open_print(),
+            Command::Open => {
+                self.ask_picture();
+                Ok(())
+            }
+            Command::Stop => self.stop_loading(),
+            Command::Show => self.start_show(),
+            Command::Cut => self.start_cut(),
+            Command::Undo => self.undo_cut(),
+            Command::Background => {
+                self.set_background();
+                Ok(())
+            }
+            Command::Save => {
+                self.ask_save(Then::Stay);
+                Ok(())
+            }
+            Command::ZoomIn | Command::ZoomOut | Command::Fit | Command::Actual | Command::Turn => {
+                self.look(command)
+            }
         }
-        if command == Command::Text {
-            self.read_text();
-            return self.rebuild();
+    }
+
+    /// The picture `by` places on in the folder.
+    fn step(&mut self, by: isize) -> Result<(), UiError> {
+        let index = self.position().map(|(_, index, _)| index);
+        let next = index.and_then(|i| (i - 1).checked_add_signed(by));
+        let name = next.and_then(|n| self.folder.siblings.get(n)).cloned();
+        if let (Some(name), Some(place)) = (name, self.folder.place.clone()) {
+            self.start(Place { name, ..place });
         }
+        self.rebuild()
+    }
+
+    /// The commands that change only how the picture is seen.
+    fn look(&mut self, command: Command) -> Result<(), UiError> {
         let (Some(size), Some(area)) = (self.size(), self.area()) else {
             return Ok(());
         };
@@ -417,7 +402,7 @@ impl ImagesApp {
             Command::Fit => self.view.zoom = Zoom::Fit,
             Command::Actual => self.view.zoom = Zoom::Factor(1.0),
             Command::Turn => self.view.turn(size),
-            Command::Prev | Command::Next | Command::Text => {}
+            _ => {}
         }
         self.view.settle(size, area);
         self.rebuild()
@@ -426,6 +411,14 @@ impl ImagesApp {
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for action in actions {
+            if self.print_action(&action)?
+                || self.leave_action(&action)?
+                || self.show_action(&action)?
+                || self.cut_action(&action)?
+                || self.more_action(&action)?
+            {
+                continue;
+            }
             if action.kind != ActionKind::Activated {
                 continue;
             }
@@ -459,11 +452,12 @@ impl ImagesApp {
     /// the picture area's size: when that size turns out different from the last painting,
     /// the tree is built once more with it.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
-        let before = self.area_seen;
+        let (before, focus) = (self.area_seen, self.focus_spot());
         self.build()?;
         if self.area_seen != before && self.size().is_some() {
             self.build()?;
         }
+        self.focus_back(focus);
         Ok(())
     }
 
@@ -471,41 +465,64 @@ impl ImagesApp {
         self.buttons.clear();
         self.picture = None;
         self.ui.clear();
+        if self.showing() {
+            return self.build_show();
+        }
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        let compact = self.ui.size().w < WIDE_BAR;
-        if compact {
-            self.phone_top()?;
-        } else {
-            self.wide_bar()?;
+        let (compact, cutting) = (self.ui.size().w < WIDE_BAR, self.cutting());
+        match (compact, cutting) {
+            (_, true) => self.cut_top(compact)?,
+            (true, _) => self.phone_top()?,
+            (false, _) => self.wide_bar()?,
         }
         self.text_bar()?;
+        self.middle()?;
+        match (compact, cutting) {
+            (true, true) => self.cut_bottom()?,
+            (true, _) => self.phone_bars()?,
+            _ => {}
+        }
+        self.print.rebuilt(&mut self.ui)?;
+        self.leave_rebuilt()?;
+        self.redraw()
+    }
+
+    /// The picture, or why there is none with what helps then.
+    fn middle(&mut self) -> Result<(), UiError> {
         let root = self.ui.root();
         let message = |title: &str, text: &str| {
             EmptyState::new(IconId::KindImage, Label::key(title)).message(Label::key(text))
         };
-        match &self.shown {
+        let (state, command) = match &self.shown {
             Shown::Picture(_) => {
                 let area = PixelArea::new(Label::key("images.picture"));
                 self.picture = Some(self.ui.add_sized(root, area, Sizing::grow(1))?);
+                return Ok(());
             }
-            Shown::Nothing => {
-                let empty = message("images.empty.title", "images.empty.message");
-                self.ui.add_sized(root, empty, Sizing::grow(1))?;
-            }
-            Shown::Loading => {
-                let empty = EmptyState::new(IconId::KindImage, Label::key("images.loading"));
-                self.ui.add_sized(root, empty, Sizing::grow(1))?;
-            }
-            Shown::Failed(e) => {
-                let empty = message("images.error.title", e.key());
-                self.ui.add_sized(root, empty, Sizing::grow(1))?;
-            }
+            Shown::Nothing if self.can_pick() => (
+                message("images.empty.title", "images.empty.message_open"),
+                Some(Command::Open),
+            ),
+            Shown::Nothing => (message("images.empty.title", "images.empty.message"), None),
+            Shown::Loading => (
+                EmptyState::new(IconId::KindImage, Label::key("images.loading")),
+                (self.load.as_ref().is_some_and(|l| l.offered)).then_some(Command::Stop),
+            ),
+            Shown::Failed(e) => (
+                message("images.error.title", e.key()),
+                self.can_pick().then_some(Command::Open),
+            ),
+        };
+        let column = Flex::column()
+            .main(MainAlign::Center)
+            .cross(CrossAlign::Center);
+        let column = self.ui.add_sized(root, column, Sizing::grow(1))?;
+        self.ui.add(column, state)?;
+        if let Some(command) = command {
+            self.state_button(column, command)?;
         }
-        if compact {
-            self.phone_bars()?;
-        }
-        self.redraw()
+        Ok(())
     }
 
     /// Paints the picture into its area as the view says.
@@ -517,11 +534,21 @@ impl ImagesApp {
             return Ok(());
         };
         let picture = picture.clone();
+        let size = (picture.width, picture.height);
         self.area_seen = Some(area);
-        self.view.settle((picture.width, picture.height), area);
+        if self.cutting() {
+            self.cut_view(size, area);
+        }
+        self.view.settle(size, area);
         let ground = self.ui.env().palette().get(ColorRole::Ground);
-        let mut data = view::render(&picture, area, &self.view, [ground.r, ground.g, ground.b]);
-        self.outline_text(&mut data, (picture.width, picture.height), area);
+        let ground = if self.showing() {
+            [0; 3]
+        } else {
+            [ground.r, ground.g, ground.b]
+        };
+        let mut data = view::render(&picture, area, &self.view, ground);
+        self.outline_text(&mut data, size, area);
+        self.outline_cut(&mut data, size, area);
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
     }

@@ -17,23 +17,26 @@ fn cell(w: &World, caller: &'static str) -> Channel {
     let (launcher, bridge) = UnixStream::pair().unwrap();
     let (handover, started) = (Arc::clone(&w.handover), Arc::clone(&w.started));
     std::thread::spawn(move || {
-        answer_cell(launcher, caller, &handover, &|purpose, name, asker| {
-            handover.pick_from_cell(caller, (purpose, &name), asker, &|uri| {
+        let pick = |purpose, name: String, asker| {
+            handover.pick_from_cell(caller, (purpose, &name), asker, &|uri, _| {
                 started.lock().unwrap().push(uri.to_owned());
                 true
             });
-        });
+        };
+        answer_cell(launcher, caller, &handover, &pick, &|| {});
     });
     bridge.set_read_timeout(Some(WAIT)).unwrap();
     Channel::new(bridge)
 }
 
 fn answered(cell: &mut Channel, id: u32) -> (Answer, Option<File>) {
+    let deadline = Instant::now() + WAIT;
     loop {
         if let Some((got, answer, fd)) = cell.next_answer().unwrap() {
             assert_eq!(got, id);
             return (answer, fd.map(File::from));
         }
+        assert!(Instant::now() < deadline, "no answer to {id}");
     }
 }
 
@@ -125,6 +128,28 @@ fn an_app_without_a_bus_opens_and_saves_the_chosen_file_and_no_other() {
 }
 
 #[test]
+fn the_launcher_knows_which_app_saves_right_now() {
+    let w = world("cell-saving", PASS);
+    let chosen = w.write("documents/Brief.txt", b"dear reader");
+    let mut cell = cell(&w, APP);
+    let file = pick(&w, &mut cell, 0, Purpose::Edit, "", &chosen).1;
+    let now = Instant::now;
+    assert!(w.handover.saving(now()).is_empty());
+    cell.ask(&Ask::Begin { id: 1 }, Some(file.unwrap().as_fd()))
+        .unwrap();
+    let (Answer::Copy { ticket }, Some(_copy)) = answered(&mut cell, 1) else {
+        panic!("no copy");
+    };
+    assert_eq!(w.handover.saving(now() + WAIT), [APP]);
+    let (id, keep) = (2, true);
+    cell.ask(&Ask::End { id, ticket, keep }, None).unwrap();
+    assert_eq!(answered(&mut cell, 2).0, Answer::Saved(true));
+    // the next file may follow at once
+    assert_eq!(w.handover.saving(now()), [APP]);
+    assert!(w.handover.saving(now() + WAIT).is_empty());
+}
+
+#[test]
 fn save_as_suggests_the_name_and_makes_the_file_the_person_named() {
     let w = world("cell-save", PASS);
     let new = w.areas.join("documents/Rechnung 7.txt");
@@ -162,6 +187,51 @@ fn save_as_suggests_the_name_and_makes_the_file_the_person_named() {
     };
     w.files.publish(&cancelled).unwrap();
     assert_eq!(answered(&mut cell, 9).0, Answer::Cancelled);
+}
+
+#[test]
+fn several_chosen_files_come_one_after_the_other_and_only_a_cell_may_ask_for_them() {
+    let w = world("cell-several", PASS);
+    let paths: Vec<PathBuf> = (0..3)
+        .map(|n| w.write(&format!("documents/{n}.txt"), n.to_string().as_bytes()))
+        .collect();
+    let secret = w.dir.join("secret.txt");
+    std::fs::write(&secret, b"secret").unwrap();
+    let mut cell = cell(&w, APP);
+    let (id, purpose, name) = (4, Purpose::Several, String::new());
+    cell.ask(&Ask::Pick { id, purpose, name }, None).unwrap();
+    let (uri, ticket) = ticket(&w, 0);
+    assert!(uri.contains("?pick=several&"), "{uri}");
+    // what cannot be handed over is left out, the others arrive
+    for path in [&paths[0], &secret, &paths[1], &paths[2]] {
+        w.files.publish(&World::chose(&ticket, path)).unwrap();
+    }
+    let mut files = Vec::new();
+    for n in 0..3 {
+        let (answer, file) = answered(&mut cell, 4);
+        let name = format!("{n}.txt");
+        assert_eq!(answer, Answer::Chosen { name });
+        files.push(file.unwrap());
+    }
+    // each is a file of its own: read and saved like a single one
+    for (n, (path, file)) in paths.iter().zip(&mut files).enumerate() {
+        assert_eq!(read(file).unwrap(), n.to_string().as_bytes());
+        assert_eq!(save(&mut cell, file, b"new", true).0, Answer::Saved(true));
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+    }
+    let end = || Picked {
+        ticket: ticket.clone(),
+        choice: None,
+        replace: false,
+    };
+    w.files.publish(&end()).unwrap();
+    assert_eq!(answered(&mut cell, 4).0, Answer::Cancelled);
+    // after the end the ticket is worth nothing
+    w.files.publish(&World::chose(&ticket, &paths[0])).unwrap();
+    w.files.publish(&end()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    cell.stream().set_nonblocking(true).unwrap();
+    assert!(cell.next_answer().unwrap().is_none());
 }
 
 #[test]

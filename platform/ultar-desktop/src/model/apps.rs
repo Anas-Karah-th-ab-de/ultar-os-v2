@@ -1,6 +1,7 @@
 //! Apps: the catalog (name, icon), the pinned ones of the bar and the windows that run,
 //! grouped per app the way the bar shows them (pinned first, then running ones).
 
+use crate::ports::bus::shell_id;
 use ultar_i18n::{collation, Translator};
 use ultar_surface::proto::ShellWindow;
 use ultar_ui::icon::IconId;
@@ -12,7 +13,7 @@ pub const MAX_APPS: usize = 256;
 pub const MAX_BAR_TILES: usize = 16;
 
 /// How an app is named.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AppName {
     /// A catalog key of the base system (`desk.app.files`).
     Key(String),
@@ -137,6 +138,13 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::PlaceDocuments,
             Category::Tools,
         ),
+        // the person's events (apps/ultar-calendar)
+        base(
+            CALENDAR,
+            "desk.app.calendar",
+            IconId::Calendar,
+            Category::Tools,
+        ),
     ]
 }
 
@@ -168,6 +176,13 @@ fn media_base_apps() -> Vec<AppInfo> {
             IconId::Chip,
             Category::System,
         ),
+        // the person's files on a drive, encrypted (apps/ultar-backup)
+        base(
+            "org.ultar.backup",
+            "desk.app.backup",
+            IconId::Backup,
+            Category::System,
+        ),
         // the handbook to read (apps/ultar-manual, board ManualReader)
         base(
             "org.ultar.manual",
@@ -183,12 +198,11 @@ fn media_base_apps() -> Vec<AppInfo> {
 /// Super+H), and the catalog carries it beside the launcher's apps.
 pub const ASSISTANT: &str = "org.ultar.assistant";
 
-/// Id of the Calendar app the calendar sheet opens an appointment in (`calendar://event/<id>`).
-/// No package has it yet: while the launcher lists none, the appointments are shown but
-/// not offered as buttons.
+/// Id of the Calendar app the calendar sheet opens an appointment in (`calendar://event/<id>`);
+/// while the launcher does not list it, the appointments are shown but not offered as buttons.
 pub const CALENDAR: &str = "org.ultar.calendar";
 
-/// Every app of the base system the shell names (17): the pinned ones of the bar, the
+/// Every app of the base system the shell names (18): the pinned ones of the bar, the
 /// further ones, the media and drive apps.
 pub fn all_base_apps() -> Vec<AppInfo> {
     base_apps()
@@ -214,19 +228,16 @@ pub fn from_launcher(ids: &[String]) -> Vec<AppInfo> {
 }
 
 /// An installed app the launcher reports (`launcher.list`): a base app keeps its name,
-/// icon and category; any other is named by the last part of its id (the launcher's list
-/// carries no manifest name, icon or category yet).
+/// icon and category; any other is named by the last part of its id until its source said more
+/// ([`super::faces::dress`]; the launcher's list carries no name, icon or category).
 pub fn installed(id: &str) -> AppInfo {
     if let Some(known) = all_base_apps().into_iter().find(|a| a.id == id) {
         return known;
     }
-    let short = id.rsplit('.').next().unwrap_or(id);
-    let mut name: String = short.chars().take(1).flat_map(char::to_uppercase).collect();
-    name.extend(short.chars().skip(1));
     AppInfo {
         id: id.to_owned(),
-        name: AppName::Data(name),
-        icon: IconId::Apps,
+        name: AppName::Data(super::faces::name_of_id(id)),
+        icon: super::faces::sign(id).unwrap_or(IconId::Apps),
         category: None,
         base: false,
     }
@@ -296,9 +307,24 @@ impl BarApp {
     pub fn active(&self) -> bool {
         self.windows.iter().any(|w| w.focused)
     }
+
+    /// Its window that opened behind the one in use and that nobody has turned to yet (the
+    /// newest, when several wait).
+    pub fn waiting(&self) -> Option<&ShellWindow> {
+        self.windows
+            .iter()
+            .filter(|w| w.waiting)
+            .max_by_key(|w| w.id)
+    }
 }
 
-fn unknown(window: &ShellWindow) -> AppInfo {
+/// The app of a window the catalog does not hold (yet): what its id tells, else the window's
+/// title.
+fn of_window(window: &ShellWindow) -> AppInfo {
+    let app = installed(&window.app_id);
+    if app.base || app.icon != IconId::Apps {
+        return app;
+    }
     let name = if window.title.is_empty() {
         window.app_id.clone()
     } else {
@@ -323,6 +349,23 @@ pub fn closed_apps(closed: &mut Vec<String>, before: &[ShellWindow], after: &[Sh
             closed.push(w.app_id.clone());
         }
     }
+}
+
+/// The apps of `catalog` that show a window `after` and showed none `before`, each once.
+pub fn opened_apps(
+    before: &[ShellWindow],
+    after: &[ShellWindow],
+    catalog: &[AppInfo],
+) -> Vec<String> {
+    let mut opened: Vec<String> = Vec::new();
+    for w in after {
+        let known = catalog.iter().any(|a| a.id == w.app_id);
+        let showed = before.iter().any(|b| b.app_id == w.app_id);
+        if known && !showed && !opened.contains(&w.app_id) {
+            opened.push(w.app_id.clone());
+        }
+    }
+    opened
 }
 
 /// The tiles: pinned apps in their order, then apps that run without being pinned, in the
@@ -350,7 +393,7 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
                     .iter()
                     .find(|a| a.id == w.app_id)
                     .cloned()
-                    .unwrap_or_else(|| unknown(w));
+                    .unwrap_or_else(|| of_window(w));
                 out.push(BarApp {
                     app,
                     pinned: false,
@@ -367,18 +410,31 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
 pub const UNKNOWN_APP_KEY: &str = "desk.app.unknown";
 
 /// Senders of the system that are not apps: id, name, icon.
-const SYSTEM_SENDERS: [(&str, &str, IconId); 5] = [
+const SYSTEM_SENDERS: [(&str, &str, IconId); 11] = [
+    ("org.ultar.devd", "desk.note.app.devd", IconId::Usb),
+    ("org.ultar.helper", "desk.note.app.helper", IconId::Spark),
+    ("org.ultar.mesh", "desk.note.app.mesh", IconId::Mesh),
     ("org.ultar.power", "desk.note.app.power", IconId::Battery),
     ("org.ultar.shell", "brand.product", IconId::Mark),
     ("org.ultar.update", "desk.note.app.update", IconId::Download),
     ("org.ultar.volumed", "desk.note.app.volumed", IconId::Usb),
     ("org.ultar.session", "desk.note.app.session", IconId::Lock),
+    ("org.ultar.screend", "desk.app.remote", IconId::ScreenShare),
+    ("system.modeld", "desk.note.app.modeld", IconId::Spark),
+    (
+        "tech.code-craft.account",
+        "desk.note.app.account",
+        IconId::User,
+    ),
 ];
 
 /// Icon and name of the app `id` wherever the shell names one (notifications, the lock
 /// screen, search hits): the launcher's `catalog`, the parts of the system, the base
-/// system; anything else reads the neutral "App" – the id itself is never shown.
+/// system; anything else reads the neutral "App" – the id itself is never shown. An app of the
+/// system may be named as the launcher lists it (`office-suite`, as it signs its notifications).
 pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
+    let id = shell_id(id);
+    let id = id.as_str();
     if let Some(a) = catalog.iter().find(|a| a.id == id) {
         return (a.icon, a.label());
     }
@@ -419,135 +475,5 @@ pub fn sorted(catalog: &[AppInfo], tr: &Translator) -> Vec<AppInfo> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ultar_surface::proto::{OutputId, WindowState};
-
-    #[test]
-    fn closed_apps_are_those_whose_last_window_went_away() {
-        let mut closed = Vec::new();
-        let two = [win(1, "a", true), win(2, "a", false), win(3, "b", false)];
-        // one of a's two windows goes: a still shows one
-        closed_apps(&mut closed, &two, &[win(1, "a", true), win(3, "b", false)]);
-        assert!(closed.is_empty());
-        // b's only window goes
-        closed_apps(
-            &mut closed,
-            &[win(1, "a", true), win(3, "b", false)],
-            &[win(1, "a", true)],
-        );
-        assert_eq!(closed, ["b"]);
-        // a new window of b: not closed any more
-        closed_apps(
-            &mut closed,
-            &[win(1, "a", true)],
-            &[win(1, "a", true), win(4, "b", true)],
-        );
-        assert!(closed.is_empty());
-    }
-
-    fn win(id: u32, app: &str, focused: bool) -> ShellWindow {
-        ShellWindow {
-            id,
-            app_id: app.into(),
-            title: format!("t{id}"),
-            state: WindowState::Normal,
-            focused,
-            unresponsive: false,
-            output: OutputId(0),
-            workspace: 0,
-        }
-    }
-
-    #[test]
-    fn the_systems_own_apps_are_named_in_the_language() {
-        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
-        for id in ["org.ultar.media", "org.ultar.images", "org.ultar.disks"] {
-            let name = installed(id).display_name(&tr);
-            assert!(
-                !name.chars().any(|c| c.is_ascii_alphabetic()),
-                "{id}: {name}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_launchers_list_keeps_the_assistant_of_the_shell() {
-        let ids: Vec<String> = ["org.ultar.files", "org.ultar.phone", "acme.notes"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-        let catalog = from_launcher(&ids);
-        let listed: Vec<&str> = catalog.iter().map(|a| a.id.as_str()).collect();
-        assert_eq!(
-            listed,
-            [
-                "org.ultar.files",
-                "org.ultar.phone",
-                "acme.notes",
-                ASSISTANT
-            ]
-        );
-        assert!(catalog[3].base && catalog[3].category == Some(Category::Tools));
-        // listed by the launcher one day: still once
-        let mut with = ids.clone();
-        with.push(ASSISTANT.to_owned());
-        let once = from_launcher(&with);
-        assert_eq!(once.iter().filter(|a| a.id == ASSISTANT).count(), 1);
-        // bounded, the assistant included
-        let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
-        assert_eq!(from_launcher(&many).len(), MAX_APPS);
-        assert_eq!(all_base_apps().len(), 17);
-    }
-
-    #[test]
-    fn named_never_shows_the_id() {
-        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
-        let name = |id: &str| named(&[], id).1.resolve(&tr).into_owned();
-        assert_eq!(name("org.ultar.phone"), tr.t("desk.app.phone"));
-        assert_eq!(name("org.ultar.update"), tr.t("desk.note.app.update"));
-        let unknown = name("com.example.thing");
-        assert!(!unknown.contains("com.example"), "{unknown}");
-        assert_eq!(unknown, tr.t(UNKNOWN_APP_KEY));
-    }
-
-    #[test]
-    fn pinned_first_then_running_grouped_by_app() {
-        let catalog = base_apps();
-        let pinned = vec!["org.ultar.files".to_owned(), "org.ultar.missing".to_owned()];
-        let windows = [
-            win(3, "org.ultar.terminal", false),
-            win(1, "org.ultar.files", false),
-            win(2, "org.ultar.files", true),
-            win(4, "com.example.x", false),
-        ];
-        let tiles = bar_apps(&pinned, &catalog, &windows);
-        let ids: Vec<&str> = tiles.iter().map(|t| t.app.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            ["org.ultar.files", "org.ultar.terminal", "com.example.x"]
-        );
-        assert_eq!(tiles[0].windows.len(), 2);
-        assert!(tiles[0].pinned && tiles[0].active());
-        assert!(!tiles[1].pinned && !tiles[1].active());
-        assert_eq!(tiles[2].app.name, AppName::Data("t4".into()));
-        let many: Vec<ShellWindow> = (0..40).map(|i| win(i, &format!("a{i}"), false)).collect();
-        assert_eq!(bar_apps(&[], &catalog, &many).len(), MAX_BAR_TILES);
-    }
-
-    #[test]
-    fn apps_sort_in_the_order_of_the_language() {
-        let tr = crate::i18n::translator(ultar_i18n::Lang::En).unwrap();
-        let names: Vec<String> = sorted(&base_apps(), &tr)
-            .iter()
-            .map(|a| a.display_name(&tr))
-            .collect();
-        let mut expected = names.clone();
-        expected.sort();
-        assert_eq!(names, expected);
-        let ar = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
-        let first = sorted(&base_apps(), &ar)[0].display_name(&ar);
-        assert!(first.starts_with('ا'), "{first}");
-        assert_eq!(default_pinned().len(), 6);
-    }
-}
+#[path = "apps_tests.rs"]
+mod tests;

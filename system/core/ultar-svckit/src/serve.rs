@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::{BusError, Call, Client, IncomingRequest, RawEvent, Topic};
+use ultar_bus::{BusError, Call, Client, IncomingRequest, RawEvent, Subscription, Topic};
 use ultar_service::harden::RightSet;
 use ultar_service::log::{Level, LogTarget, Logger, LoggerConfig, Record};
 use ultar_service::{
@@ -35,6 +35,8 @@ pub type Done<S> = Box<dyn for<'b> FnOnce(&mut S, &Bus<'b, S>) + Send>;
 pub(crate) enum Input<S> {
     Request(Box<IncomingRequest>),
     Event(Box<RawEvent>),
+    /// The sender of the value kept on this topic is gone, and the value with it.
+    Gone(String),
     Done(Done<S>),
     Stop,
 }
@@ -57,6 +59,9 @@ pub trait Service: Sized + Send + 'static {
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>);
     /// One event of a subscription.
     fn event(&mut self, _event: RawEvent, _bus: &Bus<'_, Self>) {}
+    /// Who sent the value of a followed topic is gone, and its value with it: for topics that
+    /// live as long as their sender ([`Topic::WITH_SENDER`]).
+    fn gone(&mut self, _topic: &str, _bus: &Bus<'_, Self>) {}
     /// Regular work (polling hardware that gives no events).
     fn tick(&mut self, _bus: &Bus<'_, Self>) {}
     /// Whether somebody still needs the service although nobody is calling right now: an
@@ -65,6 +70,9 @@ pub trait Service: Sized + Send + 'static {
     fn in_use(&self) -> bool {
         false
     }
+    /// It ends for quiet now: what the next start of it must know is kept here (in a folder
+    /// below `/run`, when it is only true until the machine restarts).
+    fn leaving(&mut self) {}
 }
 
 /// What a service may do on the bus while it handles something.
@@ -186,6 +194,15 @@ pub(crate) fn feed<S: Send + 'static, T: Send + 'static>(
         .map_err(BusError::Io)
 }
 
+/// The next thing a subscription brings: an event, or that who sent its value is gone.
+fn heard<S>(sub: &Subscription) -> Result<Input<S>, BusError> {
+    match sub.recv() {
+        Ok(event) => Ok(Input::Event(Box::new(event))),
+        Err(BusError::SenderGone(topic)) => Ok(Input::Gone(topic)),
+        Err(e) => Err(e),
+    }
+}
+
 /// Connects, registers and runs `service` until the lifecycle stops it.
 pub fn run<S: Service>(
     args: &CommonArgs,
@@ -229,11 +246,7 @@ pub fn run<S: Service>(
         }
     }
     for sub in followed {
-        feed(
-            tx.clone(),
-            move || sub.recv(),
-            |e| Input::Event(Box::new(e)),
-        )?;
+        feed(tx.clone(), move || heard(&sub), |input| input)?;
     }
     feed(tx, move || endpoint.recv(), |r| Input::Request(Box::new(r)))?;
     ready();
@@ -253,6 +266,7 @@ fn serve_loop<S: Service>(
     let every = service.tick_every();
     let mut next_tick = every.map(|d| Instant::now() + d);
     let mut quiet = crate::quiet::Quiet::from_env();
+    let mut held = false;
     loop {
         let now = Instant::now();
         let wait = next_tick.map_or(Duration::from_secs(3600), |t| {
@@ -277,6 +291,7 @@ fn serve_loop<S: Service>(
             }
             Ok(Input::Request(r)) => service.request(*r, bus),
             Ok(Input::Event(e)) => service.event(*e, bus),
+            Ok(Input::Gone(topic)) => service.gone(&topic, bus),
             Ok(Input::Done(done)) => done(service, bus),
             Err(RecvTimeoutError::Timeout) => {
                 if next_tick.is_some_and(|t| t <= Instant::now()) {
@@ -288,6 +303,15 @@ fn serve_loop<S: Service>(
                 }
             }
         }
+        // the quiet begins when the use ends. A service found in use when its quiet was over
+        // (or a helper of it still at work) waits for the next look: the wait above is nothing
+        // from then on, and a service that hears nothing meanwhile would ask itself without a
+        // pause
+        let holds = service.in_use() || bus.busy.load(Ordering::SeqCst) > 0;
+        if held || holds {
+            quiet.used(Instant::now());
+        }
+        held = holds;
     }
 }
 

@@ -40,7 +40,7 @@ pub use server::Server;
 /// The server the account uses unless the person chose another (§12.1).
 pub const DEFAULT_SERVER: &str = "ultar.code-craft.tech";
 
-/// The company portal that signs Ultar accounts in (`docs/PORTAL-KONTO.md`): the account is a
+/// The company portal that signs Ultar accounts in (`docs/archiv/PORTAL-KONTO.md`): the account is a
 /// customer account there, its e-mail is mandatory.
 pub const DEFAULT_PORTAL: &str = ultar_cloud::DEFAULT_PORTAL;
 
@@ -479,6 +479,9 @@ impl<S: Server> Link<S> {
             LinkCall::Create(c) => self.sign_in(&c.user, &c.password, true, now),
             LinkCall::SignOut => {
                 self.pending = None;
+                if let Some(token) = &self.token {
+                    self.server.end_session(&self.host(), token);
+                }
                 self.end_session(None);
                 Ok(())
             }

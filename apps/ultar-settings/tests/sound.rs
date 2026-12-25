@@ -13,6 +13,8 @@ use ultar_settings::service::fake::Shared;
 use ultar_settings::App;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
+use ultar_ui::widgets::Label;
 
 fn out(id: &str, name: &str, active: bool) -> Output {
     Output {
@@ -92,6 +94,39 @@ fn s13_choose_the_output_volume_mute_and_microphone() {
     assert_eq!(last(&world), "audio.set_input mic1");
 }
 
+/// A headset plugged in while the page is open is offered at once, and gone when it is pulled out
+/// (the page said "USB Audio 0" and offered no choice until it was opened again).
+#[test]
+fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
+    let world = world();
+    let one = |id: &str| vec![out(id, "HDA Intel PCH", true)];
+    world.borrow_mut().system.connect.outputs = Some(one("card0"));
+    world.borrow_mut().system.connect.inputs = Some(one("mic0"));
+    let mut app = open(&world);
+    assert!(
+        app.view.node(Act::SoundOutput).is_none(),
+        "nothing to choose"
+    );
+    let mut both = one("card0");
+    both.push(out("usb0", "USB Audio 0", false));
+    world.borrow_mut().system.connect.outputs = Some(both.clone());
+    app.poll().unwrap();
+    choose_next(&mut app, Act::SoundOutput);
+    assert_eq!(last(&world), "audio.set_output usb0");
+    world.borrow_mut().system.connect.outputs = Some(one("card0"));
+    app.poll().unwrap();
+    assert!(app.view.node(Act::SoundOutput).is_none(), "pulled out");
+    // the same for a microphone
+    world.borrow_mut().system.connect.inputs = Some(both);
+    app.poll().unwrap();
+    choose_next(&mut app, Act::SoundInput);
+    assert!(
+        last(&world).starts_with("audio.set_input"),
+        "{}",
+        last(&world)
+    );
+}
+
 #[test]
 fn without_a_sound_card_no_control_is_shown() {
     let world = world();
@@ -153,6 +188,10 @@ fn s13_the_level_moves_and_each_app_has_its_volume() {
 fn no_app_plays_says_so() {
     let world = world();
     world.borrow_mut().system.connect.app_streams = Some(Vec::new());
-    let app = open(&world);
+    let mut app = open(&world);
     assert!(app.view.node(Act::SoundApp(0)).is_none());
+    // a row of the card like the others, not a bare text at its edge
+    let none = Label::key("app.settings.sound.apps.none");
+    let mut shown = app.ui.a11y_tree().into_iter();
+    assert!(shown.any(|n| n.name.as_ref() == Some(&none) && n.role == Role::Row));
 }

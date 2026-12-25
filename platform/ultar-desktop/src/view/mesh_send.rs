@@ -1,4 +1,4 @@
-//! The choice on the sending device (board MeshSend, docs/ui/mesh.md §2.5): a centred
+//! The choice on the sending device (board MeshSend, docs/archiv/ui/mesh.md §2.5): a centred
 //! dialog with a radio group of the devices (name, then what happens there; a device that is
 //! not connected cannot be chosen), then Cancel and Send. Opens only when two or more
 //! devices can take the activity.
@@ -38,11 +38,8 @@ pub fn build(
         .padding(Padding::all(Space::S24))
         .gap(Space::S16);
     let root = ui.root();
-    let card = ui.add_sized(
-        root,
-        Card::new().floating().flex(flex),
-        Sizing::width(width),
-    )?;
+    // it asks for a decision: the raised look, as every dialog
+    let card = ui.add_sized(root, Card::new().raised().flex(flex), Sizing::width(width))?;
     let mut view = View::new(ui);
     fill(&mut view, card, d, tr)?;
     let height = view.ui.content_size().h;

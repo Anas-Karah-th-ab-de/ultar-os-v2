@@ -10,7 +10,7 @@
 //! a headless backend. Title bars are drawn by the compositor with the
 //! toolkit's tokens (buttons at the end, mirrored in Arabic).
 //!
-//! Design, security model and kernel gaps: `docs/COMPOSITOR.md`.
+//! Design, security model and kernel gaps: `docs/archiv/COMPOSITOR.md`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -22,6 +22,7 @@ pub mod app_pickers;
 pub mod app_rights;
 pub mod backend;
 pub mod clock;
+pub mod colour;
 pub mod config;
 pub mod conn;
 pub mod cursor;
@@ -43,6 +44,7 @@ pub mod server;
 pub mod state;
 pub mod surface;
 mod trusted_file;
+pub mod viewed_frame;
 pub mod wm;
 
 pub use config::{Config, Limits, RightsTable};

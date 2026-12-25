@@ -174,6 +174,8 @@ impl Topic for AudioState {
 impl Topic for AudioStreams {
     const TOPIC: &'static str = "audio.streams";
     const RETAINED: bool = true;
+    // (no sound server, no streams it could name – but also nobody who says so)
+    const WITH_SENDER: bool = true;
 }
 
 impl Topic for MicState {
@@ -200,6 +202,9 @@ call!(SetInput, "set_input", AudioReply);
 #[path = "audio_more.rs"]
 mod more;
 pub use more::*;
+#[path = "audio_routes.rs"]
+mod routes;
+pub use routes::*;
 
 #[cfg(test)]
 mod tests {

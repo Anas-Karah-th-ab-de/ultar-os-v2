@@ -2,8 +2,11 @@
 //!
 //! Finds the lines of text in a picture and reads them, on the device and without a network.
 //! Two models do the work (PP-OCRv5, Apache-2.0, run in `tract`): one marks where text is
-//! ([`find`]), one reads a line ([`read`]). Arabic lines come out in reading order. Where the
-//! device has an NPU and the translated models are there, both run on it ([`npu`]).
+//! ([`find`]), one reads a line ([`read`]). Lines are read as they lie on the picture ([`lay`]): a
+//! photo taken at an angle, a page on its side or upside down – but a page is only turned round
+//! when enough text says so, and the picture of a screen never. Arabic lines come out in reading
+//! order, their numbers as they are written ([`numbers`]). Where the device has an NPU and the
+//! translated models are there, both run on it ([`npu`]).
 //!
 //! The service `ultar-ocrd` ([`service`]) offers this on the bus as `ocr.read`: a picture file
 //! comes in, its lines go out. The models are loaded at the first request and stay loaded;
@@ -12,19 +15,26 @@
 //!
 //! ```text
 //! let engine = Engine::load(Path::new("/usr/lib/ultar/ocr"))?;
-//! for line in engine.recognize(&picture)? { println!("{}", line.text); }
+//! for line in engine.recognize(&picture, false)? { println!("{}", line.text); }
 //! ```
 
 #![forbid(unsafe_code)]
 
+mod cut;
+pub mod digits;
 pub mod file;
 pub mod find;
+pub mod gaps;
+pub mod ink;
+pub mod lay;
 pub mod npu;
+pub mod numbers;
 pub mod picture;
 pub mod read;
 pub mod service;
+pub mod signs;
 
-pub use picture::{Picture, Rect};
+pub use picture::{Picture, Rect, Strip};
 pub use service::OcrService;
 
 use std::path::Path;
@@ -42,8 +52,10 @@ pub const LATIN_MODEL: (&str, &str) = ("read-la.onnx", "read-la.txt");
 pub struct Line {
     /// The text in reading order.
     pub text: String,
-    /// Where the line is in the picture.
-    pub rect: Rect,
+    /// Where each character of it stands: its middle, as a part of the strip's length (0..=1).
+    pub places: Vec<f32>,
+    /// Where the line is in the picture, and which way it runs.
+    pub strip: Strip,
     /// How sure the reading is (0..=1, mean over the characters).
     pub sure: f32,
 }
@@ -60,16 +72,43 @@ pub const MIN_SURE: f32 = 0.5;
 
 /// The Latin model's reading is taken unless it is this much less sure than the other's.
 const LATIN_BONUS: f32 = 0.05;
+/// So many of the longest lines say whether the page is upside down.
+const ASKED: usize = 3;
+/// They are read from the other end as well when they are less sure than this ...
+const DOUBT: f32 = 0.8;
+/// ... and that is taken when it is this much surer ...
+const CLEARER: f32 = 0.1;
+/// ... and so many letters and digits say so. A few signs prove nothing: seen from the other side
+/// a clock that shows `13:57` says `LS:EL`, and is surer of it.
+const ENOUGH: usize = 12;
+
+/// A line read: its text in reading order, where its characters stand, and how sure it is.
+struct Reading {
+    text: String,
+    places: Vec<f32>,
+    sure: f32,
+}
+
+impl Reading {
+    /// `marks` as they are read in an Arabic line (one without Arabic letters stays as it is).
+    fn ordered(marks: &[read::Mark], sure: f32) -> Reading {
+        let (text, places) = read::in_reading_order(marks);
+        Reading { text, places, sure }
+    }
+}
 
 impl Engine {
     /// Loads the models from `dir`.
     pub fn load(dir: &Path) -> TractResult<Engine> {
         let npu = npu::open();
         let npu = npu.as_ref();
+        let reader = |(model, chars): (&str, &str), least| {
+            read::Reader::load((&dir.join(model), &dir.join(chars)), npu, least)
+        };
         Ok(Engine {
             finder: find::Finder::load(&dir.join(FIND_MODEL), npu)?,
-            reader: read::Reader::load(&dir.join(READ_MODEL.0), &dir.join(READ_MODEL.1), npu)?,
-            latin: read::Reader::load(&dir.join(LATIN_MODEL.0), &dir.join(LATIN_MODEL.1), npu).ok(),
+            reader: reader(READ_MODEL, read::CLOSE)?,
+            latin: reader(LATIN_MODEL, read::WHOLE).ok(),
         })
     }
 
@@ -78,22 +117,181 @@ impl Engine {
         self.finder.on_npu()
     }
 
-    /// The lines of text of `picture`, from the top down.
-    pub fn recognize(&mut self, picture: &Picture) -> TractResult<Vec<Line>> {
-        let mut lines = Vec::new();
-        for rect in self.finder.find(picture)? {
-            let (mut text, mut sure) = self.reader.read(picture, rect)?;
-            // a line without Arabic letters is read again by the model that knows Latin best
-            if let (false, Some(latin)) = (text.chars().any(read::arabic), self.latin.as_mut()) {
-                let (again, as_sure) = latin.read(picture, rect)?;
-                if as_sure >= sure - LATIN_BONUS {
-                    (text, sure) = (again, as_sure);
-                }
-            }
-            if sure >= MIN_SURE && !text.trim().is_empty() {
-                lines.push(Line { text, rect, sure });
-            }
+    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone, and the
+    /// words beside them as they are read without them.
+    fn with_numbers(
+        &mut self,
+        picture: &Picture,
+        strip: Strip,
+        mut marks: Vec<read::Mark>,
+    ) -> TractResult<Vec<read::Mark>> {
+        let Some(latin) = self.latin.as_mut() else {
+            return Ok(marks);
+        };
+        digits::no_letters_in_numbers(&mut marks);
+        let mut line = cut::Cut {
+            readers: [latin, &mut self.reader],
+            picture,
+            strip,
+            marks: &marks,
+        };
+        let mut parts = Vec::new();
+        for place in gaps::gaps(&marks, picture, &strip) {
+            parts.extend(line.place(&place)?);
         }
-        Ok(lines)
+        let words = line.words_beside(&mut parts)?;
+        parts.extend(words);
+        let mut marks = numbers::put(marks, parts);
+        digits::one_alphabet(&mut marks);
+        Ok(marks)
+    }
+
+    /// Reads the line in `strip`.
+    fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Reading> {
+        let marks = self.reader.read(picture, strip)?;
+        let (seen, sure) = (read::seen(&marks), read::sure(&marks));
+        if seen.chars().any(read::arabic_letter) || gaps::bare(&marks) {
+            let marks = self.with_numbers(picture, strip, marks)?;
+            return Ok(Reading::ordered(&marks, sure.max(read::sure(&marks))));
+        }
+        let Some(latin) = self.latin.as_mut() else {
+            return Ok(Reading::ordered(&marks, sure));
+        };
+        let again = latin.read(picture, strip)?;
+        // a line without Arabic letters is taken from the model that knows Latin best
+        let as_sure = read::sure(&again);
+        if as_sure >= sure - LATIN_BONUS {
+            return Ok(Reading::ordered(&again, as_sure));
+        }
+        Ok(Reading::ordered(&marks, sure))
+    }
+
+    /// Whether the page is upside down: its longest lines are read with little certainty, and from
+    /// the other end with much more. `page`: which way its text runs.
+    fn upside_down(
+        &mut self,
+        picture: &Picture,
+        read: &[(Strip, Reading)],
+        page: f32,
+    ) -> TractResult<bool> {
+        let mut longest: Vec<&(Strip, Reading)> = read.iter().collect();
+        longest.sort_by(|a, b| b.0.w.total_cmp(&a.0.w));
+        longest.truncate(ASKED);
+        if longest.is_empty() || sure(longest.iter().map(|(_, r)| r)) >= DOUBT {
+            return Ok(false);
+        }
+        let mut other = Vec::new();
+        for (strip, _) in &longest {
+            other.push(self.read(picture, strip.flipped())?);
+        }
+        Ok(turned_round(page, longest.iter().map(|(_, r)| r), &other))
+    }
+
+    /// The lines of text of `picture`, from the top down as the page lies. `screen`: it shows a
+    /// screen, on which nothing is turned.
+    pub fn recognize(&mut self, picture: &Picture, screen: bool) -> TractResult<Vec<Line>> {
+        let (strips, mut page) = self.finder.find(picture, screen)?;
+        let mut read = Vec::with_capacity(strips.len());
+        for strip in strips {
+            read.push((strip, self.read(picture, strip)?));
+        }
+        if !screen && self.upside_down(picture, &read, page)? {
+            for (strip, reading) in &mut read {
+                *strip = strip.flipped();
+                *reading = self.read(picture, *strip)?;
+            }
+            page += std::f32::consts::PI;
+        }
+        read.retain(|(_, r)| r.sure >= MIN_SURE && !r.text.trim().is_empty());
+        let right = from_the_right(&read);
+        let read = lay::in_order(read, page, right, |(strip, _)| *strip);
+        let line = |(strip, r): (Strip, Reading)| Line {
+            text: r.text,
+            places: r.places,
+            strip,
+            sure: r.sure,
+        };
+        Ok(read.into_iter().map(line).collect())
+    }
+}
+
+/// How sure these readings are, on the whole.
+fn sure<'a>(readings: impl ExactSizeIterator<Item = &'a Reading>) -> f32 {
+    let count = readings.len().max(1) as f32;
+    readings.map(|r| r.sure).sum::<f32>() / count
+}
+
+/// Whether the readings from the other end, `there`, say that a page that runs in the direction
+/// `page` lies the other way round than it was read, `here`.
+fn turned_round<'a>(
+    page: f32,
+    here: impl ExactSizeIterator<Item = &'a Reading>,
+    there: &[Reading],
+) -> bool {
+    let letters = there.iter().flat_map(|r| r.text.chars());
+    let said = letters.filter(|c| c.is_alphanumeric()).count();
+    // (a page on its side lies one way as likely as the other: there the surer reading is enough)
+    let side = page.cos().abs() < 0.5;
+    (side || said >= ENOUGH) && sure(there.iter()) > sure(here) + CLEARER
+}
+
+/// Whether the page is written from the right: more of its lines Arabic than Latin.
+fn from_the_right(read: &[(Strip, Reading)]) -> bool {
+    let side = |(_, r): &(Strip, Reading)| match r.text.chars().any(read::arabic_letter) {
+        true => Some(1i32),
+        false => r.text.chars().any(char::is_alphabetic).then_some(-1),
+    };
+    read.iter().filter_map(side).sum::<i32>() > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_belongs_to_the_side_most_of_its_lines_begin_on() {
+        let strip = Strip::upright(Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 9.0,
+            h: 1.0,
+        });
+        let page = |lines: &[&str]| -> Vec<(Strip, Reading)> {
+            let read = |text: &&str| Reading {
+                text: (*text).to_owned(),
+                places: Vec::new(),
+                sure: 0.9,
+            };
+            lines.iter().map(|text| (strip, read(text))).collect()
+        };
+        assert!(from_the_right(&page(&[
+            "\u{627}\u{644}\u{627}\u{633}\u{645}",
+            "19,90"
+        ])));
+        assert!(!from_the_right(&page(&["Name", "19,90"])));
+        assert!(!from_the_right(&page(&["\u{634}\u{627}\u{64a}", "Tea"])));
+    }
+    /// A screen with nothing but a clock on it was read upside down (`LS:EL`).
+    #[test]
+    fn a_few_signs_do_not_turn_a_page_round() {
+        let read = |lines: &[(&str, f32)]| -> Vec<Reading> {
+            let one = |(text, sure): &(&str, f32)| Reading {
+                text: (*text).to_owned(),
+                places: Vec::new(),
+                sure: *sure,
+            };
+            lines.iter().map(one).collect()
+        };
+        let clock = read(&[("13:57", 0.6)]);
+        let round =
+            |page: f32, there: &[(&str, f32)]| turned_round(page, clock.iter(), &read(there));
+        assert!(!round(0.0, &[("LS:EL", 0.9)]));
+        assert!(!round(0.0, &[("LS:EL", 0.9), ("OK", 0.9)]));
+        // a line of words does, when it is read much more surely
+        assert!(round(0.0, &[("Rechnung Nr. 4711", 0.9)]));
+        assert!(round(-0.1, &[("Rechnung", 0.9), ("Nr. 4711", 0.8)]));
+        assert!(!round(0.0, &[("Rechnung Nr. 4711", 0.65)]));
+        // neither side of a page that stands is the likelier one
+        assert!(round(std::f32::consts::FRAC_PI_2, &[("Seite 4", 0.9)]));
     }
 }

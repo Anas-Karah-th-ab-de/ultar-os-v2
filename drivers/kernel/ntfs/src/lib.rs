@@ -271,8 +271,11 @@ impl Volume {
         }
         let runs = Runs::of(&value, &mut stream)?;
         let data = if flags & 0x00FF == FLAG_LZNT1 {
-            let unit = u64::from(self.ntfs.cluster_size())
+            // the exponent is a byte of the disk: bits shifted out of the number left a unit of no
+            // bytes, and reading divided by it
+            let unit = 1u64
                 .checked_shl(u32::from(attribute.compression_unit_exponent()))
+                .and_then(|clusters| clusters.checked_mul(u64::from(self.ntfs.cluster_size())))
                 .filter(|u| attribute.compression_unit_exponent() > 0 && *u <= MAX_UNIT)
                 .ok_or(Error::Unsupported)?;
             Data::Packed(runs, unit)

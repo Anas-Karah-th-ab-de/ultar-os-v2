@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Secure Boot with own keys, TPM measurement and the loader's rollback floor in QEMU (OFFEN-PLAN P3.1, P3.3;
-# docs/integration/secure-boot.md, docs/integration/boot-ab.md):
+# docs/archiv/integration/secure-boot.md, docs/archiv/integration/boot-ab.md):
 #   Secure Boot (OVMF_CODE_4M.secboot.fd, own PK/KEK/db enrolled, no Microsoft keys): the db-signed loader starts
 #   and starts a kernel carrying Authenticode + start-image signature · an unsigned and a changed loader are
 #   refused by the firmware · a kernel without Authenticode is refused by the firmware · a kernel with
@@ -63,21 +63,25 @@ if [ -z "${KERN_LAB:-}" ]; then
   KERN_LAB=kernel/ultar-kern/target/verity-labor/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
 cp "$KERN_LAB" "$W/kernel-lab.efi"
-OUT=kernel/ultar-loader/target/x86_64-unknown-uefi/release
-# the RELEASE loader first (same output path as the laboratory loader below)
-bash scripts/build-loader.sh >"$W/build-loader-release.log" 2>&1 \
-  || { tail -20 "$W/build-loader-release.log"; echo "SECUREBOOT: FEHLER (release loader build)"; exit 1; }
-cp "$OUT/ultar-loader.efi" "$W/loader-release.efi"
-LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
-  || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
-cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
-(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe --bin tpm-fault --bin sb-auth) \
-  >>"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (tpm-probe build)"; exit 1; }
-cp "$OUT/tpm-probe.efi" "$W/tpm-probe.efi"
-cp "$OUT/tpm-fault.efi" "$W/tpm-fault.efi"
-cp "$OUT/sb-auth.efi" "$W/sb-auth.efi"
-cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
-MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+# LADER=<folder> with release.efi, labor.efi, tpm-probe.efi, tpm-fault.efi, sb-auth.efi (vorbau.sh lader): already built
+if [ -n "${LADER:-}" ]; then
+  cp "$LADER/release.efi" "$W/loader-release.efi"; cp "$LADER/labor.efi" "$W/loader-labor.efi"
+  cp "$LADER/tpm-probe.efi" "$LADER/tpm-fault.efi" "$LADER/sb-auth.efi" "$W/"
+else
+  OUT=kernel/ultar-loader/target/x86_64-unknown-uefi/release
+  # the RELEASE loader first (same output path as the laboratory loader below)
+  bash scripts/build-loader.sh >"$W/build-loader-release.log" 2>&1 \
+    || { tail -20 "$W/build-loader-release.log"; echo "SECUREBOOT: FEHLER (release loader build)"; exit 1; }
+  cp "$OUT/ultar-loader.efi" "$W/loader-release.efi"
+  LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
+    || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
+  cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
+  (cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe --bin tpm-fault --bin sb-auth) \
+    >>"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (tpm-probe build)"; exit 1; }
+  cp "$OUT/tpm-probe.efi" "$OUT/tpm-fault.efi" "$OUT/sb-auth.efi" "$W/"
+fi
+MK=${UVERITY_MK:-}
+[ -n "$MK" ] || { cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk; MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk; }
 KEYS=${SB_KEYS:-target/secureboot-lab}
 [ -f "$KEYS/db.key" ] || bash tools/secureboot/sb.sh lab-keys "$KEYS"
 # the release chain's Authenticode step on the host (medium with the release loader, encrypted test db key; B-07)
@@ -85,4 +89,8 @@ bash tools/release/test-authenticode.sh "$MK" "$W/kernel.efi" "$W/loader-release
   || { cat "$W/authenticode.log"; echo "SECUREBOOT: FEHLER (release chain, test-authenticode.sh)"; exit 1; }
 cat "$W/authenticode.log"
 
+# the reader of the anchor, here and on a real computer (tpmnv.py --geraet)
+if command -v swtpm >/dev/null; then
+  python3 tools/kern-test/tpmnv.py --selbsttest >"$W/tpmnv.log" 2>&1 || { cat "$W/tpmnv.log"; echo "SECUREBOOT: FEHLER (tpmnv.py --selbsttest)"; exit 1; }
+fi
 python3 tools/kern-test/secureboot.py "$W" "$MK" "$KEYS"

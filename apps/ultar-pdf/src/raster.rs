@@ -16,6 +16,13 @@ pub struct Buf {
     pub data: Vec<u8>,
 }
 
+/// Pixels taken out of a buffer (`None`: they lay beyond it).
+pub struct Part {
+    w: i32,
+    h: i32,
+    px: Vec<Option<(u8, u8, u8)>>,
+}
+
 /// A colour with its opacity (0–255).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
@@ -112,6 +119,47 @@ impl Buf {
                 let i = self.at(x, y);
                 for k in 0..3 {
                     self.data[i + k] = table[self.data[i + k] as usize];
+                }
+            }
+        }
+    }
+
+    /// White paper as it is shown.
+    pub fn paper(&self, night: bool) -> (u8, u8, u8) {
+        let v = if night { NIGHT_GROUND } else { 255 };
+        (v, v, v)
+    }
+
+    /// The pixels of a rectangle (what lies beyond the buffer is left black and unused).
+    pub fn part(&self, x0: i32, y0: i32, w: i32, h: i32) -> Part {
+        let (w, h) = (w.max(0), h.max(0));
+        let mut px = vec![None; w as usize * h as usize];
+        for y in (-y0).max(0)..h.min(self.h - y0) {
+            for x in (-x0).max(0)..w.min(self.w - x0) {
+                px[(y * w + x) as usize] = self.pixel(x0 + x, y0 + y);
+            }
+        }
+        Part { w, h, px }
+    }
+
+    /// Draws `part` stretched into the rectangle (x, y, width, height) over what is there: of
+    /// each channel the darker value counts, as ink on paper; in night mode the lighter one.
+    pub fn over(&mut self, (x0, y0, w, h): (i32, i32, i32, i32), part: &Part, night: bool) {
+        if w <= 0 || h <= 0 || part.px.is_empty() {
+            return;
+        }
+        for y in y0.max(0)..(y0 + h).min(self.h) {
+            let sy = (y - y0) as i64 * part.h as i64 / h as i64;
+            for x in x0.max(0)..(x0 + w).min(self.w) {
+                let sx = (x - x0) as i64 * part.w as i64 / w as i64;
+                let from = part.px.get((sy * part.w as i64 + sx) as usize);
+                let Some(Some(c)) = from.copied() else {
+                    continue;
+                };
+                let i = self.at(x, y);
+                for (k, v) in [c.2, c.1, c.0].into_iter().enumerate() {
+                    let old = self.data[i + k];
+                    self.data[i + k] = if night { old.max(v) } else { old.min(v) };
                 }
             }
         }
@@ -243,6 +291,35 @@ mod tests {
         b.blend(3, 3, 99, 99, Rgba(0, 0, 0, 255));
         assert_eq!(b.pixel(3, 3), Some((0, 0, 0)));
         assert_eq!(b.pixel(9, 9), None);
+    }
+
+    #[test]
+    fn a_part_is_laid_over_the_paper_larger_and_clipped() {
+        let mut b = Buf::new(8, 8, WHITE);
+        b.blend(1, 0, 2, 1, Rgba(0, 0, 0, 255));
+        // a white and a black pixel, partly beyond the edge
+        let part = b.part(0, -1, 2, 2);
+        b.blend(4, 6, 8, 8, Rgba(0, 0, 200, 255));
+        b.over((4, 4, 4, 4), &part, false);
+        assert_eq!(
+            b.pixel(4, 6),
+            Some((0, 0, 200)),
+            "white leaves what is there"
+        );
+        assert_eq!(b.pixel(6, 6), Some((0, 0, 0)), "black covers it");
+        assert_eq!(
+            b.pixel(6, 4),
+            Some((255, 255, 255)),
+            "what lay beyond the edge"
+        );
+        // night mode: the paper is dark, the ink light
+        let mut n = Buf::new(4, 1, Rgba(30, 30, 30, 255));
+        n.blend(0, 0, 1, 1, Rgba(220, 220, 220, 255));
+        let part = n.part(0, 0, 2, 1);
+        n.over((2, 0, 2, 1), &part, true);
+        assert_eq!(n.pixel(2, 0), Some((220, 220, 220)));
+        assert_eq!(n.pixel(3, 0), Some((30, 30, 30)));
+        assert_eq!((n.paper(true).0, n.paper(false).0), (NIGHT_GROUND, 255));
     }
 
     #[test]

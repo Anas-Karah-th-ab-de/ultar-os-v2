@@ -125,6 +125,109 @@ fn s24_unsigned_packages_are_a_task_with_its_button() {
     assert_eq!(inputs.facts, None, "no report: encryption stays unknown");
 }
 
+/// The row of the provider of time stamps, empty as delivered; its place on the page.
+fn provider_row(world: &Shared) -> usize {
+    let mut item = unsigned_row(false);
+    item.key = "privacy.time_stamp".into();
+    item.label = Text::key("settings.privacy.time_stamp.label");
+    item.description = Text::key("settings.privacy.time_stamp.desc");
+    let format = "web".to_owned();
+    item.kind = ItemKind::Text { format };
+    item.value = SettingValue::Text(String::new());
+    item.default = item.value.clone();
+    let mut w = world.borrow_mut();
+    let mut panels = w.panels.as_mut().expect("panels").iter_mut();
+    let privacy = panels.find(|p| p.id == "privacy").expect("privacy");
+    privacy.items.push(item);
+    privacy.items.len() - 1
+}
+
+/// A provider without TLS is taken, many have no other address – and the page says below the
+/// field what can happen then, in every language, until the address is another one. It is seen
+/// without scrolling, also where the field stood at the lower edge (phone).
+#[test]
+fn a_provider_without_tls_is_warned_about() {
+    let (desk, phone) = (
+        content_size(1440.0, 900.0),
+        ultar_ui::Size::new(360.0, 800.0),
+    );
+    let warns = |app: &mut App| {
+        let tr = app.ui.translator().clone();
+        let tree = app.ui.a11y_tree().into_iter();
+        let said = tree.flat_map(|n| [n.name, n.value]).flatten();
+        let said: Vec<String> = said.map(|l| l.resolve(&tr).into_owned()).collect();
+        let says = |key: &str| said.iter().any(|t| t.contains(&*tr.t(key)));
+        let title = says("app.settings.time_stamp.plain");
+        assert_eq!(title, says("app.settings.time_stamp.plain.sub"));
+        title
+    };
+    for (lang, size) in [(Lang::De, desk), (Lang::En, desk), (Lang::Ar, phone)] {
+        let world = world(false);
+        let index = provider_row(&world);
+        let mut app = app(&world, lang, ThemeKind::Light, size, "privacy");
+        assert!(!warns(&mut app), "{lang:?}: none is entered");
+        for (address, plain) in [
+            ("http://stamp.example/tsr", true),
+            ("https://stamp.example/tsr", false),
+            ("http://stamp.example/tsr", true),
+            ("", false),
+        ] {
+            let field = node(&app, Act::PanelItem(index));
+            app.ui.scroll_into_view(field).expect("scrolls");
+            app.ui.set_text(field, "").expect("text");
+            app.ui.focus(field).expect("focus");
+            type_text(&mut app, address);
+            key(&mut app, ultar_ui::event::Key::Enter);
+            let stored = format!("settings.set privacy.time_stamp=Text({address:?})");
+            assert_eq!(last(&world), stored);
+            assert_eq!(warns(&mut app), plain, "{lang:?}: {address:?}");
+            let Some((_, bar)) = app.view.warning.filter(|_| plain) else {
+                assert!(!plain, "{lang:?}: nothing to scroll to");
+                continue;
+            };
+            let page = app.view.main.expect("page");
+            let nodes = [page, node(&app, Act::PanelItem(index)), bar];
+            let [page, field, bar] = nodes.map(|n| app.ui.rect(n).expect("laid out"));
+            let seen = field.y >= page.y && bar.bottom() <= page.bottom();
+            assert!(seen, "{lang:?}: {page:?} {field:?} {bar:?}");
+            if let Ok(dir) = std::env::var("ULTAR_SETTINGS_OUT") {
+                let name = format!("f1-zeitstempel-http-{}.png", lang.code());
+                write_png(&std::path::Path::new(&dir).join(name), &mut app.ui);
+            }
+        }
+    }
+}
+
+/// The provider of time stamps for digital signatures (OFFEN-PLAN 11.3) is a field like any
+/// other: delivered empty, typed from left to right in every language, stored with Enter – also
+/// when it is there already, which is how the person enters it anew. `ULTAR_SETTINGS_OUT=<dir>`
+/// writes pictures of the page.
+#[test]
+fn the_provider_of_time_stamps_is_entered_on_the_privacy_page() {
+    let phone = ultar_ui::Size::new(360.0, 800.0);
+    for (lang, size) in [(Lang::De, content_size(1440.0, 900.0)), (Lang::Ar, phone)] {
+        let world = world(false);
+        let index = provider_row(&world);
+        let mut app = app(&world, lang, ThemeKind::Light, size, "privacy");
+        let field = node(&app, Act::PanelItem(index));
+        app.ui.scroll_into_view(field).expect("scrolls");
+        click(&mut app, field);
+        type_text(&mut app, "https://stamp.example/tsr");
+        if let Ok(dir) = std::env::var("ULTAR_SETTINGS_OUT") {
+            let name = format!("zeitstempel-{}-{}.png", lang.code(), size.w);
+            write_png(&std::path::Path::new(&dir).join(name), &mut app.ui);
+        }
+        key(&mut app, ultar_ui::event::Key::Enter);
+        let stored = "settings.set privacy.time_stamp=Text(\"https://stamp.example/tsr\")";
+        assert_eq!(last(&world), stored);
+        let field = node(&app, Act::PanelItem(index));
+        app.ui.focus(field).expect("focus");
+        key(&mut app, ultar_ui::event::Key::Enter);
+        let sets = log(&world).into_iter().filter(|l| l == stored).count();
+        assert_eq!(sets, 2, "{lang:?}: entered anew");
+    }
+}
+
 /// S25 (Settings part): only reported facts are proven.
 #[test]
 fn reported_facts_are_proven_and_only_those() {

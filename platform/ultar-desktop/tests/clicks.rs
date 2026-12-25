@@ -1,5 +1,5 @@
 //! Every click of CLICKS.md that belongs to the shell's surfaces, with its effect
-//! (DESKTOP-SPEC §2.2d): the table is read from `docs/ui/CLICKS.md`; an action of these
+//! (DESKTOP-SPEC §2.2d): the table is read from `docs/referenz/CLICKS.md`; an action of these
 //! boards without a check here – and without a reason why it belongs to another program –
 //! fails the test.
 
@@ -40,7 +40,7 @@ const ELSEWHERE: [(&str, &str); 3] = [
 ];
 
 fn actions() -> BTreeSet<(String, String)> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ui/CLICKS.md");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/referenz/CLICKS.md");
     let text = std::fs::read_to_string(path).unwrap();
     let mut board = String::new();
     let mut out = BTreeSet::new();
@@ -391,6 +391,7 @@ fn calendar(a: &str) -> bool {
                 }],
             },
             sender: format!("app.{app}"),
+            show: Default::default(),
         });
     }
     let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);

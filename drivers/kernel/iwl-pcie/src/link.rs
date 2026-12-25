@@ -42,6 +42,10 @@ impl Wlan {
     /// Authentisierung.
     pub fn connect(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
         self.begin(bssid)?;
+        // WPA3-Enterprise: `netd` verlangt den Schutz der Verwaltungsrahmen in seinem RSN-Element
+        if let Some(a) = self.ap.as_mut() {
+            a.mfp.on = rsn.is_some_and(frame::rsn_wants_mfp);
+        }
         let r = self.authenticate(bssid).and_then(|()| {
             self.note("authenticated");
             self.finish(ssid, rsn)
@@ -51,17 +55,20 @@ impl Wlan {
 
     /// Kanal, Link, Station und Warteschlangen für `bssid` einrichten (eine alte Verbindung endet).
     fn begin(&mut self, bssid: Mac) -> Result<(), String> {
+        self.host_stop();
         if self.ap.is_some() {
             self.disconnect(3);
         }
         // ein Trennen vor diesem Verbinden ist für den Aufrufer erledigt: sein Ereignis käme sonst nach
         // dem Verbinden an und sähe wie das Ende der neuen Verbindung aus
         self.events.retain(|e| !matches!(e, Event::Disconnected { .. }));
-        let bss = self.scan.iter().find(|b| b.bssid == bssid).cloned().ok_or("network not in the scan results")?;
+        let found = self.seen.list.iter().find(|b| b.bssid == bssid).cloned();
+        let bss = found.ok_or("network not in the scan results")?;
         let s = format!("connect {} channel {} ssid {:?}", crate::boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
         self.note(&s);
         let ht = crate::ht::offered(&bss);
         let (vht, vht_skipped) = crate::ht::offered_vht(&bss, ht.as_ref());
+        let (ht, vht) = self.as_allowed(bss.channel, ht, vht);
         let phy = ht.map_or((0, 0), |h| (h.width() as u8, h.ctrl_pos()));
         self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel), phy.0, phy.1))?;
         self.ap = Some(Ap { radio: crate::dev::Radio { ht, vht, vht_skipped, phy, ..Default::default() }, ..Ap::new(&bss) });
@@ -282,25 +289,8 @@ impl Wlan {
         if let Some(a) = self.ap.as_mut() {
             a.link = Some(l);
         }
-        self.stay_awake(bss);
+        self.power(false);
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid)).map(|_| ())
-    }
-
-    /// Die Station bleibt wach (wie Linux ohne Energiesparen): der Zugangspunkt hält keine Rahmen
-    /// für sie zurück, eingehende Verbindungen und Rundrufe (ARP) kommen sofort an. Dazu der
-    /// Abstand der Lebenszeichen nach dem Bakentakt. Lehnt die Firmware ab, bleibt die Verbindung.
-    fn stay_awake(&mut self, bss: &Bss) {
-        let keep_alive = ultar_iwl::power::keep_alive_s(bss.beacon_interval, bss.dtim_period());
-        let version = match crate::fw::MAC_POWER_VERSION.load(core::sync::atomic::Ordering::Relaxed) {
-            0 => None,
-            v => Some(v),
-        };
-        let c = ultar_iwl::power::mac_power_awake(keep_alive, version);
-        let s = match self.send(ultar_iwl::power::MAC_POWER, &c) {
-            Ok(_) => format!("power: always awake, keep-alive {keep_alive} s"),
-            Err(e) => format!("power: command refused ({e})"),
-        };
-        self.note(&s);
     }
 
     /// Den Zugangspunkt geschützt fragen, ob die Verbindung noch besteht (höchstens eine Frage zugleich).
@@ -358,8 +348,11 @@ impl Wlan {
             a.authorized = true;
             a.radio.opened_at = Some(crate::platform().now_ms());
         }
-        crate::dev::healthy();
+        crate::lauf::healthy();
         self.note("port open");
+        if self.local.wish.save_power {
+            self.power(true);
+        }
         Ok(())
     }
 
@@ -424,7 +417,7 @@ impl Wlan {
         // was noch im Umordnungspuffer wartet, gehört zur alten Verbindung und fällt weg
         self.rx_guard_reset();
         for s in core::mem::take(&mut self.dp.rx) {
-            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.tid));
+            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.sta, s.tid));
         }
         for (id, p) in teardown_steps(&ap, self.mac) {
             if let Err(e) = self.send(id, &p) {

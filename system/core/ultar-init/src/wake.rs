@@ -15,7 +15,9 @@
 //!   way, at most once in 30 s per topic). The woken service gets the value when the topic is
 //!   a retained one; an event of a topic that is not retained is gone before it listens.
 //! * `path:<absolute path>` – the path appears (a device is plugged in; looked at every 2 s).
-//!   A path that is there when the system starts counts as appearing.
+//!   A path that is there when the system starts counts as appearing. With `*` at its end
+//!   (`path:/media/*`, `path:/dev/ultar/hci*`) every entry of the folder that begins so counts,
+//!   each one by itself: a second drive wakes the service again.
 //! * `timer:<n>s|m|h` – every so often, counted from the start of the system and then from
 //!   each time the timer fired (10 s to 7 days).
 //!
@@ -47,6 +49,31 @@ pub enum Trigger {
     Timer(std::time::Duration),
 }
 
+/// Most entries of a folder that a `path:` trigger with `*` looks at.
+const MAX_ENTRIES: usize = 256;
+
+/// The paths a `path:` trigger names that are there now: itself, or with `*` at its end the
+/// entries of its folder that begin so.
+pub fn there(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let name = path.file_name().and_then(|name| name.to_str());
+    let Some(begin) = name.and_then(|name| name.strip_suffix('*')) else {
+        return path
+            .exists()
+            .then(|| path.to_path_buf())
+            .into_iter()
+            .collect();
+    };
+    let folder = path
+        .parent()
+        .and_then(|folder| std::fs::read_dir(folder).ok());
+    let begins = |entry: &std::fs::DirEntry| {
+        let name = entry.file_name();
+        name.to_str().is_some_and(|name| name.starts_with(begin))
+    };
+    let entries = folder.into_iter().flatten().take(MAX_ENTRIES);
+    (entries.flatten().filter(begins).map(|entry| entry.path())).collect()
+}
+
 /// Shortest and longest `timer:` (seconds).
 pub const TIMER_RANGE: std::ops::RangeInclusive<u64> = 10..=7 * 86_400;
 
@@ -64,13 +91,14 @@ fn interval(text: &str) -> Option<std::time::Duration> {
         .then(|| std::time::Duration::from_secs(seconds))
 }
 
-/// An absolute path without `.`/`..` parts, at most 255 bytes.
+/// An absolute path without `.`/`..` parts, at most 255 bytes; `*` only as its last character.
 fn plain_path(text: &str) -> Option<std::path::PathBuf> {
     use std::path::Component;
     let path = std::path::Path::new(text);
     let plain = text.len() <= 255
         && text.len() > 1
         && path.is_absolute()
+        && !text.strip_suffix('*').unwrap_or(text).contains('*')
         && (path.components().skip(1)).all(|c| matches!(c, Component::Normal(_)));
     plain.then(|| path.to_path_buf())
 }

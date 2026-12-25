@@ -1,7 +1,7 @@
 //! The `updates.*` settings of `settingsd` that the update service follows, and the
 //! administrator's ceiling from `/etc/ultar/update.conf` that bounds them.
 //!
-//! Settings are the one source the person sees (`docs/integration/settings-wiring.md`): the
+//! Settings are the one source the person sees (`docs/archiv/integration/settings-wiring.md`): the
 //! service reads them at start and on `settings.changed` and maps them onto its [`Policy`].
 //! The configuration file stays the administrator's ceiling – a setting cannot allow what the
 //! file forbids (`allow_automatic`, `allow_metered`, `channels`). Values that do not parse are
@@ -14,13 +14,16 @@ use crate::config::{ConfigError, ConfigErrorKind};
 use crate::manifest::valid_ident;
 use crate::policy::Policy;
 use ultar_bus::messages::settings::SettingValue;
+use ultar_i18n::tz;
 
 /// `updates.auto_system` – download and install system updates by itself.
 pub const AUTO_SYSTEM: &str = "updates.auto_system";
-/// `updates.window.from` – start of the daily install window (`HH:MM`, UTC).
+/// `updates.window.from` – start of the daily install window (`HH:MM` by the device's clock).
 pub const WINDOW_FROM: &str = "updates.window.from";
-/// `updates.window.until` – end of the daily install window (`HH:MM`, UTC).
+/// `updates.window.until` – end of the daily install window (`HH:MM` by the device's clock).
 pub const WINDOW_UNTIL: &str = "updates.window.until";
+/// `datetime.timezone.name` – the zone of the device's clock, by which the window goes.
+pub const ZONE: &str = "datetime.timezone.name";
 /// `updates.channel` – the update channel.
 pub const CHANNEL: &str = "updates.channel";
 /// `updates.metered` – automatic downloads may use a metered connection.
@@ -31,10 +34,11 @@ pub const OFFLINE_USB: &str = "updates.offline_usb";
 pub const NOTIFY: &str = "updates.notify";
 
 /// Every setting the service follows (read at start and on `settings.changed`).
-pub const KEYS: [&str; 7] = [
+pub const KEYS: [&str; 8] = [
     AUTO_SYSTEM,
     WINDOW_FROM,
     WINDOW_UNTIL,
+    ZONE,
     CHANNEL,
     METERED,
     OFFLINE_USB,
@@ -52,10 +56,12 @@ pub const MAX_CHANNELS: usize = 8;
 pub struct UpdateSettings {
     /// `updates.auto_system`.
     pub auto_system: bool,
-    /// `updates.window.from` as minutes of the day (UTC).
+    /// `updates.window.from` as minutes of the day by the clock of `zone`.
     pub window_from: u16,
-    /// `updates.window.until` as minutes of the day (UTC).
+    /// `updates.window.until` as minutes of the day by the clock of `zone`.
     pub window_until: u16,
+    /// `datetime.timezone.name`.
+    pub zone: String,
     /// `updates.channel`.
     pub channel: String,
     /// `updates.metered`.
@@ -72,6 +78,7 @@ impl Default for UpdateSettings {
             auto_system: true,
             window_from: 2 * 60,
             window_until: 5 * 60,
+            zone: tz::DEFAULT.to_string(),
             channel: "stable".to_string(),
             metered: false,
             offline_usb: true,
@@ -98,7 +105,7 @@ pub fn parse_time(text: &str) -> Option<u16> {
 pub fn policy_relevant(key: &str) -> bool {
     matches!(
         key,
-        AUTO_SYSTEM | WINDOW_FROM | WINDOW_UNTIL | CHANNEL | METERED
+        AUTO_SYSTEM | WINDOW_FROM | WINDOW_UNTIL | ZONE | CHANNEL | METERED
     )
 }
 
@@ -128,6 +135,10 @@ impl UpdateSettings {
                 .and_then(parse_time)
                 .map(|v| self.window_until = v)
                 .is_some(),
+            ZONE => text(value)
+                .filter(|t| tz::valid(t))
+                .map(|t| self.zone = t.to_string())
+                .is_some(),
             CHANNEL => text(value)
                 .filter(|t| CHANNELS.contains(t))
                 .map(|t| self.channel = t.to_string())
@@ -145,6 +156,7 @@ impl UpdateSettings {
         Policy {
             automatic: self.auto_system && ceiling.allow_automatic,
             window: Some((self.window_from, self.window_until)),
+            zone: self.zone.clone(),
             channel: ceiling.channel(&self.channel),
             allow_metered: self.metered && ceiling.allow_metered,
             rate_limit_kib: base.rate_limit_kib,
@@ -242,7 +254,7 @@ mod tests {
         assert!(s.auto_system && s.offline_usb && s.notify);
         assert!(!s.metered);
         assert_eq!((s.window_from, s.window_until), (120, 300));
-        assert_eq!(s.channel, "stable");
+        assert!(s.channel == "stable" && s.zone == "Asia/Damascus");
     }
 
     #[test]
@@ -251,12 +263,13 @@ mod tests {
         assert!(s.take(AUTO_SYSTEM, &flag(false)));
         assert!(s.take(WINDOW_FROM, &text("23:30")));
         assert!(s.take(WINDOW_UNTIL, &text("04:15")));
+        assert!(s.take(ZONE, &text("Europe/Berlin")));
         assert!(s.take(CHANNEL, &text("preview")));
         assert!(s.take(METERED, &flag(true)));
         assert!(s.take(OFFLINE_USB, &flag(false)));
         assert!(s.take(NOTIFY, &flag(false)));
         assert_eq!((s.window_from, s.window_until), (1410, 255));
-        assert_eq!(s.channel, "preview");
+        assert!(s.channel == "preview" && s.zone == "Europe/Berlin");
         assert!(!s.auto_system && s.metered && !s.offline_usb && !s.notify);
         // Wrong types, out-of-range times, an unknown channel and a foreign key: refused,
         // the last good value stays.
@@ -266,6 +279,8 @@ mod tests {
             (WINDOW_FROM, text("2:00")),
             (WINDOW_UNTIL, text("12:60")),
             (WINDOW_UNTIL, flag(true)),
+            (ZONE, text("../etc/shadow")),
+            (ZONE, text("")),
             (CHANNEL, text("beta")),
             (CHANNEL, text("../x")),
             (METERED, SettingValue::Integer(1)),
@@ -277,7 +292,7 @@ mod tests {
         }
         assert!(!s.auto_system && s.metered);
         assert_eq!((s.window_from, s.window_until), (1410, 255));
-        assert_eq!(s.channel, "preview");
+        assert!(s.channel == "preview" && s.zone == "Europe/Berlin");
     }
 
     #[test]
@@ -302,6 +317,7 @@ mod tests {
             auto_system: false,
             window_from: 1380,
             window_until: 300,
+            zone: "Europe/Berlin".into(),
             channel: "preview".into(),
             metered: true,
             ..UpdateSettings::default()
@@ -309,7 +325,7 @@ mod tests {
         let p = s.policy(&base, &Ceiling::default());
         assert!(!p.automatic);
         assert_eq!(p.window, Some((1380, 300)));
-        assert_eq!(p.channel, "preview");
+        assert!(p.channel == "preview" && p.zone == "Europe/Berlin");
         assert!(p.allow_metered);
         assert_eq!(p.rate_limit_kib, 512, "the rate limit is not on the page");
         assert!(p.validate().is_ok());
@@ -365,11 +381,10 @@ mod tests {
 
     #[test]
     fn only_policy_keys_are_relevant() {
-        for key in [AUTO_SYSTEM, WINDOW_FROM, WINDOW_UNTIL, CHANNEL, METERED] {
-            assert!(policy_relevant(key), "{key}");
+        for key in KEYS {
+            let steers_only = [OFFLINE_USB, NOTIFY].contains(&key);
+            assert_eq!(policy_relevant(key), !steers_only, "{key}");
         }
-        for key in [OFFLINE_USB, NOTIFY, "updates.auto_apps"] {
-            assert!(!policy_relevant(key), "{key}");
-        }
+        assert!(!policy_relevant("updates.auto_apps"));
     }
 }

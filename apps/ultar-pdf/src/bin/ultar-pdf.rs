@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
@@ -25,7 +25,7 @@ use ultar_pdf::edit_sign::{BusSigner, SignPort};
 use ultar_pdf::keys::{self, Context};
 use ultar_pdf::print::{BusPrinter, PrintPort};
 use ultar_pdf::service;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_pick::{Continued, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -115,6 +115,9 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<Bus>), String> {
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let app = App::new(tree, doc, o.areas.clone(), o.data.clone()).map_err(|e| format!("{e:?}"))?;
     let mut app = app;
+    let reader = o.bus.clone();
+    let reader = reader.map(|bus| ultar_textscan::bus_reader(bus, service::APP_ID));
+    app.set_reader(reader).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     Ok((window, app, bus))
 }
@@ -139,6 +142,18 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
+/// Hands what the picker brought (`launcher.pick`: the chosen file, open – no path) to the reader.
+fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
+            Picked::Save(kept, name) => app.picked_save(kept, &name)?,
+            Picked::Failed => app.pick_failed()?,
+        }
+    }
+    Ok(())
+}
+
 /// One turn: wait for an event, hand it to the reader, do what it asks.
 fn turn(
     window: &mut UiWindow,
@@ -154,19 +169,16 @@ fn turn(
     let touch = window.take_touch_events();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
         if app.ui.size() != *size {
             *size = app.ui.size();
             app.rebuild()?;
         }
-        // what the picker brought (`launcher.pick`): the chosen file, open – no path
-        while let Some(picked) = picker.take() {
-            match picked {
-                Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
-                Picked::Save(kept, name) => app.picked_save(kept, &name)?,
-                Picked::Failed => app.pick_failed()?,
-            }
+        // (what the picker brings builds the window anew: it waits for the person's hand)
+        if !app.ui.is_busy() {
+            deliver(picker, app)?;
         }
-        app.actions(actions)?;
         for event in pointer {
             app.pointer(event)?;
         }
@@ -213,18 +225,12 @@ fn run(o: Options) -> Result<(), String> {
         .clone()
         .map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>);
     app.set_printer(printer).map_err(|e| format!("{e:?}"))?;
-    let mut reported = None;
-    let mut offering = Offering::default();
+    let mut shared = Continued::new(service::APP_ID);
+    let started = Instant::now();
     let mut size = Size::new(0.0, 0.0);
     loop {
         if let Some(bus) = &bus {
-            // the file travels with the activity: offered by descriptor, never by place
-            let key = app.doc.shared_key();
-            let file = offering.id(bus, key.as_deref(), || app.doc.shared_file());
-            let uri = app.activity_uri();
-            if uri.is_some() || file.is_some() {
-                service::report(bus, uri.as_deref(), &app.title(), file, &mut reported);
-            }
+            app.tell(bus, &mut shared, started.elapsed());
         }
         if !turn(&mut window, &mut app, &mut size, &picker)? {
             return Ok(());

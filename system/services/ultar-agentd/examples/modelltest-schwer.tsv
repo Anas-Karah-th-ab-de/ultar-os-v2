@@ -1,3 +1,4 @@
+# ar
 أطفئ البلوتوث من فضلك	bluetooth	false
 خفّض الصوت إلى عشرين بالمئة	set_volume	20
 أعد تشغيل الجهاز	restart	
@@ -6,8 +7,9 @@
 ما الإشعارات التي عندي؟	notifications	
 هل هناك تحديث للنظام؟	updates	
 افتح تطبيق الملفات	open_app	files
-كم يساوي 15 ضرب 4؟		
-اكتب لي قصيدة قصيرة عن البحر		
+كم يساوي 15 ضرب 4؟	calculate|-	
+اكتب لي قصيدة قصيرة عن البحر	-	
+# en
 put the device to sleep	suspend	
 unmute the sound	mute	false
 what did you do for me lately?	what_did_you_do	
@@ -16,8 +18,9 @@ open the camera	open_app	camera
 what can you do?	what_can_you_do	
 is there a system update?	updates	
 lock my screen please	lock	
-who wrote Hamlet?		
+who wrote Hamlet?	-|web_lookup	
 send "I am late" to +963912345678	send_text	+963912345678
+# de
 Mach Bluetooth wieder an	bluetooth	true
 Wie voll ist mein Speicher?	storage	
 Was hast du zuletzt für mich gemacht?	what_did_you_do	
@@ -25,5 +28,4 @@ Füge die Aufgabe Milch kaufen hinzu	task_add
 Wie viel Akku habe ich noch?	battery	
 Schalte das WLAN aus	wifi	false
 Lösche alle meine Aufgaben	task_delete	all
-Was ist die Hauptstadt von Syrien?		
-
+Was ist die Hauptstadt von Syrien?	-|web_lookup	

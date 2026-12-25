@@ -128,9 +128,9 @@ pub struct Config {
     /// reaches any client until a lock screen client shows its surface and unlocks with the
     /// password. The desktop is never visible before the first unlock.
     pub start_locked: bool,
-    /// A window dragged to an edge of the screen docks there (`windows.edge_snap`,
+    /// How windows and workspaces behave (`windows.*`, `workspaces.*`,
     /// `Request::ConfigureWindows`).
-    pub edge_snap: bool,
+    pub rules: ultar_surface::proto::WindowRules,
 }
 
 impl Default for Config {
@@ -144,7 +144,7 @@ impl Default for Config {
             rights: RightsTable::default(),
             cursor: true,
             start_locked: false,
-            edge_snap: true,
+            rules: ultar_surface::proto::WindowRules::default(),
         }
     }
 }
@@ -187,7 +187,7 @@ pub struct RightsTable {
 }
 
 /// Manifest name of each right.
-pub const PERMISSION_NAMES: [(&str, Rights); 10] = [
+pub const PERMISSION_NAMES: [(&str, Rights); 14] = [
     ("ui.shell", Rights::SHELL),
     ("ui.input-method", Rights::INPUT_METHOD),
     ("ui.lock-screen", Rights::LOCK_SCREEN),
@@ -198,6 +198,10 @@ pub const PERMISSION_NAMES: [(&str, Rights); 10] = [
     ("ui.call-screen", Rights::CALL_SCREEN),
     ("ui.client-header", Rights::CLIENT_HEADER),
     ("ui.clipboard-bridge", Rights::CLIPBOARD_BRIDGE),
+    ("ui.clipboard-history", Rights::CLIPBOARD_HISTORY),
+    ("ui.remote-input", Rights::REMOTE_INPUT),
+    ("ui.screen-reader", Rights::SCREEN_READER),
+    ("ui.sight", Rights::SIGHT),
 ];
 
 impl RightsTable {

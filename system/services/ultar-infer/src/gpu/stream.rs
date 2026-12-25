@@ -13,8 +13,8 @@
 
 use std::time::Instant;
 
-use super::model::{GpuModel, Key, Opts, Out, ADV_POS, MAXN};
-use super::spec::{Mtp, SpecStats};
+use super::model::{GpuModel, Key, Opts, Out, ADV_POS, WIDE};
+use super::spec::{Gate, Mtp, SpecStats, GATE};
 use crate::gguf::Gguf;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, VkError, VkResult, Weights};
 
@@ -105,30 +105,30 @@ struct Mark {
     ple: Option<Buffer>,
 }
 
-/// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ein
-/// Vielfaches der Blöcke des Modells (`MAXN`), damit genau dieselben Blöcke gerechnet werden wie am Stück.
-pub const ASK_EVERY: usize = 4 * MAXN as usize;
+/// So viele Prompt-Token werden höchstens am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ganze
+/// Blöcke des Modells für rund eine Sekunde (`GpuModel::ask_every`), damit dieselben gerechnet werden wie am Stück.
+pub const ASK_EVERY: usize = WIDE as usize;
 
 /// Argmax nach dem Einlesen, dazu die Logits, wenn es nicht zugelassen ist
 type Read = (u32, Option<Vec<f32>>);
 
-/// `from..to` in Stücken von höchstens [`ASK_EVERY`]
-fn pieces(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
+/// `from..to` in Stücken von höchstens `most`
+fn pieces(from: usize, to: usize, most: usize) -> impl Iterator<Item = (usize, usize)> {
     (from..to)
-        .step_by(ASK_EVERY)
-        .map(move |a| (a, (a + ASK_EVERY).min(to)))
+        .step_by(most)
+        .map(move |a| (a, (a + most).min(to)))
 }
 
-/// `feed` für jedes Stück von `from..to`, solange vor jedem noch jemand wartet; das Ergebnis des
+/// `feed` für jedes Stück von `from..to` (höchstens `most`), solange vor jedem noch jemand wartet; das Ergebnis des
 /// letzten (`none`: es gab keins), `None`: niemand wartet mehr, das Stück davor war das letzte
 fn in_pieces<T, E>(
-    (from, to): (usize, usize),
+    (from, to, most): (usize, usize, usize),
     none: T,
     wanted: &mut dyn FnMut() -> bool,
     mut feed: impl FnMut(usize, usize) -> Result<T, E>,
 ) -> Result<Option<T>, E> {
     let mut last = none;
-    for (a, b) in pieces(from, to) {
+    for (a, b) in pieces(from, to, most) {
         if !wanted() {
             return Ok(None);
         }
@@ -175,7 +175,7 @@ impl<'a> Session<'a> {
             let mut t = Mtp::new(&m, w, so.draft.min(kmax), m.n_vocab)?;
             t.adaptive = true;
             // gemessen nur fuer Qwen3.6; bei Qwen4 bleibt es bei hoechstens einem Entwurf
-            t.gate = (g.arch() == "qwen35moe").then_some(super::spec::GATE);
+            t.gate = (g.arch() == "qwen35moe").then_some(GATE);
             Some(t)
         } else {
             None
@@ -186,6 +186,13 @@ impl<'a> Session<'a> {
             seq: Vec::new(),
             mark: None,
         })
+    }
+
+    /// Länge der Entwürfe nach ihrer Sicherheit (so im Dienst) oder (`None`) nach den zuletzt angenommenen
+    pub fn set_gate(&mut self, gate: Option<Gate>) {
+        if let Some(t) = self.mtp.as_mut() {
+            t.gate = gate;
+        }
     }
 
     /// Entwurfskopf über ein Teilvokabular (schnellere Entwürfe, Ausgabe unverändert)
@@ -332,9 +339,8 @@ impl<'a> Session<'a> {
         Ok(0)
     }
 
-    /// prompt[from..to] einspeisen; liefert das Argmax nach dem letzten Prompt-Token (wenn `to` das Ende ist)
-    /// und die Logits dazu, wenn `keep` das Argmax nicht annimmt. In Stücken von [`ASK_EVERY`] Token; will
-    /// davor niemand mehr die Antwort, endet es dort mit `None`. `seq` ist immer, was eingespeist ist.
+    /// prompt[from..to] in Stücken einspeisen; liefert das Argmax am Ende des Prompts und die Logits dazu, wenn `keep`
+    /// es nicht annimmt, und `None`, wenn vor einem Stück niemand mehr wartet. `seq` ist, was eingespeist ist.
     fn prefill(
         &mut self,
         prompt: &[u32],
@@ -342,7 +348,8 @@ impl<'a> Session<'a> {
         keep: &dyn Fn(u32) -> bool,
         wanted: &mut dyn FnMut() -> bool,
     ) -> VkResult<Option<Read>> {
-        in_pieces((from, to), (0, None), wanted, |a, b| {
+        let span = (from, to, self.m.ask_every());
+        in_pieces(span, (0, None), wanted, |a, b| {
             let read = self.prefill_piece(prompt, (a, b), keep)?;
             self.seq.truncate(a);
             self.seq.extend_from_slice(&prompt[a..b]);
@@ -363,7 +370,7 @@ impl<'a> Session<'a> {
             }
             None => {
                 self.m.b.io.st.write(0, &[from as u32])?;
-                let a = self.m.prefill(&prompt[from..to], 16)?;
+                let a = self.m.prefill(&prompt[from..to], WIDE)?;
                 let l = if to == prompt.len() && !keep(a) {
                     Some(self.m.logits(0)?)
                 } else {

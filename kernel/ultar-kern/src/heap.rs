@@ -24,6 +24,8 @@ use core::ptr::NonNull;
 use core::sync::atomic::{AtomicU64, Ordering};
 use linked_list_allocator::Heap;
 
+pub mod inherit;
+
 /// Requests of at least this size (with header) are page runs.
 pub const LARGE: usize = 64 * 1024;
 const HEADER: usize = 16;
@@ -148,7 +150,8 @@ pub fn fallible<R, E>(f: impl FnOnce() -> Result<R, E>) -> Result<R, E> {
 /// Run `f` – the undo of a change that failed half way (a directory made for a `rename` whose second
 /// step failed) – with nothing refused: its requests are forced even inside [`fallible`], and no
 /// injected refusal reaches it (`zuteilfehler.rs`). An undo that failed in turn for want of memory left
-/// the half-made change behind (a second directory nobody asked for – found by zuteilfehler.sh).
+/// the half-made change behind (a second directory nobody asked for – found by zuteilfehler.sh). The same
+/// for a page of a process that the kernel must write (`proc::exit_thread`).
 pub fn undo<R>(f: impl FnOnce() -> R) -> R {
     crate::percpu::me().undo += 1;
     let r = f();

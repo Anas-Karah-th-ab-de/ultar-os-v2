@@ -10,19 +10,18 @@ pub use super::bus_map::{
 #[path = "bus_load.rs"]
 mod load;
 
-use super::bus_topics::store_uri;
+use super::bus_topics::{store_uri, SignTopics};
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::agent::Answer;
+use ultar_bus::messages::agent_words;
+use ultar_bus::messages::mesh_view::ViewStop;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
-use ultar_bus::messages::security::SecurityFacts;
-use ultar_bus::messages::sensor::CameraUse;
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
@@ -68,50 +67,19 @@ struct Topics {
     others: super::bus_topics::Others,
 }
 
-/// What the signs are built from (system services only, rule R8).
-struct SignTopics {
-    mic: Option<TypedSubscription<MicState>>,
-    camera: Option<TypedSubscription<CameraUse>>,
-    view: Option<TypedSubscription<ViewState>>,
-    facts: Option<TypedSubscription<SecurityFacts>>,
-}
-
-impl SignTopics {
-    fn poll(&self, signs: &mut crate::model::signs::Signs) -> bool {
-        let mut any = false;
-        while let Some(m) = next(&self.mic) {
-            signs.mic = m;
-            any = true;
-        }
-        while let Some(c) = next(&self.camera) {
-            signs.set_camera(c);
-            any = true;
-        }
-        while let Some(v) = next(&self.view) {
-            signs.view = v;
-            any = true;
-        }
-        while let Some(f) = next(&self.facts) {
-            signs.facts = Some(f);
-            any = true;
-        }
-        any
-    }
-}
-
 /// An answer of the network service, from the thread that waited for it.
 enum NetAnswer {
     /// `net.networks` (`None`: no list) and `net.known`.
     Networks(Option<Vec<NetworkInfo>>, Vec<String>),
     /// `net.join` for a network (`None`: no answer).
     Joined(String, Option<JoinOutcome>),
-    /// The helper's answer to the handbook's question (`None`: it could not be asked).
-    Helper(Option<ultar_bus::Text>),
+    /// The helper's answer to this request (`None`: it could not be asked).
+    Helper(String, Option<Answer>),
 }
 
 /// The shell's bus connection.
 pub struct Link {
-    client: Client,
+    pub(super) client: Client,
     topics: Topics,
     /// `display.<id>.brightness` of the phone's panel, once the settings service named it.
     brightness: Option<String>,
@@ -119,6 +87,8 @@ pub struct Link {
     zone: String,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
+    /// `shell.person` as last told: whose home screen this is (the lock screen waits for it).
+    person: Kept<ShellPerson>,
     /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
     look: super::look::Follow,
     /// Answers of the network service that took their time.
@@ -150,12 +120,7 @@ impl Link {
             modem: client.subscribe().ok(),
             wifi: client.subscribe().ok(),
             vpn: client.subscribe().ok(),
-            signs: SignTopics {
-                mic: client.subscribe().ok(),
-                camera: client.subscribe().ok(),
-                view: client.subscribe().ok(),
-                facts: client.subscribe().ok(),
-            },
+            signs: SignTopics::subscribe(&client),
             others: super::bus_topics::Others::subscribe(&client),
         };
         let (net_tx, net_rx) = channel();
@@ -165,6 +130,7 @@ impl Link {
             brightness: None,
             zone: super::tz::DEFAULT.into(),
             shown: Kept::default(),
+            person: Kept::default(),
             look: super::look::Follow::default(),
             net_tx,
             net_rx,
@@ -177,6 +143,17 @@ impl Link {
     pub fn show(&mut self, windows: &[ShellWindow]) {
         self.shown
             .set(&self.client, super::bus_map::shown_apps(windows));
+    }
+
+    /// The first picture for `user` (`None`: nobody) is drawn: the lock may lift for them.
+    pub fn drawn_for(&mut self, user: &Option<String>) {
+        let user = user.clone();
+        self.person.set(&self.client, ShellPerson { user });
+    }
+
+    /// The accounts that were removed, when that was said anew.
+    pub fn removed(&self) -> Vec<String> {
+        self.topics.others.removed()
     }
 
     /// The time zone's name.
@@ -194,7 +171,7 @@ impl Link {
 
     /// Today's next appointment; `true` when it has to be asked again: nobody offers the calendar
     /// yet, or the shell does not know the date yet.
-    fn load_next(&self, m: &mut Mobile) -> bool {
+    fn load_next(&self, m: &mut Mobile, tr: &Translator) -> bool {
         let Some(now) = m.now else { return true };
         let date = calendar::Date {
             year: u16::try_from(now.date.year()).unwrap_or(0),
@@ -203,8 +180,7 @@ impl Link {
         };
         match self.client.call(&calendar::Day { date }, CALL) {
             Ok(r) => {
-                let minute = u16::from(now.hour) * 60 + u16::from(now.minute);
-                m.status.next = next_of(&r.events, minute);
+                m.status.next = next_of(&r.events, now.minute_of_day(), tr);
                 false
             }
             Err(e) => matches!(e, BusError::Remote(ErrorCode::UnknownService)),
@@ -215,6 +191,7 @@ impl Link {
     pub fn poll(&mut self, m: &mut Mobile, tr: &Translator) -> bool {
         // told again where a restarted broker does not have it (one comparison otherwise)
         self.shown.flush(&self.client);
+        self.person.flush(&self.client);
         let mut changed = self.ask_again(m, tr);
         let t = &self.topics;
         while let Some(n) = next(&t.net) {
@@ -255,7 +232,7 @@ impl Link {
         changed |= self.poll_notes(m, tr);
         changed |= self.poll_settings(m);
         if next(&self.topics.calendar).is_some() {
-            self.load_next(m);
+            self.load_next(m, tr);
             changed = true;
         }
         changed
@@ -275,9 +252,17 @@ impl Link {
                 NetAnswer::Joined(ssid, outcome) => {
                     m.wifi.joined(&ssid, outcome);
                 }
-                NetAnswer::Helper(text) => {
-                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
-                    m.status.assistant.question.answer = Some(words);
+                NetAnswer::Helper(asked, answer) => {
+                    let question = &mut m.status.assistant.question;
+                    if question.sent && question.answer.is_none() && question.text == asked {
+                        let say = |t: &ultar_bus::Text| {
+                            super::bus_map::text_of(t, tr).unwrap_or_default()
+                        };
+                        let parts = answer.map(|a| agent_words::parts(&a.text, &say));
+                        question.answer = Some(parts);
+                    } else {
+                        m.status.helper.answered(&asked, answer);
+                    }
                 }
             }
         }
@@ -311,22 +296,29 @@ impl Link {
                 (POWER_MODE, settings::SettingValue::Text(v)) => {
                     m.quick.set(Toggle::Saver, v == "saver");
                 }
-                // theme, accent, text size, pack: everything is drawn again
-                (k, v) if ultar_look::keys::is_followed(k) => changed = self.follow_look(k, v),
+                (ZONE, settings::SettingValue::Text(zone)) => {
+                    self.zone.clone_from(zone);
+                    self.write_again();
+                }
+                // language, theme, accent, text size, pack: everything is drawn again
+                (k, v) if super::look::follows(k) => changed = self.follow_look(k, v),
                 (k, settings::SettingValue::Integer(v))
                     if Some(k) == self.brightness.as_deref() =>
                 {
                     m.quick.brightness = (*v).clamp(0, 100) as u8;
                 }
-                _ => changed = false,
+                (k, v) => changed = m.status.helper.setting(k, v),
             }
         }
         changed
     }
 
-    /// The theme of the start flag, until the settings service says which is in effect.
-    pub fn start_theme(&mut self, theme: ultar_ui::tokens::ThemeKind) {
+    /// The person's look and language as the settings service says them; until it does, the
+    /// theme of the start flag.
+    pub fn start_look(&mut self, theme: ultar_ui::tokens::ThemeKind) -> &super::look::Follow {
         self.look = super::look::Follow::starting(theme);
+        self.look.read(&self.client);
+        &self.look
     }
 
     /// The person's look as last told.
@@ -334,10 +326,14 @@ impl Link {
         &self.look
     }
 
-    /// Takes one setting of the look (`ultar-look`); a new theme pack holds for this program
-    /// from the next frame on. `true` when the look changed.
+    /// Takes one setting of the look (`ultar-look`) or of how the person reads; a new theme
+    /// pack holds for this program from the next frame on. `true` when it changed.
     fn follow_look(&mut self, key: &str, value: &settings::SettingValue) -> bool {
-        self.look.apply(key, value)
+        let changed = self.look.apply(key, value);
+        if changed && !ultar_look::keys::is_followed(key) {
+            self.write_again();
+        }
+        changed
     }
 
     /// Asks for the networks around and the saved ones, off the loop (a scan takes seconds).
@@ -372,36 +368,32 @@ impl Link {
         });
     }
 
-    /// Carries out one effect (best effort).
-    pub fn run(&self, effect: &Effect) {
+    /// Carries out one effect (best effort); `token`: the sign of the tap, for an app's window.
+    pub fn run(&self, effect: &Effect, token: Option<u64>) {
         let c = &self.client;
         let _ = match effect {
-            Effect::Launch(id) => self.start(id, None),
+            Effect::Launch(id) => self.start(id, None, token),
             Effect::Settings(page) => {
                 let uri = page.map(|p| format!("settings://{p}"));
-                self.start("org.ultar.settings", uri)
+                self.start("org.ultar.settings", uri, token)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
-            Effect::Camera => self.start("org.ultar.camera", None),
+            Effect::Close(id) => self.close(id),
+            Effect::Camera => self.start("org.ultar.camera", None, token),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
                 .map(|_| ()),
-            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
+            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone()), token),
             Effect::Store(app, remove) => {
-                self.start("org.ultar.store", Some(store_uri(app, *remove)))
+                self.start("org.ultar.store", Some(store_uri(app, *remove)), token)
             }
-            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
-            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
+            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into()), token),
+            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None, token),
             Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
             Effect::AskHelper(text) => self.ask(text),
+            e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
+                super::bus_helper::run(c, e);
+                Ok(())
+            }
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),
@@ -409,7 +401,7 @@ impl Link {
             },
             Effect::Volume(v) => c.call(&audio::SetVolume { percent: *v }, CALL).map(|_| ()),
             Effect::Dismiss(id) => c.call(&notify::Dismiss { id: *id }, CALL).map(|_| ()),
-            Effect::Invoke(id, action) => {
+            Effect::Invoke(id, action, _) => {
                 let invoke = notify::Invoke {
                     id: *id,
                     action: action.clone(),
@@ -426,12 +418,36 @@ impl Link {
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
             | Effect::Theme(_)) => self.run_quick(e),
-            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
-            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
-            Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
+            Effect::ViewStop => c.call(&ViewStop {}, MESH_CALL).map(|_| ()),
+            e @ (Effect::Restart | Effect::PowerOff | Effect::LockNow | Effect::SignOut) => {
+                self.leave(e)
+            }
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The person closed an app in the overview.
+    fn close(&self, id: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(id).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
+    }
+
+    /// The effects of the power menu.
+    fn leave(&self, effect: &Effect) -> Result<(), ultar_bus::BusError> {
+        let c = &self.client;
+        match effect {
+            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
+            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
+            Effect::SignOut => {
+                super::bus_topics::sign_out(c.clone());
+                Ok(())
+            }
+            _ => c.call(&lock::Lock {}, CALL).map(|_| ()),
+        }
     }
 
     /// The effects of the Wi-Fi list and the theme tile.
@@ -471,6 +487,7 @@ impl Link {
         };
         let set = mesh::SetActivity {
             activity: Some(activity),
+            window: None,
         };
         self.client.call(&set, MESH_CALL).ok()?;
         // the person asked to hand over: the launcher lets an offered file go, once
@@ -480,11 +497,16 @@ impl Link {
             .ok()
     }
 
-    fn start(&self, app: &str, uri: Option<String>) -> Result<(), ultar_bus::BusError> {
+    fn start(
+        &self,
+        app: &str,
+        uri: Option<String>,
+        token: Option<u64>,
+    ) -> Result<(), ultar_bus::BusError> {
         let start = launcher::Start {
             app: launcher_id(app).to_owned(),
             role: launcher::Role::Ui,
-            activation_token: None,
+            activation_token: token,
             uri,
             new_window: false,
         };
@@ -499,11 +521,11 @@ impl Link {
         self.client.call(&set, CALL).map(|_| ())
     }
 
-    /// The handbook's question to the helper, off the loop; the answer comes as a [`NetAnswer`].
+    /// A request to the helper, off the loop; the answer comes as a [`NetAnswer`].
     fn ask(&self, text: &str) -> Result<(), ultar_bus::BusError> {
-        let tx = self.net_tx.clone();
-        let done = move |a| {
-            let _ = tx.send(NetAnswer::Helper(a));
+        let (tx, asked) = (self.net_tx.clone(), text.to_owned());
+        let done = move |answer| {
+            let _ = tx.send(NetAnswer::Helper(asked, answer));
         };
         super::bus_topics::ask(self.client.clone(), text.to_owned(), done);
         Ok(())
@@ -531,8 +553,7 @@ impl Link {
                 .map(|_| ()),
             Toggle::Torch => c.call(&power::Torch { on: Some(on) }, CALL).map(|_| ()),
             Toggle::Mesh => c.call(&mesh::SetEnabled { enabled: on }, CALL).map(|_| ()),
-            // the theme goes through `Effect::Theme` (ultar-look), never as a switch
-            Toggle::Dark => Ok(()),
+            Toggle::Dark => Ok(()), // goes through `Effect::Theme` (ultar-look), never as a switch
         }
     }
 }

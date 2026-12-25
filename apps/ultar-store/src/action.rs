@@ -1,6 +1,6 @@
 //! The actions of the Store (APP-RULES §2 `action.rs`).
 //!
-//! The names match the `data-act` values of the boards (docs/ui/CLICKS.md);
+//! The names match the `data-act` values of the boards (docs/referenz/CLICKS.md);
 //! `id()` returns exactly that string, so the click tests can compare them.
 //! Actions the boards of other apps use (`win.*`, `mobile.*`) are not the app's
 //! own: the window buttons belong to the compositor, the gesture bar to the shell.
@@ -74,7 +74,7 @@ pub enum StoreAction {
 }
 
 impl StoreAction {
-    /// The board id of this action (`data-act` in docs/ui/CLICKS.md).
+    /// The board id of this action (`data-act` in docs/referenz/CLICKS.md).
     pub fn id(&self) -> &'static str {
         match self {
             Self::Area(_) => "store.area",
@@ -106,7 +106,7 @@ impl StoreAction {
         }
     }
 
-    /// Every distinct id, for the click tests (docs/ui/CLICKS.md coverage).
+    /// Every distinct id, for the click tests (docs/referenz/CLICKS.md coverage).
     pub fn all_ids() -> [&'static str; 25] {
         [
             "store.area",
@@ -227,6 +227,8 @@ pub enum Command {
 pub enum StoreEvent {
     /// The catalogue load finished.
     CatalogLoaded(Result<LoadedCatalog, StoreError>),
+    /// The apps the person took back, with the version they left (before `Installed`).
+    Held(std::collections::BTreeMap<String, String>),
     /// The installed apps, fresh from the launcher.
     Installed(Vec<InstalledApp>),
     /// What the service `foreign` says about the Linux area (`None`: not reached).

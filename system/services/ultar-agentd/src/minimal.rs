@@ -18,6 +18,37 @@ fn number(text: &str) -> Option<u8> {
     digits.parse::<u8>().ok().filter(|n| *n <= 100)
 }
 
+/// "stumm", "Mach den Ton aus", "turn on the sound", "أطفئ الصوت": the call. The sound and what
+/// switches it are whole words in their place: a button that folds out, or a question about an
+/// audio file, switches nothing.
+fn sound(text: &str) -> Option<Call> {
+    let mute = |on: &str| Some(Call::new("mute", &[("on", on)]));
+    if has(text, &msg::UNMUTE) {
+        return mute("false");
+    }
+    if has(text, &msg::MUTE) {
+        return mute("true");
+    }
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    let words: Vec<&str> = words
+        .filter(|w| !w.is_empty() && !msg::POLITE.contains(w))
+        .collect();
+    if words.len() > 6 || !words.iter().any(|w| msg::SOUND.contains(w)) {
+        return None;
+    }
+    let first = words.first().filter(|w| !w.is_ascii());
+    let turned = words.get(1).filter(|w| ["on", "off"].contains(w));
+    let said = |list: &[&str]| {
+        let places = [words.last(), turned, first];
+        places.iter().flatten().any(|w| list.contains(w))
+    };
+    match (said(&msg::SOUND_OFF), said(&msg::SOUND_ON)) {
+        (true, _) => mute("true"),
+        (false, true) => mute("false"),
+        _ => None,
+    }
+}
+
 /// Bluetooth or airplane mode, when the request names one: the call, or `None` inside
 /// when on or off was not said.
 fn radio(text: &str) -> Option<Option<Call>> {
@@ -49,6 +80,15 @@ fn remember(request: &str) -> Option<Call> {
     (!rest.is_empty()).then(|| Call::new("remember", &[("text", rest)]))
 }
 
+/// Whether the request says outright what to keep ("Merk dir: …"): after the colon stands the
+/// note, word for word, and no model has to find out what is meant.
+pub fn outright(request: &str) -> bool {
+    let request = request.trim();
+    let rest = msg::REMEMBER.iter().find_map(|word| after(request, word));
+    let note = rest.and_then(|rest| rest.trim_start().strip_prefix(':'));
+    note.is_some_and(|note| !note.trim().is_empty())
+}
+
 /// What follows `word` when `request` begins with it (in any case) and the word ends
 /// there: "remembering" does not begin with "remember".
 fn after<'a>(request: &'a str, word: &str) -> Option<&'a str> {
@@ -75,11 +115,8 @@ pub fn understand(request: &str) -> Option<Call> {
     if has(text, &msg::TASKS) {
         return Some(Call::new("tasks", &[]));
     }
-    if has(text, &msg::UNMUTE) {
-        return Some(Call::new("mute", &[("on", "false")]));
-    }
-    if has(text, &msg::MUTE) {
-        return Some(Call::new("mute", &[("on", "true")]));
+    if let Some(call) = sound(text) {
+        return Some(call);
     }
     if let Some(found) = radio(text) {
         return found;
@@ -149,6 +186,22 @@ mod tests {
         assert_eq!(call("Lautstärke auf 15"), wanted("set_volume", "15"));
         assert_eq!(call("mute"), wanted("mute", "true"));
         assert_eq!(call("unmute please"), wanted("mute", "false"));
+        for off in [
+            "Mach den Ton aus.",
+            "turn the sound off, please",
+            "Ton aus",
+            "أطفئ الصوت",
+        ] {
+            assert_eq!(call(off), wanted("mute", "true"), "{off}");
+        }
+        for on in [
+            "Ton an",
+            "Mach den Ton wieder an.",
+            "Turn on the sound",
+            "شغّل الصوت من فضلك",
+        ] {
+            assert_eq!(call(on), wanted("mute", "false"), "{on}");
+        }
         assert_eq!(call("أطفئ الواي فاي"), wanted("wifi", "false"));
         assert_eq!(call("turn wifi on"), wanted("wifi", "true"));
         assert_eq!(call("أكمل على جهاز آخر"), wanted("continue_on", ""));
@@ -194,6 +247,14 @@ mod tests {
     fn what_is_not_a_fixed_command_is_not_guessed() {
         assert_eq!(call("write a poem"), None);
         assert_eq!(call("volume 300"), None, "out of range");
+        for other in [
+            "Ist der Ton an der Tür aus einem Film?",
+            "Is there an audio file?",
+            "Klapp den Button aus",
+            "Gib mir ein Ton-Signal",
+        ] {
+            assert_eq!(call(other), None, "{other}");
+        }
         assert_eq!(call("wifi"), None, "on or off was not said");
         assert_eq!(call("open the pod bay doors"), None, "no such app");
         assert_eq!(

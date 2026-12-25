@@ -4,6 +4,9 @@
 //! All sizes here are device pixels; the painter converts from logical points.
 
 mod cache;
+mod colour;
+mod compose;
+mod emoji;
 pub mod font_packs;
 mod fonts;
 mod layout;
@@ -18,7 +21,7 @@ pub use shape::is_bidi_control;
 
 use crate::canvas::Canvas;
 use crate::color::Color;
-use crate::geom::Rect;
+use crate::geom::{PixelRect, Rect};
 use crate::tokens::typography;
 use cache::TwoGen;
 use raster::{GlyphKey, GlyphMask, SUBPIXEL_STEPS};
@@ -41,6 +44,9 @@ pub enum Overflow {
     Wrap,
     /// One line, cut with an ellipsis at the end.
     Ellipsis,
+    /// Break into lines at word boundaries, at most this many; what does not fit is cut with
+    /// an ellipsis at the end of the last line.
+    Lines(u8),
 }
 
 /// Horizontal placement of lines in their box, in logical terms.
@@ -123,13 +129,50 @@ impl TextStyle {
 }
 
 /// Wraps `text` in a first-strong isolate so that it keeps its own direction inside text of
-/// the other direction (for example `3840 × 2160` or `60 Hz` inside Arabic).
+/// the other direction (for example `3840 × 2160` or `60 Hz` inside Arabic). `text` may be a
+/// stranger's – the name of a file, a title: it neither turns its own letters round nor what
+/// follows it.
 pub fn isolate(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 6);
     out.push('\u{2068}');
-    out.push_str(text);
+    out.push_str(&unturned(text));
     out.push('\u{2069}');
     out
+}
+
+/// `text` without the characters that make `Bild\u{202E}gpj.exe` look like `Bildexe.jpg`:
+/// embeddings, overrides, right-to-left isolates, and an isolate that is not whole. The whole
+/// ones of a text that was put together stay.
+fn unturned(text: &str) -> std::borrow::Cow<'_, str> {
+    let turns = |c: char| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    if !text.contains(turns) {
+        return text.into();
+    }
+    let (mut begun, mut whole) = (Vec::new(), std::collections::BTreeSet::new());
+    for (at, c) in text.char_indices() {
+        match c {
+            '\u{2066}' | '\u{2068}' => begun.push(at),
+            '\u{2069}' => whole.extend(begun.pop().into_iter().flat_map(|from| [from, at])),
+            _ => {}
+        }
+    }
+    let kept = |(at, c): &(usize, char)| !turns(*c) || whole.contains(at);
+    text.char_indices().filter(kept).map(|(_, c)| c).collect()
+}
+
+/// The name of a file as it stands in a list or a question. What nobody sees in a name but makes it
+/// read as another one shows as `\u{FFFD}`: a mark of direction (`\u{200F}Bild.jpg\u{200F}.exe` reads
+/// `exe.Bild.jpg`), the end of a line, a control character. Only for names: a translated text, and
+/// one that was put together, needs its marks.
+pub fn plain_name(name: &str) -> std::borrow::Cow<'_, str> {
+    let unseen = |c: char| {
+        let ends_line = matches!(c, '\u{2028}' | '\u{2029}');
+        c.is_control() || ends_line || shape::is_bidi_control(c)
+    };
+    match name.contains(unseen) {
+        true => name.replace(unseen, "\u{FFFD}").into(),
+        false => name.into(),
+    }
 }
 
 struct CachedLayout {
@@ -178,12 +221,26 @@ impl TextEngine {
     /// only in their own. Each script is looked for once per engine.
     fn ensure_fonts_for(&mut self, text: &str) {
         let mut last: &[&str] = &[];
-        for ch in text.chars() {
+        for (at, ch) in text.char_indices() {
+            let rest = text.get(at + ch.len_utf8()..).unwrap_or_default();
+            if emoji::is_coloured(ch, rest) {
+                if !self.fonts.looked_for(&[font_packs::EMOJI]) && font_packs::room_for_others() {
+                    self.ensure_script(font_packs::EMOJI);
+                }
+                if self.fonts.has_picture(ch) {
+                    continue;
+                }
+            }
             let scripts = font_packs::scripts_of(ch);
-            if scripts.is_empty() || scripts == last {
+            if scripts.is_empty() || scripts == last || self.fonts.looked_for(scripts) {
                 continue;
             }
-            last = scripts;
+            // (the pack of a script has all of it; of the symbols each has some)
+            last = if scripts.contains(&font_packs::EMOJI) {
+                &[]
+            } else {
+                scripts
+            };
             for script in scripts {
                 if self.fonts.any_glyph(ch) || !font_packs::room_for_others() {
                     break;
@@ -275,6 +332,10 @@ impl TextEngine {
                 let pen = left + g.x + g.dx;
                 let mut whole = pen.floor();
                 let mut bin = ((pen - whole) * steps).round();
+                if self.fonts.has_colours(g.font) {
+                    // a picture is painted once, on whole pixels
+                    (whole, bin) = (pen.round(), 0.0);
+                }
                 if bin >= steps {
                     bin = 0.0;
                     whole += 1.0;
@@ -288,11 +349,17 @@ impl TextEngine {
                 let fonts = &self.fonts;
                 let mask = self.glyphs.get_or_insert_with(&key, || {
                     let mask = raster::rasterise(fonts, key);
-                    let cost = mask.data.len() + std::mem::size_of::<GlyphMask>();
+                    let cost = mask.cost();
                     (Rc::new(mask), cost)
                 });
                 let x = (whole as i32).saturating_add(mask.left);
                 let y = ((baseline + g.dy).round() as i32).saturating_add(mask.top);
+                if let Some(p) = &mask.picture {
+                    let (w, h) = (mask.width as i32, mask.height as i32);
+                    let area = PixelRect::new(x, y, x.saturating_add(w), y.saturating_add(h));
+                    canvas.draw_rgba_faded(&p.rgba, p.width, p.height, area, color.a);
+                    continue;
+                }
                 // The mask length always matches its dimensions.
                 let _ = canvas.fill_mask(x, y, mask.width, mask.height, &mask.data, color);
             }

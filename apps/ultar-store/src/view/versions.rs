@@ -4,7 +4,7 @@
 //! <app> <version>?" (data stays). Going back itself is the launcher's, after an
 //! administrator confirmed it in the system dialog.
 
-use super::{resolved_name, HitMap};
+use super::{muted, resolved_name, HitMap};
 use crate::action::StoreAction;
 use crate::state::Store;
 use crate::versions::{Kept, VersionRow};
@@ -13,7 +13,7 @@ use ultar_i18n::Date;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::tokens::{Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Card, Dialog, Label, Row, Text, Tone};
 
@@ -35,14 +35,12 @@ pub(crate) fn card(
         return Ok(());
     };
     let card = ui.add(parent, Card::new().flex(Flex::column().gap(Space::S4)))?;
+    let words = super::card_words(ui, card)?;
     ui.add(
-        card,
+        words,
         Text::new(Label::key("store.versions")).spec(TextSpec::title(TypeSize::S17)),
     )?;
-    ui.add(
-        card,
-        Text::new(Label::key("store.versions.sub")).color(ColorRole::TextMuted),
-    )?;
+    muted(ui, words, Label::key("store.versions.sub"), TypeSize::S15)?;
     let last = rows.len() - 1;
     for (i, row) in rows.iter().enumerate() {
         version_row(ui, card, store, app, row, i == last, hits)?;
@@ -141,10 +139,8 @@ pub(crate) fn rollback_dialog(
         ui.root(),
         Dialog::new(Label::key_with("store.rollback.dialog", &args)).alert(),
     )?;
-    ui.add(
-        dialog,
-        Text::new(Label::key_with("store.rollback.dialog.desc", &args)).color(ColorRole::TextMuted),
-    )?;
+    let desc = Label::key_with("store.rollback.dialog.desc", &args);
+    muted(ui, dialog, desc, TypeSize::S15)?;
     let row = ui.add(
         dialog,
         Flex::row()

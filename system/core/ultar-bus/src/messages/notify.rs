@@ -55,6 +55,10 @@ pub enum Body {
 pub const MAX_ACTIONS: usize = 3;
 /// Longest action id (`[a-z0-9_]`).
 pub const MAX_ACTION_ID: usize = 32;
+/// Id of the button that opens the app a notification belongs to ([`Post::app_id`]): the
+/// shell shows the app's window or starts the app, as a tap on its icon does (an app held by
+/// the light sleep goes on by that), and tells the sender like any other button.
+pub const OPEN_APP: &str = "open_app";
 /// Name of the service on the bus.
 pub const SERVICE: &str = "notify";
 
@@ -116,10 +120,12 @@ pub struct Posted {
     pub sender: String,
     /// The notification as posted.
     pub post: Post,
+    /// How it is shown, by the person's settings (set by the service; version 3).
+    pub show: super::notify_show::Show,
 }
 
 impl Message for Posted {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 impl Topic for Posted {
@@ -272,6 +278,7 @@ mod tests {
             timestamp_ms: 1_700_000_000_000,
             sender: "app.messages".into(),
             post,
+            show: Default::default(),
         };
         assert_eq!(decode::<Posted>(&encode(&posted).unwrap()).unwrap(), posted);
         let reply = PostReply { id: 12 };

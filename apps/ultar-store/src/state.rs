@@ -307,13 +307,17 @@ impl Store {
         entry.size_installed.map(InstalledSize::Catalogue)
     }
 
-    /// True when the catalogue offers a newer version than the installed one.
+    /// True when the catalogue offers a newer version than the installed one – and, for an app
+    /// the person took back to the version before, a newer one than the version they left.
     pub fn update_available(&self, id: &str) -> bool {
         if self.is_component(id) {
             return self.component_update(id);
         }
         match (&self.catalog.data, self.installed_app(id)) {
-            (Some(c), Some(inst)) => c.app(id).is_some_and(|a| a.is_update_for(&inst.version)),
+            (Some(c), Some(inst)) => c.app(id).is_some_and(|a| {
+                let held = self.page.held.get(id);
+                a.is_update_for(&inst.version) && held.is_none_or(|v| a.is_update_for(v))
+            }),
             _ => false,
         }
     }

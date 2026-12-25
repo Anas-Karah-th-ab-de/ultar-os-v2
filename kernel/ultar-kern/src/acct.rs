@@ -1,6 +1,7 @@
 //! Time on the processor, time waiting for one, and wake-ups per process (`/proc/<pid>/stat`, `/proc/<pid>/schedstat`,
-//! `/proc/ultar/rechenzeit`, `getrusage`, the CPU clocks): what tells which program keeps the
-//! machine busy. Counted in ticks of the time stamp counter, turned into time when read.
+//! `/proc/ultar/rechenzeit`, `getrusage`, the CPU clocks), and what it had the disks move
+//! (`/proc/<pid>/io`): what tells which program keeps the machine busy. Time is counted in ticks of
+//! the time stamp counter, turned into time when read.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,6 +22,8 @@ pub struct Acct {
     /// most memory in use at once (KiB, resident pages), as far as seen when a thread left a
     /// processor and when the process ended (`ru_maxrss`)
     pub maxrss: u64,
+    /// bytes read from and written to the disks for it (`diskstat.rs`)
+    pub io: [u64; 2],
 }
 
 impl Acct {
@@ -33,6 +36,11 @@ impl Acct {
         self.delay += o.delay;
         // (Linux: the children's largest, not their sum)
         self.maxrss = self.maxrss.max(o.maxrss);
+        self.moved(o.io);
+    }
+    fn moved(&mut self, io: [u64; 2]) {
+        self.io[0] += io[0];
+        self.io[1] += io[1];
     }
     /// Nanoseconds in user code, in the kernel.
     pub fn times(&self) -> (u64, u64) {
@@ -47,6 +55,16 @@ pub fn book(g: &mut crate::proc::Group, ran: u64, sys: u64) {
     g.acct.0.sys += sys;
     note_rss(g);
     crate::groups::cpu_ran(g.res, ran, sys);
+    let io = [&core().io[0], &core().io[1]].map(|bytes| bytes.swap(0, Ordering::Relaxed));
+    if io != [0; 2] {
+        g.acct.0.moved(io);
+        crate::groups::disk_moved(g.res, io);
+    }
+}
+
+/// The running thread had a disk read (`way` 0) or write (1) `bytes`: they are booked with its time.
+pub fn disk(way: usize, bytes: u64) {
+    core().io[way].fetch_add(bytes, Ordering::Relaxed);
 }
 
 /// Notes the memory the process `g` has in use now for its largest so far (`Acct::maxrss`).
@@ -69,9 +87,11 @@ struct Core {
     entered: AtomicU64,
     /// kernel ticks since `start`
     sys: AtomicU64,
+    /// bytes the disks read and wrote for the thread, not booked yet
+    io: [AtomicU64; 2],
 }
 
-static CORES: [Core; crate::arch::MAXCPU] = [const { Core { start: AtomicU64::new(0), entered: AtomicU64::new(0), sys: AtomicU64::new(0) } }; crate::arch::MAXCPU];
+static CORES: [Core; crate::arch::MAXCPU] = [const { Core { start: AtomicU64::new(0), entered: AtomicU64::new(0), sys: AtomicU64::new(0), io: [const { AtomicU64::new(0) }; 2] } }; crate::arch::MAXCPU];
 
 fn core() -> &'static Core {
     &CORES[crate::percpu::id() % CORES.len()]

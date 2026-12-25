@@ -1,5 +1,5 @@
 //! Where a new mapping goes (`mmap`, `mremap`): a fixed address, an address wish, `MAP_FIXED_NOREPLACE`,
-//! `MAP_32BIT`, or the next free address above the last one, from the bottom again at the end (docs/integration/kern-wine.md).
+//! `MAP_32BIT`, or the next free address above the last one, from the bottom again at the end (docs/archiv/integration/kern-wine.md).
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
@@ -45,7 +45,7 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         return Ok(hint);
     }
     if flags & MAP_32BIT != 0 {
-        return low_gap(p, len).ok_or(-ENOMEM);
+        return low_gap(p, len)?.ok_or(-ENOMEM);
     }
     // the next free place upwards: a mapping put at an address wish or grown in place by `mremap`
     // may already lie above `mmap_next` – handing that range out again would give two mappings one
@@ -107,19 +107,22 @@ fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
     a.0 < b.1 && b.0 < a.1
 }
 
-/// First free gap of `len` bytes in a low window (all lie below 2 GiB), in 64 KiB steps. The big
+/// First free gap of `len` bytes in a low window (all lie below 2 GiB), at a multiple of 64 KiB. The big
 /// window comes first when it is open: what asks for `MAP_32BIT` is large (a runtime's heap), and
-/// the first window stays free for programs bound to fixed addresses and their break.
-fn low_gap(p: &Proc, len: u64) -> Option<u64> {
-    let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (WIN_LOW, WIN_END)];
+/// the first window stays free for programs bound to fixed addresses and their break; what fits into neither
+/// may lie across both, they are neighbours. The search passes over what is mapped once: with a step of 64 KiB
+/// at a time, each looking through all ranges, a program with a few thousand mappings there took milliseconds
+/// for each further one (OFFEN-PLAN 3.16).
+fn low_gap(p: &Proc, len: u64) -> Result<Option<u64>, i64> {
+    let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (USER_LOW, BIG_END), (WIN_LOW, WIN_END)];
     for (lo, hi) in windows {
-        let mut a = (lo + GRANULE - 1) & !(GRANULE - 1);
-        while a + len <= hi {
-            if usable(p, a, len) {
-                return Some(a);
-            }
-            a += GRANULE;
+        if len > hi - lo || paging::low_window(lo, hi).is_none() {
+            continue;
+        }
+        let found = p.space().gap_at(lo, hi, len, GRANULE, 0, (p.g.brk.start, p.g.brk.limit))?;
+        if let Some(a) = found.filter(|&a| usable(p, a, len)) {
+            return Ok(Some(a));
         }
     }
-    None
+    Ok(None)
 }

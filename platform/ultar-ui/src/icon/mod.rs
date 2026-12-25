@@ -2,6 +2,7 @@
 //! data in a 24-unit box. Icons with a direction are mirrored in right-to-left layouts.
 
 pub mod family;
+pub mod own;
 pub mod path;
 mod raster;
 
@@ -17,6 +18,8 @@ macro_rules! icons {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum IconId {
             $( #[doc = $doc] $variant, )*
+            /// The picture an app brings itself (`own.rs`); not one of the set.
+            Own(u16),
         }
 
         impl IconId {
@@ -25,17 +28,21 @@ macro_rules! icons {
 
             /// The icon's name in the design sources.
             pub const fn name(self) -> &'static str {
-                match self { $( IconId::$variant => $name, )* }
+                match self { $( IconId::$variant => $name, )* IconId::Own(_) => "own" }
             }
 
             /// The SVG path data in the 24-unit box.
             pub const fn path_data(self) -> &'static str {
-                match self { $( IconId::$variant => $path, )* }
+                match self {
+                    $( IconId::$variant => $path, )*
+                    // drawn as a picture; without one like an app without a sign
+                    IconId::Own(_) => IconId::Apps.path_data(),
+                }
             }
 
             /// `true` when the icon has a direction and is mirrored in right-to-left layouts.
             pub const fn mirrored(self) -> bool {
-                match self { $( IconId::$variant => $mirror, )* }
+                match self { $( IconId::$variant => $mirror, )* IconId::Own(_) => false }
             }
         }
     };
@@ -286,6 +293,10 @@ icons! {
         "M6 3h8l4 4v14H6zM14 3v4h4M9 11h6v6H9zM9 14h6M12 11v6";
     KindImage, "kind-image", false, "File kind: image.",
         "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.01";
+    Calendar, "calendar", false, "Calendar (app).",
+        "M4 5.5h16v14H4zM4 10h16M8 3.5v4M16 3.5v4";
+    Pin, "pin", false, "Pin: stays until it is taken away.",
+        "M8.5 3.5h7M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7";
 }
 
 impl IconId {

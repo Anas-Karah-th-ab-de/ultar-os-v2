@@ -20,6 +20,11 @@ pub struct Probe {
 }
 
 impl Device {
+    /// The ports a monitor can be plugged into (the built-in panel never comes or goes).
+    pub(super) fn sockets(&self) -> Vec<u8> {
+        self.outputs.iter().filter(|o| !o.panel).map(|o| o.port).collect()
+    }
+
     /// The wired ports with their wiring.
     pub(super) fn tc_ports(&self) -> Vec<(u8, tc::Wiring)> {
         self.outputs.iter().map(|o| (o.port, o.wiring)).collect()
@@ -39,7 +44,7 @@ impl Device {
             return 0;
         }
         hotplug::ack(&mut self.mmio);
-        let ports: Vec<u8> = self.outputs.iter().map(|o| o.port).collect();
+        let ports = self.sockets();
         let mask = hotplug::live_mask(&mut self.mmio, &ports);
         // a dock taking the place of a monitor on a socket (or the reverse) leaves the mask as
         // it is: the change of the port's mode to or from Thunderbolt is a change too
@@ -48,13 +53,23 @@ impl Device {
         self.hotplug.update(mask, modes)
     }
 
+    /// What the DisplayPort sink on `port` can do; the built-in panel may have link rates of its own.
+    pub(super) fn caps_of(&mut self, port: u8) -> Option<dpcd::Caps> {
+        let ver = self.plat.display_ver;
+        if self.is_panel(port) {
+            modeset::read_panel_caps(&mut self.mmio, port, ver).ok()
+        } else {
+            modeset::read_caps(&mut self.mmio, port, ver).ok()
+        }
+    }
+
     /// Reads connection, DPCD and EDID of output `o`.
     pub fn probe(&mut self, o: Output) -> Probe {
         let ver = self.plat.display_ver;
         if !self.plat.is_xelpdp() {
             return Probe::default();
         }
-        let connected = hotplug::connected(&mut self.mmio, o.port);
+        let connected = o.panel || hotplug::connected(&mut self.mmio, o.port);
         if !connected {
             return Probe::default();
         }
@@ -69,7 +84,8 @@ impl Device {
                 return pr;
             };
             aux::power_on(&mut self.mmio, o.port);
-            pr.caps = modeset::read_caps(&mut self.mmio, o.port, ver).ok();
+            self.panel_answers(o);
+            pr.caps = self.caps_of(o.port);
             if pr.caps.is_some() {
                 pr.edid = self.read_edid(|hw, seg, off, buf| {
                     aux::i2c_read(hw, o.port, ver, 0x50, seg, off, buf)

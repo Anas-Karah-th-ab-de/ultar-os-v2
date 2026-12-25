@@ -49,14 +49,20 @@ impl Node {
 
     /// What follows a finished pairing: this device's binding, so the other keeps its
     /// device key in the channel the code just vouched for.
-    fn paired_now(&self, peer: &str, first: Option<Frame>) -> Vec<Effect> {
+    fn paired_now(&mut self, peer: &str, first: Option<Frame>) -> Vec<Effect> {
         let mut effects: Vec<Effect> = first
             .map(|frame| Effect::Send(peer.to_owned(), frame))
             .into_iter()
             .collect();
         effects.extend(self.bind_frame(peer));
+        // both sides are paired now, whatever a greeting on its way still says
+        effects.push(Effect::Send(peer.to_owned(), self.hello(peer)));
         // the channel the code vouched for is signed as well (6.3b)
-        let hash = self.links.get(peer).and_then(|l| l.hash);
+        let hash = self.links.get_mut(peer).and_then(|l| {
+            l.parted = false;
+            l.own_sign = crate::channel::OwnSign::Owed;
+            l.hash
+        });
         if let (Some(hash), Some(_)) = (hash, self.trust.own.as_ref()) {
             effects.push(Effect::Prove {
                 peer: peer.to_owned(),

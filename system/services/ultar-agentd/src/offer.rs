@@ -1,5 +1,5 @@
 //! Which tools the model is offered: only those that can work here and now (OFFEN-PLAN 5,
-//! tool inventory in `docs/integration/ultar-agentd.md`).
+//! tool inventory in `docs/archiv/integration/ultar-agentd.md`).
 //!
 //! A tool of an app that is not installed, of a part the device does not have, of a paired device
 //! when none is paired, or of the notes while nothing may be kept can only fail: a small model tries it all the same and the
@@ -40,7 +40,7 @@ fn needs(tool: &str) -> Needs {
         "office_tools" | "office_read" | "office_change" => Needs::App(&[office::APP]),
         "file_open" => Needs::App(&[PDF, SHEET, DOC, office::APP]),
         "file_read" => Needs::App(&[PDF, SHEET, DOC]),
-        "file_search" | "find_documents" => Needs::App(&[PDF]),
+        "file_search" | "find_documents" | "find_files" => Needs::App(&[PDF]),
         "web_lookup" => Needs::App(&[web_lookup::APP]),
         "sheet_write" | "sheet_add" => Needs::App(&[SHEET]),
         "doc_insert" | "doc_replace" => Needs::App(&[DOC]),

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use ultar_camera::app::{CameraApp, Mode, Notice, Opener, Wish};
+use ultar_camera::code::Leads;
 use ultar_camera::frame::Frame;
 use ultar_camera::source::{Fault, Source};
 use ultar_camera::store::Places;
@@ -59,7 +60,7 @@ fn app(camera: Result<Feed, Fault>, places: Places) -> CameraApp {
         ultar_camera::i18n::translator(Lang::En),
     )
     .unwrap();
-    let opener: Opener = Box::new(move || camera.clone().map(|f| Box::new(f) as Box<dyn Source>));
+    let opener: Opener = Box::new(move |_| camera.clone().map(|f| Box::new(f) as Box<dyn Source>));
     CameraApp::new(ui, opener, places).unwrap()
 }
 
@@ -134,7 +135,7 @@ fn pages_are_found_straightened_and_saved_as_one_pdf() {
     assert_eq!(app.notice(), &Notice::Saved(name.into()));
     assert!(app.pages().is_empty());
     let pdf = std::fs::read(dir.join("documents/Scans").join(name)).unwrap();
-    assert!(pdf.starts_with(b"%PDF-1.4"));
+    assert!(pdf.starts_with(b"%PDF-1.7"));
     assert!(String::from_utf8_lossy(&pdf).contains("/Count 2"));
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -305,7 +306,7 @@ fn a_code_is_read_shown_and_copied() {
     app.poll(Instant::now()).unwrap();
     let code = app.code().expect("the code is read").clone();
     assert_eq!(code.text, text);
-    assert_eq!(code.link(), Some(text));
+    assert!(matches!(code.leads(), Leads::Web(a) if a.whole == text));
     assert!(
         code.corners[0].0 < code.corners[1].0,
         "corners in the picture"
@@ -335,7 +336,7 @@ fn a_pairing_code_of_the_mesh_is_handed_to_settings() {
     feed.0.borrow_mut().push_back(code_jpeg(&join.link()));
     app.poll(Instant::now()).unwrap();
     let code = app.code().expect("the code is read").clone();
-    assert_eq!(code.pairing(), Some(join.clone()));
+    assert_eq!(code.leads(), Leads::Pair(join.clone()));
     assert!(find(&mut app, "camera.copy").is_none());
     let named = Label::key_with("camera.pair.found", &[("code", "042 917")]);
     let tree = app.ui.a11y_tree();
@@ -381,7 +382,7 @@ fn app_on(camera: Ending, places: Places) -> CameraApp {
         ultar_camera::i18n::translator(Lang::En),
     )
     .unwrap();
-    let opener: Opener = Box::new(move || Ok(Box::new(camera.clone()) as Box<dyn Source>));
+    let opener: Opener = Box::new(move |_| Ok(Box::new(camera.clone()) as Box<dyn Source>));
     CameraApp::new(ui, opener, places).unwrap()
 }
 

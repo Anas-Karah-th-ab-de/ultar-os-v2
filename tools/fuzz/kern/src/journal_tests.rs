@@ -2,11 +2,15 @@
 //! write cache may keep any selection of what was written since the last flush, sector by sector.
 //! Every such state must be whole – for e2fsck after it replayed the journal (as Linux does), and
 //! for the kernel's own replay – and hold what a `sync` had confirmed.
+//!
+//! Blocks that were taken for a change go out without an order of their own (`driver::write_new`): on a partition with
+//! checksums such a sector may be unreadable after a cut. Here it holds noise then: whoever read it would be found
+//! out.
 
 use crate::driver::{mark, Told, TOLD};
-use crate::writer_tests::{mkfs, scratch, ONE};
-use crate::{disk, set_disk, Ext4};
-use std::collections::BTreeMap;
+use crate::writer_tests::{mkfs, mkfs_as, scratch, ONE};
+use crate::{disk, set_disk, Ext4, Ns, SECOND};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -29,6 +33,11 @@ fn content(i: usize) -> Vec<u8> {
     (0..len).map(|k| (k * 7 + i * 31 + k / 1000) as u8).collect()
 }
 
+/// The time the odd round `i` gives the file it wrote.
+fn given(i: usize) -> Ns {
+    (1_300_000_000 + i as Ns) * SECOND + 123_456_789
+}
+
 /// A workload as a system has it; the record of the disk and what each file held when.
 fn work(fs: &Ext4, rounds: usize) -> History {
     let mut h = History::new();
@@ -44,9 +53,13 @@ fn work(fs: &Ext4, rounds: usize) -> History {
         let name = format!("ordner/f{}", i % 7);
         note(name.clone(), Some(content(i)), step);
         fs.write_file(&name, &content(i)).unwrap();
+        if i % 2 == 1 {
+            fs.set_times(&name, |_| Ok::<_, ()>((given(i), given(i)))).unwrap().unwrap();
+        }
         if i % 3 == 0 {
             fs.mkdir(&format!("ordner/unter{i}")).unwrap();
-            fs.symlink(&format!("ordner/link{i}"), "irgendwohin").unwrap();
+            fs.symlink(&format!("ordner/link{i}"), "irgendwohin", (0, 0))
+                .unwrap();
         }
         if i % 4 == 1 {
             // the save of an editor: a new file, renamed over the old one
@@ -131,6 +144,24 @@ fn contents_fit(fs: &Ext4, h: &History, synced: usize, reached: usize) -> Result
     Ok(())
 }
 
+/// A file has the time of its writing or the one it was given: that one, once a `sync` said so.
+fn times_fit(fs: &Ext4, h: &History, rounds: usize, synced: usize) -> Result<(), String> {
+    for i in (1..rounds).step_by(2) {
+        let name = format!("ordner/f{}", i % 7);
+        let node = fs.lookup(&name).map(|(_, n)| n);
+        let Some(node) = node.filter(|n| fs.read(n, 64 << 20) == content(i)) else {
+            continue;
+        };
+        let written = h[&name].iter().rfind(|v| v.1.as_ref() == Some(&content(i))).unwrap().0;
+        let has = node.times.modified;
+        let now = crate::syscall::wall_ns() as Ns;
+        if has != given(i) && (written < synced || has != now) {
+            return Err(format!("{name}: {has}, not {} (sync {synced})", given(i)));
+        }
+    }
+    Ok(())
+}
+
 /// The disk after a power cut in the middle of the replay of `state`.
 fn replay_cut(state: &[u8], dice: &mut Dice) -> Vec<u8> {
     set_disk(state.to_vec());
@@ -144,7 +175,9 @@ fn replay_cut(state: &[u8], dice: &mut Dice) -> Vec<u8> {
     let cut = dice.below(told.len() + 1);
     let safe = told[..cut].iter().rposition(|t| matches!(t, Told::Flush)).unwrap_or(0);
     for (i, t) in told[..cut].iter().enumerate() {
-        let Told::Write(lba, data) = t else { continue };
+        let (Told::Write(lba, data) | Told::New(lba, data)) = t else {
+            continue;
+        };
         for (k, s) in data.chunks(512).enumerate() {
             if i < safe || dice.below(2) == 0 {
                 out[(*lba as usize + k) * 512..][..512].copy_from_slice(s);
@@ -167,6 +200,8 @@ struct Found {
 struct Medium<'a> {
     fixed: Vec<u8>,
     open: BTreeMap<u64, Vec<&'a [u8]>>,
+    /// Sectors written as new since the last flush.
+    new: BTreeSet<u64>,
     /// The last mark reached, and the last one all of which is durable.
     reached: usize,
     synced: usize,
@@ -176,12 +211,19 @@ impl<'a> Medium<'a> {
     fn take(&mut self, told: &'a [Told], flushes: bool) {
         for t in told {
             match t {
-                Told::Write(lba, data) => {
-                    for (k, s) in data.chunks(512).enumerate() {
-                        self.open.entry(lba + k as u64).or_default().push(s);
+                Told::Write(lba, data) | Told::New(lba, data) => {
+                    for (at, s) in (*lba..).zip(data.chunks(512)) {
+                        self.open.entry(at).or_default().push(s);
+                        // (written over like any other: the checksums' own flush came first)
+                        if matches!(t, Told::New(..)) {
+                            self.new.insert(at);
+                        } else {
+                            self.new.remove(&at);
+                        }
                     }
                 }
                 Told::Flush if flushes => {
+                    self.new.clear();
                     for (s, v) in std::mem::take(&mut self.open) {
                         self.fixed[s as usize * 512..][..512].copy_from_slice(v[v.len() - 1]);
                     }
@@ -202,9 +244,14 @@ impl<'a> Medium<'a> {
     fn cut(&self, dice: &mut Dice) -> Vec<u8> {
         let mut state = self.fixed.clone();
         for (s, v) in &self.open {
+            let sector = &mut state[*s as usize * 512..][..512];
+            if self.new.contains(s) && dice.below(2) == 0 {
+                sector.fill_with(|| dice.below(256) as u8);
+                continue;
+            }
             let k = dice.below(v.len() + 1);
             if k > 0 {
-                state[*s as usize * 512..][..512].copy_from_slice(v[k - 1]);
+                sector.copy_from_slice(v[k - 1]);
             }
         }
         state
@@ -226,16 +273,17 @@ fn record(img: &Path, before: Vec<u8>, rounds: usize) -> (Vec<Told>, History) {
     (told, h)
 }
 
-/// `states` cuts at random places of the record of `rounds` rounds on `img`.
+/// `states` cuts at random places of the record of `rounds` rounds on a volume of `kind`.
 fn cuts(
     dir: &Path,
+    kind: &str,
     opts: &[&str],
     rounds: usize,
     states: usize,
     seed: u64,
     flushes: bool,
 ) -> Found {
-    let img = mkfs(dir, opts, "24M", None);
+    let img = mkfs_as(kind, dir, opts, "24M", None);
     let before = std::fs::read(&img).unwrap();
     let (told, h) = record(&img, before.clone(), rounds);
     let mut dice = Dice(seed);
@@ -244,6 +292,7 @@ fn cuts(
     let mut medium = Medium {
         fixed: before,
         open: BTreeMap::new(),
+        new: BTreeSet::new(),
         reached: 0,
         synced: 0,
     };
@@ -275,7 +324,10 @@ fn cuts(
             found.own += 1;
             say("own replay", e);
         }
-        if let Some(Err(e)) = fs.map(|f| contents_fit(&f, &h, medium.synced, medium.reached)) {
+        if let Some(Err(e)) = fs.map(|f| {
+            contents_fit(&f, &h, medium.synced, medium.reached)?;
+            times_fit(&f, &h, rounds, medium.synced)
+        }) {
             found.contents += 1;
             say("contents", e);
         }
@@ -283,26 +335,35 @@ fn cuts(
     found
 }
 
-fn every_cut_is_whole(tag: &str, opts: &[&str]) {
+fn every_cut_is_whole(tag: &str, kind: &str, opts: &[&str]) {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch(tag);
-    assert_eq!(cuts(&dir, opts, 60, 250, 0x1234_5678_9ABC_DEF1, true), Found::default());
+    let found = cuts(&dir, kind, opts, 60, 250, 0x1234_5678_9ABC_DEF1, true);
+    assert_eq!(found, Found::default());
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_1k() {
-    every_cut_is_whole("cut1k", &["-b", "1024"]);
+    every_cut_is_whole("cut1k", "ext4", &["-b", "1024"]);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_4k() {
-    every_cut_is_whole("cut4k", &["-b", "4096"]);
+    every_cut_is_whole("cut4k", "ext4", &["-b", "4096"]);
 }
 
 #[test]
 fn every_power_cut_leaves_a_whole_file_system_without_checksums() {
-    every_cut_is_whole("cutnosum", &["-b", "1024", "-O", "^metadata_csum,^64bit"]);
+    every_cut_is_whole("cutnosum", "ext4", &["-b", "1024", "-O", "^metadata_csum,^64bit"]);
+}
+
+/// The journal of an ext3 has block numbers itself (until 24.12.2026 it was left aside: every change went
+/// straight to its places).
+#[test]
+fn every_power_cut_leaves_a_whole_ext3() {
+    every_cut_is_whole("cutext3", "ext3", &["-b", "1024"]);
+    every_cut_is_whole("cutext3-4k", "ext3", &["-b", "4096"]);
 }
 
 /// The counter-check of the model: a disk that ignores the flushes loses data in it.
@@ -310,7 +371,7 @@ fn every_power_cut_leaves_a_whole_file_system_without_checksums() {
 fn a_disk_that_ignores_flushes_is_found_out() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch("cutlie");
-    let found = cuts(&dir, &["-b", "1024"], 40, 40, 99, false);
+    let found = cuts(&dir, "ext4", &["-b", "1024"], 40, 40, 99, false);
     assert!(found.linux > 0 && found.own > 0, "{found:?}");
     let _ = std::fs::remove_dir_all(dir);
 }

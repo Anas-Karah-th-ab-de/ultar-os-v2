@@ -1,4 +1,4 @@
-# Ultar OS v2 – one workspace, folders = areas (docs/PLAN.md §3.0)
+# Ultar OS v2 – one workspace, folders = areas (docs/archiv/PLAN.md §3.0)
 [workspace]
 resolver = "2"
 members = [
@@ -7,6 +7,8 @@ members = [
     "system/core/ultar-modelpack",
     "system/core/ultar-prueffreigabe",
     "system/core/ultar-i18n",
+    "system/core/ultar-ical",
+    "system/core/ultar-speech",
     "system/core/ultar-update",
     "system/core/ultar-slots",
     "system/core/ultar-verity",
@@ -41,13 +43,16 @@ members = [
     "system/services/ultar-auth",
     "system/core/ultar-svckit",
     "system/core/ultar-netproto",
+    "system/core/ultar-eap",
     "system/hal/ultar-hal-linux",
     "system/hal/ultar-hal-netlink",
     "system/services/ultar-powerd",
+    "system/services/ultar-eapd",
     "system/services/ultar-sessiond",
     "system/services/ultar-notifyd",
     "system/services/ultar-calendard",
     "system/services/ultar-folderwatch",
+    "system/services/ultar-apptestd",
     "system/services/ultar-taskd",
     "system/services/ultar-contactsd",
     "system/core/ultar-foreign",
@@ -56,6 +61,7 @@ members = [
     "system/core/ultar-audio-stream",
     "system/services/ultar-mediad",
     "platform/ultar-captured",
+    "platform/ultar-reader",
     "system/services/ultar-netd",
     "system/services/ultar-vpnd",
     "system/services/ultar-btd",
@@ -71,13 +77,23 @@ members = [
     "tools/ultar-check",
     
     "tools/ultar-sb-sign",
+    "tools/fertigung",
     "tools/kern-test/ab-agent",
     "tools/phone-e2e",
     "tools/calls-e2e",
+    "tools/personen-e2e",
+    "tools/view-e2e",
+    "tools/wake-e2e",
     "tools/settings-e2e",
     "tools/web-e2e",
+    "tools/files-e2e",
+    "tools/werkstatt-e2e",
     "apps/ultar-office",
     "apps/ultar-appkit",
+    "apps/ultar-printing",
+    "apps/ultar-spelling",
+    "apps/ultar-textscan",
+    "apps/ultar-apart",
     "apps/ultar-settings",
     "apps/ultar-store",
     "apps/ultar-appbuilder",
@@ -86,6 +102,8 @@ members = [
     "apps/ultar-phone",
     "apps/ultar-files",
     "platform/ultar-textview",
+    "platform/ultar-codes",
+    "platform/ultar-subpictures",
     "platform/ultar-tor",
     "apps/ultar-editor",
     "apps/ultar-sheet",
@@ -97,6 +115,8 @@ members = [
     "apps/ultar-disks",
     "apps/ultar-manual",
     "apps/ultar-tasks",
+    "apps/ultar-backup",
+    "apps/ultar-calendar",
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
     "system/services/ultar-ocr",
@@ -141,7 +161,6 @@ members = [
     "system/services/ultar-radio",
     "system/services/ultar-ril",
     "system/services/ultar-sshd",
-    "system/services/ultar-verbund",
     "system/services/ultar-mesh",
     "system/services/ultar-screend",
     "system/services/ultar-agentd",
@@ -167,7 +186,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 [workspace.package]
 version = "0.9.10"
@@ -185,7 +204,25 @@ strip = true
 # Kennwort-Prüfung (Argon2id): auch im Testbau schnell genug (sonst Sekunden je Prüfung)
 [profile.dev.package.argon2]
 opt-level = 3
+# Datensicherung: Ableitung aus der Passphrase, Verschlüsseln, Prüfsummen, Zerlegen (im Testbau sonst eine Minute je Öffnen)
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package."sha2@0.11.1"]
+opt-level = 3
+[profile.dev.package."aes@0.8.4"]
+opt-level = 3
+[profile.dev.package."poly1305@0.8.0"]
+opt-level = 3
+[profile.dev.package.rustic_cdc]
+opt-level = 3
+[profile.dev.package.rustic_core]
+opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+# Opus der Verbund-Anrufe: im Testbau sonst langsamer als die Sprache
+[profile.dev.package.kodecs-opus]
 opt-level = 3
 # SVG im Bildbetrachter: Filter rechnen über jedes Pixel (im Testbau sonst Minuten)
 [profile.dev.package.resvg]

@@ -15,7 +15,7 @@ pub(crate) fn etc() -> PathBuf {
 
 /// The keys `ultar-init` accepts in a service file (`deny_unknown_fields`
 /// in `system/core/ultar-init/src/spec_keys.rs`).
-const INIT_KEYS: [&str; 35] = [
+const INIT_KEYS: [&str; 36] = [
     "wake",
     "idle_stop",
     "name",
@@ -43,6 +43,7 @@ const INIT_KEYS: [&str; 35] = [
     "slice",
     "dirs",
     "public_dirs",
+    "owners_kept",
     "notify",
     "start_timeout_ms",
     "stop_timeout_ms",
@@ -62,7 +63,7 @@ struct Service {
     user: Option<i64>,
     groups: Vec<i64>,
     notify: bool,
-    rights: bool,
+    rights: Vec<String>,
 }
 
 fn service(name: &str) -> Service {
@@ -99,12 +100,12 @@ fn service(name: &str) -> Service {
             items.map(|item| item.as_integer().unwrap()).collect()
         }),
         notify: table.get("notify").and_then(toml::Value::as_bool) == Some(true),
-        rights: table.contains_key("rights"),
+        rights: strings("rights"),
     }
 }
 
 /// User ids of the services with own bus sockets (their group ids are the same).
-const IDS: [(&str, i64); 41] = [
+const IDS: [(&str, i64); 45] = [
     ("bus", 801),
     ("logd", 802),
     ("settingsd", 803),
@@ -123,6 +124,7 @@ const IDS: [(&str, i64); 41] = [
     ("audiod", 823),
     ("mediad", 824),
     ("captured", 825),
+    ("reader", 878),
     ("ocrd", 845),
     ("netd", 826),
     ("btd", 827),
@@ -143,13 +145,16 @@ const IDS: [(&str, i64); 41] = [
     ("contactsd", 847),
     ("sshd", 850),
     ("docsignd", 853),
+    ("stampd", 879),
     ("printd", 854),
     ("taskd", 860),
     ("folderwatch", 864),
+    ("eapd", 877),
+    ("apptestd", 880),
 ];
 
-/// The system services of docs/integration/system-services.md (own socket, own log socket).
-const SYSTEM_SERVICES: [&str; 26] = [
+/// The system services of docs/archiv/integration/system-services.md (own socket, own log socket).
+const SYSTEM_SERVICES: [&str; 29] = [
     "authd",
     "displayd",
     "accountd",
@@ -159,6 +164,7 @@ const SYSTEM_SERVICES: [&str; 26] = [
     "calendard",
     "mediad",
     "captured",
+    "reader",
     "netd",
     "btd",
     "volumed",
@@ -176,6 +182,8 @@ const SYSTEM_SERVICES: [&str; 26] = [
     "printd",
     "taskd",
     "folderwatch",
+    "eapd",
+    "apptestd",
 ];
 
 fn uid_of(name: &str) -> i64 {
@@ -211,9 +219,15 @@ fn the_four_services_are_ordered_restarted_and_limited() {
             .iter()
             .any(|arg| arg == "--token" || arg.contains("token=")));
         // Each runs as its own user, without kernel rights, and reports
-        // readiness; root is neither needed nor declared.
+        // readiness; root is neither needed nor declared. The device service keeps the one internal
+        // right to say which USB4 devices a person allowed PCIe.
         assert_eq!(file.user, Some(uid_of(name)), "{name}");
-        assert!(!file.rights && file.notify, "{name}");
+        let kept: &[&str] = if name == "devd" {
+            &["device_consent"]
+        } else {
+            &[]
+        };
+        assert!(file.rights == kept && file.notify, "{name}");
         assert!(!file.args.iter().any(|arg| arg == "--allow-root"), "{name}");
         // Every service has a policy and nobody runs with --allow-all.
         assert!(!file.args.iter().any(|arg| arg == "--allow-all"), "{name}");
@@ -424,7 +438,7 @@ fn the_sum_of_the_connection_bounds_fits_the_limits() {
 }
 
 /// Services that run without the system call filter, each for a call every profile refuses
-/// (PRE-PRODUCTION-READY P1.3, `docs/integration/kernel-isolation.md`). The others name a profile
+/// (PRE-PRODUCTION-READY P1.3, `docs/archiv/integration/kernel-isolation.md`). The others name a profile
 /// of `ultar-sysfilter` (`app`, or `time`/`mount` for the one call of a kernel right; ultar-init's
 /// shipped-file test checks the right goes with it).
 /// Since SEC-7 (21.12.2026) none: `launcher` and `foreign`, which build cells, run under the profile

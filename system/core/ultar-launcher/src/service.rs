@@ -18,7 +18,8 @@
 //! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
 //! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
 //! not the caller. `pick`, `pick_place` and `pick_ticket` need no pseudo method: the person chooses in
-//! the Files window what the caller gets. `file_offer`, `file_discard` and `save_begin`
+//! the Files window what the caller gets; `ask_right` needs none, the person decides in the system
+//! dialog ([`crate::askright`]). `file_offer`, `file_discard` and `save_begin`
 //! need none either: the caller proves with an open descriptor that it means a file the
 //! person chose for it (`file_offer` is also only answered for a service that holds
 //! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
@@ -33,13 +34,14 @@ use crate::open::Opening;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::filepick::Picked;
+use ultar_bus::messages::filepick::{with_places, Picked};
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
-    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Start,
-    StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
-    FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE, STORE_METHOD,
+    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Rests,
+    ShowFile, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD,
+    FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE,
+    SESSION_METHOD, STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -53,7 +55,9 @@ const START_THREADS: usize = 4;
 /// Starts that may wait for a free start thread.
 const START_QUEUE: usize = 16;
 /// The app whose window is the picker of files (`launcher.pick`).
-const PICKER_APP: &str = "files";
+pub(crate) const PICKER_APP: &str = "files";
+/// The shell's identity: the desktop and the phone.
+const SHELL: &str = "system.shell";
 
 /// Answers `launcher.start` on threads of their own, so a slow cell start
 /// never holds up `stop`, `list` or `revoke` on the bus thread (review
@@ -180,7 +184,10 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "install" | "install_cancel" | "free_items" | "free" | "cache_items" | "cache_free"
         | "rollback" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
+        "install_made" => admins.holds(caller, "install_made"),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
+        "person_front" | "person_end" | "person_none" => admins.holds(caller, SESSION_METHOD),
+        "person_remove" => admins.holds(caller, PEOPLE_METHOD),
         "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
             admins.allows_files(caller)
         }
@@ -250,6 +257,11 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
         if let (Ok(_), Some(uri)) = (&started, &opening.uri) {
             let identity = crate::rightsfile::bus_identity(app);
             launcher.handover.opened_with(&identity, uri);
+            launcher.say_used();
+        }
+        // the shell has no window to say it in; every other caller has
+        if let (Err(error), SHELL) = (&started, &*caller) {
+            launcher.start_refused(app, s.role, *error);
         }
         started.map_err(code)
     })
@@ -289,11 +301,38 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
-pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
+/// `launcher.job_stop`: ends a job of the caller.
+fn job_stop(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<JobStop>(|stop| {
+        let stopped = launcher.job_stop(&caller, stop.job);
+        Ok(JobStopReply { stopped })
+    })
+}
+
+/// `launcher.show_file`: Files opens in the folder of one of the caller's own files.
+fn show_file(
+    request: IncomingRequest,
+    launcher: &Arc<Launcher>,
+) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
+}
+
+/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`);
+/// `own`: only the caller's own writable areas are offered.
+pub(crate) fn start_picker(
+    launcher: &Arc<Launcher>,
+    caller: &str,
+    (uri, own): (&str, bool),
+) -> bool {
+    let mut uri = launcher.announce_picker(caller, PICKER_APP, uri);
+    if own {
+        uri = with_places(&uri, &launcher.writable_places(caller));
+    }
     let opening = Opening {
         token: None,
-        uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
+        uri: Some(uri),
         new_window: true,
     };
     let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
@@ -312,7 +351,9 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         match picks.recv() {
             Ok(picked) => {
                 launcher.picker_done(&picked.ticket);
-                launcher.handover.picked(&picked);
+                let shown = |caller: &str, host: &str| launcher.shown_to(caller, host);
+                launcher.handover.picked(&picked, &shown);
+                launcher.say_used();
             }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
             Err(_) => return,
@@ -323,7 +364,8 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// `list`, `resolve`, `candidates`: what is installed and which app opens what.
+/// `list`, `resolve`, `candidates`, `rests`: what is installed, which app opens what, which
+/// app sleeps.
 fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
     match request.method() {
         "list" => request.respond::<List>(|_| {
@@ -341,6 +383,7 @@ fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ult
                 apps: launcher.candidates(c.kind),
             })
         }),
+        "rests" => request.respond::<Rests>(|_| Ok(launcher.rests())),
         _ => request.fail(ErrorCode::UnknownMethod),
     }
 }
@@ -367,45 +410,77 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         let _ = request.fail(ErrorCode::PermissionDenied);
         return;
     }
-    // the Store's changes: asked about first, on a thread of their own
-    let method = request.method();
-    if matches!(method, "install" | "uninstall" | "rollback") {
-        let admins = lock(admins);
-        if !admins.allows(request.caller()) && admins.allows_store(request.caller()) {
-            drop(admins);
-            return crate::confirm::answer(request, launcher);
+    // files in place: only of a person who is in front, and not while they change hands
+    let files = crate::people::personal(request.method()).then(|| launcher.turns.files());
+    match files.as_ref().map(|_| launcher.files_open()) {
+        Some(Err(code)) => drop(request.fail(code)),
+        _ => answer_permitted(request, launcher, admins),
+    }
+}
+
+/// Whether the person is asked first about what `request` changes: the Store's changes and the
+/// App-Builder's.
+fn asks_first(request: &IncomingRequest, admins: &Mutex<Admins>) -> bool {
+    match request.method() {
+        "install_made" => true,
+        "install" | "uninstall" | "rollback" => {
+            let admins = lock(admins);
+            !admins.allows(request.caller()) && admins.allows_store(request.caller())
+        }
+        _ => false,
+    }
+}
+
+/// The files an app hands over, picks or saves (`handover`).
+fn answer_files(request: IncomingRequest, launcher: &Arc<Launcher>) {
+    let caller = request.caller().to_owned();
+    match request.method() {
+        "pick" if !launcher.may_pick(&caller) => {
+            launcher.refused(&caller);
+            let _ = request.fail(ErrorCode::PermissionDenied);
+            return;
+        }
+        "file_offer" => {
+            let own = launcher.own_places(&caller);
+            launcher.handover.answer_offer(request, &own);
+        }
+        _ => {
+            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
+            launcher.handover.answer(request, &start);
         }
     }
+    launcher.say_used();
+}
+
+/// Answers one request of a caller who may ask it.
+fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
+    if asks_first(&request, admins) {
+        // on a thread of its own
+        return crate::confirm::answer(request, launcher);
+    }
+    if request.method() == "ask_right" {
+        // who may take rights back may have the person asked for any app; an app, for itself
+        let for_any = lock(admins).holds(request.caller(), "revoke");
+        return crate::askright::answer(request, launcher, for_any);
+    }
     let _ = match request.method() {
-        "list" | "resolve" | "candidates" => answer_query(request, launcher),
+        "list" | "resolve" | "candidates" | "rests" => answer_query(request, launcher),
         "history" => request.respond::<History>(|h| launcher.history(&h.app).map_err(code)),
         "rollback" => crate::record::rollback(request, launcher, None),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
+        "person_front" | "person_end" | "person_none" | "person_remove" => {
+            return crate::people::answer(request, launcher);
+        }
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
         | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
-        | "save_end" => {
-            let caller = request.caller().to_owned();
-            if method == "pick" && !launcher.may_pick(&caller) {
-                launcher.refused(&caller);
-                let _ = request.fail(ErrorCode::PermissionDenied);
-                return;
-            }
-            return launcher
-                .handover
-                .answer(request, &|uri| start_picker(launcher, &caller, uri));
-        }
+        | "save_end" => return answer_files(request, launcher),
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);
         }
-        "job_stop" => {
-            let caller = request.caller().to_owned();
-            request.respond::<JobStop>(|stop| {
-                let stopped = launcher.job_stop(&caller, stop.job);
-                Ok(JobStopReply { stopped })
-            })
-        }
+        "show_file" => show_file(request, launcher),
+        "job_stop" => job_stop(request, launcher),
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher, None),
@@ -454,17 +529,20 @@ pub fn serve(
         }
         follow_picks(session.client(), &launcher);
         match session.register(SERVICE) {
-            Ok(endpoint) => endpoint.run(|request| {
-                let request = if request.method() == "start" {
-                    match starts.submit(request) {
-                        Some(back) => back,
-                        None => return,
-                    }
-                } else {
-                    request
-                };
-                answer(request, &launcher, &admins)
-            }),
+            Ok(endpoint) => {
+                crate::people::ask_who(session.client(), &launcher);
+                endpoint.run(|request| {
+                    let request = if request.method() == "start" {
+                        match starts.submit(request) {
+                            Some(back) => back,
+                            None => return,
+                        }
+                    } else {
+                        request
+                    };
+                    answer(request, &launcher, &admins)
+                })
+            }
             Err(_) => {
                 lifecycle.wait_for_timeout(ultar_service::State::Stopping, RETRY);
             }

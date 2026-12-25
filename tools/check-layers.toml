@@ -117,7 +117,7 @@ to = "system-core"
 
 # ultar-mesh -> compositor + surface protocol: the clipboard bridge is a client of
 # the compositor (right ui.clipboard-bridge) and its end-to-end test runs the real
-# headless compositor (docs/integration/mesh-clipboard.md).
+# headless compositor (docs/archiv/integration/mesh-clipboard.md).
 [[allow]]
 from = "system-services"
 to = "platform"
@@ -125,7 +125,7 @@ crates = ["platform/ultar-surface", "platform/ultar-compositor"]
 
 # ultar-hal-linux: the generic kernel backends of the system services (power
 # supplies and sleep, sound-card controls, radio switches, network links,
-# removable drives; docs/integration/system-services.md). Device paths and
+# removable drives; docs/archiv/integration/system-services.md). Device paths and
 # unsafe stay in the HAL crate, every backend takes a root directory.
 # ultar-hal-netlink: netlink (nl80211, rtnetlink), TUN and the DHCP socket of
 # the network service (Wi-Fi, DHCP, VPN).
@@ -134,21 +134,30 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink", "system/hal/ultar-hal-pci"]
 
+# ultar-sys: the cell of the application check (ultar-apptestd) confines itself before it reads a word from outside: no new
+# privileges, no Ultar rights, no network, the system call filter – the safe calls of the HAL, no unsafe in the service.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-sys"]
+
 # ultar-uac: the pure rules of USB Audio Class 1.0 (descriptors, choice of setting and rate, packet
 # sizes, conversion to 48 kHz stereo; no_std, no unsafe, no hardware access). The kernel's class
-# driver and the USB driver process (ultar-usbtreiber, docs/integration/usb-treiber.md) read a
+# driver and the USB driver process (ultar-usbtreiber, docs/archiv/integration/usb-treiber.md) read a
 # card's descriptors with the same tested code. ultar-ringe: the checks of what devices report over
 # DMA rings (no_std, no unsafe); the RTL8168 driver process checks its receive descriptors with them.
 # ultar-iwl-pcie: the hardware half of the Intel Wi-Fi driver (no_std, no unsafe, registers and DMA
 # through a platform the host sets); the Wi-Fi driver process (ultar-wlantreiber) runs the same code.
 # ultar-usbnetz: CDC-NCM transfer blocks and AX88179 headers (no_std, no unsafe); the USB driver
 # process (ultar-usbtreiber) reads and builds NCM blocks with it.
+# ultar-uvc: USB cameras (descriptors, pictures from payloads, uncompressed pictures; no_std, no unsafe); the
+# kernel's class driver, the USB driver process and the camera service (which makes JPEGs of YUY2/NV12) use it.
 # ultar-intel-npu: the logic of the Intel NPU driver (no_std, no unsafe, generic over register and
 # memory access); the NPU driver process (ultar-npu-treiber) runs the same code over the handle.
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).
@@ -160,7 +169,7 @@ crates = ["system/hal/ultar-hal-gfx"]
 # ultar-hal-vk: the Vulkan compute layer of the inference path (system/services/ultar-infer):
 # device, buffers with device addresses, compute kernels, command buffers, the read-only mapping of
 # the model file and its import as device memory. All unsafe of the inference path lives in the HAL
-# crate (docs/integration/ultar-infer.md); only this crate, no blanket HAL access.
+# crate (docs/archiv/integration/ultar-infer.md); only this crate, no blanket HAL access.
 [[allow]]
 from = "system-services"
 to = "system-hal"
@@ -168,7 +177,7 @@ crates = ["system/hal/ultar-hal-vk"]
 
 # ultar-hal-npu: networks translated ahead of time for the NPU (blobs from tools/npu/blobs.py), loaded and run
 # through Level Zero and its graph extension; used by ultar-ocr and ultar-face (and later ultar-voiced). All
-# unsafe of the NPU path lives in the HAL crate (docs/integration/intel-npu.md, N4b); only this crate.
+# unsafe of the NPU path lives in the HAL crate (docs/archiv/integration/intel-npu.md, N4b); only this crate.
 [[allow]]
 from = "system-services"
 to = "system-hal"
@@ -189,7 +198,8 @@ to = "system-services"
 crates = ["system/services/ultar-vpnd"]
 
 # ultar-screend (remote view): reads the screen like the screenshot service, through the
-# compositor's client library (compositor right ui.capture for its own user only); its
+# compositor's client library (compositor rights ui.capture and ui.remote-input for its own
+# user only); its
 # end-to-end tests run the real headless compositor and two mesh nodes (dev-dependencies).
 [[allow]]
 from = "system-services"
@@ -247,10 +257,12 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # opened without following a link) – the picture viewer and the media app share it.
 # platform/ultar-netui: the Wi-Fi model (network list, clicks, joining) – the shell's quick
 # settings and the Settings app decide alike (plan UI-UMBAU B1).
+# platform/ultar-codes: QR and bar codes in a picture (grey pixels in, text out) – the camera and
+# the apps made in the workshop read alike.
 [[allow]]
 from = "apps"
 to = "platform"
-crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place", "platform/ultar-netui"]
+crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place", "platform/ultar-netui", "platform/ultar-codes"]
 
 [[allow]]
 from = "apps"
@@ -261,14 +273,21 @@ crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-
 
 # The Store and the shell's overview search share one catalogue data model, parser and
 # signature check (system/core/ultar-catalog); the shell may not depend on the apps area,
-# so the catalogue lives in system/core and both use it (docs/integration/settings-wiring.md).
+# so the catalogue lives in system/core and both use it (docs/archiv/integration/settings-wiring.md).
 [[allow]]
 from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-catalog"]
 
+# ultar-ical: the calendar file format (events, series, rules) without any access; the calendar service keeps what the
+# calendar app reads from an invitation, so both read it with the same library.
+[[allow]]
+from = "apps"
+to = "system-core"
+crates = ["system/core/ultar-ical"]
+
 # The browser plays the sound of pages through the sound server's stream socket
-# (docs/integration/ultar-audiod.md): the stream protocol client, no window, no process.
+# (docs/archiv/integration/ultar-audiod.md): the stream protocol client, no window, no process.
 [[allow]]
 from = "apps"
 to = "system-core"
@@ -286,7 +305,7 @@ from = "external"
 to = "system-hal"
 crates = ["system/hal/ultar-sys"]
 
-# the browser's WPE WebKit engine host (external/wpe-host, docs/integration/wpe-engine.md):
+# the browser's WPE WebKit engine host (external/wpe-host, docs/archiv/integration/wpe-engine.md):
 # WebKit's C API and every unsafe call into it stay in the HAL (ultar-hal-wpe), and the pictures go
 # to the browser as shared memory the HAL makes (ultar-hal-gfx) – no unsafe and no device path in the host
 [[allow]]
@@ -339,6 +358,38 @@ crates = ["apps/ultar-doc"]
 from = "apps"
 to = "apps"
 crates = ["apps/ultar-appkit"]
+
+# The print dialog (printer, copies, pages, sides, colour) and the way to the print service are the
+# same in the PDF reader, the editor, the office apps and the picture viewer: one library, no window
+# and no process of its own (docs/archiv/integration/ultar-print.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-printing"]
+
+# The spelling check (F7) is the same in the editor, the word processor and the spreadsheet: once
+# round the texts of a document and the question about an unknown word. One library, no window and
+# no process of its own (docs/technik/apps.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-spelling"]
+
+# Text from pictures: the way to the text recognition service, the words of a line with their places
+# and the card that shows what was read are the same in the picture viewer, the camera, Files and the
+# PDF reader: one library, no window and no process of its own (docs/technik/helfer.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-textscan"]
+
+# Hostile input that may ask for endless work or is best kept away from the app's rights is read in a
+# process apart (the app's own program once more, without rights): drawings in the picture viewer,
+# picture subtitles in the media player. One library, no window (docs/archiv/integration/ultar-images.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-apart"]
 
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.
@@ -396,6 +447,13 @@ crates = ["platform/ultar-pick"]
 
 [[allow]]
 from = "system-services"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+# Ultar Office's starter and its file window say with it which document the office shows
+# (`ultar_pick::opened`, "continue on another device"): the office itself says nothing.
+[[allow]]
+from = "external"
 to = "platform"
 crates = ["platform/ultar-pick"]
 

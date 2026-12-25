@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The screen driven by a process (SECURITY-AUDIT V-07, docs/integration/anzeige-treiber.md): the
+# The screen driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/anzeige-treiber.md): the
 # switch \ultar\treiberprozess names QEMU's virtio-gpu 1af4:1050, the kernel binds no driver to it, and
 # ultar-anzeigetreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; the console
 # draws into the kernel's picture memory of the display bridge (kernel/ultar-kern/src/svcdev/pci/anzeige.rs).
@@ -27,11 +27,7 @@ SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/anzeige-treiber.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
 mkdir -p "$(dirname "$LOG")"
 SHOTS="${ANZEIGE_TREIBER_KEEP:-$SCRATCH}"; mkdir -p "$SHOTS"
-TARGET="${ANZEIGE_TREIBER_TARGET:-$SCRATCH/target}"
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-anzeigetreiber \
-  --target x86_64-unknown-linux-gnu --target-dir "$TARGET" || { echo "FAIL  anzeige-treiber: driver build"; exit 1; }
-BIN="$TARGET/x86_64-unknown-linux-gnu/release"
+source tools/kern-test/gate-bin.sh; gate_bin anzeige-treiber "${ANZEIGE_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-anzeigetreiber
 cp "$IMG" "$SCRATCH/esp.img"
 mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-anzeigetreiber" ::/bin/ || { echo "FAIL  anzeige-treiber: driver not copied into the image"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true

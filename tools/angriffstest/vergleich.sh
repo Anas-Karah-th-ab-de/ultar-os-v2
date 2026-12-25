@@ -1,5 +1,5 @@
 #!/bin/bash
-# Same attack, two systems (docs/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
+# Same attack, two systems (docs/archiv/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
 # on the same virtual network card (e1000, OVMF, 2 GiB, 2 processors, a throw-away overlay), gets its address
 # from the attacker's DHCP, and the attacker - a Linux network namespace on the same bridge, no route anywhere
 # else - runs the same list with the same counts against it:
@@ -12,28 +12,41 @@
 #   ubuntu  the Ubuntu 26.04 server cloud image as Canonical publishes it (signature and checksum checked;
 #           UBUNTU_IMG=<file> uses a downloaded one). cloud-init gets nothing but a measurement that only reads
 #           (ubuntu-innen.py: listening sockets, processes and their users, set-uid programs, system call filter).
+#   ubuntu-desktop  Ubuntu 26.04 Desktop, installed onto an empty disk by its own installer without a network (its
+#           "default selection", autoinstall) from the ISO that lies on this computer: UBUNTU_DESKTOP_ISO=<file>
+#           (~/.cache/ultar-vergleich/ubuntu-26.04-desktop-amd64.iso) with Canonical's SHA256SUMS and SHA256SUMS.gpg
+#           beside it. Nothing is loaded; without the ISO the side is "NICHT GEMESSEN" (exit 0). The installed disk is
+#           kept beside the ISO for the next run. The same measurement runs once after the start, nobody signed in -
+#           as Ultar behind its lock screen.
 # Then the same attacking program on both (APP=0: not): ultar-launcher-testapp, the malicious app of the launcher
 # test - on Ultar as a store app in its cell on the Ultar kernel (tools/kern-test/launcher-e2e.sh, shipped launcher
-# settings), on Ubuntu as an ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
+# settings) and as a Linux program of another system from a package (foreign-app-kern.sh ATTACK=1), on Ubuntu as an
+# ordinary program of the person (ubuntu-innen.py; TESTAPP=<file> uses a built one).
 # "vergleich.sh ultar|ubuntu instanz" only starts the system on that network and waits (a test instance for an
 # attack of one's own, tools/angriffstest/prompt.md): attacker shell `sudo ip netns exec vgk1 bash`.
 # Needs root or sudo -n (bridge, tap, the namespace); QEMU runs as the caller. ACCEL=kvm|tcg (default: kvm when
 # /dev/kvm is writable). Writes out/vergleich/<system>.json (+ -serial.log, -*.json of each step); verdict line
 # "VERGLEICH <system>: GEMESSEN" - or "FEHLER" when the run could not measure, or when Ultar's kernel stopped.
-# The table of both: python3 tools/angriffstest/vergleich.py bericht out/vergleich/{ultar,ubuntu}.json OUT.json OUT.md
+# The table: python3 tools/angriffstest/vergleich.py bericht out/vergleich/{ultar,ubuntu}.json OUT.json OUT.md \
+#   [out/vergleich/ubuntu-desktop.json]
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd); cd "$R"
 SYS=${1:-}; MODE=${2:-messen}
-case "$SYS" in ultar|ubuntu) ;; *) echo "usage: $0 ultar|ubuntu [instanz]"; exit 2 ;; esac
+case "$SYS" in ultar|ubuntu|ubuntu-desktop) ;; *) echo "usage: $0 ultar|ubuntu|ubuntu-desktop [instanz]"; exit 2 ;; esac
 if [ "$(id -u)" = 0 ]; then S=""; else S="sudo -n"; fi
 OUT=${OUT:-out/vergleich}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+# nothing of an earlier run is taken for this one's
+for f in "" -scan1 -udp -banner -fuzz -arp -syn22 -syn47810 -leben -scan2; do rm -f "$OUT/$SYS$f.json"; done
 T=$(mktemp -d "${TMPDIR:-/tmp}/vergleich.XXXXXX")
 ACCEL=${ACCEL:-$([ -w /dev/kvm ] && echo kvm || echo tcg)}
 CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
-IP=10.79.0.2
+IP=10.79.0.2; MEM=2048
 UBUNTU_DIR=https://cloud-images.ubuntu.com/releases/resolute/${UBUNTU_RELEASE:-release-20261129}
 UBUNTU_FILE=ubuntu-26.04-server-cloudimg-amd64.img
 fail() { echo "VERGLEICH $SYS: FEHLER ($*)"; exit 1; }
+ISO=${UBUNTU_DESKTOP_ISO:-$HOME/.cache/ultar-vergleich/ubuntu-26.04-desktop-amd64.iso}
+[ "$SYS" != ubuntu-desktop ] || [ -f "$ISO" ] \
+  || { echo "VERGLEICH $SYS: NICHT GEMESSEN (no $ISO on this computer; docs/archiv/integration/angriffstest.md)"; exit 0; }
 # the attacker: angriff.py for what the kernel's own attack test does, vergleich.py for the rest
 A() { $S ip netns exec vgk1 python3 -I "$R/tools/kern-test/angriff.py" "$@"; }
 V() { $S ip netns exec vgk1 python3 -I "$R/tools/angriffstest/vergleich.py" "$@"; }
@@ -45,6 +58,22 @@ ab() {
 ende() { [ -n "${Q:-}" ] && kill "$Q" 2>/dev/null; ab; rm -rf "$T"; }
 for t in qemu-system-x86_64 qemu-img python3 dnsmasq ip; do command -v $t >/dev/null || PATH=$PATH:/usr/sbin:/sbin; command -v $t >/dev/null || fail "$t missing"; done
 [ -r "$CODE" ] && [ -r "$VARS" ] || fail "OVMF missing (apt install ovmf)"
+# seed <name> <file>...: a small disk "cidata" with these files of $T
+seed() {
+  local iso=$1; shift
+  if command -v genisoimage >/dev/null; then (cd "$T" && genisoimage -quiet -o "$iso" -V cidata -J -r "$@") || fail "seed"
+  else (cd "$T" && xorriso -as mkisofs -quiet -o "$iso" -V cidata -J -r "$@") || fail "seed (genisoimage or xorriso)"; fi
+}
+# the same attacking program as Ultar's launcher test runs in its cell: static, handed to Ubuntu on the seed
+testapp() {
+  if [ -z "${TESTAPP:-}" ]; then
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
+      -p ultar-launcher --bin ultar-launcher-testapp >"$OUT/ubuntu-testapp-build.log" 2>&1 \
+      || { tail -20 "$OUT/ubuntu-testapp-build.log"; fail "build of the test program"; }
+    TESTAPP=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ultar-launcher-testapp
+  fi
+  cp "$TESTAPP" "$T/testapp" || fail "test program"
+}
 
 # ---- the disk of the system under test (an overlay: the system starts as delivered and nothing is kept)
 case "$SYS" in
@@ -88,20 +117,21 @@ ubuntu)
     echo "  - [python3, /var/tmp/ubuntu-innen.py]"; } >"$T/user-data"
   printf 'instance-id: vergleich\nlocal-hostname: ubuntu\n' >"$T/meta-data"
   SEED=(user-data meta-data)
-  if [ "${APP:-1}" = 1 ]; then
-    # the same attacking program as Ultar's launcher test runs in its cell: static, on the seed beside the data
-    if [ -z "${TESTAPP:-}" ]; then
-      RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
-        -p ultar-launcher --bin ultar-launcher-testapp >"$OUT/ubuntu-testapp-build.log" 2>&1 \
-        || { tail -20 "$OUT/ubuntu-testapp-build.log"; fail "build of the test program"; }
-      TESTAPP=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ultar-launcher-testapp
-    fi
-    cp "$TESTAPP" "$T/testapp" || fail "test program"; SEED+=(testapp)
-  fi
-  if command -v genisoimage >/dev/null; then (cd "$T" && genisoimage -quiet -o seed.iso -V cidata -J -r "${SEED[@]}") || fail "seed"
-  else (cd "$T" && xorriso -as mkisofs -quiet -o seed.iso -V cidata -J -r "${SEED[@]}") || fail "seed (genisoimage or xorriso)"; fi
+  [ "${APP:-1}" != 1 ] || { testapp; SEED+=(testapp); }
+  seed seed.iso "${SEED[@]}"
   DISK=(-drive "file=$T/disk.qcow2,if=virtio,format=qcow2" -drive "file=$T/seed.iso,if=virtio,format=raw,readonly=on")
   NAME="Ubuntu 26.04 Server, Cloud-Abbild ${UBUNTU_RELEASE:-release-20261129} (Standard)"
+  ;;
+ubuntu-desktop)
+  MEM=4096   # Canonical's least for the desktop
+  # shellcheck source=tools/angriffstest/ubuntu-desktop.sh
+  source tools/angriffstest/ubuntu-desktop.sh
+  desktop_platte "$ISO"   # DESKTOP: the disk its installer made
+  qemu-img create -q -f qcow2 -F qcow2 -b "$DESKTOP" "$T/disk.qcow2" || fail "overlay"
+  : >"$T/leer"; SEED=(leer); [ "${APP:-1}" != 1 ] || { testapp; SEED+=(testapp); }
+  seed seed.iso "${SEED[@]}"
+  DISK=(-drive "file=$T/disk.qcow2,if=virtio,format=qcow2" -drive "file=$T/seed.iso,if=virtio,format=raw,readonly=on")
+  NAME="Ubuntu 26.04 Desktop, installiert mit der Standardauswahl ($(basename "$ISO"))"
   ;;
 esac
 
@@ -124,7 +154,7 @@ $S ip netns exec vgk1 dnsmasq --port=0 --no-resolv --no-hosts --interface=e0 --b
 
 cp "$VARS" "$T/vars.fd"
 CPU=$([ "$ACCEL" = kvm ] && echo host || echo max)
-timeout "$([ "$MODE" = instanz ] && echo 0 || echo 3600)" qemu-system-x86_64 -machine q35 -accel "$ACCEL" -cpu "$CPU" -m 2048 -smp 2 \
+timeout "$([ "$MODE" = instanz ] && echo 0 || echo 3600)" qemu-system-x86_64 -machine q35 -accel "$ACCEL" -cpu "$CPU" -m "$MEM" -smp 2 \
   -drive "if=pflash,format=raw,readonly=on,file=$CODE" -drive "if=pflash,format=raw,file=$T/vars.fd" \
   "${DISK[@]}" -netdev tap,id=n,ifname=vgktap,script=no,downscript=no -device e1000,netdev=n,mac=52:54:00:79:00:02 \
   -display none -monitor none -serial "file:$OUT/$SYS-serial.log" >"$T/qemu.out" 2>&1 &
@@ -139,9 +169,9 @@ for i in $(seq $((300 * SLOW))); do
 done
 grep -q "$IP" "$T/leases" 2>/dev/null || { tail -c 3000 "$OUT/$SYS-serial.log"; fail "no DHCP lease"; }
 echo "$SYS: address after ${i} s"
-if [ "$SYS" = ubuntu ]; then
+if [ "$SYS" != ultar ]; then
   for i in $(seq $((600 * SLOW))); do grep -aq VERGLEICH-INNEN-END "$OUT/$SYS-serial.log" && break; sleep 1; done
-  grep -aq VERGLEICH-INNEN-END "$OUT/$SYS-serial.log" || { tail -c 3000 "$OUT/$SYS-serial.log"; fail "no measurement from cloud-init"; }
+  grep -aq VERGLEICH-INNEN-END "$OUT/$SYS-serial.log" || { tail -c 3000 "$OUT/$SYS-serial.log"; fail "no measurement from the system itself"; }
 else
   sleep "${SETTLE:-$((120 * SLOW))}"   # the desktop's services and the lock screen are up
 fi
@@ -173,12 +203,16 @@ ABSTURZ=$(grep -aEq "$PAT" "$OUT/$SYS-serial.log" && echo true || echo false)
 [ $QEMU_LEBT = 0 ] || ABSTURZ=true
 
 # ---- the same attacking program: Ultar's side is the launcher test on the Ultar kernel (its malicious app is
-# this program, launchtest gives it the list ubuntu-innen.py gives it on Ubuntu); Ubuntu's ran in cloud-init
+# this program, launchtest gives it the list ubuntu-innen.py gives it on Ubuntu); Ubuntu's ran after its start.
 if [ "$SYS" = ultar ] && [ "${APP:-1}" = 1 ]; then
   kill "$Q" 2>/dev/null; wait "$Q" 2>/dev/null; Q=
   t=$(date +%s)
   LOG="$OUT/ultar-app.log" VERBOSE=1 bash tools/kern-test/launcher-e2e.sh >"$OUT/ultar-app.out" 2>&1
   echo "$(( $(date +%s) - t )) s  app ($(tail -1 "$OUT/ultar-app.out"))"
+  # and once more as a Linux program of another system (OFFEN-PLAN 7.22 a): from a package, in the cell of such an app
+  t=$(date +%s)
+  LOG="$OUT/ultar-fremd-app.log" ATTACK=1 bash tools/kern-test/foreign-app-kern.sh >"$OUT/ultar-fremd-app.out" 2>&1
+  echo "$(( $(date +%s) - t )) s  fremd-app ($(tail -1 "$OUT/ultar-fremd-app.out"))"
 fi
 
 # ---- one file per system
@@ -196,13 +230,17 @@ d = {"system": name, "beschleunigung": accel, "scan_vorher": load("scan1"), "udp
 def tool(*args):
     r = subprocess.run([sys.executable, "-I", "tools/angriffstest/vergleich.py", *args], capture_output=True, text=True)
     return json.loads(r.stdout or "{}")
-if sysname == "ubuntu":
-    d.update(tool("innen", f"{out}/ubuntu-serial.log"))
-    d.update(tool("app", f"{out}/ubuntu-serial.log"))
+if sysname != "ultar":
+    d.update(tool("innen", f"{out}/{sysname}-serial.log"))
+    d.update(tool("app", f"{out}/{sysname}-serial.log"))
 else:
     try:
         d.update(tool("app", f"{out}/ultar-app.log"))
     except OSError:
+        pass
+    try:
+        d["app_fremd"] = tool("app", f"{out}/ultar-fremd-app.log").get("app")
+    except (OSError, ValueError):
         pass
     # which services run after the start and what each may do: the start protocol against the service files
     d.update(tool("ultar-innen", f"{out}/ultar-serial.log", "rootfs/etc/ultar/services"))

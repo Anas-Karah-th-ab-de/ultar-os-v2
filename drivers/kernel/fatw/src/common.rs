@@ -1,6 +1,6 @@
 //! What the writers of both formats share: the device, the errors, paths, numbers on disk.
 
-use alloc::vec;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// The partition, in whole sectors of 512 bytes: `at` and the length are multiples of 512.
@@ -36,6 +36,8 @@ pub enum Error {
     WrongKind,
     /// A file larger than the format allows (FAT: 4 GiB − 1).
     TooLarge,
+    /// No memory for what has to be kept: the table of a large volume is many MiB in one piece.
+    NoMemory,
 }
 
 /// Result of the writers.
@@ -67,16 +69,44 @@ pub(crate) fn put64(b: &mut [u8], at: usize, v: u64) {
     b[at..at + 8].copy_from_slice(&v.to_le_bytes());
 }
 
+/// Room for `more` values behind those in `v`. How much there is of them is up to the volume, and after a while the
+/// kernel's memory has no large pieces left: that is an error here, `vec!` and `extend` would stop the kernel.
+pub(crate) fn room<T>(v: &mut Vec<T>, more: usize) -> R<()> {
+    v.try_reserve_exact(more).map_err(|_| Error::NoMemory)
+}
+
+/// `n` times `value` ([`room`]).
+pub(crate) fn filled<T: Clone>(value: T, n: usize) -> R<Vec<T>> {
+    let mut v = Vec::new();
+    room(&mut v, n)?;
+    v.resize(n, value);
+    Ok(v)
+}
+
+/// What the repair of a volume knows of a cluster.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// No entry names it so far.
+    Free,
+    /// A file or folder starts with it. Another one that does is its other name: a hard stop came
+    /// between the two halves of a `rename`.
+    First,
+    /// It belongs to one.
+    Taken,
+}
+
 /// Reads `len` bytes at `at` (any alignment) through whole sectors.
 pub(crate) fn read_bytes(dev: &mut impl Dev, at: u64, len: usize) -> R<Vec<u8>> {
     let start = at / 512 * 512;
     let end = (at + len as u64).div_ceil(512) * 512;
-    let mut buf = vec![0u8; (end - start) as usize];
+    let mut buf = filled(0u8, (end - start) as usize)?;
     if !dev.read(start, &mut buf) {
         return Err(Error::Io);
     }
     let from = (at - start) as usize;
-    Ok(buf[from..from + len].to_vec())
+    buf.copy_within(from..from + len, 0);
+    buf.truncate(len);
+    Ok(buf)
 }
 
 /// Fills `buf` from byte `at` on of the data in the clusters `chain` (of `cluster` bytes, at `place`):
@@ -127,7 +157,7 @@ pub(crate) fn write_chain(
         }
         let from = (i * cs).min(data.len());
         let to = (j * cs).min(data.len());
-        let mut buf = vec![0u8; (j - i) * cs];
+        let mut buf = filled(0u8, (j - i) * cs)?;
         buf[..to - from].copy_from_slice(&data[from..to]);
         write_bytes(dev, place(chain[i]), &buf)?;
         i = j;
@@ -139,7 +169,7 @@ pub(crate) fn write_chain(
 pub(crate) fn write_bytes(dev: &mut impl Dev, at: u64, data: &[u8]) -> R<()> {
     let start = at / 512 * 512;
     let end = (at + data.len() as u64).div_ceil(512) * 512;
-    let mut buf = vec![0u8; (end - start) as usize];
+    let mut buf = filled(0u8, (end - start) as usize)?;
     let whole = start == at && end == at + data.len() as u64;
     if !whole && !dev.read(start, &mut buf) {
         return Err(Error::Io);
@@ -161,10 +191,24 @@ pub(crate) fn flush(dev: &mut impl Dev) -> R<()> {
     }
 }
 
-/// A path split into its folders and its last name; `/a/b` and `a/b` alike. The root itself,
-/// an empty name, `.` and `..` are refused.
+/// The names of a path; `/a/b` and `a/b` alike.
+fn parts(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').filter(|p| !p.is_empty())
+}
+
+/// What follows `root` in `path`, when that lies there (empty) or below.
+pub(crate) fn below(path: &str, root: &str) -> Option<String> {
+    let mut rest = parts(path);
+    for name in parts(root) {
+        rest.next().filter(|p| crate::name::same(p, name))?;
+    }
+    Some(rest.collect::<Vec<_>>().join("/"))
+}
+
+/// A path split into its folders and its last name. The root itself, an empty name, `.` and `..`
+/// are refused.
 pub(crate) fn split(path: &str) -> R<(Vec<&str>, &str)> {
-    let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let mut parts: Vec<&str> = parts(path).collect();
     let name = parts.pop().ok_or(Error::BadName)?;
     if parts.iter().chain([&name]).any(|p| *p == "." || *p == "..") {
         return Err(Error::BadName);

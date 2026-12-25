@@ -84,7 +84,7 @@ impl App {
     }
 
     /// Copies a page's text (or the selection); asks the worker when the text is not here yet.
-    fn copy_page_text(&mut self, page: Option<usize>) -> Result<(), UiError> {
+    pub(crate) fn copy_page_text(&mut self, page: Option<usize>) -> Result<(), UiError> {
         if page.is_none() && self.selected_text().is_some() {
             self.copy_selection();
             return Ok(());

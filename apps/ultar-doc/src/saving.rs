@@ -12,7 +12,6 @@
 use crate::action::Out;
 use crate::app::App;
 use crate::dialogs::{Ask, Purpose, Then};
-use crate::recovery;
 use crate::state::{is_docx, Doc, DocError};
 use std::path::Path;
 use ultar_office::stamp::{self, Stamp};
@@ -86,8 +85,7 @@ impl App {
         let kept = !self.doc.lossy.is_empty();
         match self.doc.save() {
             Ok(()) => {
-                recovery::remove(self.doc.path.as_deref(), &self.areas);
-                self.io.timer.reset();
+                self.io.recovery.clear();
                 self.message = Some(if kept {
                     Label::key_with("doc.saved_kept", &[("name", &name)])
                 } else {
@@ -113,8 +111,7 @@ impl App {
         let copy = stamp::copy_path(&old).ok_or(DocError::BadName);
         match copy.and_then(|p| self.doc.save_as(&p).map(|()| p)) {
             Ok(path) => {
-                recovery::remove(Some(&old), &self.areas);
-                self.io.timer.reset();
+                self.io.recovery.clear();
                 self.open_uri = crate::place::uri_of(&path, &self.areas);
                 let shown = self.doc.name().unwrap_or_default();
                 self.message = Some(Label::key_with("doc.outside.copied", &[("name", &shown)]));
@@ -134,6 +131,18 @@ impl App {
     /// Whether a file is being written (the window looks for its end more often).
     pub fn saving(&self) -> bool {
         self.io.saves.running() || self.io.exports.running()
+    }
+
+    /// The line about a file being written that takes its time or that the person waits for
+    /// (the document or its PDF); it stands in the place of the last message.
+    pub(crate) fn saving_said(&self) -> Option<Label> {
+        let telling = self.io.saves.telling().or(self.io.exports.telling());
+        let (name, then) = telling?;
+        let key = match then {
+            Then::Close => "doc.saving.close",
+            _ => "doc.saving",
+        };
+        Some(Label::key_with(key, &[("name", name)]))
     }
 
     /// Saves into the open file the document lives in.
@@ -214,8 +223,15 @@ impl App {
         }
     }
 
-    /// Takes the end of the files being written, and goes on with what was asked.
+    /// Takes the end of the files being written, and goes on with what was asked. It builds the
+    /// window anew, so it waits for the person's hand.
     pub fn poll_saves(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
+        if self.io.saves.told() | self.io.exports.told() {
+            self.status()?;
+        }
         if let Some(ended) = self.io.exports.ended() {
             self.export_ended(ended)?;
         }
@@ -254,7 +270,6 @@ impl App {
         match (ended.result, ended.kept) {
             (Ok(()), Some(kept)) => {
                 if ended.new {
-                    recovery::remove(self.doc.path.as_deref(), &self.areas);
                     self.doc.lives_in(kept, &ended.name);
                     // the app has no address for the place the person chose
                     self.open_uri = None;
@@ -263,8 +278,7 @@ impl App {
                 }
                 self.doc.landed(ended.revision);
                 if !self.doc.dirty() {
-                    recovery::remove(None, &self.areas);
-                    self.io.timer.reset();
+                    self.io.recovery.clear();
                 }
                 self.message = Some(Label::key_with("doc.saved", &[("name", &ended.name)]));
                 true

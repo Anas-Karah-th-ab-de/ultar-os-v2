@@ -1,30 +1,38 @@
 # Rights of compositor clients by kernel user id (ultar-compositor --rights).
 # Lines: <uid> = "ui.shell, ui.input-method, ui.lock-screen, ui.capture,
-#                 ui.overlay, ui.system-dialog"
+#                 ui.overlay, ui.system-dialog, ui.sight, ui.screen-reader"
 # Unknown ids get no right (default deny). Root (0) is refused unless the
 # compositor runs with --allow-root (development only); every id may appear
 # once.
 #
 # The desktop shell, the lock screen and the system dialogs run as their own
-# users (docs/integration/desktop-shell.md); the on-screen keyboard (ultar-osk)
+# users (docs/archiv/integration/desktop-shell.md); the on-screen keyboard (ultar-osk)
 # runs as its own user with ui.input-method.
 814 = "ui.lock-screen"
 # The system dialogs (ultar-sysdialog) also show the incoming-call screen (answer,
 # decline) above the lock screen. The right comes from this file only: an app never
 # gets ui.call-screen through its own rights (security rule S-7).
 815 = "ui.system-dialog, ui.call-screen"
-816 = "ui.shell"
+# The desktop shell; it also keeps the clipboard's history (Super+V, OFFEN-PLAN 11.14): told of every
+# copy, reads it (never a password, nothing while locked) and has the chosen one pasted.
+816 = "ui.shell, ui.clipboard-history"
 # The on-screen keyboard (ultar-osk): shows the input panel and types into the focused
 # text field only.
 839 = "ui.input-method"
 # The display service (user 817): sets the output arrangement and learns
-# each display's identity and modes (docs/integration/system-services.md).
+# each display's identity and modes (docs/archiv/integration/system-services.md).
 817 = "ui.output-config"
-# Screenshot service: reads outputs for the shell's screenshot button.
-825 = "ui.capture"
-# Remote view source (ultar-screend): reads the screen for the viewer.
-843 = "ui.capture"
+# Screenshot service: reads outputs for the shell's screenshot button, and for the helper's
+# look the texts and controls of the windows (never of the lock screen, a system dialog or a
+# window whose password is typed; docs/archiv/COMPOSITOR.md, "Operating trees").
+825 = "ui.capture, ui.sight"
+# The screen reader (ultar-reader): the texts and controls of whatever has the keys, also of a
+# system dialog and the lock screen (never a typed password), and its own keys.
+878 = "ui.screen-reader"
+# Remote view source (ultar-screend): shows the screen or one window to another device of
+# the person and carries out what is done there (docs/archiv/integration/remote-view.md).
+843 = "ui.capture, ui.remote-input"
 # Device mesh (user 833): reads and offers the clipboard for other devices
-# (docs/integration/mesh-clipboard.md). Never while the session is locked,
+# (docs/archiv/integration/mesh-clipboard.md). Never while the session is locked,
 # never a confidential entry.
 833 = "ui.clipboard-bridge"

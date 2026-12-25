@@ -2,8 +2,14 @@
 
 use crate::wire::{Reader, WireError, Writer};
 
-/// Protocol version spoken by this crate.
+/// Protocol version a compositor names in its welcome. It stays: the library refuses any other,
+/// and the one inside an installed app is as old as the app.
 pub const PROTOCOL_VERSION: u16 = 1;
+/// The first client version that passes over the events it does not know. Before it the library
+/// ended at one, and the app with it.
+pub const PASSES_OVER: u16 = 2;
+/// Version a client names in its greeting (every compositor takes any number there).
+pub const CLIENT_VERSION: u16 = PASSES_OVER;
 /// Longest application id.
 pub const MAX_APP_ID: usize = 64;
 /// Longest window title in bytes (longer titles are cut by the sender).
@@ -16,6 +22,11 @@ pub const MAX_MIMES: usize = 8;
 pub const MAX_DAMAGE: usize = 32;
 /// Largest chunk of clipboard/drag data or captured pixels in one message.
 pub const MAX_CHUNK: usize = 1 << 20;
+/// Opcode of `Request::ClipboardPaste`.
+pub(crate) const CLIPBOARD_PASTE: u16 = 92;
+/// The type a password manager offers beside its text (as KDE's and KeePassXC's do): the copy is
+/// confidential – it stays out of the history and never leaves the device.
+pub const CONFIDENTIAL_MIME: &str = "x-kde-passwordManagerHint";
 /// MIME type of a clipboard text entry that travels between devices.
 pub const CLIP_TEXT_MIME: &str = "text/plain;charset=utf-8";
 /// MIME type of a clipboard picture that travels between devices.
@@ -331,8 +342,26 @@ impl Rights {
     /// read `text/plain;charset=utf-8` and `image/png` and set a selection on
     /// behalf of another device.
     pub const CLIPBOARD_BRIDGE: Rights = Rights(512);
+    /// Reads the operating tree of the surface that has the keys, all the time and with the
+    /// lock screen and the system dialogs (`ui.screen-reader`, only the screen reader;
+    /// `proto::tree`). Password fields never have a value.
+    pub const SCREEN_READER: Rights = Rights(1024);
+    /// One look at the operating tree of what is visible, for the helper (`ui.sight`, only
+    /// the capture service; `proto::tree`).
+    pub const SIGHT: Rights = Rights(2048);
+    /// Show this screen or one window to another device of the person and carry out what is
+    /// done there (`ui.remote-input`, granted only to the screen service of the mesh;
+    /// `proto::remote`).
+    pub const REMOTE_INPUT: Rights = Rights(4096);
+    /// The clipboard's history of the desktop (`ui.clipboard-history`, granted only to the
+    /// desktop shell): told of every copy, reads it (never a password), offers an earlier one
+    /// again and has it pasted where the person types.
+    pub const CLIPBOARD_HISTORY: Rights = Rights(8192);
     /// Every right.
-    pub const ALL: Rights = Rights(1023);
+    pub const ALL: Rights = Rights(16383);
+    /// Not a right: the compositor asks for operating trees, and a client may say that it
+    /// tells them (`TreeRequest::Tell`). Every `Welcome` carries it.
+    pub const TREES: Rights = Rights(1 << 31);
 
     /// True if every bit of `other` is set.
     pub const fn contains(self, other: Rights) -> bool {

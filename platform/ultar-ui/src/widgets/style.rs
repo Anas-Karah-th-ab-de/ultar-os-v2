@@ -80,6 +80,31 @@ pub(crate) fn filled(base: Color, foreground: Color, v: &Visual) -> Color {
     }
 }
 
+/// The mark of something that waits for the person (the bar: a window that opened behind the one
+/// in use): a round gold point on the top corner at the end of the `sign` in the node `rect`, set
+/// off from it by a ring in the colour of the bar it stands on. Its place and shape say it, not
+/// only its colour.
+pub(crate) fn call_mark(p: &mut Painter<'_>, (rect, sign): (Rect, Rect), v: &Visual) {
+    let point = Space::S8.points() * (sign.w / size::TARGET_POINTER_MIN).max(1.0);
+    let ring = size::FOCUS_RING.min((sign.y - rect.y).max(0.0));
+    let x = if p.env().direction.is_rtl() {
+        sign.x
+    } else {
+        sign.right() - point
+    };
+    let ground = p.color(if v.pressed || v.hovered {
+        neutral_background(v)
+    } else {
+        ColorRole::Bar
+    });
+    let side = point + 2.0 * ring;
+    let around = Rect::new(x - ring, sign.y - ring, side, side);
+    p.fill(around, Some(Radius::Round), ground);
+    let gold = p.color(ColorRole::AccentText);
+    let point = Rect::new(x, sign.y, point, point);
+    p.fill(point, Some(Radius::Round), gold);
+}
+
 /// Draws the focus ring around `rect`. `ring` is the radius of the ring itself.
 pub(crate) fn focus_ring(p: &mut Painter<'_>, rect: Rect, ring: Radius) {
     let color = p.color(state::FOCUS_RING);

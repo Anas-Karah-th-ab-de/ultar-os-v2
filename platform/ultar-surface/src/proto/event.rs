@@ -248,7 +248,8 @@ pub enum Event {
     /// The clipboard changed (sent to clipboard-bridge clients on a user
     /// copy). `confidential` marks the content of a password field: the
     /// bridge must never read it, and a confidential selection is never
-    /// offered to it.
+    /// offered to it. The keeper of the clipboard's history gets it too, with
+    /// no types when the program that had copied is gone.
     SelectionChange {
         /// Offered types (empty = clipboard empty).
         mimes: Vec<String>,
@@ -413,15 +414,50 @@ pub enum Event {
     },
     /// The person's look changed (every client): an app window takes it at once.
     AppLook(super::AppLook),
+    /// The accessibility settings of the app windows changed (every client; `proto::ease`).
+    AppEase(super::AppEase),
     /// Where the entry of the clipboard came from (sent to the focused client with every
     /// `SelectionOffer`): another device's (`Some`, named by the clipboard bridge) or this
     /// device's (`None`). OFFEN-PLAN 6.10.
     SelectionOrigin(Option<super::ClipOrigin>),
     /// Answer to `FrontWindow`: the window the person works in, if the helper may know it.
     FrontWindow(Option<super::FrontWindow>),
+    /// Data is dragged over the client's surface, or its own drag got further (`proto::drag`).
+    Drag(super::DragEvent),
+    /// The operating tree of windows: wanted from an app, told to the helper or the screen
+    /// reader (`proto::tree`).
+    Tree(super::TreeEvent),
+    /// Where the windows stand, for the shell that asked (`proto::places`).
+    Places(Vec<super::WindowPlace>),
+    /// The person wants a window's menu: Alt+Space, or the secondary button on its title bar
+    /// (sent to clients with the shell right; `proto::window_menu`).
+    WindowMenu {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// Where, logical points of the desktop.
+        x: i32,
+        /// Where, logical points of the desktop.
+        y: i32,
+    },
+    /// The person docked a window to one half of its display and nothing fills the other one
+    /// (sent to clients with the shell right; `proto::beside`).
+    FreeHalf {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The free half.
+        half: super::beside::Half,
+    },
 }
 
 impl Event {
+    /// The highest opcode this library knows. A later compositor may send more: a client
+    /// passes them over.
+    pub const LAST: u16 = super::ease::EVENT_OPCODE;
+
+    /// The highest opcode every client reads, the oldest installed app too. What is above goes
+    /// only to clients that pass over what they do not know ([`super::PASSES_OVER`]).
+    pub const READ_BY_ALL: u16 = super::app_look::EVENT_OPCODE;
+
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
         match self {
@@ -468,8 +504,14 @@ impl Event {
             Event::OutputSetupDone { .. } => 37,
             Event::OutputsDetected { .. } => 38,
             Event::AppLook(_) => super::app_look::EVENT_OPCODE,
+            Event::AppEase(_) => super::ease::EVENT_OPCODE,
             Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
             Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
+            Event::Drag(_) => super::drag::EVENT_OPCODE,
+            Event::Tree(tree) => tree.opcode(),
+            Event::Places(_) => super::places::EVENT_OPCODE,
+            Event::WindowMenu { .. } => super::window_menu::EVENT_OPCODE,
+            Event::FreeHalf { .. } => super::beside::EVENT_OPCODE,
         }
     }
 

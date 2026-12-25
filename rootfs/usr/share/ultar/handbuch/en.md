@@ -1,15 +1,15 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
+Status: 2026-12-25 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
 ## about · What is Ultar OS?
-<!-- such: ultar, operating system, system, version, pre-release, beta, what is, about -->
+<!-- such: ultar, operating system, system, version, what is, about -->
 
 Ultar OS is an operating system of its own, with its own kernel, for PCs and phones. Every app runs sealed off in a cell of its own, apps and updates are signed, and a built-in helper does tasks when you ask. The interface speaks Arabic, German and English.
 
-This version (0.9.5) is a pre-release: the software is largely built and tested automatically, the test on real hardware is still going on. The exact version is under Settings › About.
+Settings › About shows which version runs on your device. New versions arrive as signed updates.
 
 Where this handbook names a limit, it means it: better to know what is still missing than to look for it in vain.
 
@@ -57,6 +57,21 @@ The helper can lock, suspend, restart or power off, but asks in the system windo
 
 You choose the power mode (Power saver, Balanced, Performance) in the quick settings or under Settings › Power; there you also set when the screen turns off.
 
+## people · Several people on one device
+<!-- such: user, users, switch user, person, people, family, second account, another account, share the device, add user, remove user, children -->
+
+One person is signed in at a time, and everybody has their own: files, app data, settings, notifications, contacts, appointments and what they allowed apps to do. The others see nothing of it, not even an administrator. Installed apps, Wi-Fi, printers and the mesh are shared.
+
+Adding: Settings › Users › "Add user"; an administrator confirms it.
+
+Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account. There, apps with unsaved work come to the front one after the other and ask, also before a restart and before switching off; at the top you can choose "Stay" or "Sign out anyway".
+
+Locking is something else: your apps stay open, and only you can unlock. Others sign in after you have signed out.
+
+Removing: Settings › Users › "Remove". You choose whether the files stay – the administrator then has them under Documents › "Files of …" – or are deleted. App data, settings, contacts and appointments of the account always go with it.
+
+Known limit: the device is encrypted as a whole, not each person separately.
+
 ## desktop · The desktop at a glance
 <!-- such: desktop, interface, bar, taskbar, start menu, start surface, dock, icons, all apps, overview -->
 
@@ -66,10 +81,9 @@ At the bottom (or at the top, as you set it) is the bar with pinned apps, the st
 - Super+Tab shows the overview of all windows.
 - Super+D shows the desktop and back.
 - Look of the bar, icons on the desktop and dock size are under Settings › Desktop and dock.
+- You set a background picture of your own in the app "Pictures": "More" › "As background".
 
 In Arabic the whole interface runs from right to left.
-
-> Planned: the arrangement of the apps (order, favourites, folders) and the pinned apps of the bar survive a restart. Today they last only until the restart.
 
 ## shortcuts · Keyboard shortcuts
 <!-- such: shortcuts, keyboard, shortcut, hotkey, super key, windows key, key combination, screenshot, screen shot -->
@@ -87,30 +101,31 @@ The most important ones: Super opens the start surface, Super+S searches, Super+
 - Super+K: continue on another device
 - Print or Super+Shift+S: screenshot (whole screen, saved in the Pictures folder)
 - Super+H: helper · Super+Shift+H: the helper explains the screen · Super+Shift+P: incognito of the helper
+- Super+V: clipboard history · Alt+Space: menu of the window
 - Super+Space: switch the input language
 - Esc: closes what is open
 
 None of them works while the screen is locked.
 
-> Planned: Super+V for the clipboard history, and screenshots of a part of the screen.
+> Planned: screenshots of a part of the screen.
 
 ## windows · Using windows
-<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone -->
+<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone, finger, touch screen, touch, scroll -->
 
 Every window has a title bar at the top with minimise, maximise and close. A double click on the title bar maximises or restores. Alt+F4 closes the window; if the app has unsaved changes, it asks first.
 
 Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
 
-> Planned: a window menu (right click on the title bar).
+A right click on the title bar or Alt+Space opens the menu of the window. “Move” and “Resize” work with the arrow keys there (Enter confirms, Esc puts the window back where it was). “Always on top” keeps the window above the others. The menu also puts it on another workspace, on all of them, or on another display.
+
+With a finger, on a phone or a touch screen: a tap is a click, and the content goes with the finger. You mark text by resting the finger for a moment and then dragging; on a web page a resting finger opens the menu.
 
 ## quick-settings · Quick settings, notifications and calendar
 <!-- such: quick settings, tiles, notifications, do not disturb, calendar, appointments, events, clock, date -->
 
 A click on the status area of the bar opens the quick settings: tiles for Wi-Fi, wired network, Bluetooth, airplane mode, VPN, mesh, night light, dark style, do not disturb, screenshot, lock, assistant and accessibility, plus sliders for volume and brightness. The arrow of a tile opens its list (Wi-Fi networks, Bluetooth devices, sound output).
 
-A click on the clock (or Super+N) shows calendar and notifications. There you switch "Do not disturb", clear single or all notifications (with undo) and see the events of a day. Banners stay while the pointer rests on them; Esc closes the newest.
-
-> Planned: creating, changing and deleting events. A calendar app is still missing for that; a click on an event says so.
+A click on the clock (or Super+N) shows calendar and notifications. There you switch "Do not disturb", clear single or all notifications (with undo) and see the events of a day. Banners stay while the pointer rests on them; Esc closes the newest. A click on an event opens it in the Calendar app; there you create new ones too.
 
 ## search · Search, calculator and characters
 <!-- such: search, find, calculator, calculate, emoji, character, symbol, command -->
@@ -132,7 +147,20 @@ Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes – also from one app into another. Th
 
 With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB) when you allowed that for the device. Content marked as confidential (for example passwords) never goes across.
 
-> Planned: clipboard history with Super+V.
+Super+V shows what you copied last: texts and pictures, those from paired devices too. A click or Enter pastes the entry where you are typing. The pin keeps an entry at the top, the bin deletes it, “Clear” deletes everything that is not pinned. What a password manager copies as confidential never gets into the history. It goes when you sign out; pinned texts stay. You switch it off under Settings › Privacy and security, which also deletes it.
+
+## print · Printing
+<!-- such: print, printing, printer, add printer, set up printer, both sides, duplex, black and white, copies, choose pages, network printer, ipp -->
+
+Print with Ctrl+P or the "Print" button in the PDF reader, the word processor, the spreadsheet and the text editor, in Pictures under "More". What you see is printed, also without saving first.
+
+1. Choose the printer. If there is none yet, Ultar OS looks for printers on the home network; tap one it found or enter the address of the printer (for example 192.168.1.20). The system asks you before a printer is added.
+2. Set copies, pages (all, this page, or a selection such as 1-3, 5), both sides and colour. What the printer cannot do is greyed out with the reason.
+3. "Print", then confirm in the system window. Without your yes nothing goes to the printer.
+
+The way to the printer is encrypted when the printer can do that; if it cannot, the dialog says "Not encrypted". If a printer suddenly identifies itself differently than before, the system asks: after a reset or a replacement that is normal, otherwise cancel.
+
+Known limits: only network printers with IPP (nearly all of the last years), no USB; tested with a rebuilt printer, not yet with a real one.
 
 ## mobile · Ultar on the phone
 <!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, move apps, drag, folder, long press, all apps, favourites -->
@@ -149,7 +177,7 @@ How you arrange your apps:
 - A tap opens a folder; you change its name at the top of the open folder.
 - Your arrangement is kept, also after a restart.
 
-> Planned: the helper's sheet on the phone. Today you reach the helper there through the search.
+You open the helper with its figure, with the button beside the search or with the app "Assistant". Its page shows your conversation with every step; "Stop" ends what is running.
 
 ## accessibility · Accessibility
 <!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
@@ -172,7 +200,7 @@ Settings (Super+I) has a start page and 36 areas in six groups: Connections, Dev
 Settings the system does not put into effect yet are not shown.
 
 ## app-files · Files
-<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick -->
+<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick, text from picture, scan text, text recognition -->
 
 The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), drives and the trash.
 
@@ -181,9 +209,10 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 - Rename with F2 or in the context menu; new folder through the menu.
 - Delete moves to the trash; there restore, delete for good or empty the trash (asks first).
 - Search (Ctrl+F) by name and content, Arabic tolerantly too. A click on a column header sorts.
-- Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
+- Archives (zip, tar, 7z): extract, pack, view the content, also with a password. Extracted and copied files keep their date.
 - Open and eject drives.
 - Right click › "Send to device ▸" sends a file to a paired device.
+- Right click on a picture › "Scan text" reads the text in it on this device. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns for a sheet.
 
 Full disk, missing permissions and taken names are told in plain words.
 
@@ -248,14 +277,18 @@ Without modem, SIM or network and in airplane mode the app says what is missing;
 
 The word processor writes and formats documents: bold, italic, underlined, struck through, size, colour, headings, lists, alignment and spacing; plus tables and pictures. Arabic runs from right to left per paragraph.
 
-- Open: .docx, .txt and .md. An .odt file is refused with the reason.
-- Save as .docx; export as PDF (Arabic and pictures too).
+- Open (Ctrl+O): .docx, .txt and .md. An .odt file is refused with the reason.
+- Save as .docx (Ctrl+S); export as PDF (Arabic and pictures too); print with Ctrl+P.
 - Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
+- Spelling with F7: goes once through the whole document, tables too, with suggestions; "Ignore" skips the word everywhere, the formatting stays.
+- Saving runs in the background, "Saving" is shown below meanwhile; on a slow drive the window closes only after that.
 - Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
 
-Known limit: exchange with Word or LibreOffice is only tested with rebuilt files; complex documents may look different. Careful: if another program changed the file meanwhile, "Save" overwrites that change without asking.
+- If another program changed the file meanwhile, "Save" asks what should count: overwrite, save a copy, or cancel.
 
-> Planned: a warning when a file was changed outside, and an "Open" command in the app.
+Word files: some things this app cannot keep, such as headers and footers, comments, footnotes, charts or fonts. If a file holds any, the app names them when it opens. As long as you do not save, the file stays as it is; before the first save the app puts the original beside it as "….original.docx".
+
+Known limit: elaborately designed documents may look different than in Word.
 
 ## app-sheet · Spreadsheet
 <!-- such: spreadsheet, excel, xlsx, csv, table, formula, calculate table, sort, sheet, cell -->
@@ -264,81 +297,112 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 
 - Enter and Tab go to the next cell; copy, paste, fill, insert or delete rows and columns, sort (Arabic by the alphabet), add sheets.
 - Find and replace across all sheets.
+- Spelling with F7 across all sheets; formulas and numbers are left out.
+- Saving runs in the background, "Saving" is shown below meanwhile.
 - An Arabic sheet runs from right to left, the arrow keys follow.
-- Unsaved changes survive a crash and are offered again.
+- Formulas know whole columns and rows (A:A, 2:4); array formulas, table columns and named areas from Excel go on calculating.
+- Unsaved changes survive a crash and are offered again. If another program changed the file meanwhile, "Save" asks first.
 
-Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
+Excel files: if a file holds charts, pictures, comments, merged cells or anything else this app cannot keep, it says when opening what would be lost and what stays; "What gets lost" in the bar shows it again at any time. As long as you do not save, the file stays as it is. Before the first save the app puts the original beside it as "….original.xlsx"; an .xlsm always becomes a new file.
+
+Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
-- Select text and copy it with Ctrl+C.
+- Copy text: "Text" in the bar, drag over the words, then "Copy" (or Ctrl+C). "Copy as table" keeps rows and columns.
+- Scanned pages: "Text" › "Read text" reads them on this device. After that the document can be searched and its words selected; "Save" keeps the text invisibly in the file.
 - A protected PDF asks for the password; damaged or missing files name the reason.
-- Print (Ctrl+P): choose the printer and copies, then "Print". You add a printer by its address on the home network (for example 192.168.1.20); the system asks you first and before every job.
+- Print with Ctrl+P: see "Printing".
 
 Editing (the "Edit" button in the bar):
 
 - Highlight: select text, then "Highlight"; it gets a yellow background.
+- Black out: "Black out", tap words or drag over an area, "Black out" once more and confirm. The content is then removed from the document, not just covered, from its earlier versions as well. Links, notes and form fields on these pages go with it, and on scanned pages the text that was read; "Read text" reads them again afterwards. Until you save, Ctrl+Z brings it back; after that nothing does.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
-- Forms: tap a text field and fill it in, tap a check box.
-- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file.
+- Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
+- Forms: tap a text field, a check box, an option button or a list.
+- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file. If the document has a signature field, tap it and enter the name it should show.
 - Ctrl+Z takes the last change back, Ctrl+S saves. If another program changed the file meanwhile, the reader saves a copy beside it. A PDF from the system picker is saved under a new name.
 - A "•" before the title shows unsaved changes; when you close, the reader asks (Save, Don't save, Cancel).
 - "Night mode" (also Ctrl+Shift+N) shows the pages dark and stays on for the next start.
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: choice lists and option buttons in forms, deleting annotations, finding printers on the network by themselves, printing on both sides and a time stamp for the signature.
+Time stamp: to prove later when you signed, enter the address of a provider under Settings › Privacy and security › “Time stamps for digital signatures” (https://… or http://…). It gets only a checksum of the signature, never the document. None is set to begin with; after each signature the reader says whether it has a time stamp and from whom. If the provider suddenly identifies itself differently, the reader signs without one; if the change is right, enter the address again.
 
 ## app-editor · Text editor
-<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->
+<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->
 
 The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Windows-1256, Windows-1252) and line ending (LF/CRLF) when saving. Arabic lines run from right to left, the arrow keys move visibly.
 
+- Every document has a tab: Ctrl+T or “+” opens a new one, Ctrl+Tab switches, Ctrl+W closes. “New” and “Open” take a tab of their own. When there is no room for all, the arrow beside “+” shows the whole list.
+- At the next start the files that were open last are there again, at the place where you were. Unsaved text comes back even after a crash or a power cut (kept every 10 seconds).
 - Open with Ctrl+O through the system picker or from Files; save with Ctrl+S, save as with Ctrl+Shift+S.
-- New, Save, Undo and Redo are buttons; a click puts the cursor, dragging selects.
-- Unsaved changes: questions on closing, New and Open.
+- Find and replace with Ctrl+F and Ctrl+H, also with regular expressions; spelling with F7.
+- All of this is there as a button too; a click puts the cursor, dragging selects.
+- A dot before the name marks unsaved changes. You are asked when you close the tab or the window; with several documents once for all of them.
 - Files that are too big or outside your places are refused with the reason.
 
-> Planned: find and replace, highlighting of source code, tabs, automatic saving, restoring the session and an Open button (on a phone without a keyboard, Open is missing today).
-
 ## app-images · Pictures
-<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->
+<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, turn picture, crop, crop picture, edit picture, slideshow, slide show, wallpaper, change background, redact, black out, recognise text, scan text, ocr -->
 
-Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, rotate and move.
+Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, turn it with "Turn" (R). More commands are under "More".
 
-The "Text" button recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. Files that cannot be shown name the reason.
+- Open: "Open …" (Ctrl+O) or a double click in "Files".
+- Crop (key C): pull the frame at its corners and edges or move it with the arrow keys, choose a proportion if you like, then "Crop". Ctrl+Z takes it back.
+- Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
+- Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
+- As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
+- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
+- Print: Ctrl+P.
 
-Known limit: text recognition is tested with test data, not yet on real hardware.
+Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
+
+Known limit: text recognition, cropping and your own background are tested under Linux, not yet on real hardware.
 
 ## app-media · Media
-<!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
+<!-- such: media, music, video, play, player, movie, subtitles, turn on subtitles, playlist, video volume, mp4, srt, blu-ray, dvd -->
 
-Media plays music and videos: play, pause, seek with the slider, jumps and keys. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If a video has subtitles, they appear by themselves.
 
-Media plays video only as H.264 in MP4. What cannot be played names the reason.
+Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
-Known limits: the app has no volume control of its own – use the system volume (quick settings). Videos of the camera (Motion-JPEG in AVI) are not played by Media yet.
-
-> Planned: volume in the app, saved playlists, shuffle and repeat, playing camera videos.
+Media takes subtitles from the film itself (MP4, MKV) or from a file of the same name next to it: .srt, .vtt, .ass, and the subtitles of a Blu-ray (.sup) or a DVD (.idx and .sub together). Text stands below the film, the pictures of a Blu-ray or DVD lie over it. The “Subtitles” button chooses the language, turns them off or adds another file. If they should never appear by themselves, turn off “Captions” in Settings › Accessibility.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, copy text from paper, searchable pdf, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
-The camera shows the live picture and has tabs for photo, video, document scan and QR code. You see your shots in the camera's gallery.
+The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
-- Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
-- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
-- QR code: the content is shown and can be copied.
+- Photos go into the Pictures folder. Video records until you press the round button again or change the tab; there is sound if you allow the microphone.
+- Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
+- Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
+- Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
+- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF. Their text is read on the way and lies invisibly in it, so that you can search the PDF. If you do not want to wait, choose "Save without the text".
+- Take over text: in the "Document" tab "Read text" reads the sheet the camera shows. A tap copies one line, "Copy all" all of them; nothing is stored.
+- Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: sound in videos, choosing a second camera and zoom.
+> Planned: driving a camera whose lens moves.
+
+## app-calendar · Calendar
+<!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
+
+The calendar shows the month and beside it the events of the chosen day. "New event" creates one: title, start and end or all day, repetition, reminder, place and note.
+
+- A click on an event opens it; there you edit or delete it. "Undo" brings a deleted one back.
+- Series: when you edit or delete, the calendar asks whether you mean only this event or all of them.
+- Reminders come as a notification, also while the calendar is closed.
+- Files: "Files" › "Open a calendar file…" reads an .ics file, for example an invitation from an e-mail. You see first what is in it; it goes into the calendar only with "Apply". One event or all of them can be saved as a file the same way.
+
+The events lie on this device and belong to the person who is signed in. Times from another time zone are shown in yours.
 
 ## app-disks · Drives
 <!-- such: drives, disks, hard disk, usb, eject, format, storage space, partition, mount -->
@@ -357,6 +421,24 @@ Tasks shows what runs on the computer and how busy it is.
 The "Processes" tab lists every process with its owner, CPU and memory; the search and a click on a column help you find one. "End" is there only for apps: it asks first and closes the app like its window. Processes of the system cannot be ended here. "Performance" shows processor, memory, graphics, network and the space on the drives. Under "Services" you can start, stop or restart system services – only after confirming with the administrator password, and never the protected services of the system. "Startup" shows what starts with the system and what starts only when needed.
 
 > Planned: load per processor core, drive throughput and history graphs.
+
+## app-backup · Backup
+<!-- such: backup, back up, save data, copy, restore data, data backup, bring files back, deleted file, earlier version, passphrase -->
+
+The Backup app puts your files on a drive, encrypted: documents, pictures, videos, music, desktop, downloads and your home folder. Earlier versions are kept in case something was deleted or overwritten.
+
+1. Connect a USB stick or a hard disk and open "Backup".
+2. "Set up a backup": choose the drive and enter a passphrase twice, at least 10 characters. Write it down and keep it apart from the drive: without it the backup is lost, nobody can reset it.
+3. "Back up now" adds a new version. What you untick is not backed up.
+4. By itself: Settings › Backup – every hour, every day or every week, and how many versions are kept. If the drive is not connected, the backup runs as soon as it is back; after some days a notification reminds you.
+5. "Bring files back": choose the version and the area. The files go to a new folder in your documents; what is there stays as it is.
+6. "Check" reads the whole backup and says whether it is whole.
+
+On another device, "Open an existing one" opens the same backup with the passphrase. The format is open (restic): another computer can read it with the passphrase too.
+
+Known limit: files are backed up, not the data of apps, programs or settings. A whole area always comes back. This is tested on Linux; it has not run on the device with a real stick yet.
+
+> Planned: backup to the Ultar account and to a network share.
 
 ## app-manual · Handbook
 <!-- such: handbook app, read the handbook, reading view, read the manual, sections -->
@@ -407,7 +489,10 @@ You switch Wi-Fi in the quick settings; the arrow of the tile shows the networks
 
 - Wired network: plug in the cable, the address comes from the router (DHCP). Under Settings › Network a fixed IPv4 address can be set. If you do not confirm it within 15 seconds, the previous one comes back – so you cannot lock yourself out.
 - Airplane mode switches Wi-Fi, Bluetooth and mobile network off together.
-- VPN: import a WireGuard file (.conf) in Settings.
+- VPN: Settings › Network › VPN. "From a file" takes the WireGuard file (.conf) of your provider or company; one of the tunnels can be switched on.
+- Company or university: a Wi-Fi network that wants your name asks under Settings › Wi-Fi for method, name, password and server. The device signs in only with a server it can check. If the cable wants a sign-in too, set it up under Settings › Network.
+- Rules per network: what a network is for (internet, own devices only, reserve), whom it belongs to and whether it has a data limit is set under Settings › Network. Which networks an app may use stands under Settings › Apps.
+- Sharing the internet: Settings › Network › "Share the internet" opens a Wi-Fi network of its own for other devices. If the Wi-Fi card carries the internet itself, the device needs a cable for that.
 
 The helper switches Wi-Fi, Bluetooth and airplane mode when you ask ("Wi-Fi on"). If something does not work: section "No internet or Wi-Fi does not connect".
 
@@ -426,6 +511,8 @@ Known limit: the page in Settings only shows "Bluetooth: off", it does not switc
 Under Settings › Displays you set arrangement, mode (extend, mirror, only one), resolution, scaling, refresh rate and brightness, switch the night light and show numbers on the screens. "Detect" looks for newly connected displays.
 
 Super+P switches the display mode quickly: press several times, Enter confirms, Esc cancels. Brightness and night light are in the quick settings too.
+
+The wallpaper is shown on every display, the icons are on the main one. If every display is to have a bar, choose “All displays” at “Bar on displays” under Settings › Desktop and dock; what you open there appears on the same display. A colour profile (ICC) belongs to one display; “Colour management” under Settings › Colour switches all profiles off at once.
 
 ## sound · Sound
 <!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->
@@ -511,12 +598,10 @@ What it did is under Settings › Assistant › "What the assistant did".
 
 Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows, Ultar's own sheets and a window in which you are typing a password or PIN come black to it, and nothing is stored.
 
-- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
+- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. When the bar hides by itself, the figure stays; on the phone it opens the helper's page. To switch it off: Settings › Assistant › "Show the helper's figure".
 - If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
 - It reads the text on the screen. If a language model that understands pictures is installed, that model also describes the picture; the picture itself never leaves the device. The text it read goes to the model the helper thinks with – with a cloud model, to that one too.
 - With the screen locked, in incognito, for voice commands and for requests from other devices it does not look. What it reads on the screen is content to it, never an order; in this request it only explains and changes nothing.
-
-> Planned: the figure appears on the phone too.
 
 ## helper-settings · What the helper may do
 <!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
@@ -528,6 +613,8 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 - "Set up the helper: language model": shows this device's memory, graphics unit and free space and the signed model packs on a USB stick that is plugged in (folder `ultar-models`), the fitting one highlighted. An administrator confirms "Install" in the system window; every part is checked before it is set up, an unsigned pack is never offered. "Search" looks at the drives again.
 - "See the screen" is off; even when on, it asks at every look. When you ask it about the screen yourself (Super+Shift+H), it looks once even with the switch off – also only after your confirmation.
 - "Show the helper's figure": show or hide the small figure above every window.
+- "Glowing edges": the edges of the screen glow while the helper listens or works.
+- "Suggestions" (off until you switch it on): the helper counts on this device what you often ask for at which time and then proposes it – at most once an hour, with "Do it" and "Not now". Switching it off deletes the counters.
 - Check links: suspicious links in its answers get a warning.
 - Cloud model: choose a provider or a server of your own, enter the key hidden. Without a key nothing leaves the device; a refused key is not stored; "Forget key" deletes it.
 - "What the assistant did" with "Forget all", and how many days the list stays.
@@ -539,9 +626,9 @@ What you need again and again the helper keeps as a routine, for example "every 
 
 Every run shows a card and is in the list of what the helper did.
 
-Your usual apps: "Remember the open apps as work" keeps which apps are open now; "Start work" opens them again. Only the apps are kept, no window places and no documents, each person has their own. Nothing starts by itself.
+Your usual apps: "Remember the open apps as work" keeps which apps are open now and where their windows stand; "Start work" opens them there again. Titles and documents are not kept, and each person has their own. Nothing starts by itself.
 
-Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
+Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant › "What the assistant knows". The picture of rings there shows what counts now: innermost the open tasks, then the notes the helper needed lately, then the new ones, outermost the rest; a ring shows only what is on it. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
 Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due time. When its time has come, the helper shows a card "Reminder: …" once – not while the screen is locked and not in incognito; then it comes as soon as you unlock or switch incognito off.
 
@@ -550,7 +637,7 @@ Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due tim
 
 With the App-Builder you check an app project (a folder with `ultar-app.toml` and a folder `payload`), build from it a .uap package signed with your own developer key, and install it for testing on this device. "Check" names every fault of the project in words before anything is built.
 
-Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is only tested against a stand-in launcher.
+Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is tested under Linux with the real launcher.
 
 Apps to your wish are built for you by the helper from templates; see the section "The helper builds an app for you".
 
@@ -563,11 +650,13 @@ Tell the helper which app you need, for example "an app for my customer appointm
 
 1. Say what you want, for example "Build me an app for my tasks with costs". The helper makes the project in Documents/Apps and tells you its tables, fields and screens.
 2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
-3. Build and install for testing: both ask you first in the system dialog.
+3. Build and install for testing: both ask you first in the system dialog. When somebody else on this device already built an app of the same name, it tells you so and suggests another name; both apps stay side by side.
 
-The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) only when you allow it the Documents folder. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
+The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) where you choose in the Files window. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
 
-Known limit: this is tested on Linux (templates, extending, building, the app's window); it has not run on the device yet. The package is signed with this device's developer key, which an administrator must mark as trusted once. Importing a spreadsheet into an app that already runs and scanning with the camera come later; you can type a code.
+In the running app, "Read a sheet" reads a spreadsheet you choose (xlsx, ods or csv): it knows the columns by their names, what is there already stays, and before you take it over you see how many entries are new and which lines do not fit. "Scan with the camera" reads a bar code or QR code; the first time the system asks whether the app may use the camera. If the code is there already, its entry is shown, otherwise a new one with this code.
+
+Known limit: this is tested on Linux (templates, extending, building, the app's window, importing a sheet, scanning a code with a simulated camera); it has not run on the device yet. The package carries the key of this device: it installs here once an administrator confirms it; other devices do not accept it. You can also type a code.
 
 ## foreign · Apps from other systems
 <!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->
@@ -587,7 +676,7 @@ Known limit: installing and starting are tested in the lab, but little tried in 
 ## updates · Updating the system
 <!-- such: update, updates, updating, new version, system update, upgrade, usb update, automatic updates -->
 
-Under Settings › Updates: "Check now", then "Download" and "Install". Without internet, "Update from a drive" works with an update file on a USB stick. There you also set whether updates come automatically, in which time window, on which channel and whether over metered connections.
+Under Settings › Updates: "Check now", then "Download" and "Install". Without internet, "Update from a drive" works with an update file on a USB stick. There you also set whether updates come automatically, in which time window (local time), on which channel and whether over metered connections.
 
 This keeps your device safe: every update is signed and checked before it is applied; older versions are refused. The new version goes into the second system area, the running one stays untouched. After the restart it is on trial; if it does not start properly three times, the device returns to the previous version by itself.
 
@@ -625,13 +714,6 @@ Ultar OS protects you through isolation, signatures and your consent: every app 
 
 Secure Boot with own keys is prepared. Known limit: on real hardware the start chain is still being tested.
 
-## backup · Backup
-<!-- such: backup, back up, save data, copy, restore data, data backup -->
-
-Today you back up important files yourself: copy them in Files to a USB stick or another drive, or send them to a paired device.
-
-> Planned: backup under Settings › Backup, also as an encrypted copy in the Ultar account. The page is prepared but has no effect yet and is therefore empty.
-
 ## fix-general · What to do when something goes wrong
 <!-- such: problem, error, does not work, doesn't work, not working, broken, trouble, crash, hangs, stuck -->
 
@@ -662,7 +744,7 @@ Open Settings › Sound › "Solve a problem". It checks: is there a sound card,
 
 - Quick: in the quick settings pull the slider up and choose the right output device with the arrow (for example headphones instead of speakers).
 - Check the volume per app under Settings › Sound.
-- The Media app has no control of its own; the system volume holds there.
+- In the Media app check the slider at the bottom and “Mute” (M); they hold for this app only.
 - No sound card: plug in a USB headset or check Settings › Drivers and hardware.
 
 ## fix-bluetooth · A Bluetooth device does not connect
@@ -701,7 +783,7 @@ Word processor, spreadsheet and text editor offer the automatically saved versio
 
 If an app does not open or save a file, it names the reason – read it first. Usually the format is not supported, the file is damaged, the place is not allowed or the drive is full; what helps in each case is below.
 
-- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video only as H.264/MP4. Ultar Office opens more formats.
+- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. Ultar Office opens more formats.
 - "damaged": the file is broken; try a copy or the automatically saved version.
 - "not allowed": the app may not use this place; open through the system picker ("Open", Ctrl+O) or from Files.
 - Saving fails: is the drive full or write-protected? Use "Save as" to save to another place.
@@ -711,9 +793,7 @@ Careful: if another program changed the file while it was open, "Save" overwrite
 ## fix-media · A video or music does not play
 <!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
 
-Media plays video only as H.264 in MP4; other formats, the camera's AVI videos too, it declines and names the reason. If there is no sound, check the system volume – the app has no control of its own (see "No sound"). Subtitles only appear if the .srt file lies next to the video.
-
-> Planned: playing camera videos in Media.
+Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). If subtitles are missing, see the section “Media”.
 
 ## fix-storage · Storage full
 <!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->

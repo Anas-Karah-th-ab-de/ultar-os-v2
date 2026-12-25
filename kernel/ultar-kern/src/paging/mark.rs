@@ -15,10 +15,12 @@ use super::AddrSpace;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Pages waiting for the other cores' flush at most; beyond it the flush is done on the spot.
 const LATE_MAX: usize = 4096;
+/// Rounds [`AddrSpace::rights_gone`] asks the other cores (each waits some milliseconds at most).
+const ASKED: usize = 100;
 /// Pages given up because no core could be asked and nothing could remember them (`lost`).
 static LOST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -32,6 +34,8 @@ pub fn lost() -> u64 {
 pub struct Smp {
     /// a core works on this address space inside the kernel
     busy: AtomicBool,
+    /// which one it is, while `busy`
+    core: AtomicUsize,
     /// more than one task runs in this address space (set once, at the first thread or `vfork`)
     multi: AtomicBool,
     /// another core may hold a translation that the page table no longer grants
@@ -74,11 +78,11 @@ impl AddrSpace {
         }
     }
 
-    /// Frees the own page `pa` that just left the page table – at once when only one task runs
-    /// here, else after the other cores flushed.
+    /// Gives the own page `pa` back that just left the page table – at once when only one task runs
+    /// here, else after the other cores flushed. (Freed with the last address space that maps it, `cow.rs`.)
     pub(super) fn retire(&self, pa: u64) {
         if !self.smp.multi.load(Ordering::Relaxed) {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
             return;
         }
         self.smp.stale.store(true, Ordering::Relaxed);
@@ -94,10 +98,18 @@ impl AddrSpace {
         // no memory to remember the page: the other cores flush now. A page a core may still
         // reach is never handed out again – better lost than shared with a stranger.
         if crate::apic::flush_tlb_others() {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
         } else {
             LOST.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Pages of this address space just lost the right to be written (`cow.rs`, `fork`): no core holds a
+    /// translation with that right any more when this returns `true`. A core that does not answer is asked
+    /// again (a virtual processor can stand still for a while); `false`: one did not for [`ASKED`] rounds.
+    pub(super) fn rights_gone(&self) -> bool {
+        super::flush_all();
+        !self.is_multi() || (0..ASKED).any(|_| crate::apic::flush_tlb_others())
     }
 
     /// Lets the other cores drop what they cached of this address space, then frees the pages that
@@ -113,7 +125,7 @@ impl AddrSpace {
         }
         let pages = core::mem::take(&mut *self.smp.late.lock());
         for pa in pages.iter() {
-            crate::mem::free_page(*pa);
+            crate::mem::release_page(*pa);
         }
         crate::heap::kernel(|| drop(pages));
     }
@@ -121,7 +133,7 @@ impl AddrSpace {
     /// The address space ends: nobody runs in it any more, the waiting pages go.
     pub(super) fn free_late(&mut self) {
         for pa in core::mem::take(self.smp.late.get_mut()) {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
         }
     }
 }
@@ -149,6 +161,7 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
         return false;
     }
     let s = slot();
+    sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
     // SAFETY: this core's own slot (see `Slot`); the scheduler put nothing there since `clear`.
     unsafe { *s.space.get() = Some(sp.clone()) };
     s.held.store(true, Ordering::Relaxed);
@@ -158,14 +171,20 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
 /// Entry into the kernel from user code: waits until no other thread of the address space is in
 /// the kernel. `true`: threads of this address space were told to end (`proc::quit_if_asked`).
 pub fn enter() -> bool {
-    let s = slot();
-    // SAFETY: this core's own slot (see `Slot`).
-    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
-    while sp.smp.busy.swap(true, Ordering::Acquire) {
+    let (s, mut next) = (slot(), 0);
+    loop {
+        // SAFETY: this core's own slot (see `Slot`); looked up anew each time, `standing` may put it aside for a
+        // moment (`park`).
+        let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
+        if !sp.smp.busy.swap(true, Ordering::Acquire) {
+            sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
+            s.held.store(true, Ordering::Relaxed);
+            return sp.smp.gone.load(Ordering::Relaxed);
+        }
+        crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));
+        crate::proc::between::standing(&mut next);
         crate::arch::pause();
     }
-    s.held.store(true, Ordering::Relaxed);
-    sp.smp.gone.load(Ordering::Relaxed)
 }
 
 /// A ready thread of `sp` waits for the mark: the core that gives it back wakes a sleeping core.
@@ -226,6 +245,14 @@ pub fn clear() {
 
 /// What a core held before it lent itself to another thread (`proc/lend.rs`).
 pub struct Parked(Option<Arc<AddrSpace>>, bool);
+
+impl Parked {
+    /// The thread on this core still waits for its turn in its address space ([`enter`]): another core changes the
+    /// tables there, and coming back to them from a loan changes them, too (`guard::show`).
+    pub fn waits(&self) -> bool {
+        self.0.is_some() && !self.1
+    }
+}
 
 /// Puts this core's entry aside without giving the mark back: the thread it belongs to waits in
 /// the kernel and goes on after [`unpark`].

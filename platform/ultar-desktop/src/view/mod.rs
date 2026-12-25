@@ -6,15 +6,19 @@
 pub mod apps;
 pub mod banners;
 pub mod bar;
+pub mod beside;
 pub mod bluetooth;
 pub mod calendar;
+pub mod clips;
 pub mod desk;
 pub mod dock;
 pub mod figure;
+pub mod fitted;
 pub mod geometry;
 pub mod helper;
 pub mod helper_model;
 pub mod helper_steps;
+pub mod leave;
 pub mod menu;
 pub mod mesh_list;
 pub mod mesh_send;
@@ -28,6 +32,7 @@ pub mod sound;
 pub mod start;
 pub mod start_parts;
 pub mod wallpaper;
+pub mod watched;
 pub mod wifi;
 
 use crate::model::quick::{PowerMode, TileId};
@@ -145,6 +150,8 @@ pub enum Target {
     Event(u64),
     /// Bar: a mounted drive (shell.drive), by its index in `Services::drives`.
     Drive(usize),
+    /// Bar: the drives that have no tile of their own (shell.more_drives).
+    MoreDrives,
     /// Bluetooth page: the search switch.
     BtScan,
     /// Bluetooth page: a device (pair, connect or disconnect).
@@ -195,6 +202,10 @@ pub enum Target {
     PowerCancel,
     /// Lock, dialogs: the password field.
     Password,
+    /// Lock: who signs in, typed where the accounts are not listed.
+    AccountName,
+    /// The repetition of a new password (the system dialog for a new encrypted drive).
+    PasswordAgain,
     /// Lock/login: a user card (index into the users).
     User(usize),
     /// Lock: password ↔ PIN.
@@ -270,12 +281,16 @@ pub enum Target {
     Media(u8),
     /// Continue on another device: the radio group of devices (board MeshSend).
     MeshTargets,
+    /// Remote view: what the other device may see – the screen or one window.
+    ShareWhat,
     /// Continue on another device: send to the chosen device.
     MeshSend,
     /// Continue on another device: cancel.
     MeshSendCancel,
     /// The mesh's toasts (the toolkit's toast reports its button and closing here).
     MeshToasts,
+    /// Remote view: the pill's "Stop" (another device sees this screen).
+    WatchedStop,
     /// Desktop background: an icon (home folder, drive, app shortcut, desktop folder item).
     Desk(crate::model::places::DeskItem),
     /// Desktop background, system display: the value of a gauge (changed in place).
@@ -288,6 +303,20 @@ pub enum Target {
     RenameSave,
     /// Rename dialog: cancel.
     RenameCancel,
+    /// The question before signing out or switching users: yes.
+    LeaveConfirm,
+    /// The same question: stay.
+    LeaveCancel,
+    /// The clipboard's history: paste this entry (its number).
+    Clip(u32),
+    /// The clipboard's history: pin this entry, or take its pin away.
+    ClipPin(u32),
+    /// The clipboard's history: forget this entry.
+    ClipForget(u32),
+    /// The clipboard's history: forget all that is not pinned.
+    ClipsClear,
+    /// The clipboard's history: switch it on.
+    ClipsOn,
 }
 
 /// A built tree and what its nodes mean.
@@ -296,6 +325,9 @@ pub struct View {
     pub ui: Ui,
     /// Operable nodes.
     pub targets: Vec<(NodeId, Target)>,
+    /// The number of what a node is about where its target does not say it: the posting of a
+    /// notification (it comes anew under the same id, with other buttons), the call that rings.
+    about: Vec<(NodeId, u64)>,
 }
 
 impl std::fmt::Debug for View {
@@ -312,6 +344,7 @@ impl View {
         View {
             ui,
             targets: Vec::new(),
+            about: Vec::new(),
         }
     }
 
@@ -319,6 +352,23 @@ impl View {
     pub fn mark(&mut self, id: NodeId, target: Target) -> NodeId {
         self.targets.push((id, target));
         id
+    }
+
+    /// Registers a node that means `target` for number `about` only.
+    pub fn mark_about(&mut self, id: NodeId, target: Target, about: u64) -> NodeId {
+        self.about.push((id, about));
+        self.mark(id, target)
+    }
+
+    fn about(&self, id: NodeId) -> Option<u64> {
+        self.about.iter().find(|(n, _)| *n == id).map(|(_, a)| *a)
+    }
+
+    /// The control of this view that is the same as `id` of `old`: it means the same, and about
+    /// the same thing. A press there goes on here, so it never means another call or notice.
+    pub fn same(&self, old: &View, id: NodeId) -> Option<NodeId> {
+        let node = self.node(old.target(id)?)?;
+        (self.about(node) == old.about(id)).then_some(node)
     }
 
     /// What a node means.
@@ -358,14 +408,11 @@ pub struct Look {
     pub accent: ultar_ui::tokens::Accent,
 }
 
-/// Text factor of accessibility.large_text.
-pub const LARGE_TEXT: f32 = 1.25;
-
 impl Look {
     /// With the accessibility settings `high_contrast` and `large_text` applied.
     pub fn with_access(mut self, high_contrast: bool, large_text: bool) -> Look {
         self.high_contrast = high_contrast;
-        self.text_scale = if large_text { LARGE_TEXT } else { 1.0 };
+        self.text_scale = ultar_look::text_scale(1.0, large_text);
         self
     }
 
@@ -373,7 +420,7 @@ impl Look {
     /// (`appearance.font_size`, on top of `large_text`).
     pub fn with_prefs(mut self, prefs: &crate::model::prefs::Prefs) -> Look {
         self.accent = prefs.accent;
-        self.text_scale *= prefs.font_factor();
+        self.text_scale = (self.text_scale * prefs.font_factor()).min(ultar_look::MOST_TEXT);
         self
     }
 

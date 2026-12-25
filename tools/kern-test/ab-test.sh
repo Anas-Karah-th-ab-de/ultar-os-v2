@@ -39,68 +39,39 @@ trap cleanup EXIT
 # kernel and loader are separate workspaces with their own target directories
 # laboratory kernel of the verified start (trusts the development key the images are signed with); a short trial
 # deadline and watchdog time-out so that the hang of D is ended within minutes (bootslot.rs, wachhund.rs)
-export ULTAR_PROBE_S=${ULTAR_PROBE_S:-200} ULTAR_WDT_S=${ULTAR_WDT_S:-20}
-# ... with the console of the kernel tests, through which the gate drives the installed system (feature konsole)
-KERN_KONSOLE=1 KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
-  || { tail -20 "$W/build-kern.log"; echo "AB-TEST: FEHLER (kernel build)"; exit 1; }
-KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi
-cp "$KERN" "$W/kernel.efi"
-# The broken release: a copy of the kernel source with one panic right after the clock is set up
-# (the product source has no such hook)
-# It is kept in AB_KPANIC_DIR (default target/ab-kpanic) with its own target/: the sources are copied with their
-# times, so a runner that keeps target/ rebuilds only the patched kernel crate, not every dependency.
-KP=${AB_KPANIC_DIR:-$ROOT/target/ab-kpanic}
-# copies directory $1 to $2 with file times, $2/target stays (what was removed from $1 goes from $2 too)
-copy_kept() {
-  mkdir -p "$2"
-  find "$2" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
-  tar -C "$1" --exclude=./target -cf - . | tar -C "$2" -xpf -
-}
-find "$KP" -mindepth 1 -maxdepth 1 ! -name kernel ! -name drivers ! -name system ! -name platform 2>/dev/null \
-  -exec rm -rf {} + || true
-mkdir -p "$KP/kernel" "$KP/assets"
-copy_kept kernel/ultar-kern "$KP/kernel/ultar-kern"
-cp -a assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mark (ultar-brand, feature bitmaps)
-# every path dependency of the kernel, read from its manifest (a new one - the Intel GT and NPU
-# drivers - was missing from a fixed list: the copy did not build and the gate ended without a word)
-# and of the loader, whose library the kernel uses (kernel/ultar-loader)
-copy_kept kernel/ultar-loader "$KP/kernel/ultar-loader"
-for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml kernel/ultar-loader/Cargo.toml | sort -u); do
-  copy_kept "$dep" "$KP/$dep"
-done
-# files the dependencies build in (ultar-verity: the release key and the development key)
-mkdir -p "$KP/rootfs/etc/ultar" "$KP/system/core/ultar-secure"
-rm -rf "$KP/rootfs/etc/ultar/update-keys" "$KP/system/core/ultar-secure/keys"
-cp -a rootfs/etc/ultar/update-keys "$KP/rootfs/etc/ultar/"; cp -a system/core/ultar-secure/keys "$KP/system/core/ultar-secure/"
-# the repository's toolchain (rust-toolchain.toml), as for the product kernel: outside the repository rustup's
-# default toolchain would build the copy (without rust-src on some hosts)
-cp -p rust-toolchain.toml "$KP/"
-python3 - "$KP/kernel/ultar-kern/src/main.rs" <<'PY'
-import sys
-p = sys.argv[1]; s = open(p).read()
-anchor = "        bootslot::report();\n"
-assert anchor in s
-open(p, "w").write(s.replace(anchor, anchor + '        panic!("ab-test-panic: kernel built to fail its start");\n', 1))
-PY
-( cd "$KP/kernel/ultar-kern" && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features verity-labor >"$W/kpanic-build.log" 2>&1 ) \
-  || { tail -20 "$W/kpanic-build.log"; echo "AB-TEST: FEHLER (the kernel that panics did not build)"; exit 1; }
-cp "$KP/kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi" "$W/kernel-panic.efi"
-# laboratory loader: it starts only kernels with a start-image signature and trusts the development key they are
-# signed with below (P3.2/P3.5, docs/integration/boot-ab.md)
-( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features labor )
-cp kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi "$W/loader.efi"
-UT=${CARGO_TARGET_DIR:-target}
-RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
-  --target x86_64-unknown-linux-gnu -p ultar-update -p ab-agent --bins
-# the installation: the service manager and the installer without a screen (same wizard and engine as
-# ultar-installer-ui), both static like the programs above
-RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
-  --target x86_64-unknown-linux-gnu -p ultar-init -p ultar-installer-ui --bin ultar-init --bin ultar-install-headless
-BIN=$UT/x86_64-unknown-linux-gnu/release
+# ... with the console of the kernel tests, through which the gate drives the installed system (feature konsole); the
+# broken release: ab-panikkern.sh; the laboratory loader starts only kernels with a start-image signature and trusts the
+# development key they are signed with below (P3.2/P3.5, docs/archiv/integration/boot-ab.md)
+# AB_KERNE=<folder> with ab.efi, panik.efi and fristen (vorbau.sh kern-ab), LOADER_LABOR=<efi>: already built
+if [ -n "${AB_KERNE:-}" ]; then
+  # shellcheck source=/dev/null
+  set -a; source "$AB_KERNE/fristen"; set +a
+  cp "$AB_KERNE/ab.efi" "$W/kernel.efi"; cp "$AB_KERNE/panik.efi" "$W/kernel-panic.efi"
+else
+  export ULTAR_PROBE_S=${ULTAR_PROBE_S:-200} ULTAR_WDT_S=${ULTAR_WDT_S:-20}
+  KERN_KONSOLE=nur KERN_TARGET=target/ab KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
+    || { tail -20 "$W/build-kern.log"; echo "AB-TEST: FEHLER (kernel build)"; exit 1; }
+  cp kernel/ultar-kern/target/ab/konsole/ultar-kern.efi "$W/kernel.efi"
+  bash tools/kern-test/ab-panikkern.sh "$W/kernel-panic.efi" || { echo "AB-TEST: FEHLER (the kernel that panics)"; exit 1; }
+fi
+if [ -n "${LOADER_LABOR:-}" ]; then cp "$LOADER_LABOR" "$W/loader.efi"; else
+  ( cd kernel/ultar-loader && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features labor )
+  cp kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi "$W/loader.efi"
+fi
+# the updater, the gate's agent, and for the installation the service manager and the installer without a screen (same
+# wizard and engine as ultar-installer-ui), all static. AB_BIN=<folder> (vorbau.sh programme): already built
+if [ -z "${AB_BIN:-}" ]; then
+  AB_BIN=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release
+  RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
+    --target x86_64-unknown-linux-gnu -p ultar-update -p ab-agent --bins
+  RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
+    --target x86_64-unknown-linux-gnu -p ultar-init -p ultar-installer-ui --bin ultar-init --bin ultar-install-headless
+fi
+BIN=$AB_BIN
 SIGN=$BIN/uupdate-sign
 # the build step of the verified start (hash tree, verity.conf) and the laboratory signature
-cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
-MK=$UT/release/uverity-mk
+MK=${UVERITY_MK:-}
+[ -n "$MK" ] || { cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk; MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk; }
 # start-image signatures with the development key: both kernels (slot images, also inside the updates) and the
 # rescue image on the start partition (the same kernel, signed as RESCUE.EFI)
 cp "$W/kernel.efi" "$W/rescue.efi"

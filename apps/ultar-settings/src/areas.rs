@@ -19,7 +19,7 @@ pub enum PageKind {
     Status(StatusKind),
     /// Boards *SettingsMesh* and *MeshDevice*.
     Mesh,
-    /// Apps from other systems (Linux, Windows, Android; `docs/FREMD-APPS.md`).
+    /// Apps from other systems (Linux, Windows, Android; `docs/archiv/FREMD-APPS.md`).
     Foreign,
     /// About this system (BRAND.md §4): product, version, build, company, developer, website,
     /// contact, licences.
@@ -237,6 +237,16 @@ pub fn index_of(id: &str) -> Option<usize> {
 pub fn area_of_uri(uri: &str) -> Option<usize> {
     let rest = uri.strip_prefix("settings://")?;
     index_of(rest.split(['/', '?', '#']).next()?)
+}
+
+/// The settingsd panel whose rows a page shows: its own, or for a page of a service the one with
+/// its settings.
+pub fn panel_of(page: PageKind) -> Option<&'static str> {
+    match page {
+        PageKind::Panel(id) => Some(id),
+        PageKind::Status(StatusKind::Network) => Some("network"),
+        _ => None,
+    }
 }
 
 /// Index of the area that shows a page.

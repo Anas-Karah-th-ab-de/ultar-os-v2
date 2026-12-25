@@ -33,14 +33,10 @@ pub struct Session {
     /// The session is locked.
     pub locked: bool,
     /// Outstanding activation tokens.
-    tokens: Vec<Grant>,
+    tokens: Tokens,
     /// Counts focus changes the user made (click, touch, Alt+Tab): a
     /// token made before one is void.
     pub(super) user_epoch: u64,
-    /// Keyed hasher for tokens (keys from the OS random source).
-    token_seed: RandomState,
-    /// Tokens made so far.
-    token_count: u64,
     /// Serial at the last change of the keyboard focus.
     pub(super) focus_serial: u32,
     /// The recording indicator shows until this time.
@@ -62,6 +58,21 @@ pub struct Session {
     pub visual: super::visual::Visual,
     /// The pointer shapes the windows asked for and the one drawn now.
     pub cursor: super::cursor::CursorShapes,
+    /// The operating trees on their way to the helper and the screen reader.
+    pub(super) trees: super::tree::Trees,
+    /// A window that is moved or resized from its menu.
+    pub(super) hold: Option<super::window_menu::Hold>,
+}
+
+/// Activation tokens.
+#[derive(Debug, Default)]
+struct Tokens {
+    /// Outstanding ones.
+    open: Vec<Grant>,
+    /// Keyed hasher (keys from the OS random source).
+    seed: RandomState,
+    /// Made so far.
+    count: u64,
 }
 
 /// What an activation token allows: focus until `expiry`, as long as the
@@ -78,16 +89,16 @@ pub struct Grant {
 
 impl Session {
     fn new_token(&mut self, now: u64) -> u64 {
-        self.tokens.retain(|g| g.expiry > now);
-        if self.tokens.len() >= MAX_TOKENS {
-            self.tokens.remove(0);
+        self.tokens.open.retain(|g| g.expiry > now);
+        if self.tokens.open.len() >= MAX_TOKENS {
+            self.tokens.open.remove(0);
         }
-        self.token_count += 1;
-        let mut h = self.token_seed.build_hasher();
-        h.write_u64(self.token_count);
+        self.tokens.count += 1;
+        let mut h = self.tokens.seed.build_hasher();
+        h.write_u64(self.tokens.count);
         h.write_u64(now);
         let token = h.finish().max(1);
-        self.tokens.push(Grant {
+        self.tokens.open.push(Grant {
             token,
             expiry: now + TOKEN_MS,
             epoch: self.user_epoch,
@@ -97,8 +108,8 @@ impl Session {
 
     /// Takes a token (single use); `None` if unknown, expired or void.
     fn take_token(&mut self, token: u64, now: u64) -> Option<Grant> {
-        let i = self.tokens.iter().position(|g| g.token == token)?;
-        let grant = self.tokens.remove(i);
+        let i = self.tokens.open.iter().position(|g| g.token == token)?;
+        let grant = self.tokens.open.remove(i);
         self.valid(&grant, now).then_some(grant)
     }
 
@@ -110,18 +121,22 @@ impl Session {
 
 impl State {
     /// `ListWindows` (capture right): every toplevel, bottom to top, with
-    /// whether it is shown and how its pixels arrived.
+    /// whether it is shown and how its pixels arrived. A client with the right for
+    /// system dialogs (it asks which window another device may see) gets no system dialog.
     pub(super) fn list_windows(&mut self, client: ClientId) -> Result<(), ErrorCode> {
         let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
-        if !c.rights.contains(Rights::CAPTURE) {
+        let all = c.rights.contains(Rights::CAPTURE);
+        if !all && !c.rights.contains(Rights::SYSTEM_DIALOG) {
             return Err(ErrorCode::Permission);
         }
         let windows = self
             .windows
             .iter()
+            .filter(|w| all || !w.secure)
             .filter_map(|w| {
                 let s = self.surface(w.key)?;
                 Some(WindowEntry {
+                    id: w.id,
                     app_id: self.clients.get(&w.key.client)?.app_id.clone(),
                     title: s.title.clone(),
                     mapped: w.mapped,
@@ -190,10 +205,11 @@ impl State {
         self.session.locked = true;
         self.drop_shell_focus();
         self.pointer.grab = None;
+        self.session.hold = None;
         if let Some(r) = self.pointer.snap_preview.take() {
             self.damage_logical(r);
         }
-        self.transfers.cancel_drag();
+        self.cancel_drag();
         self.touch_cancel();
         self.damage_all();
         self.notify_session();
@@ -258,14 +274,18 @@ impl State {
 
     /// Answers `RequestActivation`: a token for a recent user action of
     /// the client (token 0 = refused). The serial is used up: one user
-    /// action buys one token.
+    /// action buys one token. Without a serial (0) only the shell gets one: it
+    /// vouches for a person who asked in another way than by a press on one of its surfaces
+    /// (`shell.sign` on the bus) – nothing it could not do anyway (`WindowAction::Activate`).
     pub(super) fn request_activation(&mut self, client: ClientId, serial: u32) {
         let max_age = self.config.limits.serial_ms;
         let now = self.now;
+        let shell = self.require(client, Rights::SHELL).is_ok();
+        let vouched = serial == 0 && shell && !self.locked();
         let ok = self.clients.get_mut(&client).is_some_and(|c| {
             let fresh = c.recent_serial(serial, now, max_age);
             c.serials.retain(|&(s, _)| s != serial);
-            fresh
+            fresh || vouched
         });
         let token = if ok { self.session.new_token(now) } else { 0 };
         self.send(client, Event::ActivationToken { token });
@@ -313,15 +333,19 @@ impl State {
             }
             return true;
         }
-        let m = Modifiers(self.keyboard.modifiers);
-        let sak = state == KeyState::Pressed
-            && ((m.has(Modifiers::CTRL) && m.has(Modifiers::ALT) && code == KEY_DELETE)
-                || (m.has(Modifiers::SUPER) && code == KEY_L));
+        let sak = state == KeyState::Pressed && self.is_attention(code);
         if sak {
             self.session.swallowed.push(code);
             let _ = self.lock();
         }
         sak
+    }
+
+    /// `code` pressed now is a secure attention key: Ctrl+Alt+Del or Super+L.
+    pub(super) fn is_attention(&self, code: u16) -> bool {
+        let m = Modifiers(self.keyboard.modifiers);
+        (m.has(Modifiers::CTRL) && m.has(Modifiers::ALT) && code == KEY_DELETE)
+            || (m.has(Modifiers::SUPER) && code == KEY_L)
     }
 
     /// True if the recording indicator should show now.
@@ -351,6 +375,7 @@ impl State {
     pub(super) fn session_forget(&mut self, client: ClientId) {
         self.session.pressed.retain(|_, k| k.client != client);
         self.session.culled.retain(|k| k.client != client);
+        self.session.shell.expected.retain(|e| e.by != client);
     }
 }
 
@@ -368,7 +393,7 @@ mod tests {
         let late = s.new_token(0);
         assert!(s.take_token(late, TOKEN_MS).is_none(), "expired");
         let all: Vec<u64> = (0..MAX_TOKENS + 4).map(|i| s.new_token(i as u64)).collect();
-        assert!(s.tokens.len() <= MAX_TOKENS);
+        assert!(s.tokens.open.len() <= MAX_TOKENS);
         assert!(s.take_token(all[0], 100).is_none(), "oldest dropped");
         assert!(s.take_token(all[MAX_TOKENS + 3], 100).is_some());
         assert!(s.take_token(12345, 100).is_none());

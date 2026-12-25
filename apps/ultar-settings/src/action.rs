@@ -1,6 +1,11 @@
-//! What a clickable element means (the action ids of `docs/ui/CLICKS.md`) and the registry
+//! What a clickable element means (the action ids of `docs/referenz/CLICKS.md`) and the registry
 //! that maps widget nodes to them.
 
+#[path = "action_net.rs"]
+mod net;
+pub use net::NetAct;
+
+use crate::state::SubPage;
 use ultar_bus::messages::account_service::AccountService;
 use ultar_ui::ui::NodeId;
 
@@ -33,8 +38,6 @@ pub enum Act {
     DisplayRemember,
     /// `display.bar`.
     DisplayBar,
-    /// `display.lid`.
-    DisplayLid,
     /// Button "Make this the main display" (§13 no. 64).
     DisplayMakePrimary,
     /// `display.resolution`.
@@ -51,8 +54,6 @@ pub enum Act {
     DisplayProfile,
     /// `display.brightness`.
     DisplayBrightness,
-    /// `display.autobrightness` (only with a light sensor).
-    DisplayAutoBrightness,
     /// Night light page: schedule choice.
     NightSchedule,
     /// Night light page: warmth slider.
@@ -146,6 +147,24 @@ pub enum Act {
     NetKeep,
     /// Network page: take the changed address back now.
     NetRevert,
+    /// Network page: "Fixed address…" (IPv6) of wired interface `n`.
+    NetIpv6(usize),
+    /// Network page: an automatic IPv6 address again for wired interface `n`.
+    NetIpv6Auto(usize),
+    /// Network page: sharing the internet on or off.
+    NetShare,
+    /// Network page: the port the guests are at.
+    NetSharePort,
+    /// Network page: guests may reach this device's network.
+    NetShareLan,
+    /// Network page: sharing starts with the device.
+    NetShareStart,
+    /// Network page: the band of the guests' Wi-Fi.
+    NetShareBand,
+    /// Network page: name and password of the guests' Wi-Fi.
+    NetShareWifi,
+    /// Network page: the password of the guests' Wi-Fi is shown, or hidden again.
+    NetSharePassword,
     /// Sound page: the output.
     SoundOutput,
     /// Sound page: the volume of the output.
@@ -158,6 +177,12 @@ pub enum Act {
     SoundApp(usize),
     /// Sound page: the microphone's level (shown, not clicked).
     SoundLevel,
+    /// Sound page: the output of calls.
+    SoundCallOutput,
+    /// Sound page: the microphone of calls.
+    SoundCallInput,
+    /// Sound page: the output of app `n` (in the order shown).
+    SoundAppOutput(usize),
     /// Enter (or replace) the key of the cloud model.
     CloudKey,
     /// Forget the key of the cloud model.
@@ -222,6 +247,10 @@ pub enum Act {
     MemoryForget(usize),
     /// Forget every note and task.
     MemoryForgetAll,
+    /// Show only what is on ring `n` (`view::memory_rings::RINGS`); again: everything.
+    MemoryRing(usize),
+    /// Show everything again, not only one ring.
+    MemoryRingAll,
     /// Mesh on or off.
     MeshToggle,
     /// Copy this device's id.
@@ -238,6 +267,8 @@ pub enum Act {
     MeshDevice(usize),
     /// Type the code of the nearby device with this index.
     MeshNearPair(usize),
+    /// Unpair the n-th refused device (it has no page of its own).
+    MeshForget(usize),
     /// Back from a device's page.
     MeshBack,
     /// The right with this index ([`crate::state::mesh::GRANTS`]).
@@ -314,6 +345,32 @@ pub enum Act {
     Troubleshoot,
     /// The fix of check `n` of the problem solver.
     FixStep(usize),
+    /// Opens a page below the open area (its row on the area's page).
+    OpenPage(SubPage),
+    /// From such a page back to its area.
+    PageBack,
+    /// Developer access: "Allow a key…".
+    SshAdd,
+    /// Developer access: take back key `n` (in the order shown).
+    SshRemove(usize),
+    /// Test your application: its address.
+    TestAddress,
+    /// Test your application: more ports.
+    TestPorts,
+    /// Test your application: "Test".
+    TestStart,
+    /// Test your application: "Stop".
+    TestStop,
+    /// Test your application: show or hide the decisions of the gate.
+    TestJournal,
+    /// Cloud model: the most requests a day.
+    CloudRequests,
+    /// Cloud model: the most tokens a month.
+    CloudTokens,
+    /// Notifications of the open app: its switch `n` ([`crate::view::notify_app::KINDS`]).
+    NotifyApp(usize),
+    /// Network: rules, sign-in, VPN, sharing; an app's networks.
+    Net(NetAct),
 }
 
 impl Act {
@@ -336,7 +393,6 @@ impl Act {
             Act::DisplayNightlightMore => "display.nightlight.more",
             Act::DisplayRemember => "display.remember",
             Act::DisplayBar => "display.bar",
-            Act::DisplayLid => "display.lid",
             Act::DisplayResolution => "display.resolution",
             Act::DisplayScale => "display.scale",
             Act::DisplayRefresh => "display.refresh",
@@ -344,7 +400,6 @@ impl Act {
             Act::DisplayHdr => "display.hdr",
             Act::DisplayProfile => "display.profile",
             Act::DisplayBrightness => "display.brightness",
-            Act::DisplayAutoBrightness => "display.autobrightness",
             Act::DriverAlt(_) => "drivers.alt",
             Act::DriverRollback(_) => "drivers.rollback",
             Act::DriverPlan(_) => "drivers.plan",
@@ -381,7 +436,7 @@ impl Act {
             Act::MeshNearPair(_) => "mesh.near.pair",
             Act::MeshBack => "mesh.back",
             Act::MeshGrant(_) => "mesh.right",
-            Act::MeshUnpair => "mesh.unpair",
+            Act::MeshUnpair | Act::MeshForget(_) => "mesh.unpair",
             Act::MeshScan => "mesh.pair.scan",
             Act::ForeignApp(_) => "foreign.app",
             Act::ForeignBack => "foreign.back",
@@ -424,6 +479,45 @@ impl Act {
             Act::MemoryCancel => "assistant.memory.cancel",
             Act::MemoryForget(_) => "assistant.memory.forget",
             Act::MemoryForgetAll => "assistant.memory.clear",
+            Act::MemoryRing(_) => "assistant.memory.ring",
+            Act::MemoryRingAll => "assistant.memory.ring.all",
+            _ => return self.page_id(),
+        })
+    }
+
+    /// The id of an element of the pages below an area (drafts of wave 4).
+    fn page_id(self) -> Option<&'static str> {
+        Some(match self {
+            Act::OpenPage(SubPage::Developer) => "sharing.developer",
+            Act::OpenPage(SubPage::AppTest) => "sharing.apptest",
+            Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
+            Act::OpenPage(SubPage::NetRules) => "network.rules",
+            Act::OpenPage(SubPage::NetVpn) => "network.vpn",
+            Act::Net(act) => act.id(),
+            Act::AppRevoke(..) => "apps.permission",
+            Act::NotifyApp(_) => "notifications.app.set",
+            Act::PageBack => "settings.page.back",
+            Act::SshAdd => "sharing.key.add",
+            Act::SshRemove(_) => "sharing.key.remove",
+            Act::TestAddress => "sharing.apptest.address",
+            Act::TestPorts => "sharing.apptest.ports",
+            Act::TestStart => "sharing.apptest.start",
+            Act::TestStop => "sharing.apptest.stop",
+            Act::TestJournal => "sharing.apptest.journal",
+            Act::CloudRequests => "assistant.cloud.requests",
+            Act::CloudTokens => "assistant.cloud.tokens",
+            Act::NetIpv6(_) => "network.ipv6.fixed",
+            Act::NetIpv6Auto(_) => "network.ipv6.auto",
+            Act::NetShare => "network.share",
+            Act::NetSharePort => "network.share.port",
+            Act::NetShareLan => "network.share.lan",
+            Act::NetShareStart => "network.share.start",
+            Act::NetShareBand => "network.share.band",
+            Act::NetShareWifi => "network.share.wifi",
+            Act::NetSharePassword => "network.share.password",
+            Act::SoundCallOutput => "sound.call.output",
+            Act::SoundCallInput => "sound.call.input",
+            Act::SoundAppOutput(_) => "sound.app.output",
             _ => return None,
         })
     }

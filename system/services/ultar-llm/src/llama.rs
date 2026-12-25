@@ -2,7 +2,10 @@
 //! verwendet den Anfang des letzten Prompts wieder (Systemprompt des Agenten wird nur einmal gerechnet).
 
 use crate::config::Config;
-use crate::engine::{chatml, GenParams, ModelInfo, Msg, Session, Stats, StopFilter};
+use crate::engine::{
+    by_hand, chatml, no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter,
+};
+use crate::thoughts::without_thinking;
 use llama_cpp_2::context::params::{KvCacheType, LlamaContextParams};
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_backend::LlamaBackend;
@@ -13,13 +16,17 @@ use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
+use llama_cpp_2::vocab::LlamaVocab;
 use std::num::NonZeroU32;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
 static BACKEND: OnceLock<LlamaBackend> = OnceLock::new();
+/// Nur einer richtet llama.cpp ein: Dem Zweiten, der es zugleich versucht, meldet es einen Fehler.
+static SETUP: Mutex<()> = Mutex::new(());
 
 fn backend() -> Result<&'static LlamaBackend, String> {
+    let _alone = SETUP.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(b) = BACKEND.get() {
         return Ok(b);
     }
@@ -132,7 +139,7 @@ impl Session for LlamaSession {
         self.info.clone()
     }
 
-    fn chat_prompt(&self, msgs: &[Msg], json_only: bool) -> Result<String, String> {
+    fn chat_prompt(&self, msgs: &[Msg], at_once: bool) -> Result<String, String> {
         let m = self.loaded.borrow_owner();
         let p = match m.chat_template(None) {
             Ok(t) => {
@@ -142,21 +149,16 @@ impl Session for LlamaSession {
                     .collect();
                 let chat = chat.map_err(|e| e.to_string())?;
                 m.apply_chat_template(&t, &chat, true)
-                    .unwrap_or_else(|_| chatml(msgs))
+                    .unwrap_or_else(|_| by_hand(msgs, &self.template))
             }
             Err(_) => chatml(msgs),
         };
         // ohne Denkphase: leeren Denk-Block vorgeben (wie enable_thinking=false), sonst würde die
         // JSON-Grammatik das Denken abwürgen bzw. /no_think wäre nur ein Hinweis
-        let no_think = json_only || msgs.iter().any(|x| x.content.contains("/no_think"));
-        if !no_think {
+        if !(at_once || no_think(msgs)) {
             return Ok(p);
         }
-        Ok(crate::engine::without_thinking(
-            p,
-            &self.template,
-            &self.arch,
-        ))
+        Ok(without_thinking(p, &self.template, &self.arch))
     }
 
     fn generate(
@@ -168,9 +170,12 @@ impl Session for LlamaSession {
         let t0 = Instant::now();
         let n_ctx = self.info.n_ctx as usize;
         let batch_cap = self.batch;
+        let filter = StopFilter::of(p, &self.template, &self.arch, prompt);
         let cache = &mut self.cache;
         self.loaded.with_dependent_mut(|mref, ctx| {
-            generate_text(ctx, mref, cache, batch_cap, n_ctx, prompt, p, t0, sink)
+            generate_text(
+                ctx, mref, cache, batch_cap, n_ctx, prompt, p, filter, t0, sink,
+            )
         })
     }
 
@@ -222,6 +227,7 @@ impl Session for LlamaSession {
                 n_ctx
             ));
         }
+        let filter = StopFilter::of(p, &self.template, &self.arch, prompt);
         // Bilder stehen nicht als Token im Zwischenspeicher → neu beginnen
         self.cache.clear();
         self.loaded.with_dependent_mut(|mref, ctx| {
@@ -242,6 +248,7 @@ impl Session for LlamaSession {
                 batch_cap,
                 n_ctx,
                 p,
+                filter,
                 n_past as usize,
                 -1,
                 st,
@@ -264,6 +271,7 @@ fn generate_text(
     n_ctx: usize,
     prompt: &str,
     p: &GenParams,
+    filter: StopFilter,
     t0: Instant,
     sink: &mut dyn FnMut(&str) -> bool,
 ) -> Result<Stats, String> {
@@ -322,7 +330,24 @@ fn generate_text(
     st.prompt_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let idx = batch.n_tokens() - 1;
-    sample_loop(ctx, mref, cache, batch_cap, n_ctx, p, pos, idx, st, sink)
+    sample_loop(
+        ctx, mref, cache, batch_cap, n_ctx, p, filter, pos, idx, st, sink,
+    )
+}
+
+/// Was `tok` zum Text beiträgt; ein Steuerzeichen nur, wenn das laute Denken daran zu erkennen ist.
+fn piece_of(vocab: &LlamaVocab<'_>, tok: LlamaToken, filter: &StopFilter) -> Vec<u8> {
+    let piece = vocab.token_to_piece(tok, false, None);
+    if !piece.is_empty() {
+        return piece;
+    }
+    let named = vocab.token_to_piece(tok, true, None);
+    let is_mark = std::str::from_utf8(&named).is_ok_and(|name| filter.names(name));
+    if is_mark {
+        named
+    } else {
+        piece
+    }
 }
 
 /// Erzeugen ab Position `pos`; `idx` = Logit-Index der letzten Eingabe (-1 = letzte Ausgabe).
@@ -334,6 +359,7 @@ fn sample_loop(
     batch_cap: usize,
     n_ctx: usize,
     p: &GenParams,
+    mut filter: StopFilter,
     mut pos: usize,
     first_idx: i32,
     mut st: Stats,
@@ -369,7 +395,6 @@ fn sample_loop(
     let mut sampler = LlamaSampler::chain_simple(chain);
 
     let t1 = Instant::now();
-    let mut filter = StopFilter::new(&p.stop);
     let budget = (p.max_tokens as usize).min(n_ctx.saturating_sub(pos + 1));
     st.finish = "length".into();
     let mut idx = first_idx;
@@ -382,9 +407,9 @@ fn sample_loop(
             break;
         }
         st.completion_tokens += 1;
-        let piece = vocab.token_to_piece(tok, false, None);
-        let (txt, stop) = filter.push(&piece);
-        if !txt.is_empty() && !sink(&txt) {
+        let (txt, stop) = filter.push(&piece_of(&vocab, tok, &filter));
+        // auch ein leeres Stück fragt, ob noch jemand wartet: Beim lauten Denken kommt lange nichts
+        if !sink(&txt) {
             cancelled = true;
         }
         batch.clear();
@@ -410,6 +435,7 @@ fn sample_loop(
             sink(&r);
         }
     }
+    st.thought = filter.thought();
     st.gen_ms = t1.elapsed().as_secs_f64() * 1000.0;
     Ok(st)
 }

@@ -22,9 +22,13 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-playback = { path = "../../platform/ultar-playback" }
 # files:// URIs below the granted areas, opened without following a link.
 ultar-place = { path = "../../platform/ultar-place" }
-# "Add a subtitle file…": the system's picker hands the chosen file over open (launcher.pick).
+# "Open…" and "Add a subtitle file…": the system's picker hands the chosen file over open
+# (launcher.pick).
 ultar-pick = { path = "../../platform/ultar-pick" }
+# what plays, told to the device mesh for "continue on another device" (mesh.set_activity)
+ultar-bus = { path = "../../system/core/ultar-bus" }
 
 [dev-dependencies]
+# (the launcher's picker is stood in for on a real broker, tests/open.rs)
 ultar-ui = { path = "../../platform/ultar-ui" }
 ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }

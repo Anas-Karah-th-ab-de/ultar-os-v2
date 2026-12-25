@@ -3,6 +3,7 @@
 
 use super::{item_icon, Built};
 use crate::action::{Command, Target};
+use crate::fs::AreaId;
 use crate::model::{file_kind, State, ViewMode};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Padding, Sizing};
@@ -29,11 +30,18 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
             (true, true) => (IconId::Bin, "files.empty.trash"),
             (true, false) => (IconId::KindFolder, "files.empty.folder"),
         };
-        ui.add_sized(
-            main,
-            EmptyState::new(icon, Label::key(key)),
-            Sizing::grow(1),
-        )?;
+        let mut empty = EmptyState::new(icon, Label::key(key));
+        let root = s.folder.parts.is_empty() && s.search.query.is_empty();
+        if root && matches!(s.folder.area, AreaId::Peer(_)) {
+            // the paired device shares nothing with this one yet: how that is done, there
+            let name = super::area_name(s, &s.folder.area, ui.translator());
+            let args = [("name", name.as_str())];
+            empty = EmptyState::new(icon, Label::key_with("files.empty.peer", &args))
+                .message(Label::key_with("files.empty.peer.hint", &args));
+        }
+        let empty = super::nothing(ui, main, empty)?;
+        let around = ui.parent(empty).unwrap_or(empty);
+        ui.set_context_menu(around, Some(folder_menu(s)))?;
         return Ok(());
     }
     match s.look.view {
@@ -51,6 +59,7 @@ fn grid(
 ) -> Result<(), UiError> {
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     b.scroll = Some(scroll);
+    ui.set_context_menu(scroll, Some(folder_menu(s)))?;
     let flex = Flex::row()
         .wrap()
         .gap(Space::S8)
@@ -63,7 +72,7 @@ fn grid(
     for &i in shown {
         let item = &s.items[i];
         let name = &item.entry.name;
-        let mut tile = ListItem::new(Label::data(name))
+        let mut tile = ListItem::new(Label::name(name))
             .icon(item_icon(item))
             .tile();
         if let Some(t) = &item.thumb {
@@ -92,12 +101,14 @@ fn table(
     shown: &[usize],
 ) -> Result<(), UiError> {
     let rows = rows_of(ui, &s.items, shown, s.outside.date_order);
-    let mut t = Table::new(
-        Label::key("files.items"),
-        COLUMNS.iter().map(|c| Label::key(*c)).collect(),
-    )
-    .multi()
-    .rows(rows);
+    let columns = COLUMNS.iter().map(|c| Label::key(*c)).collect();
+    let t = Table::new(Label::key("files.items"), columns).rows(rows);
+    // a checkbox in each row (`files.select`, board FilesChecks): several items are marked
+    // without a keyboard; a choice for an app takes one
+    let mut t = match s.outside.pick {
+        None => t.checks(),
+        Some(_) => t.multi(),
+    };
     let key = [
         crate::model::SortKey::Name,
         crate::model::SortKey::Size,
@@ -112,6 +123,7 @@ fn table(
     // rows inside the viewport are painted and given accessibility nodes.
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     b.scroll = Some(scroll);
+    ui.set_context_menu(scroll, Some(folder_menu(s)))?;
     let id = ui.add(scroll, t)?;
     b.items = Some(b.mark(id, Target::Items));
     b.rows = shown
@@ -130,6 +142,7 @@ fn table(
         .collect();
     ui.set_selected_rows(id, &marked)?;
     ui.set_context_menu(id, Some(item_menu(s)))?;
+    ui.set_draggable(id, !s.in_trash() && !s.folder.area.is_outer())?;
     Ok(())
 }
 
@@ -150,7 +163,7 @@ pub(super) fn rows_of(
                 _ => String::new(),
             };
             vec![
-                Label::data(&e.name),
+                Label::name(&e.name),
                 Label::data(&size),
                 Label::data(&date(e.modified, order, tr)),
                 Label::key(file_kind(e).key()),
@@ -183,8 +196,12 @@ fn entry(cmd: Command) -> MenuItem {
     MenuItem::new(cmd.id(), Label::key(cmd.key()))
 }
 
-/// The menu of the selected items.
+/// The menu of the selected items; with none selected that of the folder (the table has one menu
+/// for its rows and the place beside them).
 pub fn item_menu(s: &State) -> Menu {
+    if s.selected.is_empty() {
+        return folder_menu(s);
+    }
     if s.folder.area.is_outer() {
         return super::outer::item_menu(s);
     }
@@ -217,6 +234,9 @@ pub fn item_menu(s: &State) -> Menu {
     }
     // a look without opening (Space); a folder can be opened in a new tab
     items.insert(1, entry(Command::Glance));
+    if crate::update::scannable(s) {
+        items.insert(2, entry(Command::ScanText));
+    }
     let one_folder = matches!(s.selected.as_slice(),
         [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder));
     if one_folder && s.outside.pick.is_none() {
@@ -240,10 +260,11 @@ pub fn item_menu(s: &State) -> Menu {
 /// The entries of the item menu after the editing ones: archives, "Send to ▸", "Share with ▸",
 /// formatting a drive.
 fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
-    // an archive is unpacked into a new folder; anything can be packed into a zip
+    // an archive is unpacked into a new folder; anything can be packed, into a zip at once
     let one_archive =
         matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
     let at = items.len() - 1;
+    items.insert(at, entry(Command::Pack));
     items.insert(at, entry(Command::Compress).separated());
     if one_archive {
         items.insert(at, entry(Command::Peek));
@@ -255,24 +276,28 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         items.insert(at, send);
     }
     // one item of the person's areas for an app or a paired device (OFFEN-PLAN 9.5)
-    if let Some(share) = super::outer::share_entry(s) {
+    if let Some(share) = super::shared::entry(s) {
         let at = items.len() - 1;
         items.insert(at, share);
     }
-    // in the folder of a removable drive: erase and format it
-    if crate::update_jobs::drive_shown(s).is_some() {
-        items.push(entry(Command::Format).separated());
-    }
+    items.extend(format(s));
+}
+
+/// In the folder of a removable drive: erase and format it.
+fn format(s: &State) -> Option<MenuItem> {
+    let drive = crate::update_jobs::drive_shown(s);
+    drive.map(|_| entry(Command::Format).separated())
 }
 
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
 /// there) and one entry per paired device that keeps files (the selected files and the files
-/// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
+/// of the selected folders go there; a device not connected now is greyed out) – `None` while
+/// there is nowhere to send to, so nothing in the menu does nothing.
 pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
         .map(|i| {
-            let label = Label::key_with("files.place.drive", &[("name", &s.drives[i].name)]);
+            let label = Label::data(&s.drives[i].name);
             MenuItem::new(crate::action::SEND_DRIVE + i as u32, label).icon(IconId::Usb)
         })
         .collect();
@@ -280,7 +305,7 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
         let first = items.len();
         items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
             let item = MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name));
-            let item = item.icon(IconId::Phone);
+            let item = item.icon(super::device_icon(d.kind));
             // not connected now: shown greyed out (board ExplorerSendTo)
             if d.reachable {
                 item
@@ -299,18 +324,43 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     Some(entry(Command::SendToDevice).submenu(Menu::new(items)))
 }
 
+/// The menu behind "More" of a phone's toolbar: that of the folder's background, which a full
+/// folder leaves no room to press on, and how the items are shown.
+pub fn more_menu(s: &State) -> Menu {
+    let mut items = background(s);
+    if !s.in_trash() {
+        let list = s.look.view == ViewMode::List;
+        items.push(entry(Command::List).checked(list).separated());
+    }
+    items.extend(hidden(s));
+    Menu::new(items)
+}
+
 /// The menu of the folder background.
 pub fn folder_menu(s: &State) -> Menu {
+    let mut items = background(s);
+    items.extend(hidden(s).map(MenuItem::separated));
+    items.extend(format(s));
+    Menu::new(items)
+}
+
+/// "Show hidden files" where there can be some.
+fn hidden(s: &State) -> Option<MenuItem> {
+    let own = !s.in_trash() && !s.folder.area.is_outer();
+    own.then(|| entry(Command::Hidden).checked(s.sides.over.hidden))
+}
+
+/// What can be done with the folder itself.
+fn background(s: &State) -> Vec<MenuItem> {
     if s.folder.area.is_outer() {
-        let all = Command::SelectAll;
-        return Menu::new(vec![MenuItem::new(all.id(), Label::key(all.key()))]);
+        return vec![entry(Command::SelectAll)];
     }
     if s.in_trash() {
         let mut empty = entry(Command::EmptyTrash).danger();
         if s.items.is_empty() {
             empty = empty.disabled();
         }
-        return Menu::new(vec![empty]);
+        return vec![empty];
     }
     let mut paste = entry(Command::Paste);
     if s.edit.clipboard.is_none() {
@@ -320,11 +370,11 @@ pub fn folder_menu(s: &State) -> Menu {
     if !s.edit.undo.can_undo() {
         undo = undo.disabled();
     }
-    Menu::new(vec![
+    vec![
         entry(Command::NewFolder),
         paste,
         entry(Command::SelectAll),
         undo,
         entry(Command::Properties).separated(),
-    ])
+    ]
 }

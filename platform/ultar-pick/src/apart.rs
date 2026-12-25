@@ -4,11 +4,17 @@
 //! An app that lives in handed-over files owns one [`Saves`]. It gives the bytes as they are
 //! at that moment ([`Saves::start`]) and goes on; its event loop asks with [`Saves::ended`]
 //! whether the save has ended. Until then the document counts as unsaved, and it stays
-//! unsaved when it was changed in between ([`Ended::revision`]).
+//! unsaved when it was changed in between ([`Ended::revision`]). A save that takes its time is
+//! told of in the window ([`Saves::telling`]).
 
 use crate::Kept;
 use std::io;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::time::{Duration, Instant};
+
+/// How long a save runs before the window tells of it: most are over by then, and a line that
+/// only flashes up helps nobody.
+pub const TELL_AFTER: Duration = Duration::from_millis(400);
 
 /// How a save ended. `T` is what the app does afterwards; its default is "nothing".
 pub struct Ended<T> {
@@ -37,6 +43,11 @@ struct Running<T> {
     then: T,
     again: bool,
     new: bool,
+    started: Instant,
+    /// The person asked for something meanwhile (to save again, to close).
+    asked: bool,
+    /// What the window tells already: `Some(true)`, that something follows the save.
+    told: Option<bool>,
 }
 
 /// A new file to save into, chosen while another save still ran.
@@ -81,6 +92,9 @@ impl<T: Default + PartialEq> Saves<T> {
             then: to.then,
             again: false,
             new,
+            started: Instant::now(),
+            asked: false,
+            told: None,
         });
     }
 
@@ -123,6 +137,7 @@ impl<T: Default + PartialEq> Saves<T> {
         match run.filter(|r| r.revision == revision && r.then == T::default()) {
             Some(run) => {
                 run.then = then;
+                run.asked = true;
                 true
             }
             None => false,
@@ -136,10 +151,28 @@ impl<T: Default + PartialEq> Saves<T> {
             return false;
         };
         run.again |= run.revision != revision;
+        run.asked = true;
         if then != T::default() {
             run.then = then;
         }
         true
+    }
+
+    /// The save the window tells of – its file's name and what follows it: one that takes its
+    /// time ([`TELL_AFTER`]), or any the person waits for (they asked to save again or to close
+    /// and must see why nothing happens yet).
+    pub fn telling(&self) -> Option<(&str, &T)> {
+        let run = self.running.as_ref()?;
+        let tells = run.asked || run.started.elapsed() >= TELL_AFTER;
+        tells.then_some((run.name.as_str(), &run.then))
+    }
+
+    /// Whether [`Saves::telling`] says something else than at the last question: the window
+    /// writes its line anew.
+    pub fn told(&mut self) -> bool {
+        let now = self.telling().map(|(_, then)| *then != T::default());
+        let run = self.running.as_mut().filter(|run| run.told != now);
+        run.map(|run| run.told = now).is_some()
     }
 
     /// Another document is shown: the end of the save under way no longer concerns it (its

@@ -8,6 +8,7 @@
 
 pub mod calls;
 pub mod idmaps;
+pub mod links;
 pub mod mount;
 pub mod net;
 pub mod path;
@@ -43,6 +44,8 @@ pub enum NsRef {
     Mnt(Arc<MountNs>),
     /// A pid namespace.
     Pid(Arc<PidNs>),
+    /// A user namespace (`None`: the initial one).
+    User(Option<Arc<userns::UserNs>>),
 }
 
 /// Isolation state of one thread group.
@@ -68,8 +71,8 @@ pub struct Isolation {
     pub ids: Option<crate::cred::IdWindow>,
     /// Which PCI devices the right `DEVICE_HANDLE` reaches (`None`: none, crate::svcdev::pci::DeviceWindow).
     pub devices: Option<crate::svcdev::pci::DeviceWindow>,
-    /// A user namespace of its own (`unshare(CLONE_NEWUSER)`, `userns.rs`); `None`: the initial one.
-    pub userns: Option<userns::UserNs>,
+    /// The user namespace (`userns.rs`); `None`: the initial one.
+    pub userns: Option<Arc<userns::UserNs>>,
 }
 
 impl Isolation {

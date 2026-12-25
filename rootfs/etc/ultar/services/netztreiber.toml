@@ -1,5 +1,5 @@
-# Network card driver in user mode (ADR docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT
-# V-07, docs/integration/pci-griff.md): virtio-net (PCI 1af4:1041, or 1af4:1000 through its modern
+# Network card driver in user mode (ADR docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT
+# V-07, docs/archiv/integration/pci-griff.md): virtio-net (PCI 1af4:1041, or 1af4:1000 through its modern
 # interface) driven by a process instead of by the kernel. Where the owner's switch
 # \ultar\treiberprozess names the card, the kernel binds no driver to it and hands it over through
 # /dev/ultar/pci: its register pages, DMA buffers that only this card reaches (own IOMMU domain), its
@@ -19,7 +19,7 @@ geraete = ["1af4:1041", "1af4:1000"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "16M"

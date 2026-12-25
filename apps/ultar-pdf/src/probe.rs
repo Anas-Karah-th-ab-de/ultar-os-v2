@@ -103,22 +103,27 @@ impl App {
 
     /// The edit bar's message (a key).
     pub fn edit_status(&self) -> Option<&'static str> {
-        self.edit.status
+        self.saving_said().or(self.edit.status)
     }
 
     /// The print dialog's message (a key).
     pub fn print_status(&self) -> Option<&'static str> {
-        self.system.print.status
+        self.system.print.status()
     }
 
     /// The print dialog is open; a step of it is under way.
     pub fn printing(&self) -> (bool, bool) {
-        (self.system.print.open, self.system.print.busy())
+        (self.system.print.is_open(), self.system.print.busy())
     }
 
     /// The strokes of a signature being drawn.
     pub fn ink_strokes(&self) -> usize {
-        self.edit.ink.len()
+        self.edit.drawn.ink.len()
+    }
+
+    /// The boxes marked to be blacked out, each on its page.
+    pub fn black_boxes(&self) -> &[(usize, [f32; 4])] {
+        &self.edit.drawn.black
     }
 
     /// Night mode is on.
@@ -128,6 +133,18 @@ impl App {
 
     /// The middle of a page rectangle (x0, y0, x1, y1 in page points) in window pixels.
     pub fn rect_point(&mut self, page: usize, r: [f32; 4]) -> Option<Point> {
+        let r = self.rect_area(page, r)?;
+        Some(Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0))
+    }
+
+    /// The box of what is picked on its page, and whether it is being dragged.
+    pub fn held(&self) -> Option<(usize, [f32; 4], bool)> {
+        let h = self.edit.held.as_ref()?;
+        Some((h.page, h.rect, h.grab.is_some_and(|g| g.moved)))
+    }
+
+    /// A page rectangle in window pixels.
+    pub fn rect_area(&mut self, page: usize, r: [f32; 4]) -> Option<Rect> {
         let size = self.doc.sizes.get(page).copied()?;
         let row = self.view.layout.rows.get(page).copied()?;
         let (l, t, rr, b) = rect_to_px(
@@ -140,9 +157,11 @@ impl App {
         let x0 = self.view.layout.origin_x(page, vw, self.view.scroll_x);
         let s = self.ui.env().scale;
         let area = self.page_area()?;
-        Some(Point {
-            x: area.x + (x0 + (l + rr) / 2.0) / s,
-            y: area.y + (row.y - self.view.scroll + (t + b) / 2.0) / s,
-        })
+        Some(Rect::new(
+            area.x + (x0 + l) / s,
+            area.y + (row.y - self.view.scroll + t) / s,
+            (rr - l) / s,
+            (b - t) / s,
+        ))
     }
 }

@@ -38,10 +38,21 @@ pub trait AudioIo: Send {
 
 /// Camera and the window that shows the other side.
 pub trait VideoIo: Send {
+    /// Takes the camera or lets it go (never blocks); a call begins without it.
+    fn camera(&mut self, on: bool);
     /// The next picture of the camera, if one is ready (never blocks).
     fn capture(&mut self) -> Option<Picture>;
     /// Shows a picture of the other side.
     fn show(&mut self, picture: Picture);
+}
+
+/// The person's switches of a running call, read by its media all the time.
+#[derive(Clone, Debug, Default)]
+pub struct Switches {
+    /// The microphone is muted.
+    pub muted: Arc<AtomicBool>,
+    /// The camera is off: it is let go and no picture leaves.
+    pub camera_off: Arc<AtomicBool>,
 }
 
 /// What the media part reports.
@@ -67,17 +78,13 @@ pub struct Media {
     jitter: Jitter,
     assembler: Assembler,
     picture: u32,
-    muted: Arc<AtomicBool>,
+    switches: Switches,
+    camera: bool,
 }
 
 impl Media {
     /// Media over `net` towards the peer's addresses.
-    pub fn new(
-        mut net: Net,
-        keys: MediaKeys,
-        peer: Vec<SocketAddr>,
-        muted: Arc<AtomicBool>,
-    ) -> Self {
+    pub fn new(mut net: Net, keys: MediaKeys, peer: Vec<SocketAddr>, switches: Switches) -> Self {
         net.permit(&peer);
         Self {
             net,
@@ -89,7 +96,8 @@ impl Media {
             jitter: Jitter::default(),
             assembler: Assembler::default(),
             picture: 0,
-            muted,
+            switches,
+            camera: false,
         }
     }
 
@@ -234,7 +242,7 @@ impl Media {
         audio.play(&self.jitter.take());
         let Some(frame) = audio.capture() else { return };
         let Some(route) = self.route else { return };
-        let frame = if self.muted.load(Ordering::Relaxed) {
+        let frame = if self.switches.muted.load(Ordering::Relaxed) {
             vec![0; FRAME]
         } else {
             frame
@@ -246,6 +254,14 @@ impl Media {
     }
 
     fn picture(&mut self, v: &mut dyn VideoIo) {
+        let on = !self.switches.camera_off.load(Ordering::Relaxed);
+        if on != self.camera {
+            self.camera = on;
+            v.camera(on);
+        }
+        if !on {
+            return;
+        }
         let (Some(route), Some(p)) = (self.route, v.capture()) else {
             return;
         };

@@ -217,6 +217,20 @@ impl ListItem {
         Size::new(avail, content.max(MIN_HEIGHT).max(target))
     }
 
+    /// The width this item of a navigation list needs to show its label in full beside a control
+    /// `control` points wide (0: none).
+    pub(crate) fn natural_width(&self, cx: &mut MeasureCx<'_>, control: f32) -> f32 {
+        let beside = |part: f32| if part > 0.0 { part + GAP.points() } else { 0.0 };
+        let icon = match (self.icon, self.app) {
+            (None, _) => 0.0,
+            (Some(_), true) => size::TARGET_POINTER_MIN,
+            (Some(_), false) => size::ICON_SMALL,
+        };
+        let end = if self.chevron { size::ICON_SMALL } else { 0.0 };
+        let label = cx.text_size(&self.label, ITEM_LABEL.weight(Weight::Semibold), None);
+        2.0 * NAV_PAD.points() + beside(icon) + label.w + beside(end) + beside(control)
+    }
+
     /// Logical placement of the trailing control inside an item of `size`.
     pub(crate) fn control_offset(size: Size, control: Size) -> (f32, f32) {
         (

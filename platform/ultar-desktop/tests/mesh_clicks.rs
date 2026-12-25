@@ -1,4 +1,4 @@
-//! Every `mesh.*` entry of docs/ui/CLICKS.md on the desktop: the choice dialog, the toasts'
+//! Every `mesh.*` entry of docs/referenz/CLICKS.md on the desktop: the choice dialog, the toasts'
 //! buttons, the list of the Mesh tile and the question on the receiving side.
 
 mod common;
@@ -7,7 +7,7 @@ use common::*;
 use ultar_bus::messages::mesh::{
     DeviceKind, HandoffProgress, MeshState, OfferState, Peer, SendOutcome, Stage, Target as Device,
 };
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_desktop::dialog::{Answer, DialogEffect, Dialogs, Question};
 use ultar_desktop::model::mesh::{self, Act, Kind};
 use ultar_desktop::model::services::Call;
@@ -15,6 +15,11 @@ use ultar_desktop::model::Open;
 use ultar_desktop::shell::Effect;
 use ultar_desktop::view::{Look, Target};
 use ultar_ui::event::{ActionKind, Event, PointerButton};
+
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
 
 fn peer(id: &str, name: &str, reachable: bool) -> Peer {
     Peer {
@@ -67,6 +72,46 @@ fn mesh_send_hands_over_what_is_in_front() {
         calls(&out.effects).as_slice(),
         [Call::MeshSend(None, Some(_))]
     ));
+}
+
+/// mesh.send in the bottom bar, which has no app menu: the tile of the app in front offers it and
+/// no other tile does (before, a person of the standard bar had only Super+K, 25.12.2026).
+#[test]
+fn the_tile_of_the_app_in_front_offers_the_other_device() {
+    const HANDOFF: u32 = 109;
+    let mut h = harness();
+    let active: Vec<bool> = h.shell.d.bar_apps().iter().map(|t| t.active()).collect();
+    assert!(active.contains(&true) && active.contains(&false));
+    for (i, front) in active.into_iter().enumerate() {
+        h.right_bar(Target::App(i));
+        let (_, menu) = ultar_desktop::shell::open_menu(&h.shell).expect("the tile's menu");
+        let entry = menu.items.iter().find(|item| item.id == HANDOFF);
+        assert_eq!(entry.is_some(), front, "tile {i}");
+        if entry.is_some_and(|item| !item.disabled) {
+            let out = h.shell.on_menu(HANDOFF);
+            let sent = calls(&out.effects);
+            assert!(
+                matches!(&sent[..], [Call::MeshSend(None, Some(_))]),
+                "{sent:?}"
+            );
+        }
+        h.shell.d.open = Open::None;
+    }
+    // no paired device within reach: the entry is there, but not to be chosen
+    h.shell.d.svc.mesh.state.as_mut().expect("mesh").peers[0].reachable = false;
+    let front = h
+        .shell
+        .d
+        .bar_apps()
+        .iter()
+        .position(|t| t.active())
+        .unwrap();
+    h.right_bar(Target::App(front));
+    let (_, menu) = ultar_desktop::shell::open_menu(&h.shell).expect("the tile's menu");
+    assert!(menu
+        .items
+        .iter()
+        .any(|item| item.id == HANDOFF && item.disabled));
 }
 
 /// mesh.send.target and mesh.send.cancel: the choice dialog.
@@ -196,6 +241,7 @@ fn the_question_is_answered_with_accept_or_decline() {
                 app: "org.ultar.editor".into(),
                 size: None,
                 stage: Stage::State,
+                draft: false,
             }),
             0,
         );
@@ -229,13 +275,13 @@ fn the_question_is_answered_with_accept_or_decline() {
         );
         // what the compositor does with the two buttons (app/sysdialog.rs)
         let effects = if accepted {
-            dialogs.answer(Answer::Handoff(true))
+            dialogs.answer(offer_answer(true))
         } else {
             dialogs.dismiss()
         };
         assert_eq!(
             effects,
-            vec![DialogEffect::Reply(1, Answer::Handoff(accepted))]
+            vec![DialogEffect::Reply(1, offer_answer(accepted))]
         );
     }
 }

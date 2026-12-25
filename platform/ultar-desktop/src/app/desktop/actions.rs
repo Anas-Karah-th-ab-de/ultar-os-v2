@@ -22,7 +22,8 @@ impl DesktopApp {
         let Some(target) = self.target(id, node) else {
             return Outcome::none();
         };
-        if id == self.bar {
+        if self.is_bar(id) {
+            self.opened_from(id);
             return self.shell.on_bar(&target, kind);
         }
         if self.is_panel(id) {
@@ -33,6 +34,9 @@ impl DesktopApp {
         }
         if self.is_figure(id) {
             return self.on_figure(kind);
+        }
+        if let Some(outcome) = super::watched::on_watched(&target, kind) {
+            return outcome;
         }
         if self.banners.surface.is_some_and(|(b, _)| b == id) {
             return self.on_banner(&target, kind);

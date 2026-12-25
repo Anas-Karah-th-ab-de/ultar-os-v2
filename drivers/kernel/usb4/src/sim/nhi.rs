@@ -47,6 +47,12 @@ pub struct SimNhi {
     pub mems: Vec<Mem>,
     /// The fabric behind ring 0.
     pub fabric: Rc<RefCell<Fabric>>,
+    /// Register accesses so far, and after how many the interface is gone.
+    pub accesses: u64,
+    /// See `accesses`.
+    pub gone_after: Option<u64>,
+    /// Its rings do not turn off.
+    pub stuck: bool,
     tx_cons: u16,
     rx_prod: u16,
 }
@@ -58,9 +64,24 @@ impl SimNhi {
             regs: BTreeMap::new(),
             mems,
             fabric,
+            accesses: 0,
+            gone_after: None,
+            stuck: false,
             tx_cons: 0,
             rx_prod: 0,
         }
+    }
+
+    /// Whether it is gone, without counting an access.
+    pub fn gone(&self) -> bool {
+        self.gone_after.is_some_and(|n| self.accesses > n)
+    }
+
+    /// Either ring is on.
+    pub fn rings_on(&self) -> bool {
+        [TX_OPTIONS_BASE, RX_OPTIONS_BASE]
+            .iter()
+            .any(|o| self.reg(*o) & RING_ENABLE != 0)
     }
 
     fn reg(&self, off: u32) -> u32 {
@@ -108,7 +129,7 @@ impl SimNhi {
     /// Moves the fabric's frames into posted receive buffers.
     pub fn deliver(&mut self) {
         let size = (self.reg(RX_RING_BASE + 12) & 0xffff) as u16;
-        if size == 0 {
+        if size == 0 || self.gone() {
             return;
         }
         loop {
@@ -137,13 +158,24 @@ pub struct NhiRegs(pub Rc<RefCell<SimNhi>>);
 
 impl Regs for NhiRegs {
     fn read32(&mut self, off: u32) -> u32 {
-        self.0.borrow().reg(off)
+        let mut n = self.0.borrow_mut();
+        n.accesses += 1;
+        if n.gone() {
+            return u32::MAX;
+        }
+        n.reg(off)
     }
 
     /// Index dwords: while the ring is on, a write moves the manager's index (producer 31:16 of
     /// a transmit ring, consumer 15:0 of a receive ring); while it is off, it resets the ring.
     fn write32(&mut self, off: u32, v: u32) {
         let mut n = self.0.borrow_mut();
+        n.accesses += 1;
+        if n.gone()
+            || n.stuck && v & RING_ENABLE == 0 && [TX_OPTIONS_BASE, RX_OPTIONS_BASE].contains(&off)
+        {
+            return;
+        }
         n.regs.insert(off, v);
         let tx_on = n.reg(TX_OPTIONS_BASE) & RING_ENABLE != 0;
         let rx_on = n.reg(RX_OPTIONS_BASE) & RING_ENABLE != 0;

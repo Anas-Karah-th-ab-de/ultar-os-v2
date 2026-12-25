@@ -1,4 +1,4 @@
-# Network service (docs/integration/system-services.md): wired link and its
+# Network service (docs/archiv/integration/system-services.md): wired link and its
 # speed, the Wi-Fi radio and airplane mode through the kernel's radio
 # switches (dev/rfkill: root:radio 0660, group 831), the wish kept below its
 # directory and restored at start. Wi-Fi networks: scan, join open and
@@ -13,6 +13,8 @@ args = [
     "--bus", "/run/ultar/bus/netd.sock",
     "--state", "/data/ultar/net",
     "--run", "/run/ultar/net",
+    # which app is which user (the launcher's list): the rules per app, net.set_app_rule
+    "--app-ids", "/run/ultar/launcher/app-ids.toml", "--app-ids-owner", "805", "--app-uids", "20000-49999",
     "--log-socket", "/run/ultar/log/netd.sock",
 ]
 user = 826
@@ -36,5 +38,7 @@ restart = "always"
 
 [cgroup]
 "memory.max" = "48M"
-"pids.max" = "24"
+# about 20 threads of its own, and one for each of the 16 connections a name service takes (there
+# are two: for this device and for the guests of its access point)
+"pids.max" = "56"
 "cpu.weight" = "50"

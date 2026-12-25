@@ -20,6 +20,9 @@ pub const CRASH_LIMIT: usize = 10;
 /// Longest pause before a restart.
 pub const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
+/// Pause of a driver process after a crash loop (`restart = "driver"`).
+pub const DRIVER_REST: Duration = Duration::from_secs(300);
+
 /// Where a service is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitState {
@@ -229,7 +232,7 @@ pub struct Unit {
     pub spec: ServiceSpec,
     /// Its state.
     pub state: UnitState,
-    /// Starts after the first one.
+    /// Starts after the first one, without those that woke it from its rest.
     pub restarts: u32,
     /// How the previous run ended.
     pub last_exit: Option<Exit>,
@@ -241,9 +244,14 @@ pub struct Unit {
     pub start_after_stop: bool,
     /// A call arrived while it ran without offering its name: start again once it ended.
     pub wake_again: bool,
+    /// When a topic, a path or a timer last wanted it while it was running: one that ends
+    /// right afterwards was already leaving and never heard of it.
+    pub wanted: Option<Instant>,
     /// The process was ended because it failed (ready timeout, gave up
     /// before ready): its end counts as a failure, not as a stop.
     pub failing: bool,
+    /// Its last run ended because nobody needed it: the next start is no restart.
+    rested: bool,
     /// Ends of short failed runs, newest last.
     short_failures: VecDeque<Instant>,
     /// Starts so far.
@@ -267,7 +275,9 @@ impl Unit {
             run: None,
             start_after_stop: false,
             wake_again: false,
+            wanted: None,
             failing: false,
+            rested: false,
             short_failures: VecDeque::new(),
             started: 0,
         }
@@ -275,10 +285,41 @@ impl Unit {
 
     /// Counts a start.
     pub fn note_start(&mut self) {
-        if self.started > 0 {
+        let woken = std::mem::take(&mut self.rested);
+        if self.started > 0 && !woken {
             self.restarts = self.restarts.saturating_add(1);
         }
         self.started = self.started.saturating_add(1);
+    }
+
+    /// Starts so far.
+    pub fn starts(&self) -> u32 {
+        self.started
+    }
+
+    /// Whether its run, ending with `exit`, ends because nobody needs it (`idle_stop`).
+    pub fn goes_to_rest(&self, exit: Exit) -> bool {
+        let by_itself = self.state == UnitState::Running && !self.failing;
+        by_itself && exit == Exit::Code(0) && self.spec.life.idle_stop.is_some()
+    }
+
+    /// Keeps how its run ended.
+    pub fn note_end(&mut self, exit: Exit) {
+        self.rested = self.goes_to_rest(exit);
+        self.last_exit = Some(exit);
+    }
+
+    /// Its state as the bus reports it: one that something wakes is not done or stopped but at
+    /// rest.
+    pub fn public(&self) -> ServiceState {
+        let ended_well = matches!(
+            self.state,
+            UnitState::Stopped | UnitState::Done { ok: true }
+        );
+        if ended_well && !self.spec.life.wake.is_empty() {
+            return ServiceState::Resting;
+        }
+        self.state.public()
     }
 
     /// Counts a failed run that lasted `ran`; returns the pause before the
@@ -359,6 +400,29 @@ mod tests {
         unit.note_start();
         assert_eq!(unit.restarts, 2);
         assert_eq!(UnitState::Failed.public(), ServiceState::Failed);
+    }
+
+    #[test]
+    fn a_wake_from_rest_is_no_restart_and_a_sleeper_is_not_stopped() {
+        let file = "exec = \"/bin/true\"\nmanual = true\nrestart = \"on-failure\"\n\
+                    wake = [\"call:x\"]\nidle_stop = 60";
+        let mut unit = Unit::new(ServiceSpec::parse(file, "t").unwrap());
+        assert_eq!(unit.public(), ServiceState::Resting);
+        let run = |unit: &mut Unit, exit, end| {
+            unit.note_start();
+            unit.state = UnitState::Running;
+            unit.note_end(exit);
+            unit.state = end;
+            (unit.starts(), unit.restarts, unit.public())
+        };
+        let done = UnitState::Done { ok: true };
+        let rest = ServiceState::Resting;
+        assert_eq!(run(&mut unit, Exit::Code(0), done), (1, 0, rest));
+        assert_eq!(run(&mut unit, Exit::Code(0), done), (2, 0, rest));
+        let failed = run(&mut unit, Exit::Code(1), UnitState::Failed);
+        assert_eq!(failed, (3, 0, ServiceState::Failed));
+        // the start after a failure is one
+        assert_eq!(run(&mut unit, Exit::Code(0), done), (4, 1, rest));
     }
 
     #[test]

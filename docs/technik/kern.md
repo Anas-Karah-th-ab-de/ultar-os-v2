@@ -1,0 +1,190 @@
+# Ultar-Kern
+
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Kernentwickler, Sicherheitsprüfer
+
+## Zweck
+
+Der Ultar-Kern ist ein eigener Kern in Rust für x86-64. Er verwaltet Speicher, Prozesse, Dateisysteme, Netz und Geräte und bietet
+eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stammt nicht von Linux ab.
+
+## Aufbau
+
+| Thema | Ort in `kernel/ultar-kern/src` | Kernaussage |
+|---|---|---|
+| Systemaufrufe | `syscall.rs`, `sockopt.rs`, `fdcalls.rs` | Nummern wie Linux; Unbekanntes wird abgelehnt, nicht stillschweigend bestätigt |
+| Speicher | `mem.rs`, `buddy.rs`, `paging/`, `oom.rs` | Speichermangel beendet den Verursacher, nicht das System |
+| Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
+| Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
+| Rechte und Zellen | `isolation/` | 19 Rechte-Bits, Namensräume, Systemaufruf-Filter |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
+| Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
+| Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
+| Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
+| Fehlerfall | `panik.rs`, `wachhund.rs` | anhalten, protokollieren, neu starten |
+
+## Rechte
+
+Ein Prozess hat nur Rechte, die ihm gelassen wurden. Sie werden vererbt und können nur weniger werden. Benutzer 0 allein öffnet
+nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
+
+| Recht | Erlaubt |
+|---|---|
+| `mount`, `set_id`, `manage_groups`, `cell_chown` | Zellen bauen |
+| `file_admin`, `raw_device` | fremde Dateien, ganze Datenträger |
+| `net_admin`, `set_time`, `reboot`, `kill_any` | Netz einstellen, Uhr, Neustart, fremde Prozesse beenden |
+| `sound`, `camera`, `bluetooth`, `compute`, `input_inject`, `device_nodes` | je eine Geräteklasse |
+| `device_handle` | ein zugewiesenes Gerät als Treiberprozess |
+| `device_consent` | das Ja der Person zu einem Gerät an USB4 weitergeben; nur der Gerätedienst `devd` |
+| `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
+
+Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
+Ohne `kill_any` erreicht ein Signal nur den eigenen Prozess und seine Kinder. In der Zelle eines Linux-, Windows- oder Android-Programms erreicht es
+auch dessen übrige Prozesse derselben Kennung, nicht aber den ersten Prozess der Zelle. Das schaltet nur ein, wer die Zelle baut, solange er dort allein
+ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entscheidung E-12).
+
+## Schutz des Kerns
+
+- Kein Speicher ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten.
+- Programme und Kern liegen bei jedem Start an anderen Adressen.
+- SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
+- Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
+- Unter jedem Kernstapel liegt eine Seite ohne Zugriff, auch in den Tabellen der Programme (`paging/guard.rs`): Ein Überlauf hält den
+  Kern geordnet an. Der erste Prozessor wechselt dafür nach dem Start vom Stapel der Firmware auf einen eigenen (`main.rs`, `weiter`).
+
+## Prozesse, Speicher und Rechenzeit
+
+- `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
+- Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
+  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). `madvise` nimmt nur einen Rat an, den der Kern befolgt, sonst `EINVAL`.
+  Prüfung: `stapeltest`.
+- `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
+  unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
+- `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
+- Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
+  (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- Kinder eines Programms, das `SIGCHLD` ignoriert oder `SA_NOCLDWAIT` setzt, verschwinden mit ihrem Ende aus der Prozessliste, und `wait`
+  endet mit `ECHILD`, wenn alle weg sind (`proc/grave.rs`, seit 25.12.2026; davor blieben sie stehen). Prüfung: `spawntest`.
+- **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
+  für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
+  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+- **Private Abbildungen einer Datei** (`shm.rs`, `lend` und `copy`), mit denen sich jedes Programm und jede Bibliothek lädt: Wird nur gelesen,
+  teilen alle die Seiten der Datei; eine eigene Kopie entsteht, wenn `mprotect` sie schreibbar macht. Schreibbare werden stückweise kopiert.
+  Bis 25.12.2026 brauchte jede ab 64 MiB einen Puffer ihrer Größe am Stück: Ultar Office (152 MiB) startete nach anderthalb Stunden mit
+  3,9 GiB freiem Speicher nicht mehr. Prüfung: `grossdatei privat`.
+- **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
+  davor wurde jede Datei kopiert). Trägt auf FAT schon eine andere Datei den neuen Namen, kopiert der Kern: Sie bleibt ganz, bis die neue es
+  ist. Nach einem harten Halt zwischen beiden Namen lässt die Reparatur beim Einhängen einen stehen. Prüfung: `stick-schreiben.sh`.
+- **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
+  (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
+- **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
+  einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+- **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
+- **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
+  Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste
+  (`proc/robust.rs`). Prüfung: `weckertest`.
+- **Zeiten von Dateien und Ordnern** (`ftime.rs`, `perm/times.rs`, seit 25.12.2026; davor nahm der Kern jede Zeit an und verwarf sie):
+  `utimensat`, `futimens`, `futimesat`, `utimes` und `utime` wie unter Linux. ext4 hält sie auf die Nanosekunde im Inode, über das Journal
+  (`ext4/times.rs`), exFAT auf 10 ms, FAT auf 2 s (beide in UTC), Speicherbäume bis zum Neustart. Jede Zeit setzt der Besitzer, `file_admin`
+  und eine Zelle auf ihren eigenen Einhängungen, „jetzt“ auch, wer schreiben darf; auf einem Laufwerk der Person genügt das für jede Zeit.
+  Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Endet eine Abbildung, schreibt der Kern nur, was die Datei
+  noch nicht hat: Eine vorher gesetzte Zeit bleibt (`ofile/node.rs`, `ofile/large.rs`). Was gleichzeitig ein `write` schreibt, geht
+  dabei nicht verloren. Prüfung: `fdtest zeit`, `abbildtest`, `grossdatei append`, `tools/fuzz/kern`.
+- Wer eine Datei oder ein Laufwerk als Ganzes schreibt, hält die Sperre der Datenträger nur für ein Stück: 1 MiB, auf Laufwerken, die man
+  abziehen kann, 128 oder 256 KiB. Dazwischen kommen alle anderen dran (`fs_turns.rs`, `rawpart.rs`). Prüfung: Tor APPS-FUNKTION, „Formatieren“.
+  Was der Kern selbst in eine Datei der Startpartition schreibt (Protokoll des Selbsttests und des Ferntests), geht in Aufträgen bis
+  64 KiB hinaus, nicht Cluster für Cluster (`Fat::overwrite`). Prüfung: Tor KONSOLE-ZU, langsame Platte.
+- Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
+  vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
+- Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
+  (`/proc/diskstats`, `/proc/<pid>/io`, `io.stat`). Davon lebt die Seite „Leistung“ der App Aufgaben.
+- Ein `tmpfs` gehört dem, der es einhängt, wenn die Angaben keinen Besitzer nennen (seit 25.12.2026; davor root). Anders als unter Linux
+  hat seine Wurzel ohne `mode=` nicht `1777`, sondern `0755`. Prüfung: `rechtetest`, `zelltest`.
+- Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
+  schreibbar (`EACCES`).
+
+## Netz
+
+- **IPv6 ist ab Werk aus** (Einstellung `network.ipv6`). Bis dahin gibt es keinen Socket und keine Adresse. Eingeschaltet kommen Adressen vom
+  Router, über DHCPv6 oder fest. Brandmauer und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp
+  `Ip` verlangen.
+- **VPN:** `ultar-vpnd` spricht WireGuard, auch mit IPv6 im Tunnel. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und
+  das eigene Netz hinaus. Die Sperre bleibt, wenn der Dienst abstürzt, und gilt schon ab dem Einschalten: Der Kern liest vor dem ersten
+  Paket die Firmware-Variable `UltarVpnSperre`. Nur „VPN aus“ oder das Löschen des Tunnels öffnet sie; einen Schalter „ohne Sperre“
+  gibt es nicht.
+- **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
+  Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
+- **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
+  mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
+- **Fälschung:** Wer nur Adressen und Ports einer Verbindung kennt, bringt nichts hinein: Ein Segment gilt nur mit passender Bestätigung (RFC 5961)
+  und ohne Zeitangabe weit in der Zukunft (seit 25.12.2026). Prüfung: Tor TCP-VERLUST.
+- **Gegenseite ohne Strom:** `SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT` und `TCP_USER_TIMEOUT` wirken wie unter Linux
+  (ab Werk 7200 s, 75 s, 9 Fragen, keine Frist; `socket/alive.rs`). Antwortet niemand mehr, endet die Verbindung mit `ETIMEDOUT`. Ohne diese
+  Wünsche fragt der Kern nicht nach: Ein Dienst, der lange still verbunden bleibt, muss sie setzen oder eigene Lebenszeichen schicken.
+
+## Verhalten bei einem Kernstopp
+
+Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nach 10 Sekunden folgt der Neustart. Nach drei Stopps in
+Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
+
+Hängt der erste Prozessor, startet der Wachhund des Chipsatzes das Gerät nach 60 bis 120 Sekunden neu (`wachhund.rs`). Als Lebenszeichen gelten
+der Zeitgeber und jede fertige Anfrage an eine Platte, auch während der erste Prozessor nur auf den schreibenden wartet: Eine große
+Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu. Tastatur, Zeiger und Netz
+bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`proc/between.rs`).
+
+## Belegt und offen
+
+| Aussage | Beleg |
+|---|---|
+| Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
+| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
+| ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
+| Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
+| IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
+| Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
+
+## Grenzen
+
+- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
+- Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
+- Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
+- Es fehlen `inotify`, `capget` und `splice` (OFFEN-PLAN 3.35); `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt
+  immer 0.00.
+
+| Bekannte Lücke | Nummer |
+|---|---|
+| Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten (N-137) | OFFEN-PLAN 3.32 |
+| Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
+| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
+| Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
+| ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
+
+## Prüfen
+
+```bash
+tools/kern-test/ci.sh                 # alle Kernprüfungen
+tools/kern-test/fork-kopie.sh         # fork, Dateien über Abbildungen
+tools/kern-test/ext4-gross.sh         # große Dateien, auch ext3
+tools/kern-test/stromausfall.sh       # Stromausfall beim Schreiben
+tools/kern-test/panik-test.sh         # Kernstopp, Stapelschutz, Wachhund
+tools/kern-test/angriff-test.sh       # Netzangriffe
+tools/kern-test/dauerlast.sh          # Dauerlast
+tools/kern-test/ipv6-e2e.sh           # IPv6
+tools/kern-test/vpn-sperre.sh         # Sperre am Tunnel vorbei
+tools/kern-test/hotspot-e2e.sh        # Internet teilen
+bash tools/fuzz/run.sh                # Parser mit Zufallseingaben
+```
+
+Diagnose im laufenden System: `/proc/ultar/sicherheit`, `/proc/ultar/cpu-schutz`, `/proc/ultar/geraet`, `/proc/ultar/rechenzeit`,
+`/proc/ultar/gruppen`. Am Gerät liest `tools/kern-test/geraet-ablesen.sh` die Schutzmaßnahmen ab, ohne etwas zu ändern.
+
+## Vertiefung im Archiv
+
+[Isolation](../archiv/integration/kernel-isolation.md) · [Kennungen](../archiv/integration/kernel-identities.md) ·
+[Speichergruppen](../archiv/integration/kernel-memory-groups.md) · [ASLR](../archiv/integration/kernel-aslr.md) ·
+[CPU-Schutz](../archiv/integration/kernel-cpu-schutz.md) · [ext4](../archiv/integration/kernel-ext4.md) ·
+[TCP](../archiv/integration/kernel-tcp.md) · [Kernstopp](../archiv/integration/kernel-stopp.md) ·
+[Netz der Zellen](../archiv/integration/zell-netz.md) · [IPv6](../archiv/integration/ipv6.md) ·
+[VPN-Sperre](../archiv/integration/vpn-sperre.md) · [Wine auf dem Kern](../archiv/integration/kern-wine.md)

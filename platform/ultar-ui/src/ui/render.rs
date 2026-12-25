@@ -15,10 +15,9 @@ impl Ui {
         let rect = self.rect(popup.select)?;
         let select = self.select(popup.select).ok()?;
         let field = Select::field(rect, self.mode);
-        Some((
-            popup.select,
-            select.popup(field, self.size(), self.mode, popup.scroll),
-        ))
+        let mut view = select.popup(field, self.size(), self.mode, popup.scroll);
+        view.widen(popup.width.into(), self.size().w, self.env.direction);
+        Some((popup.select, view))
     }
 
     /// Marks the open options list (with its shadow) for repaint.
@@ -92,6 +91,8 @@ impl Ui {
             Widget::Card(w) => w.paint(p, rect),
             Widget::Badge(w) => w.paint(p, cx, rect),
             Widget::Progress(w) => w.paint(p, rect, cx.spin),
+            Widget::Graph(w) => w.paint(p, rect, cx),
+            Widget::Rings(w) => w.paint(p, rect),
             Widget::Checkbox(w) => w.paint(p, cx, rect, &v, error, self.hosted(id).w),
             Widget::RadioGroup(w) => w.paint(p, cx, rect, &v, parts),
             Widget::Tabs(w) => w.paint(p, cx, rect, &v, parts),
@@ -179,6 +180,10 @@ impl Ui {
                 p.fill(region, None, background);
             }
             None => p.clear(crate::Color::TRANSPARENT),
+        }
+        if let Some(picture) = self.background_picture() {
+            let surface = Rect::new(0.0, 0.0, self.size().w, self.size().h);
+            p.draw_canvas(picture, surface);
         }
         for step in self.layers.steps.iter().take(end) {
             self.paint_step(p, cx, *step, &region);

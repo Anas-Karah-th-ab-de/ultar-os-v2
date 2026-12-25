@@ -7,7 +7,7 @@
 use super::home::small_wrap;
 use super::Builder;
 use crate::click::Click;
-use crate::model::signs::User;
+use crate::model::signs::{Sensor, User};
 use crate::model::Mobile;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -19,7 +19,6 @@ use ultar_ui::widgets::{Button, ButtonVariant, Card, Icon, Label, Text};
 
 /// The icon and colour of a sensor's line (the colours of the marks).
 fn mark(user: &User) -> (IconId, ColorRole) {
-    use crate::model::signs::Sensor;
     match user.sensor {
         Sensor::Camera => (IconId::Video, ColorRole::Success),
         Sensor::Microphone => (IconId::Mic, ColorRole::Warning),
@@ -59,7 +58,7 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         .gap(Space::S8)
         .padding(Padding::all(Space::S12));
     let card = b.add(parent, Card::new().flex(flex), Sizing::AUTO)?;
-    for (i, user) in users.iter().enumerate() {
+    for user in &users {
         let row = b.flex(
             card,
             Flex::row().gap(Space::S12).cross(CrossAlign::Center),
@@ -71,9 +70,15 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         let line = Label::key_with(user.sensor.key(), &[("who", &name)]);
         let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
         b.add(row, Text::new(line).spec(spec), Sizing::grow(1))?;
-        if user.app {
+        // (a service that listens, the helper, has no window to close and no view to end)
+        let click = if user.app {
+            Some(Click::StopSensor(user.name.clone()))
+        } else {
+            (user.sensor == Sensor::Screen).then_some(Click::ViewStop)
+        };
+        if let Some(click) = click {
             let stop = Button::new(Label::key("mobile.signs.stop")).variant(ButtonVariant::Quiet);
-            b.click(row, stop, Sizing::AUTO, Click::StopSensor(i))?;
+            b.click(row, stop, Sizing::AUTO, click)?;
         }
     }
     if attention {

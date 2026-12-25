@@ -10,8 +10,6 @@
 use super::super::AgentService;
 use crate::flows::{self, Consent, Flow, Store, Trigger};
 use crate::toolbox::BusTools;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use ultar_bus::messages::agent_flows::{
     FlowDelete, FlowDone, FlowInfo, FlowList, FlowPut, FlowPutOutcome, FlowPutReply, FlowSwitch,
     FlowTrigger, Flows, MAX_NAME, MAX_WORDS,
@@ -142,7 +140,7 @@ fn agree_and_keep(
 ) -> FlowPutReply {
     let action = subject(&flow);
     let agreed = tools
-        .confirmed_for(&action)
+        .confirmed_by_administrator(&action)
         .is_some_and(|approval| approval.spend(&action));
     let reply = if agreed {
         flow.consent = Some(Consent {
@@ -252,6 +250,7 @@ impl AgentService {
         let (reach, lately) = (self.reach_words(), self.lately());
         let limits = self.limits.clone();
         let (audit_log, next) = (self.guard.audit.clone(), self.next);
+        let gone = self.front.gone.clone();
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -262,9 +261,10 @@ impl AgentService {
                 limits,
                 flows: None,
                 memory: None,
-                stop: Arc::new(AtomicBool::new(false)),
+                stop: gone,
                 audit: audit_log.clone(),
                 undo: None,
+                sofar: Default::default(),
             };
             let reply = agree_and_keep(&tools, flow, &store, &audit_log);
             let _ = request.reply(&reply);

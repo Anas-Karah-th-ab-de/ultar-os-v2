@@ -1,23 +1,32 @@
 //! The question "take what another device offers?" (`sysdialog.handoff`, board MeshIncoming,
-//! docs/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
+//! docs/archiv/ui/mesh.md §2.4): who offers, what it is, that it comes from a paired device over an
 //! encrypted channel, and that nothing is stored or opened before the person accepts.
 //! Names and titles are data from another device.
 
 use super::view::{button, texts};
+use super::{Share, ShareWindow};
 use crate::model::apps::{base_apps, installed};
 use crate::view::{Target, View};
 use ultar_bus::messages::mesh::Stage;
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, MainAlign, Padding};
+use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Badge, Button, ButtonVariant, Card, Icon, Label, Text, Tone};
+use ultar_ui::widgets::{
+    Badge, Button, ButtonVariant, Card, Icon, Label, RadioGroup, RadioLayout, Text, Tone,
+};
 
 const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
+/// A line on the card that names what is offered: a long one goes on below.
+const ON_CARD: TextSpec = SMALL.overflow(Overflow::Wrap);
+/// Longest title of a window shown (characters).
+const MAX_TITLE: usize = 40;
+/// Most windows that stand on cards beside the whole screen.
+const MAX_CARDS: usize = 3;
 
 /// A size as people read it: `1.2 MB`, digits 0-9, the unit as data.
 pub fn size_text(bytes: u64) -> String {
@@ -61,12 +70,72 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let card = view.ui.add(root, Card::new().flex(row))?;
     let icon = Icon::new(IconId::KindText).color(ColorRole::TextMuted);
     view.ui.add(card, icon)?;
-    let column = view.ui.add(card, Flex::column())?;
-    let strong = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
+    let column = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
+    let strong = TextSpec::new(TypeSize::S15)
+        .weight(Weight::Semibold)
+        .overflow(Overflow::Wrap);
     view.ui
-        .add(column, Text::new(Label::data(&what)).spec(strong))?;
-    let line = Text::new(Label::data(&detail(p, tr))).spec(SMALL);
+        .add(column, Text::new(Label::name(&what)).spec(strong))?;
+    let line = Text::new(Label::data(&detail(p, tr))).spec(ON_CARD);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
+    if p.draft {
+        let who = p.from_name.chars().take(64).collect::<String>();
+        let unsaved = Label::key_with("dialog.handoff.draft", &[("name", &who)]);
+        view.ui.add(column, Text::new(unsaved).spec(ON_CARD))?;
+    }
+    Ok(())
+}
+
+/// The name of an app as the shell shows it everywhere else.
+fn app_name(id: &str, tr: &Translator) -> String {
+    let name = installed(id).display_name(tr);
+    name.chars().take(64).collect()
+}
+
+/// `text` cut to `most` characters, a longer one ends with "…".
+fn cut(text: &str, most: usize) -> String {
+    let mut line: String = text.chars().take(most).collect();
+    if line.len() < text.len() {
+        line.truncate(line.trim_end().len());
+        line.push('…');
+    }
+    line
+}
+
+/// A window by its title and its app (`None`: it has no title and goes by its app).
+fn names(w: &ShareWindow, tr: &Translator) -> (Option<String>, String) {
+    let title = Some(w.title.trim()).filter(|t| !t.is_empty());
+    (title.map(|t| cut(t, MAX_TITLE)), app_name(&w.app, tr))
+}
+
+/// What the other device may see: the whole screen, or one of the windows, by its title and
+/// its app. A few stand on cards; more of them one line each, so that the buttons stay on a
+/// low screen.
+fn what_it_sees(
+    view: &mut View,
+    root: NodeId,
+    share: &Share,
+    tr: &Translator,
+) -> Result<(), UiError> {
+    let cards = share.windows.len() <= MAX_CARDS;
+    let line = |w: &ShareWindow| match names(w, tr) {
+        (None, app) => app,
+        (Some(title), _) if cards => title,
+        (Some(title), app) => format!("{} · {}", cut(&title, 26), cut(&app, 18)),
+    };
+    let mut options = vec![Label::key("dialog.view.screen")];
+    options.extend(share.windows.iter().map(|w| Label::data(&line(w))));
+    let mut group = RadioGroup::new(Label::key("dialog.view.what"), options);
+    group = group.selected(share.index());
+    if cards {
+        group = group.layout(RadioLayout::Cards);
+        group = group.detail(0, Label::key("dialog.view.screen.detail"));
+        for (i, w) in share.windows.iter().enumerate() {
+            group = group.detail(i + 1, Label::data(&app_name(&w.app, tr)));
+        }
+    }
+    let id = view.ui.add(root, group)?;
+    view.mark(id, Target::ShareWhat);
     Ok(())
 }
 
@@ -89,7 +158,7 @@ fn assurances(view: &mut View, root: NodeId) -> Result<(), UiError> {
 pub(super) fn handoff(
     view: &mut View,
     root: NodeId,
-    p: &AskHandoff,
+    (p, share): (&AskHandoff, &Share),
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let name = p.from_name.chars().take(64).collect::<String>();
@@ -108,7 +177,9 @@ pub(super) fn handoff(
         Label::key_with(title, &who),
         Label::key_with(text, &who),
     )?;
-    if !seeing {
+    if seeing {
+        what_it_sees(view, root, share, tr)?;
+    } else {
         offered(view, root, p, tr)?;
     }
     assurances(view, root)?;
@@ -138,7 +209,7 @@ pub(super) fn handoff(
 mod tests {
     use super::size_text;
     use crate::dialog::{Answer, DialogEffect, Dialogs, Question};
-    use ultar_bus::messages::mesh_dialog::AskHandoff;
+    use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
     use ultar_bus::messages::sysdialog::ANSWER_WITHIN_MS;
 
     #[test]
@@ -160,7 +231,12 @@ mod tests {
             app: "editor".into(),
             size: Some(1_200_000),
             stage: ultar_bus::messages::mesh::Stage::State,
+            draft: false,
         })
+    }
+
+    fn offer_answer(accept: bool) -> Answer {
+        Answer::Handoff(HandoffDecision::plain(accept))
     }
 
     #[test]
@@ -168,18 +244,18 @@ mod tests {
         let mut d = Dialogs::default();
         d.ask(1, offer(), 0);
         assert_eq!(
-            d.answer(Answer::Handoff(true)),
-            vec![DialogEffect::Reply(1, Answer::Handoff(true))]
+            d.answer(offer_answer(true)),
+            vec![DialogEffect::Reply(1, offer_answer(true))]
         );
         d.ask(2, offer(), 0);
         assert_eq!(
             d.dismiss(),
-            vec![DialogEffect::Reply(2, Answer::Handoff(false))]
+            vec![DialogEffect::Reply(2, offer_answer(false))]
         );
         d.ask(3, offer(), 0);
         assert_eq!(
             d.tick(ANSWER_WITHIN_MS),
-            vec![DialogEffect::Reply(3, Answer::Handoff(false))],
+            vec![DialogEffect::Reply(3, offer_answer(false))],
             "nobody answered: nothing is taken"
         );
     }

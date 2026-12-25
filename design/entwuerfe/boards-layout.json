@@ -5,5 +5,1048 @@
   "w": 1280,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)"
+ },
+ "EditorTabs.dc.html": {
+  "x": 0,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · dunkel · Arabisch: ein Reiter je Dokument (Punkt = ungespeichert, Schließen am Reiter), „+“, „Alle Reiter“ mit der Liste, wenn die Leiste zu schmal ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "EditorClosing.dc.html": {
+  "x": 1040,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialog.dc.html": {
+  "x": 0,
+  "y": 1680,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog · dunkel · Arabisch: Drucker, Exemplare, Seiten mit Auswahl, beidseitig, Farbe; Hinweis, wenn der Drucker nicht verschlüsseln kann (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialogPhone.dc.html": {
+  "x": 1040,
+  "y": 1680,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog am Handy · hell · Englisch: verschlüsselter Drucker (kein Hinweis), Seiten, die es nicht gibt, werden am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintKey.dc.html": {
+  "x": 1480,
+  "y": 1680,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeld.dc.html": {
+  "x": 0,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: gegriffene Anmerkung mit Rahmen und vier Ecken; die Bearbeiten-Leiste zeigt, was damit geht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeldPhone.dc.html": {
+  "x": 1040,
+  "y": 2600,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfSignField.dc.html": {
+  "x": 1480,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsTimeStamp.dc.html": {
+  "x": 2520,
+  "y": 2600,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Datenschutz und Sicherheit · dunkel · Arabisch: das Feld für den Zeitstempel-Anbieter; voreingestellt ist keiner, die Adresse läuft von links nach rechts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfStamped.dc.html": {
+  "x": 4040,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: was nach dem Signieren in der Leiste steht (jeweils ein Satz); ohne Anbieter steht klar „ohne Zeitstempel“, mit Zeitstempel der Name dessen, der ihn gab (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaEmpty.dc.html": {
+  "x": 0,
+  "y": 3620,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesCut.dc.html": {
+  "x": 0,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · dunkel · Arabisch: Zuschneiden mit Rahmen und Dritteln, Seitenverhältnis, Drehen, ganzes Bild; die Größe steht dabei (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesCutPhone.dc.html": {
+  "x": 1040,
+  "y": 4380,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Bilder am Handy · hell · Englisch: Zuschneiden; die Bedienung liegt unten in Reichweite des Daumens und bricht um, wo eine Zeile nicht reicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesShow.dc.html": {
+  "x": 1480,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · dunkel · Arabisch: Diaschau über den ganzen Bildschirm; die Bedienung kommt bei jeder Bewegung und geht nach drei Sekunden (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesMore.dc.html": {
+  "x": 2520,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · dunkel · Arabisch: das Menü „Mehr“ mit Öffnen, Rückgängig, Zuschneiden, Speichern unter, Diaschau, Als Hintergrund, Drucken – nur was gerade geht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesLeaving.dc.html": {
+  "x": 3560,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · hell · Englisch: ein zugeschnittenes Bild wird verlassen (weiterblättern, Diaschau, Fenster schließen) – erst die Frage (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesOpening.dc.html": {
+  "x": 4600,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · hell · Englisch: ein Bild braucht länger als eine Sekunde, zum Beispiel eine aufwendige Zeichnung – es lässt sich abbrechen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesEmpty.dc.html": {
+  "x": 5640,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder ohne Bild · dunkel · Arabisch: „Öffnen…“ führt über die Systemauswahl weiter (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DesktopOwnPicture.dc.html": {
+  "x": 6680,
+  "y": 4380,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Schreibtisch · dunkel · Arabisch: eigenes Bild als Hintergrund, auf den Bildschirm zugeschnitten; jeder Name steht auf einem eigenen Grund und bleibt lesbar (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaPictures.dc.html": {
+  "x": 0,
+  "y": 5300,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Medien · dunkel · Arabisch: Untertitel einer Blu-ray oder DVD liegen als Bild über dem Film, an der Stelle und in der Schrift der Scheibe; gewählt werden sie wie Text (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaPicturesPhone.dc.html": {
+  "x": 1040,
+  "y": 5300,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Medien am Handy · hell · Englisch: im Hochformat wäre die Zeile zu klein zum Lesen; sie wird größer und bleibt am unteren Rand des Films (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaListPhone.dc.html": {
+  "x": 1480,
+  "y": 5300,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Medien am Handy · dunkel · Arabisch: die Wiedergabeliste steht unter dem Spieler und rollt für sich; ab 640 Punkten Breite steht sie an der Seite (Tafel MediaMusic) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SheetLosses.dc.html": {
+  "x": 0,
+  "y": 6220,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SheetBeyond.dc.html": {
+  "x": 1040,
+  "y": 6220,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Tabelle · dunkel · Arabisch: eine CSV mit mehr Zeilen oder Spalten, als ein Blatt zeigt; der Hinweis kommt einmal beim Öffnen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SheetLossesPhone.dc.html": {
+  "x": 2080,
+  "y": 6220,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Tabelle am Handy · hell · Englisch: dieselbe Ansicht; was nicht hineinpasst, rollt, der Knopf bleibt stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LeaveSession.dc.html": {
+  "x": 0,
+  "y": 7140,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LockedOthers.dc.html": {
+  "x": 1520,
+  "y": 7140,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LoginOpening.dc.html": {
+  "x": 3040,
+  "y": 7140,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LoginByName.dc.html": {
+  "x": 4560,
+  "y": 7140,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · hell · Arabisch: sind die Konten nicht gelistet (Einstellung „Benutzer bei der Anmeldung zeigen“ aus), tippt man den Namen; „PIN“ steht immer da und verrät nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignOut.dc.html": {
+  "x": 6080,
+  "y": 7140,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactLeaving.dc.html": {
+  "x": 6520,
+  "y": 7140,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: Abmelden, Neustart und Ausschalten warten auf die Apps. Die mit Ungespeichertem kommt nach vorn und fragt selbst, eine nach der anderen; der Streifen sagt, was wartet (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignIn.dc.html": {
+  "x": 6960,
+  "y": 7140,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformance.dc.html": {
+  "x": 0,
+  "y": 8160,
+  "w": 960,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformancePhone.dc.html": {
+  "x": 1040,
+  "y": 8160,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHomeLow.dc.html": {
+  "x": 0,
+  "y": 9080,
+  "w": 360,
+  "h": 760,
+  "title": "ENTWURF (Freigabe offen) · Handy 360 × 760 · dunkel · Arabisch: eine volle Seite steht enger (Zellen 80, Abstände 8), damit drei Reihen und die Favoritenzeile über der Navigationsleiste Platz haben (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysDriveUnlock.dc.html": {
+  "x": 0,
+  "y": 9960,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Arabisch: ein verschlüsseltes Laufwerk wird eingesteckt oder gewählt; ein falsches Kennwort wird am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysDrivePassword.dc.html": {
+  "x": 1040,
+  "y": 9960,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · hell · Englisch: neues Kennwort beim Verschlüsseln, zweimal, mindestens 8 Zeichen; das Kennwort sieht nur der Laufwerksdienst (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactDriveUnlock.dc.html": {
+  "x": 2080,
+  "y": 9960,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactDrivePassword.dc.html": {
+  "x": 2520,
+  "y": 9960,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · hell · Englisch: neues Kennwort eines Laufwerks (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksLocked.dc.html": {
+  "x": 2960,
+  "y": 9960,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · dunkel · Arabisch: verschlüsselter Stick und verschlüsselte Partition eines anderen Systems (nur lesbar) mit „Entsperren…“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksFormatSecret.dc.html": {
+  "x": 0,
+  "y": 10880,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · Formatieren · hell · Englisch: „Mit Kennwort verschlüsseln“ (LUKS2); war das Laufwerk verschlüsselt, wird zuerst sein Schlüssel zerstört (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksPartitions.dc.html": {
+  "x": 0,
+  "y": 11688,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · dunkel · Arabisch: jede Platte mit Zustand (SMART/NVMe), Partitionen und freiem Platz; die Platte, von der Ultar OS läuft, wird gezeigt und nicht geändert (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksCreate.dc.html": {
+  "x": 1040,
+  "y": 11688,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · hell · Englisch: neue Partition mit Name, Größe, Dateisystem und Verschlüsselung; was nicht passt, steht am Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksDelete.dc.html": {
+  "x": 2080,
+  "y": 11688,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · dunkel · Arabisch: vor jedem Verlust eine Frage mit dem, was verloren geht; danach der Verwalter im Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksErase.dc.html": {
+  "x": 0,
+  "y": 12496,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · hell · Englisch: ganze Platte sicher löschen – angeboten wird nur, was diese Platte kann; nie für die Startplatte oder eine mit den Daten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DisksWork.dc.html": {
+  "x": 0,
+  "y": 13304,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Datenträger · dunkel · Arabisch: eine Änderung läuft – Fortschritt an der Platte, solange ohne ihre Knöpfe; das Ergebnis steht danach an derselben Stelle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ExplorerLocked.dc.html": {
+  "x": 1040,
+  "y": 13304,
+  "w": 1440,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Dateien · hell · Englisch: ein gesperrtes Laufwerk steht mit Schloss in der Seitenleiste und als Kachel; ein Klick fragt nach dem Kennwort (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesPack.dc.html": {
+  "x": 0,
+  "y": 14064,
+  "w": 1440,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien · „Packen…“ · dunkel · Arabisch: Name, Art mit einem Satz dazu, Kennwort zweimal, Aufteilen; „Als zip packen“ bleibt der schnelle Weg ohne Frage (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactFilesPack.dc.html": {
+  "x": 1520,
+  "y": 14064,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien am Handy · hell · Englisch: dieselbe Frage; ist das Fenster niedriger, rollen die Angaben und die Knöpfe bleiben stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SharedFolders.dc.html": {
+  "x": 0,
+  "y": 14984,
+  "w": 1440,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien · dunkel · Arabisch: „Freigegebene Ordner“ nach Empfängern getrennt, mit dem, was eine Freigabe dort bedeutet; neu kopieren, Beenden; ein verschwundenes Original wird gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ShareWith.dc.html": {
+  "x": 1520,
+  "y": 14984,
+  "w": 1440,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Dateien · hell · Englisch: „Freigeben für ▸“ hakt an, wer das Element schon hat – noch einmal gewählt endet die Freigabe; „Alle Freigaben“ führt auf die Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactFiles.dc.html": {
+  "x": 3040,
+  "y": 14984,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien am Handy · dunkel · Arabisch: Titel mit ganzem Namen, Suche in einer eigenen Zeile, „Mehr“ mit dem Menü des Ordners; ein Tipp öffnet, gehalten kommt das Menü (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSharedFolders.dc.html": {
+  "x": 3480,
+  "y": 14984,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien am Handy · hell · Englisch: „Freigegebene Ordner“ ohne Freigabe sagt, wie es geht, und führt zu einem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactPicker.dc.html": {
+  "x": 0,
+  "y": 15904,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateiauswahl am Handy · hell · Englisch: der Rahmen nennt die App, die fragt; sie bekommt nur die gewählte Datei; Abbrechen und Auswählen in Daumennähe (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewWatched.dc.html": {
+  "x": 0,
+  "y": 16824,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: Solange ein anderes Gerät diesen Bildschirm sieht, steht oben über jedem Fenster, wer es ist und was es sieht, mit „Beenden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactViewWatched.dc.html": {
+  "x": 1520,
+  "y": 16824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht am Telefon · hell · Englisch: dieselbe Pille unter der Statusleiste (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewIncoming.dc.html": {
+  "x": 1960,
+  "y": 16824,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · hell · Englisch: Die Frage im Systemdialog bietet den ganzen Bildschirm oder eines der offenen Fenster an (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewIncomingMany.dc.html": {
+  "x": 3480,
+  "y": 16824,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: ab vier offenen Fenstern je Fenster eine Zeile, damit die Knöpfe auch auf niedrigen Bildschirmen zu sehen sind (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "RemoteRunning.dc.html": {
+  "x": 5000,
+  "y": 16824,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Betrachter · dunkel · Arabisch: Leiste mit Tastenfolgen, Bildgüte, Bildschirmtastatur (nur nach einer Berührung), Vollbild und Beenden; Getipptes geht als Text hinüber, auch Arabisch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MeshIncomingDraft.dc.html": {
+  "x": 0,
+  "y": 17844,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Weitermachen · dunkel · Arabisch: Reist Ungespeichertes mit, sagt die Frage „Entwurf“; gespeichert wird hier erst nach „Annehmen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactMeshIncomingDraft.dc.html": {
+  "x": 1520,
+  "y": 17844,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsMeshRefused.dc.html": {
+  "x": 0,
+  "y": 18864,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Verbund · hell · Englisch: Sind nur noch abgewiesene Geräte gekoppelt, stehen sie mit ihrem Grund da; „Erneut koppeln“, solange eines in Reichweite ist, und „Entfernen“, das fragt wie die Seite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CallHereOutput.dc.html": {
+  "x": 0,
+  "y": 19884,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · dunkel · Arabisch: Die Mitteilung des laufenden Anrufs nennt den Lautsprecher und wechselt ihn, wenn es mehrere gibt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CallHereVideo.dc.html": {
+  "x": 1520,
+  "y": 19884,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkShare.dc.html": {
+  "x": 0,
+  "y": 20904,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkShareWifi.dc.html": {
+  "x": 1520,
+  "y": 20904,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DesktopWaiting.dc.html": {
+  "x": 0,
+  "y": 21924,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: der Browser hat von selbst ein Fenster geöffnet, während jemand schreibt – es liegt hinter dem Editor und nimmt ihm nichts; seine Kachel trägt den goldenen Punkt, ein Klick holt es nach vorn (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PhoneWaiting.dc.html": {
+  "x": 0,
+  "y": 22944,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: mit Tasten statt Gesten trägt „Zuletzt benutzt“ den Punkt; das neue Fenster steht in der Übersicht, die App davor bleibt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperMemoryRings.dc.html": {
+  "x": 0,
+  "y": 23864,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Assistent › „Was der Assistent weiß“ · dunkel · Arabisch: vier Ringe, innen das Nächste; ein Punkt je Notiz oder Aufgabe, daneben Name und Zahl; ein Ring filtert die Listen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperMemoryRings.dc.html": {
+  "x": 1520,
+  "y": 23864,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: die Ringe stehen unter den Listen; ein gewählter Ring führt nach oben, dort steht, was gezeigt wird, und „Alles zeigen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperSuggestion.dc.html": {
+  "x": 0,
+  "y": 24884,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle · dunkel · Arabisch: ein Vorschlag aus der eigenen Gewohnheit (gezählt nur auf dem Gerät, aus bis eingeschaltet), höchstens einmal je Stunde; geht wie jede Mitteilung nach ein paar Sekunden in die Liste (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperSuggestion.dc.html": {
+  "x": 1520,
+  "y": 24884,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Arabisch: der Vorschlag über der Navigationsleiste; auf dem Startbildschirm weichen ihm die Reihen, nichts liegt unter dem Rand (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperGlow.dc.html": {
+  "x": 0,
+  "y": 25904,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: ruhiges Licht am Rand, solange der Helfer zuhört oder arbeitet (Akzentfarbe); nie bei Sperre oder Systemdialog; abschaltbar (assistant.glow) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelper.dc.html": {
+  "x": 1520,
+  "y": 25904,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: die Seite des Helfers mit dem Gespräch, jedem Schritt und dem Feld; während er arbeitet, steht „Stopp“ an der Stelle von „Senden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperEmpty.dc.html": {
+  "x": 1960,
+  "y": 25904,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: noch keine Frage; drei Beispiele, die ins Feld gehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperFigure.dc.html": {
+  "x": 2400,
+  "y": 25904,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: die Figur über Startbildschirm und Apps; Tipp öffnet die Seite, Ziehen verschiebt sie, der Platz bleibt je Person (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysHelperConsent.dc.html": {
+  "x": 0,
+  "y": 26924,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Arabisch: ein gewöhnlicher Schritt des Helfers wird mit seinen genauen Angaben erlaubt oder abgelehnt, ohne Kennwort; „Ablehnen“ hat den Fokus. Was löscht, sendet, einrichtet oder Rechte ändert, verlangt weiter das Kennwort (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperConsent.dc.html": {
+  "x": 1040,
+  "y": 26924,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · hell · Englisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysWasItYou.dc.html": {
+  "x": 0,
+  "y": 27844,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · hell · Englisch: nach einer fremden Stimme fragt er die Person vorn nach ihrer PIN; den abgelehnten Wunsch zeigt er nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactWasItYou.dc.html": {
+  "x": 1040,
+  "y": 27844,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsAppTest.dc.html": {
+  "x": 0,
+  "y": 28764,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Freigaben › „Eigene Anwendung prüfen“ · dunkel · Arabisch: Adresse und Anschlüsse, darunter der letzte Bericht nach Gewicht; geprüft wird nur, was eine verwaltende Person im Systemdialog als eigen bestätigt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactAppTest.dc.html": {
+  "x": 1520,
+  "y": 28764,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: während der Prüfung: gesendete von höchstens erlaubten Anfragen, Befunde, „Stopp“ wirkt sofort (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraPhoto.dc.html": {
+  "x": 0,
+  "y": 29784,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera · hell · Englisch: Zoom und Selbstauslöser neben dem runden Knopf, davor das letzte Bild, dahinter die nächste Kamera (nur bei mehreren) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactCameraPhoto.dc.html": {
+  "x": 1040,
+  "y": 29784,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kamera am Telefon · dunkel · Arabisch: Zoom und Selbstauslöser haben eine eigene Zeile; zwei Finger ändern den Zoom (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraTimer.dc.html": {
+  "x": 1480,
+  "y": 29784,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera · dunkel · Arabisch: Die Sekunden stehen groß im Bild (gebaut: 40 % der Bildhöhe); der Knopf und Esc halten an (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraCodeWeb.dc.html": {
+  "x": 2520,
+  "y": 29784,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera, Code · hell · Englisch: Vor dem Öffnen steht der Name der Seite groß und die ganze Adresse darunter; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactCameraCodeWeb.dc.html": {
+  "x": 3560,
+  "y": 29784,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kamera am Telefon, Code · dunkel · Arabisch: dieselbe Frage im Blatt von unten, mit Warnung bei einer unverschlüsselten Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraCodeNet.dc.html": {
+  "x": 4000,
+  "y": 29784,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera, Code · dunkel · Arabisch: Ein WLAN-Code nennt das Netz, nie das Kennwort; „Verbinden …“ öffnet die Einstellungen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraCodeBar.dc.html": {
+  "x": 5040,
+  "y": 29784,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera, Code · hell · Englisch: Ein Strichcode nennt seine Art und seine Nummer; sie lässt sich kopieren (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsWifiCode.dc.html": {
+  "x": 6080,
+  "y": 29784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen, WLAN · hell · Englisch: Das Netz aus einem gescannten Code; verbunden wird erst nach „Verbinden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsWifiOpen.dc.html": {
+  "x": 7600,
+  "y": 29784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesText.dc.html": {
+  "x": 0,
+  "y": 30804,
+  "w": 1440,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien · „Text scannen“ im Menü eines Bildes · dunkel · Arabisch: die erkannten Zeilen, einzeln, alle oder als Tabelle zu kopieren; gelesen wird auf dem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesTextMenu.dc.html": {
+  "x": 1520,
+  "y": 30804,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Dateien · hell · Englisch: „Text scannen“ steht im Menü eines einzelnen Bildes; bei anderen Dateien und bei mehreren fehlt der Eintrag (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfText.dc.html": {
+  "x": 0,
+  "y": 31724,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: Wörter einer gescannten Seite sind markiert; „Als Tabelle kopieren“ hält Zeilen und Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfTextReading.dc.html": {
+  "x": 1040,
+  "y": 31724,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: „Text erkennen“ liest Seite für Seite neben dem Fenster; „Anhalten“ behält, was schon gelesen ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfBlack.dc.html": {
+  "x": 2080,
+  "y": 31724,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: Schwärzen – Wörter antippen oder Bereiche aufziehen; bis zur Bestätigung scheint das Wort durch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfBlackAsk.dc.html": {
+  "x": 3120,
+  "y": 31724,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: die Frage sagt, was endgültig weg ist – Text, Bildpunkte, frühere Fassungen; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesText.dc.html": {
+  "x": 4160,
+  "y": 31724,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · dunkel · Englisch: jede erkannte Zeile ist im Bild umrandet, auch eine schräge, und lässt sich antippen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactImagesBlack.dc.html": {
+  "x": 5200,
+  "y": 31724,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert wird eine neue Datei (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraDocument.dc.html": {
+  "x": 0,
+  "y": 32644,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera, Dokument · hell · Englisch: nach „Als PDF speichern“ wartet die Datei auf den Text ihrer Seiten; wer nicht warten will, speichert ohne ihn (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactCameraText.dc.html": {
+  "x": 1040,
+  "y": 32644,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsDeveloper.dc.html": {
+  "x": 0,
+  "y": 33564,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Freigaben › Entwicklerzugang · dunkel · Arabisch: Schalter, erlaubte Schlüssel mit Fingerabdruck; Hinzufügen und Entfernen bestätigt ein Verwalter im Systemdialog; der Sperrbildschirm zeigt den offenen Zugang (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "AssistantCloudLimits.dc.html": {
+  "x": 0,
+  "y": 34584,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Assistent, Karte „Cloud-Modell“ · hell · Englisch: Anfragen des Tages und Tokens des Monats mit eigener Grenze; darüber der Hinweis, wenn eine erreicht ist; der gekaufte Helfer-Schlüssel zählt für sich (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsSoundRoutes.dc.html": {
+  "x": 0,
+  "y": 35604,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Ton · dunkel · Arabisch: je App, die spielt, Lautstärke und Ausgang; für Anrufe eigener Ausgang und eigenes Mikrofon. Nur mit mehr als einem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkIpv6.dc.html": {
+  "x": 0,
+  "y": 36624,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Netzwerk, Abschnitt IPv6 · hell · Englisch: Schalter (ab Werk aus), jede Adresse mit ihrer Herkunft, Router und Namensserver; je Kabelanschluss eine feste Adresse oder zurück auf automatisch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsScreenReader.dc.html": {
+  "x": 0,
+  "y": 37644,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Bedienungshilfen · dunkel · Arabisch: der Schalter und, solange er an ist, die Tasten des Bildschirmlesers; ohne Sprachausgabe steht darüber, dass nichts zu hören ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNotifyApps.dc.html": {
+  "x": 0,
+  "y": 38664,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Benachrichtigungen, Abschnitt „Apps“ · hell · Englisch: jede App mit einem Satz, wie ihre Benachrichtigungen ankommen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNotifyApp.dc.html": {
+  "x": 1520,
+  "y": 38664,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Benachrichtigungen einer App · dunkel · Arabisch: erlaubt, sichtbar, mit Ton, am Sperrbildschirm, wichtig; was der Sperrbildschirm insgesamt nicht zeigt, ist hier gesperrt und sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkRules.dc.html": {
+  "x": 0,
+  "y": 39684,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Netzwerk › Regeln je Netz · dunkel · Arabisch: Aufgabe, Vertrauen, begrenztes Datenvolumen, Rang und Namen eines Netzes; bei einem Kabel die Anmeldung (802.1X) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsSignIn.dc.html": {
+  "x": 1520,
+  "y": 39684,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldung an einem Firmennetz (802.1X) · hell · Englisch: Art der Anmeldung, die Felder dazu, das Zertifikat der Firma aus „Dateien“; dieselbe Frage für ein Kabel (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkVpn.dc.html": {
+  "x": 3040,
+  "y": 39684,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Netzwerk › VPN · dunkel · Arabisch: gespeicherte Tunnel (WireGuard) mit Zustand, einer zugleich; ein neuer kommt aus der Datei des Betreibers (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsAppNetworks.dc.html": {
+  "x": 4560,
+  "y": 39684,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Apps, Zeile „Netz“ je App · hell · Englisch: jedes Netz, nur ohne Datengrenze, nur gewählte, keines; der Schalter daneben nimmt das Recht ganz (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNetworkMore.dc.html": {
+  "x": 6080,
+  "y": 39684,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Netzwerk, die beiden Einstiege · dunkel · Arabisch: „Regeln je Netz“ und „VPN“, jeder mit seinem Stand (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsAppsRest.dc.html": {
+  "x": 0,
+  "y": 40704,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Apps, Abschnitt „Apps im Hintergrund“ · dunkel · Arabisch: wer still steht und wer zu oft aufwacht und deshalb Strom kostet (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsNotSaved.dc.html": {
+  "x": 1520,
+  "y": 40704,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Jede Seite der Einstellungen, solange der Dienst eine Änderung nicht auf die Platte bringt · hell · Englisch: die Änderung gilt, geht aber beim Neustart verloren (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLibrary.dc.html": {
+  "x": 0,
+  "y": 41724,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserVaultSave.dc.html": {
+  "x": 1520,
+  "y": 41724,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserVaultNew.dc.html": {
+  "x": 3040,
+  "y": 41724,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserNoFilter.dc.html": {
+  "x": 0,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser ohne Filterliste, Startseite · dunkel · Arabisch: Startseite und Schild sagen es, nichts verspricht einen Schutz; dasselbe Bild mit anderen Worten, solange eine neue Liste übersetzt wird oder der Schutz ausgeschaltet ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserNoFilterSetting.dc.html": {
+  "x": 1520,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser ohne Filterliste, Einstellungen · hell · Englisch: der Schalter ist aus und gesperrt, darunter steht, warum; im Blatt einer Seite ebenso (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserUnreachable.dc.html": {
+  "x": 3040,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserRefused.dc.html": {
+  "x": 4560,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Adresse dieses Geräts (getippt, angeklickt oder als Weiterleitung) wird nie geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalOffer.dc.html": {
+  "x": 6080,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalAsk.dc.html": {
+  "x": 7600,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · hell · Englisch: einmal je Adresse; nennt sie, sagt, wie weit die Antwort reicht und dass Seiten aus dem Internet auch danach nicht ins Heimnetz kommen; „Ablehnen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalPage.dc.html": {
+  "x": 9120,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser, Blatt einer Seite im Heimnetz · dunkel · Arabisch: „ohne Nachfrage öffnen“ lässt sich hier zurücknehmen; die Rechte der Seite wie bei jeder anderen (hier weggelassen) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalOutside.dc.html": {
+  "x": 10640,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Seite aus dem Heimnetz führt hinaus · hell · Englisch: ihr Weg endet am Gerät; die Adresse öffnet sich in einem eigenen Tab, getrennt vom Heimnetz (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsTimeStampPlain.dc.html": {
+  "x": 12160,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Datenschutz und Sicherheit · hell · Englisch: eine Adresse mit http:// wird angenommen, darunter steht, was dann geschehen kann; mit https:// verschwindet der Hinweis (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "Calendar.dc.html": {
+  "x": 0,
+  "y": 43764,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Kalender · dunkel · Arabisch: Monat (mit Hidschra-Monat und Woche nach der Region), daneben der gewählte Tag und was danach kommt; am Handy untereinander (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CalendarEvent.dc.html": {
+  "x": 1520,
+  "y": 43764,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Kalender, ein Termin · hell · Englisch: wann, wie oft, Erinnerung, Ort, Notiz; ändern, löschen (mit „Rückgängig“), als Datei sichern (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CalendarSeries.dc.html": {
+  "x": 3040,
+  "y": 43764,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Kalender, Serie löschen · dunkel · Arabisch: nur dieser Termin oder alle; dieselbe Frage beim Ändern (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CalendarForm.dc.html": {
+  "x": 4560,
+  "y": 43764,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Kalender, neuer Termin · hell · Englisch: Titel, ganztägig, Beginn und Ende, Wiederholung, Erinnerung, Ort, Notiz; ein Ende vor dem Beginn sagt es unter dem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CalendarFile.dc.html": {
+  "x": 0,
+  "y": 44784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Kalender, Datei .ics öffnen (auch eine Einladung aus „Dateien“ oder dem Browser) · dunkel · Arabisch: wer sie schickt, was darin steht, was abgesagt ist; erst „Übernehmen“ ändert den Kalender (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ClipboardHistory.dc.html": {
+  "x": 1520,
+  "y": 44784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "WindowBeside.dc.html": {
+  "x": 3040,
+  "y": 44784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "AppFell.dc.html": {
+  "x": 4560,
+  "y": 44784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle, Mitteilungen des Starters · dunkel · Arabisch: eine App ist abgestürzt, eine andere hat sich beendet, bevor ihr Fenster erschien; der Knopf öffnet sie wieder. Höchstens eine je App und Minute, keine bei gewolltem Ende (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesPickSave.dc.html": {
+  "x": 0,
+  "y": 45804,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "EditorSaving.dc.html": {
+  "x": 0,
+  "y": 46824,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · dunkel · Arabisch: Speichern läuft im Hintergrund, die Statuszeile sagt es; getippt werden kann weiter. Wer dabei schließt, liest „danach wird geschlossen“. Dokument und Tabelle zeigen dieselbe Zeile (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DocSpell.dc.html": {
+  "x": 0,
+  "y": 47584,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Dokument · dunkel · Arabisch: F7 geht einmal um das ganze Dokument, ab der Schreibmarke, durch Absätze und Tabellen; ein Vorschlag behält das Format (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SheetSpell.dc.html": {
+  "x": 1040,
+  "y": 47584,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Tabelle · hell · Englisch: dieselbe Frage nennt Blatt und Zelle; Formeln und Zahlen werden nicht geprüft (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "KitImport.dc.html": {
+  "x": 0,
+  "y": 48344,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Gebaute App (Vorlage Lager) · dunkel · Arabisch: die gewählte Tabelle ist gelesen; nichts ist übernommen, bevor die Person es sagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "KitScan.dc.html": {
+  "x": 1040,
+  "y": 48344,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BuilderNameTaken.dc.html": {
+  "x": 2080,
+  "y": 48344,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupStart.dc.html": {
+  "x": 3120,
+  "y": 48344,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupSetup.dc.html": {
+  "x": 4160,
+  "y": 48344,
+  "w": 960,
+  "h": 760,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupHome.dc.html": {
+  "x": 5200,
+  "y": 48344,
+  "w": 960,
+  "h": 1100,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupRemove.dc.html": {
+  "x": 6240,
+  "y": 48344,
+  "w": 960,
+  "h": 1100,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactBackup.dc.html": {
+  "x": 7280,
+  "y": 48344,
+  "w": 360,
+  "h": 1280,
+  "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupVersions.dc.html": {
+  "x": 7720,
+  "y": 48344,
+  "w": 960,
+  "h": 700,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupRunning.dc.html": {
+  "x": 8760,
+  "y": 48344,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: ein Lauf mit Fortschritt; wer das Fenster dabei schließt, wird gefragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

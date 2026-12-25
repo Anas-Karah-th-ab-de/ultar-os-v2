@@ -7,6 +7,7 @@
 use super::bar::{launch, FILES, SETTINGS, STORE, TRASH_URI};
 use super::{Effect, Opening, Outcome, Shell};
 use crate::model::services::Call;
+use crate::model::state::Leaving;
 use crate::model::Open;
 use crate::view::Target;
 use ultar_surface::proto::WindowAction;
@@ -38,6 +39,8 @@ pub enum MenuKind {
     Desk,
     /// An icon on the desktop.
     Item(crate::model::places::DeskItem),
+    /// A window (its id).
+    Window(u32),
 }
 
 /// Item ids: layouts are 0..8, windows are `WINDOW_BASE + index`.
@@ -59,8 +62,9 @@ const WINDOW_BASE: u32 = 300;
 /// Audio output entries start here (index into `Services::outputs`).
 const OUTPUT_BASE: u32 = 400;
 
-/// Power menu entries: suspend, restart, power off (`power.actions`), sign out (session
-/// service), switch user (the lock screen offers the accounts).
+/// Power menu entries: suspend, restart, power off (`power.actions`), sign out and switch user
+/// (session service: both end the person's apps, asked about first – `leave.rs`; the sign-in
+/// then offers the accounts).
 const POWER: [&str; 5] = [
     "desk.power.suspend",
     "desk.power.restart",
@@ -83,6 +87,7 @@ pub fn open_menu(s: &Shell) -> Option<(MenuKind, Menu)> {
         Open::SystemMenu => MenuKind::System,
         Open::DeskMenu(..) => MenuKind::Desk,
         Open::ItemMenu(item, ..) => MenuKind::Item(item),
+        Open::WindowMenu(id, ..) => MenuKind::Window(id),
         _ => return None,
     };
     Some((kind, build(s, kind)))
@@ -138,15 +143,22 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
                 .disabled(),
         ]),
         MenuKind::Tile(i) => tile_menu(s, i),
-        MenuKind::Drive(_) => Menu::new(vec![
-            MenuItem::new(OPEN, Label::key("desk.menu.open")),
-            MenuItem::new(EJECT, Label::key("desk.menu.eject")).separated(),
-        ]),
+        MenuKind::Drive(i) => drive_menu(s, i),
         MenuKind::App => app_menu(s),
         MenuKind::System => super::system_menu::menu(s),
         MenuKind::Desk => super::desk::desk_menu(s),
         MenuKind::Item(item) => super::desk::item_menu(s, item),
+        MenuKind::Window(id) => super::window_menu::menu(s, id),
     }
+}
+
+/// The menu of a drive's tile: "Eject" only for one that can be pulled out.
+fn drive_menu(s: &Shell, i: usize) -> Menu {
+    let mut items = vec![MenuItem::new(OPEN, Label::key("desk.menu.open"))];
+    if super::desk_items::ejects(s, i) {
+        items.push(MenuItem::new(EJECT, Label::key("desk.menu.eject")).separated());
+    }
+    Menu::new(items)
 }
 
 /// shell.appmenu: New window, About (the app's page in the Store), App settings (its page
@@ -178,7 +190,8 @@ fn app_menu(s: &Shell) -> Menu {
 /// qs.power: each entry enabled when its service offers it.
 fn power_menu(s: &Shell) -> Menu {
     let (suspend, restart, off, sign_out) = s.d.svc.power_entries();
-    let enabled = [suspend, restart, off, sign_out, true];
+    let switch_user = s.d.svc.power.can_switch_user();
+    let enabled = [suspend, restart, off, sign_out, switch_user];
     Menu::new(
         POWER
             .iter()
@@ -197,17 +210,15 @@ fn power_menu(s: &Shell) -> Menu {
 }
 
 /// A chosen power menu entry.
-fn power_chosen(s: &Shell, id: u32) -> Outcome {
+fn power_chosen(s: &mut Shell, id: u32) -> Outcome {
     let call = match id.checked_sub(POWER_BASE) {
         Some(0) => Call::Suspend,
         Some(1) => Call::Restart,
         Some(2) => Call::PowerOff,
-        Some(3) => Call::SignOut,
-        // Switch user: the lock screen shows the accounts (session.switch_user from there).
-        Some(4) => return Outcome::effect(Effect::Lock),
+        Some(3) => return super::leave::asked(s, Leaving::SignOut),
+        Some(4) => return super::leave::asked(s, Leaving::SwitchUser),
         _ => return Outcome::none(),
     };
-    let _ = s;
     Outcome::effect(Effect::Service(call))
 }
 
@@ -238,6 +249,10 @@ fn tile_menu(s: &Shell, index: usize) -> Menu {
         "desk.menu.pin"
     };
     items.push(MenuItem::new(PIN, Label::key(pin_key)));
+    // the bottom bar has no menu of the app in front: its tile offers the other device
+    if tile.active() && s.d.svc.mesh.state.is_some() {
+        items.push(super::handoff::item(s, HANDOFF));
+    }
     if !tile.windows.is_empty() {
         items.push(MenuItem::new(QUIT, Label::key("desk.menu.quit")).separated());
     }
@@ -292,32 +307,36 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
         },
         (Open::DeskMenu(..), id) => super::desk::desk_chosen(s, id),
         (Open::ItemMenu(item, ..), id) => super::desk::item_chosen(s, item, id),
+        (Open::WindowMenu(window, ..), id) => super::window_menu::chosen(s, window, id),
         (Open::TileMenu(usize::MAX), OPEN) => launch(s, FILES, Opening::uri(TRASH_URI)),
         (Open::TileMenu(i), id) => tile_chosen(s, i, id),
-        (Open::AppMenu, id) => {
-            let active = s.d.bar_apps().iter().position(|t| t.active());
-            match active {
-                Some(i) if matches!(id, NEW_WINDOW | QUIT) => tile_chosen(s, i, id),
-                Some(i) if matches!(id, ABOUT | APP_SETTINGS) => {
-                    let tiles = s.d.bar_apps();
-                    let Some(app) = tiles.get(i).map(|t| t.app.id.clone()) else {
-                        return Outcome::none();
-                    };
-                    match id {
-                        ABOUT => launch(s, STORE, Opening::store_page(&app, false)),
-                        _ => launch(s, SETTINGS, Opening::settings_page(&format!("apps/{app}"))),
-                    }
-                }
-                // shell.mesh.send: the app menu's "Continue on another device…".
-                _ if id == HANDOFF => super::handoff::send(s, None),
-                _ => Outcome::none(),
-            }
-        }
+        (Open::AppMenu, id) => app_chosen(s, id),
         _ => Outcome::none(),
     };
     out.bar = true;
     out.popup = true;
     out
+}
+
+/// The menu of the app in front.
+fn app_chosen(s: &mut Shell, id: u32) -> Outcome {
+    let active = s.d.bar_apps().iter().position(|t| t.active());
+    match active {
+        Some(i) if matches!(id, NEW_WINDOW | QUIT) => tile_chosen(s, i, id),
+        Some(i) if matches!(id, ABOUT | APP_SETTINGS) => {
+            let tiles = s.d.bar_apps();
+            let Some(app) = tiles.get(i).map(|t| t.app.id.clone()) else {
+                return Outcome::none();
+            };
+            match id {
+                ABOUT => launch(s, STORE, Opening::store_page(&app, false)),
+                _ => launch(s, SETTINGS, Opening::settings_page(&format!("apps/{app}"))),
+            }
+        }
+        // shell.mesh.send: the app menu's "Continue on another device…".
+        _ if id == HANDOFF => super::handoff::send(s, None),
+        _ => Outcome::none(),
+    }
 }
 
 fn tile_chosen(s: &mut Shell, index: usize, id: u32) -> Outcome {
@@ -336,6 +355,7 @@ fn tile_chosen(s: &mut Shell, index: usize, id: u32) -> Outcome {
             }
             Outcome::pins_kept()
         }
+        HANDOFF => super::handoff::send(s, None),
         QUIT => Outcome {
             effects: tile
                 .windows

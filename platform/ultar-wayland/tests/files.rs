@@ -2,76 +2,31 @@
 //! speaks D-Bus by hand, the cell's bus with the file chooser portal, and a stand-in for the
 //! launcher behind the channel (the real one: `ultar-launcher` `tests/handover_cell.rs`).
 
+mod common;
+
+use common::launcher::{Choice, Launcher};
+use common::Harness;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::AsFd;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::cellfiles::{answer, Answer, Ask, Channel};
+use ultar_bus::cellfiles::{send_ahead, Ask, ARRIVES, CHANNEL_ENV};
 use ultar_bus::messages::filepick::Purpose;
 use ultar_wayland::files::wire::{field, Msg, Reader, Writer, CALL, ERROR, RETURN, SIGNAL};
 use ultar_wayland::files::Files;
 
 const WAIT: Duration = Duration::from_secs(10);
 const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
-
-/// What the stand-in for the launcher does with a question.
-#[derive(Clone)]
-enum Choice {
-    /// Hands `path` over, to read only or to edit; a missing file is made.
-    File(PathBuf, bool),
-    Nothing,
-    Refuse,
-}
 
 struct Scene {
     dir: PathBuf,
     files: Option<Files>,
     asked: Arc<Mutex<Vec<Ask>>>,
-}
-
-fn launcher(stream: UnixStream, choice: Choice, saves: bool, asked: &Mutex<Vec<Ask>>) {
-    let mut channel = Channel::new(stream);
-    let mut tickets = 0;
-    let copy_of = |path: &Path| path.with_extension("copy");
-    while let Ok(next) = channel.next_ask() {
-        let Some((ask, _fd)) = next else { continue };
-        asked.lock().unwrap().push(ask.clone());
-        let id = ask.id();
-        let say = |what: Answer, file: Option<&File>| {
-            answer(channel.stream(), id, &what, file.map(AsFd::as_fd)).unwrap();
-        };
-        match (ask, &choice) {
-            (Ask::Pick { .. }, Choice::Nothing) => say(Answer::Cancelled, None),
-            (Ask::Pick { purpose, .. }, Choice::File(path, edit)) => {
-                let new = purpose == Purpose::Save;
-                let mut options = File::options();
-                let file = options
-                    .read(!new)
-                    .write(*edit || new)
-                    .create(new)
-                    .open(path);
-                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-                say(Answer::Chosen { name }, Some(&file.unwrap()));
-            }
-            (Ask::Begin { .. }, Choice::File(path, _)) if saves => {
-                tickets += 1;
-                let copy = File::create(copy_of(path)).unwrap();
-                say(Answer::Copy { ticket: tickets }, Some(&copy));
-            }
-            (Ask::End { ticket, keep, .. }, Choice::File(path, _)) => {
-                assert_eq!(ticket, tickets);
-                if keep {
-                    std::fs::rename(copy_of(path), path).unwrap();
-                }
-                say(Answer::Saved(keep), None);
-            }
-            _ => say(Answer::Refused, None),
-        }
-    }
 }
 
 impl Scene {
@@ -87,10 +42,9 @@ impl Scene {
     }
 
     fn serve(mut self, choice: Choice, saves: bool) -> Self {
-        let (own, bridge) = UnixStream::pair().unwrap();
-        let asked = Arc::clone(&self.asked);
-        std::thread::spawn(move || launcher(own, choice, saves, &asked));
-        self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"));
+        let (launcher, bridge) = Launcher::start(vec![choice], saves);
+        self.asked = launcher.asked;
+        self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"), false);
         assert!(self.files.is_some());
         self
     }
@@ -195,24 +149,52 @@ impl Program {
         name: Option<&str>,
         directory: bool,
     ) -> (u32, Option<PathBuf>) {
+        let wish = if directory { "directory" } else { "modal" };
+        let handle = self.ask(member, name, wish);
+        let (code, paths) = self.chosen(&handle);
+        (code, paths.into_iter().next())
+    }
+
+    /// The handle of its next request.
+    fn handle(&self) -> String {
+        let own = self.name.trim_start_matches(':').replace('.', "_");
+        format!("{OBJECT}/request/{own}/t1")
+    }
+
+    /// Asks the bus for the signals of its next request.
+    fn listen(&mut self) {
+        let (bus, handle) = ("org.freedesktop.DBus", self.handle());
+        let from = "type='signal',interface='org.freedesktop.portal.Request',member='Response'";
+        let rule = Writer::default().text(&format!("{from},path='{handle}'"));
+        let answer = self.call(bus, ["/", bus, "AddMatch"], "s", rule);
+        assert_eq!(answer.kind, RETURN);
+    }
+
+    /// Asks the chooser with the option `wish` set, as GTK does: it listens first. The request's
+    /// handle.
+    fn ask(&mut self, member: &str, name: Option<&str>, wish: &str) -> String {
+        self.listen();
+        self.question(member, name, wish)
+    }
+
+    fn question(&mut self, member: &str, name: Option<&str>, wish: &str) -> String {
         let body = Writer::default().text("").text("Open").array(8, |w| {
             let w = w.entry().text("handle_token").signature("s").text("t1");
-            let w = w
-                .entry()
-                .text("directory")
-                .signature("b")
-                .u32(u32::from(directory));
+            let w = w.entry().text(wish).signature("b").u32(1);
             match name {
                 Some(name) => w.entry().text("current_name").signature("s").text(name),
                 None => w,
             }
         });
-        let object = "/org/freedesktop/portal/desktop";
-        let answer = self.call(DESKTOP, [object, CHOOSER, member], "ssa{sv}", body);
+        let answer = self.call(DESKTOP, [OBJECT, CHOOSER, member], "ssa{sv}", body);
         assert_eq!(answer.kind, RETURN);
         let handle = Reader::new(&answer.body).text().unwrap().to_owned();
-        let own = self.name.trim_start_matches(':').replace('.', "_");
-        assert_eq!(handle, format!("{object}/request/{own}/t1"));
+        assert_eq!(handle, self.handle());
+        handle
+    }
+
+    /// The end of the request `handle`: its code and the paths of the files.
+    fn chosen(&mut self, handle: &str) -> (u32, Vec<PathBuf>) {
         let end = self.next();
         assert_eq!((end.kind, end.get(field::MEMBER)), (SIGNAL, "Response"));
         assert_eq!(end.get(field::PATH), handle);
@@ -220,11 +202,9 @@ impl Program {
         let mut body = Reader::new(&end.body);
         let code = body.u32().unwrap();
         let raw = String::from_utf8_lossy(&end.body).into_owned();
-        let uri = raw
-            .split("file://")
-            .nth(1)
-            .map(|u| u.trim_end_matches('\0'));
-        (code, uri.map(|u| PathBuf::from(u.replace("%20", " "))))
+        let uris = raw.split("file://").skip(1);
+        let paths = uris.map(|u| u.split('\0').next().unwrap().replace("%20", " "));
+        (code, paths.map(PathBuf::from).collect())
     }
 }
 
@@ -264,7 +244,7 @@ fn a_program_opens_the_chosen_file_and_what_it_saves_reaches_it() {
     until("the second save", || text(&person) == "third");
     // the last save, right before the program ends
     std::fs::write(&path, "fourth").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "fourth");
     assert!(
         !scene.dir.join("home/.ultar-files").exists(),
@@ -286,7 +266,7 @@ fn save_as_gives_a_place_whose_content_reaches_the_new_file() {
     let (id, purpose, name) = (1, Purpose::Save, "a_Neu.txt".to_owned());
     assert_eq!(first, Ask::Pick { id, purpose, name });
     std::fs::write(&path, "new").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "new");
 }
 
@@ -299,7 +279,7 @@ fn a_file_only_to_read_cannot_be_saved_and_the_program_sees_that() {
     assert_eq!(text(&path), "fixed");
     let mode = |p: &Path| std::os::unix::fs::MetadataExt::mode(&p.metadata().unwrap()) & 0o777;
     assert_eq!((mode(&path), mode(path.parent().unwrap())), (0o400, 0o500));
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(scene.asked.lock().unwrap().len(), 1, "no save was tried");
     assert!(!scene.dir.join("home/.ultar-files").exists());
 }
@@ -311,7 +291,7 @@ fn content_that_cannot_be_saved_is_kept_and_never_lost() {
     let mut scene = scene.serve(Choice::File(person.clone(), true), false);
     let path = scene.program().choose("OpenFile", None, false).1.unwrap();
     std::fs::write(&path, "work of an hour").unwrap();
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     assert_eq!(text(&person), "old");
     assert_eq!(scene.unsaved(), ["work of an hour"]);
     // and what a run left that was ended hard, but not a copy that was saved
@@ -319,10 +299,33 @@ fn content_that_cannot_be_saved_is_kept_and_never_lost() {
     std::fs::create_dir_all(&left).unwrap();
     std::fs::write(left.join("b.txt"), "left behind").unwrap();
     let mut scene = scene.serve(Choice::Nothing, true);
-    scene.files.take().unwrap().finish();
+    scene.files.take().unwrap().finish(false);
     let mut unsaved = scene.unsaved();
     unsaved.sort();
     assert_eq!(unsaved, ["left behind", "work of an hour"]);
+}
+
+/// A full disk takes no new folder; here something is in its place.
+#[test]
+fn content_that_can_be_put_nowhere_stays_where_it_is() {
+    let scene = Scene::new("full");
+    let person = scene.person("a.txt", "old");
+    let place = scene.dir.join("home/Ultar-unsaved");
+    std::fs::write(&place, "").unwrap();
+    let mut scene = scene.serve(Choice::File(person.clone(), true), false);
+    let path = scene.program().choose("OpenFile", None, false).1.unwrap();
+    std::fs::write(&path, "work of an hour").unwrap();
+    scene.files.take().unwrap().finish(false);
+    assert_eq!([text(&person), text(&path)], ["old", "work of an hour"]);
+    // the next run gets files all the same, and does not take that one's place
+    let mut scene = scene.serve(Choice::File(person, true), true);
+    let next = scene.program().choose("OpenFile", None, false).1.unwrap();
+    assert_eq!([text(&next), text(&path)], ["old", "work of an hour"]);
+    scene.files.take().unwrap().finish(false);
+    std::fs::remove_file(&place).unwrap();
+    let mut scene = scene.serve(Choice::Nothing, true);
+    scene.files.take().unwrap().finish(false);
+    assert_eq!(scene.unsaved(), ["work of an hour"]);
 }
 
 #[test]
@@ -340,6 +343,28 @@ fn cancelled_refused_and_folders_give_nothing() {
         assert_eq!(scene.program().choose("OpenFile", None, true), (2, None));
         assert_eq!(scene.asked.lock().unwrap().len(), 1);
     }
+}
+
+/// Qt listens to a request only once it has heard of it: an answer that is there at once waits for
+/// that. A program that never says it listens (it sorts its signals itself) gets it as well.
+#[test]
+fn an_answer_waits_until_the_program_listens() {
+    let scene = Scene::new("late").serve(Choice::Refuse, true);
+    let mut qt = scene.program();
+    let handle = qt.question("OpenFile", None, "modal");
+    until("the launcher's answer", || {
+        scene.asked.lock().unwrap().len() == 1
+    });
+    let soon = Some(Duration::from_millis(500));
+    qt.stream.set_read_timeout(soon).unwrap();
+    let early = qt.stream.read(&mut [0; 64]);
+    assert!(early.is_err(), "it came before the program listened");
+    qt.stream.set_read_timeout(Some(WAIT)).unwrap();
+    qt.listen();
+    assert_eq!(qt.chosen(&handle).0, 2);
+    let mut other = scene.program();
+    let handle = other.question("OpenFile", None, "modal");
+    assert_eq!(other.chosen(&handle).0, 2);
 }
 
 #[test]
@@ -396,6 +421,101 @@ fn the_programs_of_the_cell_find_each_other_and_no_other_portal() {
 }
 
 #[test]
+fn several_files_come_together_each_under_its_own_name() {
+    let scene = Scene::new("several");
+    let names = ["a b.txt", "same.txt", "c.txt"];
+    let mut people: Vec<PathBuf> = names.iter().map(|n| scene.person(n, n)).collect();
+    // two files of the same name from different folders
+    let other = scene.dir.join("person/other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("same.txt"), "the other one").unwrap();
+    people.push(other.join("same.txt"));
+    let scene = scene.serve(Choice::Files(people), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "multiple");
+    let (code, paths) = program.chosen(&handle);
+    let texts: Vec<String> = paths.iter().map(|p| text(p)).collect();
+    assert_eq!(code, 0);
+    assert_eq!(texts, ["a b.txt", "same.txt", "c.txt", "the other one"]);
+    assert_eq!(paths[1].file_name(), paths[3].file_name());
+    // one file is asked for as one
+    let _ = program.ask("OpenFile", None, "modal");
+    until("the question", || scene.asked.lock().unwrap().len() == 2);
+    let purposes: Vec<Purpose> = (scene.asked.lock().unwrap().iter())
+        .filter_map(|ask| match ask {
+            Ask::Pick { purpose, .. } => Some(*purpose),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(purposes, [Purpose::Several, Purpose::Edit]);
+}
+
+#[test]
+fn nothing_of_several_is_chosen() {
+    let scene = Scene::new("several-none").serve(Choice::Nothing, true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "multiple");
+    assert_eq!(program.chosen(&handle), (1, Vec::new()));
+}
+
+/// A file with `text` at both ends and `size` bytes in all.
+fn big(path: &Path, size: u64, text: &[u8]) {
+    use std::os::unix::fs::FileExt;
+    let file = File::create(path).unwrap();
+    file.set_len(size).unwrap();
+    file.write_all_at(text, 0).unwrap();
+    file.write_all_at(text, size - text.len() as u64).unwrap();
+}
+
+/// More than a gigabyte (the bound there was before), and the program's bus answers while the
+/// copy is made.
+#[test]
+fn a_file_of_more_than_a_gigabyte_arrives_whole_and_holds_nothing_up() {
+    use std::os::unix::fs::FileExt;
+    let scene = Scene::new("big");
+    let (person, size) = (scene.dir.join("person/Film.mkv"), (1 << 30) + 4097);
+    big(&person, size, b"both ends");
+    let scene = scene.serve(Choice::File(person, false), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "modal");
+    let bus = "org.freedesktop.DBus";
+    let begin = Instant::now();
+    let id = program.call(bus, ["/", bus, "GetId"], "", Writer::default());
+    assert_eq!(id.kind, RETURN);
+    assert!(begin.elapsed() < Duration::from_secs(1), "the bus waits");
+    program.stream.set_read_timeout(Some(6 * WAIT)).unwrap();
+    let (code, paths) = program.chosen(&handle);
+    let copy = File::open(&paths[0]).unwrap();
+    assert_eq!((code, copy.metadata().unwrap().len()), (0, size));
+    for at in [0, size - 9] {
+        let mut text = [0; 9];
+        copy.read_exact_at(&mut text, at).unwrap();
+        assert_eq!(&text, b"both ends");
+    }
+}
+
+/// The program ends while its copy is still being made: nobody waits for the rest of it.
+#[test]
+fn a_program_that_ends_does_not_wait_for_a_copy() {
+    let scene = Scene::new("big-gone");
+    let person = scene.dir.join("person/Film.mkv");
+    big(&person, 1 << 36, b"64 GiB, most of it a hole");
+    let mut scene = scene.serve(Choice::File(person, false), true);
+    let mut program = scene.program();
+    let handle = program.ask("OpenFile", None, "modal");
+    let folder = scene.dir.join("home/.ultar-files/1");
+    until("the copy begins or is refused", || {
+        folder.exists() || scene.asked.lock().unwrap().len() == 1
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let begin = Instant::now();
+    scene.files.take().unwrap().finish(false);
+    assert!(begin.elapsed() < WAIT, "it waited");
+    assert!(!scene.dir.join("home/.ultar-files").exists());
+    drop((program, handle));
+}
+
+#[test]
 fn garbage_ends_only_its_own_connection() {
     let scene = Scene::new("garbage").serve(Choice::Nothing, true);
     let mut other = scene.program();
@@ -444,9 +564,37 @@ fn gtk_programs_use_the_portal() {
             out.contains("Mein Brief.txt dear reader\nsaved"),
             "GTK {version}: {out}"
         );
-        scene.files.take().unwrap().finish();
+        scene.files.take().unwrap().finish(false);
         assert_eq!(text(&person), "saved by GTK", "GTK {version}");
         checked += 1;
     }
     println!("GTK programs checked: {checked}");
+}
+
+/// The runtime of an Android app reads the system's answers from its standard input; its files
+/// channel comes ahead of them, and both work side by side.
+#[test]
+fn an_android_app_has_its_files_beside_the_lines_of_its_runtime() {
+    let scene = Scene::new("android");
+    let letter = scene.person("Brief.txt", "dear reader");
+    let (launcher, channel) = Launcher::start(vec![Choice::File(letter, true)], true);
+    let (mut system, input) = UnixStream::pair().unwrap();
+    send_ahead(&system, &channel).unwrap();
+    drop(channel);
+    let home = scene.dir.join("home");
+    let runtime = "read -r a; echo \"$a\" >\"$HOME/heard\"; read -r b; test \"$b\" = end";
+    let env = [(CHANNEL_ENV, ARRIVES), ("HOME", home.to_str().unwrap())];
+    let program = ["/bin/sh", "-c", runtime];
+    let input = OwnedFd::from(input).into();
+    let mut h = Harness::start_input("android-files", &program, &env, input);
+    system.write_all(b"granted\n").unwrap();
+    let heard = || std::fs::read_to_string(home.join("heard")).unwrap_or_default();
+    until("the runtime hears the line", || heard() == "granted\n");
+    let mut program = Program::connect(&h.dir.join("run/bus"));
+    let (code, path) = program.choose("OpenFile", None, false);
+    let copy = std::fs::read_to_string(path.unwrap()).unwrap();
+    assert_eq!((code, copy.as_str()), (0, "dear reader"));
+    assert_eq!(launcher.questions(), [(Purpose::Edit, String::new())]);
+    system.write_all(b"end\n").unwrap();
+    assert_eq!(h.exit_code(WAIT), Some(0), "nothing of the lines is lost");
 }

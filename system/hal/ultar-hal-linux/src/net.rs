@@ -3,8 +3,10 @@
 //! The Ultar kernel adds `ultar_ipv4` per interface: the IPv4 state (DHCP lease or fixed
 //! address, router, DNS) as `key=value` lines, and the place to switch it (`dhcp`, `renew`,
 //! `static <a.b.c.d>/<nn> [router|-] [dns[,dns2]]`). Linux has no such file: there the
-//! address state is `None` and switching it answers [`HalError::NotSupported`].
+//! address state is `None` and switching it answers [`HalError::NotSupported`]. The IPv6 side
+//! (`ultar_ipv6`) is [`crate::net_ipv6`].
 
+use crate::net_ipv6::{Ipv6Request, Ipv6State};
 use crate::sysfs::{entries, number, text};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -33,6 +35,32 @@ pub struct Ipv4State {
     pub metric_auto: bool,
     /// Bytes received and sent so far.
     pub traffic: Option<(u64, u64)>,
+    /// Its router is a way to the internet (`None`: the kernel does not say).
+    pub way_out: Option<bool>,
+    /// What the devices behind it may use of this device's networks (`None`: the kernel does not
+    /// say, or cannot share).
+    pub share: Option<Share>,
+}
+
+/// Whether the devices behind an interface are guests that use this device's way out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Share {
+    /// They are none.
+    No,
+    /// They have the internet.
+    Internet,
+    /// The internet and the networks this device is in.
+    Lan,
+}
+
+impl Share {
+    fn word(self) -> &'static str {
+        match self {
+            Share::No => "aus",
+            Share::Internet => "an",
+            Share::Lan => "lan",
+        }
+    }
 }
 
 impl Ipv4State {
@@ -54,6 +82,11 @@ impl Ipv4State {
                 "lease" => s.lease_secs = v.parse().ok(),
                 "metric" => s.metric = v.parse().ok(),
                 "metric_auto" => s.metric_auto = v == "1",
+                "internet" => s.way_out = Some(v == "an"),
+                "teilen" => {
+                    let all = [Share::No, Share::Internet, Share::Lan];
+                    s.share = all.into_iter().find(|s| s.word() == v);
+                }
                 "rx_bytes" => {
                     s.traffic = Some((v.parse().unwrap_or(0), s.traffic.map_or(0, |t| t.1)))
                 }
@@ -84,6 +117,8 @@ pub struct Interface {
     pub driver: Option<String>,
     /// The IPv4 state (Ultar kernel only).
     pub ipv4: Option<Ipv4State>,
+    /// The IPv6 state (Ultar kernel only).
+    pub ipv6: Option<Ipv6State>,
 }
 
 /// The interfaces below a root directory.
@@ -169,6 +204,12 @@ impl WifiNegotiated {
 }
 
 impl Interfaces {
+    /// The number of interface `name` (sockets are bound to it by number).
+    pub fn index(&self, name: &str) -> Option<u32> {
+        let file = self.root.join("sys/class/net").join(name).join("ifindex");
+        std::fs::read_to_string(file).ok()?.trim().parse().ok()
+    }
+
     /// What the driver of Wi-Fi interface `name` negotiated (`None`: it does not say).
     pub fn wifi_negotiated(&self, name: &str) -> Option<WifiNegotiated> {
         if name.is_empty() || name.contains(['/', '.']) {
@@ -208,6 +249,7 @@ impl Interfaces {
                         Some(link.file_name()?.to_str()?.to_owned())
                     });
                 let ipv4 = text(&p.join("ultar_ipv4")).map(|t| Ipv4State::parse(&t));
+                let ipv6 = text(&p.join("ultar_ipv6")).map(|t| Ipv6State::parse(&t));
                 Some(Interface {
                     name,
                     wireless,
@@ -216,6 +258,7 @@ impl Interfaces {
                     mac,
                     driver,
                     ipv4,
+                    ipv6,
                 })
             })
             .collect()
@@ -224,7 +267,13 @@ impl Interfaces {
     /// Switches the IPv4 configuration of interface `name` (Ultar kernel; needs the
     /// network right).
     pub fn set_ipv4(&self, name: &str, request: &Ipv4Request) -> Result<(), HalError> {
-        self.command(name, &request.command())
+        self.command(name, "ultar_ipv4", &request.command())
+    }
+
+    /// Switches the IPv6 configuration of interface `name` (Ultar kernel; needs the network
+    /// right). Kept by the kernel until its next start, also while IPv6 is off.
+    pub fn set_ipv6(&self, name: &str, request: &Ipv6Request) -> Result<(), HalError> {
+        self.command(name, "ultar_ipv6", &request.command())
     }
 
     /// Sets the metric of interface `name` (`None`: by the link speed again). The interface
@@ -234,7 +283,27 @@ impl Interfaces {
             Some(m) => format!("metric {m}"),
             None => "metric auto".to_owned(),
         };
-        self.command(name, &text)
+        self.command(name, "ultar_ipv4", &text)
+    }
+
+    /// Whether the router behind interface `name` is a way to the internet (Ultar kernel).
+    pub fn set_way_out(&self, name: &str, on: bool) -> Result<(), HalError> {
+        let text = if on { "internet an" } else { "internet aus" };
+        self.command(name, "ultar_ipv4", text)
+    }
+
+    /// Shares this device's way out with the devices behind interface `name`, or ends it (Ultar
+    /// kernel). Such an interface is closed for everything but the ports opened on it alone.
+    pub fn set_share(&self, name: &str, share: Share) -> Result<(), HalError> {
+        self.command(name, "ultar_ipv4", &format!("teilen {}", share.word()))
+    }
+
+    /// The IPv4 state of interface `name`, also of a tunnel ([`Interfaces::list`] leaves it out).
+    pub fn ipv4(&self, name: &str) -> Option<Ipv4State> {
+        if name.is_empty() || name.contains(['/', '.']) {
+            return None;
+        }
+        text(&self.dir().join(name).join("ultar_ipv4")).map(|t| Ipv4State::parse(&t))
     }
 
     /// Adds (`Some(metric)`) or removes a route to `destination` (`a.b.c.d/nn`) through
@@ -253,10 +322,10 @@ impl Interfaces {
             ),
             None => format!("route del {destination}"),
         };
-        self.command(name, &text)
+        self.command(name, "ultar_ipv4", &text)
     }
 
-    fn command(&self, name: &str, text: &str) -> Result<(), HalError> {
+    fn command(&self, name: &str, file: &str, text: &str) -> Result<(), HalError> {
         if name.is_empty() || name.contains('/') || name.starts_with('.') {
             return Err(HalError::InvalidArgument);
         }
@@ -264,7 +333,7 @@ impl Interfaces {
         if !iface.exists() {
             return Err(HalError::NotFound);
         }
-        let file = iface.join("ultar_ipv4");
+        let file = iface.join(file);
         if !file.exists() {
             return Err(HalError::NotSupported);
         }
@@ -351,6 +420,7 @@ mod tests {
                     lease_secs: Some(86400),
                     ..Default::default()
                 }),
+                ipv6: None,
             }
         );
         assert!(list[1].wireless && !list[1].up && list[1].speed_mbit.is_none());
@@ -389,6 +459,23 @@ mod tests {
             dns: vec![],
         });
         assert_eq!(local.command(), "static 10.1.1.2/8 -");
+        for (share, word) in [
+            (Share::No, "aus"),
+            (Share::Internet, "an"),
+            (Share::Lan, "lan"),
+        ] {
+            i.set_share("eth0", share).unwrap();
+            let file = root.join("sys/class/net/eth0/ultar_ipv4");
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap(),
+                format!("teilen {word}")
+            );
+            std::fs::write(&file, format!("mode=static\nteilen={word}\n")).unwrap();
+            assert_eq!(i.ipv4("eth0").unwrap().share, Some(share));
+        }
+        assert_eq!(i.set_share("eth1", Share::No), Err(HalError::NotSupported));
+        assert!(i.ipv4("eth1").is_none() && i.ipv4("../eth0").is_none());
+        assert_eq!(Ipv4State::parse("teilen=x\n").share, None);
         assert_eq!(
             i.set_ipv4("eth1", &Ipv4Request::Dhcp),
             Err(HalError::NotSupported)

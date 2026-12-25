@@ -18,8 +18,12 @@ path = "src/bin/ultar-images.rs"
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
-# The text recognition service's contract (`ocr.read`): "Text" reads the text in the picture.
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# "Text": the text in the picture, read by the service on this device (`ocr.read`).
+ultar-textscan = { path = "../ultar-textscan" }
+# The print dialog the apps share, and a picture as a page (docs/archiv/integration/ultar-print.md).
+ultar-printing = { path = "../ultar-printing" }
+ultar-office = { path = "../ultar-office" }
 # The decoders: the `image` crate (MIT/Apache-2.0, pure Rust, already used by the shell), with
 # explicit limits on size and memory (decode.rs) – a picture file is hostile input.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico", "tiff"] }
@@ -27,6 +31,11 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # names pictures only inside itself (svg.rs); its text is set in the system's own fonts.
 resvg = { version = "=0.50.0", default-features = false, features = ["text", "raster-images"] }
 ultar-place = { path = "../../platform/ultar-place" }
+# "Open…" and "Save as…": the system's picker hands the chosen file over open; saving goes through
+# the launcher (docs/archiv/integration/file-picker.md)
+ultar-pick = { path = "../../platform/ultar-pick" }
+# a drawing is painted in a process apart, which can be stopped (drawing.rs)
+ultar-apart = { path = "../ultar-apart" }
 # The picture and its folder are opened below the granted areas one name at a time, never
 # following a symbolic link (openat + O_NOFOLLOW), as the Files app does.
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }

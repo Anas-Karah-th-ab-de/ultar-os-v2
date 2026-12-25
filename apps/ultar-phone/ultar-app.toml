@@ -1,4 +1,4 @@
-# Phone – app manifest (docs/APP-RULES.md §3).
+# Phone – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "phone"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -22,8 +22,12 @@ optional    = ["modem"]
 # launcher.start: "Phone settings" opens the Settings app.
 # contacts.*: the person's contacts, listed and edited here (the contacts service; no other app).
 # devices.identity, modem.imei: the device code, serial number and IMEI behind *#06#.
+# The phone app: every call request and the call state (numbers and names: no other app);
+# launcher.start for "Phone settings" (opens the Settings app). It is also where the person
+# keeps their contacts (contacts.list/get/add/update/remove): no other app reads or writes them.
 bus         = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove",
-               "devices.identity", "modem.imei"]
+               "devices.identity", "modem.imei",
+               "hears:call.state", "hears:call.picture", "hears:contacts.changed"]
 # The phone draws its own window header.
 ui          = ["ui.client-header"]
 network     = "none"

@@ -1,17 +1,17 @@
-//! USB cameras of the xHCI driver (USB Video Class 1.1/1.5, payload format MJPEG): the first
-//! camera is offered to the call service as `/dev/ultar/kamera` (`svcdev/kamera.rs` is the node,
-//! this file is the transport).
+//! USB cameras of the xHCI driver (USB Video Class 1.1/1.5), offered to the camera service as
+//! `/dev/ultar/kamera`, `kamera2`, … in the order they were plugged in (`svcdev/kamera.rs` is the node,
+//! this file is the transport; what the descriptors and payloads mean is `drivers/kernel/uvc`).
 //!
-//! * At attach only the descriptors are read: the video streaming interface, its MJPEG format and
-//!   the frame size used (exactly 320×240, else the smallest one at least as large, else the
+//! * At attach only the descriptors are read: the video streaming interface, its MJPEG format – without one YUY2 or
+//!   NV12 – and the frame size used (exactly 320×240, else the smallest one at least as large, else the
 //!   largest), and the alternate settings with an isochronous IN endpoint, or without one the bulk
-//!   IN endpoint (`uvc_bulk.rs`: how its payloads end).
+//!   IN endpoint.
 //! * Opening the node negotiates the stream (VS_PROBE / VS_COMMIT, 15 pictures a second), picks the
 //!   smallest alternate setting that carries the camera's payload, configures the endpoint and
 //!   queues [`TDS`] isochronous transfers of one service interval each ("start as soon as
 //!   possible"). Closing stops and drops the endpoint, then selects alternate setting 0 again.
 //! * Every completed transfer carries one payload: a UVC header (frame id, end of frame, error)
-//!   and a piece of the JPEG. Pieces are put together until the end of the frame (or the frame id
+//!   and a piece of the picture. Pieces are put together until the end of the frame (or the frame id
 //!   changes); a frame with a lost piece or an error bit is dropped. Only the newest finished
 //!   picture is kept for the reader – a slow reader skips pictures, it never sees old ones.
 //!
@@ -21,199 +21,24 @@
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::teardown::drop_ep;
-use super::uvc_bulk::{self, Payload, BULK_IN};
 use super::{config_ep, w32, Hc, TRB_NORMAL};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
+use ultar_uvc::{alt_order, layout, max_payload, probe, probe_len, Alt, Frames, Layout, Payload, GET_CUR, SET_CUR, VS_COMMIT, VS_PROBE};
 
 /// Isochronous TRB.
 const TRB_ISOCH: u32 = 5;
+/// Endpoint types of the endpoint context: isochronous and bulk IN.
+const ISO_IN: u32 = 5;
+const BULK_IN: u32 = 6;
 /// Transfers queued while streaming (one service interval each).
 pub const TDS: usize = 192;
-/// Largest picture accepted (bytes); a larger one is a broken or hostile device.
-pub const MAX_FRAME: usize = 1 << 20;
-/// Width and height asked for (video calls: small pictures at little bandwidth).
-pub const WANT: (u16, u16) = (320, 240);
-/// Width and height of the full picture (`/dev/ultar/kamera-voll`: photos, scans).
-pub const WANT_FULL: (u16, u16) = (1280, 720);
-/// 15 pictures a second, in 100-ns units.
-const INTERVAL_15FPS: u32 = 666_666;
-/// Class requests of the video class.
-const SET_CUR: u8 = 0x01;
-const GET_CUR: u8 = 0x81;
-const VS_PROBE: u16 = 1;
-const VS_COMMIT: u16 = 2;
-
-/// An alternate setting of the streaming interface with its isochronous IN endpoint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Alt {
-    /// `bAlternateSetting`.
-    pub alt: u8,
-    /// Endpoint address.
-    pub ep: u8,
-    /// `wMaxPacketSize` as in the descriptor (with the high-bandwidth bits).
-    pub mps: u16,
-    /// `bInterval`.
-    pub interval: u8,
-    pub bulk: bool, // else isochronous
-}
-
-impl Alt {
-    /// Bytes per service interval (packet size × transactions).
-    pub fn payload(&self) -> usize {
-        (self.mps & 0x7ff) as usize * (((self.mps >> 11) & 3) as usize + 1)
-    }
-}
-
-/// What the descriptors say about a camera.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Layout {
-    /// Video control interface (`bInterfaceNumber`).
-    pub vc: u8,
-    /// Video streaming interface.
-    pub vs: u8,
-    /// `bcdUVC` of the class header.
-    pub uvc: u16,
-    /// MJPEG `bFormatIndex`.
-    pub format: u8,
-    /// Chosen `bFrameIndex`, its width and height.
-    pub frame: (u8, u16, u16),
-    /// The frame of the full picture ([`WANT_FULL`]).
-    pub full: (u8, u16, u16),
-    /// Alternate settings with an isochronous IN endpoint (else bulk IN), smallest payload first.
-    pub alts: Vec<Alt>,
-}
-
-/// Reads the camera layout from a configuration descriptor (`None`: no MJPEG camera there).
-pub fn layout(cd: &[u8]) -> Option<Layout> {
-    let mut l = Layout { vc: 0xff, vs: 0xff, uvc: 0x0100, format: 0, frame: (0, 0, 0), full: (0, 0, 0), alts: Vec::new() };
-    let mut frames: Vec<(u8, u16, u16)> = Vec::new();
-    // (interface, alternate setting, class, subclass) of the descriptors being read
-    let mut cur = (0u8, 0u8, 0u8, 0u8);
-    let mut mjpeg = false;
-    let mut o = 0usize;
-    while o + 2 <= cd.len() {
-        let n = cd[o] as usize;
-        if n < 2 || o + n > cd.len() {
-            break;
-        }
-        let d = &cd[o..o + n];
-        match d[1] {
-            4 if n >= 9 => {
-                cur = (d[2], d[3], d[5], d[6]);
-                if (cur.2, cur.3) == (0x0E, 1) && l.vc == 0xff {
-                    l.vc = cur.0;
-                }
-                if (cur.2, cur.3) == (0x0E, 2) && l.vs == 0xff {
-                    l.vs = cur.0;
-                }
-            }
-            0x24 if cur.2 == 0x0E => class_desc(&mut l, &mut frames, &mut mjpeg, cur, d),
-            5 if n >= 7 && (cur.2, cur.3) == (0x0E, 2) && cur.0 == l.vs => {
-                let bulk = d[3] & 3 == 2;
-                if d[2] & 0x80 != 0 && (bulk || d[3] & 3 == 1 && cur.1 != 0) {
-                    l.alts.push(Alt { alt: cur.1, ep: d[2], mps: u16::from_le_bytes([d[4], d[5]]), interval: d[6], bulk });
-                }
-            }
-            _ => {}
-        }
-        o += n;
-    }
-    if l.alts.iter().any(|a| !a.bulk) {
-        l.alts.retain(|a| !a.bulk);
-    }
-    if l.vc == 0xff || l.vs == 0xff || l.format == 0 || l.alts.is_empty() {
-        return None;
-    }
-    l.frame = choose(&frames)?;
-    l.full = choose_full(&frames)?;
-    l.alts.sort_by_key(|a| a.payload());
-    Some(l)
-}
-
-/// A class-specific interface descriptor (`d`) of interface `cur`.
-fn class_desc(l: &mut Layout, frames: &mut Vec<(u8, u16, u16)>, mjpeg: &mut bool, cur: (u8, u8, u8, u8), d: &[u8]) {
-    match (cur.3, d.get(2).copied()) {
-        // VC_HEADER: bcdUVC
-        (1, Some(1)) if d.len() >= 5 => l.uvc = u16::from_le_bytes([d[3], d[4]]),
-        // VS_FORMAT_MJPEG: the first one is used; other formats end its frames
-        (2, Some(6)) if d.len() >= 4 => {
-            *mjpeg = l.format == 0;
-            if *mjpeg {
-                l.format = d[3];
-            }
-        }
-        (2, Some(0x04 | 0x10 | 0x0C)) => *mjpeg = false,
-        // VS_FRAME_MJPEG
-        (2, Some(7)) if *mjpeg && d.len() >= 9 => {
-            frames.push((d[3], u16::from_le_bytes([d[5], d[6]]), u16::from_le_bytes([d[7], d[8]])));
-        }
-        _ => {}
-    }
-}
-
-/// The frame used: exactly [`WANT`], else the smallest at least as large, else the largest.
-pub fn choose(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
-    let area = |f: &(u8, u16, u16)| u32::from(f.1) * u32::from(f.2);
-    if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT) {
-        return Some(*f);
-    }
-    let big = frames.iter().filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1).min_by_key(|f| area(f));
-    big.or_else(|| frames.iter().max_by_key(|f| area(f))).copied()
-}
-
-/// The frame of the full picture: exactly [`WANT_FULL`], else the largest that is not larger,
-/// else the smallest there is.
-pub fn choose_full(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
-    let area = |f: &(u8, u16, u16)| u32::from(f.1) * u32::from(f.2);
-    if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT_FULL) {
-        return Some(*f);
-    }
-    let fits = frames.iter().filter(|f| f.1 <= WANT_FULL.0 && f.2 <= WANT_FULL.1).max_by_key(|f| area(f));
-    fits.or_else(|| frames.iter().min_by_key(|f| area(f))).copied()
-}
-
-/// Length of the probe/commit structure for a class version.
-pub fn probe_len(uvc: u16) -> usize {
-    match uvc {
-        0..=0x010f => 26,
-        0x0110..=0x014f => 34,
-        _ => 48,
-    }
-}
-
-/// The probe structure asking for `format`/`frame` at 15 pictures a second.
-pub fn probe(len: usize, format: u8, frame: u8) -> Vec<u8> {
-    let mut p = alloc::vec![0u8; len];
-    p[0] = 1; // bmHint: keep the frame interval
-    p[2] = format;
-    p[3] = frame;
-    p[4..8].copy_from_slice(&INTERVAL_15FPS.to_le_bytes());
-    p
-}
-
-/// `dwMaxPayloadTransferSize` of a probe answer.
-pub fn max_payload(p: &[u8]) -> usize {
-    p.get(22..26).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
-}
-
-/// The alternate settings to try for a payload, best first: those that carry it from the
-/// largest down (a large payload per interval finishes a picture in few intervals, so a missed
-/// interval costs few pictures), else the largest there is.
-pub fn alt_order(alts: &[Alt], payload: usize) -> Vec<Alt> {
-    let mut v: Vec<Alt> = alts.iter().filter(|a| a.payload() >= payload).rev().copied().collect();
-    if v.is_empty() {
-        v.extend(alts.last().copied());
-    }
-    v
-}
-
 /// Configure the endpoint of `alt` and select it; false (endpoint dropped again): refused, e.g.
 /// not enough bandwidth on the bus.
 fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> bool {
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
-    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, if alt.bulk { BULK_IN } else { 5 }, alt.mps as u32, alt.interval)]).is_err() {
+    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, if alt.bulk { BULK_IN } else { ISO_IN }, alt.mps as u32, alt.interval)]).is_err() {
         if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
             let (_, _, ring) = hc.rings.remove(i);
             free_dma_page(ring.base);
@@ -225,74 +50,6 @@ fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> boo
         return false;
     }
     true
-}
-
-/// Puts pictures together from payloads (UVC 1.1 §2.4.3.3).
-#[derive(Default)]
-pub struct Frames {
-    asm: Vec<u8>,
-    fid: Option<bool>,
-    bad: bool,
-    /// The newest finished picture and its number.
-    pub ready: Option<(u64, Vec<u8>)>,
-    seq: u64,
-    /// Payload bytes, ends of frames and dropped frames seen (reported when the stream stops).
-    pub counts: [u64; 3],
-}
-
-impl Frames {
-    /// One payload (`ok`: the transfer completed without error).
-    pub fn put(&mut self, payload: &[u8], ok: bool) {
-        if !ok {
-            self.bad = true;
-            return;
-        }
-        let Some(&hlen) = payload.first() else { return };
-        self.counts[0] += payload.len() as u64;
-        let hlen = hlen as usize;
-        if hlen < 2 || hlen > payload.len() {
-            return;
-        }
-        let info = payload[1];
-        let fid = info & 1 != 0;
-        if self.fid.is_some_and(|f| f != fid) && !self.asm.is_empty() {
-            self.finish();
-        }
-        self.fid = Some(fid);
-        if info & 0x40 != 0 {
-            self.bad = true;
-        }
-        let data = &payload[hlen..];
-        if self.asm.len() + data.len() > MAX_FRAME || crate::heap::kernel(|| self.asm.try_reserve(data.len()).is_err()) {
-            self.bad = true;
-        } else {
-            self.asm.extend_from_slice(data);
-        }
-        if info & 2 != 0 {
-            self.finish();
-        }
-    }
-
-    /// End of a picture: keep it when whole and a JPEG.
-    fn finish(&mut self) {
-        let pic = core::mem::take(&mut self.asm);
-        let whole = !self.bad && pic.len() > 4 && pic[..2] == [0xFF, 0xD8];
-        self.counts[1] += 1;
-        self.counts[2] += u64::from(!whole);
-        self.bad = false;
-        if whole {
-            self.seq += 1;
-            self.ready = Some((self.seq, pic));
-        }
-    }
-
-    /// Start over (stream stopped or restarted; the counts stay).
-    pub fn reset(&mut self) {
-        self.asm = Vec::new();
-        self.fid = None;
-        self.bad = false;
-        self.ready = None;
-    }
 }
 
 /// The streaming state of a camera.
@@ -323,8 +80,6 @@ struct Cam {
     open: bool,
     /// The opener asked for the full picture.
     full: bool,
-    /// The number of the last picture the reader took.
-    taken: u64,
     /// Transfers while streaming: completed, with an error, without a transfer of ours; the
     /// last completion code and the last error code (reported when the stream stops).
     seen: [u32; 5],
@@ -341,7 +96,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), cd: &[u8]) ->
     let layout = layout(cd)?;
     let size = (layout.frame.1, layout.frame.2);
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let cam = Cam { id, hc: hc.index, slot, ctx, layout, pages: Vec::new(), stream: None, frames: Frames::default(), open: false, full: false, taken: 0, seen: [0; 5] };
+    let cam = Cam { id, hc: hc.index, slot, ctx, layout, pages: Vec::new(), stream: None, frames: Frames::default(), open: false, full: false, seen: [0; 5] };
     if !crate::heap::kernel(|| CAMS.lock().try_reserve(1).is_ok()) {
         return None;
     }
@@ -403,10 +158,11 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         // SAFETY: the page belongs to this camera; the controller wrote at most `td` bytes into
         // it and the transfer is queued again only after the copy.
         let payload = unsafe { core::slice::from_raw_parts(c.pages[i] as *const u8, if ok { n } else { 0 }) };
-        match s.payload.as_mut() {
+        // (the picture is the kernel's until somebody reads it)
+        crate::heap::kernel(|| match s.payload.as_mut() {
             Some(p) => p.add(payload, n < s.td as usize, ok, &mut c.frames),
             None => c.frames.put(payload, ok),
-        }
+        });
         arm(hc, slot, s, c.pages[i], i);
     }
     w32(hc.db + slot as u64 * 4, dci);
@@ -429,18 +185,18 @@ pub enum CamError {
     Io,
 }
 
-/// Whether a camera is there.
-pub fn present() -> bool {
-    !CAMS.lock().is_empty()
+/// How many cameras are there.
+pub fn count() -> usize {
+    CAMS.lock().len()
 }
 
-/// Opens the first camera and starts its stream (`full`: the full picture instead of the small
-/// one of a call): returns its serial number.
-pub fn open(full: bool) -> Result<u64, CamError> {
+/// Opens camera `which` (in the order they came) and starts its stream (`full`: the full picture
+/// instead of the small one of a call): returns its serial number.
+pub fn open(which: usize, full: bool) -> Result<u64, CamError> {
     let mut g = super::HC.lock();
     let (id, hci) = {
         let mut list = CAMS.lock();
-        let c = list.first_mut().ok_or(CamError::Gone)?;
+        let c = list.get_mut(which).ok_or(CamError::Gone)?;
         if c.open {
             return Err(CamError::Busy);
         }
@@ -472,13 +228,16 @@ fn snapshot(id: u64) -> Option<(u32, (u64, u64, u32), Layout, usize)> {
 fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     let (slot, ctx, l, have) = snapshot(id).ok_or(CamError::Gone)?;
     let payload = negotiate(hc, slot, &l).ok_or(CamError::Io)?;
-    let mut pages = Vec::new();
-    for _ in have..TDS {
-        pages.push(dma_alloc(hc.dma, 1).ok_or(CamError::Io)?);
+    let size = (l.frame.1, l.frame.2);
+    // the pages stay with the camera, also when the stream does not start or memory is short of some
+    let pages: Vec<u64> = (have..TDS).map_while(|_| dma_alloc(hc.dma, 1)).collect();
+    let enough = have + pages.len() >= TDS;
+    match CAMS.lock().iter_mut().find(|c| c.id == id) {
+        Some(c) => c.pages.extend(pages),
+        None => pages.into_iter().for_each(free_dma_page),
     }
-    // the pages stay with the camera, also when the stream does not start
-    if let Some(c) = CAMS.lock().iter_mut().find(|c| c.id == id) {
-        c.pages.extend(pages);
+    if !enough {
+        return Err(CamError::Io);
     }
     let alt = alt_order(&l.alts, payload).into_iter().find(|&a| select(hc, slot, ctx, l.vs, a)).ok_or(CamError::Io)?;
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
@@ -489,8 +248,7 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     if c.pages.len() < TDS {
         return Err(CamError::Io);
     }
-    c.frames.reset();
-    c.taken = 0;
+    c.frames.begin(l.kind, size);
     c.seen = [0; 5];
     for i in 0..TDS {
         arm(hc, slot, &mut s, c.pages[i], i);
@@ -498,13 +256,17 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     c.stream = Some(s);
     STREAMING.store(true, Ordering::Relaxed);
     w32(hc.db + slot as u64 * 4, dci);
-    crate::kprintln!("[uvc] streaming {}x{} MJPEG, alt {} ({} bytes/interval, {payload} asked)", l.frame.1, l.frame.2, alt.alt, alt.payload());
+    crate::kprintln!("[uvc] streaming {}x{} {}, alt {} ({} bytes/interval, {payload} asked)", size.0, size.1, l.kind.name(), alt.alt, alt.payload());
     Ok(())
 }
 
-/// VS_PROBE (set, get) and VS_COMMIT: returns the payload size per interval the camera needs.
+/// VS_PROBE (set, get) and VS_COMMIT: returns the payload size per interval the camera needs. Before that alternate setting 0
+/// is selected, though it is the one there is: some cameras refuse every video request until they got a SET_INTERFACE (the
+/// XBox Live Vision Cam, everything built with TinyUSB). Whether they take it does not matter: one with a single setting
+/// may refuse it.
 fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
     let buf = dma_alloc(hc.dma, 1)?;
+    _ = hc.control(slot, 0x01, 11, 0, l.vs as u16, 0, 0);
     let len = probe_len(l.uvc);
     let p = probe(len, l.format, l.frame.0);
     let wr = |hc: &mut Hc, cs: u16| {
@@ -544,7 +306,9 @@ pub fn close(id: u64) {
         if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
             drop_ep(hc, slot, ctx, dci);
             match alt.bulk {
-                true => uvc_bulk::stop(hc, slot, alt.ep),
+                // a bulk camera has no other setting to go to, it stops at the endpoint's CLEAR_FEATURE(ENDPOINT_HALT)
+                // (UVC 1.1 §4.3.1.1)
+                true => _ = hc.control(slot, 0x02, 0x01, 0, u16::from(alt.ep), 0, 0),
                 false => _ = hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0),
             }
         }
@@ -568,16 +332,10 @@ pub fn poll() {
 pub fn take(id: u64) -> Result<Option<Vec<u8>>, CamError> {
     let mut list = CAMS.lock();
     let c = list.iter_mut().find(|c| c.id == id).ok_or(CamError::Gone)?;
-    match c.frames.ready.take() {
-        Some((seq, pic)) if seq > c.taken => {
-            c.taken = seq;
-            Ok(Some(pic))
-        }
-        _ => Ok(None),
-    }
+    Ok(c.frames.ready.take())
 }
 
 /// Whether a read would not wait (a new picture is there, or the camera left).
 pub fn ready(id: u64) -> bool {
-    CAMS.lock().iter().find(|c| c.id == id).is_none_or(|c| c.frames.ready.as_ref().is_some_and(|r| r.0 > c.taken))
+    CAMS.lock().iter().find(|c| c.id == id).is_none_or(|c| c.frames.ready.is_some())
 }

@@ -25,7 +25,7 @@ impl App {
         self.edit.leave = to;
         let now = self.edit.steps.now;
         if self.edit.ask.is_none() && !again && self.edit.writing.saves.covers(now, ()) {
-            return Ok(());
+            return self.save_shown();
         }
         self.ask = None;
         self.edit.ask = Some(EditAsk::Leave);
@@ -109,19 +109,18 @@ impl App {
         self.ask = None;
         self.replace_doc(doc)?;
         self.tried_password = true;
-        self.system.print.password = Some(password.to_owned());
+        self.system.password = Some(password.to_owned());
         Ok(())
     }
 
     /// Swaps in a freshly started document and resets the view.
     pub(crate) fn replace_doc(&mut self, doc: Doc) -> Result<(), UiError> {
         self.tried_password = false;
-        self.system.print.password = None;
+        self.system.password = None;
         self.view.start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {
-                self.recents.push(place::without_page(u));
-                self.recents.save(&self.data);
+                self.recents.remember(&self.data, place::without_page(u));
             }
         }
         self.doc = doc;

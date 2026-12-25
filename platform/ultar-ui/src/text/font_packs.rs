@@ -1,5 +1,5 @@
 //! Font packs: fonts for a script that is not built in, read at run time
-//! (`docs/integration/sprachpakete.md`, "Schriftpakete").
+//! (`docs/archiv/integration/sprachpakete.md`, "Schriftpakete").
 //!
 //! The embedded fonts cover Arabic (Noto Naskh/Kufi/Sans Arabic) and – with Noto Sans and Noto Sans
 //! Mono – Latin, Greek and Cyrillic. Every other script comes as a pack: a folder
@@ -10,8 +10,9 @@
 //!
 //! Text of another script than the language's (a Hebrew name in an Arabic list) loads that
 //! script's pack too, if it is installed ([`scripts_of`]); without a pack the character shows
-//! as "missing". Emoji are the pack `Zsye`, drawn in the colour of the text; symbols and the older
-//! emoticons come with the pack `Zsym`. [`drawable`] tells what can be shown.
+//! as "missing". Emoji are the pack `Zsye`, drawn in their own colours (`colour.rs`) and read only when
+//! a text has one (`emoji.rs`); symbols and the older emoticons come with the pack `Zsym`.
+//! [`drawable`] tells what can be shown.
 //!
 //! Packs are installed like language packs (signed package, kind `font`, unpacked by the package
 //! system into [`DATA_DIR`]); this module never reads anything the package system did not put
@@ -31,6 +32,8 @@ const DEV_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/p
 pub const MAX_FILES: usize = 8;
 /// Largest font file read.
 pub const MAX_FILE_BYTES: u64 = 8 << 20;
+/// The pack of the emoji.
+pub const EMOJI: &str = "Zsye";
 /// Scripts the embedded fonts cover completely: no pack needed.
 pub const BUILT_IN_SCRIPTS: [&str; 4] = ["Arab", "Latn", "Grek", "Cyrl"];
 
@@ -115,7 +118,7 @@ pub fn scripts_of(ch: char) -> &'static [&'static str] {
         | 0xF900..=0xFAFF
         | 0xFF00..=0xFF65
         | 0x20000..=0x323AF => &["Hans", "Hant", "Jpan", "Kore"],
-        0x2190..=0x27BF | 0x2900..=0x2BFF | 0x1F000..=0x1FAFF => &["Zsye", "Zsym"],
+        0x2190..=0x27BF | 0x2900..=0x2BFF | 0x1F000..=0x1FAFF => &["Zsym", EMOJI],
         _ => &[],
     }
 }
@@ -263,7 +266,7 @@ mod tests {
             ('한', &["Kore"]),
             ('か', &["Jpan"]),
             ('中', &["Hans", "Hant", "Jpan", "Kore"]),
-            ('😀', &["Zsye", "Zsym"]),
+            ('😀', &["Zsym", "Zsye"]),
         ] {
             assert_eq!(scripts_of(ch), scripts, "{ch}");
             assert!(scripts_of(ch)

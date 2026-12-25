@@ -2,6 +2,10 @@
 //! the word nearest to a point, and the text of a run of words (for select and copy).
 
 use ultar_office::pdf::{Line, Word};
+use ultar_office::pdfedit::redact::ink;
+
+/// Words of a line further apart than this (parts of their height) stand in two cells.
+const CELL: f32 = 0.9;
 
 /// The words of one page in reading order.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -75,8 +79,33 @@ impl PageText {
         out
     }
 
-    /// The boxes of the words `first..=last`, one per line they are on (x0, y0, x1, y1): what
-    /// a highlight covers.
+    /// The words `first..=last` as a table: every line of the page a row, words with a wide gap
+    /// between them in cells of their own (parted by tabs).
+    pub fn table(&self, first: usize, last: usize) -> String {
+        let (first, last) = (first.min(last), first.max(last));
+        let last = last.min(self.words.len().saturating_sub(1));
+        let mut out = String::new();
+        for i in first..=last {
+            let Some(w) = self.words.get(i) else {
+                break;
+            };
+            if i > first {
+                let before = &self.words[i - 1];
+                // (an Arabic line goes on to the left)
+                let gap = (w.x0 - before.x1).max(before.x0 - w.x1);
+                out.push(match self.lines[i] == self.lines[i - 1] {
+                    false => '\n',
+                    true if gap > CELL * (w.y1 - w.y0) => '\t',
+                    true => ' ',
+                });
+            }
+            out.push_str(&w.text);
+        }
+        out
+    }
+
+    /// The boxes the words `first..=last` are seen in, one per line they are on (x0, y0, x1, y1):
+    /// what a highlight covers.
     pub fn line_boxes(&self, first: usize, last: usize) -> Vec<[f32; 4]> {
         let (first, last) = (first.min(last), first.max(last));
         let mut out: Vec<(usize, [f32; 4])> = Vec::new();
@@ -84,19 +113,27 @@ impl PageText {
             let (Some(w), Some(&line)) = (self.words.get(i), self.lines.get(i)) else {
                 break;
             };
+            let [x0, y0, x1, y1] = ink(w);
             match out.last_mut() {
                 Some((l, b)) if *l == line => {
-                    *b = [
-                        b[0].min(w.x0),
-                        b[1].min(w.y0),
-                        b[2].max(w.x1),
-                        b[3].max(w.y1),
-                    ];
+                    *b = [b[0].min(x0), b[1].min(y0), b[2].max(x1), b[3].max(y1)];
                 }
-                _ => out.push((line, [w.x0, w.y0, w.x1, w.y1])),
+                _ => out.push((line, [x0, y0, x1, y1])),
             }
         }
         out.into_iter().map(|(_, b)| b).collect()
+    }
+
+    /// The lines of the page in reading order: the numbers of their first and last word.
+    pub fn runs(&self) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        for (i, line) in self.lines.iter().enumerate() {
+            match out.last_mut() {
+                Some((_, last)) if self.lines[*last] == *line => *last = i,
+                _ => out.push((i, i)),
+            }
+        }
+        out
     }
 
     /// The whole page text.
@@ -162,10 +199,12 @@ mod tests {
 
     #[test]
     fn a_highlight_covers_one_box_per_line() {
-        let p = page();
+        // from below the baseline up to the tallest letters, not a line height above it
+        let boxes = page().line_boxes(1, 3);
+        let round = |b: [f32; 4]| b.map(|v| (v * 10.0).round() / 10.0);
         assert_eq!(
-            p.line_boxes(1, 3),
-            vec![[100.0, 700.0, 140.0, 712.0], [50.0, 680.0, 140.0, 692.0]]
+            boxes.into_iter().map(round).collect::<Vec<_>>(),
+            [[100.0, 697.4, 140.0, 709.6], [50.0, 677.4, 140.0, 689.6]]
         );
         assert!(PageText::default().line_boxes(0, 3).is_empty());
     }

@@ -3,7 +3,10 @@
 //! dragging, and the name of a list to save.
 
 use crate::app::{Command, MediaApp};
-use crate::files::SubTrack;
+use crate::app_state::{Inside, Wanted};
+use crate::files::{PictureFile, SubTrack};
+use std::fs::File;
+use ultar_place::has_ending;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
@@ -11,23 +14,27 @@ use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
 
 impl MediaApp {
     /// Lets the window ask the person for files through the launcher (the binary's bus).
-    pub fn set_picker(&mut self, picker: ultar_pick::Picker) {
+    pub fn set_picker(&mut self, picker: ultar_pick::Picker) -> Result<(), UiError> {
         self.asking.picker = Some(picker);
+        self.rebuild()
     }
 
     /// "Add a subtitle file…": the system's picker opens in the video's folder.
     pub(crate) fn ask_subtitles(&mut self) {
-        let start = self.place.as_ref().map_or_else(String::new, |p| {
-            let mut uri = String::from("files://");
-            for part in &p.folder {
-                uri.push_str(&ultar_place_encode(part));
-                uri.push('/');
-            }
-            uri
+        self.ask(Wanted::Subtitles);
+    }
+
+    /// Asks for a file in the system's picker, which opens in the folder of the file that
+    /// plays (else where the picker starts by itself).
+    pub(crate) fn ask(&mut self, wanted: Wanted) {
+        self.asking.wanted = wanted;
+        let known = self.place.as_ref().filter(|p| !p.folder.is_empty());
+        let start = known.map_or_else(String::new, |p| {
+            ultar_place::uri_of(p.folder.iter().map(String::as_str).chain([""]))
         });
         match &self.asking.picker {
             Some(picker) => picker.ask(ultar_pick::Purpose::File, start),
-            None => self.asking.failed = true,
+            None => self.asking.failed = wanted == Wanted::Subtitles,
         }
     }
 
@@ -42,6 +49,17 @@ impl MediaApp {
             return Ok(false);
         };
         match answer {
+            ultar_pick::Picked::Open(kept, name) if self.asking.wanted == Wanted::File => {
+                self.open_handed(kept.into_file(), &name)?;
+            }
+            _ if self.asking.wanted == Wanted::File => {
+                (self.player, self.place) = (None, None);
+                self.failed = Some(ultar_place::OpenError::Denied);
+                self.rebuild()?;
+            }
+            ultar_pick::Picked::Open(kept, name) if has_ending(&name, &PictureFile::ENDINGS) => {
+                self.add_pictures(kept.into_file(), &name)?;
+            }
             ultar_pick::Picked::Open(kept, name) => {
                 let mut file = kept.into_file();
                 let bytes = ultar_pick::read_bounded(&mut file, crate::subtitles::MAX_FILE)
@@ -69,10 +87,25 @@ impl MediaApp {
             language: None,
             file: Some(name.to_owned()),
             cues,
+            pictures: None,
         });
         let last = self.subs.tracks.len() - 1;
         self.choose_track(Some(last))?;
         Ok(true)
+    }
+
+    /// A file of pictures the person chose: its first track is shown once it is looked through
+    /// ([`MediaApp::poll`]). An `.idx` and its `.sub` belong together; chosen alone, the other one
+    /// is looked for beside the video.
+    pub fn add_pictures(&mut self, file: File, name: &str) -> Result<(), UiError> {
+        let folder = self.place.as_ref().map(|p| p.folder.as_slice());
+        let pair = folder.filter(|f| !f.is_empty() && !has_ending(name, &["sup"]));
+        let pair = pair.and_then(|f| PictureFile::pair_in(&self.areas, f, name));
+        let chosen = pair.or_else(|| PictureFile::of(file, name));
+        let search = Inside::look(chosen.into_iter().collect(), None);
+        self.asking.failed = search.is_none();
+        self.subs.searches.extend(search.map(Inside::chosen));
+        self.rebuild()
     }
 
     /// The field of the question for the name of a list to save, while it is open.
@@ -140,6 +173,14 @@ impl MediaApp {
         self.rebuild()
     }
 
+    /// What is typed of the name so far stays when the window is built anew.
+    pub(crate) fn keep_name(&mut self) {
+        let typed = self.nodes.name_field.and_then(|f| self.ui.text(f).ok());
+        if let (Some(name), Some(typed)) = (&mut self.listing.naming, typed) {
+            typed.clone_into(name);
+        }
+    }
+
     /// The question for the name of the list to save.
     pub(crate) fn name_dialog(&mut self) -> Result<(), UiError> {
         if self.asking.failed {
@@ -174,17 +215,4 @@ impl MediaApp {
         self.ui.focus(field)?;
         Ok(())
     }
-}
-
-/// A name as one part of a `files://` URI (percent-encoded UTF-8, `/` and `%` too).
-fn ultar_place_encode(part: &str) -> String {
-    let mut out = String::new();
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }

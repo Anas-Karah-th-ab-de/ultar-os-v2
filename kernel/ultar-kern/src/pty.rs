@@ -108,8 +108,12 @@ pub fn open_master(uid: u32) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
         p.writers.store(1, Ordering::SeqCst);
     }
     let state = State { termios: default_termios(), winsize: [0; 8], locked: true, slave_seen: false, pgrp: 0, sid: 0, line: Vec::new() };
-    let pty = Arc::new(Pty { num, owner: uid, inp: inp.clone(), out: out.clone(), state: Mutex::new(state) });
-    table.insert(num, Arc::downgrade(&pty));
+    // (the table keeps the number until the next terminal is opened: the kernel's, not the program's that ended)
+    let pty = crate::heap::kernel(|| {
+        let pty = Arc::new(Pty { num, owner: uid, inp: inp.clone(), out: out.clone(), state: Mutex::new(state) });
+        table.insert(num, Arc::downgrade(&pty));
+        pty
+    });
     Ok((out, inp, Arc::new(End { pty, master: true })))
 }
 

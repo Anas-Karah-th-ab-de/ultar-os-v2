@@ -126,15 +126,14 @@ pub fn watch(mut source: impl SignalSource, lifecycle: &Lifecycle, config: &Sign
                 stop_seen = true;
                 let (life, watch_config) = (lifecycle.clone(), config.clone());
                 // Started before the hooks run: a hook that hangs must not
-                // keep the deadline from being enforced.
-                let spawned = thread::Builder::new()
+                // keep the deadline from being enforced. Without room for one
+                // more thread (`pids.max`) the service manager's own deadline
+                // holds: this thread must not wait for the end instead, it is
+                // the one that comes to it.
+                let _ = thread::Builder::new()
                     .name("ultar-stop-deadline".into())
                     .spawn(move || watchdog(&life, &watch_config));
                 lifecycle.request_stop(StopCause::Signal(signal));
-                if spawned.is_err() && !lifecycle.wait_for_timeout(State::Stopped, config.deadline)
-                {
-                    (config.exit)(exit::DEADLINE);
-                }
             }
         }
     }

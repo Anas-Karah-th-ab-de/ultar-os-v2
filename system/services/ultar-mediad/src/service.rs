@@ -12,7 +12,9 @@ use ultar_bus::messages::mesh_media::{
     MediaControl, MediaIncoming, MediaPcmIn, MediaProgress, SetThere, TherePause, TherePush,
     ThereVolume,
 };
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
+use ultar_svckit::person::InFront;
 use ultar_svckit::{Access, Bus, Service};
 
 /// The media service.
@@ -21,6 +23,8 @@ pub struct MediaService {
     pub(crate) access: Access,
     started: Instant,
     pub(crate) there: ThereRt,
+    /// Whose player it is.
+    front: InFront,
 }
 
 impl MediaService {
@@ -31,6 +35,7 @@ impl MediaService {
             access,
             started: Instant::now(),
             there: ThereRt::new(None),
+            front: InFront::default(),
         }
     }
 
@@ -73,6 +78,7 @@ impl Service for MediaService {
             MediaPcmIn::TOPIC,
             MediaControl::TOPIC,
             MediaProgress::TOPIC,
+            SessionState::TOPIC,
         ]
     }
 
@@ -86,7 +92,14 @@ impl Service for MediaService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        self.there_event(&event, bus);
+        if event.topic != SessionState::TOPIC {
+            return self.there_event(&event, bus);
+        }
+        // what the person before played is nobody else's to see (their player has ended)
+        if event.decode().is_ok_and(|state| self.front.left(state)) {
+            self.session = Session::default();
+            bus.retain(&self.session.state());
+        }
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -131,5 +144,11 @@ impl Service for MediaService {
         if self.session.expire(self.now()) {
             bus.retain(&self.session.state());
         }
+    }
+
+    /// A player holds the session (it must report again within its time, and the buttons go to
+    /// it), or sound is exchanged with another device.
+    fn in_use(&self) -> bool {
+        self.session.state().now.is_some() || self.there.in_use()
     }
 }

@@ -60,7 +60,7 @@ fn opener(args: &CommonArgs, mic: &Choice) -> Result<Option<Opener>, Msg> {
             let output = id.filter(|_| other.is_some());
             // a microphone that does not open leaves the card that plays as it is
             let split = ultar_audiod::inputs::mic_node(&node, &mic, output)
-                .and_then(|p| NodeDevice::open_mic(&p).ok());
+                .and_then(|p| NodeDevice::open(&p).ok());
             Ok(match split {
                 Some(m) => Box::new(SplitDevice {
                     play: Box::new(play),
@@ -109,7 +109,16 @@ fn engine(args: &CommonArgs, mic: &Choice) -> Result<Option<Engine>, Msg> {
         }
         None => Vec::new(),
     };
-    Engine::new(specs, opener).map(Some).map_err(|_| Msg::State)
+    let mut engine = Engine::new(specs, opener).map_err(|_| Msg::State)?;
+    if let Some(node) = args.path("device").map_err(|_| Msg::BadArguments)? {
+        // calls may record from another card than everybody else (a headset)
+        engine.set_call_mic(Box::new(move |id| {
+            let mic = ultar_audiod::inputs::node_of(&node, id);
+            NodeDevice::open(&mic.ok_or(std::io::ErrorKind::NotFound)?)
+                .map(|d| Box::new(d) as Box<dyn Device>)
+        }));
+    }
+    Ok(Some(engine))
 }
 
 fn main() -> ExitCode {

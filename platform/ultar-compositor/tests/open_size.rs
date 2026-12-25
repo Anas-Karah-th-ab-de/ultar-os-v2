@@ -140,3 +140,74 @@ fn a_window_with_its_own_header_opens_with_its_least_size_as_content() {
         assert_eq!(w.frame.y, (800 - ch) / 2);
     }
 }
+
+/// A program of another system draws its window in a size of its own, whatever it was offered: it lies in
+/// the middle for that size, as a whole on the screen – Notepad++ (1100 × 700) hung over the edge.
+#[test]
+fn a_window_that_brings_its_own_size_is_placed_for_it() {
+    for (w, h) in [(1100, 700), (320, 120)] {
+        let mut comp = compositor(test_config(), &[(1280, 800)]);
+        let mut a = Peer::hello(&mut comp);
+        let s = SurfaceId(1);
+        a.send(&Request::CreateSurface {
+            surface: s,
+            role: Role::Toplevel,
+        });
+        a.pump(&mut comp);
+        let offered = a.last_configure(s).expect("offered a size");
+        a.fill(&mut comp, s, offered.serial, (w, h), 0x336699);
+        a.pump(&mut comp);
+        let window = &comp.state.windows[0];
+        let (content, frame) = (window.content(), window.frame);
+        assert!(window.mapped);
+        assert_eq!((content.w, content.h), (w as i32, h as i32));
+        assert_eq!(frame.x, (1280 - frame.w) / 2, "in the middle: {frame:?}");
+        assert_eq!(frame.y, (800 - frame.h) / 2, "in the middle: {frame:?}");
+        assert!(frame.max_x() <= 1280 && frame.max_y() <= 800, "{frame:?}");
+    }
+}
+
+/// A question of the system is as large as its program says it needs, in the middle: half of a
+/// window, which it was before, cut off the answers on 1280 × 800 (QEMU) and on 1600 × 900 (two
+/// installed devices, 25.12.2026). It grows with a line more while it is shown, and never beyond
+/// the screen.
+#[test]
+fn a_system_dialog_is_as_large_as_its_question() {
+    for screen in [(1280, 800), (1600, 900), (1024, 768)] {
+        const DIALOG: u32 = 816;
+        let mut table = RightsTable::default();
+        table.grant(DIALOG, Rights::SYSTEM_DIALOG);
+        let config = Config {
+            rights: table,
+            ..test_config()
+        };
+        let mut comp = compositor(config, &[screen]);
+        let mut dialog = Peer::hello_as(&mut comp, DIALOG);
+        let s = SurfaceId(1);
+        dialog.send(&Request::CreateSurface {
+            surface: s,
+            role: Role::SystemDialog,
+        });
+        let (width, height) = (screen.0 as i32, screen.1 as i32);
+        for min in [(480, 430), (480, 471), (480, 200), (4000, 4000)] {
+            dialog.send(&Request::SetSizeLimits {
+                surface: s,
+                min,
+                max: (0, 0),
+            });
+            dialog.pump(&mut comp);
+            dialog.draw(&mut comp, s, 0xffffff);
+            dialog.pump(&mut comp);
+            let w = &comp.state.windows[0];
+            assert!(w.secure && w.mapped);
+            let (f, c) = (w.frame, w.content());
+            if min.0 > screen.0 {
+                assert_eq!((f.x, f.y, f.w, f.h), (0, 0, width, height));
+                continue;
+            }
+            assert_eq!((c.w as u32, c.h as u32), min, "{screen:?}");
+            let off = (f.x + f.w / 2 - width / 2, f.y + f.h / 2 - height / 2);
+            assert!(off.0.abs() <= 1 && off.1.abs() <= 1, "{screen:?}: {f:?}");
+        }
+    }
+}

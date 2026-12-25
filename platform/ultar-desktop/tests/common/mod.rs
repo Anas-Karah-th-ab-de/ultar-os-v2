@@ -42,6 +42,9 @@ pub fn window(id: u32, app: &str, title: &str, focused: bool) -> ShellWindow {
         unresponsive: false,
         output: OutputId(0),
         workspace: 0,
+        waiting: false,
+        on_top: false,
+        closing: false,
     }
 }
 
@@ -204,6 +207,7 @@ pub fn board_notes(d: &mut Desktop, lang: Lang) {
             timestamp_ms: BOARD_MS - 10_000,
             sender: format!("app.{app}"),
             post,
+            show: Default::default(),
         });
         d.notes.show_banner(id, BOARD_MS);
     }
@@ -514,9 +518,11 @@ impl Harness {
             modifiers: Modifiers::default(),
         });
         let consumed = r.consumed;
+        let focused = p.view.ui.focused();
+        let focused = focused.and_then(|n| p.view.target(n).cloned());
         self.dispatch_popup(r.actions);
         if !consumed {
-            let out = self.shell.on_popup_key(&key);
+            let out = self.shell.on_popup_key(&key, focused.as_ref());
             self.apply(out);
         }
     }

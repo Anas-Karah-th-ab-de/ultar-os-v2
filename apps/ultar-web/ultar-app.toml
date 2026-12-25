@@ -1,5 +1,5 @@
-# Ultar browser – app manifest (docs/APP-RULES.md §3). The PC image carries the full engine (WPE WebKit,
-# /usr/lib/ultar/web, docs/integration/wpe-engine.md); without it the browser shows pages with its reader engine.
+# Ultar browser – app manifest (docs/referenz/APP-REGELN.md §3). The PC image carries the full engine (WPE WebKit,
+# /usr/lib/ultar/web, docs/archiv/integration/wpe-engine.md); without it the browser shows pages with its reader engine.
 id          = "browser"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -22,6 +22,9 @@ optional    = []
 # http(s) links of other apps; a page's own files://… is not opened here
 schemes      = ["http", "https"]
 multi_window = true
+# the profile (history, cookies, passwords) belongs to one process: a link, or the wish for another
+# window, comes to the one that runs and gets a tab (launcher.opening, launcher.take_opening)
+running      = true
 
 [permissions]
 files       = ["downloads:rw"]
@@ -32,10 +35,19 @@ background  = true
 # notifications is asked in the system dialog, never in a dialog of the browser (OFFEN-PLAN 7.11)
 # launcher.pick: the file of a page's file field, chosen in the Files window (OFFEN-PLAN 2.10b)
 # launcher.save_*: "Save image as…" writes into the file the person chose
+# launcher.show_file: "Show in folder" of a download opens Files with the file selected
 # audio.play: the sound of pages
 # mesh.set_activity: the page in front, to continue it on another device (never of a private tab)
 # web: looking something up for the helper ([service] below)
-bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "audio.play", "web", "mesh.set_activity"]
+# launcher.take_opening: the link another app opened while the browser runs
+# launcher.show_file: "Show in folder" of a download – the launcher opens Files at a file that lies in an area the
+# browser has itself, and nothing else (no launcher.start here: that starts any app)
+# The browser (app id `browser`): sound and videos of pages go to the sound server's stream
+# socket for this identity; it plays media, it never records. A site's request for the camera,
+# the microphone, the location or notifications is asked in the system dialog
+# (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
+bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.take_opening", "launcher.show_file", "audio.play", "offers:web", "mesh.set_activity",
+               "hears:launcher.opening", "fd:launcher.save_begin"]
 # sound and videos of pages play through the sound server's stream socket
 # (/run/ultar/audio/app.browser.sock): no kernel right, the card belongs to ultar-audiod
 kernel      = []

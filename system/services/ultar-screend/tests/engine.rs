@@ -1,12 +1,12 @@
-//! A session of the source over a scripted screen: what is sent, how fast, what is injected
-//! and when.
+//! A session of the source over a scripted screen: what is sent, how fast, what is carried
+//! out and when.
 mod common;
 use common::{Fake, Shared};
 use std::collections::VecDeque;
+use std::time::Duration;
 use ultar_bus::messages::mesh_view::{Button, RemoteInput};
 use ultar_screend::diff::{Rect, BPP};
 use ultar_screend::engine::{Engine, Sink, Step};
-use ultar_screend::input::{Injector, Recorder};
 use ultar_screend::pace::{IDLE_MAX, MIN};
 use ultar_screend::screen::ScreenError;
 
@@ -14,48 +14,44 @@ use ultar_screend::screen::ScreenError;
 struct Mesh {
     taken: Vec<(Rect, Vec<u8>)>,
     refuse: bool,
+    /// So many rectangles find room until the other side has answered (`None`: always room).
+    room: Option<usize>,
     offered: usize,
+    sizes: Vec<(u32, u32)>,
+    over: bool,
 }
 
 impl Sink for Mesh {
+    fn size(&mut self, width: u32, height: u32) -> bool {
+        self.sizes.push((width, height));
+        !self.over
+    }
+
     fn picture(&mut self, rect: Rect, data: Vec<u8>) -> bool {
         self.offered += 1;
-        if self.refuse {
+        if self.refuse || self.room == Some(0) {
             return false;
         }
+        self.room = self.room.map(|n| n - 1);
         self.taken.push((rect, data));
         true
     }
 }
 
-type Rig = (
-    Engine<Fake, Injector<Recorder, Recorder>>,
-    Shared,
-    Recorder,
-    Recorder,
-);
-
-fn rig(w: u32, h: u32) -> Rig {
+fn rig(w: u32, h: u32) -> (Engine<Fake>, Shared) {
     let screen = Shared::new(w, h, 1);
-    let (p, k) = (Recorder::default(), Recorder::default());
-    let (pc, kc) = (p.clone(), k.clone());
-    let (engine, size) =
-        Engine::begin(Fake(screen.clone()), move |s| Injector::new(pc, kc, s)).unwrap();
+    let (engine, size) = Engine::begin(Fake(screen.clone())).unwrap();
     assert_eq!(size, (w, h));
-    (engine, screen, p, k)
+    (engine, screen)
 }
 
-fn look(
-    e: &mut Engine<Fake, Injector<Recorder, Recorder>>,
-    mesh: &mut Mesh,
-    input: &mut VecDeque<RemoteInput>,
-) -> Step {
+fn look(e: &mut Engine<Fake>, mesh: &mut Mesh, input: &mut VecDeque<RemoteInput>) -> Step {
     e.step(&mut || input.pop_front(), mesh)
 }
 
 #[test]
 fn the_first_look_sends_everything_then_only_what_changed() {
-    let (mut e, screen, _, _) = rig(200, 70);
+    let (mut e, screen) = rig(200, 70);
     let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
     assert_eq!(look(&mut e, &mut mesh, &mut input), Step::Wait(MIN));
     let sent: u32 = mesh.taken.iter().map(|(r, _)| r.w * r.h).sum();
@@ -91,7 +87,7 @@ fn the_first_look_sends_everything_then_only_what_changed() {
 
 #[test]
 fn a_slow_link_is_retried_not_buffered_and_the_rate_drops() {
-    let (mut e, screen, _, _) = rig(128, 64);
+    let (mut e, screen) = rig(128, 64);
     let (mut mesh, mut input) = (
         Mesh {
             refuse: true,
@@ -121,104 +117,93 @@ fn a_slow_link_is_retried_not_buffered_and_the_rate_drops() {
     let _ = screen;
 }
 
+/// A whole screen is more than the mesh keeps on its way, also on a fast link: it goes on at full
+/// speed as long as something is taken. Before, every look that did not get rid of everything
+/// doubled the wait, and the first picture of 1920 × 1080 took ten seconds (two installed
+/// devices, 25.12.2026).
 #[test]
-fn the_viewers_input_is_injected_in_order_after_the_screen_proved_unlocked() {
-    let (mut e, screen, p, k) = rig(64, 64);
+fn a_whole_screen_follows_at_full_speed_while_the_link_takes_some_of_it() {
+    let (mut e, _screen) = rig(1920, 1080);
     let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
-    input.push_back(RemoteInput::Move { x: 10, y: 20 });
-    input.push_back(RemoteInput::Button {
-        x: 10,
-        y: 20,
-        button: Button::Left,
-        down: true,
-    });
-    input.push_back(RemoteInput::Key {
-        code: 30,
-        down: true,
-    });
+    let (mut looks, mut time) = (0, Duration::ZERO);
+    loop {
+        mesh.room = Some(ultar_mesh::view::WINDOW as usize);
+        let Step::Wait(wait) = look(&mut e, &mut mesh, &mut input) else {
+            panic!("the session goes on");
+        };
+        looks += 1;
+        let sent: u32 = mesh.taken.iter().map(|(r, _)| r.w * r.h).sum();
+        if sent == 1920 * 1080 {
+            break;
+        }
+        assert_eq!(wait, MIN, "look {looks}");
+        time += wait;
+    }
+    assert!(time < Duration::from_secs(1), "{looks} looks, {time:?}");
+}
+
+const PRESS: RemoteInput = RemoteInput::Button {
+    x: 10,
+    y: 20,
+    button: Button::Left,
+    down: true,
+};
+const CTRL: RemoteInput = RemoteInput::Key {
+    code: 29,
+    down: true,
+};
+
+#[test]
+fn the_viewers_input_is_carried_out_in_order_with_the_next_picture() {
+    let (mut e, screen) = rig(64, 64);
+    let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
+    let typed = RemoteInput::Text { character: 'ش' };
+    let all = [RemoteInput::Move { x: 10, y: 20 }, PRESS, CTRL, typed];
+    input.extend(all);
     look(&mut e, &mut mesh, &mut input);
     assert!(input.is_empty());
-    assert_eq!(screen.gates(), 2, "begin and one look");
-    assert!(p.events().len() >= 6 && k.events().len() == 2);
-    let first = p.events()[0];
-    assert_eq!(first, (3, 0, 10), "the pointer is placed first");
+    assert_eq!(screen.looks(), 2, "begin and one look");
+    assert_eq!(screen.done(), all);
 }
 
 #[test]
-fn a_locked_screen_ends_the_session_and_nothing_is_injected() {
-    let (mut e, screen, p, k) = rig(64, 64);
+fn a_locked_screen_ends_the_session_and_nothing_is_carried_out() {
+    let (mut e, screen) = rig(64, 64);
     let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
+    input.push_back(CTRL);
     look(&mut e, &mut mesh, &mut input);
-    // A key is held when the lock comes.
-    input.push_back(RemoteInput::Key {
-        code: 29,
-        down: true,
-    });
-    look(&mut e, &mut mesh, &mut input);
-    assert!(input.is_empty());
-    let before = (p.events().len(), k.events().len());
     screen.fail_next(ScreenError::Locked);
-    input.push_back(RemoteInput::Key {
-        code: 31,
-        down: true,
-    });
-    input.push_back(RemoteInput::Button {
-        x: 1,
-        y: 1,
-        button: Button::Left,
-        down: true,
-    });
+    input.extend([PRESS, RemoteInput::Text { character: '1' }]);
     assert_eq!(look(&mut e, &mut mesh, &mut input), Step::Locked);
-    // Typing into the lock screen is impossible: the new events were not injected ...
+    // Typing into the lock screen is impossible: the new events were not carried out.
     assert_eq!(input.len(), 2, "still waiting, never applied");
-    assert_eq!(p.events().len(), before.0);
-    // ... and the key that was held was released.
-    assert!(k.events().contains(&(1, 29, 0)));
-    assert!(!k.events().contains(&(1, 31, 1)));
+    assert_eq!(screen.done(), [CTRL]);
 }
 
 #[test]
-fn a_gone_or_resized_screen_ends_the_session() {
-    let (mut e, screen, _, k) = rig(64, 64);
+fn a_screen_that_is_gone_ends_the_session() {
+    let (mut e, screen) = rig(64, 64);
     let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
     screen.fail_next(ScreenError::Gone);
     assert_eq!(look(&mut e, &mut mesh, &mut input), Step::Gone);
-    let (mut e, screen, _, _) = rig(64, 64);
-    screen.resize(128, 64);
-    assert_eq!(
-        look(&mut e, &mut mesh, &mut input),
-        Step::Gone,
-        "the viewer's picture size is fixed"
-    );
-    // Ending by hand releases what is held, too.
-    let (mut e, _, _, k2) = rig(64, 64);
-    input.push_back(RemoteInput::Key {
-        code: 42,
-        down: true,
-    });
-    look(&mut e, &mut mesh, &mut input);
-    e.finish(Step::Gone);
-    assert!(k2.events().contains(&(1, 42, 0)));
-    let _ = k;
 }
 
 #[test]
-fn the_person_in_front_changing_ends_the_session_and_releases_what_is_held() {
-    // the service ends the session on session.state (see seat.rs): the engine lets go of everything
-    let (mut e, _, p, k) = rig(64, 64);
+fn a_picture_of_a_new_size_is_announced_and_sent_whole() {
+    let (mut e, screen) = rig(64, 64);
     let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
-    input.push_back(RemoteInput::Key {
-        code: 42,
-        down: true,
-    });
-    input.push_back(RemoteInput::Button {
-        x: 3,
-        y: 3,
-        button: Button::Left,
-        down: true,
-    });
     look(&mut e, &mut mesh, &mut input);
-    assert_eq!(e.finish(Step::Locked), Step::Locked);
-    assert!(k.events().contains(&(1, 42, 0)), "key released");
-    assert!(p.events().contains(&(1, 0x110, 0)), "button released");
+    assert!(mesh.sizes.is_empty(), "the first size went out with begin");
+    mesh.taken.clear();
+    screen.resize(128, 70);
+    assert_eq!(look(&mut e, &mut mesh, &mut input), Step::Wait(MIN));
+    assert_eq!(mesh.sizes, [(128, 70)]);
+    let sent: u32 = mesh.taken.iter().map(|(r, _)| r.w * r.h).sum();
+    assert_eq!(sent, 128 * 70);
+    // the mesh says the session is over: nothing more is sent
+    mesh.taken.clear();
+    mesh.over = true;
+    screen.resize(64, 64);
+    assert_eq!(look(&mut e, &mut mesh, &mut input), Step::Gone);
+    assert!(mesh.taken.is_empty());
 }

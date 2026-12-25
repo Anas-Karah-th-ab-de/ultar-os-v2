@@ -8,6 +8,7 @@ use ultar_editor::app::Editor;
 use ultar_i18n::Lang;
 use ultar_ui::event::{Action, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
+use ultar_ui::snapshot::{render, Image};
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui};
 use ultar_ui::widgets::Label;
@@ -23,13 +24,28 @@ pub fn areas(name: &str) -> PathBuf {
 
 /// An Arabic editor window on `uri` (a new document without one).
 pub fn editor(uri: Option<&str>, areas: &Path) -> Editor {
-    let ui = Ui::new(
-        PaintEnv::new(Lang::Ar, ThemeKind::Dark),
-        InputMode::Pointer,
+    editor_in(
+        (Lang::Ar, ThemeKind::Dark),
         Size::new(900.0, 560.0),
-        ultar_editor::i18n::translator(Lang::Ar),
+        uri,
+        areas,
     )
-    .unwrap();
+}
+
+/// The same in another language and theme, `size` large; narrow ones are touched (a phone).
+pub fn editor_in(
+    (lang, theme): (Lang, ThemeKind),
+    size: Size,
+    uri: Option<&str>,
+    areas: &Path,
+) -> Editor {
+    let mode = if size.w < 600.0 {
+        InputMode::Touch
+    } else {
+        InputMode::Pointer
+    };
+    let env = PaintEnv::new(lang, theme);
+    let ui = Ui::new(env, mode, size, ultar_editor::i18n::translator(lang)).unwrap();
     let (doc, failed) = Editor::open(uri, areas);
     assert_eq!(failed, None);
     let mut e = Editor::new(ui, doc, areas.to_path_buf()).unwrap();
@@ -111,6 +127,18 @@ pub fn click_node(e: &mut Editor, id: NodeId) {
         e.pointer(ev).unwrap();
     }
     e.actions(actions).unwrap();
+}
+
+/// Paints the window; something is drawn, and with `$ULTAR_SHOTS` it is kept there as a picture.
+pub fn shot(e: &mut Editor, name: &str) {
+    e.ui.layout();
+    let image = Image::from_canvas(&render(&mut e.ui).unwrap());
+    let first = &image.rgba[..4];
+    assert!(image.rgba.chunks(4).any(|p| p != first), "{name}: nothing");
+    if let Ok(dir) = std::env::var("ULTAR_SHOTS") {
+        let png = image.encode_png().unwrap();
+        std::fs::write(Path::new(&dir).join(format!("{name}.png")), png).unwrap();
+    }
 }
 
 /// `true` while a question is open.

@@ -7,15 +7,20 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+pub mod clip;
+pub mod helper;
+pub mod sign;
 mod surface;
+pub mod talk;
 
 pub use surface::HostSurface;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
+use ultar_bus::IncomingRequest;
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
-use ultar_surface::proto::{Event, Request, SurfaceId};
+use ultar_surface::proto::{Event, Request, SurfaceId, TreeEvent};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers, PointerButton};
 use ultar_ui::geom::Size;
 use ultar_ui::ui::{NodeId, Ui};
@@ -68,6 +73,8 @@ pub enum HostEvent {
     /// The clipboard's text the program asked for ([`Host::read_clipboard`]); empty when there
     /// is none, or the compositor gave none.
     Clipboard(String),
+    /// A copy that was made, for the history: its type ([`clip::kept_type`]) and its content.
+    Copied(&'static str, Vec<u8>),
 }
 
 /// One connection and its surfaces.
@@ -78,16 +85,15 @@ pub struct Host<T: Tree> {
     started: Instant,
     serial: Option<u32>,
     caps_lock: bool,
-    /// Where a primary press began that no node took.
-    press: Option<(SurfaceId, ultar_ui::geom::Point)>,
+    press: Option<Press>,
     /// The kind of each surface's focused text field last told to the compositor.
     text_fields: BTreeMap<SurfaceId, u8>,
-    /// The clipboard's text as it arrives (`None`: not asked for).
-    reading: Option<Vec<u8>>,
+    /// The clipboard: what is read, what is offered.
+    clip: clip::Clip,
+    /// Who waits for the activation tokens on their way, in the order they were asked for: a
+    /// caller on the bus ([`Host::sign_for`]), else the program itself.
+    tokens: VecDeque<Option<IncomingRequest>>,
 }
-
-/// Longest clipboard text taken ([`Host::read_clipboard`]), in bytes; the rest is left out.
-pub const MAX_CLIPBOARD: usize = 64 * 1024;
 
 impl<T: Tree> std::fmt::Debug for Host<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -100,7 +106,8 @@ impl<T: Tree> std::fmt::Debug for Host<T> {
 impl<T: Tree> Host<T> {
     /// Connects (retrying while a restarting compositor comes back).
     pub fn connect(path: &Path, app_id: &str) -> Result<Host<T>, ClientError> {
-        let client = Client::connect_retry(path, app_id, 50, Duration::from_millis(100))?;
+        let mut client = Client::connect_retry(path, app_id, 50, Duration::from_millis(100))?;
+        client.tell_trees()?;
         Ok(Host::with_client(client))
     }
 
@@ -114,7 +121,8 @@ impl<T: Tree> Host<T> {
             caps_lock: false,
             press: None,
             text_fields: BTreeMap::new(),
-            reading: None,
+            clip: clip::Clip::default(),
+            tokens: VecDeque::new(),
         }
     }
 
@@ -143,6 +151,16 @@ impl<T: Tree> Host<T> {
         if let Some(s) = self.surfaces.get_mut(&id) {
             s.replace(view, fixed);
         }
+    }
+
+    /// Tells the compositor the least size of a window or dialog, in points: what it shows now
+    /// needs that much.
+    pub fn needs(&mut self, id: SurfaceId, size: (u32, u32)) -> Result<(), ClientError> {
+        self.client.send(&Request::SetSizeLimits {
+            surface: id,
+            min: size,
+            max: (0, 0),
+        })
     }
 
     /// Removes a surface.
@@ -183,44 +201,11 @@ impl<T: Tree> Host<T> {
         match self.serial {
             Some(serial) => {
                 self.client.send(&Request::RequestActivation { serial })?;
+                self.tokens.push_back(None);
                 Ok(true)
             }
             None => Ok(false),
         }
-    }
-
-    /// Asks for the clipboard's text for the program itself, for the person's last press or key;
-    /// it comes as [`HostEvent::Clipboard`]. `false`: nothing was pressed yet, or it is on its
-    /// way. Only for programs with the shell right: the compositor answers them with nothing
-    /// when the keyboard is elsewhere by now; another client would lose its connection.
-    pub fn read_clipboard(&mut self) -> Result<bool, ClientError> {
-        let Some(serial) = self.serial.filter(|_| self.reading.is_none()) else {
-            return Ok(false);
-        };
-        self.client.send(&Request::ReadSelection {
-            serial,
-            mime: ultar_surface::ui::TEXT_MIME.to_owned(),
-        })?;
-        self.reading = Some(Vec::new());
-        Ok(true)
-    }
-
-    /// Takes an answer to [`Host::read_clipboard`]; `None`: the event is none.
-    fn clipboard(&mut self, event: &Event) -> Option<Option<String>> {
-        let text = self.reading.as_mut()?;
-        match event {
-            Event::Data { data, last, .. } => {
-                let room = MAX_CLIPBOARD.saturating_sub(text.len());
-                text.extend_from_slice(&data[..data.len().min(room)]);
-                if !*last {
-                    return Some(None);
-                }
-            }
-            Event::TransferCancelled { .. } => text.clear(),
-            _ => return None,
-        }
-        let text = self.reading.take().unwrap_or_default();
-        Some(Some(String::from_utf8_lossy(&text).into_owned()))
     }
 
     /// Milliseconds since the host started (the trees' clock).
@@ -232,18 +217,18 @@ impl<T: Tree> Host<T> {
     /// clocks and draws.
     pub fn dispatch(&mut self, timeout: Option<Duration>) -> Result<Vec<HostEvent>, ClientError> {
         let now = self.now_ms();
-        let wake = self
-            .surfaces
-            .values()
-            .filter_map(|s| s.view.ui().next_wake())
-            .min()
-            .map(|w| Duration::from_millis(w.saturating_sub(now)));
-        let wait = match (timeout, wake) {
-            (Some(t), Some(w)) => Some(t.min(w)),
-            (t, w) => t.or(w),
-        };
+        let due = |at: u64| Duration::from_millis(at.saturating_sub(now));
+        let wakes = self.surfaces.values().flat_map(|s| {
+            let ui = s.view.ui().next_wake().map(due);
+            [ui, s.teller.wake()]
+        });
+        let wait = wakes.chain([timeout]).flatten().min();
         let mut out = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
+            // the clocks first: a finger that comes down now has not rested since the last event
+            let now = self.now_ms();
+            let trees = self.surfaces.values_mut().map(|s| s.view.ui_mut());
+            trees.for_each(|ui| ui.advance_to(now));
             self.handle(&event, &mut out)?;
         }
         let now = self.now_ms();
@@ -257,6 +242,7 @@ impl<T: Tree> Host<T> {
                     .map(|a| HostEvent::Action(*id, a)),
             );
         }
+        self.field_edits(&mut out)?;
         self.announce_text_fields()?;
         self.draw()?;
         Ok(out)
@@ -286,16 +272,22 @@ impl<T: Tree> Host<T> {
         Ok(())
     }
 
-    /// Paints every surface that changed.
+    /// Paints every surface that changed; before that the screen reader is told (once it is
+    /// painted nothing shows any more that it did).
     pub fn draw(&mut self) -> Result<(), ClientError> {
         for s in self.surfaces.values_mut() {
+            s.tell_tree(&mut self.client)?;
             s.draw(&mut self.client)?;
         }
         Ok(())
     }
 
-    /// Remembers the serial of the user's last press or key (activation tokens).
-    fn note_serial(&mut self, event: &Event) {
+    /// Remembers the serial of the user's last press, touch or key (activation tokens) and
+    /// whether Caps Lock was on at it.
+    fn note_press(&mut self, event: &Event) {
+        if let Event::Key { modifiers, .. } = event {
+            self.caps_lock = modifiers.has(ultar_surface::proto::Modifiers::CAPS_LOCK);
+        }
         if let Event::PointerButton {
             serial,
             pressed: true,
@@ -303,24 +295,30 @@ impl<T: Tree> Host<T> {
         }
         | Event::Key {
             serial, state: 1, ..
-        } = event
+        }
+        | Event::TouchDown { serial, .. }
+        | Event::ShellKey { serial, .. } = event
         {
             self.serial = Some(*serial);
         }
     }
 
-    fn handle(&mut self, event: &Event, out: &mut Vec<HostEvent>) -> Result<(), ClientError> {
-        if let Event::BufferReleased { .. } = event {
+    /// A buffer came back (`true`: the event was that): its window has it again.
+    fn released(&mut self, event: &Event) -> bool {
+        let released = matches!(event, Event::BufferReleased { .. });
+        released && {
             let _ = self.surfaces.values_mut().any(|s| s.window.handle(event));
+            true
+        }
+    }
+
+    fn handle(&mut self, event: &Event, out: &mut Vec<HostEvent>) -> Result<(), ClientError> {
+        if self.released(event) || self.handed_on(event) {
             return Ok(());
         }
-        if let Event::Key { modifiers, .. } = event {
-            self.caps_lock = modifiers.has(ultar_surface::proto::Modifiers::CAPS_LOCK);
-        }
         let target = surface_of(event);
-        self.note_serial(event);
-        if let Some(read) = self.clipboard(event) {
-            out.extend(read.map(HostEvent::Clipboard));
+        self.note_press(event);
+        if self.clipboard(event, out)? {
             return Ok(());
         }
         let Some(id) = target.filter(|id| self.surfaces.contains_key(id)) else {
@@ -334,6 +332,10 @@ impl<T: Tree> Host<T> {
             // Typed on the on-screen keyboard: into the focused field, like a paste.
             let actions = s.view.ui_mut().paste(text);
             out.extend(actions.into_iter().map(|a| HostEvent::Action(id, a)));
+            return Ok(());
+        }
+        if let Event::Tree(event) = event {
+            self.serial = s.teller.handle(event, s.view.ui_mut()).or(self.serial);
             return Ok(());
         }
         if s.window.handle(event) {
@@ -360,7 +362,8 @@ impl<T: Tree> Host<T> {
                 .into_iter()
                 .map(|a| HostEvent::Action(id, a)),
         );
-        let swipe = track_swipe(&mut self.press, id, &ui_event, response.consumed);
+        let taken = response.consumed || s.fingers() > 1;
+        let swipe = track_swipe(&mut self.press, id, &ui_event, taken);
         out.extend(swipe);
         if !response.consumed || matches!(ui_event, UiEvent::PointerDown { .. }) {
             unconsumed(id, s, ui_event, response.consumed, out);
@@ -369,30 +372,57 @@ impl<T: Tree> Host<T> {
     }
 }
 
+/// A primary press that no node took.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    surface: SurfaceId,
+    /// The finger; `None`: the pointer.
+    finger: Option<u64>,
+    /// Where it began.
+    start: ultar_ui::geom::Point,
+}
+
 /// Remembers where a primary press began that no node took, and reports the distance
-/// when it is released at least [`SWIPE_MIN`] away on the same surface.
+/// when the same finger (or the button) goes up at least [`SWIPE_MIN`] away on the same
+/// surface. `taken`: a node took it, or it is not the only finger (two are no swipe).
 fn track_swipe(
-    press: &mut Option<(SurfaceId, ultar_ui::geom::Point)>,
-    id: SurfaceId,
+    press: &mut Option<Press>,
+    surface: SurfaceId,
     event: &UiEvent,
-    consumed: bool,
+    taken: bool,
 ) -> Option<HostEvent> {
-    match *event {
+    let (finger, end) = match *event {
         UiEvent::PointerDown {
             pos,
             button: PointerButton::Primary,
         } => {
-            *press = (!consumed).then_some((id, pos));
-            None
+            *press = (!taken).then_some(Press {
+                surface,
+                finger: None,
+                start: pos,
+            });
+            return None;
         }
-        UiEvent::PointerUp { pos, .. } => {
-            let (from, start) = press.take()?;
-            let delta = ultar_ui::geom::Point::new(pos.x - start.x, pos.y - start.y);
-            (from == id && delta.x.abs().max(delta.y.abs()) >= SWIPE_MIN)
-                .then_some(HostEvent::Swipe(id, delta))
+        UiEvent::TouchDown { id, pos } => {
+            *press = (!taken).then_some(Press {
+                surface,
+                finger: Some(id),
+                start: pos,
+            });
+            return None;
         }
-        _ => None,
-    }
+        UiEvent::PointerUp { pos, .. } => (None, pos),
+        UiEvent::TouchUp { id, pos } => (Some(id), pos),
+        UiEvent::TouchCancel { .. } => {
+            *press = None;
+            return None;
+        }
+        _ => return None,
+    };
+    let began = press.take_if(|p| p.finger == finger)?;
+    let delta = ultar_ui::geom::Point::new(end.x - began.start.x, end.y - began.start.y);
+    (began.surface == surface && delta.x.abs().max(delta.y.abs()) >= SWIPE_MIN)
+        .then_some(HostEvent::Swipe(surface, delta))
 }
 
 /// The surface an event is for.
@@ -412,6 +442,7 @@ fn surface_of(event: &Event) -> Option<SurfaceId> {
         | Event::TouchUp { surface, .. }
         | Event::TouchCancel { surface }
         | Event::Text { surface, .. }
+        | Event::Tree(TreeEvent::Wanted { surface, .. } | TreeEvent::Act { surface, .. })
         | Event::CloseRequested { surface } => *surface,
         _ => return None,
     })
@@ -451,5 +482,71 @@ fn unconsumed<T: Tree>(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultar_ui::geom::Point;
+
+    const HOME: SurfaceId = SurfaceId(3);
+
+    fn down(id: u64, x: f32, y: f32) -> UiEvent {
+        UiEvent::TouchDown {
+            id,
+            pos: Point::new(x, y),
+        }
+    }
+
+    fn up(id: u64, x: f32, y: f32) -> UiEvent {
+        UiEvent::TouchUp {
+            id,
+            pos: Point::new(x, y),
+        }
+    }
+
+    /// The swipes of `events`, each with whether it is taken.
+    fn swipes(events: &[(UiEvent, bool)]) -> Vec<(f32, f32)> {
+        let mut press = None;
+        let mut found = Vec::new();
+        for (event, taken) in events {
+            match track_swipe(&mut press, HOME, event, *taken) {
+                Some(HostEvent::Swipe(id, delta)) => {
+                    assert_eq!(id, HOME);
+                    found.push((delta.x, delta.y));
+                }
+                Some(other) => panic!("{other:?}"),
+                None => {}
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_finger_swipes_as_the_pointer_does() {
+        let up_the_screen = [(down(4, 100.0, 500.0), false), (up(4, 104.0, 300.0), false)];
+        assert_eq!(swipes(&up_the_screen), [(4.0, -200.0)]);
+        let a_tap = [(down(4, 100.0, 500.0), false), (up(4, 104.0, 495.0), false)];
+        assert_eq!(swipes(&a_tap), []);
+        let on_a_button = [(down(4, 100.0, 500.0), true), (up(4, 100.0, 300.0), false)];
+        assert_eq!(swipes(&on_a_button), []);
+    }
+
+    #[test]
+    fn two_fingers_and_a_cancelled_touch_are_no_swipe() {
+        let two = [
+            (down(1, 100.0, 500.0), false),
+            (down(2, 200.0, 500.0), true),
+            (up(1, 100.0, 300.0), true),
+            (up(2, 200.0, 300.0), false),
+        ];
+        assert_eq!(swipes(&two), []);
+        let cancelled = [
+            (down(1, 100.0, 500.0), false),
+            (UiEvent::TouchCancel { id: 1 }, false),
+            (up(1, 100.0, 300.0), false),
+        ];
+        assert_eq!(swipes(&cancelled), []);
     }
 }

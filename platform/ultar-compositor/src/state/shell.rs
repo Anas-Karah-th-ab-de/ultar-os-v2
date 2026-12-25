@@ -41,10 +41,17 @@ pub struct ShellSession {
     pub(super) thumbs: std::collections::HashMap<ClientId, (u64, u32)>,
     /// Phone mode and the edge gesture under way.
     pub phone: super::phone::Phone,
+    /// The backgrounds and panels that stand on another display (`placed.rs`).
+    pub(super) on_output: std::collections::HashMap<SurfaceKey, ultar_surface::proto::OutputId>,
     /// Panels hidden in place and the work area the windows follow (`panel_hide.rs`).
     pub(super) hide: super::panel_hide::PanelHide,
     /// The recording marks the shell reported (`Request::SensorMarks`, `marks.rs`).
     pub(super) sensors: ultar_surface::proto::Sensors,
+    /// Places that wait for a window of their app (`places.rs`).
+    pub(super) expected: Vec<super::places::Expected>,
+    /// The helper's glow along the edges, and the popup that is its figure (`helper_sign.rs`).
+    pub(super) glow: ultar_surface::proto::Glow,
+    pub(super) figure: Option<SurfaceKey>,
 }
 
 impl ShellSession {
@@ -87,7 +94,16 @@ impl State {
         (w, h): (i32, i32),
     ) -> Option<Rect> {
         let base = self.layer_rect(parent)?;
-        let screen = self.layout.primary()?.logical_rect();
+        // (on the display its middle lies on: the menu of a window stands beside the window)
+        let middle = (
+            base.x.saturating_add(x).saturating_add(w / 2),
+            base.y.saturating_add(y).saturating_add(h / 2),
+        );
+        let screen = self
+            .layout
+            .output_at(middle.0, middle.1)
+            .or_else(|| self.layout.primary())?
+            .logical_rect();
         let (w, h) = (w.min(screen.w).max(1), h.min(screen.h).max(1));
         let cx = base
             .x
@@ -144,13 +160,16 @@ impl State {
     }
 
     /// A press on `hit` (None: on nothing): the shell keeps the keyboard
-    /// only while the user presses on its own surfaces.
+    /// only while the user presses on its own surfaces, or on the keys of the
+    /// on-screen keyboard, which types into them.
     pub(super) fn shell_press(&mut self, hit: Option<SurfaceKey>) {
         let Some(focus) = self.session.shell.focus else {
             return;
         };
+        let role = |k| self.surface(k).map(|s| s.role);
+        let typing = hit.and_then(role) == Some(Role::InputPanel);
         let own = hit.is_some_and(|k| k.client == focus.client && self.is_shell_surface(k));
-        if !own {
+        if !(own || typing) {
             self.drop_shell_focus();
         }
     }
@@ -214,7 +233,7 @@ impl State {
         sent
     }
 
-    fn send_shell_key(&mut self, code: u16) -> bool {
+    pub(super) fn send_shell_key(&mut self, code: u16) -> bool {
         let Some(client) = self.shell_client() else {
             return false;
         };
@@ -258,12 +277,7 @@ impl State {
         };
         let key = self.windows[i].key;
         match action {
-            WindowAction::Activate => {
-                self.reveal_window(i);
-                self.drop_shell_focus();
-                self.unminimize(i);
-                self.user_focus(key);
-            }
+            WindowAction::Activate => self.bring_forward(id),
             WindowAction::Minimize => self.set_window_state(i, WindowState::Minimized, None),
             // Phone mode: every window stays maximised.
             WindowAction::ToggleMaximize if self.session.shell.phone.on => {}
@@ -277,6 +291,9 @@ impl State {
                 self.set_window_state(i, state, None);
             }
             WindowAction::Close => self.request_close(key),
+            WindowAction::ToggleOnTop => self.toggle_on_top(i),
+            WindowAction::Move => self.hold_window(i, false),
+            WindowAction::Resize => self.hold_window(i, true),
         }
         Ok(())
     }
@@ -380,6 +397,9 @@ impl State {
                     unresponsive: w.unresponsive,
                     output: self.window_output(w.frame).unwrap_or_default(),
                     workspace: w.place.workspace,
+                    waiting: w.place.waiting,
+                    on_top: w.place.on_top,
+                    closing: self.now < w.place.closing_until,
                 }
             })
             .collect()
@@ -460,7 +480,7 @@ impl State {
         }
         if rights.contains(Rights::CLIPBOARD_BRIDGE) && self.session.locked {
             // The clipboard bridge holds another device's entry until the session is
-            // unlocked (docs/integration/mesh-clipboard.md, OFFEN-PLAN 6.10).
+            // unlocked (docs/archiv/integration/mesh-clipboard.md, OFFEN-PLAN 6.10).
             self.send(client, Event::SessionLocked { locked: true });
         }
     }
@@ -470,7 +490,11 @@ impl State {
         if self.session.shell.focus == Some(key) {
             self.session.shell.focus = None;
         }
-        if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+        if self.session.shell.figure == Some(key) {
+            self.session.shell.figure = None;
+        }
+        self.session.shell.on_output.remove(&key);
+        if self.takes_room(key) {
             self.panel_gone(key);
         }
     }

@@ -4,6 +4,15 @@
 use crate::service::system::{AppEntry, Drive, LocalUser};
 use ultar_bus::Text;
 
+/// What the Apps page waits for, or why it shows no app.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AppsView {
+    /// Why the apps could not be read.
+    pub error: Option<Text>,
+    /// The app whose permission the person is asked about in the system dialog.
+    pub asking: Option<String>,
+}
+
 /// What the three services reported, or why one could not be read.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MoreState {
@@ -26,8 +35,8 @@ pub struct MoreState {
     pub picture_pick: Option<(String, String)>,
     /// Installed apps with their permissions (launcher).
     pub apps: Vec<AppEntry>,
-    /// Why the apps could not be read.
-    pub apps_error: Option<Text>,
+    /// Why the apps could not be read, and the permission the person is asked about.
+    pub apps_view: AppsView,
     /// The default-app choices: (`apps.default.<kind>` key, the installed apps that declare
     /// the kind), from the launcher. The Settings page offers these instead of free text.
     pub candidates: Vec<(String, Vec<String>)>,
@@ -37,4 +46,6 @@ pub struct MoreState {
     pub drives_error: Option<Text>,
     /// Privacy & security: the overview and the change history.
     pub security: super::security::SecurityView,
+    /// Sharing › Developer access.
+    pub developer: super::developer::DeveloperView,
 }

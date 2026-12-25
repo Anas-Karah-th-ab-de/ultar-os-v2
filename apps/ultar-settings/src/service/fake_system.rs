@@ -1,10 +1,14 @@
 //! The fake account service, launcher and volume service of [`super::Fake`]: the Users,
 //! Apps and Storage pages of the tests.
 
+use super::super::app_test::AppTestPort;
+use super::super::ssh::{KeyChange, SshPort};
 use super::super::system::{AppEntry, Drive, LocalUser, SystemPort};
 use super::super::{PortError, PortResult};
 use super::Fake;
 use ultar_bus::messages::account_local::{PictureInfo, RemoveData, UserKind};
+use ultar_bus::messages::apptest::{Report, StartTest, Started, TestState};
+use ultar_bus::messages::ssh::{KeyInfo, SshState};
 
 impl Fake {
     /// Changes the users and answers them, as the account service does after a change.
@@ -29,7 +33,59 @@ fn local_user(name: &str, uid: u32) -> LocalUser {
     }
 }
 
+impl SshPort for Fake {
+    fn keys(&mut self) -> PortResult<(SshState, Vec<KeyInfo>)> {
+        self.0.borrow().system.accounts.ssh.list()
+    }
+
+    fn change(&mut self, change: KeyChange) -> PortResult<()> {
+        self.call(match &change {
+            KeyChange::Add(line) => format!("ssh.add_key {line}"),
+            KeyChange::Remove(f) => format!("ssh.remove_key {f}"),
+        })?;
+        self.0.borrow_mut().system.accounts.ssh.ask(change)
+    }
+
+    fn changed(&mut self) -> Option<PortResult<()>> {
+        self.0.borrow_mut().system.accounts.ssh.take()
+    }
+}
+
+impl AppTestPort for Fake {
+    fn report(&mut self) -> PortResult<Report> {
+        let report = self.0.borrow().system.accounts.app_test.report.clone();
+        report.ok_or(PortError::Unavailable)
+    }
+
+    fn told(&mut self) -> Option<TestState> {
+        self.0.borrow_mut().system.accounts.app_test.told.take()
+    }
+
+    fn start(&mut self, wish: StartTest) -> PortResult<()> {
+        let app = wish.apps.first().cloned().unwrap_or_default();
+        self.call(format!("apptest.start {} {}", app.address, app.ports))?;
+        self.0.borrow_mut().system.accounts.app_test.asked = Some(wish);
+        Ok(())
+    }
+
+    fn started(&mut self) -> Option<PortResult<Started>> {
+        self.0.borrow_mut().system.accounts.app_test.take()
+    }
+
+    fn stop(&mut self) -> PortResult<()> {
+        self.call("apptest.stop".into())
+    }
+}
+
 impl SystemPort for Fake {
+    fn ssh(&mut self) -> &mut dyn SshPort {
+        self
+    }
+
+    fn app_test(&mut self) -> &mut dyn AppTestPort {
+        self
+    }
+
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
         let users = self.0.borrow().system.users.clone();
         users.ok_or(PortError::Unavailable)
@@ -112,6 +168,10 @@ impl SystemPort for Fake {
         self.0.borrow().system.accounts.auto_login_possible
     }
 
+    fn users_told(&mut self) -> Option<Vec<LocalUser>> {
+        self.0.borrow_mut().system.accounts.told.take()
+    }
+
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
         let apps = self.0.borrow().system.apps.clone();
         apps.ok_or(PortError::Unavailable)
@@ -146,6 +206,27 @@ impl SystemPort for Fake {
             }
         }
         Ok(false)
+    }
+
+    fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()> {
+        self.call(format!("launcher.ask_right {app} {permission}"))?;
+        let asked = Some((app.to_owned(), permission.to_owned()));
+        self.0.borrow_mut().system.connect.rules.asked = asked;
+        Ok(())
+    }
+
+    fn app_asked(&mut self) -> Option<PortResult<crate::service::system::Answer>> {
+        let mut w = self.0.borrow_mut();
+        let rules = &mut w.system.connect.rules;
+        let reply = rules.answer?;
+        let (app, permission) = rules.asked.take()?;
+        let apps = w.system.apps.iter_mut().flatten();
+        for entry in apps.filter(|a| a.id == app) {
+            for p in entry.permissions.iter_mut().filter(|p| p.0 == permission) {
+                p.1 = reply.granted;
+            }
+        }
+        Some(Ok(reply))
     }
 
     fn drives(&mut self) -> PortResult<Vec<Drive>> {

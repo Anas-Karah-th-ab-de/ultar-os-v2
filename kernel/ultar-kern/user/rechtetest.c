@@ -8,6 +8,7 @@
  *                              not every right (SECURITY-AUDIT K-11); last line "RECHTETEST-INIT: ALLES OK"
  * Runs as a program started by the kernel: root, every right. */
 #define _GNU_SOURCE
+#include "rechtetest.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -41,16 +42,16 @@
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
 #define R_DEVICE_NODES 0x10000UL
-#define R_ALL 0x3ffffUL
+#define R_ALL 0x7ffffUL
 /* the set ultar-init starts with (Rights::INIT, kernel/ultar-kern/src/isolation/rights.rs) */
 #define R_INIT (R_ALL & ~R_LOAD_DRIVER)
 #define D "/tmp/rt"
 enum { ALICE = 1000, BOB = 2000, CAROL = 3000, STAFF = 100, OTHERS = 200 };
 
-static int fails;
+int fails;
 static const char *bin_dir = "/bin";
 
-static void say(const char *fmt, ...) {
+void say(const char *fmt, ...) {
     char b[512];
     va_list ap;
     va_start(ap, fmt);
@@ -60,13 +61,13 @@ static void say(const char *fmt, ...) {
     if (n > 0 && write(1, b, n) < 0) fails++;
 }
 
-static void check(const char *name, int ok) {
+void check(const char *name, int ok) {
     if (!ok) fails++;
     say("%s %s\n", ok ? "ok    " : "FEHLER", name);
 }
 
 /* the call must have failed with exactly this error */
-static void denied(const char *name, long r, int want) {
+void denied(const char *name, long r, int want) {
     int e = errno, ok = r == -1 && e == want;
     if (!ok) fails++;
     say("%s %s -> %s\n", ok ? "ok    " : "FEHLER", name, r == -1 ? strerror(e) : "angenommen");
@@ -75,7 +76,7 @@ static void denied(const char *name, long r, int want) {
 static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (*fn)(void));
 
 /* run fn as the given user without any right; its failed checks count here */
-static void as(uid_t uid, gid_t gid, gid_t extra, int (*fn)(void)) {
+void as(uid_t uid, gid_t gid, gid_t extra, int (*fn)(void)) {
     as_with(uid, gid, extra, 0, fn);
 }
 
@@ -96,21 +97,21 @@ static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (
     else if (WEXITSTATUS(st)) fails++;
 }
 
-static int mode_is(const char *path, mode_t mode, uid_t uid, gid_t gid) {
+int mode_is(const char *path, mode_t mode, uid_t uid, gid_t gid) {
     struct stat sb;
     if (lstat(path, &sb) != 0) return 0;
     if (sb.st_mode != mode || sb.st_uid != uid || sb.st_gid != gid) say("       (%s: Modus %o, Besitzer %d:%d)\n", path, sb.st_mode, sb.st_uid, sb.st_gid);
     return sb.st_mode == mode && sb.st_uid == uid && sb.st_gid == gid;
 }
 
-static int put_file(const char *path, const char *text, mode_t mode) {
+int put_file(const char *path, const char *text, mode_t mode) {
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) return -1;
     int ok = write(fd, text, strlen(text)) == (ssize_t)strlen(text);
     return close(fd) == 0 && ok ? 0 : -1;
 }
 
-static int file_is(const char *path, const char *text) {
+int file_is(const char *path, const char *text) {
     char b[64] = {0};
     int fd = open(path, O_RDONLY);
     if (fd < 0) return 0;
@@ -329,6 +330,15 @@ static void cell_root_tests(void) {
     chmod("/tmp/rt-n10", 0777);
     if (chown("/tmp/rt-n10/fremd", 1000, 1000) != 0 || chown("/tmp/rt-n10/fremd/geheim", 1000, 1000) != 0) check("Zellen-root N-10: Vorbereitung", 0);
     as_with(844, 844, 0, R_SET_ID | R_MOUNT | R_CELL_CHOWN, cell_root_only_on_own_mounts);
+    /* what the cell made here stays charged to it for as long as it exists, and a later test in the same
+     * start counts what ended cells left behind (`grenztest` in the self-test kernel) */
+    static const char *const made[] = {"eigen/f", "offen/neu", "fremd/geheim", "rootgeheim", "eigen", "offen", "fremd", "sicht"};
+    for (unsigned i = 0; i < sizeof made / sizeof *made; i++) {
+        char p[64];
+        snprintf(p, sizeof p, "/tmp/rt-n10/%s", made[i]);
+        if (unlink(p) != 0) rmdir(p);
+    }
+    check("Zellen-root N-10: aufgeräumt, nichts bleibt der beendeten Zelle angerechnet", rmdir("/tmp/rt-n10") == 0);
 }
 
 /* SECURITY-AUDIT V-15 (SA-3b): a window that bounds FILE_ADMIN as a whole – the developer access reads and
@@ -511,6 +521,14 @@ static int carol_in_group(void) {
     return fails;
 }
 
+/* files of the kernel that are root's alone: serial numbers, the key of this machine's TPM (7.17), the last stop */
+static int kernel_files_closed(void) {
+    denied("Fremder: Seriennummern des Kerns (/proc/ultar/ident)", open("/proc/ultar/ident", O_RDONLY), EACCES);
+    denied("Fremder: Schlüssel des TPM (/proc/ultar/ident_key)", open("/proc/ultar/ident_key", O_RDONLY), EACCES);
+    check("Fremder: … stat zeigt root und 0400", mode_is("/proc/ultar/ident_key", S_IFREG | 0400, 0, 0));
+    return fails;
+}
+
 /* uid 0 that has dropped the right FILE_ADMIN: no bypass, only what root owns */
 static int root_without_right(void) {
     prctl(PR_ULTAR_RIGHTS_DROP, R_FILE_ADMIN, 0, 0, 0);
@@ -535,6 +553,18 @@ static int tmpfs_modes(void) {
     check("tmpfs: Verknüpfung gehört dem Anleger, Modus 0777", symlink("ziel", "/tmp/s/l") == 0 && mode_is("/tmp/s/l", S_IFLNK | 0777, BOB, OTHERS));
     check("tmpfs: Datei und Verzeichnis im tmpfs tragen Modus und Besitzer", put_file("/tmp/s/f", "f", 0640) == 0 && mode_is("/tmp/s/f", S_IFREG | 0640, BOB, OTHERS) && mkdir("/tmp/s/d", 0750) == 0 && mode_is("/tmp/s/d", S_IFDIR | 0750, BOB, OTHERS));
     check("tmpfs: umbenennen behält Modus und Besitzer", rename("/tmp/s/f", "/tmp/s/g") == 0 && mode_is("/tmp/s/g", S_IFREG | 0640, BOB, OTHERS) && lstat("/tmp/s/f", &sb) == -1);
+    return fails;
+}
+
+/* a tmpfs belongs to who mounts it, unless the options say whose it is (Linux: fsuid, fsgid) */
+static int tmpfs_of_its_mounter(void) {
+    check("tmpfs: Benutzer mit dem Recht einzuhängen, eigener Namensraum", syscall(SYS_unshare, CLONE_NEWNS) == 0);
+    check("tmpfs: ohne Angabe gehört die Wurzel dem, der es einhängt", mount("tmpfs", "/tmp", "tmpfs", 0, NULL) == 0 && mode_is("/tmp", S_IFDIR | 0755, ALICE, STAFF));
+    check("tmpfs: er legt darin an", mkdir("/tmp/a", 0755) == 0 && put_file("/tmp/f", "f", 0600) == 0);
+    check("tmpfs: nur die Gruppe genannt", mount("tmpfs", "/tmp/a", "tmpfs", 0, "mode=1770,gid=12") == 0 && mode_is("/tmp/a", S_IFDIR | 01770, ALICE, 12) && umount2("/tmp/a", 0) == 0);
+    check("tmpfs: uid=0,gid=0 genannt: es gehört root", mount("tmpfs", "/tmp/a", "tmpfs", 0, "uid=0,gid=0") == 0 && mode_is("/tmp/a", S_IFDIR | 0755, 0, 0));
+    denied("tmpfs: darin legt der Einhängende nichts an", mkdir("/tmp/a/neu", 0755), EACCES);
+    denied("tmpfs: eine Kennung, die keine ist (-1)", mount("tmpfs", "/tmp", "tmpfs", 0, "uid=4294967295"), EINVAL);
     return fails;
 }
 
@@ -583,6 +613,7 @@ static void mode_tests(void) {
     as(ALICE, STAFF, 0, alice_files);
     as(BOB, OTHERS, 0, bob_is_kept_out);
     as(CAROL, 300, STAFF, carol_in_group);
+    as(BOB, OTHERS, 0, kernel_files_closed);
     shared_folder(D "/gemeinsam");
     check("root mit FILE_ADMIN: liest jede Datei, auch im Verzeichnis 0700", file_is(D "/geheim", "geheim") && file_is(D "/privat/drin", "drin"));
     check("root mit FILE_ADMIN: Programm ohne jedes x-Bit startet trotzdem nicht", chmod(D "/prog", 0644) == 0 && runs(D "/prog") == 77 && chmod(D "/prog", 0750) == 0);
@@ -607,6 +638,7 @@ static void mode_tests(void) {
     st = -1;
     waitpid(c, &st, 0);
     check("tmpfs: Prüfungen im eigenen Dateibaum liefen durch", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    as_with(ALICE, STAFF, 0, R_MOUNT, tmpfs_of_its_mounter);
 }
 
 /* ------------------------------------------------------------------ Unix sockets */
@@ -803,6 +835,7 @@ static int ext4_part(const char *dir) {
     char shared[128];
     snprintf(shared, sizeof shared, "%s/rt-gemeinsam", dir);
     shared_folder(shared);
+    links_of_apps(dir);
     say("RECHTETEST-EXT4: %s\n", fails == 0 ? "GESCHRIEBEN" : "SIEHE OBEN");
     for (;;) pause();
     return 0;
@@ -882,6 +915,38 @@ static void device_node_tests(void) {
     unlink(PLAIN);
 }
 
+/* files of the kernel for root alone: raw serial numbers, the last kernel stop, and the energy counters – how much
+ * energy the work of others takes tells what they compute (CVE-2020-8694). What the WLAN card hears tells where the
+ * machine is; through the second of its files root also commands it */
+#define WLAN "/sys/kernel/ultar/wlan"
+static const char *const ROOT_FILES[] = {"/proc/ultar/ident", "/proc/ultar/absturz", "/proc/ultar/energie",
+                                         "/proc/ultar/wlan", WLAN};
+enum { ROOT_FILES_N = sizeof ROOT_FILES / sizeof *ROOT_FILES };
+
+static int root_files_as_user(void) {
+    int f0 = fails;
+    for (int i = 0; i < ROOT_FILES_N; i++) denied(ROOT_FILES[i], open(ROOT_FILES[i], O_RDONLY), EACCES);
+    denied("WLAN-Karte steuern", open(WLAN, O_WRONLY), EACCES);
+    return fails != f0;
+}
+
+static void root_files(void) {
+    struct stat st;
+    char text[200] = "";
+    int modes = 1, fd = open("/proc/ultar/energie", O_RDONLY);
+    for (int i = 0; i < ROOT_FILES_N; i++) {
+        mode_t want = strcmp(ROOT_FILES[i], WLAN) ? 0400 : 0600;
+        modes &= stat(ROOT_FILES[i], &st) == 0 && (st.st_mode & 07777) == want && st.st_uid == 0;
+    }
+    check("Nur für root: Kennungen, letzter Kernstopp, Energiezähler und WLAN-Umgebung", modes);
+    if (fd >= 0 && read(fd, text, sizeof text - 1) < 0) text[0] = 0;
+    close(fd);
+    check("WLAN-Karte: root öffnet Übersicht und Steuerdatei",
+          close(open("/proc/ultar/wlan", O_RDONLY)) == 0 && close(open(WLAN, O_RDWR)) == 0);
+    check("Energiezähler: root liest Zahlen oder `nicht messbar`", !strncmp(text, "paket_mj ", 9) || !strcmp(text, "nicht messbar\n"));
+    as(1000, 1000, 0, root_files_as_user);
+}
+
 /* started as PID 1 (console command `init /bin/rechtetest`): the rights of ultar-init, also in
  * /proc/ultar/rechte, the missing right refused, and a child cannot have more */
 static int as_init(void) {
@@ -921,6 +986,7 @@ int main(int argc, char **argv) {
     window_tests();
     mode_tests();
     device_node_tests();
+    root_files();
     socket_tests();
     sync_tests();
     cleanup();

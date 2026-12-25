@@ -35,6 +35,7 @@ fn a_project_is_tested_built_and_refused_when_wrong() {
         areas: tmp.path().join("areas"),
         data: tmp.path().join("data"),
         rust,
+        cell: env!("CARGO_BIN_EXE_ultar-codewerk-zelle").into(),
     };
     let (ok, text) = act(&place, "code_start", &args(&[("name", "Einkaufsliste")]));
     assert!(ok, "{text}");

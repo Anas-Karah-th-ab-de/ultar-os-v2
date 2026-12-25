@@ -161,7 +161,7 @@ fn declares(core: &Core, app: &str, scheme: &str) -> bool {
 
 impl Launcher {
     /// Takes a settings change (read at start and on `settings.changed`): a default app,
-    /// the autostart list or the downloads clean-up ([`crate::clean`]). An invalid value
+    /// the autostart list or a clean-up ([`crate::clean`], [`crate::autoclean`]). An invalid value
     /// falls back to the default ([`Defaults`]).
     pub fn follow_setting(&self, key: &str, value: &SettingValue) {
         let mut core = lock(&self.core);
@@ -233,6 +233,11 @@ impl Launcher {
         }
         let fallback = kind.default_app();
         declares(&core, fallback, scheme).then(|| fallback.to_owned())
+    }
+
+    /// Whether the installed app `app` opens files (its manifest declares it).
+    pub(crate) fn opens_files(&self, app: &str) -> bool {
+        declares(&lock(&self.core), app, "files")
     }
 
     /// The installed apps that declare `kind` (their manifests list one of its schemes),

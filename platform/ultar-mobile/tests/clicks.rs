@@ -77,7 +77,7 @@ fn every_grid_app_is_reachable_through_the_pages() {
     }
     let mut a = app(Lang::En, ThemeKind::Dark, m);
     let grid: Vec<String> = a.model.grid_apps().iter().map(|g| g.id.clone()).collect();
-    let pages = a.model.page_count(ultar_mobile::view::per_page(PHONE.h));
+    let pages = a.model.page_count(a.per_page());
     assert!(pages >= 2);
     let mut seen = Vec::new();
     for p in 0..pages {
@@ -344,7 +344,7 @@ fn every_node_of_every_screen_can_be_tapped() {
     }
 }
 
-/// The mesh on the phone (docs/ui/mesh.md §2.5): the tile switches, its arrow and each recent
+/// The mesh on the phone (docs/archiv/ui/mesh.md §2.5): the tile switches, its arrow and each recent
 /// app continue on another device, a recent app held and swiped up does the same, the choice
 /// sends to the chosen device, and every answer becomes a notice in the status bar.
 #[test]
@@ -570,6 +570,7 @@ fn the_apps_windows_follow_the_shell() {
         title: "notes.txt".into(),
         minimized: false,
         focused,
+        waiting: false,
     };
     a.model.set_windows(vec![
         w(4, "org.ultar.files", false),

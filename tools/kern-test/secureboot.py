@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Secure Boot with own keys, TPM measurement and the loader's rollback floor in QEMU/OVMF
-(called by secureboot.sh; docs/integration/secure-boot.md, docs/integration/boot-ab.md).
+(called by secureboot.sh; docs/archiv/integration/secure-boot.md, docs/archiv/integration/boot-ab.md).
 
    secureboot.py <work dir> <uverity-mk> <keys dir>
    (work dir holds kernel.efi, kernel-lab.efi (verity-labor), loader-labor.efi, loader-release.efi, tpm-probe.efi,
@@ -114,12 +114,24 @@ def firmware_reset(img, text, ended):
     return False
 
 
+def overloaded(img, starts):
+    """Every start of `img` ended before the firmware wrote one character, so nothing of ours had run. On a computer with more
+    than twice as many ready processes as processors that is the computer (24.12.2026: load 57 on 16, three starts silent;
+    the same start passed 3 of 3 at load 16): said in the words tore.py knows, it runs the gate once more."""
+    load, cpus = os.getloadavg()[0], os.cpu_count() or 1
+    if load > 2 * cpus:
+        print(f"UMGEBUNG: {os.path.basename(os.path.dirname(img)) or img}: no character from the firmware in {starts} starts, "
+              f"load {load:.0f} on {cpus} processors")
+
+
 def boot(img, vars_, until, code=CODE, secure=False, timeout=300):
     """Starts `img` with the variable store `vars_` (written in place); returns the serial log."""
     for _ in range(3):
         text, ended = boot_once(img, vars_, until, code, secure, None, timeout)
         if not firmware_reset(img, text, ended):
             break
+    else:
+        overloaded(img, 3)
     return text
 
 
@@ -602,6 +614,8 @@ def tpm_boot(img, vars_, until, st, timeout=300):
             print("note  TPM: the firmware saw no TPM (swtpm did not answer, busy machine) - started once more")
             continue
         break
+    else:
+        overloaded(img, 5)
     return text
 
 
@@ -872,7 +886,7 @@ def cut_boot(img, vars_, st, cut, timeout=120):
 
 
 def floor_cut(vars_sb, loader_sb):
-    """The power goes between any two TPM commands of the loader (OFFEN-PLAN 7.26): the next start repairs what is
+    """The power goes between any two TPM commands of a start (OFFEN-PLAN 7.26, 7.17): the next start repairs what is
     half made, starts the confirmed kernel, and an older one is refused. Three starts that change the TPM: a new device
     whose first release is 9010 (the base is replaced, not counted up), the next release (increments), and an anchor
     whose counter was removed."""
@@ -894,7 +908,8 @@ def floor_cut(vars_sb, loader_sb):
     with tpmnv.Tpm(lost_st) as tp:
         tp.remove_one(tpmnv.COUNTER)
     for what, img, v0, st0, version, wanted in (
-            ("new device", img1, empty_v, empty_st, 9010, 9), ("next release", img2, used_v, used_st, 9012, 2),
+            # a new device: nine for the floor, three for the machine's own key (kernel, efi/idkey.rs)
+            ("new device", img1, empty_v, empty_st, 9010, 12), ("next release", img2, used_v, used_st, 9012, 2),
             ("counter removed", img2, lost_v, lost_st, 9012, 8)):
         floor_cut_at_each(what, img, imgo, v0, st0, version, wanted)
 

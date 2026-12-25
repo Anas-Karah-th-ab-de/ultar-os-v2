@@ -5,7 +5,8 @@
 //! recursion); a change of a cell throws away exactly the values that depend on it, directly
 //! or through other formulas, and nothing else. A cycle gives `#CIRC!` in its cells.
 
-use crate::sheet::{parse, Ast, Eval, Value, Workbook};
+use crate::sheet::{no_formula, parse, Ast, Eval, Value, Workbook};
+use crate::sheet_blocks::used;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -37,7 +38,8 @@ impl RangeDep {
 
 /// What a parsed formula reads.
 struct Parsed {
-    ast: Option<Rc<Ast>>,
+    /// The formula, or the error it shows when it is none.
+    ast: Result<Rc<Ast>, Value>,
     /// Single cells read.
     cells: Vec<Key>,
     /// Rectangles read.
@@ -74,6 +76,23 @@ fn walk(a: &Ast, wb: &Workbook, home: usize, p: &mut Parsed) {
             }
         }
         Ast::Num(_) | Ast::Str(_) | Ast::Bool(_) | Ast::Err(_) => {}
+    }
+}
+
+impl Parsed {
+    /// The formula `raw` (with or without its `=`) as it stands on the sheet `home`.
+    fn of(raw: &str, wb: &Workbook, home: usize) -> Parsed {
+        let formula = parse(raw.trim_start_matches('='));
+        let mut p = Parsed {
+            ast: formula.map(Rc::new).map_err(|e| no_formula(&e)),
+            cells: Vec::new(),
+            ranges: Vec::new(),
+            volatile: false,
+        };
+        if let Ok(a) = p.ast.clone() {
+            walk(&a, wb, home, &mut p);
+        }
+        p
     }
 }
 
@@ -136,6 +155,18 @@ impl Calc {
             .unwrap_or(Value::Empty)
     }
 
+    /// The value of a formula that stands in no cell, as it reads on `sheet`.
+    pub fn formula(&mut self, wb: &Workbook, sheet: usize, f: &str) -> Value {
+        let p = Parsed::of(f, wb, sheet);
+        for k in self.pending(wb, &p) {
+            self.ensure(wb, k);
+        }
+        match &p.ast {
+            Ok(a) => Eval::new(wb, self.now, &self.memo).ast((sheet, 0, 0), a),
+            Err(e) => e.clone(),
+        }
+    }
+
     /// Cells `cells` were changed: their values and every value that depends on them are
     /// thrown away (the formulas are read again from the workbook when needed).
     pub fn changed(&mut self, cells: &[Key]) {
@@ -181,19 +212,11 @@ impl Calc {
             return p.clone();
         }
         let raw = wb.sheets.get(k.0).map_or("", |s| s.get(k.1, k.2));
-        let mut p = Parsed {
-            ast: None,
-            cells: Vec::new(),
-            ranges: Vec::new(),
-            volatile: false,
-        };
-        if let Ok(a) = parse(raw.trim_start_matches('=')) {
-            walk(&a, wb, k.0, &mut p);
-            p.ast = Some(Rc::new(a));
-        }
+        let p = Parsed::of(raw, wb, k.0);
         for c in &p.cells {
+            // (a formula that names a cell twice does so in one go: thousands may read the same)
             let owners = self.readers.entry(*c).or_default();
-            if !owners.contains(&k) {
+            if owners.last() != Some(&k) {
                 owners.push(k);
             }
         }
@@ -232,17 +255,9 @@ impl Calc {
             let Some(sh) = wb.sheets.get(si) else {
                 continue;
             };
-            let (rows, _) = sh.extent();
-            let last = r1.min(rows.saturating_sub(1));
-            if r0 > last {
-                continue;
-            }
-            for (&(r, c), raw) in sh.cells.range((r0, 0)..=(last, u32::MAX)) {
-                if c >= c0 && c <= c1 && raw.starts_with('=') {
-                    let k = (si, r, c);
-                    if !self.memo.borrow().contains_key(&k) {
-                        out.push(k);
-                    }
+            for ((r, c), raw) in used(&sh.cells, (r0, c0), (r1, c1)) {
+                if raw.starts_with('=') && !self.memo.borrow().contains_key(&(si, r, c)) {
+                    out.push((si, r, c));
                 }
             }
         }
@@ -272,12 +287,12 @@ impl Calc {
                 continue;
             }
             let v = match &p.ast {
-                Some(a) => {
-                    let mut ev = Eval::new(wb, self.now, Some(&self.memo));
+                Ok(a) => {
+                    let mut ev = Eval::new(wb, self.now, &self.memo);
                     ev.visiting.insert(k);
-                    ev.ast(k.0, a)
+                    ev.ast(k, a)
                 }
-                None => Value::Err("#ERROR!".into()),
+                Err(e) => e.clone(),
             };
             self.calculated += 1;
             self.memo.borrow_mut().insert(k, v);

@@ -11,8 +11,8 @@ IOMMU-Puffer); die Lizenz der Vorlage verlangt den Hinweis unten in jeder Weiter
 | `gen-ide` (`gen_ide.rs`) | Redox `storage/ided` | MIT |
 | `gen-ac97` (`gen_ac97.rs`) | Redox `audio/ac97d` | MIT |
 
-| `ultar-intel-display` (`drivers/kernel/intel-display`), Kernteil `drivers/intel_display/` | Linux `i915`, nur Dateien unter MIT (`intel_cx0_phy.c`, `intel_cx0_phy_regs.h`, `intel_ddi_buf_trans.c`, `intel_vbt_defs.h`, `intel_hdmi.c`): Tabellen, Registerwerte, Reihenfolge | MIT, Intel |
-| `ultar-intel-gt` (`drivers/kernel/intel-gt`) | Linux `xe`, nur Dateien unter MIT (`xe_guc*.c`, `xe_lrc.c`, `xe_wa.c`, `abi/*.h`, `regs/*.h`, `xe_drm.h`), Mesa `genxml/gen125.xml` | MIT, Intel |
+| `ultar-intel-display` (`drivers/kernel/intel-display`), Kernteil `drivers/intel_display/` | Linux `i915`, nur Dateien unter MIT (`intel_cx0_phy.c`, `intel_cx0_phy_regs.h`, `intel_ddi_buf_trans.c`, `intel_vbt_defs.h`, `intel_hdmi.c`, `intel_audio.c`, `intel_audio_regs.h`, `intel_pps.c`, `intel_backlight.c`, `intel_display_power.c`, `intel_cdclk.c`): Tabellen, Registerwerte, Reihenfolge | MIT, Intel |
+| `ultar-intel-gt` (`drivers/kernel/intel-gt`) | Linux `xe`, nur Dateien unter MIT (`xe_guc*.c`, `xe_lrc.c`, `xe_wa.c`, `abi/*.h`, `regs/*.h`, `xe_drm.h`), Linux `i915` unter MIT (`gt/intel_workarounds.c`, `gt/intel_gt_regs.h`, `gt/intel_engine_regs.h`, `gt/intel_mocs.c`: Registerliste in `prime.rs`), Mesa `genxml/gen125.xml` | MIT, Intel |
 | `gen-ixgbe` (`gen_ixgbe.rs`) | FreeBSD ix(4), `ixgbe_type_e610.h`: Konstanten der ACI | BSD-3-Clause, Intel |
 
 Nur als Beschreibung der Hardware gelesen, kein Code übernommen: Intels Anleitungen zu AES-NI und den SHA-Befehlen (`krypto-ni`), Linux `ivpu` (GPL-2.0; NPU), `iwlwifi`/`iwlmld`

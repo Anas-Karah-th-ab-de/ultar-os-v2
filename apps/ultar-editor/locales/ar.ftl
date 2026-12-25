@@ -9,6 +9,24 @@ editor.undo = تراجع
 editor.redo = إعادة
 editor.status = سطر {line}، عمود {col}
 editor.saved = حُفظ «{name}»
+editor.saving = يجري حفظ «{name}» …
+editor.saving.close = يجري حفظ «{name}»، ثم يُغلق …
+editor.saving.many = {count ->
+    [zero] لا ملفات قيد الحفظ
+    [one] يجري حفظ ملف واحد …
+    [two] يجري حفظ ملفين …
+    [few] يجري حفظ {count} ملفات …
+    [many] يجري حفظ {count} ملفًا …
+   *[other] يجري حفظ {count} ملف …
+}
+editor.saving.many.close = {count ->
+    [zero] لا ملفات قيد الحفظ، ثم الإغلاق
+    [one] يجري حفظ ملف واحد، ثم الإغلاق …
+    [two] يجري حفظ ملفين، ثم الإغلاق …
+    [few] يجري حفظ {count} ملفات، ثم الإغلاق …
+    [many] يجري حفظ {count} ملفًا، ثم الإغلاق …
+   *[other] يجري حفظ {count} ملف، ثم الإغلاق …
+}
 editor.save_failed = تعذّر حفظ «{name}»: {reason}
 editor.open_failed = تعذّر فتح الملف: {reason}
 editor.too_big = الملف أكبر من أن يُفتح هنا (الحد {mb} ميغابايت)
@@ -39,13 +57,6 @@ editor.find.replace_all = استبدال الكل
 editor.find.replaced = تم الاستبدال: {n}
 editor.find.count = عدد النتائج: {n}
 editor.spell = الإملاء
-editor.spell.title = الإملاء
-editor.spell.unknown = ليست في القاموس: {word}
-editor.spell.no_suggestion = لا اقتراح
-editor.spell.ignore = تجاهل
-editor.spell.skip = تخطٍّ
-editor.spell.missing = لا قواميس مثبّتة
-editor.spell.done = انتهى التدقيق الإملائي
 editor.outside.title = تغيّر «{name}» منذ فتحه هنا
 editor.outside.message = كتب برنامج آخر هذا الملف بعد أن فُتح هنا. إن استبدلته ضاعت تغييراته؛ وإن حفظت نسخةً بقي كما هو.
 editor.outside.overwrite = استبدال الملف
@@ -59,5 +70,15 @@ editor.recover.message = وُجدت نسخة فيها تغييرات لم تُح
 editor.recover.ok = استعادة
 editor.recover.discard = تجاهل النسخة
 editor.recover.done = استُعيدت التغييرات غير المحفوظة
+
+# علامات التبويب والجلسة (اللوحة EditorTabs، OFFEN-PLAN 11.2)
+editor.tab.new = علامة تبويب جديدة
+editor.tab.close = إغلاق «{name}»
+editor.tab.all = كل علامات التبويب
+editor.tab.unsaved = {name}، غير محفوظ
+editor.tab.full = لا يمكن فتح أكثر من {n} مستنداً هنا في الوقت نفسه
+editor.ask.many.title = حفظ التغييرات؟
+editor.ask.many.save = حفظ الكل
+editor.session.gone = لم يُفتح من جديد: {names}
 
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

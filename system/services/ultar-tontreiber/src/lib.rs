@@ -109,6 +109,17 @@ impl Pos {
         (from, passed)
     }
 
+    /// The card stopped and begins at the start of its silent ring again: the places count on, a program never sees
+    /// them go back. What was queued is lost, what was not recorded is read as silence.
+    pub fn again(self) -> Pos {
+        let hw = self.hw.max(self.sw).next_multiple_of(RING as u64);
+        Pos {
+            last: 0,
+            hw,
+            sw: self.sw,
+        }
+    }
+
     /// Output: the program fell behind the card – where [`LEAD`] bytes of silence go before its
     /// sound continues.
     pub fn behind(&mut self) -> Option<usize> {
@@ -135,6 +146,17 @@ impl Pos {
     pub fn at(&self) -> usize {
         (self.sw % RING as u64) as usize
     }
+}
+
+/// Where the card is, in frames since the streams started (`Device::snd_position`): the place the
+/// next frame written gets (behind the card: [`LEAD`] in front of it), played, recorded, read.
+pub fn place(out: Pos, inn: Pos) -> [u64; 4] {
+    let next = if out.sw < out.hw {
+        out.hw + LEAD
+    } else {
+        out.sw
+    };
+    [next, out.hw, inn.hw, inn.sw].map(|bytes| bytes / 4)
 }
 
 /// Longest time the position of a running output stream may stand still: the card walks round its

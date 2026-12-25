@@ -63,7 +63,7 @@ pub(super) fn open(
         .sublabel(k("app.settings.wifi.join.remember.sub"));
     let remember = ui.add(id, remember)?;
     view.page.add(remember, Act::WifiRemember);
-    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End).wrap())?;
     let cancel = ui.add(row, Button::new(k("app.settings.cancel")))?;
     view.page.add(cancel, Act::DialogCancel);
     let ok = Button::new(k("app.settings.wifi.connect")).variant(ButtonVariant::Primary);

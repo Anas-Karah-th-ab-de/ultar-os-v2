@@ -10,9 +10,9 @@ use crate::rx;
 use crate::Band;
 
 #[path = "trace_data.rs"]
-mod trace;
+pub(crate) mod trace;
 
-fn hex(s: &str) -> Vec<u8> {
+pub(crate) fn hex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
@@ -24,7 +24,7 @@ fn fixed_configuration_commands_match_linux() {
     assert_eq!(cmd::bt_config(), hex(trace::BT));
     assert_eq!(cmd::soc_config(), hex(trace::SOC));
     assert_eq!(cmd::scan_config(3, 3), hex(trace::SCANCFG));
-    assert_eq!(cmd::mcc_update(*b"ZZ"), hex(trace::MCC));
+    assert_eq!(crate::regulatory::ask(crate::regulatory::WHATEVER, crate::regulatory::ASK), hex(trace::MCC));
 }
 
 #[test]
@@ -129,6 +129,17 @@ fn eapol_data_frame_becomes_ethernet() {
     assert_eq!(&eth[6..12], &AP);
     assert_eq!(&eth[12..14], &[0x88, 0x8e]);
     assert_eq!(eth[14], 2); // EAPOL version 2
+}
+
+#[test]
+fn a_frame_shorter_than_the_header_it_names_is_none() {
+    let mut p = vec![0u8; rx::MPDU_DESC_LEN + 24];
+    // 24 bytes of a QoS data frame, whose header has 26
+    (p[0], p[rx::MPDU_DESC_LEN]) = (24, 0x88);
+    assert!(rx::mpdu(&p).is_none());
+    // without QoS it is a whole header with nothing behind it
+    p[rx::MPDU_DESC_LEN] = 0x08;
+    assert_eq!(rx::mpdu(&p).map(|m| (m.header.len(), m.body.len())), Some((24, 0)));
 }
 
 #[test]
@@ -479,4 +490,18 @@ fn a_failed_vht_attempt_falls_back_and_a_working_fallback_keeps_it_off() {
     let off = t.after(false, true, Some(true));
     assert_eq!(off, Trust::Off);
     assert_eq!(off.after(true, false, Some(true)), Trust::Off);
+}
+
+#[test]
+fn the_own_element_says_whether_management_frames_are_protected() {
+    let psk = [48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
+    assert!(!frame::rsn_wants_mfp(&psk));
+    let mut eap = psk;
+    (eap[19], eap[20]) = (5, 0xc0);
+    assert!(frame::rsn_wants_mfp(&eap));
+    for n in 0..eap.len() - 2 {
+        assert!(!frame::rsn_wants_mfp(&eap[..n]), "cut off at {n}");
+    }
+    eap[8] = 200;
+    assert!(!frame::rsn_wants_mfp(&eap), "a count that lies");
 }

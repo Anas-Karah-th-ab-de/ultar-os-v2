@@ -27,7 +27,16 @@ desk.bar.date = {weekday} {day} {month}
 desk.bar.overview = نظرة عامة
 desk.bar.quick = الإعدادات السريعة
 desk.bar.running = {app} (يعمل)
+desk.bar.waiting = {app} (يعمل، وتنتظر نافذة جديدة)
 desk.bar.search = بحث
+desk.bar.more_drives = {count ->
+    [zero] لا أقراص أخرى
+    [one] قرص آخر
+    [two] قرصان آخران
+    [few] {count} أقراص أخرى
+    [many] {count} قرصاً آخر
+   *[other] {count} قرص آخر
+}
 desk.bar.trash = سلة المحذوفات
 desk.cal.clear = مسح الكل
 desk.cal.day = {day} {month}
@@ -50,6 +59,7 @@ desk.cal.notes = الإشعارات
 desk.cal.prev = الشهر السابق
 desk.cal.title = {month} {year}
 desk.cal.undo = تراجع عن المسح
+desk.cal.unread = تعذّرت قراءة المواعيد
 desk.cmd.display_mode = وضع العرض
 desk.cmd.display_mode.words = شاشة عرض تكرار توسيع
 desk.cmd.lock = قفل الشاشة
@@ -86,22 +96,15 @@ desk.month.bar.6 = حزيران
 desk.month.bar.7 = تموز
 desk.month.bar.8 = آب
 desk.month.bar.9 = أيلول
-desk.month.long.1 = كانون الثاني
-desk.month.long.10 = تشرين الأول
-desk.month.long.11 = تشرين الثاني
-desk.month.long.12 = كانون الأول
-desk.month.long.2 = شباط
-desk.month.long.3 = آذار
-desk.month.long.4 = نيسان
-desk.month.long.5 = أيار
-desk.month.long.6 = حزيران
-desk.month.long.7 = تموز
-desk.month.long.8 = آب
-desk.month.long.9 = أيلول
 desk.note.app.power = الطاقة
 desk.note.app.update = التحديثات
 desk.note.app.volumed = التخزين
+desk.note.app.devd = الأجهزة الموصولة
 desk.note.app.session = الجلسة
+desk.note.app.helper = المساعد
+desk.note.app.mesh = الترابط
+desk.note.app.account = حساب Ultar
+desk.note.app.modeld = النموذج اللغوي
 desk.note.apps.available = تحديثات متاحة للتطبيقات: {arg0}
 desk.note.apps.keep-data = بياناتك في التطبيقات تبقى كما هي.
 desk.note.office.link-copied = تم نسخ عنوان الارتباط. الصقه في المتصفح.
@@ -115,11 +118,18 @@ desk.note.apps.show = عرض
 desk.note.apps.update = تحديث
 desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
+desk.note.backup.overdue = أيام منذ آخر نسخ احتياطي: {arg0}
+desk.note.backup.connect = صِل القرص {arg0} فيبدأ النسخ تلقائيًا.
+desk.note.backup.failed = لم ينجح النسخ الاحتياطي
+desk.note.backup.full = القرص ممتلئ.
+desk.note.backup.why = يبيّن تطبيق النسخ الاحتياطي السبب.
+desk.note.backup.open = فتح
 desk.note.important = مهم
 desk.note.now = الآن
 desk.note.update.available = يتوفر تحديث للنظام
 desk.note.update.restart = أعد تشغيل الجهاز لإكمال التحديث
 desk.note.update.usb = عُثر على تحديث على قرص
+desk.note.update.usb.body_plain = ثبّته من «الإعدادات › التحديثات»
 desk.note.update.usb.body = ثبّته من «الإعدادات › التحديثات» ({arg0})
 desk.note.verbatim = {arg0}
 desk.ov.calc = = {value}
@@ -141,11 +151,25 @@ desk.ov.search = اكتب للبحث في التطبيقات والإعدادا�
 desk.ov.window = {app}: {title}
 desk.ov.workspace = مساحة العمل {n}
 desk.ov.workspaces = مساحات العمل
+desk.leave.cancel = إلغاء
+desk.leave.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
+desk.leave.sign_out.title = تسجيل الخروج؟
+desk.leave.switch_user.title = تبديل المستخدم؟
+desk.leave.text = ستُغلق هذه التطبيقات. التطبيق الذي فيه عمل غير محفوظ يسأل أولاً.
 desk.power.balanced = متوازن
 desk.power.off = إيقاف التشغيل
 desk.power.performance = الأداء
 desk.power.restart = إعادة التشغيل
 desk.power.saver = توفير الطاقة
+desk.power.saves_itself = يوفّر تلقائيًا
+desk.power.saves_itself.why = البطارية ضعيفة، لذلك يوفّر الجهاز الطاقة تلقائيًا حتى يُوصَل بالكهرباء.
 desk.power.sign_out = تسجيل الخروج
 desk.power.suspend = السكون
 desk.power.switch_user = تبديل المستخدم
@@ -237,6 +261,13 @@ dialog.auth.password = كلمة مرور {user}
 dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
+dialog.consent.title = هل تسمح بذلك؟
+dialog.owner.title = هل كنت أنت؟
+dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
+dialog.owner.pin = الرمز PIN لـ {user}
+dialog.owner.nobody = لا يوجد مستخدم مسجّل الدخول يمكن سؤاله.
+dialog.owner.wrong = الرمز PIN غير صحيح.
+dialog.owner.wait = الرمز PIN غير صحيح. حاول مجدداً بعد {seconds} ث.
 dialog.deny = رفض
 dialog.allow = السماح
 dialog.deny_video_silent = عدم السماح: فيديو بلا صوت
@@ -249,13 +280,25 @@ dialog.keep.mode.single = شاشة واحدة
 dialog.keep.more = أحتاج وقتاً أكثر
 dialog.keep.revert = تراجع
 dialog.keep.text = تغيّر وضع العرض إلى «{mode}». إن لم تختر، يعود الوضع السابق.
-dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
+dialog.keep.timer = { $seconds ->
+    [zero] تُلغى الآن
+    [one] تُلغى تلقائياً خلال ثانية واحدة
+    [two] تُلغى تلقائياً خلال ثانيتين
+    [few] تُلغى تلقائياً خلال { $seconds } ثوانٍ
+    [many] تُلغى تلقائياً خلال { $seconds } ثانية
+   *[other] تُلغى تلقائياً خلال { $seconds } ثانية
+}
 dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 dialog.permission.background = العمل في الخلفية
 dialog.permission.call_share = سيرى {arg0} شاشتك ما دامت المشاركة قائمة.
 dialog.permission.video_sound = تسجيل الصوت مع الفيديو. يظهر مؤشّر الميكروفون ما دام التسجيل جارياً، ويمكنك تغيير ذلك في الإعدادات › التطبيقات.
 dialog.permission.camera = الكاميرا
 dialog.permission.contacts = جهات الاتصال
+dialog.permission.local_network = الأجهزة في شبكتك المنزلية
+dialog.permission.capture = ما يظهر على الشاشة
+dialog.permission.overlay = الظهور فوق النوافذ الأخرى
+dialog.permission.window_header = رأس نافذة خاص به
+dialog.permission.settings = شغّلتَ هذا الإذن في الإعدادات. يمكنك إيقافه هناك في أي وقت.
 dialog.permission.files = الملفات خارج مجلده
 dialog.permission.location = الموقع
 dialog.permission.microphone = الميكروفون
@@ -264,9 +307,11 @@ dialog.permission.notifications = الإشعارات
 dialog.permission.phone = الهاتف
 dialog.permission.screen_share = مشاركة الشاشة
 dialog.permission.site = يطلب موقع {arg0} ذلك. القرار للموقع داخل المتصفح فقط.
+dialog.permission.local_site = يريد المتصفح فتح {arg0} في شبكتك المنزلية. يسري خيار «مرة واحدة» حتى إغلاق المتصفح. وتبقى صفحات الإنترنت غير قادرة على الوصول إلى شبكتك المنزلية.
 dialog.permission.text = يطلب التطبيق هذا الإذن. يمكنك تغيير القرار لاحقاً في الإعدادات.
 dialog.permission.title = السماح لـ «{app}» باستخدام {what}؟
 dialog.system = النظام
+dialog.made_here = {app} (صُنع على هذا الجهاز)
 lock.access = تسهيلات الاستخدام
 lock.access.large_text = نص كبير
 lock.access.high_contrast = تباين عالٍ
@@ -285,9 +330,10 @@ lock.emergency.empty = لا توجد تفاصيل طوارئ محفوظة بعد
 lock.emergency.failed = تعذّر إجراء المكالمة: لا توجد خدمة هاتف.
 lock.emergency.medical = التفاصيل الطبية
 lock.emergency.phone = هاتف جهة الاتصال
+lock.error.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 lock.error.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 lock.error.no_user = لا يوجد مستخدم على هذا الجهاز.
-lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
 lock.error.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 lock.error.unavailable = لا يمكن تسجيل الدخول: ملف الحسابات تالف.
 lock.error.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
@@ -297,7 +343,16 @@ lock.media.next = المقطع التالي
 lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
+lock.name = اسم المستخدم
 lock.notes = الإشعارات
+lock.notes_count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 lock.notes_hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي
@@ -306,6 +361,8 @@ lock.notes_hidden = {count ->
     [many] {count} إشعارًا · المحتوى مخفي
    *[other] {count} إشعار · المحتوى مخفي
 }
+lock.opening = يجري تجهيز الملفات …
+lock.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 lock.password = كلمة مرور {user}
 lock.password.hint = كلمة المرور
 lock.pin = الرمز PIN لـ {user}
@@ -316,7 +373,6 @@ lock.reason.no_emergency = غير متاح: خدمة الطوارئ غير مو�
 lock.reason.no_media = غير متاح: خدمة الوسائط غير موجودة بعد
 lock.reason.no_power = غير متاح: خدمة الطاقة غير موجودة بعد
 lock.reason.no_settings = غير متاح: خدمة الإعدادات لا تجيب
-lock.reason.other_user = لا يمكن لمستخدم آخر الدخول إلى جلسة مقفلة؛ تبديل المستخدم غير متاح بعد.
 lock.submit = تسجيل الدخول
 lock.unlock = فتح القفل
 lock.use_password = استخدام كلمة المرور
@@ -329,15 +385,15 @@ desk.launch.refused.body = لا يستطيع التطبيق فتح هذا الم
 desk.media.title = تم توصيل محرك أقراص قابل للإزالة
 desk.media.body = «{arg0}» جاهز للفتح.
 desk.media.open = فتح
-desk.drive.usb = ذاكرة USB بسعة {size}
-desk.drive.usb.plain = ذاكرة USB
-desk.drive.card = بطاقة ذاكرة بسعة {size}
-desk.drive.card.plain = بطاقة ذاكرة
-desk.drive.disk = قرص بسعة {size}
-desk.drive.disk.plain = قرص
 desk.qs.wired.open = إعدادات الشبكة
 desk.reason.workspaces_full = غير متاح: بلغ عدد مساحات العمل حدّه (8)
 desk.menu.eject = إخراج
+desk.settings.unsaved = لم تُحفَظ الإعدادات
+desk.settings.unsaved.body = تسري تغييراتك الآن، لكن تعذّرت كتابتها على القرص، وقد تضيع عند إعادة التشغيل. حرّر مساحة على القرص؛ يعيد النظام المحاولة من تلقاء نفسه.
+desk.leave.open = ما زالت نوافذ مفتوحة
+desk.leave.open.body = قد تكون فيها تغييرات غير محفوظة: {arg0}. احفظها أو أغلق النوافذ، ثم يُنفَّذ طلبك من تلقاء نفسه.
+desk.leave.stay = البقاء
+desk.leave.anyway = المتابعة على أي حال
 desk.service.failed = تعذّر تنفيذ الطلب
 desk.service.failed.body = لم تستطع خدمة النظام تنفيذ ذلك الآن (لا يوجد جهاز، أو أنه مشغول، أو أنه غير مدعوم).
 desk.service.shot_saved = حُفظت لقطة الشاشة
@@ -358,6 +414,11 @@ dialog.print.add = إضافة
 dialog.print.title = يريد {app} طباعة «{document}»
 dialog.print.text = الطابعة: {printer} ({address}). الصفحات: {pages}، النسخ: {copies}.
 dialog.print.print = طباعة
+dialog.print.key_title = تعرّف «{printer}» نفسها بهوية تختلف عن السابق
+dialog.print.key_text = للطابعة على العنوان {address} مفتاح غير الذي كان عند إضافتها. هذا طبيعي بعد إعادة ضبطها أو استبدالها، لكنه قد يكون جهازًا غريبًا. لم يُرسل شيء حتى الآن.
+dialog.print.trust = الوثوق بالمفتاح الجديد
+dialog.print.open_title = غير مشفّر
+dialog.print.open_text = لا تستطيع هذه الطابعة التشفير. قد تقرأ أجهزة أخرى في شبكتك ما يُرسل.
 dialog.bt.pair = إقران
 dialog.bt.compare = هل يعرض {name} هذا الرقم؟
 dialog.bt.yes = نعم
@@ -370,6 +431,7 @@ dialog.handoff.text = يريد جهازك {name} أن تكمل هنا ما كن�
 dialog.handoff.file = استلام ملف من {name}؟
 dialog.handoff.file.text = يريد جهازك {name} أن يرسل إليك هذا الملف. لا يُحفظ شيء قبل قبولك.
 dialog.handoff.same_place = يُفتح في الموضع نفسه
+dialog.handoff.draft = مسودة: لم تُحفظ التغييرات على {name} بعد.
 dialog.handoff.paired = جهاز مقترن
 dialog.handoff.encrypted = مشفّر من طرف إلى طرف
 dialog.handoff.system = سؤال من النظام · يُرفض تلقائياً إن لم تُجب خلال دقيقة
@@ -435,7 +497,7 @@ desk.vpn.none = غير مُعدّ – اضغط للإعداد
 desk.vpn.empty = لا توجد اتصالات VPN. استورد ملف WireGuard (.conf) من الإعدادات.
 desk.vpn.settings = إعدادات VPN
 
-## الترابط: المتابعة على جهاز آخر (docs/ui/mesh.md §2.5, §2.6)
+## الترابط: المتابعة على جهاز آخر (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = المتابعة على جهاز آخر…
 desk.mesh.choose = المتابعة على
 desk.mesh.dialog.title = المتابعة على جهاز آخر
@@ -457,7 +519,7 @@ desk.mesh.toast.received = وصل «{ $title }» من { $name }.
 desk.mesh.toast.no_target = لا جهاز يستطيع الاستلام الآن. الأجهزة المقترنة غير متصلة، أو لا تحفظ ملفات.
 desk.mesh.toast.no_activity = لا شيء في الواجهة يمكن متابعته. افتح ملفاً أو صفحة في تطبيق يدعم المتابعة.
 
-## المساعد في بحث النظرة العامة (docs/integration/ultar-agentd.md)
+## المساعد في بحث النظرة العامة (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = المساعد
 desk.helper.ask = اسأل المساعد: { $text }
 desk.helper.title = المساعد
@@ -477,6 +539,7 @@ desk.helper.suggest.open = افتح الإعدادات
 desk.helper.suggest.battery = كم بقي من شحن البطارية؟
 desk.helper.suggest.dark = فعّل النمط الداكن
 desk.helper.thinking = يفكّر…
+desk.helper.thinking.loading = يجري تحميل نموذج اللغة، ثم يفكّر…
 desk.helper.off = المساعد متوقف
 desk.helper.off.text = شغّله من الإعدادات. هناك تحدد أيضًا ما يُسمح له بالوصول إليه.
 desk.helper.off.open = فتح الإعدادات › المساعد
@@ -484,6 +547,7 @@ desk.helper.waiting = النظام يسألك الآن في نافذته
 desk.helper.waiting.text = دون تأكيدك لا يحدث شيء.
 desk.helper.waiting.dialog = يعرض النظام في إطاره ما سيحدث بالضبط.
 desk.helper.brain.local = محليًا · على هذا الجهاز
+desk.helper.brain.loading = يجري تحميل النموذج…
 desk.helper.brain.mesh = عبر جهاز الترابط { $device }
 desk.helper.brain.cloud = السحابة · شغّلتها بنفسك
 desk.helper.brain.minimal = أوامر ثابتة فقط
@@ -534,6 +598,9 @@ desk.helper.incognito.off = التخفّي
 desk.helper.incognito.note = التخفّي: لا يُحفظ شيء من أسئلتك، والمساعد لا يرى الشاشة.
 desk.helper.needs_you = المساعد ينتظرك
 desk.helper.needs_you.body = النظام يسألك في نافذته الخاصة. لا يحدث شيء دون تأكيدك.
+desk.helper.suggestion = اقتراح
+desk.helper.suggestion.no = ليس الآن
+desk.helper.suggestion.yes = نفّذ
 
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء
@@ -541,26 +608,51 @@ volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. �
 accountd.remote.ring.title = يجري البحث عن هذا الجهاز
 accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
 accountd.remote.message.title = رسالة من مالك هذا الجهاز
+volumed.drive.title_plain = تم توصيل قرص
 volumed.drive.title = تم توصيل محرك الأقراص "{arg0}"
+volumed.unlock.title = لم يُفتح القرص
+volumed.unlock.password = كانت كلمة المرور خاطئة عدة مرات. للمحاولة من جديد افتح قفل القرص في «الأقراص».
+volumed.unlock.unsupported = هو مشفّر بطريقة لا يعرفها ألتار.
+volumed.unlock.memory = يحتاج فتح تشفيره إلى ذاكرة أكثر من المتاح الآن.
+volumed.unlock.no_files = كلمة المرور صحيحة، لكن القرص لا يحوي نظام ملفات يعرفه ألتار.
+volumed.unlock.gone = أُخرج القرص أو لا يمكن قراءته.
+volumed.format.done.title_plain = تمت تهيئة القرص
 volumed.format.done.title = تمت تهيئة محرك الأقراص "{arg0}"
 volumed.format.done.body = هو فارغ وجاهز للاستخدام.
+volumed.format.failed.title_plain = تعذّرت تهيئة القرص
 volumed.format.failed.title = تعذّرت تهيئة محرك الأقراص "{arg0}"
 volumed.format.failed.body = قد يكون محميًا من الكتابة أو تالفًا أو أُخرج. محتواه القديم لم يعد مقروءًا.
+volumed.disk.erased.title = تم محو القرص
+volumed.disk.erased.body = هو فارغ. يمكن الآن إنشاء أقسام عليه في «الأقراص».
+volumed.disk.in_use.title = لم يتغير القرص
+volumed.disk.in_use.body = ما زال أحد ملفاته مفتوحاً. أغلق البرامج التي تستخدمه ثم حاول مجدداً.
+volumed.disk.failed.title = تعذّر تغيير القرص
+volumed.disk.failed.body = قد يكون تالفاً أو أُخرج أو تغيّر في هذه الأثناء. تحقق منه في «الأقراص».
 volumed.drive.body = ضمّه لفتح ملفاته.
 volumed.drive.mount = ضمّ
 desk.mesh.list.empty = لا توجد أجهزة مقترنة
 desk.mesh.list.here = متصل
 desk.mesh.list.devices = الأجهزة المقترنة
+devd.external.title = يريد «{arg0}» وصولاً مباشراً
+devd.external.title.unnamed = يريد جهاز على منفذ USB-C وصولاً مباشراً
+devd.external.body = بذلك تعمل الأقراص والشبكة والبطاقات في هذا الجهاز بكامل سرعتها. اسمح به فقط إذا كان الجهاز لك.
+devd.external.allow = سماح
+devd.external.deny = عدم السماح
 desk.note.screend = {arg0} يشاهد هذه الشاشة
 desk.note.screend.body = كل ما تفعله هنا ظاهر لذلك الجهاز، ويمكنه الكتابة هنا.
 desk.note.screend.stop = إيقاف
 desk.call.incoming = مكالمة واردة من {arg0}
 desk.call.incoming.body = على {arg0}. أجب هنا للتحدث عبر هذا الحاسوب.
+desk.call.incoming.video = مكالمة فيديو من {arg0}
+desk.call.incoming.video.body = على {arg0}. أجب هنا للتحدث عبر هذا الحاسوب بالصوت فقط، وتبقى الكاميرا مغلقة.
 desk.call.answer = أجب
 desk.call.decline = ارفض
 desk.call.active = في مكالمة مع {arg0}
 desk.call.active.body = الصوت عبر {arg0}.
 desk.call.active.muted = الميكروفون مغلق. الصوت عبر {arg0}.
+desk.call.active.heard = الصوت عبر {arg0} ويُسمع هنا من «{arg1}».
+desk.call.active.muted.heard = الميكروفون مغلق. الصوت عبر {arg0} ويُسمع هنا من «{arg1}».
+desk.call.output = تبديل جهاز الإخراج
 desk.call.mute = كتم
 desk.call.unmute = إلغاء الكتم
 desk.call.hangup = إنهاء المكالمة
@@ -624,17 +716,22 @@ desk.app.remote = العرض عن بعد
 desk.app.camera = الكاميرا
 desk.app.office = Ultar Office
 desk.app.pdf = قارئ PDF
+desk.app.calendar = التقويم
+desk.app.backup = النسخ الاحتياطي
 desk.app.media = الوسائط
 desk.app.images = الصور
 desk.app.tasks = المهام
 desk.app.disks = الأقراص
 desk.app.manual = دليل الاستخدام
 dialog.view.title = يريد {name} رؤية هذه الشاشة والتحكم بها
-dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، كل ما على هذه الشاشة ويمكنه الكتابة والنقر هنا. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، ما تختاره هنا ويمكنه الكتابة والنقر فيه. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
+dialog.view.what = ما الذي يُعرض
+dialog.view.screen = الشاشة كاملة
+dialog.view.screen.detail = كل ما يُرى هنا
 dialog.view.accept = سماح
 dialog.view.decline = رفض
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · لينكس
 desk.apps.source.windows = {name} · ويندوز
 desk.apps.source.android = {name} · أندرويد
@@ -656,6 +753,10 @@ desk.signs.screen = الشاشة يراها: { $who }
 desk.signs.viewing = شاشة جهاز آخر تُعرض هنا: { $who }
 desk.signs.stop_what = إيقاف – { $what }
 desk.signs.privacy = الخصوصية والأمان…
+desk.watched.title = يشاهد { $who } الآن
+desk.watched.screen = الشاشة كاملة
+desk.watched.window = نافذة واحدة
+desk.watched.stop = إيقاف
 desk.lock.secured = مشفّر · سلسلة الإقلاع مُتحقَّق منها
 desk.lock.ssh = الوصول عبر SSH مُفعَّل
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
@@ -726,6 +827,57 @@ dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز.
 dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 dialog.forget.yes = نسيان
+dialog.drive.open = فتح قفل «{drive}»
+dialog.drive.open.text = هذه الذاكرة مشفّرة، وتُفتح بكلمة مرورها.
+dialog.drive.password = كلمة مرور الذاكرة
+dialog.drive.unlock = فتح القفل
+dialog.drive.new = تعيين كلمة مرور لـ«{drive}»
+dialog.drive.new.text = سيُشفَّر كل ما على الذاكرة. بدون كلمة المرور لا يستطيع أحد قراءته، ولا أنت.
+dialog.drive.new_password = كلمة المرور الجديدة
+dialog.drive.repeat = أعد كتابة كلمة المرور
+dialog.drive.encrypt = تشفير
+dialog.drive.short = {count} أحرف على الأقل
+dialog.drive.different = كلمتا المرور مختلفتان
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
+desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.
+
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = نافذة للنصف الآخر
+# سجل الحافظة (Super+V، مسودة الموجة 4)
+desk.clips.title = الحافظة
+desk.clips.clear = إفراغ
+desk.clips.nothing = لا شيء هنا للإفراغ. المثبَّت يبقى حتى تلغي تثبيته.
+desk.clips.none = لم يُنسخ شيء بعد
+desk.clips.none.text = ما تنسخه يظهر هنا. كلمات المرور لا تدخل أبدًا.
+desk.clips.off = السجل متوقف
+desk.clips.off.text = عند تشغيله يعرض آخر ما نسخته. كلمات المرور لا تدخل أبدًا.
+desk.clips.on = تشغيل
+desk.clips.picture = صورة، {width} × {height}
+desk.clips.pinned = مثبَّت
+desk.clips.pinned_at = مثبَّت · {time}
+desk.clips.pin = تثبيت «{name}»
+desk.clips.unpin = إلغاء تثبيت «{name}»
+desk.clips.forget = حذف «{name}»
+desk.clips.full = لا يمكن تثبيت المزيد. ألغِ تثبيت عنصر آخر أولًا.
+
+# قائمة النافذة (اللوحة WindowMenu)
+desk.win.move = نقل
+desk.win.resize = تغيير الحجم
+desk.win.minimize = تصغير
+desk.win.maximize = تكبير
+desk.win.maximize.keys = Super+↑
+desk.win.restore = استعادة
+desk.win.on_top = دائمًا في الأعلى
+desk.win.everywhere = على كل مساحات العمل
+desk.win.to_workspace = نقل إلى مساحة عمل
+desk.win.workspace_current = مساحة العمل {n} (الحالية)
+desk.win.to_display = نقل إلى شاشة أخرى
+desk.win.display = الشاشة {n}
+desk.win.display_main = الشاشة {n} (الرئيسية)
+desk.win.close = إغلاق
+desk.win.close.keys = Alt+F4

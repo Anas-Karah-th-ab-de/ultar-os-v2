@@ -30,6 +30,7 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Out
             None => Outcome::none(),
         },
         (Target::Brightness, ActionKind::ValueChanged(v)) => brightness(s, *v),
+        (Target::BtForget(_), ActionKind::Activated) if !forgets(s) => Outcome::none(),
         (Target::BtScan | Target::BtDevice(_) | Target::BtForget(_), _) => {
             bluetooth(s, target, kind)
         }
@@ -65,6 +66,17 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Out
     }
 }
 
+/// A click on "Forget" in a row: whether it counts. The row goes, the next one moves up under
+/// the pointer, and the second click of a double click would forget that too.
+pub(super) fn forgets(s: &mut Shell) -> bool {
+    let now = std::time::Instant::now();
+    let counts = s.forgot.is_none_or(|at| now - at >= ultar_ui::ui::SETTLE);
+    if counts {
+        s.forgot = Some(now);
+    }
+    counts
+}
+
 /// qs.bluetooth.list: the devices page (bluetooth v2).
 fn bluetooth(s: &Shell, target: &Target, kind: &ActionKind) -> Outcome {
     let call = match (target, kind) {
@@ -96,8 +108,8 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         }
         // note.dismiss: gone here and at the notification service.
         (Target::Dismiss(id), ActionKind::Activated) => {
-            s.d.notes.dismiss(*id);
-            service(Some(Call::NoteDismiss(*id)))
+            let call = s.note_closed(*id);
+            service(Some(call))
         }
         // note.action on the shell's own notice (a plugged-in drive's "Open", a call): as on
         // its banner – the notification service does not know its id, so asking it did
@@ -106,15 +118,7 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
             s.d.open = Open::None;
             s.note_action(*id, *index)
         }
-        // note.action: the button goes back to the sender through the service; the
-        // notification is done with.
-        (Target::NoteAction(id, index), ActionKind::Activated) => {
-            let action = s.d.notes.action(*id, usize::from(*index));
-            s.d.notes.dismiss(*id);
-            let mut out = service(action.map(|a| Call::NoteAction(*id, a)));
-            out.bar = true;
-            out
-        }
+        (Target::NoteAction(id, index), ActionKind::Activated) => note_button(s, *id, *index),
         // cal.event: the appointment in the Calendar app.
         (Target::Event(id), ActionKind::Activated) => {
             launch(s, CALENDAR, Opening::uri(format!("calendar://event/{id}")))
@@ -139,6 +143,24 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         }
         _ => overview_and_apps(s, target, kind),
     }
+}
+
+/// note.action: the button goes back to the sender through the service; the notification is done
+/// with. "Open" opens the app besides, as a click on it does.
+fn note_button(s: &mut Shell, id: u64, index: u8) -> Outcome {
+    let index = usize::from(index);
+    let action = s.d.notes.action(id, index);
+    let opens = s.d.notes.opens(id, index);
+    s.d.notes.press(id);
+    s.d.notes.dismiss(id);
+    let mut out = service(action.map(|a| Call::NoteAction(id, a)));
+    out.bar = true;
+    if let Some(app) = opens {
+        let opened = open_app(s, &app);
+        out.effects.extend(opened.effects);
+        out.popup |= opened.popup;
+    }
+    out
 }
 
 fn overview_and_apps(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outcome {
@@ -325,7 +347,7 @@ pub(super) fn open_app(s: &mut Shell, app: &str) -> Outcome {
     match tiles
         .iter()
         .find(|t| t.app.id == app)
-        .and_then(|t| t.windows.last())
+        .and_then(|t| t.waiting().or(t.windows.last()))
     {
         Some(w) => {
             let id = w.id;

@@ -1,4 +1,4 @@
-//! Device identification of Ultar OS (`docs/DEVICE-IDENTITY.md` §12).
+//! Device identification of Ultar OS (`docs/archiv/DEVICE-IDENTITY.md` §12).
 //!
 //! * [`DeviceCode`] – the readable code of this installation (`UGK-7K3Q-M9XA-2FPD-H`), shown in
 //!   Settings → About and with `*#06#`; like an IMEI it names the device, it does not prove it.
@@ -10,13 +10,17 @@
 //! * [`serial`] – the manufacturer serial number of KM Code Craft devices.
 //!
 //! Everything is derived from one random [`Secret`] per installation; wiping `/data` creates a
-//! new one (new code, new app ids).
+//! new one (new code, new app ids). On the disk it lies encrypted under a key of the machine's TPM
+//! ([`rest`]); programs that need it read the copy of this start in [`RUN_DIR`].
 
 pub mod anchors;
 pub mod app;
 pub mod base32;
 mod check;
 pub mod code;
+pub mod durable;
+pub mod maker;
+pub mod rest;
 pub mod secret;
 pub mod serial;
 
@@ -24,19 +28,25 @@ pub use anchors::{Anchor, AnchorCheck, AnchorSet};
 pub use app::app_id;
 pub use check::imei_valid;
 pub use code::DeviceCode;
+pub use rest::TpmKey;
 pub use secret::Secret;
 pub use serial::SerialNumber;
 
 /// Folder of the identity files on the device.
 pub const STATE_DIR: &str = "/data/ultar/ident";
-/// File of the installation secret, inside [`STATE_DIR`].
+/// File of the installation secret: this start's copy inside [`RUN_DIR`] (`0640`, the launcher's
+/// group), and on a machine without a TPM the lasting one inside [`STATE_DIR`] (`0600`).
 pub const SECRET_FILE: &str = "secret";
 /// File of the stored anchor hashes, inside [`STATE_DIR`].
 pub const ANCHORS_FILE: &str = "anchors";
-/// Manufacturer serial number written at the factory (KM devices only).
-pub const SERIAL_FILE: &str = "/etc/ultar/serial";
-/// Folder of the published, non-secret results; read by the device service (`devices.identity`),
-/// apps never read it directly.
+/// The manufacturer's certificate of a KM device, inside [`STATE_DIR`] ([`maker`]).
+pub const CERTIFICATE_FILE: &str = "device.km";
+/// Folder of the KM roots in the image (`*.ed25519`); empty until KM makes devices.
+pub const ROOTS_DIR: &str = "/etc/ultar/km-roots";
+/// The serial number of a KM device whose certificate holds, inside [`RUN_DIR`].
+pub const SERIAL_FILE: &str = "serial";
+/// Folder of what the boot step publishes: the non-secret results, read by the device service
+/// (`devices.identity`), and the secret's copy. Apps never see it.
 pub const RUN_DIR: &str = "/run/ultar/ident";
 /// Published device code, inside [`RUN_DIR`].
 pub const CODE_FILE: &str = "code";

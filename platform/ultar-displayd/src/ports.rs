@@ -53,6 +53,8 @@ pub struct Item {
     pub key: String,
     /// The value in effect.
     pub value: SettingValue,
+    /// Nobody has set it: it has the value it comes with.
+    pub untouched: bool,
     /// Waits for "Keep?".
     pub pending: bool,
 }
@@ -61,7 +63,7 @@ pub struct Item {
 pub trait SettingsPort {
     /// Reports the connected displays; returns their ids in the same order.
     fn set_displays(&self, displays: &[DisplayDescriptor]) -> Result<Vec<String>, PortError>;
-    /// Every setting of the display panel.
+    /// Every setting of the display panel, and whether colours are worked on at all.
     fn display_items(&self) -> Result<Vec<Item>, PortError>;
     /// Sets one setting.
     fn set(&self, key: &str, value: SettingValue) -> Result<(), PortError>;
@@ -70,8 +72,8 @@ pub trait SettingsPort {
     /// Takes a waiting change back.
     fn revert(&self, key: &str) -> Result<u32, PortError>;
     /// The values of the pointer, keyboard and accessibility settings the compositor
-    /// follows (a panel the device has no hardware for is left out); `None` when the
-    /// service did not answer.
+    /// follows (a panel the device has no hardware for is left out), and the time zone;
+    /// `None` when the service did not answer.
     fn input_items(&self) -> Option<Vec<(String, SettingValue)>> {
         Some(Vec::new())
     }
@@ -115,21 +117,22 @@ impl SettingsPort for BusSettings {
     }
 
     fn display_items(&self) -> Result<Vec<Item>, PortError> {
-        let call = ListRequest {
-            panel: Some("display".to_owned()),
-        };
-        let reply = self.client.call(&call, SETTINGS_TIMEOUT)?;
-        Ok(reply
-            .panels
-            .into_iter()
-            .flat_map(|p| p.items)
-            .filter(|i| !i.template)
-            .map(|i| Item {
+        let mut items = Vec::new();
+        for panel in ["display", "colour"] {
+            let call = ListRequest {
+                panel: Some(panel.to_owned()),
+            };
+            let reply = self.client.call(&call, SETTINGS_TIMEOUT)?;
+            let listed = reply.panels.into_iter().flat_map(|p| p.items);
+            let followed = listed.filter(|i| !i.template && crate::core::followed(&i.key));
+            items.extend(followed.map(|i| Item {
                 key: i.key,
+                untouched: i.value == i.default,
                 value: i.value,
                 pending: i.pending,
-            })
-            .collect())
+            }));
+        }
+        Ok(items)
     }
 
     fn input_items(&self) -> Option<Vec<(String, SettingValue)>> {
@@ -145,12 +148,13 @@ impl SettingsPort for BusSettings {
             let listed = reply.panels.into_iter().flat_map(|p| p.items);
             items.extend(listed.map(|i| (i.key, i.value)));
         }
-        // the theme in effect is derived by the service and listed in no panel
-        let get = Get {
-            key: crate::look::THEME.to_owned(),
-        };
-        if let Ok(Some(value)) = self.client.call(&get, SETTINGS_TIMEOUT).map(|r| r.value) {
-            items.push((crate::look::THEME.to_owned(), value));
+        // the theme in effect is derived by the service and listed in no panel; the time zone is
+        // all the night light needs of its own
+        for key in [crate::look::THEME, crate::night::ZONE].map(str::to_owned) {
+            let get = Get { key: key.clone() };
+            if let Ok(Some(value)) = self.client.call(&get, SETTINGS_TIMEOUT).map(|r| r.value) {
+                items.push((key, value));
+            }
         }
         Some(items)
     }

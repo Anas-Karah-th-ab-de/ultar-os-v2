@@ -1,4 +1,4 @@
-//! Every `browser.*` click of docs/ui/CLICKS.md (board "DesktopBottom") driven through the
+//! Every `browser.*` click of docs/referenz/CLICKS.md (board "DesktopBottom") driven through the
 //! real window with synthetic pointer and keyboard input over the test engine.
 
 mod common;
@@ -48,6 +48,30 @@ fn newtab_tab_and_tabclose() {
     }
     assert!(b.is_closed());
     assert_eq!(b.engine().tab_count(), 0);
+}
+
+/// OFFEN-PLAN 2.7: the browser keeps to one process; what another app opens with it while it runs
+/// comes into a tab of its own, and the wish for another window into an empty one.
+#[test]
+fn an_address_of_another_app_gets_a_tab_of_its_own() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    open(&mut b, "code-craft.tech");
+    b.arrived("https://example.org/a?b=c").unwrap();
+    assert_eq!(b.state().tabs.len(), 2);
+    let shown = b.state().tabs.active().unwrap();
+    assert_eq!(shown.url, "https://example.org/a?b=c");
+    assert_eq!(b.state().tabs.list()[0].url, "https://code-craft.tech/");
+    for bare in ["http:", "https:", "https://"] {
+        b.arrived(bare).unwrap();
+        let start = b.chrome().start_search.expect("the start page");
+        assert_eq!(b.ui().focused(), Some(start), "{bare}");
+    }
+    assert_eq!(b.state().tabs.len(), 5);
+    // what is no address of the web is refused as if it had been typed
+    b.arrived("javascript:alert(1)").unwrap();
+    assert!(b.ui().error(b.chrome().address).is_some());
+    let shown = b.state().tabs.active().unwrap();
+    assert!(!shown.url.contains("alert"), "{}", shown.url);
 }
 
 #[test]

@@ -8,8 +8,8 @@
 //!
 //! Start: probing only reads. The rings and the manager start with the console command
 //! `usb4 start`, in the self test, or by themselves when the start partition holds the file
-//! `ultar/usb4` with the word `on`. PCIe tunnels (DMA access for the device) stay off until
-//! `usb4 pcie an`. Plan and state: `docs/integration/usb4.md`.
+//! `ultar/usb4` with the word `on`. A PCIe tunnel (DMA access for the device) is built only for a device a person
+//! said yes to (`usb4_consent.rs`). Plan and state: `docs/archiv/integration/usb4.md`.
 
 use crate::driver::{Driver, Result};
 use crate::kprintln;
@@ -21,6 +21,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_usb4::chan::{Chan, Clock};
 use ultar_usb4::cm::{Cm, Policy};
+use ultar_usb4::consent::Access;
 use ultar_usb4::ident;
 use ultar_usb4::nhi::{self, Dma, Link, Regs};
 
@@ -35,13 +36,16 @@ const RING_SIZE: u16 = 16;
 const POLL_EVERY_US: u64 = 20_000;
 /// Opt-in file on the start partition (FAT path).
 const FAT_PATH: &str = "ultar/usb4";
-/// Look for the opt-in file this long after start (ms).
+/// Look for the opt-in file at most this often (ms), and for this long after the start.
+const OPTIN_EVERY_MS: u64 = 500;
 const OPTIN_WINDOW_MS: u64 = 60_000;
 
 static DOMAINS: Mutex<Vec<Domain>> = Mutex::new(Vec::new());
 static LAST_POLL: AtomicU64 = AtomicU64::new(0);
 static OPTIN_DONE: AtomicBool = AtomicBool::new(false);
-static PCIE: AtomicBool = AtomicBool::new(false);
+static NEXT_OPTIN: AtomicU64 = AtomicU64::new(0);
+/// Domains are to run ([`start`], [`stop`]): one that is bound later starts at once.
+static WANTED: AtomicBool = AtomicBool::new(false);
 
 /// BAR 0 of a host interface.
 #[derive(Clone, Copy)]
@@ -142,6 +146,8 @@ pub(super) struct Domain {
     pub(super) pci: PciDev,
     pub(super) model: &'static str,
     integrated: bool,
+    /// Which of the processor's host interfaces it is (`None`: one that is not in the processor).
+    pub(super) number: Option<u8>,
     mmio: Mmio,
     pub(super) rings: u16,
     pub(super) run: Option<(KChan, Cm)>,
@@ -153,16 +159,6 @@ pub(super) fn with_domains<R>(f: impl FnOnce(&mut Vec<Domain>) -> R) -> R {
     f(&mut DOMAINS.lock())
 }
 
-/// PCIe tunnels on or off (also for domains that run already).
-pub fn set_pcie(on: bool) {
-    PCIE.store(on, Ordering::Relaxed);
-    for dom in DOMAINS.lock().iter_mut() {
-        if let Some((chan, cm)) = dom.run.as_mut() {
-            cm.set_pcie(chan, on);
-        }
-    }
-}
-
 impl Driver for Drv {
     fn name(&self) -> &'static str {
         "usb4"
@@ -171,6 +167,24 @@ impl Driver for Drv {
     fn matches(&self, d: &PciDev) -> bool {
         let class = (d.class as u32) << 16 | (d.subclass as u32) << 8 | d.prog_if as u32;
         ident::matches(d.vendor, d.device, class)
+    }
+
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    /// Teardown: the tunnels go (what hangs behind a PCIe tunnel leaves like something pulled out), then the rings.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let mut doms = DOMAINS.lock();
+        let Some(i) = doms.iter().position(|x| x.pci.id() == d.id()) else {
+            return Ok(());
+        };
+        let dom = doms.remove(i);
+        drop(doms);
+        if dom.run.is_some_and(|r| !end(r)) {
+            return Err(String::from("the rings of the host interface stay on"));
+        }
+        Ok(())
     }
 
     fn probe(&self, d: &PciDev) -> Result<()> {
@@ -200,15 +214,20 @@ impl Driver for Drv {
             "[usb4] {} {model}: {rings} rings, firmware ready {fw}",
             d.id()
         );
-        DOMAINS.lock().push(Domain {
+        let mut dom = Domain {
             pci: d.clone(),
             model,
             integrated,
+            number: ident::lookup(d.vendor, d.device).map(|m| m.number),
             mmio,
             rings,
             run: None,
             error: None,
-        });
+        };
+        if WANTED.load(Ordering::Relaxed) {
+            dom.error = start_domain(&mut dom).err();
+        }
+        DOMAINS.lock().push(dom);
         Ok(())
     }
 }
@@ -275,13 +294,14 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     let mut chan = Chan::new(link, KClock);
     let policy = Policy {
         usb3: true,
-        pcie: PCIE.load(Ordering::Relaxed),
+        pcie: Access::Asked,
         dp: true,
     };
     let mut cm = Cm::new(policy);
+    super::usb4_consent::give(&mut cm);
     if let Err(e) = cm.start(&mut chan) {
         let diag = diagnosis(&mut chan);
-        chan.t.stop();
+        end((chan, cm));
         return Err(format!("host router: {e} ({diag})"));
     }
     for l in &cm.log {
@@ -293,6 +313,7 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
 
 /// Starts every domain; returns one line per domain.
 pub fn start() -> Vec<String> {
+    WANTED.store(true, Ordering::Relaxed);
     let mut out = Vec::new();
     for dom in DOMAINS.lock().iter_mut() {
         let r = start_domain(dom);
@@ -307,12 +328,22 @@ pub fn start() -> Vec<String> {
 
 /// Stops every domain (tunnels down, rings off).
 pub fn stop() {
+    WANTED.store(false, Ordering::Relaxed);
     for dom in DOMAINS.lock().iter_mut() {
-        if let Some((mut chan, mut cm)) = dom.run.take() {
-            cm.stop(&mut chan);
-            chan.t.stop();
+        if dom.run.take().is_some_and(|r| !end(r)) {
+            kprintln!("[usb4] {}: rings not confirmed off, their memory stays", dom.pci.id());
         }
     }
+}
+
+/// Takes a running domain down. `true`: its interface confirmed that the rings are off, their memory went back; else the
+/// memory stays where the interface may still reach it.
+fn end((mut chan, mut cm): (KChan, Cm)) -> bool {
+    let off = cm.shut_down(&mut chan);
+    if !off {
+        core::mem::forget(chan);
+    }
+    off
 }
 
 /// Called from `devices::poll`: hot plug and the opt-in file.
@@ -335,21 +366,28 @@ pub fn poll() {
             }
         }
     }
+    super::usb4_consent::poll(&mut doms);
 }
 
+/// Starts the domains when the start partition says so. The look reads two folders from the disk, and it runs in the
+/// timer interrupt of the first processor and in every call on a socket: only now and then, and never behind somebody
+/// who has a file or a disk. Until 25.12.2026 it came every 20 ms for the first minute, on every machine: keys, pointer
+/// and network stood still for each piece of a large file that was loaded meanwhile.
 fn optin() {
-    if OPTIN_DONE.load(Ordering::Relaxed) {
+    let now = crate::arch::uptime_ms();
+    if OPTIN_DONE.load(Ordering::Relaxed) || now < NEXT_OPTIN.load(Ordering::Relaxed) {
         return;
     }
-    if crate::arch::uptime_ms() > OPTIN_WINDOW_MS {
-        OPTIN_DONE.store(true, Ordering::Relaxed);
+    NEXT_OPTIN.store(now + OPTIN_EVERY_MS, Ordering::Relaxed);
+    if !crate::fs::at_rest() {
         return;
     }
-    let Some(b) = crate::fs::fat_read_any(FAT_PATH) else {
+    let found = crate::fs::fat_read_any(FAT_PATH);
+    if found.is_none() && now <= OPTIN_WINDOW_MS {
         return;
-    };
+    }
     OPTIN_DONE.store(true, Ordering::Relaxed);
-    if b.split(|c| c.is_ascii_whitespace()).find(|w| !w.is_empty()) == Some(b"on") {
+    if found.unwrap_or_default().split(|c| c.is_ascii_whitespace()).find(|w| !w.is_empty()) == Some(b"on") {
         for l in start() {
             kprintln!("[usb4] start (opt-in): {l}");
         }

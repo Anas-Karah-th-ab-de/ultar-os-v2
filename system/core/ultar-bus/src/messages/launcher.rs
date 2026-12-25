@@ -9,7 +9,7 @@
 //! [`STORE_METHOD`]: the launcher asks the person first (system dialog, texts in [`PART`]).
 //!
 //! Every app runs as its own user in its own cell with exactly the granted
-//! permissions its signed manifest declares (`docs/integration/ultar-launcher.md`).
+//! permissions its signed manifest declares (`docs/archiv/integration/ultar-launcher.md`).
 
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
@@ -304,7 +304,7 @@ pub const FOREIGN_METHOD: &str = "foreign";
 pub const MAX_FOREIGN_MANIFEST: usize = 16 * 1024;
 
 /// `launcher.install_foreign` – registers an app from another system
-/// (`docs/FREMD-APPS.md`): the service for such apps sends the manifest it made
+/// (`docs/archiv/FREMD-APPS.md`): the service for such apps sends the manifest it made
 /// (kind `compat-deb` …); the app gets the profile `app.foreign`, its own user and
 /// data directory. Only callers that hold `launcher.foreign`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -364,8 +364,8 @@ pub const ERROR_PROTECTED: u32 = 14;
 /// time, no system dialog): nothing was installed or removed.
 pub const ERROR_DECLINED: u32 = 16;
 
-/// The launcher's texts (`launcher.confirm.*`, the question before a Store change) for the
-/// system dialog: Arabic and English built in, others from the language pack's part.
+/// The launcher's texts (`launcher.confirm.*`, a question; `launcher.unsaved.*`, a notification):
+/// Arabic and English built in, others from the language pack's part.
 pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-launcher", "locales/launcher");
 
 /// A kind of thing a person opens, for which the settings name a default app
@@ -483,11 +483,11 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
     Some(kind)
 }
 
-pub use super::launcher_jobs::*;
 pub use super::launcher_opening::*;
 pub use super::launcher_own::{office_suite_of_uri, system_app_of_uri, OFFICE_SUITE};
-pub use super::launcher_space::*;
-pub use super::{launcher_files::*, launcher_history::*, launcher_places::*};
+pub use super::{launcher_ask::*, launcher_jobs::*};
+pub use super::{launcher_files::*, launcher_history::*, launcher_people::*, launcher_places::*};
+pub use super::{launcher_made::*, launcher_sleep::*, launcher_space::*, launcher_used::*};
 
 /// Most apps [`CandidatesReply`] lists for one kind.
 pub const MAX_CANDIDATES: usize = 256;

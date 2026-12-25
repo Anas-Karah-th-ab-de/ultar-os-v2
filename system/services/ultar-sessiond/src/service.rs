@@ -1,11 +1,14 @@
 //! The bus side of the session service.
 
-use crate::parental::{self, Due, Parental};
+use crate::accounts::Accounts;
+use crate::parental::Parental;
 use crate::sessions::Sessions;
+use crate::turns::{Turns, What};
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_bus::messages::account_local::{LocalUsers, SetSession};
 use ultar_bus::messages::auth::Users as AuthUsers;
+use ultar_bus::messages::launcher::PersonWanted;
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::session::{
     SessionOutcome, SessionReply, SessionUser, SignOut, SignedIn, SwitchUser, Users, UsersReply,
@@ -37,9 +40,13 @@ pub struct SessionService {
     pub(crate) settings_known: bool,
     /// Standard users already warned about the end of the window (once per window).
     pub(crate) warned: Vec<String>,
+    /// The accounts (`account.users`).
+    pub(crate) accounts: Accounts,
+    /// Who comes and who leaves, one after the other.
+    pub(crate) turns: Turns,
 }
 
-fn reply(request: IncomingRequest, outcome: SessionOutcome) {
+pub(crate) fn reply(request: IncomingRequest, outcome: SessionOutcome) {
     let _ = request.reply(&SessionReply { outcome });
 }
 
@@ -75,6 +82,8 @@ impl SessionService {
             parental: Parental::default(),
             settings_known: false,
             warned: Vec::new(),
+            accounts: Accounts::default(),
+            turns: Turns::default(),
         }
     }
 
@@ -108,44 +117,7 @@ impl SessionService {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         };
-        let started = bus.later(move |client| {
-            let known = accounts(client);
-            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
-                let outcome = match known {
-                    None => SessionOutcome::Unavailable,
-                    Some(list) if !list.iter().any(|(n, _, _)| *n == call.user) => {
-                        SessionOutcome::Unknown
-                    }
-                    Some(list) => {
-                        // users.parental: a standard user signs in only in the window
-                        // (the lock screen refuses too; this is the second check).
-                        let admin = list
-                            .iter()
-                            .find(|(n, _, _)| *n == call.user)
-                            .is_some_and(|(_, _, a)| *a);
-                        if !admin && s.parental.due(parental::minute_now()) == Due::End {
-                            SessionOutcome::Refused
-                        } else {
-                            match s.sessions.sign_in(&call.user) {
-                                Ok(()) => {
-                                    s.warned.retain(|w| *w != call.user);
-                                    s.changed(bus);
-                                    bus.log(Record::new(Level::Info, "sessiond.signed_in"));
-                                    SessionOutcome::Done
-                                }
-                                Err(_) => SessionOutcome::Invalid,
-                            }
-                        }
-                    }
-                };
-                reply(request, outcome);
-            });
-            done
-        });
-        if !started {
-            // The request moved into the closure that did not start; the caller times out.
-            bus.log(Record::new(Level::Warn, "sessiond.busy"));
-        }
+        self.turn(What::Come(call.user), Some(request), bus);
     }
 
     fn switch_user(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -153,24 +125,7 @@ impl SessionService {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         };
-        bus.later(move |client| {
-            let outcome = match accounts(client) {
-                None => SessionOutcome::Unavailable,
-                Some(list) if !list.iter().any(|(n, _, _)| *n == call.user) => {
-                    SessionOutcome::Unknown
-                }
-                Some(_) if lock(client) => SessionOutcome::Done,
-                Some(_) => SessionOutcome::Unavailable,
-            };
-            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
-                if outcome == SessionOutcome::Done {
-                    s.sessions.leave_front();
-                    s.changed(bus);
-                }
-                reply(request, outcome);
-            });
-            done
-        });
+        self.turn(What::Switch(call.user), Some(request), bus);
     }
 
     fn sign_out(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -178,28 +133,7 @@ impl SessionService {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         }
-        if self.sessions.active().is_none() {
-            return reply(request, SessionOutcome::Invalid);
-        }
-        bus.later(move |client| {
-            // The sign-in screen must cover the desktop before the session ends.
-            let locked = lock(client);
-            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
-                if !locked {
-                    return reply(request, SessionOutcome::Unavailable);
-                }
-                let outcome = match s.sessions.sign_out() {
-                    Ok(_) => {
-                        s.changed(bus);
-                        bus.log(Record::new(Level::Info, "sessiond.signed_out"));
-                        SessionOutcome::Done
-                    }
-                    Err(_) => SessionOutcome::Invalid,
-                };
-                reply(request, outcome);
-            });
-            done
-        });
+        self.turn(What::Leave, Some(request), bus);
     }
 
     fn users(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -232,7 +166,7 @@ impl Service for SessionService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LocalUsers::TOPIC, Changed::TOPIC]
+        vec![LocalUsers::TOPIC, Changed::TOPIC, PersonWanted::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -242,11 +176,15 @@ impl Service for SessionService {
     fn start(&mut self, bus: &Bus<'_, Self>) {
         bus.retain(&self.sessions.state());
         self.read_settings(bus);
+        // (a session kept over a crash of this service, or a new connection to the bus: the
+        // launcher may have started again meanwhile and lost sight of who is in front)
+        self.turn(What::Again, None, bus);
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         self.read_settings(bus);
         self.enforce_parental(bus);
+        self.end_removed(bus);
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -285,14 +223,16 @@ impl Service for SessionService {
             }
             return;
         }
+        if event.topic == PersonWanted::TOPIC {
+            return self.turn(What::Again, None, bus);
+        }
         let Ok(users) = event.decode::<LocalUsers>() else {
             return;
         };
-        let names: Vec<String> = users.users.into_iter().map(|u| u.name).collect();
-        let before = self.sessions.clone();
-        self.sessions.keep_only(&names);
-        if self.sessions != before {
-            self.changed(bus);
+        self.accounts = Accounts::of(&users);
+        self.end_removed(bus);
+        if self.accounts.is_none() && self.sessions.active().is_none() {
+            self.turn(What::Again, None, bus);
         }
     }
 }

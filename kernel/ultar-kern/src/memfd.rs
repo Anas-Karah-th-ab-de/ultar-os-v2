@@ -9,8 +9,11 @@
 //! process can still reach is ever given back.
 
 mod calls;
+mod clean;
+mod size;
 mod zero;
 pub use calls::{create, fallocate};
+pub use clean::clean_pages;
 use zero::{flush_page, zero_uncached};
 
 use alloc::sync::Arc;
@@ -40,10 +43,6 @@ pub const MAX_BYTES: u64 = 1 << 32;
 
 /// Reads the content of `pages` pages from page `first` on (`None`: the read failed).
 pub type Reader = alloc::boxed::Box<dyn Fn(u64, usize) -> Option<Vec<u8>> + Send + Sync>;
-/// Pages a small read of a disk file takes along (512 KiB).
-const AHEAD: usize = 128;
-/// Bytes of a disk file that is only read, not mapped, that stay in memory in any case.
-const PASSING: u64 = 64 << 20;
 /// Pages a [`Reader`] is asked for at once (4 MiB).
 const READ_AHEAD: usize = 1024;
 
@@ -52,6 +51,15 @@ const RUN_PAGES: usize = 512;
 
 /// A page of an object that has no memory yet.
 const HOLE: u64 = 0;
+
+/// Pages the buffers of all programs that use the GPU hold now.
+static GPU_PAGES: AtomicU64 = AtomicU64::new(0);
+
+/// Memory in GPU buffers, bytes (`/proc/ultar/gpu_bytes`). The graphics unit has none of its own: its
+/// buffers lie in the machine's memory.
+pub fn gpu_bytes() -> u64 {
+    GPU_PAGES.load(Ordering::Relaxed) * 4096
+}
 
 /// One memory object. It is sparse like Linux' memory files: a page gets memory when it is first
 /// written or mapped; until then it is a hole that reads as zero and costs nothing (Mesa makes
@@ -136,6 +144,18 @@ impl MemObj {
         Some((first, n))
     }
 
+    /// This object took (or, `false`, gave back) `n` pages: counted for a GPU buffer.
+    fn count_gpu(&self, n: usize, took: bool) {
+        if self.runs.is_none() {
+            return;
+        }
+        if took {
+            GPU_PAGES.fetch_add(n as u64, Ordering::Relaxed);
+        } else {
+            GPU_PAGES.fetch_sub(n as u64, Ordering::Relaxed);
+        }
+    }
+
     /// An empty GPU buffer: memory in 2 MiB runs where it can; `write_combining` as the field says.
     pub fn new_gpu(write_combining: bool) -> MemObj {
         MemObj {
@@ -196,6 +216,7 @@ impl MemObj {
                     flush_page(p);
                 }
                 pages[i] = p;
+                self.count_gpu(1, true);
                 i += 1;
             }
             if self.write_combining {
@@ -218,7 +239,7 @@ impl MemObj {
                 // SAFETY: `p` is a fresh page (identity-mapped); `chunk` is 4096 bytes.
                 unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), p as *mut u8, 4096) };
                 pages[k] = p;
-                self.read_ahead.fetch_add(1, Ordering::Relaxed);
+                self.came();
             }
             i = stop;
         }
@@ -244,67 +265,8 @@ impl MemObj {
             *slot = base + k as u64 * 4096;
         }
         runs.lock().insert(i, base);
+        self.count_gpu(RUN_PAGES, true);
         true
-    }
-
-    /// Shrinking a GPU buffer to `want` pages: its runs beyond go back whole (their pages become
-    /// holes); a run the new end cuts is refused.
-    fn drop_runs(&self, pages: &mut [u64], want: usize) -> Result<(), i64> {
-        let Some(runs) = &self.runs else { return Ok(()) };
-        let mut runs = runs.lock();
-        if runs.keys().any(|s| *s < want && want < s + RUN_PAGES) {
-            return Err(-EBUSY);
-        }
-        let gone: Vec<(usize, u64)> = runs.range(want..).map(|(s, b)| (*s, *b)).collect();
-        for (start, base) in gone {
-            runs.remove(&start);
-            pages[start..start + RUN_PAGES].fill(HOLE);
-            crate::mem::free_run(base, RUN_PAGES as u64);
-        }
-        Ok(())
-    }
-
-    /// `ftruncate`: grow with holes or shrink.
-    pub fn set_size(&self, len: u64) -> Result<(), i64> {
-        if len > MAX_BYTES {
-            return Err(-EFBIG);
-        }
-        let mut pages = self.pages.lock();
-        let now = self.size();
-        let seals = self.seals();
-        if len < now && seals & SEAL_SHRINK != 0 || len > now && seals & SEAL_GROW != 0 {
-            return Err(-EPERM);
-        }
-        let want = len.div_ceil(4096) as usize;
-        if want < pages.len() && self.maps.load(Ordering::SeqCst) > 0 {
-            // a page another process can still reach is never given back
-            return Err(-EBUSY);
-        }
-        let more = want.saturating_sub(pages.len());
-        if pages.try_reserve(more).is_err() {
-            return Err(-ENOMEM);
-        }
-        if pages.len() < want {
-            pages.resize(want, HOLE);
-        }
-        if want < pages.len() {
-            self.drop_runs(&mut pages, want)?;
-        }
-        while pages.len() > want {
-            if let Some(p) = pages.pop().filter(|p| *p != HOLE) {
-                crate::mem::free_page(p);
-            }
-        }
-        // the bytes of a partly used last page beyond the new end read as zero again
-        if len % 4096 != 0 {
-            if let Some(&last) = pages.last().filter(|p| **p != HOLE) {
-                let from = (len % 4096) as usize;
-                // SAFETY: `last` is a page of this object, identity-mapped in the kernel; the range lies in it.
-                unsafe { core::ptr::write_bytes((last + from as u64) as *mut u8, 0, 4096 - from) };
-            }
-        }
-        self.size.store(len, Ordering::SeqCst);
-        Ok(())
     }
 
     /// `F_ADD_SEALS`.
@@ -321,28 +283,6 @@ impl MemObj {
         }
         self.seals.fetch_or(add, Ordering::SeqCst);
         Ok(())
-    }
-
-    /// Before a read of the pages `first..last` of a disk file: a small read takes the pages behind it along, and a file
-    /// that only passes through (a film, a copy; nothing maps it) does not stay in memory whole – when its
-    /// pages hold more than a quarter of the free memory ([`PASSING`] at least), or more than the reader's
-    /// group has left below its `memory.max`, they go again. Without the second bound the update service
-    /// (96 MiB) got no bundle of real size off a stick on a machine with 96 GiB (device G1, 23.12.2026).
-    /// Any hole counts, not only the first page: whoever reads on from the middle of a page finds that one there.
-    fn make_room(&self, pages: &mut [u64], first: usize, last: usize) {
-        let Some(at) = (first..last.min(pages.len())).find(|k| pages[*k] == HOLE) else { return };
-        // only what the disk still has: never the pages of a file open for writing. A mapping counts itself
-        // before it asks for pages (`Backing::of`), and that waits for the lock held here
-        let clean = self.seals() & SEAL_WRITE != 0 && self.maps.load(Ordering::SeqCst) == 0;
-        let most = PASSING.max(crate::mem::free_bytes() / 4).min(crate::groups::room(crate::heap::context())) / 4096;
-        if clean && self.read_ahead.load(Ordering::Relaxed) > most {
-            for p in pages.iter_mut().filter(|p| **p != HOLE) {
-                crate::mem::free_page(core::mem::replace(p, HOLE));
-            }
-            self.read_ahead.store(0, Ordering::Relaxed);
-        }
-        // (an error or refused memory here is the read's own to report)
-        let _ = self.fill(pages, at, AHEAD.min(pages.len() - at));
     }
 
     /// Copy out up to `n` bytes from `pos` (empty at or past the end). `Err(-ENOMEM)`: no memory
@@ -442,6 +382,11 @@ impl MemObj {
         self.maps.load(Ordering::SeqCst)
     }
 
+    /// Whether a mapping can change it now.
+    pub fn writable_now(&self) -> bool {
+        self.writable_maps.load(Ordering::SeqCst) > 0
+    }
+
     pub fn mapped(&self, writable: bool, add: bool) {
         let step = |c: &AtomicU64| {
             if add {
@@ -459,6 +404,8 @@ impl MemObj {
 
 impl Drop for MemObj {
     fn drop(&mut self) {
+        self.gone(self.read_ahead.load(Ordering::Relaxed));
+        self.count_gpu(self.pages.lock().iter().filter(|p| **p != HOLE).count(), false);
         let pages = self.pages.get_mut();
         if let Some(runs) = self.runs.as_mut() {
             for (start, base) in core::mem::take(runs.get_mut()) {

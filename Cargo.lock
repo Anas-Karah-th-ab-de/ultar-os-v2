@@ -110,6 +110,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "aes256ctr_poly1305aes"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c12ce6f8614befd457e18cc05cba86277779cd61a5f94a71368576cef2e6c3c4"
+dependencies = [
+ "aead 0.5.2",
+ "aes 0.8.4",
+ "cipher 0.4.4",
+ "ctr 0.9.2",
+ "poly1305 0.8.0",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -232,6 +247,12 @@ dependencies = [
  "cpufeatures 0.3.1",
  "password-hash 0.6.1",
 ]
+
+[[package]]
+name = "array-init"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d62b7694a562cdf5a74227903507c56ab2cc8bdd1f781ed5cb4cf9c9f810bfc"
 
 [[package]]
 name = "arrayref"
@@ -500,6 +521,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "backon"
+version = "1.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb749c29d5eec277b9d87fa91883d43b3c11057adf8c4c6e1a257943ecbcdf9b"
+dependencies = [
+ "fastrand",
+ "gloo-timers",
+ "tokio",
+]
+
+[[package]]
 name = "base16ct"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -590,6 +622,30 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.3",
  "shlex 1.3.0",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "binrw"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ad120d555272286c1017d25165ab8bd74806f13fc85b258484ec7e4ce75458f"
+dependencies = [
+ "array-init",
+ "binrw_derive",
+ "bytemuck",
+]
+
+[[package]]
+name = "binrw_derive"
+version = "0.15.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6df92e0e9baae4dc82c7bad7715ca40c0a5c71539057bf2ea04a5c29c980410b"
+dependencies = [
+ "either",
+ "owo-colors",
+ "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 
@@ -903,12 +959,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "bytesize"
+version = "2.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91f31660ea130ce1816a0025f078cc9805aa40e6d4bf9e6f464effaea7c4c6fc"
+
+[[package]]
 name = "bzip2"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
 dependencies = [
  "libbz2-rs-sys",
+]
+
+[[package]]
+name = "cached"
+version = "2.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc0df7748fe2f601e376916ab19e7bfc2c74461b8abe3bce2ce20036ad8de38f"
+dependencies = [
+ "cached_proc_macro",
+ "cached_proc_macro_types",
+ "hashbrown 0.16.1",
+ "parking_lot 0.12.5",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "cached_proc_macro"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e734c52502e6cf54dce2ba07108906b04b8fe57f4f5e3ef7d58267b4abf060"
+dependencies = [
+ "darling 0.20.11",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "cached_proc_macro_types"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26cf465651fa6ad902a2d327ba60c3a6bc61c6a2f4ad70d091cf20dfda0074ef"
+
+[[package]]
+name = "cachedir"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4703f3937077db8fa35bee3c8789343c1aec2585f0146f09d658d4ccc0e8d873"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
@@ -1030,6 +1133,16 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link",
+]
+
+[[package]]
+name = "chrono-tz"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
+dependencies = [
+ "chrono",
+ "phf 0.12.1",
 ]
 
 [[package]]
@@ -1267,6 +1380,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1452,6 +1574,16 @@ dependencies = [
 
 [[package]]
 name = "darling"
+version = "0.20.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc7f46116c46ff9ab3eb1597a45688b6715c6e628b5c133e288e709a29bcb4ee"
+dependencies = [
+ "darling_core 0.20.11",
+ "darling_macro 0.20.11",
+]
+
+[[package]]
+name = "darling"
 version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cdf337090841a411e2a7f3deb9187445851f91b309c0c0a29e05f74a00a48c0"
@@ -1486,6 +1618,20 @@ dependencies = [
 
 [[package]]
 name = "darling_core"
+version = "0.20.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d00b9596d185e565c2207a0b01f8bd1a135483d02d9b7b0a54b11da8d53412e"
+dependencies = [
+ "fnv",
+ "ident_case",
+ "proc-macro2",
+ "quote",
+ "strsim 0.11.1",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "darling_core"
 version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1247195ecd7e3c85f83c8d2a366e4210d588e802133e1e355180a9870b517ea4"
@@ -1494,6 +1640,7 @@ dependencies = [
  "ident_case",
  "proc-macro2",
  "quote",
+ "strsim 0.11.1",
  "syn 2.0.119",
 ]
 
@@ -1519,6 +1666,17 @@ dependencies = [
  "darling_core 0.14.4",
  "quote",
  "syn 1.0.109",
+]
+
+[[package]]
+name = "darling_macro"
+version = "0.20.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc34b93ccb385b40dc71c6fceac4b2ad23662c7eeb248cf10d529b7e055b6ead"
+dependencies = [
+ "darling_core 0.20.11",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1735,6 +1893,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "derive_setters"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7e6f6fa1f03c14ae082120b84b3c7fbd7b8588d924cf2d7c3daf9afd49df8b9"
+dependencies = [
+ "darling 0.21.3",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "des"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1782,6 +1952,15 @@ name = "dirs"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3e8aa94d75141228480295a7d0e7feb620b1a5ad9f12bc40be62411e38cce4e"
+dependencies = [
+ "dirs-sys",
+]
+
+[[package]]
+name = "dirs"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
 dependencies = [
  "dirs-sys",
 ]
@@ -1873,6 +2052,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1912,6 +2097,12 @@ dependencies = [
  "spki 0.8.1",
  "zeroize",
 ]
+
+[[package]]
+name = "ecow"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2dca6141d10838e13f9b166c190254a3f9b5d8379521f9b7510810061cef17a4"
 
 [[package]]
 name = "ed25519"
@@ -2061,6 +2252,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "enum-map"
+version = "2.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6866f3bfdf8207509a033af1a75a7b08abda06bbaaeae6669323fd5a097df2e9"
+dependencies = [
+ "enum-map-derive",
+]
+
+[[package]]
+name = "enum-map-derive"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f282cfdfe92516eb26c2af8589c274c7c17681f5ecc03c18255fe741c6aa64eb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "enum-ordinalize"
 version = "3.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2112,6 +2323,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e6bd2d7c76d078cd7a460fa169f778c42c026fe16d90e37d7a45d37181bdce5"
 dependencies = [
  "enumset_derive",
+ "serde",
 ]
 
 [[package]]
@@ -2308,6 +2520,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-compositor",
+ "ultar-files",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-ui",
+ "ultar-web",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2466,7 +2690,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5732520d7b5c73fdc3302f1fa6f847f7e1b559175455a7c328aecdc1e141aec1"
 dependencies = [
  "derive_builder_fork_arti",
- "dirs",
+ "dirs 6.0.0",
  "extend",
  "libc",
  "pwd-grp",
@@ -2632,6 +2856,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-link",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2754,6 +2988,19 @@ name = "glob-match"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9985c9503b412198aa4197559e9a318524ebc4519c229bfa05a535828c950b9d"
+
+[[package]]
+name = "globset"
+version = "0.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0"
+dependencies = [
+ "aho-corasick",
+ "bstr",
+ "log",
+ "regex-automata",
+ "regex-syntax",
+]
 
 [[package]]
 name = "gloo-timers"
@@ -3207,6 +3454,9 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "hex-literal"
@@ -3399,6 +3649,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "icalendar"
+version = "0.17.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fe2f2ca4a82ec12ebd129ca664030add9b80d17a2b79ce885884fefb1c650e6"
+dependencies = [
+ "chrono",
+ "iso8601",
+ "nom 8.0.0",
+ "nom-language",
+ "uuid",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3519,6 +3782,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ignore"
+version = "0.4.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270"
+dependencies = [
+ "crossbeam-deque",
+ "globset",
+ "log",
+ "memchr",
+ "regex-automata",
+ "same-file",
+ "walkdir 2.5.0",
+ "winapi-util",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3626,6 +3905,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "integer-sqrt"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "276ec31bcb4a9ee45f58bec6f9ec700ae4cf4f4f8f2fa7e06cb406bd5ffdd770"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "inventory"
 version = "0.3.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3672,10 +3960,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "iso8601"
+version = "0.6.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ffd3254cf2b0fc53e38414bdba99719f3e269db8a6519731b68a3a90040c41b"
+dependencies = [
+ "nom 8.0.0",
+]
+
+[[package]]
 name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "413ee7dfc52ee1a4949ceeb7dbc8a33f2d6c088194d9f922fb8318faf1f01186"
+dependencies = [
+ "either",
+]
+
+[[package]]
+name = "itertools"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
 dependencies = [
  "either",
 ]
@@ -3880,6 +4186,15 @@ checksum = "01737161ba802849cfd486b5bd209d38ba4943494c249a8126005170c7621edd"
 dependencies = [
  "crypto-common 0.2.2",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "kodecs-opus"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "435a750bb39092a508ef452063edfec49ffb2e5ec62440b1a08d6e8a94917b56"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4113,6 +4428,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lockable"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b0f35193d57711b7b4730a3b888a5033347fb7be1ee9a64a755fa4ee013ef80"
+dependencies = [
+ "derive_more",
+ "futures",
+ "itertools 0.14.0",
+ "tokio",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4126,12 +4453,6 @@ checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 dependencies = [
  "hashbrown 0.17.1",
 ]
-
-[[package]]
-name = "lz4_flex"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "lzma-rust2"
@@ -4171,6 +4492,15 @@ checksum = "3f607c237553f086e7043417a51df26b2eb899d3caff94e6a67592ff992fedc7"
 dependencies = [
  "autocfg",
  "rawpointer",
+]
+
+[[package]]
+name = "md4"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd76fb0fd6b2e4be62a73f8e0858ca97f81babcb1af322dcaca196f735f17f80"
+dependencies = [
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -4394,6 +4724,18 @@ name = "nix"
 version = "0.31.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
@@ -4762,8 +5104,11 @@ version = "0.9.10"
 dependencies = [
  "png 0.17.16",
  "ultar-bus",
+ "ultar-camera",
  "ultar-i18n",
  "ultar-ocr",
+ "ultar-office",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -4856,6 +5201,12 @@ checksum = "e2355d85b9a3786f481747ced0e0ff2ba35213a1f9bd406ed906554d7af805a1"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "owo-colors"
+version = "4.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87951d615e539b79093477ecd12fd25e8870d41a7f842dfb76bbda747f971117"
 
 [[package]]
 name = "p256"
@@ -4957,6 +5308,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pariter"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a4548b881022fd7440d48482a4e0a9f2fcdcb43a11be596a297256a1fa8199f"
+dependencies = [
+ "crossbeam-channel",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5041,6 +5401,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
+name = "path-dedot"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03351d0f1c066c114015408dc6a3e101f080fc03ef9d8d799aa58ec760cac5a6"
+
+[[package]]
 name = "pbkdf2"
 version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5114,6 +5480,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "personen-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-lock-core",
+ "ultar-pkg",
+ "ultar-service",
+ "ultar-sys",
+]
+
+[[package]]
 name = "phc"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5122,6 +5499,15 @@ dependencies = [
  "base64ct",
  "ctutils",
  "getrandom 0.4.3",
+]
+
+[[package]]
+name = "phf"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7"
+dependencies = [
+ "phf_shared 0.12.1",
 ]
 
 [[package]]
@@ -5189,6 +5575,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981"
+dependencies = [
+ "siphasher",
 ]
 
 [[package]]
@@ -5637,6 +6032,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick_cache"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "403c1a912fec895cafb223201e368234842acb9220aaf08ab042ae89ba5f135c"
+dependencies = [
+ "equivalent",
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
+ "parking_lot 0.12.5",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6060,6 +6467,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rrule"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "720acfb4980b9d8a6a430f6d7a11933e701ebbeba5eee39cc9d8c5f932aaff74"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "log",
+ "regex",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rsa"
 version = "0.9.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6108,6 +6528,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "runtime-format"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09958d5b38bca768ede7928c767c89a08ba568144a7b61992aecae79b03c8c94"
+dependencies = [
+ "tinyvec",
 ]
 
 [[package]]
@@ -6283,6 +6712,68 @@ dependencies = [
  "primal-check",
  "strength_reduce",
  "transpose",
+]
+
+[[package]]
+name = "rustic_cdc"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbcebf2228827bc4b61cb54dfd84cf43aacf06ca2dfe4c014b136a0e32b876e2"
+
+[[package]]
+name = "rustic_core"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51e447f0f0a43c7ad87be4c0bcf3390ad7169a0152f4ae523d23f3a0be360c00"
+dependencies = [
+ "aes256ctr_poly1305aes",
+ "backon",
+ "binrw",
+ "bytes",
+ "bytesize",
+ "cached",
+ "cachedir",
+ "crossbeam-channel",
+ "derive_more",
+ "derive_setters",
+ "dirs 7.0.0",
+ "displaydoc",
+ "dunce",
+ "ecow",
+ "enum-map",
+ "enumset",
+ "filetime",
+ "gethostname",
+ "hex",
+ "ignore",
+ "integer-sqrt",
+ "itertools 0.15.0",
+ "jiff 0.2.46",
+ "lockable",
+ "log",
+ "nix 0.32.0",
+ "pariter",
+ "path-dedot",
+ "quick_cache",
+ "rand 0.10.4",
+ "rayon",
+ "runtime-format",
+ "rustic_cdc",
+ "same-file",
+ "scrypt",
+ "serde",
+ "serde-aux",
+ "serde_derive",
+ "serde_json",
+ "serde_with",
+ "sha2 0.11.1",
+ "shell-words",
+ "smallvec",
+ "strum",
+ "thiserror 2.0.21",
+ "walkdir 2.5.0",
+ "xattr",
+ "zstd",
 ]
 
 [[package]]
@@ -6591,6 +7082,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde-aux"
+version = "4.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "207f67b28fe90fb596503a9bf0bf1ea5e831e21307658e177c5dfcdfc3ab8a0a"
+dependencies = [
+ "serde",
+ "serde-value",
+ "serde_json",
+]
+
+[[package]]
 name = "serde-value"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6757,8 +7259,10 @@ dependencies = [
  "ultar-pick",
  "ultar-sessiond",
  "ultar-settings",
+ "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
+ "ultar-svckit",
  "ultar-ui",
  "ultar-update",
  "ultar-volumed",
@@ -6847,13 +7351,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "shell-words"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77"
+
+[[package]]
 name = "shellexpand"
 version = "3.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32824fab5e16e6c4d86dc1ba84489390419a39f97699852b66480bb87d297ed8"
 dependencies = [
  "bstr",
- "dirs",
+ "dirs 6.0.0",
  "os_str_bytes",
 ]
 
@@ -9195,6 +9705,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-apart"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
+]
+
+[[package]]
 name = "ultar-appbuilder"
 version = "0.9.10"
 dependencies = [
@@ -9216,14 +9733,20 @@ dependencies = [
 name = "ultar-appkit"
 version = "0.9.10"
 dependencies = [
+ "jpeg-encoder",
  "serde",
  "serde_json",
  "tempfile",
+ "ultar-bus",
+ "ultar-camstream",
+ "ultar-codes",
  "ultar-doc",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -9240,6 +9763,27 @@ dependencies = [
  "ultar-sprache",
  "ultar-sys",
  "zip",
+]
+
+[[package]]
+name = "ultar-apptestd"
+version = "0.9.10"
+dependencies = [
+ "getrandom 0.2.17",
+ "httparse",
+ "postcard",
+ "rcgen",
+ "rustls",
+ "rustls-graviola",
+ "serde",
+ "sha2 0.11.1",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-prueffreigabe",
+ "ultar-service",
+ "ultar-svckit",
+ "ultar-sys",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -9275,6 +9819,25 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-service",
+]
+
+[[package]]
+name = "ultar-backup"
+version = "0.9.10"
+dependencies = [
+ "bytes",
+ "bytesize",
+ "getrandom 0.2.17",
+ "rayon",
+ "rustic_core",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-surface",
+ "ultar-ui",
+ "zeroize",
 ]
 
 [[package]]
@@ -9342,11 +9905,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-calendar"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
+ "ultar-pick",
+ "ultar-place",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-calendard"
 version = "0.9.10"
 dependencies = [
+ "getrandom 0.2.17",
  "serde",
  "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -9373,8 +9952,11 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
+ "ultar-uvc",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
 ]
@@ -9389,9 +9971,12 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
+ "ultar-office",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
  "zune-jpeg",
 ]
@@ -9400,11 +9985,14 @@ dependencies = [
 name = "ultar-camerad"
 version = "0.9.10"
 dependencies = [
+ "jpeg-encoder",
  "ultar-bus",
  "ultar-camstream",
  "ultar-mjpeg",
  "ultar-service",
  "ultar-svckit",
+ "ultar-uvc",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -9420,9 +10008,11 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-compositor",
+ "ultar-i18n",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9472,6 +10062,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-codes"
+version = "0.9.10"
+dependencies = [
+ "rqrr",
+]
+
+[[package]]
 name = "ultar-codewerk"
 version = "0.9.10"
 dependencies = [
@@ -9485,6 +10082,7 @@ dependencies = [
  "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-sys",
 ]
 
 [[package]]
@@ -9575,7 +10173,9 @@ name = "ultar-dialog-core"
 version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
+ "serde_json",
  "ultar-bus",
+ "ultar-svckit",
 ]
 
 [[package]]
@@ -9596,6 +10196,7 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-i18n",
  "ultar-look",
  "ultar-profile",
  "ultar-service",
@@ -9610,10 +10211,13 @@ dependencies = [
  "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -9627,11 +10231,15 @@ version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
  "p256 0.14.0",
+ "rustls-graviola",
+ "rustls-pki-types",
+ "rustls-webpki",
  "serde",
  "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+ "ureq 3.5.2",
  "zeroize",
 ]
 
@@ -9651,6 +10259,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-eap"
+version = "0.9.10"
+dependencies = [
+ "des",
+ "getrandom 0.2.17",
+ "hmac 0.13.0",
+ "md4",
+ "rcgen",
+ "rustls",
+ "rustls-graviola",
+ "rustls-rustcrypto",
+ "rustls-webpki",
+ "sha1 0.11.0",
+ "subtle",
+ "webpki-roots 1.0.12",
+ "zeroize",
+]
+
+[[package]]
+name = "ultar-eapd"
+version = "0.9.10"
+dependencies = [
+ "getrandom 0.2.17",
+ "ultar-bus",
+ "ultar-eap",
+ "ultar-service",
+ "ultar-svckit",
+ "zeroize",
+]
+
+[[package]]
 name = "ultar-editor"
 version = "0.9.10"
 dependencies = [
@@ -9659,6 +10298,9 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-place",
+ "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9674,6 +10316,18 @@ version = "0.9.10"
 dependencies = [
  "tract-onnx",
  "ultar-hal-npu",
+]
+
+[[package]]
+name = "ultar-fertigung"
+version = "0.9.10"
+dependencies = [
+ "ed25519-dalek 2.2.0",
+ "getrandom 0.2.17",
+ "sha2 0.11.1",
+ "tempfile",
+ "ultar-ident",
+ "ultar-signer",
 ]
 
 [[package]]
@@ -9698,6 +10352,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-sys",
+ "ultar-textscan",
  "ultar-ui",
  "zip",
  "zune-jpeg",
@@ -9722,6 +10377,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "p256 0.14.0",
  "p384 0.14.0",
+ "png 0.17.16",
  "rsa 0.10.0",
  "rustix 1.1.6",
  "serde",
@@ -9819,9 +10475,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-ical"
+version = "0.9.10"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "icalendar",
+ "rrule",
+ "ultar-bus",
+]
+
+[[package]]
 name = "ultar-ident"
 version = "0.9.10"
 dependencies = [
+ "chacha20poly1305 0.10.1",
+ "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
  "hmac 0.13.0",
  "sha2 0.11.1",
@@ -9836,10 +10505,15 @@ dependencies = [
  "image",
  "resvg",
  "rustix 1.1.6",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
+ "ultar-pick",
  "ultar-place",
+ "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -9925,9 +10599,11 @@ dependencies = [
 name = "ultar-launcher"
 version = "0.9.10"
 dependencies = [
+ "flate2",
  "rustix 1.1.6",
  "serde",
  "sha2 0.10.9",
+ "tar",
  "toml 0.8.23",
  "ultar-audio-stream",
  "ultar-brand",
@@ -10027,6 +10703,7 @@ dependencies = [
  "hmac 0.13.0",
  "pbkdf2 0.13.0",
  "serde_json",
+ "sha1 0.11.0",
  "sha2 0.11.1",
  "ultar-brand",
  "ultar-hal-system",
@@ -10050,6 +10727,7 @@ dependencies = [
 name = "ultar-media"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-pick",
  "ultar-place",
@@ -10077,7 +10755,11 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
  "hmac 0.13.0",
+ "kodecs-opus",
+ "nix 0.29.0",
+ "opus-decoder",
  "rand 0.8.8",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -10183,6 +10865,7 @@ dependencies = [
  "ultar-hal",
  "ultar-hal-linux",
  "ultar-hal-netlink",
+ "ultar-i18n",
  "ultar-netproto",
  "ultar-service",
  "ultar-svckit",
@@ -10229,6 +10912,7 @@ name = "ultar-notifyd"
 version = "0.9.10"
 dependencies = [
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -10249,6 +10933,7 @@ dependencies = [
  "png 0.17.16",
  "tract-onnx",
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-hal-npu",
  "ultar-service",
  "ultar-svckit",
@@ -10261,6 +10946,7 @@ version = "0.9.10"
 dependencies = [
  "encoding_rs",
  "hayro",
+ "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
  "quick-xml 0.43.0",
@@ -10276,7 +10962,9 @@ dependencies = [
 name = "ultar-office-pick"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10287,6 +10975,7 @@ version = "0.9.10"
 dependencies = [
  "serde_json",
  "ultar-bus",
+ "ultar-pick",
 ]
 
 [[package]]
@@ -10299,7 +10988,9 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -10360,6 +11051,7 @@ dependencies = [
  "symphonia",
  "ultar-audio-stream",
  "ultar-mjpeg",
+ "ultar-subpictures",
  "zune-jpeg",
 ]
 
@@ -10382,10 +11074,23 @@ name = "ultar-print"
 version = "0.9.10"
 dependencies = [
  "mdns-sd",
+ "rustls",
+ "rustls-graviola",
  "serde",
+ "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-printing"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -10403,6 +11108,23 @@ version = "0.9.10"
 [[package]]
 name = "ultar-radio"
 version = "0.9.10"
+
+[[package]]
+name = "ultar-reader"
+version = "0.9.10"
+dependencies = [
+ "ultar-audio-stream",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-hal-linux",
+ "ultar-i18n",
+ "ultar-service",
+ "ultar-speech",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-ui",
+]
 
 [[package]]
 name = "ultar-remote"
@@ -10446,7 +11168,6 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-compositor",
- "ultar-hal-linux",
  "ultar-mesh",
  "ultar-service",
  "ultar-surface",
@@ -10480,6 +11201,7 @@ version = "0.9.10"
 dependencies = [
  "serde",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -10497,6 +11219,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-look",
  "ultar-netui",
+ "ultar-pick",
  "ultar-place",
  "ultar-surface",
  "ultar-ui",
@@ -10520,10 +11243,13 @@ dependencies = [
 name = "ultar-sheet"
 version = "0.9.10"
 dependencies = [
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10563,6 +11289,7 @@ dependencies = [
 name = "ultar-shell-host"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
@@ -10584,6 +11311,23 @@ name = "ultar-sound"
 version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
+]
+
+[[package]]
+name = "ultar-speech"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
+]
+
+[[package]]
+name = "ultar-spelling"
+version = "0.9.10"
+dependencies = [
+ "spellbook",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -10628,6 +11372,10 @@ dependencies = [
  "ultar-ui",
  "ureq 3.5.2",
 ]
+
+[[package]]
+name = "ultar-subpictures"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-surface"
@@ -10701,6 +11449,17 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-textview",
+ "ultar-ui",
+]
+
+[[package]]
+name = "ultar-textscan"
+version = "0.9.10"
+dependencies = [
+ "jpeg-encoder",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
  "ultar-ui",
 ]
 
@@ -10792,6 +11551,7 @@ dependencies = [
  "ultar-service",
  "ultar-signer",
  "ultar-slots",
+ "ultar-svckit",
  "ureq 3.5.2",
 ]
 
@@ -10819,26 +11579,12 @@ dependencies = [
  "ultar-hal-pci",
  "ultar-uac",
  "ultar-usbnetz",
+ "ultar-uvc",
 ]
 
 [[package]]
-name = "ultar-verbund"
-version = "0.9.10"
-dependencies = [
- "base64 0.22.1",
- "hmac 0.13.0",
- "lz4_flex",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "snow",
- "socket2",
- "tungstenite",
- "ultar-hal-linux",
- "ultar-sprache",
- "ureq 2.12.1",
-]
+name = "ultar-uvc"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-verity"
@@ -10861,6 +11607,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-modelpack",
  "ultar-service",
+ "ultar-speech",
  "ultar-svckit",
 ]
 
@@ -10872,9 +11619,12 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "ultar-bus",
+ "ultar-ext4grow",
  "ultar-hal",
  "ultar-hal-linux",
+ "ultar-luks",
  "ultar-service",
+ "ultar-slots",
  "ultar-svckit",
 ]
 
@@ -10907,10 +11657,13 @@ dependencies = [
  "ultar-compositor",
  "ultar-hal",
  "ultar-hal-gfx",
+ "ultar-hal-linux",
+ "ultar-launcher",
  "ultar-surface",
  "ultar-ui",
  "wayland-protocols",
  "wayland-server",
+ "x11rb",
 ]
 
 [[package]]
@@ -10918,8 +11671,10 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
+ "quick-xml 0.42.0",
  "rust-argon2",
  "rustix 1.1.6",
  "rustls",
@@ -11251,6 +12006,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "view-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-desktop",
+ "ultar-hal",
+ "ultar-i18n",
+ "ultar-mesh",
+ "ultar-remote",
+ "ultar-screend",
+ "ultar-service",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-ui",
+]
+
+[[package]]
 name = "visibility"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11266,6 +12039,19 @@ name = "void"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
+
+[[package]]
+name = "wake-e2e"
+version = "0.9.10"
+dependencies = [
+ "toml 0.8.23",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-update",
+]
 
 [[package]]
 name = "walkdir"
@@ -11500,6 +12286,24 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "werkstatt-e2e"
+version = "0.9.10"
+dependencies = [
+ "jpeg-encoder",
+ "ultar-appbuilder",
+ "ultar-appkit",
+ "ultar-bus",
+ "ultar-camstream",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-launcher",
+ "ultar-office",
+ "ultar-service",
+ "ultar-surface",
+ "ultar-ui",
+]
 
 [[package]]
 name = "which"
@@ -11805,6 +12609,23 @@ checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
 dependencies = [
  "tap",
 ]
+
+[[package]]
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+dependencies = [
+ "gethostname",
+ "rustix 1.1.6",
+ "x11rb-protocol",
+]
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "x25519-dalek"

@@ -1,4 +1,4 @@
-//! The file broker ("Dateivermittler", `docs/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
+//! The file broker ("Dateivermittler", `docs/archiv/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
 //! decision B34): the separated areas of the apps and the person's shares, for the Files
 //! window and the device mesh (`ultar_bus::messages::launcher`, `launcher_places.rs`).
 //!
@@ -25,6 +25,8 @@ mod shares;
 pub(crate) mod walk;
 
 pub(crate) use answer::answer;
+/// The file of a person's shares.
+pub(crate) use shares::FILE as SHARES_FILE;
 
 use crate::appid::AppId;
 use crate::handover::Refusal;
@@ -53,13 +55,8 @@ pub struct Places {
 
 impl Places {
     /// The broker for the apps' data below `data_root` and the person's areas below
-    /// `areas_root`; the shares are kept in `state_dir/shares`.
-    pub fn new(
-        data_root: PathBuf,
-        areas_root: Option<PathBuf>,
-        state_dir: Option<PathBuf>,
-    ) -> Self {
-        let file = state_dir.map(|d| d.join(shares::FILE));
+    /// `areas_root`; the shares are kept in `file` (`None`: in memory).
+    pub fn new(data_root: PathBuf, areas_root: Option<PathBuf>, file: Option<PathBuf>) -> Self {
         Self {
             data_root,
             areas_root,
@@ -69,11 +66,24 @@ impl Places {
         }
     }
 
-    /// The broker of the launcher configured by `config`.
-    pub fn of(config: &crate::config::Config) -> Self {
+    /// The broker of the launcher configured by `config`, with the shares kept in `file`.
+    pub fn of(config: &crate::config::Config, file: PathBuf) -> Self {
         let paths = &config.paths;
-        let state = Some(paths.state_dir.clone());
-        Self::new(paths.data_root.clone(), paths.areas_root.clone(), state)
+        Self::new(
+            paths.data_root.clone(),
+            paths.areas_root.clone(),
+            Some(file),
+        )
+    }
+
+    /// The person in front left: "show all data" is over for everybody.
+    pub(crate) fn person_left(&self) {
+        lock(&self.unlocked).clear();
+    }
+
+    /// Another person's things lie in place: from now on their shares, kept in `file`, count.
+    pub(crate) fn follow(&self, file: PathBuf) {
+        *lock(&self.shares) = shares::Table::load(Some(file));
     }
 
     /// The same with "show all data" open for `life` instead of `ALL_SECONDS` (tests).

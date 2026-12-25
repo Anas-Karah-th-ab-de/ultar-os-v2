@@ -4,7 +4,7 @@
 use super::*;
 
 /// What the kernel hands the program for one call (`struct seccomp_data`, little-endian).
-fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
+pub(crate) fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
     let mut data = [0; 64];
     data[0..4].copy_from_slice(&number.to_le_bytes());
     data[4..8].copy_from_slice(&architecture.to_le_bytes());
@@ -17,7 +17,7 @@ fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
 /// The verdict of `program`, run as the kernel runs it, and the instructions it took. `None`:
 /// an instruction this interpreter does not know, a load outside the data or a jump out of
 /// the program.
-fn run(program: &[Instruction], data: &[u8; 64]) -> Option<(u32, usize)> {
+pub(crate) fn run(program: &[Instruction], data: &[u8; 64]) -> Option<(u32, usize)> {
     let mut word = 0u32;
     let mut at = 0;
     for taken in 1.. {
@@ -373,6 +373,35 @@ fn the_kernel_takes_the_filter_and_judges_by_it() {
 }
 
 #[test]
+fn a_reader_starts_no_program() {
+    let judge = |number: u32| {
+        let data = data(calls::ARCHITECTURE, number, [0; 3]);
+        run(&no_programs(), &data).expect("it ends in a verdict").0
+    };
+    for number in 0..500 {
+        let wanted = if calls::PROGRAMS.contains(&number) {
+            refuse(EPERM)
+        } else {
+            ALLOW
+        };
+        assert_eq!(judge(number), wanted, "{number}");
+    }
+    let _only_one = crate::CHILDREN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ran = std::thread::spawn(|| {
+        crate::set_no_new_privileges().expect("no new privileges");
+        let on = refuse_programs().expect("the kernel takes the program");
+        let ran = std::process::Command::new("true").status();
+        on.then(|| ran.map_err(|e| e.kind()).map(|s| s.success()))
+    });
+    match ran.join().expect("the filtered thread ended") {
+        Some(ran) => assert_eq!(ran, Err(std::io::ErrorKind::PermissionDenied)),
+        None => assert!(!available()),
+    }
+}
+
+#[test]
 fn without_no_new_privileges_the_kernel_refuses_the_filter() {
     if !available() || crate::euid() == 0 {
         // nothing to refuse; root may filter without the promise
@@ -380,4 +409,56 @@ fn without_no_new_privileges_the_kernel_refuses_the_filter() {
     }
     let answer = std::thread::spawn(refuse_dangerous_calls).join();
     assert_eq!(answer.ok(), Some(Err(Errno(13))));
+}
+
+/// What only computes: the calls of the list go on, every other number and every other table
+/// is refused – judged by the program, then asked of the kernel.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn who_only_computes_opens_nothing_and_starts_nothing() {
+    let wanted = ultar_sysfilter::NUR_RECHNEN;
+    let program = only(&wanted).expect("it fits");
+    for number in (0..1024).chain([0x4000_0000, 0x4000_0001, u32::MAX]) {
+        let verdict = match wanted.erlaubt(u64::from(number)) {
+            true => ALLOW,
+            false => refuse(EPERM),
+        };
+        let data = data(calls::ARCHITECTURE, number, [0; 3]);
+        assert_eq!(run(&program, &data).map(|r| r.0), Some(verdict), "{number}");
+    }
+    let foreign = data(0x4000_0003, 1, [0; 3]);
+    assert_eq!(run(&program, &foreign).map(|r| r.0), Some(refuse(ENOSYS)));
+
+    let _only_one = crate::CHILDREN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let file = std::env::temp_dir().join(format!("ultar-sys-only-{}", std::process::id()));
+    let made = file.clone();
+    let seen = std::thread::spawn(move || {
+        crate::set_no_new_privileges().expect("no new privileges");
+        if allow_only(&ultar_sysfilter::NUR_RECHNEN).is_err() {
+            return None;
+        }
+        let sum = std::thread::spawn(|| (1..=10u64).sum::<u64>());
+        Some((
+            std::fs::read("/proc/self/status")
+                .map_err(|e| e.kind())
+                .err(),
+            std::fs::write(&made, "x").map_err(|e| e.kind()).err(),
+            std::net::UdpSocket::bind("127.0.0.1:0")
+                .map_err(|e| e.kind())
+                .err(),
+            std::process::Command::new("true")
+                .status()
+                .map_err(|e| e.kind())
+                .err(),
+            sum.join().ok(),
+        ))
+    });
+    let no = Some(std::io::ErrorKind::PermissionDenied);
+    match seen.join().expect("the narrowed thread ended") {
+        Some(seen) => assert_eq!(seen, (no, no, no, no, Some(55))),
+        None => assert!(!available()),
+    }
+    assert!(!file.exists());
 }

@@ -211,10 +211,10 @@ def state_extra(state):
     return '; ' + FOCUS() if state == 'focus' else ('; ' + DIM if state == 'disabled' else '')
 def _aria_state(state):
     return {'disabled': ' aria-disabled="true"', 'loading': ' aria-busy="true"', 'error': ' aria-invalid="true"'}.get(state, '')
-def button(label, a, kind='normal', state='', icon=None, name=None, grow=False):
+def button(label, a, kind='normal', state='', icon=None, name=None, grow=False, height=None):
     pre = ic('ring', True) if state == 'loading' else (ic('error', True) if state == 'error' else (ic(icon, True) if icon else ''))
     return '<button%s%s%s style="height: %s; padding: 0 %s; border-radius: %s; font-weight: %d; display: inline-flex; align-items: center; justify-content: center; gap: %s; white-space: nowrap; %s%s">%s<span>%s</span></button>' % (
-        act(a, name or label), ' aria-label="%s"' % plain(name) if name else '', _aria_state(state), tgt, s4, r_ctl, w6, s2, 'flex: 1; ' if grow else '', _state_css(kind, state), pre, tx(label))
+        act(a, name or label), ' aria-label="%s"' % plain(name) if name else '', _aria_state(state), height or tgt, s4, r_ctl, w6, s2, 'flex: 1; ' if grow else '', _state_css(kind, state), pre, tx(label))
 def ibtn(label, icon, a, active=False, state='', small=True, color=None, tab=True, big=False):
     size = touch if big else tgt
     css = _state_css('quiet', state)
@@ -270,10 +270,12 @@ def checkrow(label, a, on, subtext='', state='', end='', icon=None, mixed=False)
     return '<button role="checkbox" aria-checked="%s"%s%s style="width: 100%%; min-height: %s; padding: %s %s; box-sizing: border-box; border-radius: %s; display: flex; align-items: center; gap: %s; background: %s; color: %s%s">%s%s<span style="flex: 1; display: block"><span style="display: block; font-weight: %d">%s</span>%s</span>%s</button>' % (
         'mixed' if mixed else ('true' if on else 'false'), act(a, label), _aria_state(state), s7, s2, s3, r_ctl, s3, rowbg, t.text, state_extra(state), box, pre, w5, tx(label),
         '<span style="display: block; font-size: %s; color: %s">%s</span>' % (f12, t.mute, tx(subtext)) if subtext else '', end)
-def radiocard(title, subtext, on, a, grow=True, body=''):
-    dot = '<span style="width: %s; height: %s; flex: none; border-radius: %s; border: %s solid %s; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">%s</span>' % (BOX, BOX, r_round, RING if on else HAIR, t.acctext if on else t.ctl, '<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (s2, s2, r_round, t.acctext) if on else '')
-    return '<button role="radio" aria-checked="%s"%s%s style="%spadding: %s; border-radius: %s; background: %s; border: %s solid %s; box-sizing: border-box; display: flex; align-items: flex-start; gap: %s"><span style="display: inline-flex">%s</span><span style="flex: 1; display: block"><span style="display: block; font-weight: %d">%s</span><span style="display: block; font-size: %s; color: %s">%s</span>%s</span></button>' % (
-        'true' if on else 'false', act(a, title), '' if on else ' tabindex="-1"', 'flex: 1; ' if grow else 'width: 100%; ', s3, r_card, t.hover if on else t.surface, RING if on else HAIR, t.acctext if on else t.ctl, s3, dot, w6, tx(title), f12, t.mute, tx(subtext), body)
+def radiocard(title, subtext, on, a, grow=True, body='', off=False):
+    """The toolkit's radio card (RadioLayout::Cards). off: not available – a `line` edge, the title in control_border, the reason below."""
+    edge = t.line if off else (t.acctext if on else t.ctl)
+    dot = '<span style="width: %s; height: %s; flex: none; border-radius: %s; border: %s solid %s; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">%s</span>' % (BOX, BOX, r_round, RING if on else HAIR, edge, '<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (s2, s2, r_round, t.acctext) if on else '')
+    return '<button role="radio" aria-checked="%s"%s%s%s style="%spadding: %s; border-radius: %s; background: %s; border: %s solid %s; box-sizing: border-box; display: flex; align-items: flex-start; gap: %s"><span style="display: inline-flex">%s</span><span style="flex: 1; display: block"><span style="display: block; font-weight: %d%s">%s</span><span style="display: block; font-size: %s; color: %s">%s</span>%s</span></button>' % (
+        'true' if on else 'false', act(a, title), ' aria-disabled="true"' if off else '', '' if on else ' tabindex="-1"', 'flex: 1; ' if grow else 'width: 100%; ', s3, r_card, 'transparent' if off else (t.hover if on else t.surface), RING if on else HAIR, edge, s3, dot, w6, '; color: ' + t.ctl if off else '', tx(title), f12, t.mute, tx(subtext), body)
 def radiogroup(label, inner, column=False):
     return '<div role="radiogroup" aria-label="%s" style="display: flex; gap: %s%s">%s</div>' % (plain(label), s3, '; flex-direction: column' if column else '', inner)
 def badge(s, role='mute', icon=None):
@@ -309,11 +311,15 @@ def empty(icon, title, text, actions=''):
 def key(s):
     """Keyboard key: always a left-to-right island (R20)."""
     return '<kbd dir="ltr" style="font-family: %s; font-size: %s; height: %s; padding: 0 %s; border-radius: %s; border: %s solid %s; display: inline-flex; align-items: center">%s</kbd>' % (FF_MONO, f12, ic_l, s2, r_ctl, HAIR, t.ctl, s)
-def dialog(title, text, actions, width=120, live=''):
-    """Dialog brick: hangs on its parent window and dims only that (section 5.2). First in the focus order."""
+def dialog(title, text, actions, width=120, live='', above_bar=False):
+    """Dialog brick: hangs on its parent window and dims only that (section 5.2). First in the focus order.
+    above_bar: a dialog of the shell itself, centred in the work area above the bar."""
     i = uid('d'); j = uid('d')
-    return '<div style="position: absolute; inset: 0; z-index: 3; background: %s; display: flex; align-items: center; justify-content: center"><div role="alertdialog" aria-modal="true" aria-labelledby="%s" aria-describedby="%s" style="width: %s; border-radius: %s; background: %s; border: %s solid %s; box-shadow: %s; padding: %s; box-sizing: border-box; display: flex; flex-direction: column; gap: %s"><h2 id="%s" style="font-family: %s; font-size: %s; font-weight: %d">%s</h2><div id="%s" style="color: %s">%s</div>%s<div style="display: flex; justify-content: flex-end; gap: %s">%s</div></div></div>' % (
-        t.scrim, i, j, g(width), r_card, t.raised, HAIR, t.line, t.shadow, s5, s4, i, FF_TITLE, f16, w6, tx(title), j, t.mute, tx(text), live, s2, actions)
+    place = 'inset: 0; z-index: 3; background: ' + t.scrim
+    if above_bar:
+        place = '%s"></div><div style="position: absolute; inset-inline: 0; top: 0; bottom: %s; z-index: 3' % (place, bar_h)
+    return '<div style="position: absolute; %s; display: flex; align-items: center; justify-content: center"><div role="alertdialog" aria-modal="true" aria-labelledby="%s" aria-describedby="%s" style="width: %s; border-radius: %s; background: %s; border: %s solid %s; box-shadow: %s; padding: %s; box-sizing: border-box; display: flex; flex-direction: column; gap: %s"><h2 id="%s" style="font-family: %s; font-size: %s; font-weight: %d">%s</h2><div id="%s" style="color: %s">%s</div>%s<div style="display: flex; justify-content: flex-end; gap: %s">%s</div></div></div>' % (
+        place, i, j, g(width), r_card, t.raised, HAIR, t.line, t.shadow, s5, s4, i, FF_TITLE, f16, w6, tx(title), j, t.mute, tx(text), live, s2, actions)
 
 # ---------- shell ----------
 AR = dict(overview='نظرة عامة', quick='الإعدادات السريعة', files='الملفات', browser='المتصفح', terminal='الطرفية', editor='محرر النصوص', store='متجر Ultar', settings='الإعدادات', trash='سلة المحذوفات', apps='كل التطبيقات', minimize='تصغير', maximize='تكبير', close='إغلاق', search='بحث', usb='ذاكرة USB', kbd='لغة الإدخال: العربية', kbds='ع', clock='16:52', date='الأحد 22 تشرين الثاني', cal='التقويم والإشعارات', bar='الشريط', phone='الهاتف')

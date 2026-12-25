@@ -2,10 +2,11 @@
 //! once; a text field (texts, lists, numbers with many steps) when Enter is pressed.
 
 use super::{load_panels, set, Ctl, Outcome};
-use crate::areas::PageKind;
 use crate::service::Ports;
 use crate::state::{PendingPick, State};
 use crate::view::panel::{is_place_format, LIST_SEPARATOR};
+use ultar_bus::messages::agent::ACT_KEY;
+use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_ui::event::ActionKind;
@@ -16,7 +17,7 @@ use ultar_ui::widgets::Tone;
 /// its button opens the picker and the answer is stored when it arrives ([`picked`]); every
 /// other row stores its value ([`item`]).
 pub(super) fn row(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let place = c
@@ -35,7 +36,7 @@ pub(super) fn row(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind)
 
 /// Row `index` of the open panel reported `kind`: its value is stored.
 fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let Some(item) = c.state.panel(id).and_then(|p| p.items.get(index)).cloned() else {
@@ -92,7 +93,9 @@ fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcom
 }
 
 /// After a row was stored: the panels read again; the developer option "show planned
-/// settings" shows or hides the planned rows at once.
+/// settings" shows or hides the planned rows at once. A switch changes in place; the page is
+/// built again only where it says more of the value: "what the helper may do" above the rows of
+/// Assistant, the warning below a provider of time stamps without TLS.
 fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
     if out.toast.is_some() {
         return out;
@@ -105,7 +108,10 @@ fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
             ..out
         };
     }
-    out
+    Outcome {
+        rebuild: out.rebuild || key == ACT_KEY || key == PROVIDER_SETTING,
+        ..out
+    }
 }
 
 /// What a place row asks of the picker: a file or a folder, and whether the setting is a
@@ -191,7 +197,7 @@ pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -
 
 /// "Remove" of a place row: the setting names no place any more.
 pub(super) fn clear(c: &mut Ctl<'_>, index: usize) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let Some(item) = c.state.panel(id).and_then(|p| p.items.get(index)).cloned() else {

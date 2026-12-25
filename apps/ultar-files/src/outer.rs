@@ -25,6 +25,8 @@ use ultar_ui::event::ActionKind;
 pub const SHARE_APP: u32 = 3000;
 /// Menu id of the paired device `i` (of `Outside::devices`) in "Share with ▸".
 pub const SHARE_DEVICE: u32 = 4000;
+/// Menu id of "All shares" at the end of "Share with ▸".
+pub const SHARE_PAGE: u32 = 5000;
 /// Most items one copy out of a separated area takes.
 pub const MAX_IMPORT: usize = 256;
 
@@ -39,6 +41,8 @@ pub struct Outer {
     pub asking: bool,
     /// The person's shares ("Shared folders").
     pub shares: Vec<Share>,
+    /// The ids of the shares whose item is not there any more.
+    pub gone: Vec<String>,
 }
 
 /// What the app asks the services for.
@@ -126,9 +130,7 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind) -> Option<Vec<E
             _ => Vec::new(),
         },
         Target::SharedPage if activated(kind) => {
-            let mut effects = crate::overview::show(s, crate::overview::Page::Shared);
-            effects.insert(0, Effect::Outer(Want::Shares));
-            effects
+            crate::overview::show(s, crate::overview::Page::Shared)
         }
         Target::PeerPlace(i) if activated(kind) => {
             let device = s.outside.devices.get(*i)?;
@@ -139,9 +141,16 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind) -> Option<Vec<E
             crate::update::go(s, Loc::root(AreaId::Peer(id)))
         }
         Target::Share(i) if activated(kind) => {
-            let loc = share_loc(s.outside.outer.shares.get(*i)?)?;
-            let folder = s.outside.outer.shares[*i].folder;
+            let share = s.outside.outer.shares.get(*i)?;
+            // an item that is not there any more: the folder it lay in
+            let folder = share.folder && !s.outside.outer.gone.contains(&share.id);
+            let loc = share_loc(share)?;
             crate::overview::reveal(s, &loc, folder)
+        }
+        Target::ShareAgain(i) if activated(kind) => {
+            let share = s.outside.outer.shares.get(*i)?;
+            let loc = share_loc(share)?;
+            vec![Effect::Outer(Want::Share(loc, share.target.clone()))]
         }
         Target::Unshare(i) if activated(kind) => {
             let id = s.outside.outer.shares.get(*i)?.id.clone();
@@ -168,18 +177,30 @@ pub fn shareable(s: &State) -> Option<Loc> {
         .flatten()
 }
 
+/// The share of the item at `loc` with `target`, when there is one.
+pub fn shared_with<'a>(s: &'a State, loc: &Loc, target: &str) -> Option<&'a Share> {
+    let same = |x: &&Share| x.target == target && share_loc(x).as_ref() == Some(loc);
+    s.outside.outer.shares.iter().find(same)
+}
+
+/// An entry of "Share with ▸" was chosen: the item is shared, a share there is already ends.
 fn share_chosen(s: &mut State, id: u32) -> Option<Vec<Effect>> {
+    if id == SHARE_PAGE {
+        return Some(crate::overview::show(s, crate::overview::Page::Shared));
+    }
     let target = if (SHARE_APP..SHARE_DEVICE).contains(&id) {
         let area = s.outside.outer.areas.get((id - SHARE_APP) as usize)?;
         format!("app:{}", area.app)
-    } else if (SHARE_DEVICE..SHARE_DEVICE + 1000).contains(&id) {
+    } else if (SHARE_DEVICE..SHARE_PAGE).contains(&id) {
         let device = s.outside.devices.get((id - SHARE_DEVICE) as usize)?;
         format!("mesh:{}", device.id)
     } else {
         return None;
     };
     let loc = shareable(s)?;
-    Some(vec![Effect::Outer(Want::Share(loc, target))])
+    let known = shared_with(s, &loc, &target).map(|x| x.id.clone());
+    let want = known.map_or(Want::Share(loc, target), Want::Unshare);
+    Some(vec![Effect::Outer(want)])
 }
 
 /// A command in an outer place, or a paste of items of a separated area; `None`: the

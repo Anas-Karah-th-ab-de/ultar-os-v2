@@ -13,7 +13,7 @@ pub enum Request {
     /// dock and logs, not an identity) and whether the client can send
     /// shared-memory buffers.
     Hello {
-        /// Protocol version of the client.
+        /// Version of the client ([`CLIENT_VERSION`]).
         version: u16,
         /// Application id such as `org.ultar.files`.
         app_id: String,
@@ -170,18 +170,26 @@ pub enum Request {
         last: bool,
     },
     /// Offers a selection whose content this client provides (needs
-    /// [`Rights::CLIPBOARD_BRIDGE`]; the mesh service copies from another
-    /// device into the local clipboard). The data follows on `SendRequest`.
+    /// [`Rights::CLIPBOARD_BRIDGE`]: the mesh service copies from another
+    /// device into the local clipboard; or [`Rights::CLIPBOARD_HISTORY`]: an earlier
+    /// copy of this device again). The data follows on `SendRequest`.
     BridgeSetSelection {
         /// Offered types.
         mimes: Vec<String>,
     },
-    /// Asks for the current selection's data as the clipboard bridge (needs
-    /// [`Rights::CLIPBOARD_BRIDGE`]; a confidential selection is never
-    /// offered and answers with `TransferCancelled`). Delivered like a paste.
+    /// Asks for the current selection's data as the clipboard bridge or its history (needs
+    /// [`Rights::CLIPBOARD_BRIDGE`] or [`Rights::CLIPBOARD_HISTORY`]; a confidential selection
+    /// is never offered and answers with `TransferCancelled`). Delivered like a paste.
     BridgeReadSelection {
         /// Wanted type.
         mime: String,
+    },
+    /// Puts what the clipboard's history just offered where the person types: the window
+    /// that has the keys gets Ctrl+V (needs [`Rights::CLIPBOARD_HISTORY`] and the serial of
+    /// the press or key that chose the entry).
+    ClipboardPaste {
+        /// Serial of that press or key.
+        serial: u32,
     },
     /// Starts dragging data from a pointer press.
     StartDrag {
@@ -194,6 +202,14 @@ pub enum Request {
     ReadDrop {
         /// Wanted type.
         mime: String,
+    },
+    /// Whether the client would take a drop where the pointer drags data over its surface
+    /// (`proto::drag`); an answer that comes too late changes nothing.
+    AcceptDrag {
+        /// The surface the data is dragged over.
+        surface: SurfaceId,
+        /// It would.
+        accept: bool,
     },
     /// A text field got or lost the keyboard focus (shows the on-screen
     /// keyboard).
@@ -230,6 +246,23 @@ pub enum Request {
     /// Asks which window the person works in (needs [`Rights::CAPTURE`]); answered by
     /// `FrontWindow` (`proto::front_window`).
     FrontWindow,
+    /// Reads the pixels of one window with its menus, never of a system dialog (needs
+    /// [`Rights::REMOTE_INPUT`]; `proto::remote`): `CaptureData` with the window's id in the
+    /// place of the output, size 0 when it is gone. A covered or minimised window shows what
+    /// its app drew last.
+    CaptureWindow {
+        /// Id from the window list.
+        window: u32,
+        /// Bring it to the front first, as the person's own choice in the dock does.
+        raise: bool,
+    },
+    /// What the viewer of this screen did (needs [`Rights::REMOTE_INPUT`]; `proto::remote`).
+    ViewerInput {
+        /// The window it sees and stays in; 0: the whole primary output.
+        window: u32,
+        /// The event.
+        input: super::ViewerInput,
+    },
     /// Ends the session lock after the lock screen authenticated the user
     /// (needs [`Rights::LOCK_SCREEN`] and a lock surface of this client).
     Unlock {
@@ -239,7 +272,8 @@ pub enum Request {
     /// Asks for an activation token for a user action (a launcher passes it
     /// to the app it starts, which then may take the focus with it).
     RequestActivation {
-        /// Serial of the user action.
+        /// Serial of the user action. 0 (only with [`Rights::SHELL`]): the shell vouches for a
+        /// person who asked in another way (a spoken request, the remote control).
         serial: u32,
     },
     /// Takes the keyboard focus with a token from `ActivationToken`.
@@ -249,8 +283,8 @@ pub enum Request {
         /// The token.
         token: u64,
     },
-    /// Asks for the window list (needs [`Rights::CAPTURE`]); answered by
-    /// `WindowList`.
+    /// Asks for the window list (needs [`Rights::CAPTURE`], or [`Rights::SYSTEM_DIALOG`]:
+    /// the question which window another device may see); answered by `WindowList`.
     ListWindows,
     /// Gives the keyboard to one of the shell's own panels or panel popups
     /// (an open sheet or menu); `SurfaceId(0)` gives it back to the focused
@@ -315,6 +349,30 @@ pub enum Request {
         /// Workspace, or `ALL_WORKSPACES`.
         index: u8,
     },
+    /// Moves a window to another display; it keeps its place and its state there (needs
+    /// [`Rights::SHELL`]).
+    WindowToOutput {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The display.
+        output: OutputId,
+    },
+    /// A window fills the half beside a docked one, comes forward and has the keys
+    /// ([`beside`](super::beside); needs [`Rights::SHELL`]).
+    WindowBeside {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The docked window.
+        beside: u32,
+    },
+    /// The sender's background or panel stands on this display instead of the main one, and only
+    /// there ([`placed`](super::placed); needs [`Rights::SHELL`]).
+    SurfaceOnOutput {
+        /// The surface.
+        surface: SurfaceId,
+        /// The display.
+        output: OutputId,
+    },
     /// Phone mode on or off (needs [`Rights::SHELL`]): every window without a title bar
     /// over the whole work area, and the edge gestures (`Event::EdgeSwipe`) for the shell.
     SetPhoneMode {
@@ -375,20 +433,24 @@ pub enum Request {
         /// [`super::MAX_DOUBLE_CLICK_MS`].
         double_click_ms: u16,
     },
-    /// When the screens go dark without input (needs [`Rights::OUTPUT_CONFIG`]: the display
-    /// service passes the setting `power.screen_off_after` on). The next key, pointer or touch
-    /// event lights them again and is not passed to any program.
-    ConfigureIdle {
-        /// Seconds without input after which every screen is switched off, at most
-        /// [`super::MAX_SCREEN_OFF_S`]; 0 = never.
-        screen_off_s: u32,
+    /// What happens on a device nobody touches: dim, dark, locked (needs
+    /// [`Rights::OUTPUT_CONFIG`]: the display service passes the settings on).
+    ConfigureIdle(super::IdleTimes),
+    /// How windows and workspaces behave (needs [`Rights::OUTPUT_CONFIG`]).
+    ConfigureWindows(super::WindowRules),
+    /// The pointer clicks when it rests (`accessibility.dwell_click`; needs
+    /// [`Rights::OUTPUT_CONFIG`]).
+    ConfigureDwell {
+        /// How long it rests, [`super::MIN_DWELL_MS`] to [`super::MAX_DWELL_MS`]; 0: never.
+        ms: u16,
     },
-    /// How windows behave (needs [`Rights::OUTPUT_CONFIG`]: the display service passes the
-    /// setting `windows.edge_snap` on).
-    ConfigureWindows {
-        /// A window dragged to an edge or corner of the screen docks there (half, quarter,
-        /// maximized); `false`: it stays where it is dropped.
-        edge_snap: bool,
+    /// The window shows something that is watched without touching anything (a film): while
+    /// the window is visible the screen is neither dimmed nor dark and nothing is locked.
+    KeepAwake {
+        /// The window's surface.
+        surface: SurfaceId,
+        /// From now on, or no longer.
+        on: bool,
     },
     /// How a held key repeats (needs [`Rights::OUTPUT_CONFIG`]: the display service passes
     /// the settings `keyboard.repeat.*` on). The compositor thins out the repeats the keyboard
@@ -416,6 +478,24 @@ pub enum Request {
         /// The colour filter (`accessibility.colour_filter`).
         filter: super::ColourFilter,
     },
+    /// The brightness of an output's display (needs [`Rights::OUTPUT_CONFIG`]: the display service
+    /// passes `display.<id>.brightness` on). Only where [`super::OutputPicture::brightness`] says it
+    /// can be set.
+    ConfigureBrightness {
+        /// The output.
+        output: OutputId,
+        /// 0 to 1000.
+        permille: u16,
+    },
+    /// The colours of an output's display (needs [`Rights::OUTPUT_CONFIG`]: the display service works
+    /// `display.<id>.color_profile` out): every pixel shown there goes through the map. What
+    /// programs capture does not.
+    ConfigureColour {
+        /// The output.
+        output: OutputId,
+        /// `None`: pictures are shown as they are.
+        map: Option<Box<super::ColourMap>>,
+    },
     /// A short flash over the whole output, for the visual alert (needs [`Rights::SHELL`]:
     /// the shell asks for it when a notification alerts and `accessibility.visual_alert`
     /// is on). Answered by nothing; the flash goes by itself after `ms`.
@@ -439,6 +519,8 @@ pub enum Request {
     /// service passes the theme in effect, the accent, the text size and the theme pack of
     /// `ultar-look` on); the compositor tells every client ([`super::Event::AppLook`]).
     ConfigureAppLook(super::AppLook),
+    /// The accessibility settings of the app windows (as `ConfigureAppLook`; `proto::ease`).
+    ConfigureAppEase(super::AppEase),
     /// Names the paired device of the entry the clipboard bridge offers (needs
     /// [`Rights::CLIPBOARD_BRIDGE`]; sent right after `BridgeSetSelection`; OFFEN-PLAN 6.10).
     BridgeSetOrigin(super::ClipOrigin),
@@ -509,6 +591,13 @@ pub enum Request {
         /// The shape.
         shape: super::CursorShape,
     },
+    /// The operating tree of windows: an app's answer, the helper's look, the screen reader
+    /// (`proto::tree`).
+    Tree(super::TreeRequest),
+    /// Where the windows stand and where they go, for the shell (`proto::places`).
+    Places(super::PlacesRequest),
+    /// The helper's glow and figure over everything, for the shell (`proto::helper_sign`).
+    HelperSign(super::HelperSign),
 }
 
 impl Request {
@@ -552,6 +641,9 @@ impl Request {
             Request::WindowThumbnail { .. } => 38,
             Request::SwitchWorkspace { .. } => 39,
             Request::MoveToWorkspace { .. } => 40,
+            Request::WindowToOutput { .. } => super::window_menu::WINDOW_TO_OUTPUT,
+            Request::WindowBeside { .. } => super::beside::WINDOW_BESIDE,
+            Request::SurfaceOnOutput { .. } => super::placed::SURFACE_ON_OUTPUT,
             Request::SetPhoneMode { .. } => 41,
             Request::ConfigureOutputs { .. } => 34,
             Request::ConfirmOutputs { .. } => 35,
@@ -561,6 +653,7 @@ impl Request {
             Request::SetKeyboardLayouts { .. } => 43,
             Request::BridgeSetSelection { .. } => 59,
             Request::BridgeReadSelection { .. } => 60,
+            Request::ClipboardPaste { .. } => super::CLIPBOARD_PASTE,
             Request::SetCursorShape { .. } => 61,
             other => other.settings_opcode(),
         }
@@ -576,16 +669,27 @@ impl Request {
             Request::ConfigureVisual { .. } => 56,
             Request::VisualAlert { .. } => 57,
             Request::ConfigureLook { .. } => 58,
-            Request::ConfigureIdle { .. } => 62,
-            Request::ConfigureWindows { .. } => 63,
+            Request::ConfigureBrightness { .. } => super::picture::BRIGHTNESS,
+            Request::ConfigureColour { .. } => super::picture::COLOUR,
+            Request::ConfigureIdle(_) => 62,
+            Request::ConfigureWindows(_) => 63,
+            Request::KeepAwake { .. } => super::behaviour::KEEP_AWAKE,
+            Request::ConfigureDwell { .. } => super::behaviour::CONFIGURE_DWELL,
             Request::SetPanelHidden { .. } => 64,
             Request::PickerFrame { .. } => super::PICKER_FRAME,
             Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
+            Request::ConfigureAppEase(_) => super::ease::REQUEST_OPCODE,
             Request::BridgeSetOrigin(_) => super::clip_origin::REQUEST_OPCODE,
             Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
+            Request::CaptureWindow { .. } => super::remote::CAPTURE_WINDOW,
+            Request::ViewerInput { .. } => super::remote::VIEWER_INPUT,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
+            Request::Tree(tree) => tree.opcode(),
+            Request::Places(places) => places.opcode(),
+            Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -680,6 +784,26 @@ impl Request {
             Request::Pong { serial } => {
                 w.u32(*serial);
             }
+            Request::TextInput {
+                surface,
+                enabled,
+                purpose,
+            } => {
+                w.u32(surface.0).bool(*enabled).u8(*purpose);
+            }
+            Request::ConfigureAppLook(look) => look.encode(w),
+            Request::ConfigureAppEase(ease) => ease.encode(w),
+            Request::Tree(tree) => tree.encode(w),
+            Request::Places(places) => places.encode(w),
+            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
+            Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
+            other => other.encode_data(w),
+        }
+    }
+
+    /// Clipboard and drag: what is offered, asked for and handed over.
+    fn encode_data(&self, w: &mut Writer) {
+        match self {
             Request::SetSelection { serial, mimes } | Request::StartDrag { serial, mimes } => {
                 w.u32(*serial);
                 encode_mimes(w, mimes);
@@ -690,7 +814,7 @@ impl Request {
             Request::BridgeSetSelection { mimes } => {
                 encode_mimes(w, mimes);
             }
-            Request::BridgeReadSelection { mime } => {
+            Request::BridgeReadSelection { mime } | Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
             }
             Request::SendData {
@@ -700,18 +824,9 @@ impl Request {
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
             }
-            Request::ReadDrop { mime } => {
-                w.str(mime, MAX_MIME);
+            Request::AcceptDrag { surface, accept } => {
+                w.u32(surface.0).bool(*accept);
             }
-            Request::TextInput {
-                surface,
-                enabled,
-                purpose,
-            } => {
-                w.u32(surface.0).bool(*enabled).u8(*purpose);
-            }
-            Request::ConfigureAppLook(look) => look.encode(w),
-            Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }
     }
@@ -728,7 +843,7 @@ impl Request {
             Request::Unlock { surface } => {
                 w.u32(surface.0);
             }
-            Request::RequestActivation { serial } => {
+            Request::RequestActivation { serial } | Request::ClipboardPaste { serial } => {
                 w.u32(*serial);
             }
             Request::Activate { surface, token } => {
@@ -754,6 +869,15 @@ impl Request {
             }
             Request::MoveToWorkspace { window, index } => {
                 w.u32(*window).u8(*index);
+            }
+            Request::WindowToOutput { window, output } => {
+                w.u32(*window).u32(output.0);
+            }
+            Request::WindowBeside { window, beside } => {
+                w.u32(*window).u32(*beside);
+            }
+            Request::SurfaceOnOutput { surface, output } => {
+                super::placed::encode(*surface, *output, w);
             }
             Request::SetPhoneMode { on } => {
                 w.bool(*on);
@@ -786,6 +910,9 @@ impl Request {
                 super::marks::encode(r, w)
             }
             r @ Request::CaptureMasked { .. } => super::capture::encode(r, w),
+            r @ (Request::CaptureWindow { .. } | Request::ViewerInput { .. }) => {
+                super::remote::encode(r, w)
+            }
             other => other.encode_input(w),
         }
     }
@@ -814,12 +941,10 @@ impl Request {
             } => {
                 w.bool(*enabled).u16(*delay_ms).u8(*per_second);
             }
-            Request::ConfigureIdle { screen_off_s } => {
-                w.u32(*screen_off_s);
-            }
-            Request::ConfigureWindows { edge_snap } => {
-                w.bool(*edge_snap);
-            }
+            r @ (Request::ConfigureIdle(_)
+            | Request::ConfigureWindows(_)
+            | Request::ConfigureDwell { .. }
+            | Request::KeepAwake { .. }) => super::behaviour::encode(r, w),
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }) => super::visual::encode(r, w),
@@ -847,7 +972,7 @@ impl Request {
                 w.u32(surface.0);
                 shape.encode(w);
             }
-            _ => {}
+            other => super::picture::encode(other, w),
         }
     }
 

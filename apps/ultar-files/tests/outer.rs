@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::mesh::DeviceKind;
 use ultar_files::action::{Command, Target};
 use ultar_files::fs::{AreaId, Loc};
 use ultar_files::outer::{SHARE_APP, SHARE_DEVICE};
@@ -14,6 +15,7 @@ use ultar_files::service::Device;
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::event::ActionKind;
+use ultar_ui::widgets::Label;
 
 const APP: &str = "foreign.deb-mousepad";
 
@@ -161,9 +163,10 @@ fn files_area_all_shows_all_data_only_after_the_administrator() {
 fn files_shared_lists_the_shares_and_ends_one() {
     let (r, places) = world();
     let (mut app, fake) = wide(&r, &places);
-    fake.borrow_mut().mesh_devices = vec![Device {
+    fake.borrow_mut().mesh.devices = vec![Device {
         id: "km1".into(),
         name: "KM One".into(),
+        kind: DeviceKind::Phone,
         reachable: true,
     }];
     app.poll().unwrap();
@@ -206,15 +209,17 @@ fn files_peer_shows_what_a_paired_device_shares_and_fetches_a_file() {
         ),
     ];
     let (mut app, fake) = wide(&r, &places);
-    fake.borrow_mut().mesh_devices = vec![
+    fake.borrow_mut().mesh.devices = vec![
         Device {
             id: "km1".into(),
             name: "KM One".into(),
+            kind: DeviceKind::Phone,
             reachable: true,
         },
         Device {
             id: "away".into(),
             name: "Laptop".into(),
+            kind: DeviceKind::Phone,
             reachable: false,
         },
     ];
@@ -236,4 +241,40 @@ fn files_peer_shows_what_a_paired_device_shares_and_fetches_a_file() {
     let before = app.state.folder.clone();
     press(&mut app, Target::PeerPlace(1));
     assert_eq!(app.state.folder, before);
+}
+
+/// A paired device has its name and the icon of what it is wherever Files names it, and while it
+/// shares nothing, its place says how that is done. Two installed computers showed a telephone,
+/// "Paired device" as the title and "This folder is empty" (25.12.2026).
+#[test]
+fn a_paired_computer_is_shown_as_what_it_is() {
+    let (r, places) = world();
+    places.borrow_mut().peers = vec![("nb".into(), vec![], vec![])];
+    let (mut app, fake) = wide(&r, &places);
+    fake.borrow_mut().mesh.devices = vec![Device {
+        id: "nb".into(),
+        name: "Laptop".into(),
+        kind: DeviceKind::Desktop,
+        reachable: true,
+    }];
+    app.poll().unwrap();
+    app.state.selected = vec!["Verträge".into()];
+    let menu = ultar_files::view::item_menu(&app.state);
+    let subs = menu.items.iter().filter_map(|i| i.submenu.as_ref());
+    let icons: Vec<_> = subs
+        .flat_map(|m| &m.items)
+        .filter(|i| i.label == Label::data("Laptop"))
+        .map(|i| i.icon)
+        .collect();
+    let computer = Some(ultar_ui::icon::IconId::Device);
+    assert_eq!(icons, [computer, computer], "Send to, Share with");
+    press(&mut app, Target::PeerPlace(0));
+    let tr = app.ui.translator().clone();
+    let said: Vec<String> = (app.ui.a11y_tree().iter())
+        .filter_map(|n| n.name.as_ref())
+        .map(|l| l.resolve(&tr).replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    let has = |text: &str| said.iter().any(|s| s == text);
+    assert!(has("Laptop shares nothing here yet"), "{said:?}");
+    assert!(!has("Paired device") && !has("This folder is empty"));
 }

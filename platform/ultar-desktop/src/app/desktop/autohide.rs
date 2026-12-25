@@ -14,8 +14,9 @@ impl DesktopApp {
     /// panel's popups and gives them no keyboard, so the bar is shown first.
     pub(super) fn sync_autohide(&mut self) -> Result<(), AppError> {
         let on = self.shell.d.prefs.autohide;
+        self.sync_others_autohide()?;
         let pointer = (self.host.surface(self.bar)).is_some_and(|s| s.pointer_inside());
-        let open = self.popup.is_some()
+        let open = (self.popup.is_some() && self.side.at.is_none())
             || self.banners.surface.is_some()
             || keeps_bar(&self.shell.d, self.shell.clock.now_ms());
         let now = self.now_ms();
@@ -28,7 +29,9 @@ impl DesktopApp {
 
     /// The loop's wait, cut short when the bar is due to hide before it ends.
     pub(super) fn wait_for_autohide(&self, wait: Duration) -> Duration {
-        match self.side.hide.wait(self.now_ms()) {
+        let now = self.now_ms();
+        let waits = [self.side.hide.wait(now), self.others_wait(now)];
+        match waits.into_iter().flatten().min() {
             Some(ms) => wait.min(Duration::from_millis(ms.max(1))),
             None => wait,
         }

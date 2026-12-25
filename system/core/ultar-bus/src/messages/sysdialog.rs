@@ -48,11 +48,19 @@ pub enum Permission {
     Phone,
     /// The person's contacts, to read (apps from other systems).
     Contacts,
+    /// Devices in the local network: a printer, a store of files, a camera of the house.
+    LocalNetwork,
+    /// What is on the screen (a right the app keeps, unlike [`Permission::ScreenShare`]).
+    Capture,
+    /// Appearing over other windows.
+    Overlay,
+    /// A window header of its own.
+    WindowHeader,
 }
 
 impl Permission {
     /// Every permission.
-    pub const ALL: [Permission; 10] = [
+    pub const ALL: [Permission; 14] = [
         Permission::Camera,
         Permission::Microphone,
         Permission::Location,
@@ -63,6 +71,10 @@ impl Permission {
         Permission::Notifications,
         Permission::Phone,
         Permission::Contacts,
+        Permission::LocalNetwork,
+        Permission::Capture,
+        Permission::Overlay,
+        Permission::WindowHeader,
     ];
 
     /// Stable lower-case word (i18n keys, settings keys).
@@ -78,6 +90,10 @@ impl Permission {
             Permission::Notifications => "notifications",
             Permission::Phone => "phone",
             Permission::Contacts => "contacts",
+            Permission::LocalNetwork => "local_network",
+            Permission::Capture => "capture",
+            Permission::Overlay => "overlay",
+            Permission::WindowHeader => "window_header",
         }
     }
 }
@@ -88,13 +104,39 @@ impl Permission {
 /// without sound" – no "this time".
 pub const REASON_VIDEO_SOUND: &str = "dialog.permission.video_sound";
 
-/// Whether the question offers only "Allow" (always) and "Don't allow" ([`REASON_VIDEO_SOUND`]).
+/// The reason of a question the person started by switching the right on in Settings › Apps.
+pub const REASON_SETTINGS: &str = "dialog.permission.settings";
+
+/// The reason of the browser's question for one address in the home network (OFFEN-PLAN 2.10b):
+/// "The browser wants to open 192.168.0.1 in your home network". The browser keeps the answer
+/// itself: "this time" lasts until it ends.
+pub const REASON_LOCAL_SITE: &str = "dialog.permission.local_site";
+
+/// Whether the question offers only "Allow" (always) and "Don't allow": the sound of a video
+/// ([`REASON_VIDEO_SOUND`]), and the rights the launcher keeps for an app
+/// (`launcher.ask_right`) – what an app runs with is fixed when it starts, "this time" means
+/// nothing there.
 pub fn two_choices(ask: &AskPermission) -> bool {
-    ask.permission == Permission::Microphone
-        && ask
-            .reason
-            .as_ref()
-            .is_some_and(|r| r.key == REASON_VIDEO_SOUND)
+    let site = |r: &Text| r.key == REASON_LOCAL_SITE;
+    if ask.reason.as_ref().is_some_and(site) {
+        return false;
+    }
+    let kept = matches!(
+        ask.permission,
+        Permission::Network
+            | Permission::Background
+            | Permission::LocalNetwork
+            | Permission::Capture
+            | Permission::Overlay
+            | Permission::WindowHeader
+    );
+    kept || video_sound(ask)
+}
+
+/// Whether it is the question for the sound of a video.
+pub fn video_sound(ask: &AskPermission) -> bool {
+    let sound = |r: &Text| r.key == REASON_VIDEO_SOUND;
+    ask.permission == Permission::Microphone && ask.reason.as_ref().is_some_and(sound)
 }
 
 /// `sysdialog.permission` – asks the user whether an app may use something.
@@ -160,6 +202,25 @@ impl Authenticate {
         }
     }
 }
+
+/// The questions of the services that have no contract of their own to carry them (accounts, power).
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-ask", "locales/ask");
+
+/// Every part a question's or a notification's text can come from. Each shell adds them all: a text that is
+/// missing there stands on the screen as its key (`accountd.action.create`, seen on a device 24.12.2026).
+pub const QUESTION_PARTS: [ultar_i18n::Part; 11] = [
+    PART,
+    super::agent::PART,
+    super::apptest::PART,
+    super::calendar::PART,
+    super::foreign::PART,
+    super::launcher::PART,
+    super::model::PART,
+    super::settings::PART,
+    super::ssh::PART,
+    super::tasks::PART,
+    super::volumes_disks::PART,
+];
 
 /// Key prefix of the text of an action subject (`agent.action.<tool>`).
 pub const ACTION_KEY_PREFIX: &str = "agent.action.";
@@ -289,15 +350,28 @@ impl AuthenticateReply {
 
     /// The answer to `ask`: a grant only when authorised and `ask` names a subject.
     pub fn to(ask: &Authenticate, result: AuthResult, nonce: [u8; 16], issued_ms: u64) -> Self {
-        let grant = match (&ask.subject, result) {
-            (Some(subject), AuthResult::Authorized) => Some(Grant::new(subject, nonce, issued_ms)),
-            _ => None,
-        };
+        Self::about(ask.subject.as_ref(), result, nonce, issued_ms)
+    }
+
+    /// The same for the question about `subject` ([`AskConsent`] always names one).
+    pub fn about(
+        subject: Option<&ActionSubject>,
+        result: AuthResult,
+        nonce: [u8; 16],
+        issued_ms: u64,
+    ) -> Self {
+        let subject = subject.filter(|_| result == AuthResult::Authorized);
+        let grant = subject.map(|subject| Grant::new(subject, nonce, issued_ms));
         Self { result, grant }
     }
 }
 
+mod consent;
 pub mod grant;
+mod owner;
+
+pub use consent::AskConsent;
+pub use owner::{AskOwner, Doubt};
 
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
@@ -451,6 +525,24 @@ mod tests {
         assert_eq!(r.grant.map(|g| g.digest), Some(arabic.digest()));
         let no = AuthenticateReply::to(&ask, AuthResult::Cancelled, [1; 16], 5);
         assert_eq!(no.grant, None);
+    }
+
+    #[test]
+    fn every_question_has_its_text_in_every_language() {
+        let german = include_str!("../../locales/ask/de.ftl");
+        let keys = |source: &str| -> Vec<String> {
+            let lines = source.lines().filter(|l| !l.starts_with('#'));
+            (lines.filter_map(|l| l.split_once(" = ").map(|(k, _)| k.to_owned()))).collect()
+        };
+        assert_eq!(keys(PART.ar).len(), 9);
+        assert_eq!(keys(PART.en), keys(PART.ar));
+        assert_eq!(keys(german), keys(PART.ar));
+        // one key in two parts would show the text of the later one
+        let mut all: Vec<String> = QUESTION_PARTS.iter().flat_map(|p| keys(p.ar)).collect();
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), n);
     }
 
     #[test]

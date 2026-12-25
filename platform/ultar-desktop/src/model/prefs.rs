@@ -204,6 +204,13 @@ pub struct Prefs {
     pub dock_size: u16,
     /// `bar.autohide`: the bar hides when the pointer has left it (`model/autohide.rs`).
     pub autohide: bool,
+    /// `bar.displays` is "all": the other displays have a bar too (`app/desktop/displays.rs`).
+    pub bar_everywhere: bool,
+    /// `workspaces.mode` = `fixed`: none can be added.
+    pub workspaces_fixed: bool,
+    /// `appearance.wallpaper.mode` = `custom`: the person's own picture is the background,
+    /// when there is one (`Places::wallpaper`).
+    pub own_wallpaper: bool,
 }
 
 impl Default for Prefs {
@@ -221,6 +228,9 @@ impl Default for Prefs {
             week_start: None,
             dock_size: DOCK_RANGE.2,
             autohide: false,
+            bar_everywhere: false,
+            workspaces_fixed: false,
+            own_wallpaper: false,
         }
     }
 }

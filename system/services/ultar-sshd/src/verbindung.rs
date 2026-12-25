@@ -1,4 +1,4 @@
-//! One SSH connection in a process of its own (V-15 of `docs/security/VULNERABILITY-REGISTER.md`).
+//! One SSH connection in a process of its own (V-15 of `docs/archiv/security/VULNERABILITY-REGISTER.md`).
 //!
 //! Everything the peer sends – key exchange, sign-in, channels, SFTP, forwards – is read here, by
 //! `ultar-sshd verbindung`, which the listening server starts for each connection as the session user
@@ -193,11 +193,8 @@ impl russh::server::Handler for Verbindung {
         s: &mut Session,
     ) -> Result<(), Self::Error> {
         let cmd = String::from_utf8_lossy(data).into_owned();
-        log(&format!(
-            "befehl ({}): {}",
-            self.adr,
-            cmd.chars().take(200).collect::<String>()
-        ));
+        let gesagt = crate::befehle::furs_protokoll(&cmd);
+        log(&format!("befehl ({}): {gesagt}", self.adr));
         let Some(ch) = self.nimm(id).await else {
             return Ok(s.channel_failure(id)?);
         };

@@ -13,11 +13,43 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = Akkustand: {arg0} %
+agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
+agent.tells.no_battery = Dieses Gerät hat keinen Akku.
+agent.tells.sound = Lautstärke: {arg0} %
+agent.tells.sound_muted = Stumm geschaltet (Lautstärke {arg0} %)
+agent.tells.apps = Installierte Apps: {arg0}
+agent.tells.storage = Freier Platz:
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
+agent.tells.storage_own = Auf diesem Gerät sind {arg0} von {arg1} GB frei.
+agent.tells.storage_all = Auf diesem Gerät sind {arg0} von {arg1} GB frei. Auf den Speichern:
+    {arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}{arg9}{arg10}
+agent.tells.devices = Verbunden: {arg0}
+    Nicht verbunden: {arg1}
+agent.tells.devices_here = Verbunden: {arg0}
+agent.tells.devices_away = Nicht verbunden: {arg0}
+agent.tells.no_devices = Es ist kein Gerät gekoppelt.
+agent.tells.notes = Deine Notizen:
+    {arg0}
+agent.tells.notes_none = Dazu habe ich mir nichts gemerkt.
+agent.tells.tasks = Deine Aufgaben:
+    {arg0}
+agent.tells.tasks_none = Es gibt keine Aufgaben.
+agent.tells.apptest_asked = Das System fragt dich jetzt, ob geprüft werden darf. Was die Prüfung findet, steht danach in Einstellungen › Freigaben › Eigene Anwendung prüfen.
+agent.tells.update_none = Es läuft Version {arg0}. Eine neuere ist nicht bekannt; nachsehen kannst du in Einstellungen › Aktualisierungen.
+agent.tells.update_new = Es läuft Version {arg0}. Eine neuere ist da: Einstellungen › Aktualisierungen.
+agent.tells.update_restart = Es läuft Version {arg0}. Eine neuere ist installiert und gilt ab dem nächsten Neustart.
 agent.sources = Quellen:
 agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}
+agent.suggest.open_app = Um diese Zeit öffnest du oft „{arg0}“. Jetzt öffnen?
+agent.suggest.start_usual = Um diese Zeit startest du oft „{arg0}“. Jetzt starten?
+agent.suggest.flow_run = Um diese Zeit lässt du oft „{arg0}“ laufen. Jetzt starten?
+agent.suggest.mute = Um diese Zeit schaltest du oft den Ton aus. Jetzt ausschalten?
+agent.suggest.unmute = Um diese Zeit schaltest du oft den Ton ein. Jetzt einschalten?
 agent.link_warning = Vorsicht: Diese Antwort enthält einen Link, der verdächtig aussieht. Prüfe ihn, bevor du ihn öffnest.
-agent.too_many_steps = Hier halte ich an: Die Schritte für diesen Auftrag sind aufgebraucht. Was schon erledigt ist, steht in der Liste darunter – sag mir, womit ich weitermachen soll.
+agent.tried = Das hat nicht geklappt. Was ich versucht habe, steht bei den Schritten.
+agent.too_many_steps = Hier halte ich an: Die Schritte für diesen Auftrag sind aufgebraucht. Was schon erledigt ist, steht bei den Schritten – sag mir, womit ich weitermachen soll.
 agent.minimal.help = Auf diesem Gerät gibt es kein Sprachmodell und auf keinem gekoppelten Gerät eines, das es verleiht. Ich verstehe im Moment nur feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
 agent.model_silent = Das Sprachmodell hat diesmal nicht geantwortet – vielleicht startet es noch. Frag bitte gleich noch einmal. Bis dahin verstehe ich feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
 agent.model.missing = Die Modelldatei ist nicht mehr auf diesem Gerät. Richte unter Einstellungen › Assistent wieder ein Sprachmodell ein.
@@ -28,6 +60,22 @@ agent.model.too_long = Diese Anfrage ist zu lang für das Sprachmodell. Frage na
 agent.model.slow = Das Sprachmodell hat zu lange gebraucht, deshalb habe ich es angehalten. Frage noch einmal, am besten kürzer.
 agent.model.limit = Die Grenze für das Cloud-Modell ist erreicht, deshalb wurde nichts gesendet. Mit dem nächsten Tag oder Monat zählt sie neu.
 agent.model.gone = Das Sprachmodell ist beim Antworten ausgefallen. Es startet von selbst neu; frage gleich noch einmal.
+agent.confirm.data = Der Helfer hat in dieser Anfrage Texte aus anderen Quellen gelesen, deshalb fragt er vor jeder Änderung.
+agent.place.documents = Dokumente
+agent.place.downloads = Downloads
+agent.place.desktop = Schreibtisch
+agent.place.home = Persönlicher Ordner
+agent.place.removable = Speicher
+agent.place.media-pictures = Bilder
+agent.place.media-music = Musik
+agent.place.media-videos = Videos
+agent.change.cells = In „{arg0}“ auf dem Blatt „{arg1}“ eintragen und speichern: {arg2}
+agent.change.cells_here = In „{arg0}“ eintragen und speichern: {arg1}
+agent.change.replace_first = Im Dokument {arg0} die erste Stelle mit „{arg1}“ durch „{arg2}“ ersetzen und speichern
+agent.change.insert = Im Dokument {arg0} bei Absatz {arg1} diesen Text einfügen und speichern: „{arg2}“
+agent.change.empty = (leer)
+agent.change.more = {arg0} … und {arg1} weitere
+agent.change.cut = {arg0} … (gekürzt, insgesamt {arg1} Zeichen)
 agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten
 agent.action.suspend = Dieses Gerät schlafen legen
@@ -40,6 +88,7 @@ agent.action.web_lookup = Im Internet nachschlagen: „{arg0}“ – genau diese
 agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben schwarz; nichts wird gespeichert)
+agent.action.see_part = Dem Helfer einmal einen Teil des Bildschirms zeigen (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben verborgen; nichts wird gespeichert)
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.action.file_open = Das Dokument {arg0} in seiner App öffnen (Seite {arg1})
 agent.action.sheet_write = In die Tabelle {arg0} ab {arg1} schreiben: {arg2} – und speichern
@@ -58,7 +107,7 @@ agent.action.wifi = WLAN ein- oder ausschalten (an = {arg0})
 agent.action.bluetooth = Bluetooth ein- oder ausschalten (an = {arg0})
 agent.action.airplane = Flugmodus ein- oder ausschalten (an = {arg0})
 agent.action.screenshot = Ein Bildschirmfoto aufnehmen
-agent.action.dismiss_notification = Die Mitteilung {arg0} entfernen
+agent.action.dismiss_notification = Die Benachrichtigung {arg0} entfernen
 agent.action.update_check = Nach einer neueren Version des Systems suchen
 agent.action.eject = Das Laufwerk {arg0} auswerfen
 agent.action.continue_on = Was hier offen ist, dem Gerät {arg0} anbieten
@@ -69,6 +118,7 @@ agent.action.task_add = Diese Aufgabe in deine Liste aufnehmen: „{arg0}“
 agent.action.task_done = Die Aufgabe {arg0} als erledigt markieren
 agent.action.build_package = Das signierte Paket des App-Projekts {arg0} mit deinem Entwicklerschlüssel bauen
 agent.action.install_package = Das Paket {arg0} zum Testen auf diesem Gerät installieren
+agent.action.test_app = Die Anwendung {arg0} auf Schwachstellen prüfen (weitere Anschlüsse: {arg1})
 agent.action.app_start = Die App „{arg1}“ aus der Vorlage {arg0}{arg2} in deinen Dokumenten unter Apps anlegen
 agent.action.code_start = Das Rust-App-Projekt „{arg0}“ in deinen Dokumenten unter Apps anlegen
 agent.action.rebuild_start = Das Windows-Programm {arg0} untersuchen und seinen Nachbau „{arg1}“ in deinen Dokumenten unter Werkstatt beginnen
@@ -85,6 +135,8 @@ agent.help.bluetooth = Bluetooth schaltest du in den Schnelleinstellungen; der P
 agent.help.updates = Aktualisierungen findest du unter Einstellungen › Aktualisierungen. Ohne Internet lassen sie sich von einem USB-Laufwerk einspielen.
 agent.help.helper = Ich erreiche jeden Teil des Systems, den du offen gelassen hast: Apps öffnen und schließen, jede Einstellung lesen und ändern, WLAN, Bluetooth und Flugmodus, Ton, Bildschirmfoto und Sperre, Benachrichtigungen, Speicher, deine anderen Geräte, Schlafen und Neustart. Gefährliches frage ich dich vorher. Was ich erreiche, legst du unter Einstellungen › Assistent fest; dort liest du auch, was ich getan habe.
 agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
+agent.manual_instead = Aus dem Handbuch, „{arg0}“: {arg1}
+    {arg2}
 agent.undo.button = Rückgängig
 agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.

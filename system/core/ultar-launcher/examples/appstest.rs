@@ -28,18 +28,23 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]
+//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--verbund]
+//!          [--fremd] [--huelle]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
-//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too.
+//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too, and a stand-in for the
+//! shell that hands out the sign for the windows the driver opens for the person.
 //! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
 //! is installed again.
 //!
 //! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
 //! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
 //! dialogs run too, with one administrator (`appstest/asking.rs`). `--dienste`: those two and the services behind
-//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]).
+//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]). `--verbund`: the device mesh
+//! and the service that shows the screen to a paired device too ([`MESH`]). `--fremd`: those two and the service for
+//! apps from other systems, with the Linux area at `<work>/data/foreign/linux`. `--huelle`: the desktop shell itself
+//! in place of its stand-in.
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -51,6 +56,8 @@ mod asking;
 mod konsole;
 #[path = "appstest/layout.rs"]
 mod layout;
+#[path = "appstest/verbund.rs"]
+mod verbund;
 #[path = "appstest/widerruf.rs"]
 mod widerruf;
 
@@ -105,6 +112,14 @@ const MORE_SERVICES: [(&str, &str); 2] = [
         include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
     ),
 ];
+/// The shell of the function test (`--konsole`): the shipped service of the desktop shell with the
+/// stand-in `huelldoppel` (platform/ultar-shell-host) as its program. It shows nothing and hands out the
+/// sign of the person's own wish: the windows the driver opens come to the front, as in the
+/// ordinary system.
+const SHELL: (&str, &str) = (
+    "desktop",
+    include_str!("../../../../rootfs/etc/ultar/services/desktop.toml"),
+);
 /// The services the parts `--laden` and `--dienste` need besides: the launcher asks an administrator in the
 /// system dialog before it installs or removes for the Store.
 const ASKING: [(&str, &str); 3] = [
@@ -123,8 +138,8 @@ const ASKING: [(&str, &str); 3] = [
     ),
 ];
 /// The services behind the apps that show nothing without them (`--dienste`): the drives, the phone
-/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server and the camera.
-const BEHIND: [(&str, &str); 4] = [
+/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server, the camera and the screen reader.
+const BEHIND: [(&str, &str); 5] = [
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -141,7 +156,32 @@ const BEHIND: [(&str, &str); 4] = [
         "camerad",
         include_str!("../../../../rootfs/etc/ultar/services/camerad.toml"),
     ),
+    (
+        "reader",
+        include_str!("../../../../rootfs/etc/ultar/services/reader.toml"),
+    ),
 ];
+/// The device mesh and the service that shows this screen to a paired device (`--verbund`).
+const MESH: [(&str, &str); 2] = [
+    (
+        "mesh",
+        include_str!("../../../../rootfs/etc/ultar/services/mesh.toml"),
+    ),
+    (
+        "screend",
+        include_str!("../../../../rootfs/etc/ultar/services/screend.toml"),
+    ),
+];
+/// The service for apps from other systems (`--fremd`).
+const FOREIGN: (&str, &str) = (
+    "foreign",
+    include_str!("../../../../rootfs/etc/ultar/services/foreign.toml"),
+);
+/// Behind the desktop shell itself (`--huelle`): what is told to the person.
+const NOTICES: (&str, &str) = (
+    "notifyd",
+    include_str!("../../../../rootfs/etc/ultar/services/notifyd.toml"),
+);
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -189,6 +229,12 @@ struct Run {
     publisher: Option<PathBuf>,
     /// The part of the apps with their services.
     behind: bool,
+    /// The part with a second machine.
+    mesh: bool,
+    /// The part of the apps from other systems.
+    foreign: bool,
+    /// The part with the desktop shell itself.
+    desktop: bool,
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -481,6 +527,7 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            asking::sign_in(&admin)?;
             if run.console {
                 if !run.again {
                     install_all(run, &admin, &ids)?;
@@ -518,7 +565,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--verbund] [--fremd] [--huelle]"
         );
         return;
     };
@@ -535,6 +582,9 @@ fn main() {
         again: words.iter().any(|w| w == "--wieder"),
         publisher: value("--laden").map(PathBuf::from),
         behind: words.iter().any(|w| w == "--dienste"),
+        mesh: words.iter().any(|w| w == "--verbund"),
+        desktop: words.iter().any(|w| w == "--huelle"),
+        foreign: words.iter().any(|w| w == "--fremd"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),

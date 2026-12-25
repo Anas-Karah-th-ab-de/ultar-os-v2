@@ -4,7 +4,8 @@
 //! 1x, the board's colour at the sample point (±6 per channel), disabled/checked state and the
 //! accessible name. Results per element are OK / DIFFERENT (with what differs) / MISSING;
 //! elements of the window frame (`win.*`, compositor), the phone shell (`mobile.*`) and the
-//! "keep?" dialog (`display.keep*`, system dialog service) are reported as owned elsewhere.
+//! "keep?" dialog (`display.keep*`, system dialog service) are reported as owned elsewhere, rows
+//! that are not offered as withheld.
 //!
 //! Ratchet: `design/conformance/known-boards.txt` lists every result that is not OK. A new
 //! one fails, a listed one that became OK fails too ("remove it"). `ULTAR_CONFORMANCE_UPDATE=1`
@@ -104,6 +105,13 @@ fn owner(act: &str) -> Option<&'static str> {
     if act.starts_with("mobile.") {
         return Some("OWNED phone shell (w5/shell)");
     }
+    // rows nothing would follow are not offered (`not_offered.rs`)
+    if act == "display.lid" {
+        return Some("WITHHELD the kernel reports no lid and cannot sleep (OFFEN-PLAN 11.12)");
+    }
+    if act == "display.autobrightness" {
+        return Some("WITHHELD the kernel reports no light sensor (OFFEN-PLAN 11.12)");
+    }
     if act.starts_with("display.keep") || act == "display.revert" {
         return Some(
             "OWNED system dialog service ultar-sysdialog (w5/shell), follows settings.pending",
@@ -193,6 +201,7 @@ fn board_memory() -> ultar_bus::messages::agent_memory::MemoryList {
         id,
         at: 1_766_000_000,
         text: text.to_owned(),
+        used: None,
     };
     let task = |id, text: &str, done| MemoryTask {
         id,

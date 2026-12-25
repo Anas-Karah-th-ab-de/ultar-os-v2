@@ -50,7 +50,7 @@ fn reorder_ar(mut words: Vec<Word>) -> Vec<Word> {
         if arabic(&w.text) {
             latin.reverse();
             fixed.append(&mut latin);
-            w.text = normalize(&w.text.chars().rev().collect::<String>());
+            w.text = normalize(&turned(&w.text));
             fixed.push(w);
         } else {
             w.text = normalize(&w.text);
@@ -153,8 +153,92 @@ fn line_of(words: Vec<Word>) -> Line {
     }
 }
 
-/// Glyphen zu Zeilen gruppieren und Wörter mit Rahmen bilden (y nach oben).
+/// Richtungen, die näher beieinander liegen, sind dieselbe (Bogenmaß, etwa ein Viertelgrad).
+const SAME: f64 = 0.004;
+/// Bis zu diesem Winkel zur Hauptrichtung gehört eine Zeile in die Folge der Seite.
+const ALONG: f64 = 0.35;
+/// So viele Richtungen einer Seite werden unterschieden (Text auf einem Bogen hat für jedes Zeichen
+/// eine eigene); alles Weitere wird wie waagerechter Text gelesen.
+const WAYS: usize = 64;
+
+/// Die Glyphen nach ihrer Richtung, die häufigste zuerst.
+fn by_turn(gs: Vec<G>) -> Vec<(f64, Vec<G>)> {
+    let mut ways: Vec<(f64, Vec<G>)> = Vec::new();
+    for g in gs {
+        let turn = if g.turn.abs() < SAME { 0.0 } else { g.turn };
+        let known = ways.iter().position(|(t, _)| (t - turn).abs() < SAME);
+        match known {
+            Some(i) => ways[i].1.push(g),
+            None if ways.len() < WAYS => ways.push((turn, vec![g])),
+            None => match ways.iter().position(|(t, _)| *t == 0.0) {
+                Some(i) => ways[i].1.push(g),
+                None => ways.push((0.0, vec![g])),
+            },
+        }
+    }
+    ways.sort_by_key(|(_, gs)| std::cmp::Reverse(gs.len()));
+    ways
+}
+
+/// Der Punkt `p` um `turn` gedreht.
+fn rotated(p: (f64, f64), turn: f64) -> (f64, f64) {
+    let (sin, cos) = turn.sin_cos();
+    (p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos)
+}
+
+/// Der aufrechte Rahmen um einen Rahmen, der um `turn` gedreht liegt.
+fn around(b: (f32, f32, f32, f32), turn: f64) -> (f32, f32, f32, f32) {
+    let corners = [(b.0, b.1), (b.2, b.1), (b.2, b.3), (b.0, b.3)];
+    let corners = corners.map(|(x, y)| rotated((f64::from(x), f64::from(y)), turn));
+    corners
+        .iter()
+        .fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |o, &(x, y)| {
+            (
+                o.0.min(x as f32),
+                o.1.min(y as f32),
+                o.2.max(x as f32),
+                o.3.max(y as f32),
+            )
+        })
+}
+
+/// Glyphen zu Zeilen gruppieren und Wörter mit Rahmen bilden (y nach oben). Schräge Zeilen – eine
+/// schief eingescannte Seite, eine hochkant stehende Überschrift – werden in ihrer Richtung gelesen.
 pub(crate) fn arrange(gs: Vec<G>) -> Vec<Line> {
+    let ways = by_turn(gs);
+    let Some(main) = ways.first().map(|(turn, _)| *turn) else {
+        return Vec::new();
+    };
+    let one = ways.len() == 1;
+    let (mut page, mut rest): (Vec<(f64, Line)>, Vec<Line>) = (Vec::new(), Vec::new());
+    for (turn, mut gs) in ways {
+        for g in &mut gs {
+            (g.x, g.y) = rotated((g.x, g.y), -turn);
+        }
+        for mut line in level(gs) {
+            let mid = ((line.x0 + line.x1) / 2.0, (line.y0 + line.y1) / 2.0);
+            let mid = rotated((f64::from(mid.0), f64::from(mid.1)), turn - main);
+            if turn != 0.0 {
+                (line.x0, line.y0, line.x1, line.y1) =
+                    around((line.x0, line.y0, line.x1, line.y1), turn);
+                for w in &mut line.words {
+                    (w.x0, w.y0, w.x1, w.y1) = around((w.x0, w.y0, w.x1, w.y1), turn);
+                }
+            }
+            match (turn - main).abs() < ALONG {
+                true => page.push((mid.1, line)),
+                false => rest.push(line),
+            }
+        }
+    }
+    if !one {
+        page.sort_by(|a, b| b.0.total_cmp(&a.0));
+    }
+    page.into_iter().map(|(_, line)| line).chain(rest).collect()
+}
+
+/// Die Zeilen waagerecht stehender Glyphen.
+fn level(gs: Vec<G>) -> Vec<Line> {
     let mut out = Vec::new();
     for mut l in group_lines(gs) {
         let ar = l.iter().filter(|g| arabic(&g.s)).count() * 2 > l.len();
@@ -183,11 +267,15 @@ pub(crate) struct G {
     pub(crate) size: f64,
     pub(crate) adv: Option<f64>,
     pub(crate) s: String,
+    /// Richtung der Zeile, in der das Zeichen steht (Bogenmaß, gegen den Uhrzeigersinn).
+    pub(crate) turn: f64,
 }
 
 #[derive(Default)]
 pub(crate) struct TextDev {
     pub(crate) glyphs: Vec<G>,
+    /// Nur Text, der auf der Seite zu sehen ist (keine verborgene Textschicht).
+    pub(crate) seen_only: bool,
 }
 
 impl<'a> Device<'a> for TextDev {
@@ -197,15 +285,22 @@ impl<'a> Device<'a> for TextDev {
     fn draw_glyph_run(
         &mut self,
         run: &hayro::hayro_interpret::font::GlyphRun<'_, 'a>,
-        _: DrawProps<'a>,
-        _: &DrawMode,
+        props: DrawProps<'a>,
+        mode: &DrawMode,
     ) {
+        if self.seen_only && matches!(mode, DrawMode::Invisible) {
+            return;
+        }
         for g in run.glyphs() {
-            let t = g.transform();
+            // (die Lage im Text und die des Blattes, `cm`, gehören zusammen)
+            let t = props.transform * g.transform();
             let c = t.as_coeffs();
-            let p = t * hayro::kurbo::Point::new(0.0, 0.0);
-            // Glyphenraum: 1000 Einheiten je Geviert; Koordinaten im PDF-Raum (y nach oben)
-            let size = ((c[0] * c[3] - c[1] * c[2]).abs().sqrt() * 1000.0).max(0.5);
+            let mut p = t * hayro::kurbo::Point::new(0.0, 0.0);
+            // Glyphenraum: 1000 Einheiten je Geviert; Koordinaten im PDF-Raum (y nach oben). Die Höhe
+            // steht quer zur Zeile: eine gestauchte oder gedehnte Schrift (Tz) ist gleich hoch.
+            let det = c[0] * c[3] - c[1] * c[2];
+            let along = c[0].hypot(c[1]).max(1e-9);
+            let size = (det.abs() / along * 1000.0).max(0.5);
             let s = match g.as_unicode() {
                 Some(hayro::hayro_interpret::hayro_cmap::BfString::Char(ch)) => ch.to_string(),
                 Some(hayro::hayro_interpret::hayro_cmap::BfString::String(s)) => s,
@@ -216,13 +311,22 @@ impl<'a> Device<'a> for TextDev {
                 hayro::hayro_interpret::font::Glyph::Type3(t) => t.advance_width(),
             };
             // Vorschub in 1/1000 Geviert → Punkt
-            let adv = adv.filter(|a| *a > 0.0).map(|a| a as f64 / 1000.0 * size);
+            let adv = adv.filter(|a| *a > 0.0).map(|a| f64::from(a) * along);
+            // Gespiegelt geschrieben (so legen manche Texterkennungen arabische Zeilen ab): das
+            // Zeichen steht links von seinem Anfang.
+            let (mut dx, mut dy) = (c[0] / along, c[1] / along);
+            if det < 0.0 {
+                let back = adv.unwrap_or(0.0);
+                (p.x, p.y) = (p.x + dx * back, p.y + dy * back);
+                (dx, dy) = (-dx, -dy);
+            }
             self.glyphs.push(G {
                 x: p.x,
                 y: p.y,
                 size,
                 adv,
                 s,
+                turn: dy.atan2(dx),
             });
         }
     }
@@ -302,7 +406,35 @@ fn presentation_base(ch: char) -> String {
     }
 }
 
-fn arabic(s: &str) -> bool {
+/// Ein Wort mit arabischen Buchstaben von der anderen Seite gelesen: die Zeichen umgedreht, Zahlen
+/// und lateinische Teile darin bleiben, wie sie sind. Zweimal angewandt entsteht wieder das Wort.
+pub(crate) fn turned(word: &str) -> String {
+    const JOINTS: &str = ".,:/-+_@\u{066B}\u{066C}";
+    let own = |c: char| c.is_ascii_alphanumeric() || matches!(c, '\u{0660}'..='\u{0669}');
+    let chars: Vec<char> = word.chars().collect();
+    let joins = |i: usize| {
+        let after = chars.get(i + 1).copied();
+        JOINTS.contains(chars[i]) && i > 0 && own(chars[i - 1]) && after.is_some_and(own)
+    };
+    let stays: Vec<bool> = (0..chars.len())
+        .map(|i| own(chars[i]) || joins(i))
+        .collect();
+    let mut out = String::with_capacity(word.len());
+    let mut end = chars.len();
+    while end > 0 {
+        let kind = stays[end - 1];
+        let from = stays[..end].iter().rposition(|s| *s != kind);
+        let from = from.map_or(0, |i| i + 1);
+        match kind {
+            true => out.extend(&chars[from..end]),
+            false => out.extend(chars[from..end].iter().rev()),
+        }
+        end = from;
+    }
+    out
+}
+
+pub(crate) fn arabic(s: &str) -> bool {
     s.chars()
         .any(|c| (0x0600..=0x06FF).contains(&(c as u32)) || (0xFB50..=0xFEFC).contains(&(c as u32)))
 }
@@ -353,6 +485,7 @@ mod tests {
                 size: 12.0,
                 adv: Some(6.0),
                 s: ch.to_string(),
+                turn: 0.0,
             });
             x += 6.0;
         }
@@ -385,6 +518,7 @@ mod tests {
                     size: 12.0,
                     adv: Some(6.0),
                     s: ch.to_string(),
+                    turn: 0.0,
                 });
                 x += 6.0;
             }

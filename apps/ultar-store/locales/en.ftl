@@ -60,6 +60,7 @@ store.app.changes = Changes
 store.app.changes.empty = This catalogue carries no change log.
 store.note.app-page = — = size and version come from the catalogue at run time; the specification defines no value.
 store.app.free-space = Free space required at run time
+store.progress.preparing = Preparing…
 store.progress.percent = {percent}%
 store.progress.loading = Downloading… {percent}%
 store.progress.installing = Installing… {percent}%
@@ -181,6 +182,7 @@ store.cancel.go = Cancel the install
 
 store.perm.files = Files
 store.perm.network = Network
+store.perm.network.local = Devices in the home network
 store.perm.network.none = No internet
 store.perm.printing = Printing
 store.perm.camera = Camera

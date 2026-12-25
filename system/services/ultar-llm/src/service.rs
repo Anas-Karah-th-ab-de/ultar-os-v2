@@ -10,7 +10,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub enum Input {
-    Chat { msgs: Vec<Msg>, json_only: bool },
+    /// `at_once`: ohne lautes Denken davor
+    Chat {
+        msgs: Vec<Msg>,
+        at_once: bool,
+    },
     Text(String),
 }
 
@@ -242,12 +246,14 @@ fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, Fault> {
         let slow = |name: &str| Duration::from_millis(if m.path == name { 100 } else { 0 });
         return Ok(Box::new(crate::engine::Mock {
             n_ctx: c.ctx,
-            word_time: slow("mock:slow") + slow("mock:say"),
+            word_time: slow("mock:slow") + slow("mock:say") + slow("mock:think"),
             says: m.path == "mock:say",
+            thinks: m.path == "mock:think",
             read_time: slow("mock:read"),
         }));
     }
-    check_file(&m.path)?;
+    // the person reads „beschädigt“; the log says which file and why (no right to read it, …)
+    check_file(&m.path).inspect_err(|fault| eprintln!("ultar-llm: {}", fault.msg))?;
     // Speicher prüfen: Modell (per mmap) + Kontext + Reserve müssen hineinpassen
     let avail = platform::mem_available();
     let need = m.bytes + c.mem_reserve_mb * 1024 * 1024;
@@ -398,7 +404,7 @@ fn worker(rx: Receiver<Cmd>, c: Arc<Config>, p: Arc<Profile>, state: Arc<Mutex<S
                 }
                 let (s, mf) = sess.as_mut().unwrap();
                 let prompt = match &job.input {
-                    Input::Chat { msgs, json_only } => s.chat_prompt(msgs, *json_only),
+                    Input::Chat { msgs, at_once } => s.chat_prompt(msgs, *at_once),
                     Input::Text(t) => Ok(t.clone()),
                 };
                 let prompt = match prompt {

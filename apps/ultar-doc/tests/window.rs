@@ -170,7 +170,7 @@ fn every_state_paints() {
             let mut app = app_with(&dir, rich(), lang, ThemeKind::Dark, (w, h));
             chord(&mut app, 'f');
             app.ui
-                .set_text(app.nodes.find_field.unwrap(), "item")
+                .set_text(app.nodes.find.field.unwrap(), "item")
                 .unwrap();
             {
                 let n = app.nodes.ok.unwrap();
@@ -203,7 +203,9 @@ fn recovery_and_warning_questions_paint() {
     for lang in [Lang::Ar, Lang::En] {
         let mut d = Doc::new();
         d.insert("unsaved words");
-        ultar_doc::recovery::write(&d, &dir).unwrap();
+        let mut left = ultar_doc::recovery::Recovery::new(dir.join("data"));
+        left.write(&d).unwrap();
+        left.leave();
         let mut app = app_with(&dir, Doc::new(), lang, ThemeKind::Dark, (1280.0, 800.0));
         assert!(matches!(app.ask, Some(Ask::Recover { .. })));
         shot(
@@ -212,7 +214,9 @@ fn recovery_and_warning_questions_paint() {
         );
         let mut lossy = rich();
         lossy.lossy = vec!["comments", "headers_footers", "charts"];
-        ultar_doc::recovery::remove(None, &dir);
+        drop(app);
+        left.find(None, &dir).unwrap();
+        left.clear();
         let mut app = app_with(&dir, lossy, lang, ThemeKind::Light, (360.0, 720.0));
         if matches!(app.ask, Some(Ask::Recover { .. })) {
             {

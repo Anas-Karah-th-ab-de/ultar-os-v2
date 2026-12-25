@@ -17,10 +17,7 @@ impl SheetApp {
             State::TooBig => (
                 IconId::Warning,
                 Label::key("sheet.too_big.title"),
-                Label::key_with(
-                    "sheet.too_big",
-                    &[("mb", &(crate::file::MAX_BYTES >> 20).to_string())],
-                ),
+                self.too_big(),
             ),
             State::Damaged(why) => {
                 let reason = self.t(why.key());
@@ -144,6 +141,7 @@ impl SheetApp {
         self.plain(bar, Cmd::New, "sheet.new", false)?;
         self.plain(bar, Cmd::Open, "sheet.open", false)?;
         self.plain(bar, Cmd::SaveAs, "sheet.save_as", false)?;
+        self.print_button(bar)?;
         let name = self
             .core
             .book
@@ -154,6 +152,23 @@ impl SheetApp {
             Text::new(name).color(ColorRole::TextMuted),
             Sizing::grow(1),
         )?;
+        self.losses_button(bar)
+    }
+
+    /// "What gets lost" (only while a save would lose something).
+    fn losses_button(&mut self, bar: NodeId) -> Result<(), UiError> {
+        if !self.core.book.lossy.is_empty() {
+            let quiet = ButtonVariant::Quiet;
+            self.button(bar, Cmd::Losses, "sheet.lossy.show", false, quiet)?;
+        }
+        Ok(())
+    }
+
+    /// "Print" (only with a print service).
+    fn print_button(&mut self, bar: NodeId) -> Result<(), UiError> {
+        if self.print.offered() {
+            self.plain(bar, Cmd::Print, "print.open", false)?;
+        }
         Ok(())
     }
 
@@ -213,27 +228,18 @@ impl SheetApp {
             self.plain(bar, Cmd::New, "sheet.new", false)?;
             self.plain(bar, Cmd::Open, "sheet.open", false)?;
             self.plain(bar, Cmd::SaveAs, "sheet.save_as", false)?;
+            self.print_button(bar)?;
+            self.losses_button(bar)?;
         }
         self.plain(bar, Cmd::Italic, "sheet.italic", st.italic)?;
         self.plain(bar, Cmd::Wrap, "sheet.wrap", st.wrap)?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::Start),
-            "sheet.align_start",
-            st.align == Align::Start,
-        )?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::Center),
-            "sheet.align_center",
-            st.align == Align::Center,
-        )?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::End),
-            "sheet.align_end",
-            st.align == Align::End,
-        )?;
+        for (align, key) in [
+            (Align::Start, "sheet.align_start"),
+            (Align::Center, "sheet.align_center"),
+            (Align::End, "sheet.align_end"),
+        ] {
+            self.plain(bar, Cmd::Align(align), key, st.align == align)?;
+        }
         self.plain(bar, Cmd::Color, "sheet.color", st.color.is_some())?;
         self.plain(bar, Cmd::Fill, "sheet.fill", st.fill.is_some())?;
         for (f, key) in [
@@ -257,6 +263,7 @@ impl SheetApp {
         self.plain(bar, Cmd::InsCol, "sheet.col_add", false)?;
         self.plain(bar, Cmd::DelCol, "sheet.col_del", false)?;
         self.plain(bar, Cmd::Find, "sheet.find", self.core.find.open)?;
+        self.plain(bar, Cmd::Spell, "sheet.spell", false)?;
         Ok(())
     }
 

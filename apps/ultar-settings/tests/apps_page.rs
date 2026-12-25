@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::launcher::Kind;
+use ultar_bus::messages::launcher::{Kind, Rest};
 use ultar_bus::messages::settings::{
     ChoiceInfo, ItemInfo, ItemKind, RiskInfo, ScopeInfo, SettingValue,
 };
@@ -80,6 +80,7 @@ fn the_default_app_rows_offer_the_launchers_candidates() {
             id: "org.ultar.files".into(),
             version: "0.8.0".into(),
             permissions: vec![("network".into(), true), ("background".into(), false)],
+            rest: None,
         }]);
     }
     let mut app = wide(&world, Lang::En, "apps");
@@ -112,6 +113,7 @@ fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
         id: "camera".into(),
         version: "0.2.0".into(),
         permissions: vec![("network".into(), true)],
+        rest: None,
     }];
     ultar_settings::service::system::add_rows(
         &mut apps,
@@ -160,6 +162,7 @@ fn the_camera_is_taken_back_at_the_camera_service() {
         id: "camera".into(),
         version: "0.2.0".into(),
         permissions: Vec::new(),
+        rest: None,
     }];
     ultar_settings::service::system::add_rows(&mut apps, "camera", &["camera".into()]);
     assert_eq!(apps[0].permissions, [("camera".to_owned(), true)]);
@@ -169,4 +172,58 @@ fn the_camera_is_taken_back_at_the_camera_service() {
     click(&mut app, row);
     assert_eq!(log(&world).last().expect("a call"), "camera.forget camera");
     assert!(!app.state.more.apps[0].permissions[0].1);
+}
+
+/// OFFEN-PLAN 3.2c: apps without a window – the ones that wake too often first, each with what it
+/// does; without any (or where no app is put to sleep) the page has no such card.
+#[test]
+fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
+    let world = board_world(3, true);
+    let entry = |id: &str, rest| AppEntry {
+        id: id.into(),
+        version: "1.0".into(),
+        permissions: Vec::new(),
+        rest,
+    };
+    let shows = |world: &Shared| {
+        let mut app = wide(world, Lang::En, "apps");
+        app.ui.layout();
+        let tr = app.ui.translator().clone();
+        let tree = app.ui.a11y_tree();
+        let texts = tree
+            .iter()
+            .flat_map(|n| [&n.name, &n.value, &n.description])
+            .flatten();
+        let texts: Vec<String> = texts.map(|l| l.resolve(&tr).into_owned()).collect();
+        let bare = |t: &String| t.replace(['\u{2068}', '\u{2069}'], "");
+        texts.iter().map(bare).collect::<Vec<_>>()
+    };
+    let apps = vec![
+        entry("pdf", Some((Rest::Asleep, 2))),
+        entry("editor", Some((Rest::Awake, 0))),
+        entry("terminal", Some((Rest::Throttled, 41))),
+        entry("files", None),
+    ];
+    world.borrow_mut().system.apps = Some(apps);
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        if let Some(out) = std::env::var_os("ULTAR_TAFELN") {
+            let name = format!("ober-apps-ruhe-{}.png", lang.code());
+            let mut app = wide(&world, lang, "apps");
+            write_png(&std::path::Path::new(&out).join(name), &mut app.ui);
+        }
+    }
+    let texts = shows(&world);
+    let at = |part: &str| texts.iter().position(|t| t.contains(part));
+    let woke = at("Woke 41 times and keeps running").expect("the one that wakes too often");
+    let still = at("Stands still until it is needed").expect("the one that sleeps");
+    assert!(woke < still && at("Costs power").is_some());
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|t| t.contains("Stands still until"))
+            .count(),
+        1
+    );
+    world.borrow_mut().system.apps = Some(vec![entry("files", None)]);
+    assert!(!shows(&world).iter().any(|t| t == "Apps in the background"));
 }

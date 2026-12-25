@@ -1,11 +1,10 @@
-//! One remote-view session of the source: look at the screen, send what changed, inject
-//! what the viewer did. Pure logic over three small traits ([`Screen`], [`Inject`],
-//! [`Sink`]), so the whole behaviour is tested without a compositor, a kernel or a bus.
+//! One remote-view session of the source: look at the screen (or the one window), carry out
+//! what the viewer did, send what changed. Pure logic over two small traits ([`Screen`],
+//! [`Sink`]), so the whole behaviour is tested without a compositor or a bus.
 
 use crate::diff::{Differ, Rect};
-use crate::input::Inject;
 use crate::pace::Pacer;
-use crate::screen::{Frame, Screen, ScreenError};
+use crate::screen::{Screen, ScreenError};
 use std::time::Duration;
 use ultar_bus::messages::mesh_view::RemoteInput;
 
@@ -14,6 +13,8 @@ pub const RECTS_PER_LOOK: usize = 64;
 
 /// Where the rectangles go (the mesh).
 pub trait Sink {
+    /// The picture has this size from now on; `false`: the session is over.
+    fn size(&mut self, width: u32, height: u32) -> bool;
     /// Offers a rectangle; `true` when the mesh took it (`false`: slow link, try again).
     fn picture(&mut self, rect: Rect, data: Vec<u8>) -> bool;
 }
@@ -23,81 +24,71 @@ pub trait Sink {
 pub enum Step {
     /// Wait this long, then look again.
     Wait(Duration),
-    /// The screen locked: the session ends now.
+    /// The session locked: the view ends now.
     Locked,
-    /// The screen is gone (compositor away, resized): the session ends now.
+    /// The compositor, the output or the window is gone: the view ends now.
     Gone,
 }
 
 /// A session.
-pub struct Engine<S: Screen, I: Inject> {
+pub struct Engine<S: Screen> {
     screen: S,
-    inject: I,
     differ: Differ,
     pacer: Pacer,
 }
 
-impl<S: Screen, I: Inject> Engine<S, I> {
-    /// Looks at the screen once to learn its size; the picture is announced to the viewer
-    /// by the caller (`mesh.view_ready`) and streamed by [`Engine::step`].
-    pub fn begin(
-        mut screen: S,
-        injector: impl FnOnce((u32, u32)) -> I,
-    ) -> Result<(Self, (u32, u32)), ScreenError> {
-        let first = screen.grab(&mut || {})?;
+impl<S: Screen> Engine<S> {
+    /// Looks once to learn the size of the picture; it is announced to the viewer by the
+    /// caller (`mesh.view_ready`) and streamed by [`Engine::step`].
+    pub fn begin(mut screen: S) -> Result<(Self, (u32, u32)), ScreenError> {
+        let first = screen.grab(&mut || None)?;
         let size = (first.width, first.height);
         let engine = Self {
             screen,
-            inject: injector(size),
             differ: Differ::new(size.0, size.1),
             pacer: Pacer::default(),
         };
         Ok((engine, size))
     }
 
-    /// One look: the viewer's `inputs` are injected as soon as the screen proved to be
-    /// unlocked, changed rectangles go to `sink`.
+    /// One look: the viewer's `inputs` are carried out as soon as the picture proved that
+    /// the session is not locked, changed rectangles go to `sink`. A picture of another
+    /// size (the person changed the window or the display) is announced and sent whole.
     pub fn step(
         &mut self,
         inputs: &mut dyn FnMut() -> Option<RemoteInput>,
         sink: &mut dyn Sink,
     ) -> Step {
-        let grabbed = {
-            let Self { screen, inject, .. } = self;
-            screen.grab(&mut || {
-                while let Some(input) = inputs() {
-                    inject.apply(input);
-                }
-            })
+        let frame = match self.screen.grab(inputs) {
+            Ok(f) => f,
+            Err(ScreenError::Locked) => return Step::Locked,
+            Err(ScreenError::Gone) => return Step::Gone,
         };
-        let frame: Frame = match grabbed {
-            Ok(f) if (f.width, f.height) == self.differ.size() => f,
-            Ok(_) => return self.finish(Step::Gone),
-            Err(ScreenError::Locked) => return self.finish(Step::Locked),
-            Err(ScreenError::Gone) => return self.finish(Step::Gone),
-        };
+        let size = (frame.width, frame.height);
+        if size != self.differ.size() {
+            if !sink.size(size.0, size.1) {
+                return Step::Gone;
+            }
+            self.differ = Differ::new(size.0, size.1);
+        }
         let rects = self.differ.changed(&frame.data, RECTS_PER_LOOK);
-        let mut dropped = false;
+        let mut taken = 0;
         for rect in &rects {
             let data = self.differ.extract(&frame.data, *rect);
-            if sink.picture(*rect, data) {
-                self.differ.commit(&frame.data, *rect);
-            } else {
-                dropped = true;
+            if !sink.picture(*rect, data) {
                 break;
             }
+            self.differ.commit(&frame.data, *rect);
+            taken += 1;
         }
-        match (rects.is_empty(), dropped) {
-            (_, true) => self.pacer.slow(),
-            (true, false) => self.pacer.idle(),
-            (false, false) => self.pacer.busy(),
+        // The mesh keeps only a few rectangles on their way, so a large change never goes in one
+        // look. The link is slow when it took none since the last look; as long as it takes some,
+        // the rest follows at full speed (a whole screen needed ten seconds on a fast link).
+        match (rects.is_empty(), taken) {
+            (true, _) => self.pacer.idle(),
+            (false, 0) => self.pacer.slow(),
+            (false, _) => self.pacer.busy(),
         }
         Step::Wait(self.pacer.interval())
-    }
-
-    /// Ends the session: nothing the viewer pressed stays pressed.
-    pub fn finish(&mut self, step: Step) -> Step {
-        self.inject.release_all();
-        step
     }
 }

@@ -3,14 +3,19 @@
 //! by tests directly.
 
 mod accel;
+mod beside;
 mod bounce_keys;
 mod budget;
+mod capture;
 pub mod capture_mask;
 mod clipboard_bridge;
+mod clipboard_history;
 mod compose;
 mod compose_table;
 mod cursor;
 mod grabs;
+pub(crate) mod helper_sign;
+mod homes;
 pub mod idle;
 mod input;
 mod key_helpers;
@@ -25,7 +30,12 @@ mod outputs;
 pub mod panel_hide;
 pub mod phone;
 mod picker;
+pub mod picture;
+mod placed;
+mod places;
+mod reader;
 mod requests;
+pub mod resting;
 mod session;
 mod shell;
 mod shortcuts;
@@ -34,12 +44,16 @@ mod sticky_keys;
 mod tags;
 mod text;
 mod transfer;
+mod tree;
+mod viewer;
 mod visual;
 mod window;
+mod window_menu;
 mod windows;
 mod workspaces;
 
 pub use accel::Acceleration;
+pub use capture::{rows_per_piece, CaptureJob, Captured};
 pub use cursor::CursorShapes;
 pub use input::PointerGrab;
 pub use key_helpers::KeyHelpers;
@@ -47,9 +61,12 @@ pub use key_repeat::KeyRepeat;
 pub use layers::{Placed, CALL_BAND_PERCENT};
 pub use output_config::{Identify, OutputManagement, Provisional, MAX_QUEUED_SETUPS};
 pub use picker::Picker;
+pub use reader::READER_MS;
 pub use session::{Grant, Session, INDICATOR_MS};
 pub use shell::ShellSession;
 pub use transfer::Transfers;
+pub use tree::{Trees, ANSWER_MS};
+pub use viewer::{Shown, Viewer};
 pub use visual::Visual;
 pub use window::Window;
 pub use workspaces::{fit as thumbnail_fit, Workspaces};
@@ -103,6 +120,8 @@ pub struct Client {
     pub app_id: String,
     /// `Hello` was received.
     pub hello: bool,
+    /// It passes over events it does not know (an app from before ends at one).
+    pub passes_over: bool,
     /// Surfaces.
     pub surfaces: HashMap<SurfaceId, Surface>,
     /// Buffers.
@@ -115,13 +134,14 @@ pub struct Client {
     pub ping: Option<(u32, u64)>,
     /// Set when the client must be dropped (error code to send, if any).
     pub doomed: Option<Option<ErrorCode>>,
-    /// A capture in progress (output, next row).
-    pub capture: Option<(OutputId, u32)>,
-    /// The capture in progress is the helper's: what is not its to see comes black
-    /// (`Request::CaptureMasked`, `capture_mask.rs`).
-    pub capture_masked: bool,
+    /// A capture in progress.
+    pub capture: Option<CaptureJob>,
+    /// What it shows to another device and holds down for the viewer there.
+    pub viewer: Viewer,
     /// Where its app comes from (the launcher's file by uid, at connect; never the client).
     pub origin: Option<crate::decor_marks::Badge>,
+    /// It answers questions for its operating trees (`TreeRequest::Tell`).
+    pub tells_trees: bool,
 }
 
 impl Client {
@@ -131,6 +151,7 @@ impl Client {
             rights,
             app_id: String::new(),
             hello: false,
+            passes_over: false,
             surfaces: HashMap::new(),
             buffers: HashMap::new(),
             bytes: 0,
@@ -138,8 +159,9 @@ impl Client {
             ping: None,
             doomed: None,
             capture: None,
-            capture_masked: false,
+            viewer: Viewer::default(),
             origin: None,
+            tells_trees: false,
         }
     }
 
@@ -183,6 +205,9 @@ pub struct Keyboard {
     pub repeat: KeyRepeat,
     /// The keyboard helpers and the compose key (`Request::ConfigureKeyHelpers`).
     pub helpers: KeyHelpers,
+    /// The key now read is a viewer's: its code is a place on a US keyboard
+    /// (`State::viewer_input`), whatever layout this device has.
+    pub far_key: bool,
 }
 
 /// Number sources.
@@ -334,11 +359,12 @@ impl State {
     }
 
     /// Queues an event for a client; a client whose queue overflows is
-    /// marked for removal.
+    /// marked for removal. An app older than the event gets on without it.
     pub fn send(&mut self, client: ClientId, event: Event) {
         let limit = self.config.limits.out_bytes;
         if let Some(c) = self.clients.get_mut(&client) {
-            if c.doomed.is_none() && !c.conn.queue(&event, limit) {
+            let reads = c.passes_over || event.opcode() <= Event::READ_BY_ALL;
+            if reads && c.doomed.is_none() && !c.conn.queue(&event, limit) {
                 c.doomed = Some(None);
             }
         }
@@ -365,7 +391,7 @@ impl State {
         let event = Event::Welcome {
             version: PROTOCOL_VERSION,
             transport,
-            rights: c.rights,
+            rights: c.rights.union(Rights::TREES),
             max_buffer_bytes: self.config.limits.client_bytes,
         };
         self.send(client, event);
@@ -381,6 +407,7 @@ impl State {
     /// Removes a client and everything it owned. Safe at any time (a client
     /// killed mid-frame leaves no trace but damage).
     pub fn remove_client(&mut self, client: ClientId) {
+        self.viewer_gone(client);
         let keys: Vec<SurfaceKey> = match self.clients.get(&client) {
             Some(c) => c
                 .surfaces
@@ -389,16 +416,22 @@ impl State {
                 .collect(),
             None => return,
         };
+        self.drag_client_gone(client);
         for key in keys {
             self.destroy_surface(key);
         }
-        self.transfers.client_gone(client);
+        let clipboard_lost = self.transfers.client_gone(client);
+        self.trees_forget(client);
         self.forget_thumbnail_budget(client);
         let cancelled = self.transfers.take_cancelled();
         for (to, id) in cancelled {
             self.send(to, Event::TransferCancelled { transfer: id });
         }
         self.clients.remove(&client);
+        if clipboard_lost {
+            // the history has it and offers it again: a copy outlives the program it came from
+            self.notify_history(client, &[], false);
+        }
         if self
             .pointer
             .grab
@@ -502,7 +535,9 @@ impl State {
             self.output_deadline(),
             self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
+            self.resting_deadline(),
             self.tags_deadline(),
+            self.trees_deadline(),
         ]
         .into_iter()
         .flatten()

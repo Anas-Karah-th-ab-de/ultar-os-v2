@@ -14,6 +14,7 @@ use ultar_ringe::nvme::{cid_of, einordnen, Eintrag};
 /// Completions passed over because they answered an earlier command (whose wait ran out).
 pub static STALE: AtomicU64 = AtomicU64::new(0);
 
+mod pflege;
 mod start;
 use start::{Ende, Steuerung};
 
@@ -24,6 +25,9 @@ pub struct Drv;
 pub static DRV: Drv = Drv;
 
 const QN: u16 = 64;
+/// Most write commands given at once (fewer than [`QN`]): many small runs, the block marks of the encrypted data
+/// partition, take as long as one or two (`write_parts`).
+const MANY: usize = 32;
 
 /// Large reads go out as up to [`SLOTS`] commands at once (the drive works on them together; one
 /// command after the other read 256 MB/s on the Beelink, a language model of 36 GB took 139 s;
@@ -73,6 +77,8 @@ struct Q {
     cq_db: u64,
     /// Queue id (0 = admin): completions must name it (`ultar_ringe::nvme`).
     qid: u16,
+    /// The controller's registers (a drive that was pulled out reads all ones there).
+    bar: u64,
 }
 
 struct Nvme {
@@ -84,8 +90,8 @@ struct Nvme {
     sectors: u64,
     data: u64,
     prp: u64,
-    /// Read buffer for [`SLOTS`] commands at once (`SLOTS * SLOT_PAGES` pages) and their PRP lists
-    /// ([`PRP_PAGES`], 256 bytes per slot); 0: not there, reads use `data` one command at a time.
+    /// Buffer for several commands at once (`SLOTS * SLOT_PAGES` pages) and the PRP lists of [`SLOTS`] of them
+    /// ([`PRP_PAGES`], 256 bytes per slot); 0: not there, everything uses `data`, one command at a time.
     big: u64,
     big_prp: u64,
     /// Bytes per command in `big` (at most `SLOT_PAGES` pages, and no more than the drive's MDTS).
@@ -171,6 +177,15 @@ impl Q {
         self.sq_tail = (self.sq_tail + 1) % QN;
     }
 
+    /// The entry at the head of the completion queue was read: its place is the controller's again.
+    fn weiter(&mut self) {
+        self.cq_head = (self.cq_head + 1) % QN;
+        if self.cq_head == 0 {
+            self.phase = !self.phase;
+        }
+        w32(self.cq_db, self.cq_head as u32);
+    }
+
     /// Rings the doorbell for the commands put so far and waits for the completions of the `n`
     /// commands with ids `first, first + 1, …` (wrapping), in any order. A completion of an earlier
     /// command whose wait ran out is passed over as in [`Q::run`].
@@ -186,8 +201,9 @@ impl Q {
             let c = self.cq + self.cq_head as u64 * 16;
             let (phase, irq) = (self.phase, self.irq);
             let there = || (rd::<u16>(c + 14) & 1 == 1) == phase;
-            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
-            if !done {
+            let over = start::vorbei(self.bar, there);
+            let done = if irq { LINE.wait(end, over) } else { poll(end, over) };
+            if !done || !there() {
                 break;
             }
             let dw3 = r32(c + 12);
@@ -196,11 +212,7 @@ impl Q {
             let id = dw3 as u16;
             let want = if id.wrapping_sub(first) < n { id } else { id.wrapping_add(1) };
             let entry = einordnen(r32(c), r32(c + 8), dw3, want, self.qid, QN);
-            self.cq_head = (self.cq_head + 1) % QN;
-            if self.cq_head == 0 {
-                self.phase = !self.phase;
-            }
-            w32(self.cq_db, self.cq_head as u32);
+            self.weiter();
             match entry {
                 Eintrag::Meiner(a) => {
                     left -= 1;
@@ -242,16 +254,13 @@ impl Q {
             // longer than to its next timer tick, and reads the queue itself after every wake-up
             // (a lost interrupt costs time, the time limit below still ends the wait); the
             // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
-            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
-            if !done {
+            let over = start::vorbei(self.bar, there);
+            let done = if irq { LINE.wait(end, over) } else { poll(end, over) };
+            if !done || !there() {
                 break;
             }
             let entry = einordnen(r32(c), r32(c + 8), r32(c + 12), cid, self.qid, QN);
-            self.cq_head = (self.cq_head + 1) % QN;
-            if self.cq_head == 0 {
-                self.phase = !self.phase;
-            }
-            w32(self.cq_db, self.cq_head as u32);
+            self.weiter();
             match entry {
                 Eintrag::Meiner(a) if a.status == 0 => return Ok(a.dw0),
                 Eintrag::Meiner(a) => return Err(Ende::Fehler(a.status)),
@@ -351,7 +360,7 @@ impl Driver for Drv {
             slot.store(0, Ordering::Relaxed);
         }
         w32(bar + 0x14, (r32(bar + 0x14) & !(3 << 14)) | (1 << 14));
-        poll(crate::arch::uptime_ms() + 3000, || (r32(bar + 0x1c) >> 2) & 3 == 2);
+        poll(crate::arch::uptime_ms() + 3000, || (r32(bar + 0x1c) >> 2) & 3 == 2 || start::weg(bar));
         if start::aus(bar) {
             Ok(())
         } else {
@@ -402,6 +411,9 @@ impl BlockDev for Nvme {
         Ok(())
     }
     fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
+        if self.big != 0 && buf.len() > 64 * 1024 {
+            return self.write_parts(0, &[(lba, buf)]);
+        }
         let per = 64 * 1024 / self.lba_size;
         for (i, chunk) in buf.chunks(64 * 1024).enumerate() {
             if self.steuerung.haengt {
@@ -413,6 +425,15 @@ impl BlockDev for Nvme {
             self.rw(0x01, lba + (i * per) as u64, chunk.len())?;
         }
         Ok(())
+    }
+    fn pflege(&mut self, what: crate::rawpart::platte::Pflege, data: &mut [u8]) -> Option<Result<usize>> {
+        Nvme::pflege(self, what, data)
+    }
+    fn write_many(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
+        if self.big == 0 {
+            return parts.iter().try_for_each(|(at, data)| self.write(base + at, data));
+        }
+        self.write_parts(base, parts)
     }
     /// NVM command Flush (opcode 0x00, NVMe 2.0 §7.1): volatile write cache to media.
     fn flush(&mut self) -> Result<()> {
@@ -454,6 +475,43 @@ impl Nvme {
                 unsafe { core::ptr::copy_nonoverlapping(data as *const u8, part.as_mut_ptr(), part.len()) };
             }
             at += parts as u64 * per;
+        }
+        Ok(())
+    }
+
+    /// Writes the runs `parts` (first sector counted from `base`), as many commands at a time as [`MANY`] and `big`
+    /// allow: each has pages of its own there, one of more than two pages also a PRP list.
+    fn write_parts(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
+        let (sb, per) = (self.slot_bytes, (self.slot_bytes / self.lba_size) as u64);
+        let mut cut = parts.iter().flat_map(|(at, d)| d.chunks(sb).zip(0u64..).map(move |(c, k)| (base + at + k * per, c))).peekable();
+        while cut.peek().is_some() {
+            if self.steuerung.haengt {
+                // an earlier command may still use `big`: restarted first (a flush, or this fails)
+                self.flush()?;
+            }
+            // of each command: sector, bytes, its first page in `big`, its PRP list
+            let mut batch = [(0u64, 0usize, 0usize, 0usize); MANY];
+            let (mut n, mut pages, mut lists) = (0, 0, 0);
+            while let Some((at, c)) = cut.next_if(|(_, c)| {
+                let p = c.len().div_ceil(4096);
+                n < MANY && pages + p <= SLOTS * SLOT_PAGES && lists + (p > 2) as usize <= SLOTS
+            }) {
+                // SAFETY: pages `pages..` of the DMA buffer `big` are inside it (checked above) and no command uses
+                // `big` between two batches (`run_many` waited for all, a restart ended the others).
+                unsafe { core::ptr::copy_nonoverlapping(c.as_ptr(), (self.big + pages as u64 * 4096) as *mut u8, c.len()) };
+                batch[n] = (at, c.len(), pages, lists.min(SLOTS - 1));
+                let p = c.len().div_ceil(4096);
+                (n, pages, lists) = (n + 1, pages + p, lists + (p > 2) as usize);
+            }
+            self.sicher(|q| {
+                let first = q.cid.wrapping_add(1);
+                for &(at, len, page, list) in &batch[..n] {
+                    q.cid = q.cid.wrapping_add(1);
+                    let c = q.command(0x01, at, len, q.big + page as u64 * 4096, q.big_prp + list as u64 * 256);
+                    q.io.put(&c);
+                }
+                q.io.run_many(first, n as u16)
+            })?;
         }
         Ok(())
     }

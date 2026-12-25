@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which jobs already passed for this tree in the merge train that this push merged? (docs/integration/ci.md "Merge-Zug")
+"""Which jobs already passed for this tree in the merge train that this push merged? (docs/archiv/integration/ci.md "Merge-Zug")
 
 A job counts only when all of it holds: the pushed commit is a merge, the merged head (second parent) has exactly the
 tree of the checkout (TREE), and a CI run of a pull request from this repository's branch `offen/zug-*` (full depth) on
@@ -31,11 +31,12 @@ NAMES = {
     "vmware": "VMware disk",
     "apps_kern": "Every system app",
     "fuzz": "Fuzzing",
+    "own": "Crates outside the workspace",
 }
 # Jobs that main does not start again after a train. Not the QEMU jobs: they do start on main and take the train's
 # result in their own first step (bestanden.sh) - release-tor.py wants to see the job `Ultar kernel in QEMU` succeed in
 # the main run itself. Not supply_chain: its answer (advisories) also changes without a change of the tree.
-ZUG_JOBS = ("test", "design", "static", "sign_chain", "reproducible", "repro_image", "fuzz")
+ZUG_JOBS = ("test", "design", "static", "sign_chain", "reproducible", "repro_image", "fuzz", "own")
 
 
 def frage(pfad):

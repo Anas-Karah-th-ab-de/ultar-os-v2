@@ -66,6 +66,7 @@ fn the_overdraw_budget_cannot_hide_the_window_on_top() {
         hostile.push(p);
     }
     let mut user = Peer::hello_as(&mut comp, 6000);
+    person_asks(&mut comp);
     translucent(&mut user, &mut comp, (1, Role::Toplevel), (600, 400));
     let top = comp.state.windows.last().unwrap().key;
     comp.state.focus_window(top);

@@ -1,12 +1,15 @@
 //! The parental window on the bus side: read `users.parental*` (at start and on
 //! `settings.changed`), warn standard users shortly before the window ends, end their
-//! sessions at its end. Split from [`crate::service`] so that file stays the calls.
+//! session at its end like a sign-out ([`crate::turns`]: locked, apps ended in order). Split
+//! from [`crate::service`] so that file stays the calls.
 
 use crate::parental::{self, Due};
-use crate::service::{accounts, lock, SessionService, WAIT};
+use crate::service::{accounts, SessionService, WAIT};
+use crate::turns::What;
 use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
 use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::session::clock_key;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::serve::Done;
 use ultar_svckit::Bus;
@@ -41,8 +44,8 @@ impl SessionService {
         });
     }
 
-    /// The parental window: warn standard users shortly before it ends, end their
-    /// sessions at its end (the screen is locked first when one of them is in front).
+    /// The parental window: warn standard users shortly before it ends, end their session at
+    /// its end.
     pub(crate) fn enforce_parental(&mut self, bus: &Bus<'_, Self>) {
         if !self.parental.on || self.sessions.signed_in().is_empty() {
             return;
@@ -52,20 +55,15 @@ impl SessionService {
             return;
         }
         let signed_in = self.sessions.signed_in().to_vec();
-        let active = self.sessions.active().map(str::to_owned);
         let warned = self.warned.clone();
         let until = self.parental.until_min;
         let _ = bus.later(move |client| {
             let kinds = accounts(client);
             let children = standard_users(&signed_in, kinds.as_deref());
-            // The screen must cover the desktop before the session in front ends.
-            let locked = due != Due::End
-                || !active.as_ref().is_some_and(|a| children.contains(a))
-                || lock(client);
             let known = kinds.is_some();
             Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
                 if known {
-                    s.parental_done(bus, due, &children, &warned, until, locked);
+                    s.parental_done(bus, due, &children, &warned, until);
                 }
             })
         });
@@ -79,7 +77,6 @@ impl SessionService {
         children: &[String],
         warned: &[String],
         until: u16,
-        locked: bool,
     ) {
         match due {
             Due::Warn => {
@@ -90,18 +87,16 @@ impl SessionService {
                     }
                 }
             }
-            Due::End if locked => {
-                let mut ended = false;
+            Due::End => {
+                self.warned.retain(|w| !children.contains(w));
                 for name in children {
-                    ended |= self.sessions.end(name);
+                    self.turn(What::End(name.clone()), None, bus);
                 }
-                if ended {
-                    self.warned.retain(|w| !children.contains(w));
-                    self.changed(bus);
+                if !children.is_empty() {
                     bus.log(Record::new(Level::Info, "sessiond.parental_end"));
                 }
             }
-            _ => {}
+            Due::Nothing => {}
         }
     }
 }
@@ -120,7 +115,6 @@ fn standard_users(signed_in: &[String], kinds: Option<&[(String, String, bool)]>
 
 /// The warning notification (the shell shows it; the texts are in its catalogs).
 fn warn_child(bus: &Bus<'_, SessionService>, name: &str, until_min: u16) {
-    let until = format!("{:02}:{:02}", until_min / 60, until_min % 60);
     let post = Post {
         urgency: Urgency::Normal,
         category: Category::System,
@@ -129,7 +123,7 @@ fn warn_child(bus: &Bus<'_, SessionService>, name: &str, until_min: u16) {
         body: Body::Localized(
             Text::key("sessiond.parental.body")
                 .with(TextArg::Verbatim(name.to_owned()))
-                .with(TextArg::Verbatim(until)),
+                .with(TextArg::Key(clock_key(until_min))),
         ),
         actions: Vec::new(),
     };

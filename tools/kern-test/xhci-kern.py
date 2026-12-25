@@ -4,7 +4,8 @@
 The image starts a test kernel (features konsole, xhci-irq; ULTAR_TEST_FEHLER=1). Steps, each one line `ok`/`FAIL`:
 1. interrupt set up; the mouse moves about a thousand times a second and keys are typed while a program that
    sleeps and wakes keeps core 0 between its main loop and programs; afterwards the console still answers and the
-   interrupts announced the reports (a tick may read a report just before its interrupt arrives: up to 5 %);
+   interrupts announced the reports (one read just before its interrupt arrives is counted apart; up to 5 % may
+   still count as missed: the machine of the emulator sees an interrupt only when the host runs it);
 2. `testfehler xhci`: the controller gives up, the kernel resets it, keyboard, mouse and stick are back;
 3. the same again until the kernel stops trying (three restarts in ten minutes): taken off, no loop, still alive."""
 import re
@@ -15,6 +16,7 @@ from qemu_konsole import PROMPT, Checks, Vm
 
 IMG, STICK, LOG = sys.argv[1:4]
 SECONDS = float(sys.argv[4]) if len(sys.argv) > 4 else 40
+ENOUGH, ROUNDS = 100, 4
 
 
 def usb(vm):
@@ -26,7 +28,7 @@ check = Checks()
 
 
 def counts(vm):
-    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+)", vm.run("/bin/busybox cat /proc/ultar/geraet") or "")
+    m = re.search(r"xhci-irq=(\d+) (\d+) (\d+) (\d+)", vm.run("/bin/busybox cat /proc/ultar/geraet") or "")
     return tuple(map(int, m.groups())) if m else None
 
 
@@ -49,13 +51,18 @@ def storm(vm):
 
 def interrupt(vm):
     check("the controller has its interrupt", b"interrupt vector" in vm.all)
-    before = counts(vm)
-    done, moved = storm(vm)
-    after = counts(vm) if done else None
-    if check(f"the console answers after {moved} pointer movements in {SECONDS:.0f} s", after is not None) and before:
-        n, delivered, missed = (b - a for a, b in zip(before, after))
-        check("interrupts came and announced the reports", n > 100 and delivered > 100 and missed * 20 <= delivered,
-              f"{n} interrupts, {delivered} deliveries, {missed} missed")
+    before, after, moved, rounds = counts(vm), None, 0, 0
+    # a busy host runs the guest seldom (88 deliveries in 40 s, 24.12.2026): the pointer moves on until there is enough
+    # to judge, the share of missed reports stays what it is
+    while before and rounds < ROUNDS and (not rounds or after and after[1] - before[1] <= ENOUGH):
+        rounds += 1
+        done, n = storm(vm)
+        moved += n
+        after = counts(vm) if done else None
+    if check(f"the console answers after {moved} pointer movements in {rounds} x {SECONDS:.0f} s", after is not None):
+        n, delivered, missed, early = (b - a for a, b in zip(before, after))
+        check("interrupts came and announced the reports", n > ENOUGH and delivered > ENOUGH and missed * 20 <= delivered,
+              f"{n} interrupts, {delivered} deliveries, {early} shortly before theirs, {missed} missed")
 
 
 def gives_up(vm):

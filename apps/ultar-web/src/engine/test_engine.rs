@@ -16,7 +16,7 @@
 //! Ctrl+C on a page copies `copied from <address>`, as WebKit reports what a page copied.
 
 use super::{
-    DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PermissionKind,
+    DownloadId, EngineError, EngineEvent, Filter, FrameDamage, FrameView, KeyInput, PermissionKind,
     PointerInput, RequestId, TabId, WebEngine, MAX_TABS,
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -57,8 +57,12 @@ pub enum Recorded {
     PageAnswer(RequestId, super::page_ui::PageAnswer),
     /// An editing command.
     Edit(TabId, super::page_ui::EditCommand),
+    /// Text put into a page's field.
+    Insert(TabId, String),
     /// A download asked for by the browser.
     Download(TabId, String),
+    /// A tab for one address in the home network, with the port of its gate.
+    HomeTab(TabId, u16),
 }
 
 /// The headless test engine.
@@ -70,6 +74,12 @@ pub struct TestEngine {
     next_download: u32,
     events: VecDeque<EngineEvent>,
     recorded: Vec<Recorded>,
+    /// It cannot put a text into a field ([`TestEngine::without_insert`]).
+    old_host: bool,
+    /// Its list against ads and trackers.
+    filter: Filter,
+    /// It can show pages of the home network ([`TestEngine::with_homes`]).
+    homes: bool,
 }
 
 /// The colour a test page of `url` shows (BGRX bytes): a hash of the address.
@@ -104,9 +114,36 @@ fn segment<'a>(url: &'a str, name: &str) -> Option<&'a str> {
 }
 
 impl TestEngine {
-    /// A test engine without tabs.
+    /// A test engine without tabs, with a list against ads and trackers.
     pub fn new() -> TestEngine {
-        TestEngine::default()
+        TestEngine::with_filter(Filter::Active)
+    }
+
+    /// One whose list is in this state.
+    pub fn with_filter(filter: Filter) -> TestEngine {
+        TestEngine {
+            filter,
+            ..TestEngine::default()
+        }
+    }
+
+    /// One that can show pages of the home network, as the full engine.
+    pub fn with_homes() -> TestEngine {
+        TestEngine {
+            homes: true,
+            ..TestEngine::new()
+        }
+    }
+
+    /// The state of its list changes: it says so, as the engine host does.
+    pub fn filter_becomes(&mut self, filter: Filter) {
+        self.filter = filter;
+        self.events.push_back(EngineEvent::Filter(filter));
+    }
+
+    /// From now on like the host of an older bundle: no text is put into a field at once.
+    pub fn without_insert(&mut self) {
+        self.old_host = true;
     }
 
     /// What the browser sent besides navigation, oldest first.
@@ -200,7 +237,8 @@ impl TestEngine {
             secure: crate::url::is_secure(&url),
         });
         let trackers = segment(&url, "trackers").and_then(|n| n.parse::<u32>().ok());
-        let count = if protection { trackers.unwrap_or(0) } else { 0 };
+        let blocks = protection && self.filter == Filter::Active;
+        let count = if blocks { trackers.unwrap_or(0) } else { 0 };
         self.events.push_back(EngineEvent::Blocked { tab, count });
         if path(&url).contains("/crash") {
             self.events.push_back(EngineEvent::Crashed { tab });
@@ -290,6 +328,19 @@ impl WebEngine for TestEngine {
             },
         );
         Ok(id)
+    }
+
+    fn homes(&self) -> bool {
+        self.homes
+    }
+
+    fn create_home_tab(&mut self, gate: u16) -> Result<Option<TabId>, EngineError> {
+        if !self.homes {
+            return Ok(None);
+        }
+        let tab = self.create_tab(false)?;
+        self.recorded.push(Recorded::HomeTab(tab, gate));
+        Ok(Some(tab))
     }
 
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError> {
@@ -391,6 +442,10 @@ impl WebEngine for TestEngine {
         Ok(())
     }
 
+    fn filter(&self) -> Filter {
+        self.filter
+    }
+
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError> {
         self.tab(tab)?.protection = on;
         Ok(())
@@ -423,6 +478,15 @@ impl WebEngine for TestEngine {
         self.tab(tab)?;
         self.recorded.push(Recorded::Edit(tab, command));
         Ok(())
+    }
+
+    fn insert_text(&mut self, tab: TabId, text: &str) -> Result<bool, EngineError> {
+        self.tab(tab)?;
+        if self.old_host {
+            return Ok(false);
+        }
+        self.recorded.push(Recorded::Insert(tab, text.to_owned()));
+        Ok(true)
     }
 
     fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {

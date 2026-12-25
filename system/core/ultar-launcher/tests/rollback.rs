@@ -98,6 +98,75 @@ fn back_and_forth(
     );
 }
 
+/// The script that prepares the Store's steps on a device (`tools/kern-test/geraet-store.sh`)
+/// puts down what the launcher itself keeps after an update: the way back is offered, leads
+/// there, and forward again.
+#[test]
+fn the_device_script_puts_down_a_version_to_go_back_to() {
+    let mut world = World::new("rollback-script");
+    let launcher = world.open_default();
+    let package = world.package_own_program("store.tool", "1.0.0", &["run"], false);
+    launcher.install(&package).unwrap();
+    let device = world.path("geraet/ultar");
+    std::fs::create_dir_all(&device).unwrap();
+    for (name, there) in [
+        ("launcher", "state"),
+        ("programs", "programs"),
+        ("appdata", "appdata"),
+    ] {
+        std::os::unix::fs::symlink(world.path(there), device.join(name)).unwrap();
+    }
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let out = std::process::Command::new("sh")
+        .arg(repo.join("tools/kern-test/geraet-store.sh"))
+        .args(["fassung", "store.tool"])
+        .env("DATEN", world.path("geraet"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.ends_with("OK\n"), "{said}");
+    let history = launcher.history("store.tool").unwrap();
+    assert_eq!(history.rollback.as_deref(), Some("0.0.1"));
+    let first = history.entries.first().map(|e| e.version.as_str());
+    assert_eq!(first, Some("0.0.1"), "the Store lists it");
+    assert_eq!(launcher.rollback("store.tool").unwrap().version, "0.0.1");
+    launcher.install(&package).unwrap();
+    let kept = launcher.history("store.tool").unwrap().rollback;
+    assert_eq!(kept.as_deref(), Some("0.0.1"), "kept again");
+}
+
+/// OFFEN-PLAN 2.7: after a publisher's key change the version before is still there to go back
+/// to, but only with the hand-over the old key signed.
+#[test]
+fn the_way_back_leads_over_a_key_change_that_was_handed_over() {
+    let mut world = World::new("rollback-handover");
+    let launcher = world.open_default();
+    launcher
+        .install(&world.package_own_program("store.tool", "1.0.0", &["run"], false))
+        .unwrap();
+    let key = world.another_key("keys", "store.new");
+    let public = std::fs::read_to_string(world.path("keys/store.new.ed25519")).unwrap();
+    let handed = ultar_pkg::handover::sign("store", &world.store_key, &public).unwrap();
+    let file = world.path("keys/store.handover");
+    std::fs::write(&file, &handed).unwrap();
+    // the same program and manifest in a higher version, signed by the new key
+    world.package_own_program("store.tool", "2.0.0", &["run"], false);
+    let text = std::fs::read_to_string(world.path("manifest-store.tool-2.0.0.toml")).unwrap();
+    let program = world.path("payload-store.tool-2.0.0");
+    let package = world.sign_dir_with("rekeyed", &text, &program, &key);
+    launcher.install(&package).unwrap();
+    assert_eq!(version(&world), "2.0.0");
+    // without the hand-over the kept version is another signer's
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(launcher.rollback("store.tool"), Err(NO_PREVIOUS));
+    std::fs::write(&file, &handed).unwrap();
+    launcher.rollback("store.tool").unwrap();
+    assert_eq!(version(&world), "1.0.0");
+    // and forward again
+    launcher.install(&package).unwrap();
+    assert_eq!(version(&world), "2.0.0");
+}
+
 #[test]
 fn an_update_of_a_running_app_keeps_the_version_before_when_it_ended() {
     let mut world = World::new("rollback-live");

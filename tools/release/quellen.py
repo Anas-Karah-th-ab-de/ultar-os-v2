@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The source package of one delivery: the sources of its copyleft parts (GPL, LGPL, AGPL, MPL), packed beside it
-(OFFEN-PLAN 7.34 f; docs/integration/release.md "Source package"). A build step of deliver.yml, on the computer that built.
+(OFFEN-PLAN 7.34 f; docs/archiv/integration/release.md "Source package"). A build step of deliver.yml, on the computer that built.
 
   quellen.py bauen <kind> <out.tar> [--office] [--bereich <tree>]… [--android <SOURCES>] [--mit-eigenen] [--ablage <dir>]
         kind os|update   BusyBox and the C library in exactly the build computer's version (Ubuntu source packages),
@@ -40,6 +40,7 @@ LAUNCHPAD = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles"
 KINDS = ("os", "update", "apps", "components")
 OFFICE = "external/ibis-office"
 RECIPE = "tools/ultar-paketbau/pakete/grafik-laufzeit/paket.toml"
+SPEECH = "tools/sprachausgabe/baue-espeak.sh"
 MAX = (2 << 30) - 1
 
 
@@ -202,6 +203,12 @@ def collect(to, kind, opts, keep):
         words = to / "woerterbuecher"
         subprocess.run(["bash", str(ROOT / script), str(words)], check=True, stdout=subprocess.DEVNULL)
         view.append(f"woerterbuecher/: Hunspell Arabisch, Deutsch, Englisch, wie ausgeliefert ({script} nennt Herkunft und Umwandlung)")
+        recipe = (ROOT / SPEECH).read_text(encoding="utf-8")
+        version, digest = (re.search(rf"^{name}=(\S+)$", recipe, re.M)[1] for name in ("VERSION", "SHA"))
+        url = f"https://github.com/espeak-ng/espeak-ng/archive/refs/tags/{version}.tar.gz"
+        fetch("espeak-ng", lambda d: load(url, d / f"espeak-ng-{version}.tar.gz", digest))
+        copy([str(Path(SPEECH).parent)], to)
+        view.append(f"espeak-ng: eSpeak NG {version}, die Sprachausgabe (GPL-3.0-or-later), unveraendert; Bau in {SPEECH}")
     if opts["office"]:
         env = dict(re.findall(r"^(UPSTREAM_\w+)=(\S+)$", (ROOT / OFFICE / "upstream.env").read_text(), re.M))
         (to / "office").mkdir()

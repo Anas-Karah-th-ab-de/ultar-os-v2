@@ -8,6 +8,7 @@ use crate::datadir::{self, Owner};
 use crate::error::{LaunchError, PackageError};
 use crate::instances::Instance;
 use crate::manifest::Manifest;
+use crate::names::Named;
 use crate::perm::{Permission, PermissionSet};
 use crate::platform::{Feature, Platform};
 use crate::rightsfile;
@@ -34,7 +35,7 @@ pub(crate) struct Core {
     pub(crate) defaults: crate::defaults::Defaults,
     /// The autostart list and what was started this session.
     pub(crate) autostart: crate::defaults::Autostart,
-    /// The downloads clean-up (`storage.clean_downloads`, `_days`) and when it last ran.
+    /// The daily clean-ups: downloads, trash, caches (`crate::clean`, `crate::autoclean`).
     pub(crate) clean: crate::clean::Clean,
     /// The person's look, handed to every app it starts (`crate::look`).
     pub(crate) look: crate::look::Look,
@@ -45,6 +46,8 @@ pub(crate) struct Core {
     /// The installation secret the per-app ids come from (`crate::ident`); `None`: apps
     /// start without one.
     pub(crate) ident: Option<ultar_ident::Secret>,
+    /// Whose files and app data lie in place, and whether apps may start (`crate::people`).
+    pub(crate) people: crate::people::People,
 }
 
 /// The app launcher.
@@ -76,6 +79,8 @@ pub struct Launcher {
     pub(crate) starter: crate::cellfiles::Starter,
     /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
     pub(crate) places: crate::places::Places,
+    /// One exchange of persons at a time, and no file opened during it ([`crate::people`]).
+    pub(crate) turns: crate::people::Turns,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,6 +102,21 @@ pub(crate) fn states(declared: PermissionSet, granted: PermissionSet) -> Vec<Per
         .collect()
 }
 
+/// The stored manifest of the known app `id`, parsed by the rules of its profile.
+pub(crate) fn manifest_of(store: &Store, id: &AppId) -> Result<Manifest, LaunchError> {
+    let bytes = store.load_manifest(id)?;
+    let foreign = store
+        .state
+        .get(id)
+        .is_some_and(|e| e.profile == crate::profile::ProfileName::Foreign);
+    let parsed = if foreign {
+        crate::foreign::parse(&bytes)
+    } else {
+        Manifest::parse(&bytes)
+    };
+    parsed.map_err(|e| LaunchError::Package(PackageError::Manifest(e)))
+}
+
 impl Core {
     pub(crate) fn installed(&self, id: &AppId) -> Result<&Entry, LaunchError> {
         self.store
@@ -107,18 +127,7 @@ impl Core {
     }
 
     pub(crate) fn manifest(&self, id: &AppId) -> Result<Manifest, LaunchError> {
-        let bytes = self.store.load_manifest(id)?;
-        let foreign = self
-            .store
-            .state
-            .get(id)
-            .is_some_and(|e| e.profile == crate::profile::ProfileName::Foreign);
-        let parsed = if foreign {
-            crate::foreign::parse(&bytes)
-        } else {
-            Manifest::parse(&bytes)
-        };
-        parsed.map_err(|e| LaunchError::Package(PackageError::Manifest(e)))
+        manifest_of(&self.store, id)
     }
 
     /// Owner of the app's files, if ids can be switched (else `None`, only
@@ -146,6 +155,7 @@ impl Core {
             if let Some(path) = &self.config.paths.compositor_rights {
                 rightsfile::withdraw(path);
                 rightsfile::withdraw(&path.with_file_name(rightsfile::ORIGINS_FILE));
+                rightsfile::withdraw(&path.with_file_name(rightsfile::IDS_FILE));
             }
             if let Some(path) = &self.config.paths.bus_apps {
                 rightsfile::withdraw(path);
@@ -154,7 +164,7 @@ impl Core {
         written
     }
 
-    /// Writes the compositor's app rights file and the broker's app map.
+    /// Writes the compositor's app rights file, the lists beside it and the broker's app map.
     pub(crate) fn write_rights(&self) -> Result<(), LaunchError> {
         self.write_bus_map()?;
         let Some(path) = &self.config.paths.compositor_rights else {
@@ -168,8 +178,15 @@ impl Core {
             .map(|(_, e)| (e.uid, e.granted))
             .collect();
         rightsfile::write_origins(path, &self.origins())
-            .map_err(|e| LaunchError::Storage(e.into()))?;
-        rightsfile::write(path, &apps).map_err(|e| LaunchError::Storage(e.into()))
+            .and_then(|()| rightsfile::write_ids(path, &self.ids()))
+            .and_then(|()| rightsfile::write(path, &apps))
+            .map_err(|e| LaunchError::Storage(e.into()))
+    }
+
+    /// Which user every installed app is (the network service's rules per app).
+    fn ids(&self) -> Vec<(u32, String)> {
+        let installed = self.store.state.apps().filter(|(_, e)| e.installed);
+        installed.map(|(id, e)| (e.uid, id.to_string())).collect()
     }
 
     /// Where the installed apps of other systems come from, by uid (the compositor's
@@ -235,9 +252,11 @@ impl Core {
 /// The person's file areas and the launcher's own trees that other users read: where apps publish and where the
 /// programs of packages live. One that cannot be made only switches its feature off (no app
 /// gets a publish directory; a package with a program of its own is refused).
-fn public_roots(config: &Config) {
-    // the person's file areas (2770, the files group) first
-    if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
+fn public_roots(config: &Config, whole: bool) {
+    // the person's file areas (2770, the files group) first – unless an exchange of persons is
+    // still half done there
+    let areas = config.paths.areas_root.as_ref().filter(|_| whole);
+    if let (Some(root), Some(group)) = (areas, config.areas_group) {
         crate::areas::ensure(root, group);
         // beside the start: a full home folder takes a while
         let root = root.clone();
@@ -283,16 +302,20 @@ impl Launcher {
             |_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::PermissionDenied));
         datadir::ensure_private_dir(&config.paths.data_root).map_err(dir_error)?;
         datadir::ensure_private_dir(&config.paths.cell_root).map_err(dir_error)?;
-        public_roots(&config);
+        let mut store = Store::open(&config.paths.state_dir, config.uids)?;
+        end_old_cells(&config, &platform, &store, &logger);
+        // no old cell runs any more: first of all one person's things lie in place, whole
+        let people = crate::people::People::open(&config, &mut store, &logger);
+        public_roots(&config, people.whole());
         let handover =
             crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group)
                 .with_drives(config.paths.apps.drives_root.clone());
-        let store = Store::open(&config.paths.state_dir, config.uids)?;
-        end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
         let ident = crate::ident::load(&config.paths.apps.ident_secret, &logger);
+        let shares = people.shares_file(&config.paths.state_dir);
         let core = Core {
             ident,
+            people,
             sleep: crate::sleep::SleepState::new(config.sleep),
             config,
             platform,
@@ -308,7 +331,7 @@ impl Launcher {
             sizes: crate::size::Sizes::default(),
         };
         core.write_rights_or_withdraw()?;
-        let places = crate::places::Places::of(&core.config);
+        let places = crate::places::Places::of(&core.config, shares);
         logger.emit(platform_record(&platform));
         Ok(std::sync::Arc::new(Self {
             core: Mutex::new(core),
@@ -325,6 +348,7 @@ impl Launcher {
             frames: crate::picker_frame::Frames::default(),
             starter: Default::default(),
             places,
+            turns: Default::default(),
         }))
     }
 
@@ -342,12 +366,13 @@ impl Launcher {
     pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
         use crate::confirm::Change;
         let (kind, app) = match change {
-            Change::Install { app, .. } => ("install", app.as_str()),
-            Change::Widen { app, .. } => ("update", app.as_str()),
-            Change::Rollback { app, .. } => ("rollback", app.as_str()),
-            Change::Remove { app, .. } => ("uninstall", app.as_str()),
+            Change::Install { app, .. } => ("install", app.id.as_str()),
+            Change::Made { app, .. } => ("install_made", app.id.as_str()),
+            Change::Widen { app, .. } => ("update", app.id.as_str()),
+            Change::Rollback { app, .. } => ("rollback", app.id.as_str()),
+            Change::Remove { app, .. } => ("uninstall", app.id.as_str()),
             Change::ShowAll => ("places_all", caller),
-            Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
+            Change::ShareFolder { app, .. } => ("share_folder", app.id.as_str()),
         };
         let key = if confirmed {
             "launcher.confirmed"
@@ -360,6 +385,17 @@ impl Launcher {
                 .id_or_invalid("app", app)
                 .word("change", kind),
         );
+    }
+
+    /// The installed app or language pack `app` as the questions name it ([`crate::names`]).
+    pub(crate) fn named(&self, app: &str) -> Named {
+        let core = lock(&self.core);
+        if let Some(pack) = crate::locale::named(&core.config, app) {
+            return pack;
+        }
+        let manifest = app_id(app).and_then(|id| core.manifest(&id));
+        let names = manifest.map(|m| m.names).unwrap_or_default();
+        names.named(core.look.lang(), app)
     }
 
     pub(crate) fn note(&self, key: &'static str, app: &AppId) {
@@ -461,7 +497,7 @@ impl Launcher {
                 })
         };
         let change = crate::confirm::Change::Remove {
-            app: app.to_owned(),
+            app: self.named(app),
             keep_data,
         };
         if removable && !ask(&change) {
@@ -510,6 +546,10 @@ impl Launcher {
             datadir::remove_app_dir(&core.config.paths.data_root, id.as_str())
                 .map_err(|_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::Other)))?;
         }
+        // an app is removed for everybody: its data and rights in the others' folders too
+        core.people
+            .forget_app(id, !keep_data)
+            .map_err(|_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::Other)))?;
         // what it published goes with it (a cache: the readers fall back to nothing)
         if let Some(root) = &core.config.paths.apps.publish_root {
             let _ = datadir::remove_app_dir(root, id.as_str());

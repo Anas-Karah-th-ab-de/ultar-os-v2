@@ -7,6 +7,7 @@ use common::{ready_store, Scene};
 use ultar_store::action::{Command, StoreAction, StoreEvent};
 use ultar_store::error::{BackendError, SourceError, StoreError};
 use ultar_store::state::{Area, InstalledSize, OpState, Store};
+use ultar_store::view::Page;
 use ultar_ui::Lang;
 
 fn progress(app: &str, percent: Option<f32>) -> StoreEvent {
@@ -50,6 +51,45 @@ fn the_percent_follows_the_download_and_is_taken_back_for_the_system_part() {
     let _ = s.answer(progress("media", None));
     assert_eq!(state_of(&s.store, "media"), Some(&OpState::Running(None)));
     assert!(!s.a11y_texts().iter().any(|t| t.contains('%')));
+}
+
+/// The percent comes many times a second, each time with a new page: "Cancel" is a click all the
+/// same, and a menu that was opened stays open.
+#[test]
+fn the_page_waits_with_the_percent_while_something_is_held() {
+    use ultar_ui::event::{Event, PointerButton};
+    let button = PointerButton::Primary;
+    for wide in [true, false] {
+        let mut s = installing();
+        s.ui = Scene::ready(Lang::En, common::dark(), wide).ui;
+        let mut page = Page::default();
+        page.outdated();
+        page.show(&mut s.ui, &s.store).unwrap();
+        s.ui.layout();
+        let cancel = page.hits.node_for(&StoreAction::Cancel).unwrap();
+        s.ui.scroll_into_view(cancel).unwrap();
+        s.ui.layout();
+        let pos = s.ui.rect(cancel).unwrap().center();
+        s.ui.handle(Event::PointerDown { pos, button });
+        for percent in [0.2, 0.4] {
+            let _ = s.store.event(progress("media", Some(percent)));
+            page.outdated();
+            page.show(&mut s.ui, &s.store).unwrap();
+        }
+        let actions = s.ui.handle(Event::PointerUp { pos, button }).actions;
+        let mut said = actions.iter().filter_map(|a| page.hits.translate(&s.ui, a));
+        assert_eq!(said.next(), Some(StoreAction::Cancel), "wide: {wide}");
+        page.show(&mut s.ui, &s.store).unwrap();
+        assert!(s.a11y_texts().iter().any(|t| t.contains("40%")));
+        let Some(more) = page.hits.node_for(&StoreAction::More) else {
+            assert!(wide);
+            continue;
+        };
+        page.hits.open_more(&mut s.ui, more).unwrap();
+        page.outdated();
+        page.show(&mut s.ui, &s.store).unwrap();
+        assert_eq!(s.ui.menu_owner(), Some(more));
+    }
 }
 
 #[test]

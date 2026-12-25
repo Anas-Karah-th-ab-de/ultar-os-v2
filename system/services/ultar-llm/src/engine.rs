@@ -1,6 +1,7 @@
 //! Rechenkern-Schnittstelle. Eine `Session` = ein geladenes Modell mit Kontext; sie lebt nur im
 //! Arbeits-Thread des Dienstes. Implementierungen: llama.cpp (`llama.rs`) und eine Test-Engine (`mock:`).
 
+use crate::thoughts::{without_thinking, Thoughts};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -46,6 +47,9 @@ pub struct GenParams {
     pub stop: Vec<String>,
     /// GBNF-Grammatik (z. B. für reines JSON)
     pub grammar: Option<String>,
+    /// Antwort auf ein Gespräch: Was das Modell davor laut denkt, gehört nicht dazu (5.1e). Bei
+    /// einem fertigen Prompt (`/completion`) bleibt der Text, wie das Modell ihn schreibt.
+    pub chat: bool,
 }
 
 impl Default for GenParams {
@@ -60,6 +64,7 @@ impl Default for GenParams {
             seed: 0xC0DE,
             stop: vec![],
             grammar: None,
+            chat: false,
         }
     }
 }
@@ -74,6 +79,8 @@ pub struct Stats {
     pub gen_ms: f64,
     /// "stop" (Ende/Stoppwort) oder "length" (max_tokens/Kontext voll)
     pub finish: String,
+    /// so viele Bytes am Anfang des Textes waren doch laut gedacht ([`Thoughts::late`])
+    pub thought: usize,
 }
 
 impl Stats {
@@ -109,7 +116,9 @@ pub struct ModelInfo {
 pub trait Session {
     fn info(&self) -> ModelInfo;
     /// Chatverlauf → Prompt-Text nach der Vorlage des Modells (endet mit dem Anfang der Assistenten-Antwort).
-    fn chat_prompt(&self, msgs: &[Msg], json_only: bool) -> Result<String, String>;
+    /// `at_once`: ohne lautes Denken davor (JSON, `enable_thinking: false`); dasselbe sagt
+    /// [`no_think`] in einer Nachricht.
+    fn chat_prompt(&self, msgs: &[Msg], at_once: bool) -> Result<String, String>;
     /// Text erzeugen. `sink` bekommt fertige Textstücke; gibt sie `false` zurück, wird abgebrochen.
     fn generate(
         &mut self,
@@ -136,19 +145,29 @@ pub trait Session {
 /// Platzhalter für ein Bild im Prompt (wie llama.cpp mtmd)
 pub const MEDIA_MARKER: &str = "<__media__>";
 
-/// Grammatik für genau ein JSON-Objekt (aus llama.cpp grammars/json.gbnf).
+/// Grammatik für genau ein JSON-Objekt (aus llama.cpp grammars/json.gbnf). Anders als dort steht in einem Schlüssel
+/// keine geschweifte und keine spitze Klammer: Ein kleines Modell, das `{}` meint und `{"` schreibt, redete sonst im
+/// Schlüssel weiter, bis der Platz der Antwort voll war (Qwen3 1.7B, 25.12.2026).
 pub const JSON_GBNF: &str = r#"root   ::= object
 value  ::= object | array | string | number | ("true" | "false" | "null") ws
-object ::= "{" ws ( string ":" ws value ("," ws string ":" ws value)* )? "}" ws
+object ::= "{" ws ( key ":" ws value ("," ws key ":" ws value)* )? "}" ws
 array  ::= "[" ws ( value ("," ws value)* )? "]" ws
+key    ::= "\"" ( [^"\\\x7F\x00-\x1F{}<>] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}) )* "\"" ws
 string ::= "\"" ( [^"\\\x7F\x00-\x1F] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}) )* "\"" ws
 number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
 ws ::= | " " | "\n" [ \t]{0,20}
 "#;
 
+/// Bittet eine Nachricht selbst um eine Antwort ohne Denkphase (`/no_think`, wie Qwen es kennt)?
+pub fn no_think(msgs: &[Msg]) -> bool {
+    msgs.iter().any(|m| m.content.contains("/no_think"))
+}
+
 /// Zerlegt den erzeugten Text so, dass Stoppwörter nie (auch nicht teilweise) beim Empfänger ankommen
-/// und UTF-8 nie mitten im Zeichen getrennt wird.
+/// und UTF-8 nie mitten im Zeichen getrennt wird; was das Modell laut denkt, kommt gar nicht an.
 pub struct StopFilter {
+    /// Hält das laute Denken heraus; Stoppwörter gelten nur für die Antwort.
+    thoughts: Option<Thoughts>,
     stops: Vec<String>,
     hold: usize,
     out: String,
@@ -166,11 +185,33 @@ impl StopFilter {
             .unwrap_or(1)
             .saturating_sub(1);
         Self {
+            thoughts: None,
             stops,
             hold,
             out: String::new(),
             sent: 0,
             pending: Vec::new(),
+        }
+    }
+
+    /// Für die Antwort auf `prompt` eines Modells mit dieser Chat-Vorlage und Bauart.
+    pub fn of(p: &GenParams, template: &str, arch: &str, prompt: &str) -> Self {
+        let mut filter = Self::new(&p.stop);
+        if p.chat {
+            filter.thoughts = Thoughts::of(template, arch, prompt);
+        }
+        filter
+    }
+
+    /// Gehört dieses Steuerzeichen zu den Marken, an denen das laute Denken zu erkennen ist?
+    pub fn names(&self, token: &str) -> bool {
+        self.thoughts.as_ref().is_some_and(|t| t.names(token))
+    }
+
+    fn take(&mut self, text: &str) {
+        match &mut self.thoughts {
+            Some(thoughts) => thoughts.push(text, &mut self.out),
+            None => self.out.push_str(text),
         }
     }
 
@@ -185,7 +226,7 @@ impl StopFilter {
                 // wirklich ungültig: ersetzen und weiter
                 let n = e.valid_up_to() + e.error_len().unwrap_or(1);
                 let s = String::from_utf8_lossy(&self.pending[..n]).into_owned();
-                self.out.push_str(&s);
+                self.take(&s);
                 self.pending.drain(..n);
                 return self.release();
             }
@@ -194,7 +235,7 @@ impl StopFilter {
             .unwrap()
             .to_string();
         self.pending.drain(..valid);
-        self.out.push_str(&s);
+        self.take(&s);
         self.release()
     }
 
@@ -226,7 +267,10 @@ impl StopFilter {
         if !self.pending.is_empty() {
             let s = String::from_utf8_lossy(&self.pending).into_owned();
             self.pending.clear();
-            self.out.push_str(&s);
+            self.take(&s);
+        }
+        if let Some(thoughts) = &mut self.thoughts {
+            thoughts.finish(&mut self.out);
         }
         let r = self.out[self.sent..].to_string();
         self.sent = self.out.len();
@@ -236,6 +280,29 @@ impl StopFilter {
     pub fn text(&self) -> &str {
         &self.out
     }
+
+    /// So viele Bytes am Anfang waren doch laut gedacht ([`Thoughts::late`]).
+    pub fn thought(&self) -> usize {
+        self.thoughts.as_ref().map_or(0, Thoughts::late)
+    }
+}
+
+/// Das Gespräch für ein Modell, dessen Chat-Vorlage llama.cpp nicht in seiner Liste hat (es liest
+/// keine Jinja-Vorlagen): Gemma 4 mit ihren eigenen Marken, alle übrigen als ChatML.
+pub fn by_hand(msgs: &[Msg], template: &str) -> String {
+    if !template.contains("<|turn>") {
+        return chatml(msgs);
+    }
+    let mut s = String::new();
+    for m in msgs {
+        let role = match m.role.as_str() {
+            "assistant" => "model",
+            role => role,
+        };
+        s.push_str(&format!("<|turn>{role}\n{}<turn|>\n", m.content_mm()));
+    }
+    s.push_str("<|turn>model\n");
+    s
 }
 
 /// Einfache ChatML-Vorlage (Qwen, viele andere) als Rückfall, wenn das Modell keine eigene mitbringt.
@@ -252,50 +319,6 @@ pub fn chatml(msgs: &[Msg]) -> String {
     s
 }
 
-/// Der Prompt, nach dem das Modell sofort antwortet statt erst laut zu denken (Antwort als JSON,
-/// `/no_think`; OFFEN-PLAN 5.1e). Woran ein denkendes Modell zu erkennen ist, steht in seiner
-/// eigenen Chat-Vorlage (`tokenizer.chat_template`), nicht in seinem Namen; `arch` zählt nur, wenn
-/// die Datei keine Vorlage hat. Der Denk-Block wird leer vorgegeben, wie es die Vorlagen bei
-/// `enable_thinking=false` tun. Ein Modell ohne Denkphase bekommt den Prompt unverändert.
-pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> String {
-    // schon geschlossen (die Vorlage selbst gibt den leeren Block vor)
-    if ["</think>", "[/THINK]"]
-        .iter()
-        .any(|end| prompt.trim_end().ends_with(end))
-    {
-        return prompt;
-    }
-    // die Vorlage öffnet den Block am Ende (DeepSeek-R1, QwQ): nur schließen
-    if prompt.trim_end().ends_with("<think>") {
-        prompt.truncate(prompt.trim_end().len());
-        prompt.push_str("\n\n</think>\n\n");
-        return prompt;
-    }
-    // Harmony (gpt-oss): der Antwortkanal statt des Denkkanals
-    if template.contains("<|channel|>") && prompt.ends_with("<|start|>assistant") {
-        prompt.push_str("<|channel|>final<|message|>");
-        return prompt;
-    }
-    let thinks = template.contains("<think>") || (template.is_empty() && arch.starts_with("qwen3"));
-    // nur am Anfang der Antwort, nie mitten in einem Text
-    let opened = [
-        "assistant\n",
-        "Assistant｜>",
-        "assistant<|end_header_id|>\n\n",
-        "[/INST]",
-        "<|assistant|>",
-        "<|assistant|>\n",
-    ];
-    let begins = opened.iter().any(|end| prompt.ends_with(end));
-    if begins && thinks {
-        prompt.push_str("<think>\n\n</think>\n\n");
-    } else if begins && template.contains("[THINK]") {
-        // Mistral (Magistral, Ministral): eigene Marken, ohne Leerzeilen
-        prompt.push_str("[THINK][/THINK]");
-    }
-    prompt
-}
-
 /// Test-Engine: braucht kein Modell, antwortet deterministisch. Dient Tests, CI und dem Prüfen der Schnittstelle.
 pub struct Mock {
     pub n_ctx: u32,
@@ -306,7 +329,13 @@ pub struct Mock {
     pub read_time: std::time::Duration,
     /// JSON-Antworten als `{"say":…}` (`mock:say`, 100 ms je Wort): der Helfer am echten Dienst
     pub says: bool,
+    /// Denkt vor der Antwort laut, mit den Marken von Mistral (`mock:think`, 100 ms je Wort): ein
+    /// Modell, das kein Qwen ist (OFFEN-PLAN 5.1e)
+    pub thinks: bool,
 }
+
+/// Die Chat-Vorlage von `mock:think`, soweit es auf sie ankommt.
+const MOCK_THINKS: &str = "[THINK]";
 
 impl Mock {
     /// Liest `words` Wörter des Prompts ein; `false`: niemand wartet mehr.
@@ -321,6 +350,18 @@ impl Mock {
             }
             wanted
         })
+    }
+
+    /// Was `mock:think` vor der Antwort auf `user` laut denkt.
+    fn thought(&self, prompt: &str, user: &str) -> String {
+        let quiet = prompt.ends_with("[/THINK]");
+        match (self.thinks, quiet) {
+            (true, false) => format!("[THINK]They ask: {user} [/THINK]"),
+            // obwohl die Denkphase leer vorgegeben ist (gemessen: Ministral 3 mit einer Anweisung, laut
+            // zu denken, und `enable_thinking: false`)
+            (true, true) if user.contains("(stubborn)") => format!("They ask: {user} [/THINK]"),
+            _ => String::new(),
+        }
     }
 
     /// Was geantwortet wird: die Frage zurück, in der erbetenen Form.
@@ -348,8 +389,12 @@ impl Session for Mock {
         }
     }
 
-    fn chat_prompt(&self, msgs: &[Msg], _json_only: bool) -> Result<String, String> {
-        Ok(chatml(msgs))
+    fn chat_prompt(&self, msgs: &[Msg], at_once: bool) -> Result<String, String> {
+        let prompt = chatml(msgs);
+        if self.thinks && (at_once || no_think(msgs)) {
+            return Ok(without_thinking(prompt, MOCK_THINKS, ""));
+        }
+        Ok(prompt)
     }
 
     fn vision(&self) -> bool {
@@ -402,8 +447,9 @@ impl Session for Mock {
             .unwrap_or(prompt)
             .trim()
             .to_string();
-        let text = self.reply(&user, p.grammar.is_some());
-        let mut f = StopFilter::new(&p.stop);
+        let text = self.thought(prompt, &user) + &self.reply(&user, p.grammar.is_some());
+        let template = if self.thinks { MOCK_THINKS } else { "" };
+        let mut f = StopFilter::of(p, template, "", prompt);
         let mut st = Stats {
             prompt_tokens: prompt.split_whitespace().count() as u32,
             ..Default::default()
@@ -420,7 +466,8 @@ impl Session for Mock {
             std::thread::sleep(self.word_time);
             st.completion_tokens += 1;
             let (r, stop) = f.push(ch.as_bytes());
-            if !r.is_empty() && !sink(&r) {
+            // wie die echten Rechenkerne: auch beim lauten Denken fragen, ob noch jemand wartet
+            if !sink(&r) {
                 break;
             }
             if stop {
@@ -437,6 +484,7 @@ impl Session for Mock {
         if !r.is_empty() {
             sink(&r);
         }
+        st.thought = f.thought();
         st.gen_ms = t0.elapsed().as_secs_f64() * 1000.0;
         Ok(st)
     }
@@ -445,55 +493,6 @@ impl Session for Mock {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 5.1e: je Bauart der Vorlage der leere Denk-Block, wo er hingehört – und nirgends sonst.
-    #[test]
-    fn nachdenken_wird_nach_der_vorlage_des_modells_abgeschaltet() {
-        let empty = "<think>\n\n</think>\n\n";
-        let ask = "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n";
-        let off = |p: &str, t: &str, a: &str| without_thinking(p.to_owned(), t, a);
-        // Qwen3 (mit Vorlage, und ohne eine nach der Bauart), GLM und andere mit ChatML-Vorlage
-        assert_eq!(
-            off(ask, "{{'<think>'}}", "qwen35moe"),
-            format!("{ask}{empty}")
-        );
-        assert_eq!(off(ask, "", "qwen3"), format!("{ask}{empty}"));
-        assert_eq!(off(ask, "… <think> …", "smollm3"), format!("{ask}{empty}"));
-        // DeepSeek-R1 und Abkömmlinge (auch mit der Bauart llama oder qwen2)
-        let r1 = "<｜User｜>hi<｜Assistant｜>";
-        assert_eq!(off(r1, "<think>", "deepseek2"), format!("{r1}{empty}"));
-        // GLM: eigene Rollenmarke, mit und ohne Zeilenende
-        for glm in [
-            "[gMASK]<sop><|user|>\nhi<|assistant|>",
-            "<|user|>\nhi<|assistant|>\n",
-        ] {
-            assert_eq!(off(glm, "<think>", "glm4moe"), format!("{glm}{empty}"));
-        }
-        // Mistral: eigene Marken; schon geschlossen bleibt
-        let mistral = "<s>[INST]hi[/INST]";
-        let quiet = format!("{mistral}[THINK][/THINK]");
-        assert_eq!(off(mistral, "[THINK]", "mistral3"), quiet);
-        assert_eq!(off(&quiet, "[THINK]", "mistral3"), quiet);
-        // die Vorlage öffnet den Block schon (QwQ, neuere R1): nur schließen
-        let open = format!("{ask}<think>\n");
-        assert_eq!(off(&open, "<think>", "qwen2"), format!("{ask}{empty}"));
-        // schon geschlossen
-        let shut = format!("{ask}{empty}");
-        assert_eq!(off(&shut, "<think>", "smollm3"), shut);
-        // gpt-oss: der Antwortkanal
-        let harmony = "<|start|>user<|message|>hi<|end|><|start|>assistant";
-        let answer = format!("{harmony}<|channel|>final<|message|>");
-        assert_eq!(off(harmony, "<|channel|>analysis", "gpt-oss"), answer);
-        // ohne Denkphase: unverändert
-        for (prompt, template, arch) in [
-            (ask, "{{ messages }}", "qwen2"),
-            (ask, "", "llama"),
-            ("<s>[INST]hi[/INST]", "[INST]", "llama"),
-            ("<start_of_turn>model\n", "<start_of_turn>", "gemma3"),
-        ] {
-            assert_eq!(off(prompt, template, arch), prompt, "{arch}");
-        }
-    }
 
     fn run(stops: &[&str], pieces: &[&[u8]]) -> (String, bool) {
         let mut f = StopFilter::new(&stops.iter().map(|s| s.to_string()).collect::<Vec<_>>());
@@ -537,6 +536,7 @@ mod tests {
             word_time: std::time::Duration::ZERO,
             read_time: std::time::Duration::ZERO,
             says: false,
+            thinks: false,
         };
         let pr = m
             .chat_prompt(

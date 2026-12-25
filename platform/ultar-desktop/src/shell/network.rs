@@ -80,6 +80,9 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
         }
         (Target::WifiRadio, ActionKind::Toggled(on)) => service(Some(Call::SetWifi(*on))),
         (Target::WifiNetwork(ssid), ActionKind::Activated) => network(s, ssid),
+        (Target::WifiForget(_), ActionKind::Activated) if !super::sheets::forgets(s) => {
+            Outcome::none()
+        }
         (Target::WifiForget(ssid), ActionKind::Activated) => {
             let mut out = service(Some(Call::Forget(ssid.clone())));
             out.effects.push(Effect::Service(Call::Known));
@@ -131,6 +134,8 @@ fn network(s: &mut Shell, ssid: &str) -> Outcome {
             s.d.svc.wifi.ask_password(&ssid, security);
             show(s, QuickPage::WifiJoin, Vec::new())
         }
+        // a company's network asks for more than a password: Settings has the whole form
+        NetworkClick::AskSignIn(_) => launch(s, SETTINGS, Opening::settings_page("wifi")),
         NetworkClick::Disconnect => service(Some(Call::Disconnect)),
         NetworkClick::Nothing => Outcome::none(),
     }

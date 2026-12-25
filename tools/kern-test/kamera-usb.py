@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
 """A USB camera for QEMU, behind `-device usb-redir` (QEMU has no camera; the frame as in bt-usb.py).
 
-    kamera-usb.py <unix socket path> <log file> [iso|bulk]
+    kamera-usb.py <unix socket path> <log file> [iso|bulk|yuy2|nv12]
 
 Listens on the socket; QEMU connects with `-chardev socket,id=cam,path=<socket> -device usb-redir,chardev=cam,...`.
 A high-speed USB Video Class 1.0 camera with MJPEG pictures of 320x240 and 1280x720, 15 a second. `iso` (default): an
-isochronous endpoint in alternate setting 1, one packet of at most 1024 octets a millisecond. `bulk`: one bulk
+isochronous endpoint in alternate setting 1, one packet of at most 1024 octets a millisecond; it refuses every video request
+until the first SET_INTERFACE, as the XBox Live Vision Cam and cameras built with TinyUSB do. `bulk`: one bulk
 endpoint in alternate setting 0 (no other setting), payloads of at most 16 KiB; every payload starts with the
-two-octet payload header. The picture says "KAMERA 4711" on white, over it a square that moves from picture to
+two-octet payload header. `yuy2`, `nv12`: the same bulk camera without MJPEG, uncompressed pictures of 320x240 (15 a second)
+and 640x480 (5 a second), brightness 16-235 and colours 16-240 as the video class has them. The picture says "KAMERA 4711" on white, over it a square that moves from picture to
 picture. Every start of a stream is written to the log as `KAMEMU start <width>x<height>`, its end as
 `KAMEMU stop <pictures>`.
 """
 import io, os, socket, struct, sys, threading, time
 
 SOCK, LOG = sys.argv[1], sys.argv[2]
-BULK_WAY = sys.argv[3:4] == ["bulk"]
-SIZES = {1: (320, 240), 2: (1280, 720)}
-EP, MPS, PAYLOAD, FPS = 0x81, 512 if BULK_WAY else 1024, 16384 if BULK_WAY else 1024, 15
+WAY = sys.argv[3] if len(sys.argv) > 3 else "iso"
+RAW = {"yuy2": 2.0, "nv12": 1.5}.get(WAY)       # octets for each pixel, None: MJPEG
+BULK_WAY = WAY != "iso"
+SIZES = {1: (320, 240), 2: (640, 480) if RAW else (1280, 720)}
+EP, MPS, PAYLOAD = 0x81, 512 if BULK_WAY else 1024, 16384 if BULK_WAY else 1024
+
+
+def fps(index):
+    return 5 if RAW and index == 2 else 15
 
 # message types and capabilities (usbredirproto.h)
 HELLO, CONNECT, RESET, IFACE_INFO, EP_INFO = 0, 1, 3, 4, 5
@@ -28,8 +36,8 @@ CAPS = (1 << 1) | (1 << 4) | (1 << 5) | (1 << 6)  # connect version, packet size
 
 def frame_desc(index, size):
     w, h = size
-    return struct.pack("<BBBBBHHIIIIBI", 30, 0x24, 7, index, 0, w, h, 1 << 20, 1 << 24, w * h * 2, 10**7 // FPS, 1,
-                       10**7 // FPS)
+    every = 10**7 // fps(index)
+    return struct.pack("<BBBBBHHIIIIBI", 30, 0x24, 5 if RAW else 7, index, 0, w, h, 1 << 20, 1 << 24, w * h * 2, every, 1, every)
 
 
 DEVICE = bytes([18, 1, 0x00, 0x02, 0xEF, 2, 1, 64, 0x12, 0x0A, 0x02, 0x00, 0x00, 0x01, 0, 0, 0, 1])
@@ -38,7 +46,10 @@ CAMERA = bytes([18, 0x24, 2, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0])   # i
 OUTPUT = bytes([9, 0x24, 3, 2, 1, 1, 0, 1, 0])                                # output terminal 2: USB streaming
 VC = bytes([9, 4, 0, 0, 0, 0x0E, 1, 0, 0]) \
     + struct.pack("<BBBHHIBB", 13, 0x24, 1, 0x0100, 13 + len(CAMERA) + len(OUTPUT), 48000000, 1, 1) + CAMERA + OUTPUT
-FORMAT = bytes([11, 0x24, 6, 1, len(SIZES), 1, 1, 0, 0, 0, 0]) + b"".join(frame_desc(*s) for s in SIZES.items())
+GUID = WAY.upper().encode() + bytes.fromhex("000010008000 00aa00389b71")
+FORMAT = bytes([27, 0x24, 4, 1, len(SIZES)]) + GUID + bytes([int(RAW * 8), 1, 0, 0, 0, 0]) if RAW else \
+    bytes([11, 0x24, 6, 1, len(SIZES), 1, 1, 0, 0, 0, 0])
+FORMAT += b"".join(frame_desc(*s) for s in SIZES.items())
 INPUT = struct.pack("<BBBBHBBBBBBB", 14, 0x24, 1, 1, 14 + len(FORMAT), EP, 0, 2, 0, 0, 0, 1) + b"\0"
 ENDPOINT = struct.pack("<BBBBHB", 7, 5, EP, 2 if BULK_WAY else 5, MPS, 0 if BULK_WAY else 4)
 VS = bytes([9, 4, 1, 0, 1 if BULK_WAY else 0, 0x0E, 2, 0, 0]) + INPUT + FORMAT
@@ -53,8 +64,26 @@ def log(*a):
     log_file.write(" ".join(str(x) for x in a) + "\n")
 
 
+def uncompressed(im):
+    """`im` in YUY2 or NV12, brightness 16-235, colours 16-240."""
+    w, h = im.size
+    y, u, v = im.convert("YCbCr").split()
+    y = y.point([16 + (n * 219 + 127) // 255 for n in range(256)]).tobytes()
+    u, v = (c.point([16 + (n * 224 + 127) // 255 for n in range(256)]).tobytes() for c in (u, v))
+    if WAY == "yuy2":
+        out = bytearray(w * h * 2)
+        out[0::2], out[1::4], out[3::4] = y, u[0::2], v[0::2]
+        return bytes(out)
+    pairs = bytearray(w * h // 2)
+    for row in range(0, h, 2):
+        at = pairs[row // 2 * w:row // 2 * w + w]
+        at[0::2], at[1::2] = u[row * w:row * w + w:2], v[row * w:row * w + w:2]
+        pairs[row // 2 * w:row // 2 * w + w] = at
+    return y + bytes(pairs)
+
+
 def pictures(size):
-    """Eight pictures of `size`, as JPEG files."""
+    """Eight pictures of `size`, as JPEG files or uncompressed."""
     from PIL import Image, ImageDraw, ImageFont
     w, h = size
     out = []
@@ -64,6 +93,9 @@ def pictures(size):
         d.text((w // 12, h * 2 // 5), "KAMERA 4711", fill="black", font=ImageFont.load_default(w // 8))
         x = i * w // 8
         d.rectangle((x, h // 12, x + w // 12, h // 12 + w // 12), fill="#2060d0")
+        if RAW:
+            out.append(uncompressed(im))
+            continue
         b = io.BytesIO()
         im.save(b, "JPEG", quality=60)
         out.append(b.getvalue())
@@ -75,6 +107,7 @@ class Dev:
         self.c, self.lock = conn, threading.Lock()
         self.probe = bytearray(26)
         self.streaming = None       # the running stream's stop event
+        self.chosen = BULK_WAY      # the streaming interface got its SET_INTERFACE
         self.waiting = []           # bulk IN requests: (id, length)
         self.more = threading.Condition()
 
@@ -106,7 +139,7 @@ class Dev:
             for at in range(0, len(pic), room):
                 last = at + room >= len(pic)
                 yield bytes([2, 0x80 | (2 if last else 0) | fid]) + pic[at:at + room]
-            n, due = n + 1, due + 1 / FPS
+            n, due = n + 1, due + 1 / fps(self.probe[3])
             while time.time() < due and not stop.is_set():
                 yield None
         log("KAMEMU stop", n)
@@ -165,11 +198,16 @@ class Dev:
             return reply(0, d[:length]) if d else reply(4)
         if rtype == 0x80 and req == 0:
             return reply(0, b"\0\0"[:length])
+        if rtype & 0x7f == 0x21 and not self.chosen:
+            log("KAMEMU refused before SET_INTERFACE", hex(rtype), req, value)
+            return reply(4)
         if rtype == 0x21 and req == 1 and index & 0xff == 1 and value >> 8 in (1, 2):
             self.probe[:len(data)] = data[:26]
             self.probe[2] = 1
             self.probe[3] = self.probe[3] if self.probe[3] in SIZES else 1
-            self.probe[18:26] = struct.pack("<II", 1 << 18, PAYLOAD)
+            w, h = SIZES[self.probe[3]]
+            self.probe[4:8] = struct.pack("<I", 10**7 // fps(self.probe[3]))
+            self.probe[18:26] = struct.pack("<II", int(w * h * RAW) if RAW else 1 << 18, PAYLOAD)
             reply(0)
             if value >> 8 == 2 and BULK_WAY:  # (a bulk camera has no setting to select: the commit starts it)
                 self.start()
@@ -195,6 +233,7 @@ class Dev:
             self.send(CONFIG_STATUS, ident, bytes([0, 1]))
         elif typ == SET_ALT:
             self.stop()
+            self.chosen |= body[0] == 1
             self.describe(body[1] if body[0] == 1 else 0)
             self.send(ALT_STATUS, ident, bytes([0, body[0], body[1]]))
         elif typ == GET_ALT:
@@ -218,6 +257,7 @@ class Dev:
                 self.send(BULK, ident, struct.pack("<BBHIH", EP, 1, 0, 0, 0))
         elif typ == RESET:
             self.stop()
+            self.chosen = BULK_WAY
         else:
             log("KAMEMU unknown message", typ)
 
@@ -245,7 +285,7 @@ if os.path.exists(SOCK):
 srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(SOCK)
 srv.listen(1)
-log("KAMEMU listening", "bulk" if BULK_WAY else "iso")
+log("KAMEMU listening", WAY)
 while True:
     conn, _ = srv.accept()
     log("KAMEMU QEMU connected")

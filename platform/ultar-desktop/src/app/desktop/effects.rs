@@ -3,7 +3,7 @@
 use super::{screen, DesktopApp, PopupSurface, TOKEN_WAIT_MS};
 use crate::app::AppError;
 use crate::model::services::Call;
-use crate::model::Open;
+use crate::model::{Open, QuickPage};
 use crate::ports::services::{Answer, ServicesPort};
 use crate::ports::{DisplayPort, LauncherPort, LockPort, PortError, SettingsPort};
 
@@ -12,7 +12,7 @@ const SHELL: &str = "org.ultar.shell";
 use crate::shell::{build_bar, build_popup, Effect, Outcome};
 use ultar_bus::messages::display_service::Projection;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Request, Role, SurfaceId};
+use ultar_surface::proto::{Request, Role, SurfaceId, WindowAction};
 
 /// A rebuilt join dialog keeps what was typed: the text moves from the old field (emptied,
 /// its buffer wiped) into the new one.
@@ -38,11 +38,19 @@ fn quiet_answer(
     call: &Call,
     answer: &Result<Answer, PortError>,
 ) -> bool {
+    if let (Call::Day(year, month, day), Ok(Answer::NotDone) | Err(_)) = (call, answer) {
+        // the sheet that asked says it itself
+        d.svc.more.day_unread = Some((*year, *month, *day));
+        return true;
+    }
     match answer {
         Ok(Answer::WifiSaved(saved)) => d.svc.wifi.set_saved(saved.clone()),
         Ok(Answer::Account(name)) => d.svc.more.account = name.clone(),
         Ok(Answer::NotDone) | Err(_)
             if matches!(call, Call::Saved | Call::Account | Call::WatchLevel(_)) => {}
+        // asked again and again while a call is led here; only the sound page says it
+        Ok(Answer::NotDone) | Err(_)
+            if *call == Call::Outputs && d.open != Open::Quick(QuickPage::Sound) => {}
         _ => return false,
     }
     true
@@ -54,6 +62,19 @@ fn same_surface(a: Open, b: Open) -> bool {
             (a, b),
             (Open::Projection(_), Open::Projection(_)) | (Open::Start(_), Open::Start(_))
         )
+}
+
+/// The request an effect is that only the compositor carries out.
+fn asked_of_compositor(effect: &Effect) -> Option<Request> {
+    Some(match *effect {
+        Effect::Window(window, action) => Request::WindowAction { window, action },
+        Effect::Workspace(index) => Request::SwitchWorkspace { index },
+        Effect::ToWorkspace(window, index) => Request::MoveToWorkspace { window, index },
+        Effect::ToDisplay(window, output) => Request::WindowToOutput { window, output },
+        Effect::Beside(window, beside) => Request::WindowBeside { window, beside },
+        Effect::Layout(index) => Request::SetKeyboardLayout { index },
+        _ => return None,
+    })
 }
 
 impl DesktopApp {
@@ -80,12 +101,6 @@ impl DesktopApp {
                 self.starts.pending = Some((app.clone(), open.clone(), deadline));
                 self.launch_due(None)?;
             }
-            Effect::Window(id, action) => {
-                self.host.client.send(&Request::WindowAction {
-                    window: *id,
-                    action: *action,
-                })?;
-            }
             Effect::Setting(key, value) => {
                 if let Some(link) = &self.link {
                     let _ = link.ports.set(key, value.clone());
@@ -97,17 +112,8 @@ impl DesktopApp {
                 // service may be missing or refuse).
                 let locked = self.link.as_ref().is_some_and(|l| l.ports.lock().is_ok());
                 if !locked {
-                    let now = self.now_ms();
-                    self.shell
-                        .d
-                        .notes
-                        .post_notice(SHELL, "desk.service.failed", now);
+                    self.say("desk.service.failed");
                 }
-            }
-            Effect::Workspace(index) => {
-                self.host
-                    .client
-                    .send(&Request::SwitchWorkspace { index: *index })?;
             }
             Effect::Thumbnails(windows, (max_width, max_height)) => {
                 for window in windows {
@@ -119,17 +125,32 @@ impl DesktopApp {
                 }
             }
             Effect::ReadPassage => self.read_passage()?,
+            Effect::Service(call) if call.ends_session() => self.leave(call)?,
             Effect::Service(call) => self.service(call),
-            Effect::Layout(index) => {
-                self.host
-                    .client
-                    .send(&Request::SetKeyboardLayout { index: *index })?;
-            }
             Effect::History => self.keep_history(),
             e @ (Effect::Shortcuts | Effect::StartPins | Effect::BarPins) => self.keep_places(e),
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
+            Effect::PasteClip(id) => self.paste_clip(*id)?,
+            Effect::KeepClips => self.keep_clips(),
+            Effect::Window(..)
+            | Effect::Workspace(_)
+            | Effect::ToWorkspace(..)
+            | Effect::ToDisplay(..)
+            | Effect::Beside(..)
+            | Effect::Layout(_) => {}
+        }
+        if let Some(request) = asked_of_compositor(effect) {
+            self.host.client.send(&request)?;
         }
         Ok(())
+    }
+
+    /// The shell's own notice `key`. (Every notice carries the time of day: by it the banners go,
+    /// and it stands beside them. Taken from the shell's own running time, a notice was gone
+    /// before it was seen and said "00:26" in the list – test VM, 25.12.2026.)
+    fn say(&mut self, key: &str) {
+        let now = self.shell.clock.now_ms();
+        self.shell.d.notes.post_notice(SHELL, key, now);
     }
 
     /// Keeps the search history beside the shell: save it when `search.history` is on,
@@ -156,8 +177,7 @@ impl DesktopApp {
             Some(Ok(None)) => "desk.desk.no_app",
             _ => "desk.service.failed",
         };
-        let now = self.now_ms();
-        self.shell.d.notes.post_notice(SHELL, key, now);
+        self.say(key);
         Ok(())
     }
 
@@ -193,7 +213,7 @@ impl DesktopApp {
         let Some(link) = &self.link else {
             return;
         };
-        let now = self.now_ms();
+        let now = self.shell.clock.now_ms();
         if call.is_slow() {
             if !self.slow.start(&link.ports, call.clone()) && !self.slow.runs(call) {
                 self.shell
@@ -207,6 +227,20 @@ impl DesktopApp {
         self.take_answer(call, answer, now);
     }
 
+    /// While a call is led here the outputs are known: its banner names the one in use and
+    /// offers another.
+    pub(super) fn follow_call_outputs(&mut self, now: u64) -> Result<(), AppError> {
+        if !self.shell.d.calls.outputs_due(now) {
+            return Ok(());
+        }
+        let before = self.shell.d.calls.clone();
+        self.service(&Call::Outputs);
+        if self.shell.d.calls == before {
+            return Ok(());
+        }
+        self.rebuild(Outcome::surfaces())
+    }
+
     /// Puts an answer into the state (or the shell's notice).
     fn take_answer(&mut self, call: &Call, answer: Result<Answer, PortError>, now: u64) {
         let d = &mut self.shell.d;
@@ -216,7 +250,10 @@ impl DesktopApp {
         match answer {
             // (the saved networks and the account were taken by `quiet_answer`)
             Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
-            Ok(Answer::Outputs(outputs)) => d.svc.set_outputs(outputs),
+            Ok(Answer::Outputs(outputs)) => {
+                d.svc.set_outputs(outputs);
+                crate::model::calls::outputs_known(d, now);
+            }
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
             Ok(Answer::Known(ssids)) => d.svc.wifi.set_known(ssids),
@@ -261,10 +298,36 @@ impl DesktopApp {
         }
     }
 
+    /// Signing out, restarting or switching off: the windows are asked to close first
+    /// (`model/leave.rs`), as with their close button.
+    fn leave(&mut self, call: &Call) -> Result<(), AppError> {
+        let now = self.now_ms();
+        for window in self.shell.d.leave(call.clone(), now) {
+            self.host.client.send(&Request::WindowAction {
+                window,
+                action: WindowAction::Close,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The call that waited for the windows, once none is left (or the person said "anyway").
+    pub(super) fn leave_due(&mut self) -> Result<(), AppError> {
+        let (now, at) = (self.now_ms(), self.shell.clock.now_ms());
+        let (call, told) = self.shell.d.leave_due(now, at);
+        if let Some(call) = &call {
+            self.service(call);
+        }
+        if call.is_some() || told {
+            self.rebuild(Outcome::surfaces())?;
+        }
+        Ok(())
+    }
+
     /// The slow calls that finished: their answers into the state, then a rebuild.
     pub(super) fn finish_slow(&mut self) -> Result<(), AppError> {
         for (call, answer) in self.slow.finished() {
-            let now = self.now_ms();
+            let now = self.shell.clock.now_ms();
             let outcome = match (&call, answer) {
                 (Call::Join(ssid, ..) | Call::JoinHidden(ssid, ..), answer) => {
                     let outcome = match answer {
@@ -314,15 +377,19 @@ impl DesktopApp {
         if !due {
             return Ok(());
         }
-        let now = self.now_ms();
-        if let (Some((app, open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
-            match link.ports.start(&app, &open, token.filter(|t| *t != 0)) {
+        let now = self.shell.clock.now_ms();
+        if let (Some((app, mut open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
+            open.token = token.filter(|t| *t != 0).or(open.token);
+            match link.ports.start(&app, &open) {
                 Ok(already) => self.started(&app, &open, already),
                 // The app cannot take that place: say so (the launcher stays usable).
                 Err(PortError::Refused) => {
                     eprintln!("ultar-desktop: launch {app}: refused by the launcher");
                     self.shell.d.notes.post_local(&app, now);
                     self.rebuild(Outcome::surfaces())?;
+                }
+                Err(PortError::NotStarted) => {
+                    eprintln!("ultar-desktop: launch {app}: not started by the launcher");
                 }
                 // No answer in time: the launcher is there and may still start it (its
                 // window comes); the bar stays usable.
@@ -386,35 +453,37 @@ impl DesktopApp {
             // region.language changed: every text, the reading direction and the menus.
             self.shell.set_lang(self.shell.d.lang);
             self.look.lang = self.shell.d.lang;
+            self.dress_apps();
         }
         self.look.reduce_motion = v.reduce_motion;
         if let Some(ms) = v.double_click_ms {
             self.look.double_click_ms = ms;
         }
-        let screen = screen(&self.host);
         if outcome.bar {
+            let screen = screen(&self.host);
             let view = build_bar(&self.shell, self.look, screen.w)?;
             self.host.replace(self.bar, view, None);
             self.rebuild_side_panels(screen)?;
             self.sync_background()?;
+            self.sync_others(true)?;
         }
         // a hidden bar is shown before its popups are opened (`autohide.rs`)
         self.sync_autohide()?;
         if outcome.popup {
-            self.sync_popup(screen)?;
+            self.sync_popup()?;
         }
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 
-    fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
+    fn sync_popup(&mut self) -> Result<(), AppError> {
+        let (bar, screen) = self.here();
         let open = self.shell.d.open;
         let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
-        if let (true, Open::Apps(_) | Open::Start(_) | Open::Overview, Some(link)) =
-            (opening, open, &self.link)
-        {
-            super::read_apps(link, &mut self.shell.d);
+        if opening && matches!(open, Open::Apps(_) | Open::Start(_) | Open::Overview) {
+            self.refresh_apps();
         }
         let built = if open == Open::None {
             None
@@ -429,10 +498,12 @@ impl DesktopApp {
                 })?;
             }
             self.shell.d.open = Open::None;
+            self.side.at = None;
             return Ok(());
         };
+        let place = (bar, popup.offset);
         match self.popup {
-            Some(p) if same_surface(p.open, open) && p.offset == popup.offset => {
+            Some(p) if same_surface(p.open, open) && (p.bar, p.offset) == place => {
                 let mut view = popup.view;
                 if let Some(old) = self.host.view_mut(p.id) {
                     carry_password(old, &mut view);
@@ -444,7 +515,7 @@ impl DesktopApp {
                     self.host.close(old.id)?;
                 }
                 let role = Role::Popup {
-                    parent: self.bar,
+                    parent: bar,
                     x: popup.offset.0,
                     y: popup.offset.1,
                 };
@@ -454,6 +525,7 @@ impl DesktopApp {
                     id,
                     open,
                     offset: popup.offset,
+                    bar,
                 });
             }
         }
@@ -463,5 +535,23 @@ impl DesktopApp {
                 .send(&Request::ShellFocus { surface: p.id })?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_day_nobody_could_read_is_said_in_the_sheet_and_in_no_notice() {
+        let mut d = crate::model::Desktop::new(ultar_i18n::Lang::En);
+        let (day, date) = (Call::Day(2026, 12, 25), (2026, 12, 25));
+        for nothing in [Ok(Answer::NotDone), Err(PortError::Unavailable)] {
+            assert!(quiet_answer(&mut d, &day, &nothing));
+            assert_eq!(d.svc.more.day_unread, Some(date));
+            d.svc.set_day(date, Vec::new());
+            assert_eq!(d.svc.more.day_unread, None, "read now");
+        }
+        assert!(!quiet_answer(&mut d, &day, &Ok(Answer::Day(Vec::new()))));
     }
 }

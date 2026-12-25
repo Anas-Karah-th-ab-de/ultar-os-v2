@@ -38,7 +38,8 @@ enum {
     UW_EVENT_FILES = 16,            /* tab, id = request, a = several files, text = the accepted types, one per line */
     UW_EVENT_CONTEXT = 17,          /* tab, a = 1 editable | 2 selection, n0/n1 = where (device pixels),
                                        text = the link's address, text2 = the picture's address */
-    UW_EVENT_COPIED = 18            /* text = what a page copied ("Copy", Ctrl+C), at most 1000000 bytes */
+    UW_EVENT_COPIED = 18,           /* text = what a page copied ("Copy", Ctrl+C), at most 1000000 bytes */
+    UW_EVENT_FILTER = 19            /* a = whether the content filter is at work now (uw_filter) */
 };
 
 typedef struct {
@@ -74,9 +75,12 @@ typedef struct {
     uint32_t stride;
 } UwFrame;
 
-/* Starts WebKit. 0 on success; otherwise *error names the reason (free with uw_string_free). */
+/* Starts WebKit. 0 on success; otherwise *error names the reason (free with uw_string_free). A content
+ * filter that is compiled already is at work when this returns, so no page loads before it. */
 int32_t uw_init(const UwConfig *config, char **error);
 void uw_string_free(char *text);
+/* The content filter: 0 none (no list, or one WebKit cannot use), 1 being compiled, 2 at work. */
+uint32_t uw_filter(void);
 /* Runs the main loop once; waits for something to do when may_block is not 0. */
 void uw_iterate(int32_t may_block);
 /* The next event, 0 when there is none. The caller clears every event it got. */
@@ -84,6 +88,9 @@ int32_t uw_next_event(UwEvent *event);
 void uw_event_clear(UwEvent *event);
 
 int32_t uw_tab_create(uint32_t tab, int32_t is_private);
+/* A tab for the pages of one address in the home network: a session of its own, which keeps nothing and is
+ * shared only with other tabs of the same gate, and the proxy on 127.0.0.1:gate as its only way out. */
+int32_t uw_tab_create_home(uint32_t tab, uint32_t gate);
 void uw_tab_close(uint32_t tab);
 void uw_tab_load(uint32_t tab, const char *address);
 void uw_tab_back(uint32_t tab);
@@ -116,6 +123,9 @@ void uw_options_answer(uint32_t request, int32_t index);
 void uw_files_answer(uint32_t request, const char *paths);
 /* An editing command for the focused field or the selection: 0 cut, 1 copy, 2 paste, 3 select all. */
 void uw_tab_edit(uint32_t tab, uint32_t command);
+/* Puts `text` (UTF-8) into the focused field as a paste of plain text does: line breaks stay in a field of
+ * several lines and become spaces in one of a single line; the page gets no key press. */
+void uw_tab_insert(uint32_t tab, const char *text);
 /* Downloads `address` in the tab's session (the picture of the context menu's "save picture"); it is
  * reported as UW_EVENT_DOWNLOAD_ASKED like every download. */
 void uw_tab_download(uint32_t tab, const char *address);

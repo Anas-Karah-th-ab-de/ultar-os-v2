@@ -56,6 +56,12 @@ fn text_formats_of_values_people_type() {
         (TextFormat::Path.name(), TextFormat::File.name()),
         ("path", "file")
     );
+    check_format(
+        TextFormat::Web,
+        &["", "https://stamp.example/tsr", "http://stamp.example:3161"],
+        &["stamp.example", "ftp://stamp.example", "https://a b", " "],
+    );
+    assert_eq!(TextFormat::Web.name(), "web");
 }
 
 #[test]
@@ -78,6 +84,8 @@ fn text_formats_of_identifiers() {
         ],
         &["Damascus", "Asia/", "/x", "Asia/Dam ascus", ""],
     );
+    // one there is not: every clock would stay at UTC
+    check_format(TextFormat::TimeZone, &["Asia/Tokyo"], &["Asia/Dimashq"]);
     check_format(
         TextFormat::Host,
         &["ultar.code-craft.tech", "localhost", "server:8443"],

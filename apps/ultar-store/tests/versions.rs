@@ -1,5 +1,5 @@
 //! Versions and going back (board *StoreVersions*, OFFEN-PLAN 2.13): one test per new click
-//! of docs/ui/CLICKS.md (`store.rollback`, `store.rollback.confirm`, `store.rollback.cancel`)
+//! of docs/referenz/CLICKS.md (`store.rollback`, `store.rollback.confirm`, `store.rollback.cancel`)
 //! through the real widget tree, the scripted launcher's answers, and the real backend
 //! against a launcher over a real bus under the **shipped** policy (with a counter-check:
 //! without the two rules of the Store the launcher is never asked).
@@ -99,6 +99,57 @@ fn the_page_of_an_installed_app_shows_its_versions_newest_first() {
     assert!(store.act(StoreAction::Open("media".into())).is_empty());
     let s = Scene::new(store, Lang::En, ThemeKind::Light, common::WIDE);
     assert!(s.hits.nodes_for_id("store.rollback").is_empty());
+}
+
+/// The question before going back says that the app is updated again only when a version newer than
+/// the one left comes. Before 25.12.2026 the Store offered the version left again at once, and
+/// automatic updates installed it the next night.
+/// VM, 25.12.2026: "Details in Store" (`store://app/<id>`) opens the page before the first list of
+/// the installed apps is there; its versions were never asked for then.
+#[test]
+fn a_page_opened_from_outside_shows_its_versions_too() {
+    let backend = ScriptedBackend::empty();
+    backend.set_installed(vec![media_installed("1.4.2")]);
+    backend.set_history(board_history());
+    let store = common::ready_store();
+    let mut s = Scene::new(store, Lang::En, ThemeKind::Light, common::WIDE);
+    let cmds = s.store.act(StoreAction::Open("media".into()));
+    assert!(
+        cmds.is_empty(),
+        "nothing is known to be installed yet: {cmds:?}"
+    );
+    run(&mut s, &backend, vec![Command::ReloadInstalled]);
+    assert!(shown(&mut s).contains("Version 1.4.1"), "{}", shown(&mut s));
+    // known by now: the next list asks nothing again
+    let again = StoreEvent::Installed(vec![media_installed("1.4.2")]);
+    assert!(s.answer(again).is_empty());
+}
+
+#[test]
+fn what_the_person_went_back_from_is_not_offered_again() {
+    let mut history = board_history();
+    assert_eq!(history.held(), None, "updated last");
+    history.lines.push(HistoryLine {
+        at: 1_797_800_000,
+        event: VersionEvent::RolledBack,
+        version: "1.4.1".into(),
+    });
+    assert_eq!(history.held(), Some("1.4.2"));
+    let backend = ScriptedBackend::empty();
+    backend.set_installed(vec![media_installed("1.4.1")]);
+    backend.set_history(history);
+    for (offered, update) in [("1.4.2", false), ("1.4.3", true)] {
+        let mut store = common::ready_store();
+        let catalog = store.catalog.data.as_mut().unwrap();
+        let media = catalog.apps.iter_mut().find(|a| a.id == "media").unwrap();
+        media.version = Some(offered.into());
+        store.installed.push(media_installed("1.4.1"));
+        assert!(store.update_available("media"), "newer than the installed");
+        backend.run(Command::ReloadInstalled, &mut |e| {
+            let _ = store.event(e);
+        });
+        assert_eq!(store.update_available("media"), update, "{offered}");
+    }
 }
 
 #[test]
@@ -201,7 +252,8 @@ mod over_the_bus {
     use std::path::PathBuf;
     use std::sync::Arc;
     use ultar_bus::messages::launcher::{
-        History, HistoryEntry, HistoryKind, HistoryReply, Rollback, RollbackReply,
+        AppStatus, History, HistoryEntry, HistoryKind, HistoryReply, InstanceState, List,
+        ListReply, Rollback, RollbackReply, Start, StartReply,
     };
     use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, Identity, Policy, TokenIdentity};
     use ultar_store::backend::SystemBackend;
@@ -261,6 +313,26 @@ mod over_the_bus {
         (broker, backend)
     }
 
+    /// What the launcher double knows of an app: two versions, and with the coder the way back.
+    fn history(app: &str) -> HistoryReply {
+        let entry = |at, kind, version: &str| HistoryEntry {
+            at,
+            kind,
+            version: version.into(),
+        };
+        let mut entries = vec![
+            entry(1, HistoryKind::Installed, "1.0.0"),
+            entry(2, HistoryKind::Updated, "1.1.0"),
+        ];
+        // the person went back with the coder
+        let back = entry(3, HistoryKind::RolledBack, "1.0.0");
+        entries.extend((app == "coder").then_some(back));
+        HistoryReply {
+            entries,
+            rollback: (app == "media").then(|| "1.0.0".into()),
+        }
+    }
+
     /// The launcher double: answers `history` and `rollback` by the contract of
     /// `launcher_history.rs` (Media keeps 1.0.0 to go back to).
     fn serve(launcher: Client) {
@@ -269,23 +341,19 @@ mod over_the_bus {
             let _keep = launcher;
             endpoint.run(|request| match request.method() {
                 "history" => {
-                    let _ = request.respond::<History>(|h| {
-                        Ok(HistoryReply {
-                            entries: vec![
-                                HistoryEntry {
-                                    at: 1,
-                                    kind: HistoryKind::Installed,
-                                    version: "1.0.0".into(),
-                                },
-                                HistoryEntry {
-                                    at: 2,
-                                    kind: HistoryKind::Updated,
-                                    version: "1.1.0".into(),
-                                },
-                            ],
-                            rollback: (h.app == "media").then(|| "1.0.0".into()),
-                        })
-                    });
+                    let _ = request.respond::<History>(|h| Ok(history(&h.app)));
+                }
+                "list" => {
+                    let app = |app: &str| AppStatus {
+                        app: app.into(),
+                        uid: 20_000,
+                        profile: "app.standard".into(),
+                        version: "1.0.0".into(),
+                        instances: Vec::new(),
+                        size_bytes: None,
+                    };
+                    let apps = vec![app("coder"), app("media")];
+                    let _ = request.respond::<List>(|_| Ok(ListReply { apps }));
                 }
                 "rollback" => {
                     let _ = request.respond::<Rollback>(|r| {
@@ -293,6 +361,18 @@ mod over_the_bus {
                             app: r.app,
                             version: "1.0.0".into(),
                         })
+                    });
+                }
+                // takes a start only with the compositor's token for the person's click
+                "start" => {
+                    let _ = request.respond::<Start>(|s| match s.activation_token {
+                        Some(_) => Ok(StartReply {
+                            state: InstanceState::Running,
+                            pid: 7,
+                            already: false,
+                            opened: s.uri.is_some(),
+                        }),
+                        None => Err(ErrorCode::PermissionDenied),
                     });
                 }
                 _ => {
@@ -324,6 +404,37 @@ mod over_the_bus {
             matches!(got.as_slice(), [StoreEvent::OperationDone { app, result: Ok(()) }] if app == "media"),
             "{got:?}"
         );
+    }
+
+    #[test]
+    fn the_store_asks_which_version_the_person_left() {
+        let (_broker, backend) = world("held", &shipped());
+        let got = events(&backend, Command::ReloadInstalled);
+        let held = got.iter().find_map(|e| match e {
+            StoreEvent::Held(held) => Some(held.clone()),
+            _ => None,
+        });
+        let left = [("coder".to_owned(), "1.1.0".to_owned())];
+        assert_eq!(held, Some(left.into_iter().collect()), "{got:?}");
+    }
+
+    /// "Open" and "Free up space" carry the token of the click, each its own: the app opened
+    /// comes up with the keyboard (before, both came without and the window stayed inactive).
+    #[test]
+    fn what_the_store_opens_carries_the_token_of_the_click() {
+        let (_broker, backend) = world("token", &shipped());
+        let slot = backend.token_slot();
+        for cmd in [Command::Launch("media".into()), Command::OpenStorage] {
+            slot.store(9, std::sync::atomic::Ordering::Relaxed);
+            let first = events(&backend, cmd.clone());
+            assert!(!first.iter().any(refused), "{cmd:?}: {first:?}");
+            let again = events(&backend, cmd);
+            assert!(again.iter().any(refused), "one click, one token: {again:?}");
+        }
+    }
+
+    fn refused(event: &StoreEvent) -> bool {
+        matches!(event, StoreEvent::OperationDone { result: Err(_), .. })
     }
 
     #[test]

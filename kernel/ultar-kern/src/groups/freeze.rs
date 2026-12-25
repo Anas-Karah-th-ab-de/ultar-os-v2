@@ -1,4 +1,4 @@
-//! Light sleep (docs/architecture/adr-wecken-und-ruhe.md, stage 3): a group stands still as a
+//! Light sleep (docs/archiv/architecture/adr-wecken-und-ruhe.md, stage 3): a group stands still as a
 //! whole – its threads keep their memory, their files and their connections, but get no processor –
 //! and the kernel tells when data arrived on one of its connections, so that whoever put it to
 //! sleep (the launcher) can let it go on.
@@ -54,7 +54,8 @@ pub fn set(g: u16, on: bool) -> Result<(), GroupError> {
             COUNT.fetch_add(1, Ordering::Relaxed);
             ALARM[g as usize % MAX_GROUPS].store(0, Ordering::Relaxed);
             note_alarm(g);
-            FULL[g as usize % MAX_GROUPS].store(full(&crate::heap::kernel(|| crate::proc::connections_in(g)).0), Ordering::Relaxed);
+            let socks = crate::heap::kernel(|| crate::proc::list::connections_in(g)).unwrap_or_default().0;
+            FULL[g as usize % MAX_GROUPS].store(full(&socks), Ordering::Relaxed);
             // what waits in its connections already is told at the next look
             SEEN.store(u64::MAX, Ordering::Relaxed);
         }
@@ -138,7 +139,11 @@ pub fn look() {
         if due != 0 && !rings(g, now) {
             NEXT_ALARM.fetch_min(due, Ordering::Relaxed);
         }
-        let (socks, pipes) = crate::heap::kernel(|| crate::proc::connections_in(g));
+        let Some((socks, pipes)) = crate::heap::kernel(|| crate::proc::list::connections_in(g)) else {
+            // no memory for the lists: once more at the next look
+            SEEN.store(u64::MAX, Ordering::Relaxed);
+            continue;
+        };
         // a connection that was full takes data again
         let now_full = full(&socks);
         let sends = now_full < FULL[g as usize % MAX_GROUPS].fetch_max(now_full, Ordering::Relaxed);

@@ -29,7 +29,7 @@ impl crate::book::Book {
     /// Whether saving asks for a new file: this one was handed over for reading only, or it is
     /// a kind this app does not write (`.xlsm`), or – handed over open – it holds parts a save
     /// would lose, and there is no place beside it here for a copy of the original.
-    fn needs_new_file(&self) -> bool {
+    pub(crate) fn needs_new_file(&self) -> bool {
         let written = self.name().is_none_or(|name| file::storable(&name));
         self.is_read_only() || !written || (self.is_kept() && !self.lossy.is_empty())
     }
@@ -46,27 +46,6 @@ impl crate::book::Book {
 }
 
 impl SheetApp {
-    /// Says once, when a workbook is opened, what a save here would lose.
-    pub(crate) fn warn_lossy(&mut self) {
-        if !self.core.book.lossy.is_empty() {
-            self.ask = Some(Ask::Lossy);
-        }
-    }
-
-    /// The parts by name, and where the original stays.
-    pub(crate) fn lossy_message(&self, name: &str) -> Label {
-        let parts = self.core.book.lossy.iter();
-        let parts: Vec<String> = parts.map(|k| self.t(&format!("sheet.lossy.{k}"))).collect();
-        let parts = parts.join(", ");
-        if self.core.book.needs_new_file() {
-            return Label::key_with("sheet.lossy.new_file", &[("parts", &parts)]);
-        }
-        let path = std::path::Path::new(name);
-        let copy = file::original_of(path);
-        let copy = copy.to_string_lossy();
-        Label::key_with("sheet.lossy.message", &[("parts", &parts), ("copy", &copy)])
-    }
-
     /// The name "save as" starts with: the workbook's, with an ending this app writes.
     pub(crate) fn suggested_name(&self) -> String {
         match self.core.book.name() {
@@ -197,6 +176,17 @@ impl SheetApp {
         self.waiting.saves.running()
     }
 
+    /// The line about a save that takes its time or that the person waits for; it stands in the
+    /// place of the last message.
+    pub(crate) fn saving_said(&self) -> Option<Label> {
+        let (name, then) = self.waiting.saves.telling()?;
+        let key = match then {
+            Then::Close => "sheet.saving.close",
+            _ => "sheet.saving",
+        };
+        Some(Label::key_with(key, &[("name", name)]))
+    }
+
     /// Whether a save under way holds the workbook as it is: then `then` follows it.
     pub(crate) fn covered(&mut self, then: Then) -> bool {
         self.waiting.saves.covers(self.core.book.version, then)
@@ -249,8 +239,15 @@ impl SheetApp {
         self.poll_save()
     }
 
-    /// Takes the end of the save under way, if it has ended, and goes on with what was asked.
+    /// Takes the end of the save under way, if it has ended, and goes on with what was asked. It
+    /// builds the window anew, so it waits for the person's hand.
     pub fn poll_save(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
+        if self.waiting.saves.told() {
+            self.sync_bars()?;
+        }
         let Some(ended) = self.waiting.saves.ended() else {
             return Ok(());
         };

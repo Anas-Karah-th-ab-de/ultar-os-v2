@@ -103,6 +103,23 @@ pub enum Open {
     Rename(usize),
     /// Who records now, each with "Stop" (the recording marks of the bar).
     SignsMenu,
+    /// The question before signing out or switching users: which apps end.
+    Leave(Leaving),
+    /// The clipboard's history (Super+V).
+    Clips,
+    /// The menu of a window (its id) at this point of the desktop (Alt+Space).
+    WindowMenu(u32, i32, i32),
+    /// The windows that could fill the half beside a docked one (`windows.snap_suggest`).
+    Beside(super::beside::Half),
+}
+
+/// How the person in front leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    /// "Sign out".
+    SignOut,
+    /// "Switch user": the sign-in offers the accounts.
+    SwitchUser,
 }
 
 /// Pages of the quick settings sheet.
@@ -149,11 +166,15 @@ pub struct OverviewState {
     pub store: Option<ultar_catalog::Catalog>,
     /// The remembered searches and opened results (`search.history`).
     pub history: super::history::History,
+    /// What was copied last (Super+V, `privacy.clipboard_history`).
+    pub clips: super::clips::Clips,
     /// The names of the person's files from the last walk through the areas
     /// (`search.source.files`); empty while the source is off.
     pub files: super::file_search::FileIndex,
     /// The folders the file search looks in (`search.file_places`); none: every area.
     pub places: Vec<String>,
+    /// Apps that open by themselves at the sign-in (`apps.autostart`) and showed no window yet.
+    pub autostart: Vec<String>,
     /// The conversation with the helper (asked from the search or in its own sheet).
     pub helper: super::helper::Helper,
     /// Shown workspace and how many there are (`Event::Workspaces`); `None` until the
@@ -167,17 +188,28 @@ pub struct OverviewState {
 pub const MAX_THUMBS: usize = 12;
 
 impl OverviewState {
-    /// Takes a setting of the search (`search.source.*`, `search.arabic_variants`,
-    /// `search.file_places`); `false` for any other key or value.
+    /// Takes a setting of the search and of "Recent" (`search.source.*`, `apps.autostart`,
+    /// `search.arabic_variants`, `search.file_places`, `privacy.file_history`); `false` for any
+    /// other key or value.
     pub fn follow(&mut self, key: &str, value: &SettingValue) -> bool {
         match value {
-            SettingValue::Flag(on) => self.sources.set(key, *on),
+            SettingValue::Flag(on) => {
+                let known = self.sources.set(key, *on);
+                if !self.sources.opened_files {
+                    self.history.forget_files();
+                }
+                known
+            }
             SettingValue::List(places) if key == "search.file_places" => {
                 if self.places != *places {
                     self.places.clone_from(places);
                     // the names of the old places go; the open search walks again at once
                     self.files = super::file_search::FileIndex::default();
                 }
+                true
+            }
+            SettingValue::List(apps) if key == "apps.autostart" => {
+                self.autostart.clone_from(apps);
                 true
             }
             _ => false,
@@ -258,7 +290,25 @@ pub struct Desktop {
     pub prefs: super::prefs::Prefs,
 }
 
+/// Sender of the notification "another device sees this screen" (`ultar-screend`).
+pub const SCREEN_SERVICE: &str = "org.ultar.screend";
+
 impl Desktop {
+    /// The banners shown at `now`, newest first. Who watches this screen says the pill
+    /// (`view/watched.rs`): that notification then stays in the list only.
+    pub fn banners(&self, now: u64) -> Vec<&super::notes::Note> {
+        let watched = self.svc.signs.view.watched_by.is_some();
+        let mut shown = self.notes.banners(now);
+        shown.retain(|n| !(watched && n.app_id == SCREEN_SERVICE));
+        shown
+    }
+
+    /// The person's own background, when the settings ask for it and there is one.
+    pub fn wallpaper(&self) -> Option<&super::wallpaper::Picture> {
+        let own = self.places.wallpaper.as_deref();
+        own.filter(|_| self.prefs.own_wallpaper)
+    }
+
     /// The start state: dark (standard, §11), the base apps pinned, nothing known yet.
     pub fn new(lang: Lang) -> Desktop {
         Desktop {

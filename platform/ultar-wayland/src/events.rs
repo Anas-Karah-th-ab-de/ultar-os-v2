@@ -63,13 +63,17 @@ fn input(state: &mut State, event: Event) {
         Event::TouchUp { surface, id } => i::touch_up(state, surface, Some(id)),
         Event::TouchCancel { surface } => i::touch_up(state, surface, None),
         Event::SelectionOffer { mimes } => crate::data::native_offer(state, mimes),
-        Event::SendRequest { transfer, .. } => crate::data::send_request(state, transfer),
+        Event::SendRequest { transfer, mime } => {
+            crate::transfers::send_request(state, transfer, &mime);
+        }
         Event::Data {
             transfer,
             data,
             last,
-        } => crate::data::data(state, transfer, data, last),
-        Event::TransferCancelled { transfer } => crate::data::cancelled(state, transfer),
+        } => crate::transfers::data(state, transfer, data, last),
+        Event::TransferCancelled { transfer } => crate::transfers::cancelled(state, transfer),
+        Event::Drag(drag) => crate::drag::heard(state, drag),
+        Event::DropOffer { .. } => crate::drag::dropped(state),
         _ => {}
     }
 }
@@ -81,6 +85,7 @@ fn close(state: &mut State, native: ultar_surface::proto::SurfaceId) {
     match state.objects.surfaces.get(&id).map(|s| &s.role) {
         Some(Role::Toplevel(t)) => t.res.close(),
         Some(Role::Popup(p)) => p.res.popup_done(),
+        Some(Role::X11(x)) => crate::x11::shell::close(state, x.window),
         _ => {}
     }
 }

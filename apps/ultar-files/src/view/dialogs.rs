@@ -7,6 +7,7 @@ use crate::action::Target;
 use crate::fs::{Fs, Kind, Loc};
 use crate::model::{file_kind, Dialog as D, State};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Row, Text, TextField};
@@ -22,6 +23,10 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
     }
     let id = ui.add(root, dialog)?;
     b.dialog = Some(id);
+    if matches!(d, D::Text(_)) {
+        // the app fills it: what was read is in its card
+        return Ok(());
+    }
     body(ui, b, id, s, d, fs)?;
     let ok = buttons(ui, b, id, d)?;
     ui.set_default_action(id, ok)?;
@@ -36,10 +41,7 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
 fn heading(d: &D) -> (Label, bool) {
     match d {
         D::Rename(loc) => (
-            Label::key_with(
-                "files.rename.title",
-                &[("name", loc.name().unwrap_or_default())],
-            ),
+            Label::key_with("files.rename.title", &[("name", &display_name(loc))]),
             false,
         ),
         D::ConfirmEmpty => (Label::key("files.empty_trash.title"), true),
@@ -52,17 +54,11 @@ fn heading(d: &D) -> (Label, bool) {
             false,
         ),
         D::Conflict(_, to) => (
-            Label::key_with(
-                "files.conflict.title",
-                &[("name", to.name().unwrap_or_default())],
-            ),
+            Label::key_with("files.conflict.title", &[("name", &display_name(to))]),
             true,
         ),
         D::Replace(loc) => (
-            Label::key_with(
-                "files.conflict.title",
-                &[("name", loc.name().unwrap_or_default())],
-            ),
+            Label::key_with("files.conflict.title", &[("name", &display_name(loc))]),
             true,
         ),
         D::DriveBusy(_) => (Label::key("files.busy.title"), true),
@@ -72,6 +68,7 @@ fn heading(d: &D) -> (Label, bool) {
             Label::key_with("files.password.title", &[("name", &display_name(loc))]),
             false,
         ),
+        D::Pack(p) => (super::packing::title(p), false),
         D::Format(_, name) => (
             Label::key_with("files.format.title", &[("name", name)]),
             true,
@@ -81,13 +78,18 @@ fn heading(d: &D) -> (Label, bool) {
             false,
         ),
         D::Glance(loc, _) => (Label::data(&display_name(loc)), false),
+        D::Text(loc) => (
+            Label::key_with("files.text.title", &[("name", &display_name(loc))]),
+            false,
+        ),
     }
 }
 
 fn display_name(loc: &Loc) -> String {
-    loc.name()
-        .map(str::to_owned)
-        .unwrap_or_else(|| loc.area.name())
+    match loc.name() {
+        Some(name) => plain_name(name).into_owned(),
+        None => loc.area.name(),
+    }
 }
 
 fn text(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
@@ -128,6 +130,7 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         }
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
+        D::Pack(p) => super::packing::body(ui, b, id, p)?,
         D::Contents(_, listing) => {
             contents(ui, Some(b), id, listing)?;
             text(ui, id, Label::key("files.contents.beside"))?;
@@ -149,6 +152,7 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
             text(ui, id, Label::key("files.format.message"))?;
             text(ui, id, Label::key("files.format.flash"))?;
         }
+        D::Text(_) => {}
     }
     Ok(())
 }
@@ -195,7 +199,7 @@ pub(super) fn contents(
             ultar_i18n::units::format_size(entry.size, ui.translator())
         };
         let row = ui.add(dialog, Flex::row().gap(Space::S12))?;
-        ui.add_sized(row, Text::new(Label::data(&entry.path)), Sizing::grow(1))?;
+        ui.add_sized(row, Text::new(Label::name(&entry.path)), Sizing::grow(1))?;
         ui.add(
             row,
             Text::new(Label::data(&size)).color(ColorRole::TextMuted),
@@ -293,6 +297,7 @@ fn answers(d: &D) -> Answers {
             Some("files.password.open"),
             false,
         ),
+        D::Pack(_) => (Some("files.cancel"), None, Some("files.pack.go"), false),
         D::ConfirmEmpty => (
             Some("files.cancel"),
             None,
@@ -306,7 +311,7 @@ fn answers(d: &D) -> Answers {
             Some("files.contents.extract_all"),
             false,
         ),
-        D::Properties(_) | D::Failed(..) | D::Glance(..) => {
+        D::Properties(_) | D::Failed(..) | D::Glance(..) | D::Text(_) => {
             (Some("files.close"), None, None, false)
         }
         D::Conflict(..) => (

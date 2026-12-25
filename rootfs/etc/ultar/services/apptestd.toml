@@ -1,0 +1,34 @@
+# The test mode for one's own applications (docs/archiv/integration/ultar-prueffreigabe.md, OFFEN-PLAN 5.16):
+# looks at the open ports and at the web pages of an application the person names – only after an
+# administrator confirmed its name, addresses, ports and limits in the system dialog, and on the
+# internet only when it shows the person's code. Two programs: this one holds the approval, the gate,
+# the journal and every connection and understands none of the bytes; the tool that reads them runs as
+# /usr/bin/ultar-apptest-cell in a process of its own without network, files or kernel rights.
+# Asked for only by Settings and the helper; sleeps until then.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-apptestd"
+args = [
+    "--bus", "/run/ultar/bus/apptestd.sock",
+    "--state", "/data/ultar/apptest",
+    "--cell", "/usr/bin/ultar-apptest-cell",
+    "--log-socket", "/run/ultar/log/apptestd.sock",
+]
+# Its own user without kernel rights.
+user = 880
+# System call filter of the Ultar kernel (S4, PRE-PRODUCTION-READY P1.3): profile app
+syscalls = "app"
+# Network: it needs it (tests/shipped_services.rs, NETWORK_FACING); the tool in its cell gives it up
+netz = "an"
+dirs = ["/data/ultar/apptest"]
+notify = true
+after = ["bus"]
+manual = true
+wake = ["call:apptest", "topic:account.removed"]
+idle_stop = 120
+restart = "on-failure"
+
+[cgroup]
+# with the tool's process
+"memory.max" = "64M"
+"pids.max" = "16"
+"cpu.weight" = "50"

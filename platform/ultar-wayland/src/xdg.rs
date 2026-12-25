@@ -3,6 +3,7 @@
 //! app's acknowledgement goes back with its next commit.
 
 use crate::state::{Role, State, Toplevel};
+use std::time::{Duration, Instant};
 use ultar_surface::proto::{Configure, Request, ResizeEdges, Role as NativeRole, WindowState};
 use wayland_protocols::xdg::shell::server::{
     xdg_surface, xdg_surface::XdgSurface, xdg_toplevel, xdg_toplevel::XdgToplevel, xdg_wm_base,
@@ -16,6 +17,8 @@ use wayland_server::{
 
 /// Version of `xdg_wm_base` offered.
 pub const VERSION: u32 = 5;
+/// A window counts as being resized until its size stayed the same for so long.
+const RESIZE_REST: Duration = Duration::from_millis(250);
 
 impl GlobalDispatch<XdgWmBase, ()> for State {
     fn bind(
@@ -191,6 +194,7 @@ fn make_toplevel(state: &mut State, client: &Client, id: &ObjectId, res: XdgTopl
             res,
             native,
             configure: None,
+            resizing: None,
             decoration: None,
             client_header: false,
             title: String::new(),
@@ -223,13 +227,10 @@ pub fn after_commit(state: &mut State, id: &ObjectId) {
 
 /// A window lost its buffer: hidden until it commits anew.
 pub fn unmapped(state: &mut State, id: &ObjectId) {
-    let is_popup = matches!(
-        state.objects.surfaces.get(id).map(|s| &s.role),
-        Some(Role::Popup(_))
-    );
-    if is_popup {
-        crate::popup::unmap(state, id);
-        return;
+    match state.objects.surfaces.get(id).map(|s| &s.role) {
+        Some(Role::Popup(_)) => return crate::popup::unmap(state, id),
+        Some(Role::X11(_)) => return crate::x11::shell::take_down(state, id),
+        _ => {}
     }
     let Some(s) = state.objects.surfaces.get_mut(id) else {
         return;
@@ -256,12 +257,43 @@ pub fn unmapped(state: &mut State, id: &ObjectId) {
 
 /// A native configure arrived for a toplevel.
 pub fn native_configure(state: &mut State, id: &ObjectId, c: Configure) {
-    if let Some(Role::Toplevel(t)) = state.objects.surfaces.get_mut(id).map(|s| &mut s.role) {
-        t.configure = Some(c);
-        send_configure(state, id);
-    } else if let Some(s) = state.objects.surfaces.get_mut(id) {
+    let Some(s) = state.objects.surfaces.get_mut(id) else {
+        return;
+    };
+    let shown = s.shown_size();
+    match &mut s.role {
+        Role::X11(_) => crate::x11::shell::configured(state, id, c),
+        Role::Toplevel(t) => {
+            // Pulled at its border, or put beside another window. Wine keeps the size it has
+            // unless a state asks for the new one, and so „being resized“ goes with it. (The size
+            // of the configure before is only offered: a new window may have taken its own.)
+            let size = (c.width, c.height);
+            let offered = t.configure.map(|o| (o.width, o.height));
+            let other = shown.is_some_and(|now| now != size) && offered != Some(size);
+            if other && c.state == WindowState::Normal {
+                t.resizing = Some(Instant::now());
+            }
+            t.configure = Some(c);
+            send_configure(state, id);
+        }
         // Popups: acknowledge the newest at once (their size is the app's).
-        s.xdg.acked = c.serial;
+        _ => s.xdg.acked = c.serial,
+    }
+}
+
+/// Windows whose size came to rest are told so: the same configure without „being resized“.
+pub fn settle(state: &mut State) {
+    let mut rested = Vec::new();
+    for (id, s) in &mut state.objects.surfaces {
+        if let Role::Toplevel(t) = &mut s.role {
+            if t.resizing.is_some_and(|at| at.elapsed() >= RESIZE_REST) {
+                t.resizing = None;
+                rested.push(id.clone());
+            }
+        }
+    }
+    for id in rested {
+        send_configure(state, &id);
     }
 }
 
@@ -285,6 +317,9 @@ pub fn send_configure(state: &mut State, id: &ObjectId) {
     }
     if c.activated {
         put(xdg_toplevel::State::Activated);
+    }
+    if t.resizing.is_some() {
+        put(xdg_toplevel::State::Resizing);
     }
     t.res.configure(c.width as i32, c.height as i32, states);
     crate::output::enter_primary(state, id);
@@ -310,6 +345,7 @@ pub fn send_surface_configure(state: &mut State, id: &ObjectId, native: u32) {
 pub fn native_scale(state: &State, id: &ObjectId) -> u32 {
     let of = |id: &ObjectId| match state.objects.surfaces.get(id).map(|s| &s.role) {
         Some(Role::Toplevel(t)) => t.configure.map(|c| c.scale_milli),
+        Some(Role::X11(x)) => x.configure.map(|c| c.scale_milli),
         _ => None,
     };
     let root = match state.objects.surfaces.get(id).map(|s| &s.role) {

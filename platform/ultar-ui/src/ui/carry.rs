@@ -3,10 +3,62 @@
 //! tree. Without it a press that came before the new tree and a release that came after were
 //! no click – the press lived only in the old tree (VMware gate, 07.12.: the browser on the
 //! bar did not start, the click fell on the turn of the minute).
+//!
+//! An app has one tree and clears it. There the page waits for the person's hand instead:
+//! [`Ui::is_busy`], [`Rebuild`].
 
 use super::{NodeId, Press, Ui};
 
+/// How long a hand that does nothing more keeps a page as it is (ms). A click is long over by then;
+/// a release that never came must not hold the page for good.
+const RESTS_MS: u64 = 5_000;
+
+/// A page that is out of date and waits for the person's hand. An app that builds its page anew by
+/// itself – a service told something, a reading came, a job ended – marks it here and builds it
+/// when [`Rebuild::take`] says so: at once, or at the first turn after the control was let go.
+///
+/// The buttons of the old page still stand for what was there when they were drawn. So the news
+/// wait too ([`Ui::is_busy`] is asked before they are taken), or a button names what it is for by
+/// its identity, never by its place: a press on "Delete" of one thing must not hit another.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rebuild(bool);
+
+impl Rebuild {
+    /// The page is out of date.
+    pub fn want(&mut self) {
+        self.0 = true;
+    }
+
+    /// The page is out of date when `changed`.
+    pub fn want_if(&mut self, changed: bool) {
+        self.0 |= changed;
+    }
+
+    /// Whether to build the page now: it is out of date, and the person is not in the middle of
+    /// something on `ui`. The mark is gone then.
+    pub fn take(&mut self, ui: &Ui) -> bool {
+        self.0 && !ui.is_busy() && std::mem::take(&mut self.0)
+    }
+}
+
 impl Ui {
+    /// Whether the mouse or a finger holds something: a control, a scroll bar, a list it scrolls,
+    /// a button of a toast. A new tree would take it out of the hand, and the release would be no
+    /// click.
+    pub fn is_held(&self) -> bool {
+        let (i, l) = (&self.input, &self.layers);
+        let pressed = i.mouse.is_some() || i.finger.is_some() || i.middle.is_some();
+        let drawn = l.gestures.grab.is_some() || l.drag.is_some() || l.toast_input.is_pressed();
+        (pressed || drawn) && self.now_ms.saturating_sub(i.hand_at) < RESTS_MS
+    }
+
+    /// Whether the person is in the middle of something that a new tree would take away: what
+    /// [`Ui::is_held`] names, an open menu or the open list of a select. An app that builds its
+    /// page anew by itself waits with it until this is over.
+    pub fn is_busy(&self) -> bool {
+        self.is_held() || self.layers.menu.is_some() || self.input.popup.is_some()
+    }
+
     /// The nodes the pointers hold, hover or are dragging: the ones a new tree has to name
     /// for [`Ui::carry_input`].
     pub fn held_nodes(&self) -> Vec<NodeId> {
@@ -55,6 +107,7 @@ impl Ui {
         (input.hover, input.hover_part) = (hover, hover_part);
         input.touch = old.input.touch;
         input.pointer = old.input.pointer;
+        input.hand_at = old.input.hand_at;
         input.modifiers = old.input.modifiers;
         self.layers.gestures = gestures;
         for id in [mouse.map(|p| p.node), finger.map(|p| p.node), hover]

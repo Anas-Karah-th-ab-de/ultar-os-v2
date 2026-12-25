@@ -15,6 +15,9 @@ use ultar_office::style::CellStyle;
 
 /// Steps kept for undo.
 const HISTORY: usize = 100;
+/// Cells these steps hold together: the app's memory has room for one more copy of the largest
+/// list, not for a hundred of them.
+const HISTORY_CELLS: usize = ultar_office::xlsx::MAX_CELLS;
 
 /// One cell of a change: content and formatting before and after.
 #[derive(Debug, Clone)]
@@ -67,6 +70,16 @@ enum Step {
     Whole { book: Box<Workbook>, active: usize },
 }
 
+impl Step {
+    fn cells(&self) -> usize {
+        match self {
+            Step::View { .. } => 0,
+            Step::Cells { edits, .. } => edits.len(),
+            Step::Whole { book, .. } => book.sheets.iter().map(|s| s.cells.len()).sum(),
+        }
+    }
+}
+
 /// How a cell is shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
@@ -101,7 +114,7 @@ pub struct Book {
     dirty: bool,
     /// A drag is changing the look: its steps are one step of the history.
     dragging: bool,
-    /// Counts every change (autosave looks at it).
+    /// Counts every change (autosave looks at it); no other workbook has its numbers.
     pub version: u64,
     /// Month and weekday names for number formats.
     pub names: Names,
@@ -128,7 +141,7 @@ impl Book {
             redo: Vec::new(),
             dirty: false,
             dragging: false,
-            version: 0,
+            version: ultar_pick::first_change(),
             names: Names::default(),
         }
     }
@@ -257,10 +270,11 @@ impl Book {
     fn push(&mut self, step: Step) {
         self.dragging = false;
         self.undo.push(step);
-        if self.undo.len() > HISTORY {
+        self.redo.clear();
+        let full = |s: &[Step]| s.iter().map(Step::cells).sum::<usize>() > HISTORY_CELLS;
+        while self.undo.len() > HISTORY || (self.undo.len() > 1 && full(&self.undo)) {
             self.undo.remove(0);
         }
-        self.redo.clear();
         self.touch();
     }
 

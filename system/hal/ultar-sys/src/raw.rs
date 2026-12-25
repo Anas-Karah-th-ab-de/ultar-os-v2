@@ -293,6 +293,17 @@ pub fn ultar_drop_rights(mask: u64) -> Result<(), Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_RIGHTS_DROP, mask as usize, 0, 0, 0]) }).map(|_| ())
 }
 
+/// `prctl` option of the Ultar kernel: programs of one user in a cell may signal each other.
+const PR_ULTAR_CELL_SIGNALS: usize = 0x554c_5213;
+
+/// Lets programs of one user in the caller's cell signal each other, as on Linux. Only inside a
+/// cell and while the caller holds `kill_any`; the programs get no right by it. Other kernels
+/// answer with an error.
+pub fn ultar_cell_signals() -> Result<(), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0]) }).map(|_| ())
+}
+
 /// `prctl` option of the Ultar kernel: narrow the id window (`lo | hi << 32`).
 const PR_ULTAR_ID_WINDOW: usize = 0x554c_5208;
 /// `prctl` option of the Ultar kernel: the id window, `ENODATA` without one.
@@ -398,6 +409,23 @@ pub fn ultar_syscall_profile(profile: ultar_sysfilter::Profil) -> Result<(), Err
         )
     })
     .map(|_| ())
+}
+
+/// Narrows this thread's system call filter on the Ultar kernel to the calls of `wanted` it may
+/// still make: what the filter it already has forbids stays forbidden. Never wider again; its
+/// later children and the program it becomes inherit it. Other kernels answer with an error.
+pub fn ultar_syscall_limit(wanted: &ultar_sysfilter::Filter) -> Result<(), Errno> {
+    let mut now = [0u8; ultar_sysfilter::BYTES];
+    let read = ultar_sysfilter::PR_ULTAR_SYSCALLS_GET as usize;
+    // SAFETY: the kernel writes `BYTES` bytes to the address; `now` is that long, writable, and
+    // lives until the call returns.
+    check(unsafe { raw(nr::PRCTL, [read, now.as_mut_ptr() as usize, 0, 0, 0]) })?;
+    let left = ultar_sysfilter::Filter::aus_bytes(&now).schnitt(wanted);
+    let left = left.als_bytes();
+    let limit = ultar_sysfilter::PR_ULTAR_SYSCALLS_LIMIT as usize;
+    // SAFETY: the kernel reads `BYTES` bytes from the address and keeps no pointer; `left` is
+    // that long and lives until the call returns.
+    check(unsafe { raw(nr::PRCTL, [limit, left.as_ptr() as usize, 0, 0, 0]) }).map(|_| ())
 }
 
 /// Switches on the argument rules of the profile `app` for this thread and its later children (Ultar

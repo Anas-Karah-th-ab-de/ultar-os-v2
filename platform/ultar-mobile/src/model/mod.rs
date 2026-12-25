@@ -4,9 +4,11 @@
 pub mod apps;
 pub mod assistant;
 pub mod drag;
+pub mod helper;
 pub mod home;
 pub mod mesh;
 pub mod quick;
+pub mod session;
 pub mod signs;
 pub mod time;
 
@@ -53,6 +55,8 @@ pub type Bars = Option<u8>;
 pub struct Status {
     /// The language model of the helper's sheet (`model.state`, board CompactHelperModel).
     pub assistant: assistant::ModelCard,
+    /// The helper: the conversation, what it proposes, its figure (board CompactHelper).
+    pub helper: helper::Helper,
     /// Battery level in percent, if there is a battery.
     pub battery: Option<u8>,
     /// The battery is charging.
@@ -71,6 +75,8 @@ pub struct Status {
     pub net: Option<ultar_bus::messages::net::NetState>,
     /// The next appointment (`14:00 · Dentist`), if any today.
     pub next: Option<String>,
+    /// Whose session this is, and the question before signing out.
+    pub session: session::Session,
 }
 
 /// A notification.
@@ -80,6 +86,8 @@ pub struct Note {
     pub id: u64,
     /// Identifier of the app it came from.
     pub app: String,
+    /// Bus identity of its sender (set by the notification service).
+    pub sender: String,
     /// The title (as the app sent it).
     pub title: String,
     /// The text.
@@ -120,6 +128,9 @@ pub struct Window {
     pub minimized: bool,
     /// Has the keyboard (the app in front).
     pub focused: bool,
+    /// It opened behind the app in front and nobody has turned to it yet: the bar's "recent
+    /// apps" is marked.
+    pub waiting: bool,
 }
 
 /// The apps on the home screen.
@@ -362,6 +373,11 @@ impl Mobile {
             .find(|w| w.focused && !w.minimized)
     }
 
+    /// A window waits behind the app in front.
+    pub fn window_waits(&self) -> bool {
+        self.windows.iter().any(|w| w.waiting)
+    }
+
     /// Removes one app from the recent apps.
     pub fn forget_recent(&mut self, id: &str) {
         self.recents.retain(|r| r != id);
@@ -436,12 +452,12 @@ mod tests {
         let mut m = open();
         let grid = m.grid_apps();
         assert!(grid.iter().all(|a| !m.launcher.dock.contains(&a.id)));
-        assert_eq!(m.page_count(8), 2);
-        m.turn_page(true, 8);
-        m.turn_page(true, 8);
-        assert_eq!(m.launcher.page, 1);
-        m.turn_page(false, 8);
-        m.turn_page(false, 8);
+        let pages = grid.len().div_ceil(8);
+        assert!(pages > 1);
+        assert_eq!(m.page_count(8), pages);
+        (0..=pages).for_each(|_| m.turn_page(true, 8));
+        assert_eq!(m.launcher.page, pages - 1);
+        (0..=pages).for_each(|_| m.turn_page(false, 8));
         assert_eq!(m.launcher.page, 0);
     }
 
@@ -470,6 +486,7 @@ mod tests {
             title: String::new(),
             minimized: false,
             focused: false,
+            waiting: false,
         };
         m.set_windows(vec![w(1, "a"), w(2, "b"), w(3, "a")]);
         assert_eq!(

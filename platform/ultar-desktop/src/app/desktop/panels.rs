@@ -13,7 +13,7 @@ use ultar_ui::geom::Size;
 use ultar_ui::tokens::size;
 
 /// The surfaces besides the bar: the dock (top-bar shape) and the desktop background.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct SidePanels {
     /// The dock.
     pub(super) dock: Option<SurfaceId>,
@@ -31,6 +31,11 @@ pub(super) struct SidePanels {
     pub(super) hide: crate::model::autohide::AutoHide,
     /// The walks through the person's areas for the search (`--areas`).
     pub(super) files: super::file_scan::FileScan,
+    /// What stands on the other displays, and the one whose bar opened what is open now.
+    pub(super) others: Vec<super::displays::Other>,
+    pub(super) at: Option<ultar_surface::proto::OutputId>,
+    /// The person's own background while it is read (`shell.wallpaper`).
+    pub(super) incoming: Option<super::wallpaper::Incoming>,
 }
 
 impl SidePanels {
@@ -56,6 +61,9 @@ const SCAN_MS: u64 = 2000;
 pub(super) struct BackgroundKey {
     look: crate::view::Look,
     size: (u32, u32),
+    /// The screen's pixels, and the number of the person's own picture on it.
+    pixels: (u32, u32),
+    picture: Option<u64>,
     shape: Shape,
     /// What its shortcuts show ([`desk_mark`]).
     desk: u64,
@@ -84,7 +92,7 @@ fn desk_mark(d: &crate::model::Desktop) -> u64 {
     // the room the background leaves for the dock
     d.prefs.dock_size.hash(&mut h);
     for app in &d.catalog {
-        (&app.id, app.icon as u32).hash(&mut h);
+        (&app.id, app.icon, &app.name).hash(&mut h);
     }
     h.finish()
 }
@@ -179,14 +187,18 @@ impl DesktopApp {
         let banners = self.banners.surface.take().map(|b| b.0);
         let toasts = self.banners.toasts.surface.take().map(|b| b.0);
         self.banners.toasts = Default::default();
-        for id in [popup, banners, toasts, self.side.dock.take()]
+        // (popups of the old bar: without it they are never shown again)
+        let figure = self.banners.figure.surface.take().map(|f| f.0);
+        let watched = self.banners.watched.surface.take().map(|w| w.0);
+        let dock = self.side.dock.take();
+        for id in [popup, banners, toasts, figure, watched, dock]
             .into_iter()
             .flatten()
         {
             self.host.close(id)?;
         }
         self.host.close(self.bar)?;
-        self.shell.shape = shape;
+        self.reshape_others(shape)?;
         let view = build_bar(&self.shell, self.look, screen(&self.host).w)?;
         self.bar = self.host.open(&bar_config(shape), view, None)?;
         self.side.hide.reset();
@@ -194,6 +206,7 @@ impl DesktopApp {
         self.sync_background()?;
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 
@@ -204,11 +217,20 @@ impl DesktopApp {
         let key = BackgroundKey {
             look: self.look,
             size: (area.w.round() as u32, area.h.round() as u32),
+            pixels: self.screen_pixels(),
+            picture: self
+                .shell
+                .d
+                .wallpaper()
+                .map(|_| self.shell.d.places.wallpapers),
             shape: self.shell.shape,
             desk: desk_mark(&self.shell.d),
         };
         let build = |app: &Self| {
-            crate::view::wallpaper::build(&app.shell.d, app.look, area, key.shape, &app.shell.tr)
+            let (d, tr) = (&app.shell.d, &app.shell.tr);
+            let mut view = crate::view::wallpaper::build(d, app.look, area, key.shape, tr)?;
+            crate::view::wallpaper::dress(&mut view, d, key.pixels);
+            Ok::<_, ultar_ui::ui::UiError>(view)
         };
         if let Some((id, shown)) = self.side.background {
             if shown == key {
@@ -324,14 +346,14 @@ impl DesktopApp {
         }
         self.side.scanned = Some(now);
         let files = crate::model::desk_files::list(&dir);
-        let places = &mut self.shell.d.places;
-        if files == places.files {
+        if files == self.shell.d.places.files {
             return Ok(());
         }
-        if matches!(places.selected, Some(DeskItem::File(_))) {
-            places.selected = None;
+        let open = self.shell.d.open;
+        self.shell.following(|s| s.d.places.files = files);
+        if self.shell.d.open != open {
+            self.rebuild(Outcome::surfaces())?;
         }
-        places.files = files;
         self.sync_background()
     }
 

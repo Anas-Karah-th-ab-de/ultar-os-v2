@@ -1,6 +1,6 @@
 //! Kern-Konsole der Testkerne (cargo-Feature `konsole`): Bedienung über serielle Schnittstelle und Tastatur für die
 //! Prüfungen in `tools/kern-test` (`qtest.py`). Der ausgelieferte Kern enthält diese Datei nicht (`konsole_aus.rs`,
-//! docs/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
+//! docs/archiv/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
 
 use crate::driver::{BLOCK, DEVICES, NET};
 use crate::start::{desktop_starten, dhcp, info, iommu_stopp, ip, leerlauf, partitions, INSTALLED};
@@ -162,7 +162,6 @@ fn ar_befehl(c: &str) -> Option<&'static str> {
         "قراءه" | "اقرا" => "lesen",
         "شبكه" | "الشبكه" => "netz",
         "عنوان" => "ipfest",
-        "اتحاد" | "شبكه_الاجهزه" => "verbund",
         "ملفات" | "الملفات" | "قائمه" => "ls",
         "اعرض" | "عرض" => "zeige",
         "شغل" | "تشغيل" => "start",
@@ -240,7 +239,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("صوت [هرتز] [مللي]  نغمة اختبار الصوت        (ton)");
             kprintln!("أقراص / أقسام 0   الأقراص والأقسام          (platten, partitionen)");
             kprintln!("شبكة / نبض <ip>   حالة الشبكة               (netz, ping)");
-            kprintln!("اتحاد تشغيل|إيقاف  اتحاد أجهزة Ultar        (verbund)");
             kprintln!("ملفات [مسار]      محتوى المجلد             (ls)");
             kprintln!("اعرض <ملف>        عرض ملف                  (zeige)");
             kprintln!("انتقل <مجلد>      تغيير المجلد             (cd)");
@@ -264,7 +262,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
             kprintln!("firewall [offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port>|ziel <a.b.c.d[/n]> | ping an|aus]  Brandmauer (Standard: eingehend alles zu);  sicherheit;  iommu [probe|quarantaene|grenze|fehlertest|umleitung eigen|fremd|alt]");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
-            kprintln!("verbund [an|aus]  Ultar-Verbund: Schalter und Geräte im Netz (auch /proc/ultar/verbund)");
             kprintln!("dateien [pfad]  Dateibaum (FAT der Startpartition + RAM);  zeige <datei>");
             kprintln!("start <programm> [argumente]  Linux-Programm (statisch, x86_64) starten – auch direkt: busybox sh");
             kprintln!("init [pfad]   ultar-init als PID 1 starten (Dienste aus /etc/ultar/services)");
@@ -289,7 +286,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             match crate::fs::open(&p) {
                 Some(crate::fs::Node::Dir(v)) => {
                     for e in v {
-                        if e.dir {
+                        if e.kind == crate::fs::Kind::Dir {
                             kprintln!("  {}/", e.name);
                         } else {
                             kprintln!("  {:<28} {:>10}", e.name, e.size);
@@ -310,6 +307,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 Some(d) => kprint!("{}", String::from_utf8_lossy(&d[..d.len().min(16384)])),
                 None => kprintln!("{p}: nicht gefunden"),
             }
+        }
+        "spur" if args.first() == Some(&"zustand") => {
+            crate::syscall::trace_states(args.get(1).copied().unwrap_or(""));
+            kprintln!("alle 10 s: worauf die Fäden warten");
         }
         "spur" if args.first() == Some(&"fehler") => {
             // only failing calls (not ENOENT/EAGAIN/EINTR) of processes whose name holds the word
@@ -341,8 +342,8 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("Systemaufruf-Spur {}", if on { "an" } else { "aus" });
         }
         "prozesse" | "ps" => {
-            for (pid, ppid, name, st) in crate::proc::list() {
-                kprintln!("{pid:>5} {ppid:>5}  {name:<20} {st:?}");
+            for p in crate::proc::list::all().unwrap_or_default() {
+                kprintln!("{:>5} {:>5}  {:<20} {:?}", p.pid, p.ppid, &*p.name, p.state);
             }
         }
         "init" => {
@@ -367,7 +368,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // tests only (OFFEN-PLAN P4.5): a program whose system calls see refused memory
         "zuteilfehler" => zuteilfehler(&args),
         "geraete" => {
-            for b in DEVICES.lock().iter() {
+            for b in DEVICES.lock().iter().filter(|b| !b.gone) {
                 let d = &b.dev;
                 let drv = b.driver.unwrap_or(if b.error.is_some() { "FEHLER" } else { "-" });
                 kprintln!("{}  {:<26} {}", d.id(), d.class_name(), drv);
@@ -502,6 +503,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 // fail-closed check: a buffer whose IOTLB invalidation counts as unconfirmed is held
                 kprintln!("{}", crate::iommu::check_quarantine());
             }
+            if args.first().copied() == Some("domaene") {
+                // the entry of virtio-rng names a foreign table: found and put right (OFFEN-PLAN 7.27)
+                kprintln!("{}", crate::iommu::check_domain());
+            }
             if args.first().copied() == Some("umleitung") {
                 // interrupt remapping: virtio-rng sends a message with its own / a foreign entry /
                 // the old format (one foreign or old per start: the host then drops the device)
@@ -526,20 +531,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprint!("{}", crate::iommu::text())
         }
         // resource groups: use, limits and the dynamic rules (same text as /proc/ultar/gruppen)
-        "gruppen" => kprint!("{}", crate::groups::files::table()),
-        "verbund" => {
-            match args.first().copied() {
-                Some("an") => crate::verbund::schalten(true),
-                Some("aus") => crate::verbund::schalten(false),
-                _ => {}
-            }
-            crate::socket::poll();
-            let g = crate::verbund::geraete();
-            kprintln!("Ultar-Verbund {} – {} Gerät(e) im Netz", if crate::verbund::aktiv() { "AN" } else { "AUS" }, g.len());
-            for x in g {
-                kprintln!("  {}  {:<16} {:<8} {} Port {}  {}/{} Kerne frei", x.kennung, x.name, x.ausgabe, ip(x.ip), x.port, x.frei, x.kerne);
-            }
-        }
+        "gruppen" => kprint!("{}", crate::groups::files::table().unwrap_or_default()),
         "ping" => {
             let Some(dst) = args.first().and_then(|s| crate::net::parse_ip(s)) else { return kprintln!("ping <a.b.c.d>") };
             match crate::net::ping(crate::net::active_nic(), dst) {
@@ -571,7 +563,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
         "testfehler" if crate::testfehler::AN => {
             if !crate::testfehler::geraet(&args) && !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
-                kprintln!("testfehler panik|kstapel|wachhund|schleife|stand|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg");
+                kprintln!("testfehler panik|kstapel|kstapel-aufruf|planer|planer-tief|wachhund|warten|schleife|stand|xhci|stumm <vvvv:dddd>|steckplatz <n>|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg|domaene");
             }
         }
         "neustart" | "reboot" => {

@@ -14,9 +14,16 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
+use ultar_ringe::richtung::Dirs;
 
+mod befehle;
+pub mod bild;
 pub mod irq;
+mod neustart;
 mod strom;
+pub use neustart::{mute, watch};
+pub use strom::Position;
+use befehle::{befehlsringe, Befehlsringe};
 use strom::Ring;
 
 pub struct Drv;
@@ -26,19 +33,6 @@ const GCAP: u64 = 0x00;
 const GCTL: u64 = 0x08;
 const STATESTS: u64 = 0x0e;
 const INTCTL: u64 = 0x20;
-const CORBLBASE: u64 = 0x40;
-const CORBUBASE: u64 = 0x44;
-const CORBWP: u64 = 0x48;
-const CORBRP: u64 = 0x4a;
-const CORBCTL: u64 = 0x4c;
-const CORBSIZE: u64 = 0x4e;
-const RIRBLBASE: u64 = 0x50;
-const RIRBUBASE: u64 = 0x54;
-const RIRBWP: u64 = 0x58;
-const RINTCNT: u64 = 0x5a;
-const RIRBCTL: u64 = 0x5c;
-const RIRBSTS: u64 = 0x5d;
-const RIRBSIZE: u64 = 0x5e;
 
 /// Abspielpuffer: 64 Seiten = 256 KB ≈ 1,36 s bei 48 kHz/16 Bit/Stereo
 const BUF_SEITEN: usize = 64;
@@ -49,11 +43,7 @@ const FORMAT: u16 = 0x0011;
 
 struct Hda {
     m: u64,
-    corb: u64,
-    rirb: u64,
-    n_corb: u16,
-    n_rirb: u16,
-    rp: u16,
+    ringe: Befehlsringe,
     codec: u8,
     dac: u8,
     pin: u8,
@@ -64,7 +54,11 @@ struct Hda {
     inn: Option<Ring>,
     adc: Option<u8>,
     /// A program holds `/dev/ultar/pcm`.
-    offen: bool,
+    offen: Dirs,
+    neu: neustart::Neuanfang,
+    /// The codec of the display beside this controller, once it was looked for.
+    bild: Option<bild::Bild>,
+    looked: bool,
 }
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
@@ -110,67 +104,7 @@ fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
     f()
 }
 
-/// Ringgröße aus dem Größenregister wählen (größte unterstützte): Bits 4..6 = 2/16/256 Einträge möglich
-fn ring(reg: u64) -> u16 {
-    let cap = r8(reg) >> 4;
-    let (sel, n) = if cap & 4 != 0 {
-        (2, 256)
-    } else if cap & 2 != 0 {
-        (1, 16)
-    } else {
-        (0, 2)
-    };
-    w8(reg, (r8(reg) & !3) | sel);
-    n
-}
-
 impl Hda {
-    /// Verb (20 Bit) an einen Knoten senden, Antwort aus dem RIRB holen
-    fn cmd(&mut self, nid: u8, verb: u32) -> Result<u32> {
-        let m = self.m;
-        let wort = (self.codec as u32) << 28 | (nid as u32) << 20 | (verb & 0xf_ffff);
-        let wp = ((r16(m + CORBWP) & 0xff) + 1) % self.n_corb;
-        w32(self.corb + wp as u64 * 4, wort);
-        w16(m + CORBWP, wp);
-        let rp = self.rp;
-        if !wait(|| r16(m + RIRBWP) & 0xff != rp, 100) {
-            return Err(format!("Codec {} antwortet nicht (Knoten {nid}, Verb {verb:#x})", self.codec));
-        }
-        self.rp = (self.rp + 1) % self.n_rirb;
-        let v = r32(self.rirb + self.rp as u64 * 8);
-        // Antwort bestätigen (sonst hält der Controller nach RINTCNT Antworten an)
-        w8(m + RIRBSTS, 0x05);
-        Ok(v)
-    }
-    fn param(&mut self, nid: u8, id: u8) -> Result<u32> {
-        self.cmd(nid, 0xF_0000 | id as u32)
-    }
-    /// Verbindungsliste eines Knotens (Abschnitt 7.3.3.3), Bereiche aufgelöst
-    fn verbindungen(&mut self, nid: u8) -> Vec<u8> {
-        let mut aus = Vec::new();
-        let Ok(len) = self.param(nid, 0x0e) else { return aus };
-        let lang = len & 0x80 != 0;
-        let n = (len & 0x7f) as usize;
-        let je = if lang { 2 } else { 4 };
-        let mut i = 0;
-        while i < n {
-            let Ok(r) = self.cmd(nid, 0xF_0200 | i as u32) else { break };
-            for k in 0..je {
-                if i + k >= n {
-                    break;
-                }
-                let e = if lang { (r >> (16 * k)) & 0xffff } else { (r >> (8 * k)) & 0xff };
-                let bereich = if lang { e & 0x8000 != 0 } else { e & 0x80 != 0 };
-                let id = (if lang { e & 0x7fff } else { e & 0x7f }) as u8;
-                match aus.last().copied() {
-                    Some(l) if bereich => (l + 1..=id).for_each(|x| aus.push(x)),
-                    _ => aus.push(id),
-                }
-            }
-            i += je;
-        }
-        aus
-    }
     /// Weg von `nid` bis zu einem DAC suchen (Tiefensuche), unterwegs die Eingänge passend wählen
     fn suche(&mut self, nid: u8, tiefe: u8, weg: &mut Vec<u8>) -> bool {
         let typ = (self.param(nid, 0x09).unwrap_or(0xf0_0000) >> 20) & 0xf;
@@ -266,7 +200,7 @@ impl Hda {
 
     /// Abtastwerte (16 Bit, Stereo verschachtelt) abspielen; wartet bis zum Ende. Liefert gespielte Bytes.
     fn spiele(&mut self, werte: &[i16]) -> Result<usize> {
-        if self.offen {
+        if self.offen.any() {
             // a program holds the streams (/dev/ultar/pcm): nothing is played
             return Ok(0);
         }
@@ -327,18 +261,7 @@ impl Driver for Drv {
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
         d.enable();
         let m = bar.addr;
-        // Controller zurücksetzen (4.2.2): CRST 0 → 1, danach brauchen Codecs mindestens 521 µs
-        w32(m + GCTL, r32(m + GCTL) & !1);
-        if !wait(|| r32(m + GCTL) & 1 == 0, 100) {
-            return Err("Rücksetzen hängt".into());
-        }
-        crate::arch::sleep_us(200);
-        w32(m + GCTL, r32(m + GCTL) | 1);
-        if !wait(|| r32(m + GCTL) & 1 != 0, 100) {
-            return Err("Controller kommt nicht aus dem Rücksetzen".into());
-        }
-        crate::arch::sleep_us(2000);
-        w32(m + INTCTL, 0);
+        neustart::zuruecksetzen(m)?;
         match irq::setup(d, m) {
             Ok(v) => crate::kprintln!("[hda] interrupt vector {v:#x}"),
             Err(e) => crate::kprintln!("[hda] no interrupt ({e})"),
@@ -350,7 +273,7 @@ impl Driver for Drv {
         if gcap & 1 == 0 && (ringe | bdl | (buf + (BUF_SEITEN * 4096) as u64)) >> 32 != 0 {
             return Err("Controller kann nur 32-Bit-Adressen, Speicher liegt darüber".into());
         }
-        let (corb, rirb, n_corb, n_rirb) = befehlsringe(m, ringe);
+        let ringe = befehlsringe(m, ringe);
         let codecs = r16(m + STATESTS) & 0x7fff;
         if codecs == 0 {
             return Err("kein Codec angeschlossen".into());
@@ -370,7 +293,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false };
+        let h = Hda { m, ringe, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -379,7 +302,7 @@ impl Driver for Drv {
     /// A program holds `/dev/ultar/pcm` of this card.
     fn in_use(&self, d: &PciDev) -> bool {
         let m = d.bars[0].map_or(0, |b| b.addr);
-        HDA.lock().as_ref().is_some_and(|h| h.m == m && h.offen)
+        HDA.lock().as_ref().is_some_and(|h| h.m == m && (h.offen.any() || h.bild.as_ref().is_some_and(bild::Bild::in_use)))
     }
     /// Teardown: the card leaves the sound output first, then its interrupt and streams stop and the controller goes
     /// into reset (4.2.2: CRST = 0, confirmed: no DMA of streams or command rings), then its buffers go back.
@@ -391,17 +314,18 @@ impl Driver for Drv {
         };
         irq::release(m);
         if let Some(h) = &card {
-            h.pcm_stop();
+            h.pcm_stop(Dirs::BOTH);
+            h.bild.iter().for_each(|b| b.ring.stop());
         }
-        w8(m + CORBCTL, 0);
-        w8(m + RIRBCTL, 0);
+        befehle::halt(m);
         w32(m + GCTL, r32(m + GCTL) & !1);
-        if !wait(|| r32(m + GCTL) & 1 == 0, 100) {
+        if !wait(|| r32(m + GCTL) & 1 == 0 || r32(m + GCTL) == u32::MAX, 100) {
             return Err("controller does not enter reset".into());
         }
         if let Some(h) = card {
-            dma_free(h.corb, 1);
-            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(h.inn.iter().map(|r| (r, strom::RING_PAGES))) {
+            dma_free(h.ringe.corb, 1);
+            let others = h.inn.iter().chain(h.bild.iter().map(|b| &b.ring)).map(|r| (r, strom::RING_PAGES));
+            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(others) {
                 dma_free(r.bdl, 1);
                 dma_free(r.buf, pages);
             }
@@ -473,29 +397,28 @@ pub enum PcmError {
     Busy,
 }
 
-/// Opens the running streams for one program.
-pub fn pcm_open() -> core::result::Result<(), PcmError> {
+/// Opens the running streams of `dirs` for one program; those of the other direction may be somebody else's.
+pub fn pcm_open(dirs: Dirs) -> core::result::Result<(), PcmError> {
     let mut g = HDA.lock();
     let Some(h) = g.as_mut() else {
-        // without HDA the AC'97 output (`gen_ac97`) serves the node
-        return super::gen_ac97::pcm_open();
+        // without HDA the AC'97 card (`gen_ac97`) serves the node
+        return super::gen_ac97::pcm_open(dirs);
     };
-    if h.offen {
+    if !h.offen.take(dirs) {
         return Err(PcmError::Busy);
     }
-    h.offen = true;
-    h.pcm_start();
+    h.pcm_start(dirs, false);
     Ok(())
 }
 
-/// The program let go: the streams stop.
-pub fn pcm_close() {
+/// The program let go: the streams of its directions stop.
+pub fn pcm_close(dirs: Dirs) {
     match HDA.lock().as_mut() {
         Some(h) => {
-            h.pcm_stop();
-            h.offen = false;
+            h.pcm_stop(dirs);
+            h.offen.give(dirs);
         }
-        None => super::gen_ac97::pcm_close(),
+        None => super::gen_ac97::pcm_close(dirs),
     }
 }
 
@@ -509,12 +432,18 @@ pub fn pcm_write(data: &[u8]) -> usize {
 
 /// Reads recorded sound (same format); returns the bytes read.
 pub fn pcm_read(out: &mut [u8]) -> usize {
-    HDA.lock().as_mut().map_or(0, |h| h.pcm_read(out))
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_read(out),
+        None => super::gen_ac97::pcm_read(out),
+    }
 }
 
 /// Whether recorded sound is waiting.
 pub fn pcm_readable() -> bool {
-    HDA.lock().as_mut().is_some_and(|h| h.pcm_readable())
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_readable(),
+        None => super::gen_ac97::pcm_readable(),
+    }
 }
 
 /// Whether the output has room.
@@ -522,6 +451,14 @@ pub fn pcm_writable() -> bool {
     match HDA.lock().as_mut() {
         Some(h) => h.pcm_writable(),
         None => super::gen_ac97::pcm_writable(),
+    }
+}
+
+/// Where the open streams are (`None`: no card).
+pub fn pcm_position() -> Option<Position> {
+    match HDA.lock().as_mut() {
+        Some(h) => Some(h.pcm_position()),
+        None => super::gen_ac97::pcm_position(),
     }
 }
 
@@ -559,32 +496,4 @@ pub fn ton(hz: u64, ms: u64) -> Result<usize> {
         w.push(s);
     }
     spiele(&w)
-}
-
-/// CORB (Befehle) und RIRB (Antworten) in der Seite `ringe` einrichten und starten.
-fn befehlsringe(m: u64, ringe: u64) -> (u64, u64, u16, u16) {
-    // CORB (Befehle) und RIRB (Antworten) in einer Seite: 1 KB + 2 KB
-    w8(m + CORBCTL, 0);
-    w8(m + RIRBCTL, 0);
-    wait(|| r8(m + CORBCTL) & 2 == 0, 20);
-    let n_corb = ring(m + CORBSIZE);
-    let n_rirb = ring(m + RIRBSIZE);
-    let (corb, rirb) = (ringe, ringe + 2048);
-    w32(m + CORBLBASE, corb as u32);
-    w32(m + CORBUBASE, (corb >> 32) as u32);
-    w16(m + CORBWP, 0);
-    w16(m + CORBRP, 0x8000);
-    wait(|| r16(m + CORBRP) & 0x8000 != 0, 10);
-    w16(m + CORBRP, 0);
-    wait(|| r16(m + CORBRP) & 0x8000 == 0, 10);
-    w32(m + RIRBLBASE, rirb as u32);
-    w32(m + RIRBUBASE, (rirb >> 32) as u32);
-    w16(m + RIRBWP, 0x8000);
-    w16(m + RINTCNT, 1);
-    w8(m + RIRBSTS, 0x05);
-    // RINTCTL an: der Controller zählt Antworten und meldet sie in RIRBSTS (wird nach jeder Antwort quittiert);
-    // eine Unterbrechung entsteht nicht, weil INTCTL aus ist (Abfragebetrieb)
-    w8(m + RIRBCTL, 3);
-    w8(m + CORBCTL, 2);
-    (corb, rirb, n_corb, n_rirb)
 }

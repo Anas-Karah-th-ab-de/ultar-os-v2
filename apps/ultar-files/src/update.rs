@@ -9,8 +9,10 @@ use ultar_i18n::collation::collation_key;
 use ultar_ui::event::{ActionKind, Key, Modifiers};
 
 pub use crate::update_jobs::{ejected, job_done, notice_of};
-use crate::update_pages::{page_action, send_drive, send_target};
-pub use crate::update_pages::{send_drives, send_to_device, sendable};
+use crate::update_pages::{
+    behind_a_page, page_action, search_open, send_drive, send_target, tap_opens,
+};
+pub use crate::update_pages::{search, send_drives, send_to_device, sendable};
 
 /// Shows `loc`: remembered in the history, selection and search reset.
 pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
@@ -25,8 +27,7 @@ pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
 fn enter(s: &mut State) -> Vec<Effect> {
     s.sides.over.page = crate::overview::Page::Folder;
     s.selected.clear();
-    s.search.query.clear();
-    s.search.hits = None;
+    s.search = Default::default();
     s.error = None;
     vec![Effect::Reload]
 }
@@ -103,32 +104,25 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
             Some(area) => go(s, Loc::root(area)),
             None => Vec::new(),
         },
-        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i) {
-            Some(d) => {
-                let root = Loc::root(d.area.clone());
-                go(s, root)
-            }
+        (Target::Drive(i), ActionKind::Activated) => match s.drives.get(*i).cloned() {
+            Some(d) => go(s, Loc::root(d.area)),
             None => Vec::new(),
         },
-        (Target::Eject(i), ActionKind::Activated) => s
-            .drives
-            .get(*i)
-            .map(|d| vec![Effect::Eject(d.id.clone())])
-            .unwrap_or_default(),
+        (Target::Locked(i), ActionKind::Activated) => match s.sides.over.closed.get(*i) {
+            Some(d) => vec![Effect::Unlock(d.id.clone())],
+            None => Vec::new(),
+        },
+        (Target::Eject(i), ActionKind::Activated) => crate::update_jobs::eject(s, *i),
         (Target::TrashPlace, ActionKind::Activated) if s.places.trash => {
             go(s, Loc::root(AreaId::Trash))
         }
         (Target::PickOk, ActionKind::Activated) => crate::pick::confirm(s),
+        (Target::PickName, ActionKind::Submitted) => crate::pick::confirm(s),
         (Target::PickCancel, ActionKind::Activated) => vec![Effect::Picked(None)],
         (Target::NewFolder, ActionKind::Activated) => command(s, Command::NewFolder),
+        (Target::SearchOpen, ActionKind::Activated) => search_open(s),
         (Target::EmptyTrash, ActionKind::Activated) => command(s, Command::EmptyTrash),
-        (Target::ViewMode, ActionKind::Activated) => {
-            s.look.view = match s.look.view {
-                ViewMode::Grid => ViewMode::List,
-                ViewMode::List => ViewMode::Grid,
-            };
-            Vec::new()
-        }
+        (Target::ViewMode, ActionKind::Activated) => other_view(s),
         // a click on a column header of the list: the table is the node of the items
         (Target::Items, ActionKind::Sorted(column, ascending)) => {
             let key = [
@@ -151,12 +145,15 @@ fn item_or_dialog(
     kind: &ActionKind,
     key_input: bool,
 ) -> Vec<Effect> {
-    if let Some(effects) = foreign_action(s, target, kind) {
+    let question = foreign_action(s, target, kind);
+    let question = question.or_else(|| crate::packing::action(s, target, kind));
+    if let Some(effects) = question {
         return effects;
     }
     match (target, kind) {
         (Target::Item(name), ActionKind::DoubleActivated) => open_item(s, name),
-        (Target::Item(name), ActionKind::Activated) if key_input => {
+        // a finger opens with one tap (held, it opens the menu); in a choice it marks a file
+        (Target::Item(name), ActionKind::Activated) if key_input || tap_opens(s, name) => {
             s.selected = vec![name.clone()];
             open_item(s, name)
         }
@@ -199,27 +196,6 @@ fn item_or_dialog(
         }
         _ => Vec::new(),
     }
-}
-
-/// The text of the search field changed (`files.search`).
-pub fn search(s: &mut State, text: &str) -> Vec<Effect> {
-    let text: String = text.chars().take(crate::fs::search::MAX_QUERY).collect();
-    if text == s.search.query {
-        return Vec::new();
-    }
-    s.search.query = text;
-    // the search everywhere shows its hits instead of the folder while there is a text
-    if s.sides.over.everywhere {
-        let page = &mut s.sides.over.page;
-        if s.search.query.trim().is_empty() {
-            if *page == crate::overview::Page::Found {
-                *page = crate::overview::Page::Folder;
-            }
-        } else {
-            *page = crate::overview::Page::Found;
-        }
-    }
-    vec![Effect::Reload]
 }
 
 /// The selection of the item list changed (toolkit multi-selection: Ctrl, Shift).
@@ -355,6 +331,9 @@ fn background_job(s: &mut State, p: &ultar_bus::messages::foreign::Progress) -> 
 
 /// A command of a menu or shortcut.
 pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
+    if behind_a_page(s, cmd) {
+        return Vec::new();
+    }
     if let Some(effects) = crate::outer::command(s, cmd) {
         return effects;
     }
@@ -410,6 +389,24 @@ pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
 }
 
 /// Properties, trash, new folder, selection, undo, eject.
+/// Whether the text of the selection can be read: one picture, in a window that shows files (a
+/// picker only chooses).
+pub fn scannable(s: &State) -> bool {
+    let picture = |n: &String| crate::fs::thumb::is_picture_name(n);
+    let own = !s.in_trash() && !s.folder.area.is_outer() && s.outside.pick.is_none();
+    own && matches!(s.selected.as_slice(), [one] if picture(one))
+}
+
+/// A quick look at the first item of the selection, or the text in the one picture that it is.
+fn look_into(s: &State, cmd: Command, sel: Vec<Loc>) -> Vec<Effect> {
+    let effect = match cmd {
+        Command::ScanText if scannable(s) => Effect::ScanText,
+        Command::Glance if !s.in_trash() => Effect::Glance,
+        _ => return Vec::new(),
+    };
+    sel.into_iter().next().map(effect).into_iter().collect()
+}
+
 fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<Effect> {
     match cmd {
         Command::Properties => {
@@ -433,13 +430,14 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
-        Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
+        Command::Extract | Command::Compress | Command::Pack | Command::Peek
+            if !busy && !s.in_trash() =>
+        {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
-        Command::Glance => match sel.into_iter().next() {
-            Some(loc) if !s.in_trash() => vec![Effect::Glance(loc)],
-            _ => Vec::new(),
-        },
+        Command::Hidden => crate::panes::toggle_hidden(s),
+        Command::List => other_view(s),
+        Command::Glance | Command::ScanText => look_into(s, cmd, sel),
         Command::OpenInTab => match sel.into_iter().next() {
             Some(loc)
                 if s.item(loc.name().unwrap_or_default())
@@ -458,15 +456,11 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             [one] if one.reachable => send_to_device(s, &one.id),
             _ => Vec::new(),
         },
-        Command::Eject => match &s.folder.area {
-            AreaId::Drive(_) => s
-                .drives
-                .iter()
-                .find(|d| d.area == s.folder.area)
-                .map(|d| vec![Effect::Eject(d.id.clone())])
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        },
+        Command::Eject => {
+            let drive = s.drives.iter().find(|d| d.area == s.folder.area);
+            let eject = drive.map(|d| Effect::Eject(d.id.clone()));
+            eject.into_iter().collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -549,7 +543,10 @@ pub fn key(s: &mut State, key: Key, m: Modifiers) -> Vec<Effect> {
             ('2', false) => set_view(s, ViewMode::List),
             ('r', false) => reload(s),
             // the search field, as in other file managers (Ctrl+L: the place)
-            ('f', false) | ('l', false) => vec![Effect::FocusSearch],
+            ('f', false) | ('l', false) => {
+                s.search.open = true;
+                vec![Effect::FocusSearch]
+            }
             _ => Vec::new(),
         },
         Key::F(5) if !m.command() => reload(s),
@@ -560,8 +557,8 @@ pub fn key(s: &mut State, key: Key, m: Modifiers) -> Vec<Effect> {
         Key::ArrowUp if m.alt => up(s),
         Key::Backspace if !m.command() => up(s),
         Key::Escape if !s.search.query.is_empty() => {
-            s.search.query.clear();
-            s.search.hits = None;
+            search(s, "");
+            s.search = Default::default();
             vec![Effect::Reload, Effect::FocusItems]
         }
         Key::Escape => {
@@ -578,6 +575,12 @@ fn reload(s: &mut State) -> Vec<Effect> {
         return Vec::new();
     }
     vec![Effect::Reload, Effect::FocusItems]
+}
+
+/// The items as a list instead of tiles, or the other way round.
+fn other_view(s: &mut State) -> Vec<Effect> {
+    let list = s.look.view == ViewMode::List;
+    set_view(s, if list { ViewMode::Grid } else { ViewMode::List })
 }
 
 fn set_view(s: &mut State, view: ViewMode) -> Vec<Effect> {

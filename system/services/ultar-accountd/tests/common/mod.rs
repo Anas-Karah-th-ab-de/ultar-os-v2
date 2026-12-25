@@ -16,6 +16,7 @@ use ultar_bus::messages::auth::{
     Method, Outcome, SetOutcome, SetSecret, UserInfo, Users, UsersReply, Verify, VerifyReply,
 };
 use ultar_bus::messages::auth_admin::{ManageOutcome, ManageReply, RemoveUser, UpdateUser};
+use ultar_bus::messages::launcher::{PersonOutcome, PersonRemove, PersonReply};
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{Broker, Call, Client, ClientOptions, Identity, Policy, TokenIdentity};
@@ -27,14 +28,20 @@ pub const POLICY: &str = r#"
 [[rule]]
 identity = "system.accountd"
 register = ["account"]
-publish  = ["account.users", "account.state", "account.features"]
-call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get"]
+publish  = ["account.users", "account.removed", "account.state", "account.features"]
+call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user",
+            "auth.admin", "sysdialog.authenticate", "settings.get", "launcher.person_remove"]
 subscribe = ["settings.changed"]
 
 [[rule]]
 identity = "system.settingsd"
 register = ["settings"]
 publish  = ["settings.changed"]
+
+[[rule]]
+identity = "system.launcher"
+register = ["launcher"]
+subscribe = ["account.removed"]
 
 [[rule]]
 identity = "system.authd"
@@ -62,8 +69,9 @@ identity = "app.evil"
 call     = ["account.users_list"]
 "#;
 
-const IDENTITIES: [&str; 8] = [
+const IDENTITIES: [&str; 9] = [
     "system.accountd",
+    "system.launcher",
     "system.settingsd",
     "system.authd",
     "system.sysdialog",
@@ -97,6 +105,9 @@ pub struct Shared {
     pub asked: Vec<String>,
     /// What the settings stand-in answers for `users.auto_login`.
     pub auto_login: Option<String>,
+    /// Whose files the launcher was asked to remove, and whether it cannot.
+    pub removed: Vec<PersonRemove>,
+    pub launcher_fails: bool,
 }
 
 pub struct World {
@@ -268,6 +279,23 @@ fn serve_dialog(
     );
 }
 
+/// The launcher stand-in: `launcher.person_remove`.
+fn serve_launcher(socket: &Path, stop: &Arc<AtomicBool>, s: Arc<Mutex<Shared>>) {
+    let (socket, stop) = (socket.to_path_buf(), stop.clone());
+    serve(socket, "system.launcher", "launcher", stop, move |r| {
+        let mut s = s.lock().unwrap();
+        let _ = r.respond::<PersonRemove>(|who| {
+            s.removed.push(who);
+            let outcome = if s.launcher_fails {
+                PersonOutcome::Failed
+            } else {
+                PersonOutcome::Done
+            };
+            Ok(PersonReply { outcome })
+        });
+    });
+}
+
 /// The settings stand-in: answers `settings.get` for `users.auto_login`.
 fn serve_settings(socket: &Path, stop: &Arc<AtomicBool>, s: Arc<Mutex<Shared>>) {
     serve(
@@ -332,6 +360,7 @@ impl World {
         );
         serve_dialog(&socket, &stop, shared.clone(), held.clone());
         serve_settings(&socket, &stop, shared.clone());
+        serve_launcher(&socket, &stop, shared.clone());
         World {
             broker: Some(broker),
             socket,

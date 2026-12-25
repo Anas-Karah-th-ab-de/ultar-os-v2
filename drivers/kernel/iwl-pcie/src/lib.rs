@@ -24,11 +24,18 @@ pub mod boot;
 pub mod cards;
 pub mod dev;
 pub mod fw;
+pub mod halt;
+pub mod host;
 pub mod ht;
 pub mod keys;
+pub mod lauf;
 pub mod link;
+pub mod scan;
 pub mod trans;
+#[cfg(test)]
+mod sim;
 pub mod wire;
+pub mod wish;
 
 /// What the driver needs from where it runs.
 pub trait Platform: Sync {
@@ -46,6 +53,9 @@ pub trait Platform: Sync {
     fn write32(&self, off: u64, v: u32);
     /// `pages` zeroed, contiguous 4-KiB pages the card reaches by DMA; their device address.
     fn dma(&self, pages: usize) -> Option<u64>;
+    /// Everything [`dma`](Platform::dma) gave goes back: the card was reset and knows none of it any more. Before
+    /// 24.12.2026 the kernel driver kept it, and every restart after a firmware crash took some MiB more.
+    fn dma_reset(&self);
     /// Copies `bytes` into DMA memory at device address `addr`.
     fn dma_write(&self, addr: u64, bytes: &[u8]);
     /// Copies DMA memory at device address `addr` into `out` (volatile: the card writes it).
@@ -88,6 +98,7 @@ impl Platform for NoPlatform {
     fn dma(&self, _: usize) -> Option<u64> {
         None
     }
+    fn dma_reset(&self) {}
     fn dma_write(&self, _: u64, _: &[u8]) {}
     fn dma_read(&self, _: u64, out: &mut [u8]) {
         out.fill(0);

@@ -64,6 +64,14 @@ impl Rec {
         self.out.len()
     }
 
+    /// Whether the speaker's sound comes frame for frame with the microphone's from now on
+    /// ([`Aec::set_paired`]).
+    pub fn set_paired(&mut self, yes: bool) {
+        if let Path::Echo { aec, .. } = &mut self.path {
+            aec.set_paired(yes);
+        }
+    }
+
     /// Takes one period of the microphone: `mic48` (mono, 48 kHz) for a plain client,
     /// `mic16` and `far16` (what the speaker played at the same time) for one with echo
     /// cancellation.

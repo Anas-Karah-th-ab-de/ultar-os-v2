@@ -1,9 +1,9 @@
 //! `/sys/bus` and `/sys/kernel`: the device list, the driver register and their control files in
 //! the Linux sysfs layout (plus `ultar_*` files where Linux has nothing). See the module above.
 
-use super::{platform, usb};
+use super::{acpi, platform, usb};
 use crate::driver::DEVICES;
-use crate::fs::{DirEnt, Node};
+use crate::fs::{DirEnt, Kind, Node};
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -20,12 +20,17 @@ const PCI_DEV_FILES: [&str; 13] = [
 const PCI_DRV_FILES: [&str; 6] = ["bind", "uevent", "ultar_enabled", "ultar_origin", "ultar_unbind", "unbind"];
 const USB_DEV_FILES: [&str; 9] = ["bDeviceClass", "bDeviceProtocol", "bDeviceSubClass", "bcdDevice", "busnum", "devnum", "idProduct", "idVendor", "uevent"];
 const USB_IF_FILES: [&str; 5] = ["bInterfaceClass", "bInterfaceNumber", "bInterfaceProtocol", "bInterfaceSubClass", "uevent"];
-const KERNEL_ULTAR: [&str; 9] = ["crypt", "devices", "driver_abi", "drivers", "floor", "seal", "uevents", "vpn", "wlan"];
+const KERNEL_ULTAR: [&str; 13] = ["crypt", "devices", "driver_abi", "drivers", "energy", "floor", "laufwerke", "platten", "seal", "uevents", "usb4", "vpn", "wlan"];
 
 /// Developer control of the Wi-Fi card (`scan`, `connect`, `disconnect`); `netd` uses nl80211.
-const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
+pub(crate) const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
 /// The VPN lock (vpn.rs), written by the network service.
 const VPN_CONTROL: &str = "/sys/kernel/ultar/vpn";
+/// Speed or saving (`takt.rs`): read by anybody, written with the right for the machine's power.
+const ENERGY_CONTROL: &str = "/sys/kernel/ultar/energy";
+
+/// Who may have PCIe over USB4 (written by the device service).
+use crate::drivers::usb4_consent::CONTROL as USB4_CONTROL;
 
 /// Whether the host path belongs to this tree.
 pub fn is_tree(path: &str) -> bool {
@@ -40,7 +45,7 @@ fn file(s: String) -> Option<Node> {
 }
 
 fn dir(names: impl IntoIterator<Item = String>, dirs: bool) -> Option<Node> {
-    Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: dirs, size: 0 }).collect()))
+    Some(Node::Dir(names.into_iter().map(|name| DirEnt::new(name, Kind::of(dirs))).collect()))
 }
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -48,11 +53,11 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 fn pci_names() -> Vec<String> {
-    DEVICES.lock().iter().map(|b| super::pci_name(&b.dev)).collect()
+    DEVICES.lock().iter().filter(|b| !b.gone).map(|b| super::pci_name(&b.dev)).collect()
 }
 
 fn pci_index(name: &str) -> Option<usize> {
-    DEVICES.lock().iter().position(|b| super::pci_name(&b.dev) == name)
+    DEVICES.lock().iter().position(|b| !b.gone && super::pci_name(&b.dev) == name)
 }
 
 /// USB devices and their interfaces (`1-2`, `1-2:1.0`).
@@ -89,12 +94,16 @@ pub fn open(path: &str) -> Option<Node> {
     let rest = path.strip_prefix("/sys/")?;
     let p: Vec<&str> = rest.split('/').filter(|c| !c.is_empty()).collect();
     match p.as_slice() {
-        ["bus"] => dir(names(&["pci", "platform", "usb"]), true),
+        ["bus"] => dir(names(&["acpi", "pci", "platform", "usb"]), true),
         ["bus", "pci"] => Some(Node::Dir(alloc::vec![
-            DirEnt { name: String::from("devices"), dir: true, size: 0 },
-            DirEnt { name: String::from("drivers"), dir: true, size: 0 },
-            DirEnt { name: String::from("drivers_probe"), dir: false, size: 0 },
+            DirEnt::new("devices", Kind::Dir),
+            DirEnt::new("drivers", Kind::Dir),
+            DirEnt::new("drivers_probe", Kind::File),
         ])),
+        ["bus", "acpi"] => dir(names(&["devices"]), true),
+        ["bus", "acpi", "devices"] => dir(acpi::names(), true),
+        ["bus", "acpi", "devices", n] => acpi::node(n, None),
+        ["bus", "acpi", "devices", n, f] => acpi::node(n, Some(f)),
         ["bus", "usb" | "platform"] => dir(names(&["devices", "drivers"]), true),
         ["bus", "pci", "drivers_probe"] => file(String::new()),
         ["bus", "pci", "devices"] => dir(pci_names(), true),
@@ -117,15 +126,19 @@ pub fn open(path: &str) -> Option<Node> {
         ["class", "input", n, rest @ ..] => input_class(n, rest),
         ["dev", rest @ ..] => super::sysfs_char::open(rest),
         ["kernel"] => Some(Node::Dir(alloc::vec![
-            DirEnt { name: String::from("uevent_seqnum"), dir: false, size: 0 },
-            DirEnt { name: String::from("ultar"), dir: true, size: 0 },
+            DirEnt::new("uevent_seqnum", Kind::File),
+            DirEnt::new("ultar", Kind::Dir),
         ])),
         ["kernel", "uevent_seqnum"] => file(format!("{}\n", super::events::seqnum())),
         ["kernel", "ultar"] => dir(names(&KERNEL_ULTAR), false),
         ["kernel", "ultar", "crypt"] => file(format!("{}\n", crate::crypt::status())),
+        ["kernel", "ultar", "laufwerke"] => file(crate::crypt_laufwerk::text()),
+        ["kernel", "ultar", "platten"] => file(crate::rawpart::platte::text()),
         ["kernel", "ultar", "floor"] => file(format!("{}\n", crate::efi::floor::text())),
         ["kernel", "ultar", "seal"] => file(format!("{}\n", crate::crypt::seal_status())),
+        ["kernel", "ultar", "usb4"] => file(crate::drivers::usb4_consent::text()),
         ["kernel", "ultar", "vpn"] => file(crate::vpn::text()),
+        ["kernel", "ultar", "energy"] => file(format!("{}\n", crate::takt::text())),
         ["kernel", "ultar", "wlan"] => file(crate::drivers::iwl_dev::text()),
         ["kernel", "ultar", "driver_abi"] => file(format!("{}\n", super::DRIVER_ABI)),
         ["kernel", "ultar", "devices"] => file(device_table()),
@@ -168,10 +181,10 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
     let wireless = matches!(driver, "gen-iwl" | "wlantreiber");
     let text = match rest {
         [] => {
-            let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
             if wireless {
-                v.push(DirEnt { name: String::from("wireless"), dir: true, size: 0 });
-                v.push(DirEnt { name: String::from("ultar_wifi"), dir: false, size: 0 });
+                v.push(DirEnt::new("wireless", Kind::Dir));
+                v.push(DirEnt::new("ultar_wifi", Kind::File));
             }
             return Some(Node::Dir(v));
         }
@@ -201,7 +214,7 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
 /// `/sys/class/input/eventN` and below.
 fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
     let index = crate::input::parse(n).filter(|&i| crate::input::exists(i))?;
-    let entry = |name: &str, dir: bool| DirEnt { name: String::from(name), dir, size: 0 };
+    let entry = |name: &str, dir: bool| DirEnt::new(name, Kind::of(dir));
     match rest {
         [] => Some(Node::Dir(alloc::vec![entry("dev", false), entry("device", true), entry("uevent", false)])),
         ["device"] if crate::input::is_virtual(index) => Some(Node::Dir(alloc::vec![entry("id", true), entry("name", false), entry("uevent", false), entry("ultar_creator", false)])),
@@ -212,10 +225,17 @@ fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
 }
 
 /// The right a write to control file `path` needs: announcing an input node again (`uevent`)
-/// belongs to looking after device nodes (the seat service); everything else is driver work.
+/// belongs to looking after device nodes (the seat service), the yes to a USB4 device to the device service;
+/// everything else is driver work.
 pub fn right_for(path: &str) -> crate::isolation::rights::Rights {
     if path == crate::crypt::CONTROL {
         crate::isolation::rights::Rights::RAW_DEVICE
+    } else if path == USB4_CONTROL {
+        crate::isolation::rights::Rights::DEVICE_CONSENT
+    } else if path == crate::crypt_laufwerk::CONTROL {
+        crate::isolation::rights::Rights::MOUNT
+    } else if path == ENERGY_CONTROL {
+        crate::isolation::rights::Rights::REBOOT
     } else if path.starts_with("/sys/class/net/") || path == WLAN_CONTROL || path == VPN_CONTROL {
         crate::isolation::rights::Rights::NET_ADMIN
     } else if path.starts_with("/sys/class/") {
@@ -412,7 +432,7 @@ fn platform_device(n: &str, rest: &[&str]) -> Option<Node> {
 /// `/sys/kernel/ultar/devices`: `bus name ids class subsystem driver state probe`, `-` for none.
 fn device_table() -> String {
     let mut s = String::new();
-    for b in DEVICES.lock().iter() {
+    for b in DEVICES.lock().iter().filter(|b| !b.gone) {
         let d = &b.dev;
         let probe = if b.driver.is_some() { "ok" } else if b.error.is_some() { "failed" } else { "none" };
         s += &format!(
@@ -451,11 +471,11 @@ fn driver_table() -> String {
 
 /// Whether the host path is a file of this tree that takes writes.
 pub fn is_control(path: &str) -> bool {
-    if path == crate::crypt::CONTROL || path == WLAN_CONTROL || path == VPN_CONTROL {
+    if [crate::crypt::CONTROL, crate::crypt_laufwerk::CONTROL, WLAN_CONTROL, VPN_CONTROL, ENERGY_CONTROL, USB4_CONTROL].contains(&path) {
         return true;
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
-        return matches!(rest.split_once('/'), Some((n, "ultar_ipv4")) if net_index(n).is_some());
+        return matches!(rest.split_once('/'), Some((n, "ultar_ipv4" | "ultar_ipv6")) if net_index(n).is_some());
     }
     if let Some(rest) = path.strip_prefix("/sys/class/input/") {
         return matches!(rest.split_once('/'), Some((n, "uevent")) if crate::input::parse(n).is_some());
@@ -470,14 +490,26 @@ pub fn write(path: &str, text: &str) -> Result<(), i64> {
     if path == crate::crypt::CONTROL {
         return crate::crypt::control(text);
     }
+    if path == crate::crypt_laufwerk::CONTROL {
+        return crate::crypt_laufwerk::control(text);
+    }
+    if path == ENERGY_CONTROL {
+        return crate::takt::control(text);
+    }
     if path == VPN_CONTROL {
         return crate::vpn::control(text).map_err(|()| -EINVAL);
     }
     if path == WLAN_CONTROL {
         return crate::drivers::iwl_ctl::control(text);
     }
+    if path == USB4_CONTROL {
+        return crate::drivers::usb4_consent::control(text, false);
+    }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
         let n = rest.split('/').next().and_then(net_index).ok_or(-ENODEV)?;
+        if rest.ends_with("/ultar_ipv6") {
+            return crate::ip6::control(n, text).map_err(|()| -EINVAL);
+        }
         return crate::net::ipv4_write(n, text).map_err(|_| -EINVAL);
     }
     if let Some(rest) = path.strip_prefix("/sys/class/input/") {

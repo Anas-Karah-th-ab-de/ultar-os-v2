@@ -1,21 +1,23 @@
-//! Matroska and WebM files (`.mkv`, `.webm`): their H.264 pictures and their text tracks. The
+//! Matroska and WebM files (`.mkv`, `.webm`): their H.264 pictures and their subtitles. The
 //! sound is read by symphonia ([`crate::audio`]), which hands out no text track and whose
 //! packets do not say what a picture needs.
 //!
 //! A file is `Segment` → `Tracks` (what is in it) and `Cluster`s (a time, then blocks: a track
 //! number, a time against the cluster's, the data). Pictures are read block by block as they
 //! are shown; moving goes over the clusters' heads to the last one before the wanted time that
-//! begins with a key picture. Text tracks need a walk over every block's head
-//! ([`text_tracks`]) – the caller does that off the window's thread.
+//! begins with a key picture. Subtitle tracks need a walk over every block's head
+//! ([`subtitle_tracks`]) – the caller does that off the window's thread.
 
 mod lines;
 
 use crate::ebml::{vint, Ebml, Element};
 use crate::h264::{H264, START};
+use crate::look::Turn;
 use crate::source::Source;
 use crate::video::VideoError;
 use crate::Picture;
-pub use lines::text_tracks;
+pub use lines::{subtitle_tracks, Subtitles};
+use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 use std::time::Duration;
 
 const EBML: u32 = 0x1A45_DFA3;
@@ -40,6 +42,11 @@ const ENCRYPTION: u32 = 0x5035;
 const VIDEO: u32 = 0xE0;
 const PIXEL_WIDTH: u32 = 0xB0;
 const PIXEL_HEIGHT: u32 = 0xBA;
+const DISPLAY_WIDTH: u32 = 0x54B0;
+const DISPLAY_HEIGHT: u32 = 0x54BA;
+const DISPLAY_UNIT: u32 = 0x54B2;
+const PROJECTION: u32 = 0x7670;
+const ROLL: u32 = 0x7675;
 const CLUSTER: u32 = 0x1F43_B675;
 const CLUSTER_TIME: u32 = 0xE7;
 const SIMPLE_BLOCK: u32 = 0xA3;
@@ -56,6 +63,8 @@ const MAX_TRACKS: usize = 64;
 const MAX_FRAME: usize = 16 << 20;
 /// Largest set of decoder parameters.
 const MAX_PRIVATE: usize = 64 << 10;
+/// Bytes read of a block of which only the beginning is wanted.
+const HEAD: usize = 512;
 
 /// Whether `source` is a Matroska or WebM file.
 pub fn is_mkv(source: &Source) -> bool {
@@ -66,7 +75,7 @@ pub fn is_mkv(source: &Source) -> bool {
 
 /// How a track's data is packed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Packed {
+pub(crate) enum Packed {
     /// As it is.
     Plain,
     /// The same first bytes were left out of every block.
@@ -86,6 +95,9 @@ struct Entry {
     language: String,
     packed: Packed,
     size: (u32, u32),
+    /// The sides the film is to be shown with, in whatever measure (0: not said).
+    shown: (u32, u32),
+    turn: Turn,
 }
 
 /// The head of a file: everything outside the clusters.
@@ -175,6 +187,8 @@ fn entry(e: &mut Ebml, track: &Element) -> Option<Entry> {
         language: String::new(),
         packed: Packed::Plain,
         size: (0, 0),
+        shown: (0, 0),
+        turn: Turn::default(),
     };
     for i in e.children(track, MAX_PARTS) {
         match i.id {
@@ -188,18 +202,8 @@ fn entry(e: &mut Ebml, track: &Element) -> Option<Entry> {
             }
             ENCODINGS => t.packed = packed(e, &i),
             VIDEO => {
-                for v in e.children(&i, MAX_PARTS) {
-                    let n = || u32::try_from(v.to - v.from).unwrap_or(9);
-                    if n() <= 8 && matches!(v.id, PIXEL_WIDTH | PIXEL_HEIGHT) {
-                        let side = e.uint(&v).and_then(|s| u32::try_from(s).ok());
-                        let side = side.unwrap_or(0);
-                        if v.id == PIXEL_WIDTH {
-                            t.size.0 = side;
-                        } else {
-                            t.size.1 = side;
-                        }
-                    }
-                }
+                (t.size, t.shown) = sides(e, &i);
+                t.turn = turn(e, &i).unwrap_or_default();
             }
             _ => {}
         }
@@ -209,6 +213,43 @@ fn entry(e: &mut Ebml, track: &Element) -> Option<Entry> {
         t.language = "eng".to_owned();
     }
     (t.number > 0).then_some(t)
+}
+
+/// How many points a film has, and the sides it is to be shown with (0: not said).
+fn sides(e: &mut Ebml, video: &Element) -> ((u32, u32), (u32, u32)) {
+    /// "The unit is not known."
+    const UNKNOWN: u32 = 4;
+    let (mut size, mut shown, mut unit) = ((0, 0), (0, 0), 0);
+    for v in e.children(video, MAX_PARTS) {
+        let place = match v.id {
+            PIXEL_WIDTH => &mut size.0,
+            PIXEL_HEIGHT => &mut size.1,
+            DISPLAY_WIDTH => &mut shown.0,
+            DISPLAY_HEIGHT => &mut shown.1,
+            DISPLAY_UNIT => &mut unit,
+            _ => continue,
+        };
+        let number = Some(&v).filter(|v| v.to - v.from <= 8);
+        let number = number.and_then(|v| e.uint(v));
+        *place = number.and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+    }
+    let shown = match (unit, shown) {
+        (UNKNOWN, _) => (0, 0),
+        // in points, and one side alone: the other is that of the points
+        (0, (w @ 1.., 0)) => (w, size.1),
+        (0, (0, h @ 1..)) => (size.0, h),
+        _ => shown,
+    };
+    (size, shown)
+}
+
+/// How the film is to be turned (`ProjectionPoseRoll`, against the clock).
+fn turn(e: &mut Ebml, video: &Element) -> Option<Turn> {
+    let inside = e.children(video, MAX_PARTS);
+    let projection = inside.iter().find(|i| i.id == PROJECTION)?;
+    let inside = e.children(projection, MAX_PARTS);
+    let roll = inside.iter().find(|i| i.id == ROLL)?;
+    Some(Turn::against_the_clock(float(&e.bytes(roll, 8)?)?))
 }
 
 fn packed(e: &mut Ebml, encodings: &Element) -> Packed {
@@ -244,18 +285,32 @@ fn packed(e: &mut Ebml, encodings: &Element) -> Packed {
     out
 }
 
+/// What comes out of the zlib data `data`, at most `max` bytes; `Err`: what came out before it
+/// broke off. Both cost work: `None` when `e` has none left.
+fn unpack(e: &Ebml, data: &[u8], max: usize) -> Option<Result<Vec<u8>, Vec<u8>>> {
+    let out = decompress_to_vec_zlib_with_limit(data, max).map_err(|cut| cut.output);
+    let made = out.as_ref().map_or_else(Vec::len, Vec::len);
+    e.unpacked(made).then_some(out)
+}
+
 impl Packed {
-    fn open(&self, data: Vec<u8>, max: usize) -> Option<Vec<u8>> {
+    /// The beginning of what lies packed from `from` to `to`: some 64 bytes, or fewer.
+    pub(crate) fn start(&self, e: &mut Ebml, (from, to): (u64, u64)) -> Option<Vec<u8>> {
+        let part = (from, to.min(from.saturating_add(HEAD as u64)));
+        if *self != Packed::Zlib {
+            return self.read(e, part, HEAD);
+        }
+        let data = e.range(part.0, part.1, HEAD)?;
+        Some(unpack(e, &data, 64)?.unwrap_or_else(|some| some))
+    }
+
+    /// What lies packed from `from` to `to`, when it is at most `max` bytes packed and unpacked.
+    pub(crate) fn read(&self, e: &mut Ebml, (from, to): (u64, u64), max: usize) -> Option<Vec<u8>> {
+        let data = e.range(from, to, max)?;
         match self {
             Packed::Plain => Some(data),
-            Packed::Stripped(first) => {
-                let mut whole = first.clone();
-                whole.extend(data);
-                Some(whole)
-            }
-            Packed::Zlib => {
-                miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, max).ok()
-            }
+            Packed::Stripped(first) => Some([first.as_slice(), &data].concat()),
+            Packed::Zlib => unpack(e, &data, max)?.ok(),
             Packed::Unknown => None,
         }
     }
@@ -413,11 +468,14 @@ impl MkvVideo {
             return Err(VideoError::Codec(codec_name(&track.codec)));
         }
         let (header, length) = parameters(&track.private).ok_or(VideoError::Decoder)?;
+        let mut decoder = H264::new(header, length)?;
+        decoder.look.shown_as(track.size, track.shown);
+        decoder.look.turn = track.turn;
         Ok(MkvVideo {
             walk: Walk::new(e, &head),
             head,
             track,
-            decoder: H264::new(header, length)?,
+            decoder,
             keyed: false,
         })
     }
@@ -480,9 +538,8 @@ impl MkvVideo {
             if !self.keyed {
                 continue;
             }
-            let data = self.walk.e.range(b.from, b.to, MAX_FRAME);
-            let data = data.and_then(|d| self.track.packed.open(d, MAX_FRAME));
-            let Some(data) = data else {
+            let (packed, place) = (&self.track.packed, (b.from, b.to));
+            let Some(data) = packed.read(&mut self.walk.e, place, MAX_FRAME) else {
                 continue;
             };
             let at = self.head.time(b.ticks);
@@ -496,4 +553,4 @@ impl MkvVideo {
 
 #[cfg(test)]
 #[path = "mkv_tests.rs"]
-mod tests;
+pub(crate) mod tests;

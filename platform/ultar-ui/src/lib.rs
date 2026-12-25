@@ -19,6 +19,7 @@ pub mod audit;
 pub mod canvas;
 pub mod color;
 pub mod event;
+pub mod finger;
 pub mod geom;
 pub mod icon;
 pub mod layout;

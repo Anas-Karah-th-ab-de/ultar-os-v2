@@ -1,0 +1,198 @@
+# Bilder, Medien, Büro, Drucken: 9.7a, 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
+== vor Anmelden, Prüfdateien hinlegen
+anmelden
+lege kern-test/geraet-medien.sh geraet-oberflaeche/proben medien
+root? geraet-medien: bereit :: cd /data/ultar/entwickler-heim/medien && sh geraet-medien.sh weg; sh geraet-medien.sh vor
+foto schreibtisch
+== 9.7a Text im Bild lesen
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste t
+warte Zeilen erkannt :: 25
+da 4 Zeilen erkannt
+da Alles kopieren
+foto text
+root? OK +9\.7a Text im Bild gelesen: 4 Zeilen :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 9.7c Film mit Ton und Untertiteln
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf film
+warte Untertitel als Bild :: 8
+foto film
+pause 9
+root? OK +9\.7a Film bis zum Ende :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 9.12 Zuschneiden, Speichern, Diaschau, Hintergrund
+root rm -f /data/ultar/areas/media-pictures/Ultar-Textprobe\ *
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste c
+warte Ganzes Bild
+ziehe 0.6920 0.7420 0.5000 0.5500 900
+pause 2
+foto rahmen
+taste enter
+weg Ganzes Bild
+taste strg+s
+warte Datei speichern
+foto speichern
+# (die Eingabetaste reicht erst ab 8a871943f)
+klick =Speichern
+weg Datei speichern
+root? OK +9\.12 Zuschnitt als neue Datei :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+klick Ultar-Textprobe
+taste f5
+pause 2
+foto diaschau
+# zwei Bilder im Ordner, 5 s je Bild: das Original hat „Vielen Dank“, der Zuschnitt nicht (eine Minute Zeit: dauert ein Blick selbst
+# 5 s, trifft er sonst jedes Mal dasselbe Bild)
+warte Vielen Dank :: 60
+weg Vielen Dank :: 60
+# ganzer Bildschirm heißt: ohne die Leiste (ab 60768c232)
+fehlt Suchen
+foto diaschau-weiter
+taste esc
+pause 1
+klick Mehr
+warte Als Hintergrund
+foto mehr
+klick Als Hintergrund
+warte Das Bild ist jetzt der Hintergrund
+taste super+d
+pause 1
+foto hintergrund
+root? OK +9\.12 eigenes Bild als Hintergrund :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode
+== 9.14 Zeiten von Dokument und Tabelle (112 Seiten Text, 100 000 Zeilen)
+# Die zwei Messprogramme (tools/kern-test/buero-zeit.sh proben) vorher nach /data/ultar/entwickler-heim/zeit legen; daneben nichts anderes laufen
+# lassen. Die Vorgaben gelten für das Gerät: In einer VM auf einem ausgelasteten Rechner belegt der Lauf nur, dass die Messung geht.
+root! cp /data/ultar/entwickler-heim/zeit/zeit-* /data/ultar/entwickler-heim/medien/proben/
+root? GERAET-MEDIEN: ZEITEN OK :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh zeit
+== 11.4 Word, Excel, PowerPoint: öffnen, ändern, speichern; Ablehnung
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf word
+warte Hier steht der alte Text :: 60
+foto word
+klick Hier steht der alte Text
+taste strg+ende
+text  Ultar war hier
+taste strg+s
+pause 3
+foto word-danach
+root? OK +11\.4 Word :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+taste alt+f4
+weg Ultar-Wordprobe
+== 11.4x Excel
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf excel
+warte Ultar-Excelprobe.xlsx :: 60
+warte Miete :: 30
+foto excel
+klick 700
+text 4711
+taste enter
+taste strg+s
+pause 3
+# B4 rechnet auf 4796 um (kleine Schrift: das Bild zeigt es, die gespeicherte Datei prüft geraet-medien.sh)
+foto excel-danach
+root? OK +11\.4 Excel :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+taste alt+f4
+weg Ultar-Excelprobe
+== 11.4p PowerPoint
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf powerpoint
+warte Ultar-Powerpointprobe.pptx :: 60
+warte Hier steht der alte Text :: 30
+foto powerpoint
+klick Hier steht der alte Text #2
+pause 1
+foto klick
+taste strg+ende
+text  Ultar war hier
+pause 1
+taste strg+s
+pause 3
+foto powerpoint-danach
+root? OK +11\.4 PowerPoint :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+taste alt+f4
+weg Ultar-Powerpointprobe
+== 11.4a Ablehnung
+root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf ablehnen
+warte Ultar Office kann diese Datei nicht :: 20
+foto ablehnung
+root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 11.20 Drucken auf den Ersatzdrucker: hinzufügen, 2 Exemplare, Seiten 1-2, beidseitig, schwarzweiß
+# Vorher auf einem anderen Rechner im selben Netz: python3 tools/druck/ersatzdrucker.py --ordner druck; seine Adresse <IP>:8631 am Gerät nach
+# /data/ultar/entwickler-heim/drucker schreiben (fehlt die Datei: 10.0.2.2:8631, der Rechner, auf dem die Probe-VM läuft).
+# Findet das Gerät ihn von selbst (in der VM nicht, dort kommt keine Rundfrage hinaus), steht er schon im Dialog: das Bild „dialog“ zeigt es.
+merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+root? Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
+# ein Drucker aus einem früheren Lauf: der Dienst ruht sonst, also anhalten und seine Liste leeren
+root killall ultar-printd 2>/dev/null; sleep 1; rm -f /data/ultar/print/printers2.state; true
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
+warte Ultar-Druckprobe.txt :: 20
+klick Neu @60,60
+taste strg+p
+warte Adresse des Druckers :: 30
+foto dialog
+klick Adresse des Druckers @0,30
+text {drucker}
+taste enter
+warte möchte den Drucker :: 20
+foto drucker-hinzufuegen
+klick =Hinzufügen
+weg möchte den Drucker
+warte Exemplare :: 20
+root? ipps:// :: cat /data/ultar/print/printers2.state
+klick Exemplare @156,0
+klick Seiten #-1 @120,0
+klick Auswahl
+klick Seiten, zum Beispiel @0,30
+text 1-2
+klick Beidseitig @200,0
+klick An der langen Kante
+klick =Farbe @150,0
+klick Schwarzwei
+pause 1
+foto eingestellt
+klick =Drucken #-1
+warte Texteditor möchte :: 30
+da Seiten: 2, Exemplare: 2
+foto systemdialog
+klick =Drucken #-1
+weg Texteditor möchte
+warte An den Drucker gesendet :: 30
+foto gesendet
+root? OK – „Ultar-Druckprobe.txt“, application/pdf, .*; verschlüsselt, 2 Exemplare, Seiten 1-2, two-sided-long-edge, monochrome :: wget -T 5 -q -O - http://{drucker}/stand
+== 11.20b Zweiter Auftrag: ein Bild aus „Bilder“ (der Drucker ist schon da)
+merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste strg+p
+warte Exemplare :: 30
+foto bild
+klick =Drucken #-1
+warte Bilder möchte :: 30
+klick =Drucken #-1
+# (die Meldung „An den Drucker gesendet“ steht nur kurz im Fenster: das Bild fängt sie, das Urteil spricht der Drucker)
+pause 1
+foto gesendet
+root? OK – „Ultar-Textprobe.png“, application/pdf, .*; verschlüsselt, 1 Exemplare, Seiten alle :: for i in 1 2 3 4 5 6 7 8; do wget -T 5 -q -O - http://{drucker}/stand | grep Textprobe && break; sleep 2; done
+== 11.20k Der Drucker weist sich anders aus als beim Hinzufügen: nichts geht hinaus, bevor die Person entscheidet
+merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+merke vorher (\d+) Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
+root? OK :: wget -T 5 -q -O - http://{drucker}/anderer-schluessel
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
+warte Ultar-Druckprobe.txt :: 20
+klick Neu @60,60
+taste strg+p
+warte Exemplare :: 30
+klick =Drucken #-1
+warte Texteditor möchte :: 30
+klick =Drucken #-1
+warte weist sich anders aus :: 30
+foto anderer-schluessel
+klick =Abbrechen #-1
+warte Nicht gedruckt :: 20
+foto nicht-gedruckt
+root? ^{vorher} Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
+== weg Aufräumen
+root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh weg
+root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode

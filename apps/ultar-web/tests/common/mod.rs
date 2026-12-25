@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use ultar_ui::audit::{self, Problem};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -71,6 +72,34 @@ pub fn browser_with_profile(name: &str, files: Files) -> (Browser<TestEngine>, P
     )
     .unwrap();
     (b, paths)
+}
+
+/// Every text of the window, in its language.
+pub fn texts<E: WebEngine>(b: &mut Browser<E>) -> Vec<String> {
+    let tree = b.ui_mut().a11y_tree();
+    let tr = b.ui().translator();
+    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
+    let said = said.flatten().map(|l| l.resolve(tr).into_owned());
+    said.collect()
+}
+
+/// The window says the text `key`.
+pub fn says<E: WebEngine>(b: &mut Browser<E>, key: &str) -> bool {
+    let wanted = b.ui().translator().t(key).into_owned();
+    texts(b).iter().any(|t| t.contains(&wanted))
+}
+
+/// Nothing the window shows is cut; with `ULTAR_TAFELN=<dir>` it is written as a picture.
+pub fn nothing_cut(b: &mut Browser<TestEngine>, name: &str) {
+    let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(b.ui_mut()).unwrap());
+    let problems = audit::problems(&drawn);
+    let cut = |p: &&Problem| matches!(p, Problem::Cut { .. });
+    let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
+    assert!(cut.is_empty(), "{name}: {cut:?}");
+    if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
+        std::fs::write(Path::new(&dir).join(format!("{name}.png")), png.unwrap()).unwrap();
+    }
 }
 
 pub fn center(b: &mut Browser<TestEngine>, node: NodeId) -> Point {
@@ -156,12 +185,19 @@ pub fn open<E: WebEngine>(b: &mut Browser<E>, url: &str) {
 #[derive(Clone, Default)]
 pub struct Dialog {
     pub asked: Rc<RefCell<Vec<(String, ultar_web::engine::PermissionKind)>>>,
+    /// The devices of the home network it was asked about.
+    pub homes: Rc<RefCell<Vec<String>>>,
     pub next: Rc<RefCell<Option<ultar_web::app::SystemAnswer>>>,
 }
 
 impl ultar_web::app::Asker for Dialog {
     fn start(&mut self, host: &str, kind: ultar_web::engine::PermissionKind) -> bool {
         self.asked.borrow_mut().push((host.to_owned(), kind));
+        true
+    }
+
+    fn start_home(&mut self, device: &str) -> bool {
+        self.homes.borrow_mut().push(device.to_owned());
         true
     }
 

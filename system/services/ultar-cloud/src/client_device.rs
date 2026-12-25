@@ -1,4 +1,4 @@
-//! Device identity calls of the cloud client (`docs/DEVICE-IDENTITY.md` §5): registration with
+//! Device identity calls of the cloud client (`docs/archiv/DEVICE-IDENTITY.md` §5): registration with
 //! proof of possession, device tokens, the device list, rename, remove, replace, recovery of a
 //! lost device, the upgrade of an earlier registration, password change.
 //!
@@ -125,7 +125,7 @@ pub struct DeviceEvent {
     pub at: i64,
 }
 
-/// A command of the company portal for this device (`docs/PORTAL-KONTO.md` §Geräte steuern).
+/// A command of the company portal for this device (`docs/archiv/PORTAL-KONTO.md` §Geräte steuern).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct PortalCommand {
     /// Id at the server (for the report).
@@ -469,6 +469,15 @@ impl Client {
         self.as_device(key)?
             .post("/v1/device/recover/cancel", &json!({}))
             .map(|_| ())
+    }
+
+    /// Ends the session of this client's token: an account token alone, a device token with every
+    /// other of its device (which gets a new one with its key). The account's other sessions
+    /// go on.
+    pub fn end_session(&self) -> Result<(), CloudError> {
+        self.require_token()?;
+        let ended = self.post("/v1/account/session/end", &json!({}));
+        ended.map(|_| ())
     }
 
     /// Changes the account password; returns the new account token. All earlier tokens of the

@@ -1,5 +1,5 @@
 //! Rights of app user ids, from the file the app launcher writes
-//! (`ultar-launcher`, `docs/integration/ultar-launcher.md`).
+//! (`ultar-launcher`, `docs/archiv/integration/ultar-launcher.md`).
 //!
 //! Every app runs as its own user id from the launcher's range, so the
 //! per-uid limits of the compositor are per app (findings N7/K9), and the
@@ -192,7 +192,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("apps.toml");
         let all = "ui.shell,ui.input-method,ui.lock-screen,ui.capture,ui.overlay,ui.system-dialog,\
-                   ui.output-config,ui.call-screen,ui.client-header,ui.clipboard-bridge";
+                   ui.output-config,ui.call-screen,ui.client-header,ui.clipboard-bridge,\
+                   ui.clipboard-history,ui.remote-input,ui.screen-reader,ui.sight";
         std::fs::write(&file, format!("20003 = \"{all}\"\n")).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
         let me = std::fs::metadata(&file).unwrap().uid();
@@ -208,6 +209,10 @@ mod tests {
             Rights::OUTPUT_CONFIG,
             Rights::CALL_SCREEN,
             Rights::CLIPBOARD_BRIDGE,
+            Rights::CLIPBOARD_HISTORY,
+            Rights::REMOTE_INPUT,
+            Rights::SCREEN_READER,
+            Rights::SIGHT,
         ] {
             assert!(!apps.rights_of(20003).contains(system));
         }

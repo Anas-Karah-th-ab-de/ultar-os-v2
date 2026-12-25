@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::launcher::{AppStatus, Install, InstanceState, List};
+use ultar_bus::messages::launcher::{AppStatus, Install, InstanceState, List, Role, Start};
 use ultar_bus::messages::mesh::{
     HandoffAnswer, HandoffIncoming, MeshState, PairBegin, PairJoin, Peer, SetEnabled,
 };
@@ -17,13 +17,14 @@ use ultar_svckit::testkit::{is_root, wait_until, Daemon, WAIT};
 /// The bus policy of the image.
 const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 
-const IDENTITIES: [&str; 6] = [
+const IDENTITIES: [&str; 7] = [
     "system.launcher",
     "system.mesh",
     "system.shell",
     "system.admin",
     "app.files",
     "app.editor",
+    "app.browser",
 ];
 
 pub struct Device {
@@ -31,14 +32,20 @@ pub struct Device {
     pub shell: Client,
     pub files: Client,
     pub editor: Client,
+    pub browser: Client,
     admin: Client,
     launcher: Option<Daemon>,
     _mesh: Daemon,
     broker: Option<Broker>,
 }
 
-/// `ultar-launcher`, built next to this test's own programs.
-fn launcher_program() -> PathBuf {
+/// The program `name`: next to this test's own programs, where the launcher is built first; on a
+/// device, where nothing is built, in the folder `ULTAR_TEST_PROGRAMS` names – the programs of the
+/// image (`tools/kern-test/geraet-verbund.sh`).
+fn program(name: &str) -> PathBuf {
+    if let Some(folder) = std::env::var_os("ULTAR_TEST_PROGRAMS") {
+        return Path::new(&folder).join(name);
+    }
     static BUILT: std::sync::Once = std::sync::Once::new();
     BUILT.call_once(|| {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -48,7 +55,7 @@ fn launcher_program() -> PathBuf {
             .expect("cargo runs");
         assert!(status.success(), "ultar-launcher builds");
     });
-    Path::new(env!("CARGO_BIN_EXE_ultar-mesh")).with_file_name("ultar-launcher")
+    Path::new(env!("CARGO_BIN_EXE_ultar-mesh")).with_file_name(name)
 }
 
 /// Calls as soon as the service is on the bus.
@@ -123,6 +130,7 @@ impl Device {
             shell: client("system.shell"),
             files: client("app.files"),
             editor: client("app.editor"),
+            browser: client("app.browser"),
             admin: client("system.admin"),
             launcher: None,
             _mesh: mesh,
@@ -136,7 +144,7 @@ impl Device {
     /// Starts the launcher; one that runs is ended hard first, like a crash.
     pub fn start_launcher(&mut self) {
         drop(self.launcher.take());
-        let mut command = Command::new(launcher_program());
+        let mut command = Command::new(program("ultar-launcher"));
         command.arg("--config").arg(self.dir.join("launcher.toml"));
         if is_root() {
             command.arg("--allow-root");
@@ -154,9 +162,15 @@ impl Device {
         );
     }
 
-    /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
-    /// its own folder: as root it runs in a real cell and reaches nothing else.
+    /// Installs `app`, which opens files in one window.
     pub fn install(&self, app: &str) {
+        self.install_with(app, "schemes = [\"files\"]\n");
+    }
+
+    /// Installs `app`, a signed package whose window writes the address it opens to `opened` in
+    /// its own folder: as root it runs in a real cell and reaches nothing else. `open`: what its
+    /// manifest says about opening.
+    pub fn install_with(&self, app: &str, open: &str) {
         let (private, public) = ultar_pkg::keygen();
         let key = self.dir.join(format!("keys/system/{app}.ed25519"));
         std::fs::write(key, public).unwrap();
@@ -166,7 +180,7 @@ impl Device {
         );
         let text = format!(
             "id = \"{app}\"\nversion = \"1.0.0\"\nkind = \"native\"\nname = \"app.{app}.name\"\n\
-             exec = \"/bin/sh\"\nargs = [\"-c\", \"{run}\"]\n[open]\nschemes = [\"files\"]\n"
+             exec = \"/bin/sh\"\nargs = [\"-c\", \"{run}\"]\n[open]\n{open}"
         );
         let manifest = self.dir.join(format!("{app}.toml"));
         std::fs::write(&manifest, text).unwrap();
@@ -177,6 +191,19 @@ impl Device {
         ultar_pkg::pack_and_sign(&manifest, &source, &package, &private).unwrap();
         let package = package.display().to_string();
         call(&self.admin, &Install { package }).unwrap();
+    }
+
+    /// The person of this device starts `app`, which is to open `uri`.
+    pub fn start(&self, app: &str, uri: Option<&str>) {
+        let start = Start {
+            app: app.to_owned(),
+            role: Role::Ui,
+            activation_token: None,
+            uri: uri.map(str::to_owned),
+            new_window: false,
+        };
+        let reply = call(&self.shell, &start).unwrap();
+        assert_eq!(reply.opened, uri.is_some(), "{app}");
     }
 
     fn app(&self, app: &str) -> Option<AppStatus> {
@@ -195,11 +222,17 @@ impl Device {
             }),
             "{app} was not opened"
         );
-        let status = self.app(app).unwrap();
         let runs = |i: &ultar_bus::messages::launcher::InstanceStatus| {
             i.state == InstanceState::Running && i.pid > 0
         };
-        assert!(status.instances.iter().any(runs), "{status:?}");
+        let mut status = None;
+        assert!(
+            wait_until(WAIT, || {
+                status = self.app(app);
+                status.iter().any(|s| s.instances.iter().any(runs))
+            }),
+            "{status:?}"
+        );
         uri
     }
 
@@ -267,8 +300,8 @@ fn start_mesh(dir: &Path, name: &str, port: u16, peer: Option<u16>) -> Daemon {
     for sub in ["mesh/state", "mesh/inbox"] {
         folder(&dir.join(sub), 0o700);
     }
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ultar-mesh"));
-    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/integration/ultar-mesh.md
+    let mut command = Command::new(program("ultar-mesh"));
+    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/archiv/integration/ultar-mesh.md
     // says it is switched on
     command
         .arg("--bus")

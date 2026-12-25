@@ -70,6 +70,8 @@ pub struct FakePlaces {
     pub unlock_answer: u64,
     /// The shares.
     pub shares: Vec<Share>,
+    /// When a share is made (seconds since 1970).
+    pub now: i64,
     /// `(device, path, items)` a device shares.
     pub peers: Vec<(String, Vec<String>, Vec<Listed>)>,
     /// `(device, path)` of every fetch.
@@ -147,13 +149,25 @@ impl PlacesPort for FakePlaces {
 
     fn share(&mut self, place: &str, target: &str) {
         let id = format!("{:016x}", self.shares.len() + 1);
-        self.shares.push(Share {
-            id: id.clone(),
-            place: place.to_owned(),
-            folder: !place.contains('.'),
-            target: target.to_owned(),
-            since: 0,
-        });
+        let now = self.now;
+        let same = |s: &&mut Share| s.place == place && s.target == target;
+        // the same once more: the copy is made anew, the share stays one (as the launcher does)
+        let id = match self.shares.iter_mut().find(same) {
+            Some(known) => {
+                known.since = now;
+                known.id.clone()
+            }
+            None => {
+                self.shares.push(Share {
+                    id: id.clone(),
+                    place: place.to_owned(),
+                    folder: !place.contains('.'),
+                    target: target.to_owned(),
+                    since: now,
+                });
+                id
+            }
+        };
         self.events.push(PlacesEvent::Shared(Ok(id)));
     }
 
@@ -188,15 +202,19 @@ impl PlacesPort for FakePlaces {
 /// The broker and the mesh over the bus.
 pub struct BusPlaces {
     bus: Client,
+    /// Asks the window for a token for the person's double click.
+    buy: Box<dyn FnMut() -> Option<u64>>,
     tx: Sender<PlacesEvent>,
     rx: Receiver<PlacesEvent>,
 }
 
 impl BusPlaces {
-    /// Over `bus`.
-    pub fn new(bus: Client) -> Self {
+    /// Over `bus`; what a fetched file opens in comes up with the token `buy` gives (`None`:
+    /// refused, it opens inactive).
+    pub fn new(bus: Client, buy: impl FnMut() -> Option<u64> + 'static) -> Self {
         let (tx, rx) = channel();
-        Self { bus, tx, rx }
+        let buy = Box::new(buy);
+        Self { bus, buy, tx, rx }
     }
 }
 
@@ -316,6 +334,7 @@ impl PlacesPort for BusPlaces {
         let call = ultar_bus::messages::mesh_browse::PeerFetch {
             device: device.to_owned(),
             path: path.to_vec(),
+            activation_token: (self.buy)(),
         };
         self.bus
             .call(&call, super::bus::TIMEOUT)

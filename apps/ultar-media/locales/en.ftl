@@ -13,6 +13,8 @@ media.count = {index} of {count}
 media.loading = Opening …
 media.empty.title = Nothing to play
 media.empty.message = Open a sound or video file from “Files”.
+media.empty.choose = Open a sound or video file – here or from “Files”.
+media.open = Open…
 media.error.title = This file cannot be played
 media.error.missing = The file no longer exists.
 media.error.denied = You do not have permission for this file.
@@ -33,7 +35,10 @@ media.list.choose = Play list
 media.list.folder = This folder
 media.list.save = Save list
 media.list.base = List
-media.list.count = {count} files
+media.list.count = { $count ->
+    [one] One file
+   *[other] { $count } files
+}
 media.shuffle.on = Random order: on
 media.shuffle.off = Random order: off
 media.repeat.off = Repeat: off

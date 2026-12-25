@@ -149,12 +149,12 @@ fn status_bar(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), Ui
                     .message(k("app.settings.account.link_required.sub")),
             ),
             Phase::Locked => {
-                let m = st.locked_minutes.to_string();
-                Some(
-                    InfoBar::new(Tone::Danger, k("app.settings.account.locked")).message(
-                        Label::key_with("app.settings.account.locked.sub", &[("n", &m)]),
-                    ),
-                )
+                let minutes = Label::key_count(
+                    "app.settings.account.locked.sub",
+                    "n",
+                    st.locked_minutes.into(),
+                );
+                Some(InfoBar::new(Tone::Danger, k("app.settings.account.locked")).message(minutes))
             }
             _ => st.error.as_ref().map(|e| {
                 let reason = crate::i18n::label(e, cx.tr);
@@ -341,7 +341,7 @@ fn paid_label(cx: &Cx<'_>, st: &AccountState, feature: &str) -> Label {
         i64::try_from(until)
             .ok()
             .and_then(|s| ultar_i18n::Date::from_unix_seconds(s, 0).ok())
-            .map(|d| ultar_i18n::datefmt::format_date_numeric(d, cx.tr))
+            .map(|d| ultar_i18n::session::date(d, cx.tr))
             .unwrap_or_default()
     };
     match st.features.iter().find(|f| f.feature == feature) {

@@ -8,16 +8,21 @@ use crate::manifest::Restart;
 use crate::open::Opening;
 use crate::plan::{self, Prepared};
 use crate::policy::{History, Next};
+use crate::relay;
 use crate::spawn::{self, Events, Handshake, START_DEADLINE};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{ARRIVES, CHANNEL_ENV};
 use ultar_bus::messages::foreign::AndroidLine;
 use ultar_bus::messages::launcher::{
     Exit, InstanceState, InstanceStatus, Role, StartReply, StopReply,
 };
 use ultar_service::log::output::Stream;
 use ultar_service::log::{Level, Record};
-use ultar_sys::cell::{send_signal, StopSignal};
+
+mod stop;
+
+pub(crate) use stop::{Leave, SAVING};
 
 /// Key of an instance.
 pub(crate) type Key = (AppId, Role);
@@ -41,21 +46,20 @@ pub(crate) struct Instance {
     /// The memory group of this instance's role, below the app's group
     /// (`apps/<app>/<role>`; the last resort of a stop).
     pub(crate) group: Option<std::path::PathBuf>,
-    /// Steps of a stop taken: 0 `SIGTERM`, 1 end the cell, 2 hard end.
-    pub(crate) escalated: u8,
+    /// Its stop.
+    pub(crate) leave: Leave,
     /// When the run began (the restart rules count short runs).
     pub(crate) started: Instant,
     pub(crate) generation: u64,
     pub(crate) ends: Ends,
     pub(crate) history: History,
-    pub(crate) requested: bool,
     /// Stopped to start again at once: the app was updated while this run held the version
     /// before (a background service, OFFEN-PLAN 2.14).
     pub(crate) renew: bool,
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
     /// Where further windows are asked for, while the cell takes them ([`crate::cell::more`]).
-    pub(crate) more: Option<std::os::unix::net::UnixStream>,
+    pub(crate) more: Option<crate::open::Further>,
     /// The light sleep of this run (`crate::sleep`).
     pub(crate) nap: crate::sleep::Nap,
 }
@@ -67,12 +71,11 @@ impl Instance {
             pid: 0,
             helper: 0,
             group: None,
-            escalated: 0,
+            leave: Leave::default(),
             started: Instant::now(),
             generation,
             ends: Ends::default(),
             history: History::default(),
-            requested: false,
             renew: false,
             deadline: None,
             restart,
@@ -90,62 +93,6 @@ impl Instance {
             last_exit: self.ends.last,
         }
     }
-
-    /// Asks the instance to end (`hard`: the whole cell at once). Only
-    /// stage 1 is signalled; it passes the request on.
-    pub(crate) fn stop(&mut self, hard: bool, grace: Duration, now: Instant) -> bool {
-        match self.state {
-            InstanceState::Starting | InstanceState::Running | InstanceState::Stopping => {
-                // a held cell takes no signal: it goes on first
-                self.nap.rouse(now);
-                self.requested = true;
-                if self.helper != 0 {
-                    let signal = if hard {
-                        StopSignal::KillRequest
-                    } else {
-                        StopSignal::Terminate
-                    };
-                    let _ = send_signal(self.helper, signal);
-                }
-                if hard {
-                    self.escalated = self.escalated.max(1);
-                }
-                if self.state != InstanceState::Stopping || hard {
-                    self.deadline = Some(now + grace);
-                }
-                self.state = InstanceState::Stopping;
-                true
-            }
-            InstanceState::Backoff => {
-                self.state = InstanceState::Stopped;
-                self.deadline = None;
-                false
-            }
-            _ => false,
-        }
-    }
-
-    /// The next step of a stop whose deadline passed: end the cell, then
-    /// end stage 1. At the hard end it returns the role's memory group,
-    /// which the caller empties once it let go of the launcher's lock
-    /// ([`crate::cleanup::end_group`] waits; review R2-3).
-    pub(crate) fn escalate(&mut self, grace: Duration, now: Instant) -> Option<std::path::PathBuf> {
-        self.nap.rouse(now);
-        if self.escalated == 0 {
-            self.escalated = 1;
-            self.deadline = Some(now + grace);
-            if self.helper != 0 {
-                let _ = send_signal(self.helper, StopSignal::KillRequest);
-            }
-            return None;
-        }
-        self.escalated = 2;
-        self.deadline = None;
-        if self.helper != 0 {
-            let _ = send_signal(self.helper, StopSignal::Kill);
-        }
-        self.group.clone()
-    }
 }
 
 /// Reports of one watched instance.
@@ -156,6 +103,8 @@ struct Watcher {
     log_name: String,
     /// A line of the app is with the service for apps from other systems right now.
     relaying: Arc<std::sync::atomic::AtomicBool>,
+    /// The runtime of an Android app said that the app's memory is used up.
+    memory_out: std::sync::atomic::AtomicBool,
 }
 
 /// Longest wait for the answer to an Android app's line: the person may be asked in the
@@ -164,23 +113,10 @@ const RELAY_WAIT: Duration = Duration::from_secs(62);
 /// Longest wait for telling the service that an Android app ended.
 const ENDED_WAIT: Duration = Duration::from_secs(2);
 
-/// Whether the lines of the app `key` are passed on: the UI of an Android app, which the
-/// service for apps from other systems registered under `foreign.apk-…`.
-pub(crate) fn relays(key: &Key) -> bool {
-    key.1 == Role::Ui && key.0.as_str().starts_with("foreign.apk-")
-}
-
-fn relay_line_ok(line: &str) -> bool {
-    line.len() <= ultar_bus::messages::foreign::MAX_ANDROID_LINE
-        && line.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
-        // `ended` is the launcher's own word, never an app's
-        && line != "ended"
-}
-
 impl Events for Watcher {
     fn relay(&self, line: &str, back: &spawn::Back) {
         use std::sync::atomic::Ordering;
-        if !relay_line_ok(line) || self.relaying.swap(true, Ordering::SeqCst) {
+        if !relay::line_ok(line) || self.relaying.swap(true, Ordering::SeqCst) {
             // one line at a time: an app cannot queue questions to the person
             return back.write("error");
         }
@@ -208,23 +144,35 @@ impl Events for Watcher {
     }
 
     fn line(&self, stream: Stream, text: &str) {
+        if relay::relays(&self.key) && relay::memory_out(text) {
+            self.memory_out
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         let mut output = lock(&self.launcher.output);
         output.push(&self.log_name, stream, text);
         output.pump(Instant::now());
     }
 
     fn ended(&self, exit: Exit) {
-        if relays(&self.key) {
+        if relay::relays(&self.key) {
             // "this time only" and the app's notifications end with the app
+            let memory_out = self.memory_out.load(std::sync::atomic::Ordering::SeqCst);
+            let line = relay::ended_line(memory_out, exit);
+            if line == relay::ENDED_MEMORY {
+                self.launcher.told_elsewhere(&self.key);
+            }
             let call = AndroidLine {
                 id: self.key.0.as_str().to_owned(),
-                line: "ended".to_owned(),
+                line: line.to_owned(),
             };
             if let Some(client) = lock(&self.launcher.bus).clone() {
                 let _ = client.call(&call, ENDED_WAIT);
             }
         }
         self.launcher.ended(&self.key, self.generation, exit);
+        if crate::cellfiles::has_channel(&self.key) {
+            self.launcher.tell_unsaved_aside(&self.key.0);
+        }
     }
 }
 
@@ -266,6 +214,21 @@ impl Core {
         }
     }
 
+    /// Whether anything of the app `id` starts at all now.
+    fn starts_now(&self, id: &AppId) -> Result<(), LaunchError> {
+        if self.stopping {
+            return Err(LaunchError::ShuttingDown);
+        }
+        // nobody in front: what lies in place is somebody else's
+        if !self.people.may_start() {
+            return Err(LaunchError::Nobody);
+        }
+        if self.removing.contains(id) {
+            return Err(LaunchError::Busy);
+        }
+        Ok(())
+    }
+
     /// Reserves the instance `key` for a start; `Err(Some(reply))`: it runs.
     fn reserve(
         &mut self,
@@ -273,12 +236,7 @@ impl Core {
         opening: &Opening,
         again: bool,
     ) -> Result<(Prepared, u64), Result<StartReply, LaunchError>> {
-        if self.stopping {
-            return Err(Err(LaunchError::ShuttingDown));
-        }
-        if self.removing.contains(&key.0) {
-            return Err(Err(LaunchError::Busy));
-        }
+        self.starts_now(&key.0).map_err(Err)?;
         let to_open = self.check_opening(key, opening).map_err(Err)?;
         let may_sleep = self.may_sleep(key);
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
@@ -316,31 +274,31 @@ impl Core {
         instance.generation = generation;
         instance.restart = prepared.restart;
         instance.state = InstanceState::Starting;
-        instance.requested = false;
+        instance.leave = Leave::default();
         instance.deadline = None;
         instance.pid = 0;
         instance.helper = 0;
-        instance.escalated = 0;
         instance.group = prepared.plan.group_dir.clone();
         instance.started = Instant::now();
         instance.nap =
             crate::sleep::Nap::for_cell(instance.group.as_deref(), may_sleep, instance.started);
+        if key.1 == Role::Ui {
+            self.sleep.windows.starts(&key.0);
+        }
         Ok((prepared, generation))
     }
 }
 
-/// What the cell of `key` gets as its standard input; its program is told where it matters.
-fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
-    if relays(key) {
-        spawn::Input::Relay
+/// What the cell of `key` gets as its standard input, and where in it the files channel is.
+fn input_of(key: &Key, more_windows: bool) -> (spawn::Input, Option<&'static str>) {
+    if relay::relays(key) {
+        (spawn::Input::Relay, Some(ARRIVES))
     } else if crate::cellfiles::has_channel(key) {
-        let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
-        prepared.env.push((name, "0".to_owned()));
-        spawn::Input::Files
-    } else if prepared.plan.limits.more_windows {
-        spawn::Input::More
+        (spawn::Input::Files, Some("0"))
+    } else if more_windows {
+        (spawn::Input::More, None)
     } else {
-        spawn::Input::Null
+        (spawn::Input::Null, None)
     }
 }
 
@@ -355,7 +313,9 @@ impl Launcher {
             Ok(reserved) => reserved,
             Err(answer) => return answer,
         };
-        let input = input_of(&key, &mut prepared);
+        let (input, files) = input_of(&key, prepared.plan.limits.more_windows);
+        let files = files.map(|place| (CHANNEL_ENV.to_owned(), place.to_owned()));
+        prepared.env.extend(files);
         let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
         let Ok(mut spawned) = spawned else {
             self.ended(
@@ -368,7 +328,9 @@ impl Launcher {
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
         self.serve_cell(&key, spawned.take_files());
-        self.takes_more(&key, generation, spawned.take_more());
+        if let Some(cell) = spawned.take_more() {
+            self.takes_more(&key, generation, cell, prepared.room);
+        }
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
             Handshake::Failed(_) | Handshake::Lost => None,
@@ -429,10 +391,10 @@ impl Launcher {
             return false;
         };
         i.pid = pid;
-        if i.requested || stopping {
+        if i.leave.requested || stopping {
             // the caller ends the cell (stage 1 is asked to)
             i.state = InstanceState::Stopping;
-            i.escalated = 1;
+            i.leave.step = 1;
             i.deadline = Some(Instant::now() + grace);
             return false;
         }
@@ -448,6 +410,7 @@ impl Launcher {
             generation,
             log_name: key.0.log_name(),
             relaying: Arc::default(),
+            memory_out: std::sync::atomic::AtomicBool::default(),
         })
     }
 
@@ -502,7 +465,7 @@ impl Launcher {
     }
 
     /// An instance ended (from its watcher).
-    pub(crate) fn ended(&self, key: &Key, generation: u64, exit: Exit) {
+    pub(crate) fn ended(self: &Arc<Self>, key: &Key, generation: u64, exit: Exit) {
         let mut core = lock(&self.core);
         let stopping = core.stopping;
         let Some(i) = core
@@ -514,16 +477,15 @@ impl Launcher {
         };
         let now = Instant::now();
         let ran = now.saturating_duration_since(i.started);
-        let next = i
-            .history
-            .after_end(key.1, i.restart, exit, i.requested || stopping, ran, now);
+        let asked = i.leave.requested || stopping;
+        let next = i.history.after_end(key.1, i.restart, exit, asked, ran, now);
         i.ends.last = Some(exit);
         i.nap.ended();
         i.more = None;
         i.pid = 0;
         // reported before stage 1 is reaped: no signal goes to its number later
         i.helper = 0;
-        i.escalated = 0;
+        i.leave.step = 0;
         (i.state, i.deadline) = match next {
             _ if std::mem::take(&mut i.renew) && !stopping => (InstanceState::Backoff, Some(now)),
             Next::Stay(state) => (state, None),
@@ -540,38 +502,43 @@ impl Launcher {
         drop(core);
         if gone {
             // empty "save as" files and unfinished save copies it left (OFFEN 9.15)
-            let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str());
             self.handover
-                .app_ended(&crate::rightsfile::bus_identity(app));
+                .app_ended(&crate::rightsfile::app_identity(&key.0));
         }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
+        if !asked {
+            self.ended_by_itself(key, exit, ran);
+        }
     }
 }
 
 #[cfg(test)]
-mod relay_tests {
+pub(crate) mod tests {
     use super::*;
 
-    #[test]
-    fn only_the_ui_of_an_android_app_is_passed_on() {
-        let key = |id: &str, role| (AppId::new(id).unwrap(), role);
-        assert!(relays(&key("foreign.apk-chat", Role::Ui)));
-        assert!(!relays(&key("foreign.apk-chat", Role::Service)));
-        assert!(!relays(&key("foreign.deb-mousepad", Role::Ui)));
-        assert!(!relays(&key("foreign.exe-apk-tool", Role::Ui)));
-        assert!(!relays(&key("files", Role::Ui)));
+    /// The run of `key` is over, as its watcher says it.
+    pub(crate) fn ended(launcher: &Arc<Launcher>, key: &Key) {
+        launcher.watcher(key, 1).ended(Exit::Code(0));
+    }
+
+    /// The same as `exit` says, after the app wrote `line`.
+    pub(crate) fn ended_as(launcher: &Arc<Launcher>, key: &Key, line: &str, exit: Exit) {
+        let watcher = launcher.watcher(key, 1);
+        watcher.line(Stream::Err, line);
+        watcher.ended(exit);
     }
 
     #[test]
-    fn a_passed_on_line_is_short_printable_and_never_the_launchers_own_word() {
-        assert!(relay_line_ok("ask android.permission.CAMERA"));
-        assert!(relay_line_ok("notify 3 61 -"));
-        assert!(!relay_line_ok("ended"));
-        assert!(!relay_line_ok("ask android.permission.CAMERA\u{1b}[2J"));
-        assert!(!relay_line_ok("ask \u{0645}"));
-        assert!(!relay_line_ok(
-            &"a".repeat(ultar_bus::messages::foreign::MAX_ANDROID_LINE + 1)
-        ));
+    fn every_app_of_another_system_has_a_way_to_the_persons_files() {
+        let input = |id: &str, role, more| input_of(&(AppId::new(id).unwrap(), role), more);
+        let of_android = input("foreign.apk-chat", Role::Ui, false);
+        assert_eq!(of_android, (spawn::Input::Relay, Some(ARRIVES)));
+        for id in ["foreign.deb-mousepad", "foreign.exe-notepad"] {
+            let way = input(id, Role::Ui, false);
+            assert_eq!(way, (spawn::Input::Files, Some("0")), "{id}");
+        }
+        assert_eq!(input("editor", Role::Ui, true), (spawn::Input::More, None));
+        assert_eq!(input("editor", Role::Ui, false), (spawn::Input::Null, None));
     }
 }

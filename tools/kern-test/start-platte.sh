@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/integration/block-bruecke.md
+# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/archiv/integration/block-bruecke.md
 # "Startplatte"): a kernel built with KERN_FEATURES=startplatte carries ultar-blocktreiber in its own image.
 # The owner's switch \ultar\treiberprozess names the controller the system starts from; the kernel binds no
 # driver to it, starts the carried program for it before the file systems are looked for (one right:
@@ -10,7 +10,8 @@
 #  - plattenproz abbild: a file written through a shared mapping is stored when its process ends
 #    (the last mapping goes under the process lock; the store waits for the scheduler, filemap settle)
 #  - plattenproz wechsel: the driver is killed while a program writes and syncs - the process that stands by
-#    takes the disk over, no call fails, the file reads back as written; twice in a row;
+#    takes the disk over, no call fails, the file reads back as written; twice in a row; the third time the
+#    driver does not end, it answers no more (its group sleeps): the kernel ends it after ten seconds;
 #  - the files lie on an ext4 (ultar-data, /data) of the same disk; afterwards it is read on the host: both
 #    files hold what was written, e2fsck finds the file system clean;
 #  - a controller the carried driver cannot drive (NVMe with 4096-byte blocks as a second disk): the kernel's
@@ -19,33 +20,23 @@
 # Result: START-PLATTE: ALLES OK
 set -u
 cd "$(dirname "$0")/../.."
-IMG="${IMG:-out/ultar-kern-startplatte-esp.img}"
 LOG="${START_PLATTE_LOG:-out/start-platte.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/start-platte.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
-# the build leaves its kernel where the usual one lies; gates that take the .efi itself (secureboot.sh,
-# ab-test.sh, ...) must find the usual kernel again, so it is put back
-EFI=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
-# cargo's .efi is a hard link to the file in deps/: the usual kernel is put back as a file of its own (the link
-# is removed first), or the copy would overwrite the kept result of this build and the next run with unchanged
-# sources would test the usual kernel under this name. A kept result that was overwritten that way by an older
-# version of this script is recognised (the kernel lacks the line of proc/carried.rs) and built anew.
-# a kept image older than a source of the kernel or of its guest programs is built anew
-if [ -s "$IMG" ] && [ -n "$(find kernel/ultar-kern/src kernel/ultar-kern/user system/services/ultar-blocktreiber -newer "$IMG" \( -name '*.rs' -o -name '*.c' \) -print -quit)" ]; then
-  rm -f "$IMG"
-fi
-if [ ! -s "$IMG" ]; then
-  [ -s "$EFI" ] && cp -p "$EFI" "$SCRATCH/kern.efi"
-  bau() { KERN_FEATURES=startplatte KERN_ESP="$(basename "$IMG")" IMG=1 bash scripts/build-kern.sh >"$SCRATCH/bau.log" 2>&1; }
-  bau; built=$?
-  if [ "$built" = 0 ] && ! grep -aqF "aus dem kernabbild" "$EFI"; then
-    rm -f "$EFI" "$(dirname "$EFI")"/deps/ultar_kern-*.efi "$IMG"
-    bau; built=$?
-    grep -aqF "aus dem kernabbild" "$EFI" || built=1
+# KERN_START=<efi> (vorbau.sh kern-start): that kernel already built. Else it is built in a target directory of its own, so
+# that the usual kernel stays for the gates that take the .efi itself (secureboot.sh, ab-test.sh, ...). The test image of the
+# other gates (ESP) gets it as its start program.
+if [ -z "${IMG:-}" ]; then
+  if [ -z "${KERN_START:-}" ]; then
+    KERN_TARGET=target/startplatte KERN_FEATURES=startplatte KERN_KONSOLE=nur bash scripts/build-kern.sh >"$SCRATCH/bau.log" 2>&1 \
+      || { tail -20 "$SCRATCH/bau.log"; echo "FAIL  start-platte: kernel build"; exit 1; }
+    KERN_START=kernel/ultar-kern/target/startplatte/konsole/ultar-kern.efi
   fi
-  rm -f "$EFI"
-  [ -s "$SCRATCH/kern.efi" ] && cp -p "$SCRATCH/kern.efi" "$EFI"
-  [ "$built" = 0 ] || { rm -f "$IMG"; tail -20 "$SCRATCH/bau.log"; echo "FAIL  start-platte: kernel build"; exit 1; }
+  # the kernel must be the one that carries the driver (the line of proc/carried.rs)
+  grep -aqF "aus dem kernabbild" "$KERN_START" || { echo "FAIL  start-platte: $KERN_START carries no block driver"; exit 1; }
+  IMG=$SCRATCH/startplatte.img
+  cp --sparse=always "${ESP:-out/ultar-kern-esp.img}" "$IMG"
+  mcopy -o -i "$IMG" "$KERN_START" ::/EFI/BOOT/BOOTX64.EFI || { echo "FAIL  start-platte: copy into the image"; exit 1; }
 fi
 fail=0
 count() { grep -acF -- "$2" "$1" || true; }
@@ -115,15 +106,17 @@ for CORES in ${START_KERNE:-1 2}; do
   MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU" DEV="$(dev_of "$KIND")" SMP="$CORES" WAIT="${WAIT:-180}" \
     timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/$RUN.img" \
     "/bin/kerntest" "/bin/plattenproz wechsel /data/w.bin 16" "/bin/zelltest" "/bin/plattenproz wechsel /data/v.bin 8" \
-    "/bin/plattenproz abbild /data/m.bin 4" "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
+    "/bin/plattenproz abbild /data/m.bin 4" "/bin/plattenproz wechsel /data/h.bin 4 haengt" "zeige /proc/ultar/pci-griffe" \
+    > "$LOG.$RUN" 2>&1 || true
   want "$LOG.$RUN" 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
   want "$LOG.$RUN" 1 "-> ultar-blocktreiber aus dem kernabbild"
   has "$LOG.$RUN" "interrupt remapping on at"
   has "$LOG.$RUN" "auf treiberprozess "
   want "$LOG.$RUN" 1 "Ergebnis: ALLES OK"
   want "$LOG.$RUN" 1 "ZELLTEST: ALLES OK"
-  want "$LOG.$RUN" 2 "PLATTENPROZ-WECHSEL: ALLES OK"
-  want "$LOG.$RUN" 2 ": treiber ist prozess "
+  want "$LOG.$RUN" 3 "PLATTENPROZ-WECHSEL: ALLES OK"
+  want "$LOG.$RUN" 3 ": treiber ist prozess "
+  want "$LOG.$RUN" 1 "antwortet nicht mehr: beendet, der ersatz uebernimmt"
   want "$LOG.$RUN" 1 "PLATTENPROZ-ABBILD: ALLES OK"
   has "$LOG.$RUN" " bedient auftraege:"
   if grep -aqiE "kernel panic|PANIK|kerntreiber .* uebernimmt|meldet keine platte" "$LOG.$RUN"; then echo "FAIL  start-platte $RUN: panic or fallback"; fail=1; fi
@@ -132,7 +125,7 @@ for CORES in ${START_KERNE:-1 2}; do
   # shellcheck disable=SC2086
   dd if="$SCRATCH/$RUN.img" of="$SCRATCH/nachher.img" bs=512 skip=${WHERE% *} count=${WHERE#* } status=none
   e2fsck -y -E journal_only "$SCRATCH/nachher.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
-  for f in "w.bin 16" "v.bin 8" "m.bin 4"; do
+  for f in "w.bin 16" "v.bin 8" "m.bin 4" "h.bin 4"; do
     # shellcheck disable=SC2086
     if written "$SCRATCH/nachher.img" $f; then echo "ok    start-platte $RUN: ${f% *} on the disk as written"; else echo "FAIL  start-platte $RUN: ${f% *} on the disk"; fail=1; fi
   done

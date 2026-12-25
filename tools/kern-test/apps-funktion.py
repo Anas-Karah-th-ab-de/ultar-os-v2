@@ -16,10 +16,16 @@ Parts:
    speicher    memory of every app at rest, and CYCLES × open and close without a leak
    auswahl     the real Files window as the picker: an app opens, saves and saves as over `launcher.pick`, a setting
                gets a folder (OFFEN-PLAN 9.1, 9.2a)
+   zweites     something more opened while the app runs (OFFEN-PLAN 2.7): a second document in a window and process of
+               its own – also with the apps of the phone, sheet and doc (EDITION=phone) –, a link in the browser that runs
    neustart    the machine restarted over the same data disk: what was saved is still there
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
+   fremd       apps from other systems with the real service and the Linux area on a disk of its own (FREMD_DISK; OFFEN-PLAN
+               2.20): a .deb opened in Files with its sheet, declined and confirmed in the system dialog, opened; its page
+               in Settings, a folder allowed with the administrator's password, the app removed; between them the check for a
+               device (tools/foreign/geraet-fremd.sh)
    dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
@@ -72,28 +78,76 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box):
-    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+def wide_words(png, box, times=3, mode=6):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only; `mode`: how
+    tesseract looks at it (6: a block of text, 11: words scattered anywhere)."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
-    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
-    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
+    strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
+    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", str(mode), "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
         if len(f) == 12 and f[11].strip():
-            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            x, y, w, h = (int(v) // times for v in f[6:10])
             found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
     return found
 
 
+def button_words(png, s, box=None):
+    """The word in every button with an edge or a colour of its own (as `screen_text.words`, the box is the button's):
+    tesseract takes the edge for letters or leaves the word out, so what is inside is read by itself. In a sheet `box` is
+    needed: what the button lies on."""
+    from PIL import Image, ImageOps
+    left, above, right, below = box or (0, 0, s.w, s.h)
+    areas, open_ = [], []
+    for y in range(max(0, above), min(below, s.h), 4):
+        runs, still = edged(s, max(0, left), min(right, s.w), y), []
+        for x0, x1, top in open_:
+            same = next((r for r in runs if abs(r[0] - x0) <= 2 and abs(r[1] - x1) <= 2), None)
+            if same:
+                runs.remove(same)
+                still.append((x0, x1, top))
+            elif 12 <= y - top <= 56:
+                areas.append((x0, top, x1, y))
+        open_ = still + [(x0, x1, y) for x0, x1 in runs]
+    found, image = [], Image.open(png).convert("L")
+    for box in areas:
+        x0, y0, x1, y1 = box
+        inside = ImageOps.autocontrast(image.crop((x0 + 8, y0, x1 - 8, y1)))
+        inside.resize((inside.width * 3, inside.height * 3)).save(png + ".button.png")
+        out = subprocess.run(["tesseract", png + ".button.png", "-", "-l", "eng", "--psm", "7"],
+                             capture_output=True, text=True, timeout=120).stdout
+        found += [(w, box, 0.0) for w in out.split()]
+    return found
+
+
+def edged(s, x0, x1, y, ground=None):
+    """The runs in row `y` that are not of the ground they lie on (the commonest colour of the row, if none is
+    named), 40–220 pixels wide: (x0, x1)."""
+    row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
+    ground = ground or max(set(row), key=row.count)
+    runs, start = [], None
+    for x, p in enumerate(row + [ground]):
+        other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
+        if other and start is None:
+            start = x
+        elif not other and start is not None:
+            if 40 <= x - start <= 220:
+                runs.append((x0 + start, x0 + x))
+            start = None
+    return runs
+
+
 def place_of(found, phrase):
-    """The centre of `phrase` among those words, or None."""
+    """The centre of `phrase` among those words, or None. Tesseract leaves out a space now and then (“Allowonce”, CI
+    25.12.2026): the same letters in fewer words are the phrase, too."""
     want = phrase.lower().split()
-    for i in range(len(found) - len(want) + 1):
-        part = found[i:i + len(want)]
-        if all(w in f[0].lower() for w, f in zip(want, part)):
+    parts = [found[i:i + n] for n in range(len(want), 0, -1) for i in range(len(found) - n + 1)]
+    for part in parts:
+        words = [f[0].lower() for f in part]
+        if len(part) == len(want) and all(map(str.__contains__, words, want)) or "".join(want) in "".join(words):
             return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
     return None
 
@@ -101,19 +155,26 @@ def place_of(found, phrase):
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
-    def __init__(self, img, disk, prefix, net, extra=()):
+    #: the fixed address and the router: one of 11.7.7.96/29, so that this computer (11.7.7.2) is behind the router and
+    #: not a device of the local network
+    address = "11.7.7.100/29 11.7.7.99"
+
+    def __init__(self, img, disk, prefix, net, extra=(), card="virtio-net-pci,netdev=n"):
         self.dir = tempfile.mkdtemp(prefix="ultar-apps-fn-")
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
         kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+        # the data disk without the host's flushes: its image was made a moment ago, and the machine's first flush would make
+        # a busy host write all its gigabytes at once (the kernel gives up a request after 10 s); what the machine wrote
+        # is there for the next one all the same
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm" if kvm else "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "3072"), "-smp", os.environ.get("SMP", "4"), "-display", "none",
                 "-no-reboot", "-vga", "std",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={vmin.CODE}",
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
-                "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
-                "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
+                "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
+                "-netdev", net if net.startswith("dgram,") else f"user,id=n,{net}", "-device", card,
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -125,6 +186,10 @@ class Machine(vmin.Vm):
     def boot(self, command):
         if not self.until(PROMPT, 120):
             raise Fehler("no shell prompt")
+        self.p.stdin.write(f"ipfest {self.address}\r".encode())
+        self.p.stdin.flush()
+        if not self.until(rb"\[netz\] fest[^\r\n]*[\r\n]", 60):
+            raise Fehler("no fixed address")
         self.p.stdin.write(command.encode() + b"\r")
         self.p.stdin.flush()
         if not self.until(rb"APPTEST: (KONSOLE|FEHLER[^\r\n]*)[\r\n]", 300) or b"APPTEST: FEHLER" in self.buf:
@@ -192,26 +257,48 @@ class Machine(vmin.Vm):
 
     def says(self, name, words, seconds=10):
         """Until every one of `words` is on the screen."""
-        begin = time.time()
+        begin, aside = time.time(), False
         end = begin + seconds
         while True:
             text = screen_text.norm(self.read(name))
             low = text.lower().replace(" ", "")
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
             if missing and time.time() > begin + 3:
-                _, png = self.picture(name)
+                if not aside:
+                    aside = self.aside()
+                s, png = self.picture(name)
                 missing = [w for w in missing if not self.in_rows(png, lambda ws, w=w: place_of(ws, w))]
+                buttons_ = button_words(png, s) if missing else []
+                missing = [w for w in missing if not place_of(buttons_, w)]
             if not missing:
                 return text
             if time.time() > end:
                 raise Fehler(f"not on the screen: {missing} (read: {text[:300]})")
             self.pump(0.5)
 
+    def aside(self):
+        """The pointer into the corner: its picture covers a few letters of what it last clicked near (CI 25.12.2026:
+        “alt.rar”)."""
+        self.move(self.size[0] - 2, self.size[1] - 2)
+        self.pump(0.3)
+        return True
+
+    def find(self, name, phrase, box=None):
+        """The centre of `phrase` on the screen (or in `box` of it), `None` when it is not there."""
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            s, png = self.picture(name)
+            at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
+                  or self.in_rows(png, lambda ws: place_of(ws, phrase), box)
+                  or place_of(button_words(png, s, box), phrase))
+            if at:
+                return at
+        return None
+
     def row_of(self, name, word):
         """The strip of the screen around `word`, `None` when it is not there."""
-        _, png = self.picture(name)
-        at = (screen_text.find(png, word, (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, word)))
+        at = self.find(name, word)
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
     def row(self, name, word, seconds=60):
@@ -224,31 +311,35 @@ class Machine(vmin.Vm):
         return row
 
     def click_text(self, name, phrase, box=None):
-        _, png = self.picture(name)
-        at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, phrase)))
+        at = self.find(name, phrase, box)
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
 
-    def in_rows(self, png, look):
-        """What `look` finds in the words of one row of the screen after the other: tesseract leaves words out of the
-        whole screen that it reads in their row, large, in one language."""
-        w, h = self.size
-        rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
+    def in_rows(self, png, look, box=None):
+        """What `look` finds in the words of one row of the screen (or of `box`) after the other: tesseract leaves words
+        out of the whole screen that it reads in their row, large, in one language."""
+        x0, y0, x1, y1 = box or (0, 0, *self.size)
+        rows = (wide_words(png, (x0, y, x1, min(y1, y + 70))) for y in range(y0, y1 - 30, 40))
         return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None, first=None):
         """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
         misreads), the one in the row of the word `beside`; `first` runs right before the click."""
-        _, png = self.picture(name)
-        words = screen_text.words(png, (0, 0, *self.size))
-        row = [b[1] for w, b, _ in words if beside and beside in w]
-        def fits(found):
-            return [b for w, b, _ in found
-                    if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            s, png = self.picture(name)
+            words = screen_text.words(png, (0, 0, *self.size))
+            row = [b[1] for w, b, _ in words if beside and beside in w]
 
-        hits = fits(words) or self.in_rows(png, fits)
+            def fits(found, row=row):
+                return [b for w, b, _ in found
+                        if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+
+            hits = fits(words) or self.in_rows(png, fits) or fits(button_words(png, s))
+            if hits:
+                break
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         if first:
@@ -291,12 +382,41 @@ class Machine(vmin.Vm):
 
     def scroll(self, notches):
         """The wheel, over the middle of the screen."""
-        self.move(self.size[0] * 2 // 5, self.size[1] // 2)  # (the side bar is at the right)
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (the side bar is at the left)
         for _ in range(notches):
             for down in (True, False):
                 self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
             self.pump(0.1)
         self.pump(0.5)
+
+    def roll(self, name):
+        """One notch of the wheel, until the list has moved and rests: a loaded machine rolls late, and a place read
+        before that is another one at the click (“ext4” was “Format only” by then, 25.12.2026). At its end it stays."""
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (what lies under it changes its look: before, not after)
+        self.pump(0.5)
+        last, moved, end = self.shot(name), False, time.time() + 6
+        self.scroll(1)
+        while time.time() < end:
+            now = self.shot(name)
+            still = self.change(last, now)[0] < 0.01  # (a caret that blinks is less)
+            if moved and still:
+                return
+            moved, last = moved or not still, now
+            self.pump(0.3)
+
+    def roll_to(self, name, phrase, most=15):
+        """Rolls, a notch at a time, until `phrase` can be read in the middle of the screen: its place."""
+        w, h = self.size
+        for _ in range(most):
+            _, png = self.picture(name)
+            at = place_of(wide_words(png, (w // 4, h // 4, w * 3 // 4, h * 3 // 4)), phrase)
+            if at:
+                return at
+            self.roll(name)
+        at = self.find(name, phrase)
+        if at is None:
+            raise Fehler(f"“{phrase}” does not come up by rolling (read: {self.read(name)[:300]})")
+        return at
 
     # the apps
     def start(self, app, uri=""):
@@ -356,8 +476,15 @@ def latin(m):
 
 # ---- funktion ----------------------------------------------------------------------------------------------------
 
-def editor(m):
+def new_document(m):
+    """The editor with an empty document in front: the tabs of its last window come back (OFFEN-PLAN 11.2)."""
     m.start("editor")
+    m.key("ctrl+t")
+    m.pump(0.5)
+
+
+def editor(m):
+    new_document(m)
     m.type(MARK)
     m.key("ctrl+s")
     m.says("editor-name", ["Save as", "File name"])
@@ -373,7 +500,24 @@ def editor(m):
     m.type(" plus")
     m.key("ctrl+s")
     m.wait("the second save did not arrive", lambda: cat(m, file) == MARK + " plus")
-    return "typed, named, saved, opened again, changed, saved"
+    # unsaved text in a second tab, the window killed: both are there at the next start, without a file named
+    m.key("ctrl+t")
+    m.type("ungesichert 88")
+    m.pump(6)  # (the copy is written at once, the list of tabs every 5 s)
+    m.stop("editor")
+    m.start("editor")
+    m.says("editor-sitzung", ["notiz.txt", "ungesichert 88"])
+    m.key("ctrl+pgup")
+    m.says("editor-sitzung-davor", [MARK.split()[1] + " plus"])
+    m.key("ctrl+pgdn")
+    m.key("ctrl+w")
+    m.says("editor-reiter-frage", ["Save changes"])
+    m.key("shift+tab")  # “Save” has the focus, “Don't save” is before it
+    m.key("ret")
+    m.pump(1)
+    if "ungesichert" in m.read("editor-reiter-zu"):
+        raise Fehler("the tab given up is still there")
+    return "typed, named, saved, opened again, changed, saved; two tabs back after a kill, one closed"
 
 
 def files(m):
@@ -423,14 +567,19 @@ def files(m):
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
-def rar(m):
-    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
-    folder = f"{AREAS}/downloads"
+def rar_open(m, shot, phrase):
+    """Files in the downloads, in its list (tesseract reads the names of its rows best): the archive `phrase` opened."""
     m.start("files", "files://downloads")
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("rar-ordner", "alt.rar")
+    m.click_text(shot, phrase)
     m.key("ret")
+
+
+def rar(m):
+    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
+    folder = f"{AREAS}/downloads"
+    rar_open(m, "rar-ordner", "alt.rar")
     want = {"metin.txt": "b14594733702bf311a0315d07ad6ecac1a09c7e2d970675caf2651723bf0898e",
             "metin2.txt": "3f06f5f38653d44e00f7ff828f34ccc9959abbf1f87e3e0942f68e09323a82c9"}
 
@@ -443,23 +592,44 @@ def rar(m):
         raise Fehler("the unpacker still runs")
     # a set of parts: the unpacker reads the others through the folder Files hands over
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-satz", "satz.part1")
-    m.key("ret")
+    rar_open(m, "rar-satz", "satz.part1")
     whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
+    # of the date the archive says, not of today (rar_satz.py; the kernel keeps it, fdtest zeit)
+    m.wait(f"another date: {m.sh(f'stat -c %Y {folder}/satz/big.bin')}",
+           lambda: m.sh(f"stat -c %Y {folder}/satz/big.bin") == ["1299215168"], 5)
     # damaged: said, nothing left behind
-    m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
+    m.must(f"sh cd {folder} && head -c 9000 alt.rar > defekt.rar && chown 805:836 defekt.rar && chmod 660 defekt.rar")
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-halb", "halb.rar")
-    m.key("ret")
+    rar_open(m, "rar-defekt", "defekt.rar")
     m.says("rar-beschaedigt", ["archive is damaged"], 15)
     # what was whole before the break stays (an empty folder here), never a piece of a file
-    if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
-        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    if any("metin" in x for x in ls(m, folder + "/defekt")) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/defekt')}")
+    return ("a RAR archive and a set of parts unpacked byte for byte and with its date, a damaged one is said to be "
+            "damaged and leaves no piece of a file; " + rar_gross(m, folder))
+
+
+def rar_gross(m, folder):
+    """The largest dictionary the unpacker takes (256 MiB, rar_gross.py) fits into the memory of Files' cell beside the
+    app; a larger one is refused with its reason instead of being called damaged, and nothing is ended for memory."""
+    m.stop("files")
+    rar_open(m, "rar-gross", "gross.rar")
+    whole = "ccefbc9323e7d6fb7b9a5dbd0206e2a423a19459ce074059c5ff2554901a8a53"
+    m.wait(f"the large dictionary was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/gross/gross.bin 2>/dev/null")), 120)
+    group = m.sh("find /sys/fs/cgroup -type d | grep -E '/(files|app-files)$' | head -1")[0]
+    peak, bound = (int(m.sh(f"cat {group}/memory.{x}")[0]) >> 20 for x in ("peak", "max"))
+    if not 256 < peak < bound:
+        raise Fehler(f"memory of the cell: peak {peak} MiB of {bound} MiB")
+    # (a short list: every name in it is read)
+    m.must(f"sh cd {folder} && rm -r gross* alt* satz* defekt*")
+    m.stop("files")
+    rar_open(m, "rar-mega", "mega.rar")
+    m.says("rar-speicher", ["more memory"], 15)
+    m.must(f"sh rm {folder}/mega.rar")
+    return f"a dictionary of 256 MiB unpacked with {peak} of the cell's {bound} MiB, one of 512 MiB refused with its reason"
 
 
 def terminal(m):
@@ -613,42 +783,57 @@ def picker_gone(m, what):
     m.pump(0.5)
 
 
-def buttons(s, x0, x1, y0, y1):
+def buttons(s, x0, x1, y0, y1, ground=None):
     """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
     ground they lie on (tesseract does not read the words of these small buttons)."""
-    rows = []
-    for y in range(y0, y1, 2):
-        row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
-        ground = max(set(row), key=row.count)
-        runs, start = [], None
-        for x, p in enumerate(row + [ground]):
-            other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
-            if other and start is None:
-                start = x
-            elif not other and start is not None:
-                if 40 <= x - start <= 220:
-                    runs.append((x0 + start, x0 + x, y))
-                start = None
-        rows.append(runs)
+    rows = [[(a, b, y) for a, b in edged(s, x0, x1, y, ground)] for y in range(y0, y1, 2)]
     most = max(map(len, rows), default=0)
     rows = [r for r in rows if most and len(r) == most]
     return rows[len(rows) // 2] if rows else []
 
 
-def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the left: this session reads from the right)."""
+def frame_of(m, name):
+    """The picker's window: what the security frame encloses."""
     s = m.shot(name)
-    green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
+    green = [(x, y) for y in range(0, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
     if not green:
         raise Fehler("the picker has no security frame")
-    (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
-    found = buttons(s, left + 4, right - 4, low - 60, low - 8)
+    xs, ys = [x for x, _ in green], [y for _, y in green]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def choose_file(m, name, phrase):
+    """Clicks a file in the picker, never its name in the title of a window behind it (CI 25.12.2026)."""
+    m.click_text(name, phrase, frame_of(m, name))
+
+
+def press(m, name, which):
+    """A button of the bar at the lower edge of the picker or of a system dialog: 0 the one that chooses, 1 “Cancel”,
+    2 the name field beside it (from the bar's end, which is at the right: a window reads in the direction of its
+    language)."""
+    left, _, right, low = frame_of(m, name)
+    s = m.shot(name)
+    # the bar's own colour: the name field beside the buttons is wider than what shows of the bar
+    corner = ((low - 8) * s.w + right - 8) * 3
+    found = buttons(s, left + 4, right - 4, low - 60, low - 8, s.px[corner:corner + 3])
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[min(which, 1)]
-    m.click((x0 + x1) // 2 if which < 2 else x1 + 80, y)
+    # as high as the main button's middle: an outlined one is found by its first and last line only
+    main = [y for y in range(low - 60, low - 8, 2)
+            if any(abs(a - found[-1][0]) < 8 for a, _ in edged(s, left + 4, right - 4, y, s.px[corner:corner + 3]))]
+    x0, x1, _ = found[-1 - min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, (main[0] + main[-1]) // 2)
+
+
+def press_beside(m, name, phrase):
+    """The button at the end of the row in which `phrase` stands (tesseract makes signs of the frame around it)."""
+    row = m.row_of(name, phrase)
+    found = buttons(m.shot(name), 0, m.size[0], row[1], row[3]) if row else []
+    if not found:
+        raise Fehler(f"no button beside “{phrase}” (read: {m.read(name)[:300]})")
+    x0, x1, y = found[-1]
+    m.click((x0 + x1) // 2, y)
 
 
 def save_as(m, name, file):
@@ -666,7 +851,7 @@ def pick_editor(m):
         raise Fehler("a security frame without a picker")
     doc = f"{AREAS}/documents"
     m.must(f"sh cd {doc} && printf 'gewaehlt 4711' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
-    m.start("editor")
+    new_document(m)
     # cancelled: the window goes, the app stays as it was
     m.key("ctrl+o")
     picker(m, "auswahl-abbruch", ["Choose a file in"])
@@ -689,7 +874,7 @@ def pick_editor(m):
     picker(m, "auswahl-oeffnen", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-oeffnen", "auswahl")
+    choose_file(m, "auswahl-oeffnen", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-gewaehlt", 0)
     picker_gone(m, "chosen")
@@ -741,10 +926,10 @@ def pick_setting(m):
     rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
     if not rows:
         raise Fehler("the row “Model location” is not read")
-    x0, y0, _, y1 = rows[-1]
-    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(x0)]
-    card = next((x for x in range(x0 - 1, 0, -1) if line[x] != line[-1]), 0)  # the left edge of the row's card
-    found = buttons(s, card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))
+    _, y0, x1, y1 = rows[-1]
+    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(s.w)]
+    card = next((x for x in range(x1, s.w) if line[x] != line[x1]), s.w)  # the right edge of the row's card
+    found = buttons(s, x1 + 8, card - 4, y0 - 10, min(s.h, y1 + 34))
     if not found:
         raise Fehler("no button in the row “Model location”")
     m.click((found[0][0] + found[0][1]) // 2, found[0][2])
@@ -773,13 +958,13 @@ def pick_beside_files(m):
     m.start("files", "files://documents")
     own = pickers(m)
     m.start("editor")
-    m.click_text("auswahl-neben-vorn", "New document")  # the keys go to the editor, not to Files
+    m.click_text("auswahl-neben-vorn", "UTF-8")  # the keys go to the editor, not to Files
     m.key("ctrl+o")
     m.wait(f"no picker beside Files: {own}", lambda: len(pickers(m)) == len(own) + 1, 15)
     picker(m, "auswahl-neben", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-neben", "auswahl")
+    choose_file(m, "auswahl-neben", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-neben-gewaehlt", 0)
     m.wait("the picker is still there", lambda: pickers(m) == own, 15)
@@ -795,6 +980,46 @@ def pick_beside_files(m):
 
 
 AUSWAHL = {"editor": pick_editor, "files": pick_beside_files, "settings": pick_setting}
+
+# ---- zweites -----------------------------------------------------------------------------------------------------
+
+ZWEITES = {"images": ("media-pictures/bild.png", "media-pictures/bild2.png", ["ZWEITES"]),
+           "pdf": ("documents/plain3.pdf", "documents/zweites.pdf", ["ZWEITES"]),
+           "sheet": ("documents/eins.csv", "documents/zwei.csv", ["Zweite"]),
+           "doc": ("documents/eins.docx", "documents/zwei.docx", ["Zweiter"])}
+
+
+def processes(m, app):
+    return " ".join(m.sh(f"pidof ultar-{app}")).split()
+
+
+def second(m, app):
+    """A second document while the app runs: a window and a process of its own, both alive, one stop ends both."""
+    one, two, words = ZWEITES[app]
+    m.start(app, f"files://{one}")
+    first = processes(m, app)
+    m.must(f"start {app} files://{two}")
+    m.wait(f"no second process of {app}: {first}", lambda: len(processes(m, app)) == len(first) + 1, 15)
+    m.says(f"zweites-{app}", words, 20)
+    if not set(first) <= set(processes(m, app)):
+        raise Fehler("the first window ended")
+    m.stop(app)
+    m.wait("a window is left", lambda: not processes(m, app), 10)
+    return "a second document in a window of its own, one stop ends both"
+
+
+def link(m):
+    """A link while the browser runs comes to the one that runs: a tab, no second process."""
+    m.start("browser", SITE + "/seite.html")
+    m.says("zweites-browser-seite", ["LOKALE SEITE"], 20)
+    first = processes(m, "web")
+    m.must(f"start browser {SITE}/zwei.html")
+    m.says("zweites-browser", ["ZWEITE SEITE"], 20)
+    if processes(m, "web") != first:
+        raise Fehler(f"the browser runs twice or anew: {first} -> {processes(m, 'web')}")
+    m.click_text("zweites-browser-karten", "Prueflauf")
+    m.says("zweites-browser-zurueck", ["LOKALE SEITE"], 20)
+    return "a link opened in a tab of the browser that runs, the page before is still there"
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
@@ -846,7 +1071,7 @@ def room(m):
 
 def full(m):
     file = f"{AREAS}/documents/voll.txt"
-    m.start("editor")
+    new_document(m)
     m.type("alt")
     m.key("ctrl+s")
     m.says("voll-name", ["in Documents"])  # (the field's name; its first letter is misread now and then)
@@ -905,16 +1130,22 @@ def traces(m, app, uid):
            [f"in group: {g}" for g in groups]
 
 
+def kill(m, app, signal):
+    """Ends the running app with this signal; its user."""
+    now = m.state(app)
+    pid, uid = now["pid"], now["uid"]
+    # the launcher names the cell's first process, which waits for the app: the app is its child
+    # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
+    inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
+    m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+    return uid
+
+
 def crash(m, app, empty):
     said = []
     for signal in ("SEGV", "KILL"):
         m.start(app)
-        now = m.state(app)
-        pid, uid = now["pid"], now["uid"]
-        # the launcher names the cell's first process, which waits for the app: the app is its child
-        # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
-        inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
-        m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+        uid = kill(m, app, signal)
         m.wait(f"{signal}: the launcher still says it runs",
                lambda: m.state(app)["state"] not in ("running", "starting", "stopping"))
         said.append(m.state(app).get("signal", "?"))
@@ -1068,6 +1299,44 @@ def rings(m, wav):
     return f"{ended - before:.1f} s of ringtone at the sound card, silent after the call"
 
 
+def reader(m, wav):
+    """The screen reader with its real speech output (eSpeak NG in its cell, OFFEN-PLAN 1.5) at the card: it says that
+    it is on, then a single letter as it is typed (the program drops the last byte of its input: a letter alone would be
+    nothing), and is silent again when it is switched off."""
+    total = lambda: apps_geraete.heard(wav, None)  # noqa: E731
+
+    def silent(what):
+        for _ in range(20):
+            before = total()
+            m.pump(2)
+            if total() == before:
+                return before
+        raise Fehler(f"{what}: it does not stop speaking")
+
+    def said(what, do, least):
+        before = silent("before " + what)
+        do()
+        m.wait(f"{what}: nothing to hear at the sound card", lambda: total() >= before + least, 20)
+        return silent(what) - before
+
+    m.start("settings", "settings://appearance")
+    m.pump(2)
+    on = said("switched on", lambda: m.must("setze accessibility.screen_reader true"), 0.5)
+    field = said("the search field", lambda: m.key("ctrl+f"), 0.5)
+    letter = said("the letter a", lambda: m.key("a"), 0.1)
+    rest = m.sh("pidof espeak-ng")
+    m.must("setze accessibility.screen_reader false")
+    before = silent("switched off")
+    m.key("b")
+    m.pump(3)
+    if total() != before:
+        raise Fehler("it speaks although it is off")
+    m.stop("settings")
+    if rest:
+        raise Fehler(f"the speech output stays behind: {rest}")
+    return f"heard: that it is on {on:.1f} s, the search field {field:.1f} s, the letter a {letter:.1f} s; silent when off"
+
+
 def browser_sound(m):
     m.start("browser")
     m.key("ctrl+l")
@@ -1165,18 +1434,45 @@ def stick(m, name, page_open=False):
     use_source(m)
 
 
-def use_source(m, before_last=0):
-    """The last source of the open page is taken, or the one so many before it."""
-    _, png = m.picture("laden-nimm")
-    w, h = m.size
+def use_buttons(png, s):
+    """The middles of all buttons “Use this source” on the picture, the lowest first. What each button encloses is read
+    by itself, and every row of the page large: in strips of the whole width tesseract left out the lowest button every
+    time, and the source before it was taken (CI 25.12.2026)."""
+    inside = {}
+    for word, box, _ in button_words(png, s):
+        inside.setdefault(box, []).append((word, box, 0.0))
+    rows = (wide_words(png, (0, y, s.w, min(s.h, y + 70))) for y in range(0, s.h - 30, 40))
     found = []
-    for y in range(h - 90, 0, -30):
-        at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
+    for at in (place_of(words, "Use this source") for words in [*inside.values(), *rows]):
         if at and all(abs(at[1] - o[1]) > 20 for o in found):
             found.append(at)
+    return sorted(found, key=lambda at: -at[1])
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
+    s, png = m.picture("laden-nimm")
+    found = use_buttons(png, s)
     if len(found) <= before_last:
         raise Fehler(f"no source to use: {found}")
     m.click(*found[before_last])
+
+
+def offered(m, words):
+    """The updates name `words` from the newest stick. The Store lists a stick some seconds after the kernel has it (on
+    a busy host more, CI 25.12.2026): until then the last source of the page is the one before, and is taken again."""
+    for left in (3, 2, 1, 0):
+        m.click_text("laden-bereich", "Updates")
+        try:
+            m.says("laden-updates", words, 20 if left else 60)
+            return
+        except Fehler:
+            if not left:
+                raise
+        m.click_text("laden-bereich", "Offline sources")
+        m.pump(8)
+        m.scroll(10)
+        use_source(m)
 
 
 def version(m):
@@ -1235,9 +1531,8 @@ def shop_update(m):
     note = f"{WORK_SHOP}/data/appdata/{PROBE}/notiz"
     m.must(f"sh echo da > {note}")
     stick(m, "neu")
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    offered(m, ["From 1.0.0 to", "1.1.0"])
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
         raise Fehler("the app's data are gone after the update")
@@ -1249,9 +1544,8 @@ def shop_refused(m):
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-fremd", ["Signature check failed"], 60)
     stick(m, "falsch", page_open=True)
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["1.2.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    offered(m, ["1.2.0"])
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)
     if version(m) != "1.1.0":
@@ -1282,6 +1576,132 @@ SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": 
         "entfernen": shop_remove}
 
 
+# ---- fremd -------------------------------------------------------------------------------------------------------
+
+WORK_FOREIGN = "/data/fremd"
+PAD = "foreign.deb-mousepad"
+
+
+def there(m, app):
+    return m.ask(f"stand {app}")[0]
+
+
+def sheet(m):
+    """The package of the person opened in Files: the sheet says what it is and what nobody checked."""
+    m.start("files", "files://downloads")
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("fremd-ordner", "mousepad.deb")
+    m.key("ret")
+    m.says("fremd-bogen", ["Not checked by KM Code Craft", "Linux program", "Internet"], 90)
+    m.click_filled("fremd-installieren", ACCENT)
+    m.says("fremd-frage", ["Administrator permission", "comes from another system"], 90)
+
+
+def foreign_install(m):
+    sheet(m)
+    m.key("esc")
+    m.says("fremd-abgelehnt", ["Nothing was installed"], 60)
+    if there(m, PAD):
+        raise Fehler("installed although nobody confirmed")
+    m.stop("files")
+    sheet(m)
+    m.type(PASSWORD)
+    m.key("ret")
+    begin = time.time()
+    m.wait("not installed", lambda: there(m, PAD), 900)
+    m.says("fremd-fertig", ["is installed", "Open"], 60)
+    seconds = time.time() - begin
+    m.click_filled("fremd-oeffnen", ACCENT)
+    m.wait("the installed program does not run", lambda: m.state(PAD)["state"] == "running", 60)
+    m.says("fremd-programm", ["Edit", "Search", "Document"], 120)
+    m.stop(PAD)
+    return (f"a .deb opened in Files: marked as not checked, declined – nothing installed; confirmed with the password, "
+            f"installed in {seconds:.0f} s, opened from the sheet")
+
+
+def switch(m, name, word):
+    """The switch in the row of `word`: what stands at the end of the row."""
+    row = m.row(name, word)
+    s = m.shot(name)
+    y = (row[1] + row[3]) // 2 - 6
+    at = lambda x: s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3]
+    _, png = m.picture(name)
+    label = screen_text.find(png, word, row)
+    ground = at(label[0] + 160)
+    ends = [x for x in range(label[0] + 170, s.w - 4) if at(x) == ground and at(x + 3) != ground]
+    if not ends:
+        raise Fehler(f"no switch beside “{word}”")
+    # the first thing behind the empty part of the row
+    m.click(ends[0] + 3 + 18, y)
+
+
+def foreign_settings(m):
+    """Its page in Settings: what it may use, one folder more with the administrator, removed."""
+    state = f"{WORK_FOREIGN}/data/foreign/state.toml"
+    m.start("settings", "settings://foreign")
+    m.key("meta_l+up")  # the whole screen: the page is long
+    m.says("fremd-einstellungen", ["Apps from other systems", "Linux area", "Mousepad"], 60)
+    m.click_text("fremd-liste", "Mousepad")
+    m.says("fremd-seite", ["Not checked by KM Code Craft", "What it may use", "Internet"], 30)
+    if any("documents" in x for x in m.sh(f"grep folders {state}")):
+        raise Fehler("a folder was allowed that nobody allowed")
+    switch(m, "fremd-schalter", "Documents")
+    m.says("fremd-mehr", ["Administrator permission", "documents"], 60)
+    m.type(PASSWORD)
+    m.key("ret")
+    m.wait("the folder was not allowed", lambda: any("documents" in x for x in m.sh(f"grep folders {state}")), 60)
+    m.pump(2)
+    m.scroll(30)
+    m.click_danger("fremd-entfernen")
+    m.says("fremd-entfernen-frage", ["Remove app?", "are removed"], 30)
+    m.click_danger("fremd-weg")
+    m.wait("still installed", lambda: not there(m, PAD), 300)
+    m.says("fremd-leer", ["No apps from other systems"], 60)
+    # its package leaves the area behind the person's back (dpkg in the installation cell)
+    begin, program = time.time(), f"{WORK_FOREIGN}/data/foreign/linux/usr/bin/mousepad"
+    m.wait("the program is still in the Linux area", lambda: m.sh(f"[ -e {program} ] || echo weg") == ["weg"], 180)
+    return (f"its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere, "
+            f"out of the Linux area {time.time() - begin:.0f} s later")
+
+
+def foreign_device(m):
+    """The check for an installed device (tools/foreign/geraet-fremd.sh), without a hand, on this machine."""
+    said = m.sh("RUHE=5 sh /apptest/geraet-fremd.sh", 300)
+    if not said or not said[-1].startswith("GERAET-FREMD: ALLES OK (1 "):
+        raise Fehler(f"the device check: {' / '.join(said[-3:])}")
+    return " / ".join(said)
+
+
+def foreign_script(m):
+    """The way onto a device without Files' window (tools/foreign/geraet-einbau.sh), for the package just removed."""
+    m.must("sh cp /data/ultar/areas/downloads/mousepad.deb /tmp/mousepad.deb")
+    m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/mousepad.deb > /tmp/einbau.txt 2>&1 &")
+    said = lambda: m.sh("cat /tmp/einbau.txt")
+    try:
+        m.says("fremd-skript", ["Administrator permission", "comes from another system"], 180)
+    except Fehler as e:
+        raise Fehler(f"{e} (the script: {' / '.join(x.strip() for x in said()[-4:])})") from e
+    m.type(PASSWORD)
+    m.key("ret")
+    m.wait("the script did not end", lambda: any(x.startswith("GERAET-EINBAU:") for x in said()), 900)
+    if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, PAD):
+        raise Fehler(f"the script: {' / '.join(said()[-3:])}")
+    return " / ".join(x.strip() for x in said())
+
+
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script}
+
+
+def foreign(m, run):
+    """`run(m)`; when it fails, with what the service said last in the log (the window shows only a general reason)."""
+    try:
+        return run(m)
+    except Fehler as e:
+        said = m.sh("ulog query --service foreign --limit 6", 30)
+        raise Fehler(f"{e} (service: {' / '.join(x.strip()[:200] for x in said[-6:])})") from e
+
+
 # ---- dienste -----------------------------------------------------------------------------------------------------
 
 def plug(m, name):
@@ -1292,9 +1712,13 @@ def plug(m, name):
     return (set(ls(m, "/media")) - set(before)).pop()
 
 
+def image_of(kind):
+    return os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+
+
 def outside(kind, files):
     """The pulled stick's image read on this computer: nothing to repair, and the files as they were."""
-    image = os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+    image = image_of(kind)
     check = ["fsck.fat", "-n", image] if kind == "fat" else ["e2fsck", "-fn", image]
     done = subprocess.run(check, capture_output=True, text=True)
     said = done.stdout + done.stderr
@@ -1320,8 +1744,9 @@ def eject_stick(m, kind):
     at = "/media/" + place
     if kind == "fat":  # (a new ext4 stick belongs to root, as on Linux)
         m.start("files")
-        m.says("dienste-dateien", [place], 20)  # (the drive service tells of it a moment after the kernel)
-        m.click_text("dienste-dateien", place)
+        # (the drive service tells of it a moment after the kernel, by the label)
+        m.says("dienste-dateien", ["FATSTICK"], 20)
+        m.click_text("dienste-dateien", "FATSTICK")
         m.pump(1)
         m.key("ctrl+shift+n")
         m.wait("the person cannot write to the stick in Files", lambda: "New folder" in ls(m, at), 20)
@@ -1363,17 +1788,83 @@ def eject_stick(m, kind):
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
     outside(kind, files)
-    # pulled out: the app no longer offers to mount it
+    # pulled out: the app no longer offers to mount it (the notice “…” can be pulled out now. may still stand there)
+    stick, notice = f"{kind.upper()}STICK", rf"\S*{kind.upper()}STICK\S* can be pulled out now"
     m.wait("the pulled stick is still shown", lambda: not re.search(
-        f"{MOUNT}|ejected|{place}", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+        f"{MOUNT}|ejected|{stick}", re.sub(notice, "", m.read(f"dienste-{kind}-weg"))), 20)
     m.stop("disks")
+
+
+def format_stick(m):
+    """The whole way of “Format…”: name, file system and “Erase completely” chosen in the window, the drive written by
+    the service, back under its new name, written by the person in Files, pulled and read from outside."""
+    place = plug(m, "leer")
+    # as slow as a real stick writes: what is said while it is formatted can be read
+    limits = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
+    m.command("block_set_io_throttle", device="stick-leer", bps_wr=8 << 20, **limits)
+    at = "/media/" + place
+    secret = "geheim-4711-" * 40
+    m.must(f"sh echo '{secret}' > {at}/geheim.txt && sync")
+    m.start("disks")
+    m.says("dienste-format", ["LEERSTICK", "Eject"], 60)  # (the drive is shown by its label)
+    m.click_word("dienste-format", "Format")
+    m.says("dienste-format-frage", ["Name of the storage", "File system", "will be deleted"], 20)
+    # the name: the field stands right below its label
+    _, png = m.picture("dienste-format-name")
+    x, y = screen_text.find(png, "Name of the storage", (0, 0, *m.size)) or m.in_rows(
+        png, lambda ws: place_of(ws, "Name of the storage")) or (0, 0)
+    m.click(x, y + 30)
+    m.key("ctrl+a")
+    m.type("neustick")
+    # (the window is lower than the question: the choices roll, what is deleted stays above the buttons)
+    m.click(*m.roll_to("dienste-format-fs", "For Linux and Ultar"))
+    m.click(*m.roll_to("dienste-format-art", "writes over the whole drive"))
+    m.pump(0.5)
+    m.click_danger("dienste-format-los")
+    m.wait("the service does not take the drive", lambda: place not in ls(m, "/media"), 20)
+    m.says("dienste-format-laeuft", ["Formatting"], 20)
+    # everything else goes on meanwhile: five small files reach the other disk
+    begin = time.time()
+    m.must("sh for i in 1 2 3 4 5; do echo $i > /data/takt.txt && sync; done", 60)
+    took = time.time() - begin
+    if took > 5:
+        raise Fehler(f"the slow stick held up the other disk: {took:.1f} s for five small files")
+    m.wait("the drive does not come back", lambda: place in ls(m, "/media"), 180)
+    m.says("dienste-formatiert", ["neustick", "Eject"], 30)
+    if ls(m, at) != ["lost+found"]:
+        raise Fehler(f"not empty after formatting: {ls(m, at)}")
+    said = [x for x in m.must("protokoll system.volumed")[1] if "volumed.formatted" in x]
+    if not said or "told" not in said[-1]:
+        raise Fehler(f"the stick did not drop its blocks itself first: {said[-1:]}")
+    m.stop("disks")
+    # the person who formatted it writes on it (its root folder is not root's)
+    m.start("files")
+    m.says("dienste-formatiert-dateien", ["neustick"], 30)
+    m.click_text("dienste-formatiert-dateien", "neustick")
+    m.pump(1)
+    m.key("ctrl+shift+n")
+    m.wait("the person cannot write to the formatted stick", lambda: "New folder" in ls(m, at), 20)
+    m.pump(0.5)
+    m.key("esc")
+    m.stop("files")
+    m.must(f"sh echo neu > {at}/neu.txt && umount {at}")
+    m.command("device_del", id="stick-leer")
+    m.pump(3)
+    outside("leer", {"neu.txt": hashlib.sha256(b"neu\n").hexdigest()})
+    with open(image_of("leer"), "rb") as f:
+        if any(b"geheim-4711" in part for part in iter(lambda: f.read(1 << 24), b"")):
+            raise Fehler("“Erase completely” left the old file on the stick")
+    return took
 
 
 def drives(m):
     for kind in ("fat", "ext"):
         eject_stick(m, kind)
+    took = format_stick(m)
     return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
-            "ejected and pulled; fsck finds nothing, the files are the same")
+            "ejected and pulled; fsck finds nothing, the files are the same. A third one formatted from the window: "
+            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file; five small "
+            f"files reached the other disk meanwhile in {took:.1f} s")
 
 
 def modem(m, command, answer):
@@ -1399,12 +1890,16 @@ def phone(m):
     m.click_text("dienste-zurueckrufen", "Call again")
     m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 30)
     modem(m, "ende", rb"MODEM: frei")
-    m.wait("the calls are not in the history on disk", lambda: "\n".join(
-        m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")).count("0933111222") >= 2, 20)
+    # each person has a list of their own (OFFEN-PLAN 1.6); nothing of it stands in the device's
+    m.wait("the calls are not in the person's history on disk", lambda: "\n".join(
+        m.sh(f"cat {WORK_BEHIND}/data/calls/people/{PERSON}/calls.log")).count("0933111222") >= 2, 20)
+    if any("0933111222" in x for x in m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log 2>/dev/null")):
+        raise Fehler("the calls stand in the device's list too")
     return "a call rang in the system's band, answered, shown, ended; called back; both in the history"
 
 
 WORK_BEHIND = "/data/dienste"
+PERSON = "tester"  # who is signed in (examples/appstest/asking.rs)
 BEHIND = {"disks": drives, "phone": phone}
 
 
@@ -1431,6 +1926,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         if self.path == "/seite.html":
             kind, body = "text/html; charset=utf-8", (b"<!doctype html><title>Prueflauf</title><h1>LOKALE SEITE</h1>"
                                                       b"<p>Der Kern hat sie geladen.</p>")
+        elif self.path == "/zwei.html":
+            kind, body = "text/html; charset=utf-8", b"<!doctype html><title>Zwei</title><h1>ZWEITE SEITE</h1>"
         elif self.path == "/paket.bin":
             kind, body = "application/octet-stream", DOWNLOAD
         elif self.path == "/ton.wav":
@@ -1448,6 +1945,18 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def last_words(m, app):
+    """An app that ended by itself leaves only an empty screen: how it ended and the last lines it wrote."""
+    try:
+        ok, state, _ = m.ask(f"stand {app}")
+        if not ok or "state=running" in state:
+            return ""
+        lines = m.ask(f"ausgabe {app}")[2]
+    except Fehler:
+        return ""
+    return f" ({app}: {state}; its last lines: {' / '.join(lines[-8:])[:600]})"
+
+
 def main():
     global SITE
     img, disk, prefix, parts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -1455,7 +1964,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("SITE_PORT", "0"))), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # the browser's own gate reaches only public addresses: the emulated network has one, its host is this computer
-    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.3,dhcpstart=11.7.7.15"
+    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.99,dhcpstart=11.7.7.100"
     SITE = f"http://11.7.7.2:{server.server_address[1]}"
     bad, good = [], []
 
@@ -1465,13 +1974,15 @@ def main():
             said = run()
             print(f"FUNKTION {part} {app}: OK ({said}; {time.time() - t:.0f} s)", flush=True)
             good.append(app)
+            return True
         except Fehler as e:
             seen = "" if part == "rechte" or "read:" in str(e) else f" (screen: {m.read(f'{part}-{app}-fehler')[:300]})"
-            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
+            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}{last_words(m, app)}", flush=True)
             bad.append(f"{part}/{app}")
+            return False
 
-    def machine(name, work, apps, run, options="", extra=()):
-        m = Machine(img, disk, f"{prefix}-{name}", net, extra)
+    def machine(name, work, apps, run, options="", extra=(), own=None):
+        m = Machine(img, own or disk, f"{prefix}-{name}", net, extra)
         try:
             m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
                    + " --shell /bin/busybox" + (" --wieder" if name == "neustart" else "") + options)
@@ -1500,7 +2011,13 @@ def main():
         for app, run in AUSWAHL.items() if "auswahl" in parts else []:
             step(m, "auswahl", app, lambda: run(m))
             m.ask("stop files")
+            m.ask("stop editor")  # (its window must not stand in the next part when this one failed)
             m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
+        for app in ids if "zweites" in parts else []:
+            if app in ZWEITES:
+                step(m, "zweites", app, lambda: second(m, app))
+            elif app == "browser":
+                step(m, "zweites", app, lambda: link(m))
         for app, run in FUNKTION.items():
             if "funktion" in parts and (not ONLY or app in ONLY):
                 step(m, "funktion", app, lambda: run(m))
@@ -1521,7 +2038,7 @@ def main():
         m.must(f"sh cd {AREAS}/documents && echo n > bestand.txt && chown 20004:20004 bestand.txt "
                "&& chmod 600 bestand.txt; sync")
 
-    if set(parts) & {"funktion", "auswahl", "kaputt", "voll", "absturz", "speicher"}:
+    if set(parts) & {"funktion", "auswahl", "zweites", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
@@ -1535,8 +2052,8 @@ def main():
             for app, run in BEHIND.items():
                 step(m, "dienste", app, lambda: run(m))
 
-        written = [x for n in ("fat", "ext") for x in (
-            "-drive", f"if=none,id=stick-{n},format=raw,file={apps_dir}/../sticks/{n}.img")]
+        written = [x for n in ("fat", "ext", "leer") for x in (
+            "-drive", f"if=none,id=stick-{n},format=raw,discard=unmap,file={apps_dir}/../sticks/{n}.img")]
         machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", written)
     if "laden" in parts:
         def shop(m):
@@ -1550,6 +2067,17 @@ def main():
                 verdict(m, "laden", name, lambda: run(m))
 
         machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
+    if "fremd" in parts:
+        def others(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            for name, run in FOREIGN.items():
+                verdict(m, "fremd", name, lambda: foreign(m, run))
+                for app in ("files", "settings", PAD):
+                    m.ask(f"stop {app}")
+
+        machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
     if "ton" in parts:
         def let(m):
             m.pump(12)
@@ -1569,22 +2097,31 @@ def main():
                 "media", "files://media-music/ton.wav")))
             step(m, "ton", "phone", lambda: rings(m, prefix + "-ton.wav"))
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
+            m.ask("stop browser")
+            step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
-    if "kamera" in parts:
-        cam = Camera(prefix, "iso")
+    # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
+    for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
+        cam = Camera(f"{prefix}-{way}", way)
 
-        def watch(m):
+        def watch(m, cam=cam, name=name):
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            step(m, "kamera", "camera", lambda: camera(m, cam))
+            step(m, name, "camera", lambda: camera(m, cam))
 
         try:
-            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+            machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
+    if "huelle" in parts:
+        import apps_huelle
+        apps_huelle.run(sys.modules[__name__], machine, prefix, verdict)
+    if "fern" in parts:
+        import apps_fern
+        apps_fern.run(sys.modules[__name__], img, disk, prefix, verdict)
     if "rechte" in parts:
         manifests = {}
         for app in ids:

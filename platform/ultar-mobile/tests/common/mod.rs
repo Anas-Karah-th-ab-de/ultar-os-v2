@@ -38,6 +38,7 @@ pub fn sample(locked: bool) -> Mobile {
         Note {
             id: 1,
             app: "org.ultar.phone".into(),
+            sender: "app.phone".into(),
             title: "Layla Haddad".into(),
             body: "Missed call".into(),
             time: "16:20".into(),
@@ -46,6 +47,7 @@ pub fn sample(locked: bool) -> Mobile {
         Note {
             id: 2,
             app: "org.ultar.store".into(),
+            sender: "app.store".into(),
             title: "Ultar Store".into(),
             body: "2 updates ready".into(),
             time: "15:02".into(),
@@ -100,9 +102,15 @@ pub fn tap_at(a: &mut MobileApp, pos: Point) -> Vec<Effect> {
 
 /// Writes the current screen to `$ULTAR_MOBILE_OUT/<name>.png`.
 pub fn dump(a: &mut MobileApp, name: &str) {
+    if std::env::var_os("ULTAR_MOBILE_OUT").is_some() {
+        keep(&ultar_ui::snapshot::render(a.ui()).unwrap(), name);
+    }
+}
+
+/// The same for a picture there is already.
+pub fn keep(canvas: &ultar_ui::canvas::Canvas, name: &str) {
     if let Ok(dir) = std::env::var("ULTAR_MOBILE_OUT") {
-        let canvas = ultar_ui::snapshot::render(a.ui()).unwrap();
-        let png = ultar_ui::snapshot::Image::from_canvas(&canvas)
+        let png = ultar_ui::snapshot::Image::from_canvas(canvas)
             .encode_png()
             .unwrap();
         std::fs::create_dir_all(&dir).unwrap();

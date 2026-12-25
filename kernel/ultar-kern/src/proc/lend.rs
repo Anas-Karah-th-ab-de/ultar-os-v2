@@ -128,7 +128,8 @@ fn set_fields(v: &[u64; 11]) {
 enum Step {
     /// The thread ran on this core.
     Ran,
-    /// It runs on another core, or the process table is busy: look again at once.
+    /// It runs on another core, or has to (this one cannot be lent now), or the process table is busy: look
+    /// again at once.
     Elsewhere,
     /// It waits (for its device): nothing to do until something happens.
     Blocked,
@@ -288,8 +289,7 @@ fn ready(ps: &[Box<Proc>], pid: u64) -> core::result::Result<usize, Step> {
 fn note(ps: &mut [Box<Proc>], me: u64, mark: crate::paging::mark::Parked) -> Saved {
     let (ran, sys) = crate::acct::off();
     let thread = ps.iter_mut().find(|p| me != 0 && p.pid == me).map(|t| {
-        t.tune.run += ran;
-        crate::acct::book(&mut t.g, ran, sys);
+        t.booked(ran, sys);
         (t.tls, kstack_top(t), t.g.space.clone(), t.tgid, t.g.iso.cred.euid(), t.g.iso.rights.bits(), t.spek)
     });
     // SAFETY: reads this core's FS/GS base MSRs - the waiting thread's values; no memory is touched.
@@ -343,12 +343,13 @@ fn step(pid: u64, end: u64) -> Step {
         };
         // the waiting thread's mark is put aside; the driver's is taken as the scheduler takes it
         let mark = crate::paging::mark::park();
-        if !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
+        if mark.waits() || !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
             crate::paging::mark::unpark(mark);
             return Step::Elsewhere;
         }
         let mut fr = (*ps[i].frame).clone();
-        match crate::signal::deliver(&mut ps[i], &mut fr) {
+        let res = ps[i].g.res;
+        match crate::heap::scope(res, || crate::signal::deliver(&mut ps[i], &mut fr)) {
             Ok(_) => *ps[i].frame = fr,
             Err(sig) => {
                 let t = ps[i].tgid;
@@ -370,6 +371,7 @@ fn step(pid: u64, end: u64) -> Step {
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     LENT[cpu % LENT.len()].store(0, Ordering::Relaxed);
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     left(cpu, pid, ran, in_kernel);
@@ -380,12 +382,11 @@ fn step(pid: u64, end: u64) -> Step {
 /// The lent thread left the processor: what the scheduler notes after a thread ran.
 fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     let mut ps = PROCS.lock();
-    let (mut ended, mut parent) = (None, None);
+    let (mut ended, mut over) = (None, false);
     if let Some(p) = ps.iter_mut().find(|p| p.pid == pid) {
         p.on_cpu = false;
-        parent = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
-        p.tune.run += ran;
-        crate::acct::book(&mut p.g, ran, in_kernel);
+        over = p.pid == p.tgid && p.ended().is_some();
+        p.booked(ran, in_kernel);
         if p.state == State::Running(cpu) {
             p.make_ready();
         }
@@ -399,8 +400,8 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     if let Some((tgid, st)) = ended {
         end_group(&mut ps, tgid, st);
     }
-    if let Some(pp) = parent {
-        crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
+    if over {
+        super::tell_parent(&mut ps, pid);
     }
 }
 

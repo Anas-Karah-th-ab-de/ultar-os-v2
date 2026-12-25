@@ -7,9 +7,9 @@ use ultar_i18n::{Lang, Part, Translator};
 use ultar_ui::widgets::Label;
 
 /// The parts whose texts the app shows: its own and those of the services (settingsd, devd,
-/// accountd, update). Arabic and English are built in (an app's cell sees no service catalog
+/// accountd, update, the test mode). Arabic and English are built in (an app's cell sees no service catalog
 /// folder, and a page must never show a raw key); other languages come from their packs.
-pub const PARTS: [Part; 5] = [
+pub const PARTS: [Part; 6] = [
     ultar_i18n::part!(),
     ultar_i18n::part!(
         "ultar-settingsd",
@@ -21,6 +21,7 @@ pub const PARTS: [Part; 5] = [
         "../../system/services/ultar-accountd/locales"
     ),
     ultar_i18n::part!("ultar-update", "../../system/core/ultar-update/locales"),
+    ultar_bus::messages::apptest::PART,
 ];
 
 /// The app's own catalog sources (compared by the tests; German comes from its pack).
@@ -33,7 +34,24 @@ pub const CATALOGS: [(Lang, &str); 3] = [
 /// The catalogs of the services whose texts the app shows (panel titles, setting labels and
 /// choices of settingsd, driver texts of devd, account errors of accountd, firmware updates),
 /// built in: an app's cell sees no service catalog folder, and a page must never show a raw key.
-pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 4] = [
+pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 5] = [
+    (
+        "apptest",
+        [
+            (
+                Lang::Ar,
+                include_str!("../../../system/core/ultar-bus/locales/apptest/ar.ftl"),
+            ),
+            (
+                Lang::En,
+                include_str!("../../../system/core/ultar-bus/locales/apptest/en.ftl"),
+            ),
+            (
+                Lang::De,
+                include_str!("../../../system/core/ultar-bus/locales/apptest/de.ftl"),
+            ),
+        ],
+    ),
     (
         "settingsd",
         [
@@ -104,8 +122,16 @@ pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 4] = [
     ),
 ];
 
-/// Names of positional arguments of service texts (`{a}`, `{b}`, …).
-const POSITIONAL: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
+/// Names of positional arguments of service texts (`{a}`, `{b}`, …), and as the texts of a bus
+/// contract name them (`{arg0}`, `{arg1}`, …).
+const POSITIONAL: [(&str, &str); 6] = [
+    ("a", "arg0"),
+    ("b", "arg1"),
+    ("c", "arg2"),
+    ("d", "arg3"),
+    ("e", "arg4"),
+    ("f", "arg5"),
+];
 /// Most catalog files read from the system catalog folder.
 const MAX_EXTRA_FILES: usize = 64;
 /// Largest catalog file read.
@@ -146,8 +172,8 @@ pub fn add_service_catalogs(tr: &mut Translator, dir: &Path) {
     }
 }
 
-/// A service text as a toolkit label: positional arguments become `{a}`, `{b}`, …; an
-/// argument that is itself a key is translated first.
+/// A service text as a toolkit label: positional arguments become `{a}`, `{b}`, … and `{arg0}`,
+/// `{arg1}`, …; an argument that is itself a key is translated first.
 pub fn label(text: &Text, tr: &Translator) -> Label {
     let values: Vec<String> = text
         .args
@@ -161,7 +187,7 @@ pub fn label(text: &Text, tr: &Translator) -> Label {
     let args: Vec<(&str, &str)> = POSITIONAL
         .iter()
         .zip(&values)
-        .map(|(n, v)| (*n, v.as_str()))
+        .flat_map(|((letter, number), v)| [(*letter, v.as_str()), (*number, v.as_str())])
         .collect();
     Label::key_with(text.key.clone(), &args)
 }
@@ -282,9 +308,10 @@ mod tests {
         match label(&text, &tr) {
             Label::Key { key, args } => {
                 assert_eq!(key, "devd.x");
-                assert_eq!(args.len(), 3);
-                assert_eq!(args[0].0, "a");
-                assert_eq!(args[2].0, "c");
+                // every value under both names: `{a}` of these pages, `{arg0}` of the services
+                let names: Vec<&str> = args.iter().map(|(name, _)| name.as_str()).collect();
+                assert_eq!(names, ["a", "arg0", "b", "arg1", "c", "arg2"]);
+                assert!(args.chunks(2).all(|same| same[0].1 == same[1].1));
             }
             Label::Data(_) => panic!("expected key"),
         }

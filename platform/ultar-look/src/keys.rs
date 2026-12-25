@@ -15,6 +15,8 @@ pub const FONT_SIZE: &str = "appearance.font_size";
 pub const THEME_PACK: &str = "appearance.theme_pack";
 /// The size of icons (`small`, `medium`, `large`).
 pub const ICON_SIZE: &str = "appearance.icon_size";
+/// Everything about the wallpaper begins with this.
+pub const WALLPAPER: &str = "appearance.wallpaper.";
 /// How the wallpaper is chosen (`picture`, `custom`, `slideshow`).
 pub const WALLPAPER_MODE: &str = "appearance.wallpaper.mode";
 /// The system wallpaper picture by name.

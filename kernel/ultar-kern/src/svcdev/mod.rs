@@ -12,8 +12,8 @@
 //! * `pcm-mono` – the switch that sums both channels into each (`pcm.rs`); right
 //!   [`Rights::SOUND`].
 //!
-//! * `kamera` – the pictures of the first USB camera (`kamera.rs`) for the call service; right
-//!   [`Rights::CAMERA`]; one open descriptor at a time.
+//! * `kamera`, `kamera2` … – the pictures of the USB cameras (`kamera.rs`) for the camera service;
+//!   right [`Rights::CAMERA`]; one open descriptor per camera.
 //!
 //! * `/dev/dri/renderD128` – the GPU for programs (`dri.rs`, Linux `xe` uAPI); for now right
 //!   [`Rights::RAW_DEVICE`], and only present once the GT driver published its device record.
@@ -31,6 +31,7 @@
 //! The gate of these nodes is their right alone (default deny): `RAW_DEVICE`, `FILE_ADMIN`, the
 //! node's owner and mode open nothing here. The nodes report root-owned `0600`.
 
+use ultar_ringe::richtung::Dirs;
 use crate::isolation::rights::Rights;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -71,11 +72,11 @@ pub fn node(d: &str) -> Option<&'static str> {
     if d == pcm::MONO_NODE {
         return pcm::present().then_some(pcm::MONO_NODE);
     }
-    if d == kamera::NODE {
-        return kamera::present().then_some(kamera::NODE);
+    if d == pcm::DISPLAY_NODE {
+        return crate::drivers::gen_hda::bild::present().then_some(pcm::DISPLAY_NODE);
     }
-    if d == kamera::FULL_NODE {
-        return kamera::present().then_some(kamera::FULL_NODE);
+    if kamera::index(d).is_some() {
+        return kamera::node(d);
     }
     if d == dri::NODE {
         return dri::present().then_some(dri::NODE);
@@ -102,15 +103,15 @@ pub fn names() -> Vec<String> {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
     }
+    if crate::drivers::gen_hda::bild::present() {
+        v.push(String::from("pcm-bild"));
+    }
     let mut usb = crate::drivers::gen_xhci::uac::nodes();
     for i in (0..pci::ton::MAX_USB).filter(|&i| pcm::usb_bridged(i)) {
         usb.push((i, pci::ton::usb_plays(i).unwrap_or(true)));
     }
     v.extend(usb.into_iter().map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })));
-    if kamera::present() {
-        v.push(String::from("kamera"));
-        v.push(String::from("kamera-voll"));
-    }
+    v.extend(kamera::names().filter_map(|n| n.strip_prefix("ultar/")).map(String::from));
     v
 }
 
@@ -121,9 +122,9 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::INPUT_INJECT)
     } else if d == tun::NODE {
         Some(Rights::NET_ADMIN)
-    } else if d == pcm::NODE || d == pcm::MONO_NODE || usb_pcm_index(d).is_some() {
+    } else if d == pcm::NODE || d == pcm::MONO_NODE || d == pcm::DISPLAY_NODE || usb_pcm_index(d).is_some() {
         Some(Rights::SOUND)
-    } else if d == kamera::NODE || d == kamera::FULL_NODE {
+    } else if kamera::index(d).is_some() {
         Some(Rights::CAMERA)
     } else if d == pci::NODE {
         Some(pci::RIGHT)
@@ -165,8 +166,9 @@ fn hci_index(d: &str) -> Option<u8> {
     HCI_NODES.iter().position(|n| *n == d).map(|i| i as u8)
 }
 
-/// Open node `d` (a name from [`node`]) for a caller holding `rights`.
-pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
+/// Open node `d` (a name from [`node`]) for a caller holding `rights`; `flags`: those of the call (its access mode
+/// names the directions of a sound card).
+pub fn open(d: &str, rights: Rights, flags: u64) -> Result<crate::proc::FdKind, i64> {
     if !opens(&alloc::format!("/dev/{d}"), rights).ok_or(-ENOENT)? {
         return Err(-EACCES);
     }
@@ -183,19 +185,19 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
         return accel::open();
     }
     if d == pcm::NODE {
-        return pcm::open();
+        return pcm::open(Dirs::of_open(flags));
     }
     if d == pcm::MONO_NODE {
         return pcm::open_mono();
     }
+    if d == pcm::DISPLAY_NODE {
+        return pcm::open_display(Dirs::of_open(flags));
+    }
     if let Some(i) = usb_pcm_index(d) {
-        return pcm::open_usb(i);
+        return pcm::open_usb(i, Dirs::of_open(flags));
     }
-    if d == kamera::NODE {
-        return kamera::open(false);
-    }
-    if d == kamera::FULL_NODE {
-        return kamera::open(true);
+    if let Some((which, full)) = kamera::index(d) {
+        return kamera::open(which, full);
     }
     match hci_index(d) {
         Some(i) => hci::open(i),
@@ -237,12 +239,9 @@ pub fn rdev(d: &str) -> Option<u64> {
         // further cards of the sound major
         return Some(116 << 8 | (32 + i as u64));
     }
-    if d == kamera::NODE {
+    if let Some((which, full)) = kamera::index(d) {
         // video4linux major 81
-        return Some(81 << 8);
-    }
-    if d == kamera::FULL_NODE {
-        return Some(81 << 8 | 1);
+        return Some(81 << 8 | (2 * which as u64 + u64::from(full)));
     }
     hci_index(d).map(|i| 10 << 8 | (240 + i as u64))
 }
@@ -250,6 +249,7 @@ pub fn rdev(d: &str) -> Option<u64> {
 pub(crate) const ENOENT: i64 = 2;
 pub(crate) const ENOTTY: i64 = 25;
 pub(crate) const EIO: i64 = 5;
+pub(crate) const EBADF: i64 = 9;
 pub(crate) const EAGAIN: i64 = 11;
 pub(crate) const EBUSY: i64 = 16;
 pub(crate) const ENODEV: i64 = 19;

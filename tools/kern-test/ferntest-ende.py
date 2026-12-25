@@ -74,9 +74,24 @@ class Guest:
 
     def cad(self, pause):
         self.command("human-monitor-command", **{"command-line": "sendkey ctrl-alt-delete 60"})
-        end = time.monotonic() + pause
+        self.wait(time.monotonic() + pause)
+
+    def wait(self, end):
         while time.monotonic() < end:
             self.read(0.1)
+
+    def typed(self, letter):
+        """Types a letter at the prompt; when it comes back, the kernel has taken every key sent before it, too."""
+        self.buf = b""
+        self.command("human-monitor-command", **{"command-line": f"sendkey {letter} 60"})
+        return self.until(letter.encode(), 30)
+
+    def over(self, seconds):
+        """Whether the guest ended within `seconds`."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and b'"SHUTDOWN"' not in self.answers and self.p.poll() is None:
+            self.read(0.3)
+        return b'"SHUTDOWN"' in self.answers or self.p.poll() is not None
 
     def end(self, seconds):
         """How the guest ended within `seconds`, and after how long; then QEMU is gone."""
@@ -130,8 +145,13 @@ def keys(name, extra, hang):
     if hang:
         g.say(HANG)
         check(g.until(rb"\nSTEHT", 30), f"{name}: the reader of the keys stands still")
+    # on a busy computer the guest may stand still for seconds in between, and the three presses come to it more than five
+    # seconds apart (CI run 51762113224, 10 s from start to prompt): whoever sits there presses again
     for _ in range(3):
-        g.cad(0.7)
+        for _ in range(3):
+            g.cad(0.7)
+        if g.over(8 if not hang else 14):
+            break
     why, took = g.end(40)
     check(why == "guest-reset", f"{name}: three times Ctrl+Alt+Del restarts the machine ({why} after {took:.0f} s)")
     text = g.kernlog()
@@ -149,8 +169,16 @@ if g := guest("zwei"):
     why, _ = g.end(15)
     check(why == "laeuft", f"two presses end nothing ({why})")
 if g := guest("langsam"):
-    for _ in range(4):
-        g.cad(3.2)
+    # the third press is sent once the first was taken more than five seconds ago: a busy computer that hands keys on late
+    # cannot bring three of them within the five seconds
+    sent, taken = 0, [0, 0]
+    for letter in "qxjw":
+        g.wait(max(sent + 3.2, taken[-2] + 5.6))
+        sent = time.monotonic()
+        g.cad(0)
+        if not g.typed(letter):
+            break
+        taken.append(time.monotonic())
     why, _ = g.end(10)
     check(why == "laeuft", f"presses 3 s apart end nothing ({why})")
 if g := guest("gehalten"):

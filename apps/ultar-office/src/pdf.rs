@@ -71,6 +71,15 @@ pub struct OutlineItem {
     pub level: u8,
 }
 
+/// Ein Lesezeichen, wie es in der Datei steht.
+pub(crate) struct Bookmark {
+    pub id: hayro::hayro_syntax::object::ObjectIdentifier,
+    /// Zielseite ab 0; `None`: das Ziel steht nicht im Lesezeichen selbst.
+    pub page: Option<usize>,
+    pub title: String,
+    pub level: u8,
+}
+
 /// Ein Wort einer Seite mit seinem Rahmen in PDF-Punkten (Ursprung unten links, y nach oben).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {
@@ -220,14 +229,15 @@ impl PdfDoc {
         Some((w, h, out))
     }
 
-    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen).
-    fn page_glyphs(&self, i: usize) -> Vec<G> {
+    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen); `seen_only`: nur sichtbarer Text.
+    fn page_glyphs(&self, i: usize, seen_only: bool) -> Vec<G> {
         let Some(page) = self.pdf.pages().get(i) else {
             return Vec::new();
         };
         let cache = InterpreterCache::new();
         let (w, h) = page.render_dimensions();
-        let tf = page.initial_transform(true).to_kurbo();
+        // die gezeigte Seite, y nach oben (wie die Änderungen in `pdfedit` sie nehmen)
+        let tf = page.initial_transform(false).to_kurbo();
         let mut ctx = Context::new(
             tf,
             Rect::new(0.0, 0.0, w as f64, h as f64),
@@ -235,7 +245,10 @@ impl PdfDoc {
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut dev = TextDev::default();
+        let mut dev = TextDev {
+            seen_only,
+            ..TextDev::default()
+        };
         interpret_page(page, &mut ctx, &mut dev);
         dev.glyphs
     }
@@ -250,23 +263,37 @@ impl PdfDoc {
 
     /// Zeilen einer Seite in Lesereihenfolge mit Wort-Rahmen.
     pub fn page_lines(&self, i: usize) -> Vec<Line> {
-        arrange(self.page_glyphs(i))
+        arrange(self.page_glyphs(i, false))
+    }
+
+    /// Wie [`Self::page_lines`], aber nur, was auf der Seite zu sehen ist (nicht die verborgene
+    /// Textschicht eines eingescannten Blattes).
+    pub fn seen_lines(&self, i: usize) -> Vec<Line> {
+        arrange(self.page_glyphs(i, true))
     }
 
     /// Gliederung (Lesezeichen) in Lesereihenfolge: Zielseite, Titel und Tiefe; Unterpunkte
     /// stehen hinter ihrem Elternpunkt. Leer, wenn das Dokument keine Gliederung hat oder sie
-    /// nicht lesbar ist (höchstens 2000 Einträge, Schleifen enden damit).
+    /// nicht lesbar ist (höchstens 2000 Einträge).
     pub fn outline(&self) -> Vec<OutlineItem> {
-        use hayro::hayro_syntax::object::{Dict, ObjectIdentifier};
         const MAX_ITEMS: usize = 2000;
+        let items = self.bookmarks(MAX_ITEMS).into_iter();
+        let item = |b: Bookmark| OutlineItem {
+            page: b.page.unwrap_or(0),
+            title: b.title,
+            level: b.level,
+        };
+        items.map(item).collect()
+    }
+
+    /// Die ersten `most` Lesezeichen. Jedes Objekt wird einmal gelesen: eine Gliederung, die im
+    /// Kreis führt, endet damit.
+    pub(crate) fn bookmarks(&self, most: usize) -> Vec<Bookmark> {
+        use hayro::hayro_syntax::object::{Dict, ObjectIdentifier, String as Text};
         let xref = self.pdf.xref();
-        let Some(root) = xref.get::<Dict<'_>>(xref.root_id()) else {
-            return Vec::new();
-        };
-        let Some(outlines_ref) = root.get_ref(b"Outlines") else {
-            return Vec::new();
-        };
-        let Some(outlines) = xref.get::<Dict<'_>>(outlines_ref.into()) else {
+        let root = xref.get::<Dict<'_>>(xref.root_id());
+        let outlines = root.and_then(|r| r.get::<Dict<'_>>(b"Outlines"));
+        let Some(first) = outlines.and_then(|o| o.get_ref(b"First")) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -275,14 +302,11 @@ impl PdfDoc {
             .map(|p| self.pdf.pages().get(p).and_then(|pg| pg.raw().obj_id()))
             .collect();
         // Vorrat: erst das Kind, danach der Nachbar (der Nachbar wird zuerst gelegt).
-        let mut stack: Vec<(ObjectIdentifier, u8)> = outlines
-            .get_ref(b"First")
-            .map(|r| (r.into(), 0u8))
-            .into_iter()
-            .collect();
+        let mut stack: Vec<(ObjectIdentifier, u8)> = vec![(first.into(), 0)];
+        let mut seen = std::collections::BTreeSet::new();
         while let Some((id, level)) = stack.pop() {
-            if out.len() >= MAX_ITEMS {
-                break;
+            if out.len() >= most || !seen.insert(id) {
+                continue;
             }
             let Some(item) = xref.get::<Dict<'_>>(id) else {
                 continue;
@@ -293,8 +317,9 @@ impl PdfDoc {
             if let Some(child) = item.get_ref(b"First") {
                 stack.push((child.into(), level.saturating_add(1)));
             }
-            if let Some(title) = item.get::<hayro::hayro_syntax::object::String<'_>>(b"Title") {
-                out.push(OutlineItem {
+            if let Some(title) = item.get::<Text<'_>>(b"Title") {
+                out.push(Bookmark {
+                    id,
                     page: page_of_dest(&item, &page_ids),
                     title: bytes_text(title.as_bytes()),
                     level,
@@ -362,7 +387,7 @@ impl PdfDoc {
 
     /// Text einer Seite in Lesereihenfolge (Zeilen von oben nach unten)
     pub fn page_text(&self, i: usize) -> String {
-        layout(self.page_glyphs(i))
+        layout(self.page_glyphs(i, false))
     }
 
     /// Ganzer Text (mit Seitenmarken "--- Seite n ---")
@@ -411,24 +436,18 @@ fn open_impl(bytes: Vec<u8>, pw: &str) -> Result<PdfDoc, OpenError> {
 fn page_of_dest(
     item: &hayro::hayro_syntax::object::Dict<'_>,
     page_ids: &[Option<hayro::hayro_syntax::object::ObjectIdentifier>],
-) -> usize {
+) -> Option<usize> {
     use hayro::hayro_syntax::object::{Array, Dict, MaybeRef};
     // Ziel direkt (/Dest) oder als Sprung-Aktion (/A << /S /GoTo /D [...] >>).
     let arr = item.get::<Array<'_>>(b"Dest").or_else(|| {
         item.get::<Dict<'_>>(b"A")
             .and_then(|a| a.get::<Array<'_>>(b"D"))
     });
-    let Some(arr) = arr else {
-        return 0;
+    let target = match arr?.raw_iter().next()? {
+        MaybeRef::Ref(r) => r.into(),
+        MaybeRef::NotRef(_) => return None,
     };
-    let target = match arr.raw_iter().next() {
-        Some(MaybeRef::Ref(r)) => r.into(),
-        _ => return 0,
-    };
-    page_ids
-        .iter()
-        .position(|id| *id == Some(target))
-        .unwrap_or(0)
+    page_ids.iter().position(|id| *id == Some(target))
 }
 
 /// Zeichenkette einer PDF (UTF-16BE mit BOM, sonst UTF-8).
@@ -448,6 +467,65 @@ pub(crate) fn bytes_text(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Eine Seite von 200×300 Punkt mit diesem Inhalt und diesen weiteren Einträgen.
+    fn page(ops: &str, more: &str) -> PdfDoc {
+        let font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        let content = format!("<< /Length {} >>\nstream\n{ops}\nendstream", ops.len());
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R {more} \
+             /Resources << /Font << /F1 {font} >> >> >>"
+        );
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            &page,
+            &content,
+        ];
+        PdfDoc::open(crate::pdfedit::tests::classic(&objects)).expect("öffnet")
+    }
+
+    #[test]
+    fn woerter_stehen_dort_wo_sie_gezeigt_werden() {
+        let text = "BT /F1 20 Tf 20 100 Td (Wort) Tj ET";
+        let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+        let plain = page(text, "").page_words(0);
+        assert!(near(plain[0].x0, 20.0) && near(plain[0].y0, 100.0));
+        assert!(near(plain[0].y1, 120.0), "{plain:?}");
+        // viele Programme verschieben und verkleinern zuerst das Blatt (cm) und schreiben dann
+        let moved = format!("q 0.5 0 0 0.5 30 40 cm {text} Q");
+        let moved = page(&moved, "").page_words(0);
+        assert!(
+            near(moved[0].x0, 40.0) && near(moved[0].y0, 90.0),
+            "{moved:?}"
+        );
+        assert!(near(moved[0].y1, 100.0), "{moved:?}");
+        // ... oder zählen von oben (cm mit gespiegelter Höhe, die Schrift noch einmal gespiegelt)
+        let down = "q 1 0 0 -1 0 300 cm BT /F1 20 Tf 1 0 0 -1 20 100 Tm (Wort) Tj ET Q";
+        let down = page(down, "").page_words(0);
+        assert_eq!(down[0].text, "Wort");
+        assert!(
+            near(down[0].x0, 20.0) && near(down[0].y0, 200.0),
+            "{down:?}"
+        );
+        // eine gedreht gezeigte Seite: das Wort läuft nach unten, sein Rahmen steht
+        let turned = page(text, "/Rotate 90");
+        assert_eq!(turned.page_size(0), (300.0, 200.0));
+        let words = turned.page_words(0);
+        assert_eq!(words[0].text, "Wort");
+        assert!(
+            near(words[0].x0, 100.0) && near(words[0].x1, 120.0),
+            "{words:?}"
+        );
+        assert!(near(words[0].y1, 180.0), "{words:?}");
+        // die Schrift 20 auf 50 % gestaucht ist so hoch wie vorher
+        let narrow = page("BT /F1 20 Tf 50 Tz 20 100 Td (Wort) Tj ET", "").page_words(0);
+        assert!(near(narrow[0].y1, 120.0), "{narrow:?}");
+        assert!(
+            near((narrow[0].x1 - 20.0) * 2.0, plain[0].x1 - 20.0),
+            "{narrow:?}"
+        );
+    }
 
     #[test]
     fn kaputte_datei_meldet_damaged() {

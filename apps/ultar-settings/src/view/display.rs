@@ -4,6 +4,7 @@ use super::{k, metrics, muted, section, spec, title, Cx};
 use crate::action::Act;
 use crate::state::display::{DisplayEntry, DisplayMode, ORIENTATIONS, SCALES};
 use crate::view::shell::compact;
+use ultar_bus::messages::display_service::PROFILE_OWN;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
@@ -163,15 +164,8 @@ fn build_compact(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     if d.caps.brightness {
         compact_brightness(cx, card, &d)?;
     }
-    let st = cx.state.display.clone();
-    if let Some(auto) = st.auto_brightness {
-        let row = Row::new(k("app.settings.display.auto_brightness"))
-            .sublabel(k("app.settings.display.auto_brightness.sub"));
-        let row = cx.ui.add(card, row)?;
-        let switch = Switch::new(k("app.settings.display.auto_brightness"), auto);
-        cx.act(row, switch, Act::DisplayAutoBrightness)?;
-    }
-    night_row(cx, card, st.night)?;
+    let night = cx.state.display.night;
+    night_row(cx, card, night)?;
     compact_choices(cx, card, &d)?;
     super::display_rows::hdr_row(cx, card, &d)?;
     if !several {
@@ -433,47 +427,24 @@ fn single_row(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
 
 fn general(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
     let card = cx.ui.add(parent, Card::new())?;
-    let st = cx.state.display.clone();
-    night_row(cx, card, st.night)?;
-    if let Some(auto) = st.auto_brightness {
-        let row = Row::new(k("app.settings.display.auto_brightness"))
-            .sublabel(k("app.settings.display.auto_brightness.sub"));
-        let row = cx.ui.add(card, row)?;
-        let switch = Switch::new(k("app.settings.display.auto_brightness"), auto);
-        cx.act(row, switch, Act::DisplayAutoBrightness)?;
-    }
+    let st = &cx.state.display;
+    let (night, remember, bar_all) = (st.night, st.remember, st.bar_all);
+    night_row(cx, card, night)?;
     let row = Row::new(k("app.settings.display.remember"))
         .sublabel(k("app.settings.display.remember.sub"));
     let row = cx.ui.add(card, row)?;
-    let switch = Switch::new(k("app.settings.display.remember"), st.remember);
+    let switch = Switch::new(k("app.settings.display.remember"), remember);
     cx.act(row, switch, Act::DisplayRemember)?;
     let bar = [
         k("app.settings.display.bar.primary"),
         k("app.settings.display.bar.all"),
     ];
-    let has_lid = st.displays.iter().any(|d| d.internal);
-    let mut row = Row::new(k("app.settings.display.bar"));
-    if !has_lid {
-        row = row.last();
-    }
+    let row = Row::new(k("app.settings.display.bar")).last();
     let row = cx.ui.add(card, row)?;
     let select = Select::new(k("app.settings.display.bar"), bar.to_vec())
-        .selected(usize::from(st.bar_all))
+        .selected(usize::from(bar_all))
         .fit();
     cx.act(row, select, Act::DisplayBar)?;
-    if has_lid {
-        let lid = vec![
-            k("app.settings.display.lid.stay_on"),
-            k("app.settings.display.lid.suspend"),
-        ];
-        let row = cx
-            .ui
-            .add(card, Row::new(k("app.settings.display.lid")).last())?;
-        let select = Select::new(k("app.settings.display.lid"), lid)
-            .selected(usize::from(!st.lid_stay))
-            .fit();
-        cx.act(row, select, Act::DisplayLid)?;
-    }
     Ok(())
 }
 
@@ -617,7 +588,10 @@ pub fn orientation_choices(d: &DisplayEntry) -> Choices {
 /// Colour profiles: automatic first.
 pub fn profile_choices(d: &DisplayEntry) -> Choices {
     let mut labels = vec![k("app.settings.display.profile.auto")];
-    labels.extend(d.caps.profiles.iter().map(|p| Label::data(p)));
+    labels.extend(d.caps.profiles.iter().map(|p| match p.as_str() {
+        PROFILE_OWN => k("app.settings.display.profile.own"),
+        name => Label::data(name),
+    }));
     let selected = d
         .caps
         .profiles

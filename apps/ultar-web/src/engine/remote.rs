@@ -5,17 +5,20 @@
 //! tells the host it may render again.
 
 use super::{
-    DownloadId, EngineError, EngineEvent, FrameView, KeyInput, PointerInput, RequestId, TabId,
-    WebEngine, MAX_TABS,
+    DownloadId, EngineError, EngineEvent, Filter, FrameView, KeyInput, PointerInput, RequestId,
+    TabId, WebEngine, MAX_TABS,
 };
 use crate::cell::CellSpec;
-use crate::ipc::{Command, Decoder, HostEvent, MAX_MESSAGE, PROTOCOL_VERSION};
+use crate::ipc::{
+    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST,
+    PROTOCOL_VERSION,
+};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{
     recvmsg, send, socketpair, AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags,
     SendFlags, SocketFlags, SocketType,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::IoSliceMut;
@@ -39,7 +42,7 @@ pub struct HostConfig {
     /// The host program (`<bundle>/libexec/ultar-web-engine`).
     pub program: PathBuf,
     /// The cell. `None` (`--no-cell`): development, never in a release – and the host of the
-    /// TV box, which builds no cell and confines itself (docs/integration/wpe-engine.md).
+    /// TV box, which builds no cell and confines itself (docs/archiv/integration/wpe-engine.md).
     pub cell: Option<CellSpec>,
     /// Profile folder (cookies, cache, local storage).
     pub profile: PathBuf,
@@ -152,8 +155,12 @@ pub struct RemoteEngine {
     decoder: Decoder,
     fds: VecDeque<OwnedFd>,
     buffers: BTreeMap<TabId, Buffer>,
-    tabs: BTreeMap<TabId, bool>,
+    tabs: BTreeSet<TabId>,
     next_tab: u32,
+    /// The protocol the host speaks ([`RemoteEngine::wait_ready`]).
+    version: u16,
+    /// Whether the host's list against ads and trackers is at work, as it said last.
+    filter: Filter,
     /// The host's last lines of standard error (passed on to the browser's own).
     last: std::sync::Arc<std::sync::Mutex<VecDeque<String>>>,
 }
@@ -208,6 +215,10 @@ impl RemoteEngine {
         }
         engine.child = Some(child);
         engine.wait_ready(READY_TIMEOUT)?;
+        if engine.version < FILTER_SINCE && config.filter.is_some() {
+            // it does not say; it was given a list
+            engine.filter = Filter::Active;
+        }
         Ok(engine)
     }
 
@@ -219,31 +230,44 @@ impl RemoteEngine {
             decoder: Decoder::default(),
             fds: VecDeque::new(),
             buffers: BTreeMap::new(),
-            tabs: BTreeMap::new(),
+            tabs: BTreeSet::new(),
             next_tab: 0,
+            version: OLDEST_HOST,
+            filter: Filter::Missing,
             last: Default::default(),
         }
     }
 
-    /// Waits for the host's `Ready` with the right version.
+    /// Waits for the host's `Ready` with a version the browser works with, and for what follows
+    /// it since version 5: whether the list against ads and trackers is at work. So the window
+    /// never promises, not even for a moment, what the engine does not do.
     pub fn wait_ready(&mut self, timeout: Duration) -> Result<(), EngineError> {
         let deadline = Instant::now() + timeout;
+        let mut ready = false;
         loop {
+            while let Some((kind, payload)) =
+                self.decoder.next_message().map_err(EngineError::Protocol)?
+            {
+                match HostEvent::decode(kind, &payload).map_err(EngineError::Protocol)? {
+                    HostEvent::Ready(v @ OLDEST_HOST..=PROTOCOL_VERSION) if !ready => {
+                        self.version = v;
+                        ready = true;
+                    }
+                    HostEvent::Engine(EngineEvent::Filter(filter)) if ready => {
+                        self.filter = filter;
+                        return Ok(());
+                    }
+                    _ => return Err(EngineError::Disconnected),
+                }
+                if self.version < FILTER_SINCE {
+                    return Ok(());
+                }
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 return Err(EngineError::Disconnected);
             }
-            if !self.receive(Some(remaining))? {
-                continue;
-            }
-            if let Some((kind, payload)) =
-                self.decoder.next_message().map_err(EngineError::Protocol)?
-            {
-                return match HostEvent::decode(kind, &payload).map_err(EngineError::Protocol)? {
-                    HostEvent::Ready(PROTOCOL_VERSION) => Ok(()),
-                    _ => Err(EngineError::Disconnected),
-                };
-            }
+            self.receive(Some(remaining))?;
         }
     }
 
@@ -265,8 +289,19 @@ impl RemoteEngine {
         Ok(())
     }
 
+    fn new_tab(&mut self, make: impl Fn(TabId) -> Command) -> Result<TabId, EngineError> {
+        if self.tabs.len() >= MAX_TABS {
+            return Err(EngineError::Limit);
+        }
+        self.next_tab += 1;
+        let tab = TabId(self.next_tab);
+        self.command(&make(tab))?;
+        self.tabs.insert(tab);
+        Ok(tab)
+    }
+
     fn tab_command(&mut self, tab: TabId, command: Command) -> Result<(), EngineError> {
-        if !self.tabs.contains_key(&tab) {
+        if !self.tabs.contains(&tab) {
             return Err(EngineError::UnknownTab(tab));
         }
         self.command(&command)
@@ -333,7 +368,7 @@ impl RemoteEngine {
         // how much shared memory the host gave: a memory file, or an ashmem region on a kernel
         // without memory files (the TV box)
         let len = ultar_surface::shared::len(&file).map_err(EngineError::Io)?;
-        if size > MAX_BUFFER || len < size || !self.tabs.contains_key(&tab) {
+        if size > MAX_BUFFER || len < size || !self.tabs.contains(&tab) {
             return Err(EngineError::Limit);
         }
         let pixels = vec![0u8; size as usize];
@@ -381,7 +416,7 @@ impl RemoteEngine {
             HostEvent::Buffer(tab, w, h, stride) => self.take_buffer(tab, w, h, stride),
             HostEvent::Engine(EngineEvent::Frame { tab, damage }) => {
                 let read = self.read_frame(tab, damage)?;
-                if self.tabs.contains_key(&tab) {
+                if self.tabs.contains(&tab) {
                     self.command(&Command::FrameDone(tab))?;
                 }
                 if read {
@@ -390,6 +425,9 @@ impl RemoteEngine {
                 Ok(())
             }
             HostEvent::Engine(event) => {
+                if let EngineEvent::Filter(filter) = event {
+                    self.filter = filter;
+                }
                 out.push(event);
                 Ok(())
             }
@@ -403,14 +441,17 @@ impl WebEngine for RemoteEngine {
     }
 
     fn create_tab(&mut self, private: bool) -> Result<TabId, EngineError> {
-        if self.tabs.len() >= MAX_TABS {
-            return Err(EngineError::Limit);
-        }
-        self.next_tab += 1;
-        let tab = TabId(self.next_tab);
-        self.command(&Command::CreateTab(tab, private))?;
-        self.tabs.insert(tab, private);
-        Ok(tab)
+        self.new_tab(|tab| Command::CreateTab(tab, private))
+    }
+
+    fn homes(&self) -> bool {
+        self.version >= HOME_SINCE
+    }
+
+    fn create_home_tab(&mut self, gate: u16) -> Result<Option<TabId>, EngineError> {
+        let able = self.homes().then_some(());
+        able.map(|()| self.new_tab(|tab| Command::HomeTab(tab, gate)))
+            .transpose()
     }
 
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError> {
@@ -462,6 +503,10 @@ impl WebEngine for RemoteEngine {
         self.tab_command(tab, Command::Key(tab, input))
     }
 
+    fn filter(&self) -> Filter {
+        self.filter
+    }
+
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError> {
         self.tab_command(tab, Command::Protection(tab, on))
     }
@@ -488,6 +533,14 @@ impl WebEngine for RemoteEngine {
         command: super::page_ui::EditCommand,
     ) -> Result<(), EngineError> {
         self.tab_command(tab, Command::Edit(tab, command))
+    }
+
+    fn insert_text(&mut self, tab: TabId, text: &str) -> Result<bool, EngineError> {
+        if self.version < INSERT_SINCE {
+            return Ok(false);
+        }
+        self.tab_command(tab, Command::Insert(tab, text.to_owned()))?;
+        Ok(true)
     }
 
     fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {

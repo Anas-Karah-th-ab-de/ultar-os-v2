@@ -2,7 +2,8 @@
 
 use super::{
     valid_name, ConfineFile, ProfileStart, ServiceFile, SpecError, COMPUTE_SERVICES,
-    DEVICE_NODE_SERVICES, MAX_DESCRIPTION, MAX_LIST, MAX_PROFILES, MAX_TIMEOUT_MS, SYSTEM_PROFILE,
+    DEVICE_CONSENT_SERVICES, DEVICE_NODE_SERVICES, MAX_DESCRIPTION, MAX_LIST, MAX_PROFILES,
+    MAX_TIMEOUT_MS, SYSTEM_PROFILE,
 };
 use std::collections::BTreeMap;
 
@@ -38,19 +39,22 @@ pub(super) fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
 
 pub(super) fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
     let (life, confine) = (&file.life, &file.confine);
-    let dirs = confine.dirs.len() + confine.public_dirs.len();
+    let folders = &confine.folders;
+    let dirs = folders.own().count() + folders.owners_kept.len();
     if life.after.len() > MAX_LIST || dirs > MAX_LIST || file.program.env.len() > MAX_LIST {
         return Err(SpecError::Bound("list"));
     }
     if confine.groups.len() > ultar_sys::MAX_GROUPS {
         return Err(SpecError::Bound("groups"));
     }
-    let relative = confine
-        .dirs
-        .iter()
-        .chain(&confine.public_dirs)
-        .any(|dir| !dir.starts_with('/'));
-    if !file.program.exec.starts_with('/') || relative {
+    let relative = folders.own().any(|dir| !dir.starts_with('/'));
+    // (a folder that is not below one of its own is not touched anyway: a slip of the pen)
+    let astray = folders.owners_kept.iter().any(|kept| {
+        let below = |dir: &String| kept.strip_prefix(dir.as_str());
+        let mut own = folders.own();
+        !own.any(|dir| below(dir).is_some_and(|rest| rest.starts_with('/')))
+    });
+    if !file.program.exec.starts_with('/') || relative || astray {
         return Err(SpecError::Path);
     }
     if life.after.iter().any(|name| !valid_name(name)) {
@@ -61,13 +65,15 @@ pub(super) fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
 
 /// The rights only named services may keep, and `root_on_linux` only with a user of its own.
 pub(super) fn check_rights(confine: &ConfineFile, name: &str) -> Result<(), SpecError> {
-    let computes = confine.rights.iter().any(|r| r == "compute");
-    if computes && !COMPUTE_SERVICES.contains(&name) {
-        return Err(SpecError::Right("compute".to_owned()));
-    }
-    let sets_nodes = confine.rights.iter().any(|r| r == "device_nodes");
-    if sets_nodes && !DEVICE_NODE_SERVICES.contains(&name) {
-        return Err(SpecError::Right("device_nodes".to_owned()));
+    let internal: [(&str, &[&str]); 3] = [
+        ("compute", &COMPUTE_SERVICES),
+        ("device_nodes", &DEVICE_NODE_SERVICES),
+        ("device_consent", &DEVICE_CONSENT_SERVICES),
+    ];
+    for (right, holders) in internal {
+        if confine.rights.iter().any(|r| r == right) && !holders.contains(&name) {
+            return Err(SpecError::Right(right.to_owned()));
+        }
     }
     crate::spec_devices::check(&confine.rights, &confine.geraete, name)?;
     if confine.root_on_linux && confine.user.is_none() {

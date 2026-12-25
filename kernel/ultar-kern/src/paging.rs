@@ -31,14 +31,14 @@ const ADDR: u64 = 0x000f_ffff_ffff_f000;
 /// Fenster für fest gebundene Benutzerprogramme
 pub const USER_LOW: u64 = 0x40_0000;
 pub const USER_LOW_END: u64 = 0x1000_0000;
-/// Second low window, for Windows programs (docs/integration/kern-wine.md): Wine's preloader is linked at
+/// Second low window, for Windows programs (docs/archiv/integration/kern-wine.md): Wine's preloader is linked at
 /// 0x7d40_0000 and every Windows program expects the shared user data page at 0x7ffe_0000. The kernel
 /// takes no memory from this range (mem.rs); it is open only when the firmware map holds nothing but free
 /// memory or nothing at all there (see `set_win_window`).
 pub const WIN_LOW: u64 = 0x7c00_0000;
 pub const WIN_END: u64 = 0x8000_0000;
 /// Third low window, for programs that keep their memory below 2 GiB (`MAP_32BIT`: the Android
-/// runtime reserves its heap twice there, docs/integration/ultar-foreign.md). It costs the kernel
+/// runtime reserves its heap twice there, docs/archiv/integration/ultar-foreign.md). It costs the kernel
 /// 1 GiB of memory it never uses, so it is open only on a machine with 4 GiB or more and only when
 /// the firmware map holds nothing but free memory there (mem.rs `usable_regions`).
 pub const BIG_LOW: u64 = 0x1000_0000;
@@ -67,11 +67,18 @@ pub fn big_window() -> bool {
     BIG_OK.load(Ordering::Relaxed)
 }
 
-/// Megabytes a process can map below 2 GiB (`/proc/ultar_low_mb`): the start program of the
-/// Android runtime sizes the heap by it.
+/// Megabytes a process can map in one piece below 2 GiB.
+pub fn low_piece_mb() -> u64 {
+    low_window(USER_LOW, USER_LOW).map_or(0, |w| w.1.saturating_sub(w.0.max(USER_LOW))) >> 20
+}
+
+/// Megabytes below 2 GiB a program should plan with (`/proc/ultar_low_mb`): the start program of the Android
+/// runtime sizes the heap by it. The largest piece – but with less than 4 GiB of memory no more than the first
+/// window holds, also where KPTI leaves a program all of them: Android asks for 4 GiB, below that the heap stays
+/// small (OFFEN-PLAN 3.22).
 pub fn low_room_mb() -> u64 {
-    let big = if big_window() { BIG_END - BIG_LOW } else { 0 };
-    (USER_LOW_END - USER_LOW + big) >> 20
+    let first = (USER_LOW_END - USER_LOW) >> 20;
+    low_piece_mb().min(if crate::mem::large() { u64::MAX } else { first })
 }
 
 /// Whether the firmware framebuffer lies in the second low window (it then stays closed).
@@ -112,12 +119,14 @@ pub fn kernel_pml4() -> u64 {
 pub fn map_identity(start: u64, end: u64, device: bool) {
     // device or firmware memory the kernel reaches in the second low window: the window closes – a
     // process' own pages there would otherwise stand where the kernel expects the device
-    if start < WIN_END && end > WIN_LOW && win_window() {
+    // (not with KPTI: what a program has there hangs in its own view, `sicht.rs`)
+    let shared = !crate::kpti::an();
+    if shared && start < WIN_END && end > WIN_LOW && win_window() {
         set_win_window(false);
         crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x7c000000-0x80000000: Fenster zu");
     }
     // the same for the third low window
-    if start < BIG_END && end > BIG_LOW && big_window() {
+    if shared && start < BIG_END && end > BIG_LOW && big_window() {
         set_big_window(false);
         crate::kprintln!("{}", crate::msg::big_window_closes(start, end));
     }
@@ -204,6 +213,8 @@ pub struct AddrSpace {
     lazy_end: AtomicU64,
     /// index in `lazy` of the range the last page fault hit (`ranges.rs` `reserved_rights`)
     fault_hint: AtomicUsize,
+    /// the main stack may grow from the second address down to the first ([`AddrSpace::with_stack`])
+    stack: (u64, u64),
     /// shared mappings (`MAP_SHARED` of a memory object, the framebuffer): (start, end, what). Their
     /// pages carry no ownership bit – nothing here frees them; the entry keeps the object alive.
     pub shared: spin::Mutex<alloc::vec::Vec<(u64, u64, crate::memfd::Backing)>>,
@@ -214,6 +225,7 @@ pub struct AddrSpace {
 /// Most reserved ranges (anonymous mappings) of one address space, like Linux' `max_map_count`.
 pub const MAX_RANGES: usize = 65530;
 
+mod cow;
 mod frames;
 mod guard;
 pub mod mark;
@@ -221,10 +233,11 @@ mod ranges;
 mod shared;
 mod sicht;
 pub mod wx;
+pub use cow::{counters as cow_counters, FutexKey, COW};
 use frames::tab;
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
-pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
+pub use guard::{hide as hide_guard, holds as guard_holds, is_guard, reclaim as reclaim_guards, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
 pub fn guard_tables() -> (u64, u64) {
@@ -247,12 +260,13 @@ impl AddrSpace {
     pub fn new() -> Option<AddrSpace> {
         let (p, sicht) = sicht::Sicht::neu()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), stack: (0, 0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
-    /// `pd`: the table below `e` is a page directory (its entries map 2 MiB each).
-    fn next(e: &mut u64, user: bool, pd: bool) -> Option<u64> {
+    /// `pd`: the table below `e` is a page directory (its entries map 2 MiB each) – for which address of
+    /// which address space (its top table).
+    fn next(e: &mut u64, user: bool, pd: Option<(u64, u64)>) -> Option<u64> {
         if *e & P == 0 {
             *e = crate::mem::alloc_page()? | P | W | U | OWN;
         } else if *e & OWN == 0 {
@@ -260,11 +274,11 @@ impl AddrSpace {
             let n = crate::mem::alloc_page()?;
             if old & HUGE == 0 {
                 // geteilte Kern-Tabelle: Kopie (Kern-Einträge bleiben ohne U)
-                if pd {
+                if let Some((top, va)) = pd {
                     // a kernel table of 4-KiB pages (guard pages below kernel stacks) is not shared into
                     // the copy: the kernel gives it back once its last guard is gone, the copy keeps the
-                    // same memory as one 2-MiB page instead
-                    guard::copy_pd(tab(n), tab(old));
+                    // same memory as one 2-MiB page instead (but the stack in use keeps its guard page)
+                    guard::copy_pd(tab(n), tab(old), top, va);
                 } else {
                     tab(n).copy_from_slice(tab(old));
                 }
@@ -278,30 +292,34 @@ impl AddrSpace {
         Some(*e & ADDR)
     }
 
+    /// The entry for the page at `va`, with the tables on the way to it. `None`: no memory for one of them.
     fn leaf(&self, va: u64) -> Option<&'static mut u64> {
         let ix = [((va >> 39) & 511) as usize, ((va >> 30) & 511) as usize, ((va >> 21) & 511) as usize];
-        let mut t = self.pml4;
-        // KPTI: die Benutzer-Sicht geht denselben Weg mit (`paging/sicht.rs`)
-        let mut weg = sicht::Weg::neu(self);
+        let top = self.top(va);
+        let mut t = top;
         for (lvl, &i) in ix.iter().enumerate() {
             let e = &mut tab(t)[i];
-            let huge = lvl == 2 && *e & P != 0 && *e & HUGE != 0;
-            let neu = weg.vorher(self, lvl, *e).ok()?;
-            let Some(child) = Self::next(e, true, lvl == 1) else {
-                if let Some(n) = neu {
-                    crate::mem::free_page(n);
-                }
-                return None;
-            };
-            // a 2-MiB kernel page in a user window gives way to an own table: its translation must not
-            // stay in this core's TLB (it would keep the new user pages unreachable)
-            if huge {
+            let old = *e;
+            // (a kernel table of 4-KiB pages may be one of guard pages; in the user view it holds the entry code)
+            let child = Self::next(e, true, (lvl == 1 && top == self.pml4).then_some((top, va)))?;
+            // a kernel page or table in the way gave way to an own table: its translation must not stay in
+            // this core's TLB (it would keep the new user pages unreachable)
+            if old & P != 0 && old & OWN == 0 {
                 crate::kpti::invlpg_benutzer(va);
+                crate::kpti::benutzer_tlb_veraltet();
             }
-            weg.nachher(self, i, *e, child, neu);
+            if lvl == 0 {
+                self.sicht.mitziehen(top, i, *e);
+            }
             t = child;
         }
         Some(&mut tab(t)[(va >> 12) as usize & 511])
+    }
+
+    /// The top table that leads to what the program sees at `va` (`sicht.rs`): below the upper user area
+    /// with KPTI the user view's, everywhere else the kernel view's.
+    fn top(&self, va: u64) -> u64 {
+        self.sicht.top(va).unwrap_or(self.pml4)
     }
 
     /// KPTI: die Benutzer-Sicht (0 ohne KPTI).
@@ -317,7 +335,15 @@ impl AddrSpace {
 
     fn map_inner(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
         let e = self.leaf(va)?;
+        // (a page of the entry code in the user view: no program's, `ranges::low_window` never gives it away)
+        if *e & (P | U) == P {
+            return None;
+        }
         if *e & P != 0 {
+            // (the caller writes into the page: never into one another address space maps too, `cow.rs`)
+            if *e & OWN != 0 {
+                self.unshare(va, e)?;
+            }
             if writable {
                 *e |= W;
             }
@@ -379,8 +405,10 @@ impl AddrSpace {
         if let Some(e) = self.walk(va) {
             if *e & P != 0 && *e & U != 0 {
                 let old = *e;
-                *e = (old & !(W | NX)) | if w { W } else { 0 } | if x { 0 } else { nx() };
-                if (old & W != 0 && !w) || (old & NX == 0 && !x) {
+                // (a page shared since a `fork` stays read-only here: the write copies it, `cow.rs`)
+                let write = if w { Self::write_right(old) } else { 0 };
+                *e = (old & !(W | COW | NX)) | write | if x { 0 } else { nx() };
+                if (old & W != 0 && write != W) || (old & NX == 0 && !x) {
                     self.went_stale();
                 }
                 crate::kpti::invlpg_benutzer(va);
@@ -430,7 +458,7 @@ impl AddrSpace {
     }
 
     fn walk(&self, va: u64) -> Option<&'static mut u64> {
-        let mut t = self.pml4;
+        let mut t = self.top(va);
         for sh in [39u64, 30, 21] {
             let e = tab(t)[((va >> sh) & 511) as usize];
             if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -441,20 +469,17 @@ impl AddrSpace {
         Some(&mut tab(t)[((va >> 12) & 511) as usize])
     }
 
-    /// physische Adresse einer Benutzerseite (nur eigene Seiten)
-    pub fn translate(&self, va: u64) -> Option<(u64, bool)> {
-        if let Some(e) = self.walk(va) {
-            let e = *e;
-            if e & P != 0 && e & U != 0 {
-                return Some(((e & ADDR) | (va & 0xfff), e & W != 0));
-            }
+    /// physische Adresse einer Benutzerseite zum Lesen (Schreiben: `writable_page`, `cow.rs`)
+    pub fn translate(&self, va: u64) -> Option<u64> {
+        let here = |e: &u64| (*e & (P | U) == P | U).then_some((*e & ADDR) | (va & 0xfff));
+        if let Some(pa) = self.walk(va).and_then(|e| here(e)) {
+            return Some(pa);
         }
         // Kern greift auf eine reservierte, noch leere Seite zu → jetzt belegen
-        if self.fault_in(va) == Fault::Mapped {
-            let e = *self.walk(va)?;
-            return Some(((e & ADDR) | (va & 0xfff), e & W != 0));
+        if self.reach(va) != Fault::Mapped {
+            return None;
         }
-        None
+        here(self.walk(va)?)
     }
 
     /// Bereich reservieren (Seiten beim ersten Zugriff). `false`: the address space already holds
@@ -516,58 +541,9 @@ impl AddrSpace {
         }
     }
 
-    /// alle eigenen Benutzerseiten als (va, pa, flags) besuchen
-    pub fn for_each(&self, mut f: impl FnMut(u64, u64, u64)) {
-        fn rec(t: u64, lvl: u32, base: u64, f: &mut dyn FnMut(u64, u64, u64)) {
-            for (i, &e) in tab(t).iter().enumerate() {
-                if e & P == 0 || e & OWN == 0 {
-                    continue;
-                }
-                let va = base | ((i as u64) << (12 + 9 * lvl));
-                if lvl == 0 {
-                    f(va, e & ADDR, e);
-                } else {
-                    rec(e & ADDR, lvl - 1, va, f);
-                }
-            }
-        }
-        rec(self.pml4, 3, 0, &mut f);
-    }
-
-    /// Kopie für fork(): jede Seite wird kopiert. `None`: no memory for the copy (what was copied
-    /// so far is freed again).
-    pub fn fork(&self) -> Option<AddrSpace> {
-        let n = AddrSpace::new()?;
-        {
-            let from = self.lazy.lock();
-            let mut to = crate::mem::try_with_capacity(from.len())?;
-            to.extend_from_slice(&from);
-            *n.lazy.lock() = to;
-            n.lazy_end.store(self.lazy_end.load(Ordering::Relaxed), Ordering::Relaxed);
-        }
-        let mut ok = true;
-        self.for_each(|va, pa, fl| {
-            if !ok {
-                return;
-            }
-            let va = if va & (1 << 47) != 0 { va | 0xffff_0000_0000_0000 } else { va };
-            match n.map(va, fl & W != 0, fl & NX == 0) {
-                Some(np) => {
-                    // SAFETY: `pa` is an own page of this space, `np` a fresh page of the copy (both
-                    // whole 4-KiB frames, identity-mapped, distinct), nothing else writes `np` yet.
-                    unsafe { core::ptr::copy_nonoverlapping(pa as *const u8, np as *mut u8, 4096) };
-                    if fl & NOEXEC_FILE != 0 {
-                        n.mark_noexec_file(va);
-                    }
-                }
-                None => ok = false,
-            }
-        });
-        (ok && self.fork_shared(&n)).then_some(n)
-    }
-
     pub fn activate(&self) {
         assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
+        guard::show(self.pml4);
         // SAFETY: `pml4` holds the kernel's upper entries (`new`) besides the user pages, so the
         // kernel stays mapped; with KPTI the user view exists (asserted above).
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };
@@ -586,12 +562,18 @@ impl Drop for AddrSpace {
                 if lvl > 0 {
                     rec(e & ADDR, lvl - 1);
                 }
-                crate::mem::free_page(e & ADDR);
+                // (a page another address space maps too stays: `cow.rs`; a table has no other)
+                crate::mem::release_page(e & ADDR);
             }
         }
         rec(self.pml4, 3);
-        let pml4 = self.pml4;
-        self.sicht.freigeben(pml4);
+        for e in self.sicht.untere() {
+            if *e & P != 0 && *e & OWN != 0 {
+                rec(*e & ADDR, 2);
+                crate::mem::release_page(*e & ADDR);
+            }
+        }
+        self.sicht.freigeben(self.pml4);
         self.free_late();
     }
 }

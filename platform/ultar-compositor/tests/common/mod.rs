@@ -13,7 +13,8 @@ use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
 use ultar_surface::proto::{
-    BufferId, Configure, Event, PixelFormat, Rect, Request, Role, SurfaceId, PROTOCOL_VERSION,
+    BufferId, Configure, Event, PixelFormat, Rect, Request, Role, SurfaceId, CLIENT_VERSION,
+    PASSES_OVER,
 };
 use ultar_surface::wire::FrameReader;
 
@@ -85,6 +86,21 @@ impl Peer {
     /// A connection the compositor takes for one of user id `uid` (the
     /// kernel's credentials are replaced: tests of per-uid rules).
     pub fn hello_as(comp: &mut Compositor, uid: u32) -> Peer {
+        Peer::hello_app(comp, uid, "test")
+    }
+
+    /// Like [`Peer::hello_as`], as the app `app_id`.
+    pub fn hello_app(comp: &mut Compositor, uid: u32, app_id: &str) -> Peer {
+        Peer::hello_from(comp, uid, app_id, CLIENT_VERSION)
+    }
+
+    /// Like [`Peer::hello_as`], an app from before: its library ends at an event it does not
+    /// know.
+    pub fn hello_older(comp: &mut Compositor, uid: u32) -> Peer {
+        Peer::hello_from(comp, uid, "test", PASSES_OVER - 1)
+    }
+
+    fn hello_from(comp: &mut Compositor, uid: u32, app_id: &str, version: u16) -> Peer {
         let (a, b) = UnixStream::pair().unwrap();
         let peer = ultar_compositor::conn::Peer { pid: None, uid };
         comp.state.accept(a, peer).expect("client accepted");
@@ -97,21 +113,21 @@ impl Peer {
             events: Vec::new(),
             closed: false,
         };
-        p.greet(comp);
+        p.greet(comp, app_id, version);
         p
     }
 
     pub fn hello(comp: &mut Compositor) -> Peer {
         let mut p = Peer::connect(comp);
-        p.greet(comp);
+        p.greet(comp, "test", CLIENT_VERSION);
         p
     }
 
-    fn greet(&mut self, comp: &mut Compositor) {
+    fn greet(&mut self, comp: &mut Compositor, app_id: &str, version: u16) {
         let p = self;
         p.send(&Request::Hello {
-            version: PROTOCOL_VERSION,
-            app_id: "test".into(),
+            version,
+            app_id: app_id.into(),
             shared_memory: false,
         });
         p.pump(comp);
@@ -317,6 +333,12 @@ pub fn click(comp: &mut Compositor, x: f64, y: f64) {
     })]);
 }
 
+/// The person asks for what opens next and it comes with their sign: in front of the others, with
+/// the keyboard. (Without the sign a window opens behind the one in use: `without_sign.rs`.)
+pub fn person_asks(comp: &mut Compositor) {
+    comp.state.set_focus(None);
+}
+
 pub fn key(comp: &mut Compositor, code: u16, pressed: bool) {
     let state = if pressed {
         KeyState::Pressed
@@ -364,17 +386,23 @@ impl Proc {
     /// Drives the compositor until the process printed a line starting with
     /// `prefix` (true) or `timeout` passed (false).
     pub fn wait_line(&mut self, comp: &mut Compositor, prefix: &str, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
+        self.line(comp, prefix, timeout).is_some()
+    }
+
+    /// Like [`Proc::wait_line`]; the first such line.
+    pub fn line(&mut self, comp: &mut Compositor, prefix: &str, wait: Duration) -> Option<String> {
+        let deadline = Instant::now() + wait;
         loop {
             while let Ok(line) = self.lines.try_recv() {
                 self.seen.push(line);
             }
-            if self.seen.iter().any(|l| l.starts_with(prefix)) {
+            let found = self.seen.iter().find(|l| l.starts_with(prefix)).cloned();
+            if found.is_some() {
                 self.seen.retain(|l| !l.starts_with(prefix));
-                return true;
+                return found;
             }
             if Instant::now() >= deadline {
-                return false;
+                return None;
             }
             comp.dispatch(Some(Duration::from_millis(5))).unwrap();
         }
@@ -449,5 +477,10 @@ pub fn assert_snapshot(name: &str, image: &ultar_compositor::pixels::Image) {
         std::fs::read(&path).unwrap_or_else(|_| panic!("missing snapshot {}", path.display()));
     let reference = ultar_ui::snapshot::Image::decode_png(&bytes, &path).unwrap();
     let (differ, _) = snap.diff(&reference);
-    assert_eq!(differ, 0, "{name}: {differ} pixels differ");
+    if differ != 0 {
+        // what was there instead, for the eye
+        let seen = std::env::temp_dir().join(format!("{name}-seen.png"));
+        std::fs::write(&seen, snap.encode_png().unwrap()).unwrap();
+        panic!("{name}: {differ} pixels differ, see {}", seen.display());
+    }
 }

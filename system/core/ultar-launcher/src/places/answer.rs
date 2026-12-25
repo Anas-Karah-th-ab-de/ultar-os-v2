@@ -32,12 +32,14 @@ fn open(request: IncomingRequest, launcher: &Launcher) -> Result<(), BusError> {
     }
 }
 
-/// `place_unlock`: asks an administrator; on a thread of its own.
+/// `place_unlock`: asks an administrator; on a thread of its own. An answer that comes when
+/// another person is in front counts for nobody.
 fn unlock(request: IncomingRequest, launcher: &Arc<Launcher>) {
-    let launcher = Arc::clone(launcher);
+    let (launcher, era) = (Arc::clone(launcher), launcher.era());
     let work = move || {
         let caller = request.caller().to_owned();
-        let seconds = if confirm::ask(&launcher, &caller, &Change::ShowAll) {
+        let yes = confirm::ask(&launcher, &caller, &Change::ShowAll);
+        let seconds = if yes && launcher.era() == era {
             launcher.places.open_all(&caller)
         } else {
             0
@@ -60,24 +62,27 @@ fn share(request: IncomingRequest, launcher: &Arc<Launcher>) {
             return;
         }
     };
-    let launcher = Arc::clone(launcher);
+    let (launcher, era) = (Arc::clone(launcher), launcher.era());
     let work = move || {
         let caller = request.caller().to_owned();
         let folder = launcher.share_is_folder(&call.place).unwrap_or(false);
         if Launcher::share_needs_admin(&call.target, folder) {
-            let app = call
-                .target
-                .split_once(':')
-                .map_or("", |(_, a)| a)
-                .to_owned();
+            let app = call.target.split_once(':').map_or("", |(_, a)| a);
             let name = crate::handover::Place::parse(&call.place, std::path::Path::new("/"))
                 .map(|p| p.name().to_owned())
                 .unwrap_or_default();
+            let app = launcher.named(app);
             let change = Change::ShareFolder { app, folder: name };
             if !confirm::ask(&launcher, &caller, &change) {
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
             }
+        }
+        // the place named is one of the person who asked
+        let _files = launcher.turns.files();
+        if launcher.era() != era {
+            let _ = request.fail(ErrorCode::PermissionDenied);
+            return;
         }
         let _ = match launcher.share_add(&caller, &call.place, &call.target) {
             Ok(id) => request.reply(&ShareAdded { id }),

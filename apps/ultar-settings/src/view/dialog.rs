@@ -3,7 +3,7 @@
 //! system dialog service asks it (it follows `settings.pending`).
 
 use super::{k, muted, View};
-use crate::action::Act;
+use crate::action::{Act, NetAct};
 use crate::state::{DialogPurpose, State};
 use ultar_ui::layout::Flex;
 use ultar_ui::paint::TextSpec;
@@ -24,8 +24,12 @@ pub(super) struct Spec {
     danger: bool,
     /// The first field starts with this text (a name, in its own direction).
     pub(super) prefill: Option<String>,
+    /// What the fields start with, read from left to right (numbers, addresses).
+    pub(super) texts: Vec<String>,
     /// A second choice beside the confirming button ([`Act::DialogAlt`]).
     pub(super) alt: Option<&'static str>,
+    /// Longest text of a field (bytes).
+    max: usize,
 }
 
 pub(super) fn plain(
@@ -42,7 +46,9 @@ pub(super) fn plain(
         ok,
         danger,
         prefill: None,
+        texts: Vec::new(),
         alt: None,
+        max: MAX_FIELD,
     }
 }
 
@@ -68,7 +74,19 @@ const PW_FIELDS: [(&str, bool); 3] = [
 ];
 
 /// "Forget …?": a question without fields whose answer cannot be taken back.
-fn forget(ok: &'static str, title: &'static str, text: &'static str) -> Spec {
+fn forget(purpose: DialogPurpose) -> Spec {
+    let (ok, title, text) = match purpose {
+        DialogPurpose::CloudClear => (
+            "app.settings.cloud.clear",
+            "app.settings.cloud.clear.title",
+            "app.settings.cloud.clear.text",
+        ),
+        _ => (
+            "app.settings.helper.forget",
+            "app.settings.helper.forget.title",
+            "app.settings.helper.forget.text",
+        ),
+    };
     plain(title, k(text), ok, &[], true)
 }
 
@@ -115,20 +133,51 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             &[("app.settings.cloud.address", false)],
             false,
         ),
-        DialogPurpose::CloudClear => forget(
-            "app.settings.cloud.clear",
-            "app.settings.cloud.clear.title",
-            "app.settings.cloud.clear.text",
-        ),
-        DialogPurpose::HelperForget => forget(
-            "app.settings.helper.forget",
-            "app.settings.helper.forget.title",
-            "app.settings.helper.forget.text",
-        ),
+        DialogPurpose::CloudClear | DialogPurpose::HelperForget => forget(purpose),
         DialogPurpose::ForeignRemove => foreign_remove(state),
+        DialogPurpose::NetRuleMore => super::net_rules::dialog(state),
+        DialogPurpose::VpnRemove(n) => super::net_vpn::dialog(state, n),
         DialogPurpose::Fix => fix(state),
         DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
+    }
+}
+
+/// Name and password of the Wi-Fi for guests; what is left empty stays.
+fn share() -> Spec {
+    let fields = [
+        ("app.settings.wifi.hidden.name", false),
+        ("app.settings.net.share.wifi.password", true),
+    ];
+    let title = "app.settings.net.share.wifi";
+    let text = k("app.settings.net.share.wifi.text");
+    plain(title, text, "app.settings.net.ipv6.use", &fields, false)
+}
+
+/// A fixed IPv6 address: with prefix, the router, the name servers.
+fn ipv6() -> Spec {
+    let fields = [
+        ("app.settings.net.ipv6.address", false),
+        ("app.settings.net.ipv6.router", false),
+        ("app.settings.net.ipv6.dns", false),
+    ];
+    let title = "app.settings.net.ipv6.dialog";
+    let text = k("app.settings.net.ipv6.dialog.text");
+    plain(title, text, "app.settings.net.ipv6.use", &fields, false)
+}
+
+/// The line of a public key (an RSA key is far longer than any other text typed here).
+fn ssh_key() -> Spec {
+    let field = [("app.settings.developer.add.field", false)];
+    Spec {
+        max: ultar_bus::messages::ssh::MAX_KEY_LINE,
+        ..plain(
+            "app.settings.developer.add.title",
+            k("app.settings.developer.add.text"),
+            "app.settings.developer.add.ok",
+            &field,
+            false,
+        )
     }
 }
 
@@ -202,13 +251,15 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
     let joined = near.iter().find(|p| Some(&p.id) == m.join.as_ref());
     let name = match purpose {
         DialogPurpose::MeshPairJoin => joined.map_or("", |p| p.name.as_str()),
-        _ => m.open().map_or("", |p| p.name.as_str()),
+        // the other device lists this one by its name: that is where the number goes
+        DialogPurpose::MeshPairShow => m.state.as_ref().map_or("", |s| s.name.as_str()),
+        _ => m.leaving().map_or("", |p| p.name.as_str()),
     };
     let text = |key: &str| Label::key_with(key, &[("name", name)]);
     match purpose {
         DialogPurpose::MeshPairShow => plain(
             "app.settings.mesh.pair.show",
-            k("app.settings.mesh.pair.show.text"),
+            text("app.settings.mesh.pair.show.text"),
             "app.settings.cancel",
             &[],
             false,
@@ -318,6 +369,11 @@ fn pair_code(ui: &mut Ui, dialog: NodeId, link: &str, big: Text) -> Result<(), U
 
 const USER_FIELDS: [(&str, bool); 3] = [
     ("app.settings.users.name", false),
+    ("app.settings.account.password", true),
+    ("app.settings.account.password_again", true),
+];
+/// Another password for a user that has one.
+const NEW_PASSWORD: [(&str, bool); 2] = [
     ("app.settings.dialog.pw.new", true),
     ("app.settings.dialog.pw.again", true),
 ];
@@ -340,6 +396,12 @@ fn user_add(state: &State) -> Spec {
 }
 
 fn fixed(purpose: DialogPurpose) -> Spec {
+    match purpose {
+        DialogPurpose::SshKey => return ssh_key(),
+        DialogPurpose::NetIpv6(_) => return ipv6(),
+        DialogPurpose::NetShare => return share(),
+        _ => {}
+    }
     let (title, text, ok, fields, danger): (_, _, _, &[(&str, bool)], _) = match purpose {
         DialogPurpose::FirmwareUsb => (
             "app.settings.dialog.usb",
@@ -359,7 +421,7 @@ fn fixed(purpose: DialogPurpose) -> Spec {
             "app.settings.users.password",
             "app.settings.users.password.text",
             "app.settings.dialog.pw.ok",
-            &USER_FIELDS[1..],
+            &NEW_PASSWORD,
             false,
         ),
         DialogPurpose::DeleteAccount => (
@@ -393,6 +455,8 @@ fn forget_dialog_acts(view: &mut View) {
                 | Act::FlowFolder
                 | Act::FlowCancel
                 | Act::FlowNext
+                | Act::Net(NetAct::AppPick(_) | NetAct::SignInMethod)
+                | Act::Net(NetAct::SignInFile(_) | NetAct::SignInRemember)
         )
     });
 }
@@ -413,6 +477,8 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         DialogPurpose::WifiHidden => return super::wifi_hidden::open(ui, state, view, parent),
         DialogPurpose::NetIpv4(n) => return super::net_ipv4::open(ui, state, view, parent, n),
         DialogPurpose::FlowTrigger => return super::flows::trigger_dialog(ui, state, view, parent),
+        DialogPurpose::SignIn => return super::net_sign_in::open(ui, state, view, parent),
+        DialogPurpose::AppNetworks(n) => return super::net_apps::open(ui, state, view, parent, n),
         _ => {}
     }
     let s = spec(state, dialog.purpose);
@@ -429,9 +495,14 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
             _ if *secret => TextField::password(k(key)),
             // a name the person reads (Arabic or Latin) keeps its own direction
             (Some(text), 0) => TextField::new(k(key)).text(text),
-            _ => TextField::new(k(key)).direction(TextDirection::Ltr),
+            _ => {
+                let text = s.texts.get(i).map_or("", String::as_str);
+                TextField::new(k(key))
+                    .direction(TextDirection::Ltr)
+                    .text(text)
+            }
         };
-        let f = ui.add(id, field.labelled().max_len(MAX_FIELD))?;
+        let f = ui.add(id, field.labelled().max_len(s.max))?;
         view.page.add(f, Act::DialogField(i));
         view.dialog_fields.push(f);
     }
@@ -455,9 +526,11 @@ fn buttons(
     close_only: bool,
     s: &Spec,
 ) -> Result<(), UiError> {
+    // three words side by side need a second line on a phone
     let end = Flex::row()
         .gap(Space::S8)
-        .main(ultar_ui::layout::MainAlign::End);
+        .main(ultar_ui::layout::MainAlign::End)
+        .wrap();
     let buttons = ui.add(id, end)?;
     let mut cancel = None;
     if !close_only {

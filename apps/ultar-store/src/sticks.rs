@@ -30,9 +30,10 @@ impl Sticks {
 
     /// Called from the window's loop: asks for the sources again when the page is open and a drive
     /// came, went, or got its catalogue (a drive's folder is there before the drive is mounted).
+    /// The first look asks too: a stick that came after the page's opening had asked and before
+    /// this look would stand in the first list seen here, and nobody would ask for it again.
     pub fn look(&mut self, area: Area, now: Instant) -> Option<Command> {
         if area != Area::OfflineSources {
-            // opening the page asks by itself
             self.seen = None;
             self.last = None;
             return None;
@@ -46,9 +47,7 @@ impl Sticks {
         self.last = Some(now);
         let found = drives(&self.dir);
         let before = self.seen.replace(found.clone());
-        before
-            .is_some_and(|before| before != found)
-            .then_some(Command::DiscoverSources)
+        (before != Some(found)).then_some(Command::DiscoverSources)
     }
 }
 
@@ -80,7 +79,8 @@ mod tests {
             now += EVERY;
             sticks.look(area, now)
         };
-        assert_eq!(look(Area::OfflineSources), None, "opening asked already");
+        // one that came between the opening's own question and the first look is not missed
+        assert_eq!(look(Area::OfflineSources), Some(Command::DiscoverSources));
         assert_eq!(look(Area::OfflineSources), None, "nothing changed");
         // the folder first, the mounted catalogue later: both are seen
         std::fs::create_dir(dir.join("usb")).unwrap();
@@ -91,7 +91,7 @@ mod tests {
         // on another page nobody looks
         std::fs::remove_dir_all(dir.join("usb")).unwrap();
         assert_eq!(look(Area::Discover), None);
-        assert_eq!(look(Area::OfflineSources), None, "opening asks by itself");
+        assert_eq!(look(Area::OfflineSources), Some(Command::DiscoverSources));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             look(Area::OfflineSources),

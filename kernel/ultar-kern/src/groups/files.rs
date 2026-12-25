@@ -7,12 +7,16 @@
 //! |---|---|---|
 //! | `cgroup.procs` | process ids in the group (as the reader's pid namespace numbers them) | a pid (`0` = the writer) moves that process here |
 //! | `cgroup.kill` | – | `1` ends every process of the group and of the groups below it at once (not the root or the fixed branches) |
-//! | `cgroup.controllers`, `cgroup.events` | `memory pids`, `populated 0/1` | – |
-//! | `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`: processor time of the group and the groups below it, ended processes included | – |
+//! | `cgroup.controllers`, `cgroup.events` | `cpu memory pids`, `populated 0/1` | – |
+//! | `cpu.weight` | share of a busy machine beside the sibling groups ([`super::share`]), 100 at first | 1 to 10000 |
+//! | `cpu.max` | `<quota> <period>` in µs, processor time of all processors together (`max`: no bound) | the same; the period may be left out |
+//! | `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`: processor time of the group and the groups below it, ended processes included; `nr_periods`, `nr_throttled`, `throttled_usec`: how often and how long `cpu.max` stopped it | – |
+//! | `io.stat` | `0:0 rbytes=… wbytes=…`: what the disks read and wrote for the group and the groups below it, all disks together (`diskstat.rs`); empty while there was nothing | – |
 //! | `memory.current`, `memory.peak` | bytes charged now / highest value | – |
 //! | `memory.max` | explicit limit or `max` | bytes (suffix `K`/`M`/`G`) or `max` |
+//! | `memory.high` | size from which the group is slowed down ([`super::high`]), or `max` | the same |
 //! | `memory.min` | protected minimum of the dynamic rules (`system`, `session`) | – |
-//! | `memory.events` | `max` (refusals by the limit), `oom_kill` | – |
+//! | `memory.events` | `high` (times found above `memory.high`), `max` (refusals by the limit), `oom_kill` | – |
 //! | `pids.current`, `pids.peak` | threads now / highest value | – |
 //! | `pids.max` | explicit limit or `max` | number or `max` |
 //! | `pids.events` | `max` (refused forks) | – |
@@ -26,25 +30,31 @@
 //! Errors of `mkdir`/`rmdir` reach the caller through the per-processor error slot (the file
 //! layer only knows yes/no).
 
-use super::{GroupError, APPS, CELLS, MAX_NAME, NO_LIMIT, ROOT, SESSION, SYSTEM};
-use crate::fs::{DirEnt, Node};
+use super::{high, share, GroupError, APPS, CELLS, MAX_NAME, NO_LIMIT, ROOT, SESSION, SYSTEM};
+use crate::fs::{DirEnt, Kind, Node};
 use crate::isolation::rights::Rights;
+use crate::trybuf::Text;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::fmt::Write;
 
 /// Where the tree is found in the host's file tree.
 pub const ROOT_PATH: &str = "/sys/fs/cgroup";
-const FILES: [&str; 18] = [
+const FILES: [&str; 22] = [
     "cgroup.controllers",
     "cgroup.events",
     "cgroup.freeze",
     "cgroup.kill",
     "cgroup.procs",
+    "cpu.max",
     "cpu.stat",
+    "cpu.weight",
+    "io.stat",
     "memory.current",
     "memory.events",
+    "memory.high",
     "memory.max",
     "memory.min",
     "memory.peak",
@@ -119,7 +129,7 @@ fn limit_text(v: u64) -> String {
 fn file_text(g: u16, file: &str) -> Option<String> {
     let u = super::usage(g);
     Some(match file {
-        "cgroup.controllers" => String::from("memory pids\n"),
+        "cgroup.controllers" => String::from("cpu memory pids\n"),
         "cgroup.events" => format!("populated {}\nfrozen {}\n", (u.pids.0 > 0) as u8, super::freeze::held(g) as u8),
         // light sleep (freeze.rs): the group is held; data waits on a connection of a held process
         "cgroup.freeze" => format!("{}\n", super::freeze::own(g) as u8),
@@ -127,21 +137,28 @@ fn file_text(g: u16, file: &str) -> Option<String> {
         // write-only, as Linux (reading it gives nothing)
         "cgroup.kill" => String::new(),
         "cgroup.procs" => {
-            let mut s = String::new();
-            for pid in crate::proc::group_members(g) {
-                s.push_str(&format!("{pid}\n"));
+            let mut s = Text::new();
+            for pid in crate::proc::list::members(g)? {
+                let _ = writeln!(s, "{pid}");
             }
-            s
+            s.done()?
         }
         "cpu.stat" => {
             let (all, sys) = super::cpu(g);
-            format!("usage_usec {all}\nuser_usec {}\nsystem_usec {sys}\n", all - sys)
+            format!("usage_usec {all}\nuser_usec {}\nsystem_usec {sys}\n{}", all - sys, share::stat_text(g))
         }
+        "cpu.weight" => format!("{}\n", share::weight(g)),
+        "io.stat" => match super::disk(g) {
+            [0, 0] => String::new(),
+            [read, written] => format!("0:0 rbytes={read} wbytes={written}\n"),
+        },
+        "cpu.max" => share::max_text(g),
         "memory.current" => format!("{}\n", u.mem.0),
         "memory.peak" => format!("{}\n", u.mem.1),
         "memory.max" => limit_text(super::memory_max(g)),
         "memory.min" => format!("{}\n", super::policy::protected(g)),
-        "memory.events" => format!("max {}\noom_kill {}\n", u.events[0], u.events[1]),
+        "memory.high" => limit_text(high::get(g)),
+        "memory.events" => format!("high {}\nmax {}\noom_kill {}\n", high::met(g), u.events[0], u.events[1]),
         "pids.current" => format!("{}\n", u.pids.0),
         "pids.peak" => format!("{}\n", u.pids.1),
         "pids.max" => limit_text(super::pids_max(g)),
@@ -160,11 +177,11 @@ fn file_text(g: u16, file: &str) -> Option<String> {
 
 /// Node at a path of the tree (or `/sys`, `/sys/fs`).
 pub fn open(path: &str) -> Option<Node> {
-    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt { name: String::from(name), dir: true, size: 0 }]);
+    let dir = |name: &str| Node::Dir(alloc::vec![DirEnt::new(name, Kind::Dir)]);
     match path {
         "/sys" => {
-            let mut v = alloc::vec![DirEnt { name: String::from("fs"), dir: true, size: 0 }];
-            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt { name: String::from(*n), dir: true, size: 0 }));
+            let mut v = alloc::vec![DirEnt::new("fs", Kind::Dir)];
+            v.extend(crate::devices::sysfs::TOP.iter().map(|n| DirEnt::new(*n, Kind::Dir)));
             return Some(Node::Dir(v));
         }
         "/sys/fs" => return Some(dir("cgroup")),
@@ -173,11 +190,11 @@ pub fn open(path: &str) -> Option<Node> {
     match resolve(path)? {
         (g, Some(file)) => file_text(g, file).map(|s| Node::File(Arc::new(s.into_bytes()))),
         (g, None) => {
-            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = FILES.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
             super::for_children(g, |c| {
                 let mut buf = [0u8; MAX_NAME];
                 let n = super::name(c, &mut buf);
-                v.push(DirEnt { name: String::from_utf8_lossy(&buf[..n]).into_owned(), dir: true, size: 0 });
+                v.push(DirEnt::new(String::from_utf8_lossy(&buf[..n]).into_owned(), Kind::Dir));
             });
             Some(Node::Dir(v))
         }
@@ -224,7 +241,10 @@ pub fn rmdir(path: &str) -> bool {
     match resolve(path) {
         Some((g, None)) if !in_reach(g) => fail(EPERM),
         Some((g, None)) => match super::remove(g) {
-            Ok(()) => true,
+            Ok(()) => {
+                super::tree::settle_now();
+                true
+            }
             Err(GroupError::Fixed) => fail(EBUSY),
             Err(e) => fail(-e.errno()),
         },
@@ -260,7 +280,10 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
         return Err(-EPERM);
     }
     match file {
+        "cpu.weight" => done(share::set_weight(g, parse_limit(text, false).ok_or(-EINVAL)?)),
+        "cpu.max" => done(share::write_max(g, text)),
         "memory.max" => done(super::set_memory_max(g, parse_limit(text, true).ok_or(-EINVAL)?)),
+        "memory.high" => done(high::set(g, parse_limit(text, true).ok_or(-EINVAL)?)),
         "pids.max" => done(super::set_pids_max(g, parse_limit(text, false).ok_or(-EINVAL)?)),
         // nobody puts itself (or a group it lives below) to sleep: it could never wake again
         "cgroup.freeze" if text == "1" && super::within(crate::syscall::with(|p| p.g.res).unwrap_or(ROOT), g) => Err(-EINVAL),
@@ -300,18 +323,11 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
 }
 
 /// One line of [`table`] for the group `g`, then its children (depth first).
-fn table_row(g: u16, s: &mut String) {
+fn table_row(g: u16, s: &mut Text) {
     let u = super::usage(g);
     let max = super::memory_max(g);
-    s.push_str(&format!(
-        "{} {} {} {} {} {}\n",
-        path_of(g),
-        u.mem.0,
-        if max == NO_LIMIT { String::from("max") } else { format!("{max}") },
-        u.mem.1,
-        u.pids.0,
-        super::pids_limit(g)
-    ));
+    let max = if max == NO_LIMIT { String::from("max") } else { format!("{max}") };
+    let _ = writeln!(s, "{} {} {max} {} {} {}", path_of(g), u.mem.0, u.mem.1, u.pids.0, super::pids_limit(g));
     let mut kids = Vec::new();
     super::for_children(g, |c| kids.push(c));
     for c in kids {
@@ -319,11 +335,25 @@ fn table_row(g: u16, s: &mut String) {
     }
 }
 
-/// The whole tree with the dynamic rules as text (`/proc/ultar/gruppen`, console command `gruppen`).
-pub fn table() -> String {
+/// The whole tree with the dynamic rules as text (`/proc/ultar/gruppen`, console command `gruppen`). `None`: no
+/// memory for it.
+///
+/// Many small texts go into it, and a small object is never refused: in a full group they carried the reader over its
+/// limit and ended it (`grenztest listen`). While it is put together they are the kernel's; the finished text is the
+/// reader's and can be refused.
+pub fn table() -> Option<String> {
+    let whole = crate::heap::kernel(whole_table)?;
+    let mut s = Text::new();
+    let _ = s.write_str(&whole);
+    s.done()
+}
+
+fn whole_table() -> Option<String> {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
-    let mut s = format!(
+    let mut s = Text::new();
+    let _ = write!(
+        s,
         "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nfehlfreigaben-orte{}\nreste {} gruppen {} bytes\nreste-liste{}\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nereignisse{}\nsystemaufrufe {}\nsystemaufrufe-top{}\nteile{}\npoll-geweckt{}\ndreher{}\nepoll {}\nheap-zeit {}\nprozesstabelle {:?}\nheap {} {} {}\n",
         mib(crate::mem::total_bytes()),
         mib(crate::mem::free_bytes()),
@@ -361,8 +391,12 @@ pub fn table() -> String {
         crate::kernspeed::heap_text(),
         crate::kernspeed::proc_text(),
     );
-    s.push_str(&crate::mem::pieces_text());
-    s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
+    let _ = s.write_str(&crate::mem::pieces_text());
+    // pages shared by `fork` (paging/cow.rs): copied at a write, writes that found them alone, copied by `fork`
+    let (copied, alone, at_once) = crate::paging::cow_counters();
+    let _ = writeln!(s, "fork-seiten kopiert {copied} allein {alone} sofort {at_once}");
+    let (back, times) = super::reclaim::counters();
+    let _ = writeln!(s, "zurueckgeholt {back} bytes in {times} malen\ngruppe speicher grenze spitze prozesse grenze");
     table_row(ROOT, &mut s);
-    s
+    s.done()
 }

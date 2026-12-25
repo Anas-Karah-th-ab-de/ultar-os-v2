@@ -10,15 +10,18 @@ use ultar_bus::messages::mesh::{DeviceKind, PairBegin, Right, SetRights};
 use ultar_mesh::compute::{Job, Outcome};
 use ultar_svckit::testkit::{free_port, is_root};
 
-/// A branch of the kernel's group tree for this test, gone with it.
+/// A branch of the kernel's group tree for this test, gone with it. The Ultar kernel has a branch
+/// for cells: there it lies in that one, beside the cells of the launcher that runs.
 struct Tree(PathBuf);
 
 impl Tree {
     fn make() -> Option<Self> {
         let name = format!("ultar-mesh-jobs-{}", std::process::id());
-        let tree = Self(Path::new("/sys/fs/cgroup").join(name));
+        let root = Path::new("/sys/fs/cgroup");
+        let cells = Some(root.join("cells")).filter(|c| c.is_dir());
+        let tree = Self(cells.as_deref().unwrap_or(root).join(name));
         std::fs::create_dir(&tree.0).ok()?;
-        for controller in ["+memory", "+pids"] {
+        for controller in ["+memory", "+pids"].iter().filter(|_| cells.is_none()) {
             std::fs::write(tree.0.join("cgroup.subtree_control"), controller).ok()?;
         }
         std::fs::create_dir(tree.0.join("cells")).ok()?;

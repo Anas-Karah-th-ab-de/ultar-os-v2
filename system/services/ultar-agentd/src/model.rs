@@ -91,6 +91,8 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          reading the state first does not do it. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
+         You install, update and remove no app of the Store: offer to open its page there, where \
+         the person does it. \
          Never work out a number yourself: use calculate and say its result. \
          Never invent a tool. When a tool fails, read why, correct the arguments or use another \
          tool; when only a part can be done, do that part and name exactly what stands in the way \
@@ -106,7 +108,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          Plain text, no Markdown, no emoji.\n",
     );
     text.push_str(&crate::offer::told(limits));
-    text.push_str(EXAMPLES);
+    text.push_str(&examples(|name| find(name).is_some_and(|t| open(&t))));
     if workshop {
         text.push_str(WORKSHOP_RULES);
     }
@@ -114,8 +116,19 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
     text
 }
 
-/// Examples of the answer form, in English and Arabic (data, not text shown to anyone).
+/// Examples of the answer form (data, not text shown to anyone), one a line: the tool it is about
+/// (none: an answer without one) and what the person says with what the model writes.
 const EXAMPLES: &str = include_str!("prompt_examples.txt");
+
+/// The examples without those about a tool the person has closed or this device does not have.
+fn examples(open: impl Fn(&str) -> bool) -> String {
+    let lines = EXAMPLES.lines().filter_map(|l| l.split_once('\t'));
+    let told: Vec<&str> = lines
+        .filter(|(tool, _)| tool.is_empty() || open(tool))
+        .map(|(_, example)| example)
+        .collect();
+    format!("Examples: {}\n", told.join(" ; "))
+}
 
 /// How the model works in the workshop (WERKSTATT-PLAN §4: the judge is a program).
 const WORKSHOP_RULES: &str =
@@ -220,6 +233,37 @@ fn cut_off(answer: &str) -> Option<String> {
 
 /// What the model's answer means; `None` when it kept to no form.
 pub fn read(answer: &str) -> Option<Move> {
+    let mut read = form_of(answer)?;
+    if let Move::Use(call) = &mut read {
+        crate::place::settle(call);
+    }
+    Some(read)
+}
+
+/// `{"tool":"name","args":{…}}`; `None`: "say" without words.
+fn named_tool(object: &Object, tool: &str) -> Option<Move> {
+    // arguments in "args", or (a common slip) beside the tool name
+    let args = match object.get("args") {
+        Some(serde_json::Value::Object(inner)) => args_of(inner.iter()),
+        _ => args_of(
+            object
+                .iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "tool" | "args" | "say")),
+        ),
+    };
+    if tool == "say" {
+        // no tool has this name, its words are meant (Ministral 3 3B, 25.12.2026)
+        let mut words = args.into_values().filter(|w| !w.trim().is_empty());
+        return words.next().map(Move::Say);
+    }
+    Some(Move::Use(Call {
+        tool: tool.to_owned(),
+        args,
+        tainted: false,
+    }))
+}
+
+fn form_of(answer: &str) -> Option<Move> {
     // a model that thinks aloud all the same: what it thought is no answer, and a tool named
     // there is not used
     let answer = answer.rsplit("</think>").next()?;
@@ -240,20 +284,7 @@ pub fn read(answer: &str) -> Option<Move> {
             .filter(|t| !t.trim().is_empty())
     };
     if let Some(tool) = text("tool") {
-        // arguments in "args", or (a common slip) beside the tool name
-        let args = match object.get("args") {
-            Some(serde_json::Value::Object(inner)) => args_of(inner.iter()),
-            _ => args_of(
-                object
-                    .iter()
-                    .filter(|(k, _)| !matches!(k.as_str(), "tool" | "args" | "say")),
-            ),
-        };
-        return Some(Move::Use(Call {
-            tool: tool.to_owned(),
-            args,
-            tainted: false,
-        }));
+        return named_tool(&object, tool);
     }
     if let Some(say) = text("say") {
         // a quotation mark the model did not escape ends the text early, and the rest of it
@@ -330,6 +361,13 @@ mod tests {
         assert!(rules.contains("{\"say\":\"text\"}"));
         // Seeing the screen is not told to the model until the person allowed it.
         assert!(!system_prompt(&Limits::default()).contains("see_screen"));
+    }
+
+    #[test]
+    fn a_tool_named_say_is_meant_as_words() {
+        let said = read(r#"{"tool": "say", "args": {"text": "12 times 12 is 144."}}"#);
+        assert_eq!(said, Some(Move::Say("12 times 12 is 144.".into())));
+        assert_eq!(read(r#"{"tool": "say", "args": {}}"#), None);
     }
 
     #[test]

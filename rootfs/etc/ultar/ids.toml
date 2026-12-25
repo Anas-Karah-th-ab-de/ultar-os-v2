@@ -18,12 +18,12 @@ launcher = 805
 llm = 810
 compositor = 811
 # Authentication (hashed passwords and PINs), lock screen, system dialogs and the
-# desktop shell (docs/integration/desktop-shell.md): one user each.
+# desktop shell (docs/archiv/integration/desktop-shell.md): one user each.
 authd = 813
 lock = 814
 sysdialog = 815
 desktop = 816
-# Display service and account service (docs/integration/system-services.md).
+# Display service and account service (docs/archiv/integration/system-services.md).
 displayd = 817
 accountd = 818
 powerd = 819
@@ -36,34 +36,37 @@ captured = 825
 netd = 826
 btd = 827
 volumed = 828
-# Call service (phone; docs/integration/ultar-phone.md).
+# Call service (phone; docs/archiv/integration/ultar-phone.md).
 calld = 829
 # The graphical installer (profile `installer`, installation medium only): the Ultar kernel opens
 # the whole-disk nodes /dev/ultar/disk/* and /dev/ultar/medium only for this user or group (rawpart.rs).
-# Device mesh, helper and the language model's bus face (docs/integration/ultar-mesh.md,
+# Device mesh, helper and the language model's bus face (docs/archiv/integration/ultar-mesh.md,
 # ultar-agentd.md, ultar-llm-bus.md): one user each.
 mesh = 833
 agentd = 834
 llmbus = 835
-# The cloud model, the helper's last way to think (docs/integration/ultar-llm-cloud.md).
+# The cloud model, the helper's last way to think (docs/archiv/integration/ultar-llm-cloud.md).
 llmcloud = 837
 # The on-screen keyboard (ultar-osk): compositor right ui.input-method only.
 osk = 839
 installer = 840
-# Remote view source (ultar-screend): looks at the screen for the mesh and types what the viewer types.
+# Remote view source (ultar-screend): shows the screen to the mesh and gives the compositor what the viewer does.
 screend = 843
-# Voice control (ultar-voiced, docs/integration/ultar-voiced.md): hears and speaks only through the bus.
+# Screen reader (ultar-reader, docs/archiv/integration/ultar-reader.md): reads the operating trees at the
+# compositor and speaks at the sound server.
+reader = 878
+# Voice control (ultar-voiced, docs/archiv/integration/ultar-voiced.md): hears and speaks only through the bus.
 voiced = 842
-# Apps from other systems (ultar-foreign, docs/integration/ultar-foreign.md): installs Linux
+# Apps from other systems (ultar-foreign, docs/archiv/integration/ultar-foreign.md): installs Linux
 # programs into its Linux area in its own cells and registers them with the launcher.
 foreign = 844
-# Text recognition (ultar-ocrd, docs/integration/texterkennung.md): a picture in, its lines of text out.
+# Text recognition (ultar-ocrd, docs/archiv/integration/texterkennung.md): a picture in, its lines of text out.
 ocrd = 845
-# Camera service for apps from other systems (ultar-camerad, docs/integration/ultar-foreign.md § Camera):
+# Camera service for apps from other systems (ultar-camerad, docs/archiv/integration/ultar-foreign.md § Camera):
 # the one holder of the camera node for them. With it the bus daemon is in 33 groups; the kernel's
 # bound was raised from 32 to 48 for it (kernel/ultar-kern/src/cred.rs, ultar-sys MAX_GROUPS).
 camerad = 846
-# Contacts service (ultar-contactsd, docs/integration/ultar-contactsd.md): the contacts of the person in
+# Contacts service (ultar-contactsd, docs/archiv/integration/ultar-contactsd.md): the contacts of the person in
 # front. A user of its own since the kernel's group bound is 48: personal data, readable by no other
 # service's process. With it the bus daemon is in 34 groups.
 contactsd = 847
@@ -71,7 +74,7 @@ contactsd = 847
 # device_nodes. Not a member of the group seat (812) or of any other: the kernel refuses to hand
 # a node to a group of the holder itself.
 seatd = 848
-# The developer access's switch (ultar-sshd schalter, docs/integration/ssh.md, OFFEN-PLAN 7.6): follows
+# The developer access's switch (ultar-sshd schalter, docs/archiv/integration/ssh.md, OFFEN-PLAN 7.6): follows
 # sharing.ssh and changes /data/ultar/entwickler (an, aus, authorized_keys) only after an
 # administrator confirmed exactly that change in the system dialog. Not the root process that
 # serves the sessions. With it the bus daemon is in 35 groups.
@@ -80,19 +83,21 @@ sshd = 850
 # SSH session run as this user, in no other group, without kernel rights, in their own home
 # /data/ultar/entwickler-heim. The folder of 850 with the key list is closed to them.
 entwickler = 851
-# The system updater (ultar-updated, docs/SYSTEM-UPDATE.md): its own user with the one right raw_device;
+# The system updater (ultar-updated, docs/archiv/SYSTEM-UPDATE.md): its own user with the one right raw_device;
 # the Ultar kernel opens the A/B partitions only for root or this user (rawpart.rs UPDATER_ID). Its bus
 # and log sockets are open to its group (members busd and logd).
 updated = 841
-# The Verbund of the kernel test disk (ultar-verbund v1, tools/kern-test/make-test-disk.sh; the release
-# images have the mesh service instead): no kernel right, its own folders; the legacy surface
-# (ultar-shell) hands its exchange files (shell.fern, bildschirm.raw, teilen) to this group.
-verbund = 852
-# Document signing (ultar-docsignd, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): keeps each
+# 852 was the first Verbund (ultar-verbund, until 24.12.2026; now ultar-mesh, 833): not given again.
+# Document signing (ultar-docsignd, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): keeps each
 # person's signing key, which no other process may read; signs only after the person's yes in the
 # system dialog. With it the bus daemon is in 36 groups.
 docsignd = 853
-# Printing (ultar-printd, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person
+# Time stamps for digital signatures (ultar-stampd, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3):
+# the way to the provider the person has entered in the settings (delivered empty). It holds no key and
+# sees only the digest of a signature; the signing service, which has the keys, has no network. With it
+# the bus daemon is in 41 groups.
+stampd = 879
+# Printing (ultar-printd, docs/archiv/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person
 # added and the way to them (IPP, home network only); asks the person in the system dialog before a
 # printer is added and before each job. It reads no document: the app hands the data over through a
 # pipe. With it the bus daemon is in 37 groups.
@@ -101,7 +106,7 @@ printd = 854
 # drives the virtio random source through /dev/ultar/pci (right device_handle, device window
 # 1af4:1044) and hands its bytes to the kernel's pool. No bus, no folder, no other right.
 zufallsquelle = 855
-# Network card driver in user mode (ultar-netztreiber, docs/integration/pci-griff.md): drives
+# Network card driver in user mode (ultar-netztreiber, docs/archiv/integration/pci-griff.md): drives
 # virtio-net through /dev/ultar/pci (right device_handle, device window 1af4:1041 / 1af4:1000); the
 # frames cross the handle's frame bridge to the kernel's network stack. No bus, no folder, no socket.
 netztreiber = 856
@@ -114,7 +119,7 @@ netztreiber_e610_b = 858
 # (netztreiber-e1000.toml) wherever the kernel can isolate the card (drivers::USER_MODE_ISOLATED);
 # without VT-d the kernel driver keeps it and this process ends at once. Same rights as above.
 netztreiber_e1000 = 861
-# A USB host controller by a process (ultar-usbtreiber, usbtreiber.toml, docs/integration/usb-treiber.md),
+# A USB host controller by a process (ultar-usbtreiber, usbtreiber.toml, docs/archiv/integration/usb-treiber.md),
 # only where the owner's switch names it and the kernel can isolate it. Rights device_handle and
 # input_inject (its keyboards and mice are virtual input devices); the seat accepts them by this id.
 usbtreiber = 862
@@ -125,7 +130,7 @@ usbtreiber_b = 875
 # isolate the card (drivers::USER_MODE_ISOLATED); woken by its line interrupt, which the kernel watches
 # (svcdev/pci/leitung.rs). Without VT-d the kernel driver gen-rtl8139 keeps it. Same rights as above.
 netztreiber_rtl8139 = 867
-# The HDA sound card by a process (ultar-tontreiber, tontreiber.toml, docs/integration/ton-treiber.md),
+# The HDA sound card by a process (ultar-tontreiber, tontreiber.toml, docs/archiv/integration/ton-treiber.md),
 # only where the owner's switch names it and the kernel can isolate it. Right device_handle only: the
 # running streams of /dev/ultar/pcm reach it over the handle's sound bridge. No bus, no folder, no socket.
 tontreiber = 863
@@ -138,7 +143,7 @@ netztreiber_vmxnet3 = 868
 # kernel has no driver of its own for 82576/I350. Same rights as above.
 netztreiber_igb = 869
 # The virtio-gpu screen by a process (ultar-anzeigetreiber, anzeigetreiber.toml,
-# docs/integration/anzeige-treiber.md), only where the owner's switch names it and the kernel can isolate
+# docs/archiv/integration/anzeige-treiber.md), only where the owner's switch names it and the kernel can isolate
 # it. Right device_handle only: the picture memory is the kernel's (display bridge). No bus, no folder.
 anzeigetreiber = 870
 # Realtek RTL8168/8111/8169/8101 by a process of ultar-netztreiber (netztreiber-rtl8168.toml), only where the
@@ -162,15 +167,23 @@ npu_treiber = 876
 modeld = 859
 nobody = 65534
 
-# Task service (ultar-taskd, docs/integration/ultar-tasks.md): reads the process view for the task
+# Task service (ultar-taskd, docs/archiv/integration/ultar-tasks.md): reads the process view for the task
 # manager, ends apps and services only through the launcher and the service manager. With it the
 # bus daemon is in one more group.
 taskd = 860
-# Folder watch (ultar-folderwatch, docs/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): lists the
+# Folder watch (ultar-folderwatch, docs/archiv/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): lists the
 # names in folders of the person's file areas that the person chose for the helper's routines and
 # tells only the folder's id when something new is there. Reads names with the files group, never
 # content, never a drive; no kernel right, no network.
 folderwatch = 864
+# Sign-in to a network with 802.1X (ultar-eapd, docs/archiv/integration/netz-anmeldung.md, OFFEN-PLAN 8.5):
+# speaks EAP and TLS with a server that is checked only in the course of it; no kernel right, no
+# network, no file.
+eapd = 877
+# The test mode for one's own applications (ultar-apptestd, docs/archiv/integration/ultar-prueffreigabe.md,
+# OFFEN-PLAN 5.16): connects only where an administrator confirmed it, for the tool in its cell; no
+# kernel right.
+apptestd = 880
 
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
@@ -193,8 +206,8 @@ userfiles = 836
 # The relay token of the Ultar account (/data/ultar/account-relay, 0750/0640 accountd:accountrelay):
 # written by the account service after sign-in, read by the mesh service for the Verbund relay.
 accountrelay = 838
-# The installation secret of the device identity (/data/ultar/ident/secret, 0640 root:ident, folder
-# 0750; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
+# The installation secret of the device identity (this start's copy /run/ultar/ident/secret, 0640
+# root:ident; docs/archiv/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
 # by the launcher, which hands each app its own per-app id derived from it. Nobody else.
 ident = 849
 
@@ -225,6 +238,8 @@ notifyd = ["busd", "logd"]
 calendard = ["busd", "logd"]
 taskd = ["busd", "logd"]
 folderwatch = ["busd", "logd"]
+eapd = ["busd", "logd"]
+apptestd = ["busd", "logd"]
 audiod = ["busd", "logd"]
 mediad = ["busd", "logd"]
 captured = ["busd", "logd"]
@@ -244,12 +259,14 @@ modeld = ["busd", "logd"]
 llmcloud = ["busd", "logd"]
 osk = ["busd"]
 voiced = ["busd", "logd"]
+reader = ["busd", "logd"]
 ocrd = ["busd", "logd"]
 updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
 docsignd = ["busd", "logd"]
+stampd = ["busd", "logd"]
 printd = ["busd", "logd"]
 sshd = ["busd", "logd"]
 # The launcher derives the per-app ids from the installation secret (see [groups] ident).

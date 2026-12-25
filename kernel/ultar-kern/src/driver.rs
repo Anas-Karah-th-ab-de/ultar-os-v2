@@ -35,7 +35,8 @@ pub trait Driver: Sync {
         false
     }
     /// Quiesce the device after its class entries were detached: stop DMA and every activity of
-    /// the hardware (reset it). The device layer then turns off bus mastering and decoding.
+    /// the hardware (reset it). The device layer then turns off bus mastering and decoding. A device that was
+    /// pulled out reads all ones: that confirms as well (it reaches no memory), without waiting for the time limit.
     fn remove(&self, _d: &PciDev) -> Result<()> {
         Err(String::from("no teardown path in this driver"))
     }
@@ -57,10 +58,25 @@ pub trait BlockDev: Send {
     fn write(&mut self, _lba: u64, _buf: &[u8]) -> Result<()> {
         Err("Datenträger nur lesbar".into())
     }
+    /// Writes several runs of whole sectors (each with its first sector counted from `base`, none over another) in
+    /// any order: a device that works on several commands at once gets them together.
+    fn write_many(&mut self, base: u64, parts: &[(u64, &[u8])]) -> Result<()> {
+        parts.iter().try_for_each(|(at, data)| self.write(base + at, data))
+    }
     /// Makes every completed write durable (the device's write cache is emptied). A driver
     /// that cannot guarantee that keeps this default, and `fsync` on its raw nodes fails.
     fn flush(&mut self) -> Result<()> {
         Err("no cache flush".into())
+    }
+    /// Most sectors one [`discard`](BlockDev::discard) names; 0: the device has no such command. May ask the device.
+    fn discards(&mut self) -> u64 {
+        0
+    }
+    /// Tells the device that the `count` sectors from `lba` on hold nothing any more (a stick: UNMAP, a card:
+    /// erase): it may use them as it likes, and what is read there afterwards is anything. A hint - who needs the
+    /// old content gone writes over it as well.
+    fn discard(&mut self, _lba: u64, _count: u64) -> Result<()> {
+        Err("no discard".into())
     }
     /// An encrypted view of a partition of another device (`crypt.rs`): its sectors are read
     /// and written only through [`read_dev`], [`write_dev`] and [`flush_dev`].
@@ -77,6 +93,11 @@ pub trait BlockDev: Send {
     fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
         None
     }
+    /// The decrypted view of an encrypted drive (`crypt_laufwerk.rs`): its sectors are read and written only
+    /// through [`read_dev`], [`write_dev`] and [`flush_dev`].
+    fn laufwerk(&self) -> Option<alloc::sync::Arc<crate::crypt_laufwerk::View>> {
+        None
+    }
     /// A disk that is [`gone`](BlockDev::gone) gives its buffers back (its place in the list stays).
     fn release(&mut self) {}
     /// Whether the device was pulled out for good (a USB stick): the file systems on it go
@@ -84,8 +105,15 @@ pub trait BlockDev: Send {
     fn gone(&self) -> bool {
         false
     }
-    /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
-    /// `None` where the driver does not know one (`/proc/ultar/ident`).
+    /// Answers one of the few maintenance commands of `rawpart/platte.rs` – what the drive says about itself, erasing
+    /// itself – into `data` (4096 bytes); the bytes put there. `None`: this kind of drive or driver has none.
+    fn pflege(&mut self, _what: crate::rawpart::platte::Pflege, _data: &mut [u8]) -> Option<Result<usize>> {
+        None
+    }
+    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe
+    /// Identify Controller, ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and
+    /// SD, which move from one machine to another, and for virtio-blk, whose number the host makes
+    /// up: none of them says which machine this is.
     fn serial(&self) -> Option<String> {
         None
     }
@@ -112,29 +140,52 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
     if let Some(v) = dev.verity() {
         return v.read(bl, lba, buf);
     }
+    if let Some(v) = dev.laufwerk() {
+        return v.read(bl, lba, buf);
+    }
     match dev.mapping() {
-        None => dev.read(lba, buf),
+        None => crate::diskstat::read(dev.as_mut(), disk, lba, buf),
         Some(m) => m.read(bl, lba, buf),
     }
 }
 
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, false)
+}
+
+/// [`write_dev`] for sectors that nothing on the disk names, and nothing will before the next [`flush_dev`]: after a
+/// power cut until then each of them may be unreadable, so the checksums of an encrypted partition need no flush
+/// of their own for them (`ultar_integritaet::Integritaet::schreiben_neu`).
+pub fn write_new(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+    write_as(bl, disk, lba, data, true)
+}
+
+/// [`write_dev`] or [`write_new`].
+pub type Way = fn(&mut [Box<dyn BlockDev>], usize, u64, &[u8]) -> Result<()>;
+
+fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], new: bool) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
+    if let Some(v) = dev.laufwerk() {
+        return v.write(bl, lba, data);
+    }
     match dev.mapping() {
-        None => dev.write(lba, data),
-        Some(m) => m.write(bl, lba, data),
+        None => crate::diskstat::write(dev.as_mut(), disk, lba, data),
+        Some(m) => m.write(bl, lba, data, new),
     }
 }
 
 /// Flushes device `disk` (a mapped device flushes the device beneath).
 pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    if let Some(v) = dev.laufwerk() {
+        return v.flush(bl);
+    }
     match dev.mapping() {
-        None => dev.flush(),
+        None => crate::diskstat::flush(dev.as_mut(), disk),
         Some(m) => m.flush(bl),
     }
 }
@@ -183,20 +234,41 @@ pub trait NetDev: Send {
     }
     /// The interface got its address (a tunnel has a link from then on).
     fn set_up(&mut self) {}
+    /// Whether the card stopped working and needs a reset: it finishes no frame any more although its link is up
+    /// (`ultar_ringe::wache`), or it does not answer. The kernel then takes its driver off and binds it anew
+    /// (`devices/recover.rs`). Called about once a second at `now` (ms); it must not wait.
+    fn stuck(&mut self, _now: u64) -> bool {
+        false
+    }
 }
 
-pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
+/// The disks. Whoever writes a long time gives way between two pieces ([`crate::fs::Turns::give_way`]).
+pub static BLOCK: crate::fs::Turns<Vec<Box<dyn BlockDev>>> = crate::fs::Turns::new(Vec::new());
 /// How many disks were pulled out since the start ([`BlockDev::gone`]).
 pub static LEFT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Names the disks of a device had before it was unbound, in the order of their probe (`devices::bind` sets them).
 pub static OLD_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The name of a disk its driver is about to register: the one it had before its device was unbound, else `new`.
+/// The name of a disk its driver is about to register: the one it had before its device was unbound, that of a disk from
+/// outside when its device was just plugged in, else `new`.
 pub fn disk_name(new: String) -> String {
     let mut old = OLD_NAMES.lock();
-    if old.is_empty() { new } else { old.remove(0) }
+    if old.is_empty() { crate::devices::hotplug::outside_name().unwrap_or(new) } else { old.remove(0) }
 }
 pub static NET: Mutex<Vec<Box<dyn NetDev>>> = Mutex::new(Vec::new());
+/// Names the network cards of a device had before it was unbound or plugged out (as [`OLD_NAMES`]).
+pub static OLD_NET: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The name of a network card its driver is about to add to `list`: the one it had before – its address and its
+/// settings hang on it –, else the next `eth` number nobody has.
+pub fn net_name(list: &[Box<dyn NetDev>]) -> String {
+    let mut old = OLD_NET.lock();
+    if !old.is_empty() {
+        return old.remove(0);
+    }
+    let name = |n: usize| alloc::format!("eth{n}");
+    (list.len()..).map(name).find(|n| list.iter().all(|d| d.name() != *n)).unwrap_or_default()
+}
 
 /// Platzhalter einer Netzkarte, deren Gerät abgezogen wurde: nichts geht mehr rein oder raus. Er
 /// hält den Listenplatz (und damit den Index der aktiven Karte und des DHCP-Zustands) stabil.
@@ -235,7 +307,7 @@ pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
 /// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
 pub fn add_net(dev: Box<dyn NetDev>) -> usize {
     let mut nl = NET.lock();
-    match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
+    let n = match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
         Some(i) => {
             nl[i] = dev;
             i
@@ -244,7 +316,10 @@ pub fn add_net(dev: Box<dyn NetDev>) -> usize {
             nl.push(dev);
             nl.len() - 1
         }
-    }
+    };
+    drop(nl);
+    crate::firewall::karten_neu(); // the rules that name it hold before it has an address
+    n
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)
@@ -258,6 +333,21 @@ pub struct Bound {
     pub disabled: bool,
     /// Class entries the bound driver created (indices into `NET` / `BLOCK`), see `devices/`.
     pub slots: crate::devices::Slots,
+    /// It was plugged out: its place in the list stays (whoever holds an index may use it), it is shown to nobody.
+    pub gone: bool,
+}
+
+impl Bound {
+    /// `dev` as the scan or a hot-plug slot found it: no driver yet.
+    fn new(dev: PciDev) -> Bound {
+        Bound { dev, driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default(), gone: false }
+    }
+
+    /// `dev` without a driver, because `why`.
+    pub fn refused(dev: PciDev, why: &str) -> Bound {
+        crate::kprintln!("[treiber] {} GESPERRT: {why}", dev.id());
+        Bound { error: Some(String::from(why)), ..Bound::new(dev) }
+    }
 }
 
 pub static DEVICES: Mutex<Vec<Bound>> = Mutex::new(Vec::new());
@@ -300,7 +390,7 @@ fn bind_kernel(b: &mut Bound) {
 pub fn bind_late(addr: u16) -> Option<&'static str> {
     let at = |d: &PciDev| (d.bus as u16) << 8 | (d.dev as u16) << 3 | d.func as u16;
     let dev = DEVICES.lock().iter().find(|b| at(&b.dev) == addr && b.driver == Some(crate::drivers::USER_MODE_NAME))?.dev.clone();
-    let mut b = Bound { dev, driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+    let mut b = Bound::new(dev);
     // (the probe runs without the list's lock: drivers look into it)
     bind_kernel(&mut b);
     let name = b.driver;
@@ -311,31 +401,31 @@ pub fn bind_late(addr: u16) -> Option<&'static str> {
     name
 }
 
-pub fn bind_all(devs: Vec<PciDev>) {
-    let mut out = Vec::new();
-    for d in devs {
-        let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
-        // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
-        if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
-            if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
-                crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
-            }
-            crate::iommu::quiet_locked(&d);
-            b.error = Some(String::from(why));
-            out.push(b);
-            continue;
+/// Gives `d` its driver: the kernel's, or none where a process drives it or nobody may.
+pub fn bind_one(d: PciDev) -> Bound {
+    let mut b = Bound::new(d.clone());
+    // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
+    if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
+        if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
+            crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
         }
-        // its driver runs as a process: no kernel driver, bus mastering off until that process binds it
-        if crate::drivers::user_mode(&d) {
-            let cmd = d.r32(0x04) & 0xffff;
-            d.w32(0x04, cmd & !(1 << 2));
-            crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
-            b.driver = Some(crate::drivers::USER_MODE_NAME);
-            out.push(b);
-            continue;
-        }
-        bind_kernel(&mut b);
-        out.push(b);
+        crate::iommu::quiet_locked(&d);
+        b.error = Some(String::from(why));
+        return b;
     }
+    // its driver runs as a process: no kernel driver, bus mastering off until that process binds it
+    if crate::drivers::user_mode(&d) {
+        let cmd = d.r32(0x04) & 0xffff;
+        d.w32(0x04, cmd & !(1 << 2));
+        crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
+        b.driver = Some(crate::drivers::USER_MODE_NAME);
+        return b;
+    }
+    bind_kernel(&mut b);
+    b
+}
+
+pub fn bind_all(devs: Vec<PciDev>) {
+    let out = devs.into_iter().map(bind_one).collect();
     *DEVICES.lock() = out;
 }

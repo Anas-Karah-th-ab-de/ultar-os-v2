@@ -3,8 +3,8 @@
 //!
 //! A paired device with a kept device key is accepted only with a valid binding of exactly
 //! that key ([`crate::binding`]). When it is not, the mesh says why: the binding ended, none is
-//! presented any more (withdrawn), another device key is proved, or the binding does not
-//! verify. The reason is kept after the link ended, so Settings keeps showing it, until the
+//! presented any more or the person there ended the pairing (withdrawn, [`crate::greeting`]),
+//! another device key is proved, or the binding does not verify. The reason is kept after the link ended, so Settings keeps showing it, until the
 //! device proves its binding again, is paired anew or unpaired. Nothing here makes the check
 //! weaker: it only names the outcome.
 
@@ -46,6 +46,9 @@ impl Node {
     fn refusal_of(&self, id: &str, link: &Link) -> Option<(RefusalReason, u64)> {
         if !self.trust.knows(id, &link.key) {
             return None;
+        }
+        if link.parted {
+            return Some((RefusalReason::Withdrawn, 0));
         }
         if let Some(why) = link.refusal.filter(|_| self.trust.pinned(id)) {
             return Some(why);

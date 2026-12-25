@@ -13,8 +13,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <netpacket/packet.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -231,7 +234,7 @@ static int sendto_err(const char *ip, int port) {
     return e;
 }
 
-// rules for /proc/ultar/firewall: written as a whole (O_TRUNC), applied line by line when the file is closed
+// rules for /proc/ultar/firewall: every line holds at once, one that is no rule is told (EINVAL)
 static int fw(const char *rules) {
     int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
     if (fd < 0) return -errno;
@@ -257,6 +260,10 @@ static void firewall_out(int port, const char *dns, const char *name) {
     CHECK(fw(rule) == 0 && connect_err("10.0.2.2", port) == EPERM, "firewall: the port block alone still holds");
     snprintf(rule, sizeof rule, "entsperre tcp %d\n", port);
     CHECK(fw(rule) == 0 && tcp_host(port, "ultar-frei"), "firewall: blocks lifted, TCP to the host again");
+    snprintf(rule, sizeof rule, "sperre tcp %d\nsperre alles\n", port);
+    CHECK(fw(rule) == -EINVAL && connect_err("10.0.2.2", port) == EPERM, "firewall: a line that is no rule is told, the other holds");
+    snprintf(rule, sizeof rule, "# lifted\nentsperre tcp %d # again\n", port);
+    CHECK(fw(rule) == 0 && connect_err("10.0.2.2", port) == 0, "firewall: comments are none");
 }
 
 // One ICMP echo through a ping socket (SOCK_DGRAM: the kernel sets the identifier, the answer comes without
@@ -406,6 +413,28 @@ static void listener_closed(int port) {
 
 // SO_RCVTIMEO and SO_SNDTIMEO end a blocking call in time; SO_TYPE, SO_ACCEPTCONN, accept on what does not listen, and
 // a thread waiting in accept wakes up when the listener is shut down - all as on Linux
+// This device's own address on the network (finding N-2): a service there is reached from here although no rule opens
+// its port to the outside, also with a datagram, and a port nobody listens on says so at once instead of never.
+static void own_address(const char *address) {
+    char ip[32];
+    snprintf(ip, sizeof ip, "%.*s", (int)strcspn(address, "/"), address);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(47023)};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    int l = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(bind(l, (void *)&a, sizeof a) == 0 && listen(l, 4) == 0 && bind(u, (void *)&a, sizeof a) == 0, "a service on %s:47023, no rule opens it", ip);
+    struct timeval t = {4, 0};
+    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    int r = connect(c, (void *)&a, sizeof a) == 0 ? 0 : errno, s = r ? -1 : accept(l, NULL, NULL);
+    char b[8] = "";
+    CHECK(r == 0 && write(c, "eigen", 5) == 5 && read(s, b, sizeof b) == 5 && !memcmp(b, "eigen", 5), "reached from the device itself (%s)", strerror(r));
+    struct pollfd f = {.fd = u, .events = POLLIN};
+    CHECK(sendto_err(ip, 47023) == 0 && poll(&f, 1, 3000) > 0 && recv(u, b, sizeof b, 0) == 1, "a datagram too");
+    close(c), close(s), close(l), close(u);
+    double began = now_s();
+    r = connect_err(ip, 47024);
+    CHECK(r == ECONNREFUSED && now_s() - began < 2, "a closed port on it: %s after %.2f s", strerror(r), now_s() - began);
+}
+
 static int in_time(double began, double least, double most) { double d = now_s() - began; return d >= least && d <= most; }
 
 static int opt_int(int s, int opt) {
@@ -585,8 +614,115 @@ static int zwei_mode(int port, const char *phase) {
     return fails != 0;
 }
 
+/* frames of the type EAPOL on interface `ifn` (802.1X, OFFEN-PLAN 8.5): the only ones a program gets at, with NET_ADMIN */
+static void eapol_frames(const char *ifn) {
+    unsigned char f[18] = {1, 0x80, 0xc2, 0, 0, 3, 2, 2, 2, 2, 2, 2, 0x88, 0x8e, 1, 1, 0, 0};
+    struct sockaddr_ll a = {.sll_family = AF_PACKET, .sll_protocol = htons(0x888e)};
+    char n[16];
+    int s = socket(AF_PACKET, SOCK_RAW, htons(0x0800));
+    CHECK(s == -1 && errno == EPROTONOSUPPORT, "packet socket for IPv4 frames is refused");
+    s = socket(AF_PACKET, SOCK_RAW, htons(0x0003));
+    CHECK(s == -1 && errno == EPROTONOSUPPORT, "packet socket for all frames is refused");
+    s = socket(AF_PACKET, SOCK_RAW, htons(0x888e));
+    CHECK(s >= 0, "packet socket for EAPOL");
+    CHECK(send(s, f, sizeof f, 0) == -1 && errno == ENOTCONN, "EAPOL without an interface");
+    a.sll_ifindex = 1;
+    CHECK(bind(s, (struct sockaddr *)&a, sizeof a) == -1 && errno == ENODEV, "EAPOL on the loopback is refused");
+    attr(ifn, "ifindex", n, sizeof n);
+    a.sll_ifindex = atoi(n);
+    CHECK(bind(s, (struct sockaddr *)&a, sizeof a) == 0, "EAPOL bound to %s (%s)", ifn, n);
+    CHECK(send(s, f, sizeof f, 0) == sizeof f, "EAPOL-Start leaves");
+    f[13] = 0;
+    CHECK(send(s, f, sizeof f, 0) == -1 && errno == EINVAL, "a frame of another type does not leave");
+    close(s);
+    pid_t c = fork();
+    if (c == 0) {
+        prctl(0x554c5201, 2UL, 0, 0, 0); /* the right NET_ADMIN given up */
+        _exit(socket(AF_PACKET, SOCK_RAW, htons(0x888e)) == -1 && errno == EPERM ? 0 : 1);
+    }
+    int st = 1;
+    CHECK(waitpid(c, &st, 0) == c && st == 0, "EAPOL without the right NET_ADMIN is refused");
+}
+
+/* nettest senden|holen <address> <port> <KiB>: one transfer with a known content, timed (tcp-verlust.py is the other end:
+ * it answers the bytes sent with their number, and to a number of KiB it sends them) */
+static int transfer(int sending, const char *addr, int port, long kib) {
+    static unsigned char piece[65536];
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    struct timespec t0, t1;
+    long long done = 0, want = kib * 1024LL, right = 1, told = 0;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    inet_pton(AF_INET, addr, &a.sin_addr);
+    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof a) != 0) return printf("UEBERTRAGEN: verbinden errno %d\n", errno), 1;
+    for (unsigned i = 0; i < sizeof piece; i++) piece[i] = i;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    if (sending) {
+        memcpy(piece + sizeof piece - 4, "ENDE", 4);
+        for (long k = 64; k <= kib; k += 64) {
+            piece[sizeof piece - 1] = k < kib ? 'x' : 'E';
+            for (size_t at = 0; at < sizeof piece;) {
+                ssize_t n = send(s, piece + at, sizeof piece - at, 0);
+                if (n <= 0) return printf("UEBERTRAGEN: senden errno %d\n", errno), 1;
+                at += n;
+            }
+            done += sizeof piece;
+        }
+        if (recv(s, &told, 8, MSG_WAITALL) != 8 || told != done) right = 0;
+    } else {
+        long long ask = kib;
+        ssize_t n = send(s, &ask, 8, 0);
+        while ((n = recv(s, piece, sizeof piece, 0)) > 0) {
+            for (ssize_t i = 0; i < n; i += 97) right &= piece[i] == (unsigned char)(done + i);
+            done += n;
+        }
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+    close(s);
+    printf("UEBERTRAGEN: %s %lld %ld ms\n", right && done == want ? "ok" : "falsch", done, ms > 0 ? ms : 1);
+    return !(right && done == want);
+}
+
+/* nettest still <address> <port> <limit>: the other end stops answering (tcp-verlust.py cuts the cable). With limit 0
+ * keep-alive has to notice it: a question after one second of silence, one each second, three without an answer. Else
+ * TCP_USER_TIMEOUT of that many ms has to, for a byte that is under way. Each option says what holds, before and after. */
+static int silence(const char *addr, int port, int limit) {
+    const int opts[][4] = {{SOL_SOCKET, SO_KEEPALIVE, 0, !limit},
+                           {IPPROTO_TCP, TCP_KEEPIDLE, 7200, 1},
+                           {IPPROTO_TCP, TCP_KEEPINTVL, 75, 1},
+                           {IPPROTO_TCP, TCP_KEEPCNT, 9, 3},
+                           {IPPROTO_TCP, TCP_USER_TIMEOUT, 0, limit}};
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    struct timespec t0, t1;
+    int s = socket(AF_INET, SOCK_STREAM, 0), none = 0;
+    char b = 'x';
+    inet_pton(AF_INET, addr, &a.sin_addr);
+    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof a) != 0) return printf("UEBERTRAGEN: verbinden errno %d\n", errno), 1;
+    for (int i = 0; i < 5; i++) {
+        int was = -1, now = -1;
+        socklen_t n = sizeof was, m = sizeof now;
+        getsockopt(s, opts[i][0], opts[i][1], &was, &n);
+        int r = setsockopt(s, opts[i][0], opts[i][1], &opts[i][3], sizeof(int));
+        getsockopt(s, opts[i][0], opts[i][1], &now, &m);
+        if (r || was != opts[i][2] || now != opts[i][3]) return printf("UEBERTRAGEN: Option %d war %d, ist %d\n", opts[i][1], was, now), 1;
+    }
+    if (!setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, &none, sizeof none)) return printf("UEBERTRAGEN: TCP_KEEPCNT 0 angenommen\n"), 1;
+    if (limit) {
+        sleep(1);
+        if (send(s, &b, 1, 0) != 1) return printf("UEBERTRAGEN: senden errno %d\n", errno), 1;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int e = recv(s, &b, 1, 0) < 0 ? errno : 0;
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    close(s);
+    printf("UEBERTRAGEN: %s %d %ld ms\n", e == ETIMEDOUT ? "ok" : "falsch", e, (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
+    return e != ETIMEDOUT;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc == 5 && !strcmp(argv[1], "still")) return silence(argv[2], atoi(argv[3]), atoi(argv[4]));
+    if (argc == 5 && (!strcmp(argv[1], "senden") || !strcmp(argv[1], "holen"))) return transfer(argv[1][0] == 's', argv[2], atoi(argv[3]), atol(argv[4]));
     if (argc >= 4 && !strcmp(argv[1], "zwei")) return zwei_mode(atoi(argv[2]), argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "link")) return link_mode(atoi(argv[2]), argc > 3 ? argv[3] : NULL);
     if (argc < 3) {
@@ -690,6 +826,8 @@ int main(int argc, char **argv) {
     CHECK(send_whole(3 << 20, 1000, 47020), "TCP: 3 MiB to a reader that waits 1 s (window closes and opens again)");
     listener_closed(47021);
     timeouts(47022);
+    own_address(addr);
+    eapol_frames(ifn);
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays

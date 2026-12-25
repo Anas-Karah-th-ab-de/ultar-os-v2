@@ -4,8 +4,9 @@
 
 use super::{item_icon, items, Built};
 use crate::action::Target;
-use crate::fs::{AreaId, Loc};
+use crate::fs::Loc;
 use crate::model::{Dual, State, ViewMode};
+use crate::overview::Page;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -25,22 +26,33 @@ pub const HEAD: f32 = 2.0 * Space::S16.points();
 pub const MAX_TAB_LABEL: usize = 24;
 
 /// The name of a folder as the window shows it.
-pub fn folder_label(loc: &Loc) -> Label {
-    match (&loc.area, loc.name()) {
-        (_, Some(name)) => Label::data(name),
-        (AreaId::Drive(d), None) => Label::key_with("files.place.drive", &[("name", d)]),
-        (AreaId::Separate(app), None) => Label::data(&crate::outer::app_name(app)),
-        (area, None) => Label::key(area.label_key()),
+pub fn folder_label(s: &State, loc: &Loc) -> Label {
+    match loc.name() {
+        Some(name) => Label::name(name),
+        None => super::area_label(s, &loc.area),
     }
 }
 
-fn tab_label(loc: &Loc) -> Label {
+/// What a tab is called and its symbol: a page by its title, else the folder.
+fn tab_label(s: &State, (page, loc): (Page, &Loc)) -> (Label, IconId) {
+    if let Some(key) = page.title() {
+        let icon = match page {
+            Page::Start => IconId::Clock,
+            Page::Found => IconId::Search,
+            _ => IconId::Device,
+        };
+        return (Label::key(key), icon);
+    }
+    (short_label(s, loc), IconId::KindFolder)
+}
+
+fn short_label(s: &State, loc: &Loc) -> Label {
     match loc.name() {
         Some(name) if name.chars().count() > MAX_TAB_LABEL => {
             let cut: String = name.chars().take(MAX_TAB_LABEL - 1).collect();
-            Label::data(&format!("{cut}…"))
+            Label::name(&format!("{cut}…"))
         }
-        _ => folder_label(loc),
+        _ => folder_label(s, loc),
     }
 }
 
@@ -71,8 +83,8 @@ pub fn tab_strip(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<
             strip,
             Card::chip(shown).flex(Flex::row().cross(CrossAlign::Center)),
         )?;
-        let label = tab_label(folder);
-        let mut tab = Button::new(label.clone()).icon(IconId::KindFolder);
+        let (label, icon) = tab_label(s, folder);
+        let mut tab = Button::new(label.clone()).icon(icon);
         tab.variant = ButtonVariant::Tab(shown);
         let id = ui.add(chip, tab)?;
         b.mark(id, Target::Tab(i));
@@ -103,7 +115,7 @@ pub fn head(
     ui: &mut Ui,
     b: &mut Built,
     side: NodeId,
-    folder: &Loc,
+    (s, folder): (&State, &Loc),
     front: bool,
 ) -> Result<(), UiError> {
     let flex = Flex::row().cross(CrossAlign::Center).padding(Padding {
@@ -124,9 +136,9 @@ pub fn head(
     )?;
     if front {
         let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-        ui.add(bar, Text::new(folder_label(folder)).spec(spec))?;
+        ui.add(bar, Text::new(folder_label(s, folder)).spec(spec))?;
     } else {
-        let name = Button::new(folder_label(folder))
+        let name = Button::new(folder_label(s, folder))
             .icon(IconId::KindFolder)
             .variant(ButtonVariant::Quiet);
         let id = ui.add(bar, name)?;
@@ -150,13 +162,13 @@ pub fn other(
     let p = &d.pane;
     if let Some(e) = p.error {
         let empty = EmptyState::new(IconId::Warning, Label::key(e.key()));
-        ui.add_sized(side, empty, Sizing::grow(1))?;
+        super::nothing(ui, side, empty)?;
         return Ok(());
     }
     let shown = crate::update::visible_of(&p.items, None, p.look.sort);
     if shown.is_empty() {
         let empty = EmptyState::new(IconId::KindFolder, Label::key("files.empty.folder"));
-        ui.add_sized(side, empty, Sizing::grow(1))?;
+        super::nothing(ui, side, empty)?;
         return Ok(());
     }
     let scroll = ui.add_sized(side, Scroll::new(), Sizing::grow(1))?;
@@ -185,7 +197,7 @@ pub fn other(
             let list = ui.add(scroll, list)?;
             for (row, &i) in shown.iter().enumerate() {
                 let item = &p.items[i];
-                let mut tile = ListItem::new(Label::data(&item.entry.name))
+                let mut tile = ListItem::new(Label::name(&item.entry.name))
                     .icon(item_icon(item))
                     .tile();
                 if marked.contains(&row) {
@@ -193,6 +205,7 @@ pub fn other(
                 }
                 let id = ui.add(list, tile)?;
                 b.mark(id, Target::OtherItem(item.entry.name.clone()));
+                ui.set_drop_target(id, item.entry.kind == crate::fs::Kind::Folder)?;
             }
         }
     }

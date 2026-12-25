@@ -3,217 +3,25 @@
 //! network, a job goes to the printer only after the next yes, with its data as the app
 //! handed it over, and only the PDF reader may ask.
 
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
-use std::os::fd::AsFd;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+mod common;
+
+use common::*;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::messages::print::{
-    AddOutcome, AddPrinter, AskPrint, Format, PrintAnswer, PrintJob, PrintJobReply, PrintOutcome,
-    Printer, Printers, RemovePrinter,
+    AddOutcome, AddPrinter, Format, PrintDefaults, PrintJob, PrintOutcome, Printer, Printers,
+    RemovePrinter,
 };
-use ultar_bus::{BusError, Call, Client, ErrorCode};
-use ultar_print::ipp::{self, tag};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
+use ultar_bus::{BusError, Client, ErrorCode};
+use ultar_print::ipp;
+use ultar_svckit::testkit::WAIT;
 
-const POLICY: &str = r#"
-[[rule]]
-identity = "system.printd"
-register = ["print"]
-call = ["sysdialog.print"]
-
-[[rule]]
-identity = "system.sysdialog"
-register = ["sysdialog"]
-
-[[rule]]
-identity = "app.pdf"
-call = ["print.printers", "print.add", "print.remove", "print.print"]
-pass_fd = ["print.print"]
-
-[[rule]]
-identity = "app.other"
-call = []
-"#;
-
-const IDS: [&str; 4] = ["system.printd", "system.sysdialog", "app.pdf", "app.other"];
-
-/// What the printer got: the operation, the request's attributes and the document.
-type Got = (u16, ipp::Response, Vec<u8>);
-
-/// A request's body, chunked or with a length.
-fn body(r: &mut impl BufRead) -> Vec<u8> {
-    let mut length = None;
-    let mut chunked = false;
-    loop {
-        let mut line = String::new();
-        r.read_line(&mut line).unwrap();
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
-        let lower = line.to_ascii_lowercase();
-        if let Some(v) = lower.strip_prefix("content-length:") {
-            length = Some(v.trim().parse::<usize>().unwrap());
-        }
-        chunked |= lower == "transfer-encoding: chunked";
-    }
-    let mut out = Vec::new();
-    if !chunked {
-        out.resize(length.unwrap_or(0), 0);
-        r.read_exact(&mut out).unwrap();
-        return out;
-    }
-    loop {
-        let mut size = String::new();
-        r.read_line(&mut size).unwrap();
-        let n = usize::from_str_radix(size.trim(), 16).unwrap();
-        let mut piece = vec![0; n + 2];
-        r.read_exact(&mut piece).unwrap();
-        if n == 0 {
-            return out;
-        }
-        out.extend_from_slice(&piece[..n]);
-    }
-}
-
-fn answer(id: u32, attrs: &[(u8, &str, &[u8])]) -> Vec<u8> {
-    let mut a = vec![1, 1, 0, 0];
-    a.extend_from_slice(&id.to_be_bytes());
-    a.push(tag::OPERATION);
-    for (t, name, value) in [(tag::CHARSET, "attributes-charset", &b"utf-8"[..])]
-        .iter()
-        .chain(attrs)
-    {
-        a.push(*t);
-        a.extend_from_slice(&(name.len() as u16).to_be_bytes());
-        a.extend_from_slice(name.as_bytes());
-        a.extend_from_slice(&(value.len() as u16).to_be_bytes());
-        a.extend_from_slice(value);
-    }
-    a.push(tag::END);
-    a
-}
-
-/// An IPP Everywhere printer on 127.0.0.1: answers what it takes and takes every job (job 7).
+/// A printer that only takes jobs in the clear.
 fn printer() -> (String, mpsc::Receiver<Got>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("ipp://{}/ipp/print", listener.local_addr().unwrap());
-    let (tx, got) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut r = BufReader::new(&stream);
-            let mut request_line = String::new();
-            r.read_line(&mut request_line).unwrap();
-            assert!(request_line.starts_with("POST /ipp/print HTTP/1.1"));
-            let bytes = body(&mut r);
-            let (request, data) = ipp::parse_with_rest(&bytes).unwrap();
-            let op = request.status;
-            let reply = if op == ipp::GET_PRINTER_ATTRIBUTES {
-                answer(
-                    request.id,
-                    &[
-                        (tag::NAME, "printer-info", b"Test Drucker"),
-                        (tag::MIME, "document-format-supported", b"application/pdf"),
-                        (tag::MIME, "", b"image/pwg-raster"),
-                        (tag::BOOLEAN, "color-supported", &[0]),
-                        (tag::KEYWORD, "sides-supported", b"two-sided-long-edge"),
-                        (
-                            tag::RESOLUTION,
-                            "pwg-raster-document-resolution-supported",
-                            &[0, 0, 1, 44, 0, 0, 1, 44, 3],
-                        ),
-                    ],
-                )
-            } else {
-                answer(request.id, &[(tag::INTEGER, "job-id", &[0, 0, 0, 7])])
-            };
-            let _ = tx.send((op, request, data.to_vec()));
-            let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\n\r\n",
-                reply.len()
-            );
-            let mut w = &stream;
-            let _ = w.write_all(head.as_bytes());
-            let _ = w.write_all(&reply);
-        }
-    });
-    (address, got)
-}
-
-struct Rig {
-    world: World,
-    _daemon: Daemon,
-    asked: mpsc::Receiver<AskPrint>,
-    accept: Arc<AtomicBool>,
-}
-
-fn rig(tag: &str) -> Rig {
-    let world = World::new(tag, POLICY, &IDS);
-    let accept = Arc::new(AtomicBool::new(false));
-    let (tx, asked) = mpsc::channel();
-    let answer = accept.clone();
-    world.serve("system.sysdialog", "sysdialog", move |request| {
-        if let Ok(question) = request.decode::<AskPrint>() {
-            let _ = tx.send(question);
-            let accept = answer.load(Ordering::SeqCst);
-            let _ = request.reply(&PrintAnswer { accept });
-        }
-    });
-    let dir = world.subdir("print");
-    let daemon = world.spawn(
-        env!("CARGO_BIN_EXE_ultar-printd"),
-        "system.printd",
-        &["--dir", dir.to_str().unwrap(), "--allow-loopback", "yes"],
-    );
-    Rig {
-        world,
-        _daemon: daemon,
-        asked,
-        accept,
-    }
-}
-
-fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
-    let mut last = Err(BusError::Timeout);
-    wait_until(WAIT, || {
-        last = client.call(c, Duration::from_secs(70));
-        !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
-    });
-    last
-}
-
-fn add(client: &Client, address: &str) -> AddOutcome {
-    let add = AddPrinter {
-        address: address.into(),
-    };
-    call(client, &add).unwrap().outcome
-}
-
-/// Prints `data` through a pipe, as the reader does.
-fn print(client: &Client, job: &PrintJob, data: &'static [u8]) -> PrintOutcome {
-    let (reader, mut writer) = std::io::pipe().unwrap();
-    let feed = std::thread::spawn(move || {
-        let _ = writer.write_all(data);
-    });
-    let reply: Result<(PrintJobReply, _), _> =
-        client.call_with_fds(job, &[reader.as_fd()], Duration::from_secs(70));
-    drop(reader);
-    feed.join().unwrap();
-    reply.unwrap().0.outcome
-}
-
-fn job(printer: u32) -> PrintJob {
-    PrintJob {
-        printer,
-        document: "Brief.pdf".into(),
-        format: Format::Pdf,
-        pages: 2,
-        copies: 2,
-        color: true,
-        duplex: true,
-    }
+    let partner = Partner::start(Reach::Open);
+    (partner.address, partner.got)
 }
 
 /// Adding: refused addresses ask nobody; a "no" never reaches the printer; a "yes" asks the
@@ -339,4 +147,46 @@ fn other_apps_may_not_print_or_add_printers() {
         refused,
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
+}
+
+/// What the person set for printing (`printers.*`): the dialog starts with it, the printer hears
+/// the paper and the quality, and without a name the printer used last comes first.
+#[test]
+fn the_persons_wishes_reach_the_dialog_and_the_printer() {
+    let r = rig("printd-wishes");
+    r.world.serve("system.settingsd", "settings", |q| {
+        let _ = q.respond::<Get>(|get| {
+            let text = |t: &str| Some(SettingValue::Text(t.into()));
+            let value = match get.key.as_str() {
+                "printers.default" => text(""),
+                "printers.duplex" => text("long_edge"),
+                "printers.greyscale" => Some(SettingValue::Flag(true)),
+                "printers.paper" => text("letter"),
+                "printers.quality" => text("high"),
+                _ => None,
+            };
+            Ok(GetReply { value })
+        });
+    });
+    let (address, got) = printer();
+    let pdf = r.world.client("app.pdf");
+    let added = added_after_yes(&r, &pdf, &address, &got);
+    let wanted = PrintDefaults {
+        printer: None,
+        duplex: true,
+        short_edge: false,
+        greyscale: true,
+    };
+    assert_eq!(call(&pdf, &Printers).unwrap().defaults, wanted);
+    let sent = print(&pdf, &job(added.id), b"%PDF-1.7\n%%EOF\n");
+    assert_eq!(sent, PrintOutcome::Sent { job: 7 });
+    let (_, request, _) = got.recv_timeout(WAIT).unwrap();
+    let media = request.get("media").unwrap();
+    assert_eq!(media.strings().next(), Some("na_letter_8.5x11in"));
+    assert_eq!(
+        request.get("print-quality").unwrap().values[0].1,
+        [0, 0, 0, 5]
+    );
+    let now = call(&pdf, &Printers).unwrap().defaults;
+    assert_eq!(now.printer, Some(added.id), "the one used last");
 }

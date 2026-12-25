@@ -30,17 +30,26 @@ pub struct Work {
     prompt: String,
     /// Where each result starts in `prompt` (the request before the first).
     blocks: Vec<usize>,
+    /// The language to answer in. The rules say it too, but small models forget the first of a long
+    /// text: Ministral 3 3B told every Arabic and German request its result in English (5.1a).
+    tongue: Option<&'static str>,
 }
 
 impl Work {
     /// The start of a request.
     pub fn new(request: &str, limits: &Limits, steps: usize) -> Self {
+        let tongue = crate::manual::language_name(request);
+        let mut prompt = format!("The person asks: {request}");
+        if let Some(tongue) = tongue {
+            prompt.push_str(&format!("\n(What you say to them is in {tongue}.)"));
+        }
         Self {
             system: model::system_prompt(limits),
             workshop: false,
             budget: steps,
-            prompt: format!("The person asks: {request}"),
+            prompt,
             blocks: Vec::new(),
+            tongue,
         }
     }
 
@@ -67,11 +76,12 @@ impl Work {
     }
 
     /// What to ask after a result.
-    pub fn next_ask(&self) -> &'static str {
+    pub fn next_ask(&self) -> String {
+        let tongue = self.tongue.map_or(String::new(), |t| format!("in {t} "));
         if self.workshop {
-            "Continue with the next step of the work; when it is done or cannot be done, tell the person with {\"say\":\"text\"}."
+            format!("Continue with the next step of the work; when it is done or cannot be done, tell the person {tongue}with {{\"say\":\"text\"}}.")
         } else {
-            "Now tell the person the result with {\"say\":\"text\"}; use another tool only if the request needs more."
+            format!("Now tell the person the result {tongue}with {{\"say\":\"text\"}}; use another tool only if the request needs more.")
         }
     }
 
@@ -131,6 +141,34 @@ mod tests {
         assert!(told.contains("Done") && w.workshop && w.budget == WORKSHOP_STEPS);
         assert!(w.system.contains("- code_write(") && w.system.contains("- app_change("));
         assert!(!w.system.contains("- set_volume(") && !w.system.contains("- workshop("));
+    }
+
+    /// Every ask names the language of the request, the last one too: small models go by what stands
+    /// last. A request whose words belong to both languages leaves it to the model.
+    #[test]
+    fn every_ask_says_in_which_language_to_answer() {
+        let limits = Limits::default();
+        for (request, tongue) in [
+            ("كم نسبة البطارية؟", "Arabic"),
+            ("Wie laut ist es gerade?", "German"),
+            ("how full is my disk?", "English"),
+        ] {
+            let mut w = Work::new(request, &limits, 6);
+            assert!(w
+                .prompt()
+                .starts_with(&format!("The person asks: {request}\n")));
+            assert!(
+                w.prompt().ends_with(&format!(" is in {tongue}.)")),
+                "{request}"
+            );
+            let told = format!("in {tongue} with {{\"say\"");
+            assert!(w.next_ask().contains(&told), "{request}");
+            w.open(&limits);
+            assert!(w.next_ask().contains(&told), "{request}");
+        }
+        let w = Work::new("Bluetooth", &limits, 6);
+        assert_eq!(w.prompt(), "The person asks: Bluetooth");
+        assert!(w.next_ask().contains("the result with {"));
     }
 
     #[test]

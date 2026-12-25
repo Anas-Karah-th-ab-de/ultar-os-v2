@@ -90,6 +90,16 @@ dateien = ["assets/fonts/packs/Zsym/*.ttf"]
 texte = ["assets/fonts/packs/Zsym/LICENSE-DejaVu.txt"]
 
 [[teil]]
+name = "Noto Color Emoji"
+version = "2.051"
+art = "schrift"
+ort = "abbild"
+lizenz = "OFL-1.1"
+urheber = "Copyright 2022 Google Inc."
+quelle = "https://github.com/googlefonts/noto-emoji"
+textweg = "scripts/font-packs.sh (usr/share/ultar/fonts/Zsye/OFL.txt)"
+
+[[teil]]
 name = "Terminus (console font)"
 art = "schrift"
 ort = "abbild"
@@ -227,6 +237,15 @@ quelle = "https://busybox.net"
 textweg = "tools/vm/make-vmware.sh (usr/share/ultar/lizenzen/busybox)"
 
 [[teil]]
+name = "eSpeak NG (Sprachausgabe, eigenes Programm)"
+version = "1.52.0"
+art = "programm"
+ort = "abbild"
+lizenz = "GPL-3.0-or-later"
+quelle = "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz"
+textweg = "tools/sprachausgabe/baue-espeak.sh (usr/share/ultar/lizenzen/espeak-ng)"
+
+[[teil]]
 name = "GNU C Library (statisch in den Programmen, vom Baurechner)"
 art = "bibliothek"
 ort = "abbild"
@@ -252,6 +271,16 @@ ort = "buendel"
 lizenz = "LGPL-2.1-or-later AND BSD-2-Clause"
 quelle = "https://wpewebkit.org/releases"
 textweg = "offen: Texte des Buildroot-Laufs (make legal-info) fehlen im Bündel"
+
+[[teil]]
+name = "EasyList und EasyPrivacy"
+version = "beim Bau geladen (Fassung und Datum in share/licenses/EasyList.txt des Bündels)"
+art = "daten"
+ort = "buendel"
+lizenz = "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later"
+urheber = "The EasyList authors (https://easylist.to/)"
+quelle = "https://easylist.to/easylist/easylist.txt"
+textweg = "tools/release/web-bundle.sh (share/licenses/EasyList.txt und GPL-3.txt im Bündel)"
 
 [[teil]]
 name = "GStreamer mit gst-libav (FFmpeg)"

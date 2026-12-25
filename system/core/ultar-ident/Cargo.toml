@@ -4,13 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Device identification of Ultar OS (docs/DEVICE-IDENTITY.md §12): readable device code UGK with check character, per-app ids, hashed hardware anchors, KM manufacturer serial numbers. No network, no account."
+description = "Device identification of Ultar OS (docs/archiv/DEVICE-IDENTITY.md §12): readable device code UGK with check character, per-app ids, hashed hardware anchors, KM manufacturer serial numbers. No network, no account."
 
 [dependencies]
 ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 sha2 = "0.11"
 hmac = "0.13"
 getrandom = { version = "0.2", features = ["std"] }
+# the secret at rest, encrypted under the TPM's key (rest.rs)
+chacha20poly1305 = "0.10"
+# the manufacturer's certificate of KM devices (maker.rs)
+ed25519-dalek = "2"
 
 [dev-dependencies]
 tempfile = "3"

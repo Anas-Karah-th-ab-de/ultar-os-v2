@@ -16,10 +16,11 @@ use ultar_bus::messages::audio::AudioState;
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::device_service as dev;
 use ultar_bus::messages::display_service as disp;
+use ultar_bus::messages::docsign::{ForgetProvider, PROVIDER_SETTING};
 use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
-    Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
+    Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue, WriteState,
 };
 use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 
@@ -68,6 +69,10 @@ pub struct BusSettings {
     resolved: Option<TypedSubscription<PendingResolved>>,
     locales: Option<TypedSubscription<LocalesChanged>>,
     security: Retained<ultar_bus::messages::security::SecurityFacts>,
+    written: Option<TypedSubscription<WriteState>>,
+    /// The last write failed, as last told.
+    unsaved: bool,
+    reader: Retained<ultar_bus::messages::reader::ReaderState>,
 }
 
 impl std::fmt::Debug for BusSettings {
@@ -84,12 +89,19 @@ impl BusSettings {
             resolved: client.subscribe::<PendingResolved>().ok(),
             locales: client.subscribe::<LocalesChanged>().ok(),
             security: Retained::new(&client),
+            written: client.subscribe::<WriteState>().ok(),
+            reader: Retained::new(&client),
+            unsaved: false,
             client,
         }
     }
 }
 
 impl SettingsPort for BusSettings {
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
+        self.reader.get()
+    }
+
     fn changed(&mut self) -> bool {
         let mut any = false;
         if let Some(sub) = &self.changed {
@@ -113,6 +125,13 @@ impl SettingsPort for BusSettings {
             }
         }
         any
+    }
+
+    fn unsaved(&mut self) -> bool {
+        while let Some(Ok(Some(state))) = self.written.as_ref().map(|s| s.try_recv()) {
+            self.unsaved = state.failed;
+        }
+        self.unsaved
     }
 
     fn list(&mut self, panel: Option<&str>) -> PortResult<Vec<PanelInfo>> {
@@ -142,6 +161,11 @@ impl SettingsPort for BusSettings {
             Err(e) => e.text().key,
         };
         eprintln!("ultar-settings: set {key} {verdict}");
+        if result.is_ok() && key == PROVIDER_SETTING {
+            // entered, also once more: the next time stamp may lead to another authority
+            let told = call(&self.client, &ForgetProvider {}, CALL_TIMEOUT).is_ok();
+            eprintln!("ultar-settings: signing service told of the provider: {told}");
+        }
         result
     }
 

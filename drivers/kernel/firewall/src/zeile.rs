@@ -1,5 +1,6 @@
 //! Eine Zeile der Regeldatei lesen und eine Regel wieder als Zeile schreiben.
 
+use crate::karte::{liste, Karte, Netze, Nimmt};
 use crate::{maske, Befehl, Fehler, Offen, Sperre, TCP, UDP};
 use alloc::format;
 use alloc::string::String;
@@ -94,6 +95,29 @@ fn sperre(w: &[&str]) -> Result<Sperre, Fehler> {
     }
 }
 
+/// `karte <name> …`
+fn karte(name: &str, wie: &[&str]) -> Result<Befehl, Fehler> {
+    let was = match wie {
+        ["zu"] => Some(true),
+        ["offen"] => Some(false),
+        ["nimmt", ..] => None,
+        _ => return Err(Fehler::Unbekannt),
+    };
+    let karte = Karte::neu(name).ok_or(Fehler::Karte)?;
+    if let Some(zu) = was {
+        return Ok(Befehl::Karte { karte, zu });
+    }
+    if let ["nimmt", "nichts"] = wie {
+        return Ok(Befehl::NimmtNichts(karte));
+    }
+    let (proto, port, rest) = proto_port(&wie[1..])?;
+    let ["nutzer", u] = rest else {
+        return Err(Fehler::Nutzer);
+    };
+    let nutzer = nutzer(u)?;
+    Ok(Befehl::Nimmt(Nimmt { karte, proto, port, nutzer }))
+}
+
 /// Eine Zeile lesen (ohne Kommentar; Wörter durch Leerraum getrennt, klein geschrieben).
 pub fn lesen(zeile: &str) -> Result<Befehl, Fehler> {
     let w: Vec<&str> = zeile.split_whitespace().collect();
@@ -121,6 +145,17 @@ pub fn lesen(zeile: &str) -> Result<Befehl, Fehler> {
             (proto, port, []) => Ok(Befehl::Zu { proto, port }),
             _ => Err(Fehler::Unbekannt),
         },
+        ["karte", name, wie @ ..] => karte(name, wie),
+        ["nutzer", uid, rest @ ..] => {
+            let netze = match rest {
+                ["frei"] => None,
+                ["aus"] => Some(Netze::new()),
+                ["nur", namen] => Some(liste(namen)?),
+                _ => return Err(Fehler::Unbekannt),
+            };
+            let uid = nutzer(uid)?;
+            Ok(Befehl::Nutzer { uid, netze })
+        }
         ["sperre", rest @ ..] => Ok(Befehl::Sperre(sperre(rest)?)),
         ["entsperre", rest @ ..] => Ok(Befehl::Entsperre(sperre(rest)?)),
         _ => Err(Fehler::Unbekannt),

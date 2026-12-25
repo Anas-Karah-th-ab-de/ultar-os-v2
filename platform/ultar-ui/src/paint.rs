@@ -469,7 +469,8 @@ impl<'a> Painter<'a> {
     }
 
     /// Draws an icon of `points` edge length centred in `rect`. Directional icons are
-    /// mirrored when the frame is right-to-left.
+    /// mirrored when the frame is right-to-left. The picture an app brings itself
+    /// ([`IconId::Own`]) keeps its own colours.
     pub fn icon(
         &mut self,
         icon: IconId,
@@ -478,6 +479,12 @@ impl<'a> Painter<'a> {
         turns: QuarterTurns,
         color: Color,
     ) {
+        if let Some(own) = crate::icon::own::of(icon) {
+            let c = rect.center();
+            let half = points / 2.0;
+            let area = Rect::new(c.x - half, c.y - half, points, points);
+            return self.preview(&own.picture, area);
+        }
         let s = self.env.scale;
         let edge = (points * s).round();
         let stroke = size::STROKE * points / size::ICON * s;

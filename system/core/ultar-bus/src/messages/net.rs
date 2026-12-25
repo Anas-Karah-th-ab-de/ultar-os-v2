@@ -150,7 +150,7 @@ pub struct NetLink {
     pub dns: Vec<String>,
     /// DHCP lease length in seconds.
     pub lease_secs: Option<u32>,
-    /// IPv6 addresses with prefix (empty: none; the Ultar kernel has no IPv6 yet).
+    /// IPv6 addresses in use with prefix (empty: none, or IPv6 is off); more in [`Ipv6State`].
     pub ipv6: Vec<String>,
 }
 
@@ -313,9 +313,33 @@ call!(SetIpv4, "set_ipv4", NetReply);
 mod wifi;
 pub use wifi::*;
 
+#[path = "net_code.rs"]
+mod code;
+pub use code::NetCode;
+
 #[path = "net_more.rs"]
 mod more;
 pub use more::*;
+
+#[path = "net_rules.rs"]
+mod rules;
+pub use rules::*;
+
+#[path = "net_ipv6.rs"]
+mod ipv6;
+pub use ipv6::*;
+
+#[path = "net_signin.rs"]
+mod signin;
+pub use signin::*;
+
+#[path = "net_cards.rs"]
+mod cards;
+pub use cards::*;
+
+#[path = "net_hotspot.rs"]
+mod hotspot;
+pub use hotspot::*;
 
 #[cfg(test)]
 mod tests {
@@ -392,7 +416,7 @@ mod tests {
     fn the_wifi_radio_travels_with_the_state_and_names_its_channel() {
         // the radio side of the Wi-Fi connection travels with the state
         let radio = WifiRadio {
-            bssid: "34:0a:33:f5:3a:d8".into(),
+            bssid: "02:00:00:00:00:d8".into(),
             frequency_mhz: 5180,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::Ac),

@@ -28,7 +28,7 @@ impl Pacer {
         self.interval
     }
 
-    /// The screen changed and the viewer took everything: full speed.
+    /// The screen changed and the viewer took of it: full speed.
     pub fn busy(&mut self) {
         self.interval = MIN;
     }
@@ -38,7 +38,7 @@ impl Pacer {
         self.interval = (self.interval * 2).clamp(MIN, IDLE_MAX);
     }
 
-    /// The viewer did not take a rectangle (link too slow): wait longer, up to [`SLOW_MAX`].
+    /// The viewer took nothing of what changed (link too slow): wait longer, up to [`SLOW_MAX`].
     pub fn slow(&mut self) {
         self.interval = (self.interval * 2).clamp(MIN, SLOW_MAX);
     }

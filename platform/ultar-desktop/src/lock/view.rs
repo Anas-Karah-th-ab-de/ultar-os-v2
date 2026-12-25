@@ -1,16 +1,19 @@
 //! The two stages of the lock screen as widget trees (boards Lock and Login).
 
-use super::{emergency, prefs, LockState, SignInError, Stage};
+use super::{emergency, LockState, SignInError, Stage};
 use crate::model::time::{self, LocalTime};
+use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::auth::Method;
-use ultar_i18n::datefmt::ClockStyle;
+use ultar_bus::messages::notify::Body;
+use ultar_i18n::session::clock as clock_text;
 use ultar_i18n::Translator;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{FontRole, TextAlign, Weight};
+use ultar_ui::text::{FontRole, Overflow, TextAlign, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -21,6 +24,8 @@ use ultar_ui::widgets::{
 /// Width of the notification cards and the password field (`g(100)`, `g(84)`).
 const CARD_WIDTH: f32 = 100.0 * Space::S4.points();
 const FIELD_WIDTH: f32 = 84.0 * Space::S4.points();
+/// Longest name typed (the longest shown for an account).
+const MAX_NAME: usize = 64;
 
 /// `width`, or what a narrow screen leaves inside the screen's padding.
 fn fitting(view: &View, width: f32) -> f32 {
@@ -82,8 +87,11 @@ pub fn build(
 /// Width of the company logo on the cover (points).
 const COVER_LOGO: u16 = 160;
 
-/// Most user cards shown (the rest sign in through user switching later).
-const MAX_USER_CARDS: usize = 4;
+/// Most user cards shown, and how many stand side by side.
+const MAX_USER_CARDS: usize = 12;
+const CARDS_IN_ROW: usize = 4;
+/// Width of one row of cards (points; the card's own size is the kit's).
+const CARDS_WIDTH: f32 = 700.0;
 
 /// The product above the clock; the company logo stands small at the bottom (`bottom`).
 fn product_line(view: &mut View, middle: NodeId) -> Result<(), UiError> {
@@ -118,12 +126,7 @@ fn cover(
         .ui
         .add(middle, Flex::column().cross(CrossAlign::Center))?;
     if let Some(t) = t {
-        let style = if s.prefs.look.h12 {
-            ClockStyle::H12
-        } else {
-            ClockStyle::H24
-        };
-        let time = ultar_i18n::datefmt::format_time(t.hour, t.minute, style, tr);
+        let time = clock_text(u16::from(t.hour) * 60 + u16::from(t.minute), tr);
         let big = TextSpec::new(TypeSize::S28).weight(Weight::Bold);
         let big = TextSpec {
             role: FontRole::Title,
@@ -150,7 +153,7 @@ fn cover(
     let id = view.ui.add(middle, unlock)?;
     view.mark(id, Target::Unlock);
     let _ = view.ui.focus(id);
-    hidden_notes(view, middle, s)?;
+    waiting_notes(view, middle, s, tr)?;
     media_card(view, middle, s)
 }
 
@@ -171,9 +174,15 @@ fn cover_user(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiEr
     Ok(())
 }
 
-/// Per app how many notifications wait – never their content (DESKTOP-SPEC §5.3).
-fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiError> {
-    for (app, count) in s.notes.iter().take(4) {
+/// Per app how many notifications wait; the newest one's text only where the person allows it
+/// (`notifications.lock_screen.show_content`, off by default: DESKTOP-SPEC §5.3).
+fn waiting_notes(
+    view: &mut View,
+    middle: NodeId,
+    s: &LockState,
+    tr: &Translator,
+) -> Result<(), UiError> {
+    for waiting in s.notes.iter().take(4) {
         let card = Card {
             flex: Flex::row()
                 .gap(Space::S12)
@@ -187,21 +196,41 @@ fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), Ui
         let card = view.ui.add_sized(middle, card, Sizing::width(width))?;
         // The lock screen has no launcher catalog: the system and base apps keep their
         // name and icon, any other app reads "App" – never its id (R5).
-        let (icon, label) = crate::model::apps::named(&[], app);
+        let (icon, label) = crate::model::apps::named(&[], &waiting.app_id);
         view.ui
             .add(card, Icon::new(icon).color(ColorRole::TextMuted))?;
         let texts = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
         let name = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         view.ui.add(texts, Text::new(label).spec(name))?;
-        let n = i64::try_from(*count).unwrap_or(i64::MAX);
-        let hidden = Label::key_count("lock.notes_hidden", "count", n);
-        let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S13));
-        view.ui.add(texts, hidden.color(ColorRole::TextMuted))?;
+        for label in note_lines(waiting, tr) {
+            let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+            let line = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+            view.ui.add(texts, line)?;
+        }
     }
     Ok(())
 }
 
-fn error_label(s: &LockState, now: u64) -> Option<Label> {
+/// The lines below the app's name: the newest notification's title and text, or only how many
+/// there are.
+fn note_lines(waiting: &Waiting, tr: &Translator) -> Vec<Label> {
+    let n = i64::try_from(waiting.count).unwrap_or(i64::MAX);
+    let Some((title, body)) = &waiting.newest else {
+        return vec![Label::key_count("lock.notes_hidden", "count", n)];
+    };
+    let mut lines = vec![label_of(title, tr)];
+    match body {
+        Body::Empty => {}
+        Body::Localized(text) => lines.push(label_of(text, tr)),
+        Body::Verbatim(text) => lines.push(Label::data(text)),
+    }
+    if waiting.count > 1 {
+        lines.push(Label::key_count("lock.notes_count", "count", n));
+    }
+    lines
+}
+
+fn error_label(s: &LockState, now: u64, tr: &Translator) -> Option<Label> {
     let wait = s.wait_ms(now);
     match s.error? {
         SignInError::Wrong if wait > 0 => {
@@ -213,18 +242,19 @@ fn error_label(s: &LockState, now: u64) -> Option<Label> {
         SignInError::NoService => Some(Label::key("lock.error.no_service")),
         SignInError::NoUser => Some(Label::key("lock.error.no_user")),
         SignInError::OtherUser => Some(Label::key("lock.error.other_user")),
+        SignInError::Files => Some(Label::key("lock.error.files")),
         SignInError::OutsideHours => Some(Label::key_with(
             "lock.error.outside_hours",
             &[
-                ("from", &prefs::clock_text(s.prefs.from_min)),
-                ("until", &prefs::clock_text(s.prefs.until_min)),
+                ("from", &clock_text(s.prefs.from_min, tr)),
+                ("until", &clock_text(s.prefs.until_min, tr)),
             ],
         )),
     }
 }
 
 /// "Ultar OS" with the mark, then the accounts (several) or the one user's picture and
-/// name; returns that name.
+/// name; returns that name. Where the accounts are not listed, the field for the name.
 fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiError> {
     let brand = view.ui.add(
         middle,
@@ -239,7 +269,7 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
             Label::key("brand.label.mark"),
         ),
     )?;
-    // docs/BRAND.md §3: the product name beside the mark, weight 600.
+    // docs/referenz/MARKE.md §3: the product name beside the mark, weight 600.
     let title = TextSpec {
         role: FontRole::Title,
         ..TextSpec::new(TypeSize::S20).weight(Weight::Semibold)
@@ -250,7 +280,15 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
         .user
         .as_ref()
         .map_or(String::new(), |u| u.display_name.clone());
-    if s.users.len() > 1 && s.prefs.list_on_login {
+    if s.asks_name() {
+        let field = TextField::new(Label::key("lock.name")).labelled();
+        let width = Sizing::width(fitting(view, FIELD_WIDTH));
+        let field = view.ui.add_sized(middle, field.max_len(MAX_NAME), width)?;
+        view.mark(field, Target::AccountName);
+        view.ui.set_disabled(field, s.busy())?;
+        return Ok(String::new());
+    }
+    if s.offers_people() {
         users(view, middle, s)?;
     } else {
         let who = view.ui.add(
@@ -264,28 +302,37 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
         let strong = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
         view.ui
             .add(who, Text::new(Label::data(&name)).spec(strong))?;
+        if s.others_wait() {
+            let others = Label::key_with("lock.others_wait", &[("user", &name)]);
+            let others = Text::new(others).spec(TextSpec::new(TypeSize::S13));
+            view.ui.add(who, others.color(ColorRole::TextMuted))?;
+        }
     }
     Ok(name)
 }
 
 fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(), UiError> {
     let name = heading(view, middle, s)?;
-    let key = match s.method {
-        Method::Password => "lock.password",
-        Method::Pin => "lock.pin",
+    let label = match (s.method, s.asks_name()) {
+        (Method::Password, false) => Label::key_with("lock.password", &[("user", &name)]),
+        (Method::Pin, false) => Label::key_with("lock.pin", &[("user", &name)]),
+        (Method::Password, true) => Label::key("lock.password.hint"),
+        (Method::Pin, true) => Label::key("lock.pin.hint"),
     };
-    let field = TextField::password(Label::key_with(key, &[("user", &name)]))
+    let field = TextField::password(label)
         .labelled()
         .max_len(ultar_bus::messages::auth::MAX_SECRET);
     let field = view
         .ui
         .add_sized(middle, field, Sizing::width(fitting(view, FIELD_WIDTH)))?;
     view.mark(field, Target::Password);
-    let busy = s.stage == Stage::Checking || s.wait_ms(now) > 0 || s.user.is_none();
+    let busy = s.busy() || s.wait_ms(now) > 0 || s.user.is_none();
     view.ui.set_disabled(field, busy)?;
-    view.ui.set_error(field, error_label(s, now))?;
+    let error = error_label(s, now, view.ui.translator());
+    view.ui.set_error(field, error)?;
     if !busy {
-        view.ui.focus(field)?;
+        let first = view.node(&Target::AccountName).unwrap_or(field);
+        view.ui.focus(first)?;
     }
     if s.caps_lock {
         let hint = InfoBar::new(Tone::Warning, Label::key("lock.caps_lock"));
@@ -296,8 +343,13 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
     let submit = view.ui.add(middle, submit)?;
     view.mark(submit, Target::Submit);
     view.ui.set_disabled(submit, busy)?;
-    view.ui.set_loading(submit, s.stage == Stage::Checking)?;
-    if s.user.as_ref().is_some_and(|u| u.has_pin) {
+    view.ui.set_loading(submit, s.busy())?;
+    if s.stage == Stage::Opening {
+        // the files are put in place; after a change of persons that waits for apps that save
+        let opening = Text::new(Label::key("lock.opening")).spec(TextSpec::new(TypeSize::S13));
+        view.ui.add(middle, opening.color(ColorRole::TextMuted))?;
+    }
+    if s.offers_pin() {
         let other = match s.method {
             Method::Password => "lock.use_pin",
             Method::Pin => "lock.use_password",
@@ -312,7 +364,14 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
 /// Board Login: the accounts as cards; the one signing in is chosen, a click on another
 /// chooses that person (login.user: the session service learns who signed in).
 fn users(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiError> {
-    let row = view.ui.add(middle, Flex::row().gap(Space::S12))?;
+    let row = Flex::row().gap(Space::S12);
+    let row = if s.users.len() > CARDS_IN_ROW {
+        let width = Sizing::width(fitting(view, CARDS_WIDTH));
+        let rows = row.wrap().main(MainAlign::Center);
+        view.ui.add_sized(middle, rows, width)?
+    } else {
+        view.ui.add(middle, row)?
+    };
     let own = s.user.as_ref().map(|u| u.name.as_str());
     for (i, u) in s.users.iter().take(MAX_USER_CARDS).enumerate() {
         let chosen = Some(u.name.as_str()) == own;

@@ -178,6 +178,21 @@ fn scan(file: &File, piece: usize, watch: Watch<'_>) -> Result<Scanned, String> 
     })
 }
 
+/// The bytes of the manifest in `uap`, **not** verified (to show what a file claims to be): the
+/// walk ends there, nothing else of the package is read into memory.
+pub(crate) fn unverified_manifest(uap: &Path) -> Result<Vec<u8>, String> {
+    let file = File::open(uap).map_err(|e| format!("{}: {e}", uap.display()))?;
+    let mut archive = tar::Archive::new(file);
+    let entries = archive.entries().map_err(|e| e.to_string())?;
+    for entry in entries.raw(true) {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        if *entry.path_bytes() == *M_MANIFEST.as_bytes() {
+            return small_member(&mut entry, MAX_MANIFEST).ok_or("pkg.stream.damaged".into());
+        }
+    }
+    Err("pkg.stream.no_manifest".into())
+}
+
 /// Opens the package `uap` piece by piece and verifies it against the keys of
 /// `trusted_dirs`, in their order. Returns the index of the directory whose key signed it
 /// and the package, ready for [`StreamedPackage::unpack_payload`].

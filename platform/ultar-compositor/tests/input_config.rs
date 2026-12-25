@@ -468,6 +468,8 @@ fn per_window_languages_are_remembered_and_forgotten() {
     w2.window(&mut comp, 2, 0x0000ff);
     w1.pump(&mut comp);
     w2.pump(&mut comp);
+    // nobody has typed yet: neither window has a language of its own
+    comp.state.set_focus(None);
     let (k1, k2) = (comp.state.windows[0].key, comp.state.windows[1].key);
     let mut s = Peer::hello_as(&mut comp, UID_DISPLAYD);
     let alt_shift = |c: &mut Compositor| {

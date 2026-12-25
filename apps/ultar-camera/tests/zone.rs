@@ -38,7 +38,7 @@ fn a_photo_is_named_by_the_clock_of_the_person() {
     let grey = Frame::new(64, 48, vec![90; 64 * 48 * 3]).unwrap();
     let jpeg = grey.to_jpeg(90, false).unwrap();
     let opener: Opener =
-        Box::new(move || Ok(Box::new(Once(Some(jpeg.clone()))) as Box<dyn Source>));
+        Box::new(move |_| Ok(Box::new(Once(Some(jpeg.clone()))) as Box<dyn Source>));
     let mut app = CameraApp::new(ui, opener, Places::in_areas(&dir)).unwrap();
     app.poll(Instant::now()).unwrap();
     // 22:30:00 UTC on 2 December: past midnight in Damascus (UTC+3)

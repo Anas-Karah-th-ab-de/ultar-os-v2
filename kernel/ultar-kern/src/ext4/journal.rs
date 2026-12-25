@@ -30,8 +30,9 @@ use alloc::vec::Vec;
 use ultar_ext4::journal::{Format, Super};
 
 mod open;
+mod rest;
 
-const WRITE_FAILED: &str = "Schreibfehler";
+pub(super) const WRITE_FAILED: &str = "Schreibfehler";
 /// `s_feature_incompat`: the journal holds changes that are not in their places.
 const RECOVER: u64 = 4;
 /// Most bytes of blocks waiting in memory for their places.
@@ -41,8 +42,6 @@ const HELD_MAX: usize = 4096;
 /// Most blocks of a journal that is used (Linux makes at most 1 GiB): on a prepared stick every block of it
 /// may be the same one, read again and again.
 const JOURNAL_MAX: u64 = 1 << 18;
-/// Without a change for this long the journal is emptied.
-const IDLE_MS: u64 = 2000;
 /// Changes that nothing asked for wait at most about this long.
 const OPEN_MS: u64 = 1000;
 /// Most bytes of blocks of changes that wait to be written together.
@@ -179,12 +178,19 @@ impl Ext4 {
 
     /// Block `b` when it is not in its place yet.
     pub(super) fn newer(&self, b: u64) -> Option<Vec<u8>> {
+        let copy = |data: &[u8]| {
+            let mut out = crate::mem::try_vec(data.len())?;
+            out.copy_from_slice(data);
+            Some(out)
+        };
+        self.with_newer(b, copy)?
+    }
+
+    /// `f` on block `b` when it is not in its place yet, where it lies in memory.
+    pub(super) fn with_newer<R>(&self, b: u64, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
         let log = self.log.lock();
         let l = log.as_ref()?;
-        let data = l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.open.blocks.get(&b)).or_else(|| l.waiting.get(&b))?;
-        let mut out = crate::mem::try_vec(data.len())?;
-        out.copy_from_slice(data);
-        Some(out)
+        l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.open.blocks.get(&b)).or_else(|| l.waiting.get(&b)).map(|data| f(data))
     }
 
     /// Runs inside blocks `start..start + len` (relative to `start`) that are free but wait.
@@ -210,6 +216,13 @@ impl Ext4 {
     /// One change of the file system: all of `f`'s metadata writes happen, or none (its error).
     /// Inside another one it is part of that.
     pub fn op<R>(&self, f: impl FnOnce() -> WResult<R>) -> WResult<R> {
+        self.changes(true);
+        let r = self.op_logged(f);
+        self.changes(false);
+        r
+    }
+
+    fn op_logged<R>(&self, f: impl FnOnce() -> WResult<R>) -> WResult<R> {
         {
             let mut log = self.log.lock();
             match log.as_mut() {
@@ -292,9 +305,24 @@ impl Ext4 {
         Ok(true)
     }
 
-    /// Data for the blocks from `b` on. Nothing on the disk names them yet (or they are the file's
-    /// own, overwritten): written at once – except blocks whose content waits in memory.
+    /// Data for the blocks from `b` on, a file's own that are overwritten: written at once – except blocks
+    /// whose content waits in memory.
     pub(super) fn put_data(&self, b: u64, data: &[u8]) -> WResult<()> {
+        self.put_data_by(crate::driver::write_dev, b, data)
+    }
+
+    /// Data for the blocks from `b` on, taken for it just now: nothing on the disk names them. With a journal nothing
+    /// will before a commit, and that flushes the disk before it writes the block that counts
+    /// ([`Ext4::commit_now`]) – until then the blocks may be in any state after a power cut.
+    pub(super) fn put_new(&self, b: u64, data: &[u8]) -> WResult<()> {
+        let way = if self.journaled() { crate::driver::write_new } else { crate::driver::write_dev };
+        for (k, part) in data.chunks(PIECE).enumerate() {
+            self.put_data_by(way, b + (k * PIECE) as u64 / self.bs, part)?;
+        }
+        Ok(())
+    }
+
+    fn put_data_by(&self, way: crate::driver::Way, b: u64, data: &[u8]) -> WResult<()> {
         let n = (data.len() as u64).div_ceil(self.bs);
         let waits = self.log.lock().as_ref().is_some_and(|l| {
             l.waiting.range(b..b + n).next().is_some() || l.open.blocks.range(b..b + n).next().is_some() || l.txn.as_ref().is_some_and(|t| t.blocks.range(b..b + n).next().is_some())
@@ -302,7 +330,7 @@ impl Ext4 {
         if waits {
             return if self.in_op() { self.put_block(b, data) } else { self.op(|| self.put_block(b, data)) };
         }
-        wr(self.disk, self.lba(b, n).ok_or(WRITE_FAILED)?, data).ok_or(WRITE_FAILED)
+        super::wr_with(way, self.disk, self.lba(b, n).ok_or(WRITE_FAILED)?, data).ok_or(WRITE_FAILED)
     }
 
     /// The runs were given back in the change being made.
@@ -347,6 +375,7 @@ impl Ext4 {
                 l.broken = true;
             }
             self.gd_cache.lock().clear();
+            self.forget_paths();
             crate::kprintln!("[ext4] {}", crate::msg::ext4_journal_broken(self.disk));
         }
         done
@@ -526,54 +555,6 @@ impl Ext4 {
             run.extend_from_slice(data);
         }
         if run.is_empty() { Ok(()) } else { write(from, &run) }
-    }
-
-    /// Every change so far is on the medium when this returns `true` (`fsync`, `sync`).
-    pub fn sync(&self) -> bool {
-        if self.log.lock().as_ref().is_some_and(|l| l.broken) || self.commit().is_err() || self.flush_disk().is_err() {
-            return false;
-        }
-        self.durable();
-        true
-    }
-
-    /// Everything in its place, the journal empty, the file system marked clean (before the machine
-    /// goes down, before a drive is taken out).
-    pub fn settle(&self) -> bool {
-        if self.log.lock().is_some() && self.commit().is_err() {
-            return false;
-        }
-        if !self.journaling() {
-            return self.sync();
-        }
-        let done = crate::heap::kernel(|| {
-            crate::heap::undo(|| {
-                self.checkpoint()?;
-                self.store_start(false)?;
-                self.flush_disk()?;
-                self.mark_recover(false)?;
-                self.flush_disk()
-            })
-        });
-        if let Some(l) = self.log.lock().as_mut() {
-            l.armed = false;
-            l.broken |= done.is_err();
-        }
-        done.is_ok()
-    }
-
-    /// From the kernel's polling path: [`Ext4::settle`] when nothing changed for a moment, else changes
-    /// that have waited for a while go to the medium.
-    pub fn idle(&self, now_ms: u64) {
-        let (quiet, old) = self.log.lock().as_ref().filter(|l| !l.broken && l.txn.is_none()).map_or((false, false), |l| {
-            let waits = !l.open.blocks.is_empty();
-            ((l.armed || waits) && now_ms.saturating_sub(l.last_ms) > IDLE_MS, waits && now_ms.saturating_sub(l.open_ms) > OPEN_MS)
-        });
-        if quiet {
-            self.settle();
-        } else if old {
-            self.sync();
-        }
     }
 
     /// Block of the file system that holds its superblock, and where in it.

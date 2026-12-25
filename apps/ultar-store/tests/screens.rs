@@ -226,3 +226,33 @@ fn no_results_shows_the_question_and_clear() {
         );
     }
 }
+
+/// G1, 24.12.2026: the description of a card ran out of the card without an ellipsis.
+#[test]
+fn the_cards_show_two_lines_and_an_ellipsis() {
+    use ultar_ui::audit;
+    for lang in LANGS {
+        let mut s = Scene::area(Area::Discover, lang, common::dark(), true);
+        let apps = s.store.apps().iter();
+        let summaries: Vec<String> = apps.map(|a| a.summary.text(lang).to_owned()).collect();
+        let (_, drawn) = audit::record(|| s.render());
+        let problems = audit::problems(&drawn);
+        let cut = |p: &&audit::Problem| matches!(p, audit::Problem::Cut { .. });
+        let cut: Vec<String> = problems
+            .iter()
+            .filter(cut)
+            .map(ToString::to_string)
+            .collect();
+        assert!(cut.is_empty(), "{lang:?}: {cut:?}");
+        let of_card = |t: &&audit::DrawnText| {
+            let mark = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{2066}'..='\u{2069}');
+            let shown = t.text.split('…').next().unwrap_or_default();
+            let shown = shown.trim_matches(|c| mark(c) || c == ' ');
+            !shown.is_empty() && summaries.iter().any(|s| s.starts_with(shown))
+        };
+        let shown = drawn.texts.iter().filter(of_card);
+        let lines: Vec<usize> = shown.map(|t| t.lines.len()).collect();
+        assert!(lines.iter().all(|n| (1..=2).contains(n)), "{lines:?}");
+        assert!(lines.contains(&2), "{lang:?}: {lines:?}");
+    }
+}

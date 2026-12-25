@@ -1,6 +1,8 @@
 //! Table: rows of cells under column headers. Rows are data (not nodes), so a table of
-//! thousands of rows costs one node; only the rows inside the drawn area are painted.
+//! thousands of rows costs one node; only the rows inside the drawn area are painted. With
+//! [`Table::checks`] every row has a checkbox: marking several rows needs no keyboard.
 
+use super::checkbox::paint_box;
 use super::style::{self, Visual};
 use super::{Label, MeasureCx, PaintCx};
 use crate::geom::{Point, Rect, Size};
@@ -47,6 +49,8 @@ pub struct Table {
     pub(crate) chosen: Vec<usize>,
     /// Where a Shift range starts.
     pub(crate) anchor: Option<usize>,
+    /// Every row has a checkbox at its start, the header one for all of them.
+    pub(crate) checks: bool,
     /// Stable key per row (`Ui::set_table_rows_keyed`); empty without keys.
     pub(crate) keys: Vec<u64>,
 }
@@ -59,26 +63,36 @@ const MARK: f32 = size::ICON_SMALL;
 pub(crate) enum TablePart {
     Header(usize),
     Row(usize),
+    /// The checkbox of a row.
+    Check(usize),
+    /// The checkbox of the header: all rows, or none.
+    All,
 }
 
 impl TablePart {
-    /// The part as a number for the press slots: headers first, then rows.
+    /// The part as a number for the press slots: headers first, then rows, then checkboxes.
     pub(crate) fn encode(self) -> usize {
         match self {
             TablePart::Header(c) => c,
             TablePart::Row(r) => MAX_TABLE_COLUMNS + r,
+            TablePart::All => CHECKS,
+            TablePart::Check(r) => CHECKS + 1 + r,
         }
     }
 
     /// The inverse of [`TablePart::encode`].
     pub(crate) fn decode(part: usize) -> TablePart {
-        if part < MAX_TABLE_COLUMNS {
-            TablePart::Header(part)
-        } else {
-            TablePart::Row(part - MAX_TABLE_COLUMNS)
+        match part {
+            CHECKS => TablePart::All,
+            part if part > CHECKS => TablePart::Check(part - CHECKS - 1),
+            part if part < MAX_TABLE_COLUMNS => TablePart::Header(part),
+            part => TablePart::Row(part - MAX_TABLE_COLUMNS),
         }
     }
 }
+
+/// The first part number of the checkboxes.
+const CHECKS: usize = MAX_TABLE_COLUMNS + MAX_TABLE_ROWS;
 
 impl Table {
     /// A table with column headers and no rows (columns beyond the limit are dropped).
@@ -94,6 +108,7 @@ impl Table {
             multi: false,
             chosen: Vec::new(),
             anchor: None,
+            checks: false,
             keys: Vec::new(),
         }
     }
@@ -105,6 +120,14 @@ impl Table {
         self
     }
 
+    /// The same table with multi-selection and a checkbox at the start of each row, which marks
+    /// it beside the others; the one in the header marks all rows, or none.
+    pub fn checks(mut self) -> Table {
+        self.multi = true;
+        self.checks = true;
+        self
+    }
+
     /// `true` when row `row` is selected (marked in a multi-selection table).
     pub(crate) fn is_selected(&self, row: usize) -> bool {
         if self.multi {
@@ -112,6 +135,17 @@ impl Table {
         } else {
             self.selected == Some(row)
         }
+    }
+
+    /// The checkbox of the header: whether all rows are marked, and whether only some are.
+    pub(crate) fn all_marked(&self) -> (bool, bool) {
+        let all = !self.rows.is_empty() && self.chosen.len() == self.rows.len();
+        (all, !all && !self.chosen.is_empty())
+    }
+
+    /// The rectangle of the checkbox at the start of `band` (a row or the header).
+    pub(crate) fn check(&self, mut band: Rect, direction: Direction) -> Option<Rect> {
+        self.checks.then(|| check_room(&mut band, direction))
     }
 
     /// The same table with rows (rows beyond the limit are dropped).
@@ -132,7 +166,10 @@ impl Table {
     }
 
     /// The rectangle of column `column` within a band `band` (a row or the header).
-    pub(crate) fn cell(&self, band: Rect, column: usize, direction: Direction) -> Rect {
+    pub(crate) fn cell(&self, mut band: Rect, column: usize, direction: Direction) -> Rect {
+        if self.checks {
+            check_room(&mut band, direction);
+        }
         let width = band.w / self.columns.len().max(1) as f32;
         let offset = column as f32 * width;
         let x = if direction.is_rtl() {
@@ -162,13 +199,25 @@ impl Table {
         }
         let h = Table::row_height(mode);
         let index = ((pos.y - rect.y) / h).floor() as usize;
+        let row = index.checked_sub(1);
+        let mut band = self.band(rect, row, mode);
         if index == 0 {
-            let header = self.band(rect, None, mode);
+            let header = band;
+            if self.checks && check_room(&mut band, direction).contains(pos) {
+                return Some(TablePart::All.encode());
+            }
             let column =
                 (0..self.columns.len()).find(|c| self.cell(header, *c, direction).contains(pos))?;
             return Some(TablePart::Header(column).encode());
         }
-        (index - 1 < self.rows.len()).then(|| TablePart::Row(index - 1).encode())
+        let row = row.filter(|r| *r < self.rows.len())?;
+        let check = self.checks && check_room(&mut band, direction).contains(pos);
+        let part = if check {
+            TablePart::Check
+        } else {
+            TablePart::Row
+        };
+        Some(part(row).encode())
     }
 
     /// The sort order after choosing column `column`: ascending first, then the other way.
@@ -196,8 +245,7 @@ impl Table {
         let last = (((visible.bottom() - rect.y) / h).ceil() as usize).min(self.rows.len());
         for row in first..last {
             let band = self.band(rect, Some(row), cx.mode);
-            let hovered = hover == Some(TablePart::Row(row).encode());
-            self.paint_row(p, cx, band, row, hovered);
+            self.paint_row(p, cx, band, row, hover.map(TablePart::decode));
             let focused =
                 v.focused && self.cursor == TableCursor::Rows && self.selected == Some(row);
             if focused {
@@ -220,6 +268,10 @@ impl Table {
         let (line, border) = (p.color(ColorRole::ControlBorder), p.hairline());
         let rule = Rect::new(header.x, header.bottom() - border, header.w, border);
         p.fill(rule, None, line);
+        if self.checks {
+            let hovered = hover == Some(TablePart::All.encode());
+            paint_check(p, header, self.all_marked(), hovered);
+        }
         for (column, label) in self.columns.iter().enumerate() {
             let cell = self.cell(header, column, direction);
             if hover == Some(TablePart::Header(column).encode()) {
@@ -253,9 +305,11 @@ impl Table {
         cx: &PaintCx<'_>,
         band: Rect,
         row: usize,
-        hovered: bool,
+        hover: Option<TablePart>,
     ) {
         let direction = p.env().direction;
+        let on_check = hover == Some(TablePart::Check(row));
+        let hovered = on_check || hover == Some(TablePart::Row(row));
         // Every marked row of a multi-selection table (select all, a range), not only the
         // keyboard's row.
         let selected = self.is_selected(row);
@@ -267,6 +321,9 @@ impl Table {
             };
             let bg = p.color(role);
             p.fill(band, Some(Radius::Control), bg);
+        }
+        if self.checks {
+            paint_check(p, band, (selected, false), on_check);
         }
         let cells = self.rows.get(row).map_or(&[][..], Vec::as_slice);
         for (column, label) in cells.iter().enumerate().take(self.columns.len()) {
@@ -287,6 +344,25 @@ impl Table {
             line,
         );
     }
+}
+
+/// Cuts the room of the checkbox off the start of `band`: at least one target wide.
+fn check_room(band: &mut Rect, direction: Direction) -> Rect {
+    let width = (PAD.points() + size::BOX).max(band.h);
+    style::take_start(band, width, direction)
+}
+
+/// The checkbox of a row or of the header: `state` checked, mixed.
+fn paint_check(p: &mut Painter<'_>, mut band: Rect, state: (bool, bool), hovered: bool) {
+    let direction = p.env().direction;
+    let mut room = check_room(&mut band, direction);
+    let room = style::take_end(&mut room, size::BOX, direction);
+    let mark = style::centered(room, Size::new(size::BOX, size::BOX));
+    let v = Visual {
+        hovered,
+        ..Visual::default()
+    };
+    paint_box(p, mark, &v, state);
 }
 
 #[cfg(test)]
@@ -323,9 +399,39 @@ mod tests {
         assert_eq!(sorted.next_sort(0), (0, true));
         let many = Table::new(Label::key("t"), vec![Label::data("x"); 40]);
         assert_eq!(many.columns.len(), MAX_TABLE_COLUMNS);
-        assert_eq!(
-            TablePart::decode(TablePart::Row(7).encode()),
-            TablePart::Row(7)
-        );
+        let last = MAX_TABLE_ROWS - 1;
+        for part in [
+            TablePart::Header(MAX_TABLE_COLUMNS - 1),
+            TablePart::Row(7),
+            TablePart::Row(last),
+            TablePart::All,
+            TablePart::Check(0),
+            TablePart::Check(last),
+        ] {
+            assert_eq!(TablePart::decode(part.encode()), part);
+        }
+    }
+
+    #[test]
+    fn checkboxes_stand_at_the_start_and_the_columns_beside_them() {
+        let t = table().checks();
+        let mode = InputMode::Pointer;
+        let h = Table::row_height(mode);
+        let rect = Rect::new(0.0, 0.0, 236.0, 6.0 * h);
+        for (d, start, beside) in [(Direction::Ltr, 5.0, 40.0), (Direction::Rtl, 231.0, 196.0)] {
+            let at = |x, y| {
+                let part = t.part_at(rect, Point::new(x, y), mode, d);
+                part.map(TablePart::decode)
+            };
+            assert_eq!(at(start, 1.0), Some(TablePart::All));
+            assert_eq!(at(start, 5.5 * h), Some(TablePart::Check(4)));
+            assert_eq!(at(beside, 5.5 * h), Some(TablePart::Row(4)));
+            assert_eq!(at(beside, 1.0), Some(TablePart::Header(0)));
+            assert_eq!(at(start, 9.0 * h), None);
+        }
+        // the finger's checkbox is a whole target wide
+        let touch = Table::row_height(InputMode::Touch);
+        let mut band = Rect::new(0.0, 0.0, 300.0, touch);
+        assert!(check_room(&mut band, Direction::Ltr).w >= touch);
     }
 }

@@ -94,8 +94,21 @@ fn set_clean_days(
         .ok_or(format!("days {:?}", c.days))
 }
 
-/// Runs the launcher's own clean-up on a temp folder: the person's old download goes, the
-/// fresh one stays.
+/// Gives a file a date and reads it back.
+fn date(path: &std::path::Path, seconds: u64) -> Result<(), String> {
+    let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    let file = std::fs::File::options().write(true).open(path);
+    let set = file.and_then(|f| f.set_modified(date));
+    set.map_err(|e| format!("date {e}"))?;
+    let has = std::fs::metadata(path).and_then(|m| m.modified());
+    match has.as_ref().ok() == Some(&date) {
+        true => Ok(()),
+        false => Err(format!("{path:?} is of {has:?}, not of {date:?}")),
+    }
+}
+
+/// Runs the launcher's own clean-up on a temp folder: a file of an old date that came today stays,
+/// whatever its date; long after that the person's old download goes, the fresh one stays.
 fn clean_check(run: &Run, days: u16) -> Result<(), String> {
     let dir = run.at("downloads-check");
     std::fs::create_dir_all(&dir).map_err(|e| format!("downloads {e}"))?;
@@ -106,26 +119,16 @@ fn clean_check(run: &Run, days: u16) -> Result<(), String> {
     let (old, fresh) = (dir.join("old.bin"), dir.join("fresh.bin"));
     std::fs::write(&old, b"old").map_err(|e| format!("{e}"))?;
     std::fs::write(&fresh, b"fresh").map_err(|e| format!("{e}"))?;
-    let age = u64::from(days) * 86_400 + 86_400;
-    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(now.saturating_sub(age));
-    std::fs::File::options()
-        .write(true)
-        .open(&old)
-        .map_err(|e| format!("{e}"))?
-        .set_modified(long_ago)
-        .map_err(|e| format!("{e}"))?;
-    // The Ultar kernel keeps no file times yet (utimensat is accepted and dropped): the old file
-    // cannot be made old here, so only "nothing fresh is removed" can be checked.
-    let aged = std::fs::metadata(&old)
-        .and_then(|m| m.modified())
-        .is_ok_and(|t| t <= long_ago + std::time::Duration::from_secs(60));
-    let me = rustix::process::getuid().as_raw();
-    let removed = ultar_launcher::clean::clean_downloads(&dir, me, days, now);
-    if !aged {
-        return (removed == 0 && old.exists() && fresh.exists())
-            .then_some(())
-            .ok_or(format!("clean-up without file times removed {removed}"));
+    let day = 86_400;
+    let later = now + (u64::from(days) + 2) * day;
+    date(&old, now.saturating_sub((u64::from(days) + 1) * day))?;
+    date(&fresh, later - day)?;
+    let me = ultar_launcher::clean::Owner::Only(rustix::process::getuid().as_raw());
+    let clean = |now| ultar_launcher::clean::clean_downloads(&dir, me, days, now);
+    if clean(now) != 0 || !old.exists() {
+        return Err("a file that came today was cleaned up for its date".into());
     }
+    let removed = clean(later);
     if removed != 1 || old.exists() || !fresh.exists() {
         return Err(format!(
             "clean-up removed {removed} (old {}, fresh {})",

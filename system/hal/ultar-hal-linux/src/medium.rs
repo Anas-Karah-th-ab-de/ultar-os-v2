@@ -37,8 +37,9 @@ impl Medium {
     }
 
     /// A drive the Ultar kernel mounted itself as `/media/<name>` (`<disk>-<start sector>`).
-    /// Only the names its USB and SD drivers give are removable; everything else (NVMe,
-    /// SATA, virtual disks, logical volumes, unknown names) counts as built in.
+    /// Removable are the names its USB and SD drivers give and `ext<n>`, a drive put into a
+    /// hot-plug slot or a dock while the system ran; everything else (NVMe, SATA, virtual
+    /// disks, logical volumes, unknown names) counts as built in.
     pub fn of_kernel_mount(name: &str) -> Medium {
         let disk = name.rsplit_once('-').map_or(
             name,
@@ -50,7 +51,11 @@ impl Medium {
                 }
             },
         );
-        if disk.strip_prefix("usb").is_some_and(numeric) {
+        let outside = ["usb", "ext"];
+        if outside
+            .iter()
+            .any(|k| disk.strip_prefix(k).is_some_and(numeric))
+        {
             Medium::Usb
         } else if disk.strip_prefix("sd").is_some_and(numeric) {
             Medium::Card
@@ -92,6 +97,9 @@ mod tests {
     fn usb_drives_and_cards_of_the_ultar_kernel_are_removable() {
         assert_eq!(Medium::of_kernel_mount("usb0-0"), Medium::Usb);
         assert_eq!(Medium::of_kernel_mount("usb12-2048"), Medium::Usb);
+        assert_eq!(Medium::of_kernel_mount("ext0-2048"), Medium::Usb);
+        assert_eq!(Medium::of_kernel_mount("ext-2048"), Medium::Fixed);
+        assert_eq!(Medium::of_kernel_mount("ext4-disk-0"), Medium::Fixed);
         assert_eq!(Medium::of_kernel_mount("sd1-8192"), Medium::Card);
         assert!(Medium::of_kernel_mount("usb0-2048").removable());
     }

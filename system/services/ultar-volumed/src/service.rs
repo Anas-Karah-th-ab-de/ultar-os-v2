@@ -11,20 +11,22 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall, MountReply, Space,
-    Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
+    DriveKind, Eject, EjectOutcome, EjectReply, Format, FormatReply, Mount as MountCall,
+    MountOutcome, MountReply, Space, Usage, UsageReply, VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
+use ultar_bus::messages::volumes_crypt::{Unlock, UnlockReply};
+use ultar_bus::messages::volumes_disks::{ChangeDisk, ChangeReply, Disks, DisksReply};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
 use ultar_hal_linux::block::{Drives, Volume};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
-use crate::jobs::Jobs;
+use crate::disk_job::Doing;
 use crate::offer::Offer;
-use crate::present::Present;
+use crate::rest::Memory;
 use crate::settings::StorageSettings;
-use crate::state::kern_id;
+use crate::state::KERN;
 
 /// How often the drives are looked at.
 pub const TICK: Duration = Duration::from_secs(2);
@@ -55,18 +57,39 @@ pub struct VolumeService {
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
-    /// The drives that were already there at the first look (no notice for them).
-    pub(crate) present: Present,
+    /// What the next run must still know.
+    pub(crate) memory: Memory,
     pub(crate) settings: StorageSettings,
-    /// The settings service answered (until then the schema defaults are used).
-    pub(crate) settings_known: bool,
-    pub(crate) jobs: Jobs,
-    /// The drive being erased and formatted (one at a time) and how far it is.
-    pub(crate) formatting: Option<ultar_bus::messages::volumes::Formatting>,
+    /// How often the settings service was asked in vain; `None`: it answered (until then the
+    /// schema defaults are used).
+    pub(crate) unanswered: Option<u32>,
+    /// What is being done with a drive or a disk (one thing at a time).
+    pub(crate) doing: Doing,
+}
+
+/// Answers the call `C` with what `how` makes of it; one that cannot be read is said to be so.
+fn answer<C: Call>(request: IncomingRequest, how: impl FnOnce(&C) -> C::Reply) {
+    let _ = match request.decode::<C>() {
+        Ok(call) => request.reply(&how(&call)),
+        Err(_) => request.fail(ErrorCode::BadPayload),
+    };
+}
+
+/// What a file `.space` at `path` says of it, two numbers. Only a debug build looks: no test can
+/// fill the disk it runs on.
+#[cfg(debug_assertions)]
+fn space_said(path: &Path) -> Option<(u64, u64)> {
+    let said = std::fs::read_to_string(path.join(".space")).ok()?;
+    let (total, free) = said.trim().split_once(' ')?;
+    Some((total.parse().ok()?, free.parse().ok()?))
 }
 
 /// Size and free bytes (for a person without special rights) of the file system at `path`.
 pub fn space_of(path: &Path) -> Option<(u64, u64)> {
+    #[cfg(debug_assertions)]
+    if let Some(said) = space_said(path) {
+        return Some(said);
+    }
     let stat = rustix::fs::statvfs(path).ok()?;
     let block = stat.f_frsize;
     Some((
@@ -112,12 +135,18 @@ impl VolumeService {
             ejected: crate::kernel_drives::Gone::default(),
             offered: BTreeMap::new(),
             last: None,
-            present: Present::default(),
+            memory: Memory::default(),
             settings: StorageSettings::default(),
-            settings_known: false,
-            jobs: Jobs::default(),
-            formatting: None,
+            unanswered: Some(0),
+            doing: Doing::default(),
         }
+    }
+
+    /// Goes on with what the last run left in `dir`, and leaves it there for the next one.
+    #[must_use]
+    pub fn with_run_dir(mut self, dir: &Path) -> Self {
+        self.memory = Memory::open(dir);
+        self
     }
 
     /// Where the person's own files of this device are kept: the data partition when the
@@ -133,27 +162,25 @@ impl VolumeService {
 
     /// `volumes.usage`: the device's own storage, then the drives of the person in front.
     pub fn usage(&self) -> UsageReply {
-        let place = |id: &str, name: &str, path: &Path| {
+        let place = |id: &str, name: &str, kind: DriveKind, path: &Path| {
             space_of(path).map(|(total_bytes, free_bytes)| Space {
                 id: id.to_owned(),
                 name: name.to_owned(),
                 total_bytes,
                 free_bytes,
+                kind,
             })
         };
-        let mut places: Vec<Space> = place(INTERNAL, "", &self.internal()).into_iter().collect();
-        let mine = self
-            .mounts
-            .iter()
-            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref());
-        places.extend(mine.filter_map(|(id, m)| {
-            let name = if m.volume.label.is_empty() {
-                id
-            } else {
-                &m.volume.label
+        let own = place(INTERNAL, "", DriveKind::Disk, &self.internal());
+        let mut places: Vec<Space> = own.into_iter().collect();
+        for m in self.state().mounted {
+            // (the kernel's own mounts lie below this service's root, the others where it says)
+            let at = match m.id.strip_prefix(KERN) {
+                Some(name) => self.root.join("media").join(name),
+                None => m.uri.trim_start_matches("file://").into(),
             };
-            place(id, name, &m.target)
-        }));
+            places.extend(place(&m.id, &m.label, m.kind, &at));
+        }
         places.truncate(MAX_USAGE);
         UsageReply { places }
     }
@@ -228,15 +255,16 @@ impl VolumeService {
     }
 
     pub(crate) fn scan(&mut self, bus: &Bus<'_, Self>) {
+        self.close_opened(bus);
+        self.look_at_disks(bus);
         // the drives that can be pulled, and the partitions of other systems on the built-in
         // disks (read-only)
         let mut present = self.drives.volumes();
         present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
-        let kernel = self.drives.kernel_mounts();
+        let kernel = self.drives.kernel_mount_modes();
         self.look_at_taken(&kernel);
-        let ids = present.iter().map(|v| v.device.clone());
-        self.present
-            .look(ids.chain(kernel.iter().map(|name| kern_id(name))));
+        self.see_encrypted();
+        self.look(&present, &kernel);
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts
@@ -262,7 +290,36 @@ impl VolumeService {
             .own
             .retain(|id, _| present.iter().any(|v| &v.device == id));
         self.mount_new(&present, bus);
+        self.look_at_encrypted(bus);
         self.publish(bus);
+    }
+
+    /// `volumes.mount`; an encrypted drive is asked for its password.
+    fn mount_wanted(&mut self, id: &str, bus: &Bus<'_, Self>) -> MountOutcome {
+        let kernel = self.mount_kernel(id);
+        let outcome = kernel.unwrap_or_else(|| self.mount_again(id, bus));
+        if outcome == MountOutcome::Asked {
+            self.unlock(id, bus);
+        }
+        outcome
+    }
+
+    /// `volumes.disks`, answered by a helper thread: a disk that sleeps takes seconds.
+    fn tell_disks(&self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.decode::<Disks>().is_err() {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        }
+        let (someone, drives) = (self.user.is_some(), self.drives.clone());
+        // (no helper is free: the caller's call ends with its time)
+        let _ = bus.later(move |_| {
+            let disks = match someone {
+                true => crate::disks::list(&drives),
+                false => Vec::new(),
+            };
+            let _ = request.reply(&DisksReply { disks });
+            Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
+        });
     }
 
     pub(crate) fn eject(&mut self, id: &str) -> EjectOutcome {
@@ -309,54 +366,45 @@ impl Service for VolumeService {
         Some(TICK)
     }
 
+    /// The settings first: a drive that woke the service must not be mounted by the defaults.
+    /// The first look follows with what the topics already said (who is in front), or with the
+    /// first tick – until then the state of the last run stands.
     fn start(&mut self, bus: &Bus<'_, Self>) {
-        self.read_settings(bus);
-        self.scan(bus);
+        if let Some(values) = crate::follow::settings_of(bus.client()) {
+            self.take_settings(&values, bus);
+        }
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
-        if request.method() == Usage::METHOD {
-            let _ = match request.decode::<Usage>() {
-                Ok(_) => request.reply(&self.usage()),
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() == Format::METHOD {
-            let _ = match request.decode::<Format>() {
-                Ok(f) => {
-                    let outcome = self.format(&f, bus);
-                    request.reply(&FormatReply { outcome })
-                }
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() == MountCall::METHOD {
-            let _ = match request.decode::<MountCall>() {
-                Ok(m) => {
-                    let kernel = self.mount_kernel(&m.id);
-                    let outcome = kernel.unwrap_or_else(|| self.mount_again(&m.id, bus));
-                    let sent = request.reply(&MountReply { outcome });
-                    self.publish(bus);
-                    sent
-                }
-                Err(_) => request.fail(ErrorCode::BadPayload),
-            };
-            return;
-        }
-        if request.method() != Eject::METHOD {
-            let _ = request.fail(ErrorCode::UnknownMethod);
-            return;
-        }
-        match request.decode::<Eject>() {
-            Ok(e) => {
-                let outcome = self.eject(&e.id);
-                let _ = request.reply(&EjectReply { outcome });
+        match request.method() {
+            Usage::METHOD => answer(request, |_: &Usage| self.usage()),
+            Format::METHOD => answer(request, |f: &Format| FormatReply {
+                outcome: self.format(f, bus),
+            }),
+            Unlock::METHOD => answer(request, |u: &Unlock| UnlockReply {
+                outcome: self.unlock(&u.id, bus),
+            }),
+            MountCall::METHOD => {
+                answer(request, |m: &MountCall| MountReply {
+                    outcome: self.mount_wanted(&m.id, bus),
+                });
                 self.publish(bus);
             }
-            Err(_) => {
-                let _ = request.fail(ErrorCode::BadPayload);
+            Eject::METHOD => {
+                answer(request, |e: &Eject| EjectReply {
+                    outcome: self.eject(&e.id),
+                });
+                self.publish(bus);
+            }
+            Disks::METHOD => self.tell_disks(request, bus),
+            ChangeDisk::METHOD => {
+                let who = request.caller().to_owned();
+                answer(request, |c: &ChangeDisk| ChangeReply {
+                    outcome: self.change_disk(c, &who, bus),
+                });
+            }
+            _ => {
+                let _ = request.fail(ErrorCode::UnknownMethod);
             }
         }
     }
@@ -378,6 +426,7 @@ impl Service for VolumeService {
         }
         if let Ok(state) = event.decode::<SessionState>() {
             self.user = state.user.filter(|u| plain(u));
+            self.person_told();
         } else if let Ok(users) = event.decode::<LocalUsers>() {
             self.uids = users.users.into_iter().map(|u| (u.name, u.uid)).collect();
         }
@@ -388,6 +437,19 @@ impl Service for VolumeService {
         self.read_settings(bus);
         self.scan(bus);
         self.run_jobs(bus);
+    }
+
+    /// Something can be pulled out or was ejected and is still put in, a partition is mounted
+    /// by this service or offered, or something is being done with a drive or a disk.
+    fn in_use(&self) -> bool {
+        self.memory.removable
+            || !(self.mounts.is_empty() && self.offered.is_empty())
+            || !(self.ejected.own.is_empty() && self.ejected.kernel.is_empty())
+            || self.busy_with_drives()
+    }
+
+    fn leaving(&mut self) {
+        self.memory.keep();
     }
 }
 

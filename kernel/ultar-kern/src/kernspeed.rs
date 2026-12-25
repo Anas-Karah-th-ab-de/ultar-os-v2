@@ -129,12 +129,14 @@ pub enum Src {
     TcpTimeout,
     /// A device bound to a driver process sent an interrupt (`svcdev/pci.rs`).
     Geraet,
+    /// The kernel wrote a line into its log.
+    Log,
 }
 
 /// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
-const SRC_NAMES: [&str; 20] = [
+const SRC_NAMES: [&str; 21] = [
     "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
-    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll",
 ];
 /// Events reported since the start, by source.
 static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];
@@ -290,11 +292,12 @@ static SYS_N: AtomicU64 = AtomicU64::new(0);
 static SYS_LOCK: AtomicU64 = AtomicU64::new(0);
 static SYS_RUN: AtomicU64 = AtomicU64::new(0);
 
-/// One system call: TSC ticks waiting for the process table, ticks in the call itself.
-pub fn syscall_time(lock: u64, run: u64) {
+/// One system call: TSC ticks waiting for the process table, its number, ticks in the call itself.
+pub fn syscall_time(lock: u64, nr: u64, run: u64) {
     SYS_N.fetch_add(1, Ordering::Relaxed);
     SYS_LOCK.fetch_add(lock, Ordering::Relaxed);
     SYS_RUN.fetch_add(run, Ordering::Relaxed);
+    syscall_nr(nr, run);
 }
 
 static PART_TSC: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
@@ -325,7 +328,7 @@ static NR_TSC: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 static NR_N: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 
 /// Time of one system call by its number.
-pub fn syscall_nr(nr: u64, tsc: u64) {
+fn syscall_nr(nr: u64, tsc: u64) {
     if let (Some(t), Some(n)) = (NR_TSC.get(nr as usize), NR_N.get(nr as usize)) {
         t.fetch_add(tsc, Ordering::Relaxed);
         n.fetch_add(1, Ordering::Relaxed);
@@ -397,8 +400,13 @@ pub fn measure(idx: usize) {
 }
 
 /// Intel processors whose energy counters (RAPL: package, cores, graphics) and uncore status this kernel
-/// reads: Meteor Lake, Arrow Lake, Lunar Lake (family 6).
+/// reads: Meteor Lake, Arrow Lake, Lunar Lake (family 6). Never in a virtual machine: it shows the model
+/// of its host without these registers, and reading one that is not there stops the kernel (KVM on such a
+/// processor, found 2026-12-25 with `rechtetest`).
 fn rapl_known() -> bool {
+    if crate::cpuschutz::faehigkeiten().hypervisor {
+        return false;
+    }
     let v = core::arch::x86_64::__cpuid(0);
     let intel = (v.ebx, v.edx, v.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
     let l1 = core::arch::x86_64::__cpuid(1).eax;
@@ -408,14 +416,28 @@ fn rapl_known() -> bool {
 }
 
 /// Energy counters of package, cores and graphics unit (32 bit, in units of 2^-`shift` J), `shift`, and
-/// the uncore clock now (MHz) – `None` on other processors. Read only (MSR 0x606, 0x611, 0x639, 0x641, 0x621).
+/// the uncore clock now (MHz) – `None` on other processors, and in a virtual machine, which shows such a processor
+/// without these registers. Read only (MSR 0x606, 0x611, 0x639, 0x641, 0x621).
 pub fn power_sample() -> Option<([u64; 3], u32, u32)> {
     if !rapl_known() {
         return None;
     }
-    use crate::paging::rdmsr;
-    // SAFETY: `rapl_known` checked for processors that have these MSRs; reading has no effect.
-    let (unit, pkg, cores, gt, unc) = unsafe { (rdmsr(0x606), rdmsr(0x611), rdmsr(0x639), rdmsr(0x641), rdmsr(0x621)) };
+    let read = crate::arch::try_rdmsr;
+    let unit = read(0x606).filter(|&u| u != 0)?;
+    let (pkg, cores, gt, unc) = (read(0x611)?, read(0x639)?, read(0x641)?, read(0x621)?);
     let low = |v: u64| v & 0xffff_ffff;
     Some(([low(pkg), low(cores), low(gt)], ((unit >> 8) & 0x1f) as u32, (unc & 0x7f) as u32 * 100))
+}
+
+/// Root only (`perm.rs`): how much energy the work of others takes tells what they compute (CVE-2020-8694).
+pub const ENERGY_PATH: &str = "/proc/ultar/energie";
+
+/// `/proc/ultar/energie`: energy used by package, cores and graphics unit in mJ, the value at which each
+/// of them begins at 0 again, and the time (ms since the start). For the power scripts of the device
+/// (tools/kern-test/geraet-schlaf.sh).
+pub fn energy_text() -> alloc::string::String {
+    let Some((e, shift, _)) = power_sample() else { return "nicht messbar\n".into() };
+    let mj = |v: u64| v * 1000 >> shift;
+    let ms = crate::arch::uptime_ms();
+    alloc::format!("paket_mj {} kerne_mj {} grafik_mj {} beginnt_neu_bei_mj {} zeit_ms {ms}\n", mj(e[0]), mj(e[1]), mj(e[2]), mj(1 << 32))
 }

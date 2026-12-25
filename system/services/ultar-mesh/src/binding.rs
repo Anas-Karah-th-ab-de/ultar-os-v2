@@ -1,4 +1,4 @@
-//! The mesh key bound to the device identity (`docs/DEVICE-IDENTITY.md` §4.1).
+//! The mesh key bound to the device identity (`docs/archiv/DEVICE-IDENTITY.md` §4.1).
 //!
 //! The mesh has its own X25519 key; the Ed25519 device key lies with the account service.
 //! That service signs `label ‖ 0 ‖ device key ‖ mesh key ‖ until` and puts the result into a
@@ -42,7 +42,7 @@ pub const V1_UNTIL: u64 = 1_805_587_200;
 pub const DEVICE_KEY_BYTES: usize = 32;
 /// Length of a mesh key (X25519, public) in bytes.
 pub const MESH_KEY_BYTES: usize = 32;
-const PROOF_BYTES: usize = 64;
+pub(crate) const PROOF_BYTES: usize = 64;
 /// Largest binding or key file read (a valid binding has about 160 bytes).
 const MAX_FILE_BYTES: u64 = 512;
 
@@ -216,32 +216,6 @@ impl Binding {
     }
 }
 
-/// Label of the device key's statement about one channel (its handshake hash).
-pub const CHANNEL_LABEL: &str = "ultar-device-mesh-channel-v1";
-
-/// `true` when `proof` is `device`'s signature that it takes part in the channel with the
-/// handshake hash `hash`: `label ‖ 0 ‖ device key ‖ hash` (the layout of
-/// `ultar_cloud::identity::mesh_channel_message`). A copy of the mesh key and its binding on
-/// another machine cannot make it: it needs the device key, which never leaves the account
-/// service, and the hash is new for every channel.
-pub fn channel_holds(device: &DeviceKey, hash: &[u8; 32], proof: &[u8]) -> bool {
-    let Ok(proof) = <[u8; PROOF_BYTES]>::try_from(proof) else {
-        return false;
-    };
-    let Ok(key) = VerifyingKey::from_bytes(device) else {
-        return false;
-    };
-    let mut message = Vec::with_capacity(CHANNEL_LABEL.len() + 1 + DEVICE_KEY_BYTES + 32);
-    message.extend_from_slice(CHANNEL_LABEL.as_bytes());
-    message.push(0);
-    message.extend_from_slice(device);
-    message.extend_from_slice(hash);
-    !key.is_weak()
-        && key
-            .verify_strict(&message, &Signature::from_bytes(&proof))
-            .is_ok()
-}
-
 /// Writes this device's public mesh key to `file` for the account service (one line,
 /// base64url; readable by everyone – it is public – and replaced as a whole).
 pub fn publish_key(file: &Path, public: &[u8]) -> std::io::Result<()> {
@@ -309,50 +283,6 @@ impl Node {
                 link.refusal.map(|_| peer.clone())
             })
             .collect()
-    }
-
-    /// The runtime tells this channel's handshake hash. `Some`: this device presents a binding to
-    /// `peer`, so it shows that the channel is its own as well – the host asks the account
-    /// service to sign the hash ([`Effect::Prove`]).
-    pub fn set_link_hash(&mut self, peer: &str, hash: [u8; 32]) -> Option<Effect> {
-        let link = self.links.get_mut(peer)?;
-        link.hash = Some(hash);
-        let key = link.key.clone();
-        (self.trust.own.is_some() && self.trust.knows(peer, &key)).then(|| Effect::Prove {
-            peer: peer.to_owned(),
-            hash,
-        })
-    }
-
-    /// `true` when every channel of the paired device `peer` must be signed (it showed it does).
-    pub fn wants_fresh(&self, peer: &str) -> bool {
-        self.trust.wants_fresh(peer)
-    }
-
-    /// The frame with the signature of this channel to `peer`, when the channel is still the one
-    /// the hash names (`None`: it went, or another came).
-    pub fn fresh_frame(&self, peer: &str, hash: &[u8; 32], proof: &str) -> Option<Frame> {
-        let link = self.links.get(peer)?;
-        (link.hash.as_ref() == Some(hash) && !proof.is_empty()).then(|| Frame::Fresh {
-            proof: proof.to_owned(),
-        })
-    }
-
-    /// `peer` signed this channel: it counts when the device key it proved on this link signed
-    /// exactly this channel's hash. From then on every channel of `peer` must be signed.
-    pub(crate) fn on_fresh(&mut self, peer: &str, proof: &str) -> Vec<Effect> {
-        let Some(link) = self.links.get_mut(peer) else {
-            return Vec::new();
-        };
-        let proven = match (link.bound, link.hash, device::decode(proof)) {
-            (Some(dev), Some(hash), Some(proof)) => channel_holds(&dev, &hash, &proof),
-            _ => false,
-        };
-        link.fresh = proven;
-        if proven {
-            self.trust.want_fresh(peer);
-        }
-        vec![Effect::Changed]
     }
 
     /// `peer` presented a binding: it counts for this link only when it is valid for the
@@ -518,28 +448,6 @@ mod tests {
         assert_eq!(Binding::proven("***", &proof, until, &[7; 32], NOW), None);
         let other = device::encode(&signed(2, &[7; 32], None).device);
         assert_eq!(Binding::proven(&other, &proof, until, &[7; 32], NOW), None);
-    }
-
-    #[test]
-    fn a_channel_statement_holds_for_its_hash_and_key_only() {
-        let key = SigningKey::from_bytes(&[1; 32]);
-        let device = key.verifying_key().to_bytes();
-        let mut message = b"ultar-device-mesh-channel-v1\0".to_vec();
-        message.extend_from_slice(&device);
-        message.extend_from_slice(&[0x33; 32]);
-        let proof = key.sign(&message).to_bytes();
-        assert!(channel_holds(&device, &[0x33; 32], &proof));
-        assert!(
-            !channel_holds(&device, &[0x34; 32], &proof),
-            "another channel"
-        );
-        let other = SigningKey::from_bytes(&[2; 32]).verifying_key().to_bytes();
-        assert!(
-            !channel_holds(&other, &[0x33; 32], &proof),
-            "another device key"
-        );
-        assert!(!channel_holds(&device, &[0x33; 32], &proof[..63]), "cut");
-        assert!(!channel_holds(&[0; 32], &[0x33; 32], &[0; 64]), "weak key");
     }
 
     #[test]

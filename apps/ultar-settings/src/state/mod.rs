@@ -1,11 +1,14 @@
 //! The app's state: pure data, changed only by [`crate::update`].
 
+pub mod app_test;
+pub mod developer;
 pub mod display;
 pub mod flows;
 pub mod foreign;
 pub mod lines;
 pub mod mesh;
 pub mod more;
+pub mod net;
 pub mod security;
 
 use crate::areas::{PageKind, AREAS};
@@ -18,7 +21,7 @@ pub use display::{DisplayEntry, DisplayMode, DisplayState};
 pub use more::MoreState;
 
 /// A page below an area page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SubPage {
     /// The area itself.
     #[default]
@@ -35,6 +38,16 @@ pub enum SubPage {
     HelperFlows,
     /// Settings › Assistant › "What the helper knows" (notes and tasks).
     HelperMemory,
+    /// Sharing › Developer access: the switch and the allowed keys.
+    Developer,
+    /// Sharing › "Test your application" (the test mode).
+    AppTest,
+    /// Notifications › an app: what it may do (index into the installed apps).
+    NotifyApp(usize),
+    /// Network › Rules per network (with the sign-in at a cable).
+    NetRules,
+    /// Network › VPN.
+    NetVpn,
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -159,6 +172,10 @@ pub enum DialogPurpose {
     WifiHidden,
     /// A fixed IPv4 address for wired interface `n` (address, prefix, router, DNS).
     NetIpv4(usize),
+    /// A fixed IPv6 address for wired interface `n` (address with prefix, router, DNS).
+    NetIpv6(usize),
+    /// Name and password of the Wi-Fi for guests.
+    NetShare,
     /// "Do this?" before the fix in `State::fix` (problem solver).
     Fix,
     /// "New routine: when does it run?" (the trigger, a folder for the folder trigger).
@@ -167,6 +184,38 @@ pub enum DialogPurpose {
     FlowSteps,
     /// The routine `n`: trigger and steps, Delete.
     FlowOpen(usize),
+    /// Developer access: the line of a public key.
+    SshKey,
+    /// Network rules: rank and names of the network that is shown.
+    NetRuleMore,
+    /// Apps: the networks app `n` may use.
+    AppNetworks(usize),
+    /// The sign-in (802.1X) of `status.lines.more.sign_in`.
+    SignIn,
+    /// "Remove this tunnel?".
+    VpnRemove(usize),
+}
+
+impl DialogPurpose {
+    /// Whether the question names what it is about by its place in a list. That list stays as it
+    /// was asked from until the dialog is closed: "Remove" must not hit what moved there.
+    pub fn names_row(self) -> bool {
+        use DialogPurpose as P;
+        matches!(
+            self,
+            P::DriverSwitch { .. }
+                | P::RemoveDevice(_)
+                | P::UserRemove(_)
+                | P::UserPassword(_)
+                | P::UserRename(_)
+                | P::UserDelete(_)
+                | P::NetIpv4(_)
+                | P::NetIpv6(_)
+                | P::FlowOpen(_)
+                | P::AppNetworks(_)
+                | P::VpnRemove(_)
+        )
+    }
 }
 
 /// An open dialog.
@@ -230,6 +279,8 @@ pub struct HelperStatus {
     /// What waits for the person's answer in the system dialog: one entry (list and number), or
     /// `None` inside for every note and task.
     pub forgetting: Option<Option<(ultar_bus::messages::agent_memory::MemoryKind, u32)>>,
+    /// The ring of "What the helper knows" the person looks at (`None`: all).
+    pub ring: Option<usize>,
 }
 
 /// The whole app.
@@ -255,6 +306,8 @@ pub struct State {
     pub panels: Vec<PanelInfo>,
     /// Why settingsd could not be read.
     pub panels_error: Option<Text>,
+    /// settingsd cannot write what was changed (`settings.write_state`).
+    pub unsaved: bool,
     /// The open dialog.
     pub dialog: Option<DialogState>,
     /// A short message for the user (toast).
@@ -295,6 +348,12 @@ impl State {
         AREAS.get(self.area).map_or(PageKind::NoService, |a| a.page)
     }
 
+    /// The settingsd panel whose rows the open page shows: its own, or for a page of a service
+    /// the one with its settings.
+    pub fn open_panel(&self) -> Option<&'static str> {
+        crate::areas::panel_of(self.page())
+    }
+
     /// The settingsd panel `id`, if listed.
     pub fn panel(&self, id: &str) -> Option<&PanelInfo> {
         self.panels.iter().find(|p| p.id == id)
@@ -310,6 +369,17 @@ impl State {
         self.panel(id).map_or_else(Vec::new, |p| {
             crate::wired::shown_rows(p, self.show_planned())
         })
+    }
+
+    /// The time zone the device's clock goes by, as the page "Date & time" shows it.
+    pub fn time_zone(&self) -> Option<&str> {
+        use ultar_bus::messages::settings::SettingValue;
+        let items = &self.panel("date_time")?.items;
+        let zone = items.iter().find(|i| i.key == "datetime.timezone.name")?;
+        match &zone.value {
+            SettingValue::Text(name) if !name.is_empty() => Some(name),
+            _ => None,
+        }
     }
 
     /// The kind the Users page proposes for a new user (`users.new_kind`); an invalid

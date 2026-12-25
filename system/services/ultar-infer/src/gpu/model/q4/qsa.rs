@@ -3,7 +3,7 @@
 //! werden die Puffer gar nicht angelegt.
 
 use super::super::layer::IdxW;
-use super::{GpuModel, Opts, D, MAXN};
+use super::{GpuModel, Opts};
 use crate::model::{LayerKind, ModelDesc, Qwen4Desc};
 use crate::vk::kernels::{QsaAddr, QsaDims};
 use crate::vk::{Buffer, Ctx, MemKind, Recorder, VkResult};
@@ -28,6 +28,7 @@ impl QsaBufs {
         desc: &ModelDesc,
         q: &Qwen4Desc,
         opts: &Opts,
+        cols: u32,
     ) -> VkResult<Option<QsaBufs>> {
         let dense = q.idx_top_k + q.kpool.saturating_sub(1);
         let off = std::env::var("ULTAR_QSA").is_ok_and(|v| v == "off");
@@ -45,7 +46,7 @@ impl QsaBufs {
         let n_ctx = opts.ctx;
         let pools = (n_ctx as u64).div_ceil(kp);
         let mw = 1 + (n_ctx as u64).div_ceil(32);
-        let m = MAXN as u64;
+        let m = cols as u64;
         let buf = |b: u64| ctx.buffer(b.max(4), MemKind::Device);
         Ok(Some(QsaBufs {
             kr: buf(m * dim * 4)?,
@@ -71,7 +72,8 @@ impl QsaBufs {
 }
 
 impl GpuModel<'_> {
-    /// Indexer einer vollen Schicht (Eingang xn) → (Adresse, Woerter je Spalte) der Auswahlmaske
+    /// Indexer einer vollen Schicht (Eingang xn, bei breiten Bloecken auch gepackt) → (Adresse, Woerter je
+    /// Spalte) der Auswahlmaske
     pub(super) fn rec_qsa(
         &self,
         rec: &mut Recorder,
@@ -83,19 +85,9 @@ impl GpuModel<'_> {
     ) -> VkResult<(u64, u32)> {
         let (b, d) = (&self.b, &qs.dims);
         rec.mark("Sparse-Attention (Indexer)");
-        let xn = b.act.xn.addr;
-        self.mv(rec, &ix.kp, xn, D, None, qs.kr.addr, d.dim, n, false)?;
-        self.mv(
-            rec,
-            &ix.qp,
-            xn,
-            D,
-            None,
-            qs.qi.addr,
-            d.heads * d.dim,
-            n,
-            false,
-        )?;
+        let (xn, kr, qi) = (b.act.xn.addr, qs.kr.addr, qs.qi.addr);
+        self.mv_cols(rec, &ix.kp, xn, (kr, d.dim), n)?;
+        self.mv_cols(rec, &ix.qp, xn, (qi, d.heads * d.dim), n)?;
         rec.barrier();
         let a = QsaAddr {
             kr: qs.kr.addr,

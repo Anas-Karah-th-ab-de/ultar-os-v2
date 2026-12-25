@@ -1,12 +1,13 @@
 //! The questions of the window (unsaved changes, a file changed from outside, a name, the
-//! copy after a crash, the assistant's request), the system picker, and the actions of the
-//! widgets. Saving itself is in [`crate::saving`].
+//! copy after a crash, the assistant's request) and the actions of the widgets. Saving itself is
+//! in [`crate::saving`], the system picker in [`crate::pick`].
 
 use crate::app::{Out, SheetApp, State};
 use crate::cmd::Cmd;
-use crate::file::{self, DocError, Format};
+use crate::file::{DocError, Format};
 use crate::recover::{Found, Recovery};
 use std::path::PathBuf;
+use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -40,14 +41,6 @@ pub enum Picking {
     Save(Then),
 }
 
-/// A workbook of the system picker that was read on its thread.
-pub(crate) struct ReadPick {
-    file: ultar_pick::Kept,
-    name: String,
-    seen: Option<ultar_office::stamp::Stamp>,
-    result: Result<file::Opened, DocError>,
-}
-
 /// An open question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
@@ -63,10 +56,14 @@ pub enum Ask {
     Rename(usize),
     /// A copy of unsaved changes of an earlier run.
     Recover(Found),
-    /// The file holds parts a save here loses.
+    /// The file holds parts a save here loses (`crate::losses`).
     Lossy,
+    /// A list longer than a sheet: what stands behind the last row is not shown.
+    Beyond,
     /// The assistant wants to change the workbook: what it wants.
     Agent(String),
+    /// A word the dictionaries do not know (`crate::spell`).
+    Spell,
 }
 
 /// What a question shows besides its buttons.
@@ -83,63 +80,83 @@ impl SheetApp {
 
     /// Title, OK key, optional text field (key and start text) and message of a question.
     fn dialog_parts(&self, ask: &Ask) -> DialogParts {
-        let name = self
-            .core
-            .book
-            .name()
-            .unwrap_or_else(|| self.t("sheet.untitled"));
+        let name = self.core.book.name();
+        let name = name.unwrap_or_else(|| self.t("sheet.untitled"));
+        let plain = |title, ok_key, message: Option<Label>| DialogParts {
+            title,
+            ok_key,
+            field: None,
+            message,
+        };
+        let named = |title, ok_key, field: (&'static str, String)| DialogParts {
+            title: Label::key(title),
+            ok_key,
+            field: Some(field),
+            message: None,
+        };
+        let of = |key: &str| Label::key_with(key, &[("name", &name)]);
+        let said = |key: &'static str| Some(Label::key(key));
         match ask {
-            Ask::Unsaved(_) => DialogParts {
-                title: Label::key_with("sheet.ask.title", &[("name", &name)]),
-                ok_key: "sheet.ask.save",
-                field: None,
-                message: Some(Label::key("sheet.ask.message")),
-            },
-            Ask::Outside(_) => DialogParts {
-                title: Label::key_with("sheet.outside.title", &[("name", &name)]),
-                ok_key: "sheet.outside.copy",
-                field: None,
-                message: Some(Label::key("sheet.outside.message")),
-            },
-            Ask::Name(_) => DialogParts {
-                title: Label::key("sheet.name.title"),
-                ok_key: "sheet.name.ok",
-                field: Some(("sheet.name.field", String::new())),
-                message: None,
-            },
-            Ask::Open => DialogParts {
-                title: Label::key("sheet.open.title"),
-                ok_key: "sheet.open.ok",
-                field: Some(("sheet.name.field", String::new())),
-                message: None,
-            },
+            Ask::Unsaved(_) => {
+                let message = said("sheet.ask.message");
+                plain(of("sheet.ask.title"), "sheet.ask.save", message)
+            }
+            Ask::Outside(_) => {
+                let message = said("sheet.outside.message");
+                plain(of("sheet.outside.title"), "sheet.outside.copy", message)
+            }
+            Ask::Name(_) => {
+                let field = ("sheet.name.field", String::new());
+                named("sheet.name.title", "sheet.name.ok", field)
+            }
+            Ask::Open => {
+                let field = ("sheet.name.field", String::new());
+                named("sheet.open.title", "sheet.open.ok", field)
+            }
             Ask::Rename(i) => {
                 let cur = self.core.book.wb.sheets.get(*i).map(|s| s.name.clone());
-                DialogParts {
-                    title: Label::key("sheet.rename.title"),
-                    ok_key: "sheet.rename.ok",
-                    field: Some(("sheet.rename.field", cur.unwrap_or_default())),
-                    message: None,
-                }
+                let field = ("sheet.rename.field", cur.unwrap_or_default());
+                named("sheet.rename.title", "sheet.rename.ok", field)
             }
-            Ask::Recover(_) => DialogParts {
-                title: Label::key("sheet.recover.title"),
-                ok_key: "sheet.recover.ok",
-                field: None,
-                message: Some(Label::key("sheet.recover.message")),
-            },
-            Ask::Lossy => DialogParts {
-                title: Label::key("sheet.lossy.title"),
-                ok_key: "sheet.lossy.ok",
-                field: None,
-                message: Some(self.lossy_message(&name)),
-            },
-            Ask::Agent(what) => DialogParts {
-                title: Label::key("sheet.agent.title"),
-                ok_key: "sheet.agent.allow",
-                field: None,
-                message: Some(Label::key_with("sheet.agent.message", &[("what", what)])),
-            },
+            Ask::Recover(_) => {
+                let message = said("sheet.recover.message");
+                plain(
+                    Label::key("sheet.recover.title"),
+                    "sheet.recover.ok",
+                    message,
+                )
+            }
+            Ask::Agent(what) => {
+                let message = Label::key_with("sheet.agent.message", &[("what", what)]);
+                let title = Label::key("sheet.agent.title");
+                plain(title, "sheet.agent.allow", Some(message))
+            }
+            Ask::Beyond => self.beyond(),
+            // (these two build their own view)
+            Ask::Lossy => plain(Label::key("sheet.lossy.title"), "sheet.lossy.ok", None),
+            Ask::Spell => plain(Label::key("spell.title"), "spell.skip", None),
+        }
+    }
+
+    /// What is said of a list that is longer or wider than a sheet.
+    fn beyond(&self) -> DialogParts {
+        let (rows, cols) = self.core.book.sheet().extent();
+        let numbers = [rows, cols, MAX_ROWS, MAX_COLS].map(|n| self.number(n as usize));
+        let [rows, cols, max_rows, max_cols] = &numbers;
+        let message = Label::key_with(
+            "sheet.beyond.message",
+            &[
+                ("rows", rows),
+                ("cols", cols),
+                ("max_rows", max_rows),
+                ("max_cols", max_cols),
+            ],
+        );
+        DialogParts {
+            title: Label::key("sheet.beyond.title"),
+            ok_key: "sheet.beyond.ok",
+            field: None,
+            message: Some(message),
         }
     }
 
@@ -147,6 +164,11 @@ impl SheetApp {
         let Some(ask) = self.ask.clone() else {
             return Ok(());
         };
+        match ask {
+            Ask::Spell => return self.ask_spell(),
+            Ask::Lossy => return self.show_losses(),
+            _ => {}
+        }
         let parts = self.dialog_parts(&ask);
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(parts.title))?;
@@ -162,14 +184,14 @@ impl SheetApp {
         let row = self
             .ui
             .add(dialog, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-        let cancel_key = match ask {
-            Ask::Recover(_) => "sheet.recover.discard",
-            Ask::Agent(_) => "sheet.agent.deny",
-            _ => "sheet.ask.cancel",
+        let cancel = match ask {
+            Ask::Beyond => None,
+            Ask::Recover(_) => Some("sheet.recover.discard"),
+            Ask::Agent(_) => Some("sheet.agent.deny"),
+            _ => Some("sheet.ask.cancel"),
         };
-        // (a notice has only "OK")
-        if ask != Ask::Lossy {
-            let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
+        if let Some(key) = cancel {
+            let cancel = Button::new(Label::key(key)).variant(ButtonVariant::Plain);
             self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
         }
         let discard = match ask {
@@ -189,7 +211,7 @@ impl SheetApp {
         self.ui.set_default_action(dialog, Some(ok))?;
         if !matches!(ask, Ask::Recover(_)) {
             // Escape is the neutral answer – never "discard the recovery copy"
-            let neutral = self.nodes.dialog_cancel.or(self.nodes.dialog_ok);
+            let neutral = self.nodes.dialog_cancel.or(Some(ok));
             self.ui.set_cancel_action(dialog, neutral)?;
         }
         self.ui.open_dialog(dialog)?;
@@ -234,16 +256,24 @@ impl SheetApp {
     }
 
     /// Offers the copy of an earlier run of this workbook, when there is one.
-    pub fn offer_recovery(&mut self, path: &std::path::Path) {
-        if let Some(found) = self.upkeep.recovery.find(Some(path)) {
+    pub fn offer_recovery(&mut self) {
+        if let Some(found) = self.upkeep.recovery.find() {
             self.ask = Some(Ask::Recover(found));
+        }
+    }
+
+    /// Says that a sheet does not show everything of the list, when nothing else is asked first.
+    pub(crate) fn warn_beyond(&mut self) {
+        let (rows, cols) = self.core.book.sheet().extent();
+        if self.ask.is_none() && (rows > MAX_ROWS || cols > MAX_COLS) {
+            self.ask = Some(Ask::Beyond);
         }
     }
 
     /// Offers the copy of a new workbook of an earlier run (start without a file).
     pub fn offer_recovery_new(&mut self) -> Result<(), UiError> {
-        if let Some(found) = self.upkeep.recovery.find(None) {
-            self.ask = Some(Ask::Recover(found));
+        self.offer_recovery();
+        if self.ask.is_some() {
             self.rebuild()?;
         }
         Ok(())
@@ -288,102 +318,6 @@ impl SheetApp {
             }
         }
         Ok(())
-    }
-
-    // ---------------------------------------------------------------- the system picker
-
-    /// Says whether the window has a system picker: with one, "open" and "save as" ask the
-    /// person in the Files window and the app gets the file open, without a path.
-    pub fn set_picker(&mut self, available: bool) {
-        self.waiting.picker = available;
-    }
-
-    /// The picker handed over the workbook the person chose to edit, open: it is read on a
-    /// thread of its own ([`SheetApp::take_picked`] takes the result), and saving goes into
-    /// this same file.
-    pub fn picked_open(
-        &mut self,
-        file: impl Into<ultar_pick::Kept>,
-        name: &str,
-    ) -> Result<(), UiError> {
-        if self.waiting.picking.take() != Some(Picking::Open) {
-            return Ok(());
-        }
-        let (file, name) = (file.into(), name.to_owned());
-        let shown = name.clone();
-        let (done, reading) = std::sync::mpsc::channel();
-        let read = move || {
-            // taken before reading: a write in between is asked about, never lost
-            let seen = ultar_office::stamp::Stamp::of_file(file.file());
-            let result = file::read_from(&mut file.file(), &name);
-            let _ = done.send(ReadPick {
-                file,
-                name,
-                seen,
-                result,
-            });
-        };
-        let thread = std::thread::Builder::new().name("sheet-read".into());
-        if thread.spawn(read).is_err() {
-            self.waiting.picking = Some(Picking::Open);
-            return self.pick_failed();
-        }
-        self.waiting.reading = Some(reading);
-        self.loading(&shown)
-    }
-
-    /// Shows the workbook of the picker once it has been read.
-    pub fn take_picked(&mut self) -> Result<(), UiError> {
-        let reading = self.waiting.reading.as_ref();
-        let Some(read) = reading.and_then(|r| r.try_recv().ok()) else {
-            return Ok(());
-        };
-        self.waiting.reading = None;
-        match read.result {
-            Ok(opened) => {
-                let mut book = crate::book::Book::of(opened.book, None, opened.format);
-                book.keep(read.file, &read.name);
-                book.stamp = read.seen;
-                self.waiting.saves.forget();
-                self.upkeep.recovery.clear();
-                self.core = crate::core::Core::new(book);
-                self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
-                self.core.book.lossy = opened.lossy;
-                self.state = State::Ready;
-                self.ask = None;
-                self.warn_lossy();
-            }
-            Err(DocError::TooBig) => self.state = State::TooBig,
-            Err(e) => self.state = State::Damaged(e),
-        }
-        self.upkeep.title_version = u64::MAX;
-        self.rebuild()
-    }
-
-    /// The picker handed over the new file the launcher made where the person chose: the
-    /// workbook is saved into it and lives there from now on.
-    pub fn picked_save(
-        &mut self,
-        file: impl Into<ultar_pick::Kept>,
-        name: &str,
-    ) -> Result<(), UiError> {
-        let Some(Picking::Save(then)) = self.waiting.picking.take() else {
-            return Ok(());
-        };
-        self.finish_edit();
-        self.save_new(ultar_pick::Next {
-            kept: file.into(),
-            name: name.to_owned(),
-            then,
-        })
-    }
-
-    /// The picker handed nothing over though it was asked (no bus, no right).
-    pub fn pick_failed(&mut self) -> Result<(), UiError> {
-        if self.waiting.picking.take().is_some() {
-            self.core.say("sheet.reason.denied");
-        }
-        self.refresh()
     }
 
     /// Reads another workbook in the background.
@@ -473,10 +407,11 @@ impl SheetApp {
                 Ok(wb) => {
                     self.core.book.adopt(wb);
                     self.core.say("sheet.recovered");
+                    self.warn_beyond();
                 }
                 Err(e) => self.say_failed(&self.t("sheet.recover.title"), e),
             },
-            Ask::Lossy => {}
+            Ask::Lossy | Ask::Beyond | Ask::Spell => {}
             Ask::Agent(_) => {
                 let reply = self.core.agent_answer(true);
                 self.waiting.agent_reply = Some(reply);
@@ -487,7 +422,10 @@ impl SheetApp {
 
     fn answer_cancel(&mut self) -> Result<(), UiError> {
         match self.ask.take() {
-            Some(Ask::Recover(_)) => self.upkeep.recovery.clear(),
+            Some(Ask::Recover(_)) => {
+                self.upkeep.recovery.clear();
+                self.warn_beyond();
+            }
             Some(Ask::Agent(_)) => self.waiting.agent_reply = Some(self.core.agent_answer(false)),
             _ => {}
         }
@@ -526,6 +464,10 @@ impl SheetApp {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? || self.spell_action(&a)? {
+                continue;
+            }
             let node = Some(a.node);
             match a.kind {
                 ActionKind::Activated | ActionKind::Submitted => {
@@ -556,7 +498,9 @@ impl SheetApp {
                 ActionKind::Closed if matches!(self.ask, Some(Ask::Recover(_))) => {
                     self.rebuild()?;
                 }
-                ActionKind::Closed if self.ask == Some(Ask::Lossy) => self.answer_ok()?,
+                ActionKind::Closed if matches!(self.ask, Some(Ask::Lossy | Ask::Beyond)) => {
+                    self.answer_ok()?;
+                }
                 ActionKind::Closed if self.tools_open => {
                     self.tools_open = false;
                     self.rebuild()?;

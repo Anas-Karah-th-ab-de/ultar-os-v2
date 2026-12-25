@@ -1,3 +1,4 @@
+use super::hash::Hash;
 use super::*;
 
 const PASS: &[u8] = b"richtig-langes-passwort";
@@ -104,8 +105,10 @@ fn start_info_travels_in_a_token() {
 #[test]
 fn af_split_merge() {
     let key = [3u8; 64];
-    let s = af::split(&key, 10).unwrap();
-    assert_eq!(&af::merge(&s, 64, 10)[..], &key[..]);
+    for hash in [Hash::Sha1, Hash::Sha256, Hash::Sha512] {
+        let s = af::split(hash, &key, 10).unwrap();
+        assert_eq!(&af::merge(hash, &s, 64, 10)[..], &key[..], "{hash:?}");
+    }
 }
 
 #[test]
@@ -185,4 +188,127 @@ fn hostile_metadata_is_refused_without_a_panic() {
             }
         }
     }
+}
+
+/// A LUKS1 volume as `cryptsetup` writes it: the key of `len` bytes in keyslot 2 of 8.
+fn first_version(hash: Hash, len: usize) -> (Vec<u8>, Vec<u8>) {
+    const STRIPED: usize = 4000;
+    let name: &[u8] = match hash {
+        Hash::Sha1 => b"sha1",
+        Hash::Sha256 => b"sha256",
+        Hash::Sha512 => b"sha512",
+    };
+    let key: Vec<u8> = (0..len as u8).map(|i| i.wrapping_mul(37)).collect();
+    let mut v = vec![0u8; 2 << 20];
+    v[..6].copy_from_slice(&MAGIC);
+    v[7] = 1;
+    v[8..11].copy_from_slice(b"aes");
+    v[40..51].copy_from_slice(b"xts-plain64");
+    v[72..72 + name.len()].copy_from_slice(name);
+    let be = |v: &mut Vec<u8>, at: usize, n: u32| v[at..at + 4].copy_from_slice(&n.to_be_bytes());
+    be(&mut v, 104, 4096);
+    be(&mut v, 108, len as u32);
+    v[132..164].fill(9);
+    be(&mut v, 164, 1000);
+    let mut digest = [0u8; 20];
+    hash.pbkdf2(&key, &[9; 32], 1000, &mut digest);
+    v[112..132].copy_from_slice(&digest);
+    let slot = 208 + 2 * 48;
+    be(&mut v, slot, 0x00AC_71F3);
+    be(&mut v, slot + 4, 1234);
+    v[slot + 8..slot + 40].fill(5);
+    be(&mut v, slot + 40, 1024);
+    be(&mut v, slot + 44, STRIPED as u32);
+    let mut area_key = vec![0u8; len];
+    hash.pbkdf2(PASS, &[5; 32], 1234, &mut area_key);
+    let mut area = af::split(hash, &key, STRIPED).unwrap().to_vec();
+    area.resize(area.len().next_multiple_of(512), 0);
+    Sectors::of(&area_key).unwrap().encrypt(0, &mut area);
+    v[1024 * 512..1024 * 512 + area.len()].copy_from_slice(&area);
+    (v, key)
+}
+
+fn drive(bytes: &[u8], pass: &[u8]) -> Result<Volume, Error> {
+    let mut read = |at: u64, buf: &mut [u8]| {
+        let at = at as usize;
+        let from = bytes
+            .get(at..at + buf.len())
+            .ok_or(Error::Header("short"))?;
+        buf.copy_from_slice(from);
+        Ok(())
+    };
+    open_drive(&mut read, pass)
+}
+
+/// Partitions of other systems (OFFEN-PLAN 9.6a): both key lengths, every hash, and nothing opens
+/// with another passphrase; the data partition's own opening takes none of them.
+#[test]
+fn a_volume_of_the_first_version_opens() {
+    for hash in [Hash::Sha1, Hash::Sha256, Hash::Sha512] {
+        for len in [32, 64] {
+            let (bytes, key) = first_version(hash, len);
+            assert_eq!(version(&bytes), Some(1));
+            let v = drive(&bytes, PASS).unwrap();
+            assert_eq!((&v.key[..], v.offset, v.block), (&key[..], 2 << 20, 512));
+            assert_eq!(drive(&bytes, b"falsch").err(), Some(Error::Passphrase));
+            assert!(open_bytes(&bytes, PASS).is_err());
+        }
+    }
+    let (mut bytes, _) = first_version(Hash::Sha256, 64);
+    bytes[40..56].copy_from_slice(b"cbc-essiv:sha256");
+    assert!(matches!(drive(&bytes, PASS), Err(Error::Unsupported(_))));
+}
+
+#[test]
+fn a_drive_of_ours_opens_as_a_drive_and_never_again_once_its_keys_are_gone() {
+    let f = format(PASS, &Params::TEST).unwrap();
+    let v = drive(&f.metadata, PASS).unwrap();
+    assert_eq!(
+        (&v.key[..], v.offset, v.block),
+        (&f.key[..], DATA_OFFSET, 512)
+    );
+    let path = std::env::temp_dir().join(format!("ultar-luks-keys-{}", std::process::id()));
+    let mut whole = f.metadata.clone();
+    whole.resize(DATA_OFFSET as usize, 0);
+    whole.extend([0xA5; 8192]);
+    std::fs::write(&path, &whole).unwrap();
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    let size = whole.len() as u64;
+    assert_eq!(destroy_keys(&mut file, size), Ok(DATA_OFFSET));
+    let after = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert!(after[..DATA_OFFSET as usize].iter().all(|b| *b == 0));
+    assert!(after[DATA_OFFSET as usize..].iter().all(|b| *b == 0xA5));
+    assert_eq!(drive(&after, PASS).err(), Some(Error::NotLuks));
+    let mut read = |at: u64, buf: &mut [u8]| {
+        buf.copy_from_slice(&f.metadata[at as usize..at as usize + buf.len()]);
+        Ok(())
+    };
+    assert_eq!(
+        memory_needed(&mut read),
+        Ok(1 << 20),
+        "Params::TEST: 1024 KiB"
+    );
+}
+
+/// Blocks of 4096 bytes: the tweak is still the number of the 512-byte sector.
+#[test]
+fn a_larger_block_is_tweaked_by_its_first_sector() {
+    let s = Sectors::of(&[7u8; 64]).unwrap();
+    let plain = [1u8; 8192];
+    let mut large = plain;
+    s.encrypt_blocks(8, 4096, &mut large);
+    let mut small = [1u8; 512];
+    s.encrypt(8, &mut small);
+    assert_eq!(large[..512], small[..], "the first block's start");
+    let mut small = [1u8; 512];
+    s.encrypt(16, &mut small);
+    assert_eq!(large[4096..4096 + 512], small[..], "the second block's");
+    s.decrypt_blocks(8, 4096, &mut large);
+    assert_eq!(large, plain);
+    assert!(Sectors::of(&[0u8; 48]).is_none());
 }

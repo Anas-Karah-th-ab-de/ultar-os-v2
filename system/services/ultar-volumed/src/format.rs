@@ -7,7 +7,7 @@
 //! with turning platters a full overwrite leaves nothing to recover. A USB stick, a memory
 //! card or an SSD keeps spare blocks the system cannot reach, so remains of old data can
 //! survive there even after a full overwrite; only the drive's own erase command or
-//! encryption with a destroyed key closes that gap (docs/integration/volumes-format.md).
+//! encryption with a destroyed key closes that gap (docs/archiv/integration/volumes-format.md).
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use ultar_bus::messages::volumes::FileSystem;
@@ -55,7 +55,8 @@ pub fn label_of(wanted: &str) -> [u8; 11] {
     out
 }
 
-fn zero(
+/// Zeros from byte `from` up to `to`; `done` gets the place reached.
+pub(crate) fn zero(
     drive: &mut (impl Write + Seek),
     from: u64,
     to: u64,
@@ -167,6 +168,26 @@ fn make<D: Read + Write + Seek>(
     }
 }
 
+/// Overwrites every block of `drive` (`size` bytes) and reads samples back; `progress` gets the
+/// per cent done, up to 95.
+pub fn erase<D: Read + Write + Seek>(
+    drive: &mut D,
+    size: u64,
+    progress: &mut dyn FnMut(u8),
+) -> Result<(), FormatError> {
+    let mut last = 0u8;
+    let mut done = |at: u64| {
+        let percent = (at.saturating_mul(95) / size).min(95) as u8;
+        if percent != last {
+            last = percent;
+            progress(percent);
+        }
+    };
+    zero(drive, 0, size, &mut done)?;
+    drive.flush().map_err(|_| FormatError::Io)?;
+    check(drive, size)
+}
+
 /// Erases `drive` (`size` bytes) and makes an empty file system `fs` named `label` on it.
 /// `progress` gets the per cent done (the overwrite is 0–95, the new file system the rest).
 pub fn erase_and_format<D: Read + Write + Seek>(
@@ -185,17 +206,7 @@ pub fn erase_and_format<D: Read + Write + Seek>(
         return Err(FormatError::TooSmall);
     }
     if wipe {
-        let mut last = 0u8;
-        let mut done = |at: u64| {
-            let percent = (at.saturating_mul(95) / size).min(95) as u8;
-            if percent != last {
-                last = percent;
-                progress(percent);
-            }
-        };
-        zero(drive, 0, size, &mut done)?;
-        drive.flush().map_err(|_| FormatError::Io)?;
-        check(drive, size)?;
+        erase(drive, size, progress)?;
     } else {
         let edge = EDGE.min(size);
         zero(drive, 0, edge, &mut |_| {})?;

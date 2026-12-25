@@ -1,20 +1,22 @@
 //! Which settings of the panels added for DESKTOP-SPEC §8/§12.3 a service puts into effect
 //! today. A row whose setting nothing follows yet is not shown (UI-UMBAU B4, rule R2): only
 //! with the developer option [`SHOW_PLANNED`] on does it appear, disabled with the note "not
-//! yet available in this version" (docs/integration/settings-wiring.md lists every one and
-//! what it waits for).
+//! yet available in this version"; why it waits stands in [`crate::not_offered`]
+//! (docs/archiv/integration/settings-wiring.md).
 
-use ultar_bus::messages::settings::{ItemInfo, PanelInfo, SettingValue};
+use ultar_bus::messages::settings::{ItemInfo, ItemKind, PanelInfo, SettingValue};
 
 /// The developer option (Sharing, beside the developer access) that also lists the planned
 /// settings nothing follows yet.
 pub const SHOW_PLANNED: &str = "developer.show_planned_settings";
 
-/// The panels this rule applies to. Of the ten panels of the first seed, the displays and
-/// the account are followed by the display service and the account service as a whole; the
-/// other eight are checked row by row since 28.11.2026 (many of their rows only stored a
-/// value before – now each row either takes effect at once or says that it waits).
-pub const CHECKED_PANELS: [&str; 25] = [
+/// The panels this rule applies to. Of the ten panels of the first seed, the account is
+/// followed by the account service as a whole; the other nine are checked row by row (many of
+/// their rows only stored a value before – now each row either takes effect at once or says
+/// that it waits).
+pub const CHECKED_PANELS: [&str; 27] = [
+    "network",
+    "display",
     "appearance",
     "date_time",
     "desktop_bar",
@@ -42,8 +44,14 @@ pub const CHECKED_PANELS: [&str; 25] = [
     "emergency",
 ];
 
+/// What the settings of one app about its notifications begin with: they have a page of their
+/// own for each app and are no rows of the panel's page.
+const PER_APP: &str = "notifications.app.";
+
 /// Settings of those panels with an effect: who follows them.
 pub const WIRED: &[(&str, &str)] = &[
+    // what the person's other devices call this one: the mesh follows it and tells them at once
+    ("sharing.device_name", "ultar-mesh"),
     // the developer access (ultar-sshd) refuses its screen, pointer and key commands without it
     ("sharing.remote_control", "ultar-sshd"),
     // the developer access itself: `ultar-sshd schalter` (rootfs services/sshd.toml) follows it
@@ -84,18 +92,27 @@ pub const WIRED: &[(&str, &str)] = &[
     // The input languages of the sign-in and the bar (the compositor's layouts).
     ("region.keyboard.layouts", "shell + lock"),
     ("region.keyboard.active", "shell + lock"),
-    // The clock of the bar and of the lock screen: the zone (with summer time), 12/24 h,
-    // seconds, weekday, date and the Hijri date.
+    // The clock of the bar and of the lock screen: the zone (with summer time), seconds,
+    // weekday, date and the Hijri date.
     // … and handed to every app as ULTAR_ZONE: file names of the camera, dates in Files
     ("datetime.timezone.name", "shell + lock + launcher"),
-    ("datetime.clock_format", "shell + lock"),
     ("bar.clock.show_seconds", "shell"),
-    // the calendar sheet of the bar starts its weeks on this day
-    ("region.first_weekday", "shell"),
-    // The order of day, month and year in dates written in digits: the launcher hands it
-    // to every app it starts (ULTAR_DATE_ORDER); Files writes its "Modified" dates in it.
-    // The shell itself writes its dates out (weekday, day, month name).
-    ("region.format.date", "launcher + files"),
+    // How the person reads dates, times and numbers (`ultar_i18n::session`): 12 or 24 hours, the
+    // first day of the week, the order of day, month and year, the names of the months, the
+    // Hijri date and the signs in numbers. The shells, the lock screens and this window follow
+    // at once, the launcher hands it to every app it starts.
+    (
+        "datetime.clock_format",
+        "shell + lock + launcher + settings",
+    ),
+    ("region.first_weekday", "shell + launcher"),
+    ("region.format.date", "launcher + settings"),
+    ("region.month_names", "shell + lock + launcher + settings"),
+    ("region.calendar", "shell + lock + launcher"),
+    ("region.format.numbers", "shell + launcher + settings"),
+    // A clock chip that keeps the local time for another system on the device: the network
+    // service puts the clock right once per start (`ultar-netd` `chip.rs`).
+    ("datetime.hardware_clock", "netd"),
     ("bar.clock.show_weekday", "shell"),
     ("bar.clock.show_date", "shell"),
     ("bar.clock.show_hijri", "shell"),
@@ -113,20 +130,68 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.enabled", "shell"),
     ("desktop.icons.size", "shell"),
     ("desktop.icons.start_corner", "shell"),
+    // The background: the system's picture or the person's own, which the picture viewer hands
+    // to the shell ("As background"; `shell.wallpaper`).
+    (ultar_look::keys::WALLPAPER_MODE, "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
     // The screens go dark after this long without input (displayd tells the compositor,
     // `Request::ConfigureIdle`); the next key or pointer event lights them again.
     ("power.screen_off_after", "displayd + compositor"),
-    // A window dragged to an edge docks there or not (`Request::ConfigureWindows`).
+    // Before that the picture is dimmed, and the session is locked after its own time – not
+    // while a film can be seen (`Request::KeepAwake`).
+    ("power.screen_dim_after", "displayd + compositor"),
+    ("privacy.lock.after", "displayd + compositor"),
+    // How windows and workspaces behave (`Request::ConfigureWindows`): docking at the edges,
+    // the window under the pointer, the hot corner, Alt+Tab, the number of workspaces and
+    // the other displays.
     ("windows.edge_snap", "displayd + compositor"),
+    (
+        "windows.snap_suggest",
+        "displayd + compositor, desktop shell",
+    ),
+    ("windows.focus_mode", "displayd + compositor"),
+    ("windows.hot_corner", "displayd + compositor"),
+    (
+        "windows.switch_current_workspace_only",
+        "displayd + compositor",
+    ),
+    ("workspaces.mode", "displayd + compositor + shell"),
+    ("workspaces.count", "displayd + compositor"),
+    ("workspaces.primary_display_only", "displayd + compositor"),
     // The clock from the network: the network service asks a time server once the internet
     // is reached and every six hours, and sets the clock when it is off.
     ("datetime.automatic", "netd"),
-    // The power mode (quick settings), followed by displayd and the updater as well.
-    ("power.mode", "shell + displayd + updated"),
-    // Do not disturb: the shell shows no banners.
-    ("notifications.do_not_disturb", "shell"),
+    // IPv6 on or off: the network service switches the kernel (`ultar-netd` `ipv6.rs`).
+    ("network.ipv6", "netd"),
+    // The Wi-Fi card may be an access point of the hotspot (`ultar-netd` `hotspot/air.rs`).
+    ("developer.wifi_hotspot", "netd"),
+    // A connection moves on to a better access point of its network (`ultar-netd` `wifi/roam.rs`).
+    ("developer.wifi_roaming", "netd"),
+    // The Wi-Fi card saves power, keeps to the rules of the country (`ultar-netd` `wifi/care.rs`).
+    ("developer.wifi_power_save", "netd"),
+    ("developer.wifi_country", "netd"),
+    // The energy mode: the power service puts the profile in effect into `power.state` (the
+    // network service weighs its ways with it) and has init tell the kernel what the
+    // processor's cores prefer. At a low battery it saves by itself.
+    ("power.mode", "powerd + init + netd + shell"),
+    ("power.auto_saver.enabled", "powerd + shell"),
+    ("power.auto_saver.percent", "powerd"),
+    // The notification service decides for each notification how it is shown and whether it is
+    // heard (`ultar-notifyd` `rules.rs`), "do not disturb" by hand and by the clock included;
+    // the shells and the lock screens follow what it says.
+    ("notifications.do_not_disturb", "notifyd + shell"),
+    ("notifications.dnd_schedule.enabled", "notifyd"),
+    ("notifications.dnd_schedule.start", "notifyd"),
+    ("notifications.dnd_schedule.end", "notifyd"),
+    ("notifications.lock_screen.show", "notifyd + lock"),
+    ("notifications.lock_screen.show_content", "notifyd + lock"),
+    // for each app on its own page ([`crate::view::notify_app`]), never as a row of the panel
+    ("notifications.app.<id>.enabled", "notifyd"),
+    ("notifications.app.<id>.banner", "notifyd + shell"),
+    ("notifications.app.<id>.sound", "notifyd"),
+    ("notifications.app.<id>.lock_screen", "notifyd + lock"),
+    ("notifications.app.<id>.important", "notifyd"),
     // The phone shell follows the location switch (the desktop has no location source).
     ("privacy.location", "phone shell"),
     // the camera service: off, no app gets pictures and `camera.prepare` says there is no
@@ -156,6 +221,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("assistant.see_screen", "agentd"),
     // the helper's figure over every window (HL-1)
     ("assistant.figure", "shell"),
+    ("assistant.glow", "shell"),
+    ("assistant.suggest", "agentd"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),
     ("assistant.reach.settings", "agentd"),
@@ -174,8 +241,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("pointer.natural_scroll", "compositor"),
     // displayd passes these to the compositor too (`Request::ConfigurePointer`): the
     // button swap, the acceleration profile, the cursor size (a large pointer forces at
-    // least `large`) and the double-click time, which the shell and this window follow
-    // in their own widgets as well.
+    // least `large`) and the double-click time, which the shell and every window follow
+    // in their own widgets as well (`Request::ConfigureAppEase`).
     ("pointer.primary_button", "compositor"),
     ("pointer.acceleration", "compositor"),
     ("pointer.size", "compositor"),
@@ -201,6 +268,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("accessibility.bounce_keys", "compositor"),
     ("accessibility.mouse_keys", "compositor"),
     ("keyboard.compose_key", "compositor"),
+    // A resting pointer clicks (`Request::ConfigureDwell`).
+    ("accessibility.dwell_click", "displayd + compositor"),
     // displayd passes these to the compositor too (`Request::ConfigureKeyboard`): the keys
     // that switch the input language and whether every window keeps its own.
     ("keyboard.switch_shortcut", "compositor"),
@@ -208,7 +277,8 @@ pub const WIRED: &[(&str, &str)] = &[
     // The shell gives the compositor the input languages of the Keyboard page (they win
     // over the region's layouts when there are any); the sign-in reads the same list.
     ("keyboard.input_languages", "shell"),
-    // The shell (bar, sheets, lock screen) and this window follow these.
+    // The shell (bar, sheets, lock screen), this window and every app window follow these
+    // (displayd: `Request::ConfigureAppLook` and `ConfigureAppEase`).
     ("accessibility.large_text", "shell"),
     ("accessibility.high_contrast", "shell"),
     ("accessibility.reduce_motion", "shell"),
@@ -217,6 +287,41 @@ pub const WIRED: &[(&str, &str)] = &[
     // button in the quick settings that opens this page (show_in_bar).
     ("accessibility.visual_alert", "shell"),
     ("accessibility.show_in_bar", "shell"),
+    // The screen reader reads whatever has the keys, at this speed.
+    ("accessibility.screen_reader", "reader"),
+    ("accessibility.reader_rate", "reader"),
+    // Videos show their captions by themselves (the launcher tells the media player).
+    ("accessibility.captions", "launcher + media"),
+    // The files opened lately: the shell's search and start surface, the start page of Files, the
+    // PDF reader's list. Off forgets them.
+    ("privacy.file_history", "shell + launcher + files + pdf"),
+    ("privacy.clipboard_history", "shell"),
+    // The provider of time stamps for digital signatures: the signing service asks it for each
+    // signature the person makes in the PDF reader.
+    ("privacy.time_stamp", "docsignd + stampd"),
+    ("bar.displays", "shell"),
+    // the profile of each display (`display.<id>.color_profile`) is used or not
+    ("colour.management", "displayd + compositor"),
+    // The arrangement of the displays, each one's picture, the night light; the compositor puts
+    // the windows back on a display that comes again (`state/homes.rs`).
+    ("display.mode", "displayd"),
+    ("display.mirror_displays", "displayd"),
+    ("display.single_display", "displayd"),
+    ("display.primary", "displayd"),
+    ("display.<id>.position_x", "displayd"),
+    ("display.<id>.position_y", "displayd"),
+    ("display.<id>.resolution", "displayd"),
+    ("display.<id>.scale", "displayd"),
+    ("display.<id>.refresh_rate", "displayd"),
+    ("display.<id>.orientation", "displayd"),
+    ("display.<id>.color_profile", "displayd + compositor"),
+    ("display.<id>.brightness", "displayd + compositor"),
+    ("display.night_light.enabled", "displayd + shell"),
+    ("display.night_light.schedule", "displayd"),
+    ("display.night_light.start", "displayd"),
+    ("display.night_light.end", "displayd"),
+    ("display.night_light.temperature", "displayd"),
+    ("display.remember_window_positions", "displayd + compositor"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.
@@ -263,12 +368,28 @@ pub const WIRED: &[(&str, &str)] = &[
     ("apps.removable_media", "shell"),
     // The volume service (ultar-volumed) follows these: it warns once when the data
     // partition runs low and offers a drive with a "Mount" button when automount is off.
+    // when the files are backed up by themselves (the app Backup's background program)
+    ("backup.enabled", "ultar-backup"),
+    ("backup.schedule", "ultar-backup"),
+    ("backup.time", "ultar-backup"),
+    ("backup.keep_versions", "ultar-backup"),
     ("storage.low_space_percent", "volumed"),
     ("storage.automount", "volumed"),
     // The launcher owns the person's file areas and cleans their downloads folder once a
     // day (the volume service handles untrusted USB file systems and must not reach them).
     ("storage.clean_downloads", "launcher"),
     ("storage.clean_downloads_days", "launcher"),
+    // the trash and the caches of the apps that do not run, the same way (`autoclean.rs`)
+    ("privacy.auto_clean.trash", "launcher"),
+    ("privacy.auto_clean.temp", "launcher"),
+    ("privacy.auto_clean.after_days", "launcher"),
+    // The print dialog starts with the printer, the sides and the colour; the printer hears the
+    // paper and the quality (`ultar-print` `wishes.rs`).
+    ("printers.default", "printd + print dialog"),
+    ("printers.duplex", "printd + print dialog"),
+    ("printers.greyscale", "printd + print dialog"),
+    ("printers.paper", "printd"),
+    ("printers.quality", "printd"),
     // The lock screen (ultar-lock) follows these: the user list at the sign-in,
     // automatic sign-in at a fresh start, the parental time window (the session
     // service ends open sessions at its end), and the emergency panel on the cover
@@ -289,9 +410,27 @@ pub const WIRED: &[(&str, &str)] = &[
     (SHOW_PLANNED, "settings"),
 ];
 
-/// `true` when changing `key` of `panel` has an effect in this version.
+/// Choices of a row that takes effect which nothing follows yet: they are not offered.
+const WAITING: &[(&str, &str)] = &[(ultar_look::keys::WALLPAPER_MODE, "slideshow")];
+
+/// Leaves out of `panels` the choices nothing follows ([`WAITING`]).
+pub fn offer_what_works(panels: &mut [PanelInfo]) {
+    for item in panels.iter_mut().flat_map(|p| p.items.iter_mut()) {
+        let key = item.key.clone();
+        if let ItemKind::Choice { choices } = &mut item.kind {
+            choices.retain(|c| !WAITING.contains(&(key.as_str(), c.id.as_str())));
+        }
+    }
+}
+
+/// `true` when changing `key` of `panel` has an effect in this version. (`display.<id>.scale` is
+/// the scale of every display.)
 pub fn takes_effect(panel: &str, key: &str) -> bool {
-    !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| *wired == key)
+    let named = |wired: &str| match wired.split_once("<id>") {
+        Some((before, after)) => key.starts_with(before) && key.ends_with(after),
+        None => key == wired,
+    };
+    !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| named(wired))
 }
 
 /// Whether the developer option [`SHOW_PLANNED`] is on in the listed `panels`.
@@ -309,200 +448,11 @@ pub fn shown_rows(panel: &PanelInfo, planned: bool) -> Vec<(usize, &ItemInfo)> {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, i)| !i.template)
+        .filter(|(_, i)| !i.template && !i.key.starts_with(PER_APP))
         .filter(|(_, i)| planned || takes_effect(&panel.id, &i.key))
         .collect()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The panel of a key: its first word (`pointer` for the mouse page), with the panels
-    /// whose id differs from the words of their keys.
-    fn panel(key: &str) -> &str {
-        match key.split('.').next().unwrap_or_default() {
-            "datetime" => "date_time",
-            "bar" | "dock" | "desktop" => "desktop_bar",
-            "workspaces" => "windows",
-            "developer" => "sharing",
-            word => word,
-        }
-    }
-
-    #[test]
-    fn old_panels_are_untouched_and_wired_keys_belong_to_checked_panels() {
-        // The ten panels of the first seed are followed as before.
-        assert!(takes_effect("power", "power.mode"));
-        for (key, _) in WIRED {
-            assert!(CHECKED_PANELS.contains(&panel(key)), "{key}");
-            assert!(takes_effect(panel(key), key), "{key}");
-        }
-    }
-
-    /// Settings of the checked panels whose service follows them.
-    const TAKING_EFFECT: &[&str] = &[
-        "pointer.speed",
-        "pointer.primary_button",
-        "pointer.acceleration",
-        "pointer.size",
-        "accessibility.large_pointer",
-        "accessibility.double_click_ms",
-        "accessibility.high_contrast",
-        "accessibility.reduce_motion",
-        // the keyboard helpers reach the compositor's key input path
-        "accessibility.sticky_keys",
-        "accessibility.slow_keys",
-        "accessibility.bounce_keys",
-        "accessibility.mouse_keys",
-        // the accessibility view: magnifier and colour filter in the compositor,
-        // the visual alert and the bar button in the shell
-        "accessibility.zoom",
-        "accessibility.zoom_percent",
-        "accessibility.colour_filter",
-        "accessibility.mono_audio",
-        "accessibility.visual_alert",
-        "accessibility.show_in_bar",
-        "keyboard.repeat.delay_ms",
-        "keyboard.compose_key",
-        // the on-screen keyboard
-        "keyboard.on_screen",
-        "keyboard.suggestions",
-        "keyboard.autocorrect",
-        "accessibility.on_screen_keyboard",
-        "search.source.apps",
-        "search.source.characters",
-        "search.source.store",
-        "search.source.files",
-        "search.history",
-        // the Store installs app updates by itself
-        "updates.auto_apps",
-        "updates.auto_system",
-        "updates.window.from",
-        "updates.window.until",
-        "updates.channel",
-        "updates.metered",
-        "updates.offline_usb",
-        "updates.notify",
-        "apps.default.web",
-        "apps.default.documents",
-        "apps.removable_media",
-        "apps.autostart",
-        // volumed: low-space warning and automount; the launcher: the downloads clean-up
-        "storage.low_space_percent",
-        "storage.automount",
-        "storage.clean_downloads",
-        "storage.clean_downloads_days",
-        // the lock screen, the account, session and call services and this app
-        "users.list_on_login",
-        "users.new_kind",
-        "users.parental",
-        "users.parental.from",
-        "users.parental.until",
-        "emergency.on_lock_screen",
-        "emergency.contact_name",
-        "emergency.contact_phone",
-        "emergency.medical",
-        "emergency.number",
-        "emergency.sos_light",
-    ];
-
-    #[test]
-    fn these_settings_take_effect() {
-        for key in TAKING_EFFECT {
-            assert!(takes_effect(panel(key), key), "{key}");
-        }
-    }
-
-    #[test]
-    fn these_still_wait_and_say_so() {
-        for key in [
-            "sharing.files",
-            "sharing.screen",
-            "printers.paper",
-            // an input layer that tells touchpads apart
-            "pointer.touchpad.gestures",
-            "pointer.touchpad.tap_to_click",
-            "pointer.touchpad.natural_scroll",
-            // a pointer helper that is not built yet; no screen reader yet
-            "accessibility.dwell_click",
-            "accessibility.screen_reader",
-            // no FITRIM in the kernel; the updater keeps no superseded images
-            "storage.trim",
-            "storage.clean_old_updates",
-            // per-user desktops (review S-1); the power and volume keys reach no handler
-            "users.guest",
-            // replaced by the per-user switch of the Users page (account service), which took
-            // the old value over once
-            "users.auto_login",
-            "emergency.power_presses",
-            "emergency.key_escape",
-        ] {
-            assert!(!takes_effect(panel(key), key), "{key}");
-        }
-    }
-
-    #[test]
-    fn the_first_panels_say_which_rows_take_effect() {
-        for key in [
-            "region.language",
-            "appearance.theme",
-            "appearance.accent_color",
-            "appearance.font_size",
-            "datetime.timezone.name",
-            "datetime.clock_format",
-            "bar.clock.show_hijri",
-            "bar.icon_alignment",
-            "bar.autohide",
-            "dock.size",
-            "region.format.date",
-            "power.show_battery_percent",
-            "notifications.do_not_disturb",
-            "desktop.icons.enabled",
-            "desktop.icons.size",
-            "desktop.icons.start_corner",
-            "desktop.metrics.enabled",
-        ] {
-            assert!(takes_effect(panel(key), key), "{key}");
-        }
-        // nothing follows these yet: the row says so instead of only storing a value
-        for key in [
-            // one system picture, no bounded picture loader in the shell; no single meaning
-            "appearance.wallpaper.picture",
-            "appearance.wallpaper.custom_path",
-            "appearance.icon_size",
-            "region.format.numbers",
-            "power.lid_action",
-            "windows.snap_suggest",
-            "workspaces.count",
-            "notifications.dnd_schedule.enabled",
-            "dock.position",
-            "datetime.timezone.automatic",
-        ] {
-            assert!(!takes_effect(panel(key), key), "{key}");
-        }
-        // the displays and the account are followed as a whole
-        assert!(takes_effect("display", "display.night_light.schedule"));
-        assert!(takes_effect("account", "account.server"));
-        // the global camera switch has its consumer since 21.12.2026 (OFFEN-PLAN 11.12)
-        assert!(takes_effect("privacy", "privacy.camera"));
-        assert!(takes_effect("privacy", "privacy.microphone"));
-        // no service hands sensors to apps
-        assert!(!takes_effect("privacy", "privacy.sensors"));
-    }
-
-    #[test]
-    fn the_assistant_and_keyboard_pages_have_their_consumers() {
-        assert!(takes_effect("keyboard", "keyboard.switch_shortcut"));
-        assert!(takes_effect("keyboard", "keyboard.per_window"));
-        assert!(takes_effect("keyboard", "keyboard.input_languages"));
-        assert!(takes_effect("assistant", "assistant.model"));
-        assert!(takes_effect("assistant", "assistant.see_screen"));
-        assert!(takes_effect("assistant", "assistant.check_links"));
-        assert!(takes_effect("assistant", "assistant.model_place"));
-        // No speech component yet.
-        assert!(!takes_effect("assistant", "assistant.voice"));
-        assert!(!takes_effect("assistant", "assistant.wake_word"));
-        assert!(!takes_effect("assistant", "assistant.wake_phrase"));
-    }
-}
+#[path = "wired_tests.rs"]
+mod tests;

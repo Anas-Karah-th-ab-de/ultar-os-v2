@@ -68,6 +68,16 @@ pub const TRANSCONF_ENABLE: u32 = 1 << 31;
 pub const TRANSCONF_STATE: u32 = 1 << 30;
 /// `PIPE_MISC` (pipe block 0x70030).
 pub const PIPE_MISC: u32 = 0x30;
+/// `PIPE_MISC` for a picture sent with `bpc` bits per colour: with 6 the pipe spreads what is lost over neighbours.
+pub const fn pipe_misc(bpc: u8) -> u32 {
+    const SIX: u32 = 2 << 5;
+    const DITHER: u32 = 1 << 4;
+    if bpc == 6 {
+        SIX | DITHER
+    } else {
+        0
+    }
+}
 /// `PIPEDSL`: current scan line in 12:0 (pipe block 0x70000).
 pub const PIPEDSL: u32 = 0x00;
 /// `PIPE_FRMCOUNT`: 32-bit frame counter (pipe block 0x70040).

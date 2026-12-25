@@ -12,6 +12,7 @@ use ultar_surface::proto::{ShellWindow, WindowState, ALL_WORKSPACES};
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -52,7 +53,7 @@ pub fn build(d: &Desktop, look: Look, area: Size, tr: &Translator) -> Result<Vie
 /// Largest copy of a window the overview asks for, in pixels.
 pub const THUMB_MAX: (u16, u16) = (512, 384);
 /// Most workspaces shown (the compositor's limit).
-const MAX_WORKSPACES: u8 = ultar_surface::proto::MAX_WORKSPACES as u8;
+pub(crate) const MAX_WORKSPACES: u8 = ultar_surface::proto::MAX_WORKSPACES as u8;
 
 /// The windows the overview shows: those of the shown workspace (and those on all), not
 /// minimised, at most [`MAX_PREVIEWS`].
@@ -105,6 +106,9 @@ fn strip(view: &mut View, root: NodeId, d: &Desktop) -> Result<(), UiError> {
         );
         let id = view.ui.add(row, card)?;
         view.mark(id, Target::Workspace(u32::from(i)));
+    }
+    if d.prefs.workspaces_fixed {
+        return Ok(());
     }
     // "New workspace": only while the compositor can add one (and knows workspaces).
     let new = Brick::new(
@@ -270,9 +274,9 @@ fn file_item(file: &crate::model::file_search::FoundFile, tr: &Translator) -> Li
     let mut place = tr.t(&file.area_key()).into_owned();
     for folder in &file.folders {
         place.push_str(" › ");
-        place.push_str(folder);
+        place.push_str(&plain_name(folder));
     }
-    ListItem::new(Label::data(&file.name))
+    ListItem::new(Label::name(&file.name))
         .icon(crate::model::desk_files::icon(&kind))
         .sublabel(Label::data(&place))
 }
@@ -292,7 +296,7 @@ fn history_item(record: &crate::model::history::Record, d: &Desktop, tr: &Transl
         }
         Record::Setting(panel) => Label::key(format!("desk.search.panel.{panel}")),
         Record::File(_, name) => {
-            return ListItem::new(Label::data(name))
+            return ListItem::new(Label::name(name))
                 .icon(IconId::KindText)
                 .sublabel(Label::key("desk.ov.group.files"));
         }

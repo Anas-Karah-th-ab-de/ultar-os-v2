@@ -8,7 +8,8 @@ pub use error::ClientError;
 pub use window::{Window, WindowConfig};
 
 use crate::proto::{
-    BufferId, Event, OutputInfo, Request, Rights, SurfaceId, Transport, PROTOCOL_VERSION,
+    BufferId, Event, OutputInfo, Request, Rights, SurfaceId, Transport, CLIENT_VERSION,
+    PROTOCOL_VERSION,
 };
 use crate::wire::FrameReader;
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
@@ -41,6 +42,8 @@ pub struct Client {
     next_id: u32,
     scratch: Vec<u8>,
     activation: Option<u64>,
+    /// The compositor asks for operating trees (`Rights::TREES` in its `Welcome`).
+    trees: bool,
 }
 
 impl Client {
@@ -88,9 +91,10 @@ impl Client {
                 .ok()
                 .and_then(|v| v.trim().parse().ok())
                 .filter(|&t: &u64| t != 0),
+            trees: false,
         };
         client.send(&Request::Hello {
-            version: PROTOCOL_VERSION,
+            version: CLIENT_VERSION,
             app_id: app_id.to_owned(),
             shared_memory,
         })?;
@@ -108,7 +112,8 @@ impl Client {
                         return Err(ClientError::Version(version));
                     }
                     client.transport = transport;
-                    client.rights = rights;
+                    client.rights = rights.intersect(Rights::ALL);
+                    client.trees = rights.contains(Rights::TREES);
                     client.max_buffer_bytes = max_buffer_bytes;
                     return Ok(client);
                 }
@@ -131,6 +136,28 @@ impl Client {
         self.send(&Request::RequestActivation { serial })
     }
 
+    /// An activation token for the user action with `serial`: asks and waits up to `wait` for the
+    /// answer, every other event keeps its place in the queue. `None`: refused (the action is too
+    /// old, or it bought its token already), or no answer in time.
+    pub fn activation(&mut self, serial: u32, wait: Duration) -> Result<Option<u64>, ClientError> {
+        self.request_activation(serial)?;
+        let until = Instant::now() + wait;
+        loop {
+            let remaining = until.saturating_duration_since(Instant::now());
+            let Some(event) = self.read_event(Some(remaining))? else {
+                return Ok(None);
+            };
+            if let Event::ActivationToken { token } = event {
+                return Ok(Some(token).filter(|t| *t != 0));
+            }
+            self.queue.push_back(event);
+            // events without end are no answer either
+            if remaining.is_zero() {
+                return Ok(None);
+            }
+        }
+    }
+
     /// How pixels travel to the compositor.
     pub fn transport(&self) -> Transport {
         self.transport
@@ -139,6 +166,16 @@ impl Client {
     /// Rights the compositor granted.
     pub fn rights(&self) -> Rights {
         self.rights
+    }
+
+    /// Says that this client answers the questions for the operating trees of its surfaces
+    /// (`proto::tree`: every program with a widget tree does, `ui::tree::TreeTeller`). An
+    /// older compositor does not know the request: it is not sent then.
+    pub fn tell_trees(&mut self) -> Result<(), ClientError> {
+        if !self.trees {
+            return Ok(());
+        }
+        self.send(&Request::Tree(crate::proto::TreeRequest::Tell))
     }
 
     /// Memory the compositor lets this client use for buffers.
@@ -250,6 +287,10 @@ impl Client {
         let deadline = timeout.map(|t| Instant::now() + t);
         loop {
             if let Some((opcode, body)) = self.reader.next_frame()? {
+                if opcode > Event::LAST {
+                    // An installed app under a later system: what it does not know is not for it.
+                    continue;
+                }
                 let event = Event::decode(opcode, &body)?;
                 if let Event::Ping { serial } = event {
                     // The app's loop is alive (it reads events): answer.
@@ -309,5 +350,39 @@ fn wait(
             Err(rustix::io::Errno::INTR) => continue,
             Err(e) => return Err(ClientError::Io(e.raw_os_error())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proto::PASSES_OVER;
+    use crate::wire::Writer;
+
+    /// An installed app under a later system, whose compositor sends what the app's library does
+    /// not know: it goes on, and its greeting has said that it does.
+    #[test]
+    fn a_later_event_is_passed_over_and_the_greeting_says_so() {
+        let (ours, mut peer) = UnixStream::pair().unwrap();
+        let welcome = Event::Welcome {
+            version: PROTOCOL_VERSION,
+            transport: Transport::Inline,
+            rights: Rights::NONE,
+            max_buffer_bytes: 1 << 20,
+        };
+        let later = Writer::new(Event::LAST + 1).finish().unwrap();
+        let known = Event::SessionLocked { locked: true };
+        for frame in [welcome.encode().unwrap(), later, known.encode().unwrap()] {
+            peer.write_all(&frame).unwrap();
+        }
+        let mut client = Client::with_stream(ours, "test").unwrap();
+        assert_eq!(client.next_event(None).unwrap(), Some(known));
+        let mut buf = [0u8; 256];
+        let n = peer.read(&mut buf).unwrap();
+        let mut reader = FrameReader::new();
+        reader.push(&buf[..n]);
+        let (opcode, body) = reader.next_frame().unwrap().unwrap();
+        let hello = Request::decode(opcode, &body).unwrap();
+        assert!(matches!(hello, Request::Hello { version, .. } if version >= PASSES_OVER));
     }
 }

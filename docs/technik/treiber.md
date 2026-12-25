@@ -1,0 +1,188 @@
+# Treiber
+
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Treiberentwickler, Sicherheitsprüfer
+
+## Zweck
+
+Ein Treiber verarbeitet Daten fremder Hardware. Ein Fehler darin soll nur dieses Gerät betreffen, nicht den Kern.
+
+## Zwei Bauweisen
+
+| | Kerntreiber | Treiberprozess |
+|---|---|---|
+| Ort | `kernel/ultar-kern/src/drivers/`, Logik in `drivers/kernel/` | `system/services/ultar-*treiber` |
+| Fehler | hält schlimmstenfalls den Kern an | Prozess endet, Gerät wird zurückgesetzt, Neustart |
+| Zugriff | alles im Kern | ein Gerät über `/dev/ultar/pci` |
+| Ziel | nur, was zum Start nötig ist | alles andere |
+
+## Der Geräte-Handle
+
+- Öffnen verlangt das Recht `device_handle` und ein Gerätefenster mit den erlaubten Kennungen (`geraete` in der Dienstdatei).
+- DMA-Puffer liegen nur in der eigenen IOMMU-Domäne. Ohne IOMMU und Interrupt-Umleitung verweigert der Kern den Handle.
+- Register sind abbildbar, nie ausführbar; der Konfigurationsraum ist fast nur lesbar.
+- Endet der Prozess, schaltet der Kern das Gerät ab, setzt es zurück und nimmt die Puffer zurück.
+
+Welche Geräte außerhalb des Kerns laufen, legen `drivers::USER_MODE` und die Datei `\ultar\treiberprozess` auf der Startpartition fest.
+Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel nicht mehr frei.
+
+Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
+Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
+Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur noch 0,1 Sekunden Zeit: Ein stummer Hub oder eine stumme
+Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
+
+## Was ein präpariertes Gerät nicht mehr kann
+
+Ein Gerät kann alles behaupten, und mancher Code liest es, bevor die Person gefragt wird. Diese Grenzen gelten seit dem 25.12.2026:
+
+| Das Gerät … | Der Kern … | Befund |
+|---|---|---|
+| nennt sich im Absender wie ein anderes, etwa wie die Systemplatte | lässt jeden PCIe-Anschluss den Absender prüfen (ACS). Ein Anschluss ohne diese Fähigkeit prüft nicht | N-60 |
+| meldet einen Fehler im Namen eines anderen | bezieht ihn nur auf Geräte hinter demselben Anschluss | N-61 |
+| antwortet auf eine USB-Anfrage erst nach der Frist | hat die Anfrage beim Controller schon zurückgenommen, bevor er ihren Speicher freigab | N-75 |
+| schweigt oder nennt Hunderte Anschlüsse (USB) | wartet nach drei Anfragen ohne Antwort nur noch 0,1 s je weiterer | N-73, N-77 |
+| schickt endlos Steckmeldungen oder antwortet immer kurz vor der Frist (USB4) | hält höchstens 64 Meldungen und gibt es nach 20 s auf | N-71, N-79 |
+| nennt Blöcke unter 512 Byte, eine zu kurze Konfiguration oder einen leeren Kennspeicher | nimmt es nicht an | N-57, N-66, N-67 |
+| schickt einen Funkrahmen, der kürzer ist als sein Kopf | verwirft ihn | N-65 |
+
+Beleg: Tore STICK-WECHSEL und PCI-HOTPLUG in QEMU/KVM, Tests der Kisten unter Linux; am Gerät offen. Was auf einem präparierten Datenträger steht:
+[Laufwerke](laufwerke.md).
+
+## Einen Treiber aus dem Kern nehmen
+
+Umgezogen wird je Klasse: `netz wlan ton usb usb4 npu anzeige zufall`.
+
+| Regel | Stelle |
+|---|---|
+| Ab Werk gilt `AB_WERK`, heute leer. Die Schalterdatei ersetzt es ganz, das Wort `kern` holt alles zurück. | `drivers/kernel/ringe/src/prozess.rs` |
+| Hat 60 s nach dem Start nie ein Prozess mit dem Gerät gearbeitet, nimmt es der Kerntreiber. Danach nie mehr, sonst wäre ein Absturz der Weg zurück in den Kern. | `devices/rueckfall.rs` |
+| Tut ein Prozess 30 s nichts, obwohl etwas wartet, wird er beendet und neu gestartet. | `svcdev/pci/haenger.rs` |
+| Antwortet der Treiber einer Platte nicht, kostet das die Frist von 10 s einmal, nicht je Auftrag. Den der Startplatte beendet der Kern, der bereitstehende Ersatz übernimmt den Auftrag. | `svcdev/pci/block.rs`, `proc/carried.rs` |
+
+In `AB_WERK` kommt eine Klasse erst nach dem Lauf am Gerät: `geraet-treiberprozess.sh an "<klasse>"`, Neustart, `pruefen`, 24 Stunden Gebrauch.
+Zuerst `wlan`, dann `ton` (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar). Die Intel-Grafik bleibt im Kern: Ein Prozess
+hielte die Seitentabellen der Grafikeinheit und damit jedes Bild, und ohne Bild gibt es keinen sicheren Rückfall.
+[Ausführlich](../archiv/integration/treiber-sicherheit.md)
+
+## Anzeige und Ton
+
+Neue Teile der Intel-Anzeige sind aus, bis sie am Gerät belegt sind. `\ultar\intel-display-mehr` auf der Startpartition schaltet sie je Wort ein;
+belegt sind sie nur mit Rechner-Tests.
+
+| Wort | Wirkung |
+|---|---|
+| `ton` | Ton über HDMI und DisplayPort |
+| `licht` | Bildschirm eines Notebooks: Strom, Beleuchtung und Bild mit den Übertragungsraten, die er selbst nennt |
+| `sparen` | Bildschirme gehen ganz aus, die Anzeigeeinheit ruht und kommt mit dem Bild wieder |
+| `grafik` | die Grafikeinheit startet mit den Grundeinstellungen, die Intel empfiehlt |
+
+Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
+
+Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
+(QEMU, 25.12.2026).
+
+Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
+`ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
+der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
+
+## WLAN (Intel BE200)
+
+Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
+Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
+an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+
+Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
+
+| Schalter | Wirkung | Belegt mit |
+|---|---|---|
+| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Linux: `tools/geraet-netz/zugangspunkt-hwsim.py` (25.12.2026) |
+| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026) |
+| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Tests an der nachgebildeten Karte |
+| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Tests an der nachgebildeten Karte |
+
+802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
+dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
+
+## Kameras an USB
+
+`drivers/kernel/uvc` liest die Beschreibung und setzt die Bilder zusammen, `gen_xhci/uvc.rs` im Kern oder `ultar-usbtreiber` überträgt sie.
+MJPEG geht vor; YUY2 und NV12 packt der Kameradienst zu JPEG. Vor jeder Aushandlung wählt der Treiber Einstellung 0, obwohl sie schon gilt:
+Manche Kameras (Xbox Live Vision Cam, alles mit TinyUSB) lehnen sonst jede Anfrage ab. Beim Anhalten stoppt erst der Endpunkt samt seiner
+Schlange, dann erfährt es das Gerät; umgekehrt liefen Übertragungen ins Leere. Das Mikrofon der Kamera ist ein eigenes Tongerät und wird für
+Videos genommen. Beleg: QEMU/KVM mit dem Gerätepaket und einer durchgereichten echten Kamera, dem selbst gebauten
+[Prüfgerät](start-und-update.md#prüfen), 25.12.2026: Bild, Foto, Video mit Ton, Codes, dazu die Kamera nur mit unkomprimierten Bildern.
+
+## Bluetooth
+
+`ultar-btd` bringt seinen Stapel selbst mit (`src/stack`, ohne Ein- und Ausgabe, deshalb ohne Hardware prüfbar) und bedient Tastaturen und Mäuse,
+klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdialog bestätigt, bei LE nur mit Secure Connections.
+
+Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
+seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
+es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
+Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
+Suchen, beim Klick und beim Warten immer dasselbe Gerät. Kann ein Controller keine Adressen auflösen, kommt ein solches Gerät nicht von selbst
+wieder. Wer unter fester Adresse kommt, kann sich keine andere Kennung geben; nennt er seine eigene, gilt sein Schlüssel für spätere wechselnde Adressen.
+
+Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
+ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung
+„verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
+Die Liste beim Suchen ordnet nach der Funkstärke, mit der ein Gerät gefunden wurde, nicht nach der laufenden: Sonst tauschen die Zeilen mit jedem
+Funkpaket den Platz, und der Klick trifft das falsche Gerät (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar).
+Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
+zeigen, trennen, Aus- und Einschalten, wiederkommen unter wechselnden Adressen.
+
+## Einen Treiber bauen
+
+1. Gerätelogik als eigenes Crate ohne `unsafe` unter `drivers/kernel/<name>`, mit Tests auf dem Host.
+2. Jeden vom Gerät gemeldeten Index und jede Länge mit `ultar-ringe` prüfen.
+3. Jedes Warten auf Hardware bekommt eine Frist.
+4. Prozess in `system/services/` und Dienstdatei mit `rights = ["device_handle"]`, `geraete`, `netz = "aus"` anlegen.
+5. Manifest in `drivers/manifests/` ergänzen (Kennungen, Rückfall).
+6. Prüfskript mit Absturz, Hänger und DMA-Fehler schreiben (Vorbild `treiber-recovery.sh`).
+7. Tabelle in [HARDWARE.md](../HARDWARE.md) ergänzen.
+
+Vorlagen aus anderen Systemen nur mit verträglicher Lizenz und Eintrag in `drivers/kernel/THIRD-PARTY.md`. GPL-Code kommt nicht in den
+ausgelieferten Kern (`tools/release/check-kern-gpl.sh`).
+
+## Treiberpakete
+
+`.utr` ist ein signiertes Paket mit Manifest. `ultar-devd` wählt zur Laufzeit: probieren, prüfen, Rückfall, Fehlgeschlagenes sperren.
+Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
+
+## Bekannte Lücken
+
+| Lücke | Nummer |
+|---|---|
+| Ab Werk laufen nur Netzkarten als Prozess. Für jede weitere Klasse fehlt der Lauf am Gerät | OFFEN-PLAN 7.24 |
+| Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
+| Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
+| Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
+| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
+
+## Prüfen
+
+```bash
+tools/kern-test/pci-griff.sh          # Geräte-Handle, auch mit AMD-Vi
+tools/kern-test/iommu-fehler.sh       # DMA-Fehler
+tools/kern-test/treiber-recovery.sh   # Absturz, Hänger, Unsinn, Leck
+tools/kern-test/treiber-abbau.sh      # Treiber abmelden und wieder anmelden
+tools/kern-test/platten-fehler.sh     # Neustart nach Zeitablauf
+tools/kern-test/treiber-prozess.sh    # Schalter je Klasse, Rückfall, Neustart
+tools/kern-test/start-platte.sh       # Treiber der Startplatte: Absturz und Hänger
+tools/kern-test/pci-hotplug.sh        # Karten kommen und gehen
+tools/kern-test/netz-treiber.sh       # ebenso usb-, ton-, platten-, anzeige-treiber.sh
+tools/kern-test/geraet-treiber.sh     # am Gerät: Ton, Grafik, Firmware ablesen
+```
+
+## Vertiefung im Archiv
+
+[Geräte-Handle](../archiv/integration/pci-griff.md) · [IOMMU](../archiv/integration/iommu.md) ·
+[Sicherheitsmodell](../archiv/integration/treiber-sicherheit.md) · [Treiberstand je Gerät](../archiv/TREIBER-STAND.md) ·
+[WLAN](../archiv/integration/wlan.md) · [USB](../archiv/integration/usb-treiber.md) · [Ton](../archiv/integration/ton-treiber.md) ·
+[Platten](../archiv/integration/block-bruecke.md) · [Intel-Anzeige](../archiv/integration/intel-display.md) ·
+[Intel-Grafik](../archiv/integration/intel-gt.md) · [NPU](../archiv/integration/intel-npu.md) · [USB4](../archiv/integration/usb4.md)

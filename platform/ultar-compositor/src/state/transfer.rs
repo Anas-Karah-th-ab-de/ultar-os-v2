@@ -7,12 +7,15 @@
 //! focus; a drop can only be read by the client it was dropped on, once,
 //! within the transfer time limit.
 
+mod drag;
+
 use super::clipboard_bridge::PASSWORD_PURPOSE;
 use super::input::PointerGrab;
 use super::{ClientId, State, SurfaceKey};
-use crate::decor::Part;
 use std::collections::{HashMap, VecDeque};
-use ultar_surface::proto::{ErrorCode, Event, Request, Rights, SurfaceId, TransferId, MAX_MIME};
+use ultar_surface::proto::{
+    ErrorCode, Event, Request, Rights, SurfaceId, TransferId, CONFIDENTIAL_MIME, MAX_MIME,
+};
 
 /// One transfer in flight. Flow control is per transfer: the source is
 /// asked for each next chunk (`SendRequest`) only when the reader has
@@ -50,20 +53,29 @@ struct Selection {
     origin: Option<(ultar_surface::proto::ClipOrigin, u64)>,
 }
 
-/// A drop waiting to be read.
+/// The last drop.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Dropped {
     source: ClientId,
     target: ClientId,
+    /// The offered types; none: it was read, its time is over or its source is gone.
     mimes: Vec<String>,
     deadline: u64,
+}
+
+impl Dropped {
+    /// Takes the offer: there is nothing to read from now on.
+    fn spend(&mut self) -> Vec<String> {
+        self.deadline = u64::MAX;
+        std::mem::take(&mut self.mimes)
+    }
 }
 
 /// Clipboard owner, transfers, drag and drop.
 #[derive(Debug, Default)]
 pub struct Transfers {
     selection: Option<Selection>,
-    drag: Option<(ClientId, Vec<String>)>,
+    drag: Option<drag::Drag>,
     dropped: Option<Dropped>,
     active: HashMap<u32, Transfer>,
     next: u32,
@@ -87,6 +99,11 @@ impl Transfers {
     /// The current selection was offered on behalf of another device.
     pub(crate) fn selection_remote(&self) -> bool {
         self.selection.as_ref().is_some_and(|s| s.remote)
+    }
+
+    /// Something is on its way to `client`.
+    pub(crate) fn reads(&self, client: ClientId) -> bool {
+        self.active.values().any(|t| t.dest == client)
     }
 
     /// Who owns the current selection (provides its data).
@@ -136,20 +153,14 @@ impl Transfers {
         Some(ultar_surface::proto::ClipOrigin { age_s, ..origin })
     }
 
-    /// Forgets everything of a client; its transfers are cancelled.
-    pub fn client_gone(&mut self, client: ClientId) {
-        if self.selection.as_ref().is_some_and(|s| s.owner == client) {
-            self.selection = None;
-        }
-        if self.drag.as_ref().is_some_and(|d| d.0 == client) {
-            self.drag = None;
-        }
-        if self
-            .dropped
-            .as_ref()
-            .is_some_and(|d| d.source == client || d.target == client)
-        {
-            self.dropped = None;
+    /// Forgets everything of a client; its transfers are cancelled. `true`: what was on the
+    /// clipboard went with it, and it was no password.
+    pub fn client_gone(&mut self, client: ClientId) -> bool {
+        let went = self.selection.take_if(|s| s.owner == client);
+        let lost = went.is_some_and(|s| !s.confidential);
+        self.dropped = self.dropped.take().filter(|d| d.target != client);
+        if let Some(d) = self.dropped.as_mut().filter(|d| d.source == client) {
+            d.spend();
         }
         let gone: Vec<u32> = self
             .active
@@ -164,11 +175,7 @@ impl Transfers {
                 }
             }
         }
-    }
-
-    /// Ends a drag without a drop (the session was locked).
-    pub fn cancel_drag(&mut self) {
-        self.drag = None;
+        lost
     }
 
     /// Transfers whose destination must be told they ended.
@@ -189,8 +196,8 @@ impl Transfers {
                 self.cancelled.push((t.dest, TransferId(id)));
             }
         }
-        if self.dropped.as_ref().is_some_and(|d| d.deadline <= now) {
-            self.dropped = None;
+        if let Some(d) = self.dropped.as_mut().filter(|d| d.deadline <= now) {
+            d.spend();
         }
     }
 
@@ -200,12 +207,18 @@ impl Transfers {
             .values()
             .map(|t| t.deadline)
             .chain(self.dropped.iter().map(|d| d.deadline))
+            .filter(|&d| d != u64::MAX)
             .min()
+    }
+
+    /// The number the next transfer gets.
+    fn upcoming(&self) -> TransferId {
+        TransferId(self.next.wrapping_add(1).max(1))
     }
 
     /// A transfer number that is answered at once with `TransferCancelled` (nothing to read).
     pub(crate) fn empty(&mut self) -> TransferId {
-        self.next = self.next.wrapping_add(1).max(1);
+        self.next = self.upcoming().0;
         TransferId(self.next)
     }
 
@@ -216,7 +229,7 @@ impl Transfers {
         deadline: u64,
         limit: usize,
     ) -> TransferId {
-        self.next = self.next.wrapping_add(1).max(1);
+        self.next = self.upcoming().0;
         self.active.insert(
             self.next,
             Transfer {
@@ -236,7 +249,7 @@ impl Transfers {
 }
 
 impl State {
-    fn user_action(&self, client: ClientId, serial: u32) -> bool {
+    pub(super) fn user_action(&self, client: ClientId, serial: u32) -> bool {
         let max = self.config.limits.serial_ms;
         self.clients
             .get(&client)
@@ -264,7 +277,8 @@ impl State {
                 if !self.user_action(client, serial) || self.focused_client() != Some(client) {
                     return Err(ErrorCode::Permission);
                 }
-                let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE);
+                let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE)
+                    || mimes.iter().any(|m| m == CONFIDENTIAL_MIME);
                 let was_remote = self.transfers.selection_remote();
                 self.transfers
                     .set_selection(client, mimes.clone(), confidential, false);
@@ -280,7 +294,8 @@ impl State {
                         self.send(focus, Event::SelectionOrigin(None));
                     }
                 }
-                self.notify_bridge_selection(mimes, confidential);
+                self.notify_history(client, &mimes, confidential);
+                self.notify_bridge_selection(client, mimes, confidential);
                 Ok(())
             }
             Request::ReadSelection { serial, mime } => {
@@ -321,38 +336,18 @@ impl State {
             Request::BridgeSetSelection { mimes } => self.bridge_set_selection(client, mimes),
             Request::BridgeReadSelection { mime } => self.bridge_read_selection(client, mime),
             Request::BridgeSetOrigin(origin) => self.bridge_set_origin(client, origin),
+            Request::ClipboardPaste { serial } => self.clipboard_paste(client, serial),
             Request::SendData {
                 transfer,
                 data,
                 last,
             } => self.forward_data(client, transfer, data, last),
-            Request::StartDrag { serial, mimes } => {
-                let pressed_here = matches!(self.pointer.grab, Some(PointerGrab::Implicit(k)) if k.client == client);
-                if !self.user_action(client, serial) || !pressed_here || mimes.is_empty() {
-                    return Err(ErrorCode::Permission);
-                }
-                self.transfers.drag = Some((client, mimes));
-                self.pointer.grab = Some(PointerGrab::Drag(client));
+            Request::StartDrag { serial, mimes } => self.start_drag(client, serial, mimes),
+            Request::AcceptDrag { surface, accept } => {
+                self.accept_drag(client, surface, accept);
                 Ok(())
             }
-            Request::ReadDrop { mime } => {
-                let Some(d) = self
-                    .transfers
-                    .dropped
-                    .clone()
-                    .filter(|d| d.target == client)
-                else {
-                    return Err(ErrorCode::Permission);
-                };
-                self.transfers.dropped = None;
-                self.begin_transfer(
-                    d.source,
-                    client,
-                    &d.mimes,
-                    mime,
-                    self.config.limits.transfer.bytes,
-                )
-            }
+            Request::ReadDrop { mime } => self.read_drop(client, mime),
             _ => Err(ErrorCode::Malformed),
         }
     }
@@ -375,6 +370,22 @@ impl State {
             .is_none_or(|c| c.conn.pending() > limit)
     }
 
+    /// Whether `dest` may read `mime` of what is offered now.
+    fn can_transfer(
+        &self,
+        dest: ClientId,
+        offered: &[String],
+        mime: &str,
+    ) -> Result<(), ErrorCode> {
+        if mime.len() > MAX_MIME || !offered.iter().any(|m| m == mime) {
+            return Err(ErrorCode::UnknownObject);
+        }
+        if self.transfers.reads(dest) {
+            return Err(ErrorCode::Limit);
+        }
+        Ok(())
+    }
+
     pub(crate) fn begin_transfer(
         &mut self,
         source: ClientId,
@@ -383,12 +394,7 @@ impl State {
         mime: String,
         limit: usize,
     ) -> Result<(), ErrorCode> {
-        if mime.len() > MAX_MIME || !offered.contains(&mime) {
-            return Err(ErrorCode::UnknownObject);
-        }
-        if self.transfers.active.values().any(|t| t.dest == dest) {
-            return Err(ErrorCode::Limit);
-        }
+        self.can_transfer(dest, offered, &mime)?;
         let deadline = self.now + self.config.limits.transfer.ms;
         let id = self.transfers.start((source, dest), &mime, deadline, limit);
         self.send(source, Event::SendRequest { transfer: id, mime });
@@ -475,35 +481,6 @@ impl State {
         }
     }
 
-    /// The pointer was released during a drag: offer the data to the
-    /// surface under it.
-    pub(super) fn drop_on_pointer(&mut self, source: ClientId) {
-        let Some((_, mimes)) = self.transfers.drag.take() else {
-            return;
-        };
-        let Some((key, Part::Content, content)) = self.hit_test(self.pointer.x, self.pointer.y)
-        else {
-            return;
-        };
-        let x = ((self.pointer.x - f64::from(content.x)) * 256.0) as i32;
-        let y = ((self.pointer.y - f64::from(content.y)) * 256.0) as i32;
-        self.transfers.dropped = Some(Dropped {
-            source,
-            target: key.client,
-            mimes: mimes.clone(),
-            deadline: self.now + self.config.limits.transfer.ms,
-        });
-        self.send(
-            key.client,
-            Event::DropOffer {
-                surface: key.surface,
-                x,
-                y,
-                mimes,
-            },
-        );
-    }
-
     /// `Move`/`Resize` from a client (its own header area): only while the
     /// press with that serial is still held on that surface.
     pub(super) fn start_move_request(
@@ -568,8 +545,8 @@ mod tests {
         assert_eq!(t.next_deadline(), Some(50));
         t.expire(60);
         assert_eq!(t.take_cancelled(), vec![(4, TransferId(2))]);
-        t.client_gone(1);
-        assert!(t.selection_mimes().is_empty());
+        assert!(t.client_gone(1), "the clipboard was its own");
+        assert!(!t.client_gone(1) && t.selection_mimes().is_empty());
         assert_eq!(t.take_cancelled(), vec![(2, a)]);
         assert_eq!(t.next_deadline(), None);
     }

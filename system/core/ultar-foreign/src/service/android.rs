@@ -11,7 +11,7 @@ use ultar_bus::messages::foreign::{
     ANDROID_AVAILABLE, ANDROID_DENIED, ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK,
     ANDROID_UNAVAILABLE, ANDROID_WORDS,
 };
-use ultar_bus::messages::notify::{Body, Category, Dismiss, Post, Urgency};
+use ultar_bus::messages::notify::{Action, Body, Category, Dismiss, Post, Urgency, OPEN_APP};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, CALL_TIMEOUT_MS, MAX_APP_NAME};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, Text, TextArg};
 use ultar_service::log::{Level, Record};
@@ -125,10 +125,15 @@ impl ForeignService {
             return answer(request, ANDROID_ERROR);
         };
         match line {
-            Line::Ended => {
+            Line::Ended { memory } => {
                 self.once.retain(|(id, _)| id != &record.id);
                 self.withdraw_notes(&record.id, bus);
                 answer(request, ANDROID_OK);
+                if memory {
+                    let small = crate::memory::small_heap(&self.ctx.room);
+                    let post = crate::memory::used_up(&record.id, &record.name, small);
+                    let _ = bus.call(&post, NOTE_WAIT);
+                }
             }
             Line::Query(permission) => self.permission(request, &record, &permission, false, bus),
             Line::Ask(permission) => self.permission(request, &record, &permission, true, bus),
@@ -226,7 +231,11 @@ impl ForeignService {
             } else {
                 Body::Verbatim(text)
             },
-            actions: Vec::new(),
+            // the shell opens the app with it, and with that wakes it where it sleeps
+            actions: vec![Action {
+                id: OPEN_APP.to_owned(),
+                label: Text::key("foreign.android.open"),
+            }],
         };
         let Ok(reply) = bus.call(&post, NOTE_WAIT) else {
             return ANDROID_ERROR;
@@ -275,6 +284,7 @@ impl ForeignService {
         };
         let id = record.id.clone();
         self.asking.push(id.clone());
+        let asked = self.front.clone();
         // the request moves to the worker; a refused start drops it and the launcher's
         // call fails, which the app's runtime reads as a refusal
         let started = bus.later(move |client: &Client| {
@@ -285,6 +295,8 @@ impl ForeignService {
             Box::new(
                 move |s: &mut ForeignService, bus: &Bus<'_, ForeignService>| {
                     s.asking.retain(|a| a != &id);
+                    // (whoever is in front now may not be the one who was asked)
+                    let decision = decision.filter(|_| s.front == asked);
                     let granted = s.decided(&id, word, decision, bus);
                     let _ = request.reply(&AndroidLineReply {
                         answer: if granted {

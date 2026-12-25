@@ -204,16 +204,71 @@ const CONTENT_TYPES_BASE: &str = r#"<Default Extension="rels" ContentType="appli
 
 const DOC_RELS_BASE: &str = r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>"#;
 
-/// The content type of an image part by its file name.
-fn image_mime(name: &str) -> &'static str {
-    if name.to_ascii_lowercase().ends_with(".jpeg") | name.to_ascii_lowercase().ends_with(".jpg") {
-        "image/jpeg"
-    } else {
-        "image/png"
-    }
+/// The kinds of pictures Word puts into a document: file ending and content type.
+const PICTURES: [(&str, &str); 12] = [
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("gif", "image/gif"),
+    ("bmp", "image/bmp"),
+    ("tif", "image/tiff"),
+    ("tiff", "image/tiff"),
+    ("wmf", "image/x-wmf"),
+    ("emf", "image/x-emf"),
+    ("pict", "image/pict"),
+    ("svg", "image/svg+xml"),
+    ("webp", "image/webp"),
+];
+
+/// The ending of a file name, when it is one of a picture (`png` for every other name).
+fn picture_ending(name: &str) -> &'static str {
+    let ending = name.trim().rsplit('.').next().unwrap_or_default();
+    PICTURES
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(ending))
+        .map_or("png", |(known, _)| known)
 }
 
-fn content_types_xml(images: &[(String, Vec<u8>)]) -> String {
+/// The content type of an image part by its file name.
+fn image_mime(name: &str) -> &'static str {
+    let ending = picture_ending(name);
+    let kind = PICTURES.iter().find(|(known, _)| *known == ending);
+    kind.map_or("image/png", |(_, mime)| mime)
+}
+
+/// The picture parts of the package so far, each with its name.
+type Media<'a> = Vec<(String, &'a [u8])>;
+
+/// Puts the picture into the package and says which part it is, counted from 1. A picture shown
+/// twice is there once, and no two parts have the same name: a package with two could neither be
+/// written nor read. A name that would have to be escaped gives way to a plain one.
+fn add_picture<'a>(media: &mut Media<'a>, pic: &'a Picture) -> usize {
+    let (name, ending) = (pic.name.trim(), picture_ending(&pic.name));
+    let same =
+        |(there, bytes): &(String, &[u8])| *bytes == pic.bytes && picture_ending(there) == ending;
+    if let Some(at) = media.iter().position(same) {
+        return at + 1;
+    }
+    let taken = |name: &str| {
+        let mut names = media.iter().map(|(there, _)| there);
+        names.any(|there| there.eq_ignore_ascii_case(name))
+    };
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    let dotted = format!(".{ending}");
+    let keeps = name.len() > dotted.len()
+        && name.chars().all(plain)
+        && name.to_ascii_lowercase().ends_with(&dotted);
+    let name = if keeps && !taken(name) {
+        name.to_owned()
+    } else {
+        let mut numbered = (1..).map(|n| format!("image{n}.{ending}"));
+        numbered.find(|name| !taken(name)).unwrap_or_default()
+    };
+    media.push((name, &pic.bytes));
+    media.len()
+}
+
+fn content_types_xml(images: &Media) -> String {
     let mut s = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#,
@@ -229,7 +284,7 @@ fn content_types_xml(images: &[(String, Vec<u8>)]) -> String {
     s
 }
 
-fn doc_rels_xml(images: &[(String, Vec<u8>)]) -> String {
+fn doc_rels_xml(images: &Media) -> String {
     let mut s = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
@@ -252,9 +307,10 @@ fn picture_extent_emu(pic: &Picture) -> (i64, i64) {
     (cx.round() as i64, cy.round() as i64)
 }
 
-/// A paragraph that shows one picture (`w:drawing`).
-fn picture_xml(idx: u32, cx: i64, cy: i64) -> String {
-    let rid = format!("rIdImg{idx}");
+/// A paragraph that shows one picture (`w:drawing`): the picture number `idx` of the text,
+/// which is the part number `part`.
+fn picture_xml(idx: usize, part: usize, (cx, cy): (i64, i64)) -> String {
+    let rid = format!("rIdImg{part}");
     format!(
         r#"<w:p><w:r><w:drawing><wp:inline><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{idx}" name="Picture {idx}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{idx}" name="Picture {idx}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
     )
@@ -294,28 +350,25 @@ fn sect_xml(d: &Document) -> String {
 /// .docx schreiben
 pub fn write(d: &Document) -> Result<Vec<u8>, String> {
     let mut body = String::new();
-    let mut images: Vec<(String, Vec<u8>)> = Vec::new();
+    let (mut images, mut shown) = (Media::new(), 0);
     for b in &d.blocks {
         match b {
             Block::Para(p) => body.push_str(&para_xml(p)),
             Block::Table(t) => body.push_str(&table_xml(t)),
             Block::Picture(pic) => {
-                let idx = images.len() + 1;
-                let name = if pic.name.trim().is_empty() {
-                    format!("image{idx}.png")
-                } else {
-                    pic.name.trim().to_owned()
-                };
-                let (cx, cy) = picture_extent_emu(pic);
-                body.push_str(&picture_xml(idx as u32, cx, cy));
-                images.push((name.to_owned(), pic.bytes.clone()));
+                let part = add_picture(&mut images, pic);
+                shown += 1;
+                body.push_str(&picture_xml(shown, part, picture_extent_emu(pic)));
             }
         }
     }
+    // the text ends with a paragraph: its own last one, or an empty one behind a table
+    let ends = matches!(d.blocks.last(), Some(Block::Para(_) | Block::Picture(_)));
+    body.push_str(if ends { "" } else { "<w:p/>" });
     let sect = sect_xml(d);
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>{body}<w:p/>{sect}</w:body></w:document>"#
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>{body}{sect}</w:body></w:document>"#
     );
     let title = d
         .paras()
@@ -326,14 +379,10 @@ pub fn write(d: &Document) -> Result<Vec<u8>, String> {
     let app = app_xml("Writer");
     let rels = doc_rels_xml(&images);
     let types = content_types_xml(&images);
-    let mut parts: Vec<String> = Vec::new();
-    for (name, _) in &images {
-        parts.push(if name.starts_with("word/") {
-            name.clone()
-        } else {
-            format!("word/media/{name}")
-        });
-    }
+    let parts: Vec<String> = images
+        .iter()
+        .map(|(name, _)| format!("word/media/{name}"))
+        .collect();
     let mut files: Vec<(&str, &[u8])> = vec![
         ("[Content_Types].xml", types.as_bytes()),
         ("_rels/.rels", RELS.as_bytes()),
@@ -344,8 +393,8 @@ pub fn write(d: &Document) -> Result<Vec<u8>, String> {
         ("docProps/core.xml", core.as_bytes()),
         ("docProps/app.xml", app.as_bytes()),
     ];
-    for (i, (_, data)) in images.iter().enumerate() {
-        files.push((parts[i].as_str(), data.as_slice()));
+    for (part, (_, data)) in parts.iter().zip(&images) {
+        files.push((part, data));
     }
     zip_write(&files)
 }

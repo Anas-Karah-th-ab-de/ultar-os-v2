@@ -10,22 +10,27 @@
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
 //! the bundle of the box's full engine (WPE WebKit) is installed, that engine shows them; its
 //! host confines itself, because the kernel of the box gives no cell, and reaches the internet
-//! only through the browser's gate (docs/integration/wpe-engine.md). Either engine reaches only
+//! only through the browser's gate (docs/archiv/integration/wpe-engine.md). Either engine reaches only
 //! public addresses, never this device or the local network.
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::os::fd::BorrowedFd;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_web::app::{Browser, FilesApp, Paths};
+use ultar_ui::ui::Ui;
+use ultar_web::app::{Browser, BusFiles, FilesApp, Handoff, Paths};
 use ultar_web::engine::choice::{choose, Engine};
 use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
+use ultar_web::privacy::gate::{home::System, pages::Pages, sites::Sites, Gate, Socks};
+use ultar_web::window::Addresses;
 
 /// Where the engine bundle is installed.
 const BUNDLE: &str = "/usr/lib/ultar/web";
@@ -121,6 +126,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     // The Tor client lives in this process for the whole session, the engines reach it only
     // through its secret port.
     let mut tor = None;
+    let mut sites = Sites::default();
     let picked = choose(
         tor_wanted,
         || {
@@ -129,14 +135,22 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             tor = Some(client);
             Ok::<_, Box<dyn std::error::Error>>(url)
         },
-        |socks| start_box_engine(&a, &paths, socks),
+        |socks| {
+            let (engine, gate) = start_box_engine(&a, &paths, socks, lang)?;
+            sites = gate.sites();
+            Ok::<_, Box<dyn std::error::Error>>(engine)
+        },
         |route| Ok(ReaderEngine::new(lang, route)?.with_dpad(a.dpad)),
         &mut log,
     );
+    let way = Way {
+        sites,
+        tor: tor_wanted,
+    };
     let shown = match picked {
-        Engine::Full(engine) => show(engine, a, lang, paths),
-        Engine::Reader(engine) => show(engine, a, lang, paths),
-        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths),
+        Engine::Full(engine) => show(engine, a, lang, paths, way),
+        Engine::Reader(engine) => show(engine, a, lang, paths, way),
+        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths, way),
     };
     drop(tor);
     shown
@@ -151,8 +165,9 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
 fn start_box_engine(
     a: &Args,
     paths: &Paths,
-    socks: Option<ultar_web::privacy::gate::Socks>,
-) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
+    socks: Option<Socks>,
+    lang: Lang,
+) -> Result<(RemoteEngine, Gate), Box<dyn std::error::Error>> {
     let program = a
         .engine
         .clone()
@@ -164,7 +179,8 @@ fn start_box_engine(
     let engine_dir = paths.profile.join("engine");
     std::fs::create_dir_all(&engine_dir)?;
     // with Tor: the gate reaches every site through Tor's SOCKS port by name
-    let gate = ultar_web::privacy::gate::Gate::start_via(socks)?;
+    let pages = Pages::new(&ultar_web::catalog::translator(lang)?);
+    let gate = Gate::start_via(socks, pages)?;
     let mut agent = ultar_brand::release::Line::<160>::new();
     ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
     let config = HostConfig {
@@ -187,7 +203,30 @@ fn start_box_engine(
         direct: false,
         spatial: a.dpad,
     };
-    Ok(RemoteEngine::start(&config)?)
+    Ok((RemoteEngine::start(&config)?, gate))
+}
+
+/// What the window has to know of the engine's way out.
+struct Way {
+    /// What it did not reach.
+    sites: Sites,
+    /// It goes through Tor.
+    tor: bool,
+}
+
+fn empty_window(a: &Args, lang: Lang) -> Result<Ui, Box<dyn std::error::Error>> {
+    let theme = if a.light {
+        ThemeKind::Light
+    } else {
+        ThemeKind::Dark
+    };
+    let tr = ultar_web::catalog::translator(lang)?;
+    Ok(Ui::new(
+        PaintEnv::new(lang, theme).with_session(a.light),
+        InputMode::Pointer,
+        ultar_ui::Size::new(992.0, 584.0),
+        tr,
+    )?)
 }
 
 /// The browser window over `engine` until it is closed.
@@ -196,28 +235,27 @@ fn show<E: WebEngine>(
     a: Args,
     lang: Lang,
     paths: Paths,
+    way: Way,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let theme = if a.light {
-        ThemeKind::Light
-    } else {
-        ThemeKind::Dark
+    let ui = empty_window(&a, lang)?;
+    let bus = std::env::var_os("ULTAR_BUS_SOCKET").map(PathBuf::from);
+    let files: Box<dyn Handoff> = match &bus {
+        Some(socket) => Box::new(BusFiles::new(socket.clone())),
+        None => Box::new(FilesApp {
+            program: PathBuf::from("/usr/bin/ultar-files"),
+        }),
     };
-    let tr = ultar_web::catalog::translator(lang)?;
-    let ui = ultar_ui::ui::Ui::new(
-        PaintEnv::new(lang, theme).with_session(a.light),
-        InputMode::Pointer,
-        ultar_ui::Size::new(992.0, 584.0),
-        tr,
-    )?;
-    let files = Box::new(FilesApp {
-        program: PathBuf::from("/usr/bin/ultar-files"),
-    });
     // the TV image: arrows, OK and Back of a remote control operate the window too
-    let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
+    let browser = Browser::new(engine, ui, Some(paths), files)?;
+    let browser = browser.with_remote(a.dpad).with_sites(way.sites);
+    // an address in the home network is opened after a question. Through Tor only an address, no
+    // name: where a name leads would be asked past it
+    let mut browser = browser.with_home(Arc::new(System), !way.tor);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
-    if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
-        let socket = PathBuf::from(bus);
+    let mut addresses = None;
+    if let Some(socket) = bus {
+        addresses = follow(&socket);
         // a page's file field: the Files window chooses, the file comes open (launcher.pick)
         let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
         browser = browser
@@ -239,8 +277,29 @@ fn show<E: WebEngine>(
         .socket
         .unwrap_or_else(|| PathBuf::from(ultar_web::window::DEFAULT_SOCKET));
     let client = ultar_surface::client::Client::connect(&socket, ultar_web::window::APP_ID)?;
-    ultar_web::window::run(&mut browser, client)?;
+    ultar_web::window::run(&mut browser, client, addresses)?;
     Ok(())
+}
+
+/// Links other apps open while the browser runs: its profile belongs to one process, so they come
+/// to this one (manifest `[open] running`, OFFEN-PLAN 2.7).
+struct Links(ultar_pick::Openings);
+
+impl Addresses for Links {
+    fn fd(&self) -> BorrowedFd<'_> {
+        self.0.fd()
+    }
+    fn take(&mut self) -> Option<(String, Option<u64>)> {
+        let opening = self.0.take()?;
+        Some((opening.uri?, opening.activation_token))
+    }
+}
+
+fn follow(socket: &Path) -> Option<Box<dyn Addresses>> {
+    let options = ultar_bus::ClientOptions::named("browser");
+    let bus = ultar_bus::Client::connect(socket, options).ok()?;
+    let links = ultar_pick::Openings::follow(bus, "browser")?;
+    Some(Box::new(Links(links)))
 }
 
 fn main() -> ExitCode {

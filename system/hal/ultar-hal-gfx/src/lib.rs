@@ -26,7 +26,7 @@
 //! **Ultar kernel:** `memfd_create` with seals, shared mappings and
 //! `SCM_RIGHTS` exist since the compositor gap round K1–K13; on a kernel
 //! without them [`shm::probe`] reports false and the compositor falls back to
-//! pixels sent inline over the socket (see `docs/COMPOSITOR.md`, "Kernel gaps").
+//! pixels sent inline over the socket (see `docs/archiv/COMPOSITOR.md`, "Kernel gaps").
 
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -40,6 +40,7 @@ pub mod evdev;
 pub mod fbdev;
 mod fbgpu;
 pub mod fbinfo;
+mod fblight;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;

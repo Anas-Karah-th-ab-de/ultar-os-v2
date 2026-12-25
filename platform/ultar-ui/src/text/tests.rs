@@ -156,6 +156,51 @@ fn without_isolation_the_bidi_algorithm_reorders_number_groups() {
     assert_eq!(shown, "3840 × 2160");
 }
 
+/// The name of a file, a title: whoever chose it does not decide how it is read, nor how the
+/// question goes on in which it stands.
+#[test]
+fn a_strange_name_turns_nothing_round() {
+    let mut e = engine();
+    let mut shown = |name: &str| {
+        let text = format!("Open {} now?", isolate(name));
+        visual(&e.layout(&text, &en(), None))
+    };
+    assert_eq!(shown("Bild\u{202E}gpj.exe"), "Open Bildgpj.exe now?");
+    // parts in the order of the other direction, and an end that is not its own
+    let parts = "Bild\u{2067}\u{2066}.jpg\u{2069}\u{2066}.exe";
+    assert_eq!(shown(parts), "Open Bild.jpg.exe now?");
+    assert_eq!(shown("a\u{2069}\u{202E}b"), "Open ab now?");
+    // a text that was put together keeps the directions of its parts
+    let whole = format!("x {} \u{2066}y\u{2069}", isolate("ج 1"));
+    assert_eq!(isolate(&whole), format!("\u{2068}{whole}\u{2069}"));
+}
+
+/// A mark of direction turns nothing round itself, but it puts the parts of a name in another
+/// order: `exe.Bild.jpg` is a program. In a name it is seen.
+#[test]
+fn a_mark_nobody_sees_is_seen_in_a_name() {
+    let mut e = engine();
+    let mut shown = |name: &str| visual(&e.layout(&isolate(name), &en(), None));
+    for mark in ['\u{200F}', '\u{61C}'] {
+        let name = format!("{mark}Bild.jpg{mark}.exe");
+        assert_eq!(shown(&name), "exe.Bild.jpg");
+        assert_eq!(shown(&plain_name(&name)), "\u{FFFD}Bild.jpg\u{FFFD}.exe");
+    }
+    assert_eq!(plain_name("صورة\u{200E}.jpg"), "صورة\u{FFFD}.jpg");
+    assert_eq!(plain_name("a\u{202E}gpj.exe"), "a\u{FFFD}gpj.exe");
+    // the rest of the name would stand in a line of its own
+    assert_eq!(plain_name("Bild.jpg\n.exe"), "Bild.jpg\u{FFFD}.exe");
+    // a name without them is the same, with the joiners of Persian and of an emoji in it
+    for name in [
+        "صورة 1.jpg",
+        "می\u{200C}خواهم.txt",
+        "👩\u{200D}💻.png",
+        "a – b.txt",
+    ] {
+        assert!(matches!(plain_name(name), std::borrow::Cow::Borrowed(n) if n == name));
+    }
+}
+
 #[test]
 fn mixed_arabic_and_latin_runs() {
     let mut e = engine();
@@ -256,6 +301,22 @@ fn wraps_at_words_and_keeps_every_line_inside() {
     );
 }
 
+/// The widths of the letters are added up in the order of the text when a line is broken and in
+/// the order of the eye when it is measured: the two sums differ by a hair.
+#[test]
+fn a_text_stays_on_one_line_in_the_width_it_was_measured_with() {
+    let mut e = engine();
+    for (size, lang) in [(30.0, Lang::En), (17.0, Lang::Ar), (22.5, Lang::Ar)] {
+        let style = TextStyle::new(size, lang).with_overflow(Overflow::Wrap);
+        for number in ["٢١:١٤", "٠٢.١٢.٢٠٢٦", "976,20", "14:30", "7", "Ultar OS"] {
+            let text = format!("المبلغ {number} المبلغ رحلة");
+            let width = e.layout(&text, &style, None).width;
+            let lines = e.layout(&text, &style, Some(width)).lines.len();
+            assert_eq!(lines, 1, "{text} in {width}");
+        }
+    }
+}
+
 #[test]
 fn a_word_wider_than_the_line_breaks_inside() {
     let mut e = engine();
@@ -303,6 +364,45 @@ fn ellipsis_truncates_to_the_width() {
         }
         let nothing = e.layout(text, &style, Some(0.5));
         assert_eq!(nothing.text, ELLIPSIS.to_string());
+    }
+}
+
+#[test]
+fn a_name_takes_two_lines_at_most_and_never_loses_its_beginning() {
+    let mut e = engine();
+    for (text, base) in [
+        ("Persönlicher Ordner mit allen Unterlagen", en()),
+        ("مجلد شخصي فيه كل المستندات والصور", ar()),
+    ] {
+        let style = base.with_overflow(Overflow::Lines(2));
+        let full = e.layout(text, &style, None);
+        // room for all of it on two lines
+        let two = e.layout(text, &style, Some(full.width * 0.7));
+        assert_eq!((two.lines.len(), two.truncated), (2, false));
+        assert_eq!(two.text, text);
+        // too little room: two full lines, the second one ends with an ellipsis
+        let max = full.width * 0.3;
+        let cut = e.layout(text, &style, Some(max));
+        assert_eq!((cut.lines.len(), cut.truncated), (2, true));
+        assert!(cut.lines.iter().all(|l| l.width <= max + 0.01));
+        assert!(cut
+            .text
+            .trim_end_matches(['\u{200E}', '\u{200F}'])
+            .ends_with(ELLIPSIS));
+        let kept = cut.text.split(ELLIPSIS).next().unwrap();
+        assert!(text.starts_with(kept.trim_end_matches(['\u{200E}', '\u{200F}'])));
+        assert!(kept.chars().count() > text.chars().count() / 5, "{kept:?}");
+        // no room at all still ends
+        assert!(e.layout(text, &style, Some(1.0)).truncated);
+        // a line wider than its box (cut by the caller) begins at the start edge
+        let line = &full.lines[0];
+        let x = full.line_offset(line, max, TextAlign::Center);
+        let start = if style.direction.is_rtl() {
+            max - line.width
+        } else {
+            0.0
+        };
+        assert_eq!(x, start);
     }
 }
 

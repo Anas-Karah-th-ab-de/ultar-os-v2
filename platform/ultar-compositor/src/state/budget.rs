@@ -45,7 +45,8 @@ impl State {
             cap: self.config.limits.share.windows_per_uid,
         };
         let parent_of = |p: &Placed| match self.surface(p.key).map(|s| s.role) {
-            Some(Role::Popup { parent, .. }) => Some(SurfaceKey {
+            // some show without the panel they are attached to (`panel_hide.rs`)
+            Some(Role::Popup { parent, .. }) if !self.stands_alone(p.key) => Some(SurfaceKey {
                 client: p.key.client,
                 surface: parent,
             }),

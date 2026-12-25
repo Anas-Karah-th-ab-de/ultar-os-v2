@@ -3,7 +3,7 @@
 # „Du entwirfst Tafeln, ich gebe frei“). Gleiche Bausteine und Werte wie die freigegebenen Tafeln
 # (design/boards/gen.py, design/tokens.toml, Stil „Ultar Klar“), aber getrennt abgelegt, bis sie umgesetzt sind.
 # Ablauf der Umsetzung je Tafel: die Sitzung, die den Code baut, zieht die Tafel im selben Zweig nach design/boards
-# (b12.py …), nimmt ihre Klicks in actions.py, docs/ui/CLICKS.md und design/conformance/coverage.toml auf und nimmt
+# (b12.py …), nimmt ihre Klicks in actions.py, docs/referenz/CLICKS.md und design/conformance/coverage.toml auf und nimmt
 # sie hier heraus – so bleibt die Konformanz-CI grün.
 #
 # Aufruf:  python3 design/entwuerfe/entwuerfe.py      -> project/*.dc.html, boards-layout.json, KLICKS.md, index.html
@@ -20,7 +20,7 @@ import actions as _actions
 from icons import I as _ICONS
 # The approved board scripts write their boards when imported: send that output to a throw-away folder.
 gen.ROOT = tempfile.mkdtemp(prefix='ultar-entwurf-')
-import b1, b3, b4, b5, b6, b7, b8, b9, b11
+import b1, b3, b4, b5, b6, b7, b8, b9, b11, b12h, b14
 from b2 import notif
 OUT = os.path.join(DRAFTS, 'project')
 gen.ROOT = OUT
@@ -47,6 +47,24 @@ MW, MH = 240, 160     # mittel (Fenster 960 × 640)
 NEW = {
     'installer.repair.confirm': ('Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched.', 'P5.7'),
 }
+import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Texterkennung, Medien
+import personen as _personen   # Welle 4: Abmelden, Benutzer wechseln, Anmelden (1.6)
+import leistung as _leistung   # Welle 4: Aufgaben (Leistung), Startbildschirm eines niedrigen Telefons (11.22, 7.35)
+import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger, Packen, Freigaben, „Dateien“ am Handy
+import verbund as _verbund   # Welle 4: Fernansicht, Weitermachen mit einem Entwurf, Anrufe am Rechner (6.4, 6.7, 6.8)
+import netz as _netz   # Welle 4: Internet teilen (8.1)
+import werkstatt as _werkstatt   # Welle 4: „wird gespeichert“, Rechtschreibung, gebaute Apps, Datensicherung (9.15, 11.13, 11.23)
+import fenster as _fenster   # Welle 4: ein Fenster wartet hinter dem benutzten (2.19, 2.20)
+import ayo as _ayo   # Welle 4: Helfer – Ringe, Vorschlag, Rand, Figur, Handy, Erlauben, fremde Stimme, Prüfmodus (5.2a … 5.16)
+import texterkennung as _text   # Welle 4: „Text scannen“ in Dateien, PDF und Kamera, Textleiste der Bilder, Schwärzen (5.2b, 5.7)
+import kamera as _kamera   # Welle 4: Kamera – Zoom, Selbstauslöser, mehrere Kameras, Codes (9.11)
+import ober as _ober   # Welle 4: Einstellungen, Browser, Kalender, Zwischenablage (1.5, 1.6, 3.2c, 3.18, 5.8, 7.6a, 8.2, 11.x)
+import ober_apps   # (trägt seine Tafeln in ober.BOARDS ein)
+MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _fenster, _ayo, _kamera, _text, _ober, _werkstatt)
+WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
+for _m in MODULES:
+    assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))
+    NEW.update(_m.NEW)
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
     _actions.ACTIONS[k] = (text, 'TAF-1 %s' % rowno)
@@ -59,8 +77,10 @@ for k, (d, meaning) in NEW_ICONS.items():
 
 META = {}   # board -> (OFFEN-PLAN rows, German description)
 # Boards drafted after the owner's approval of 21.12.2026: shown as drafts until he approves them.
-PENDING = {'InstallerRepair.dc.html'}
+PENDING = {'InstallerRepair.dc.html'} | {n + '.dc.html' for n in WAVE4}
 def status_of(n):
+    if n[:-8] in WAVE4:
+        return WAVE4[n[:-8]].STATUS + '; gebaut'
     return 'ENTWURF – Freigabe durch den Inhaber offen' if n in PENDING else 'freigegeben 21.12.2026, Umsetzung offen'
 def draft(name, theme='dark', rtl=True):
     begin(name + '.dc.html', theme, rtl)
@@ -96,6 +116,9 @@ rside = (f'<div style="width: {g(110)}; flex: none; display: flex; flex-directio
 done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إصلاح Ultar OS', 'وُجد Ultar OS على هذا القرص. يمكنك إعادة كتابة النظام دون المساس ببياناتك.',
      f'<div style="display: flex; gap: {s4}; align-items: flex-start">{rdisk}{rside}</div>', sub('لن يُكتب شيء قبل تأكيدك في الملخّص.')),
      'P5.7', 'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)')
+
+for _m in MODULES:
+    _m.draw(draft, done)
 
 # =====================================================================================================
 # checks, layout, click list, index
@@ -137,7 +160,8 @@ for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
     if n in PENDING:
-        s = s.replace('<title>', '<title>ENTWURF – Freigabe durch den Inhaber offen · ', 1)
+        wave4 = WAVE4[n[:-8]].STATUS if n[:-8] in WAVE4 else 'ENTWURF – Freigabe durch den Inhaber offen'
+        s = s.replace('<title>', '<title>%s · ' % wave4, 1)
         s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe durch den inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
     else:
         s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
@@ -155,12 +179,13 @@ for r_ in sorted({gen.boards[n]['row'] for n in NAMES}):
     y += hmax + GAP_Y
 json.dump(layout, open(os.path.join(DRAFTS, 'boards-layout.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
+stand_ = '%d Tafeln, davon %d als Entwurf: die Freigabe durch den Inhaber steht aus' % (len(NAMES), len([n for n in NAMES if n in PENDING]))
+lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**' + stand_ + '** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
          '**Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),',
-         'nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
+         'nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
          'Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.', '',
          'Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).', '',
-         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).', '',
+         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (kommt mit der Freigabe nach `actions.py`).', '',
          '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |', '|---|---|---|---|---|']
 for n in NAMES:
     rows_, text_ = META[n]
@@ -181,14 +206,13 @@ lines.insert(6, 'Gesamt: **%d Tafeln, %d klickbare Elemente**, davon %d neue Akt
 open(os.path.join(DRAFTS, 'KLICKS.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 
 warn = THEMES['dark'].warn
-cards_ = ''.join(f'<figure><figcaption><b>{"ENTWURF – Freigabe durch den Inhaber offen" if n in PENDING else "FREIGEGEBEN vom Inhaber 21.12.2026"}</b> · Umsetzung offen · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
+cards_ = ''.join(f'<figure><figcaption><b>{status_of(n) if n in PENDING else "FREIGEGEBEN vom Inhaber 21.12.2026"}</b> · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
                  f'<a href="project/{n}"><img loading="lazy" src="vorschau/{n[:-8]}.png" alt="{n[:-8]}"></a></figure>' for n in NAMES)
-entwurf_ = ', %d als ENTWURF (Freigabe durch den Inhaber offen)' % len(PENDING) if PENDING else ''
 open(os.path.join(DRAFTS, 'index.html'), 'w', encoding='utf-8').write(
-    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafeln (freigegeben 21.12.2026, Umsetzung offen)</title>'
+    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafel-Entwürfe</title>'
     f'<style>body{{margin:0;padding:2em;font-family:"Noto Sans",sans-serif;background:{THEMES["dark"].ground};color:{THEMES["dark"].text}}}'
     f'figure{{margin:0 0 3em}}figcaption{{padding:.6em 1em;border-inline-start:.4em solid {warn};margin-bottom:.6em}}img{{max-width:100%;border:{HAIR} solid {THEMES["dark"].line}}}a{{color:{THEMES["dark"].accent_text if hasattr(THEMES["dark"], "accent_text") else THEMES["dark"].acctext}}}</style></head>'
-    f'<body><h1>Ultar OS – Tafeln (freigegeben 21.12.2026)</h1><p>{len(NAMES)} Tafeln für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>, {len(NAMES) - len(PENDING)} freigegeben vom Inhaber am 21.12.2026{entwurf_}; Umsetzung offen (Ablauf in <code>KLICKS.md</code>). Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
+    f'<body><h1>Ultar OS – Tafel-Entwürfe</h1><p>{stand_}. Was sie zeigen, ist gebaut, wo es dabeisteht. Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
 
 for m in fails: print('FAIL', m)
 print('entwuerfe: %d boards, %d clickable elements, %d new actions, %d new icons, %d failures' % (len(NAMES), total, len(NEW), len(NEW_ICONS), len(fails)))

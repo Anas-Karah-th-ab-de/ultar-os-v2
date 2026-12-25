@@ -1,4 +1,4 @@
-# Ultar spreadsheet - app manifest (docs/APP-RULES.md §3).
+# Ultar spreadsheet - app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "sheet"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -22,14 +22,19 @@ optional    = []
 # (Files opens them with this app; the fragment is the place the device mesh continues at)
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # The user's places: open and save workbooks (the cell binds each at /areas/<name>).
 # mesh.set_activity: tells the device mesh which workbook, sheet and cell is open.
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
-# the person chose there (bus-policy.toml, rule app.sheet). Without a bus entry the cell has no bus at all.
+# the person chose there, its open descriptor as the proof (fd:, see apps/ultar-editor/ultar-app.toml).
 # `sheet`: the helper's door ([service] below).
-bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "sheet"]
+# print.*: the print dialog; the job's data goes over as the read end of a pipe (fd:).
+bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "offers:sheet",
+               "fd:launcher.file_offer", "fd:launcher.file_discard", "fd:launcher.save_begin",
+               "print.printers", "print.add", "print.remove", "print.print", "print.discover", "fd:print.print"]
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
 # Needed for the [service] program; it does not stay.
@@ -52,5 +57,7 @@ restart     = "never"
 start       = "on-call"
 
 [limits]
-memory_mb   = 256
+# The largest list that is opened has four million cells: with the copy for a crash they stay below
+# three quarters of this (tests/large.rs says how much), the rest is for the window.
+memory_mb   = 1024
 cpu         = "foreground"

@@ -1,5 +1,5 @@
-//! The system dialog program: answers `sysdialog.permission` / `sysdialog.authenticate`
-//! after the user decided, and asks "keep these display settings?" for every pending
+//! The system dialog program: answers `sysdialog.permission`, `authenticate`, `consent` and
+//! `owner` after the user decided, and asks "keep these display settings?" for every pending
 //! display change of the settings service – each in a `SystemDialog` surface, which the
 //! compositor frames with its lock mark and the requester's name. Next to them, on a
 //! surface of its own, the incoming-call band (`sysdialog_call`).
@@ -16,22 +16,28 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
-use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret};
-use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
-use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
-use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
-use ultar_bus::messages::print::{AskPrint, PrintAnswer};
+use ultar_bus::messages::agent_memory::ForgetReply;
+use ultar_bus::messages::auth::Outcome as AuthOutcome;
+use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirmReply};
+use ultar_bus::messages::docsign::DocSignReply;
+use ultar_bus::messages::print::PrintAnswer;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
-use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
-};
-use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_bus::messages::sysdialog::{Decision, PermissionReply};
+use ultar_bus::messages::volumes_crypt::DrivePassword;
+use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
+use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Role, SurfaceId};
+use ultar_surface::proto::{Event, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
+
+mod asks;
+mod typed;
+
+/// Longest wait for the compositor's window list before a question that offers them shows.
+const WINDOWS_WITHIN_MS: u64 = 300;
 
 /// Application id of the dialog service.
 pub const APP_ID: &str = "org.ultar.sysdialog";
@@ -44,7 +50,8 @@ pub struct DialogApp {
     look: Look,
     shown: Option<(SurfaceId, u64)>,
     ports: Option<BusPorts>,
-    endpoint: Option<ServiceEndpoint>,
+    /// The name on the bus; the program ends when nobody needs it ([`Offer::ends`]).
+    offer: Option<Offer>,
     topics: Topics,
     /// The incoming-call band (its own surface, independent of the questions).
     call_band: CallSurface,
@@ -53,6 +60,8 @@ pub struct DialogApp {
     verify: Option<Receiver<Option<AuthOutcome>>>,
     clock: Arc<dyn Clock>,
     shown_as: Option<(u64, u64, bool, u64)>,
+    /// The question which window another device may see waits for the window list until then.
+    windows_until: Option<u64>,
 }
 
 /// What the dialog service follows on the bus.
@@ -63,6 +72,8 @@ struct Topics {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the language and the look of the settings.
     settings: Option<TypedSubscription<Changed>>,
+    /// `session.state`: who is in front ("is it you?"); a question ends when they leave.
+    session: Option<TypedSubscription<SessionState>>,
 }
 
 impl Topics {
@@ -72,6 +83,7 @@ impl Topics {
             resolved: client.and_then(|c| c.subscribe().ok()),
             bluetooth: client.and_then(|c| c.subscribe().ok()),
             settings: client.and_then(|c| c.subscribe().ok()),
+            session: client.and_then(|c| c.subscribe().ok()),
         }
     }
 }
@@ -101,29 +113,56 @@ impl DialogApp {
         if let Some(c) = &client {
             super::look_follow::read(c, &mut look);
         }
-        Ok(DialogApp {
+        // the topics first, then the name (see `ultar_dialog_core::offer`)
+        let topics = Topics::new(client.as_ref());
+        let call_band = CallSurface::new(client.as_ref());
+        let mut app = DialogApp {
             host,
             dialogs: Dialogs::default(),
             look,
             shown: None,
-            endpoint: client.as_ref().and_then(|c| c.register(SERVICE).ok()),
-            topics: Topics::new(client.as_ref()),
-            call_band: CallSurface::new(client.as_ref()),
+            topics,
+            call_band,
+            offer: client.as_ref().map(Offer::new),
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
             verify: None,
             clock,
             shown_as: None,
-        })
+            windows_until: None,
+        };
+        app.ask_waiting();
+        Ok(app)
     }
 
-    /// Runs until `stop`.
+    /// Asks "keep these display settings?" for the changes that wait already: the one that
+    /// started this program was told before it listened.
+    fn ask_waiting(&mut self) {
+        let waiting = (self.ports.as_ref()).map(|p| waiting_changes(p.client()));
+        for question in waiting.unwrap_or_default() {
+            self.ask(question, None);
+        }
+    }
+
+    /// Runs until `stop`, or until nobody needs it any more.
     pub fn run(&mut self, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
         while !stop() {
             self.turn()?;
+            if self.ends() {
+                break;
+            }
         }
         Ok(())
+    }
+
+    /// Nothing is asked, no password is being checked and no call rings, for the whole quiet.
+    fn ends(&mut self) -> bool {
+        let busy = !self.dialogs.queue.is_empty()
+            || !self.calls.is_empty()
+            || self.verify.is_some()
+            || self.call_band.band.ring().is_some();
+        self.offer.as_mut().is_some_and(|offer| offer.ends(busy))
     }
 
     /// One turn.
@@ -141,10 +180,18 @@ impl DialogApp {
         }
         let late = self.dialogs.tick(self.clock.now_ms());
         self.run_effects(late);
+        if let Some((id, d)) = self.dialogs.token_late(self.clock.now_ms()) {
+            self.reply(id, Answer::Handoff(d));
+        }
         self.show()?;
         self.call_band.show(&mut self.host, self.look)?;
         self.host.draw()?;
         Ok(())
+    }
+
+    /// The tree of the question on the screen (tests).
+    pub fn shown_view(&self) -> Option<&crate::view::View> {
+        self.host.view(self.shown?.0)
     }
 
     fn ask(&mut self, question: Question, call: Option<IncomingRequest>) {
@@ -166,29 +213,22 @@ impl DialogApp {
             }
         }
         self.call_band.read();
-        while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
-            let caller = request.caller().to_owned();
-            if let Ok(p) = request.decode::<AskPermission>() {
-                let p = ultar_dialog_core::permission_from(p, &caller);
-                self.ask(Question::Permission(p), Some(request));
-            } else if let Ok(p) = request.decode::<PairConfirm>() {
-                self.ask(Question::BtPair(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskHandoff>() {
-                self.ask(Question::Handoff(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskDocSign>() {
-                self.ask(Question::DocSign(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskPrint>() {
-                self.ask(Question::Print(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskForget>() {
-                self.ask_forget(p, request, &caller);
-            } else if let Ok(a) = request.decode::<Authenticate>() {
-                self.refresh_admin();
-                let a = ultar_dialog_core::authenticate_from(a, &caller);
-                self.ask(Question::Authenticate(a), Some(request));
-            } else {
-                let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
+        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
+            let effects = self.dialogs.person(state.user);
+            self.run_effects(effects);
+        }
+        // before the questions: a pairing that ended closes the question about it, not the
+        // next one
+        while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
+            let running = b
+                .pairing
+                .is_some_and(|p| p.phase == ultar_bus::messages::bluetooth::PairPhase::Running);
+            if !running {
+                let effects = self.dialogs.pairing_over();
+                self.run_effects(effects);
             }
         }
+        self.questions();
         while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
             if p.key.starts_with("display.") {
                 self.ask(
@@ -202,25 +242,6 @@ impl DialogApp {
         }
         while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
             self.dialogs.resolved(&r.key);
-        }
-        while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
-            let running = b
-                .pairing
-                .is_some_and(|p| p.phase == ultar_bus::messages::bluetooth::PairPhase::Running);
-            if !running {
-                let effects = self.dialogs.pairing_over();
-                self.run_effects(effects);
-            }
-        }
-    }
-
-    /// `sysdialog.memory_forget`: only Settings asks this (bus policy); anyone else is refused
-    /// here as well.
-    fn ask_forget(&mut self, p: AskForget, request: IncomingRequest, caller: &str) {
-        if ultar_dialog_core::may_ask_forget(caller) {
-            self.ask(Question::Forget(p), Some(request));
-        } else {
-            let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
         }
     }
 
@@ -239,34 +260,21 @@ impl DialogApp {
     fn run_one(&mut self, effect: DialogEffect) {
         let ports = self.ports.clone();
         match effect {
-            DialogEffect::Reply(id, answer) => {
-                if let Some(call) = self.calls.remove(&id) {
-                    let _ = match answer {
-                        Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-                        Answer::Authenticate(reply) => call.reply(&reply),
-                        Answer::Keep(_) => call.reply(&PermissionReply {
-                            decision: Decision::Deny,
-                        }),
-                        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
-                            accept,
-                            passkey: None,
-                        }),
-                        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
-                            accept: true,
-                            passkey: Some(n),
-                        }),
-                        Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
-                        Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
-                        Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
-                        Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
-                    };
-                }
+            // what opens after a yes takes the keyboard with the token for this press
+            DialogEffect::Reply(id, Answer::Handoff(d))
+                if d.accept && self.host.request_activation().is_ok_and(|asked| asked) =>
+            {
+                self.dialogs.hold(id, d, self.clock.now_ms());
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Reply(id, answer) => self.reply(id, answer),
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 std::thread::spawn(move || {
-                    let outcome =
-                        ports.and_then(|p| p.verify(&user, Method::Password, secret).ok());
+                    let outcome = ports.and_then(|p| p.verify(&user, method, secret).ok());
                     let _ = tx.send(outcome);
                 });
                 self.verify = Some(rx);
@@ -283,6 +291,32 @@ impl DialogApp {
         }
     }
 
+    fn reply(&mut self, id: u64, answer: Answer) {
+        let Some(call) = self.calls.remove(&id) else {
+            return;
+        };
+        let _ = match answer {
+            Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
+            Answer::Authenticate(reply) => call.reply(&reply),
+            Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
+                decision: Decision::Deny,
+            }),
+            Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+                accept,
+                passkey: None,
+            }),
+            Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+                accept: true,
+                passkey: Some(n),
+            }),
+            Answer::Handoff(decision) => call.reply(&decision),
+            Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
+            Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
+            Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+            Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
+        };
+    }
+
     fn event(&mut self, event: HostEvent) -> Result<(), AppError> {
         if self
             .call_band
@@ -293,6 +327,16 @@ impl DialogApp {
         let effects = match event {
             HostEvent::Action(id, action) => self.action(id, action.node, &action.kind),
             HostEvent::Key(_, Key::Escape, _) => self.dialogs.dismiss(),
+            HostEvent::Compositor(Event::WindowList { windows }) => {
+                self.windows(windows);
+                Vec::new()
+            }
+            HostEvent::Compositor(Event::ActivationToken { token }) => {
+                if let Some((id, d)) = self.dialogs.token(token) {
+                    self.reply(id, Answer::Handoff(d));
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         self.run_effects(effects);
@@ -305,12 +349,21 @@ impl DialogApp {
         node: ultar_ui::ui::NodeId,
         kind: &ActionKind,
     ) -> Vec<DialogEffect> {
+        let now = self.clock.now_ms();
+        // a press means the question it was made on, never the one that came in its place
+        let current = self.dialogs.current().map(|e| (id, e.id));
+        if self.shown != current || self.dialogs.early(now) {
+            return Vec::new();
+        }
         let target = self.host.view(id).and_then(|v| v.target(node)).cloned();
         let q = self.dialogs.current().map(|e| &e.question);
         let keep = matches!(q, Some(Question::Keep { .. }));
-        let now = self.clock.now_ms();
-        let yes = accept(self.dialogs.current().map(|e| &e.question));
+        let yes = match q {
+            Some(Question::Handoff(_)) => self.dialogs.accept_offer(),
+            other => accept(other),
+        };
         let typing = self.dialogs.passkey_wanted();
+        let drive = self.dialogs.drive_password_wanted().is_some();
         match (target, kind) {
             (Some(Target::Confirm), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted)
@@ -318,11 +371,21 @@ impl DialogApp {
             {
                 self.submit_passkey(id)
             }
+            (Some(Target::Confirm), ActionKind::Activated)
+            | (Some(Target::Password | Target::PasswordAgain), ActionKind::Submitted)
+                if drive =>
+            {
+                self.submit_drive_password(id)
+            }
             (Some(Target::AllowOnce), ActionKind::Activated) => self.dialogs.answer(yes),
             (Some(Target::AllowAlways), ActionKind::Activated) => self
                 .dialogs
                 .answer(Answer::Permission(Decision::AllowAlways)),
             (Some(Target::Deny), ActionKind::Activated) => self.dialogs.dismiss(),
+            (Some(Target::ShareWhat), ActionKind::Selected(i)) => {
+                self.dialogs.share.choose(*i);
+                Vec::new()
+            }
             (Some(Target::MoreTime), ActionKind::Activated) => self.dialogs.more_time(now),
             (Some(Target::Confirm), ActionKind::Activated) if keep => {
                 self.dialogs.answer(Answer::Keep(true))
@@ -333,37 +396,13 @@ impl DialogApp {
         }
     }
 
-    /// The number typed for a Bluetooth device: six digits answer; anything else empties the
-    /// field and the question stays.
-    fn submit_passkey(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
-        let Some(view) = self.host.view_mut(id) else {
-            return Vec::new();
-        };
-        let Some(field) = view.node(&Target::Password) else {
-            return Vec::new();
-        };
-        let text = view.ui.text(field).unwrap_or_default().to_owned();
-        let _ = view.ui.set_text(field, "");
-        self.dialogs.submit_passkey(&text).unwrap_or_default()
-    }
-
-    /// Takes the password out of the field (wiped) for `auth.verify`.
-    fn submit(&mut self, id: SurfaceId, now: u64) -> Vec<DialogEffect> {
-        let Some(view) = self.host.view_mut(id) else {
-            return Vec::new();
-        };
-        let Some(field) = view.node(&Target::Password) else {
-            return Vec::new();
-        };
-        let secret = Secret::new(view.ui.text(field).unwrap_or_default().to_owned());
-        let _ = view.ui.set_text(field, "");
-        self.dialogs.submit_password(secret, now)
-    }
-
     /// Shows the current question (a new surface for a new question: its frame title
     /// names the requester).
     fn show(&mut self) -> Result<(), AppError> {
         let now = self.clock.now_ms();
+        if self.dialogs.asks_to_view() && self.windows_until.is_some_and(|t| now < t) {
+            return Ok(()); // one look, with the windows in it
+        }
         let signature = self.dialogs.current().map(|e| {
             let remaining = e.deadline_ms.saturating_sub(now).div_ceil(1000);
             let remaining = if matches!(e.question, Question::Keep { .. }) {
@@ -375,6 +414,7 @@ impl DialogApp {
                 .dialogs
                 .wrong_until
                 .map_or(0, |t| t.saturating_sub(now).div_ceil(1000) + 1);
+            let wrong = wrong + u64::from(self.dialogs.drive_problem.map_or(0, |p| p.1));
             (e.id, remaining, self.dialogs.checking, wrong)
         });
         if signature.is_some() && signature == self.shown_as {
@@ -387,28 +427,41 @@ impl DialogApp {
         match (built, self.shown) {
             (Some(v), Some((surface, shown))) if Some(shown) == current => {
                 let size = v.ui.size();
-                let focus = self.host.view(surface).and_then(|old| old.ui.focused());
+                let old = self.host.view(surface);
+                let (before, focus) =
+                    old.map_or((None, None), |o| (Some(o.ui.size()), o.ui.focused()));
+                if before != Some(size) {
+                    self.host.needs(surface, points(size))?;
+                }
                 self.host.replace(surface, v, Some(size));
                 restore_focus(&mut self.host, surface, focus);
             }
             (Some(v), shown) => {
                 if let Some((surface, _)) = shown {
                     self.host.close(surface)?;
+                    self.dialogs.gone_ms = Some(now);
                 }
                 let size: Size = v.ui.size();
                 let title = view::frame_title(&self.dialogs, &tr);
-                let config = WindowConfig::with_role(Role::SystemDialog, &title, false);
+                let mut config = WindowConfig::with_role(Role::SystemDialog, &title, false);
+                config.min_size = points(size); // the answers are seen on a small screen too
                 let surface = self.host.open(&config, v, Some(size))?;
                 self.shown = current.map(|c| (surface, c));
             }
             (None, Some((surface, _))) => {
                 self.host.close(surface)?;
+                self.dialogs.gone_ms = Some(now);
                 self.shown = None;
             }
             (None, None) => {}
         }
         Ok(())
     }
+}
+
+/// A size in whole points, never less.
+fn points(size: Size) -> (u32, u32) {
+    (size.w.ceil() as u32, size.h.ceil() as u32)
 }
 
 /// Keeps the keyboard where it was when a dialog's tree is rebuilt (the countdown).
@@ -424,14 +477,15 @@ pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
     app.run(stop)
 }
 
-/// The answer "Allow" / "Pair" / "Accept" / "Sign" / "Print" / "Forget" gives for `question`.
+/// The answer "Allow" / "Pair" / "Sign" / "Print" / "Forget" gives for `question` (an offer
+/// of another device: `Dialogs::accept_offer`).
 fn accept(question: Option<&Question>) -> Answer {
     match question {
         Some(Question::BtPair(_)) => Answer::BtPair(true),
-        Some(Question::Handoff(_)) => Answer::Handoff(true),
         Some(Question::DocSign(_)) => Answer::DocSign(true),
         Some(Question::Print(_)) => Answer::Print(true),
         Some(Question::Forget(_)) => Answer::Forget(true),
+        Some(Question::Consent(_)) => Answer::Consent(true),
         _ => Answer::Permission(Decision::AllowOnce),
     }
 }

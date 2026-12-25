@@ -17,7 +17,9 @@
 pub mod access;
 pub mod auto_login;
 pub mod emergency;
+pub mod notes;
 pub mod prefs;
+mod session;
 
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
 
@@ -32,6 +34,8 @@ pub enum Stage {
     SignIn,
     /// The password is being checked.
     Checking,
+    /// The password was right; the session service puts the person's files in place.
+    Opening,
 }
 
 /// What went wrong at the sign-in (shown under the field).
@@ -46,9 +50,10 @@ pub enum SignInError {
     /// No user is set up on this device.
     NoUser,
     /// The password of another account was right, but the session belongs to its owner
-    /// (review security S-1: until each person has their own desktop, only the person whose
-    /// session is locked lifts the lock).
+    /// (review security S-1: only the person whose session is locked lifts the lock).
     OtherUser,
+    /// The person's files could not be put in place: nobody is signed in.
+    Files,
     /// A standard user may sign in only in the parental time window (`users.parental`).
     OutsideHours,
 }
@@ -65,7 +70,13 @@ pub enum LockEffect {
         /// The typed secret (wiped when dropped).
         secret: Secret,
     },
-    /// The user is authenticated: lift the lock (compositor `Unlock`).
+    /// The password was right: ask the session service to let the person in
+    /// (`session.signed_in`; it may take until the apps of the person before have ended).
+    SignIn {
+        /// Account name.
+        user: String,
+    },
+    /// The person is let in: lift the lock (compositor `Unlock`).
     Unlock,
     /// Select a keyboard layout.
     Layout(u8),
@@ -90,15 +101,16 @@ pub struct LockState {
     pub caps_lock: bool,
     /// Keyboard layouts and the active one.
     pub layouts: (Vec<String>, u8),
-    /// Notifications per app (no content on the lock screen).
-    pub notes: Vec<(String, usize)>,
+    /// Notifications per app, with a text only where the person allows it.
+    pub notes: Vec<notes::Waiting>,
     /// What the system services offer the lock screen (power off, the playing medium).
     pub svc: LockServices,
     /// login.access: the accessibility menu and its values.
     pub access: access::AccessState,
-    /// The account whose session this is (`None` until the first sign-in): only it unlocks.
+    /// The account whose session this is (`session.state`; `None`: nobody is signed in): only
+    /// it unlocks.
     pub owner: Option<String>,
-    /// The account whose secret is being checked (`Stage::Checking`; public only so that
+    /// The account that is signing in (`Stage::Checking`, `Stage::Opening`; public only so that
     /// tests can build a state with `..LockState::default()`).
     pub checking: Option<String>,
     /// The settings the lock screen follows (`users.*`, `emergency.*`).
@@ -166,7 +178,7 @@ impl LockState {
     /// login.user: account `index` of the list signs in (its card is chosen, the sign-in
     /// shows); `false` for an index that is not in the list.
     pub fn choose_user(&mut self, index: usize) -> bool {
-        if self.stage == Stage::Checking || !self.prefs.list_on_login {
+        if self.busy() || !self.prefs.list_on_login {
             return false;
         }
         let Some(user) = self.users.get(index).cloned() else {
@@ -218,7 +230,7 @@ impl LockState {
 
     /// login.method: password ↔ PIN (only with a PIN set up).
     pub fn switch_method(&mut self) {
-        if self.user.as_ref().is_some_and(|u| u.has_pin) {
+        if self.offers_pin() {
             self.method = match self.method {
                 Method::Password => Method::Pin,
                 Method::Pin => Method::Password,
@@ -241,7 +253,8 @@ impl LockState {
         if self.stage != Stage::SignIn || secret.is_empty() || self.wait_ms(now_ms) > 0 {
             return None;
         }
-        if !self.prefs.allows(local_min, user.admin) {
+        // (of a typed name this is said only after the password, by the session service)
+        if !self.asks_name() && !self.prefs.allows(local_min, user.admin) {
             self.error = Some(SignInError::OutsideHours);
             return None;
         }
@@ -263,15 +276,8 @@ impl LockState {
         let checked = self.checking.take();
         match outcome {
             Some(AuthOutcome::Granted) => {
-                let name = checked?;
-                if self.owner.as_ref().is_some_and(|owner| *owner != name) {
-                    self.error = Some(SignInError::OtherUser);
-                    return None;
-                }
-                self.owner = Some(name);
-                self.error = None;
                 self.retry_until_ms = 0;
-                return Some(LockEffect::Unlock);
+                return Some(self.opens(checked?));
             }
             Some(
                 AuthOutcome::Denied { retry_after_ms } | AuthOutcome::Throttled { retry_after_ms },
@@ -289,6 +295,7 @@ impl LockState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::messages::session::SessionOutcome;
 
     fn user(pin: bool) -> UserInfo {
         UserInfo {
@@ -330,10 +337,12 @@ mod tests {
             "waiting"
         );
         assert!(s.submit(Secret::new("pw".into()), 2100, 720).is_some());
+        let user = "anas".to_owned();
         assert_eq!(
             s.verified(Some(AuthOutcome::Granted), 2200),
-            Some(LockEffect::Unlock)
+            Some(LockEffect::SignIn { user })
         );
+        assert_eq!(s.came(Some(SessionOutcome::Done)), Some(LockEffect::Unlock));
         s.unlocked();
         assert_eq!(s.stage, Stage::Hidden);
     }
@@ -356,20 +365,23 @@ mod tests {
         };
         s.locked();
         assert!(s.choose_user(1));
-        assert!(s.submit(Secret::new("guest-pw".into()), 0, 720).is_some());
-        assert_eq!(s.verified(Some(AuthOutcome::Granted), 0), None);
+        let tries = |s: &mut LockState, answer: Option<SessionOutcome>| {
+            assert!(s.submit(Secret::new("a-pw".into()), 0, 720).is_some());
+            assert!(!s.choose_user(0), "no switch during a check");
+            let asked = s.verified(Some(AuthOutcome::Granted), 0);
+            assert!(matches!(asked, Some(LockEffect::SignIn { .. })));
+            assert!(!s.choose_user(0), "nor while the session opens");
+            s.came(answer)
+        };
+        // the session service refuses; and without its answer the lock screen itself does
+        assert_eq!(tries(&mut s, Some(SessionOutcome::Occupied)), None);
         assert_eq!(s.error, Some(SignInError::OtherUser));
-        // switching the card while the guest's password is checked does not help either
-        assert!(s.submit(Secret::new("guest-pw".into()), 0, 720).is_some());
-        assert!(!s.choose_user(0), "no switch during a check");
-        assert_eq!(s.verified(Some(AuthOutcome::Granted), 0), None);
+        assert_eq!(tries(&mut s, None), None);
+        assert_eq!(s.owner.as_deref(), Some("anas"));
         // the owner unlocks
         assert!(s.choose_user(0));
-        assert!(s.submit(Secret::new("pw".into()), 0, 720).is_some());
-        assert_eq!(
-            s.verified(Some(AuthOutcome::Granted), 0),
-            Some(LockEffect::Unlock)
-        );
+        let unlock = Some(LockEffect::Unlock);
+        assert_eq!(tries(&mut s, Some(SessionOutcome::Done)), unlock);
         // the first sign-in makes its account the owner
         let mut first = LockState {
             user: Some(user(false)),
@@ -377,11 +389,7 @@ mod tests {
         };
         first.locked();
         first.show_sign_in();
-        first.submit(Secret::new("pw".into()), 0, 720);
-        assert_eq!(
-            first.verified(Some(AuthOutcome::Granted), 0),
-            Some(LockEffect::Unlock)
-        );
+        assert_eq!(tries(&mut first, Some(SessionOutcome::Done)), unlock);
         assert_eq!(first.owner.as_deref(), Some("anas"));
     }
 
@@ -447,6 +455,7 @@ mod tests {
         // Inside the window the same secret is checked.
         assert!(s.submit(Secret::new("pw".into()), 0, 12 * 60).is_some());
         s.verified(Some(AuthOutcome::Granted), 0);
+        assert!(s.came(Some(SessionOutcome::Done)).is_some());
         // An administrator outside the window: checked.
         let mut admin = LockState {
             user: Some(user(false)),

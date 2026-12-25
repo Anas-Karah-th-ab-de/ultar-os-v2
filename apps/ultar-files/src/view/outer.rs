@@ -1,33 +1,46 @@
 //! The trees of the outer places (boards ExplorerStart, ExplorerDevice; `crate::outer`): the
-//! sidebar's "Separated areas" and "Shared and my devices", the areas on "This device" with
-//! the switch "Show all data", the page "Shared folders" and the entry "Share with ▸".
+//! sidebar's "Separated areas" and "Shared and my devices" and the areas on "This device" with
+//! the switch "Show all data".
 
+use super::overview::{heading, muted};
 use super::Built;
 use crate::action::{Command, Target};
 use crate::fs::AreaId;
 use crate::model::State;
-use crate::outer::{app_name, kind_icon, kind_key, share_loc, SHARE_APP, SHARE_DEVICE};
+use crate::outer::{app_name, kind_icon, kind_key};
 use crate::overview::Page;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
-use ultar_ui::tokens::{typography, ColorRole, Space};
+use ultar_ui::text::{Overflow, Weight};
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{
-    Card, IconButton, InfoBar, Label, List, ListItem, MenuItem, Scroll, Switch, Text, Tone,
-};
+use ultar_ui::widgets::{Card, InfoBar, Label, List, ListItem, MenuItem, Switch, Text, Tone};
 
 /// Width of an area tile on "This device" (boards: two in a row).
 const TILE: f32 = 7.5 * Space::S48.points();
 
-fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
-    let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-    ui.add(parent, Text::new(label).spec(spec))
+fn fill(yes: bool) -> Sizing {
+    if yes {
+        Sizing::grow(1)
+    } else {
+        Sizing::AUTO
+    }
 }
 
-fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
-    ui.add(parent, Text::new(label).color(ColorRole::TextMuted))
+/// The small heading of a section of the sidebar (boards: 12 semibold, 8/12/4).
+fn section(ui: &mut Ui, list: NodeId, key: &str) -> Result<(), UiError> {
+    let pad = Padding {
+        start: Some(Space::S12),
+        end: Some(Space::S12),
+        top: Some(Space::S8),
+        bottom: Some(Space::S4),
+    };
+    let head = ui.add(list, Flex::row().padding(pad))?;
+    let spec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
+    let text = Text::new(Label::key(key)).spec(spec.overflow(Overflow::Ellipsis));
+    ui.add_sized(head, text.color(ColorRole::TextMuted), Sizing::grow(1))?;
+    Ok(())
 }
 
 /// The sidebar's sections "Separated areas" and "Shared and my devices" (board ExplorerStart).
@@ -36,6 +49,9 @@ pub fn sidebar(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<()
         return Ok(());
     }
     let in_folder = s.sides.over.page == Page::Folder;
+    if !s.outside.outer.areas.is_empty() {
+        section(ui, list, "files.areas")?;
+    }
     for (i, area) in s.outside.outer.areas.iter().enumerate() {
         let mut item = ListItem::new(Label::data(&app_name(&area.app))).icon(kind_icon(area.kind));
         if in_folder && s.folder.area == AreaId::Separate(area.app.clone()) {
@@ -44,6 +60,7 @@ pub fn sidebar(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<()
         let id = ui.add(list, item)?;
         b.mark(id, Target::Area(i));
     }
+    section(ui, list, "files.outside")?;
     let mut shared = ListItem::new(Label::key("files.shared")).icon(IconId::Sharing);
     if s.sides.over.page == Page::Shared {
         shared = shared.selected();
@@ -51,7 +68,7 @@ pub fn sidebar(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<()
     let id = ui.add(list, shared)?;
     b.mark(id, Target::SharedPage);
     for (i, d) in s.outside.devices.iter().enumerate() {
-        let mut item = ListItem::new(Label::data(&d.name)).icon(IconId::Phone);
+        let mut item = ListItem::new(Label::data(&d.name)).icon(super::device_icon(d.kind));
         if in_folder && s.folder.area == AreaId::Peer(d.id.clone()) {
             item = item.selected();
         }
@@ -65,15 +82,26 @@ pub fn sidebar(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<()
 
 /// "Separated areas" on "This device": a tile per area and the switch "Show all data"
 /// (board ExplorerDevice).
-pub fn device_areas(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State) -> Result<(), UiError> {
+pub fn device_areas(
+    ui: &mut Ui,
+    b: &mut Built,
+    body: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
     let outer = &s.outside.outer;
-    let head = ui.add(body, Flex::row().gap(Space::S12).cross(CrossAlign::End))?;
-    let words = ui.add_sized(head, Flex::column().gap(Space::S4), Sizing::grow(1))?;
+    // the switch beside the words, on a phone below them with the whole width for its name
+    let head = Flex::row().gap(Space::S12).cross(CrossAlign::End);
+    let head = ui.add(body, if compact { Flex::column() } else { head })?;
+    let words = ui.add_sized(head, Flex::column().gap(Space::S4), fill(!compact))?;
     heading(ui, words, Label::key("files.areas"))?;
     muted(ui, words, Label::key("files.areas.hint"))?;
-    muted(ui, head, Label::key("files.area.all"))?;
+    let line = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let line = ui.add(head, line)?;
+    let name = Text::new(Label::key("files.area.all")).color(ColorRole::TextMuted);
+    ui.add_sized(line, name, fill(compact))?;
     let switch = Switch::new(Label::key("files.area.all.name"), outer.all);
-    let switch = ui.add(head, switch)?;
+    let switch = ui.add(line, switch)?;
     b.mark(switch, Target::AllData);
     ui.set_disabled(switch, outer.asking)?;
     if outer.asking {
@@ -82,7 +110,12 @@ pub fn device_areas(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State) -> Resu
     if outer.areas.is_empty() {
         muted(ui, body, Label::key("files.areas.none"))?;
     }
-    let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
+    // on a phone one below the other, as wide as the page
+    let (flex, width) = match compact {
+        true => (Flex::column(), Sizing::AUTO),
+        false => (Flex::row().wrap(), Sizing::width(TILE)),
+    };
+    let grid = ui.add(body, flex.gap(Space::S12))?;
     let what = if outer.all {
         "files.area.all_data"
     } else {
@@ -92,10 +125,10 @@ pub fn device_areas(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State) -> Resu
         let tr = ui.translator();
         let sub = format!("{} · {}", tr.t(kind_key(area.kind)), tr.t(what));
         let tile = ListItem::new(Label::data(&app_name(&area.app)))
-            .icon(kind_icon(area.kind))
+            .app(kind_icon(area.kind))
             .sublabel(Label::data(&sub))
             .chevron();
-        let card = ui.add_sized(grid, Card::new(), Sizing::width(TILE))?;
+        let card = ui.add_sized(grid, Card::new(), width)?;
         let list = ui.add(card, List::navigation().name(Label::key("files.areas")))?;
         let id = ui.add(list, tile)?;
         b.mark(id, Target::Area(i));
@@ -104,89 +137,6 @@ pub fn device_areas(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State) -> Resu
         .message(Label::key("files.areas.origin_hint"));
     ui.add(body, bar)?;
     Ok(())
-}
-
-/// The page "Shared folders": every share with what it is, who gets it, and "Stop sharing".
-pub fn shared(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
-    let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
-    let flex = Flex::column()
-        .gap(Space::S16)
-        .padding(Padding::all(Space::S16));
-    let body = ui.add(scroll, flex)?;
-    heading(ui, body, Label::key("files.shared"))?;
-    muted(ui, body, Label::key("files.shared.hint"))?;
-    let shares = &s.outside.outer.shares;
-    if shares.is_empty() {
-        muted(ui, body, Label::key("files.shared.none"))?;
-        return Ok(());
-    }
-    let list = ui.add(body, List::navigation().name(Label::key("files.shared")))?;
-    for (i, share) in shares.iter().enumerate() {
-        let name = share_loc(share)
-            .and_then(|l| l.name().map(str::to_owned))
-            .unwrap_or_else(|| crate::uri::name_of(&share.place));
-        let to = target_name(s, &share.target);
-        let sub = Label::key_with("files.shared.with", &[("target", &to)]);
-        let icon = if share.folder {
-            IconId::KindFolder
-        } else {
-            IconId::KindText
-        };
-        let item = ListItem::new(Label::data(&name)).icon(icon).sublabel(sub);
-        let id = ui.add(list, item)?;
-        b.mark(id, Target::Share(i));
-        let label = Label::key_with("files.shared.stop", &[("name", &name)]);
-        let stop = ui.add(id, IconButton::new(IconId::Close, label))?;
-        b.mark(stop, Target::Unshare(i));
-    }
-    Ok(())
-}
-
-/// Who a share is for, in words: the app's or the device's name.
-fn target_name(s: &State, target: &str) -> String {
-    if let Some(app) = target.strip_prefix("app:") {
-        return app_name(app);
-    }
-    let device = target.strip_prefix("mesh:").unwrap_or(target);
-    s.outside
-        .devices
-        .iter()
-        .find(|d| d.id == device)
-        .map_or_else(|| device.to_owned(), |d| d.name.clone())
-}
-
-/// "Share with ▸": the separated areas' apps and the paired devices; `None` when the
-/// selection cannot be shared or there is nobody to share with.
-pub fn share_entry(s: &State) -> Option<MenuItem> {
-    crate::outer::shareable(s)?;
-    let mut items: Vec<MenuItem> = s
-        .outside
-        .outer
-        .areas
-        .iter()
-        .zip(0u32..)
-        .map(|(a, i)| {
-            MenuItem::new(SHARE_APP + i, Label::data(&app_name(&a.app))).icon(kind_icon(a.kind))
-        })
-        .collect();
-    let first = items.len();
-    items.extend(
-        s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
-            MenuItem::new(SHARE_DEVICE + i, Label::data(&d.name)).icon(IconId::Phone)
-        }),
-    );
-    if first > 0 && items.len() > first {
-        items[first] = items[first].clone().separated();
-    }
-    items.truncate(ultar_ui::widgets::MAX_MENU_ITEMS);
-    if items.is_empty() {
-        return None;
-    }
-    let entry = MenuItem::new(
-        Command::ShareWith.id(),
-        Label::key(Command::ShareWith.key()),
-    );
-    Some(entry.submenu(ultar_ui::widgets::Menu::new(items)))
 }
 
 /// The menu of the items of an outer place: open, and in a separated area copy (to paste in a

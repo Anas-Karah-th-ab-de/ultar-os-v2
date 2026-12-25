@@ -44,9 +44,9 @@ fn f7_asks_about_the_unknown_word_and_a_suggestion_replaces_it() {
     assert_eq!(e.doc.buffer.text, "hello world the cta");
     // the next unknown word is asked about at once
     assert_eq!(e.doc.buffer.selected_text(), "cta");
-    click(&mut e, "editor.spell.ignore");
+    click(&mut e, "spell.ignore");
     assert!(!asking(&e), "nothing unknown is left");
-    let done = said(&e, "editor.spell.done");
+    let done = said(&e, "spell.done");
     assert!(shown(&mut e).contains(&done), "{}", shown(&mut e));
     key(&mut e, Key::Char('z'), true);
     assert_eq!(e.doc.buffer.text, "hello wrold the cta", "one undo step");
@@ -57,9 +57,9 @@ fn the_tool_bar_button_opens_it_skip_goes_on_and_close_ends_the_question() {
     let mut e = with_text("spell-skip", "xqz hello zzq");
     click(&mut e, "editor.spell");
     assert_eq!(e.doc.buffer.selected_text(), "xqz");
-    click(&mut e, "editor.spell.skip");
+    click(&mut e, "spell.skip");
     assert_eq!(e.doc.buffer.selected_text(), "zzq");
-    click(&mut e, "editor.close");
+    click(&mut e, "spell.close");
     assert!(!asking(&e));
     assert_eq!(e.doc.buffer.text, "xqz hello zzq", "nothing changed");
 }

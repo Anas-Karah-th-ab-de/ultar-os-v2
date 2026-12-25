@@ -64,6 +64,9 @@ fn call_band(screen: Rect) -> Rect {
     )
 }
 
+/// The [`rank`] of the shell's panels.
+const PANELS: u8 = 2;
+
 /// Stacking rank of non-window surfaces above the windows. The call screen is above the
 /// lock screen only while locked (a ringing call is answered without unlocking); unlocked
 /// it stays below system dialogs, so it can never hide a permission or password prompt
@@ -71,7 +74,7 @@ fn call_band(screen: Rect) -> Rect {
 fn rank(role: Role, locked: bool) -> u8 {
     match role {
         Role::CallScreen if !locked => 3,
-        Role::Panel { .. } => 2,
+        Role::Panel { .. } => PANELS,
         Role::Overlay => 3,
         Role::SystemDialog => 4,
         Role::InputPanel => 5,
@@ -86,8 +89,7 @@ impl State {
     pub fn layer_rect(&self, key: SurfaceKey) -> Option<Rect> {
         let s = self.surface(key)?;
         let (w, h) = s.logical_size()?;
-        let output = self.layout.primary()?;
-        let screen = output.logical_rect();
+        let screen = self.layer_output(key)?.logical_rect();
         let margin = Space::S16.points() as i32;
         let rect = match s.role {
             Role::Toplevel | Role::SystemDialog => return None,
@@ -164,7 +166,8 @@ impl State {
         self.scene_parts().0
     }
 
-    /// The scene and the translucent surfaces the overdraw budget left out.
+    /// The scene and what is left out of it: translucent surfaces over the overdraw budget,
+    /// panels under a fullscreen window.
     /// Order: backgrounds, each window followed by its popups, panels,
     /// system dialogs, overlays, on-screen keyboard, lock screen, call screen.
     /// While locked only the lock screen, the on-screen keyboard and the call
@@ -184,9 +187,14 @@ impl State {
         let mut out = Vec::new();
         let mut above: Vec<(u8, Placed)> = Vec::new();
         let mut popups: std::collections::HashMap<SurfaceKey, Vec<Placed>> = Default::default();
+        let mut covered = Vec::new();
         for &key in &self.layers {
             let Some(s) = self.surface(key) else { continue };
             if locked && !matches!(s.role, Role::Lock | Role::InputPanel | Role::CallScreen) {
+                continue;
+            }
+            if self.under_fullscreen(key) {
+                covered.push(key);
                 continue;
             }
             let Some(content) = self.layer_rect(key) else {
@@ -206,6 +214,7 @@ impl State {
             };
             match s.role {
                 Role::Background => out.push(placed),
+                Role::Popup { .. } if self.stands_alone(key) => above.push((PANELS, placed)),
                 Role::Popup { parent, .. } => popups
                     .entry(SurfaceKey {
                         client: key.client,
@@ -226,7 +235,9 @@ impl State {
             out.push(placed);
             out.extend(own);
         }
-        self.cull(out)
+        let (out, mut skipped) = self.cull(out);
+        skipped.extend(covered);
+        (out, skipped)
     }
 
     /// The visible windows, each followed by its popups; system dialogs go above the layers.
@@ -251,8 +262,7 @@ impl State {
         }
     }
 
-    /// Damages everything when the overdraw budget leaves out other
-    /// surfaces than at the last frame.
+    /// Damages everything when other surfaces are left out than at the last frame.
     pub fn refresh_culled(&mut self) {
         let (_, culled) = self.scene_parts();
         if culled != self.session.culled {
@@ -266,7 +276,7 @@ impl State {
         let Some(role) = self.surface(key).map(|s| s.role) else {
             return;
         };
-        let Some(output) = self.layout.primary() else {
+        let Some(output) = self.layer_output(key) else {
             return;
         };
         let screen = output.logical_rect();

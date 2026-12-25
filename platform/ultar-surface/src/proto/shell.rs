@@ -46,6 +46,14 @@ pub struct ShellWindow {
     pub output: OutputId,
     /// Its workspace, or [`ALL_WORKSPACES`].
     pub workspace: u8,
+    /// It came without the person's sign, opened behind the window in use, and nobody has
+    /// turned to it yet: the bar marks its app.
+    pub waiting: bool,
+    /// The person keeps it above the other windows ([`WindowAction::ToggleOnTop`]).
+    pub on_top: bool,
+    /// Its app was asked to close it (the title bar, the keyboard, the bar) and it is still
+    /// there. An app that ends now does what the person wanted.
+    pub closing: bool,
 }
 
 /// What the shell does to a window.
@@ -62,6 +70,13 @@ pub enum WindowAction {
     /// Phone: the back gesture – the window's app gets Escape (press and release), which
     /// closes its dialog or goes back one step.
     Back,
+    /// Keeps it above the other windows, or no longer.
+    ToggleOnTop,
+    /// The person moves it with the arrow keys or the pointer until Enter, a click, or Escape
+    /// (back where it was).
+    Move,
+    /// The same with its end and bottom edges.
+    Resize,
 }
 
 impl WindowAction {
@@ -72,6 +87,9 @@ impl WindowAction {
             WindowAction::ToggleMaximize => 2,
             WindowAction::Close => 3,
             WindowAction::Back => 4,
+            WindowAction::ToggleOnTop => 5,
+            WindowAction::Move => 6,
+            WindowAction::Resize => 7,
         });
     }
 
@@ -82,6 +100,9 @@ impl WindowAction {
             2 => WindowAction::ToggleMaximize,
             3 => WindowAction::Close,
             4 => WindowAction::Back,
+            5 => WindowAction::ToggleOnTop,
+            6 => WindowAction::Move,
+            7 => WindowAction::Resize,
             _ => return Err(WireError::BadValue),
         })
     }
@@ -155,7 +176,8 @@ pub(crate) fn encode_windows(w: &mut Writer, list: &[ShellWindow]) {
             .str(&e.title, MAX_TITLE);
         e.state.encode(w);
         w.bool(e.focused).bool(e.unresponsive).u32(e.output.0);
-        w.u8(e.workspace);
+        w.u8(e.workspace).bool(e.waiting).bool(e.on_top);
+        w.bool(e.closing);
     }
 }
 
@@ -176,6 +198,9 @@ pub(crate) fn decode_windows(r: &mut Reader<'_>) -> Result<Vec<ShellWindow>, Wir
                 unresponsive: r.bool()?,
                 output: OutputId(r.u32()?),
                 workspace: workspace(r.u8()?)?,
+                waiting: r.bool()?,
+                on_top: r.bool()?,
+                closing: r.bool()?,
             })
         })
         .collect()

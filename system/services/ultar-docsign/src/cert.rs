@@ -3,7 +3,7 @@
 //! it: a reader sees "signed by this key, the document unchanged since", and trusts the key
 //! where it knows it (a certificate authority is a later step, OFFEN-PLAN 11.3).
 
-use crate::der::{self, seq, tlv};
+use crate::der::{self, seq, tlv, Fields};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 
@@ -15,6 +15,8 @@ const EC_PUBLIC_KEY: [u8; 7] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 const PRIME256V1: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 /// `id-at-commonName` (2.5.4.3).
 const COMMON_NAME: [u8; 3] = [0x55, 0x04, 0x03];
+/// `id-at-organizationName` (2.5.4.10).
+const ORGANISATION: [u8; 3] = [0x55, 0x04, 0x0a];
 /// `id-ce-keyUsage` (2.5.29.15).
 const KEY_USAGE: [u8; 3] = [0x55, 0x1d, 0x0f];
 /// Longest common name (RFC 5280 `ub-common-name`), in characters.
@@ -28,13 +30,13 @@ pub fn ecdsa_sha256() -> Vec<u8> {
 }
 
 /// `Name` with one common name.
-fn name(cn: &str) -> Vec<u8> {
+pub fn name(cn: &str) -> Vec<u8> {
     let pair = seq(&[der::oid(&COMMON_NAME), tlv(der::UTF8, cn.as_bytes())]);
     seq(&[der::set_of(vec![pair])])
 }
 
 /// The public key as `SubjectPublicKeyInfo`.
-fn spki(key: &VerifyingKey) -> Vec<u8> {
+pub fn spki(key: &VerifyingKey) -> Vec<u8> {
     let algorithm = seq(&[der::oid(&EC_PUBLIC_KEY), der::oid(&PRIME256V1)]);
     let point = key.to_sec1_point(false);
     seq(&[algorithm, der::bits(point.as_bytes())])
@@ -153,6 +155,73 @@ pub fn parts(cert: &[u8]) -> Option<Parts<'_>> {
         issuer,
         point,
     })
+}
+
+/// The validity and the subject of any certificate, their content.
+fn time_and_subject(cert: &[u8]) -> Option<(Fields<'_>, Fields<'_>)> {
+    let mut fields = Fields::of(cert, der::SEQUENCE)?.inside(der::SEQUENCE)?;
+    let _ = fields.next(0xa0); // version
+    fields.next(der::INTEGER)?;
+    fields.next(der::SEQUENCE)?; // signature algorithm
+    fields.next(der::SEQUENCE)?; // issuer
+    let validity = fields.inside(der::SEQUENCE)?;
+    let subject = fields.inside(der::SEQUENCE)?;
+    Some((validity, subject))
+}
+
+/// A `Time` as digits that can be compared: year (four), month, day, hour, minute, second.
+fn comparable(tag: u8, content: &[u8]) -> Option<String> {
+    let digits = std::str::from_utf8(content).ok()?.strip_suffix('Z')?;
+    let century = match (tag, digits.len()) {
+        (der::GENERALIZED_TIME, 14) => "",
+        (der::UTC_TIME, 12) if digits < "50" => "20",
+        (der::UTC_TIME, 12) => "19",
+        _ => return None,
+    };
+    let plain = digits.bytes().all(|b| b.is_ascii_digit());
+    plain.then(|| format!("{century}{digits}"))
+}
+
+/// Whether `cert` is in its time at `now` (seconds since 1970).
+pub fn valid_at(cert: &[u8], now: u64) -> Option<bool> {
+    let read = |time: &[u8]| der::read(time).and_then(|(tag, t, _)| comparable(tag, t));
+    let (mut validity, _) = time_and_subject(cert)?;
+    let mut next = || read(validity.any()?);
+    let (from, to) = (next()?, next()?);
+    let now = read(&time(now))?;
+    Some(from <= now && now <= to)
+}
+
+/// Whose certificate this is, to be read by a person: the organisation, else the common name.
+pub fn holder(cert: &[u8]) -> Option<String> {
+    let (_, subject) = time_and_subject(cert)?;
+    let named = |oid: &[u8]| {
+        let mut names = subject;
+        while !names.end() {
+            let mut one = names.inside(der::SET)?.inside(der::SEQUENCE)?;
+            if one.next(der::OID)? == oid {
+                return text(one.any()?);
+            }
+        }
+        None
+    };
+    named(&ORGANISATION).or_else(|| named(&COMMON_NAME))
+}
+
+/// A `DirectoryString` as text, without what steers its direction.
+fn text(value: &[u8]) -> Option<String> {
+    let (tag, content, _) = der::read(value)?;
+    let text = match tag {
+        // BMPString: two bytes for each character
+        0x1e => {
+            let units = content.chunks_exact(2);
+            let units: Vec<u16> = units.map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            String::from_utf16_lossy(&units)
+        }
+        _ => String::from_utf8_lossy(content).into_owned(),
+    };
+    let clean = common_name(&crate::service::shown_document(&text));
+    (clean != "?").then_some(clean)
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 # Mesh (device link): SettingsMesh (dark Arabic, light English), MeshPairShow, MeshPairJoin, MeshDevice,
 # MeshIncoming (the question on the receiving device), MeshSend (the choice on the sending device), MeshStates,
 # and the compact class: CompactMeshSend, CompactMeshIncoming. Only bricks of gen.py, only tokens.
-# Contract: system/core/ultar-bus/src/messages/mesh.rs · notes: docs/ui/mesh.md
+# Contract: system/core/ultar-bus/src/messages/mesh.rs · notes: docs/archiv/ui/mesh.md
 from gen import *
 from b1 import files_window, desk_icons
 from b3 import settings
@@ -77,15 +77,14 @@ question = dialog('متابعة من KM One؟', 'يريد جهازك KM One أن
 out('Ultar OS – الترابط: سؤال الاستلام', W, H, files_window(60, 24) + desk_icons(6) + bottombar(running=(('files', 1),), active='files') + question, 'Verbund · Zielgerät fragt immer nach (Systemdialog, 60 s, sonst abgelehnt)', 10)
 
 # ---------- the choice on the sending device ----------
-def target(icon, name, text, chosen=False, state=''):
-    off = state == 'disabled'
-    return (f'<button role="radio" aria-checked="{"true" if chosen else "false"}"{act("mesh.send.target", name)}{" aria-disabled=\"true\"" if off else ""}{"" if chosen else " tabindex=\"-1\""} style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s3}; box-sizing: border-box; border-radius: {r_ctl}; background: {t.hover if chosen else "transparent"}; border: {RING if chosen else HAIR} solid {t.acctext if chosen else t.ctl}; display: flex; align-items: center; gap: {s3}; {state_extra(state)}">'
-            f'<span style="display: inline-flex; color: {t.mute}">{ic(icon)}</span><span style="flex: 1; min-width: 0; display: block; text-align: start"><span style="display: block; font-weight: {w6}">{tx(name)}</span><span style="display: block; font-size: {f12}; color: {t.mute}">{tx(text)}</span></span>{ic("check", True) if chosen else ""}</button>')
+def target(name, text, chosen=False, off=False):
+    # the toolkit's radio card as it is built (69 / 67 high); no device icon (decision of 24.12.2026, OFFEN-PLAN 6.12)
+    return radiocard(name, text, chosen, 'mesh.send.target', grow=False, off=off)
 def targets():
-    return radiogroup('الجهاز المستلِم', target('phone', 'KM One', 'محرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه', True) + target('server', 'beelink', 'لا يوجد محرر النصوص هناك · يُرسل الملف فقط')
-                      + target('monitor', 'ultar-office', 'غير متصل الآن', state='disabled'), column=True)
+    return radiogroup('الجهاز المستلِم', target('KM One', 'محرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه', True) + target('beelink', 'لا يوجد محرر النصوص هناك · يُرسل الملف فقط')
+                      + target('ultar-office', 'غير متصل الآن', off=True), column=True)
 begin('MeshSend.dc.html')
-choose = dialog('المتابعة على جهاز آخر', 'أكثر من جهاز يستطيع استلام «notes.txt». اختر واحداً، وسيُسأل صاحبه هناك قبل الفتح.', button('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر') + button('إرسال', 'mesh.send', 'primary', icon='mesh'), live=targets())
+choose = dialog('المتابعة على جهاز آخر', 'أكثر من جهاز يستطيع استلام «notes.txt». اختر واحداً، وسيُسأل صاحبه هناك قبل الفتح.', button('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر') + button('إرسال', 'mesh.send', 'primary', icon='mesh'), live=targets(), above_bar=True)
 out('Ultar OS – الترابط: اختيار الجهاز', W, H, files_window(60, 24) + desk_icons(6) + bottombar(running=(('files', 1),), active='files') + choose, 'Verbund · Sender wählt das Ziel, sobald mehrere Geräte passen (Fenstermenü → „Auf anderem Gerät fortsetzen“)', 10)
 
 # ---------- states ----------
@@ -115,17 +114,20 @@ def bottom_sheet(label, inner):
             f'<span aria-hidden="true" style="align-self: center; width: {s7}; height: {s1}; border-radius: {r_round}; background: {t.ctl}"></span>{inner}</section>')
 def big(label, a, kind='normal', icon=None, name=None):
     return f'<div style="display: flex; min-height: {touch}">{button(label, a, kind, icon=icon, name=name, grow=True)}</div>'
+def tall(label, a, kind='normal', icon=None, name=None):
+    # the two hand-over sheets as built: the whole touch target is the button (OFFEN-PLAN 6.12)
+    return f'<div style="display: flex">{button(label, a, kind, icon=icon, name=name, grow=True, height=touch)}</div>'
 def editor_behind():
     lines = ''.join(f'<div style="height: {s2}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (90, 72, 84, 40, 88, 64, 78, 52))
     return apptitle('notes.txt', 'mesh.back') + f'<div aria-hidden="true" style="display: flex; flex-direction: column; gap: {s3}">{lines}</div>'
 
 begin('CompactMeshSend.dc.html')
-ctargets = radiogroup('الجهاز المستلِم', target('device', 'ultar-pc', 'محرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه', True) + target('server', 'beelink', 'يُرسل الملف فقط'), column=True)
-send_sheet = bottom_sheet('المتابعة على جهاز آخر', h2('المتابعة على جهاز آخر', f20) + sub('اضغط مطوّلاً ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.') + ctargets + big('إرسال', 'mesh.send', 'primary', icon='mesh') + big('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر'))
+ctargets = radiogroup('الجهاز المستلِم', target('ultar-pc', 'محرر النصوص مثبَّت هناك · يُفتح في الموضع نفسه', True) + target('beelink', 'يُرسل الملف فقط'), column=True)
+send_sheet = bottom_sheet('المتابعة على جهاز آخر', h2('المتابعة على جهاز آخر', f20) + sub('اضغط مطوّلاً ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.') + ctargets + tall('إرسال', 'mesh.send', 'primary', icon='mesh') + tall('إلغاء', 'mesh.send.cancel', name='إلغاء المتابعة على جهاز آخر'))
 out('Ultar OS – الهاتف: المتابعة على جهاز آخر', PW, PH, statusbar() + screen(editor_behind()) + gesturebar() + send_sheet, 'Kompakt · Weitergeben: lange drücken + nach oben wischen → Ziel wählen', 11)
 
 begin('CompactMeshIncoming.dc.html')
 casked = (what('kind-text', 'notes.txt', 'محرر النصوص · 1.2 MB · في الموضع نفسه')
           + f'<div style="display: flex; flex-wrap: wrap; gap: {s2}">{badge("جهاز مقترن", "ok", "check")}{badge("مشفّر من طرف إلى طرف", "ok", "secure")}</div>' + system_line('سؤال من النظام · يُرفض تلقائياً إن لم تُجب خلال دقيقة'))
-ask_sheet = bottom_sheet('متابعة من ultar-pc؟', h2('متابعة من ultar-pc؟', f20) + sub('يريد جهازك ultar-pc أن تكمل هنا ما كنت تعمل عليه هناك. لا يُحفظ ولا يُفتح شيء قبل قبولك.') + casked + big('قبول', 'mesh.accept', 'primary', icon='check') + big('رفض', 'mesh.decline'))
+ask_sheet = bottom_sheet('متابعة من ultar-pc؟', h2('متابعة من ultar-pc؟', f20) + sub('يريد جهازك ultar-pc أن تكمل هنا ما كنت تعمل عليه هناك. لا يُحفظ ولا يُفتح شيء قبل قبولك.') + casked + tall('قبول', 'mesh.accept', 'primary', icon='check') + tall('رفض', 'mesh.decline'))
 out('Ultar OS – الهاتف: سؤال الاستلام', PW, PH, statusbar() + screen(apptitle('الشاشة الرئيسية')) + gesturebar() + ask_sheet, 'Kompakt · Zielgerät fragt nach (Blatt von unten, Systemfrage)', 11)

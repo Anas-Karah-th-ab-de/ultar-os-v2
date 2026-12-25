@@ -265,13 +265,14 @@ fn errors_are_reported_in_the_users_language_with_exit_codes() {
         world.fails("en", &["get", "appearance.theme"], 1),
         "The settings service is not running\n"
     );
-    // Without a socket it cannot even try.
+    // Without a socket it asks the bus of the device it runs on, as root does by hand (there is
+    // none here): the command line itself is understood.
     let output = Command::new(CLI)
         .args(["--lang", "en", "get", "appearance.theme"])
         .env_remove("ULTAR_BUS_SOCKET")
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
 #[test]

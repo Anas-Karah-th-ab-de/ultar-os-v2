@@ -12,6 +12,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod aec;
+pub mod align;
 pub mod capture;
 pub mod conn;
 pub mod device;
@@ -22,6 +23,7 @@ pub mod mix;
 pub mod mixer;
 pub mod nodecards;
 pub mod resample;
+pub mod routes;
 pub mod service;
 pub mod sound;
 pub mod streams;

@@ -7,8 +7,8 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 
 | Topic | Rule |
 |---|---|
-| Auth | `Authorization: Bearer <token>`. **Account token (AT):** from register/login, valid 30 days, ended by a password change. **Device token (DT):** from device registration / `device/session`, valid 24 hours, bound to one device key, ended at once when that device is removed or replaced or the password changes. "Bearer" below accepts either; "AT" / "DT" mean exactly that kind. "none" = no token needed; a token that is sent anyway is ignored on such endpoints. |
-| Device values | Public keys (Ed25519, 32 bytes), challenges (32 bytes), challenge ids (16 bytes) and signatures (64 bytes) are base64url without padding. Device ids are 32 characters `a-z2-7`; registrations from before device keys appear as `legacy:<old id>`. What is signed: `docs/DEVICE-IDENTITY.md` §4. |
+| Auth | `Authorization: Bearer <token>`. **Account token (AT):** from register/login, valid 30 days, ended by a password change, by its holder (`/v1/account/session/end`) and together with the device that registered with it. **Device token (DT):** from device registration / `device/session`, valid 24 hours, bound to one device key, ended at once when that device is removed or replaced or the password changes. "Bearer" below accepts either; "AT" / "DT" mean exactly that kind. "none" = no token needed; a token that is sent anyway is ignored on such endpoints. |
+| Device values | Public keys (Ed25519, 32 bytes), challenges (32 bytes), challenge ids (16 bytes) and signatures (64 bytes) are base64url without padding. Device ids are 32 characters `a-z2-7`; registrations from before device keys appear as `legacy:<old id>`. What is signed: `docs/archiv/DEVICE-IDENTITY.md` §4. |
 | Errors | Every error is `{"error":"<code>"}` with the status below. Codes are stable keys, never display text. Error responses carry `Cache-Control: no-store`. |
 | Bodies | JSON, `Content-Type: application/json`, at most 16 KiB. Request target (path + query) at most 2048 bytes. |
 | Identifiers | App ids, versions, channels, architectures, editions, categories: 1–128 characters of `a-z A-Z 0-9 . _ - +`, first character a letter or digit, no `..`. Channel/arch/edition/category at most 32 characters. Anything else is `invalid_request` (query) or `not_found` (path). |
@@ -24,7 +24,7 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 | `auth_required` | 401 | Token missing, malformed, forged or expired (`WWW-Authenticate: Bearer`). |
 | `not_entitled` | 403 | Token valid, but the account has no entitlement for this premium app / gated channel. |
 | `not_found` | 404 | Unknown app, version, channel, release or route; also malformed path identifiers. |
-| `rate_limited` | 429 | Per-client limit exceeded, or the failed-password budget of this client for this account is used up (`ULTRAOS_PASSWORD_FAILURES`, default 20 in 15 minutes; login, password change and recovery start share it), or the account has 200 failures in 15 minutes from all clients (not for a managing device's token); `Retry-After: <seconds>`. |
+| `rate_limited` | 429 | Per-client limit exceeded (requests, or file transfers / WebSockets running at the same time), or the failed-password budget of this client for this account is used up (`ULTRAOS_PASSWORD_FAILURES`, default 20 in 15 minutes; login, password change and recovery start share it), or the account has 200 failures in 15 minutes from all clients (not for a managing device's token); `Retry-After: <seconds>`. |
 | `invalid_request` | 400 | Malformed parameter or body. |
 | `payload_too_large` | 413 | Body over 16 KiB or request target over 2048 bytes. |
 | `range_not_satisfiable` | 416 | Requested byte range lies outside the file. |
@@ -76,6 +76,17 @@ Per process: request head within 10 s, whole request within 30 s (`request_timeo
 `ULTRAOS_MAX_CONNECTIONS` open connections (default 4096) and `ULTRAOS_MAX_CONNECTIONS_PER_PEER`
 per client (default 64, trusted proxies exempt); when full, the oldest idle connection is closed
 to make room.
+
+What runs at the same time, per client address also behind the reverse proxy (since 2026-12-24):
+
+| What | Default | Setting | One too many |
+|---|---|---|---|
+| file transfers | 16 | `ULTRAOS_TRANSFERS_PER_CLIENT` | `rate_limited`, `Retry-After: 10` |
+| WebSockets (`/v1/signal`, `/v1/verbund/relais`) | 256 | `ULTRAOS_SOCKETS_PER_CLIENT` | `rate_limited` instead of the upgrade |
+| bytes per second over all its transfers | 50 MiB | `ULTRAOS_RATE_PER_CLIENT` | the transfers wait |
+| bytes per second of all clients | none | `ULTRAOS_RATE_TOTAL` | the transfers wait |
+
+An answer of which the client takes nothing for 120 s is broken off.
 
 ---
 
@@ -181,7 +192,7 @@ Auth: none. Body as above. `200`: `{"account_id":1,"token":"…"}`.
 Errors: `invalid_credentials`, `invalid_request`, `rate_limited`.
 
 With the portal key set (`ULTRAOS_PORTAL_PUBKEY`) both answer `portal_required`: accounts sign in
-through the company portal (`docs/PORTAL-KONTO.md`).
+through the company portal (`docs/archiv/PORTAL-KONTO.md`).
 
 ### POST `/v1/account/portal`
 Auth: none, or the Bearer token of an older account to attach. Body
@@ -211,6 +222,14 @@ device gets a new token with its key (`/v1/device/session`). Also for portal acc
 here. Signalling sockets are not closed (they are opened with the device key, not with a token).
 Errors: `auth_required`, `portal_required`, `rate_limited`.
 
+### POST `/v1/account/session/end`
+Auth: Bearer. `200`: `{"ended":true}`. Ends the session of the token that asks: an account token alone, a
+device token with every other token of its device (which stays registered and gets a new one with its key).
+The other sessions of the account go on. A device calls it when its person signs out. An account token also
+ends when the device that registered with it is removed or replaced (`/v1/device/remove`, `/replace`, a finished
+recovery): whoever has the lost device has that token.
+Errors: `auth_required`, `portal_required`, `rate_limited`.
+
 ---
 
 ## 3p. Portal (only the company portal; header `x-ultar-portal: <assertion use=service act=…>`, 60 s)
@@ -230,7 +249,7 @@ call (`ULTRAOS_PORTAL_ENFORCE=0` keeps them working); `/v1/vpn/peer` needs the f
 
 ---
 
-## 3a. Devices (device identity, `docs/DEVICE-IDENTITY.md`)
+## 3a. Devices (device identity, `docs/archiv/DEVICE-IDENTITY.md`)
 
 A device is an Ed25519 key. Device id = base32(SHA-256("ultar-device-v1" ‖ public key)[0..20]).
 Every step that binds or uses a key needs a signature over a fresh challenge.
@@ -421,7 +440,7 @@ the current one of its number relays nothing. To managing devices the server sen
 Missing/invalid token on the three HTTP endpoints: `401` with an empty body (as in the first
 release).
 
-**Mesh key binding** (`docs/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
+**Mesh key binding** (`docs/archiv/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
 line `ultar-device-mesh-v2 <device key> <until> <signature>` (base64url without padding, `until` decimal
 Unix seconds, at most 180 bytes): the Ed25519 device key's signature over
 `"ultar-device-mesh-v2" ‖ 0x00 ‖ device key ‖ pk ‖ until (u64 big-endian)`. The statement holds 90 days

@@ -344,8 +344,9 @@ impl Shadow {
     }
 
     /// Darkens `dst` inside `clip` by the shadow, except inside `hole` (the
-    /// frame, which the window covers anyway).
-    pub fn paint(&self, dst: &mut Image, clip: &Rect, hole: &Rect) {
+    /// frame, which the window covers anyway – but for its corners, `round`
+    /// pixels wide and high: what shows there lies in the shadow, too).
+    pub fn paint(&self, dst: &mut Image, clip: &Rect, (hole, round): (&Rect, i32)) {
         let Some(r) = self
             .area
             .intersect(clip)
@@ -353,6 +354,7 @@ impl Shadow {
         else {
             return;
         };
+        let round = round.min(hole.w / 2).min(hole.h / 2);
         for y in r.y..r.max_y() {
             let py = u64::from(self.ys[(y - self.area.y) as usize]);
             if py == 0 {
@@ -360,10 +362,12 @@ impl Shadow {
             }
             // Columns outside the hole only: the frame covers the rest.
             let inside_rows = y >= hole.y && y < hole.max_y();
+            let corners = y < hole.y + round || y >= hole.max_y() - round;
+            let cut = if corners { round } else { 0 };
             let spans = if inside_rows {
                 [
-                    (r.x, r.max_x().min(hole.x)),
-                    (r.x.max(hole.max_x()), r.max_x()),
+                    (r.x, r.max_x().min(hole.x + cut)),
+                    (r.x.max(hole.max_x() - cut), r.max_x()),
                 ]
             } else {
                 [(r.x, r.max_x()), (0, 0)]

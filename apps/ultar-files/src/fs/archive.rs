@@ -3,16 +3,18 @@
 //! is taken apart and walked one checked name at a time below the new folder (nothing can
 //! land outside it), links and device entries are never created, nothing is made
 //! executable, and the number of entries and the unpacked size are bounded (a small archive
-//! cannot fill the disk unnoticed).
+//! cannot fill the disk unnoticed). Files and folders keep their dates (`dates.rs`).
 
 use super::copy::{Job, Report};
-use super::{free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
+use super::{dates, free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
 use std::cell::Cell;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 pub use super::archive_one::{extract_one, extract_one_into};
-pub use super::archive_pack::{pack, zip_name};
+pub use super::archive_pack::{pack, stem, zip_name, How, PackFormat};
+use super::volumes::{Source, FIRST};
 
 /// Most entries unpacked from or packed into one archive.
 pub const MAX_ENTRIES: u64 = 200_000;
@@ -61,8 +63,12 @@ const ENDINGS: [(&str, Format); 13] = [
     (".rar", Format::Rar),
 ];
 
-/// The format a file name says, with the name without that ending (the new folder's name).
+/// The format a file name says, with the name without that ending (the new folder's name). The
+/// first part of a set (`Reise.7z.001`) stands for all of it; a RAR set has names of its own.
 pub fn format_of(name: &str) -> Option<(Format, &str)> {
+    if let Some(set) = name.strip_suffix(FIRST) {
+        return format_of(set).filter(|(format, _)| *format != Format::Rar);
+    }
     let lower = name.to_lowercase();
     ENDINGS.iter().find_map(|(end, format)| {
         let stem = name.len().checked_sub(end.len())?;
@@ -123,6 +129,8 @@ pub(super) struct Unpack<'a, 'j> {
     seen: u64,
     entries: u64,
     bytes: u64,
+    /// The folders whose date the archive says: they get it when everything is in them.
+    dated: Vec<(Loc, SystemTime)>,
     /// Only this one entry is wanted ([`extract_one`]): it lands in `dest` itself under a free
     /// name, every other entry is read past, and the walk ends once it is written.
     pub(super) only: Option<Only>,
@@ -143,9 +151,9 @@ impl<'a, 'j> Unpack<'a, 'j> {
         job: &'a mut Job<'j>,
         fs: &'a Fs,
         dest: Loc,
-        file: std::fs::File,
+        file: Source,
         only: Option<Only>,
-    ) -> (Self, Counted<std::fs::File>) {
+    ) -> (Self, Counted<Source>) {
         let read = Rc::new(Cell::new(0));
         let input = Counted {
             inner: file,
@@ -159,6 +167,7 @@ impl<'a, 'j> Unpack<'a, 'j> {
             seen: 0,
             entries: 0,
             bytes: 0,
+            dated: Vec::new(),
             only,
         };
         (unpack, input)
@@ -218,8 +227,37 @@ impl Unpack<'_, '_> {
         Ok(loc)
     }
 
-    /// Writes the file `parts` from `input`; a file that fails leaves nothing behind.
-    pub(super) fn file(&mut self, parts: &[String], input: &mut dyn Read) -> Result<(), FsError> {
+    /// The entry `parts` is a folder of the date `date`.
+    pub(super) fn made(
+        &mut self,
+        parts: &[String],
+        date: Option<SystemTime>,
+    ) -> Result<(), FsError> {
+        let folder = self.folder(parts)?;
+        // (the new folder itself, and one file taken out: of today)
+        if let Some(date) = date.filter(|_| self.only.is_none() && !parts.is_empty()) {
+            self.dated.push((folder, date));
+        }
+        Ok(())
+    }
+
+    /// Everything is unpacked: the folders get their dates.
+    fn date_folders(&mut self) {
+        for (folder, date) in std::mem::take(&mut self.dated) {
+            if let Ok(open) = self.fs.dir(&folder) {
+                dates::set(&open.into(), Some(date));
+            }
+        }
+    }
+
+    /// Writes the file `parts` of the date `date` from `input`; a file that fails leaves nothing
+    /// behind.
+    pub(super) fn file(
+        &mut self,
+        parts: &[String],
+        date: Option<SystemTime>,
+        input: &mut dyn Read,
+    ) -> Result<(), FsError> {
         let Some((name, folders)) = parts.split_last() else {
             return Err(FsError::BadName);
         };
@@ -237,6 +275,7 @@ impl Unpack<'_, '_> {
         let (dir, name) = self.fs.parent(&loc)?;
         let mut output = Fs::create_in(&dir, &name, 0o664)?;
         let result = self.pump(input, &mut output);
+        dates::set(&output, date);
         match (&result, &mut self.only) {
             (Err(e), only) => {
                 drop(output);
@@ -295,7 +334,7 @@ fn ends_all(e: FsError) -> bool {
 
 /// Opens `archive` and makes the folder it unpacks into: beside it, named like the archive
 /// without its ending (a taken name gets a number).
-fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64), FsError> {
+fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, Source, u64), FsError> {
     let (format, stem) = archive
         .name()
         .and_then(format_of)
@@ -309,8 +348,8 @@ fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64
     let taken = |n: &str| parent.child(n).map_or(true, |l| fs.exists(&l));
     let name = free_name(stem, taken).ok_or(FsError::Exists)?;
     let dest = parent.child(&name)?;
-    let file = fs.open_read(archive)?;
-    let size = file.metadata().map_or(0, |m| m.len());
+    let file = Source::open(fs, archive)?;
+    let size = file.len();
     fs.mkdir(&dest)?;
     Ok((format, dest, file, size))
 }
@@ -345,6 +384,7 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         password,
         &mut failed,
     );
+    unpack.date_folders();
     // an archive of which nothing could be read (damaged, or locked without the right
     // password) leaves no empty folder behind
     let unread = end.is_err() || !failed.is_empty();
@@ -371,7 +411,7 @@ pub(super) fn walk(
     format: Format,
     fs: &Fs,
     archive: &Loc,
-    input: Counted<std::fs::File>,
+    input: Counted<Source>,
     password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
@@ -381,7 +421,8 @@ pub(super) fn walk(
         Format::SevenZ => super::archive_more::un7z(unpack, input, password, failed),
         Format::Rar => {
             let set = super::rar_set::of(fs, archive);
-            super::rar::unrar(unpack, input.inner, set, password, failed)
+            let file = input.inner.into_file().ok_or(FsError::BadRecord)?;
+            super::rar::unrar(unpack, file, set, password, failed)
         }
         packed => match super::archive_more::unpacked(packed, input) {
             Ok(mut plain) => untar(unpack, &mut plain, failed),
@@ -422,13 +463,14 @@ fn unzip(
                 _ => FsError::BadRecord,
             })?;
             let parts = parts_of(entry.name_raw())?;
+            let date = dates::of_zip(&entry);
             if entry.is_dir() {
-                return unpack.folder(&parts).map(|_| ());
+                return unpack.made(&parts, date);
             }
             if entry.is_symlink() || !entry.is_file() {
                 return Err(FsError::Link);
             }
-            unpack.file(&parts, &mut entry)
+            unpack.file(&parts, date, &mut entry)
         })();
         note(one, failed)?;
     }
@@ -453,14 +495,15 @@ fn untar(
                 return Ok(());
             }
             let parts = parts_of(&entry.path_bytes())?;
+            let date = dates::of_tar(entry.header());
             if kind.is_dir() {
-                return unpack.folder(&parts).map(|_| ());
+                return unpack.made(&parts, date);
             }
             if !kind.is_file() {
                 // links (symbolic and hard), devices, pipes: never made
                 return Err(FsError::Link);
             }
-            unpack.file(&parts, &mut entry)
+            unpack.file(&parts, date, &mut entry)
         })();
         note(one, failed)?;
     }
@@ -481,10 +524,22 @@ mod tests {
             ("d.TGZ", Format::TarGz, "d"),
             ("e.v2.tar.gz", Format::TarGz, "e.v2"),
             ("f.rar", Format::Rar, "f"),
+            ("g.7z.001", Format::SevenZ, "g"),
+            ("h.tar.zst.001", Format::TarZst, "h"),
         ] {
             assert_eq!(format_of(name), Some((format, stem)), "{name}");
         }
-        for name in [".zip", "a.gz", ".rar", "zip", "a.zip.txt", ""] {
+        let none = [
+            ".zip",
+            "a.gz",
+            ".rar",
+            "zip",
+            "a.zip.txt",
+            "",
+            "a.001",
+            "a.zip.002",
+        ];
+        for name in none.into_iter().chain(["a.rar.001"]) {
             assert_eq!(format_of(name), None, "{name}");
         }
     }

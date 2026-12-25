@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use ultar_bus::messages::office::MAX_RESULT;
 use ultar_office_suite::agent::{dirs, job, Failure, Refusal};
-use ultar_office_suite::run::{run, Office};
+use ultar_office_suite::run::{list, run, Office};
 
 const FAKE: &str = env!("CARGO_BIN_EXE_ultar-office-fake");
 
@@ -64,6 +64,16 @@ impl Drop for Bench {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// The copies kept in `dir`, oldest first.
+fn copies(dir: &Path) -> Vec<String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|entries| entries.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    files.sort();
+    let text = |file: &PathBuf| std::fs::read_to_string(file).unwrap();
+    files.iter().map(text).collect()
 }
 
 const PLACE: &str = "files://documents/a.docx";
@@ -139,6 +149,55 @@ fn a_reading_call_cannot_change_and_a_changing_call_saves_the_document() {
         std::fs::read_to_string(b.areas().join("downloads/copy.docx")).unwrap(),
         "Dear Amal, the price is 12."
     );
+}
+
+/// The program tells which arguments its tools take; for that it gets no folder, and what it
+/// tells is the way a caller of the service uses a tool.
+#[test]
+fn the_program_describes_its_tools_without_reaching_a_document() {
+    let b = Bench::new("describe");
+    let tools = list(&b.office).unwrap();
+    assert_eq!(b.runs(), [["--mcp"]], "one run, no folder");
+    let of = |name: &str| tools.iter().find(|t| t.name == name).unwrap();
+    // both pages of the list are there: the reading tools and the changing ones
+    assert!(!of("docx_get_text").changes && of("docx_replace_text").changes);
+    let set: serde_json::Value = serde_json::from_str(&of("xlsx_set_cells").schema).unwrap();
+    assert_eq!(
+        set["required"],
+        serde_json::json!(["sheet", "range", "values"])
+    );
+    assert!(tools.iter().all(|t| !t.schema.contains("document_id")));
+    assert!(of("app_save_document").schema.contains("files://"));
+    // a program that is not there or breaks its form gives no list
+    let mut broken = Bench::new("describe-broken");
+    broken
+        .office
+        .env
+        .push(("FAKE_OFFICE_MODE", "garbage".into()));
+    assert_eq!(list(&broken.office), Err(Failure::Program));
+}
+
+/// A copy of the document is kept for a change that is saved, not for one the program refused;
+/// a file another document is saved over is kept too.
+#[test]
+fn a_copy_is_kept_only_when_something_is_saved() {
+    let mut b = Bench::new("copies");
+    let dir = b.root.join("backups");
+    b.office.backups = Some(dir.clone());
+    for _ in 0..3 {
+        let failed = b.call(true, "docx_replace_text", "{\"find\":\"x\"}", PLACE);
+        assert!(failed.is_err());
+    }
+    assert!(copies(&dir).is_empty(), "a change in vain leaves no copy");
+    b.call(true, "docx_replace_text", REPLACE, PLACE).unwrap();
+    assert_eq!(copies(&dir), ["Dear Amal, the price is 10."]);
+    std::fs::write(b.areas().join("downloads/old.docx"), "the old one").unwrap();
+    let save = |over: &str| format!("{{\"path\":\"files://downloads/old.docx\"{over}}}");
+    let refused = b.call(true, "app_save_document", &save(""), PLACE);
+    assert!(refused.is_err() && copies(&dir).len() == 1);
+    let over = save(",\"overwrite\":true");
+    b.call(true, "app_save_document", &over, PLACE).unwrap();
+    assert_eq!(copies(&dir)[1..], ["the old one"]);
 }
 
 #[test]

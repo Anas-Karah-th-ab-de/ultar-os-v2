@@ -5,10 +5,10 @@ use crate::shell::Opening;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome as AuthOutcome, Secret, UserInfo};
 use ultar_bus::messages::display_service::{Apply, Change, Projection};
-use ultar_bus::messages::launcher::{List, Resolve, Role, Start, Stop};
+use ultar_bus::messages::launcher::{List, Resolve, Role, Start, Stop, ERROR_NO_OPEN};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::settings::{Confirm, Get, Revert, Set, SettingValue};
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellWindows, WindowOf};
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_surface::proto::{ShellWindow, WindowState};
 
@@ -25,6 +25,18 @@ fn port_error(e: BusError) -> PortError {
         // the service is there: a timeout says nothing about whether it is gone
         BusError::Timeout => PortError::Slow,
         _ => PortError::Unavailable,
+    }
+}
+
+/// Why `launcher.start` did not work. Only an app that cannot open that place while it runs is
+/// the shell's to explain; about every other start it refuses the launcher tells the person
+/// itself (`ultar-launcher`, `unexpected.rs`).
+fn start_error(e: BusError) -> PortError {
+    match e {
+        BusError::Remote(ErrorCode::Service(code)) if code != ERROR_NO_OPEN => {
+            PortError::NotStarted
+        }
+        other => port_error(other),
     }
 }
 
@@ -133,25 +145,32 @@ pub fn shell_id(id: &str) -> String {
 
 /// The report `shell.windows` for the compositor's window list: the launcher's ids of the
 /// apps with at least one window that is not minimised (a window on another workspace
-/// counts as shown). The launcher holds no app that is named here.
+/// counts as shown), of all with a window, and of those asked to close all of theirs. The
+/// launcher holds no app that shows a window.
 pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
-    let shown = |w: &&ShellWindow| w.state != WindowState::Minimized;
-    ShellWindows::of(windows.iter().filter(shown).map(|w| launcher_id(&w.app_id)))
+    fn seen(w: &ShellWindow) -> WindowOf<'_> {
+        WindowOf {
+            app: launcher_id(&w.app_id),
+            minimised: w.state == WindowState::Minimized,
+            closing: w.closing,
+        }
+    }
+    ShellWindows::of_windows(&windows.iter().map(seen).collect::<Vec<_>>())
 }
 
 impl LauncherPort for BusPorts {
-    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<bool, PortError> {
+    fn start(&self, app: &str, open: &Opening) -> Result<bool, PortError> {
         let request = Start {
             app: launcher_id(app).to_owned(),
             role: Role::Ui,
-            activation_token: token.filter(|t| *t != 0),
+            activation_token: open.token,
             uri: open.uri.clone(),
             new_window: open.new_window,
         };
         let reply = self
             .client
             .call(&request, CALL_TIMEOUT)
-            .map_err(port_error)?;
+            .map_err(start_error)?;
         Ok(reply.already)
     }
 
@@ -221,6 +240,26 @@ impl AuthPort for BusPorts {
 }
 
 #[cfg(test)]
+mod starts {
+    use super::*;
+    use ultar_bus::messages::launcher::{ERROR_LIMIT, ERROR_UNKNOWN_APP};
+
+    /// "Close it and try again" is said only of an app that runs and cannot open the place;
+    /// before 25.12.2026 it was said of every start the launcher refused.
+    #[test]
+    fn only_an_app_that_runs_is_asked_to_be_closed() {
+        let of = |code| start_error(BusError::Remote(ErrorCode::Service(code)));
+        assert_eq!(of(ERROR_NO_OPEN), PortError::Refused);
+        for told_by_the_launcher in [ERROR_LIMIT, ERROR_UNKNOWN_APP] {
+            assert_eq!(of(told_by_the_launcher), PortError::NotStarted);
+        }
+        assert_eq!(start_error(BusError::Timeout), PortError::Slow);
+        let gone = BusError::Remote(ErrorCode::UnknownService);
+        assert_eq!(start_error(gone), PortError::Unavailable);
+    }
+}
+
+#[cfg(test)]
 mod launcher_ids {
     use super::{launcher_id, shell_id, shown_apps};
     use ultar_surface::proto::{OutputId, ShellWindow, WindowState};
@@ -235,6 +274,9 @@ mod launcher_ids {
             unresponsive: false,
             output: OutputId::default(),
             workspace: 0,
+            waiting: false,
+            on_top: false,
+            closing: false,
         }
     }
 
@@ -262,8 +304,15 @@ mod launcher_ids {
         // minimised: the app is named no more; shown again: it is back
         list[0].state = Minimized;
         assert_eq!(shown_apps(&list).apps, ["files"]);
+        assert_eq!(shown_apps(&list).open, both.open, "it is still there");
         list[0].state = Normal;
         assert_eq!(shown_apps(&list), both);
+        // asked to close it: said while it is there; an app with another window goes on
+        (list[0].closing, list[1].closing) = (true, true);
+        let closing = shown_apps(&list);
+        assert_eq!((&closing.apps, &closing.open), (&both.apps, &both.open));
+        assert_eq!(closing.closing, ["foreign.apk-chat"]);
+        list[1].closing = false;
         // closed
         list.remove(0);
         list[0].state = Minimized;

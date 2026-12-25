@@ -1,0 +1,451 @@
+# Oberfläche: Browser, Texteditor, Entwicklerzugang, Kamerarecht, Leiste, Sprache, Hintergrund, Zwischenablage, Termin
+# (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9, 1.5, 11.12, 11.14). Das Skript geraet-ober.sh legt vorher alles hin, sieht zu
+# und urteilt am Ende; dazu urteilt jeder Abschnitt selbst. Ganz fahren: Abschnitt „urteil“ prüft, was die anderen getan haben.
+# Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet. Am G1 ist alles schneller als in der VM: die Fristen sind nur Obergrenzen.
+
+== 2.10b Fragen der Seite, Dateien, Rechtsklick, Zeilen beim Einfügen, Schriften
+anmelden
+root! rm -f /data/ultar/areas/downloads/probe-bild*.png; sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096
+taste enter
+# Zeile 9 (Schriften) prüft sich selbst
+warte 1 von 8 :: 180
+taste super+hoch
+pause 2
+klick =Apfel
+warte Option wählen :: 60
+klick =Birne
+warte 2 von 8 :: 60
+klick =Fragen
+warte Eine Meldung der Seite :: 60
+foto meldung
+klick =OK
+warte Weiter? :: 60
+klick =OK
+warte Bitte hallo eingeben :: 60
+text hallo
+klick =OK
+warte 3 von 8 :: 60
+# die Knöpfe der Engine selbst sind englisch
+klick Choose Files
+warte probe-eins.txt :: 120
+klick probe-eins.txt
+klick =Auswählen
+warte Weitere Datei :: 120
+klick =Weitere Datei
+warte probe-zwei.txt :: 120
+klick probe-zwei.txt
+klick =Auswählen
+warte gewählt: 2 :: 120
+klick =Fertig
+warte 4 von 8 :: 60
+# Link, Feld und Bild stehen rechts neben der Beschriftung ihrer Zeile
+rechts Adresse des Links ins Feld @233,0
+klick =Linkadresse kopieren
+pause 1
+klick Adresse des Links ins Feld @390,0
+taste strg+v
+warte 5 von 8 :: 60
+rechts Bild sichern (Rechtsklick) @244,0
+klick Bild speichern unter
+warte speichern als :: 120
+foto speichern
+klick =Downloads
+klick =Speichern
+root? ^gleich$ :: cd /data/ultar; for i in $(seq 90); do cmp -s areas/downloads/probe-bild.png ober-probe/www/probe-bild.png && echo gleich && break; sleep 2; done
+klick Drei Zeilen kopieren @360,0
+taste strg+a
+taste strg+c
+pause 1
+klick und hier einfügen @360,0
+taste strg+v
+warte 6 von 8 :: 60
+klick hier auch einfügen @360,0
+taste strg+v
+warte 7 von 8 :: 60
+klick Rechtsklick: ausschneiden @265,0
+taste strg+a
+rechts Rechtsklick: ausschneiden @265,0
+klick =Ausschneiden
+warte Probe fertig: 8 von 8 :: 60
+foto fertig
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat (mit `app` bliebe das Fenster hinter dem Browser)
+root rm -rf /data/ultar/appdata/editor/.local
+oeffne app:editor
+warte Neues Dokument :: 60
+taste strg+v
+warte Ausschnitt 6 :: 30
+root? ok ok ok ok ok ok ok ok :: for i in 1 2 3 4 6 7 8 9; do grep -oE "/m/$i/[a-z]*" /data/ultar/ober-probe/seite.log | tail -1 | cut -d/ -f4; done | tr "\n" " "
+
+== 11.1 Änderung von außen, schreibgeschützte Datei
+# Eingabe statt Doppelklick: der braucht zwei schnelle Klicks
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root! cd /data/ultar/areas/documents && printf 'Zeile eins\nZeile zwei\n' >ober-text.txt && rm -f ober-text?*.txt; rm -rf /data/ultar/appdata/editor/.local
+app files files://documents
+warte ober-text.txt :: 60
+klick ober-text.txt
+taste enter
+warte Zeile zwei :: 60
+text Ausschnitt 6
+da Ausschnitt 6
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh aussen pruefer
+taste strg+s
+warte wurde inzwischen geändert :: 60
+foto frage
+klick Als Kopie speichern
+root? ober-text.*txt:Ausschnitt 6 :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
+root? ^von aussen$ :: tail -n 1 /data/ultar/areas/documents/ober-text.txt
+neu
+app files files://documents
+warte ober-fest.txt :: 60
+klick ober-fest.txt
+taste enter
+warte schreibgeschützt :: 60
+text x
+taste strg+s
+warte hier darf nicht geschrieben werden :: 60
+foto fest
+root? ^Diese Datei ist schreibgeschützt.$ :: cat /data/ultar/areas/documents/ober-fest.txt
+
+== 11.8 Lesezeichen, Verlauf, Kennwörter
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root find /data/ultar/appdata/browser -name '*.kdbx' -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096
+taste enter
+warte 1 von 8 :: 180
+taste strg+umschalt+o
+klick Diese Seite als Lesezeichen speichern
+pause 3
+root? 203.0.113.96 :: cat $(find /data/ultar/appdata/browser -name bookmarks.tsv)
+taste strg+umschalt+o
+klick Lesezeichen verwalten
+warte Bibliothek :: 60
+foto bibliothek
+rechts 203.0.113.96:8096 #-1
+klick Umbenennen
+pause 1
+taste strg+a
+text Meine Probe
+klick =Sichern
+warte Meine Probe :: 30
+pause 5
+root? Meine Probe :: cat $(find /data/ultar/appdata/browser -name bookmarks.tsv)
+rechts Meine Probe
+klick Lesezeichen entfernen
+warte Lesezeichen entfernt. :: 30
+pause 3
+root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name bookmarks.tsv) && echo noch da || echo weg
+klick =Verlauf
+warte Letzte Stunde :: 60
+foto verlauf
+root? 203.0.113.96 :: cat $(find /data/ultar/appdata/browser -name history.tsv)
+klick =Löschen
+pause 3
+root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name history.tsv) && echo noch da || echo weg
+klick =Schließen
+# der Tresor nimmt nur Anmeldungen für Seiten mit https; die Seite braucht das Internet
+taste strg+l
+text https://example.com
+taste enter
+warte Example Domain :: 180
+taste f10
+klick =Kennwörter
+klick Neuen Tresor anlegen
+warte Hauptkennwort wiederholen :: 60
+text Probe-Tresor-2026
+klick Hauptkennwort wiederholen @0,28
+text Probe-Tresor-2026
+foto tresor-neu
+klick =Anlegen
+warte Anmeldung für diese Seite sichern :: 180
+klick Anmeldung für diese Seite sichern
+warte =Benutzername :: 60
+text probe
+klick Kennwort erzeugen
+warte 20 Zeichen :: 60
+klick =Sichern
+# die Meldung „Die Anmeldung ist im Tresor.“ ist auf einem trägen Gerät schon wieder weg, bis das Bild gelesen ist
+warte Benutzernamen einfügen :: 90
+da =probe
+foto gesichert
+klick =Sperren
+pause 1
+taste f10
+klick =Kennwörter
+warte =Entsperren :: 60
+text Probe-Tresor-2026
+klick =Entsperren
+warte Benutzernamen einfügen :: 90
+da =probe
+foto entsperrt
+root? ^03d9a29a67fb4bb5 :: od -An -tx1 -N 8 $(find /data/ultar/appdata/browser -name '*.kdbx' | head -1) | tr -d ' \n'
+
+== 7.6a Entwicklerzugang: Schlüssel erlauben und zurücknehmen
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+# ohne das holt der Editor ungesicherten Text früherer Abschnitte zurück und fragt beim Schließen danach
+root! rm -rf /data/ultar/appdata/editor/.local
+app editor files://documents/ober-schluessel.txt
+warte ssh-ed25519 :: 60
+taste strg+a
+taste strg+c
+pause 1
+# der Editor geht zu, das Kopierte bleibt; der erste Aufruf der Einstellungen öffnet gleich die Unterseite (beides fehlte bis 25.12.)
+taste alt+f4
+root? ^zu$ :: for i in $(seq 40); do ulaunch list | grep '^editor' | grep -q running || { echo zu; break; }; sleep 1; done
+oeffne settings://sharing/developer
+pause 8
+da Erlaubte Schlüssel
+wenn Fernsteuerung für Entwickler :: oeffne settings://sharing/developer
+warte Erlaubte Schlüssel :: 60
+klick Schlüssel erlauben
+warte Öffentlicher Schlüssel :: 30
+taste strg+v
+pause 1
+foto schluessel
+# Eingabe statt Klick: „Erlauben“ steht auch auf dem abgedunkelten Knopf dahinter, den goldenen liest die Texterkennung nicht immer
+taste enter
+warte Verwalter-Berechtigung nötig :: 60
+foto frage
+kennwort
+warte Der Schlüssel ist erlaubt :: 60
+da ober-probe
+foto erlaubt
+root? ober-probe :: cat /data/ultar/entwickler/authorized_keys
+pause 5
+# der Knopf derselben Zeile; „g1-sitzung“ darüber ist der Schlüssel dieses Laufs
+klick ober-probe @672,10
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^weg$ :: for i in $(seq 30); do grep -q ober-probe /data/ultar/entwickler/authorized_keys || { echo weg; break; }; sleep 1; done
+root? g1-sitzung :: cat /data/ultar/entwickler/authorized_keys
+foto entfernt
+
+== 7.10a „Immer“ für die Kamera zurücknehmen
+# geht ohne Kamera; am G1 steht nach dem Erlauben ihr Bild im Fenster statt „Keine Kamera“
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root? ^frei$ :: grep -qx camera /data/ultar/camerad/people/pruefer/apps 2>/dev/null && echo "noch erlaubt: Einstellungen, Apps, Kamera ausschalten" || echo frei
+app camera
+warte Kamera verwenden lassen :: 60
+foto frage
+klick Immer erlauben
+root? ^camera$ :: for i in $(seq 30); do grep -x camera /data/ultar/camerad/people/pruefer/apps && break; sleep 1; done
+pause 3
+oeffne settings://apps
+warte Installierte Apps :: 60
+klick Kamera verwenden @683,-12
+root? ^weg$ :: for i in $(seq 30); do grep -qx camera /data/ultar/camerad/people/pruefer/apps || { echo weg; break; }; sleep 1; done
+foto zurueckgenommen
+neu
+app camera
+warte Kamera verwenden lassen :: 60
+foto frage-wieder
+klick Ablehnen
+warte Die Kamera ist nicht erlaubt :: 60
+root? ^weg$ :: grep -qx camera /data/ultar/camerad/people/pruefer/apps || echo weg
+
+== 1.9 Leiste, große Schrift, hoher Kontrast
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root! usettings reset accessibility.large_text; usettings reset accessibility.high_contrast
+# die Leiste, wie sie anfangs ist: ihre Datei liest die Hülle nur beim Anmelden
+taste super
+klick Pruefer @506,0
+klick =Abmelden
+warte Entsperren :: 60
+root rm -f /data/ultar/desktop/pruefer/bar.json
+anmelden
+# a) anheften; einen „Rechner“ hat Ultar nicht, darum „Handbuch“
+taste super
+klick Alle Apps
+warte =Handbuch :: 30
+rechts =Handbuch
+klick Zur Leiste hinzufügen
+root? org.ultar.manual :: for i in $(seq 20); do grep org.ultar.manual /data/ultar/desktop/pruefer/bar.json && break; sleep 1; done
+taste esc
+taste esc
+foto angeheftet
+# c) nach dem Abmelden (am G1 dazu nach dem nächsten Neustart ein Foto): das siebte Zeichen startet das Handbuch
+taste super
+klick Pruefer @506,0
+klick =Abmelden
+warte Entsperren :: 60
+anmelden
+klick =Suchen @387,0
+root? ^manual.*running :: for i in $(seq 30); do ulaunch list | grep '^manual.*running' && break; sleep 1; done
+foto wieder-da
+neu
+rechts =Suchen @387,0
+klick Aus der Leiste entfernen
+root? ^weg$ :: for i in $(seq 20); do grep -q org.ultar.manual /data/ultar/desktop/pruefer/bar.json || { echo weg; break; }; sleep 1; done
+# b) Dateien links, Einstellungen rechts: beide folgen sofort
+app files files://documents
+warte ober-text.txt :: 60
+taste super+links
+oeffne settings://accessibility
+warte =Bildschirmleser :: 60
+taste super+rechts
+pause 2
+ort da ober-text.txt
+ort ea =Bildschirmleser
+root! usettings set accessibility.large_text true; usettings set accessibility.high_contrast true
+pause 5
+foto gross
+ort db ober-text.txt
+ort eb =Bildschirmleser
+root! usettings reset accessibility.large_text; usettings reset accessibility.high_contrast
+root? ^Einstellungen: groesser, schwarz$ :: [ $(({ebb} * 100 / {eab})) -ge 112 ] && g=groesser; [ "{ebf}" = "#000000" ] && s=schwarz; echo "Einstellungen: $g, $s"
+root? ^Dateien: groesser, schwarz$ :: [ $(({dbb} * 100 / {dab})) -ge 112 ] && g=groesser; [ "{dbf}" = "#000000" ] && s=schwarz; echo "Dateien: $g, $s"
+pause 3
+ort dc ober-text.txt
+root? ^zurueck$ :: [ {dcb} -le $(({dab} + 4)) ] && [ "{dcf}" = "{daf}" ] && echo zurueck
+
+== 1.5 Sprachausgabe und farbige Emoji
+# in der VM ist kein Lautsprecher zu hören: es zählt, wie lange die Stimme läuft. Am G1 dazu hinhören
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root rm -rf /data/ultar/appdata/editor/.local
+app settings settings://accessibility
+warte =Bildschirmleser :: 60
+root? OBER sprache: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh sprache pruefer
+# b) mit Tasten: Suchfeld, ein Buchstabe, das nächste Feld – jedes sagt er an (am G1 hinhören: „Einstellungen durchsuchen“, dann „a“)
+root (for i in $(seq 200); do pidof espeak-ng; sleep 0.2; done) >/tmp/leser.txt 2>/dev/null </dev/null &
+root usettings set accessibility.screen_reader true
+pause 5
+taste strg+f
+pause 3
+text a
+pause 3
+taste tab
+pause 3
+root usettings reset accessibility.screen_reader
+root? ^gesprochen$ :: n=$(sort -u /tmp/leser.txt | wc -l); [ "$n" -ge 3 ] && echo gesprochen || echo "nur $n Ansagen"
+neu
+app editor files://documents/ober-emoji.txt
+warte ober-emoji.txt :: 60
+pause 3
+foto emoji
+
+== 11.12 Hintergrundbild und Andocken
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root! usettings set appearance.wallpaper.mode picture; rm -rf /data/ultar/appdata/editor/.local; cd /data/ultar/areas/media-pictures; cp /data/ultar/ober-probe/www/probe-bild.png ober-hintergrund.png; chgrp 836 ober-hintergrund.png; chmod 660 ober-hintergrund.png
+pause 2
+ort vor Persönlicher
+app images files://media-pictures/ober-hintergrund.png
+warte ober-hintergrund.png :: 60
+klick =Mehr
+klick Als Hintergrund
+root? custom :: for i in $(seq 30); do usettings get appearance.wallpaper.mode | grep custom && break; sleep 1; done
+pause 3
+foto gesetzt
+ort eigen Persönlicher
+root? ^anderer Grund$ :: [ "{vorf}" != "{eigenf}" ] && echo anderer Grund
+pause 3
+oeffne settings://appearance
+warte Art des Hintergrunds :: 60
+klick Eigenes Bild
+klick =Bild des Systems
+root? picture :: for i in $(seq 30); do usettings get appearance.wallpaper.mode | grep picture && break; sleep 1; done
+pause 3
+ort system Persönlicher
+root? ^wie vorher$ :: [ "{vorf}" = "{systemf}" ] && echo wie vorher
+root rm -f /data/ultar/areas/media-pictures/ober-hintergrund.png
+neu
+# b) der Editor hat die Tastatur, „Dateien“ geht dahinter auf
+app editor files://documents/ober-verlauf.txt
+warte ober-verlauf.txt :: 60
+app files files://documents
+pause 4
+taste super+links
+warte Ein Fenster für die andere Hälfte :: 30
+foto karte
+klick Ein Fenster für die andere Hälfte @-60,50
+weg Ein Fenster für die andere Hälfte :: 30
+pause 2
+foto haelften
+ort links ober-verlauf.txt – Texteditor
+ort rechts =Dateien
+# die Titel stehen in der Mitte ihrer Fenster: bei einem und bei drei Vierteln der Breite, beide ganz oben
+root? je eine Haelfte$ :: q=$(({rechtsx} * 100 / {linksx})); echo "{linksx},{linksy} {rechtsx},{rechtsy}: $q"; [ $q -ge 285 ] && [ $q -le 315 ] && [ {linksy} -lt 40 ] && [ {rechtsy} -lt 40 ] && echo je eine Haelfte
+
+== 11.14 Verlauf der Zwischenablage, Fenstermenü, Termin
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root! rm -rf /data/ultar/appdata/editor/.local; : >/data/ultar/areas/documents/ober-verlauf.txt
+app editor files://documents/ober-verlauf.txt
+warte ober-verlauf.txt :: 60
+pause 2
+text eins
+taste strg+a
+taste strg+c
+text zwei
+taste strg+a
+taste strg+c
+taste ende
+pause 1
+taste super+v
+warte Zwischenablage :: 30
+foto verlauf
+klick eins #-1
+pause 1
+taste strg+s
+root? ^zweieins$ :: f=/data/ultar/areas/documents/ober-verlauf.txt; for i in $(seq 20); do grep -q zweieins $f && break; sleep 1; done; cat $f
+# b) das Fenstermenü bewegt das Fenster mit den Pfeiltasten
+ort vor ober-verlauf.txt – Texteditor
+taste alt+leer
+warte =Verschieben :: 30
+foto fenstermenue
+klick =Verschieben
+taste rechts
+taste rechts
+taste runter
+taste enter
+pause 1
+ort nach ober-verlauf.txt – Texteditor
+root? bewegt$ :: echo "{vorx},{vory} {nachx},{nachy}"; [ {nachx} -gt $(({vorx} + 20)) ] && [ {nachy} -gt $(({vory} + 10)) ] && echo bewegt
+neu
+# c) Termin in vier Minuten (Uhr der Leiste, Zeitzone der Person), die Erinnerung kommt zur Minute
+merke uhr (\d{1,2}:\d\d)
+merke uhr (\d+:\d\d) :: echo {uhr} | awk -F: '{t=$1*60+$2+4; printf "%d:%02d\n", int(t/60)%24, t%60}'
+app calendar
+warte Neuer Termin :: 60
+klick Neuer Termin
+warte =Titel :: 60
+pause 1
+text Probe-Termin
+klick =Beginn @360,38
+taste strg+a
+text {uhr}
+rolle 0.5 0.6 5
+klick Minuten vorher
+klick =Zum Beginn
+klick =Sichern
+root? ^eingetragen$ :: for i in $(seq 30); do grep -rqs Probe-Termin /data/ultar/calendar && echo eingetragen && break; sleep 1; done
+warte {uhr} :: 30
+foto eingetragen
+# die Meldung selbst steht nur kurz da: gezählt wird, was in der Liste an der Uhr bleibt
+root? ^{uhr}$ :: m=$(echo {uhr} | cut -d: -f2); for i in $(seq 300); do [ "$(date +%M)" = "$m" ] && echo {uhr} && break; sleep 1; done
+pause 12
+tippe 0.975 0.975
+warte Benachrichtigungen :: 30
+da Beginnt jetzt
+foto erinnerung
+taste esc
+klick =Probe-Termin
+klick =Löschen
+root? ^weg$ :: for i in $(seq 30); do grep -rqs Probe-Termin /data/ultar/calendar || { echo weg; break; }; sleep 1; done
+
+== urteil Das Skript urteilt über alles, dann aufräumen
+# nur nach einem ganzen Lauf der Liste sinnvoll: einzelne Abschnitte melden sonst „nicht gemacht“
+root? OBER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh nachher pruefer
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh weg pruefer; rm -f /data/ultar/areas/documents/ober-*.txt /data/ultar/areas/downloads/probe-bild*.png; rm -rf /data/ultar/appdata/editor/.local; find /data/ultar/appdata/browser -name '*.kdbx' -exec rm {} +

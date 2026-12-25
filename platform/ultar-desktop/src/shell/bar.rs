@@ -41,6 +41,11 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
             }
             None => Outcome::none(),
         },
+        // shell.more_drives: every drive on "This device" of Files.
+        Target::MoreDrives => {
+            let page = format!("{}?action=device", super::HOME_URI);
+            launch(s, FILES, Opening::uri(page))
+        }
         // shell.start: the start surface; a second click closes.
         Target::Start => super::start::toggle(s, StartView::Home),
         // shell.overview (top bar): opens; a second click closes.
@@ -89,12 +94,17 @@ pub(super) fn launch(s: &mut Shell, app: &str, open: Opening) -> Outcome {
     })
 }
 
-/// shell.app click: start it, raise its window, or – with several windows – choose one.
+/// shell.app click: start it, raise its window, or – with several windows – choose one. A
+/// window that waits behind the one in use (the tile is marked) comes first.
 fn app_clicked(s: &mut Shell, index: usize) -> Outcome {
     let tiles = s.d.bar_apps();
     let Some(tile) = tiles.get(index) else {
         return Outcome::none();
     };
+    if let Some(waiting) = tile.waiting() {
+        s.d.open = Open::None;
+        return Outcome::effect_and_close(Effect::Window(waiting.id, WindowAction::Activate));
+    }
     match tile.windows.as_slice() {
         [] => {
             // a start from the bar goes into "Recent" too (G1 18.12., OFFEN-PLAN 11.24 (c))

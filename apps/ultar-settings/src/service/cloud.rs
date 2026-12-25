@@ -7,7 +7,7 @@ use super::{PortError, PortResult};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Activity, AgentState, Brain, ClearActivity};
 use ultar_bus::messages::llm_cloud::{
-    ClearKey, CloudState, Configure, ModelInfo, Refusal, Saved, SetKey,
+    ClearKey, CloudState, Configure, Limits, ModelInfo, Refusal, Saved, SetKey, SetLimits,
 };
 use ultar_bus::{Client, Text};
 
@@ -25,6 +25,8 @@ pub trait CloudPort {
     fn clear_key(&mut self) -> PortResult<()>;
     /// Chooses provider, address and model.
     fn configure(&mut self, choice: Configure) -> PortResult<()>;
+    /// Sets how much the person's own key may be used.
+    fn set_limits(&mut self, limits: Limits) -> PortResult<()>;
     /// What the helper thinks with right now (`None`: no helper on this device).
     fn brain(&mut self) -> Option<Brain>;
     /// What the helper did lately (`None`: no helper on this device).
@@ -92,6 +94,10 @@ impl CloudPort for BusCloud {
 
     fn configure(&mut self, choice: Configure) -> PortResult<()> {
         saved(call(&self.client, &choice, CALL_TIMEOUT))
+    }
+
+    fn set_limits(&mut self, limits: Limits) -> PortResult<()> {
+        saved(call(&self.client, &SetLimits { limits }, CALL_TIMEOUT))
     }
 
     fn brain(&mut self) -> Option<Brain> {
@@ -185,6 +191,15 @@ impl CloudPort for FakeCloud {
         cloud.provider = choice.provider;
         cloud.endpoint = choice.endpoint;
         cloud.model = choice.model;
+        Ok(())
+    }
+
+    fn set_limits(&mut self, limits: Limits) -> PortResult<()> {
+        let mut world = self.0.borrow_mut();
+        let (day, month) = (limits.day_requests, limits.month_tokens);
+        world.log.push(format!("llmcloud.set_limits {day} {month}"));
+        let cloud = world.system.cloud.as_mut().ok_or(PortError::Unavailable)?;
+        cloud.limits = limits;
         Ok(())
     }
 

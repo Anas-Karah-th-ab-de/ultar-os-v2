@@ -49,6 +49,9 @@ pub struct SystemBackend {
     downloads: PathBuf,
     /// Set by the window when the person cancels a running download (package or component).
     cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// The compositor's activation token for the click that opens another app (0: none); the
+    /// window leaves it here with the command.
+    token: Arc<std::sync::atomic::AtomicU64>,
     /// The Store's own folder of loaded package files ([`crate::pkgcache`]); `None`
     /// without a data area.
     package_cache: Option<PathBuf>,
@@ -131,6 +134,7 @@ impl SystemBackend {
             trusted_dir: trusted_dir_from_env(),
             downloads: area_dir("downloads"),
             cancel: Arc::default(),
+            token: Arc::default(),
             package_cache: crate::pkgcache::dir(),
             blocked: Mutex::new(None),
             install_limits: crate::space::InstallLimits::default(),
@@ -155,6 +159,18 @@ impl SystemBackend {
     /// window sets it when the person cancels and clears it before the next installation.
     pub fn cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
         Arc::clone(&self.cancel)
+    }
+
+    /// Where the window leaves the activation token of a click before it sends
+    /// [`Command::Launch`] or [`Command::OpenStorage`]: the app opened comes up with the keyboard.
+    pub fn token_slot(&self) -> Arc<std::sync::atomic::AtomicU64> {
+        Arc::clone(&self.token)
+    }
+
+    /// The token left there, once.
+    fn bought(&self) -> Option<u64> {
+        let token = self.token.swap(0, std::sync::atomic::Ordering::Relaxed);
+        Some(token).filter(|t| *t != 0)
     }
 
     /// Uses this stop flag (tests: a source double "cancels" through it).
@@ -234,21 +250,21 @@ impl SystemBackend {
                 .and_then(crate::component::port::runtime_area),
         ));
         match self.call(&launcher::List {}) {
-            Ok(reply) => send(StoreEvent::Installed(
-                reply
-                    .apps
-                    .into_iter()
-                    .map(|a| InstalledApp {
-                        id: a.app,
-                        version: a.version,
-                        // Measured by the launcher (program and own data), or
-                        // nothing: the rows then show the catalogue's figure or
-                        // the dash, never a guess. It reports no last use.
-                        size: a.size_bytes,
-                        last_used_ms: None,
-                    })
-                    .collect(),
-            )),
+            Ok(reply) => {
+                send(StoreEvent::Held(self.held_back(&reply.apps)));
+                let app = |a: launcher::AppStatus| InstalledApp {
+                    id: a.app,
+                    version: a.version,
+                    // Measured by the launcher (program and own data), or
+                    // nothing: the rows then show the catalogue's figure or
+                    // the dash, never a guess. It reports no last use.
+                    size: a.size_bytes,
+                    last_used_ms: None,
+                };
+                send(StoreEvent::Installed(
+                    reply.apps.into_iter().map(app).collect(),
+                ));
+            }
             Err(_) => {
                 // Without the launcher nothing can be claimed as installed.
                 send(StoreEvent::Installed(Vec::new()));
@@ -294,7 +310,7 @@ impl SystemBackend {
         let start = launcher::Start {
             app: SETTINGS_APP.to_string(),
             role: launcher::Role::Ui,
-            activation_token: None,
+            activation_token: self.bought(),
             uri: Some(STORAGE_URI.to_string()),
             new_window: false,
         };
@@ -313,7 +329,7 @@ impl SystemBackend {
                     .call(&launcher::Start {
                         app: app.clone(),
                         role: launcher::Role::Ui,
-                        activation_token: None,
+                        activation_token: self.bought(),
                         uri: None,
                         new_window: false,
                     })

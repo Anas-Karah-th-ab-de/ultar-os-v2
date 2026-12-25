@@ -2,14 +2,19 @@
 //! local users of the account service ([`super::users`]), the installed apps with their permissions, the
 //! storage and the mounted drives with how full they are, and the updater's state with "Check now" and "Update from a drive".
 
-use super::{k, section, Cx};
-use crate::action::Act;
+use super::{k, names, section, Cx};
+use crate::action::{Act, NetAct};
 use crate::i18n::label;
+use crate::service::system::AppEntry;
+use ultar_bus::messages::launcher::Rest;
 use ultar_bus::Text as BusText;
+use ultar_i18n::units::{drive_name, format_size};
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Row, Switch, Text, Tone};
+use ultar_ui::widgets::{
+    Badge, Button, ButtonVariant, InfoBar, Label, Progress, Row, Switch, Text, Tone,
+};
 
 /// Whether a panel's page has a part of its own above its rows (users, apps, drives,
 /// updates): it stays useful even when none of its rows is shown.
@@ -26,6 +31,7 @@ pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError>
         "updates" => updates(cx, content),
         "privacy" => super::security::build(cx, content),
         "assistant" => super::helper::allowed(cx, content),
+        "accessibility" => super::reader::voice(cx, content),
         _ => Ok(()),
     }
 }
@@ -62,11 +68,46 @@ fn buttons(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
     )
 }
 
+/// The apps that run without a window (`launcher.rests`): which stand still until they are
+/// needed, and which wake so often that they are left running – that costs power, so they come
+/// first. Nothing where no app does either.
+fn background(cx: &mut Cx<'_>, content: NodeId, apps: &[AppEntry]) -> Result<(), UiError> {
+    let with = |rest: Rest| {
+        let of = move |a: &&AppEntry| a.rest.is_some_and(|(r, _)| r == rest);
+        apps.iter().filter(of)
+    };
+    let rows: Vec<&AppEntry> = with(Rest::Throttled).chain(with(Rest::Asleep)).collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let (title, sub) = ("app.settings.apps.rest", "app.settings.apps.rest.sub");
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, k(title), Some(k(sub)))?;
+    for (n, app) in rows.iter().enumerate() {
+        let does = match app.rest {
+            Some((Rest::Throttled, wakes)) => {
+                Label::key_count("app.settings.apps.rest.throttled", "times", wakes.into())
+            }
+            _ => k("app.settings.apps.rest.asleep"),
+        };
+        let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(does);
+        if n + 1 == rows.len() {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        if matches!(app.rest, Some((Rest::Throttled, _))) {
+            let badge = Badge::new(k("app.settings.apps.rest.badge")).tone(Tone::Warning);
+            cx.ui.add(row, badge)?;
+        }
+    }
+    Ok(())
+}
+
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let more = cx.state.more.clone();
-    if let Some(error) = &more.apps_error {
+    if let Some(error) = &more.apps_view.error {
         return unread(cx, content, error);
     }
+    background(cx, content, &more.apps)?;
     let (card, _) = list_card(
         cx,
         content,
@@ -79,7 +120,7 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     for (a, app) in more.apps.iter().enumerate() {
         if app.permissions.is_empty() {
             shown += 1;
-            let mut row = Row::new(Label::data(&app.id)).sublabel(Label::data(&app.version));
+            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(Label::data(&app.version));
             if shown == rows {
                 row = row.last();
             }
@@ -89,23 +130,29 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
         for (p, (permission, granted)) in app.permissions.iter().enumerate() {
             shown += 1;
-            let mut row = Row::new(Label::data(&app.id)).sublabel(Label::data(permission));
+            let networks = super::net_apps::offered(cx.state, app, &app.permissions[p]);
+            let only = networks
+                .as_ref()
+                .and_then(|n| super::net_apps::line(n, cx.tr));
+            let what = only.unwrap_or_else(|| names::permission(cx.tr, permission));
+            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(what);
             if shown == rows {
                 row = row.last();
             }
             let row = cx.ui.add(card, row)?;
-            let args = [
-                ("app", app.id.as_str()),
-                ("permission", permission.as_str()),
-            ];
+            let row = super::controls(cx, row)?;
+            let app_name = names::app_text(cx.tr, &app.id);
+            if let Some(networks) = &networks {
+                let select = super::net_apps::select(networks, &app_name);
+                cx.act(row, select, Act::Net(NetAct::AppNetworks(a)))?;
+            }
+            let what = names::permission_text(cx.tr, permission);
+            let args = [("app", app_name.as_str()), ("permission", what.as_str())];
             let name = Label::key_with("app.settings.apps.permission.name", &args);
             let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(a, p))?;
-            if !*granted {
-                // A permission is granted only when the app asks, in the system dialog.
-                cx.ui.set_disabled(switch, true)?;
-                cx.ui
-                    .set_tooltip(switch, Some(k("app.settings.apps.grant_note")))?;
-            }
+            // switched on, the launcher asks in the system dialog; meanwhile the switch waits
+            cx.ui
+                .set_disabled(switch, more.apps_view.asking.is_some())?;
         }
     }
     Ok(())
@@ -125,14 +172,15 @@ fn drives(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )?;
     let count = more.drives.len();
     for (n, drive) in more.drives.iter().enumerate() {
-        let name = if drive.name.is_empty() {
+        let name = if drive.own {
             k("app.settings.storage.internal")
         } else {
-            Label::data(&drive.name)
+            let (kind, total) = (drive.kind.word(), drive.total_bytes);
+            Label::data(&drive_name(kind, &drive.name, total, cx.tr))
         };
         let used = drive.total_bytes.saturating_sub(drive.free_bytes);
-        let sizes = [drive.free_bytes, drive.total_bytes, used]
-            .map(|bytes| ultar_i18n::units::format_size(bytes, cx.tr));
+        let sizes =
+            [drive.free_bytes, drive.total_bytes, used].map(|bytes| format_size(bytes, cx.tr));
         let (free, total, used_text) = (sizes[0].as_str(), sizes[1].as_str(), sizes[2].as_str());
         let usage = Label::key_with(
             "app.settings.storage.usage",

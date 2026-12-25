@@ -21,7 +21,7 @@ use ultar_infer::tokenizer::{chatml as infer_chatml, chatml_qwen4, ChatMsg, Toke
 use ultar_infer::vk::{self, Ctx, Weights};
 
 use crate::config::Config;
-use crate::engine::{GenParams, ModelInfo, Msg, Session, Stats, StopFilter, JSON_GBNF};
+use crate::engine::{no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter, JSON_GBNF};
 use crate::guide::Json;
 use crate::sample::{top_n, Sampler};
 
@@ -233,7 +233,7 @@ impl Session for InferSession {
         self.info.clone()
     }
 
-    fn chat_prompt(&self, msgs: &[Msg], json_only: bool) -> Result<String, String> {
+    fn chat_prompt(&self, msgs: &[Msg], at_once: bool) -> Result<String, String> {
         if msgs.iter().any(|m| !m.images.is_empty()) {
             return Err(
                 "this engine cannot see images – set engine = \"llama\" in llm.toml".into(),
@@ -246,8 +246,8 @@ impl Session for InferSession {
                 content: &m.content,
             })
             .collect();
-        // ohne Denkphase für JSON (wie llama.rs) oder auf Wunsch (/no_think)
-        let think = !(json_only || msgs.iter().any(|x| x.content.contains("/no_think")));
+        // ohne Denkphase für JSON (wie llama.rs) oder auf Wunsch
+        let think = !(at_once || no_think(msgs));
         Ok(if self.qwen4 {
             chatml_qwen4(&chat, true, think)
         } else {
@@ -274,9 +274,9 @@ impl Session for InferSession {
             json,
             sampler: (p.temperature > 0.0).then(|| Sampler::new(p)),
         };
-        let mut filter = StopFilter::new(&p.stop);
-        let mut stopword = false;
-        let mut cancelled = false;
+        // beide Vorlagen dieses Rechenkerns (Qwen3, Qwen4) denken zwischen <think> und </think>
+        let mut filter = StopFilter::of(p, "<think>", "", prompt);
+        let (mut stopword, mut cancelled) = (false, false);
         let pieces = &self.pieces;
         let mut on_token = |t: Option<u32>| {
             let Some(t) = t else {
@@ -285,7 +285,8 @@ impl Session for InferSession {
                 return !cancelled;
             };
             let (txt, stop) = filter.push(&pieces[t as usize]);
-            if !txt.is_empty() && !sink(&txt) {
+            // auch ein leeres Stück fragt, ob noch jemand wartet (langes lautes Denken)
+            if !sink(&txt) {
                 cancelled = true;
             }
             stopword = stop;
@@ -331,6 +332,8 @@ fn stats(
         prompt_ms: (t0.elapsed().as_secs_f64() * 1000.0 - gen_ms).max(0.0),
         gen_ms,
         finish: finish_of(run.end, stopword).into(),
+        // die Modelle dieses Rechenkerns denken alle zwischen <think> und </think>
+        thought: 0,
     }
 }
 

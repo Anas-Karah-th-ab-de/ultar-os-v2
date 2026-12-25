@@ -56,6 +56,7 @@ impl Brick {
                     36.0 * Space::S4.points(),
                 )
             }
+            BrickKind::Shutter(_) => super::brick_shutter::measure(),
             // the overview's cards, the pictures, the rule, the scrim and the handle
             _ => brick_overview::measure_kind(cx, self),
         }

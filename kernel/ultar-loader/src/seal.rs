@@ -19,7 +19,7 @@
 //! tests), the PIN comes from a closure. Commands after TPM 2.0 Library Part 3; numbers big endian.
 //! The policy session is unsalted and unbound, the PIN travels as the policy password: someone who taps
 //! the TPM bus sees PIN and key (as with every TPM without parameter encryption) – noted as a limit
-//! in `docs/integration/installer-boot.md`.
+//! in `docs/archiv/integration/installer-boot.md`.
 
 use sha2::{Digest, Sha256};
 pub use ultar_slots::seal::{
@@ -69,7 +69,7 @@ pub struct Cmd {
 }
 
 impl Cmd {
-    fn new(tag: u16, code: u32) -> Self {
+    pub(crate) fn new(tag: u16, code: u32) -> Self {
         let mut c = Cmd {
             buf: [0; BUF],
             len: 0,
@@ -88,13 +88,13 @@ impl Cmd {
     fn u8(&mut self, v: u8) -> &mut Self {
         self.put(&[v])
     }
-    fn u16(&mut self, v: u16) -> &mut Self {
+    pub(crate) fn u16(&mut self, v: u16) -> &mut Self {
         self.put(&v.to_be_bytes())
     }
-    fn u32(&mut self, v: u32) -> &mut Self {
+    pub(crate) fn u32(&mut self, v: u32) -> &mut Self {
         self.put(&v.to_be_bytes())
     }
-    fn b2(&mut self, b: &[u8]) -> &mut Self {
+    pub(crate) fn b2(&mut self, b: &[u8]) -> &mut Self {
         self.u16(b.len() as u16).put(b)
     }
     fn selection(&mut self) -> &mut Self {
@@ -102,14 +102,14 @@ impl Cmd {
     }
     /// Authorization area with one session: `handle`, empty nonce, no attributes, `secret` as the
     /// password (password session, or a policy session after PolicyPassword).
-    fn auth(&mut self, handle: u32, secret: &[u8]) -> &mut Self {
+    pub(crate) fn auth(&mut self, handle: u32, secret: &[u8]) -> &mut Self {
         self.u32((4 + 2 + 1 + 2 + secret.len()) as u32)
             .u32(handle)
             .u16(0)
             .u8(0)
             .b2(secret)
     }
-    fn done(mut self) -> Self {
+    pub(crate) fn done(mut self) -> Self {
         let len = (self.len as u32).to_be_bytes();
         self.buf[2..6].copy_from_slice(&len);
         self
@@ -440,7 +440,7 @@ pub enum Ask {
 }
 
 /// Sends `cmd`; the response code (`Err(0)`: transport or malformed answer).
-fn send(tpm: &mut dyn Tpm, cmd: Cmd, out: &mut [u8; BUF]) -> Result<usize, u32> {
+pub(crate) fn send(tpm: &mut dyn Tpm, cmd: Cmd, out: &mut [u8; BUF]) -> Result<usize, u32> {
     // TPM_RC_RETRY, TPM_RC_TESTING, TPM_RC_YIELDED: the same command again (a few times)
     for _ in 0..8 {
         let n = tpm.submit(cmd.bytes(), out).ok_or(0u32)?;
@@ -571,4 +571,4 @@ pub fn unseal(
 
 #[cfg(test)]
 #[path = "seal_tests.rs"]
-mod tests;
+pub(crate) mod tests;

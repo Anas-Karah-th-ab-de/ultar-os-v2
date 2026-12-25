@@ -17,26 +17,12 @@ pub use ultar_launcher::handover::{Handover, PART_PREFIX};
 pub use ultar_mesh::file_gate::{FileGate, LauncherGate};
 pub use ultar_mesh::inbox::ChosenFolder;
 pub use ultar_mesh::node::Effect;
+pub use ultar_svckit::testkit::link;
 
 pub const PHONE: (DeviceKind, &[&str]) = (DeviceKind::Phone, &[]);
 pub const PC: (DeviceKind, &[&str]) = (DeviceKind::Desktop, &[]);
 pub const PASS: &str =
     "pass_fd  = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\"]";
-
-/// Makes the link `at` → `target` for a test that checks links are refused. Where the
-/// file system forbids links (the device's volatile tree gives `EPERM`), the test does
-/// not pass silently: it stops with „NICHT GEPRÜFT“ and says how to run it on a tree
-/// that allows links (`TMPDIR` on the data disk; `docs/OFFEN-PLAN.md` 6.1b).
-pub fn link(target: &std::path::Path, at: &std::path::Path) {
-    if let Err(e) = std::os::unix::fs::symlink(target, at) {
-        panic!(
-            "NICHT GEPRÜFT: kein Verweis in {} ({e}) – die Ablehnung von Verweisen ist so nicht \
-             belegt; den Test mit TMPDIR auf der Datenplatte wiederholen (z. B. TMPDIR=/data/tmp)",
-            at.parent()
-                .map_or_else(String::new, |p| p.display().to_string())
-        );
-    }
-}
 
 /// The launcher's side of one device: the person's areas, the broker, and the mesh's
 /// way to the launcher.
@@ -115,7 +101,7 @@ pub fn launcher(tag: &str, pass: &str) -> Launcher {
         let follower = Arc::clone(&handover);
         std::thread::spawn(move || {
             while let Ok(picked) = picks.recv() {
-                follower.picked(&picked);
+                follower.picked(&picked, &|_, _| None);
             }
         });
     }
@@ -123,7 +109,7 @@ pub fn launcher(tag: &str, pass: &str) -> Launcher {
     let requests = Arc::clone(&started);
     std::thread::spawn(move || {
         endpoint.run(|request| {
-            handover.answer(request, &|uri| {
+            handover.answer(request, &|uri, _| {
                 requests.lock().unwrap().push(uri.to_owned());
                 true
             })
@@ -173,6 +159,7 @@ impl Launcher {
             Pick {
                 purpose: Purpose::File,
                 start: String::new(),
+                by_path: false,
             },
         );
         let asking = std::thread::spawn(move || editor.call_with_fds(&call, &[], wait));
@@ -226,7 +213,12 @@ impl Drop for Launcher {
 
 /// A phone and a desktop, paired, each with its launcher as the only way to files.
 pub fn meshed(tag: &str, phone: &Launcher, pc: &Launcher) -> World {
-    let mut w = World::new(tag, &[PHONE, PC]);
+    meshed_with(tag, (phone, pc), &[])
+}
+
+/// The same with the apps `there` on the computer.
+pub fn meshed_with(tag: &str, (phone, pc): (&Launcher, &Launcher), there: &[&str]) -> World {
+    let mut w = World::new(tag, &[PHONE, (PC.0, there)]);
     w.link(0, 1);
     w.pair(0, 1, None);
     w.take(0);

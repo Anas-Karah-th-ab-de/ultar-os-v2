@@ -1,7 +1,7 @@
 //! The three things a file question can do: save the document under a new name, write a
 //! PDF of it, or insert a picture file. With a system picker ([`App::set_picker`]) the
 //! person chooses the place in the Files window and the app gets the file **open** – no
-//! path, no file area needed (`docs/integration/file-picker.md`). Without one a name is
+//! path, no file area needed (`docs/archiv/integration/file-picker.md`). Without one a name is
 //! asked and looked up in the Documents area only (see [`crate::place`]). An existing file
 //! is never overwritten either way.
 
@@ -9,8 +9,8 @@ use crate::action::Out;
 use crate::app::App;
 use crate::dialogs::{Ask, Purpose, Then};
 use crate::picture::{is_jpeg, is_png, jpeg_size, png_size};
+use crate::place;
 use crate::state::{write_replacing, Doc, DocError};
-use crate::{place, recovery};
 use ultar_office::doc::Picture;
 use ultar_pick::Next;
 use ultar_ui::ui::UiError;
@@ -57,11 +57,8 @@ impl App {
 
     fn save_named(&mut self, name: &str) -> Result<Label, DocError> {
         let path = place::new_path(name, &self.areas).ok_or(DocError::BadName)?;
-        let old = self.doc.path.clone();
         self.doc.save_as(&path)?;
-        recovery::remove(old.as_deref(), &self.areas);
-        recovery::remove(None, &self.areas);
-        self.io.timer.reset();
+        self.io.recovery.clear();
         self.open_uri = place::uri_of(&path, &self.areas);
         let shown = self.doc.name().unwrap_or_default();
         Ok(Label::key_with("doc.saved", &[("name", &shown)]))
@@ -197,7 +194,7 @@ impl App {
     }
 
     /// The document's name with the ending `ext`: what the picker suggests.
-    fn suggested(&self, ext: &str) -> String {
+    pub(crate) fn suggested(&self, ext: &str) -> String {
         let name = self
             .doc
             .name()

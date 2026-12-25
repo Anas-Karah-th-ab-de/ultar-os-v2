@@ -1,11 +1,13 @@
-//! What each click does (docs/ui/CLICKS.md): action → state change + service calls. No
+//! What each click does (docs/referenz/CLICKS.md): action → state change + service calls. No
 //! drawing here; the [`Outcome`] tells the app what to rebuild.
 
 mod about;
 mod account;
+mod app_test;
 pub mod back;
 mod bluetooth;
 mod cloud;
+mod developer;
 mod display;
 mod drivers;
 mod find;
@@ -17,11 +19,18 @@ mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
+pub mod net;
+pub mod net_sign_in;
+pub mod net_vpn;
 mod network;
+pub mod network_ipv6;
+pub mod network_share;
+mod notify_app;
+pub mod pages;
 mod panel;
 pub mod security;
 mod sound;
-mod users;
+pub mod users;
 pub(crate) mod voice;
 mod wifi;
 
@@ -117,7 +126,14 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             match kind {
                 crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),
                 crate::areas::StatusKind::Sound => sound::load(state, ports),
-                crate::areas::StatusKind::Network => network::load_trial(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network::load_trial(state, ports);
+                    network_ipv6::load(state, ports);
+                    wifi::load_known(state, ports);
+                    net::load(state, ports);
+                    state.status.lines.hotspot_password = None;
+                    network_share::load(state, ports);
+                }
                 _ => {}
             }
         }
@@ -142,6 +158,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             state.status.audio = Some(audio);
         }
     }
+    pages::load(state, ports);
     report_page(state);
 }
 
@@ -155,6 +172,7 @@ pub fn load_status(state: &mut State, ports: &mut Ports, kind: crate::areas::Sta
         StatusKind::Bluetooth => ports.status.bluetooth().map(|v| {
             s.bt_searched |= v.scanning;
             bluetooth::load_devices(&mut s.bt_devices, &v, ports);
+            bluetooth::show_rows(s);
             s.bluetooth = Some(v)
         }),
         StatusKind::Sound => ports.status.audio().map(|v| s.audio = Some(v)),
@@ -212,8 +230,20 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
         PageKind::Drivers | PageKind::Panel("updates") => {
             state.drivers.firmware = ports.update.progress()
         }
-        PageKind::Status(kind) => load_status(state, ports, kind),
+        PageKind::Status(kind) => {
+            load_status(state, ports, kind);
+            match kind {
+                crate::areas::StatusKind::Sound => sound::follow(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network_ipv6::load(state, ports);
+                    net::follow(state, ports);
+                    network_share::load(state, ports);
+                }
+                _ => {}
+            }
+        }
         PageKind::Mesh => mesh::load(state, ports),
+        PageKind::Panel("accessibility") => more::load(state, ports, "accessibility"),
         // the training counts and the test result change while the person speaks
         PageKind::Panel(id) if id == cloud::PANEL => {
             voice::load(state, ports);
@@ -276,6 +306,12 @@ pub fn poll_pairing(state: &mut State, now: std::time::Instant) -> Option<Outcom
     mesh::poll_offer(state, now)
 }
 
+/// A network the camera read from a QR code (`settings://wifi/join?…`): the dialog of its page
+/// asks the person.
+pub fn offer_network(state: &mut State, net: &ultar_bus::messages::net::NetCode) -> Outcome {
+    wifi::offer(state, net)
+}
+
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
@@ -293,8 +329,9 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     let picture = users::picked(state, ports, &answers);
     let inbox = mesh::picked(state, ports, &answers);
     let folder = flows::picked(state, ports, &answers);
+    let network = net::picked(state, ports, &answers);
     // the later answer counts, a toast of an earlier one is kept when it has none
-    [setting, picture, inbox, folder]
+    [setting, picture, inbox, folder, network]
         .into_iter()
         .flatten()
         .reduce(|earlier, mut later| {
@@ -306,7 +343,8 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
 /// Reads every settingsd panel (generic pages, search, Displays).
 pub fn load_panels(state: &mut State, ports: &mut Ports) {
     match ports.settings.list(None) {
-        Ok(panels) => {
+        Ok(mut panels) => {
+            crate::wired::offer_what_works(&mut panels);
             state.display.apply_panels(&panels);
             state.panels = panels;
             state.panels_error = None;
@@ -321,13 +359,7 @@ pub fn load_panels(state: &mut State, ports: &mut Ports) {
 /// Handles one toolkit action of `node`.
 pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
     if Some(node) == c.view.nav {
-        return match kind {
-            ActionKind::Selected(i) => match c.view.nav_areas.get(i) {
-                Some(&area) => open_area(c.state, c.ports, area),
-                None => Outcome::default(),
-            },
-            _ => Outcome::default(),
-        };
+        return from_sidebar(c, kind);
     }
     let Some(act) = c.view.act(node) else {
         return Outcome::default();
@@ -361,6 +393,9 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
+        a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
+        Act::Net(a) => net::handle(c, a, kind),
+        a if network_share::owns(a) => network_share::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if flows::owns(a) => flows::handle(c, a, kind),
@@ -373,17 +408,37 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),
+        a if pages::owns(a) => pages::handle(c, a, kind),
+        a if developer::owns(a) => developer::handle(c, a, kind),
+        a if app_test::owns(a) => app_test::handle(c, a, node, kind),
+        a if notify_app::owns(a) => notify_app::handle(c, a, kind),
         _ => Outcome::default(),
     }
 }
 
-/// Opens an area (sidebar click, search result).
+/// An item of the sidebar was chosen; the list marked it itself.
+fn from_sidebar(c: &mut Ctl<'_>, kind: ActionKind) -> Outcome {
+    let ActionKind::Selected(i) = kind else {
+        return Outcome::default();
+    };
+    match c.view.nav_areas.get(i) {
+        Some(&area) => Outcome {
+            nav: false,
+            ..open_area(c.state, c.ports, area)
+        },
+        None => Outcome::default(),
+    }
+}
+
+/// Opens an area (sidebar click, search result, link of a page, address); the sidebar marks it,
+/// whoever asked.
 pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     if area >= AREAS.len() {
         return Outcome::default();
     }
     let was_list = state.compact_list;
-    if state.area != area {
+    let other = state.area != area;
+    if other {
         state.prev_area = Some(state.area);
     }
     state.area = area;
@@ -395,6 +450,7 @@ pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     Outcome {
         rebuild_all: was_list,
         rebuild: true,
+        nav: other,
         ..Outcome::default()
     }
 }
@@ -449,10 +505,12 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
         DialogPurpose::Fix => return fix::dialog(c, act, kind),
+        DialogPurpose::SignIn => return net_sign_in::dialog(c, act, kind),
         _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
-        if let DialogPurpose::DriverSwitch { .. } = purpose {
+        // the list beside the dialog shows the choice that was not made
+        if let DialogPurpose::DriverSwitch { .. } | DialogPurpose::AppNetworks(_) = purpose {
             let out = close(c.state);
             return Outcome {
                 rebuild: true,
@@ -487,13 +545,10 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
-        DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
-        DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
-        DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
-        DialogPurpose::Fix => fix::dialog_ok(c, true),
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }
+        page => pages::dialog_ok(c, page),
     }
 }
 

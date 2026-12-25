@@ -7,14 +7,14 @@ use crate::device::{self, Device};
 use crate::offers::Offers;
 use crate::trust::{Joiner, Shower, Shown, Trust};
 use crate::view::{ViewEnd, Views};
-use crate::wire::{Frame, VERSION};
+use crate::wire::Frame;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Instant;
 use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::mesh::{
-    Activity, Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
-    Peer, RefusalReason, Right,
+    Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState, Peer,
+    RefusalReason, Right,
 };
 
 /// What this device is.
@@ -244,8 +244,12 @@ pub(crate) struct Link {
     pub(crate) refusal: Option<(RefusalReason, u64)>,
     /// This channel's handshake hash (set by the runtime).
     pub(crate) hash: Option<[u8; 32]>,
+    /// This device's own signature of the channel.
+    pub(crate) own_sign: crate::channel::OwnSign,
     /// The other side's device key signed this channel's handshake hash.
     pub(crate) fresh: bool,
+    /// The other side says that it is not paired with this device (any more, [`crate::greeting`]).
+    pub(crate) parted: bool,
     /// The link runs through the relay (not in the local network).
     pub(crate) relayed: bool,
     pub(crate) device: Option<Device>,
@@ -262,8 +266,8 @@ pub struct Node {
     pub(crate) trust: Trust,
     pub(crate) links: BTreeMap<String, Link>,
     pub(crate) shown: Option<Shown>,
-    pub(crate) activity: Option<Activity>,
-    pub(crate) reported: BTreeMap<String, Activity>,
+    /// What is open in the apps ([`crate::activities`]).
+    pub(crate) activities: crate::activities::Activities,
     pub(crate) offers: Offers,
     pub(crate) clip: crate::clip_share::ClipState,
     pub(crate) remote: crate::remote::Remote,
@@ -287,8 +291,7 @@ impl Node {
             trust,
             links: BTreeMap::new(),
             shown: None,
-            activity: None,
-            reported: BTreeMap::new(),
+            activities: crate::activities::Activities::default(),
             offers: Offers::default(),
             clip: crate::clip_share::ClipState::default(),
             remote: crate::remote::Remote::default(),
@@ -335,11 +338,12 @@ impl Node {
             .is_some_and(|l| self.link_paired(peer, l))
     }
 
-    /// Whether `link` to `peer` counts as paired: paired with this key, the kept device key proved
-    /// while that proof holds, and – once the device showed that it signs its channels – this
-    /// channel signed too (6.3b).
+    /// Whether `link` to `peer` counts as paired: paired with this key on both sides, the kept
+    /// device key proved while that proof holds, and – once the device showed that it signs its
+    /// channels – this channel signed too (6.3b).
     pub(crate) fn link_paired(&self, peer: &str, link: &Link) -> bool {
-        self.trust.accepts(peer, &link.key, self.proof_of(link))
+        !link.parted
+            && self.trust.accepts(peer, &link.key, self.proof_of(link))
             && (link.fresh || !self.trust.wants_fresh(peer))
     }
 
@@ -352,21 +356,6 @@ impl Node {
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
         self.paired(peer) && self.trust.allows(peer, right)
-    }
-
-    pub(crate) fn hello(&self) -> Frame {
-        Frame::Hello {
-            version: VERSION,
-            name: device::clean_name(&self.config.name),
-            kind: device::kind_word(self.config.kind).to_owned(),
-            caps: self
-                .config
-                .capabilities
-                .iter()
-                .map(|c| device::capability_word(*c).to_owned())
-                .collect(),
-            apps: self.config.apps.clone(),
-        }
     }
 
     /// An encrypted channel to the device with `key` is open.
@@ -383,14 +372,16 @@ impl Node {
                 bound_until: 0,
                 refusal: None,
                 hash: None,
+                own_sign: Default::default(),
                 fresh: false,
+                parted: false,
                 relayed: false,
                 device: None,
                 joiner: None,
                 shower: None,
             },
         );
-        effects.push(Effect::Send(peer.to_owned(), self.hello()));
+        effects.push(Effect::Send(peer.to_owned(), self.hello(peer)));
         // The binding goes to devices this one is paired with only: a stranger in the
         // network does not learn the device key.
         if self.trust.knows(peer, key) {
@@ -436,11 +427,13 @@ impl Node {
         }
         for (id, paired) in self.trust.all() {
             if !self.links.contains_key(id) {
+                let kind = device::kind_from(&paired.kind);
                 peers.push(Peer {
                     id: id.clone(),
                     name: paired.name.clone(),
-                    kind: device::kind_from(&paired.kind),
-                    capabilities: Vec::new(),
+                    kind,
+                    // it cannot say it now: what its kind can do (lists grey it out, never lose it)
+                    capabilities: device::default_capabilities(kind),
                     paired: true,
                     reachable: false,
                     rights: paired.rights.clone(),
@@ -462,6 +455,10 @@ impl Node {
         }
         let mut effects = self.drop_offers(peer);
         effects.extend(self.view_revoke(peer, true));
+        if self.links.contains_key(peer) {
+            // it hears that the pairing is over
+            effects.push(Effect::Send(peer.to_owned(), self.hello(peer)));
+        }
         effects.push(Effect::Changed);
         (true, effects)
     }
@@ -479,31 +476,6 @@ impl Node {
         };
         effects.push(Effect::Changed);
         (true, effects)
-    }
-
-    fn on_hello(&mut self, peer: &str, frame: Frame) -> Vec<Effect> {
-        let Frame::Hello {
-            name,
-            kind,
-            caps,
-            apps,
-            ..
-        } = frame
-        else {
-            return Vec::new();
-        };
-        let name = device::clean_name(&name);
-        self.trust.seen(peer, &name, &kind);
-        if let Some(link) = self.links.get_mut(peer) {
-            link.device = Some(Device {
-                id: peer.to_owned(),
-                name,
-                kind: device::kind_from(&kind),
-                capabilities: device::capabilities_from(&caps),
-                apps: apps.into_iter().take(512).collect(),
-            });
-        }
-        vec![Effect::Changed]
     }
 
     /// A frame arrived from the linked device `peer`.
@@ -550,6 +522,7 @@ impl Node {
             | Frame::CallAnswer { .. }
             | Frame::CallEnd { .. }
             | Frame::CallAudio { .. }
+            | Frame::CallVoice { .. }
             | Frame::Note { .. } => self.on_call_frame(peer, frame),
             Frame::MediaOpen { .. } | Frame::MediaPcm { .. } | Frame::MediaCtl { .. } => {
                 self.on_media_frame(peer, frame)
@@ -589,6 +562,7 @@ impl Node {
         let mut effects = self.poll_hashing(now);
         effects.extend(self.expire_offers(now));
         effects.extend(self.clip_tick(now));
+        effects.extend(self.sign_again(now));
         effects
     }
 }

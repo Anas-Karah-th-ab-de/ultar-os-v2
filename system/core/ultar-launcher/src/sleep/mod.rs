@@ -1,4 +1,4 @@
-//! Light sleep for apps (docs/architecture/adr-wecken-und-ruhe.md, section 5): the launcher
+//! Light sleep for apps (docs/archiv/architecture/adr-wecken-und-ruhe.md, section 5): the launcher
 //! holds the cell of a program that shows no window and holds nothing, and lets it go on when
 //! it is needed again – a window, a request to the app, data on one of its connections.
 //!
@@ -38,7 +38,7 @@ pub(crate) use reports::Reports;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::Role;
+use ultar_bus::messages::launcher::{Rest, Role};
 
 /// `grace_s` when the file names none.
 const DEFAULT_GRACE_S: u64 = 30;
@@ -152,6 +152,11 @@ impl Nap {
         self.mind.asleep()
     }
 
+    /// How the cell rests and how often data woke it; `None`: it is never put to sleep.
+    pub(crate) fn rest(&self) -> Option<(Rest, u32)> {
+        self.group.as_ref().map(|_| self.mind.rest())
+    }
+
     fn thaw(&mut self, dir: &Path, done: Outcome) -> Outcome {
         self.stuck = group::thaw(dir).is_err();
         if self.stuck {
@@ -224,6 +229,8 @@ pub(crate) struct SleepState {
     heard: u8,
     /// The kernel's wake events are being read (else the timer looks at `ultar.wake`).
     listening: bool,
+    /// What the shell said of the windows of each app, whether or not cells sleep.
+    pub(crate) windows: crate::windows::Windows,
 }
 
 impl SleepState {
@@ -232,6 +239,7 @@ impl SleepState {
             rules,
             heard: 0,
             listening: false,
+            windows: crate::windows::Windows::default(),
         }
     }
 

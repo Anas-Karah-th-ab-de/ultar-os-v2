@@ -3,23 +3,26 @@
 //! data, and when the app has saved there, the content goes back into the person's file – whole,
 //! through the launcher's `save_begin`/`save_end` (the person's file is never half written).
 
-use rustix::fs::{fcntl_getfl, OFlags};
+use rustix::fs::{copy_file_range, fcntl_getfl, statvfs, OFlags};
 use std::fs::{DirBuilder, File, OpenOptions, Permissions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{UNSAVED, UNSAVED_LIST};
 
-/// Largest file that is copied for the app.
-pub const MAX_FILE: u64 = 1 << 30;
+/// Bytes copied at a time: a file of any size needs no more memory than this.
+const PIECE: usize = 1 << 20;
+/// Room on the disk that a copy leaves free.
+const RESERVE: u64 = 256 << 20;
 /// The copy must have stayed the same for this long before it goes back.
 const CALM: Duration = Duration::from_millis(800);
 /// Pause after a save that failed.
 const AGAIN: Duration = Duration::from_secs(5);
 /// Where the copies lie, below the app's home.
 const FOLDER: &str = ".ultar-files";
-/// Where a copy goes that could not be saved into the person's file.
-const UNSAVED: &str = "Ultar-unsaved";
 
 /// What tells one state of a file from another.
 type Stamp = (u64, u64, i64, i64);
@@ -56,22 +59,44 @@ pub struct Copies {
     root: PathBuf,
     kept: Vec<Kept>,
     last: u32,
+    /// Something in `root` could be put nowhere else: it stays for the next run.
+    stays: bool,
+    /// Work an earlier run left lies in [`UNSAVED`] now.
+    found: bool,
+    /// The program ended: a copy that is still being made for it is given up.
+    stop: Arc<AtomicBool>,
+    /// The program was ended in the middle of its work.
+    cut: Arc<AtomicBool>,
 }
 
-fn copy(from: &mut dyn Read, to: &mut File) -> std::io::Result<u64> {
-    let mut buffer = vec![0u8; 256 * 1024];
-    let mut total = 0;
+/// Copies the rest of `from` to `to`, by the kernel itself where it can; `stop` breaks it off.
+fn copy(from: &mut File, to: &mut File, stop: Option<&AtomicBool>) -> std::io::Result<()> {
+    let mut piece = Vec::new();
     loop {
-        let n = from.read(&mut buffer)?;
-        if n == 0 {
-            return Ok(total);
+        if stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            return Err(ErrorKind::ConnectionAborted.into());
         }
-        to.write_all(&buffer[..n])?;
-        total += n as u64;
-        if total > MAX_FILE {
-            return Err(std::io::ErrorKind::FileTooLarge.into());
+        if piece.is_empty() {
+            match copy_file_range(&*from, None, &*to, None, 64 * PIECE) {
+                Ok(n) if n > 0 => continue,
+                // the end, or the kernel cannot: the plain way goes on from here
+                _ => piece = vec![0; PIECE],
+            }
+        }
+        match from.read(&mut piece) {
+            Ok(0) => return Ok(()),
+            Ok(n) => to.write_all(&piece[..n])?,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
         }
     }
+}
+
+/// Whether a copy of `size` bytes fits below `folder` and leaves the disk some room.
+fn fits(folder: &Path, size: u64) -> bool {
+    statvfs(folder).map_or(true, |disk| {
+        disk.f_bavail.saturating_mul(disk.f_frsize) >= size.saturating_add(RESERVE)
+    })
 }
 
 /// Removes `folder` also when it was made read-only.
@@ -86,14 +111,19 @@ fn mark(folder: &Path) -> PathBuf {
 
 impl Copies {
     /// Below `home`. What an earlier run left (its cell was ended hard) is tidied up; a copy
-    /// whose content never reached the person's file is kept in [`UNSAVED`].
+    /// whose content never reached the person's file is kept in [`UNSAVED`]. Where that cannot be
+    /// (a full disk) it stays for the next run.
     pub fn new(home: &Path) -> std::io::Result<Self> {
         let root = home.join(FOLDER);
-        let copies = Self {
+        let mut copies = Self {
             home: home.to_owned(),
             root,
             kept: Vec::new(),
             last: 0,
+            stays: false,
+            found: false,
+            stop: Arc::default(),
+            cut: Arc::default(),
         };
         for entry in std::fs::read_dir(&copies.root)
             .into_iter()
@@ -104,22 +134,36 @@ impl Copies {
             if !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
+            // each copy has a folder with a number (the questions of Windows programs have none)
+            let name = entry.file_name();
+            let Some(number) = name.to_str().and_then(|n| n.parse().ok()) else {
+                remove(&folder);
+                continue;
+            };
             let known = std::fs::read_to_string(mark(&folder)).unwrap_or_default();
             let files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+            let mut safe = true;
             for file in files.filter(|_| known != "read-only") {
                 let state = stamp(&file.path());
                 if state.is_some() && format!("{state:?}") != known {
-                    copies.keep_unsaved(&file.path());
+                    let kept = copies.keep_unsaved(&file.path());
+                    (safe, copies.found) = (safe && kept, copies.found || kept);
                 }
             }
-            remove(&folder);
+            match safe {
+                true => remove(&folder),
+                false => (copies.stays, copies.last) = (true, copies.last.max(number)),
+            }
         }
-        let _ = std::fs::remove_dir_all(&copies.root);
-        DirBuilder::new().mode(0o700).create(&copies.root)?;
+        if !copies.stays {
+            let _ = std::fs::remove_dir_all(&copies.root);
+            DirBuilder::new().mode(0o700).create(&copies.root)?;
+        }
         Ok(copies)
     }
 
-    fn keep_unsaved(&self, path: &Path) {
+    /// `false`: it could not be put there and lies where it was.
+    fn keep_unsaved(&self, path: &Path) -> bool {
         let to = self.home.join(UNSAVED);
         let _ = std::fs::create_dir_all(&to);
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -132,11 +176,43 @@ impl Copies {
                 })
             })
             .find(|p| std::fs::symlink_metadata(p).is_err());
-        if let Some(free) = free {
-            if std::fs::rename(path, &free).is_ok() {
-                eprintln!("ultar-wayland: not saved, kept as {}", free.display());
-            }
+        let kept = free.filter(|free| std::fs::rename(path, free).is_ok());
+        let place = kept.as_deref().unwrap_or(path);
+        eprintln!("ultar-wayland: not saved, kept as {}", place.display());
+        if let Some(name) = kept.as_deref().and_then(Path::file_name) {
+            self.list(&name.to_string_lossy());
         }
+        kept.is_some()
+    }
+
+    /// Puts `name` on the list from which the launcher tells the person.
+    fn list(&self, name: &str) {
+        let mut list = OpenOptions::new();
+        let list = list.append(true).create(true).mode(0o600);
+        // a line is a name: no name is two
+        let line = name.replace(char::is_control, "?") + "\n";
+        let list = list.open(self.home.join(UNSAVED_LIST));
+        let _ = list.and_then(|mut list| list.write_all(line.as_bytes()));
+    }
+
+    /// Whether work an earlier run left lies in [`UNSAVED`] since this start.
+    pub fn found(&self) -> bool {
+        self.found
+    }
+
+    /// The folder they lie in.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Set, it breaks off the copy that is being made.
+    pub fn stop(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop)
+    }
+
+    /// Set before the end: what the program wrote last may be half a file.
+    pub fn cut(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cut)
     }
 
     /// Whether any copy is watched.
@@ -156,7 +232,7 @@ impl Copies {
         let filled = if new {
             Ok(())
         } else {
-            Self::fill(&mut file, &path)
+            Self::fill(&mut file, &path, &self.stop)
         };
         if let Err(e) = filled {
             remove(&folder);
@@ -185,9 +261,9 @@ impl Copies {
         Ok(path)
     }
 
-    fn fill(file: &mut File, path: &Path) -> std::io::Result<()> {
-        if file.metadata()?.len() > MAX_FILE {
-            return Err(std::io::ErrorKind::FileTooLarge.into());
+    fn fill(file: &mut File, path: &Path, stop: &AtomicBool) -> std::io::Result<()> {
+        if !fits(path.parent().unwrap_or(path), file.metadata()?.len()) {
+            return Err(ErrorKind::StorageFull.into());
         }
         let mut options = OpenOptions::new();
         let mut own = options
@@ -195,7 +271,7 @@ impl Copies {
             .create_new(true)
             .mode(0o600)
             .open(path)?;
-        copy(file, &mut own).map(drop)
+        copy(file, &mut own, Some(stop))
     }
 
     /// Takes what the app saved into the person's files. `all`: at once (the app ended).
@@ -217,17 +293,21 @@ impl Copies {
     }
 
     /// The app ended: the last saves, then the copies go. What could not be saved stays in the
-    /// app's data.
+    /// app's data, and so does what an app wrote in the moment in which it was ended: half a file
+    /// never takes the place of the person's.
     pub fn finish(&mut self, saver: &mut dyn Saver) {
-        self.save(saver, true);
+        self.save(saver, !self.cut.load(Ordering::Relaxed));
         for kept in std::mem::take(&mut self.kept) {
             let state = stamp(&kept.path);
-            if kept.writable && state.is_some() && state != kept.saved {
-                self.keep_unsaved(&kept.path);
+            let unsaved = kept.writable && state.is_some() && state != kept.saved;
+            match !unsaved || self.keep_unsaved(&kept.path) {
+                true => remove(&kept.folder),
+                false => self.stays = true,
             }
-            remove(&kept.folder);
         }
-        let _ = std::fs::remove_dir_all(&self.root);
+        if !self.stays {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
     }
 }
 
@@ -240,7 +320,7 @@ impl Kept {
         let path = &self.path;
         let mut write = |to: &mut File| {
             let from = File::open(path);
-            let copied = from.is_ok_and(|mut from| copy(&mut from, to).is_ok());
+            let copied = from.is_ok_and(|mut from| copy(&mut from, to, None).is_ok());
             // changed meanwhile: not whole, the next round takes it
             copied && to.sync_all().is_ok() && stamp(path) == state
         };

@@ -63,6 +63,10 @@ static void cell_escape_files(void) {
     denied("Ausbruch fd: geerbtes Verzeichnis + unlinkat", unlinkat(outside_dir, "kerntest", 0), EXDEV);
     denied("Ausbruch fd: absoluter Pfad mit geerbtem fd", openat(outside_dir, outside_path, O_RDONLY), ENOENT);
     check("Ausbruch fd: fchdir auf geerbtes Verzeichnis scheitert", fchdir(outside_dir) == -1);
+    denied("Ausbruch fd: geerbtes Verzeichnis über /proc/self/fd/N/name", open(pf("/proc/self/fd/%d/kerntest", outside_dir), O_RDONLY), EXDEV);
+    denied("Ausbruch fd: geerbtes Verzeichnis über /proc/self/fd/N/../name", open(pf("/proc/self/fd/%d/../liesmich.txt", outside_dir), O_RDONLY), EXDEV);
+    denied("Ausbruch fd: Verknüpfung auf /proc/self/fd/N", symlink(pf("/proc/self/fd/%d", outside_dir), "/flucht3") == 0 ? open("/flucht3/kerntest", O_RDONLY) : 0, EXDEV);
+    denied("Ausbruch fd: nur lesend geerbte Datei zum Schreiben neu geöffnet", open(pf("/proc/self/fd/%d", outside_file), O_WRONLY), EROFS);
     char b[16] = {0};
     check("Zelle: geerbte offene DATEI bleibt lesbar (Übergabe)", read(outside_file, b, 10) == 10 && !memcmp(b, "Willkommen", 10));
 }
@@ -107,6 +111,10 @@ static void cell_files_work(void) {
     denied("Zelle: nur lesbar eingebundenes /bin (anlegen)", open("/bin/neu", O_WRONLY | O_CREAT, 0644), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (mkdir)", mkdir("/bin/ordner", 0755), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (löschen)", unlink("/bin/hallo"), EROFS);
+    f = open("/bin/hallo", O_RDONLY);
+    denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd zum Schreiben geöffnet)", open(pf("/proc/self/fd/%d", f), O_WRONLY), EROFS);
+    denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd geleert)", open(pf("/proc/self/fd/%d", f), O_RDONLY | O_TRUNC), EROFS);
+    close(f);
     check("Zelle: getcwd ist /", getcwd(b, sizeof b) && !strcmp(b, "/"));
 }
 
@@ -126,6 +134,14 @@ static int count_proc_pids(int *only) {
 }
 
 /* (2) + (5) processes outside: not visible, not signalable, no /proc entry */
+/* whether what a file gives begins with `text` */
+static int begins(const char *path, const char *text) {
+    char b[16] = {0};
+    int fd = open(path, O_RDONLY), n = fd < 0 ? -1 : read(fd, b, strlen(text));
+    if (fd >= 0) close(fd);
+    return n == (int)strlen(text) && !strcmp(b, text);
+}
+
 static void cell_escape_pids(void) {
     char p[64];
     int only = 0, bad = 0;
@@ -149,7 +165,10 @@ static void cell_escape_pids(void) {
     }
     denied("Ausbruch /proc: Kernprotokoll /proc/ultar/protokoll", open("/proc/ultar/protokoll", O_RDONLY), ENOENT);
     denied("Ausbruch /proc: Brandmauer /proc/ultar/firewall", open("/proc/ultar/firewall", O_WRONLY), ENOENT);
+    denied("Ausbruch /proc: Zähler der Platten /proc/diskstats", open("/proc/diskstats", O_RDONLY), ENOENT);
     check("Zelle: /proc/self/status gehört pid 1", file_is("/proc/self/comm", "zelltest\n"));
+    /* the host has its own /proc/self/stat open (main): until 2026-12-25 whoever opened it next got the host's bytes */
+    check("Ausbruch /proc: /proc/self/stat gibt die eigenen Angaben, während der Wirt seine offen hat", begins("/proc/self/stat", "1 ("));
     check("Zelle: /proc/mounts zeigt die eigene Tabelle", access("/proc/mounts", R_OK) == 0);
 }
 

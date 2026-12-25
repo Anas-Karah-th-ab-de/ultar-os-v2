@@ -1,5 +1,5 @@
 //! Toolkit gaps G1–G13 found by the settings and installer surfaces
-//! (docs/integration/settings-installer.md "Toolkit gaps"), checked against the boards
+//! (docs/archiv/integration/settings-installer.md "Toolkit gaps"), checked against the boards
 //! Installer, InstallerDisk, InstallerSummary, SettingsDisplay and Account.
 
 mod common;
@@ -257,6 +257,36 @@ fn names_of_their_own_and_programmatic_focus() {
     assert!(ui.focus(card).is_err(), "only focusable nodes");
     ui.set_disabled(next, true).unwrap();
     assert!(ui.focus(next).is_err(), "not a disabled one");
+}
+
+/// The buttons of a dialog stand at its end, also when they need two lines (they stood at the
+/// start as soon as the row was allowed to wrap, 25.12.2026).
+#[test]
+fn the_lines_of_a_wrapping_row_keep_to_the_side_it_says() {
+    for (width, lines) in [(400.0, 1), (200.0, 2)] {
+        for lang in [Lang::En, Lang::Ar] {
+            for (main, end) in [(MainAlign::End, true), (MainAlign::Start, false)] {
+                let mut ui = page(lang);
+                // (a column that stretches its children would make the row as wide as the page)
+                let column = Flex::column().cross(CrossAlign::Start);
+                let column = ui.add(ui.root(), column).unwrap();
+                let row = Flex::row().gap(Space::S8).main(main).wrap();
+                let row = ui.add_sized(column, row, Sizing::width(width)).unwrap();
+                let buttons = ["Cancel it", "Delete it", "Keep it"]
+                    .map(|t| ui.add(row, Button::new(d(t))).unwrap());
+                ui.layout();
+                let row = ui.rect(row).unwrap();
+                let last = ui.rect(buttons[2]).unwrap();
+                assert_eq!(last.y > row.y + 1.0, lines == 2, "{width}");
+                let rtl = lang == Lang::Ar;
+                let at_end = match rtl {
+                    true => (last.x - row.x).abs() < 0.5,
+                    false => (last.right() - row.right()).abs() < 0.5,
+                };
+                assert_eq!(at_end, end, "{width} {lang:?} {main:?} {last:?} in {row:?}");
+            }
+        }
+    }
 }
 
 /// G6: a row that wraps (boards "Account": the account buttons) and equal columns.

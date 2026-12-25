@@ -16,7 +16,7 @@
 //!    its own ([`STAPEL`]; a double fault runs on an 8-KiB IST stack) with the kernel's page table and
 //!    interrupts off, only when no runtime call was interrupted (`im_aufruf`) and the kernel's page
 //!    table exists (a stop before `paging::init` keeps no record: the firmware's runtime services
-//!    faulted from there, `docs/integration/boot-ab.md`). A firmware that refuses the size gets the first
+//!    faulted from there, `docs/archiv/integration/boot-ab.md`). A firmware that refuses the size gets the first
 //!    [`KLEIN`] bytes.
 //! 3. **Restart policy** ([`ende`]): a trial start of a new slot restarts at once (`bootslot::start_failed`)
 //!    – it never counts as confirmed, the loader spends the attempt and falls back. Otherwise the machine
@@ -349,7 +349,7 @@ fn im_aufruf() -> bool {
 /// does not, `power.rs`); restores both afterwards. `None` when another call is under way (the
 /// runtime services are not reentrant) or there are none.
 // SAFETY: (caller) `f` calls only runtime services of the table it is given, with valid arguments.
-unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
+pub unsafe fn laufzeit<R>(f: impl FnOnce(*mut crate::efi::RuntimeServices) -> R) -> Option<R> {
     use core::sync::atomic::Ordering::SeqCst;
     let rt = crate::efi::runtime();
     if rt.is_null() || IM_AUFRUF.compare_exchange(false, true, SeqCst, SeqCst).is_err() {

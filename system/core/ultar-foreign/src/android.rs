@@ -1,5 +1,5 @@
 //! Android permissions asked while the app runs, and its notifications
-//! (`docs/integration/ultar-foreign.md` § Android permissions).
+//! (`docs/archiv/integration/ultar-foreign.md` § Android permissions).
 //!
 //! The app's cell has no bus. Its runtime writes one line to the launcher (which knows
 //! whose cell wrote it) and the launcher passes it on as `foreign.android_line`. This
@@ -46,7 +46,10 @@ pub enum Line {
     /// How many cameras the device has (for an app that declares the camera; no pictures).
     Cameras,
     /// The launcher: the app's instance ended ("this time only" ends with it).
-    Ended,
+    Ended {
+        /// It ended by itself after its runtime had said that the memory was used up.
+        memory: bool,
+    },
 }
 
 /// The answer to a permission line.
@@ -118,7 +121,13 @@ pub fn parse(line: &str) -> Option<Line> {
         ),
         "camera" => Line::Camera,
         "cameras" => Line::Cameras,
-        "ended" => Line::Ended,
+        "ended" => Line::Ended {
+            memory: match words.next() {
+                None => false,
+                Some("memory") => true,
+                Some(_) => return None,
+            },
+        },
         _ => return None,
     };
     words.next().is_none().then_some(parsed)
@@ -251,7 +260,10 @@ pub(crate) mod tests {
             Some(true)
         );
         assert_eq!(parse("cancel 7"), Some(Line::Cancel(7)));
-        assert_eq!(parse("ended"), Some(Line::Ended));
+        assert_eq!(parse("ended"), Some(Line::Ended { memory: false }));
+        assert_eq!(parse("ended memory"), Some(Line::Ended { memory: true }));
+        assert_eq!(parse("ended early"), None);
+        assert_eq!(parse("ended memory now"), None);
         for bad in [
             "",
             "ask",

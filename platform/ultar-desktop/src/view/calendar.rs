@@ -8,10 +8,12 @@ use crate::model::calendar::{self, Month};
 use crate::model::Desktop;
 use ultar_bus::{Text as BusText, TextArg};
 use ultar_i18n::calendar::{Date, WeekStart};
+use ultar_i18n::datefmt::{month_name, MonthNames};
+use ultar_i18n::session::{clock, reading};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
@@ -106,15 +108,14 @@ fn notes_column(
     let column = view
         .ui
         .add_sized(row, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    let head = view.ui.add(
-        column,
-        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
-    )?;
-    view.ui.add_sized(
-        head,
-        heading(Label::key("desk.cal.notes"), TypeSize::S17),
-        Sizing::grow(1),
-    )?;
+    // the switch and the button stand beside the heading, below it where they do not fit
+    // (German, large text)
+    let line = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let head = line.main(MainAlign::SpaceBetween).wrap();
+    let head = view.ui.add(column, head)?;
+    let title = heading(Label::key("desk.cal.notes"), TypeSize::S17);
+    view.ui.add(head, title)?;
+    let head = view.ui.add(head, line)?;
     view.ui.add(head, small(Label::key("desk.cal.dnd")))?;
     let dnd = view
         .ui
@@ -215,17 +216,26 @@ pub fn shown_day(d: &Desktop, today: Date) -> Date {
 }
 
 /// The appointments of the shown day (cal.event): time and title, a click opens it in the
-/// Calendar app; without the calendar service (or none that day) "no appointments". While
+/// Calendar app; none that day "no appointments", or that they could not be read. While
 /// the launcher lists no Calendar app they are disabled with the reason – the click asked the
 /// launcher for an app it does not have, and the banner blamed a running app.
-fn events(view: &mut View, column: NodeId, d: &Desktop, today: Date) -> Result<(), UiError> {
+fn events(
+    view: &mut View,
+    column: NodeId,
+    d: &Desktop,
+    today: Date,
+    tr: &Translator,
+) -> Result<(), UiError> {
     let shown = shown_day(d, today);
     let key = (shown.year() as u16, shown.month(), shown.day());
     let list = match &d.svc.day {
         Some((date, events)) if *date == key && !events.is_empty() => events,
         _ => {
-            view.ui
-                .add(column, small(Label::key("desk.cal.no_events")))?;
+            let none = match d.svc.more.day_unread {
+                Some(date) if date == key => "desk.cal.unread",
+                _ => "desk.cal.no_events",
+            };
+            view.ui.add(column, small(Label::key(none)))?;
             return Ok(());
         }
     };
@@ -237,7 +247,7 @@ fn events(view: &mut View, column: NodeId, d: &Desktop, today: Date) -> Result<(
         .ui
         .add(column, List::new().name(Label::key("desk.cal.events")))?;
     for e in list {
-        let time = format!("{:02}:{:02}", e.start_minute / 60, e.start_minute % 60);
+        let time = clock(e.start_minute, tr);
         let item = ListItem::new(Label::data(&e.title))
             .sublabel(Label::data(&time))
             .icon(IconId::Clock);
@@ -270,9 +280,7 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
     let cells = days
         .iter()
         .map(|day| {
-            let month_name = tr
-                .t(&format!("desk.month.long.{}", day.date.month()))
-                .into_owned();
+            let month_name = month_name(day.date.month(), MonthNames::default(), tr);
             let number = day.date.day().to_string();
             let key = if day.today {
                 "desk.cal.day_today"
@@ -284,6 +292,7 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
                 name: Label::key_with(key, &[("day", &number), ("month", &month_name)]),
                 muted: !day.current,
                 today: day.today,
+                marked: false,
             }
         })
         .collect();
@@ -335,12 +344,12 @@ fn calendar_column(
         column,
         heading(Label::key("desk.cal.events"), TypeSize::S15),
     )?;
-    events(view, column, d, today.date)
+    events(view, column, d, today.date, tr)
 }
 
 /// `جمادى الآخرة 1448` – the Hijri month around the middle of the month shown.
 fn hijri_month(date: Date, tr: &Translator) -> String {
-    let Ok(h) = date.to_hijri() else {
+    let Some(Ok(h)) = reading().hijri.then(|| date.to_hijri()) else {
         return String::new();
     };
     let name = ultar_i18n::datefmt::hijri_month_name(h.month(), tr);

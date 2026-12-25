@@ -1,4 +1,4 @@
-//! Clicks of Settings › Mesh (docs/ui/mesh.md §2.1–2.3): the switch, the folder for
+//! Clicks of Settings › Mesh (docs/archiv/ui/mesh.md §2.1–2.3): the switch, the folder for
 //! received files (chosen in Files), pairing in both directions, the page of one paired
 //! device with its grants, and unpairing.
 
@@ -103,6 +103,7 @@ pub fn owns(act: Act) -> bool {
             | Act::MeshPair
             | Act::MeshDevice(_)
             | Act::MeshNearPair(_)
+            | Act::MeshForget(_)
             | Act::MeshBack
             | Act::MeshGrant(_)
             | Act::MeshUnpair
@@ -198,6 +199,17 @@ fn grant(c: &mut Ctl<'_>, n: usize, on: bool) -> Outcome {
     reload(c, result)
 }
 
+/// A refused device has no page: "Remove" on its card asks as its page would.
+fn forget(c: &mut Ctl<'_>, n: usize) -> Outcome {
+    let mesh = &mut c.state.status.mesh;
+    let id = mesh.refused().get(n).map(|(p, _, _)| p.id.clone());
+    if id.is_none() {
+        return Outcome::default();
+    }
+    mesh.device = id;
+    ask(c.state, DialogPurpose::MeshUnpair)
+}
+
 fn open_device(c: &mut Ctl<'_>, n: usize) -> Outcome {
     let id = c.state.status.mesh.paired().get(n).map(|p| p.id.clone());
     if id.is_none() {
@@ -236,16 +248,22 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             c.state.sub = SubPage::None;
             Outcome::rebuild()
         }
+        (Act::MeshForget(n), ActionKind::Activated) => forget(c, n),
         (Act::MeshUnpair, ActionKind::Activated) => ask(c.state, DialogPurpose::MeshUnpair),
         _ => Outcome::default(),
     }
 }
 
+/// The code as typed: with the gap it is shown with ("482 913") and in the digits of the
+/// person's keyboard.
+fn typed_code(field: &str) -> String {
+    let code = ultar_i18n::numbers::to_western_digits(field);
+    code.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 fn join(c: &mut Ctl<'_>) -> Outcome {
-    let code: String = fields(c)
-        .first()
-        .map(|f| f.trim().to_owned())
-        .unwrap_or_default();
+    let code = fields(c).first().map(|f| typed_code(f));
+    let code = code.unwrap_or_default();
     let digits = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
     let Some(device) = c.state.status.mesh.join.clone().filter(|_| digits) else {
         let wrong = ultar_bus::Text::key("app.settings.mesh.error.digits");

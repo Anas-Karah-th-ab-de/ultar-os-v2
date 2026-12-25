@@ -8,13 +8,15 @@
 //! an administrator confirmed it in the system dialog; the services the system cannot run
 //! without are refused by the service manager whoever asks. Built like Argus (a Windows task
 //! manager, AGPL-3.0) is laid out – tabs for processes, performance, services and startup –
-//! with no code of it (`docs/integration/ultar-tasks.md`).
+//! with no code of it (`docs/archiv/integration/ultar-tasks.md`).
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod history;
 pub mod i18n;
 pub mod model;
+pub mod performance;
 pub mod port;
 pub mod view;

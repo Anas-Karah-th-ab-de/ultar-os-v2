@@ -23,6 +23,12 @@ pub struct Candidate {
     pub metered: bool,
     /// A metric the user fixed (the automatic one is off for this interface).
     pub fixed: Option<u32>,
+    /// The person wants the internet over it whenever it has it.
+    pub preferred: bool,
+    /// Only while no other carries it.
+    pub backup: bool,
+    /// Never: only its own devices are reached (then it is not `usable` either).
+    pub local_only: bool,
 }
 
 /// State of the device that moves the choice.
@@ -56,6 +62,12 @@ pub fn power_of(event: &ultar_bus::RawEvent) -> Option<ultar_bus::messages::powe
 pub const NO_INTERNET: u32 = 1000;
 /// Surcharge: metered connection.
 pub const METERED: u32 = 100;
+/// Surcharge: only a way out while there is no other.
+pub const BACKUP: u32 = 500;
+/// The metric of a network the person wants the internet over.
+pub const PREFERRED: u32 = 1;
+/// The kernel spreads new connections over ways less than this apart (`route.rs`).
+pub const SPREAD: u32 = 100;
 /// Surcharge for Wi-Fi while saving energy.
 pub const SAVING_WIFI: u32 = 10;
 /// A better interface must be this much better …
@@ -104,15 +116,20 @@ pub fn metric(c: &Candidate, mode: Mode) -> u32 {
         (Some(link), Some(seen)) => Some(link.min(seen)),
         (link, seen) => link.or(seen),
     };
-    let mut m = base(rate, c.wireless);
+    let mut m = if c.preferred {
+        PREFERRED
+    } else {
+        let saving = mode.energy_saving && c.wireless;
+        let extra = [
+            (c.metered, METERED),
+            (saving, SAVING_WIFI),
+            (c.backup, BACKUP),
+        ];
+        let extra: u32 = extra.iter().filter(|e| e.0).map(|e| e.1).sum();
+        base(rate, c.wireless) + extra
+    };
     if c.no_internet {
         m += NO_INTERNET;
-    }
-    if c.metered {
-        m += METERED;
-    }
-    if mode.energy_saving && c.wireless {
-        m += SAVING_WIFI;
     }
     m
 }
@@ -174,11 +191,15 @@ impl Chooser {
 
 /// The metrics to give the kernel so that `chosen` carries the default route: its own value,
 /// and no other interface below it (one that is better but has not yet waited long enough
-/// stays one step behind).
+/// stays one step behind). Beside one the person wants the internet over no other takes a share.
 pub fn kernel_metrics(list: &[Candidate], mode: Mode, chosen: Option<&str>) -> Vec<(String, u32)> {
-    let floor = chosen
-        .and_then(|n| list.iter().find(|c| c.name == n))
-        .map(|c| metric(c, mode));
+    let chosen_one = chosen.and_then(|n| list.iter().find(|c| c.name == n));
+    let apart = if chosen_one.is_some_and(|c| c.preferred) {
+        SPREAD
+    } else {
+        0
+    };
+    let floor = chosen_one.map(|c| metric(c, mode) + apart);
     list.iter()
         .map(|c| {
             let m = metric(c, mode);
@@ -260,6 +281,31 @@ mod tests {
         assert_eq!(metric(&w, mode), 1160);
         w.fixed = Some(7);
         assert_eq!(metric(&w, mode), 7);
+    }
+
+    #[test]
+    fn what_a_network_is_for_goes_before_its_speed() {
+        let mode = Mode::default();
+        let mut slow = c("wlan0", true, 54);
+        let mut fast = c("eth0", false, 10_000);
+        slow.preferred = true;
+        let both = [slow.clone(), fast.clone()];
+        let mut ch = Chooser::default();
+        assert_eq!(ch.choose(&both, mode, 0), Some("wlan0"));
+        // the kernel gives every new connection to it, not each second one to the cable
+        assert_eq!(
+            kernel_metrics(&both, mode, ch.current()),
+            vec![("wlan0".to_owned(), 1), ("eth0".to_owned(), 102)]
+        );
+        // it has no internet: the other one, at once
+        slow.no_internet = true;
+        assert_eq!(ch.choose(&[slow, fast.clone()], mode, 1), Some("eth0"));
+        // a backup carries it only alone, however slow the other is
+        fast.backup = true;
+        let phone = c("wwan0", true, 2);
+        let mut ch = Chooser::default();
+        assert_eq!(ch.choose(&[phone, fast.clone()], mode, 0), Some("wwan0"));
+        assert_eq!(ch.choose(&[fast], mode, 1), Some("eth0"));
     }
 
     #[test]

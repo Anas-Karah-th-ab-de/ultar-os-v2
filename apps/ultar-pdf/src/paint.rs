@@ -7,6 +7,7 @@ use crate::build::PANEL_WIDTH;
 use crate::doc::DocState;
 use crate::raster::{Buf, Rgba};
 use crate::state::{page_to_px, rect_to_px};
+use ultar_office::pdfedit::redact::ink;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::color::Color;
 use ultar_ui::tokens::ColorRole;
@@ -21,6 +22,7 @@ fn rgba(c: Color, a: u8) -> Rgba {
 impl App {
     /// Paints the page area and the thumbnails.
     pub fn draw(&mut self) -> Result<(), UiError> {
+        self.sync_text()?;
         self.draw_pages()?;
         self.draw_thumbs()
     }
@@ -46,6 +48,10 @@ impl App {
         }
         let canvas = Canvas::from_bgrx(buf.w as u32, buf.h as u32, buf.data)
             .map_err(|_| UiError::InvalidSize)?;
+        let said = self
+            .said((vw, vh))
+            .filter(|_| self.doc.state == DocState::Open);
+        self.ui.set_picture_text(node, said)?;
         self.ui.set_picture(node, canvas)
     }
 
@@ -76,7 +82,9 @@ impl App {
             buf.night(ox, oy, ox + w, oy + h);
         }
         self.paint_marks(buf, page, (ox, oy));
+        self.paint_held(buf, page, (ox, oy));
         self.paint_edits(buf, page, (ox, oy));
+        self.paint_black(buf, page, (ox, oy));
     }
 
     /// The sharp parts of the page over its stretched picture.
@@ -101,26 +109,21 @@ impl App {
         let (scale, rot) = (self.view.scale, self.view.rot);
         let accent = self.ui.env().palette().get(ColorRole::Accent);
         let t = (self.ui.env().scale.round() as i32).max(1);
-        for f in self
-            .doc
-            .marks
-            .fields
-            .iter()
-            .filter(|f| f.page == page && !f.read_only)
-        {
-            let (l, top, r, b) = rect_to_px(
-                (f.rect[0], f.rect[1], f.rect[2], f.rect[3]),
-                size,
-                scale,
-                rot,
-            );
+        let marks = &self.doc.marks;
+        let fields = marks.fields.iter().filter(|f| !f.read_only);
+        let signatures = marks.signatures.iter().filter(|s| !s.signed);
+        let boxes = fields
+            .map(|f| (f.page, f.rect))
+            .chain(signatures.map(|s| (s.page, s.rect)));
+        for (_, f) in boxes.filter(|(p, _)| *p == page) {
+            let (l, top, r, b) = rect_to_px((f[0], f[1], f[2], f[3]), size, scale, rot);
             let (l, top, r, b) = (ox + l as i32, oy + top as i32, ox + r as i32, oy + b as i32);
             buf.blend(l, top, r, b, rgba(accent, 28));
             buf.frame(l, top, r, b, t, rgba(accent, 150));
         }
         let pen = (crate::edit::PEN * scale).max(1.5);
         let ink = Rgba(0x12, 0x2E, 0x80, 255);
-        for (_, pts) in self.edit.ink.iter().filter(|(p, _)| *p == page) {
+        for (_, pts) in self.edit.drawn.ink.iter().filter(|(p, _)| *p == page) {
             let px: Vec<(f32, f32)> = pts
                 .iter()
                 .map(|&p| {
@@ -171,7 +174,7 @@ impl App {
         };
         let last = sel.last.min(text.words.len().saturating_sub(1));
         for w in text.words.get(sel.first..=last).unwrap_or(&[]) {
-            let (l, t, rr, b) = to_px((w.x0, w.y0, w.x1, w.y1));
+            let (l, t, rr, b) = to_px(ink(w).into());
             buf.blend(l, t, rr, b, rgba(accent, 110));
         }
     }

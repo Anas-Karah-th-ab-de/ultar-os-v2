@@ -1,12 +1,12 @@
-//! The per-app id of every app (`docs/DEVICE-IDENTITY.md` §12): derived from the installation
+//! The per-app id of every app (`docs/archiv/DEVICE-IDENTITY.md` §12): derived from the installation
 //! secret of `ultar-ident` and the app's id, handed to the app as [`ENV`]. Stable for one app on
 //! one installation, unrelated between apps; an app never sees the secret, the device code or
 //! hardware data.
 //!
 //! The launcher reads the secret once when it opens (`[paths] ident_secret`, `0640 root:ident`,
-//! written by the boot step `ident` before the launcher starts). Without it – first start
-//! failed, file damaged or readable by others – apps start without the variable and the log
-//! says why once.
+//! this start's copy, written by the boot step `ident` before the launcher starts). Without it –
+//! first start failed, file damaged or readable by others – apps start without the variable and
+//! the log says why once.
 
 use crate::appid::AppId;
 use std::path::Path;
@@ -19,7 +19,7 @@ pub const ENV: &str = "ULTAR_APP_DEVICE_ID";
 
 /// The default place of the secret (`ultar-ident`'s own).
 pub fn default_secret() -> std::path::PathBuf {
-    Path::new(ultar_ident::STATE_DIR).join(ultar_ident::SECRET_FILE)
+    Path::new(ultar_ident::RUN_DIR).join(ultar_ident::SECRET_FILE)
 }
 
 /// The secret at `path`; `None` (and a warning in the log) when it cannot be used.

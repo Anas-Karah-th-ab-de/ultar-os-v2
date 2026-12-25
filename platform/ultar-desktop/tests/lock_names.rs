@@ -5,13 +5,16 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::notify::Body;
+use ultar_bus::Text;
 use ultar_desktop::lock::{self, LockState};
 use ultar_desktop::model::time::LocalTime;
 use ultar_desktop::view::Look;
 use ultar_i18n::Lang;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::tokens::ThemeKind;
 
-fn lock_texts(lang: Lang, notes: Vec<(String, usize)>) -> Vec<String> {
+fn lock_texts(lang: Lang, notes: Vec<Waiting>) -> Vec<String> {
     let tr = ultar_desktop::i18n::translator(lang).unwrap();
     let mut s = LockState {
         notes,
@@ -40,8 +43,8 @@ fn waiting_notifications_show_the_app_name_never_its_id() {
     for lang in [Lang::Ar, Lang::En] {
         let tr = ultar_desktop::i18n::translator(lang).unwrap();
         let notes = vec![
-            ("org.ultar.phone".to_owned(), 1),
-            ("com.example.unknown".to_owned(), 2),
+            Waiting::of("org.ultar.phone", 1),
+            Waiting::of("com.example.unknown", 2),
         ];
         let texts = lock_texts(lang, notes);
         assert!(
@@ -59,4 +62,23 @@ fn waiting_notifications_show_the_app_name_never_its_id() {
             "{texts:?}"
         );
     }
+}
+
+/// `notifications.lock_screen.show_content`: the newest one's text, and how many there are.
+#[test]
+fn a_text_stands_there_only_where_the_person_allows_it() {
+    let tr = ultar_desktop::i18n::translator(Lang::En).unwrap();
+    let title = Text::key("desk.media.title");
+    let mut note = Waiting::of("org.ultar.phone", 2);
+    let silent = lock_texts(Lang::En, vec![note.clone()]);
+    note.newest = Some((title, Body::Verbatim("Milk and bread".into())));
+    let told = lock_texts(Lang::En, vec![note]);
+    let title = tr.t("desk.media.title").into_owned();
+    let has = |all: &[String], text: &str| all.iter().any(|t| t.contains(text));
+    assert!(!has(&silent, "Milk") && has(&silent, "2 notifications · content hidden"));
+    assert!(
+        has(&told, &title) && has(&told, "Milk and bread"),
+        "{told:?}"
+    );
+    assert!(has(&told, "2 notifications") && !has(&told, "content hidden"));
 }

@@ -23,6 +23,8 @@ ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# "Scan text": the text in a picture, read by the service on this device
+ultar-textscan = { path = "../ultar-textscan" }
 # Every file access is relative to an open directory of a granted area, one component at a
 # time, never following a symbolic link (openat + O_NOFOLLOW).
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
@@ -41,9 +43,9 @@ lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "x
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # bzip2 in pure Rust (default backend libbz2-rs-sys, bzip2-1.0.6 licence); a block takes at most 900 kB
 bzip2 = "0.6"
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256", "compress"] }
 # RAR 1.5–7 (rarchive, MIT, the archive engine of rustyfiles; written without the UnRAR source, see
-# docs/integration/ultar-files.md). Only the program `ultar-unrar` uses it, in a process of its own
+# docs/archiv/integration/ultar-files.md). Only the program `ultar-unrar` uses it, in a process of its own
 # without rights: it has `unsafe` in its inner loops and reads hostile input, so it never runs inside
 # Files. Pinned: a new version is reviewed before it is taken.
 rarchive = "=0.1.2"

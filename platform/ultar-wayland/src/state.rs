@@ -62,6 +62,8 @@ pub struct Toplevel {
     pub native: SurfaceId,
     /// The newest native configure.
     pub configure: Option<Configure>,
+    /// It is being given another size: when that last changed (`xdg::settle`).
+    pub resizing: Option<Instant>,
     /// Its decoration object, if the app asked.
     pub decoration: Option<ZxdgToplevelDecorationV1>,
     /// The app draws its own title bar.
@@ -107,6 +109,8 @@ pub enum Role {
     Toplevel(Box<Toplevel>),
     /// A menu or tooltip.
     Popup(Box<Popup>),
+    /// A window or menu of an X11 program.
+    X11(Box<crate::x11::shell::Shown>),
 }
 
 /// The xdg_surface side of a surface.
@@ -173,11 +177,23 @@ impl Surf {
         }
     }
 
+    /// The size it shows, in its own coordinates (`None`: it has drawn nothing yet).
+    pub fn shown_size(&self) -> Option<(u32, u32)> {
+        let content = self.content.as_ref()?;
+        if let Some(g) = self.xdg.geometry {
+            return Some((g.width, g.height));
+        }
+        let scale = content.scale.max(1) as u32;
+        let whole = (content.image.width / scale, content.image.height / scale);
+        Some(self.view.destination.unwrap_or(whole))
+    }
+
     /// The native surface it shows on, if any.
     pub fn native(&self) -> Option<SurfaceId> {
         match &self.role {
             Role::Toplevel(t) => Some(t.native),
             Role::Popup(p) => p.native,
+            Role::X11(x) => Some(x.native),
             _ => None,
         }
     }
@@ -335,10 +351,14 @@ pub struct State {
     pub outputs: Outputs,
     /// Clipboard.
     pub clipboard: Clipboard,
-    /// Drag and drop inside a window.
+    /// Drag and drop.
     pub drags: crate::drag::Drags,
+    /// Data on its way, of the clipboard and of drops.
+    pub transfers: crate::transfers::Transfers,
     /// Text fields.
     pub texts: crate::textinput::TextInputs,
+    /// Programs that know only X11.
+    pub x11: crate::x11::X11,
     /// Serials.
     pub serials: Serials,
     /// Start of the clock sent with input events.

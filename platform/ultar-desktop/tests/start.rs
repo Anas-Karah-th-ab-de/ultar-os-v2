@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::settings::SettingValue;
 use ultar_desktop::model::history::Record;
 use ultar_desktop::model::search::Hit;
 use ultar_desktop::model::{Open, StartView};
@@ -155,6 +156,54 @@ fn an_app_started_from_the_bar_goes_into_recent() {
         h.shell.d.overview.history.entries.first(),
         Some(&Record::App(app))
     );
+}
+
+/// An app that shows its first window goes into "Recent" however it was opened (with a file, by
+/// the helper, `ulaunch`). Not: a further window, the Files window – it is also the choice of a
+/// file for another app –, an app that opens by itself at the sign-in, anything while it is off.
+#[test]
+fn an_app_that_shows_its_first_window_goes_into_recent() {
+    let mut h = harness();
+    let show = |h: &mut Harness, apps: &[&str]| {
+        let ids = 10..;
+        let list = ids.zip(apps).map(|(id, app)| window(id, app, "", false));
+        let out = h.shell.on_windows(list.collect());
+        h.apply(out);
+        let names = h.shell.d.overview.history.entries.iter();
+        let names: Vec<String> = names.map(|r| r.text().to_owned()).collect();
+        (names, h.take().contains(&Effect::History))
+    };
+    let (editor, files, phone) = ("org.ultar.editor", "org.ultar.files", "org.ultar.phone");
+    h.shell.d.overview.history.clear();
+    h.shell
+        .d
+        .overview
+        .follow("apps.autostart", &SettingValue::List(vec!["phone".into()]));
+    assert_eq!(show(&mut h, &[]), (vec![], false));
+    assert_eq!(
+        show(&mut h, &[phone, files]),
+        (vec![], false),
+        "with the session"
+    );
+    let known = (vec![editor.to_owned()], true);
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, "org.unknown.x"]),
+        known
+    );
+    let again = (vec![editor.to_owned()], false);
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, editor]),
+        again,
+        "a further window"
+    );
+    // the phone again, by the person now
+    show(&mut h, &[editor]);
+    let both = (vec![phone.to_owned(), editor.to_owned()], true);
+    assert_eq!(show(&mut h, &[editor, phone]), both);
+    // counter-check: switched off nothing is written down
+    h.shell.d.overview.sources.history = false;
+    show(&mut h, &[]);
+    assert_eq!(show(&mut h, &[editor]).0, both.0);
 }
 
 #[test]

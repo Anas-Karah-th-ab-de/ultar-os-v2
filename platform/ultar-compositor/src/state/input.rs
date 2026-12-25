@@ -197,6 +197,7 @@ impl State {
                     (true, BTN_SECONDARY) => BTN_PRIMARY,
                     _ => code,
                 };
+                self.pressed_by_hand();
                 self.button(code, pressed)
             }
             InputEventKind::Scroll { dx, dy } => {
@@ -292,7 +293,7 @@ impl State {
             .is_some_and(|p| p >> 24 >= HIT_ALPHA)
     }
 
-    fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
+    pub(super) fn surface_point(&self, key: SurfaceKey) -> Option<(i32, i32)> {
         let content = match self.window_index(key) {
             Some(i) => self.windows[i].content(),
             None => self.layer_rect(key)?,
@@ -325,6 +326,13 @@ impl State {
 
     /// Moves the pointer to a logical position (clamped to the outputs).
     pub fn pointer_to(&mut self, x: f64, y: f64) {
+        let before = (self.pointer.x, self.pointer.y);
+        let free = self.pointer.grab.is_none();
+        self.pointer_go(x, y);
+        self.pointer_moved(before, free && self.pointer.grab.is_none());
+    }
+
+    fn pointer_go(&mut self, x: f64, y: f64) {
         let b = self.layout.bounds();
         self.damage_cursor();
         self.pointer.hidden = false;
@@ -351,7 +359,7 @@ impl State {
                 frame,
             }) => self.drag_resize(key, edges, start, frame),
             Some(PointerGrab::Button { key, button }) => self.hover_button(key, Some(button)),
-            Some(PointerGrab::Drag(_)) => {}
+            Some(PointerGrab::Drag(_)) => self.drag_motion(),
             None => self.update_hover(),
         }
     }
@@ -446,6 +454,13 @@ impl State {
 
     pub(super) fn button(&mut self, code: u16, pressed: bool) {
         let gesture = super::phone::Contact::Pointer;
+        if self.session.hold.is_some() {
+            // a click lets go of a window held from its menu and does nothing else
+            if pressed {
+                self.end_hold(true);
+            }
+            return;
+        }
         if pressed {
             self.pointer.held = self.pointer.held.saturating_add(1);
             // Phone mode: a mouse drag from a screen edge is the shell's gesture too.
@@ -492,7 +507,7 @@ impl State {
         let Some((key, part, _)) = hit else {
             return;
         };
-        let on_top = self.windows.last().map(|w| w.key) == Some(key);
+        let on_top = self.is_raised(key);
         if self.window_index(key).is_some() && (self.focus != Some(key) || !on_top) {
             self.user_focus(key);
         }
@@ -524,6 +539,10 @@ impl State {
                     start: (self.pointer.x, self.pointer.y),
                 }
             }
+            Part::Title | Part::Button(_) if code == BTN_SECONDARY => {
+                self.ask_window_menu(key, Some((self.pointer.x, self.pointer.y)));
+                return;
+            }
             Part::Button(button) if code == BTN_PRIMARY => {
                 self.hover_button(key, Some(button));
                 PointerGrab::Button { key, button }
@@ -534,7 +553,7 @@ impl State {
         self.pointer.grab = Some(grab);
     }
 
-    fn scroll(&mut self, dx: f64, dy: f64) {
+    pub(super) fn scroll(&mut self, dx: f64, dy: f64) {
         let target = match self.pointer.grab {
             Some(PointerGrab::Implicit(k)) => Some(k),
             _ => self

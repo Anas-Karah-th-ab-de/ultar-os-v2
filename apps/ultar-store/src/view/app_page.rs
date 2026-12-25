@@ -5,8 +5,8 @@
 //! it into the content column.
 
 use super::{
-    app_name, icon_by_name, loc_label, main_action, muted, running_progress, size_text, HitMap,
-    MainAction,
+    app_name, icon_by_name, loc_label, main_action, muted, one_line, paragraph, running_progress,
+    size_text, HitMap, MainAction,
 };
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
@@ -36,7 +36,8 @@ pub(crate) fn build(
     main_button_row(ui, parent, store, &app, hits)?;
     super::component::lines(ui, parent, store, &app.id)?;
     if let Some(err) = failed_reason(store, &app.id) {
-        ui.add(parent, Text::new(Label::key(err)).color(ColorRole::Danger))?;
+        let reason = paragraph(Label::key(err), TypeSize::S15, ColorRole::Danger);
+        ui.add(parent, reason)?;
         storage_button(ui, parent, store, hits)?;
     }
     stats_row(ui, parent, store, &app)?;
@@ -50,6 +51,16 @@ pub(crate) fn build(
     Ok(())
 }
 
+/// The way back, where the line begins: alone in the page's column the button took the whole
+/// width, with its arrow in the middle of it.
+fn back_button(ui: &mut Ui, parent: NodeId, hits: &mut HitMap) -> Result<(), UiError> {
+    let line = ui.add(parent, Flex::row())?;
+    let back = IconButton::new(IconId::Back, Label::key("store.aria.back"));
+    let back = ui.add(line, back)?;
+    hits.bind(back, StoreAction::Back);
+    Ok(())
+}
+
 /// Back button + icon tile (48 box, centred 24 icon) + name + publisher.
 fn page_header(
     ui: &mut Ui,
@@ -58,11 +69,7 @@ fn page_header(
     app: &CatalogApp,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let back = ui.add(
-        parent,
-        IconButton::new(IconId::Back, Label::key("store.aria.back")),
-    )?;
-    hits.bind(back, StoreAction::Back);
+    back_button(ui, parent, hits)?;
     let head = ui.add(
         parent,
         Flex::row().gap(Space::S12).cross(CrossAlign::Center),
@@ -87,12 +94,11 @@ fn page_header(
     let names = ui.add_sized(head, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     ui.add(
         names,
-        Text::new(app_name(store, &app.id, ui)).spec(TextSpec::title(TypeSize::S20)),
+        one_line(app_name(store, &app.id, ui), TextSpec::title(TypeSize::S20)),
     )?;
-    ui.add(
-        names,
-        Text::new(crate::view::rows::publisher_line(store, app)).color(ColorRole::TextMuted),
-    )?;
+    let publisher = crate::view::rows::publisher_line(store, app);
+    let publisher = one_line(publisher, TextSpec::new(TypeSize::S15));
+    ui.add(names, publisher.color(ColorRole::TextMuted))?;
     Ok(())
 }
 
@@ -163,33 +169,30 @@ fn main_button_row(
             install_button(ui, line, store, hits, "store.app.update", &app.id)
         }
         (MainAction::Open, _) => open_remove_buttons(ui, line, store, hits, &app.id),
-        (MainAction::Unavailable, _) => {
-            ui.add(
-                line,
-                Text::new(Label::key("store.app.unavailable")).color(ColorRole::TextMuted),
-            )?;
-            Ok(())
-        }
+        (MainAction::Unavailable, _) => note(ui, line, "store.app.unavailable"),
         (MainAction::InstalledOnly, _) => Ok(()),
         (MainAction::Component | MainAction::Blocked | MainAction::NoService, _) => {
             if let Some(key) = super::component::state_key(action) {
-                ui.add(line, Text::new(Label::key(key)).color(ColorRole::TextMuted))?;
+                note(ui, line, key)?;
             }
             Ok(())
         }
     }?;
     if waits {
-        ui.add(
-            parent,
-            Text::new(Label::key("store.app.busy")).color(ColorRole::TextMuted),
-        )?;
+        muted(ui, parent, Label::key("store.app.busy"), TypeSize::S15)?;
     }
     Ok(())
 }
 
-/// The running operation: primary button with the ring and the running part with its
-/// percent as the label (without a percent the loading text stands in), Cancel next to it – as long as
-/// the Store can still stop it.
+/// A sentence in place of the buttons of a row: it takes the row's width.
+fn note(ui: &mut Ui, line: NodeId, key: &str) -> Result<(), UiError> {
+    let text = paragraph(Label::key(key), TypeSize::S15, ColorRole::TextMuted);
+    ui.add_sized(line, text, Sizing::grow(1))?;
+    Ok(())
+}
+
+/// The running operation: primary button with the ring and the running part as its label
+/// ([`super::running_label`]), Cancel next to it – as long as the Store can still stop it.
 fn progress_buttons(
     ui: &mut Ui,
     line: NodeId,
@@ -198,10 +201,7 @@ fn progress_buttons(
     cancellable: bool,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let label = match percent {
-        Some(share) => super::percent_label(store, share),
-        None => Label::key("store.state.loading"),
-    };
+    let label = super::running_label(store, percent);
     let button = ui.add_sized(
         line,
         Button::new(label).variant(ButtonVariant::Primary),
@@ -262,11 +262,7 @@ fn remove_button(
     app: &str,
 ) -> Result<(), UiError> {
     if ultar_brand::base_apps::is_base_app(app) {
-        ui.add(
-            line,
-            Text::new(Label::key("store.app.system")).color(ColorRole::TextMuted),
-        )?;
-        return Ok(());
+        return note(ui, line, "store.app.system");
     }
     let remove = ui.add(
         line,
@@ -328,10 +324,9 @@ fn permissions_card(
     app: &CatalogApp,
 ) -> Result<(), UiError> {
     let card = ui.add(parent, Card::new())?;
-    ui.add(
-        card,
-        Text::new(Label::key("store.app.permissions")).spec(TextSpec::title(TypeSize::S17)),
-    )?;
+    let words = super::card_words(ui, card)?;
+    let title = Text::new(Label::key("store.app.permissions"));
+    ui.add(words, title.spec(TextSpec::title(TypeSize::S17)))?;
     // The board draws the rows inside the card's own list (role=list).
     let list = ui.add(card, List::new().name(Label::key("store.app.permissions")))?;
     for permission in &app.permissions {
@@ -344,10 +339,9 @@ fn permissions_card(
                 .separator(),
         )?;
     }
-    ui.add(
-        card,
-        Text::new(Label::key("store.app.permissions-hint")).color(ColorRole::TextMuted),
-    )?;
+    let words = super::card_words(ui, card)?;
+    let hint = Label::key("store.app.permissions-hint");
+    muted(ui, words, hint, TypeSize::S15)?;
     Ok(())
 }
 
@@ -366,7 +360,8 @@ fn requires_row(
     app: &CatalogApp,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let line = ui.add(parent, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    let line = Flex::row().gap(Space::S8).cross(CrossAlign::Center).wrap();
+    let line = ui.add(parent, line)?;
     ui.add(
         line,
         Text::new(Label::key("store.app.requires")).color(ColorRole::TextMuted),
@@ -398,14 +393,10 @@ fn installed_only_page(
     id: &str,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let back = ui.add(
-        parent,
-        IconButton::new(IconId::Back, Label::key("store.aria.back")),
-    )?;
-    hits.bind(back, StoreAction::Back);
+    back_button(ui, parent, hits)?;
     ui.add(
         parent,
-        Text::new(app_name(store, id, ui)).spec(TextSpec::title(TypeSize::S20)),
+        one_line(app_name(store, id, ui), TextSpec::title(TypeSize::S20)),
     )?;
     let Some(entry) = store.installed_app(id) else {
         return Ok(());

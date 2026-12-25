@@ -2,9 +2,12 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
-use crate::app_state::{Asking, Inside, Listing, Sound, Subs};
+pub use crate::app_state::Played;
+use crate::app_state::{Asking, Listing, Sound, Subs};
+use crate::continued::Going;
 use crate::files;
 use crate::frame;
+use crate::overlay;
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_place::{place_of, OpenError, Place};
@@ -12,9 +15,9 @@ use ultar_playback::player::{Player, Status};
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 use ultar_ui::widgets::{EmptyState, Label, PixelArea};
 
 /// The step of the two jump commands and of the arrow keys.
@@ -51,6 +54,8 @@ pub enum Command {
     SaveName,
     /// Closes the question for the name; nothing is saved.
     SaveCancel,
+    /// Asks for a file to play in the system's picker (`media.open`).
+    Open,
 }
 
 impl Command {
@@ -74,6 +79,11 @@ pub(crate) struct Nodes {
     pub(crate) lists: Option<NodeId>,
     /// The entries of the play list (`media.list.item`).
     pub(crate) items: Vec<(NodeId, String)>,
+    /// The part of the window beside the play list, and the play list itself.
+    pub(crate) column: Option<NodeId>,
+    pub(crate) pane: Option<NodeId>,
+    /// The entries of the play list scroll in it.
+    pub(crate) scroll: Option<NodeId>,
     /// The field for the name of a list to save.
     pub(crate) name_field: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
@@ -89,8 +99,22 @@ pub(crate) struct Seen {
     serial: u64,
     has_picture: bool,
     second: Option<u64>,
+    /// The file that ended last, until it is taken.
+    pub(crate) played: Option<Played>,
     /// Start of the subtitle line shown (`None`: none).
     pub(crate) cue: Option<Duration>,
+    /// The window shows another state than the player's.
+    late: Rebuild,
+}
+
+impl Seen {
+    /// Nothing of a new file is shown yet; what the one before did is still to be said.
+    pub(crate) fn after(played: Option<Played>) -> Seen {
+        Seen {
+            played,
+            ..Seen::default()
+        }
+    }
 }
 
 /// The media player's window.
@@ -101,7 +125,7 @@ pub struct MediaApp {
     pub(crate) place: Option<Place>,
     pub(crate) siblings: Vec<String>,
     pub(crate) player: Option<Player>,
-    failed: Option<OpenError>,
+    pub(crate) failed: Option<OpenError>,
     /// The subtitles of the video.
     pub(crate) subs: Subs,
     /// The play list and the saved lists of the folder.
@@ -114,6 +138,8 @@ pub struct MediaApp {
     pub pcm: String,
     /// Asks the person for a subtitle file (`launcher.pick`).
     pub(crate) asking: Asking,
+    /// Where it goes on, here and on another device.
+    pub(crate) going: Going,
 }
 
 /// The player's own socket at the sound server: it lets in only the user id this app was given at
@@ -157,71 +183,19 @@ impl MediaApp {
             seen: Seen::default(),
             pcm: pcm.to_owned(),
             asking: Asking::default(),
+            going: Going::default(),
         };
         match uri.map(place_of) {
-            Some(Some(place)) => app.open(place),
+            Some(Some(place)) => {
+                app.open(place);
+                app.starts_at(uri.unwrap_or_default());
+            }
             // a URI that names no file below the areas
             Some(None) => app.failed = Some(OpenError::Missing),
             None => {}
         }
         app.rebuild()?;
         Ok(app)
-    }
-
-    /// Opens `place` (the play list's entries, `app_more`).
-    pub(crate) fn reopen(&mut self, place: Place) {
-        self.open(place);
-    }
-
-    fn open(&mut self, place: Place) {
-        // the old player's threads stop when it is dropped
-        (self.player, self.failed) = (None, None);
-        self.subs.cues.clear();
-        // the search in the file before ends
-        self.subs.inside = None;
-        self.seen = Seen::default();
-        match files::open(&self.areas, &place) {
-            Ok(files::Opened {
-                source,
-                siblings,
-                cues,
-                tracks,
-                lists,
-            }) => {
-                let mime = files::mime_of(&place.name);
-                (self.siblings, self.subs.cues) = (siblings, cues);
-                self.subs.track = (!tracks.is_empty()).then_some(0);
-                self.subs.tracks = tracks;
-                if files::is_matroska_name(&place.name) {
-                    self.subs.inside = Inside::look(source.clone());
-                }
-                let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
-                // a saved list goes on while its files play, also those of folders below it
-                let entry = self.listing.entry(&place);
-                let follows = entry.is_some_and(|e| self.listing.list.names.contains(&e));
-                if moved && !follows {
-                    self.listing.chosen = None;
-                }
-                if self.listing.chosen.is_none() {
-                    self.listing.saved = lists;
-                }
-                // the folder's list is kept while it is the same (the round of random order too)
-                if self.listing.chosen.is_none()
-                    && (moved || self.listing.list.names != self.siblings)
-                {
-                    let names = self.siblings.clone();
-                    let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
-                    self.listing.list = crate::playlist::PlayList::of(names);
-                    (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
-                }
-                let player = Player::open_with(source, mime, None, &self.pcm);
-                player.set_volume(self.sound.volume);
-                player.set_muted(self.sound.muted);
-                self.player = Some(player);
-            }
-            Err(e) => self.failed = Some(e),
-        }
-        self.place = Some(place);
     }
 
     /// The file's name, its number among the media files of its folder, and how many.
@@ -300,8 +274,13 @@ impl MediaApp {
                 .as_ref()
                 .is_some_and(|p| files::is_video_name(&p.name)),
             Command::Fullscreen => self.seen.has_picture,
-            Command::Save => self.place.is_some() && !self.listing.list.names.is_empty(),
+            // (a file whose folder is not known has no place for a list beside it)
+            Command::Save => {
+                let folder = self.place.as_ref().is_some_and(|p| !p.folder.is_empty());
+                folder && !self.listing.list.names.is_empty()
+            }
             Command::SaveName | Command::SaveCancel => self.listing.naming.is_some(),
+            Command::Open => self.can_ask(),
         }
     }
 
@@ -363,6 +342,9 @@ impl MediaApp {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if modifiers.ctrl && !modifiers.alt && matches!(key, Key::Char('o' | 'O')) {
+            return self.command(Command::Open);
+        }
         if modifiers.ctrl || modifiers.alt {
             return Ok(());
         }
@@ -398,20 +380,42 @@ impl MediaApp {
         Some(self.listing.place(&place, &name))
     }
 
-    /// Takes what the player did since the last call; `true`: the window has to be painted.
+    /// Builds the window anew once it is out of date and nothing is held.
+    fn show_news(&mut self) -> Result<bool, UiError> {
+        let now = self.seen.late.take(&self.ui);
+        if now {
+            self.rebuild()?;
+        }
+        Ok(now)
+    }
+
+    /// Takes what the player did since the last call; `true`: the window has to be painted. What
+    /// builds it anew waits for the person's hand; the sound, the pictures and, behind an open
+    /// list, the next file do not.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.take_picked()? || self.take_inside()? {
+        let free = !self.ui.is_busy();
+        if free && (self.take_picked()? || self.take_inside()? || self.take_place()?) {
             return Ok(true);
         }
+        if self.show_news()? {
+            return Ok(true);
+        }
+        self.go_on();
         let Some(player) = &self.player else {
             return Ok(false);
         };
         let status = player.status();
         let (serial, picture) = player.picture();
-        if Some(&status) != self.seen.status.as_ref() || picture.is_some() != self.seen.has_picture
-        {
+        let other = Some(&status) != self.seen.status.as_ref()
+            || picture.is_some() != self.seen.has_picture;
+        if other && !self.ui.is_held() {
             let ended = status == Status::Ended && self.seen.status.is_some();
             if ended {
+                self.seen.played = Some(Played {
+                    time: player.position().0,
+                    pictures: serial,
+                    heard: player.heard(),
+                });
                 if let Some(next) = self.follows() {
                     if Some(&next) == self.place.as_ref() {
                         // "repeat this file": from the start, without opening it again
@@ -422,15 +426,15 @@ impl MediaApp {
                         return Ok(true);
                     }
                     self.open(next);
-                    self.rebuild()?;
-                    return Ok(true);
+                    self.seen.late.want();
+                    return self.show_news();
                 }
             }
             self.seen.status = Some(status);
             self.seen.has_picture = picture.is_some();
             self.seen.serial = serial;
-            self.rebuild()?;
-            return Ok(true);
+            self.seen.late.want();
+            return self.show_news();
         }
         let mut changed = false;
         if serial != self.seen.serial {
@@ -438,8 +442,13 @@ impl MediaApp {
             self.redraw()?;
             changed = true;
         }
-        let spoken = self.speak()?;
-        Ok(self.tick()? || changed || spoken)
+        let said = self.speak()? | self.paint_line()?;
+        Ok(self.tick()? || changed || said)
+    }
+
+    /// What the file that ended last did (once).
+    pub fn take_played(&mut self) -> Option<Played> {
+        self.seen.played.take()
     }
 
     /// Whether pictures are coming (the window then asks more often).
@@ -495,9 +504,14 @@ impl MediaApp {
         }
         let name = self.place.as_ref().map_or("", |p| p.name.as_str());
         match self.status() {
-            None => Some(
-                state(Label::key("media.empty.title")).message(Label::key("media.empty.message")),
-            ),
+            None => {
+                let message = if self.can_ask() {
+                    "media.empty.choose"
+                } else {
+                    "media.empty.message"
+                };
+                Some(state(Label::key("media.empty.title")).message(Label::key(message)))
+            }
             Some(Status::Loading(_)) => Some(state(Label::key("media.loading"))),
             Some(Status::Unsupported(format) | Status::FetchFailed(format)) => Some(failed(
                 Label::key_with("media.error.unsupported", &[("format", &format)]),
@@ -512,16 +526,25 @@ impl MediaApp {
 
     /// Builds the tree (also after a size change, and when the player's state changed).
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let scrolled = self.scrolled();
+        self.keep_name();
         self.nodes = Nodes::default();
         (self.seen.second, self.seen.cue) = (None, None);
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         self.title_bar()?;
-        let root = self.ui.root();
+        self.beside()?;
+        let root = self.column();
         match self.middle() {
             Some(state) => {
-                self.ui.add_sized(root, state, Sizing::grow(1))?;
+                // icon, words and button stay together in the middle of the room left
+                let middle = Flex::column()
+                    .main(MainAlign::Center)
+                    .cross(CrossAlign::Stretch);
+                let middle = self.ui.add_sized(root, middle, Sizing::grow(1))?;
+                let state = self.ui.add(middle, state)?;
+                self.open_button(state)?;
             }
             None => {
                 let area = PixelArea::new(Label::key("media.video"));
@@ -532,7 +555,8 @@ impl MediaApp {
             self.subtitle_bar()?;
             self.seek_bar()?;
             self.command_bar()?;
-            self.list_pane()?;
+            self.tool_bar()?;
+            self.list_pane(scrolled)?;
             self.name_dialog()?;
         }
         self.redraw()
@@ -547,7 +571,12 @@ impl MediaApp {
             return Ok(());
         };
         let ground = self.ui.env().palette().get(ColorRole::Ground);
-        let data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        let mut data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        if let Some(painting) = &mut self.subs.painting {
+            for line in painting.over((picture.shape, area, self.ui.env().scale)) {
+                overlay::lay(&mut data, area, line);
+            }
+        }
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
     }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Fills the Code-Werkstatt's payload (tools/release/build-apps.sh calls this with the payload
-# folder and the folder of the static release binaries; docs/integration/ultar-codewerk.md):
+# folder and the folder of the static release binaries; docs/archiv/integration/ultar-codewerk.md):
 #   <payload>/ultar-codewerk-agent   the helper's door (codewerk.act on the bus, [service]); the
 #                                    build put it there already as the package's program
+#   <payload>/ultar-codewerk-zelle   the cell a test program of a project runs in (code_test)
 #   <payload>/rust/                  the Rust toolchain with the app SDK, seen as /app/rust:
 #                                    ULTAR_RUST_TOOLCHAIN=<dir made by make-rust-toolchain.sh with
 #                                    prefix /app/rust>, or made here (needs network once)
@@ -13,6 +14,9 @@ cd "$(dirname "$0")/../.."
 [ -x "$payload/ultar-codewerk-agent" ] || { echo "ultar-codewerk-agent missing in $payload"; exit 1; }
 file "$payload/ultar-codewerk-agent" | grep -Eq "statically linked|static-pie linked" \
   || { echo "ultar-codewerk-agent is not static"; exit 1; }
+cp "$bin/ultar-codewerk-zelle" "$payload/ultar-codewerk-zelle"; chmod 755 "$payload/ultar-codewerk-zelle"
+file "$payload/ultar-codewerk-zelle" | grep -Eq "statically linked|static-pie linked" \
+  || { echo "ultar-codewerk-zelle is not static"; exit 1; }
 src=${ULTAR_RUST_TOOLCHAIN:-}
 if [ -z "$src" ]; then
   src=$(mktemp -d)/rust

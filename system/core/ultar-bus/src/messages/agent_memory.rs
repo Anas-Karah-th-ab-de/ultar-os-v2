@@ -24,6 +24,8 @@ pub struct MemoryNote {
     pub at: u64,
     /// What to remember: one line.
     pub text: String,
+    /// When the helper last looked it up for a request (Unix seconds, to the day; `None`: never).
+    pub used: Option<u64>,
 }
 
 /// One task.
@@ -140,7 +142,6 @@ macro_rules! version_one {
 }
 version_one!(
     Memory,
-    MemoryList,
     MemoryForget,
     MemoryForgotten,
     MemoryEdit,
@@ -148,6 +149,11 @@ version_one!(
     AskForget,
     ForgetReply
 );
+
+/// Version 2 (25.12.2026): when a note was last used.
+impl Message for MemoryList {
+    const VERSION: u16 = 2;
+}
 
 impl Call for Memory {
     const SERVICE: &'static str = super::agent::SERVICE;

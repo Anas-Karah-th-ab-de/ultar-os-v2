@@ -5,7 +5,7 @@ use super::{Action, ActionKind};
 use crate::geom::Point;
 use crate::tokens::{motion, size};
 use crate::ui::{NodeId, Pointer, Ui};
-use crate::widgets::Widget;
+use crate::widgets::{TablePart, Widget};
 
 /// A finger resting on the surface, waiting to become a long press.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,9 +28,13 @@ pub(crate) struct Hold {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Grab {
     pub(crate) node: NodeId,
+    /// The row of a table that was pressed.
+    pub(crate) part: Option<usize>,
     pub(crate) pointer: Pointer,
     pub(crate) start: Point,
     pub(crate) active: bool,
+    /// The pointer is outside the window with it.
+    pub(crate) outside: bool,
 }
 
 /// The gesture state of a UI.
@@ -88,15 +92,29 @@ impl Ui {
             });
             out.push(act(id, ActionKind::Pressed));
         }
-        if self.nodes[id.index()].draggable {
+        let row = part.map(TablePart::decode);
+        let on_row = matches!(row, Some(TablePart::Row(_)));
+        // (of a table a row is dragged, not its header)
+        let table = matches!(self.nodes[id.index()].widget, Widget::Table(_));
+        if self.nodes[id.index()].draggable && (on_row || !table) {
             let grab = Grab {
                 node: id,
+                part: part.filter(|_| table),
                 pointer,
                 start: pos,
                 active: false,
+                outside: false,
             };
             self.layers.gestures.grab = Some(grab);
         }
+    }
+
+    /// The node that is dragged, once the pointer has left the window with it: what it stands
+    /// for can go on to another window (`UiWindow::start_drag`).
+    pub fn dragged_out(&self) -> Option<NodeId> {
+        let grab = self.layers.gestures.grab;
+        let out = |g: &Grab| g.active && g.outside && g.pointer == Pointer::Mouse;
+        grab.filter(out).map(|g| g.node)
     }
 
     /// A finger went down: it may become a long press.
@@ -133,8 +151,11 @@ impl Ui {
         if !grab.active {
             grab.active = true;
             self.set_press(pointer, None);
+            self.choose_alone(grab.node, grab.part, out);
             out.push(act(grab.node, ActionKind::DragStarted));
         }
+        let size = self.size();
+        grab.outside = pos.x < 0.0 || pos.y < 0.0 || pos.x > size.w || pos.y > size.h;
         let delta = Point::new(pos.x - grab.start.x, pos.y - grab.start.y);
         self.layers.gestures.grab = Some(grab);
         out.push(act(grab.node, ActionKind::Dragged(delta)));

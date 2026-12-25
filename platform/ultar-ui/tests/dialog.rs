@@ -8,7 +8,7 @@ use common::{center, click, key, press, release, shift_tab};
 use ultar_ui::event::{ActionKind, Event, Key, Response};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui, UiError};
-use ultar_ui::widgets::{Button, Dialog, Label, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, TextField};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(720.0, 560.0);
@@ -289,6 +289,50 @@ fn a_sheet_hugs_an_edge_and_a_press_beside_it_dismisses_it() {
     }
 }
 
+/// Finding on the G1 (25.12.2026): "Add a user" opened with the focus on its button, the person had
+/// to click the first field before typing. Enter still confirms, a dialog that deletes still
+/// starts on Cancel, and a sheet does not bring up a phone's keyboard.
+#[test]
+fn a_dialog_that_asks_for_a_text_starts_in_its_first_field() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = ui.root();
+    let mut ask = |dialog: Dialog, button: ButtonVariant| {
+        let dialog = ui.add(root, dialog).unwrap();
+        let fields = [Label::data("Name"), Label::key("demo.password")]
+            .map(|label| ui.add(dialog, TextField::new(label)).unwrap());
+        let cancel = ui
+            .add(dialog, Button::new(Label::key("demo.cancel")))
+            .unwrap();
+        let ok = Button::new(Label::key("demo.save")).variant(button);
+        let ok = ui.add(dialog, ok).unwrap();
+        ui.set_default_action(dialog, Some(ok)).unwrap();
+        ui.set_cancel_action(dialog, Some(cancel)).unwrap();
+        ui.open_dialog(dialog).unwrap();
+        let first = ui.focused();
+        for c in "anna".chars() {
+            key(&mut ui, Key::Char(c));
+        }
+        let typed = ui.text(fields[0]).unwrap().to_owned();
+        let entered = acts(&key(&mut ui, Key::Enter));
+        ui.close_dialog(dialog).unwrap();
+        let entered = entered.contains(&(ok, ActionKind::Activated));
+        (
+            first == Some(fields[0]),
+            typed,
+            first == Some(cancel),
+            entered,
+        )
+    };
+    let title = || Label::key("demo.dialog.title");
+    let (field, typed, _, entered) = ask(Dialog::new(title()), ButtonVariant::Primary);
+    assert!(field && entered);
+    assert_eq!(typed, "anna", "typing goes there at once");
+    let (field, typed, cancel, _) = ask(Dialog::new(title()), ButtonVariant::Danger);
+    assert!(!field && cancel && typed.is_empty());
+    let (field, ..) = ask(Dialog::sheet(title()), ButtonVariant::Primary);
+    assert!(!field);
+}
+
 #[test]
 fn dialogs_stack_and_the_topmost_has_the_focus() {
     let (mut ui, g) = setup(Lang::En);
@@ -392,4 +436,57 @@ fn a_tooltip_stays_inside_the_surface_and_disappears_with_its_widget() {
         None,
         "a changed text is not shown stale"
     );
+}
+
+/// Found at the device (G1, 24.12.2026): "Add user" and "New contact" named their own gap, and
+/// title, fields and buttons stuck to the edge of the card.
+#[test]
+fn a_dialog_keeps_the_space_inside_its_card_with_another_arrangement() {
+    use ultar_ui::layout::{Flex, Padding};
+    use ultar_ui::tokens::Space;
+    let gap = Flex::column().gap(Space::S12);
+    for (dialog, inside) in [
+        (Dialog::new(Label::key("a")), Space::S24),
+        (Dialog::new(Label::key("a")).flex(gap), Space::S24),
+        (Dialog::sheet(Label::key("a")).flex(gap), Space::S24),
+        (Dialog::panel(Label::key("a")).flex(gap), Space::S16),
+        (
+            Dialog::new(Label::key("a")).flex(gap.padding(Padding::all(Space::S16))),
+            Space::S16,
+        ),
+    ] {
+        for lang in [Lang::Ar, Lang::En] {
+            let mut ui = common::ui(lang, ThemeKind::Dark, SURFACE);
+            let root = ui.root();
+            let anchor = ui.add(root, Button::new(Label::key("b"))).unwrap();
+            let id = ui.add(root, dialog.clone()).unwrap();
+            ui.add(id, TextField::new(Label::key("c"))).unwrap();
+            ui.add(id, Button::new(Label::key("d"))).unwrap();
+            match dialog.kind {
+                ultar_ui::widgets::DialogKind::Panel => ui.open_panel(id, anchor).unwrap(),
+                _ => ui.open_dialog(id).unwrap(),
+            }
+            let inset = ui.dialog_inset().unwrap();
+            assert!(inset >= inside.points() - 0.5, "{:?} {inset}", dialog.kind);
+        }
+    }
+}
+
+/// A title longer than a phone is wide stands on two lines instead of being cut at the edge.
+#[test]
+fn the_title_of_a_dialog_wraps_on_a_narrow_surface() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(320.0, 560.0));
+    let root = ui.root();
+    let long = "Pair with a device that is near this one now";
+    let id = ui.add(root, Dialog::new(Label::data(long))).unwrap();
+    ui.add(id, Button::new(Label::key("d"))).unwrap();
+    ui.open_dialog(id).unwrap();
+    let (_, drawn) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut ui));
+    let title = drawn
+        .texts
+        .iter()
+        .find(|t| t.text.contains("Pair"))
+        .unwrap();
+    assert!(title.lines.len() == 2 && !title.truncated, "{title:?}");
+    assert!(ultar_ui::audit::problems(&drawn).is_empty());
 }

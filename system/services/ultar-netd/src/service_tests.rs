@@ -1,6 +1,7 @@
 //! The network service against a made-up kernel tree.
 
 use super::*;
+use ultar_bus::messages::net::{NetworkId, NetworkRule};
 
 fn put(root: &std::path::Path, path: &str, value: &str) {
     let p = root.join(path);
@@ -38,9 +39,9 @@ fn a_rule_of_the_person_meters_the_network_in_use() {
     let mut n = NetService::new(root.clone(), root.clone());
     assert!(!n.read().metered);
     let rule = |network, metered, metric| NetworkRule {
-        network,
         metered,
         metric,
+        ..NetworkRule::automatic(network)
     };
     let cable = || NetworkId::Wired("eth0".into());
     let phone = || NetworkId::Wifi("Telefon".into());
@@ -51,10 +52,10 @@ fn a_rule_of_the_person_meters_the_network_in_use() {
     assert_eq!(n.set_rule(rule(cable(), true, Some(0))), NetOutcome::Failed);
     let mut again = NetService::new(root.clone(), root.clone());
     assert!(again.read().metered, "kept");
-    assert_eq!(again.rules.all().len(), 2);
+    assert_eq!(again.policy.rules.all().len(), 2);
     again.forget_rule("Telefon".into());
     assert_eq!(again.set_rule(rule(cable(), false, None)), NetOutcome::Done);
-    assert!(!again.read().metered && again.rules.all().is_empty());
+    assert!(!again.read().metered && again.policy.rules.all().is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
 

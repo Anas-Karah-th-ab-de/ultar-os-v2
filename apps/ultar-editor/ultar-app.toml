@@ -1,4 +1,4 @@
-# Ultar text editor – app manifest (docs/APP-RULES.md §3).
+# Ultar text editor – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "editor"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -21,13 +21,26 @@ optional    = []
 # files://<area>/<path>  a text file of the user (Files opens .txt, .md, code with it)
 schemes      = ["files"]
 multi_window = true
-# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
 extra_process = true
 
 [permissions]
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
-# the person chose there (bus-policy.toml, rule app.editor). Without a bus entry the cell has no bus at all.
-bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+# the person chose there. Without a bus entry the cell has no bus at all.
+# The text editor asks the person for a file to open (Ctrl+O) or a place to save
+# (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
+# file over open (launcher.pick). The editor gets no path and passes no descriptor itself.
+# What an app does with a file the person chose for it, it asks of the launcher with its
+# open descriptor as the proof (pass_fd for exactly these calls; no place can be named):
+# offer the file it shows for handing over to another device (launcher.file_offer – the
+# offer goes only when the shell or the helper says the person asked,
+# launcher.file_offer_arm), save into it whole or not at all (launcher.save_begin,
+# save_end), and have a new file it does not write removed again (launcher.file_discard).
+# print.*: the print dialog; the job's data goes over as the read end of a pipe (fd:).
+# mesh.set_activity: the text and the line the person is at, to go on with it on another device.
+bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "mesh.set_activity",
+               "fd:launcher.file_offer", "fd:launcher.file_discard", "fd:launcher.save_begin",
+               "print.printers", "print.add", "print.remove", "print.print", "print.discover", "fd:print.print"]
 # The user's places: open and save text files (the cell binds each at /areas/<name>).
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"

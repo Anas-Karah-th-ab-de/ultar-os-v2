@@ -172,37 +172,44 @@ fn autosave_copy_and_recovery_after_a_crash() {
     type_text(&mut app, " and after");
     std::thread::sleep(std::time::Duration::from_millis(30));
     app.tick(std::time::Duration::from_secs(100));
-    let copy = areas.join("documents/.crash.docx.autosave.docx");
-    assert!(copy.exists(), "a changed document is copied");
+    assert_eq!(copies(&areas).len(), 1, "a changed document is copied");
+    assert_eq!(
+        std::fs::read_dir(areas.join("documents")).unwrap().count(),
+        1,
+        "nothing beside the person's file"
+    );
     drop(app); // the "crash": nothing saved, no cleanup
     assert_eq!(
         Doc::open(&file).unwrap().item_text(0, None).as_deref(),
         Some("before")
     );
     let doc = Doc::open(&file).unwrap();
-    let mut again = ultar_doc::App::new(
-        ui(
-            ultar_i18n::Lang::En,
-            ultar_ui::tokens::ThemeKind::Dark,
-            (1280.0, 800.0),
-        ),
+    let mut again = common::app_with(
+        &areas,
         doc,
-        areas.clone(),
-        None,
-    )
-    .unwrap();
+        ultar_i18n::Lang::En,
+        ultar_ui::tokens::ThemeKind::Dark,
+        (1280.0, 800.0),
+    );
     assert!(matches!(again.ask, Some(Ask::Recover { .. })));
     {
         let n = again.nodes.ok.unwrap();
         click(&mut again, n);
     }
     assert_eq!(text(&again, 0), "before and after");
-    assert!(again.doc.dirty() && !copy.exists());
-    // Discarding drops the copy and keeps the file.
+    assert!(again.doc.dirty() && copies(&areas).len() == 1);
+    // saving removes it
+    chord(&mut again, 's');
+    assert!(!again.doc.dirty() && copies(&areas).is_empty());
+}
+
+#[test]
+fn a_discarded_copy_of_a_new_document_is_gone() {
+    let areas = areas("crash-new");
     let mut app = common::app(&areas);
     type_text(&mut app, "x");
     app.tick(std::time::Duration::from_secs(100));
-    assert!(areas.join("documents/.untitled.autosave.docx").exists());
+    assert_eq!(copies(&areas).len(), 1);
     drop(app);
     let mut again = common::app_with(
         &areas,
@@ -219,8 +226,42 @@ fn autosave_copy_and_recovery_after_a_crash() {
         let n = again.nodes.discard.unwrap();
         click(&mut again, n);
     }
-    assert!(!areas.join("documents/.untitled.autosave.docx").exists());
+    assert!(copies(&areas).is_empty());
     assert_eq!(text(&again, 0), "");
+}
+
+/// OFFEN-PLAN 2.7: a second window is a second process with the same folder of copies.
+#[test]
+fn a_second_window_neither_offers_nor_removes_the_copy_of_the_first() {
+    let areas = areas("two-windows");
+    let mut first = app(&areas);
+    type_text(&mut first, "only here");
+    first.tick(std::time::Duration::from_secs(100));
+    assert_eq!(copies(&areas).len(), 1);
+    let mut second = app(&areas);
+    assert_eq!(second.ask, None, "the first window still runs");
+    type_text(&mut second, "elsewhere");
+    second.tick(std::time::Duration::from_secs(100));
+    assert_eq!(copies(&areas).len(), 2);
+    chord(&mut second, 's');
+    answer_name(&mut second, "elsewhere");
+    second.close_requested().unwrap();
+    assert!(second.take_out().contains(&Out::Close));
+    drop(second);
+    assert_eq!(copies(&areas).len(), 1, "the first one's is left alone");
+    // the first one dies: its text is offered; a window that closes with the question open
+    // keeps it for the next start
+    drop(first);
+    for _ in 0..2 {
+        let mut next = app(&areas);
+        assert!(matches!(next.ask, Some(Ask::Recover { .. })));
+        next.close_requested().unwrap();
+        assert!(next.take_out().contains(&Out::Close));
+    }
+    let mut last = app(&areas);
+    let n = last.nodes.ok.unwrap();
+    click(&mut last, n);
+    assert_eq!(text(&last, 0), "only here");
 }
 
 #[test]
@@ -231,10 +272,10 @@ fn find_replace_with_arabic_folding_and_one_undo() {
     chord(&mut app, 'f');
     assert_eq!(app.ask, Some(Ask::Find));
     app.ui
-        .set_text(app.nodes.find_field.unwrap(), "ONE")
+        .set_text(app.nodes.find.field.unwrap(), "ONE")
         .unwrap();
     app.ui
-        .set_text(app.nodes.replace_field.unwrap(), "three")
+        .set_text(app.nodes.find.replace_field.unwrap(), "three")
         .unwrap();
     {
         let n = app.nodes.ok.unwrap();
@@ -243,12 +284,12 @@ fn find_replace_with_arabic_folding_and_one_undo() {
     assert_eq!(app.find.hits.len(), 2, "case-insensitive by default");
     assert_eq!(app.doc.selected_text(), "one");
     {
-        let n = app.nodes.replace_all.unwrap();
+        let n = app.nodes.find.replace_all.unwrap();
         click(&mut app, n);
     }
     assert_eq!(text(&app, 0), "three two three");
     app.ui
-        .set_text(app.nodes.find_field.unwrap(), "احمد")
+        .set_text(app.nodes.find.field.unwrap(), "احمد")
         .unwrap();
     {
         let n = app.nodes.ok.unwrap();

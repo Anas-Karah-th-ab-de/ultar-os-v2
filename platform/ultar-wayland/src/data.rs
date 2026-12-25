@@ -1,15 +1,16 @@
-//! The clipboard between the app and the compositor (text only):
-//! `wl_data_device_manager`, `wl_data_source`, `wl_data_device`,
-//! `wl_data_offer`. Data flows through pipes that the event loop drains in
-//! chunks, never blocking on the app. The same objects carry drag and drop
-//! (`drag.rs`).
+//! The clipboard between the app and the compositor: `wl_data_device_manager`,
+//! `wl_data_source`, `wl_data_device`, `wl_data_offer`. Text, pictures, HTML, links and what
+//! else an app offers (`types.rs`); the data itself flows in `transfers.rs`. The same objects
+//! carry drag and drop (`drag.rs`).
 
-use crate::limits::{MAX_CLIPBOARD, MAX_INPUT_OBJECTS, MAX_MIME_LEN, MAX_READS, MAX_SOURCE_MIMES};
+use crate::limits::{MAX_INPUT_OBJECTS, MAX_MIME_LEN, MAX_SOURCE_MIMES};
 use crate::seat::of_client;
 use crate::state::State;
-use std::collections::{HashMap, VecDeque};
+use crate::transfers::{self, Want};
+use crate::types;
+use std::collections::HashMap;
 use std::os::fd::OwnedFd;
-use ultar_surface::proto::{Request, TransferId, CLIP_TEXT_MIME, MAX_CHUNK};
+use ultar_surface::proto::Request;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::{
     wl_data_device, wl_data_device::WlDataDevice, wl_data_device_manager,
@@ -23,35 +24,6 @@ use wayland_server::{
 /// Version of `wl_data_device_manager` offered.
 pub const VERSION: u32 = 3;
 
-/// Text types the bridge understands (the first is the compositor's).
-pub const TEXT_MIMES: [&str; 4] = [CLIP_TEXT_MIME, "text/plain", "UTF8_STRING", "STRING"];
-
-/// App → compositor: one transfer.
-pub struct Outgoing {
-    /// Read end of the pipe the app writes into.
-    pub pipe: Option<OwnedFd>,
-    /// Read and not yet sent.
-    pub buf: Vec<u8>,
-    /// The compositor asked for the next chunk.
-    pub wanted: bool,
-    /// Bytes sent so far.
-    pub total: usize,
-}
-
-/// Compositor → app: one read.
-pub struct Incoming {
-    /// The compositor's transfer, once known.
-    pub transfer: Option<u32>,
-    /// Write end of the app's pipe.
-    pub fd: OwnedFd,
-    /// Received and not yet written.
-    pub buf: Vec<u8>,
-    /// The last chunk arrived.
-    pub last: bool,
-    /// Bytes received.
-    pub total: usize,
-}
-
 /// Clipboard state.
 #[derive(Default)]
 pub struct Clipboard {
@@ -63,14 +35,6 @@ pub struct Clipboard {
     pub selection: Option<WlDataSource>,
     /// Types the compositor's clipboard offers.
     pub native_mimes: Vec<String>,
-    /// Transfers to the compositor.
-    pub outgoing: HashMap<u32, Outgoing>,
-    /// Reads from the compositor, in order.
-    pub incoming: VecDeque<Incoming>,
-}
-
-fn is_text(m: &str) -> bool {
-    TEXT_MIMES.contains(&m)
 }
 
 impl GlobalDispatch<WlDataDeviceManager, ()> for State {
@@ -183,12 +147,9 @@ fn set_selection(state: &mut State, source: Option<WlDataSource>) {
     let Some(source) = source else {
         return;
     };
-    let offers_text = state
-        .clipboard
-        .sources
-        .get(&source.id())
-        .is_some_and(|m| m.iter().any(|m| is_text(m)));
-    if !offers_text {
+    let offered = state.clipboard.sources.get(&source.id());
+    let mimes = offered.map_or_else(Vec::new, |t| types::for_others(t));
+    if mimes.is_empty() {
         source.cancelled();
         return;
     }
@@ -204,16 +165,40 @@ fn set_selection(state: &mut State, source: Option<WlDataSource>) {
         source.cancelled();
         return;
     };
-    if let Some(old) = state.clipboard.selection.replace(source) {
+    state.x11.copied = None;
+    offer_to_others(state, Some(source), native, mimes);
+}
+
+/// The compositor's clipboard is the app's now; what the app copied before is no longer asked
+/// for.
+fn offer_to_others(
+    state: &mut State,
+    source: Option<WlDataSource>,
+    serial: u32,
+    mimes: Vec<String>,
+) {
+    if let Some(old) = std::mem::replace(&mut state.clipboard.selection, source) {
         if old.is_alive() {
             old.cancelled();
         }
     }
-    let r = state.native.client.send(&Request::SetSelection {
-        serial: native,
-        mimes: vec![CLIP_TEXT_MIME.to_owned()],
-    });
+    let r = (state.native.client).send(&Request::SetSelection { serial, mimes });
     state.native_result(r);
+}
+
+/// An X11 program copied something of these `types` (its names): others are offered it, by the
+/// same rule as for every copy.
+pub fn x11_copied(state: &mut State, types: Vec<String>) {
+    let mut mimes = types::for_others(&types);
+    let press = state.serials.fresh_user();
+    let (Some(serial), true, false) = (press, state.seat.window_focus.is_some(), mimes.is_empty())
+    else {
+        return;
+    };
+    mimes.truncate(ultar_surface::proto::MAX_MIMES - 1);
+    mimes.push(crate::x11::OWN_COPY.to_owned());
+    state.x11.copied = Some(types);
+    offer_to_others(state, None, serial, mimes);
 }
 
 impl Dispatch<WlDataOffer, ()> for State {
@@ -237,40 +222,25 @@ impl Dispatch<WlDataOffer, ()> for State {
     }
 }
 
-fn receive(state: &mut State, mime: &str, fd: OwnedFd) {
-    let has_text = state
-        .clipboard
-        .native_mimes
-        .iter()
-        .any(|m| m == CLIP_TEXT_MIME);
-    if !is_text(mime) || !has_text || state.clipboard.incoming.len() >= MAX_READS {
+/// The app reads `mime` of the compositor's clipboard into `fd`; not allowed, it reads nothing.
+pub fn receive(state: &mut State, mime: &str, fd: OwnedFd) {
+    let mime = types::native(mime);
+    if !state.clipboard.native_mimes.iter().any(|m| m == mime) {
         return;
     }
     // Same rule as for copying: focus and a fresh press (Ctrl+V, a click).
-    let (Some(serial), true) = (
+    if let (Some(serial), true) = (
         state.serials.fresh_user(),
         state.seat.window_focus.is_some(),
-    ) else {
-        return;
-    };
-    let _ = rustix::fs::fcntl_setfl(&fd, rustix::fs::OFlags::NONBLOCK);
-    let r = state.native.client.send(&Request::ReadSelection {
-        serial,
-        mime: CLIP_TEXT_MIME.to_owned(),
-    });
-    if state.native_result(r).is_some() {
-        state.clipboard.incoming.push_back(Incoming {
-            transfer: None,
-            fd,
-            buf: Vec::new(),
-            last: false,
-            total: 0,
-        });
+    ) {
+        transfers::read(state, Want::Selection(serial), mime, fd);
     }
 }
 
 /// The compositor's clipboard changed.
-pub fn native_offer(state: &mut State, mimes: Vec<String>) {
+pub fn native_offer(state: &mut State, mut mimes: Vec<String>) {
+    state.x11.offered(&mimes);
+    mimes.retain(|m| m != crate::x11::OWN_COPY);
     state.clipboard.native_mimes = mimes;
     if let Some(focus) = state
         .seat
@@ -284,16 +254,12 @@ pub fn native_offer(state: &mut State, mimes: Vec<String>) {
 
 /// The keyboard went to `wl`: its connection learns the clipboard.
 pub fn focus_changed(state: &mut State, wl: &WlSurface) {
-    let text = state
-        .clipboard
-        .native_mimes
-        .iter()
-        .any(|m| m == CLIP_TEXT_MIME);
+    let offered = types::for_app(&state.clipboard.native_mimes);
     for device in of_client(&state.clipboard.devices, wl) {
         let Some(client) = device.client() else {
             continue;
         };
-        if !text {
+        if offered.is_empty() {
             device.selection(None);
             continue;
         }
@@ -303,170 +269,9 @@ pub fn focus_changed(state: &mut State, wl: &WlSurface) {
             continue;
         };
         device.data_offer(&offer);
-        for m in TEXT_MIMES {
-            offer.offer(m.to_owned());
+        for m in &offered {
+            offer.offer(m.clone());
         }
         device.selection(Some(&offer));
     }
-}
-
-/// The compositor wants (the next chunk of) the app's selection.
-pub fn send_request(state: &mut State, transfer: TransferId) {
-    if let Some(o) = state.clipboard.outgoing.get_mut(&transfer.0) {
-        o.wanted = true;
-        return;
-    }
-    let Some(source) = state.clipboard.selection.clone().filter(Resource::is_alive) else {
-        let r = state.native.client.send(&Request::SendData {
-            transfer,
-            data: Vec::new(),
-            last: true,
-        });
-        state.native_result(r);
-        return;
-    };
-    let mimes = state
-        .clipboard
-        .sources
-        .get(&source.id())
-        .cloned()
-        .unwrap_or_default();
-    let Some(mime) = TEXT_MIMES.iter().find(|t| mimes.iter().any(|m| m == *t)) else {
-        return;
-    };
-    let Ok((read, write)) = rustix::pipe::pipe_with(
-        rustix::pipe::PipeFlags::CLOEXEC | rustix::pipe::PipeFlags::NONBLOCK,
-    ) else {
-        return;
-    };
-    source.send((*mime).to_owned(), std::os::fd::AsFd::as_fd(&write));
-    drop(write);
-    state.clipboard.outgoing.insert(
-        transfer.0,
-        Outgoing {
-            pipe: Some(read),
-            buf: Vec::new(),
-            wanted: true,
-            total: 0,
-        },
-    );
-}
-
-/// A chunk of the compositor's clipboard arrived for the oldest read.
-pub fn data(state: &mut State, transfer: TransferId, bytes: Vec<u8>, last: bool) {
-    let cb = &mut state.clipboard;
-    let index = cb
-        .incoming
-        .iter()
-        .position(|i| i.transfer == Some(transfer.0))
-        .or_else(|| cb.incoming.iter().position(|i| i.transfer.is_none()));
-    let Some(i) = index.and_then(|n| cb.incoming.get_mut(n)) else {
-        return;
-    };
-    i.transfer = Some(transfer.0);
-    i.total += bytes.len();
-    if i.total > MAX_CLIPBOARD {
-        i.last = true;
-        return;
-    }
-    i.buf.extend_from_slice(&bytes);
-    i.last |= last;
-}
-
-/// A transfer ended without data.
-pub fn cancelled(state: &mut State, transfer: TransferId) {
-    state.clipboard.outgoing.remove(&transfer.0);
-    state
-        .clipboard
-        .incoming
-        .retain(|i| i.transfer != Some(transfer.0));
-}
-
-/// Moves data along (called by the event loop when pipes are ready).
-pub fn pump(state: &mut State) {
-    let mut sends = Vec::new();
-    for (t, o) in state.clipboard.outgoing.iter_mut() {
-        fill(o);
-        let eof = o.pipe.is_none();
-        if o.wanted && (o.buf.len() >= MAX_CHUNK || eof) {
-            let n = o.buf.len().min(MAX_CHUNK);
-            let chunk: Vec<u8> = o.buf.drain(..n).collect();
-            o.total += n;
-            let last = (eof && o.buf.is_empty()) || o.total >= MAX_CLIPBOARD;
-            o.wanted = false;
-            sends.push((*t, chunk, last));
-        }
-    }
-    for (t, data, last) in sends {
-        if last {
-            state.clipboard.outgoing.remove(&t);
-        }
-        let r = state.native.client.send(&Request::SendData {
-            transfer: TransferId(t),
-            data,
-            last,
-        });
-        state.native_result(r);
-    }
-    drain_incoming(state);
-}
-
-fn fill(o: &mut Outgoing) {
-    let Some(pipe) = &o.pipe else {
-        return;
-    };
-    let mut chunk = [0u8; 65536];
-    while o.buf.len() < MAX_CHUNK {
-        match rustix::io::read(pipe, &mut chunk) {
-            Ok(0) => {
-                o.pipe = None;
-                return;
-            }
-            Ok(n) => o.buf.extend_from_slice(&chunk[..n]),
-            Err(rustix::io::Errno::AGAIN) | Err(rustix::io::Errno::INTR) => return,
-            Err(_) => {
-                o.pipe = None;
-                return;
-            }
-        }
-    }
-}
-
-fn drain_incoming(state: &mut State) {
-    for i in state.clipboard.incoming.iter_mut() {
-        while !i.buf.is_empty() {
-            match rustix::io::write(&i.fd, &i.buf) {
-                Ok(n) => {
-                    i.buf.drain(..n);
-                }
-                Err(rustix::io::Errno::AGAIN) | Err(rustix::io::Errno::INTR) => break,
-                Err(_) => {
-                    i.buf.clear();
-                    i.last = true;
-                }
-            }
-        }
-    }
-    state
-        .clipboard
-        .incoming
-        .retain(|i| !(i.last && i.buf.is_empty()));
-}
-
-/// Descriptors the loop should wait on: (fd, want-write).
-pub fn poll_fds(state: &State) -> Vec<(std::os::fd::BorrowedFd<'_>, bool)> {
-    let mut out = Vec::new();
-    for o in state.clipboard.outgoing.values() {
-        if let Some(p) = &o.pipe {
-            if o.buf.len() < MAX_CHUNK {
-                out.push((std::os::fd::AsFd::as_fd(p), false));
-            }
-        }
-    }
-    for i in &state.clipboard.incoming {
-        if !i.buf.is_empty() {
-            out.push((std::os::fd::AsFd::as_fd(&i.fd), true));
-        }
-    }
-    out
 }

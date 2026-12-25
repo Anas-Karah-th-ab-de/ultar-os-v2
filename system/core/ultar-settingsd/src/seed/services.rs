@@ -29,6 +29,17 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Developer option beside the developer access: the Settings app also lists the
         // settings nothing follows yet (greyed, "planned"); off, they are hidden (UI-UMBAU B4).
         SettingDef::flag("developer.show_planned_settings", P, false),
+        // Developer option: the Wi-Fi card may be an access point (`ultar-netd` `hotspot/air.rs`);
+        // off until that is proven with a real card.
+        SettingDef::flag("developer.wifi_hotspot", P, false).risk(Risk::AdminOnly),
+        // Developer option: a Wi-Fi connection moves on to a better access point of the same
+        // network (`ultar-netd` `wifi/roam.rs`); off until that is proven with two of them.
+        SettingDef::flag("developer.wifi_roaming", P, false).risk(Risk::AdminOnly),
+        // Developer options (`ultar-netd` `wifi/care.rs`), off until they are proven with a real
+        // card: the station dozes between the beacons; search, width and a network of its own
+        // follow the rules of the country the card's firmware names.
+        SettingDef::flag("developer.wifi_power_save", P, false).risk(Risk::AdminOnly),
+        SettingDef::flag("developer.wifi_country", P, false).risk(Risk::AdminOnly),
     ])
 }
 
@@ -155,6 +166,11 @@ pub(super) fn assistant() -> Vec<SettingDef> {
         SettingDef::flag("assistant.see_screen", P, false),
         // The helper's figure over every window (the shell, HL-1): on while the helper runs.
         SettingDef::flag("assistant.figure", P, true),
+        // The edges of the screen glow while the helper listens or works (both shells).
+        SettingDef::flag("assistant.glow", P, true),
+        // The helper proposes what the person often asks for at this time (ultar-agentd, from
+        // counters on this device): off until they switch it on; off deletes the counters.
+        SettingDef::flag("assistant.suggest", P, false),
         // Incognito: the helper writes nothing down and sees nothing; it switches this
         // off again at every start.
         SettingDef::flag("assistant.incognito", P, false),
