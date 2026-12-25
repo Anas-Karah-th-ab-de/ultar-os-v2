@@ -86,6 +86,13 @@ class Guest:
         self.command("human-monitor-command", **{"command-line": f"sendkey {letter} 60"})
         return self.until(letter.encode(), 30)
 
+    def over(self, seconds):
+        """Whether the guest ended within `seconds`."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and b'"SHUTDOWN"' not in self.answers and self.p.poll() is None:
+            self.read(0.3)
+        return b'"SHUTDOWN"' in self.answers or self.p.poll() is not None
+
     def end(self, seconds):
         """How the guest ended within `seconds`, and after how long; then QEMU is gone."""
         t0 = time.monotonic()
@@ -138,8 +145,13 @@ def keys(name, extra, hang):
     if hang:
         g.say(HANG)
         check(g.until(rb"\nSTEHT", 30), f"{name}: the reader of the keys stands still")
+    # on a busy computer the guest may stand still for seconds in between, and the three presses come to it more than five
+    # seconds apart (CI run 51762113224, 10 s from start to prompt): whoever sits there presses again
     for _ in range(3):
-        g.cad(0.7)
+        for _ in range(3):
+            g.cad(0.7)
+        if g.over(8 if not hang else 14):
+            break
     why, took = g.end(40)
     check(why == "guest-reset", f"{name}: three times Ctrl+Alt+Del restarts the machine ({why} after {took:.0f} s)")
     text = g.kernlog()

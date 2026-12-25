@@ -53,8 +53,6 @@ pub struct Ext4 {
     log: spin::Mutex<Option<journal::Log>>,
     /// Blocks nobody gets while somebody reads them (`ext4/hold.rs`).
     held: hold::Held,
-    /// The data disk ([`Ext4::plain`]): a name with a link in it is not found here.
-    plain: bool,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -269,7 +267,7 @@ impl Ext4 {
             backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
             first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
         };
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, form: gate::Form::of(incompat), geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), held: hold::Held::default(), plain: false, id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, form: gate::Form::of(incompat), geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), held: hold::Held::default(), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -528,7 +526,7 @@ impl Ext4 {
     /// (`isolation/path.rs`), and hands over a path without any. One that takes the place of a folder after the walk
     /// leads nowhere then – the installation cell of a package could reach the whole disk through it.
     pub fn plain(mut self) -> Ext4 {
-        self.plain = true;
+        self.form.plain = true;
         self
     }
 
@@ -561,7 +559,7 @@ impl Ext4 {
             let node = self.inode(e.1)?;
             if node.is_link() {
                 links += 1;
-                if links > 40 || self.plain || crate::isolation::links::of_an_app(node.uid) {
+                if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {
                     return None;
                 }
                 let t = self.link_target(&node);
