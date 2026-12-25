@@ -107,8 +107,9 @@ python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.
 SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
-timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
-  2>&1 | tee "$LOG" || true
+# (all parts took 1500 s on a loaded computer up to "laden", 25.12.2026: what came after it was cut off without a word)
+timeout "${LIMIT:=5400}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
+  2>&1 | tee "$LOG" || [ "${PIPESTATUS[0]}" != 124 ] || echo "FEHLER: nach $LIMIT s abgebrochen, die Teile danach liefen nicht"
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1

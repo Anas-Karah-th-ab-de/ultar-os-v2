@@ -1684,9 +1684,10 @@ def eject_stick(m, kind):
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
     outside(kind, files)
-    # pulled out: the app no longer offers to mount it
+    # pulled out: the app no longer offers to mount it (the notice “…” can be pulled out now. may still stand there)
+    stick, notice = f"{kind.upper()}STICK", rf"\S*{kind.upper()}STICK\S* can be pulled out now"
     m.wait("the pulled stick is still shown", lambda: not re.search(
-        f"{MOUNT}|ejected|{kind.upper()}STICK", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+        f"{MOUNT}|ejected|{stick}", re.sub(notice, "", m.read(f"dienste-{kind}-weg"))), 20)
     m.stop("disks")
 
 
