@@ -4629,31 +4629,12 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if no_exec || off & 0xfff != 0 || data.is_empty() {
         return None;
     }
-    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
-    if off >= file_pages {
+    if off >= (data.len() as u64).div_ceil(4096) * 4096 {
         return None;
     }
     let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
-    let what = crate::memfd::Backing::of(obj, false, off);
-    let frames = what.frames(len.min(file_pages - off))?;
-    let mapped = frames.len() as u64 * 4096;
-    with(|p| {
-        let va = match place(p, addr, len, flags) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
-            return -ENOMEM;
-        }
-        // past the file: zeros, read-only like the rest (as the copy had them)
-        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
-            p.space().unmap_shared(va, mapped);
-            return -ENOMEM;
-        }
-        va as i64
-    })
-    .or(Some(-ENOMEM))
+    crate::shm::lend(addr, len, (prot, flags), obj, off)
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or
