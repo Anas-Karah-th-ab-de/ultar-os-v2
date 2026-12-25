@@ -272,9 +272,8 @@ impl ServiceTopics {
             helper.brain = Some(m.brain);
             helper.lender = m.lender.chars().take(64).collect();
         });
-        any |= drain(&self.agent.progress, |m| {
-            helper.progress(m);
-        });
+        let mut moved = Vec::new();
+        any |= drain(&self.agent.progress, |m| moved.push(m));
         any |= drain(&self.agent.models, |m| helper.set_models(m));
         any |= drain(&self.agent.about, |m| {
             // only the shape of a section id: no text of an app becomes a request
@@ -282,6 +281,9 @@ impl ServiceTopics {
                 helper.about = Some(m.section);
             }
         });
+        for progress in moved {
+            crate::model::helper::moved_on(d, progress);
+        }
         let mut cards = Vec::new();
         any |= drain(&self.agent.cards, |m| cards.push(m));
         for card in cards {

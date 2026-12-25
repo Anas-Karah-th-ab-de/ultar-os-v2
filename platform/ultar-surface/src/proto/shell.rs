@@ -51,6 +51,9 @@ pub struct ShellWindow {
     pub waiting: bool,
     /// The person keeps it above the other windows ([`WindowAction::ToggleOnTop`]).
     pub on_top: bool,
+    /// Its app was asked to close it (the title bar, the keyboard, the bar) and it is still
+    /// there. An app that ends now does what the person wanted.
+    pub closing: bool,
 }
 
 /// What the shell does to a window.
@@ -174,6 +177,7 @@ pub(crate) fn encode_windows(w: &mut Writer, list: &[ShellWindow]) {
         e.state.encode(w);
         w.bool(e.focused).bool(e.unresponsive).u32(e.output.0);
         w.u8(e.workspace).bool(e.waiting).bool(e.on_top);
+        w.bool(e.closing);
     }
 }
 
@@ -196,6 +200,7 @@ pub(crate) fn decode_windows(r: &mut Reader<'_>) -> Result<Vec<ShellWindow>, Wir
                 workspace: workspace(r.u8()?)?,
                 waiting: r.bool()?,
                 on_top: r.bool()?,
+                closing: r.bool()?,
             })
         })
         .collect()

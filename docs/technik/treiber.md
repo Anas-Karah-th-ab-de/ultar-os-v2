@@ -31,6 +31,23 @@ Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur n
 Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
+## Was ein präpariertes Gerät nicht mehr kann
+
+Ein Gerät kann alles behaupten, und mancher Code liest es, bevor die Person gefragt wird. Diese Grenzen gelten seit dem 25.12.2026:
+
+| Das Gerät … | Der Kern … | Befund |
+|---|---|---|
+| nennt sich im Absender wie ein anderes, etwa wie die Systemplatte | lässt jeden PCIe-Anschluss den Absender prüfen (ACS). Ein Anschluss ohne diese Fähigkeit prüft nicht | N-60 |
+| meldet einen Fehler im Namen eines anderen | bezieht ihn nur auf Geräte hinter demselben Anschluss | N-61 |
+| antwortet auf eine USB-Anfrage erst nach der Frist | hat die Anfrage beim Controller schon zurückgenommen, bevor er ihren Speicher freigab | N-75 |
+| schweigt oder nennt Hunderte Anschlüsse (USB) | wartet nach drei Anfragen ohne Antwort nur noch 0,1 s je weiterer | N-73, N-77 |
+| schickt endlos Steckmeldungen oder antwortet immer kurz vor der Frist (USB4) | hält höchstens 64 Meldungen und gibt es nach 20 s auf | N-71, N-79 |
+| nennt Blöcke unter 512 Byte, eine zu kurze Konfiguration oder einen leeren Kennspeicher | nimmt es nicht an | N-57, N-66, N-67 |
+| schickt einen Funkrahmen, der kürzer ist als sein Kopf | verwirft ihn | N-65 |
+
+Beleg: Tore STICK-WECHSEL und PCI-HOTPLUG in QEMU/KVM, Tests der Kisten unter Linux; am Gerät offen. Was auf einem präparierten Datenträger steht:
+[Laufwerke](laufwerke.md).
+
 ## Einen Treiber aus dem Kern nehmen
 
 Umgezogen wird je Klasse: `netz wlan ton usb usb4 npu anzeige zufall`.
@@ -63,6 +80,10 @@ Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht
 
 Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
 (QEMU, 25.12.2026).
+
+Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
+`ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
+der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
 ## WLAN (Intel BE200)
 
@@ -138,7 +159,9 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Ab Werk laufen nur Netzkarten als Prozess. Für jede weitere Klasse fehlt der Lauf am Gerät | OFFEN-PLAN 7.24 |
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
-| Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt | OFFEN-PLAN 3.20, 7.18 |
+| Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
+| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

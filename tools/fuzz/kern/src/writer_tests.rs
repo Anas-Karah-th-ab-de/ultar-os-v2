@@ -278,8 +278,10 @@ fn a_file_is_no_folder_whatever_it_holds() {
             fs.write_file("falle", &block).unwrap();
             let refused = [
                 fs.unlink("falle/ziel"),
-                fs.rename_file("falle/ziel", "mein/ziel").unwrap_or(Err("no journal")),
-                fs.rename_file("mein/datei", "falle/neu").unwrap_or(Err("no journal")),
+                fs.rename_file("falle/ziel", "mein/ziel")
+                    .unwrap_or(Err("no journal")),
+                fs.rename_file("mein/datei", "falle/neu")
+                    .unwrap_or(Err("no journal")),
                 fs.rename_dir("falle/ziel", "mein/ziel"),
                 fs.rename_dir("mein/ordner", "falle/neu"),
                 fs.link("falle/ziel", "mein/ziel"),

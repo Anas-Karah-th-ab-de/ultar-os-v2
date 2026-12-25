@@ -23,6 +23,9 @@
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
 //                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
+//   grossdatei privat <dir>   free memory lies in pieces: <dir>/gross is mapped private all the same, its pages are in
+//                             memory once, and what is written into such a mapping stays there; ends with
+//                             "GROSSDATEI: PRIVAT OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
@@ -197,6 +200,28 @@ static int as_given(const char *path) {
   return line(stat(path, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec, "the time it was given");
 }
 
+// A mapping changes a byte in each of its pages, the file is given a time, the mapping goes, and every byte is written back
+// at once. The kernel looks at the pages of the mapping once more a moment later: neither the time nor what was written goes
+// (before 25.12.2026 both did: it put all pages back as they had been)
+#define ROUNDS 12
+static int mapped_given_written(int fd) {
+  int kept = 0, whole = 0;
+  for (int r = 0; r < ROUNDS; r++) {
+    unsigned char *m = mmap(0, MB, PROT_READ | PROT_WRITE, MAP_SHARED, fd, MB);
+    if (m == MAP_FAILED) break;
+    for (int i = 9; i < MB; i += 4096) m[i] ^= 1;
+    struct stat s;
+    int ok = futimens(fd, GIVEN) == 0 && munmap(m, MB) == 0;
+    kept += ok && fstat(fd, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec;
+    gen(MB, want, MB);
+    for (int i = 9; i < MB; i += 4096) ok = pwrite(fd, want + i, 1, MB + i) == 1 && ok;
+    usleep(4000);
+    whole += ok && same(fd, MB, MB, 0);
+  }
+  int ok = line(kept == ROUNDS, "the time it was given after a mapping changed it stays when that goes");
+  return line(whole == ROUNDS, "and what is written right after it is there") && ok;
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -243,6 +268,7 @@ static int do_append(const char *path) {
   ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
   ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
   ok = changes(fd, BASE, 1) && ok;
+  ok = mapped_given_written(fd) && ok;
   // the position is at the end now: the next bytes are appended
   ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
   ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;
@@ -583,6 +609,57 @@ static int do_tight(const char *path, const char *dir) {
   return !ok;
 }
 
+// Private mappings of a file, as the loader makes them of a program and its libraries (kernel: shm.rs `lend` and
+// `copy`). Until 25.12.2026 each took a buffer of its own size in one piece: Ultar Office (152 MiB) did not start any
+// more after an hour and a half, with 3.9 GiB free
+static long free_mb(void) { return number_in("/proc/meminfo", "MemFree:") / 1024; }
+// leaves free memory in pieces of 2 MiB and one of 200 MiB at most: takes all but that, gives every second piece back
+static int in_pieces(void) {
+  long mb = (free_mb() - 200) / 4 * 4;
+  unsigned char *own = mmap(0, mb * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (own == MAP_FAILED) return 0;
+  for (long i = 0; i < mb * MB; i += 4096) own[i] = 1;
+  for (long i = 0; i < mb; i += 4) if (madvise(own + i * MB, 2 * MB, MADV_DONTNEED)) return 0;
+  return free_mb() > SIZE_MB + 150;
+}
+// `m` holds the bytes of the file from `off` on: looked at every 37 MiB and at the end
+static int holds(const unsigned char *m, uint64_t off, uint64_t len) {
+  int ok = 1;
+  for (uint64_t at = 0; at < len; at += 37 * (uint64_t)MB) {
+    uint64_t here = at + MB > len ? len - MB : at;
+    gen(off + here, want, MB);
+    ok = !memcmp(m + here, want, MB) && ok;
+  }
+  gen(off + len - MB, want, MB);
+  return !memcmp(m + len - MB, want, MB) && ok;
+}
+static int do_private(const char *path) {
+  int fd = open(path, O_RDONLY), ok = line(fd >= 0 && size_of(fd, 0) == BASE && in_pieces(), "free memory lies in pieces");
+  long before = free_mb();
+  unsigned char *a = mmap(0, BASE, PROT_READ, MAP_PRIVATE, fd, 0), *b = mmap(0, BASE, PROT_READ, MAP_PRIVATE, fd, 0);
+  if (a == MAP_FAILED || b == MAP_FAILED) return printf("GROSSDATEI: FEHLER private mapping of %d MiB, %ld MiB free: %s\n", SIZE_MB, before, strerror(errno)), 1;
+  long taken_mb = before - free_mb();
+  printf("GROSSDATEI: (%ld MiB free, two mappings of %d MiB took %ld)\n", before, SIZE_MB, taken_mb);
+  ok = line(holds(a, 0, BASE) && holds(b, 0, BASE), "a file larger than every piece is mapped private, twice") && ok;
+  ok = line(taken_mb < SIZE_MB + 32, "its pages are in memory once") && ok;
+  // made writable: a copy of these pages, for this mapping alone
+  int r = mprotect(a + 5 * MB, 2 * MB, PROT_READ | PROT_WRITE) == 0;
+  if (r) memset(a + 5 * MB + 100, 0x5a, MB);
+  gen(5 * MB, want, 100);
+  r = r && !memcmp(a + 5 * MB, want, 100) && a[5 * MB + 100] == 0x5a && a[6 * MB + 99] == 0x5a && holds(a + 7 * MB, 7 * MB, 40 * MB);
+  ok = line(r && holds(b, 0, 40 * MB) && same(fd, 0, 40 * MB, 0), "written after mprotect: in this mapping alone") && ok;
+  // mapped writable from the start, as a program's data is
+  unsigned char *c = mmap(0, 100 * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 100 * MB);
+  r = c != MAP_FAILED && holds(c, 100 * MB, 100 * MB);
+  if (r) memset(c + 3 * MB, 0x5a, MB);
+  ok = line(r && holds(a + 100 * MB, 100 * MB, 40 * MB) && same(fd, 100 * MB, 8 * MB, 0), "mapped writable: a copy") && ok;
+  r = munmap(a, BASE) == 0 && munmap(b, BASE) == 0 && munmap(c, 100 * MB) == 0 && close(fd) == 0;
+  printf("GROSSDATEI: (%ld MiB free afterwards)\n", free_mb());
+  ok = line(r && free_mb() > before - 16, "nothing of it stays in memory") && ok;
+  if (ok) printf("GROSSDATEI: PRIVAT OK\n");
+  return !ok;
+}
+
 // two threads, each on a processor of its own: the one that is not on the first stores, the other one computes there
 static int store_fd;
 static volatile int at[2] = {-1, -1}, taken;
@@ -636,7 +713,7 @@ static int do_anew(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|privat|neu|warten <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -647,6 +724,7 @@ int main(int argc, char **argv) {
   }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "knapp") == 0) return do_tight(path, argv[2]);
+  if (strcmp(argv[1], "privat") == 0) return do_private(path);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
   if (strcmp(argv[1], "warten") == 0) return do_wait(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);

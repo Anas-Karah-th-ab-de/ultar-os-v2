@@ -3,10 +3,12 @@
 //! (`engine::remote::HostConfig::proxy`). WebKit sends every request through it.
 //!
 //! It reaches **only addresses on the internet**: every name is resolved here and every
-//! address checked ([`guard::local_ip`]) before a connection is made – after a redirect too,
+//! address checked ([`home::outside`]) before a connection is made – after a redirect too,
 //! and when a name changes its address between two requests (DNS rebinding). A page of the
 //! full engine therefore never reaches this device or the local network, as with the reader
-//! engine (`engine::reader::public_dns`) and with Tor on the other devices.
+//! engine (`engine::reader::public_dns`) and with Tor on the other devices. In IPv6 the
+//! devices at home have public addresses, too: those of the network this device is in are
+//! refused like the private ones.
 //!
 //! It serves **only processes of the browser's own user** (the engine runs under it): a TCP
 //! connection carries no credentials, so the kernel's table of connections names the user at
@@ -28,13 +30,9 @@
 //!
 //! **Into the home network** a gate of its own leads to each address the person allowed, for the
 //! pages of that address alone ([`home`]).
-//!
-//! [`guard::local_ip`]: crate::privacy::guard::local_ip
 
 use std::io::{self, Read, Write};
-use std::net::{
-    Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, ToSocketAddrs,
-};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,7 +45,7 @@ pub mod pages;
 pub mod sites;
 #[path = "gate_socks.rs"]
 mod socks;
-use home::Home;
+use home::{Home, Net, System};
 use pages::Pages;
 use sites::Sites;
 pub use socks::Socks;
@@ -75,9 +73,9 @@ pub struct Gate {
 /// Where a gate leads.
 enum Reach {
     /// To every address on the internet.
-    Internet,
+    Internet(Arc<dyn Net>),
     /// To every name, through Tor's port.
-    Tor(Socks),
+    Tor(Socks, Arc<dyn Net>),
     /// To one address in the home network.
     Home(Home),
 }
@@ -85,8 +83,8 @@ enum Reach {
 impl Reach {
     fn connect(&self, host: &str, port: u16) -> Result<TcpStream, Refusal> {
         match self {
-            Reach::Internet => reach(host, port),
-            Reach::Tor(socks) => reach_via(socks, host, port),
+            Reach::Internet(net) => reach(&**net, host, port),
+            Reach::Tor(socks, net) => reach_via(socks, &**net, host, port),
             Reach::Home(home) => home.reach(host, port),
         }
     }
@@ -108,7 +106,16 @@ impl Gate {
     /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name,
     /// and `pages` say why nothing was opened.
     pub fn start_via(socks: Option<Socks>, pages: Pages) -> io::Result<Gate> {
-        Gate::open(socks.map_or(Reach::Internet, Reach::Tor), pages)
+        Gate::start_in(Arc::new(System), socks, pages)
+    }
+
+    /// The same with the names and the neighbours of `net`.
+    pub fn start_in(net: Arc<dyn Net>, socks: Option<Socks>, pages: Pages) -> io::Result<Gate> {
+        let reach = match socks {
+            Some(socks) => Reach::Tor(socks, net),
+            None => Reach::Internet(net),
+        };
+        Gate::open(reach, pages)
     }
 
     /// A gate that leads to `home` and nowhere else.
@@ -450,12 +457,10 @@ fn authority(text: &str, default_port: Option<u16>) -> Result<(String, u16), Ref
 }
 
 /// A connection to the site, only to an address on the internet.
-fn reach(host: &str, port: u16) -> Result<TcpStream, Refusal> {
-    let all: Vec<SocketAddr> = (host, port)
-        .to_socket_addrs()
-        .map_err(|_| Refusal::Unreachable)?
-        .collect();
-    let allowed = crate::engine::reader::public_addresses(&all);
+fn reach(net: &dyn Net, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+    let all = home::addresses(net, host).into_iter();
+    let all: Vec<_> = all.map(|ip| SocketAddr::new(ip, port)).collect();
+    let allowed = home::outside(net, &all);
     if allowed.is_empty() {
         return Err(if all.is_empty() {
             Refusal::Unreachable
@@ -470,13 +475,11 @@ fn reach(host: &str, port: u16) -> Result<TcpStream, Refusal> {
 }
 
 /// A connection to `host:port` through the SOCKS5 proxy `socks`, by name (the proxy resolves it).
-/// A host that is an address must be on the internet ([`guard::local_ip`]); a name ending in
+/// A host that is an address must be on the internet ([`home::outside`]); a name ending in
 /// `.local` or `localhost` is refused here, the rest is Tor's to reach.
-///
-/// [`guard::local_ip`]: crate::privacy::guard::local_ip
-fn reach_via(socks: &Socks, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+fn reach_via(socks: &Socks, net: &dyn Net, host: &str, port: u16) -> Result<TcpStream, Refusal> {
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        if crate::engine::reader::public_addresses(&[SocketAddr::new(ip, port)]).is_empty() {
+        if home::outside(net, &[SocketAddr::new(ip, port)]).is_empty() {
             return Err(Refusal::Forbidden);
         }
     }

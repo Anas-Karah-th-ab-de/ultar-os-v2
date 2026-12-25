@@ -11,6 +11,8 @@ const PALETTE: u8 = 0x14;
 const OBJECT: u8 = 0x15;
 /// The type of the piece a display set begins with.
 pub const COMPOSITION: u8 = 0x16;
+/// Most pieces looked at of one display set (the largest object of a player comes in 64).
+const MAX_PIECES: usize = 1024;
 /// Most objects of one composition (the format allows two), of one epoch, and palettes of it.
 const MAX_PLACED: usize = 8;
 const MAX_OBJECTS: usize = 64;
@@ -88,7 +90,7 @@ pub struct Epoch {
 impl Epoch {
     /// Takes the pieces of one display set.
     pub fn take(&mut self, set: Pieces) {
-        for (kind, data) in set {
+        for (kind, data) in set.take(MAX_PIECES) {
             let _ = match kind {
                 COMPOSITION => self.compose(data),
                 PALETTE => self.colours(data),
@@ -308,6 +310,18 @@ mod tests {
         let held: usize = epoch.objects.values().map(|o| o.runs.len()).sum();
         assert!(held <= MAX_RUNS, "{held}");
         assert!(epoch.draw().is_some(), "what fits is shown");
+    }
+
+    #[test]
+    fn a_set_of_countless_pieces_is_not_read_to_its_end() {
+        let set = blu_ray((1920, 1080), Some((&Spots::framed(4, 4), (0, 0))));
+        let behind = |pieces: usize| {
+            let mut long = set[..2].to_vec();
+            long.extend(vec![(0x80, Vec::new()); pieces]);
+            long.extend_from_slice(&set[2..]);
+            drawn(&[long])
+        };
+        assert!(behind(1000).is_some() && behind(MAX_PIECES).is_none());
     }
 
     #[test]

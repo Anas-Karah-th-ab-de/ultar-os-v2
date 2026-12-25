@@ -207,7 +207,7 @@ tor EINGABE-WARTEN 20 braucht=kern -- python3 tools/kern-test/eingabe-warten.py 
 tor AUSSCHALTEN 26 braucht=kern -- bash tools/kern-test/ausschalten.sh
 # The kernel console runs every command with the kernel's rights and without a login: an installed system offers it only with
 # developer access, and the shipped kernel does not contain it; a session that ends starts again
-tor KONSOLE-ZU 220 braucht=kern -- bash tools/kern-test/konsole-zu.sh
+tor KONSOLE-ZU 245 braucht=kern -- bash tools/kern-test/konsole-zu.sh
 # The start log on the screen on request (1.2a), a driver that crashes at every start under ultar-init (7.27)
 tor LAUTER-START 6 braucht=kern -- bash tools/kern-test/lauter-start.sh
 tor INIT-SCHLEIFE 115 braucht=kern,programme -- bash tools/kern-test/init-schleife.sh

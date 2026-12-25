@@ -128,7 +128,7 @@ pub(super) fn write(out: &mut Package, wb: &Workbook, numbers: &Numbers) -> Resu
     ))?;
     let mut again = Numbers::default();
     for raw in wb.sheets.iter().flat_map(|sh| sh.cells.values()) {
-        let Some(text) = text_of(raw).filter(|text| again.of(*text).1) else {
+        let Some(text) = text_of(raw).filter(|text| again.of(text).1) else {
             continue;
         };
         // (Excel drops blanks at the edges without the attribute)

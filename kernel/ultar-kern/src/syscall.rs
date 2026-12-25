@@ -15,6 +15,8 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod futex;
+mod futexop;
 mod pollset;
 mod sigwait;
 
@@ -585,7 +587,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         35 => sys_sleep(a[0], false),
         39 => Res::Val(with(|p| shown(p, p.tgid)).unwrap_or(0)),
         186 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
-        202 => sys_futex(a[0], a[1], a[2], a[3]),
+        202 => futex::sys_futex(a),
         204 => {
             let (on, _) = crate::apic::cpu_count();
             let mask: u64 = if on >= 64 { u64::MAX } else { (1u64 << on) - 1 };
@@ -1205,6 +1207,7 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let _one = of.node().hold_bytes();
     let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
@@ -2619,6 +2622,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
     }
+    let _one = of.node().hold_bytes();
     // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
@@ -4582,13 +4586,14 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         };
         let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);
         if data.is_none() {
-            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena)
-            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w || prot & 1 != 0 || prot == 0, x) {
+            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena);
+            // beschreibbar nur, wenn es verlangt ist: Die Schutzseite unter einem Fadenstapel ist nie anderes als das hier
+            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w, x) {
                 return -ENOMEM;
             }
             return va as i64;
         }
-        map_copy(p, va, len, (w || prot & 1 != 0 || prot == 0, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
+        map_copy(p, va, len, (w, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
     })
     .unwrap_or(-ENOMEM)
 }
@@ -4631,31 +4636,12 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if no_exec || off & 0xfff != 0 || data.is_empty() {
         return None;
     }
-    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
-    if off >= file_pages {
+    if off >= (data.len() as u64).div_ceil(4096) * 4096 {
         return None;
     }
     let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
-    let what = crate::memfd::Backing::of(obj, false, off);
-    let frames = what.frames(len.min(file_pages - off))?;
-    let mapped = frames.len() as u64 * 4096;
-    with(|p| {
-        let va = match place(p, addr, len, flags) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
-            return -ENOMEM;
-        }
-        // past the file: zeros, read-only like the rest (as the copy had them)
-        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
-            p.space().unmap_shared(va, mapped);
-            return -ENOMEM;
-        }
-        va as i64
-    })
-    .or(Some(-ENOMEM))
+    crate::shm::lend(addr, len, (prot, flags), obj, off)
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or
@@ -5001,51 +4987,6 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
         block(f, Wait::Vfork(pid), false, seen);
     }
     seen
-}
-
-fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
-    let cmd = op & 0x7f;
-    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
-    if addr & 3 != 0 {
-        return Res::Val(-EINVAL);
-    }
-    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
-    match cmd {
-        0 | 9 => {
-            // before the look at the word (`proc::switch_out`)
-            let seen = proc::futex_wakes(key);
-            // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
-            let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
-            if cur != val as u32 {
-                return Res::Val(-11);
-            }
-            let deadline = if timeout != 0 {
-                match get(timeout, 16) {
-                    Some(b) => {
-                        let ms = timespec_ms(&b);
-                        if cmd == 9 {
-                            // absolute Zeit (CLOCK_MONOTONIC bzw. REALTIME)
-                            let now = now_ns(if op & 256 != 0 { 0 } else { 1 }) / 1_000_000;
-                            crate::arch::uptime_ms().saturating_add(ms.saturating_sub(now).max(1))
-                        } else {
-                            crate::arch::uptime_ms().saturating_add(ms.max(1))
-                        }
-                    }
-                    None => 0,
-                }
-            } else {
-                0
-            };
-            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
-        }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        3 | 4 => {
-            // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
-        }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        _ => Res::Val(-ENOSYS),
-    }
 }
 
 fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {

@@ -229,6 +229,8 @@ pub(crate) struct SleepState {
     heard: u8,
     /// The kernel's wake events are being read (else the timer looks at `ultar.wake`).
     listening: bool,
+    /// What the shell said of the windows of each app, whether or not cells sleep.
+    pub(crate) windows: crate::windows::Windows,
 }
 
 impl SleepState {
@@ -237,6 +239,7 @@ impl SleepState {
             rules,
             heard: 0,
             listening: false,
+            windows: crate::windows::Windows::default(),
         }
     }
 

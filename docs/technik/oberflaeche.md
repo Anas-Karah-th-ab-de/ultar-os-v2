@@ -150,8 +150,9 @@ Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Labe
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät | OFFEN-PLAN 1.5, 1.9 |
-| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
+| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät; dort muss jemand hinhören | OFFEN-PLAN 1.5, 1.9 |
+| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü liefen in QEMU/KVM, der Verlauf und das Menü auch mit dem Gerätepaket; am Gerät offen | OFFEN-PLAN 11.12, 11.14 |
+| Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 

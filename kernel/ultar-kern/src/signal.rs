@@ -13,6 +13,7 @@ pub const SIGPIPE: u64 = 13;
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub const SIGTERM: u64 = 15;
 pub const SIGCHLD: u64 = 17;
+const SA_NOCLDWAIT: u64 = 2;
 const SA_ONSTACK: u64 = 0x0800_0000;
 const SA_RESTART: u64 = 0x1000_0000;
 const SA_NODEFER: u64 = 0x4000_0000;
@@ -70,6 +71,21 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
         interrupt(p, act.flags & SA_RESTART != 0);
     }
     true
+}
+
+/// A child of the process `parent` ended: `SIGCHLD`. `false`: the parent takes none of its children, as on Linux one that
+/// ignores the signal (it gets none then) or set `SA_NOCLDWAIT` (it does).
+pub fn child_ended(ps: &mut Vec<Box<Proc>>, parent: u64) -> bool {
+    let lives = |p: &&Box<Proc>| p.tgid == parent && !matches!(p.state, State::Zombie(_) | State::Dead);
+    let Some(act) = ps.iter().find(lives).map(|p| p.g.sigact[SIGCHLD as usize]) else { return true };
+    let ignored = act.handler == 1;
+    if ignored {
+        // (a thread of it that waits for the child looks again)
+        crate::waitkey::Key::signals(parent).changed(crate::kernspeed::Src::Signal);
+    } else {
+        send_locked(ps, parent, 0, SIGCHLD);
+    }
+    !ignored && act.flags & SA_NOCLDWAIT == 0
 }
 
 /// wartenden Faden für die Signalzustellung wecken (Systemaufruf endet mit EINTR oder wird wiederholt)

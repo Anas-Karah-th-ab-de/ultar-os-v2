@@ -91,16 +91,16 @@ impl Content {
 
     /// The file was stored with `bytes` from a shared mapping: every description sees them, nothing is left to
     /// store. Who wrote or emptied it since wrote into the mapping, too, in one go under the lock held here
-    /// (`filemap::wrote`): was that after `bytes` were taken out of it, the file is what it holds now (`news`).
+    /// (`filemap::wrote`): was that after `bytes` were taken out of it, the file is what it holds now (`news`), and that
+    /// is to be stored – the same bytes, too: they may have been written after the stored file was emptied.
     fn stored(&mut self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) {
         let news = news();
         if news.is_none() && !self.dirty && self.spool.is_none() && *self.data == *bytes {
             return;
         }
-        let now = news.unwrap_or_else(|| bytes.clone());
         self.spool = None;
-        self.dirty = *now != *bytes;
-        self.data = now;
+        self.dirty = news.is_some();
+        self.data = news.unwrap_or(bytes);
     }
 
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
@@ -268,6 +268,7 @@ impl OpenFile {
     pub fn open_empty(path: &str) -> Option<Arc<OpenFile>> {
         let f = OpenFile::open(path, Arc::new(Vec::new()))?;
         {
+            let _one = f.node.hold_bytes();
             let mut c = f.content.lock();
             crate::filemap::truncated(&f.node, true, 0);
             // pieces of a spooled file are given back; an existing large file keeps its blocks
@@ -275,9 +276,10 @@ impl OpenFile {
             c.spool = None;
             c.data = Arc::new(Vec::new());
             c.dirty = false;
-        }
-        if crate::filemap::of_disk(&f.node) {
-            crate::filemap::truncated(&f.node, false, 0);
+            drop(c);
+            if crate::filemap::of_disk(&f.node) {
+                crate::filemap::truncated(&f.node, false, 0);
+            }
         }
         Some(f)
     }
