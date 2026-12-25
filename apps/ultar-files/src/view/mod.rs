@@ -9,6 +9,7 @@ mod items;
 mod outer;
 mod overview;
 mod packing;
+mod shared;
 mod sides;
 mod window;
 
@@ -68,6 +69,8 @@ pub struct Built {
     /// The scrolling list of the install sheet (its offset is kept across rebuilds, so a
     /// choice far down stays in view after it is clicked).
     pub sheet: Option<NodeId>,
+    /// The sidebar's scroll container (its offset is kept as well).
+    pub side: Option<NodeId>,
     /// A picker's "Choose" button.
     pub pick_ok: Option<NodeId>,
     /// Names in the order of the other side's rows.

@@ -181,6 +181,35 @@ fn a_share_for_an_app_is_a_read_only_copy_that_ends_with_the_share() {
 }
 
 #[test]
+fn sharing_again_gives_the_app_the_item_as_it_is_now() {
+    let (world, launcher) = setup("places-share-again");
+    let src = world.path("areas/documents/Angebot");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("a.txt"), b"alt").unwrap();
+    std::fs::write(src.join("weg.txt"), b"weg").unwrap();
+    let place = "files://documents/Angebot";
+    let id = launcher.share_add(FILES, place, "app:store.notes").unwrap();
+    std::fs::write(src.join("a.txt"), b"neu").unwrap();
+    std::fs::write(src.join("b.txt"), b"b").unwrap();
+    std::fs::remove_file(src.join("weg.txt")).unwrap();
+    let again = launcher.share_add(FILES, place, "app:store.notes").unwrap();
+    assert_eq!((again, launcher.share_list().len()), (id.clone(), 1));
+    // under the name the app knows, and nothing beside it
+    let shared = world.path("appdata/store.notes/Freigegeben");
+    let items: Vec<_> = std::fs::read_dir(&shared).unwrap().flatten().collect();
+    assert_eq!(items.len(), 1);
+    let copy = shared.join("Angebot");
+    assert_eq!(std::fs::read(copy.join("a.txt")).unwrap(), b"neu");
+    assert_eq!(std::fs::read(copy.join("b.txt")).unwrap(), b"b");
+    assert!(!copy.join("weg.txt").exists());
+    assert!(launcher.share_remove(FILES, &id) && !copy.exists());
+    // a paired device reads the item itself: one share, not two of the same
+    let first = launcher.share_add(FILES, place, "mesh:dev1").unwrap();
+    assert_eq!(launcher.share_add(FILES, place, "mesh:dev1").unwrap(), first);
+    assert_eq!(launcher.share_list().len(), 1);
+}
+
+#[test]
 fn a_paired_device_sees_only_what_is_shared_with_it() {
     let (world, launcher) = setup("places-peer");
     let src = world.path("areas/documents/Fotos");

@@ -105,6 +105,8 @@ pub enum Target {
     Share(usize),
     /// "Stop sharing" beside share `index`.
     Unshare(usize),
+    /// "Copy again" beside share `index`: the app gets the item as it is now.
+    ShareAgain(usize),
     /// A field of the question "Pack…" (`files.pack`).
     Pack(crate::packing::Field),
     /// The room of a side: what is let go there goes into its folder (`true`: the other side).

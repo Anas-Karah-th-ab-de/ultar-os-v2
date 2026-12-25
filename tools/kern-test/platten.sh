@@ -30,6 +30,13 @@ b=/bin/busybox; p=/bin/platten
 nach() { $b sed -n "s/^platte \($1[^ ]*\) .*/\1/p" /sys/kernel/ultar/platten | $b head -n 1; }
 n=$(nach nvme); u=$(nach usb); s=$($b sed -n 's/^platte \([^ ]*\) .* system$/\1/p' /sys/kernel/ultar/platten | $b head -n 1)
 a=$($b sed -n 's/^platte \([^ ]*\) .* fest frei$/\1/p' /sys/kernel/ultar/platten | $b grep -v nvme | $b head -n 1)
+zeit() { # <folder>: whether its time follows an entry made, renamed and removed (3.27, "Files" looks at it)
+  d="$1/zeit"; $b mkdir "$d"; a=$($b stat -c %Y "$d"); r=
+  for t in "touch $d/x" "mv $d/x $d/y" "mkdir $d/z" "rm $d/y"; do
+    $b sleep 1; $b $t; n=$($b stat -c %Y "$d"); [ "$n" -gt "$a" ] && r="$r ja" || r="$r nein"; a=$n
+  done
+  $b rm -r "$d"; echo "ORDNERZEIT $1$r"
+}
 $b cat /sys/kernel/ultar/platten
 EOS
 cat "$T/kopf.sh" - > "$T/eins.sh" <<EOS
@@ -43,6 +50,7 @@ cat "$T/kopf.sh" - > "$T/eins.sh" <<EOS
 \$p person /media/\$n-2048 eins
 \$p person /media/\$n-819200 zwei
 \$p person /media/\$n-1024000 drei
+for d in /media/\$n-2048 /media/\$n-819200 /media/\$n-1024000 /tmp; do zeit \$d; done
 \$p wachsen \$n 1 399
 \$p umbenennen \$n 400 Urlaub
 \$p weg \$n 500
@@ -111,6 +119,9 @@ sagt eins "^PLATTEN: anlegen nvme[^ ]+ 1 128 ext4 Bilder Ok\(Done\)" "a partitio
 sagt eins "^PLATTEN: person /media/nvme[^ ]+-2048 eins Ok\(\"eins\"\)" "a person writes on it, on a built-in disk"
 sagt eins "^PLATTEN: person /media/nvme[^ ]+-819200 zwei Ok\(\"zwei\"\)" "on exFAT too"
 sagt eins "^PLATTEN: person /media/nvme[^ ]+-1024000 drei Ok\(\"drei\"\)" "on FAT32 too"
+for d in "/media/nvme[^ ]+-2048" "/media/nvme[^ ]+-819200" "/media/nvme[^ ]+-1024000" /tmp; do
+  sagt eins "^ORDNERZEIT $d ja ja ja ja" "a folder's time follows what is made, renamed and removed in it ($d)"
+done
 sagt eins "^PLATTEN: wachsen nvme[^ ]+ 1 399 Ok\(Done\)" "it is enlarged"
 sagt eins "^PLATTEN: umbenennen nvme[^ ]+ 1 Offen Ok\(InUse\)" "with an open file nothing is changed"
 sagt eins "^PLATTEN: person /media/nvme[^ ]+-2048 vier Ok\(\"vier\"\)" "and its files are there again"

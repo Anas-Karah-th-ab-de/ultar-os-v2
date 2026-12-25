@@ -25,16 +25,17 @@ const TILE_COMPACT: f32 = 3.0 * Space::S48.points();
 /// Width of the preview pane (boards: 288 = 6 × 48).
 pub const PREVIEW: f32 = 6.0 * Space::S48.points();
 
-fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+pub(super) fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
     let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
     ui.add(parent, Text::new(label).spec(spec))
 }
 
-fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+pub(super) fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
     ui.add(parent, Text::new(label).color(ColorRole::TextMuted))
 }
 
-fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
+/// The scrolling body of a page.
+pub(super) fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     let flex = Flex::column()
         .gap(Space::S16)
@@ -43,7 +44,7 @@ fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
 }
 
 /// The icon of a file or folder by its place.
-fn loc_icon(loc: &Loc, folder: bool) -> IconId {
+pub(super) fn loc_icon(loc: &Loc, folder: bool) -> IconId {
     if folder {
         return IconId::KindFolder;
     }
@@ -65,7 +66,7 @@ fn loc_icon(loc: &Loc, folder: bool) -> IconId {
 }
 
 /// Where a place lies, in words: the area and the folders above it.
-fn where_of(ui: &Ui, s: &State, loc: &Loc) -> String {
+pub(super) fn where_of(ui: &Ui, s: &State, loc: &Loc) -> String {
     let area = super::area_label(s, &loc.area);
     let mut parts = vec![area.resolve(ui.translator()).into_owned()];
     if let Some(parent) = loc.parent() {
@@ -84,9 +85,9 @@ pub fn build(
 ) -> Result<(), UiError> {
     match s.sides.over.page {
         Page::Start => start(ui, b, main, s, compact),
-        Page::Device => device(ui, b, main, s),
+        Page::Device => device(ui, b, main, s, compact),
         Page::Found => found(ui, b, main, s),
-        Page::Shared => super::outer::shared(ui, b, main, s),
+        Page::Shared => super::shared::build(ui, b, main, s),
         Page::Folder => Ok(()),
     }
 }
@@ -147,12 +148,18 @@ fn start(
 
 /// "This device": a tile per storage with how full it is; a drive that can be pulled has
 /// "Eject" beside its name. No drive letters.
-fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
+fn device(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
     let body = page(ui, main)?;
     heading(ui, body, Label::key("files.device"))?;
     muted(ui, body, Label::key("files.device.hint"))?;
-    tiles(ui, b, body, s, 3)?;
-    super::outer::device_areas(ui, b, body, s)
+    tiles(ui, b, body, s, if compact { 2 } else { 3 })?;
+    super::outer::device_areas(ui, b, body, s, compact)
 }
 
 /// The tile of an encrypted drive that is closed: what it is and how big, "Unlock…".
