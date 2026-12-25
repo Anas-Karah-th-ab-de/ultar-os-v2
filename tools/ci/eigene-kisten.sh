@@ -6,7 +6,7 @@
 # Every call of cargo goes through testlauf.sh (its programs side by side, a red one once more alone); protocols in
 # out/eigene-kisten/<name>/. Verdict line: "EIGENE-KISTEN: ALLES OK (<n>)".
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 # name, then the arguments of cargo test (betroffen.py reads the folder or the package for the choice of the job)
 liste() {
   sed 's/ *#.*//' <<'L'

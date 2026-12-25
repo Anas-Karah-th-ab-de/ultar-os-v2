@@ -2,7 +2,7 @@
 # Test of umgebung.sh (job `gate`): what failed because of the network says so, waits and tries again; what failed for
 # itself comes back at once. A web server on 127.0.0.1 stands in for the mirror, small programs for apt, sudo and rustup.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 W=$(mktemp -d); SERVER=""
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null; rm -rf "$W"' EXIT
 export UMGEBUNG_PAUSE=0 UMGEBUNG_VERSUCHE=3 W
