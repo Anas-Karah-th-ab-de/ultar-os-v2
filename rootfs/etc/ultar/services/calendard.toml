@@ -18,9 +18,10 @@ dirs = ["/data/ultar/calendar"]
 notify = true
 # Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `calendar`
 # starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
+# A removed account (`account.removed`) wakes it too: what it kept for that person is deleted.
 after = ["bus"]
 manual = true
-wake = ["call:calendar"]
+wake = ["call:calendar", "topic:account.removed"]
 idle_stop = 60
 restart = "on-failure"
 

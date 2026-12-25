@@ -546,7 +546,7 @@ identity  = "system.llmcloud"
 register  = ["llmcloud"]
 publish   = ["llmcloud.state"]
 # session.state: whose key it is – it is paid by the person who entered it, and thinks for nobody else
-subscribe = ["account.features", "session.state"]
+subscribe = ["account.features", "session.state", "account.removed"]
 call      = ["account.helper_ticket"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
@@ -739,7 +739,7 @@ subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity  = "system.voiced"
-subscribe = ["lock.state", "session.state"]
+subscribe = ["lock.state", "session.state", "account.removed"]
 
 # Taking back what the helper changed for one request (SECURITY-AUDIT S-13, `agent.undo`): only
 # the person's own surfaces – the shell (the "Undo" of a card) and Settings (the list of what
