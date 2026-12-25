@@ -256,6 +256,7 @@ int main(int argc, char **argv) {
     char mnt_before[64] = "";
     if (argc > 1 && !strcmp(argv[1], "--rechte")) return after_exec();
     if (argc > 1 && !strcmp(argv[1], "--ext4")) return ext4_main();
+    if (argc > 1 && !strcmp(argv[1], "--nachbarn")) return neighbours_after_exec();
     if (access("/bin/kerntest", F_OK) != 0 && access("/boot/efi/bin/kerntest", F_OK) == 0) {
         bin_dir = "/boot/efi/bin"; /* a disk system is the root, the test programs are on the start partition */
         outside_path = "/boot/efi/liesmich.txt";
@@ -287,6 +288,7 @@ int main(int argc, char **argv) {
     check("Wirt: Zelle gestartet (clone mit CLONE_NEWNS|CLONE_NEWPID)", cell_pid > 1);
     host_serve_cell();
     host_parallel_cells();
+    neighbours();
     host_after_cell(mnt_before);
     say("ZELLTEST: %s\n", fails == 0 ? "ALLES OK" : "FEHLER");
     return fails != 0;

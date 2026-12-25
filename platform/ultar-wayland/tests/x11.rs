@@ -26,15 +26,24 @@ fn text(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// The names of the X displays of this machine in the name space without files.
-fn displays() -> BTreeSet<String> {
+/// The X servers of this machine in the name space without files: the number of the socket each one
+/// listens at and its name (a name comes again as soon as its server is gone).
+fn displays() -> BTreeSet<(String, String)> {
     // (other programs give their sockets names that are no text)
     let sockets = std::fs::read("/proc/net/unix").unwrap_or_default();
     let sockets = String::from_utf8_lossy(&sockets).into_owned();
-    let names = sockets
+    let lines = sockets
         .lines()
         .filter_map(|l| l.split_once(" @/tmp/.X11-unix/"));
-    names.map(|(_, n)| format!("/tmp/.X11-unix/{n}")).collect()
+    lines
+        .filter_map(|(socket, n)| {
+            // Num RefCount Protocol Flags Type St Inode
+            let fields: Vec<&str> = socket.split_whitespace().collect();
+            let listens = fields.get(3) == Some(&"00010000");
+            let number = fields.get(6).filter(|_| listens)?;
+            Some((number.to_string(), format!("/tmp/.X11-unix/{n}")))
+        })
+        .collect()
 }
 
 /// Whether the server at `display` takes this process, another user than the app's, as a program.
@@ -140,7 +149,7 @@ fn an_x11_editor_is_used_like_any_window() {
     let edges = h.first_window(&empty, "x11-nedit");
     let own = displays().difference(&others).next().cloned();
     let own = own.expect("the cell has a display");
-    assert!(!lets_in(&own), "another user is not let in");
+    assert!(!lets_in(&own.1), "another user is not let in");
 
     let letter = h.home().join("letter.txt");
     let (x0, y0, x1, y1) = edges;

@@ -115,9 +115,14 @@ impl PidNs {
         self.peers.load(Ordering::Relaxed)
     }
 
-    /// Let programs of one user signal each other here from now on; a namespace made inside begins without it.
-    pub fn allow_peers(&self) {
-        self.peers.store(true, Ordering::Relaxed);
+    /// Let programs of one user signal each other here from now on; a namespace made inside begins without it. Only
+    /// `caller`, the first process of a cell, while there has never been another: a finished cell stays as it is.
+    pub fn allow_peers(&self, caller: u64) -> bool {
+        let alone = self.level > 0 && self.init_global() == caller && self.next.load(Ordering::Relaxed) == 2;
+        if alone {
+            self.peers.store(true, Ordering::Relaxed);
+        }
+        alone
     }
 
     fn register(&self, global: u64) {

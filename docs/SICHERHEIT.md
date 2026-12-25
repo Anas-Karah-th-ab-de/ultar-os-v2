@@ -40,6 +40,10 @@ Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare
 | Person am Gerät | Secure Boot, verschlüsselte Daten, Freigabe für Geräte an USB4 | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
 | Betrug in der Lieferkette | gepinnte Abhängigkeiten, Lizenz- und Meldungsprüfung, bitgleiche Abbilder | keine zweite Person, Verwalter umgehen den Schutz (V-03, N-03) |
 
+**Ausnahme bei Signalen:** Ein Prozess ohne das Recht `kill_any` erreicht nur seine eigenen Kinder. In der Zelle eines Linux-, Windows- oder
+Android-Programms erreichen sich dessen Prozesse derselben Kennung, wie unter Linux. Andere Zellen, das System und der erste Prozess der Zelle
+(er gehört dem Starter) bleiben unerreichbar; nur der Starter schaltet das ein, bevor dort ein Programm läuft (E-12, `zelltest`, QEMU/KVM 25.12.2026).
+
 **Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
 auf Servern Dritter, unaufmerksame Bestätigungen durch die Person.
 
