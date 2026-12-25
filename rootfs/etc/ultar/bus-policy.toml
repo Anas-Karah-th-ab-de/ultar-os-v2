@@ -142,12 +142,13 @@ subscribe = ["settings.changed", "devices.capabilities"]
 # person's language. It also shows the incoming-call screen: it follows the calls
 # (call.state) and may answer or decline a ringing call - nothing else of the call
 # service (no dialling, no hanging up of a running call). session.state: whose PIN the question
-# "was that you?" asks for (sysdialog.owner).
+# "was that you?" asks for (sysdialog.owner). volumes.state: what the drive is called that a
+# question names (it only listens; nothing of the drive service is called).
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
 call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
-subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state", "volumes.state"]
 
 
 # Network service: reports whether the connection is metered (nothing else of

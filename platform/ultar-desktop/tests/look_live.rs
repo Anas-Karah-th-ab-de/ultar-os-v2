@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AskPermission, Permission};
+use ultar_bus::messages::sysdialog::{ActionSubject, AskPermission, Authenticate, Permission};
+use ultar_bus::messages::volumes::{DriveKind, Mounted, VolumesState};
 use ultar_bus::{Broker, BusError, Call, Client, ClientOptions, ErrorCode};
 use ultar_bus::{FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
@@ -284,6 +285,65 @@ fn a_question_keeps_its_answers_in_sight_in_every_language() {
         heights[0] < heights[1],
         "the German text is longer: {heights:?}"
     );
+    w.end(program);
+    let _ = ask.join();
+}
+
+/// A question names a file on a stick, and the drive service has not spoken yet: the question is
+/// there all the same and says "USB drive". When the service tells of the stick, the words on the
+/// screen have its name; the kernel's (`usb0-2048`) never stands there.
+#[test]
+fn a_question_does_not_wait_for_the_name_of_a_drive() {
+    let mut w = World::new("ldrive", &[("region.language", "en")]);
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (options, stop, out) = (w.options(), w.stop.clone(), seen.clone());
+    let program = std::thread::spawn(move || {
+        let mut app = DialogApp::start(&options, Arc::new(SystemClock::default())).unwrap();
+        while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
+            let Some(view) = app.shown_view() else {
+                continue;
+            };
+            let tree = view.ui.a11y_tree();
+            let words = tree.iter().map(|n| n.describe(view.ui.translator()));
+            let words = words.collect::<Vec<_>>().join("\n");
+            let mut seen = out.lock().unwrap();
+            if seen.last() != Some(&words) {
+                seen.push(words);
+            }
+        }
+    });
+    let place = "files://removable/usb0-2048/Fotos/a.pdf";
+    let subject = ActionSubject::new("file_open", &[("place", place), ("page", "")]);
+    let question = Authenticate {
+        app_id: "helper".into(),
+        app_name: "helper".into(),
+        action: subject.text(),
+        subject: Some(subject),
+    };
+    let ask = ask(w.dir.join("bus.sock"), question);
+    let says = |what: &'static str| {
+        let seen = seen.clone();
+        move || {
+            let seen = seen.lock().unwrap();
+            seen.last().is_some_and(|words| words.contains(what))
+        }
+    };
+    w.until("the question", says("USB drive › Fotos › a.pdf"));
+    let stick = Mounted {
+        id: "kern:usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        kind: DriveKind::Usb,
+        label: "URLAUB".into(),
+        ..Mounted::default()
+    };
+    let told = VolumesState {
+        mounted: vec![stick],
+        ..VolumesState::default()
+    };
+    w.client.publish(&told).unwrap();
+    w.until("the name of the stick", says("URLAUB › Fotos › a.pdf"));
+    let seen = seen.lock().unwrap().join("\n");
+    assert!(!seen.contains("usb0"), "{seen}");
     w.end(program);
     let _ = ask.join();
 }

@@ -1,7 +1,9 @@
 //! The words the dialog shows for one action of the helper.
 //!
 //! The grant is bound to the action's subject (the tool and every argument, by its digest); the
-//! words are made from the same subject and from nothing else. For the usual changes of a
+//! words are made from the same subject and from nothing else, but for one thing: a drive. The
+//! subject has its folder or its id, which the kernel named (`usb0-2048`); the person knows it by
+//! its label, and that only the drive service tells. For the usual changes of a
 //! document its arguments – JSON a model wrote – become words a person reads: `D5 = 42`, one
 //! text for another, a text put in. That is done only when every one of them is understood:
 //! anything else is shown as it is, so that nothing is agreed to unseen. An address is shown as
@@ -10,8 +12,11 @@
 use serde_json::{Map, Value};
 use ultar_bus::doc_service::decoded;
 use ultar_bus::messages::sysdialog::{ActionSubject, Authenticate, ACTION_KEY_PREFIX};
+use ultar_bus::messages::volumes::{Mounted, VolumesState};
+use ultar_bus::messages::volumes_names::called;
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::unseen::is_plain_name;
+use ultar_i18n::Translator;
 
 /// Most characters of one argument that are shown.
 pub const MOST: usize = 900;
@@ -19,13 +24,15 @@ pub const MOST: usize = 900;
 const CELLS: usize = 8;
 /// Most characters of one cell.
 const CELL: usize = 80;
+/// The area whose folders are the drives.
+const DRIVES: &str = "removable";
 /// The areas whose names are in the catalogue (`agent.place.<area>`).
 const AREAS: [&str; 8] = [
     "documents",
     "downloads",
     "desktop",
     "home",
-    "removable",
+    DRIVES,
     "media-pictures",
     "media-music",
     "media-videos",
@@ -34,24 +41,67 @@ const AREAS: [&str; 8] = [
 /// Says a text of the catalogue in the person's language.
 pub type Say<'a> = &'a dyn Fn(&Text) -> String;
 
+/// What the drives are called in the person's language, by what the drive service told last. The
+/// dialog never waits for that service: a drive it has not told of is just a USB drive.
+#[derive(Clone, Copy)]
+pub struct Drives<'a> {
+    /// What it told.
+    pub told: &'a VolumesState,
+    /// The language.
+    pub tr: &'a Translator,
+}
+
+impl Drives<'_> {
+    /// The drive an argument `drive` means: by its id, or by its folder.
+    fn meant(self, which: &str) -> String {
+        called(meant(self.told, which), self.tr)
+    }
+}
+
+fn meant<'a>(told: &'a VolumesState, which: &str) -> Option<&'a Mounted> {
+    told.with_id(which).or_else(|| told.at(which))
+}
+
+/// The drives the words for `subject` name, as `told` knows them.
+pub(crate) fn named<'a>(
+    subject: &ActionSubject,
+    told: &'a VolumesState,
+) -> Vec<Option<&'a Mounted>> {
+    let one = |(name, value): &(String, String)| match name.as_str() {
+        "drive" => Some(meant(told, value)),
+        "place" => {
+            let mut parts = value.strip_prefix("files://")?.split('/');
+            let on_a_drive = parts.next() == Some(DRIVES);
+            let folder = parts.find(|part| on_a_drive && !part.is_empty())?;
+            Some(told.at(&decoded(folder)?))
+        }
+        _ => None,
+    };
+    subject.args.iter().filter_map(one).collect()
+}
+
 /// The words of an administrator's question: made from its subject when it has one.
-pub fn asked(ask: &Authenticate, say: Say<'_>) -> Text {
+pub fn asked(ask: &Authenticate, drives: Drives<'_>, say: Say<'_>) -> Text {
     match &ask.subject {
-        Some(subject) => shown(subject, say),
+        Some(subject) => shown(subject, drives, say),
         None => ask.action.clone(),
     }
 }
 
 /// The words for `subject`.
-pub fn shown(subject: &ActionSubject, say: Say<'_>) -> Text {
-    if let Some(text) = readable(subject, say) {
+pub fn shown(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Text {
+    if let Some(text) = readable(subject, drives, say) {
         return text;
     }
     let mut text = subject.text();
     for ((name, _), arg) in subject.args.iter().zip(&mut text.args) {
         if let TextArg::Verbatim(value) = arg {
-            let place = (name == "place").then(|| way(value, say)).flatten();
-            *value = place.unwrap_or_else(|| cut(value, say));
+            let known = match name.as_str() {
+                "place" => way(value, drives, say),
+                "drive" => Some(drives.meant(value)),
+                _ => None,
+            };
+            *value = known.unwrap_or_else(|| cut(value, say));
         }
     }
     text
@@ -77,14 +127,21 @@ fn cut(text: &str, say: Say<'_>) -> String {
 }
 
 /// The way to the file at `address`: the area by its name, then the folders (`Documents ›
-/// Letters › rent.docx`); `None`: no address of an area, or a name with a character nobody sees
-/// (the address shows it as `%XX`).
-fn way(address: &str, say: Say<'_>) -> Option<String> {
+/// Letters › rent.docx`), a drive as the person knows it; `None`: no address of an area, a name
+/// with a character nobody sees (the address shows it as `%XX`), or a part that is no name.
+fn way(address: &str, drives: Drives<'_>, say: Say<'_>) -> Option<String> {
     let mut parts = address.strip_prefix("files://")?.split('/');
     let area = parts.next().filter(|area| AREAS.contains(area))?;
     let mut out = say(&Text::key(&format!("agent.place.{area}")));
-    for part in parts.filter(|part| !part.is_empty()) {
-        let name = decoded(part).filter(|name| is_plain_name(name))?;
+    let parts = parts.filter(|part| !part.is_empty());
+    for (depth, part) in parts.enumerate() {
+        let mut name = decoded(part).filter(|name| is_plain_name(name))?;
+        if name == "." || name == ".." || name.contains('/') {
+            return None;
+        }
+        if area == DRIVES && depth == 0 {
+            name = called(drives.told.at(&name), drives.tr);
+        }
         out.push_str(" › ");
         out.push_str(&name);
     }
@@ -114,12 +171,12 @@ impl Args {
 
 /// The words of a usual change of a document; `None`: another action, or not all of it is
 /// understood.
-fn readable(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
+fn readable(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Option<Text> {
     let arg = |name: &str| {
         let found = subject.args.iter().find(|(n, _)| n == name);
         found.map(|(_, value)| value.as_str())
     };
-    let place = || way(arg("place")?, say);
+    let place = || way(arg("place")?, drives, say);
     if subject.tool == "sheet_write" {
         let (sheet, range) = split(arg("range")?);
         return cells(place()?, sheet, &range, &rows_of(arg("values")?), say);

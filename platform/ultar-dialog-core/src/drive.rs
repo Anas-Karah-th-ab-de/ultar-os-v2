@@ -2,9 +2,12 @@
 //! OFFEN-PLAN 9.9b): typed once to open a drive, twice for a new one. What was typed goes to the
 //! service with the answer. The dialog itself only sees to it that a new password is long
 //! enough and the same both times – a slip would lock the person out of their own drive.
+//!
+//! And what the drives are called that other questions name ([`crate::shown`]).
 
-use super::{Answer, DialogEffect, Dialogs, Question};
+use super::{shown, Answer, DialogEffect, Dialogs, Question};
 use ultar_bus::messages::auth::Secret;
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret, MIN_PASSWORD};
 
 /// The one caller that may ask for a drive's password: the drive service.
@@ -55,12 +58,25 @@ impl Dialogs {
             None => self.answer(Answer::DrivePassword(Some(first))),
         }
     }
+
+    /// What the drive service told of the drives. `true`: the question on the screen names one
+    /// that is another one now, so its words are made anew.
+    pub fn drives_are(&mut self, told: VolumesState) -> bool {
+        let before = std::mem::replace(&mut self.drives, told);
+        let subject = match self.current().map(|e| &e.question) {
+            Some(Question::Consent(ask)) => Some(&ask.subject),
+            Some(Question::Authenticate(ask)) => ask.subject.as_ref(),
+            _ => None,
+        };
+        subject.is_some_and(|s| shown::named(s, &before) != shown::named(s, &self.drives))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ultar_bus::messages::sysdialog::ANSWER_WITHIN_MS;
+    use ultar_bus::messages::sysdialog::{ActionSubject, Authenticate, ANSWER_WITHIN_MS};
+    use ultar_bus::messages::volumes::Mounted;
 
     fn ask(d: &mut Dialogs, id: u64, purpose: DriveSecret) {
         let question = AskDrivePassword {
@@ -124,5 +140,47 @@ mod tests {
         d.ask(2, Question::Forget(Default::default()), 0);
         let nothing = d.submit_drive_password(secret("x"), &secret("x"));
         assert_eq!(nothing, Vec::new());
+    }
+
+    /// The question may be there before the drive service said a word. When it does, the words
+    /// are made anew – and only then: a dialog that is built again loses what was typed.
+    #[test]
+    fn a_question_is_said_anew_only_when_its_own_drive_is_another_one() {
+        let drive = |folder: &str, label: &str| Mounted {
+            id: format!("kern:{folder}"),
+            uri: format!("file:///media/{folder}"),
+            label: label.into(),
+            ..Mounted::default()
+        };
+        let told = |drives: &[Mounted]| VolumesState {
+            mounted: drives.to_vec(),
+            ..VolumesState::default()
+        };
+        let (own, other) = (drive("usb0-2048", "FOTOS"), drive("usb1-2048", "MUSIK"));
+        let subject = |name: &str, value: &str| ActionSubject::new("t", &[(name, value)]);
+        for subject in [
+            subject("place", "files://removable/usb0-2048/a.docx"),
+            subject("drive", "kern:usb0-2048"),
+        ] {
+            let mut d = Dialogs::default();
+            let ask = Authenticate {
+                app_id: "a".into(),
+                app_name: "a".into(),
+                action: ultar_bus::Text::key("x"),
+                subject: Some(subject),
+            };
+            d.ask(1, Question::Authenticate(ask), 0);
+            assert!(!d.drives_are(told(std::slice::from_ref(&other))), "not its");
+            assert!(d.drives_are(told(&[other.clone(), own.clone()])));
+            assert!(!d.drives_are(told(std::slice::from_ref(&own))), "the same");
+            assert!(d.drives_are(told(&[drive("usb0-2048", "ANDERER")])));
+            assert!(d.drives_are(told(&[])), "pulled out");
+        }
+        // nothing on a drive is asked about
+        let mut d = Dialogs::default();
+        assert!(!d.drives_are(told(std::slice::from_ref(&own))));
+        ask(&mut d, 1, DriveSecret::Open);
+        assert!(!d.drives_are(told(&[])));
+        assert_eq!(d.drives, told(&[]));
     }
 }
