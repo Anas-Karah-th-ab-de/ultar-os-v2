@@ -11,6 +11,7 @@ root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
 == 7.10a „Immer“ für die Kamera geben und zurücknehmen
 # (Ausgangslage: die App hat das Recht noch nicht, auch wenn der Ablauf schon einmal lief)
+esp J 0
 root uinit stop camerad; sleep 1; rm -f /data/ultar/camerad/people/*/apps; uinit start camerad; true
 app camera
 warte Immer erlauben :: 15
