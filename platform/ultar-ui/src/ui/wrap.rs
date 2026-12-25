@@ -1,6 +1,7 @@
 //! Wrapping rows (`Flex::wrap`): children keep their natural size and continue on a new
 //! line when the row is full; the gap separates children and lines alike.
 
+use super::stack::main_offset;
 use super::{arrange, cross_offset, measure, Inner};
 use crate::geom::Size;
 use crate::layout::{Flex, LogicalRect};
@@ -69,7 +70,8 @@ pub(super) fn measure_wrap(
     )
 }
 
-/// Places the children of a wrapping row line by line from the start edge.
+/// Places the children of a wrapping row line by line, each where `main` says (the buttons of a
+/// dialog at its end, also when they need two lines).
 pub(super) fn arrange_wrap(
     nodes: &mut [Node],
     cx: &mut MeasureCx<'_>,
@@ -81,7 +83,10 @@ pub(super) fn arrange_wrap(
     let (sizes, lines) = lines(nodes, cx, id, gap, inner.width);
     let mut top = inner.top;
     for (first, end, height) in lines {
-        let mut start = inner.start;
+        let widths: f32 = sizes[first..end].iter().map(|s| s.w).sum();
+        let used = widths + gap * (end - first).saturating_sub(1) as f32;
+        let free = (inner.width - used).max(0.0);
+        let mut start = inner.start + main_offset(flex.main, free);
         for (n, size) in sizes.iter().copied().enumerate().take(end).skip(first) {
             let child = nodes[id.index()].children[n];
             let width = size.w.min(inner.width);

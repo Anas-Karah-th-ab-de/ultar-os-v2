@@ -137,6 +137,13 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::PlaceDocuments,
             Category::Tools,
         ),
+        // the person's events (apps/ultar-calendar)
+        base(
+            CALENDAR,
+            "desk.app.calendar",
+            IconId::Calendar,
+            Category::Tools,
+        ),
     ]
 }
 
@@ -183,12 +190,11 @@ fn media_base_apps() -> Vec<AppInfo> {
 /// Super+H), and the catalog carries it beside the launcher's apps.
 pub const ASSISTANT: &str = "org.ultar.assistant";
 
-/// Id of the Calendar app the calendar sheet opens an appointment in (`calendar://event/<id>`).
-/// No package has it yet: while the launcher lists none, the appointments are shown but
-/// not offered as buttons.
+/// Id of the Calendar app the calendar sheet opens an appointment in (`calendar://event/<id>`);
+/// while the launcher does not list it, the appointments are shown but not offered as buttons.
 pub const CALENDAR: &str = "org.ultar.calendar";
 
-/// Every app of the base system the shell names (17): the pinned ones of the bar, the
+/// Every app of the base system the shell names (18): the pinned ones of the bar, the
 /// further ones, the media and drive apps.
 pub fn all_base_apps() -> Vec<AppInfo> {
     base_apps()
@@ -500,7 +506,7 @@ mod tests {
         // bounded, the assistant included
         let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
         assert_eq!(from_launcher(&many).len(), MAX_APPS);
-        assert_eq!(all_base_apps().len(), 17);
+        assert_eq!(all_base_apps().len(), 18);
     }
 
     #[test]

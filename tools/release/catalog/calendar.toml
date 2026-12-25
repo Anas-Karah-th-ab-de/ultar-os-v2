@@ -1,0 +1,36 @@
+[[app]]
+id = "calendar"
+category = "system"
+icon = "calendar"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = [".ics"]
+requires = []
+[app.name]
+ar = "التقويم"
+en = "Calendar"
+de = "Kalender"
+[app.summary]
+ar = "الشهر وما هو قادم، ومواعيد جديدة ومتكررة، وتذكيرات."
+en = "The month and what is coming up, new and repeating events, reminders."
+de = "Der Monat und was ansteht, neue Termine und Serien, Erinnerungen."
+[app.description]
+ar = "يعرض الشهر ومواعيد اليوم وما بعده. تنشئ المواعيد وتغيّرها وتحذفها، ليوم كامل أو متكررة، ويذكّرك بها الجهاز. يقرأ الدعوات والتقاويم بصيغة iCalendar ويكتبها. تبقى مواعيدك على هذا الجهاز، ولكل شخص مواعيده."
+en = "Shows the month, the events of the day and what comes after it. Create, change and delete events, for whole days or repeating, with reminders. Reads and writes invitations and calendars as iCalendar files. Your events stay on this device, and each person has their own."
+de = "Zeigt den Monat, die Termine des Tages und was danach kommt. Termine anlegen, ändern und löschen, ganztägig oder als Serie, mit Erinnerung. Liest und schreibt Einladungen und Kalender als iCalendar-Dateien. Ihre Termine bleiben auf diesem Gerät, und jede Person hat ihre eigenen."
+[[app.permissions]]
+id = "files"
+[app.permissions.reason]
+ar = "لفتح ملفات التقويم والدعوات التي تختارها، للقراءة فقط"
+en = "To open calendar files and invitations you choose, read only"
+de = "Öffnet Kalenderdateien und Einladungen, die Sie auswählen, nur zum Lesen"
+[[app.permissions]]
+id = "network.none"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

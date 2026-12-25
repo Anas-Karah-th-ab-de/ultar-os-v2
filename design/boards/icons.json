@@ -1692,6 +1692,12 @@
    ]
   },
   {
+   "name": "calendar",
+   "meaning": "Calendar (app)",
+   "mirrored_in_rtl": false,
+   "used_in": []
+  },
+  {
    "name": "folder",
    "meaning": "Files (app)",
    "mirrored_in_rtl": false,
