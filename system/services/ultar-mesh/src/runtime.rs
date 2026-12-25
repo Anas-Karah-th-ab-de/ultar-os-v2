@@ -378,6 +378,19 @@ impl Runtime {
         self.senders.get(peer).is_some_and(|open| open.link == link)
     }
 
+    /// A frame of the channel in use.
+    fn frame(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
+        // a pairing that ends presents the binding: the one the file holds now
+        let ends = matches!(frame, Frame::PairReply { .. } | Frame::PairConfirm { .. });
+        let mut ended = if ends {
+            self.read_binding(peer)
+        } else {
+            Vec::new()
+        };
+        ended.extend(self.node.frame(peer, frame, now));
+        ended
+    }
+
     /// Something happened on the network; returns what is left for the host.
     pub fn handle(&mut self, event: NetEvent, now: Instant) -> Vec<Effect> {
         let effects = match event {
@@ -404,15 +417,7 @@ impl Runtime {
                 self.up(&peer, &key, new)
             }
             NetEvent::Frame { peer, link, frame } if self.is_current(&peer, link) => {
-                // a pairing that ends presents the binding: the one the file holds now
-                let ends = matches!(frame, Frame::PairReply { .. } | Frame::PairConfirm { .. });
-                let mut ended = if ends {
-                    self.read_binding(&peer)
-                } else {
-                    Vec::new()
-                };
-                ended.extend(self.node.frame(&peer, frame, now));
-                ended
+                self.frame(&peer, frame, now)
             }
             NetEvent::Frame { .. } => Vec::new(),
             NetEvent::Closer { peer, answer } => {
