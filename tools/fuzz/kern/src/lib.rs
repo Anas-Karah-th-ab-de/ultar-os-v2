@@ -77,6 +77,9 @@ mod old_tests;
 /// A disk that was used before: what nobody wrote since is not read.
 #[cfg(test)]
 mod used_disk_tests;
+/// A full disk: what is deleted is room at once (N-170).
+#[cfg(test)]
+mod full_disk_tests;
 /// Content in the inode, and features the writer does not know (3.9).
 #[cfg(test)]
 mod inline_tests;

@@ -7,7 +7,7 @@
 //! Until 25.12.2026 the first inode of such a block was put into what was read there: with the 32 768 inodes of the
 //! medium's four groups in use, an installed device could make no new file on `/data` any more (G1, `EIO`).
 
-use super::{crc32c, le16, le32, put16, put32, Ext4, WResult, READ_FAILED};
+use super::{crc32c, le16, le32, put16, put32, Ext4, WResult, NO_SPACE, READ_FAILED};
 use alloc::vec::Vec;
 
 /// Blocks that cannot be read before a search gives up: then the disk is gone, not a place on it.
@@ -51,7 +51,8 @@ impl Ext4 {
         self.if_readable(self.geo.desc_block(g * self.dsize / self.bs), left, || self.gd(g))
     }
 
-    /// Takes a free inode (`dir`: for a folder). Its block of the table can be read.
+    /// Takes a free inode (`dir`: for a folder). Its block of the table can be read. None left is no room, as on Linux
+    /// (a program heard of a broken disk until 25.12.2026, `EIO`).
     pub(super) fn alloc_inode(&self, dir: bool) -> WResult<u64> {
         let sb = self.sb().ok_or(READ_FAILED)?;
         let mut left = GIVE_UP;
@@ -66,7 +67,7 @@ impl Ext4 {
                 return Ok(ino);
             }
         }
-        Err("keine freien Inodes")
+        Err(NO_SPACE)
     }
 
     /// The first inode of group `g` that is free and whose block of the table can be used.
