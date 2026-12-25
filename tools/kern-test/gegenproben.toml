@@ -77,6 +77,14 @@ neu = 'Ziel::Niemand => true,'
 rot = 'FAIL  firewall unit tests'
 
 [[probe]]
+tor = ["KISTEN"]
+fehler = "an access point that started anew without a word is not asked whether it still knows the station (N-165)"
+datei = "drivers/kernel/iwl-pcie/src/sa_query.rs"
+alt = 'self.silent.is_some_and(|t| now >= t + SILENT_MS)'
+neu = 'self.silent.is_some_and(|t| now < t)'
+rot = 'FAIL  iwl-pcie unit tests'
+
+[[probe]]
 tor = ["RINGE-FUZZ"]
 fehler = "the driver believes a virtio device that reports more used entries than the ring has"
 datei = "drivers/kernel/ringe/src/virtq.rs"

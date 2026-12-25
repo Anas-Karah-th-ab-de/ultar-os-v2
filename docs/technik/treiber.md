@@ -99,6 +99,14 @@ Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Cod
 Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
 an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
 
+Schützt der Zugangspunkt seine Verwaltungsrahmen (PMF, bei WPA3 immer), fragt ihn der Treiber, ob er diese Station noch kennt (SA Query,
+`iwl-pcie/src/sa_query.rs`): wenn eine ungeschützte Abmeldung ankommt, und von selbst, wenn vier Sekunden lang Daten hinausgehen und nichts
+zurückkommt, höchstens alle zehn Sekunden. Kommt eine Sekunde lang keine Antwort, endet die Verbindung, und `ultar-netd` meldet sich neu an.
+Der Anlass war ein Zugangspunkt, der ohne Abmeldung neu startete: Die Karte galt am Gerät 65 Sekunden lang als verbunden, und nichts kam durch
+(N-165, 25.12.2026). Beendet wird eine stille Verbindung nur bei einem Zugangspunkt, der zu Beginn auf eine solche Frage geantwortet hat; einer,
+der es nie tut, behält seine Stationen. Ohne PMF gibt es die Frage nicht, dort gilt die Abmeldung sofort, mit der ein Zugangspunkt Daten einer
+fremden Station beantwortet. Beleg: Tests an der nachgebildeten Karte, 25.12.2026; der Lauf am Gerät steht aus (`ablaeufe/wlan.txt`, `neustart`).
+
 Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
 
 | Schalter | Wirkung | Belegt mit |
