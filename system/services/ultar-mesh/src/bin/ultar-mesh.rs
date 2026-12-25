@@ -72,8 +72,9 @@ fn kind_word(args: &CommonArgs) -> String {
     word.unwrap_or_else(|| "desktop".to_owned())
 }
 
-/// The name other devices see: the one given, else the machine's own name when the
-/// service manager passes it on (`HOSTNAME`), else the kind of device.
+/// The name other devices see until the settings answer ([`ultar_mesh::own_name`]): the one
+/// given, else the machine's own name when the service manager passes it on (`HOSTNAME`), else
+/// the kind of device.
 fn name(args: &CommonArgs) -> String {
     let own = || std::env::var("HOSTNAME").ok();
     let name = args.option("name").map(str::to_owned).or_else(own);
@@ -114,7 +115,7 @@ fn listen(args: &CommonArgs) -> Result<Listen, Msg> {
             token: String::new(),
             token_file: Some(file),
             binding_file,
-            name: name(args),
+            name: name(args).into(),
             kind: kind_word(args),
         });
     Ok(Listen {

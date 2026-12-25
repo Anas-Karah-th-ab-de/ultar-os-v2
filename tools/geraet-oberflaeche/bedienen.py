@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """bedienen.py <ablauf.txt> [marke ...]: bedient ein Ultar-Gerät (oder die Probe-VM) über den Entwicklerzugang nach einer Liste von Schritten.
-Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); antwortet sie nicht oder ist GUI_LESEN=tesseract
-gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
+Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); kann sie nicht (Sperrbildschirm) oder ist
+GUI_LESEN=tesseract gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
+Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweite; „ziel b“ wechselt hin, jeder Abschnitt beginnt bei „a“.
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
   root <befehl>          als root, Ausgabe ins Protokoll; `root! <befehl>` verlangt Rückgabe 0; `root? <regex> :: <befehl>` verlangt eine passende Ausgabe
@@ -15,21 +16,30 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
+  ziel a|b               ab hier das erste oder das zweite Gerät bedienen
+  merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
+                         danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
 KEY = os.path.expanduser(os.environ.get("GUI_KEY", "~/w4/sitzung_ed25519"))
 AUS = os.environ.get("GUI_AUS", "/tmp/gui"); os.makedirs(AUS, exist_ok=True)
 HEIM = "/data/ultar/entwickler-heim"
-SSH = ["ssh", "-p", P, "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10",
-       "-o", "ControlMaster=auto", "-o", f"ControlPath=/tmp/gui-%C", "-o", "ControlPersist=120", f"root@{Z}"]
+def ssh(ziel, port): return ["ssh", "-p", port, "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+       "-o", "ConnectTimeout=10", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/gui-%C", "-o", "ControlPersist=120", f"root@{ziel}"]
+ZIELE = {"a": (ssh(Z, P), "GUI_KENNWORT")}
+if os.environ.get("GUI_PORT2"): ZIELE["b"] = (ssh(os.environ.get("GUI_ZIEL2") or Z, os.environ["GUI_PORT2"]), "GUI_KENNWORT2")
+JETZT, MERK = ["a"], {}
+def ziel(name):
+    if name not in ZIELE: raise Fehler(f"kein Gerät {name} (GUI_PORT2 nicht gesetzt)")
+    JETZT[0] = name; GR[:] = [0, 0]
 class Fehler(Exception): pass
 LOG = open(os.path.join(AUS, "protokoll.txt"), "a", encoding="utf-8")
 def sag(*a):
     t = " ".join(str(x) for x in a); print(t, flush=True); LOG.write(t + "\n"); LOG.flush()
 def roh(cmd, ein=None, zeit=60, bin=False):
     for v in range(3):
-        try: r = subprocess.run(SSH + [cmd], input=ein, capture_output=True, timeout=zeit)
+        try: r = subprocess.run(ZIELE[JETZT[0]][0] + [cmd], input=ein, capture_output=True, timeout=zeit)
         except subprocess.TimeoutExpired: r = None
         if r is not None and r.returncode != 255: break
         time.sleep(3)
@@ -61,13 +71,16 @@ def foto(name):
 LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
-        rc, o = roh("lesen"); out = []
+        for _ in range(12):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab, dann ist sie noch beschäftigt
+            rc, o = roh("lesen"); out = []
+            if not re.search("timed out|Busy", o): break
+            time.sleep(2)
         if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
                 if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
             return out
-        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- ab hier tesseract)"); LESER[0] = "tesseract"
+        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- diesmal tesseract)")   # den Sperrbildschirm gibt es ihr nicht
     from PIL import Image
     b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
     r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
@@ -113,12 +126,19 @@ def stelle(u, v, art="links"):
     if art == "doppel": bef(c)
     time.sleep(0.35)
 def kennwort():
-    with open(os.path.expanduser(os.environ["GUI_KENNWORT"])) as f: pw = f.read().strip()
+    with open(os.path.expanduser(os.environ[ZIELE[JETZT[0]][1]])) as f: pw = f.read().strip()
     rc, o = roh("text " + pw)
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
 def anmelden():
-    rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+    bef("taste esc"); time.sleep(1)
+    if not funde("Kennwort von") and not (time.sleep(2) or funde("Kennwort von")): return "schon angemeldet"
+    kennwort(); time.sleep(4); t = time.time()
+    while funde("Kennwort von"):
+        if funde("Falsches Kennwort"): raise Fehler("Kennwort abgelehnt (die Datei in GUI_KENNWORT ist von einer früheren Einrichtung?)")
+        if time.time() - t > 60: raise Fehler("der Sperrbildschirm blieb")
+        time.sleep(1)
+    return ""
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def frage(r):
@@ -132,6 +152,13 @@ def frage(r):
         time.sleep(1)
 def schritte():
     return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
+def merke(name, muster, cmd):
+    t = time.time()
+    while True:
+        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen()))
+        if m: MERK[name] = m[1].strip(); return
+        if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
+        time.sleep(1)
 def lauf(datei, marken):
     ab, erg = None, {}
     for z in open(datei, encoding="utf-8"):
@@ -141,11 +168,13 @@ def lauf(datei, marken):
             ab = z[3:].split()[0]; aktiv = not marken or ab in marken
             if aktiv:
                 erg.setdefault(ab, "OK"); sag(f"\n== {z[3:]}  [{time.strftime('%H:%M:%S')}]")
-                try: neu()
-                except Fehler as e: sag("   neu:", e)
+                for g in sorted(ZIELE, reverse=True):
+                    ziel(g)
+                    try: neu()
+                    except Fehler as e: sag(f"   neu ({g}):", e)
             tot = False; continue
         if not ab or not aktiv or tot: continue
-        w, _, r = z.strip().partition(" ")
+        w, _, r = z.strip().partition(" "); r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
         try:
             if w in ("root", "root!", "root?"):
                 muster = None
@@ -179,13 +208,17 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
-            elif w == "anmelden": anmelden(); sag("   anmelden")
+            elif w == "ziel": ziel(r); sag(f"   ziel {r}")
+            elif w == "merke":
+                n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
+            elif w == "anmelden": sag("   anmelden", anmelden())
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
             erg[ab] = "ABBRUCH"; tot = True; sag(f"   ABBRUCH bei „{z.strip()[:80]}“: {e}")
-            try: foto(f"{ab}-ABBRUCH")
-            except Exception as x: sag("   kein Foto:", x)
+            for g in ZIELE:
+                try: ziel(g); foto(f"{ab}-ABBRUCH" + ("" if len(ZIELE) == 1 else "-" + g))
+                except Exception as x: sag("   kein Foto:", x)
     sag("\n" + "\n".join(f"{v:8} {k}" for k, v in erg.items())); json.dump(erg, open(os.path.join(AUS, "ergebnis.json"), "w"))
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")
 if __name__ == "__main__":
