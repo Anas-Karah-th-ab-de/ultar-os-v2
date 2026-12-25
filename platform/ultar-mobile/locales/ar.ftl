@@ -53,6 +53,7 @@ mobile.lock.unlock = فتح القفل
 mobile.nav.back = رجوع
 mobile.nav.home = الشاشة الرئيسية
 mobile.nav.recents = التطبيقات الأخيرة
+mobile.nav.recents_waiting = التطبيقات الأخيرة، تنتظر نافذة جديدة
 mobile.page = الصفحة {number}
 mobile.percent = ‎{value}%‎
 mobile.qs.airplane = وضع الطيران

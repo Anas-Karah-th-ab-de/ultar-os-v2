@@ -250,7 +250,7 @@ impl DesktopApp {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
-        self.serve_places();
+        self.serve_door();
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;

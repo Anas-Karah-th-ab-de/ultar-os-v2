@@ -10,7 +10,7 @@
 //! change, and only the person's yes lets the call out. Before that the document is looked at
 //! once, so that nobody confirms what cannot happen.
 
-use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
+use crate::toolbox::{done, BusTools, BAD};
 use crate::toolbox_office::away;
 use crate::tools::{Call as ToolCall, Outcome};
 use std::time::Duration;
@@ -19,7 +19,6 @@ use ultar_bus::messages::doc_actions::{
     self as docs, app_of, DocChange, DocLook, PdfLook, Request, SheetChange, SheetLook, Told, DOC,
     PDF, SHEET,
 };
-use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::office;
 use ultar_bus::{BusError, ErrorCode};
 
@@ -216,16 +215,7 @@ impl BusTools<'_> {
             Ok(_) => place.to_owned(),
             Err(_) => return done(false, BAD),
         };
-        let opens = |app: &str| {
-            let start = Start {
-                app: app.to_owned(),
-                role: Role::Ui,
-                activation_token: None,
-                uri: Some(uri.clone()),
-                new_window: false,
-            };
-            self.client.call(&start, CALL_TIME).is_ok()
-        };
+        let opens = |app: &str| self.show(app, Some(uri.clone()));
         // the desktop has Ultar Office instead of the small spreadsheet and word processor
         if opens(app) || (app != PDF && opens(office::APP)) {
             done(true, "the document is opened in its app")

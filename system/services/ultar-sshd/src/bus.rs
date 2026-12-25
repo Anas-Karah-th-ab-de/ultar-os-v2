@@ -5,9 +5,9 @@
 //!
 //! The developer access acts as the shell would on the person's click: it connects to the
 //! shell's bus socket ([`BUS_OBERFLAECHE`], identity `system.shell`) and uses only calls the
-//! bus policy grants that identity (`settings.get`, `launcher.start`, `capture.text`). It
-//! changes no setting and opens no port; every command needs the remote-control switch
-//! (checked in `steuern` before anything here runs).
+//! bus policy grants that identity (`settings.get`, `shell.sign`, `launcher.start`,
+//! `capture.text`). It changes no setting and opens no port; every command needs the
+//! remote-control switch (checked in `steuern` before anything here runs).
 
 use crate::eingabe::{belegungen, Belegung};
 use crate::msg::{BUS_OBERFLAECHE, DIENSTE};
@@ -109,7 +109,8 @@ pub fn ziel(wort: &str) -> (String, Option<String>) {
     }
 }
 
-/// `oeffne WORT` through the launcher, like a click in the shell.
+/// `oeffne WORT` through the launcher, like a click in the shell: with the shell's sign, so that
+/// the window comes to the front with the keyboard.
 pub fn oeffne(sock: &Path, wort: &str) -> Result<String, String> {
     let (app, uri) = ziel(wort);
     let c = verbinden(sock)?;
@@ -120,6 +121,7 @@ pub fn oeffne(sock: &Path, wort: &str) -> Result<String, String> {
         uri: uri.clone(),
         new_window: false,
     };
+    let start = start.signed(&c);
     let r = c.call(&start, WARTEN).map_err(fehler)?;
     Ok(format!(
         "geoeffnet: {app} {} ({}, pid {}, offen {})\n",

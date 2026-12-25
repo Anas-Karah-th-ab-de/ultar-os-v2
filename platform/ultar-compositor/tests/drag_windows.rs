@@ -36,6 +36,7 @@ fn two() -> Two {
     let mut a = Peer::hello_as(&mut comp, 20_001);
     let mut b = Peer::hello_as(&mut comp, 20_002);
     a.window(&mut comp, S.0, 0xff0000);
+    person_asks(&mut comp);
     b.window(&mut comp, S.0, 0x0000ff);
     // side by side: a press in one raises it over nothing of the other
     for (window, x) in comp.state.windows.iter_mut().zip([20, 660]) {

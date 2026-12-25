@@ -51,8 +51,9 @@ pub enum Effect {
     Dismiss(u64),
     /// All notifications were dismissed (their numbers).
     ClearNotes(Vec<u64>),
-    /// A notification's button: its number and action id (`notify.invoke`).
-    Invoke(u64, String),
+    /// A notification's button: its number, the action id (`notify.invoke`) and its sender,
+    /// which may open a window for it.
+    Invoke(u64, String, String),
     /// Restart the phone.
     Restart,
     /// Switch the phone off.

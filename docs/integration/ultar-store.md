@@ -110,7 +110,8 @@ buttons: "Update" installs the waiting updates without the window (`Watcher::upd
 "Update all" – deliverable, no runtime component – each through `launcher.install` with the catalogue's
 permissions, so the launcher verifies the package and asks in the system dialog where an update wants more
 rights, as for the window; a running app keeps its version until it ends), then "Apps updated"; what failed is
-announced again. "Later" puts the notification away, "Show" opens the Updates page. The notification "Apps
+announced again. "Later" puts the notification away, "Show" opens the Updates page (in front: the shell gives the
+window the sign of that press, `shell.sign`). The notification "Apps
 updated" keeps "Show" only. The phone shell shows a notification's buttons since then too
 (`platform/ultar-mobile`, `notify.invoke`).
 

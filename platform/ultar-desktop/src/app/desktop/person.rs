@@ -27,10 +27,11 @@ impl Link {
 impl DesktopApp {
     /// How often the loop looks at the bus when nothing else happens.
     pub(super) fn bus_poll(&self) -> Duration {
-        match self.shell.d.svc.power.front() {
+        let wait = match self.shell.d.svc.power.front() {
             Some(None) if self.shell.user.is_empty() => NOBODY_POLL,
             _ => BUS_POLL,
-        }
+        };
+        self.link.as_ref().map_or(wait, |link| link.door.rest(wait))
     }
 
     /// Who is in front, when this is not their shell (empty: nobody).

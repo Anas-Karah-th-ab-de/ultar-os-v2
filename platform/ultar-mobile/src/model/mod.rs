@@ -86,6 +86,8 @@ pub struct Note {
     pub id: u64,
     /// Identifier of the app it came from.
     pub app: String,
+    /// Bus identity of its sender (set by the notification service).
+    pub sender: String,
     /// The title (as the app sent it).
     pub title: String,
     /// The text.
@@ -126,6 +128,9 @@ pub struct Window {
     pub minimized: bool,
     /// Has the keyboard (the app in front).
     pub focused: bool,
+    /// It opened behind the app in front and nobody has turned to it yet: the bar's "recent
+    /// apps" is marked.
+    pub waiting: bool,
 }
 
 /// The apps on the home screen.
@@ -368,6 +373,11 @@ impl Mobile {
             .find(|w| w.focused && !w.minimized)
     }
 
+    /// A window waits behind the app in front.
+    pub fn window_waits(&self) -> bool {
+        self.windows.iter().any(|w| w.waiting)
+    }
+
     /// Removes one app from the recent apps.
     pub fn forget_recent(&mut self, id: &str) {
         self.recents.retain(|r| r != id);
@@ -476,6 +486,7 @@ mod tests {
             title: String::new(),
             minimized: false,
             focused: false,
+            waiting: false,
         };
         m.set_windows(vec![w(1, "a"), w(2, "b"), w(3, "a")]);
         assert_eq!(

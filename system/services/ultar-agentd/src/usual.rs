@@ -12,7 +12,7 @@ use crate::tools::{Call, Outcome};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use ultar_bus::messages::launcher::{AppStatus, List, Role, Start};
+use ultar_bus::messages::launcher::{AppStatus, List, Role};
 use ultar_bus::messages::shell_places::{AppPlace, Arrange, Places};
 
 /// Most names kept.
@@ -183,14 +183,7 @@ impl BusTools<'_> {
             if self.stop.load(std::sync::atomic::Ordering::SeqCst) {
                 return done(false, "stopped");
             }
-            let start = Start {
-                app: app.clone(),
-                role: Role::Ui,
-                activation_token: None,
-                uri: None,
-                new_window: false,
-            };
-            if self.client.call(&start, CALL_TIME).is_err() {
+            if !self.show(app, None) {
                 away.push(app.as_str());
             }
         }

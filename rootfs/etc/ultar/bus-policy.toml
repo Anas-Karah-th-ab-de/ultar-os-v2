@@ -619,6 +619,19 @@ call     = ["office.tools", "office.describe", "office.read", "office.change"]
 identity = "system.agentd"
 call     = ["shell.places", "shell.arrange"]
 
+# The sign of the person's own wish for a window (docs/integration/ultar-compositor.md): with it the
+# window comes to the front with the keyboard, without it it opens behind the one in use. The
+# shell vouches for who acts for a person: the helper after a request at this device, and the remote
+# control of the developer access (it acts as the shell, ultar-sshd `oeffne`). An app names the call in its
+# manifest and gets a sign only right after a press on its own notification – the shell checks.
+[[rule]]
+identity = "system.agentd"
+call     = ["shell.sign"]
+
+[[rule]]
+identity = "system.shell"
+call     = ["shell.sign"]
+
 # Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked
 # only while the person has switched voice control on), speaks through `audio.play` and hands
@@ -1006,7 +1019,7 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 identity  = "app.store"
 register  = ["store"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
-call      = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel",
+call      = ["launcher.list", "launcher.start", "shell.sign", "launcher.install", "launcher.install_cancel",
              "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
              "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",
              "foreign.runtime_state", "foreign.runtime_update"]
