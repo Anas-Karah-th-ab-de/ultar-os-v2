@@ -312,6 +312,7 @@ fn orders(prompt: &str, case: &Case) -> Vec<String> {
         .map(|a| {
             let value = match *a {
                 "number" => "+491510000009",
+                "device" => "desk",
                 "on" => "false",
                 "id" => "all",
                 "when" => "manual",
