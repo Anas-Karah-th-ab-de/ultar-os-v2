@@ -11,7 +11,7 @@ const POLICY: &str = r#"
 identity = "system.calendard"
 register = ["calendar"]
 publish = ["calendar.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"
@@ -29,6 +29,10 @@ call = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove"]
 [[rule]]
 identity = "app.other"
 call = []
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 const TODAY: Date = Date {
@@ -193,4 +197,19 @@ fn switch_people_and_refusals(world: &World, app: &Client, shell: &Client) {
         other.call(&Day { date: TODAY }, WAIT),
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
+}
+
+/// Nothing of a removed account stays (OFFEN-PLAN 1.6); the others keep their events.
+#[test]
+fn the_events_of_a_removed_account_are_deleted() {
+    let world = World::new("calendar-removed", POLICY, &["system.calendard"]);
+    let books = world.subdir("books");
+    let book = |name: &str| books.join(format!("{name}.cal"));
+    for name in ["anna", "bert"] {
+        std::fs::write(book(name), "x").unwrap();
+    }
+    let _daemon = start(&world);
+    world.accounts_removed(&["anna"]);
+    assert!(wait_until(WAIT, || !book("anna").exists()));
+    assert!(book("bert").exists());
 }

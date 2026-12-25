@@ -83,3 +83,16 @@ fn one_signature_at_a_time_and_a_yes_after_a_switch_signs_nothing() {
     assert_eq!(first.join().unwrap(), SignOutcome::Declined);
     assert!(files(&r.keys).is_empty(), "no key made for anybody");
 }
+
+/// Nobody can sign in the name of a removed account: its key is deleted (OFFEN-PLAN 1.6).
+#[test]
+fn the_key_of_a_removed_account_is_deleted() {
+    let rig = rig("docsign-removed", Duration::ZERO);
+    let key = |name: &str| rig.keys.join(format!("{name}.sign"));
+    for name in ["anas", "leila"] {
+        std::fs::write(key(name), "x").unwrap();
+    }
+    rig.world.accounts_removed(&["leila"]);
+    assert!(wait_until(WAIT, || !key("leila").exists()));
+    assert!(key("anas").exists());
+}

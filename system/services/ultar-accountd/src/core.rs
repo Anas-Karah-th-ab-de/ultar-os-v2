@@ -499,11 +499,11 @@ impl Accounts {
         result
     }
 
-    /// Who gets the files of a removed account: the administrator who is signed in (they asked
-    /// for it), else the first one.
-    fn heir(&self) -> Option<u32> {
+    /// Who gets the files of the removed account `uid`: the administrator who is signed in (they
+    /// asked for it), else the first one who stays.
+    fn heir(&self, uid: u32) -> Option<u32> {
         let users = &self.stored.as_ref().ok()?.users;
-        let mut managers = users.iter().filter(|u| self.manages(u));
+        let mut managers = users.iter().filter(|u| u.uid != uid && self.manages(u));
         let here = managers.clone().find(|u| self.session.as_ref() == Some(&u.name));
         here.or_else(|| managers.next()).map(|u| u.uid)
     }
@@ -513,7 +513,7 @@ impl Accounts {
     /// again goes on where it stopped.
     fn remove(&mut self, user: &str, data: RemoveData, ports: &Ports<'_>) -> Result<(), Refusal> {
         let (uid, name) = self.user(user).map(|u| (u.uid, u.display.clone()))?;
-        let heir = self.heir().filter(|heir| *heir != uid);
+        let heir = self.heir(uid);
         match ports.credentials.remove(user) {
             // A user the credential store forgot: only this file still names it.
             Ok(()) | Err(CredError::Unknown) => {}

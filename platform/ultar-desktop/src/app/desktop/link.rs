@@ -7,6 +7,7 @@ use crate::model::Desktop;
 use crate::ports::bus::BusPorts;
 use crate::ports::SettingsPort;
 use std::path::Path;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::devices::{Availability, Capabilities};
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerState;
@@ -51,6 +52,8 @@ pub struct Link {
     /// `shell.places` and `shell.arrange`: the windows' places for the helper.
     pub(super) door: super::places::Door,
     pub(super) person: Kept<ShellPerson>,
+    /// `account.removed`: whose things the shell deletes.
+    pub(super) removed: Option<TypedSubscription<RemovedAccounts>>,
 }
 
 impl Link {
@@ -64,6 +67,7 @@ impl Link {
             caps: client.subscribe::<Capabilities>().ok(),
             services: super::topics::ServiceTopics::subscribe(&client),
             door: super::places::Door::open(&client),
+            removed: client.subscribe().ok(),
             ports: BusPorts::new(client),
             shown: Kept::default(),
             person: Kept::default(),

@@ -3,13 +3,14 @@
 use crate::watch::{allowed, Added, Kept, Watches};
 use std::path::PathBuf;
 use std::time::Duration;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::folder_watch::{
     FolderAdded, Unwatch, Unwatched, Watch, Watching, SERVICE,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
-use ultar_svckit::person::{own_file, InFront};
+use ultar_svckit::person::{forget_removed, own_file, InFront};
 use ultar_svckit::store;
 use ultar_svckit::{Bus, Service};
 
@@ -85,12 +86,15 @@ impl Service for FolderWatch {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
 
     fn event(&mut self, event: RawEvent, _bus: &Bus<'_, Self>) {
+        if forget_removed(self.device.parent(), &event) {
+            return;
+        }
         if event.decode().is_ok_and(|state| self.front.follow(state)) {
             self.turn();
         }

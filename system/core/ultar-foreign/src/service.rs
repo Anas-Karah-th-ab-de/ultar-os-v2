@@ -8,6 +8,7 @@ use crate::jobs::{self, Ctx, Request};
 use crate::layout::{size_of, Layout};
 use crate::state::{AppRecord, State};
 use std::path::PathBuf;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::foreign::{
     Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom,
     InstallOutcome, InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
@@ -416,7 +417,7 @@ impl Service for ForeignService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {

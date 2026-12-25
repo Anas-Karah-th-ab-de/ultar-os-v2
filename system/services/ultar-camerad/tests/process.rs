@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras"]
 publish = ["sensor.camera"]
 
@@ -224,7 +224,7 @@ const NATIVE_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 publish = ["sensor.camera"]
 
@@ -466,7 +466,7 @@ const SWITCH_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras", "settings.get"]
 publish = ["sensor.camera"]
 

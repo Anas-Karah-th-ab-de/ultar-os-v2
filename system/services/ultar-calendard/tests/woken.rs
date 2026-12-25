@@ -20,7 +20,7 @@ register = ["init"]
 identity = "system.calendard"
 register = ["calendar"]
 publish = ["calendar.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"

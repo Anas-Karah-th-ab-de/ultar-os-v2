@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, AskVoice, Brain, Cancel, Cancelled, Card, CardState,
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
@@ -30,6 +31,7 @@ use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{Bus, Service};
 
 /// How often the helper looks whether a paired device lends a model.
@@ -450,6 +452,8 @@ impl Service for AgentService {
             LockStatus::TOPIC,
             // whose notes, flows and settings count
             SessionState::TOPIC,
+            // whose notes, flows and habits are deleted
+            RemovedAccounts::TOPIC,
             // events that start flows (5.10)
             Posted::TOPIC,
             VolumesState::TOPIC,
@@ -536,6 +540,8 @@ impl Service for AgentService {
             }
         } else if event.topic == SessionState::TOPIC {
             self.follow_person(&event, bus);
+        } else if forget_removed(self.front.dir.as_deref(), &event) {
+            // (nothing of theirs is in memory: they are not in front)
         } else if event.topic == LockStatus::TOPIC {
             self.follow_lock(&event);
             if !self.guard.session_open() {

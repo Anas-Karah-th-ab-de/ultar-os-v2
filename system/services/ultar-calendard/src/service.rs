@@ -2,6 +2,7 @@
 
 use crate::book::Book;
 use std::path::PathBuf;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::calendar::{
     Add, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Edit, Remove, SERVICE,
 };
@@ -98,7 +99,7 @@ impl Service for CalendarService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
@@ -149,7 +150,12 @@ impl Service for CalendarService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        if let Ok(state) = event.decode::<SessionState>() {
+        if let Some(names) = ultar_svckit::person::removed(&event) {
+            // (never the person in front: a signed-in account cannot be removed)
+            for name in names.iter().filter(|name| safe_name(name)) {
+                let _ = std::fs::remove_file(self.path(name));
+            }
+        } else if let Ok(state) = event.decode::<SessionState>() {
             self.switch_to(state.user, bus);
         }
     }

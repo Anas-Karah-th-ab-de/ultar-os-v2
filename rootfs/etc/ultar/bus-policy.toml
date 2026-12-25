@@ -23,7 +23,7 @@ identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report", "settings.write_state", "settings.person"]
 # session.state: the person in front – whose own values are in effect (OFFEN-PLAN 1.6).
-subscribe = ["devices.capabilities", "session.state"]
+subscribe = ["devices.capabilities", "session.state", "account.removed"]
 call      = ["sysdialog.authenticate"]
 
 # Device service: offers `devices` and publishes its two topics.
@@ -94,7 +94,7 @@ identity  = "system.shell"
 register  = ["shell"]
 publish   = ["shell.windows", "shell.person"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level", "net.join_hidden", "net.saved", "net.set_auto_connect"]
-subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales", "launcher.file_used"]
+subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "account.removed", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales", "launcher.file_used"]
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
@@ -449,7 +449,7 @@ call      = ["mesh.note_mirror"]
 identity  = "system.calendard"
 register  = ["calendar"]
 publish   = ["calendar.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 # Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
 # in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
@@ -459,7 +459,7 @@ subscribe = ["session.state"]
 identity  = "system.contactsd"
 register  = ["contacts"]
 publish   = ["contacts.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 # Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
@@ -469,7 +469,7 @@ subscribe = ["session.state"]
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
 
 # Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
@@ -522,7 +522,7 @@ register = ["audio"]
 publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "audio.level"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 # session.state: whose "always" counts for the microphone (OFFEN-PLAN 1.6)
-subscribe = ["settings.changed", "session.state"]
+subscribe = ["settings.changed", "session.state", "account.removed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
 # sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
 call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
@@ -602,7 +602,7 @@ identity  = "system.foreign"
 register  = ["foreign"]
 publish   = ["foreign.progress", "foreign.changed"]
 # session.state: whose answers about an Android app count (OFFEN-PLAN 1.6)
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 # camera.prepare: an Android app the person allowed the camera is about to use it (starts the
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
@@ -620,7 +620,7 @@ call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign
 [[rule]]
 identity  = "system.camerad"
 register  = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settings.get"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
@@ -740,7 +740,7 @@ identity  = "system.agentd"
 register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 # session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a)
-subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state",
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state", "account.removed",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
 call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
@@ -1011,7 +1011,7 @@ identity = "system.folderwatch"
 register = ["folders"]
 publish  = ["folders.added"]
 # whose folders lie there now
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "app.settings"

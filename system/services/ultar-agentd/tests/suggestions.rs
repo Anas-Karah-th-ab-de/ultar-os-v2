@@ -44,7 +44,7 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
     let who = [
         "system.agentd",
         "system.launcher",
-        "system.settings",
+        "system.settingsd",
         "system.shell",
         "system.lock",
     ];
@@ -64,7 +64,7 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
             });
         }
     });
-    world.serve("system.settings", "settings", move |request| {
+    world.serve("system.settingsd", "settings", move |request| {
         if let Ok(get) = request.decode::<Get>() {
             let set = get.key == ACT_KEY || (on && get.key == SUGGEST_KEY);
             let value = set.then_some(SettingValue::Flag(true));
@@ -88,7 +88,7 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
     Bench {
         cards: shell.subscribe().unwrap(),
         shell,
-        settings: world.client("system.settings"),
+        settings: world.client("system.settingsd"),
         started,
         counters: home.join("habits.json"),
         _daemon: world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args),

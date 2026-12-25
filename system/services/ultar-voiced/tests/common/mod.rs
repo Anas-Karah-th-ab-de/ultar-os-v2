@@ -31,7 +31,7 @@ call = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 identity = "system.audiod"
 register = ["audio"]
 publish = ["audio.state", "audio.mic", "audio.mic_state"]
-subscribe = ["settings.changed", "session.state"]
+subscribe = ["settings.changed", "session.state", "account.removed"]
 call = ["settings.get"]
 
 [[rule]]
