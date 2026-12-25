@@ -161,9 +161,11 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
     Gruppe endet, das beim Anhalten noch mindestens 60 s vor sich hatte (`groups/freeze.rs` `ALARM_MS`, `proc/alarms.rs`);
     kürzere Fristen sind Haushalt des Programms und wecken nicht. Der Starter behandelt das wie ankommende Daten (auch die Drossel).
     `setitimer`/`alarm` zählen nicht mit.
-  - Messung am Gerät: `tools/kern-test/geraet-schlaf.sh` (Stromaufnahme, Weckungen, Rechenzeit derselben Apps wach und
-    angehalten, ohne Handgriff), danach entscheidet der Inhaber über das Einschalten. Dabei auch ansehen: Signale an Stufe 1
-    in der angehaltenen Gruppe, Event-Socket als Nutzer 805, Wayland-Brücke und Compositor bei angehaltenem Programm.
+  - *Gemessen und entschieden:* G1, 25.12.2026, `tools/kern-test/geraet-schlaf.sh` mit sechs Apps im Hintergrund: 16 089 mW
+    wach, 15 981 mW angehalten (108 mW, 0,7 %), Rechenzeit der Apps 0,3 % → 0,0 %. Der Leichtschlaf bleibt deshalb ab Werk
+    aus (`[sleep] enabled = false`; Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar); für Geräte mit Akku
+    steht der Schalter bereit. Vor dem Einschalten dort ansehen: Signale an Stufe 1 in der angehaltenen Gruppe,
+    Event-Socket als Nutzer 805, Wayland-Brücke und Compositor bei angehaltenem Programm.
   - Bis zum Einschalten bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es wird nicht behauptet,
     dass Anrufe im Schlaf ankommen.
 - **Antippen einer Benachrichtigung (gebaut 24.12.2026):** eine Benachrichtigung eines Android-Programms trägt den Knopf
