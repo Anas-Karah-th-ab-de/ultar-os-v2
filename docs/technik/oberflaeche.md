@@ -49,6 +49,12 @@ nachahmen, bedienen oder mitlesen.
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
+- Ein Klick gilt dem, was beim Drücken dort stand. Baut eine App ihre Seite von selbst neu (Meldung eines Dienstes, Messwert, Ende einer
+  Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
+  hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
+  Namen, nie ihren Platz in der Liste. `static_checks.py` (Teil `hold`) meldet eine App, die nicht wartet.
+- Menüs der Hülle (Beenden, Auswerfen, Papierkorb) folgen ihrer Sache, wenn sich die Liste ändert, und schließen mit ihr. Verlässt eine
+  Systemfrage den Bildschirm, nimmt die nächste 500 ms lang keinen Klick an: ein Doppelklick beantwortet nur eine Frage.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.

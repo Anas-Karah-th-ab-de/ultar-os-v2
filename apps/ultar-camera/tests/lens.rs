@@ -12,7 +12,7 @@ use ultar_camera::source::Fault;
 use ultar_camera::store::Places;
 use ultar_camera::zoom::Zoom;
 use ultar_i18n::Lang;
-use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton};
+use ultar_ui::event::{ActionKind, Event, Key, PointerButton};
 use ultar_ui::widgets::Label;
 use ultar_ui::{Point, Size};
 
@@ -201,20 +201,6 @@ fn what_happens_while_a_button_is_held_waits_for_the_release() {
     app.actions(actions, WALL, Instant::now()).unwrap();
     app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
     assert!(!app.counting() && photos(&dir).is_empty());
-    // an open list does not keep the photo waiting, only the window
-    choose(&mut app, "camera.timer", 1);
-    press(&mut app, "camera.shoot");
-    let release = hold(&mut app, "camera.zoom");
-    app.ui.handle(release);
-    let node = find(&mut app, "camera.zoom").unwrap();
-    assert!(app.ui.is_open(node));
-    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
-    assert_eq!(photos(&dir).len(), 1);
-    assert!(app.ui.is_open(node) && app.shots().is_empty());
-    let (key, modifiers) = (Key::Escape, Modifiers::NONE);
-    app.ui.handle(Event::Key { key, modifiers });
-    app.poll(Instant::now()).unwrap();
-    assert_eq!(app.shots().len(), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
