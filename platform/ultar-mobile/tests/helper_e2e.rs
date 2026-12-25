@@ -23,7 +23,7 @@ use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButt
 use ultar_mobile::click::Click;
 use ultar_mobile::model::Screen;
 use ultar_mobile::program::{shell::ShellProgram, Options};
-use ultar_surface::proto::Rights;
+use ultar_surface::proto::{Rights, Role};
 use ultar_ui::geom::Point;
 use ultar_ui::tokens::ColorRole;
 
@@ -190,17 +190,20 @@ impl World {
         self.seen.lock().unwrap().clone()
     }
 
-    /// Waits until the figure is on the screen – not only decided – and says where.
-    fn figure(&mut self) -> Point {
-        let shown = |c: &Compositor, at: Point| {
-            c.state.scene().iter().any(|placed| {
-                let (r, x, y) = (placed.content, at.x as i32, at.y as i32);
-                let on = (r.x..r.max_x()).contains(&x) && (r.y..r.max_y()).contains(&y);
-                on && r.w < W as i32 / 2 && r.h < H as i32 / 2
-            })
+    /// Waits until what `at` names is on the screen – not only decided: a tap there reaches it,
+    /// not the home screen behind – and says where.
+    fn there(&mut self, what: &str, at: impl Fn(&Seen) -> Option<Point>) -> Point {
+        let reached = |c: &Compositor, at: Point| {
+            let hit = c.state.hit_test(at.x.into(), at.y.into());
+            let role = hit.and_then(|(key, ..)| Some(c.state.surface(key)?.role));
+            matches!(role, Some(Role::Popup { .. }))
         };
-        let seen = self.until("the figure", |c, s| s.figure.is_some_and(|at| shown(c, at)));
-        seen.figure.unwrap()
+        let seen = self.until(what, |c, s| at(s).is_some_and(|p| reached(c, p)));
+        at(&seen).unwrap()
+    }
+
+    fn figure(&mut self) -> Point {
+        self.there("the figure", |s| s.figure)
     }
 
     /// The next word the helper gets.
@@ -300,10 +303,9 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
     w.tap(at);
     let seen = w.until("the page", |_, s| s.screen == Some(Screen::Helper));
     assert_eq!(seen.figure, None, "the open page stands in its place");
-    // built and laid out: before that every node is at the edge
-    let laid = |_: &Compositor, s: &Seen| s.send.is_some_and(|at| at.x > 0.0);
-    let send = w.until("the field", laid).send.unwrap();
-    w.tap(Point::new(120.0, send.y));
+    let field = |s: &Seen| Some(Point::new(120.0, s.send.filter(|at| at.x > 0.0)?.y));
+    let field = w.there("the field", field);
+    w.tap(field);
     for code in &MUTE[..4] {
         w.key(*code);
     }
@@ -354,10 +356,14 @@ fn the_figure_stays_where_it_was_put_and_a_proposal_is_answered() {
     assert!(kept.trim().split(' ').count() == 2, "{kept}");
     let text = Text::key("agent.suggest.mute").with(TextArg::Verbatim("true".into()));
     w.helper.publish(&Suggestion { id: 9, text }).unwrap();
-    let laid = |_: &Compositor, s: &Seen| s.proposal.is_some_and(|at| at.x > 0.0);
-    let at = w.until("the proposal", laid).proposal;
+    // (above the navigation bar: below it there was no surface to hit)
+    let seen = w.until("the proposal", |c, s| {
+        s.proposal
+            .is_some_and(|at| at.x > 0.0 && c.state.hit_test(at.x.into(), at.y.into()).is_some())
+    });
+    w.pump(300);
     w.picture("e2e-proposal.png");
-    w.tap(at.unwrap());
+    w.tap(seen.proposal.unwrap());
     assert_eq!(w.asked(), "9 true");
     w.until("the proposal gone", |_, s| s.proposal.is_none());
 }

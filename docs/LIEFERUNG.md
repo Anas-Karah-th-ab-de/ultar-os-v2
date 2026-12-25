@@ -1,6 +1,6 @@
 # Lieferung und Betrieb
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Verantwortliche für Releases, Betrieb und Schlüssel
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Verantwortliche für Releases, Betrieb und Schlüssel
 
 ## Der Weg einer Lieferung
 
@@ -36,14 +36,21 @@ Kanäle: `preview`, `beta`, `stable`, `lts`.
 
 ## Ablauf: eine Version ausliefern
 
-1. Version setzen: `python3 tools/release/versionen.py --set X.Y.Z`, Pull Request, grün zusammenführen.
-2. In GitHub Actions den Workflow „Delivery“ auf `main` mit Art und Kanal starten.
-3. Freigeben. Verlangt der Signierdienst eine Freigabe (`SIGN_MIN=1`), prüft und unterschreibt der Inhaber mit
+1. Proben: `python3 tools/release/trockenlauf.py` fährt alle Schritte mit Wegwerfschlüsseln und veröffentlicht nichts. Letzte Zeile:
+   `TROCKENLAUF: ALLES OK`.
+2. Version setzen: `python3 tools/release/versionen.py --set X.Y.Z`, Pull Request, grün zusammenführen.
+3. Prüfen, ob dieser Stand hinausdarf: `python3 tools/release/release-tor.py stand`.
+4. Version markieren: Tag `vX.Y.Z-rcN` für einen Versuch, `vX.Y.Z` für die fertige Version. Den genauen Befehl druckt der Trockenlauf.
+   Der Workflow „Release“ baut daraus die Version mit allen Artefakten.
+5. In GitHub Actions den Workflow „Delivery“ auf `main` mit Art und Kanal starten. Er nennt vor dem Signieren jede offene Lizenzpflicht
+   (`tools/release/lizenzpflichten.py`).
+6. Freigeben. Verlangt der Signierdienst eine Freigabe (`SIGN_MIN=1`), prüft und unterschreibt der Inhaber mit
    `tools/release/freigabe-geben.sh <lauf>`. In der Testphase war `SIGN_MIN=0` eingestellt; für den Betrieb muss es 1 sein.
-4. Ergebnis herunterladen und prüfen: `python3 tools/release/pruefe-lieferung.py <ordner> --signierer ultar-allowed-signers --fingerabdruck SHA256:…`
-5. Am Referenzgerät installieren und aktualisieren, Ergebnis in [STAND.md](STAND.md) eintragen.
+7. Ergebnis herunterladen und prüfen: `python3 tools/release/pruefe-lieferung.py <ordner> --signierer ultar-allowed-signers --fingerabdruck SHA256:…`
+8. Am Referenzgerät installieren und aktualisieren, Ergebnis in [STAND.md](STAND.md) eintragen.
 
-Eine Version mit vollständigen Artefakten (Tag `vX.Y.Z`) baut `release.yml`. Dieser Weg ist bisher nur trocken durchlaufen.
+Bleibt ein Schritt rot, ist nichts veröffentlicht. Die Schritte 4 bis 6 und 8 kann nur der Inhaber. Bis zum Tag ist der Weg geprobt (Linux,
+24. und 25.12.2026); ein echter Tag steht aus (OFFEN-PLAN 7.29), ebenso die Entscheidung zu acht Lizenzpflichten (OFFEN-PLAN 7.34).
 
 ## Ablauf: etwas zurückrufen
 
@@ -82,4 +89,5 @@ Konto, Store und Updates bedient `server/ultraos-server` hinter einem Webserver.
 | monatlich | Sicherung zurückspielen und prüfen, Zertifikate |
 | vor dem 30.06.2027 | `security.txt` erneuern (`SECURITY_TXT_EXPIRES` in `tools/release/site-src/pages.py`) |
 
-Sicherung, Überwachung und Lasttest sind noch nicht eingerichtet oder belegt (OFFEN-PLAN 7.9).
+Sicherung, Überwachung, Lasttest und das Ausrollen mit einem Befehl sind gebaut und unter Linux geprüft (24.12.2026), auf dem Server aber noch
+nicht eingerichtet (OFFEN-PLAN 7.9).

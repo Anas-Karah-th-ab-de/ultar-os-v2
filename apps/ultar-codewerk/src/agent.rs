@@ -51,6 +51,7 @@ fn code_tool(place: &Place, tool: &str, a: &Args) -> Result<String, String> {
     let dir = project_dir(place, a.get("project"))?;
     let rust = Toolchain {
         root: place.rust.clone(),
+        cell: place.cell.clone(),
     };
     let data = place.data.clone();
     match tool {

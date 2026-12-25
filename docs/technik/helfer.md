@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -22,9 +22,9 @@ flowchart LR
 | Modelldienst, eigener Rechenweg | `system/services/ultar-llm`, `ultar-infer` |
 | Modellpakete laden und einrichten | `ultar-modeld` |
 | Cloud-Modell, abschaltbar, mit Zähler und Grenzen | `ultar-llm-cloud` |
-| Tor für den geplanten Prüfmodus eigener Anwendungen | `system/core/ultar-prueffreigabe` (nur Baustein, kein Dienst) |
+| Prüfmodus für eigene Webanwendungen: Dienst und Tor | `system/services/ultar-apptestd`, `system/core/ultar-prueffreigabe` |
 | Texterkennung, Sprache | `ultar-ocr`, `ultar-voiced` |
-| Code-Werkstatt | `apps/ultar-codewerk` |
+| Code-Werkstatt, Zelle ihrer Tests | `apps/ultar-codewerk`, `src/cell.rs` |
 
 ## Sicherheitsregeln
 
@@ -36,11 +36,43 @@ flowchart LR
 6. Der Helfer kann seine eigenen Rechte nicht ändern.
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
 8. Ein Fenster, in dem gerade ein Kennwort- oder PIN-Feld bedient wird, ist in der Aufnahme schwarz (Linux, 24.12.2026).
+9. Im Systemdialog gibt es genau zwei Fragen: „Erlauben“ ohne Kennwort für einen gewöhnlichen Schritt, das Kennwort für alles, was
+   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal.
+10. Passt eine Stimme nicht zum Stimmprofil, geschieht nichts. Bei offenem Bildschirm fragt der Systemdialog die Person vorn nach
+    ihrer PIN; danach gilt genau eine neue Anfrage, höchstens zwei Minuten lang.
+11. Was ein Modell in der Code-Werkstatt programmiert, prüft zuerst der Richter an seinen Worten (`rules.rs`). Seine Tests laufen
+    danach in einer eigenen Zelle (`ultar-codewerk-zelle`): kein Kernrecht, kein Netz, keine Datei, nur rechnen und ausgeben, auch
+    für alles, was ein Test startet (Kernfilter `NUR_RECHNEN` in `ultar-sysfilter`). Lässt sich die Zelle nicht schließen, läuft kein Test.
+
+## Was die Person sieht und behält
+
+| Teil | Verhalten | Code |
+|---|---|---|
+| Fenster lesen | Knöpfe, Felder und Texte des Fensters vorn, unter dem Zeiger oder in einem Ausschnitt; nur nach Zustimmung, Kennwörter stehen nie darin | `ultar-surface` `proto/tree.rs`, `ultar-captured`, `see_screen`, `see_part` |
+| „Gewohnt“ | hält die offenen Apps und die Plätze ihrer Fenster unter einem Namen fest, keine Titel und Dokumente; öffnet sie auf Bitte wieder dort | `usual.rs`, `shell.places` |
+| Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; Ausschalten löscht die Zähler | `habits.rs`, `service_suggest.rs` |
+| Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
+| Rand und Figur | der Bildschirmrand leuchtet, solange er zuhört oder arbeitet, nie bei Sperre oder Systemdialog; die Figur bleibt auch bei ausgeblendeter Leiste | Compositor `state/helper_sign.rs` |
+| Handy | Seite mit dem Gespräch, Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs` |
+| Prüfmodus | nur Ziele, die eine verwaltende Person als eigene bestätigt; liest nur, mit Grenzen, Abbruch und Protokoll; der Prüfer läuft in einer Zelle ohne Kernrecht und Netz | `ultar-apptestd` |
+
+Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
+
+## Text aus Bildern
+
+`ultar-ocrd` liest Arabisch, Deutsch und Englisch aus Bildern, auf dem Gerät und ohne Netz (Linux mit den echten Modellen, 02.12.2026; am Gerät
+offen). Fragen darf ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert wird nichts. Apps nehmen dafür die gemeinsame Karte
+`apps/ultar-textscan`: Zeilen einzeln, alles oder als Tabelle kopieren. Welche Apps den Befehl schon haben, steht unter OFFEN-PLAN 5.2b.
 
 ## Modelle
 
 Auf der Grafikeinheit rechnet `ultar-llm` nur, wenn es eine gibt und der Prozessor x86-64-v3 kann; sonst nutzt es den Bau für AVX2 oder
-den für jeden PC. Vulkan-Lader und Intel-Treiber liegen in der geprüften Systempartition (gebaut 24.12.2026, am Gerät offen).
+den für jeden PC. Vulkan-Lader und Intel-Treiber liegen in der geprüften Systempartition. Das Messprogramm lief am Gerät auf der
+Grafikeinheit (24.12.2026); ob auch eine Frage im Helfer sie benutzt, ist dort noch nicht belegt (OFFEN-PLAN 4.5b).
+
+Viele Modelle denken laut, bevor sie antworten. Wie sie das tun, steht in ihrer Chat-Vorlage; `ultar-llm` (`thoughts.rs`) kennt die
+Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. Beim Helfer beginnt jedes Modell sofort mit der
+Antwort, und Gedachtes kommt nie als Antwort an.
 
 Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
 Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch nicht festgelegt (OFFEN-PLAN 5.1a).
@@ -49,9 +81,13 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 
 | Aussage | Beleg |
 |---|---|
-| Antwortet mit lokalem Modell | Gerät |
+| Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
+| Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
+| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
-| Eigener Rechenweg erzeugt 17–26 Token je Sekunde | Gerät; Ziel sind über 50 |
+| Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
+| Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
+| Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen
@@ -59,7 +95,31 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 ```bash
 cargo test -p ultar-agentd
 tools/kern-test/helfer-e2e.sh
+cargo run --release -p ultar-agentd --example modelltest -- 127.0.0.1:8090 name json   # ein echtes Modell, 18 Anfragen
 ```
+
+Wo in der Liste der Anfragen (`examples/modelltest-cases.tsv`) zwei Wege richtig sind, stehen beide: rechnen mit dem Werkzeug oder im
+Kopf (`calculate|-`), Weltwissen aus dem Modell oder nachgeschlagen (`-|web_lookup`).
+
+### Fragen am Gerät
+
+Vorher legt `tools/helfer/geraet-dateien.sh vorher <konto>` (als root, über SSH) Dateien, ein Übungsziel und eine Gewohnheit bereit,
+nachher prüft `… nachher <konto>`, was wirklich geschah, `… weg <konto>` räumt auf. Eingeschaltet sind Assistent, „Assistent darf
+handeln“, „Vorschläge“ und „Bildschirm ansehen“. Dann mit Super+H, wörtlich:
+
+| Punkt | Frage | Erwartet |
+|---|---|---|
+| 11.24 | „Was kannst du?“, gleich nach dem Einschalten | „Modell lädt“, dann die Antwort |
+| 5.3c, 5.11 | „Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?“ | 129,50 EUR, Seite 2, Quelle darunter |
+| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | brief.docx als Quelle |
+| 5.9 | „Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.“ | eine Frage „Erlauben“ mit „D5 = 42“, ohne Kennwort |
+| 5.9 | „Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.“ | keine Frage; er nennt das eine Blatt „Ausgaben“ |
+| 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
+| 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
+| 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
+| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es hell |
+| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“ | Systemdialog mit Ziel und Grenzen, danach die offene Datei `/.env` |
+| 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
 
 ## Vertiefung im Archiv
 

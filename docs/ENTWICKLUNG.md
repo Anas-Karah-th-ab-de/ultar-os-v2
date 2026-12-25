@@ -1,6 +1,6 @@
 # Entwicklung
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Menschen wie KI-Agenten
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Menschen wie KI-Agenten
 
 ## In zehn Minuten arbeitsfähig
 
@@ -59,17 +59,20 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
 | `test` | Clippy, Tests, Sprachkataloge |
+| `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
 | `vmware-input` | Abbild mit nachgebildeter Eingabe bedienen |
 | `apps-kern` | jede System-App auf dem Ultar-Kern |
 | `design-conformance` | Umsetzung gegen Entwürfe |
 | `supply-chain`, `sign-chain-staging` | Lizenzen, Meldungen, SBOM; Signierkette mit Wegwerfschlüsseln |
+| `static-aarch64` | statischer Bau für ARM |
 | `reproducible`, `reproducible-image` | bitgleiche Bauten |
 | `fuzz` | Zufallseingaben gegen Parser |
 
-Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `ui-budgets.yml` (Bildzeiten), `vergleich.yml` (gleicher Angriff auf
-Ultar und Ubuntu), `deliver.yml` und `release.yml` ([LIEFERUNG.md](LIEFERUNG.md)).
+Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `gegenprobe.yml` (sonntags: jedes Tor des Kerns muss auf einen
+eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Bildzeiten),
+`vergleich.yml` (gleicher Angriff auf Ultar und Ubuntu), `deliver.yml` und `release.yml` ([LIEFERUNG.md](LIEFERUNG.md)).
 
 Wird die CI rot: zuerst das Protokoll des Jobs lesen, dann den Test lokal mit demselben Skript wiederholen. Scheitert schon „checkout“,
 liegen Reste eines abgebrochenen Laufs auf dem eigenen Läufer.

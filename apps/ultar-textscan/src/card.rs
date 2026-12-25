@@ -151,7 +151,10 @@ impl Card {
             .main(MainAlign::End)
             .cross(CrossAlign::Center);
         let row = ui.add(parent, row)?;
-        let again = matches!(self.scan.state(), State::Failed(TextError::Busy | TextError::Failed));
+        let again = matches!(
+            self.scan.state(),
+            State::Failed(TextError::Busy | TextError::Failed)
+        );
         let mut buttons = vec![(Press::Close, "textscan.close", ButtonVariant::Plain)];
         if again {
             buttons.push((Press::Again, "textscan.again", ButtonVariant::Primary));

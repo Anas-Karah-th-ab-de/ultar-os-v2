@@ -3,7 +3,8 @@
 //!
 //! * [`project`] lays out a code project from the template; [`files`] reads and writes its
 //!   sources, each write judged by [`rules`]; [`bau`] builds and tests it with the toolchain of
-//!   the package, offline, and puts the program into the payload the App-Builder packs.
+//!   the package, offline, and puts the program into the payload the App-Builder packs; a test
+//!   program runs in a cell of its own ([`cell`]) that reaches no file of the person.
 //! * [`pe`] / [`pe_res`] read a Windows program without running it; [`rebuild`] keeps the
 //!   rebuild order (map, description, build plan, comparisons); [`compare`] decides whether an
 //!   output of the rebuild equals the original's.
@@ -18,6 +19,7 @@
 pub mod agent;
 pub mod analyze;
 pub mod bau;
+pub mod cell;
 pub mod compare;
 pub mod files;
 pub mod pe;

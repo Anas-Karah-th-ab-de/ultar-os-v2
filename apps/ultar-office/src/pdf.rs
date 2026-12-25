@@ -486,24 +486,36 @@ mod tests {
         // viele Programme verschieben und verkleinern zuerst das Blatt (cm) und schreiben dann
         let moved = format!("q 0.5 0 0 0.5 30 40 cm {text} Q");
         let moved = page(&moved, "").page_words(0);
-        assert!(near(moved[0].x0, 40.0) && near(moved[0].y0, 90.0), "{moved:?}");
+        assert!(
+            near(moved[0].x0, 40.0) && near(moved[0].y0, 90.0),
+            "{moved:?}"
+        );
         assert!(near(moved[0].y1, 100.0), "{moved:?}");
         // ... oder zählen von oben (cm mit gespiegelter Höhe, die Schrift noch einmal gespiegelt)
         let down = "q 1 0 0 -1 0 300 cm BT /F1 20 Tf 1 0 0 -1 20 100 Tm (Wort) Tj ET Q";
         let down = page(down, "").page_words(0);
         assert_eq!(down[0].text, "Wort");
-        assert!(near(down[0].x0, 20.0) && near(down[0].y0, 200.0), "{down:?}");
+        assert!(
+            near(down[0].x0, 20.0) && near(down[0].y0, 200.0),
+            "{down:?}"
+        );
         // eine gedreht gezeigte Seite: das Wort läuft nach unten, sein Rahmen steht
         let turned = page(text, "/Rotate 90");
         assert_eq!(turned.page_size(0), (300.0, 200.0));
         let words = turned.page_words(0);
         assert_eq!(words[0].text, "Wort");
-        assert!(near(words[0].x0, 100.0) && near(words[0].x1, 120.0), "{words:?}");
+        assert!(
+            near(words[0].x0, 100.0) && near(words[0].x1, 120.0),
+            "{words:?}"
+        );
         assert!(near(words[0].y1, 180.0), "{words:?}");
         // die Schrift 20 auf 50 % gestaucht ist so hoch wie vorher
         let narrow = page("BT /F1 20 Tf 50 Tz 20 100 Td (Wort) Tj ET", "").page_words(0);
         assert!(near(narrow[0].y1, 120.0), "{narrow:?}");
-        assert!(near((narrow[0].x1 - 20.0) * 2.0, plain[0].x1 - 20.0), "{narrow:?}");
+        assert!(
+            near((narrow[0].x1 - 20.0) * 2.0, plain[0].x1 - 20.0),
+            "{narrow:?}"
+        );
     }
 
     #[test]

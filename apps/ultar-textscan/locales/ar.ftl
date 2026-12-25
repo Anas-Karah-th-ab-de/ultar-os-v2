@@ -1,4 +1,4 @@
-# النص من الصور: بطاقة التطبيقات (docs/integration/texterkennung.md)
+# النص من الصور: بطاقة التطبيقات (docs/technik/helfer.md)
 textscan.scan = مسح النص
 textscan.reading = جارٍ قراءة النص…
 textscan.found = {count ->

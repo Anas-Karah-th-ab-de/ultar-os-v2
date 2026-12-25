@@ -66,7 +66,11 @@ fn lines_are_copied_one_by_one_whole_and_as_a_table() {
     let mut ui = ui(Lang::De);
     let root = ui.root();
     let first = card.build(&mut ui, root, 240.0).unwrap();
-    assert_eq!(Some(first), card.node(Press::All), "Enter copies everything");
+    assert_eq!(
+        Some(first),
+        card.node(Press::All),
+        "Enter copies everything"
+    );
     let press = |ui: &mut Ui, card: &Card, press| {
         let node = card.node(press).unwrap();
         click(ui, card, node)
@@ -86,12 +90,26 @@ fn nothing_found_and_failures_are_said() {
     let texts = |ui: &mut Ui| -> Vec<String> {
         let tree = ui.a11y_tree();
         let names = tree.into_iter().filter_map(|n| n.name);
-        names.map(|n| n.resolve(ui.translator()).into_owned()).collect()
+        names
+            .map(|n| n.resolve(ui.translator()).into_owned())
+            .collect()
     };
     for (answer, want, again) in [
-        (Ok(Vec::new()), "In diesem Bild wurde kein Text gefunden.", false),
-        (Err(TextError::Busy), "Die Texterkennung ist beschäftigt. Gleich noch einmal versuchen.", true),
-        (Err(TextError::NoModels), "Die Erkennungsmodelle sind nicht installiert.", false),
+        (
+            Ok(Vec::new()),
+            "In diesem Bild wurde kein Text gefunden.",
+            false,
+        ),
+        (
+            Err(TextError::Busy),
+            "Die Texterkennung ist beschäftigt. Gleich noch einmal versuchen.",
+            true,
+        ),
+        (
+            Err(TextError::NoModels),
+            "Die Erkennungsmodelle sind nicht installiert.",
+            false,
+        ),
     ] {
         let mut card = card(answer);
         let mut ui = ui(Lang::De);
@@ -124,7 +142,9 @@ fn the_card_is_drawn_in_arabic_german_and_english() {
     for (lang, name) in [(Lang::Ar, "ar"), (Lang::De, "de"), (Lang::En, "en")] {
         let texts = if lang == Lang::Ar { arabic } else { latin };
         let lines = texts.iter().enumerate();
-        let lines = lines.map(|(i, t)| line(t, 10, 10 + 30 * i as u32)).collect();
+        let lines = lines
+            .map(|(i, t)| line(t, 10, 10 + 30 * i as u32))
+            .collect();
         let mut card = card(Ok(lines));
         let mut ui = ui(lang);
         let root = ui.root();
