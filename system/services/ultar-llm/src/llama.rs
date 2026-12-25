@@ -18,12 +18,15 @@ use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
 use llama_cpp_2::vocab::LlamaVocab;
 use std::num::NonZeroU32;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
 static BACKEND: OnceLock<LlamaBackend> = OnceLock::new();
+/// Nur einer richtet llama.cpp ein: Dem Zweiten, der es zugleich versucht, meldet es einen Fehler.
+static SETUP: Mutex<()> = Mutex::new(());
 
 fn backend() -> Result<&'static LlamaBackend, String> {
+    let _alone = SETUP.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(b) = BACKEND.get() {
         return Ok(b);
     }
