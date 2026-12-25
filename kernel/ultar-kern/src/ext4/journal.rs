@@ -417,11 +417,16 @@ impl Ext4 {
             let commit_at = l.place(l.sup.after(l.head, need - 1), 1).ok_or(WRITE_FAILED)?;
             (body, commit, body_at, commit_at[0].0)
         };
+        // Nothing counts on what is written here before the flush after it: a transaction without its commit block is
+        // none, and neither is one whose commit block nobody waited for. So on a partition with checksums per sector
+        // both go out without a flush of its own each time ([`crate::driver::write_new`]; until 25.12.2026 a file with
+        // `fsync` cost four flushes there instead of two), and the next start reads a torn end as the end.
         self.write_runs_at(&body_at, &body)?;
         // body and data first; this also makes the changes before this one durable
         self.flush_disk()?;
         self.durable();
-        wr(self.disk, self.lba(commit_at, 1).ok_or(WRITE_FAILED)?, &commit[..512]).ok_or(WRITE_FAILED)?;
+        let commit_at = self.lba(commit_at, 1).ok_or(WRITE_FAILED)?;
+        super::wr_with(crate::driver::write_new, self.disk, commit_at, &commit[..512]).ok_or(WRITE_FAILED)?;
         self.committed(need)
     }
 
@@ -451,13 +456,15 @@ impl Ext4 {
         Ok(())
     }
 
+    /// Puts `data` into the journal's blocks `runs`: nothing on the disk names them yet.
     fn write_runs_at(&self, runs: &[(u64, u64)], data: &[u8]) -> WResult<()> {
         let mut at = 0;
         for &(start, len) in runs {
             let bytes = &data[at..at + (len * self.bs) as usize];
             for (k, part) in bytes.chunks(PIECE).enumerate() {
                 let b = start + (k * PIECE) as u64 / self.bs;
-                wr(self.disk, self.lba(b, part.len() as u64 / self.bs).ok_or(WRITE_FAILED)?, part).ok_or(WRITE_FAILED)?;
+                let lba = self.lba(b, part.len() as u64 / self.bs).ok_or(WRITE_FAILED)?;
+                super::wr_with(crate::driver::write_new, self.disk, lba, part).ok_or(WRITE_FAILED)?;
             }
             at += bytes.len();
         }

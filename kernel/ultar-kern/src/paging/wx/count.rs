@@ -27,14 +27,14 @@ pub fn count() -> Count {
     let cur: u64;
     // SAFETY: reading CR3 has no side effect.
     unsafe { core::arch::asm!("mov {}, cr3", out(reg) cur) };
-    let kpti = crate::kpti::an();
-    // with KPTI the two views of an address space share an 8-KiB block (kernel view on the even
-    // page); without KPTI a top-level table may lie on any page
-    let cur = if kpti { cur & ADDR & !0x1000 } else { cur & ADDR };
+    // the two views of an address space that has one of its own share an 8-KiB block (kernel view on the even
+    // page); any other top-level table may lie on any page
+    let own = crate::percpu::me().sicht != 0;
+    let cur = if crate::kpti::an() || own { cur & ADDR & !0x1000 } else { cur & ADDR };
     let mut roots = [kernel, crate::kpti::vorlage(), 0, 0];
     if cur != kernel {
         roots[2] = cur;
-        roots[3] = if kpti { cur + 0x1000 } else { 0 };
+        roots[3] = if own { cur + 0x1000 } else { 0 };
     }
     crate::paging::guard::locked(|| {
         for r in roots.into_iter().filter(|&r| r != 0) {

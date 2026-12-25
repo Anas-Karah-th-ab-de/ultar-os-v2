@@ -289,6 +289,7 @@ int main(int argc, char **argv) {
     host_serve_cell();
     host_parallel_cells();
     neighbours();
+    watching();
     host_after_cell(mnt_before);
     say("ZELLTEST: %s\n", fails == 0 ? "ALLES OK" : "FEHLER");
     return fails != 0;

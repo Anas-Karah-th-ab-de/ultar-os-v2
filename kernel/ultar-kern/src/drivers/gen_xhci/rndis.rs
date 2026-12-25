@@ -14,7 +14,7 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::net_common::{rd32, wr32, InEp, RX_MAX, TD};
+use super::net_common::{controllers, rd32, wr32, InEp, RX_MAX, TD};
 use super::{w32, Desc, Hc};
 use crate::driver::{NetDev, Result, NET};
 
@@ -60,6 +60,8 @@ struct RndisHandle {
     out_dci: u32,
     mac: [u8; 6],
     tx: u64,
+    /// Der letzte Rahmen wartet auf den Controller.
+    full: bool,
 }
 
 const TX: usize = 2048;
@@ -88,19 +90,21 @@ impl NetDev for RndisHandle {
         }
         // SAFETY: tx ist eine ≥ TX Byte große, identisch abgebildete Seite.
         unsafe { core::ptr::copy_nonoverlapping(frame.as_ptr(), (self.tx + 44) as *mut u8, n) };
-        let mut hcs = super::HC.lock();
+        let hcs = controllers();
+        self.full = hcs.is_none();
+        let mut hcs = hcs.ok_or("USB-Controller belegt")?;
         let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
         hc.transfer(self.slot, self.out_dci, self.tx, 44 + n, 100).ok_or("USB-Senden fehlgeschlagen")?;
         Ok(())
     }
+    fn tx_full(&self) -> bool {
+        self.full
+    }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         // IN-Türklingel läuten und pumpen, damit fertige Bulk-IN-Übertragungen in die Warteschlange kommen.
-        {
-            let mut hcs = super::HC.lock();
-            if let Some(hc) = hcs.iter_mut().find(|h| h.index == self.hc_index) {
-                w32(hc.db + self.slot as u64 * 4, self.in_dci);
-                hc.pump();
-            }
+        if let Some(hc) = controllers().as_mut().and_then(|all| all.iter_mut().find(|h| h.index == self.hc_index)) {
+            w32(hc.db + self.slot as u64 * 4, self.in_dci);
+            hc.pump();
         }
         let mut list = NICS.lock();
         let nic = list.iter_mut().find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
@@ -264,7 +268,7 @@ pub(super) fn attach(
         mac[4],
         mac[5]
     );
-    nl.push(Box::new(RndisHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx }));
+    nl.push(Box::new(RndisHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx, full: false }));
     drop(nl);
     {
         let mut list = NICS.lock();
