@@ -159,14 +159,14 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));
     }
-    // nobody started the calendar service: the first call above woke it
-    wait("calendard woken by the call", || {
+    // nobody started the calendar service: the word about the session or the call above woke it
+    wait("calendard woken", || {
         crate::running(admin)
             .iter()
             .any(|(name, _, _)| name == "calendard")
             .then_some(())
     })?;
-    println!("DIENSTE: calendar event of the person in front (the call woke the calendar service)");
+    println!("DIENSTE: calendar event of the person in front, the calendar service was woken");
     Ok(())
 }
 
@@ -406,6 +406,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     crate::helper::all(run)?;
     crate::test_mode::all(run)?;
     crate::load::check(run)?;
+    crate::journal::check(run)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));

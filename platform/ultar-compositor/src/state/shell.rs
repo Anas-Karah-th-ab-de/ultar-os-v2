@@ -149,13 +149,16 @@ impl State {
     }
 
     /// A press on `hit` (None: on nothing): the shell keeps the keyboard
-    /// only while the user presses on its own surfaces.
+    /// only while the user presses on its own surfaces, or on the keys of the
+    /// on-screen keyboard, which types into them.
     pub(super) fn shell_press(&mut self, hit: Option<SurfaceKey>) {
         let Some(focus) = self.session.shell.focus else {
             return;
         };
+        let role = |k| self.surface(k).map(|s| s.role);
+        let typing = hit.and_then(role) == Some(Role::InputPanel);
         let own = hit.is_some_and(|k| k.client == focus.client && self.is_shell_surface(k));
-        if !own {
+        if !(own || typing) {
             self.drop_shell_focus();
         }
     }
@@ -380,6 +383,7 @@ impl State {
                     unresponsive: w.unresponsive,
                     output: self.window_output(w.frame).unwrap_or_default(),
                     workspace: w.place.workspace,
+                    waiting: w.place.waiting,
                 }
             })
             .collect()

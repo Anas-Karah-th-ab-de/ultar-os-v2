@@ -66,6 +66,6 @@ mod tests {
             ),
             ("mesh", "set_activity")
         );
-        assert_eq!(<SetActivity as Message>::VERSION, 1);
+        assert_eq!(<SetActivity as Message>::VERSION, 2);
     }
 }

@@ -139,7 +139,12 @@ fn actions(
         let hint = InfoBar::new(Tone::Warning, Label::key("mobile.signin.caps"));
         b.add(main, hint, Sizing::width(width))?;
     }
-    let submit = Button::new(Label::key("mobile.signin.submit")).variant(ButtonVariant::Primary);
+    // a session that is locked is unlocked; with nobody signed in somebody signs in
+    let submit = match s.owner {
+        Some(_) => "mobile.signin.submit",
+        None => "mobile.signin.enter",
+    };
+    let submit = Button::new(Label::key(submit)).variant(ButtonVariant::Primary);
     let submit = b.click(main, submit, Sizing::width(width), Click::Submit)?;
     b.ui.set_disabled(submit, busy)?;
     b.ui.set_loading(submit, s.busy())?;

@@ -9,6 +9,7 @@ declare -A RAUM=()          # Name (1–5, srv) → Prozess, der den Netzraum h�
 PIDS=()                     # alles, was am Ende endet
 RELAIS=/v1/verbund/relais
 SERVER=http://10.77.0.100:8080
+UEBERALL=10.79.0.1          # diese Adresse des Servers führt aus beiden Netzen zu ihm, wie eine öffentliche
 
 in_raum() { local r=$1; shift; nsenter -t "${RAUM[$r]}" -n "$@"; }
 # Für Dauerläufer im Hintergrund: ohne Zwischenschale, damit $! das Programm selbst ist und `kill -9` es trifft
@@ -35,6 +36,14 @@ netz_auf() {
   kabel 5 k5 e0 fern 10.78.0.5 && kabel srv ks1 e1 heim 10.77.0.100 && kabel srv ks2 e2 fern 10.78.0.100 || return 1
   # der Rundruf braucht einen Weg für 255.255.255.255
   for i in 1 2 3 4 5; do in_raum $i ip route add default dev e0; done
+  in_raum srv ip addr add $UEBERALL/32 dev lo
+}
+
+# Ein zweiter Anschluss ins fremde Netz, wie das Mobilfunknetz eines Telefons: er führt erst, wenn das Kabel ins
+# Heimnetz ab ist
+zweiter_weg() { # nummer
+  kabel "$1" "m$1" e1 fern "10.78.0.$1" && in_raum "$1" ip route add default dev e1 metric 500 \
+    && in_raum "$1" sysctl -qw net.ipv4.conf.all.ignore_routes_with_linkdown=1
 }
 
 # Leitung stören: 2 % verloren, 2 % verfälscht (die Prüfsumme rechnet der Empfänger auf veth nicht nach: kaputte Bytes

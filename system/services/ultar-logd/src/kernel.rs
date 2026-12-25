@@ -1,11 +1,12 @@
 //! The kernel log as a source.
 //!
 //! The Ultar kernel offers its log as a file that always shows the newest
-//! part of a ring buffer (64 KiB); there is no event interface. The log
-//! service therefore reads the file when it has a reason to (start,
-//! reload, a query) and [`KernelTail`] finds the lines that are new since
-//! the last read. Lines of the kernel are free text and are stored as the
-//! separate source `kernel`; only readers with `log.read_all` get them.
+//! part of a ring buffer (64 KiB) and says when it wrote into it (`POLLPRI`,
+//! `ultar_service::filewatch`). The log service reads the whole file then
+//! (also at the start, at a reload and before an administrator's query) and
+//! [`KernelTail`] finds the lines that are new since the last read. Lines of
+//! the kernel are free text and are stored as the separate source `kernel`;
+//! only readers with `log.read_all` get them.
 
 use std::collections::VecDeque;
 use std::io::Read;

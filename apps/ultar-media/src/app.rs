@@ -2,6 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
+pub use crate::app_state::Played;
 use crate::app_state::{Asking, Listing, Sound, Subs};
 use crate::continued::Going;
 use crate::files;
@@ -92,8 +93,20 @@ pub(crate) struct Seen {
     serial: u64,
     has_picture: bool,
     second: Option<u64>,
+    /// The file that ended last, until it is taken.
+    pub(crate) played: Option<Played>,
     /// Start of the subtitle line shown (`None`: none).
     pub(crate) cue: Option<Duration>,
+}
+
+impl Seen {
+    /// Nothing of a new file is shown yet; what the one before did is still to be said.
+    pub(crate) fn after(played: Option<Played>) -> Seen {
+        Seen {
+            played,
+            ..Seen::default()
+        }
+    }
 }
 
 /// The media player's window.
@@ -374,6 +387,11 @@ impl MediaApp {
         {
             let ended = status == Status::Ended && self.seen.status.is_some();
             if ended {
+                self.seen.played = Some(Played {
+                    time: player.position().0,
+                    pictures: serial,
+                    heard: player.heard(),
+                });
                 if let Some(next) = self.follows() {
                     if Some(&next) == self.place.as_ref() {
                         // "repeat this file": from the start, without opening it again
@@ -402,6 +420,11 @@ impl MediaApp {
         }
         let spoken = self.speak()?;
         Ok(self.tick()? || changed || spoken)
+    }
+
+    /// What the file that ended last did (once).
+    pub fn take_played(&mut self) -> Option<Played> {
+        self.seen.played.take()
     }
 
     /// Whether pictures are coming (the window then asks more often).

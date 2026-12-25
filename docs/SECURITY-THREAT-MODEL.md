@@ -86,6 +86,20 @@ ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
   Ordnerwächter (`ultar-folderwatch`, eigener Benutzer, liest nur Namen einer Ebene unterhalb der Bereiche, folgt keinem
   Verweis) meldet nur die Kennung des Ordners (`integration/ultar-folderwatch.md`); Ordner wählen und Abläufe ändern
   darf nur die Einstellungen-App (Bus-Regel), jede Änderung im Audit (`agent.audit.flow`).
+- **Fenster lesen (OFFEN-PLAN 5.2a; Stand 24.12.2026, Linux):** Knöpfe, Felder und Texte eines Fensters bekommt der Helfer
+  nur auf dem Weg der Bildschirmaufnahme: `assistant.see_screen` und ein Ja im Systemdialog für jede Frage, nie bei Sperre,
+  Inkognito, Sprache aus dem Raum oder Verbund. Kennwort- und PIN-Felder tragen nie Inhalt (schon die App lässt ihn weg),
+  Systemfenster kommen nicht vor, Apps aus Zellen (Windows, Android, Linux) sind als solche gezeichnet. Was darin steht, sind
+  Fremddaten: Danach ändert der Helfer nichts ohne Rückfrage.
+- **Ja ohne Kennwort (`sysdialog.consent`, Stand 24.12.2026, Linux):** Gewöhnliche Handlungen des Helfers (App öffnen, Datei
+  ändern) fragt der Systemdialog mit „Erlauben“ und „Ablehnen“; Verwaltersachen verlangen weiter das Kennwort. Beide Fragen
+  zeigen den genauen Inhalt, und die Freigabe gilt nur dafür, einmal, eine Minute. **Restrisiko:** wer am entsperrten Gerät
+  sitzt, kann erlauben.
+- **Prüfmodus für eigene Anwendungen (OFFEN-PLAN 5.16; Stand 25.12.2026, Linux):** `ultar-apptestd` geht nur zu Zielen, die ein
+  Verwalter im Systemdialog mit Namen, Adressen, Anschlüssen und Grenzen bestätigt hat, im Internet nur, wenn dort der Code der
+  Person liegt; jede Auflösung und Weiterleitung wird neu geprüft (DNS-Rebinding), jede Entscheidung vorher protokolliert. Die
+  Bytes von außen liest allein eine Zelle ohne Netz, Dateien und Kernrecht. **Restrisiko:** Im eigenen Netz bestätigt der
+  Verwalter selbst, dass ihm der Rechner gehört (`integration/ultar-prueffreigabe.md`).
 - **Rücknahme:** `agent.undo` nur für Änderungen mit bekanntem Gegenteil, nur im Arbeitsspeicher (30 min), nur wenn der
   Zustand noch so ist, wie der Helfer ihn hinterließ; der Rest steht im Audit als nicht umkehrbar.
 
@@ -108,6 +122,7 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 | Update, Lieferung | Fuzzer `verity`, `loader`; `ab-test.sh` (Stromausfall, Rückfall, Teil H: manipuliertes, fremd signiertes, älteres Bündel abgelehnt); `ultar-update`-Tests (`protection.rs`, `verify_failures.rs`); `sign-chain-staging.sh` | Wurzel = Online-Schlüssel bis zur Zeremonie (7.26 a, B32) |
 | Start, Schlüssel | `secureboot.sh` (auch dbx-Sperre und db-Rotation), `startbild-signatur.sh`, `seal-e2e.sh` (TIS und CRB, geordnetes Ende per `TPM2_Shutdown`), `panik-test.sh`; Secure Boot mit eigenen Schlüsseln am Beelink G1 (19.12.2026, `STAND.md` 1.1f) | Versiegelung und `TPM2_Shutdown` mit dem TPM des Geräts (7.26 c) |
 | Helfer-Agent | `ultar-agentd`-Tests (`grant.rs`, `injection.rs`), `ultar-settingsd`-Tests (keine Selbsterweiterung) | Täuschung der Person in den Worten des Modells (Restrisiko) |
+| Prüfmodus für eigene Anwendungen | `ultar-prueffreigabe` `tests/gate.rs`, `ultar-apptestd` (echte Zelle gegen ein Übungsziel mit fremden Antworten, Weiterleitungen, Riesenseiten), Schritt in `dienste-e2e.sh` | kein Fuzzer für HTTP- und Zertifikatsleser der Zelle; Lauf am Gerät (5.16) |
 | Entwicklerzugang SSH | `ssh-e2e.sh` | Vor-Anmelde-Teil von `russh` mit Rechten (Abschnitt 6) |
 | Fremd-Apps (Windows, Android, Linux) | `wine-kern.sh`, `foreign-e2e.sh`, `zell-netz-e2e.sh`, `launcher-e2e.sh` | – |
 | USB-Peripherie | `usb-treiber.sh`, `bt-e2e.sh`; Fuzzer `usb` (Deskriptoren, HID, Ströme in `ultar-usbtreiber`, `ultar-uac`, HID-Leser des Kerns – Linux 20.12.2026; fand N-11) | übrige Deskriptor-Leser des Kerntreibers `gen_xhci` (`parse_descs`, UVC, CDC-ECM `mac_string_index`, DisplayLink `identity`) hängen an der Hardware-Datei und sind nicht gefuzzt; am 20.12.2026 durchgesehen: jede Länge gegen den Rest des Deskriptors geprüft, Listen durch den 4-KiB-Puffer begrenzt; die gleichen Leser im Treiberprozess sind gefuzzt |

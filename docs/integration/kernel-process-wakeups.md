@@ -173,11 +173,30 @@ before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (a
 - A vfork child shares the parent's memory map bookkeeping only through the address space; `brk`/`mmap` calls of
   the child before `execve` (not done by posix_spawn) are not reflected in the parent's counters.
 - `ultar-devd` still wakes once a second when the kernel refuses its event socket (counter file fallback).
+- The parent hears of the end of a process (`SIGCHLD`, `wait4`, `waitid`) when its written files, its locks and the
+  descriptors it had on their way are closed (`Proc::ended`, `proc::bury`; since 2026-12-25): a lock file is free, a file
+  complete when `waitpid` returns. Before, a scheduler closed them some time after: with 16 cores the next program found
+  the lock of the dead one now and then (`spawntest`, 2000 rounds).
 - The time a thread waits for a processor is booked from the moment it becomes ready (woken, preempted, created;
   `Proc::make_ready` sets `ready_at`) until the scheduler takes it (`Acct::delay`, `/proc/<pid>/schedstat` field 2);
   `wait4` gives the taken child's `rusage` (times, `ru_maxrss` – the most resident memory seen when a thread left a
   processor and at the end –, context switches). A change of `p.state` to ready that does not go through
   `make_ready` is not counted (all present ones do).
+
+### Files the kernel makes, and its log
+
+Files below `/proc`, `/sys` and the tree of the groups are made when somebody asks (`ofile/made.rs`). Since 2026-12-25 every
+`open` has bytes of its own moment, and a read from the start (`lseek` to 0, `pread` at 0) makes them anew, as on Linux –
+`top`, `vmstat` and `free` keep `/proc/stat` and `/proc/meminfo` open and read them from the start every second.
+`/proc/self` is whoever opened the file, also when a child reads the descriptor. Before, all opens of such a file shared
+the bytes of whoever had it open first, as stored files do, and they never changed: two programs that read
+`/proc/self/status` at the same time both got the first one's – also a cell that of another.
+
+The kernel's log can be waited for: `poll` (`select`, `epoll`) with `POLLPRI` on `/proc/ultar/protokoll` ends when a line
+was written since the file was opened or last read from the start (`Key::LOG`, moved by `klog::record` at every line end;
+counted as `protokoll` in `/proc/ultar/gruppen`). `ultar-logd` waits that way (`ultar-service-logd.md`).
+
+Test: `fdtest`, part 11 (`user/fdtest-gemacht.c`; everything but the log also runs on Linux and gives the same answers).
 
 ## Verification
 

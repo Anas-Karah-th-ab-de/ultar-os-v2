@@ -1,15 +1,27 @@
-//! The desktop background (the system picture "ultar-noir" of `appearance.wallpaper.*`):
-//! the ground of the theme with the company logo of KM Code Craft in the middle of the work
-//! area, quiet, so it never competes with the windows above it (docs/BRAND.md §4), the icons
-//! over it (`view::desk`) and the system display in the opposite corner (`view::metrics`).
+//! The desktop background (`appearance.wallpaper.*`): the system's picture "ultar-noir" – the
+//! ground of the theme, quiet, so it never competes with the windows above it (docs/BRAND.md
+//! §4) – or the person's own (`model::wallpaper`); the icons over it (`view::desk`) and the
+//! system display in the opposite corner (`view::metrics`).
 
 use super::{new_ui, Look, View};
 use crate::model::{Desktop, Shape};
+use std::rc::Rc;
 use ultar_i18n::Translator;
+use ultar_ui::canvas::Canvas;
 use ultar_ui::geom::Size;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::UiError;
+
+/// Puts the person's own picture, if there is one, behind the icons of the background `view`
+/// of a screen of `pixels`.
+pub fn dress(view: &mut View, d: &Desktop, pixels: (u32, u32)) {
+    if let Some(own) = d.wallpaper() {
+        let canvas = Canvas::from_bgrx(pixels.0, pixels.1, own.cover(pixels.0, pixels.1));
+        // (a size no canvas takes: the system's picture stays)
+        view.ui.set_background_picture(canvas.ok().map(Rc::new));
+    }
+}
 
 /// Builds the background for the whole screen; a calm ground (the product, not
 /// its maker, owns the desktop), the shortcuts in what the bar and the dock leave free.

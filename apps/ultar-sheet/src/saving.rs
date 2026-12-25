@@ -197,6 +197,17 @@ impl SheetApp {
         self.waiting.saves.running()
     }
 
+    /// The line about a save that takes its time or that the person waits for; it stands in the
+    /// place of the last message.
+    pub(crate) fn saving_said(&self) -> Option<Label> {
+        let (name, then) = self.waiting.saves.telling()?;
+        let key = match then {
+            Then::Close => "sheet.saving.close",
+            _ => "sheet.saving",
+        };
+        Some(Label::key_with(key, &[("name", name)]))
+    }
+
     /// Whether a save under way holds the workbook as it is: then `then` follows it.
     pub(crate) fn covered(&mut self, then: Then) -> bool {
         self.waiting.saves.covers(self.core.book.version, then)
@@ -251,6 +262,9 @@ impl SheetApp {
 
     /// Takes the end of the save under way, if it has ended, and goes on with what was asked.
     pub fn poll_save(&mut self) -> Result<(), UiError> {
+        if self.waiting.saves.told() {
+            self.sync_bars()?;
+        }
         let Some(ended) = self.waiting.saves.ended() else {
             return Ok(());
         };

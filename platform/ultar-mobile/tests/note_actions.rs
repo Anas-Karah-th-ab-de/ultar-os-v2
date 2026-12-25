@@ -20,6 +20,7 @@ fn with_update_note() -> ultar_mobile::MobileApp {
         Note {
             id: 9,
             app: "org.ultar.store".into(),
+            sender: "app.store".into(),
             title: "تحديث «الوسائط» جاهز".into(),
             body: "الإصدار 1.4.2 · 38 MB".into(),
             time: "16:40".into(),
@@ -68,6 +69,7 @@ fn the_open_button_opens_the_app_and_tells_its_sender() {
             Note {
                 id: 9,
                 app: CHAT.into(),
+                sender: "app.foreign.apk-chat".into(),
                 title: "رسالة".into(),
                 body: "مرحبا".into(),
                 time: "16:40".into(),
@@ -80,7 +82,7 @@ fn the_open_button_opens_the_app_and_tells_its_sender() {
         assert!(a.model.notes.iter().all(|n| n.id != 9));
         effects
     };
-    let told = Effect::Invoke(9, OPEN_APP.into());
+    let told = Effect::Invoke(9, OPEN_APP.into(), "app.foreign.apk-chat".into());
     let start = Effect::Launch(CHAT.into());
     assert_eq!(press(Vec::new()), vec![told.clone(), start]);
     let put_away = Window {
@@ -89,6 +91,7 @@ fn the_open_button_opens_the_app_and_tells_its_sender() {
         title: "رسائل".into(),
         minimized: true,
         focused: false,
+        waiting: false,
     };
     let front = Effect::Window(5, WinAction::Activate);
     assert_eq!(press(vec![put_away]), vec![told, front]);
@@ -99,15 +102,13 @@ fn note_action_runs_the_action_and_the_notification_goes() {
     let mut a = with_update_note();
     tap(&mut a, &Click::Status);
     let effects = tap(&mut a, &Click::NoteAction(9, 1));
-    assert_eq!(effects, vec![Effect::Invoke(9, "later".into())]);
+    let told = |action: &str| vec![Effect::Invoke(9, action.into(), "app.store".into())];
+    assert_eq!(effects, told("later"));
     assert!(a.model.notes.iter().all(|n| n.id != 9));
     assert!(a.built().node(&Click::NoteAction(9, 0)).is_none());
     // the other notifications stay
     assert_eq!(a.model.notes.len(), 2);
     let mut a = with_update_note();
     tap(&mut a, &Click::Status);
-    assert_eq!(
-        tap(&mut a, &Click::NoteAction(9, 0)),
-        vec![Effect::Invoke(9, "update".into())]
-    );
+    assert_eq!(tap(&mut a, &Click::NoteAction(9, 0)), told("update"));
 }

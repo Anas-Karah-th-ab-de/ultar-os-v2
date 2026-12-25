@@ -101,8 +101,8 @@ Der Planer des ersten Prozessors läuft auf dem Stapel, den die Firmware überga
 **Rekursion.** Was ein Programm beliebig tief verschachteln kann, darf der Kern nicht verschachtelt abarbeiten. Begrenzt sind die
 Enden von Prozessen, die mit ihrem Elternteil enden (`proc::end_group`, 16 Ebenen, Rest im Planer), und das Schließen von Sockets,
 die ineinander unterwegs sind (`pipe/left.rs`: einer nach dem anderen). Durchgesehen am 25.12.2026: Gruppen (6 Ebenen),
-Prozess-Namensräume (8), Verweise in Pfaden (40), Bäume in ext4 (5); epoll in epoll und Skripte als Interpreter von Skripten folgt der
-Kern nicht.
+Prozess-Namensräume (8), Verweise in Pfaden (40), Bäume in ext4 (5), Skripte als Interpreter von Skripten (`script.rs`, eine Schleife
+mit Obergrenze, darüber `ELOOP`); epoll in epoll folgt der Kern nicht (das äußere meldet nie etwas, anders als Linux).
 
 **Benutzerstapel.** Der Hauptstapel wächst bis `RLIMIT_STACK` (höchstens 8 MiB, `rlimit.rs`); darunter hält
 `vmplace.rs` jetzt 1 MiB frei wie Linux' `stack_guard_gap`: ein Adresswunsch oder `MAP_FIXED_NOREPLACE` dort wird

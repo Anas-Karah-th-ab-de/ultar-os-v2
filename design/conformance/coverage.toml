@@ -178,7 +178,7 @@ note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back
 status = "ok"
 impl = "platform/ultar-desktop/src/shell/sheets.rs + src/app/desktop/topics.rs"
 test = "platform/ultar-desktop/tests/services.rs"
-boards = "CalendarSheet:3"
+boards = "CalendarSheet:3, CallHereOutput:1, CallHereVideo:1"
 note = "gone here and at the service (notify.dismiss); notify.dismissed removes it"
 
 [action."cal.month"]
@@ -720,7 +720,7 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneInCall:1"
+boards = "CallHereOutput:1, PhoneInCall:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.output"]
@@ -769,14 +769,14 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneInCall:1"
+boards = "CallHereOutput:1, PhoneInCall:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.decline"]
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneIncoming:1"
+boards = "CallHereVideo:1, PhoneIncoming:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."phone.decline.msg"]
@@ -790,7 +790,7 @@ note = "phone app on ultar-ui; click test + board size/colour comparison"
 status = "ok"
 impl = "apps/ultar-phone/src/app_click.rs + src/view/"
 test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
-boards = "PhoneIncoming:1"
+boards = "CallHereVideo:1, PhoneIncoming:1"
 note = "phone app on ultar-ui; click test + board size/colour comparison"
 
 [action."projection.mode"]
@@ -1342,7 +1342,7 @@ note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no imple
 status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CompactMeshIncoming:1, MeshIncoming:1"
+boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
 note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
 
 [action."mesh.back"]
@@ -1363,7 +1363,7 @@ note = "SettingsMeshReason: a device the mesh refused (mesh.relay v2) shows its 
 status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "CompactMeshIncoming:1, MeshIncoming:1"
+boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
 note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
 
 [action."mesh.device"]
@@ -2618,3 +2618,77 @@ impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/updat
 test = "apps/ultar-settings/tests/network_share.rs"
 boards = "SettingsNetworkShareWifi:1"
 note = "Entwurf Welle 4; a Wi-Fi card only"
+
+# verbund-w4: Anfang (Tafeln: design/entwuerfe/verbund.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+
+[action."call.output"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/calls.rs; the sound server switches (audio.set_output)"
+test = "platform/ultar-desktop/tests/calls.rs"
+boards = "CallHereOutput:1"
+note = "Entwurf Welle 4; only with more than one output on this computer"
+
+[action."remote.fullscreen"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running)"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.keyboard"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/app/"
+test = "apps/ultar-remote/tests/touch.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4; only after a finger touched the window; what is written goes over as text"
+
+[action."remote.keys"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/keys.rs"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.quality"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running), src/picture.rs"
+test = "apps/ultar-remote/tests/window.rs"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."remote.stop"]
+status = "ok"
+impl = "apps/ultar-remote/src/app.rs (build_running)"
+test = "apps/ultar-remote/tests/window.rs, tools/view-e2e/tests/view_e2e"
+boards = "RemoteRunning:1"
+note = "Entwurf Welle 4"
+
+[action."view.allow"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
+boards = "ViewIncoming:1, ViewIncomingMany:1"
+note = "Entwurf Welle 4; the phone shows its whole screen only"
+
+[action."view.deny"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/dialog/handoff.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs"
+boards = "ViewIncoming:1, ViewIncomingMany:1"
+note = "Entwurf Welle 4; has the focus; no answer counts as this"
+
+[action."view.stop"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/watched.rs, src/ports/bus_mesh.rs (ViewStop); platform/ultar-mobile/src/view/watched.rs"
+test = "platform/ultar-desktop/tests/watched.rs, platform/ultar-mobile/tests/watched.rs"
+boards = "CompactViewWatched:1, ViewWatched:1"
+note = "Entwurf Welle 4; the pill of both shells"
+
+[action."view.what"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs (what_it_sees), platform/ultar-dialog-core/src/share.rs"
+test = "platform/ultar-desktop/tests/remote_view_dialog.rs, tools/view-e2e/tests/view_e2e"
+boards = "ViewIncoming:3, ViewIncomingMany:6"
+note = "Entwurf Welle 4; cards up to three windows, more of them one line each"
+
+# verbund-w4: Ende

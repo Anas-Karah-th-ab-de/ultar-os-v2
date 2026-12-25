@@ -4,6 +4,7 @@
 //! die nächste Anfrage geht. Läuft in jedem Bau: was hier geprüft wird, kommt vor dem Rechenkern
 //! oder läuft mit der Test-Engine (`mock:`).
 
+use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -71,18 +72,30 @@ impl Service {
     }
 
     fn send(&self, words: &str, stream: bool) -> UnixStream {
-        let body = serde_json::json!({
+        let ask = json!({
             "messages": [{"role": "user", "content": words}], "stream": stream,
-        })
-        .to_string();
+        });
+        self.post("chat/completions", &ask)
+    }
+
+    fn post(&self, path: &str, ask: &Value) -> UnixStream {
+        let body = ask.to_string();
         let mut s = self.connect();
         write!(
             s,
-            "POST /v1/chat/completions HTTP/1.1\r\nHost: llm\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST /v1/{path} HTTP/1.1\r\nHost: llm\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         )
         .unwrap();
         s
+    }
+
+    /// Die ganze Antwort auf `ask` als JSON.
+    fn answer(&self, path: &str, ask: &Value) -> Value {
+        let mut reply = String::new();
+        self.post(path, ask).read_to_string(&mut reply).unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        serde_json::from_str(reply.split("\r\n\r\n").nth(1).unwrap()).unwrap()
     }
 
     fn ask(&self, words: &str, stream: bool) -> String {
@@ -99,7 +112,7 @@ impl Service {
             assert!(begun.elapsed() < Duration::from_secs(5), "{reply}");
             assert!(reply.starts_with("HTTP/1.1 503"), "{reply}");
             let body = reply.split("\r\n\r\n").nth(1).unwrap();
-            let value: serde_json::Value = serde_json::from_str(body).unwrap();
+            let value: Value = serde_json::from_str(body).unwrap();
             value["error"]["reason"].as_str().unwrap().to_owned()
         });
         assert_eq!(reasons[0], reasons[1]);
@@ -190,4 +203,51 @@ fn nach_einem_absturz_mitten_in_der_antwort_geht_der_neustart() {
     // der alte Socket liegt noch da: der neue Dienst räumt ihn weg
     s.child = spawn(&s.dir);
     assert!(s.ask("wieder da", true).contains("[DONE]"));
+}
+
+/// Ein Modell, das kein Qwen ist und laut denkt (`mock:think`, Marken von Mistral): Was es denkt,
+/// steht weder in der ganzen Antwort noch im Strom. Wer `enable_thinking: false` schickt (der
+/// Modelldienst auf dem Bus tut es immer) oder JSON verlangt, für den denkt es gar nicht erst.
+#[test]
+fn was_ein_modell_laut_denkt_kommt_nicht_als_antwort() {
+    let s = service("denken", "model = \"mock:think\"");
+    let said = |more: Value| {
+        let mut ask = json!({"messages": [{"role": "user", "content": "vier"}]});
+        ask.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let reply = s.answer("chat/completions", &ask);
+        let text = &reply["choices"][0]["message"]["content"];
+        let words = reply["usage"]["completion_tokens"].as_u64().unwrap();
+        (text.as_str().unwrap().to_owned(), words)
+    };
+    assert_eq!(said(json!({})), ("echo: vier".to_owned(), 5), "denkt erst");
+    let quiet = json!({"chat_template_kwargs": {"enable_thinking": false}});
+    assert_eq!(said(quiet), ("echo: vier".to_owned(), 2));
+    let form = json!({"response_format": {"type": "json_object"}});
+    assert_eq!(said(form), ("{\"answer\":\"echo: vier\"}".to_owned(), 2));
+    // als Strom, Stück für Stück
+    let reply = s.ask("vier", true);
+    let deltas = reply.lines().filter_map(|line| {
+        let event: Value = serde_json::from_str(line.strip_prefix("data: ")?).ok()?;
+        Some(event["choices"][0]["delta"]["content"].as_str()?.to_owned())
+    });
+    assert_eq!(deltas.collect::<String>(), "echo: vier");
+    assert!(reply.contains("[DONE]") && !reply.contains("They ask"), "{reply}");
+    // ein fertiger Prompt bekommt den Text, wie das Modell ihn schreibt
+    let raw = s.answer("completions", &json!({"prompt": "vier"}));
+    let raw = raw["choices"][0]["text"].as_str().unwrap();
+    assert_eq!(raw, "[THINK]They ask: vier [/THINK]echo: vier");
+}
+
+/// Beim lauten Denken kommt lange kein Wort: Geht der Fragende, hört das Modell trotzdem auf.
+#[test]
+fn ein_abbruch_beim_lauten_denken_gibt_das_modell_sofort_frei() {
+    let s = service("denkabbruch", "model = \"mock:think\"");
+    let mut first = s.send(&"wort ".repeat(200), true);
+    let mut some = [0u8; 400];
+    assert!(first.read(&mut some).unwrap() > 0, "der Kopf kommt gleich");
+    drop(first);
+    let begun = Instant::now();
+    assert!(s.ask("kurz", true).contains("[DONE]"));
+    let waited = begun.elapsed();
+    assert!(waited < Duration::from_secs(5), "wartete {waited:?} für niemanden");
 }

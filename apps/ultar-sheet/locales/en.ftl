@@ -84,6 +84,8 @@ sheet.bad_formula = This formula can’t be read: {why}
 sheet.saved = Saved “{name}”
 sheet.saved_values = Saved “{name}” – a CSV file keeps only the values of this sheet.
 sheet.saved_utf8 = Saved “{name}” in UTF-8 – the old encoding could not hold every character.
+sheet.saving = Saving “{name}” …
+sheet.saving.close = Saving “{name}”, closing after that …
 sheet.save_failed = Couldn’t save “{name}”: {reason}
 sheet.recovered = The unsaved changes were recovered. Save the workbook to keep them.
 

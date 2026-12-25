@@ -295,6 +295,14 @@ neu = 'self.ask(OP_READ, lba + (i * MAX_BYTES / SECTOR) as u64 / u64::MAX, &[], 
 rot = 'FAIL  platten-treiber .*: PLATTEN'
 
 [[probe]]
+tor = ["PLATTEN-TREIBER"]
+fehler = "a driver process that does not answer costs its time for every request, not once"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 's.stuck.store(true, Ordering::Release);'
+neu = 's.stuck.store(false, Ordering::Release);'
+rot = 'FAIL  platten-treiber regelbruch-smp1'
+
+[[probe]]
 tor = ["TREIBER-RECOVERY"]
 fehler = "a hanging driver process is not ended"
 datei = "kernel/ultar-kern/src/svcdev/pci/haenger.rs"
@@ -339,10 +347,19 @@ rot = 'FAIL  start-platte .*: kerntreiber nvme uebernimmt'
 
 [[probe]]
 tor = ["START-PLATTE"]
+fehler = "a boot disk's driver process that hangs is not ended, nobody takes the disk over"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 'proc::carried::end_hung(s.pid.load(Ordering::Acquire));'
+neu = 'let _ = s.pid.load(Ordering::Acquire);'
+stuecke = ["kern-start"]
+rot = 'FAIL  start-platte .*: PLATTENPROZ-WECHSEL'
+
+[[probe]]
+tor = ["START-PLATTE"]
 fehler = "who opened a file while its last mapping was being stored keeps the bytes of before"
 datei = "kernel/ultar-kern/src/ofile/node.rs"
-alt = 'if let Some(c) = self.content().filter(|_| stored) {'
-neu = 'if let Some(c) = self.content().filter(|_| stored && same) {'
+alt = 'if let Some(c) = self.content().filter(|_| stored.is_ok()) {'
+neu = 'if let Some(c) = self.content().filter(|_| stored.is_ok() && same) {'
 stuecke = ["kern-start"]
 rot = 'PLATTENPROZ-ABBILD: ALLES OK \(x0'
 
@@ -699,6 +716,15 @@ datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'cands.extend(fs_late::mbr(disk).into_iter()'
 neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
 rot = 'FAIL  geraet-stick.sh'
+
+[[probe]]
+tor = ["GERAET-VERBUND"]
+fehler = "a paired device that comes back without its binding is refused without a word (6.3c)"
+datei = "system/services/ultar-mesh/src/refusal.rs"
+alt = 'None => (RefusalReason::Withdrawn, 0),'
+neu = 'None => return None,'
+umgebung = { GERAET_VERBUND = "1" }
+rot = 'FAIL  GEGENSTELLE'
 
 [[probe]]
 tor = ["PLATTEN"]

@@ -5,3 +5,4 @@ void senders(void);
 void files(const char *dir);
 void waits(void);
 void unterwegs(void);
+void made_files(void);

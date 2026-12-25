@@ -49,6 +49,7 @@ fn line(text: &str, x: u32, y: u32) -> TextLine {
         w: 200,
         h: 40,
         sure: 95,
+        ..TextLine::default()
     }
 }
 

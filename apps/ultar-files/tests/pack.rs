@@ -313,7 +313,8 @@ fn a_zip_says_when_a_file_was_changed_and_its_folders_can_be_opened() {
 }
 
 /// How much memory and time a large folder takes; `cargo test --release --test pack -- --ignored
-/// --nocapture`. The cell of an app has 384 MB (`rootfs/etc/ultar`), the window needs some of it.
+/// --nocapture`. The cell of Files has 384 MB (`ultar-app.toml`), the window needs some of it.
+/// `ULTAR_PACK_FILMS`: how many films of 120 MB lie in the folder (1).
 #[test]
 #[ignore = "a measurement: some minutes in a debug build"]
 fn what_a_large_folder_costs() {
@@ -324,9 +325,14 @@ fn what_a_large_folder_costs() {
         kilobytes.parse::<u64>().unwrap() / 1024
     };
     let root = Root::new();
-    root.write("documents/Reise/film.raw", &noise(120_000_000));
+    let films = std::env::var("ULTAR_PACK_FILMS").ok();
+    for n in 1..=films.and_then(|n| n.parse().ok()).unwrap_or(1) {
+        let film = format!("documents/Reise/film-{n}.raw");
+        root.write(&film, &noise(120_000_000));
+    }
     let text = "Bericht über die Reise, Seite 1\n".repeat(2_000_000);
     root.write("documents/Reise/text.txt", text.as_bytes());
+    drop(text);
     root.write("documents/c.txt", b"c");
     for format in [PackFormat::Zip, PackFormat::TarZst, PackFormat::SevenZ] {
         std::fs::write("/proc/self/clear_refs", "5").unwrap();

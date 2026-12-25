@@ -43,7 +43,8 @@ fn a_paced_source_moves_a_large_paste() {
     let mimes = vec!["image/png".to_string()];
     a.send(&Request::SetSelection { serial, mimes });
     a.pump(&mut comp);
-    let kb = comp.state.windows[1].key;
+    // (B opened behind A)
+    let kb = comp.state.windows[0].key;
     comp.state.focus_window(kb);
     let serial = key_serial(&mut b, &mut comp, 47);
     b.send(&Request::ReadSelection {

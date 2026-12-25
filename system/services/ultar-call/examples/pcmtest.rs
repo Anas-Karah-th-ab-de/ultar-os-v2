@@ -6,6 +6,8 @@
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
 //! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
 //! – the card must play it on both – and switches it off again).
+//! `pcmtest NODE --nur-aufnehmen`: records alone and says how loud it was. Verdict line: `MIKROFON: ALLES OK`,
+//! or `MIKROFON: STUMM` (frames came, all of them zero; a microphone that works hears its own noise).
 
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -83,24 +85,32 @@ impl Places {
     }
 }
 
+/// How long (`--sekunden=`, else 2 s).
+fn seconds(args: &[String]) -> u64 {
+    args.iter()
+        .find_map(|a| a.strip_prefix("--sekunden="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(2)
+}
+
+/// The node of the card: named, or the one the system would take.
+fn node(args: &[String]) -> String {
+    let named = args.iter().find(|a| !a.starts_with("--")).cloned();
+    named.unwrap_or_else(|| {
+        ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"))
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let output_only = args.iter().any(|a| a == "--output-only");
     let mono = args.iter().any(|a| a == "--mono");
-    let seconds = args
-        .iter()
-        .find_map(|a| a.strip_prefix("--sekunden="))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(2);
-    let node = args
-        .iter()
-        .find(|a| !a.starts_with("--"))
-        .cloned()
-        .unwrap_or_else(|| {
-            ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"))
-                .to_string_lossy()
-                .into_owned()
-        });
+    let (seconds, node) = (seconds(&args), node(&args));
+    if args.iter().any(|a| a == "--nur-aufnehmen") {
+        std::process::exit(i32::from(!record_only(&node, seconds)));
+    }
     if let Err(what) = directions(&node, output_only) {
         println!("PCM: FEHLER {what}");
         std::process::exit(1);
@@ -142,6 +152,44 @@ fn main() {
         println!("PCM: FEHLER paced={paced} recorded={heard} places={placed}");
         std::process::exit(1);
     }
+}
+
+/// Records `seconds` from `node`, opened for reading alone; whether a microphone was heard.
+fn record_only(node: &str, seconds: u64) -> bool {
+    let mut how = std::fs::OpenOptions::new();
+    let mut f = match how.read(true).custom_flags(0o4000).open(node) {
+        Ok(f) => f,
+        Err(e) => {
+            println!("MIKROFON: FEHLER open {node}: {e}");
+            return false;
+        }
+    };
+    let (start, mut buf) = (Instant::now(), vec![0u8; 16384]);
+    let (mut samples, mut peak, mut power) = (0u64, 0i32, 0f64);
+    while start.elapsed() < Duration::from_secs(seconds) {
+        let Ok(n) = f.read(&mut buf) else {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        };
+        for s in buf[..n].chunks_exact(2) {
+            let v = i32::from(i16::from_le_bytes([s[0], s[1]]));
+            peak = peak.max(v.abs());
+            power += f64::from(v * v);
+        }
+        samples += n as u64 / 2;
+    }
+    let mean = (power / samples.max(1) as f64).sqrt();
+    let frames = samples / 2;
+    println!("MIKROFON: {frames} frames in {seconds} s, peak {peak}, mean {mean:.1}");
+    // (the first of them come once the card runs)
+    let enough = frames >= seconds * 38_400;
+    let word = match (enough, peak > 0) {
+        (true, true) => "ALLES OK",
+        (true, false) => "STUMM",
+        (false, _) => "FEHLER too few frames",
+    };
+    println!("MIKROFON: {word}");
+    enough && peak > 0
 }
 
 /// The directions are apart: a descriptor that only plays runs no microphone, one that only records

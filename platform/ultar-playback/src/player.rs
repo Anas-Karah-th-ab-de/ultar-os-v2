@@ -77,6 +77,8 @@ struct Shared {
     gain: AtomicU32,
     /// Muted (`media.mute`): the stream goes on, silent.
     muted: AtomicBool,
+    /// Frames of sound the sound server took.
+    heard: AtomicU64,
 }
 
 pub use crate::gain::{apply_gain, FULL};
@@ -203,6 +205,7 @@ impl Player {
             pcm: pcm.to_owned(),
             gain: AtomicU32::new(FULL),
             muted: AtomicBool::new(false),
+            heard: AtomicU64::new(0),
         });
         let s = shared.clone();
         std::thread::spawn(move || load(&s, origin));
@@ -292,6 +295,11 @@ impl Player {
         (self.shared.clock.now(), *lock(&self.shared.length))
     }
 
+    /// How much sound the sound server has taken (none: nobody hears this file).
+    pub fn heard(&self) -> Duration {
+        frames(self.shared.heard.load(Ordering::Relaxed))
+    }
+
     /// The newest picture and its number (it grows with every new picture).
     pub fn picture(&self) -> (u64, Option<Arc<Picture>>) {
         (
@@ -369,6 +377,9 @@ fn write(s: &Shared, sink: &mut Sink, chunk: &[i16], seen: u64) -> bool {
             return false;
         }
         let took = sink.offer(rest);
+        if sink.audible() {
+            s.heard.fetch_add(took as u64 / 4, Ordering::Relaxed);
+        }
         rest = &rest[took..];
         if took == 0 {
             std::thread::sleep(Duration::from_millis(5));

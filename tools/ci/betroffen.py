@@ -118,7 +118,8 @@ AREAS = (
     ("package recipes", ["tools/ultar-paketbau/"], frozenset({"supply_chain", "test", "own"})),
     ("browser engine", ["external/wpe-host/"], frozenset({"supply_chain", "own"})),
     # the server and its test with the device's client; the list of what the job `own` tests
-    ("server", ["server/ultraos-server/", "server/cloud-e2e/", "tools/ci/eigene-kisten.sh"], frozenset({"own"})),
+    ("server", ["server/ultraos-server/", "server/cloud-e2e/", "tools/ci/eigene-kisten.sh", "tools/ci/nachts-server.sh"],
+     frozenset({"own"})),
     # its crates host/ and pick/ are workspace members (area crate); tests read their manifest and texts
     ("office", ["external/ibis-office/"], frozenset({"test"})),
     ("werkstatt", ["tools/werkstatt/"], frozenset({"test"})),

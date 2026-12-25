@@ -112,11 +112,14 @@ pub struct Rules {
     pub most: usize,
 }
 
+/// The key of an SAE exchange and its name (PMKID).
+type SaeKey = (Pmk, [u8; 16]);
+
 /// Where a station stands.
 #[derive(Default)]
 struct Guest {
     /// Until when it may associate without authenticating again; the key of its SAE exchange.
-    ready: Option<(u64, Option<(Pmk, [u8; 16])>)>,
+    ready: Option<(u64, Option<SaeKey>)>,
     member: Option<Room>,
 }
 

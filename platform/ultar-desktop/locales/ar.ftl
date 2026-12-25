@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day} {month}
 desk.bar.overview = نظرة عامة
 desk.bar.quick = الإعدادات السريعة
 desk.bar.running = {app} (يعمل)
+desk.bar.waiting = {app} (يعمل، وتنتظر نافذة جديدة)
 desk.bar.search = بحث
 desk.bar.more_drives = {count ->
     [zero] لا أقراص أخرى

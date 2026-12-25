@@ -263,6 +263,13 @@ impl Buddy {
         Some(addr)
     }
 
+    /// Another owner for the used pages at `addr` if `heir` names one: (the old one, the new one).
+    pub(crate) fn inherit(&mut self, addr: u64, heir: impl Fn(u16) -> Option<u16>) -> Option<(u16, u16)> {
+        let m = self.meta(addr).filter(|m| m.state == ST_USED)?;
+        let new = heir(m.owner)?;
+        Some((core::mem::replace(&mut m.owner, new), new))
+    }
+
     /// Give `pages` pages at `addr` back; returns the recorded owner, `None` for a block that is not
     /// allocated or still shared (double free – ignored and counted).
     pub(crate) fn give(&mut self, addr: u64, pages: u64, state: u8) -> Option<u16> {

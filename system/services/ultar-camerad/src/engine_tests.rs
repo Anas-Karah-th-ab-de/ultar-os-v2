@@ -32,6 +32,12 @@ struct Script {
     /// Sizes it was opened with, and how many are open right now.
     opened: Vec<Mode>,
     open: usize,
+    /// Which camera was opened, one after the other.
+    which: Vec<u8>,
+    /// This camera answers opening with a fault.
+    broken: Option<u8>,
+    /// How many cameras the device has.
+    cameras: u8,
 }
 
 struct Scripted(Arc<Mutex<Script>>);
@@ -71,19 +77,24 @@ impl Rig {
         std::fs::create_dir_all(&dir).unwrap();
         let script: Arc<Mutex<Script>> = Arc::default();
         let of_opener = script.clone();
-        let opener: Opener = Box::new(move |mode| {
+        let opener: Opener = Box::new(move |mode, which| {
             let mut s = of_opener.lock().unwrap();
-            if let Some(fault) = s.fault {
+            let broken = (s.broken == Some(which)).then_some(Fault::Failed);
+            if let Some(fault) = s.fault.or(broken) {
                 return Err(fault);
             }
             // the node has one opener
             assert_eq!(s.open, 0, "opened twice");
             s.open += 1;
             s.opened.push(mode);
+            s.which.push(which);
             Ok(Box::new(Scripted(of_opener.clone())) as Box<dyn Source>)
         });
         let shared = Arc::new(Shared::default());
-        let eng = Engine::new(&dir.join(proto::SOCKET), opener, shared.clone()).unwrap();
+        let of_count = script.clone();
+        let eng = Engine::new(&dir.join(proto::SOCKET), opener, shared.clone())
+            .unwrap()
+            .counting(Box::new(move || of_count.lock().unwrap().cameras));
         Rig {
             eng,
             shared,
@@ -114,22 +125,21 @@ impl Rig {
     }
 
     /// A connection that said hello (not answered yet).
-    fn hello(&mut self, mode: Mode) -> UnixStream {
+    fn hello(&mut self, ask: impl Into<Ask>) -> UnixStream {
         let mut sock = UnixStream::connect(self.dir.join(proto::SOCKET)).unwrap();
-        sock.write_all(&proto::hello(mode)).unwrap();
+        sock.write_all(&proto::hello(ask)).unwrap();
         sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         self.steps(2);
         sock
     }
 
     /// A connection of an app the list names (or not): hello, list, answer.
-    fn connect(&mut self, mode: Mode, allowed: bool) -> (UnixStream, Status) {
-        let mut sock = self.hello(mode);
+    fn connect(&mut self, ask: impl Into<Ask>, allowed: bool) -> (UnixStream, Status) {
+        let mut sock = self.hello(ask);
         self.list(allowed);
         self.steps(2);
-        let mut head = [0u8; HEAD];
-        sock.read_exact(&mut head).unwrap();
-        (sock, proto::parse_answer(&head).unwrap())
+        let answer = answer(&mut sock);
+        (sock, answer.status)
     }
 
     fn picture(&mut self, n: u8) {
@@ -146,6 +156,13 @@ impl Drop for Rig {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The service's answer on `sock`.
+fn answer(sock: &mut UnixStream) -> proto::Answer {
+    let mut head = [0u8; HEAD];
+    sock.read_exact(&mut head).unwrap();
+    proto::parse_answer(&head).unwrap()
 }
 
 /// Whether the service closed `sock` without another byte.
@@ -169,6 +186,7 @@ fn an_allowed_app_gets_the_pictures_of_the_camera() {
     let started = Event::Started {
         app: APP.into(),
         mode: Mode::Small,
+        camera: 0,
     };
     assert_eq!(r.events, vec![started]);
     assert_eq!(r.shared.conns(), 1);
@@ -214,9 +232,7 @@ fn nothing_is_decided_on_an_old_list() {
     assert!(!r.eng.camera_open(), "nothing before the answer");
     r.list(false);
     r.steps(2);
-    let mut head = [0u8; HEAD];
-    sock.read_exact(&mut head).unwrap();
-    assert_eq!(proto::parse_answer(&head), Some(Status::Denied));
+    assert_eq!(answer(&mut sock).status, Status::Denied);
     assert!(r.script.lock().unwrap().opened.is_empty());
 }
 
@@ -228,15 +244,12 @@ fn no_answer_about_who_is_allowed_is_nobody() {
     let mut sock = r.hello(Mode::Small);
     r.shared.no_answer(r.shared.asked());
     r.steps(2);
-    let mut head = [0u8; HEAD];
-    sock.read_exact(&mut head).unwrap();
-    assert_eq!(proto::parse_answer(&head), Some(Status::Denied));
+    assert_eq!(answer(&mut sock).status, Status::Denied);
     // the bus side says nothing at all: refused when the wait is over
     let mut sock = r.hello(Mode::Small);
     r.now += LIST_WAIT;
     r.steps(2);
-    sock.read_exact(&mut head).unwrap();
-    assert_eq!(proto::parse_answer(&head), Some(Status::Denied));
+    assert_eq!(answer(&mut sock).status, Status::Denied);
     assert!(r.script.lock().unwrap().opened.is_empty());
 }
 
@@ -307,9 +320,7 @@ fn an_app_that_closes_its_preview_gets_the_full_picture_at_once() {
     r.list(true);
     drop(small);
     r.step();
-    let mut head = [0u8; HEAD];
-    full.read_exact(&mut head).unwrap();
-    assert_eq!(proto::parse_answer(&head), Some(Status::Ok));
+    assert_eq!(answer(&mut full).status, Status::Ok);
     assert_eq!(
         r.script.lock().unwrap().opened,
         vec![Mode::Small, Mode::Full],
@@ -416,4 +427,108 @@ fn one_user_gets_two_connections_and_a_slow_reader_loses_pictures_not_parts() {
         }
     }
     assert_eq!(reader.join().unwrap(), vec![1, 9]);
+}
+
+/// The full picture of camera `camera`, with the number of cameras.
+fn camera(camera: u8) -> Ask {
+    Ask {
+        mode: Mode::Full,
+        camera,
+        count: true,
+    }
+}
+
+/// A rig with two cameras whose first one is watched.
+fn two_cameras(tag: &str) -> (Rig, UnixStream) {
+    let mut r = Rig::new(tag);
+    r.script.lock().unwrap().cameras = 2;
+    let mut first = r.hello(camera(0));
+    r.list(true);
+    r.steps(2);
+    let told = proto::Answer {
+        status: Status::Ok,
+        cameras: 2,
+    };
+    assert_eq!(answer(&mut first), told);
+    (r, first)
+}
+
+#[test]
+fn the_app_that_watches_alone_turns_to_another_camera() {
+    let (mut r, mut first) = two_cameras("turn");
+    r.picture(1);
+    assert_eq!(proto::next(&mut first).unwrap(), Item::Picture(jpeg(1)));
+    let (mut second, status) = r.connect(camera(1), true);
+    assert_eq!(status, Status::Ok);
+    r.picture(2);
+    assert_eq!(proto::next(&mut second).unwrap(), Item::Picture(jpeg(2)));
+    assert!(closed(&mut first), "the stream of the first camera ended");
+    let s = r.script.lock().unwrap();
+    assert_eq!((s.which.as_slice(), s.open), ([0, 1].as_slice(), 1));
+    drop(s);
+    // the new stream began before the old one ended: what the person allowed "this time" lasts
+    // until the last stream of the app
+    let of = |e: &Event| match e {
+        Event::Started { camera, .. } => format!("started {camera}"),
+        Event::Ended { why, .. } => format!("ended {}", why.word()),
+        Event::Refused { .. } => "refused".to_owned(),
+    };
+    let seen: Vec<String> = r.events.iter().map(of).collect();
+    assert_eq!(seen, ["started 0", "started 1", "ended ok"]);
+}
+
+#[test]
+fn nobody_turns_the_camera_away_from_another_app() {
+    let (mut r, mut first) = two_cameras("others");
+    // the first reader is somebody else's app
+    let other = my_uid() + 1;
+    let list = vec![(my_uid(), APP.to_owned()), (other, "camera".to_owned())];
+    r.shared.answer(list.clone(), r.shared.asked());
+    r.eng.conns[0].uid = other;
+    let mut second = r.hello(camera(1));
+    r.shared.answer(list, r.shared.asked());
+    r.steps(2);
+    let busy = proto::Answer {
+        status: Status::Busy,
+        cameras: 2,
+    };
+    assert_eq!(answer(&mut second), busy);
+    r.picture(3);
+    assert_eq!(proto::next(&mut first).unwrap(), Item::Picture(jpeg(3)));
+    assert_eq!(r.script.lock().unwrap().which, [0], "never opened");
+}
+
+#[test]
+fn where_the_other_camera_does_not_open_the_first_goes_on() {
+    let (mut r, mut first) = two_cameras("broken");
+    r.script.lock().unwrap().broken = Some(1);
+    let (_, status) = r.connect(camera(1), true);
+    assert_eq!(status, Status::Failed);
+    r.picture(4);
+    assert_eq!(proto::next(&mut first).unwrap(), Item::Picture(jpeg(4)));
+    assert_eq!(r.script.lock().unwrap().which, [0, 0], "opened again");
+    // and when the first one is gone as well, its reader is told
+    r.script.lock().unwrap().fault = Some(Fault::Missing);
+    let (_, status) = r.connect(camera(1), true);
+    assert_eq!(status, Status::NoCamera);
+    let end = proto::next(&mut first).unwrap();
+    assert_eq!(end, Item::End(Status::NoCamera));
+    assert!(!r.eng.camera_open());
+}
+
+#[test]
+fn who_asked_is_told_when_a_camera_comes_or_goes() {
+    let (mut r, mut first) = two_cameras("count");
+    let (mut silent, status) = r.connect(Mode::Full, true);
+    assert_eq!(status, Status::Ok);
+    for there in [1, 2] {
+        r.script.lock().unwrap().cameras = there;
+        r.now += COUNT_EVERY;
+        r.steps(2);
+        assert_eq!(proto::next(&mut first).unwrap(), Item::Cameras(there));
+    }
+    r.picture(5);
+    assert_eq!(proto::next(&mut first).unwrap(), Item::Picture(jpeg(5)));
+    let next = proto::next(&mut silent).unwrap();
+    assert_eq!(next, Item::Picture(jpeg(5)), "only pictures for the other");
 }

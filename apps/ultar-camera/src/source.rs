@@ -127,8 +127,8 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut hello = [0u8; ultar_camstream::proto::HEAD];
             s.read_exact(&mut hello).unwrap();
-            let full = ultar_camstream::proto::parse_hello(&hello);
-            s.write_all(&ultar_camstream::proto::answer(Status::Ok))
+            let full = ultar_camstream::proto::parse_hello(&hello).map(|ask| ask.mode);
+            s.write_all(&ultar_camstream::proto::answer(Status::Ok, 1))
                 .unwrap();
             s.write_all(&ultar_camstream::proto::frame_head(3).unwrap())
                 .unwrap();
