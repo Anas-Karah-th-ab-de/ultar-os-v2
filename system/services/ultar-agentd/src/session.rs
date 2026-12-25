@@ -540,6 +540,9 @@ pub fn answer(
 ) -> Answer {
     let thought = match brain {
         Brain::Minimal => None,
+        // (a small model looked "Merk dir: …" up in the handbook, four times – test device,
+        // 25.12.2026)
+        _ if minimal::outright(request) => Some(smallest(request, toolbox, limits)),
         Brain::Local | Brain::Mesh(_) | Brain::Cloud => {
             with_model(request, thinker, toolbox, limits)
         }

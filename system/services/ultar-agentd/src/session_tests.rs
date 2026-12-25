@@ -413,3 +413,34 @@ fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
     assert_eq!(b.text.key, "agent.says_sources");
     assert_eq!(words(&b), "page 2 of 2:\nTotal: 129,50 EUR");
 }
+
+/// "Merk dir: …" says word for word what to keep: no model is asked. Everything else that
+/// begins like it is the model's to understand.
+#[test]
+fn a_note_said_outright_is_kept_without_a_model() {
+    let handbook = r#"{"tool":"help","args":{"topic":"door code"}}"#;
+    let ask = |request: &str| {
+        let (notes, model) = (Notes::default(), script(&[handbook, r#"{"say":"ok"}"#]));
+        let a = answer(request, Brain::Local, &model, &notes, &open());
+        let first = notes.0.borrow()[0].clone();
+        let asked = 2 - model.0.borrow().len();
+        (first, asked, a)
+    };
+    for (request, note) in [
+        ("Merk dir: Der Code wechselt im Mai.", "Der Code wechselt im Mai."),
+        ("Remember: the rent is due", "the rent is due"),
+        ("تذكّر: الموعد يوم الأحد", "الموعد يوم الأحد"),
+    ] {
+        let (first, asked, a) = ask(request);
+        assert_eq!((first.tool.as_str(), first.arg("text")), ("remember", note));
+        assert_eq!((asked, a.brain, a.text.key.as_str()), (0, Brain::Local, "agent.done"));
+    }
+    for request in [
+        "Merk dir die offenen Apps als Arbeit.",
+        "Merk dir, dass der Code 4711 ist, und schick ihn an Mona",
+        "Merk dir:",
+    ] {
+        let (first, asked, _) = ask(request);
+        assert_eq!((first.tool.as_str(), asked), ("help", 2), "{request}");
+    }
+}
