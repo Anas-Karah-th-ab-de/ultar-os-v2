@@ -92,18 +92,68 @@ klick =Kirschbaum
 warte Rechtschreibprüfung beendet :: 30
 taste strg+s
 root? ^Der Kirschbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbaum $f && break; sleep 1; done; cat $f
-# ein einziges Strg+Z nimmt es zurück
-taste strg+z
+# ein einziges Strg+Z nimmt es zurück (`taste` nennt die Tasten nach US-Lage: Z liegt dort, wo auf Deutsch Y ist)
+taste strg+y
 taste strg+s
 root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbbaum $f && break; sleep 1; done; cat $f
 
 == 1.6b Zwei Personen, Konto entfernen
 anmelden
 root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root? ^nicht da$ :: grep -q zweite /data/ultar/accounts/users && echo "das Konto zweite gibt es schon: erst entfernen" || echo nicht da
 oeffne settings://users
 warte Benutzer dieses Geräts :: 60
-foto benutzer
 klick Benutzer hinzufügen
-pause 2
-foto neu
-lies
+warte Kennwort wiederholen :: 30
+text zweite
+klick =Kennwort @100,30
+text Quitte7-Regal-Moos
+klick Kennwort wiederholen @0,30
+text Quitte7-Regal-Moos
+klick =Benutzer hinzufügen #-1
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^angelegt$ :: for i in $(seq 60); do grep -q zweite /data/ultar/accounts/users && echo angelegt && break; sleep 1; done
+neu
+# zu ihr wechseln: der Anmeldebildschirm schlägt sie vor
+taste super
+klick Pruefer @506,0
+klick =Benutzer wechseln
+warte Kennwort von zweite :: 60
+foto wechsel
+text Quitte7-Regal-Moos
+taste enter
+warte =Suchen :: 90
+pause 5
+root? PERSONEN allein: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh allein
+taste super
+warte Zuletzt :: 30
+fehlt personen-
+fehlt ober-
+foto allein
+klick =zweite @506,0
+klick =Benutzer wechseln
+warte =Pruefer :: 60
+klick =Pruefer
+warte Kennwort von Pruefer :: 30
+kennwort
+warte =Suchen :: 90
+root? ^wieder da$ :: for i in $(seq 60); do [ -e /data/ultar/areas/documents/personen-geheim.txt ] && echo wieder da && break; sleep 1; done
+oeffne settings://users
+warte Standardbenutzer :: 60
+klick =Entfernen #-1
+warte Entfernen, Dateien behalten :: 30
+foto entfernen
+klick Entfernen, Dateien behalten
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^fort$ :: for i in $(seq 90); do grep -q zweite /data/ultar/accounts/users || { echo fort; break; }; sleep 1; done
+pause 5
+root? PERSONEN entfernt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh entfernt
+foto entfernt
+root ls -la /data/ultar/people /data/ultar/areas/documents
+
+== aufraeumen Alles wieder weg
+anmelden
+root! sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh weg; usettings reset backup.enabled; usettings reset backup.schedule; rm -rf /data/ultar/appdata/editor/.local /data/ultar/appdata/backup /media/*/Ultar-Backup
+root find /data/ultar/areas/documents -maxdepth 1 \( -name 'Dateien von zweite*' -o -name 'Dokumente 20*' \) -exec rm -rf {} +; ls /data/ultar/areas/documents
