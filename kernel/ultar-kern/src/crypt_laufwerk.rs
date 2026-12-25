@@ -37,6 +37,7 @@ pub const CONTROL: &str = "/sys/kernel/ultar/laufwerke";
 /// Most encrypted partitions noted at once.
 const MAX_DRIVES: usize = 32;
 
+#[allow(clippy::large_enum_variant)] // one per opened partition; a box would only move the round keys to another place
 enum Xts {
     Long(Xts128<Aes256>),
     Short(Xts128<Aes128>),
@@ -94,7 +95,7 @@ impl View {
     /// The whole encryption blocks around `len` bytes at `lba`: first sector and sectors.
     fn around(&self, lba: u64, len: usize) -> Result<(u64, u64)> {
         let n = len as u64 / SECTOR;
-        if len as u64 % SECTOR != 0 || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
+        if !(len as u64).is_multiple_of(SECTOR) || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
             return Err(String::from("outside the encrypted area"));
         }
         let from = lba - lba % self.step;

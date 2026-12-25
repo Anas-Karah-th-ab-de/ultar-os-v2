@@ -99,15 +99,15 @@ const ACTION_OPT_IN_FEATURE_KLV: u32 = 0x550e;
 /// Key (length 0): report the extended kind of a memory access fault.
 const KLV_OPT_IN_EXT_CAT_ERR_TYPE: u32 = 0x4001 << 16;
 
+/// What a request or a job brought.
+type Brought = Result<String, String>;
+
 /// Switches the command buffers on and sends the first request Linux sends over them; then runs
 /// jobs on the engines. Returns what the request and each job brought.
 fn ctb_and_jobs(
     dev: &mut Device,
     mem: &mut Memory,
-) -> (
-    Result<String, String>,
-    Vec<(&'static str, Result<String, String>)>,
-) {
+) -> (Brought, Vec<(&'static str, Brought)>) {
     let mut channel = None;
     let ctb = ctb_request(dev, &mut mem.bufs, &mut channel);
     let jobs = match channel {

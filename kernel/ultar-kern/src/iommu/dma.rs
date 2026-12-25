@@ -12,6 +12,7 @@
 //! Domäne den ganzen RAM abbildete) ist seit 06.12.2026 leer und entfernt. Sichtbar im Protokoll
 //! und in `/proc/ultar/iommu` ([`text`]).
 
+use super::domains::Runs;
 use super::{rd64, state, wr64, State, UNITS};
 use super::{CAP, DOMAINS, ECAP, FLUSH, LEVELS, ROOT, SHARED};
 use alloc::string::String;
@@ -178,7 +179,7 @@ fn enter(dev: DmaDev, runs: &[(u64, u64)]) -> bool {
     let levels = LEVELS.load(Ordering::Relaxed);
     let done = with_domain(dev, |(did, slpt, space)| {
         let mut m = mem();
-        let mut entered: Vec<(u64, u64, Vec<(u64, u64)>)> = Vec::new();
+        let mut entered: Vec<(u64, u64, Runs)> = Vec::new();
         for &(first, last) in runs.iter().filter(|r| r.0 <= r.1) {
             let fresh = space.add(first, last);
             if let Some(i) = fresh.iter().position(|&(f, l)| table::map_run(&mut m, slpt, levels, f, l).is_none()) {

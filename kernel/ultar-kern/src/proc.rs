@@ -570,7 +570,10 @@ impl Proc {
     }
 }
 
-pub static PROCS: Mutex<Vec<Box<Proc>>> = Mutex::new(Vec::new());
+/// The process table. Boxed on purpose: it grows and shrinks by thousands of entries ([`trim_table`]) and moves pointers
+/// then, not processes; one run of memory for all of them would be megabytes long.
+pub type Procs = Vec<Box<Proc>>;
+pub static PROCS: Mutex<Procs> = Mutex::new(Vec::new());
 /// Arbeitsverzeichnis der Kern-Konsole (`cd`); neue Programme starten dort. Leer = "/".
 pub static SHELL_CWD: Mutex<String> = Mutex::new(String::new());
 static NEXT_PID: AtomicU64 = AtomicU64::new(1);
@@ -1047,6 +1050,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// gets `Rights::DEVELOPER`, not every right).
 ///
 /// `ids`: the id window of the rights over other users (`cred::IdWindow`); `None`: all ids.
+#[cfg(feature = "ferntest")]
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>) -> Result<u64, String> {
     spawn_hintergrund_als(path, argv, envp, rights, ids, 0)
 }
@@ -1347,7 +1351,7 @@ fn run_one() -> Option<bool> {
         };
         // the first ready thread of each class (`prio::ahead`); every 16th pick takes the one that had no
         // processor for the longest time, whatever its class and group, so nobody waits for ever
-        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed) % 16 == 0;
+        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed).is_multiple_of(16);
         let mut first: [Option<usize>; 3] = [None; 3];
         for i in 0..ps.len() {
             if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
@@ -1900,7 +1904,7 @@ static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
-fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
     let me = current();
     // An end that follows from an end that follows … (a chain of processes that asked to end with their parent):
@@ -1957,7 +1961,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
 
 /// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
 /// of the end.
-fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn leave_children(ps: &mut Procs, tgid: u64) {
     for i in 0..ps.len() {
         if ps[i].ppid != tgid {
             continue;
@@ -1972,7 +1976,7 @@ fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
 
 /// If the group that just ended was pid 1 of a pid namespace: close the namespace and kill every
 /// other process in it (and in namespaces nested below).
-fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn end_pid_namespace(ps: &mut Procs, tgid: u64) {
     let Some(ns) = ps.iter().find(|t| t.pid == tgid).map(|t| t.link.ns().clone()) else { return };
     if ns.is_initial() || ns.init_global() != tgid || ns.is_dead() {
         return;
@@ -2043,7 +2047,7 @@ pub fn kill_resource_group(g: u16) -> usize {
 }
 
 /// Gruppe von außen beenden (Signal)
-pub fn kill_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+pub fn kill_group(ps: &mut Procs, tgid: u64, status: i32) {
     // trifft es die eigene Gruppe mitten in einem Systemaufruf (z. B. abort() → kill(getpid(), SIGABRT)),
     // nicht sofort freigeben: der laufende Aufruf braucht den Adressraum noch – beendet wird beim Rücksprung
     let me = current();
@@ -2147,7 +2151,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
     // many times in those 10 ms: the first tick counts
     let window = crate::arch::uptime_ms() / 10;
-    if window % 2 != 0 || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
+    if !window.is_multiple_of(2) || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
     }
     let (others, sig) = {
@@ -2267,7 +2271,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
         }
     }
     fatal_log(f, v, cr2);
-    exit_current(sig as i32);
+    exit_current(sig);
 }
 
 /// The page the running thread needs at `cr2`: put in place in a reserved range or on the main stack
@@ -2470,7 +2474,7 @@ fn overrun_report(rsp: u64, lo: u64) {
         }
         a += 8;
     }
-    seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
+    seen.sort_unstable_by_key(|e| core::cmp::Reverse(e.1));
     for e in seen.iter().take(14).filter(|e| e.1 > 0) {
         crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
     }

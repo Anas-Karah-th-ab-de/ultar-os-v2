@@ -86,31 +86,29 @@ struct Cpu {
 }
 
 impl Line {
-    const NEW: Line = Line {
-        clock: AtomicU64::new(0),
-        seen: AtomicU64::new(0),
-        waits: AtomicU64::new(0),
-        back: AtomicU64::new(0),
-        next: AtomicU32::new(0),
-    };
+    const fn new() -> Line {
+        Line { clock: AtomicU64::new(0), seen: AtomicU64::new(0), waits: AtomicU64::new(0), back: AtomicU64::new(0), next: AtomicU32::new(0) }
+    }
 }
 
 impl Order {
-    const NEW: Order = Order {
-        waiting: [const { AtomicU64::new(0) }; 2],
-        active: [const { AtomicU64::new(0) }; 2],
-        told: [const { AtomicU64::new(0) }; 2],
-        at: AtomicU64::new(0),
-        last: AtomicU64::new(0),
-    };
+    const fn new() -> Order {
+        Order {
+            waiting: [const { AtomicU64::new(0) }; 2],
+            active: [const { AtomicU64::new(0) }; 2],
+            told: [const { AtomicU64::new(0) }; 2],
+            at: AtomicU64::new(0),
+            last: AtomicU64::new(0),
+        }
+    }
 }
 
 static CPU: [Cpu; MAX_GROUPS] = [const {
     Cpu {
         weight: AtomicU64::new(WEIGHT),
-        own: [const { Line::NEW }; CLASSES],
-        direct: [const { Line::NEW }; CLASSES],
-        order: [const { Order::NEW }; CLASSES],
+        own: [const { Line::new() }; CLASSES],
+        direct: [const { Line::new() }; CLASSES],
+        order: [const { Order::new() }; CLASSES],
         written: [AtomicU64::new(NO_LIMIT), AtomicU64::new(PERIOD_US)],
         quota: AtomicU64::new(NO_LIMIT),
         period: AtomicU64::new(0),

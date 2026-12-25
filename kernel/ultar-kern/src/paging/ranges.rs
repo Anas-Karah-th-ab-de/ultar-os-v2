@@ -8,6 +8,9 @@ use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HU
 /// Lowest address a program gets with KPTI (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
 const OWN_LOW: u64 = 0x1_0000;
 
+/// A range of an address space: start, end, writable, executable, shared.
+pub type Mapped = (u64, u64, bool, bool, bool);
+
 /// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
 /// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
 /// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there (only
@@ -55,13 +58,13 @@ impl AddrSpace {
         let e = *e;
         e & P != 0 && e & U != 0 && (!write || e & W != 0) && (!exec || e & nx() == 0)
     }
-    /// Every range of the address space for `/proc/<pid>/maps`: (start, end, writable, executable,
-    /// shared), sorted – reserved ranges, shared mappings and the mapped pages outside them (program
-    /// image, heap, stack). Neighbours with the same rights are joined. `None`: no memory for the list.
-    pub fn ranges(&self) -> Option<alloc::vec::Vec<(u64, u64, bool, bool, bool)>> {
+    /// Every range of the address space for `/proc/<pid>/maps`, sorted – reserved ranges, shared
+    /// mappings and the mapped pages outside them (program image, heap, stack). Neighbours with the
+    /// same rights are joined. `None`: no memory for the list.
+    pub fn ranges(&self) -> Option<alloc::vec::Vec<Mapped>> {
         use crate::mem::try_reserve;
         use alloc::vec::Vec;
-        let mut prim: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        let mut prim: Vec<Mapped> = Vec::new();
         let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
         if !try_reserve(&mut prim, lazy.len() + shared.len()) {
             return None;
@@ -75,7 +78,7 @@ impl AddrSpace {
             self.page_runs(lo, hi, &mut runs)?;
         }
         // (a run is cut at most once by each of the others)
-        let mut out: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        let mut out: Vec<Mapped> = Vec::new();
         if !try_reserve(&mut out, 2 * prim.len() + runs.len()) {
             return None;
         }

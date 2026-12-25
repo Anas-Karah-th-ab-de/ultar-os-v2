@@ -60,7 +60,8 @@ fn rrx_of(hc: &mut Hc, link: &mut Link, ch: &mut Channel, mut answers: Vec<Answe
 
 /// Run the connector's exchange and open its stream. `None`: no screen behind it.
 pub(super) fn authenticate(hc: &mut Hc, link: &mut Link, ch: &mut Channel, session: &Session, connector: u8) -> Result<Option<Video>, String> {
-    let (rtx, km, rn, ks, riv): ([u8; 8], [u8; 16], [u8; 8], [u8; 16], [u8; 8]) = (random(), random(), random(), random(), random());
+    let (rtx, rn, riv) = (random::<8>(), random::<8>(), random::<8>());
+    let (km, ks) = (random::<16>(), random::<16>());
     let stream = stream_id(connector);
     ch.send(hc, link, &mut record(48, 0x22, connector, id::AKE_INIT, &rtx))?;
     ch.send(hc, link, &mut record(48, 0x1f, connector, id::TRANSMITTER_INFO, &[0, 6, 2, 0, 2]))?;
