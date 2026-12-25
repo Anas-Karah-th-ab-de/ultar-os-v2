@@ -125,7 +125,7 @@ impl App {
     }
 
     pub(crate) fn hint(&mut self, bar: NodeId, key: &str) -> Result<(), UiError> {
-        let text = Text::new(Label::key(key)).color(ColorRole::TextMuted);
+        let text = Text::new(self.status_label(key)).color(ColorRole::TextMuted);
         self.ui.add(bar, text)?;
         Ok(())
     }

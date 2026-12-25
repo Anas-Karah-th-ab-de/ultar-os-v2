@@ -19,6 +19,7 @@ pub mod trb {
     pub const ADDRESS: u32 = 11;
     pub const CONFIG_EP: u32 = 12;
     pub const EVAL_CTX: u32 = 13;
+    pub const STOP_EP: u32 = 15;
     pub const EV_TRANSFER: u32 = 32;
     pub const NOOP_COMMAND: u32 = 23;
     pub const EV_COMMAND: u32 = 33;

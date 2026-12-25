@@ -3180,6 +3180,60 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
 | 8 | Close | `win.close` | Closes the window (Alt+F4). | board |
 
+## SettingsTimeStamp (37)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الختم الزمني للتوقيعات الرقمية | `privacy.time_stamp` | The address of the provider of time stamps for digital signatures; empty: none. Enter stores it, also once more: the provider is then taken as it is now. | Entwurf Welle 4 |
+| 2 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | board |
+| 3 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 4 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 5 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 6 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 7 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 8 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 9 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 10 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 11 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 12 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 13 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 14 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 15 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 16 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 17 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 18 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 19 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 20 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 21 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 22 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 23 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 24 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 25 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 26 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 27 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 28 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 29 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 30 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 31 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 32 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 33 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 34 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | board |
+| 35 | تصغير | `win.min` | Minimises the window. | board |
+| 36 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 37 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## PdfStamped (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Sign digitally | `pdf.sign.go` | Signs digitally: the system dialog asks first, the key stays in the signing service. | Entwurf Welle 4 |
+| 2 | Undo | `pdf.undo` | Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change. | Entwurf Welle 4 |
+| 3 | Save | `pdf.save` | Saves into the file (Ctrl+S). | Entwurf Welle 4 |
+| 4 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 5 | Minimize | `win.min` | Minimises the window. | board |
+| 6 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 7 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
 ## MediaEmpty (4)
 
 | # | Element (accessible name) | Action | What it does | Ref |

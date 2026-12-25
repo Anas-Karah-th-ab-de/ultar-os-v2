@@ -27,7 +27,6 @@ getrandom = { version = "0.2", features = ["std"] }
 # the key's bytes are wiped when they are no longer needed
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }
-toml = { version = "0.8", default-features = false, features = ["parse"] }
 # Time stamps (tsp.rs, stamp.rs): the chain and the signature of an answer (webpki with the algorithms of
 # Graviola) and the request over HTTP(S); pure Rust as in the updater (system/core/ultar-update), no C code
 rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }

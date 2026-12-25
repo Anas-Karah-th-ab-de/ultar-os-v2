@@ -13,7 +13,7 @@ use ultar_i18n::session::{clock, reading};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
@@ -108,15 +108,14 @@ fn notes_column(
     let column = view
         .ui
         .add_sized(row, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    let head = view.ui.add(
-        column,
-        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
-    )?;
-    view.ui.add_sized(
-        head,
-        heading(Label::key("desk.cal.notes"), TypeSize::S17),
-        Sizing::grow(1),
-    )?;
+    // the switch and the button stand beside the heading, below it where they do not fit
+    // (German, large text)
+    let line = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let head = line.main(MainAlign::SpaceBetween).wrap();
+    let head = view.ui.add(column, head)?;
+    let title = heading(Label::key("desk.cal.notes"), TypeSize::S17);
+    view.ui.add(head, title)?;
+    let head = view.ui.add(head, line)?;
     view.ui.add(head, small(Label::key("desk.cal.dnd")))?;
     let dnd = view
         .ui

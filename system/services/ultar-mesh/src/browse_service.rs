@@ -49,8 +49,8 @@ impl MeshService {
                 let _ = request.fail(ErrorCode::BadPayload);
                 return None;
             };
-            let now = Instant::now();
-            let effects = self.runtime.node.fetch(&call.device, &call.path, now);
+            let (node, now) = (&mut self.runtime.node, Instant::now());
+            let effects = node.fetch(&call.device, &call.path, call.activation_token, now);
             let asked = effects.is_some();
             self.act(effects.unwrap_or_default(), bus);
             let _ = request.reply(&FetchStarted { asked });

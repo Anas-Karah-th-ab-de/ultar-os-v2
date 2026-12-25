@@ -270,6 +270,15 @@ fn update_row(
     Ok(())
 }
 
+/// The name of a page on the phone; in a window it stands above the page already.
+fn page_name(ui: &mut Ui, body: NodeId, key: &'static str) -> Result<(), UiError> {
+    if super::is_compact(ui) {
+        let name = Text::new(Label::key(key));
+        ui.add(body, name.spec(TextSpec::title(TypeSize::S17)))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn install_file_page(
     ui: &mut Ui,
     parent: NodeId,
@@ -277,10 +286,7 @@ pub(crate) fn install_file_page(
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    ui.add(
-        body,
-        Text::new(Label::key("store.file.title")).spec(TextSpec::title(TypeSize::S17)),
-    )?;
+    page_name(ui, body, "store.file.title")?;
     muted(ui, body, Label::key("store.file.desc"), TypeSize::S15)?;
     let files = match store.catalog.dir.as_deref() {
         Some(dir) => crate::source::package_files(std::path::Path::new(dir)),
@@ -318,10 +324,7 @@ pub(crate) fn offline_sources_page(
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    ui.add(
-        body,
-        Text::new(Label::key("store.offline.title")).spec(TextSpec::title(TypeSize::S17)),
-    )?;
+    page_name(ui, body, "store.offline.title")?;
     muted(ui, body, Label::key("store.offline.desc"), TypeSize::S15)?;
     if store.catalog.sources.is_empty() {
         muted(ui, body, Label::key("store.offline.none"), TypeSize::S15)?;
@@ -371,10 +374,7 @@ pub(crate) fn account_page(
     // Informational by design: signing in and the account services are owned
     // by Settings (DESKTOP-SPEC §10); the store adds no duplicate controls.
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    ui.add(
-        body,
-        Text::new(Label::key("store.account.title")).spec(TextSpec::title(TypeSize::S17)),
-    )?;
+    page_name(ui, body, "store.account.title")?;
     muted(ui, body, Label::key("store.account.desc"), TypeSize::S15)?;
     muted(
         ui,

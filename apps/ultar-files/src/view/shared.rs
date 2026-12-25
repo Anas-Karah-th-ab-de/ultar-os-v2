@@ -142,7 +142,8 @@ pub fn entry(s: &State) -> Option<MenuItem> {
     let first = items.len();
     let devices = s.outside.devices.iter().zip(0u32..);
     items.extend(devices.map(|(d, i)| {
-        let item = MenuItem::new(SHARE_DEVICE + i, Label::data(&d.name)).icon(IconId::Phone);
+        let item = MenuItem::new(SHARE_DEVICE + i, Label::data(&d.name));
+        let item = item.icon(super::device_icon(d.kind));
         match on(format!("{TARGET_DEVICE}{}", d.id)) {
             true => item.checked(true),
             false => item,

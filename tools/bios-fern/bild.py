@@ -3,7 +3,7 @@
 alle fünf Blöcke. Dadurch ist jedes Stück von 80x16 Pixeln für sich lesbar, und das Prüfgerät setzt seine laufende Nummer in die
 unteren zwei Reihen, ohne selbst JPEG zu rechnen.
 
-  bild.py qr <text> <aus.jpg>      QR-Code (Adresse, WLAN, Kopplung …)         braucht segno
+  bild.py qr <text> <aus.jpg>      QR-Code (Adresse, WLAN, Kopplung …), höchstens 106 Byte
   bild.py ean <12 oder 13 ziffern> <aus.jpg>   Strichcode EAN-13
   bild.py datei <bild> <aus.jpg>   ein vorhandenes Bild, eingepasst
   bild.py fest <ordner>            testbild.jpg und ziffern.bin der Firmware"""
@@ -32,13 +32,59 @@ def leer(grund="white"):
     return b
 
 
+def qr_punkte(text):
+    """QR-Code der Fassungen 1 bis 6, Stufe M, Maske 0: Zeilen aus 0 und 1 (1 = dunkel)."""
+    b = text.encode()
+    stufen = [(1, 16, 10), (1, 28, 16), (1, 44, 26), (2, 32, 18), (2, 43, 24), (4, 27, 16)]  # Blöcke, Daten je Block, Prüfzeichen
+    v = next((i for i, (z, d, _) in enumerate(stufen) if z * d >= len(b) + 2), None)
+    if v is None:
+        sys.exit("bild.py: Text zu lang für den QR-Code (höchstens 106 Byte)")
+    zahl, lang, pruef = stufen[v]
+    strom = list(((4 << 8 | len(b)) << 8 * len(b) + 4 | int.from_bytes(b, "big") << 4).to_bytes(len(b) + 2, "big"))
+    strom += [(0xEC, 0x11)[i % 2] for i in range(zahl * lang - len(strom))]
+    hoch = [1]
+    while len(hoch) < 255:
+        hoch.append(hoch[-1] << 1 ^ (0x11D if hoch[-1] > 127 else 0))
+    mal = lambda x, y: hoch[(hoch.index(x) + hoch.index(y)) % 255] if x and y else 0
+    erz = [1]
+    for i in range(pruef):
+        erz = [x ^ mal(y, hoch[i]) for x, y in zip(erz + [0], [0] + erz)]
+    bloecke, reste = [strom[i * lang:(i + 1) * lang] for i in range(zahl)], []
+    for block in bloecke:
+        r = block + [0] * pruef
+        for i in range(lang):
+            r[i:i + pruef + 1] = [x ^ mal(y, r[i]) for x, y in zip(r[i:], erz)]
+        reste.append(r[lang:])
+    zeichen = [t[i] for teil in (bloecke, reste) for i in range(len(teil[0])) for t in teil]
+    bits = iter([z >> k & 1 for z in zeichen for k in range(7, -1, -1)])
+    n = 21 + 4 * v
+    m = [[None] * n for _ in range(n)]
+    ecken = [(3, 3, 4, (2, 4)), (3, n - 4, 4, (2, 4)), (n - 4, 3, 4, (2, 4))] + ([(n - 7, n - 7, 2, (1,))] if v else [])
+    for my, mx, r, hell in ecken:  # Suchmuster und Ausrichtung: Ringe um ihre Mitte
+        for y in range(max(0, my - r), min(n, my + r + 1)):
+            for x in range(max(0, mx - r), min(n, mx + r + 1)):
+                m[y][x] = int(max(abs(y - my), abs(x - mx)) not in hell)
+    for i in range(8, n - 8):
+        m[6][i] = m[i][6] = 1 - i % 2
+    for i in range(15):  # Stufe M, Maske 0: 101010000010010, zweimal
+        bit = 0x5412 >> i & 1
+        m[i if i < 6 else i + 1 if i < 8 else n - 15 + i][8] = bit
+        m[8][n - 1 - i if i < 8 else 7 if i == 8 else 14 - i] = bit
+    m[n - 8][8] = 1
+    for s, rechts in enumerate(x - (x < 7) for x in range(n - 1, 0, -2)):
+        for y in (range(n) if s % 2 else range(n - 1, -1, -1)):
+            for x in (rechts, rechts - 1):
+                if m[y][x] is None:
+                    m[y][x] = next(bits, 0) ^ int((x + y) % 2 == 0)
+    return m
+
+
 def qr(text):
-    import segno
-    c = segno.make(text, error="m", boost_error=False, micro=False)
-    n = c.symbol_size(border=4)[0]
+    punkte = qr_punkte(text)
+    n = len(punkte) + 8  # vier Punkte Rand
     mal = max(1, (H - 16 * REIHEN) // n)
     q = Image.new("1", (n, n), 1)
-    for y, reihe in enumerate(c.matrix):
+    for y, reihe in enumerate(punkte):
         for x, an in enumerate(reihe):
             q.putpixel((x + 4, y + 4), 0 if an else 1)
     b = leer()
