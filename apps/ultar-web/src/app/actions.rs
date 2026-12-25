@@ -108,10 +108,17 @@ impl<E: WebEngine> Browser<E> {
         if tab.loading {
             self.engine.stop(tab.engine)?;
         } else {
-            if let Some(shown) = self.state.tabs.active_mut() {
-                shown.asked = Asked::now(true);
-            }
-            self.engine.reload(tab.engine)?;
+            self.reload()?;
+        }
+        Ok(())
+    }
+
+    /// Loads the page of the shown tab again, from its site.
+    pub(super) fn reload(&mut self) -> Result<(), AppError> {
+        if let Some(tab) = self.state.tabs.active_mut() {
+            tab.asked = Asked::now(true);
+            let id = tab.engine;
+            self.engine.reload(id)?;
         }
         Ok(())
     }

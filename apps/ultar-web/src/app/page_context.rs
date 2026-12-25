@@ -180,7 +180,7 @@ impl<E: WebEngine> Browser<E> {
             }
             20 => self.history_step(true)?,
             21 => self.history_step(false)?,
-            22 => self.reload_or_stop()?,
+            22 => self.reload()?,
             _ => {}
         }
         Ok(())
