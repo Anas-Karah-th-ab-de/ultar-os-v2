@@ -39,6 +39,17 @@ pub enum Effect {
     NextTab(bool),
 }
 
+/// `true` for a key that goes to the text while it has the keyboard. The widgets keep Tab, which
+/// leaves the text, and the menu key (Shift+F10 where a keyboard has none), which opens its menu.
+pub fn for_text(key: Key, m: Modifiers) -> bool {
+    match key {
+        Key::Tab => m.ctrl,
+        Key::Menu => false,
+        Key::F(10) => !m.shift,
+        _ => true,
+    }
+}
+
 /// Applies `key` to `doc`; `rtl` tells whether the caret's line runs right to left.
 pub fn apply(doc: &mut Doc, key: Key, m: Modifiers, rtl: bool) -> Effect {
     let effect = if m.ctrl && !m.alt {
