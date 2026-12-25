@@ -20,7 +20,8 @@ import time
 
 NAME, PASSWORD, MODULE = "Ultar-Probe", "probe-ohne-inhalt", "mac80211_hwsim"
 NEW_RADIO, DESTROY_ON_CLOSE = 4, 16  # HWSIM_CMD_NEW_RADIO, HWSIM_ATTR_DESTROY_RADIO_ON_CLOSE
-SET_WIPHY_NETNS, WIPHY, PID = 49, 1, 82  # NL80211_CMD_SET_WIPHY_NETNS, NL80211_ATTR_WIPHY, NL80211_ATTR_PID
+GET_INTERFACE, SET_WIPHY_NETNS = 5, 49  # NL80211_CMD_…
+WIPHY, IFNAME, PID = 1, 4, 82  # NL80211_ATTR_…
 HERE, THERE = "10.99.0.1", "10.99.0.2"
 wrong = []
 
@@ -35,6 +36,15 @@ def attr(kind, data=b""):
     return struct.pack("HH", 4 + len(data), kind) + data + b"\0" * (-len(data) % 4)
 
 
+def attrs(p):
+    """Number and content of every attribute of an answer."""
+    p, found = p[4:], {}
+    while len(p) >= 4:
+        size, kind = struct.unpack_from("HH", p)
+        found[kind], p = p[4:size], p[size + 3 & ~3:]
+    return found
+
+
 class Genl:
     """One socket of generic netlink; what it made goes when it is closed."""
 
@@ -43,32 +53,32 @@ class Genl:
         self.s.bind((0, 0))
         self.n = 0
 
-    def call(self, family, command, attrs, version=1):
+    def call(self, family, command, more=b"", version=1, flags=5):
+        """The answers (`flags`: 5 a request with a receipt, 0x301 a list)."""
         self.n += 1
-        body = struct.pack("BBH", command, version, 0) + attrs
-        self.s.send(struct.pack("IHHII", 16 + len(body), family, 5, self.n, 0) + body)
-        answer = b""
+        body = struct.pack("BBH", command, version, 0) + more
+        self.s.send(struct.pack("IHHII", 16 + len(body), family, flags, self.n, 0) + body)
+        answers = []
         while True:
             d, at = self.s.recv(65536), 0
             while at < len(d):
                 size, kind = struct.unpack_from("IH", d, at)
                 p, at = d[at + 16:at + size], at + (size + 3 & ~3)
-                if kind != 2:
-                    answer = p
-                    continue
-                error = struct.unpack_from("i", p)[0]
+                error = struct.unpack_from("i", p)[0] if kind == 2 else 0
                 if error < 0:
                     raise OSError(-error, f"{os.strerror(-error)} (command {command})")
-                return answer
+                if kind in (2, 3):
+                    return answers
+                answers.append(p)
 
     def family(self, name):
-        p = self.call(16, 3, attr(2, name.encode() + b"\0"), 2)[4:]
-        while p:
-            size, kind = struct.unpack_from("HH", p)
-            if kind == 1:
-                return struct.unpack_from("H", p, 4)[0]
-            p = p[size + 3 & ~3:]
-        raise OSError(f"no family {name}")
+        answer = self.call(16, 3, attr(2, name.encode() + b"\0"), 2)[0]
+        return struct.unpack("H", attrs(answer)[1])[0]
+
+    def cards(self):
+        """Name and number of every Wi-Fi card of this namespace."""
+        found = [attrs(p) for p in self.call(self.family("nl80211"), GET_INTERFACE, flags=0x301)]
+        return sorted((a[IFNAME].rstrip(b"\0").decode(), struct.unpack("I", a[WIPHY])[0]) for a in found if IFNAME in a)
 
 
 def run(*command, **more):
@@ -78,19 +88,6 @@ def run(*command, **more):
 def loaded():
     with open("/proc/modules", encoding="ascii") as f:
         return any(line.split()[0] == MODULE for line in f)
-
-
-def phys():
-    """Wi-Fi card (number) of every wireless interface of this namespace."""
-    found = {}
-    for n in run("ip", "-o", "link").stdout.splitlines():
-        name = n.split(": ")[1].split("@")[0]
-        try:
-            with open(f"/sys/class/net/{name}/phy80211/index", encoding="ascii") as f:
-                found[name] = int(f.read())
-        except OSError:
-            continue
-    return found
 
 
 def read(path, start=0):
@@ -181,8 +178,7 @@ def main():
             for _ in range(2):
                 air.call(air.family("MAC80211_HWSIM"), NEW_RADIO, attr(DESTROY_ON_CLOSE))
             time.sleep(1)
-            cards = phys()
-            (first, _), (second, number) = sorted(cards.items())
+            (first, _), (second, number) = air.cards()
             other = subprocess.Popen(["unshare", "-n", "sleep", "300"])
             time.sleep(1)
             air.call(air.family("nl80211"), SET_WIPHY_NETNS, attr(WIPHY, struct.pack("I", number)) + attr(PID, struct.pack("I", other.pid)))
