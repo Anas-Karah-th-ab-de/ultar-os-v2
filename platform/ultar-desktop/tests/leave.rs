@@ -42,8 +42,8 @@ fn choose(h: &mut Harness, item: u32) {
 }
 
 /// Every text the open popup shows.
-fn texts(h: &Harness) -> Vec<String> {
-    let popup = h.popup.as_ref().unwrap();
+fn texts(h: &mut Harness) -> Vec<String> {
+    let popup = h.popup.as_mut().unwrap();
     let tree = popup.view.ui.a11y_tree();
     let names = tree.iter().filter_map(|n| n.name.clone());
     names.map(|l| l.resolve(&h.shell.tr).into_owned()).collect()
@@ -59,7 +59,7 @@ fn the_open_apps_are_named_before_they_end() {
         choose(&mut h, item);
         assert_eq!(h.shell.d.open, Open::Leave(how));
         assert!(h.take().is_empty(), "nothing happens before the answer");
-        let shown = texts(&h);
+        let shown = texts(&mut h);
         for app in ["Files", "Terminal"] {
             assert!(shown.iter().any(|t| t == app), "{app}: {shown:?}");
         }
@@ -101,7 +101,7 @@ fn many_apps_are_counted_and_one_window_or_five_name_an_app_once() {
         h.shell.d.windows.push(window(id + 50, &app, "b", false));
     }
     choose(&mut h, SIGN_OUT);
-    let shown = texts(&h);
+    let shown = texts(&mut h);
     let more: Vec<_> = shown.iter().filter(|t| t.contains("more app")).collect();
     assert_eq!(more, ["and 3 more apps"], "{shown:?}");
 }
@@ -133,7 +133,7 @@ fn the_question_in_three_languages() {
         };
         let (go, cancel) = (x(&Target::LeaveConfirm), x(&Target::LeaveCancel));
         assert_eq!(go < cancel, lang == Lang::Ar, "{lang:?}");
-        let shown = texts(&h);
+        let shown = texts(&mut h);
         assert!(!shown.iter().any(|t| t.contains("desk.")), "{shown:?}");
     }
 }

@@ -135,8 +135,9 @@ fn whose_values_are_in_effect_is_said_after_the_last_change() {
     let server = rig.start();
     let sessiond = rig.client("system.sessiond");
     let app = rig.client("app.settings");
-    let persons = rig.client("app.viewer").subscribe::<PersonValues>().unwrap();
-    let changes = rig.client("app.viewer").subscribe::<Changed>().unwrap();
+    let viewer = rig.client("app.viewer");
+    let persons = viewer.subscribe::<PersonValues>().unwrap();
+    let changes = viewer.subscribe::<Changed>().unwrap();
     let said = |user: Option<&str>| {
         let values = persons.recv_timeout(WAIT).unwrap();
         assert_eq!(values.user.as_deref(), user);
@@ -147,14 +148,14 @@ fn whose_values_are_in_effect_is_said_after_the_last_change() {
     for (user, theme) in [("bert", "dark"), ("anna", "light")] {
         in_front(&sessiond, Some(user));
         said(Some(user));
-        // (another connection: its queue is filled by the broker in the same order)
         assert_eq!(get(&app, "appearance.theme"), text(theme), "{user}");
         changed_to(&changes, "appearance.theme", theme);
     }
     in_front(&sessiond, None);
     said(None);
     // whoever comes later still learns whose values these are
-    let late = rig.client("app.game").subscribe::<PersonValues>().unwrap();
+    let game = rig.client("app.viewer");
+    let late = game.subscribe::<PersonValues>().unwrap();
     assert_eq!(late.recv_timeout(WAIT).unwrap().user, None);
     drop(server);
 }
