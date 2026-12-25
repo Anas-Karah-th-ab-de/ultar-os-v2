@@ -10,7 +10,7 @@
 #      holds it (a later start shows `-`); three panics in a row early after the start: the third stays down,
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
 #      record kept, machine restarts; the same in a system call of a program, in its address space, and with the
-#      stack the scheduler loop of the first core stays on,
+#      stack the scheduler loop of the first core stays on; nobody writes into the one of another core,
 #   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
 #      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it,
 #   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on.
@@ -93,6 +93,10 @@ check "kernel stack in a system call: the guard page catches it there too" "$(ha
 SMP=2 WAIT=120 q "$W/test.img" "testfehler planer" > "$W/planer.log" 2>&1
 check "scheduler stack of the first core: the overrun was made" "$(has "$W/planer.log" "[test] Stapel des Planers auf Kern 0: laeuft ueber sein unteres Ende")"
 check "scheduler stack of the first core: the guard page catches it" "$(has "$W/planer.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
+# that of another core: what it has there stays while the first core runs programs (until 25.12.2026 the first core cleared the
+# marks 32 KiB down in every stack, also where they were in use)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler planer-tief" "/bin/busybox sleep 3" > "$W/tief.log" 2>&1
+check "scheduler stack of another core: 40 KiB of it stay what they were" "$(has "$W/tief.log" "[test] Stapel des Planers auf Kern 1, 40 KiB tief: heil")"
 
 # --- 4. hanging kernel: the TCO watchdog restarts the machine
 t0=$(date +%s)

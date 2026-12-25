@@ -12,6 +12,8 @@
 //!                         address space of the program (`paging/guard.rs`, `show`)
 //! `testfehler planer`   – the stack the first core's scheduler loop stays on does the same: the console's commands
 //!                         run on it
+//! `testfehler planer-tief` – another core uses 40 KiB of its scheduler stack for two seconds and says whether they stayed
+//!                         what they were
 //! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
 //!                         machine (`wachhund.rs`)
 //! `testfehler schleife` – this core turns in the kernel for ever, its interrupts on (`ferntest.rs`, heartbeat)
@@ -47,6 +49,7 @@ pub fn ausloesen(art: &str) -> bool {
         "kstapel" => kstapel(),
         "kstapel-aufruf" => !IM_AUFRUF.swap(true, Relaxed),
         "planer" => planer(),
+        "planer-tief" => !TIEF.swap(true, Relaxed),
         "wachhund" => wachhund(),
         "schleife" => schleife(),
         _ => false,
@@ -133,6 +136,34 @@ pub fn im_aufruf() {
         crate::kprintln!("[test] Kernel-Stapel im Aufruf von Prozess {}: laeuft ueber sein unteres Ende", crate::proc::current());
         ueberlaufen(crate::arch::stack_pointer())
     }
+}
+
+/// Whether the next core that comes by its scheduler loop goes deep.
+static TIEF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// `proc::ap_loop`: what was ordered with `testfehler planer-tief`.
+#[inline(always)]
+pub fn tief() {
+    if AN && TIEF.swap(false, Relaxed) {
+        let heil = steigen(40);
+        crate::kprintln!("[test] Stapel des Planers auf Kern {}, 40 KiB tief: {}", crate::percpu::id(), if heil { "heil" } else { "VERAENDERT" });
+    }
+}
+
+/// Uses `kib` KiB of the stack, stays there for two seconds, and looks on the way up whether they are as they were.
+#[inline(never)]
+fn steigen(kib: usize) -> bool {
+    let platz = core::hint::black_box([0xa5u8; 1024]);
+    let unten = if kib == 0 {
+        let end = crate::arch::uptime_ms() + 2000;
+        while crate::arch::uptime_ms() < end {
+            crate::arch::pause();
+        }
+        true
+    } else {
+        steigen(kib - 1)
+    };
+    core::hint::black_box(&platz).iter().all(|b| *b == 0xa5) && unten
 }
 
 /// This core hangs with interrupts off (core 0 reloads the watchdog from its timer interrupt).
