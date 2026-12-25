@@ -462,7 +462,11 @@ finding (`--selbsttest` in every CI run), so a changed workflow cannot slip past
 | `tag` | nothing runs; the owner's one command |
 
 Each stage writes `out/trockenlauf/<stage>.txt`, all together `ergebnis.json`; the last line says `TROCKENLAUF: ALLES OK`, `OFFEN (…)` or `FEHLER (…)`.
-@@TROCKEN@@
+
+Evidence (24/25 December 2026, Linux, build computer, throw-away keys): `nummer`, `tag`, `release` (417 s, eight files, text 98,876 of at most 125,000
+characters), `lieferung` (784 s, 15 files) and `pflichten` (1,873 s with the image; eight open duties named) passed at 5f898b68b. `signierkette` failed in its
+first run: the signing service runs as `nobody` and could not enter a scratch folder below `/root` (`sign-chain-staging.sh` now chooses one it can enter,
+6daf7dfab); the same steps passed as the job "Signing chain" of CI run 51703965456. Not run yet: `abnahme` and `tor`.
 
 ### Release and recall (OFFEN-PLAN 7.29 f)
 
