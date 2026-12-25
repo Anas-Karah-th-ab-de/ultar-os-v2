@@ -1,6 +1,6 @@
 # Entscheidungen
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: alle, die wissen wollen, warum etwas so gebaut ist
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: alle, die wissen wollen, warum etwas so gebaut ist
 
 Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entscheidung bleibt stehen und nennt ihre Nachfolgerin.
 
