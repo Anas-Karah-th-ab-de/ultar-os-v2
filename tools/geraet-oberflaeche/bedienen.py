@@ -69,9 +69,10 @@ def foto(name):
 LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
-        for _ in range(4):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab: dann noch einmal
+        for _ in range(12):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab, dann ist sie noch beschäftigt
             rc, o = roh("lesen"); out = []
-            if "timed out" not in o: break
+            if not re.search("timed out|Busy", o): break
+            time.sleep(2)
         if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
@@ -128,7 +129,14 @@ def kennwort():
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
 def anmelden():
-    rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+    bef("taste esc"); time.sleep(1)
+    if not funde("Kennwort von") and not (time.sleep(2) or funde("Kennwort von")): return "schon angemeldet"
+    kennwort(); time.sleep(4); t = time.time()
+    while funde("Kennwort von"):
+        if funde("Falsches Kennwort"): raise Fehler("Kennwort abgelehnt (die Datei in GUI_KENNWORT ist von einer früheren Einrichtung?)")
+        if time.time() - t > 60: raise Fehler("der Sperrbildschirm blieb")
+        time.sleep(1)
+    return ""
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def merke(name, muster, cmd):
@@ -185,7 +193,7 @@ def lauf(datei, marken):
             elif w == "ziel": ziel(r); sag(f"   ziel {r}")
             elif w == "merke":
                 n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
-            elif w == "anmelden": anmelden(); sag("   anmelden")
+            elif w == "anmelden": sag("   anmelden", anmelden())
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
