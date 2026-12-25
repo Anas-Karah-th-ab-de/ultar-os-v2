@@ -38,7 +38,9 @@ fn seen(name: &str, d: &Dialogs, first: Target, lang: Lang) -> (Vec<Target>, Vec
     }
     let tree = view.ui.a11y_tree();
     let known = tree.iter().filter_map(|n| view.target(n.id).cloned());
-    let targets: Vec<Target> = known.collect();
+    let mut targets: Vec<Target> = known.collect();
+    // (a field stands in the tree with its label: the same node twice)
+    targets.dedup();
     let names = tree.iter().filter_map(|n| n.name.as_ref());
     // (names inside a sentence stand between marks of their own direction)
     let plain = |l: String| l.replace(['\u{2068}', '\u{2069}'], "");

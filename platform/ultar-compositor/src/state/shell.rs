@@ -47,6 +47,9 @@ pub struct ShellSession {
     pub(super) sensors: ultar_surface::proto::Sensors,
     /// Places that wait for a window of their app (`places.rs`).
     pub(super) expected: Vec<super::places::Expected>,
+    /// The helper's glow along the edges, and the popup that is its figure (`helper_sign.rs`).
+    pub(super) glow: ultar_surface::proto::Glow,
+    pub(super) figure: Option<SurfaceKey>,
 }
 
 impl ShellSession {
@@ -471,6 +474,9 @@ impl State {
     pub(super) fn shell_surface_gone(&mut self, key: SurfaceKey) {
         if self.session.shell.focus == Some(key) {
             self.session.shell.focus = None;
+        }
+        if self.session.shell.figure == Some(key) {
+            self.session.shell.figure = None;
         }
         if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
             self.panel_gone(key);

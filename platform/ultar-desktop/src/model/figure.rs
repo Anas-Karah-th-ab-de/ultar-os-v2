@@ -6,11 +6,8 @@
 use super::helper::{Helper, Live};
 use super::Desktop;
 use std::path::Path;
-use ultar_ui::geom::Size;
-use ultar_ui::widgets::{FigureMood, FIGURE_EDGE};
-
-/// Distance from the screen's edges and from the bar.
-pub const INSET: f32 = 16.0;
+pub use ultar_shell_host::helper::{moved, place, Panels, INSET};
+use ultar_ui::widgets::FigureMood;
 
 /// The figure shows: the helper runs, the person did not hide it, and the helper's sheet is
 /// closed (open, the sheet stands where the figure would, and shows the same state).
@@ -47,51 +44,6 @@ pub fn mood(d: &Desktop) -> FigureMood {
     }
 }
 
-/// What the shell's panels take at the top and at the bottom of the screen (points).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Panels {
-    /// At the top (the top bar).
-    pub top: f32,
-    /// At the bottom (the bar, or the dock).
-    pub bottom: f32,
-}
-
-/// The area the figure may be in: the screen without the panels.
-fn area(screen: Size, panels: Panels) -> (f32, f32, f32, f32) {
-    let top = panels.top.max(0.0);
-    let bottom = (screen.h - panels.bottom.max(0.0)).max(top);
-    (0.0, top, screen.w, bottom)
-}
-
-/// Keeps `at` so that the whole figure stays in the area.
-fn clamp(at: (f32, f32), screen: Size, panels: Panels) -> (f32, f32) {
-    let (x0, y0, x1, y1) = area(screen, panels);
-    let x = at.0.clamp(x0, (x1 - FIGURE_EDGE).max(x0));
-    let y = at.1.clamp(y0, (y1 - FIGURE_EDGE).max(y0));
-    (x.round(), y.round())
-}
-
-/// Where the figure is (top-left corner, screen points): where the person put it, else its
-/// corner at the end of the bottom edge (left in a right-to-left language).
-pub fn place(at: Option<(i32, i32)>, screen: Size, panels: Panels, rtl: bool) -> (f32, f32) {
-    let corner = || {
-        let (x0, _, x1, y1) = area(screen, panels);
-        let x = if rtl {
-            x0 + INSET
-        } else {
-            x1 - INSET - FIGURE_EDGE
-        };
-        (x, y1 - INSET - FIGURE_EDGE)
-    };
-    let at = at.map(|(x, y)| (x as f32, y as f32));
-    clamp(at.unwrap_or_else(corner), screen, panels)
-}
-
-/// Where the figure goes after it was dragged by `delta` from `from`.
-pub fn moved(from: (f32, f32), delta: (f32, f32), screen: Size, panels: Panels) -> (f32, f32) {
-    clamp((from.0 + delta.0, from.1 + delta.1), screen, panels)
-}
-
 /// The person's file beside the shell.
 const FILE: &str = "figure.json";
 
@@ -113,6 +65,8 @@ pub fn save(at: (i32, i32), dir: Option<&Path>, user: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_ui::geom::Size;
+    use ultar_ui::widgets::FIGURE_EDGE;
 
     const SCREEN: Size = Size::new(1280.0, 800.0);
     const BAR: Panels = Panels {

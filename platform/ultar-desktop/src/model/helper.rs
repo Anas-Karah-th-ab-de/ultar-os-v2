@@ -73,6 +73,8 @@ pub struct Helper {
     pub about: Option<String>,
     /// The number of what the helper proposes now (`agent.suggestion`, `model/suggest.rs`).
     pub suggestion: Option<u64>,
+    /// Whether the edges of the screen glow (board HelperGlow).
+    pub glow: ultar_shell_host::helper::Glowing,
 }
 
 /// The model card of the sheet: the packs as the model-pack service reports them, the size
@@ -339,6 +341,8 @@ impl Helper {
 /// another program) becomes a notification of the shell – the person sees that the system
 /// asks, or what was answered.
 pub fn show(d: &mut crate::model::Desktop, card: Card, now: u64) {
+    let runs = matches!(card.state, CardState::Working | CardState::NeedsYou);
+    d.overview.helper.glow.request(card.id, runs, now);
     match d.overview.helper.card(card) {
         CardNote::Quiet => {}
         CardNote::NeedsYou => d.notes.post_notice(SHELL, "desk.helper.needs_you", now),

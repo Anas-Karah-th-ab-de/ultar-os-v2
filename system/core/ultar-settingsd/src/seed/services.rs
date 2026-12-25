@@ -155,6 +155,8 @@ pub(super) fn assistant() -> Vec<SettingDef> {
         SettingDef::flag("assistant.see_screen", P, false),
         // The helper's figure over every window (the shell, HL-1): on while the helper runs.
         SettingDef::flag("assistant.figure", P, true),
+        // The edges of the screen glow while the helper listens or works (both shells).
+        SettingDef::flag("assistant.glow", P, true),
         // The helper proposes what the person often asks for at this time (ultar-agentd, from
         // counters on this device): off until they switch it on; off deletes the counters.
         SettingDef::flag("assistant.suggest", P, false),

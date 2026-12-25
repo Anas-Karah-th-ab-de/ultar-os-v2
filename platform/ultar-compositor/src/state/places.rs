@@ -139,20 +139,30 @@ impl State {
         }
     }
 
-    /// A new window: it opens at the place that waits for its app, if there is one.
-    pub(super) fn put_expected(&mut self, i: usize) {
+    /// A new window: it opens at the place that waits for its app, if there is one – there at
+    /// once, its app hears of no other size.
+    pub(super) fn put_expected(&mut self, key: SurfaceKey) -> bool {
         let now = self.now;
         self.session.shell.expected.retain(|e| e.until > now);
-        let Some(w) = self.windows.get(i).filter(|w| Self::has_place(w)) else {
-            return;
+        if self.session.shell.phone.on {
+            return false;
+        }
+        let Some((i, usual)) = self.first_frame(key) else {
+            return false;
         };
-        let app = self.clients.get(&w.key.client).map(|c| c.app_id.clone());
+        let app = self.clients.get(&key.client).map(|c| c.app_id.clone());
         let expected = &mut self.session.shell.expected;
         let waits = |e: &Expected| Some(&e.place.app_id) == app.as_ref();
-        if let Some(at) = expected.iter().position(waits) {
-            let place = expected.remove(at).place;
-            self.put_window(i, &place);
-        }
+        let at = expected.iter().position(waits);
+        let Some(at) = at.filter(|_| Self::has_place(&self.windows[i])) else {
+            return false;
+        };
+        let place = expected.remove(at).place;
+        // (where it goes when the person takes it out of a docked place)
+        self.windows[i].frame = usual;
+        self.windows[i].back.frame = usual;
+        self.put_window(i, &place);
+        true
     }
 
     /// Moves window `i` to `place`; a display that is gone is the main one.

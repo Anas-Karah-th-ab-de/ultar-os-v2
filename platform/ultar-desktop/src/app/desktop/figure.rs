@@ -8,7 +8,7 @@ use crate::model::figure::{self, Panels};
 use crate::shell::{bar_panel, second_panel, Outcome};
 use crate::view::figure as view;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Edge, Role, SurfaceId};
+use ultar_surface::proto::{Edge, HelperSign, Request, Role, SurfaceId};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::FigureMood;
 
@@ -103,6 +103,9 @@ impl DesktopApp {
                     Some(place.surface),
                 )?;
                 self.banners.figure.surface = Some((id, place.offset, key));
+                // it stays when the bar it is attached to hides itself (OFFEN-PLAN 5.4)
+                let figure = Request::HelperSign(HelperSign::Figure(id));
+                self.host.client.send(&figure)?;
             }
         }
         Ok(())

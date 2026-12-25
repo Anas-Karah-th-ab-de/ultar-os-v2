@@ -103,6 +103,8 @@ struct AgentTopics {
     about: Option<TypedSubscription<ultar_bus::messages::shell::AskAbout>>,
     /// What the helper proposes by itself (board HelperSuggestion).
     proposed: Option<TypedSubscription<ultar_bus::messages::agent_suggest::Suggestion>>,
+    /// Voice control hears a request (board HelperGlow).
+    voice: Option<TypedSubscription<ultar_bus::messages::voice::VoiceState>>,
 }
 
 /// The calls of the person's other devices.
@@ -166,6 +168,7 @@ impl ServiceTopics {
                 models: client.subscribe().ok(),
                 about: client.subscribe().ok(),
                 proposed: client.subscribe().ok(),
+                voice: client.subscribe().ok(),
             },
             phone: CallTopics {
                 ringing: client.subscribe().ok(),
@@ -252,6 +255,15 @@ impl ServiceTopics {
             crate::model::helper::show(d, card, now);
         }
         any |= drain(&self.agent.proposed, |m| crate::model::suggest::show(d, m, now));
+        // (only the glow follows it: nothing of the shell is built again)
+        drain(&self.agent.voice, |m| {
+            use ultar_bus::messages::voice::Phase;
+            d.overview.helper.glow.set_voice(match m.phase {
+                Phase::Recording => ultar_surface::proto::Glow::Listens,
+                Phase::Thinking => ultar_surface::proto::Glow::Works,
+                _ => ultar_surface::proto::Glow::Off,
+            });
+        });
         let notes = &mut d.notes;
         any |= drain(&self.dismissed, |m| {
             notes.dismiss(m.id);

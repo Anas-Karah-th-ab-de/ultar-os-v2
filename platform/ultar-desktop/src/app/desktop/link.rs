@@ -71,6 +71,7 @@ pub const FOLLOWED: [&str; 46] = [
     "assistant.incognito",
     "assistant.act",
     "assistant.figure",
+    "assistant.glow",
     crate::model::signs::UNSIGNED,
 ];
 
@@ -201,6 +202,7 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
         ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
         ("assistant.act", SettingValue::Flag(on)) => d.overview.helper.acts = Some(*on),
         ("assistant.figure", SettingValue::Flag(on)) => d.overview.helper.figure_hidden = !*on,
+        ("assistant.glow", SettingValue::Flag(on)) => d.overview.helper.glow.set_on(*on),
         (crate::model::signs::UNSIGNED, SettingValue::Flag(on)) => d.svc.signs.unsigned = Some(*on),
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
         ("accessibility.large_text", SettingValue::Flag(on)) => d.values.large_text = *on,

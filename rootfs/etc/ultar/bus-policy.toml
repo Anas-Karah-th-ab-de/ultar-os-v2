@@ -1006,10 +1006,11 @@ call      = ["agent.undo"]
 identity  = "system.agentd"
 publish   = ["agent.suggestion"]
 
+# voice.state: the edges of the screen glow while voice control hears a request (OFFEN-PLAN 5.4).
 [[rule]]
 identity  = "system.shell"
 call      = ["agent.suggestion_answer"]
-subscribe = ["agent.suggestion"]
+subscribe = ["agent.suggestion", "voice.state"]
 
 [[rule]]
 identity  = "app.settings"

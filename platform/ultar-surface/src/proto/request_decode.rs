@@ -183,6 +183,7 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         super::places::ASK_OPCODE | super::places::PUT_OPCODE => {
             Request::Places(super::PlacesRequest::decode(opcode, r)?)
         }
+        super::helper_sign::REQUEST_OPCODE => super::helper_sign::decode(r)?,
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,

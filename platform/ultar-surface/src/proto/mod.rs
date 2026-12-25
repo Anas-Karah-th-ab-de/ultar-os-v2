@@ -12,6 +12,7 @@ mod cursor;
 mod event;
 mod event_codec;
 mod front_window;
+mod helper_sign;
 mod ime;
 mod input_config;
 mod key_helpers;
@@ -37,6 +38,7 @@ pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use front_window::FrontWindow;
+pub use helper_sign::{Glow, HelperSign};
 pub use ime::ImeKey;
 pub use input_config::{
     PointerSize, SwitchShortcut, DEFAULT_DOUBLE_CLICK_MS, MAX_DOUBLE_CLICK_MS,

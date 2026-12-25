@@ -130,8 +130,13 @@ fn what_is_kept_opens_where_it_stood_point_for_point() {
     let mut apps = Vec::new();
     for (place, frame) in kept.iter().zip(&frames) {
         let app = open(&mut comp, &place.app_id);
-        let sizes = app.events.iter().filter(|e| matches!(e, Event::Configure(_)));
-        assert!(sizes.count() <= 3, "it is not resized after it opened");
+        // told first, before the app draws: the size it has there
+        let first = app.events.iter().find_map(|e| match e {
+            Event::Configure(c) => Some((c.width as i32, c.height as i32)),
+            _ => None,
+        });
+        let content = comp.state.windows.last().unwrap().content();
+        assert_eq!(first, Some((content.w, content.h)), "{}", place.app_id);
         assert_eq!(last(&comp), *frame, "{}", place.app_id);
         apps.push(app);
     }

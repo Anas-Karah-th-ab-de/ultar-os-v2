@@ -199,6 +199,10 @@ impl Renderer {
             }
             paint(state, o, placed, frame, clip, (&mask, shadow.as_ref()));
         }
+        if let Some(role) = state.glow() {
+            let env = PaintEnv::new(state.config.lang, state.config.theme);
+            crate::state::helper_sign::paint(env.palette().get(role), o, frame, clip);
+        }
         paint_marks(state, o, frame, clip);
         self.paint_number(state, o, frame, clip);
         if let Some(preview) = state.pointer.snap_preview {

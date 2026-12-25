@@ -11,6 +11,7 @@ mod compose;
 mod compose_table;
 mod cursor;
 mod grabs;
+pub(crate) mod helper_sign;
 pub mod idle;
 mod input;
 mod key_helpers;
