@@ -7,6 +7,7 @@ use crate::cmd::Cmd;
 use crate::file::{DocError, Format};
 use crate::recover::{Found, Recovery};
 use std::path::PathBuf;
+use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -57,6 +58,8 @@ pub enum Ask {
     Recover(Found),
     /// The file holds parts a save here loses (`crate::losses`).
     Lossy,
+    /// A list longer than a sheet: what stands behind the last row is not shown.
+    Beyond,
     /// The assistant wants to change the workbook: what it wants.
     Agent(String),
     /// A word the dictionaries do not know (`crate::spell`).
@@ -128,9 +131,32 @@ impl SheetApp {
                 let title = Label::key("sheet.agent.title");
                 plain(title, "sheet.agent.allow", Some(message))
             }
+            Ask::Beyond => self.beyond(),
             // (these two build their own view)
             Ask::Lossy => plain(Label::key("sheet.lossy.title"), "sheet.lossy.ok", None),
             Ask::Spell => plain(Label::key("spell.title"), "spell.skip", None),
+        }
+    }
+
+    /// What is said of a list that is longer or wider than a sheet.
+    fn beyond(&self) -> DialogParts {
+        let (rows, cols) = self.core.book.sheet().extent();
+        let numbers = [rows, cols, MAX_ROWS, MAX_COLS].map(|n| self.number(n as usize));
+        let [rows, cols, max_rows, max_cols] = &numbers;
+        let message = Label::key_with(
+            "sheet.beyond.message",
+            &[
+                ("rows", rows),
+                ("cols", cols),
+                ("max_rows", max_rows),
+                ("max_cols", max_cols),
+            ],
+        );
+        DialogParts {
+            title: Label::key("sheet.beyond.title"),
+            ok_key: "sheet.beyond.ok",
+            field: None,
+            message: Some(message),
         }
     }
 
@@ -158,13 +184,16 @@ impl SheetApp {
         let row = self
             .ui
             .add(dialog, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-        let cancel_key = match ask {
-            Ask::Recover(_) => "sheet.recover.discard",
-            Ask::Agent(_) => "sheet.agent.deny",
-            _ => "sheet.ask.cancel",
+        let cancel = match ask {
+            Ask::Beyond => None,
+            Ask::Recover(_) => Some("sheet.recover.discard"),
+            Ask::Agent(_) => Some("sheet.agent.deny"),
+            _ => Some("sheet.ask.cancel"),
         };
-        let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
-        self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
+        if let Some(key) = cancel {
+            let cancel = Button::new(Label::key(key)).variant(ButtonVariant::Plain);
+            self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
+        }
         let discard = match ask {
             Ask::Unsaved(_) => Some("sheet.ask.discard"),
             Ask::Outside(_) => Some("sheet.outside.overwrite"),
@@ -182,7 +211,7 @@ impl SheetApp {
         self.ui.set_default_action(dialog, Some(ok))?;
         if !matches!(ask, Ask::Recover(_)) {
             // Escape is the neutral answer – never "discard the recovery copy"
-            let neutral = self.nodes.dialog_cancel;
+            let neutral = self.nodes.dialog_cancel.or(Some(ok));
             self.ui.set_cancel_action(dialog, neutral)?;
         }
         self.ui.open_dialog(dialog)?;
@@ -230,6 +259,14 @@ impl SheetApp {
     pub fn offer_recovery(&mut self) {
         if let Some(found) = self.upkeep.recovery.find() {
             self.ask = Some(Ask::Recover(found));
+        }
+    }
+
+    /// Says that a sheet does not show everything of the list, when nothing else is asked first.
+    pub(crate) fn warn_beyond(&mut self) {
+        let (rows, cols) = self.core.book.sheet().extent();
+        if self.ask.is_none() && (rows > MAX_ROWS || cols > MAX_COLS) {
+            self.ask = Some(Ask::Beyond);
         }
     }
 
@@ -370,10 +407,11 @@ impl SheetApp {
                 Ok(wb) => {
                     self.core.book.adopt(wb);
                     self.core.say("sheet.recovered");
+                    self.warn_beyond();
                 }
                 Err(e) => self.say_failed(&self.t("sheet.recover.title"), e),
             },
-            Ask::Lossy | Ask::Spell => {}
+            Ask::Lossy | Ask::Beyond | Ask::Spell => {}
             Ask::Agent(_) => {
                 let reply = self.core.agent_answer(true);
                 self.waiting.agent_reply = Some(reply);
@@ -384,7 +422,10 @@ impl SheetApp {
 
     fn answer_cancel(&mut self) -> Result<(), UiError> {
         match self.ask.take() {
-            Some(Ask::Recover(_)) => self.upkeep.recovery.clear(),
+            Some(Ask::Recover(_)) => {
+                self.upkeep.recovery.clear();
+                self.warn_beyond();
+            }
             Some(Ask::Agent(_)) => self.waiting.agent_reply = Some(self.core.agent_answer(false)),
             _ => {}
         }
@@ -457,7 +498,9 @@ impl SheetApp {
                 ActionKind::Closed if matches!(self.ask, Some(Ask::Recover(_))) => {
                     self.rebuild()?;
                 }
-                ActionKind::Closed if self.ask == Some(Ask::Lossy) => self.answer_ok()?,
+                ActionKind::Closed if matches!(self.ask, Some(Ask::Lossy | Ask::Beyond)) => {
+                    self.answer_ok()?;
+                }
                 ActionKind::Closed if self.tools_open => {
                     self.tools_open = false;
                     self.rebuild()?;

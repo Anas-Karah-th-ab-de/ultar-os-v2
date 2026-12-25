@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
-use crate::sheet_blocks::{sum_of_products, Arg};
+pub use crate::csv::{read_csv, write_csv};
+use crate::sheet_blocks::{area, sum_of_products, too_large, used, Arg, MOST};
 use crate::style::CellStyle;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +81,17 @@ pub fn fmt_num(n: f64) -> String {
         "0".into()
     } else {
         s
+    }
+}
+
+/// A number as it goes into a file and stands in a cell: read again it is the same number.
+/// ([`fmt_num`] is for the eye and rounds to ten places: `6.626e-34` would become 0.)
+pub fn exact(n: f64) -> String {
+    // (no "-0")
+    let plain = (n + 0.0).to_string();
+    match plain.len() {
+        0..=21 => plain,
+        _ => format!("{n:e}"),
     }
 }
 
@@ -339,7 +351,7 @@ impl Workbook {
 
     /// Wert einer Zelle zu einem festen Zeitpunkt (`now` = Excel-Serienzahl); für Tests.
     pub fn value_at(&self, sheet: usize, r: u32, c: u32, now: f64) -> Value {
-        Eval::new(self, now, None).cell(sheet, r, c)
+        crate::calc::Calc::new(now).value(self, sheet, r, c)
     }
 
     /// Formel oder Ausdruck im Kontext eines Blatts auswerten (ohne Zelle zu verändern)
@@ -349,7 +361,7 @@ impl Workbook {
 
     /// Formel zu einem festen Zeitpunkt auswerten (`now` = Excel-Serienzahl).
     pub fn eval_formula_at(&self, sheet: usize, f: &str, now: f64) -> Value {
-        Eval::new(self, now, None).formula(sheet, f.trim_start_matches('='))
+        crate::calc::Calc::new(now).formula(self, sheet, f)
     }
 
     /// Zelle per Text setzen: "Blatt!B3" oder "B3" (dann erstes/angegebenes Blatt)
@@ -571,7 +583,16 @@ pub(crate) enum Ast {
 struct Parser {
     t: Vec<Tok>,
     i: usize,
+    /// How deep the part that is read stands inside others.
+    depth: usize,
+    /// Operators so far.
+    operators: usize,
 }
+
+/// Parts of a formula inside each other (Excel allows 64), and operators one after the other. A
+/// file may bring any number of them, and each takes its share of the stack.
+const DEEPEST: usize = 256;
+const OPERATORS: usize = 1000;
 
 fn prec(op: &str) -> u8 {
     match op {
@@ -594,6 +615,15 @@ impl Parser {
         t
     }
     fn expr(&mut self, min: u8) -> Result<Ast, String> {
+        self.depth += 1;
+        if self.depth > DEEPEST {
+            return Err("#ERROR! nested too deeply".into());
+        }
+        let read = self.operands(min);
+        self.depth -= 1;
+        read
+    }
+    fn operands(&mut self, min: u8) -> Result<Ast, String> {
         let mut lhs = self.unary()?;
         loop {
             let op = match self.peek() {
@@ -602,6 +632,10 @@ impl Parser {
             };
             let p = prec(op);
             self.i += 1;
+            self.operators += 1;
+            if self.operators > OPERATORS {
+                return Err("#ERROR! too long".into());
+            }
             let rhs = if op == "^" {
                 self.expr(p)?
             } else {
@@ -616,13 +650,22 @@ impl Parser {
             if *o == "-" || *o == "+" {
                 let o = *o;
                 self.i += 1;
+                self.depth += 1;
+                if self.depth > DEEPEST {
+                    return Err("#ERROR! nested too deeply".into());
+                }
                 let e = self.unary()?;
+                self.depth -= 1;
                 return Ok(Ast::Un(o, Box::new(e)));
             }
         }
         let mut e = self.atom()?;
         while let Some(Tok::Op("%")) = self.peek() {
             self.i += 1;
+            self.operators += 1;
+            if self.operators > OPERATORS {
+                return Err("#ERROR! too long".into());
+            }
             e = Ast::Bin("/", Box::new(e), Box::new(Ast::Num(100.0)));
         }
         Ok(e)
@@ -676,12 +719,22 @@ impl Parser {
 
 pub(crate) fn parse(f: &str) -> Result<Ast, String> {
     let t = lex(f)?;
-    let mut p = Parser { t, i: 0 };
+    let mut p = Parser {
+        t,
+        i: 0,
+        depth: 0,
+        operators: 0,
+    };
     let e = p.expr(1)?;
     if p.i < p.t.len() {
         return Err("#ERROR! trailing input".into());
     }
     Ok(e)
+}
+
+/// What a cell shows whose formula [`parse`] refuses with `error` (`#NAME? …`).
+pub(crate) fn no_formula(error: &str) -> Value {
+    Value::Err(error.split(' ').next().unwrap_or("#ERROR!").to_owned())
 }
 
 /// Prüft eine Formel auf Syntaxfehler (für die Eingabezeile)
@@ -748,7 +801,7 @@ pub const FUNCTIONS: &[&str] = &[
     "DAY",
 ];
 
-/// The evaluator; `memo` (when set) holds the values of formula cells already calculated.
+/// The evaluator; `memo` holds the values of formula cells already calculated.
 pub(crate) struct Eval<'a> {
     pub(crate) wb: &'a Workbook,
     pub(crate) visiting: HashSet<(usize, u32, u32)>,
@@ -756,7 +809,7 @@ pub(crate) struct Eval<'a> {
     here: (u32, u32),
     depth: u32,
     now: f64,
-    memo: Option<&'a crate::calc::Memo>,
+    memo: &'a crate::calc::Memo,
 }
 
 /// Ranges up to this many cells are read whole; of a larger one (`A:A`) only the used part.
@@ -764,6 +817,26 @@ const WHOLE_RANGE: u64 = 1 << 16;
 
 fn verr(s: &str) -> Value {
     Value::Err(s.into())
+}
+
+/// Longest text a formula puts together, in characters (Excel's limit). Without one, thirty cells
+/// that each take the one above twice fill any memory.
+const LONGEST: usize = 32_767;
+
+fn text_value(text: String) -> Value {
+    if text.len() > LONGEST && text.chars().count() > LONGEST {
+        return verr("#VALUE!");
+    }
+    Value::Text(text)
+}
+
+/// Appends `more`; an error when the text is surely longer than [`LONGEST`].
+fn add_text(text: &mut String, more: &str) -> Result<(), Value> {
+    text.push_str(more);
+    if text.len() > 4 * LONGEST {
+        return Err(verr("#VALUE!"));
+    }
+    Ok(())
 }
 
 /// Kriterium wie in SUMIF/COUNTIF: ">5", "<>x", "=a", "Text", 3
@@ -826,7 +899,7 @@ fn crit_match(v: &Value, crit: &Value) -> bool {
 }
 
 impl<'a> Eval<'a> {
-    pub(crate) fn new(wb: &'a Workbook, now: f64, memo: Option<&'a crate::calc::Memo>) -> Eval<'a> {
+    pub(crate) fn new(wb: &'a Workbook, now: f64, memo: &'a crate::calc::Memo) -> Eval<'a> {
         Eval {
             wb,
             visiting: HashSet::new(),
@@ -852,11 +925,8 @@ impl<'a> Eval<'a> {
             return Value::Empty;
         }
         if let Some(f) = raw.strip_prefix('=') {
-            if let Some(v) = self
-                .memo
-                .and_then(|m| m.borrow().get(&(sheet, r, c)).cloned())
-            {
-                return v;
+            if let Some(v) = self.memo.borrow().get(&(sheet, r, c)) {
+                return v.clone();
             }
             if !self.visiting.insert((sheet, r, c)) || self.depth > 200 {
                 return verr("#CIRC!");
@@ -867,9 +937,7 @@ impl<'a> Eval<'a> {
             self.here = reader;
             self.depth -= 1;
             self.visiting.remove(&(sheet, r, c));
-            if let Some(m) = self.memo {
-                m.borrow_mut().insert((sheet, r, c), v.clone());
-            }
+            self.memo.borrow_mut().insert((sheet, r, c), v.clone());
             return v;
         }
         literal(raw)
@@ -878,7 +946,7 @@ impl<'a> Eval<'a> {
     fn formula(&mut self, sheet: usize, f: &str) -> Value {
         match parse(f) {
             Ok(a) => self.one(sheet, &a),
-            Err(e) => Value::Err(e.split(' ').next().unwrap_or("#ERROR!").to_string()),
+            Err(e) => no_formula(&e),
         }
     }
 
@@ -980,11 +1048,13 @@ impl<'a> Eval<'a> {
                 }
                 // große Bereiche (A:A) auf den benutzten Bereich begrenzen
                 let (mut r1, mut c1) = *q;
-                let long = |from: u32, to: u32| u64::from(to.saturating_sub(from)) + 1;
-                if long(p.0, r1) * long(p.1, c1) > WHOLE_RANGE {
+                if area(*p, *q) > WHOLE_RANGE {
                     let (er, ec) = self.wb.sheets[si].extent();
                     r1 = r1.min(er.saturating_sub(1).max(p.0));
                     c1 = c1.min(ec.saturating_sub(1).max(p.1));
+                }
+                if area(*p, (r1, c1)) > MOST {
+                    return Arg::One(too_large());
                 }
                 Arg::Range(
                     (p.0..=r1)
@@ -1002,9 +1072,42 @@ impl<'a> Eval<'a> {
         }
     }
 
+    /// Calls `see` with the values of `a` and says how many places it left out: the empty ones
+    /// of a range, so its size does not matter (`SUM(A1:XFD1048576)`).
+    fn filled(
+        &mut self,
+        sheet: usize,
+        a: &Ast,
+        see: &mut dyn FnMut(Value) -> Result<(), Value>,
+    ) -> Result<u64, Value> {
+        if let Ast::Ref(name, from, to, true) = a {
+            if let Some(si) = self.sheet_of(sheet, name) {
+                let (wb, mut left) = (self.wb, area(*from, *to));
+                for ((r, c), _) in used(&wb.sheets[si].cells, *from, *to) {
+                    left -= 1;
+                    see(self.cell(si, r, c))?;
+                }
+                return Ok(left);
+            }
+        }
+        let all = self.eval(sheet, a).flat();
+        all.into_iter().try_for_each(see).map(|()| 0)
+    }
+
     fn nums(&mut self, sheet: usize, args: &[Ast]) -> Result<Vec<f64>, Value> {
         let mut v = Vec::new();
         for a in args {
+            if matches!(a, Ast::Ref(_, _, _, true)) {
+                self.filled(sheet, a, &mut |x| match x {
+                    Value::Num(n) => {
+                        v.push(n);
+                        Ok(())
+                    }
+                    Value::Err(_) => Err(x),
+                    _ => Ok(()),
+                })?;
+                continue;
+            }
             match self.eval(sheet, a) {
                 Arg::One(x) => match x {
                     Value::Empty => {}
@@ -1050,6 +1153,17 @@ impl<'a> Eval<'a> {
                 v.text()
             }};
         }
+        // (a block that is too large is no empty one)
+        macro_rules! block {
+            ($a:expr) => {
+                match self.eval(sheet, $a) {
+                    Arg::One(e @ Value::Err(_)) if !matches!($a, Ast::Ref(_, _, _, false)) => {
+                        return e
+                    }
+                    block => block,
+                }
+            };
+        }
         macro_rules! nums {
             () => {
                 match self.nums(sheet, args) {
@@ -1063,7 +1177,10 @@ impl<'a> Eval<'a> {
             "PRODUCT" => Value::Num(nums!().iter().product()),
             "SUMPRODUCT" => {
                 need!(1);
-                let parts: Vec<Arg> = args.iter().map(|a| self.eval(sheet, a)).collect();
+                let mut parts = Vec::new();
+                for a in args {
+                    parts.push(block!(a));
+                }
                 sum_of_products(&parts)
             }
             "AVERAGE" => {
@@ -1100,16 +1217,16 @@ impl<'a> Eval<'a> {
                 Value::Num(if name == "VAR" { var } else { var.sqrt() })
             }
             "COUNTA" | "COUNTBLANK" => {
-                let mut n = 0;
-                let mut blank = 0;
+                let (mut n, mut blank) = (0u64, 0u64);
                 for a in args {
-                    for v in self.eval(sheet, a).flat() {
-                        if matches!(v, Value::Empty) {
-                            blank += 1
-                        } else {
-                            n += 1
+                    let left = self.filled(sheet, a, &mut |v| {
+                        match v {
+                            Value::Empty => blank += 1,
+                            _ => n += 1,
                         }
-                    }
+                        Ok(())
+                    });
+                    blank += left.unwrap_or(0);
                 }
                 Value::Num(if name == "COUNTA" { n } else { blank } as f64)
             }
@@ -1125,20 +1242,16 @@ impl<'a> Eval<'a> {
             "AND" | "OR" => {
                 let mut acc = name == "AND";
                 for a in args {
-                    for v in self.eval(sheet, a).flat() {
-                        if matches!(v, Value::Empty) {
-                            continue;
+                    let seen = self.filled(sheet, a, &mut |v| {
+                        match v {
+                            Value::Empty => {}
+                            v if name == "AND" => acc &= v.truthy()?,
+                            v => acc |= v.truthy()?,
                         }
-                        match v.truthy() {
-                            Ok(b) => {
-                                if name == "AND" {
-                                    acc &= b
-                                } else {
-                                    acc |= b
-                                }
-                            }
-                            Err(e) => return e,
-                        }
+                        Ok(())
+                    });
+                    if let Err(e) = seen {
+                        return e;
                     }
                 }
                 Value::Bool(acc)
@@ -1234,14 +1347,15 @@ impl<'a> Eval<'a> {
             "CONCAT" | "CONCATENATE" => {
                 let mut s = String::new();
                 for a in args {
-                    for v in self.eval(sheet, a).flat() {
-                        if v.is_err() {
-                            return v;
-                        }
-                        s.push_str(&v.text());
+                    let put = self.filled(sheet, a, &mut |v| match v {
+                        Value::Err(_) => Err(v),
+                        v => add_text(&mut s, &v.text()),
+                    });
+                    if let Err(e) = put {
+                        return e;
                     }
                 }
-                Value::Text(s)
+                text_value(s)
             }
             "TEXTJOIN" => {
                 need!(3);
@@ -1250,23 +1364,33 @@ impl<'a> Eval<'a> {
                     Ok(b) => b,
                     Err(e) => return e,
                 };
-                let mut parts = Vec::new();
+                let (mut s, mut first) = (String::new(), true);
+                let mut put = |v: Value| {
+                    if skip && matches!(v, Value::Empty) {
+                        return Ok(());
+                    }
+                    let between = if first { "" } else { sep.as_str() };
+                    first = false;
+                    add_text(&mut s, between)?;
+                    add_text(&mut s, &v.text())
+                };
                 for a in &args[2..] {
-                    for v in self.eval(sheet, a).flat() {
-                        if skip && matches!(v, Value::Empty) {
-                            continue;
-                        }
-                        parts.push(v.text());
+                    let joined = match skip {
+                        true => self.filled(sheet, a, &mut put).map(|_| ()),
+                        false => block!(a).flat().into_iter().try_for_each(&mut put),
+                    };
+                    if let Err(e) = joined {
+                        return e;
                     }
                 }
-                Value::Text(parts.join(&sep))
+                text_value(s)
             }
             "SUMIF" | "COUNTIF" | "AVERAGEIF" => {
                 need!(2);
-                let range = self.eval(sheet, &args[0]).flat();
+                let range = block!(&args[0]).flat();
                 let crit = self.one(sheet, &args[1]);
                 let sumr = if args.len() > 2 {
-                    self.eval(sheet, &args[2]).flat()
+                    block!(&args[2]).flat()
                 } else {
                     range.clone()
                 };
@@ -1295,7 +1419,7 @@ impl<'a> Eval<'a> {
             "VLOOKUP" | "HLOOKUP" => {
                 need!(3);
                 let key = self.one(sheet, &args[0]);
-                let Arg::Range(t) = self.eval(sheet, &args[1]) else {
+                let Arg::Range(t) = block!(&args[1]) else {
                     return verr("#N/A");
                 };
                 let idx = num!(2) as usize;
@@ -1337,7 +1461,7 @@ impl<'a> Eval<'a> {
             }
             "INDEX" => {
                 need!(2);
-                let Arg::Range(t) = self.eval(sheet, &args[0]) else {
+                let Arg::Range(t) = block!(&args[0]) else {
                     return verr("#REF!");
                 };
                 let r = num!(1) as usize;
@@ -1355,7 +1479,7 @@ impl<'a> Eval<'a> {
             "MATCH" => {
                 need!(2);
                 let key = self.one(sheet, &args[0]);
-                let v = self.eval(sheet, &args[1]).flat();
+                let v = block!(&args[1]).flat();
                 match v.iter().position(|x| eq_val(x, &key)) {
                     Some(i) => Value::Num((i + 1) as f64),
                     None => verr("#N/A"),
@@ -1466,7 +1590,7 @@ fn binop(o: &str, l: &Value, r: &Value) -> Value {
         return r.clone();
     }
     match o {
-        "&" => Value::Text(l.text() + &r.text()),
+        "&" => text_value(l.text() + &r.text()),
         "=" | "<>" | "<" | ">" | "<=" | ">=" => {
             let ord = match (l.num(), r.num(), l, r) {
                 (
@@ -1511,6 +1635,12 @@ fn binop(o: &str, l: &Value, r: &Value) -> Value {
     }
 }
 
+/// The number `t` is. `inf` is a word, and so is what is larger than any number (`1e999`).
+fn number(t: &str) -> Option<f64> {
+    let written = t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c));
+    t.parse().ok().filter(|n: &f64| written && n.is_finite())
+}
+
 /// Rohtext einer Zelle (keine Formel) als Wert: Zahl, Wahrheitswert oder Text
 pub fn literal(raw: &str) -> Value {
     if let Some(t) = raw.strip_prefix('\'') {
@@ -1521,15 +1651,11 @@ pub fn literal(raw: &str) -> Value {
     if t.is_empty() {
         return Value::Empty;
     }
-    if let Ok(n) = t.parse::<f64>() {
-        if t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c)) {
-            return Value::Num(n);
-        }
+    if let Some(n) = number(t) {
+        return Value::Num(n);
     }
-    if let Some(p) = t.strip_suffix('%') {
-        if let Ok(n) = p.trim().parse::<f64>() {
-            return Value::Num(n / 100.0);
-        }
+    if let Some(n) = t.strip_suffix('%').and_then(|p| number(p.trim())) {
+        return Value::Num(n / 100.0);
     }
     if t.eq_ignore_ascii_case("true") {
         return Value::Bool(true);
@@ -1538,97 +1664,6 @@ pub fn literal(raw: &str) -> Value {
         return Value::Bool(false);
     }
     Value::Text(raw.to_string())
-}
-
-// ------------------------------------------------------------------ CSV
-
-/// CSV lesen; Trennzeichen (`,` `;` Tab) wird erkannt.
-pub fn read_csv(text: &str) -> Sheet {
-    let text = text.trim_start_matches('\u{feff}');
-    let first = text.lines().next().unwrap_or("");
-    let sep = [';', '\t', ',']
-        .into_iter()
-        .max_by_key(|c| first.matches(*c).count())
-        .unwrap_or(',');
-    let sep = if first.matches(sep).count() == 0 {
-        ','
-    } else {
-        sep
-    };
-    let mut sh = Sheet::new("Sheet1");
-    let mut r = 0u32;
-    let mut c = 0u32;
-    let mut cur = String::new();
-    let mut q = false;
-    let ch: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    let mut row_has = false;
-    while i < ch.len() {
-        let x = ch[i];
-        if q {
-            if x == '"' {
-                if i + 1 < ch.len() && ch[i + 1] == '"' {
-                    cur.push('"');
-                    i += 1;
-                } else {
-                    q = false;
-                }
-            } else {
-                cur.push(x);
-            }
-        } else if x == '"' {
-            q = true;
-            row_has = true;
-        } else if x == sep {
-            sh.set(r, c, &cur);
-            cur.clear();
-            c += 1;
-            row_has = true;
-        } else if x == '\n' || x == '\r' {
-            if x == '\r' && i + 1 < ch.len() && ch[i + 1] == '\n' {
-                i += 1;
-            }
-            if row_has || !cur.is_empty() {
-                sh.set(r, c, &cur);
-            }
-            cur.clear();
-            r += 1;
-            c = 0;
-            row_has = false;
-        } else {
-            cur.push(x);
-            row_has = true;
-        }
-        i += 1;
-    }
-    if row_has || !cur.is_empty() {
-        sh.set(r, c, &cur);
-    }
-    sh
-}
-
-/// Blatt als CSV (Werte, nicht Formeln)
-pub fn write_csv(wb: &Workbook, sheet: usize, sep: char) -> String {
-    let Some(sh) = wb.sheets.get(sheet) else {
-        return String::new();
-    };
-    let (rows, cols) = sh.extent();
-    let mut out = String::new();
-    for r in 0..rows {
-        let line: Vec<String> = (0..cols)
-            .map(|c| {
-                let v = wb.value(sheet, r, c).text();
-                if v.contains(sep) || v.contains('"') || v.contains('\n') {
-                    format!("\"{}\"", v.replace('"', "\"\""))
-                } else {
-                    v
-                }
-            })
-            .collect();
-        out.push_str(&line.join(&sep.to_string()));
-        out.push('\n');
-    }
-    out
 }
 
 #[cfg(test)]
@@ -1759,17 +1794,5 @@ mod tests {
         assert_eq!(w.sheets[0].height(0), 20.0);
         w.sheets[0].heights.insert(0, 30.0);
         assert_eq!(w.sheets[0].height(0), 30.0);
-    }
-
-    #[test]
-    fn csv() {
-        let sh = read_csv("Name;Preis\n\"Brot; frisch\";2,5\nMilch;1\n");
-        assert_eq!(sh.get(1, 0), "Brot; frisch");
-        assert_eq!(sh.get(2, 1), "1");
-        let mut w = Workbook { sheets: vec![sh] };
-        w.set_ref(0, "C3", "=B3*3").unwrap();
-        let out = write_csv(&w, 0, ',');
-        assert!(out.contains("Brot; frisch,\"2,5\""));
-        assert!(out.contains("Milch,1,3"));
     }
 }

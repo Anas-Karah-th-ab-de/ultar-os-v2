@@ -17,10 +17,7 @@ impl SheetApp {
             State::TooBig => (
                 IconId::Warning,
                 Label::key("sheet.too_big.title"),
-                Label::key_with(
-                    "sheet.too_big",
-                    &[("mb", &(crate::file::MAX_BYTES >> 20).to_string())],
-                ),
+                self.too_big(),
             ),
             State::Damaged(why) => {
                 let reason = self.t(why.key());

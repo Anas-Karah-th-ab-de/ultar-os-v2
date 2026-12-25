@@ -162,6 +162,14 @@ fn sort_orders_numbers_text_and_keeps_empty_last() {
         ["e", "d", "c", "b", "a"]
     );
     assert!(w.sort_rows(0, (0, 0, 4, 1), 5, true, &cmp).is_err());
+    // rows without anything in the column stay as far apart as they were
+    let mut w = wb(&[("A1", "x"), ("B2", "1"), ("A5", "y"), ("B6", "0")]);
+    w.sort_rows(0, (0, 0, 5, 1), 1, true, &cmp)
+        .unwrap_or_default();
+    let cells = w.sheets[0].cells.iter();
+    let there: Vec<_> = cells.map(|(at, raw)| (*at, &raw[..])).collect();
+    let expected = [((0, 1), "0"), ((1, 1), "1"), ((2, 0), "x"), ((5, 0), "y")];
+    assert_eq!(there, expected);
 }
 
 #[test]

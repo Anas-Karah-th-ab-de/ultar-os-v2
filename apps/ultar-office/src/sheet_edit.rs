@@ -3,12 +3,15 @@
 //! the clipboard. (References inside formulas: [`crate::sheet_refs`]; find and replace:
 //! [`crate::sheet_find`].)
 
-use crate::sheet::{Sheet, Value, Workbook};
+use crate::calc::Calc;
+use crate::sheet::{excel_now, Sheet, Value, Workbook};
+use crate::sheet_blocks::used;
 use crate::sheet_refs::{
     delete_refs, insert_refs, map_refs, relocate, rename_refs, Axis, MAX_COLS, MAX_ROWS,
 };
 use crate::style::CellStyle;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 /// Why a sheet could not be renamed, added or deleted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,31 +230,44 @@ impl Workbook {
         if r1 <= r0 || sheet >= self.sheets.len() {
             return Ok(());
         }
-        type Line = (u32, Value, Vec<(u32, String, CellStyle)>);
+        // (only the rows that hold something: the rectangle may reach to the last corner)
         let mut rows: Vec<Line> = Vec::new();
-        for r in r0..=r1 {
-            let k = self.value(sheet, r, key);
-            let sh = &self.sheets[sheet];
-            let cells = sh
-                .cells
-                .range((r, c0)..=(r, c1))
-                .map(|(&(_, c), raw)| (c, raw.clone(), sh.style(r, c)))
-                .collect();
-            rows.push((r, k, cells));
-        }
-        rows.sort_by(|a, b| compare_values(&a.1, &b.1, ascending, text));
-        let sh = &mut self.sheets[sheet];
-        for r in r0..=r1 {
-            for c in c0..=c1 {
-                sh.cells.remove(&(r, c));
-                sh.styles.remove(&(r, c));
+        let mut calc = Calc::new(excel_now());
+        let sh = &self.sheets[sheet];
+        for ((r, c), raw) in used(&sh.cells, (r0, c0), (r1, c1)) {
+            if rows.last().is_none_or(|line| line.from != r) {
+                rows.push(Line {
+                    from: r,
+                    to: r,
+                    key: calc.value(self, sheet, r, key),
+                    cells: Vec::new(),
+                });
+            }
+            if let Some(line) = rows.last_mut() {
+                line.cells.push((c, raw.clone(), sh.style(r, c)));
             }
         }
-        for (i, (from, _, cells)) in rows.into_iter().enumerate() {
-            let to = r0 + i as u32;
-            for (c, raw, style) in cells {
-                sh.set(to, c, &relocate(&raw, i64::from(to) - i64::from(from), 0));
-                sh.set_style(to, c, style);
+        // (a row without a key goes behind those with one, as far from the others as it was)
+        let keyed = rows.iter().filter(|l| l.key != Value::Empty).count();
+        let mut before = 0;
+        for line in &mut rows {
+            match line.key {
+                Value::Empty => line.to += (keyed - before) as u32,
+                _ => before += 1,
+            }
+        }
+        rows.sort_by(|a, b| compare_values(&a.key, &b.key, ascending, text));
+        for (line, to) in rows.iter_mut().take(keyed).zip(r0..) {
+            line.to = to;
+        }
+        let sh = &mut self.sheets[sheet];
+        clear(&mut sh.cells, (r0, c0), (r1, c1));
+        clear(&mut sh.styles, (r0, c0), (r1, c1));
+        for line in rows {
+            let away = i64::from(line.to) - i64::from(line.from);
+            for (c, raw, style) in line.cells {
+                sh.set(line.to, c, &relocate(&raw, away, 0));
+                sh.set_style(line.to, c, style);
             }
         }
         Ok(())
@@ -265,6 +281,7 @@ impl Workbook {
             return String::new();
         };
         let mut out = String::new();
+        let mut calc = Calc::new(excel_now());
         for r in r0..=r1 {
             for c in c0..=c1 {
                 if c > c0 {
@@ -273,7 +290,7 @@ impl Workbook {
                 let text = if formulas {
                     sh.get(r, c).to_owned()
                 } else {
-                    self.value(sheet, r, c).text()
+                    calc.value(self, sheet, r, c).text()
                 };
                 if text.contains(['\t', '\n', '\r', '"']) {
                     out.push('"');
@@ -286,6 +303,22 @@ impl Workbook {
             out.push('\n');
         }
         out
+    }
+}
+
+/// A row on its way to another place: its value in the column that sorts, and its cells.
+struct Line {
+    from: u32,
+    to: u32,
+    key: Value,
+    cells: Vec<(u32, String, CellStyle)>,
+}
+
+/// Takes everything between `from` and `to` out of `map`.
+fn clear<T>(map: &mut BTreeMap<(u32, u32), T>, from: (u32, u32), to: (u32, u32)) {
+    let there: Vec<_> = used(map, from, to).map(|(at, _)| at).collect();
+    for at in there {
+        map.remove(&at);
     }
 }
 

@@ -16,6 +16,7 @@
 
 pub mod calc;
 pub mod code;
+pub mod csv;
 pub mod doc;
 pub mod docx;
 pub mod hidden;
