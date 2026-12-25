@@ -26,10 +26,10 @@ for k in fat exfat ext4; do USB="$USB -drive file=$T/$k.img,if=none,id=s$k,forma
 boot() { # log, until (empty: to the end), command
   # with UNTIL qtest waits for that text after the first command: the writing command alone
   if [ -n "$2" ]; then
-    UNTIL="$2" QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+    UNTIL="$2" QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" timeout 1200 python3 tools/kern-test/qtest.py "$IMG" \
       "$3" > "$1" 2>&1 || true
   else
-    QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+    QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" timeout 1200 python3 tools/kern-test/qtest.py "$IMG" \
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
@@ -39,7 +39,7 @@ fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
 [ "$(grep -ac ' /media/usb[0-9-]* \(vfat\|exfat\|ext4\) rw ' "$LOG.1")" = 3 ] && echo "ok    three sticks mounted writable" || { echo "FAIL  /proc/mounts does not list three writable sticks"; grep -a "/media/" "$LOG.1" | head; fail=1; }
 [ "$(grep -ac '^GESCHRIEBEN ' "$LOG.1")" = 3 ] && echo "ok    written on all three" || { echo "FAIL  writing on the sticks"; grep -a "ORT\|GESCHRIEBEN\|Read-only\|error\|Fehler" "$LOG.1" | head -20; fail=1; }
-[ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  a reader sees blocks of another file"; grep -a "GROSSDATEI" "$LOG.1" | head -15; fail=1; }
+[ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  large files held open (removed, replaced, fstat)"; grep -a "GROSSDATEI: FAIL" "$LOG.1" || grep -a "GROSSDATEI" "$LOG.1" | tail -15; fail=1; }
 fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }

@@ -74,6 +74,8 @@ impl Key {
     pub const CAMERA: Key = Key(6);
     /// A file lock went (`flock.rs`).
     pub const FLOCK: Key = Key(8);
+    /// The kernel wrote a line into its log (`klog.rs`, `ofile/made.rs`).
+    pub const LOG: Key = Key(9);
     /// The console (terminal input). It never moves: the wake pass asks the terminal itself
     /// (`syscall::input_ready`); a poll-like wait notes it to say that it watches the console.
     pub const CONSOLE: Key = Key(7);
@@ -214,6 +216,7 @@ pub fn keys_of(kind: &FdKind, tgid: u64, mut add: impl FnMut(Key)) {
         FdKind::Pcm(_) => add(Key::SOUND),
         FdKind::Kamera(_) => add(Key::CAMERA),
         FdKind::Console => add(Key::CONSOLE),
+        FdKind::File { of, .. } if of.is_log() => add(Key::LOG),
         FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir(_) => {}
         FdKind::Fb(_) | FdKind::Ns(_) | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) => {}
     }

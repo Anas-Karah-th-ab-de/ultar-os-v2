@@ -263,14 +263,9 @@ impl CaptureService {
 const READ_TIME: Duration = Duration::from_secs(30);
 
 /// Lines of a picture that was shrunk by `shrink`, in the screen's pixels.
-fn on_screen(mut lines: Vec<ocr::TextLine>, shrink: u32) -> Vec<ocr::TextLine> {
-    for l in &mut lines {
-        l.x *= shrink;
-        l.y *= shrink;
-        l.w *= shrink;
-        l.h *= shrink;
-    }
-    lines
+fn on_screen(lines: Vec<ocr::TextLine>, shrink: u32) -> Vec<ocr::TextLine> {
+    let lines = lines.into_iter().map(|l| l.scaled(shrink as f32));
+    lines.collect()
 }
 
 /// Only plain account names become folder names.

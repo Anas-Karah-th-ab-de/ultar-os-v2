@@ -14,6 +14,7 @@ mod dir;
 mod durable;
 mod gone;
 mod large;
+mod made;
 mod node;
 pub use again::reopen;
 pub use dir::{getdents, OpenDir};
@@ -196,6 +197,8 @@ pub struct OpenFile {
     node: Arc<Node>,
     content: Arc<Mutex<Content>>,
     pos: AtomicU64,
+    /// A file the kernel makes (made.rs); `None`: one that is stored.
+    made: Option<made::Made>,
 }
 
 /// An open description of a memory object: its position, shared by `dup` and `fork`, and the file whose
@@ -228,12 +231,16 @@ impl Drop for MemFile {
 impl OpenFile {
     fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
         let node = content.lock().node.clone();
-        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0) })
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None })
     }
 
     /// A description of `path` at position 0: the content of an open of the same file if there is
-    /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
+    /// one, else `stored` (the bytes on the file system). A file the kernel makes has the bytes of this
+    /// open. `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
+        if crate::fs::is_made(path) {
+            return made::open(path, stored, true);
+        }
         node::content_at(path, |node| Content { data: stored, dirty: false, node, spool: None }).map(OpenFile::of)
     }
 

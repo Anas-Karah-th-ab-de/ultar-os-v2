@@ -26,6 +26,8 @@ mod cable;
 mod helper;
 #[path = "hotspot.rs"]
 mod hotspot;
+#[path = "journal.rs"]
+mod journal;
 #[path = "launcher.rs"]
 mod launcher;
 #[path = "load.rs"]

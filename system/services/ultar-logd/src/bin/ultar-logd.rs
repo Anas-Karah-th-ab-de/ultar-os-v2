@@ -27,7 +27,8 @@
 //! logged as `log.policy_reload_failed`). A changed policy file is also
 //! read again without a signal: the service looks at it every
 //! [`POLICY_LOOK`] (device, inode, size, change time), like the broker
-//! looks at the launcher's map of apps.
+//! looks at the launcher's map of apps. The kernel log is read when the kernel
+//! says that it wrote into it, about a second after the line.
 //!
 //! One line is written to standard output when the service takes records.
 
@@ -50,6 +51,7 @@ use ultar_logd::ingest::{Ingest, IngestLimits, ListenerSpec, SourceNames};
 use ultar_logd::msg::{language, text, Lang, Msg, LOGD_SYNOPSIS};
 use ultar_logd::service::{Access, AllowAll, Engine, Input, InputSink, PolicyAccess};
 use ultar_logd::storage::{DirStorage, MemStorage, Storage};
+use ultar_service::filewatch::on_change;
 use ultar_service::log::Level;
 use ultar_service::{
     exit, peercred, read_secret_file, BusSession, HardeningError, Lifecycle, Limits, Runtime,
@@ -70,6 +72,9 @@ const _: () = assert!(IngestLimits::STANDARD.fits(QUEUE - RESERVE));
 const BUS_RETRY: Duration = Duration::from_millis(500);
 /// How often the policy file is looked at for a change.
 const POLICY_LOOK: Duration = Duration::from_secs(2);
+/// How long the kernel's lines are gathered before they are read: a line is in the log after about
+/// a second, and a kernel that writes without a pause wakes the service once a second at most.
+const KERNEL_GATHER: Duration = Duration::from_secs(1);
 /// Largest chain key or bus token read from a file or descriptor.
 const MAX_SECRET: usize = 4096;
 /// Limits of the log service: more descriptors than the standard daemon
@@ -409,6 +414,20 @@ fn watch_policy(
         .ok()
 }
 
+/// Reads the kernel log whenever the kernel says that it wrote into it (`POLLPRI`), without a
+/// timer. A kernel that does not say so (Linux) leaves the start, `SIGHUP` and queries.
+fn watch_kernel(
+    args: &DaemonArgs,
+    inputs: &SyncSender<Input>,
+    lifecycle: &Lifecycle,
+) -> Option<thread::JoinHandle<()>> {
+    let (log, inputs) = (args.kernel_log.as_deref()?, inputs.clone());
+    let tell = move || {
+        let _ = inputs.send(Input::ReadKernel);
+    };
+    on_change(lifecycle, log, KERNEL_GATHER, tell)
+}
+
 fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
     let Some(loaded) = load(&args, lang, runtime) else {
         return exit::FAILURE;
@@ -436,7 +455,10 @@ fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
             .name("ultar-logd-bus".into())
             .spawn(move || bus_loop(&args, token, &inputs, &lifecycle))
     };
-    let policy_thread = watch_policy(&args, &running.inputs, runtime.lifecycle());
+    let watchers = [
+        watch_policy(&args, &running.inputs, runtime.lifecycle()),
+        watch_kernel(&args, &running.inputs, runtime.lifecycle()),
+    ];
     runtime.ready();
     let mut out = std::io::stdout();
     let _ = writeln!(out, "{}", text(lang, Msg::Ready));
@@ -453,7 +475,7 @@ fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
     if let Ok(thread) = bus_thread {
         let _ = thread.join();
     }
-    if let Some(thread) = policy_thread {
+    for thread in watchers.into_iter().flatten() {
         let _ = thread.join();
     }
     running.stop();

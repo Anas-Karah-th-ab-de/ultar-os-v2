@@ -1,9 +1,11 @@
 //! Reading a line: the line is cut out, brought to the model's height and read from start to
-//! end in thin columns; each column names a character or nothing, repeats collapse (CTC).
-//! The model reads what it sees from left to right, so an Arabic line comes out backwards and
-//! is turned into reading order - numbers and Latin words inside it keep their direction.
+//! end in thin columns; each column names a character or nothing, repeats collapse (CTC). Every
+//! character is a [`Mark`] with its place on the line, so that two readings of a line can be laid
+//! over each other ([`crate::numbers`]). The model reads what it sees from left to right, so an
+//! Arabic line comes out backwards and is turned into reading order - numbers and Latin words
+//! inside it keep their direction.
 
-use crate::picture::{Picture, Rect};
+use crate::picture::{Picture, Strip};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,26 +32,58 @@ pub struct Reader {
     nets: HashMap<usize, Option<Net>>,
 }
 
+/// A character a model named on a line, in the order it was seen (from the left).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Mark {
+    /// The character.
+    pub text: String,
+    /// How likely it is (0..=1).
+    pub sure: f32,
+    /// Where it was named, as a part of the line's length (0..=1): from.
+    pub from: f32,
+    /// ... and to.
+    pub to: f32,
+}
+
 /// The classes named along a line (`classes` per column, likelihoods) as characters: the best
-/// class of every column, repeats and "nothing" removed; with the mean likelihood.
-pub fn decode(probs: &[f32], classes: usize, chars: &[String]) -> (String, f32) {
-    let (mut text, mut last, mut sum, mut n) = (String::new(), 0usize, 0.0f32, 0u32);
-    for column in probs.chunks_exact(classes.max(1)) {
+/// class of every column, repeats and "nothing" removed. `used`: the part of the columns the line
+/// takes (the rest is padding).
+pub fn decode(probs: &[f32], classes: usize, chars: &[String], used: f32) -> Vec<Mark> {
+    let columns = (probs.len() / classes.max(1)) as f32 * used.max(1e-3);
+    let mut marks: Vec<Mark> = Vec::new();
+    let mut last = 0usize;
+    for (i, column) in probs.chunks_exact(classes.max(1)).enumerate() {
         let (best, p) =
             column.iter().enumerate().fold(
                 (0, f32::MIN),
                 |b, (i, p)| if *p > b.1 { (i, *p) } else { b },
             );
-        if best != 0 && best != last {
-            if let Some(c) = chars.get(best - 1) {
-                text.push_str(c);
-                sum += p;
-                n += 1;
+        let (from, to) = (i as f32 / columns, (i + 1) as f32 / columns);
+        if best != 0 && best == last {
+            if let Some(m) = marks.last_mut() {
+                (m.sure, m.to) = (m.sure.max(p), to.min(1.0));
             }
+        } else if let Some(c) = best.checked_sub(1).and_then(|c| chars.get(c)) {
+            marks.push(Mark {
+                text: c.clone(),
+                sure: p,
+                from: from.min(1.0),
+                to: to.min(1.0),
+            });
         }
         last = best;
     }
-    (text, if n == 0 { 0.0 } else { sum / n as f32 })
+    marks
+}
+
+/// How sure a reading is: the mean over its characters (0: none).
+pub fn sure(marks: &[Mark]) -> f32 {
+    marks.iter().map(|m| m.sure).sum::<f32>() / marks.len().max(1) as f32
+}
+
+/// The characters as they were seen, from the left.
+pub fn seen(marks: &[Mark]) -> String {
+    marks.iter().map(|m| m.text.as_str()).collect()
 }
 
 /// Whether `c` is an Arabic letter or digit.
@@ -57,9 +91,26 @@ pub fn arabic(c: char) -> bool {
     matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
 }
 
-/// Characters that keep their direction inside an Arabic line (Latin words, numbers).
-fn upright(c: char) -> bool {
-    c.is_ascii_alphanumeric() || ":*./%+-".contains(c)
+/// Whether `c` is an Arabic letter: what makes a line an Arabic one (its digits do not).
+pub fn arabic_letter(c: char) -> bool {
+    arabic(c) && !matches!(c as u32, 0x0600..=0x061F | 0x0660..=0x066C | 0x06D4 | 0x06F0..=0x06F9)
+}
+
+/// Whether `c` is a digit of either script.
+pub fn digit(c: char) -> bool {
+    c.is_ascii_digit() || matches!(c, '٠'..='٩' | '۰'..='۹')
+}
+
+/// Whether the character at `i` keeps its direction inside an Arabic line: Latin words and numbers
+/// (of either script) with what joins them.
+fn upright(chars: &[char], i: usize) -> bool {
+    let near = |at: Option<usize>| at.and_then(|at| chars.get(at)).copied();
+    let (before, after) = (near(i.checked_sub(1)), near(i.checked_add(1)));
+    match chars[i] {
+        c if c.is_ascii_alphanumeric() || digit(c) => true,
+        ',' | '٫' | '٬' | '،' => before.is_some_and(digit) && after.is_some_and(digit),
+        c => ":*./%+-".contains(c),
+    }
 }
 
 /// A line as seen from left to right, in reading order: unchanged without Arabic letters,
@@ -74,8 +125,8 @@ pub fn reading_order(seen: &str) -> String {
     let mut run = String::new();
     for (i, c) in chars.iter().enumerate() {
         let inner_space =
-            *c == ' ' && !run.is_empty() && chars.get(i + 1).is_some_and(|next| upright(*next));
-        if upright(*c) || inner_space {
+            *c == ' ' && !run.is_empty() && i + 1 < chars.len() && upright(&chars, i + 1);
+        if upright(&chars, i) || inner_space {
             run.push(*c);
         } else {
             if !run.is_empty() {
@@ -134,9 +185,9 @@ impl Reader {
         Ok(&self.models[&width])
     }
 
-    /// Reads the line in `rect` of `picture`: its text in reading order and how sure it is.
-    pub fn read(&mut self, picture: &Picture, rect: Rect) -> TractResult<(String, f32)> {
-        let wide = (rect.w * HEIGHT as f32 / rect.h.max(1.0)).ceil() as usize;
+    /// Reads the line in `strip` of `picture`: its characters as seen from the left.
+    pub fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Vec<Mark>> {
+        let wide = (strip.w * HEIGHT as f32 / strip.h.max(1.0)).ceil() as usize;
         let width = WIDTHS
             .iter()
             .copied()
@@ -146,9 +197,9 @@ impl Reader {
         let mut t = tract_ndarray::Array4::<f32>::zeros((1, 3, HEIGHT, width));
         for y in 0..HEIGHT {
             for x in 0..used {
-                let px = rect.x + (x as f32 + 0.5) * rect.w / used as f32 - 0.5;
-                let py = rect.y + (y as f32 + 0.5) * rect.h / HEIGHT as f32 - 0.5;
-                let c = picture.sample(px, py);
+                let along = (x as f32 + 0.5) * strip.w / used as f32;
+                let (px, py) = strip.at(along, (y as f32 + 0.5) * strip.h / HEIGHT as f32);
+                let c = picture.sample(px - 0.5, py - 0.5);
                 for k in 0..3 {
                     t[[0, k, y, x]] = c[2 - k] / 127.5 - 1.0;
                 }
@@ -171,8 +222,8 @@ impl Reader {
                 (probs.iter().copied().collect::<Vec<f32>>(), classes)
             }
         };
-        let (seen, sure) = decode(&flat, classes, &chars);
-        Ok((reading_order(&seen), sure))
+        let part = used as f32 / width as f32;
+        Ok(decode(&flat, classes, &chars, part))
     }
 }
 
@@ -193,10 +244,16 @@ mod tests {
             .iter()
             .flat_map(|i| col(*i))
             .collect();
-        let (text, sure) = decode(&probs, 4, &chars);
-        assert_eq!(text, "abb ");
-        assert!((sure - 0.9).abs() < 1e-6);
-        assert_eq!(decode(&[], 4, &chars), (String::new(), 0.0));
+        let marks = decode(&probs, 4, &chars, 1.0);
+        assert_eq!(seen(&marks), "abb ");
+        assert!((sure(&marks) - 0.9).abs() < 1e-6);
+        // eight columns: the first letter in the first two, the last in the last one
+        assert_eq!((marks[0].from, marks[0].to), (0.0, 0.25));
+        assert_eq!((marks[3].from, marks[3].to), (0.875, 1.0));
+        // half of the columns are padding: the places are those on the line
+        let half = decode(&probs, 4, &chars, 0.5);
+        assert_eq!((half[0].from, half[0].to), (0.0, 0.5));
+        assert!(decode(&[], 4, &chars, 1.0).is_empty() && sure(&[]) == 0.0);
     }
 
     #[test]
@@ -212,5 +269,16 @@ mod tests {
         // a Latin name of two words inside an Arabic line keeps its order and its space
         let line = format!("Ultar OS {}", seen(word));
         assert_eq!(reading_order(&line), format!("{word} Ultar OS"));
+        // numbers of either script are written from the left, with what stands inside them
+        for number in ["19,90", "02.12.2026", "14:30", "٢٠٢٦", "١٩٫٩٠", "0151 2345678"] {
+            let line = format!("{number} {}", seen(release));
+            assert_eq!(reading_order(&line), format!("{release} {number}"));
+        }
+        // the sign of an Arabic percentage stands on its left, and is written after the number
+        let line = format!("٪١٥ {}", seen(word));
+        assert_eq!(reading_order(&line), format!("{word} ١٥٪"));
+        // a comma between words is no part of a number
+        let line = format!("{} ،{}", seen(word), seen(release));
+        assert_eq!(reading_order(&line), format!("{release}، {word}"));
     }
 }

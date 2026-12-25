@@ -435,6 +435,7 @@ mod tests {
                 w: 3,
                 h: 1,
                 sure: 90,
+                ..TextLine::default()
             }])
         };
         let lines = read_lines(&frame, place, &read).unwrap();
