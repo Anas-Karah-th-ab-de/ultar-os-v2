@@ -103,13 +103,15 @@ pub fn digit(c: char) -> bool {
 
 /// Signs that join Latin words and numbers when they stand between two of them: "14:30", "a@b.de".
 const JOINTS: &str = ":*./+-@_&=#~?%'";
-/// ... and the parts of a number.
-const COMMAS: &str = ",٫٬،";
-/// Signs that belong to the number they touch.
-const UNITS: &str = "%€$£°";
+/// ... and the parts of a number: the comma, the Arabic signs of the decimals and the thousands,
+/// the Arabic comma.
+const COMMAS: &str = ",\u{66b}\u{66c}\u{60c}";
+/// Signs that belong to the number they touch: percent, dollar, euro, pound, degree.
+const UNITS: &str = "%$\u{20ac}\u{a3}\u{b0}";
 
 /// Which characters of an Arabic line, as it is seen from the left, keep their direction: Latin
-/// words and numbers (of either script) with what joins them and one space between two of them.
+/// words and numbers (of either script) with what joins them and one space between two of them
+/// (a telephone number in groups is printed to be read from the left in any line).
 fn upright(chars: &[char]) -> Vec<bool> {
     let words = |c: &char| c.is_ascii_alphanumeric() || digit(*c);
     let mut up: Vec<bool> = chars.iter().map(words).collect();
@@ -167,24 +169,43 @@ fn mirrored(c: char) -> char {
     }
 }
 
+/// The characters of a line as they are read, each with its number as seen from the left.
+fn order(seen: &[char]) -> Vec<(usize, char)> {
+    let all = || seen.iter().copied().enumerate();
+    if !seen.iter().copied().any(arabic) {
+        return all().collect();
+    }
+    let up = upright(seen);
+    let mut parts: Vec<Vec<(usize, char)>> = Vec::new();
+    for (i, c) in all() {
+        let goes_on = up[i] && i > 0 && up[i - 1];
+        match parts.last_mut().filter(|_| goes_on) {
+            Some(run) => run.push((i, c)),
+            None if up[i] => parts.push(vec![(i, c)]),
+            None => parts.push(vec![(i, mirrored(c))]),
+        }
+    }
+    parts.into_iter().rev().flatten().collect()
+}
+
 /// A line as seen from left to right, in reading order: unchanged without Arabic letters,
 /// else reversed with its Latin words and numbers kept as they are.
 pub fn reading_order(seen: &str) -> String {
-    if !seen.chars().any(arabic) {
-        return seen.to_owned();
-    }
     let chars: Vec<char> = seen.chars().collect();
-    let up = upright(&chars);
-    let mut parts: Vec<String> = Vec::new();
-    for (i, c) in chars.iter().enumerate() {
-        let goes_on = up[i] && i > 0 && up[i - 1];
-        match parts.last_mut().filter(|_| goes_on) {
-            Some(run) => run.push(*c),
-            None if up[i] => parts.push(c.to_string()),
-            None => parts.push(mirrored(*c).to_string()),
-        }
-    }
-    parts.into_iter().rev().collect()
+    order(&chars).into_iter().map(|(_, c)| c).collect()
+}
+
+/// The text of `marks` in reading order, and where each of its characters stands: its middle, as a
+/// part of the line's length (0..=1) from the left end.
+pub fn in_reading_order(marks: &[Mark]) -> (String, Vec<f32>) {
+    let place = |m: &Mark| (m.from + m.to) / 2.0;
+    let seen: Vec<(char, f32)> = marks
+        .iter()
+        .flat_map(|m| m.text.chars().map(move |c| (c, place(m))))
+        .collect();
+    let chars: Vec<char> = seen.iter().map(|(c, _)| *c).collect();
+    let read = order(&chars).into_iter();
+    read.map(|(i, c)| (c, seen[i].1)).unzip()
 }
 
 impl Reader {
@@ -376,5 +397,23 @@ mod tests {
         assert_eq!(reading_order(&line), format!("{word} ({word})"));
         let line = format!("Ultar OS (Beta) {}", seen(word));
         assert_eq!(reading_order(&line), format!("{word} Ultar OS (Beta)"));
+    }
+
+    #[test]
+    fn every_character_keeps_its_place_on_the_line() {
+        // seen from the left: the number, then the word backwards
+        let marks: Vec<Mark> = "12 \u{645}\u{644}"
+            .chars()
+            .zip([0.1, 0.2, 0.3, 0.6, 0.8])
+            .map(|(c, at)| Mark {
+                text: c.to_string(),
+                sure: 0.9,
+                from: at,
+                to: at,
+            })
+            .collect();
+        let (text, places) = in_reading_order(&marks);
+        assert_eq!(text, "\u{644}\u{645} 12");
+        assert_eq!(places, [0.8, 0.6, 0.3, 0.1, 0.2]);
     }
 }

@@ -10497,6 +10497,7 @@ dependencies = [
  "png 0.17.16",
  "tract-onnx",
  "ultar-bus",
+ "ultar-hal-linux",
  "ultar-hal-npu",
  "ultar-service",
  "ultar-svckit",
@@ -10509,6 +10510,7 @@ version = "0.9.10"
 dependencies = [
  "encoding_rs",
  "hayro",
+ "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
  "quick-xml 0.43.0",
@@ -10985,6 +10987,17 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-textview",
+ "ultar-ui",
+]
+
+[[package]]
+name = "ultar-textscan"
+version = "0.9.10"
+dependencies = [
+ "jpeg-encoder",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
  "ultar-ui",
 ]
 
