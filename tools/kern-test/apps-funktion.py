@@ -31,7 +31,8 @@ Parts:
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
                the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18); two cards on
-               USB go by their names, and the chosen one is known again in another socket (4.24)
+               USB go by their names, and the chosen one is known again in another socket (4.24); music that plays
+               goes on without a gap in another card (N-166; `umzug` runs this alone)
    kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
@@ -2129,15 +2130,15 @@ def main():
                     m.ask(f"stop {app}")
 
         machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
-    if "ton" in parts:
+    if {"ton", "umzug"} & set(parts):  # umzug: that machine alone
         def let(m):
             m.pump(12)
             for app in ("browser", "media", "camera", "editor"):
                 step(m, "ton", app + "-zelle", lambda: let_in(m, app))
                 m.ask(f"stop {app}")
 
-        def card(wav):
-            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd",
+        def card(wav, kind="hda-output"):
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", f"{kind},audiodev=snd",
                     "-audiodev", "none,id=still"]
 
         def sounds(m):
@@ -2153,8 +2154,20 @@ def main():
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
             step(m, "ton", "settings", lambda: apps_geraete.two_cards(m))
 
-        machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
-        machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        if "ton" in parts:
+            machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
+            machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        # (a card with a microphone: the page of the settings shows its level while it is open)
+        first, second = prefix + "-umzug.wav", prefix + "-umzug-zwei.wav"
+
+        def moves(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second))
+
+        machine("umzug", "/data/umzug", "/apptest", moves, " --dienste",
+                card(first, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={second}"])
     # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
     for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
         cam = Camera(f"{prefix}-{way}", way)

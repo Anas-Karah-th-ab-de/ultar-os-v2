@@ -2,7 +2,7 @@
 //! can do about it (boards BrowserRefused, BrowserUnreachable, BrowserLocalOffer,
 //! BrowserCertificate, BrowserCertificateClock, BrowserCertificateHome).
 
-use super::View;
+use super::{Broad, View};
 use crate::engine::certificate::Flaw;
 use crate::privacy::gate::sites::Why;
 use std::net::IpAddr;
@@ -54,19 +54,14 @@ pub(super) struct Buttons {
     pub(super) leave: Option<NodeId>,
     /// What else it offers.
     pub(super) open: Option<NodeId>,
-    /// The reason that takes several lines, and how wide it stands.
-    says: Option<(NodeId, f32)>,
+    /// The reason that takes several lines.
+    says: Option<Broad>,
 }
 
 impl Buttons {
     /// The reason stands there whole, however narrow the window is.
     pub(super) fn fit(&mut self, ui: &mut Ui) -> Result<(), UiError> {
-        let wide = TEXT_WIDTH.min(ui.size().w);
-        if let Some((says, stands)) = self.says.as_mut().filter(|(_, stands)| *stands != wide) {
-            *stands = wide;
-            ui.set_sizing(*says, Sizing::width(wide))?;
-        }
-        Ok(())
+        self.says.as_mut().map_or(Ok(()), |says| says.fit(ui))
     }
 }
 
@@ -116,15 +111,18 @@ fn add_certificate(
     let says = EmptyState::new(IconId::Warning, title).message(reason);
     let says = ui.add(place, says)?;
     let row = Flex::row().gap(Space::S8).main(MainAlign::Center);
-    let row = ui.add(says, row)?;
+    let row = ui.add(says, row.wrap())?;
     let back = Button::new(Label::key("web.back")).variant(ButtonVariant::Primary);
     let leave = Some(ui.add(row, back)?);
     let open = match device {
         Some(Device::Named(_)) => Some(ui.add(row, Button::new(Label::key("web.cert.address")))?),
         Some(Device::Changed) | None => None,
     };
-    let says = Some((says, 0.0));
-    Ok(Buttons { leave, open, says })
+    Ok(Buttons {
+        leave,
+        open,
+        says: Some(Broad::new(says, TEXT_WIDTH, 0.0)),
+    })
 }
 
 /// The card.

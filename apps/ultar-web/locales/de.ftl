@@ -5,6 +5,7 @@ web.tabs = Tabs
 web.tab.new = Neuer Tab
 web.tab.private = Privater Tab
 web.tab.close = Tab { $name } schließen
+web.tab.all = Alle Tabs ({count})
 web.back = Zurück
 web.forward = Vorwärts
 web.reload = Neu laden

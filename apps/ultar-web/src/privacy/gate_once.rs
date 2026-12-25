@@ -72,9 +72,9 @@ impl Body {
     /// How many of the next `bytes` belong to it.
     pub(super) fn take(&mut self, bytes: &[u8]) -> usize {
         match self {
-            Body::Bytes(left) => {
-                let of_it = at_most(bytes, *left);
-                *left -= of_it as u64;
+            Body::Bytes(missing) => {
+                let of_it = at_most(bytes, *missing);
+                *missing -= of_it as u64;
                 of_it
             }
             Body::Chunks(at) => {
@@ -88,9 +88,9 @@ impl Body {
     }
 }
 
-/// How many of `bytes` there are, `left` at most.
-fn at_most(bytes: &[u8], left: u64) -> usize {
-    usize::try_from(left).map_or(bytes.len(), |left| left.min(bytes.len()))
+/// How many of `bytes` there are, `missing` at most.
+fn at_most(bytes: &[u8], missing: u64) -> usize {
+    usize::try_from(missing).map_or(bytes.len(), |missing| missing.min(bytes.len()))
 }
 
 impl Chunk {
@@ -98,11 +98,11 @@ impl Chunk {
     fn step(&mut self, bytes: &[u8]) -> usize {
         let byte = bytes[0];
         *self = match (*self, byte) {
-            (Chunk::Part(left), _) => {
-                let of_it = at_most(bytes, left);
-                *self = match left - of_it as u64 {
+            (Chunk::Part(missing), _) => {
+                let of_it = at_most(bytes, missing);
+                *self = match missing - of_it as u64 {
                     0 => Chunk::Length(0, 0, false),
-                    left => Chunk::Part(left),
+                    missing => Chunk::Part(missing),
                 };
                 return of_it;
             }
@@ -204,7 +204,9 @@ fn closing(head: &[u8]) -> Vec<u8> {
         if !matches!(line.first(), Some(b' ' | b'\t')) {
             let name = line.split(|b| *b == b':').next().unwrap_or_default();
             let about = ["connection", "keep-alive", "proxy-connection"];
-            gone = about.iter().any(|a| name.eq_ignore_ascii_case(a.as_bytes()));
+            gone = about
+                .iter()
+                .any(|a| name.eq_ignore_ascii_case(a.as_bytes()));
         }
         if !gone {
             out.extend_from_slice(line);

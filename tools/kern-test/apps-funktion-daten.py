@@ -106,11 +106,13 @@ docx("zwei.docx", "Zweiter Brief")
 for name, text in (("eins.csv", "Erste Tabelle"), ("zwei.csv", "Zweite Tabelle")):
     with open(at("documents", name), "w") as f:
         f.write(f"{text};Betrag\nMiete;700\nStrom;80\n")
-with wave.open(at("media-music", "ton.wav"), "wb") as w:
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(22050)
-    w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(i * 0.12))) for i in range(22050 * 20)))
+# (ton: 421 Hz; umzug: 523 Hz for longer, it goes from one sound card to another)
+for name, step, seconds in (("ton.wav", 0.12, 20), ("umzug.wav", 2 * math.pi * 523 / 22050, 150)):
+    with wave.open(at("media-music", name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(i * step))) for i in range(22050 * seconds)))
 # damaged files: a good head and noise after it, always the same noise
 noise = random.Random(4711)
 junk = bytes(noise.randrange(256) for _ in range(60000))

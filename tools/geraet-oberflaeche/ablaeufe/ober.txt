@@ -97,7 +97,7 @@ taste strg+s
 warte wurde inzwischen geändert :: 60
 foto frage
 klick Als Kopie speichern
-root? ober-text.*txt:Ausschnitt 6 :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
+root? ober-text.*txt:Ausschnitt 6\b :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
 root? ^von aussen$ :: tail -n 1 /data/ultar/areas/documents/ober-text.txt
 neu
 app files files://documents

@@ -1,6 +1,6 @@
 //! What a card gets to play: its mixer's sound, and silence behind the last of it.
 
-use super::{Engine, FULL, PERIOD, QUEUE, QUEUE_SEEN, REST};
+use super::{Engine, CUSHION, FULL, PERIOD, QUEUE, QUEUE_MOST, QUEUE_SEEN, REST};
 use crate::align::{Align, Ear};
 use crate::device::Device;
 use crate::mix::Mix;
@@ -43,7 +43,13 @@ impl Shape {
 }
 
 /// Periods written in one step at most: a card whose numbers do not move must not hold the loop.
-const PERIODS: u64 = QUEUE_SEEN / PERIOD as u64 + 4;
+const PERIODS: u64 = QUEUE_MOST / PERIOD as u64 + 4;
+/// Frames of silence a card may seem to have put in between without having run dry: its numbers are
+/// rounded.
+const ROUNDED: u64 = 24;
+/// Most frames kept more after one time (20 ms): the driver of the built-in card puts 50 ms of
+/// silence in front of late sound, however late it was.
+const MORE_AT_ONCE: u64 = 960;
 
 /// What lies in a card's queue: as the card says, or as the engine's clock paces it.
 #[derive(Default)]
@@ -59,6 +65,11 @@ pub(super) struct Queue {
     align: Align,
     /// Since when nothing sounds.
     silent: Option<Instant>,
+    /// Where the next sound goes by the last look: further now, and the card played silence instead
+    /// of a sound that came too late.
+    next: Option<u64>,
+    /// Frames kept in front of the card because it ran dry with less.
+    more: u64,
 }
 
 impl Queue {
@@ -71,16 +82,32 @@ impl Queue {
         }
         self.tells = at.is_some();
         if let Some(p) = at {
+            let late = self.next.map_or(0, |n| p.written.saturating_sub(n));
+            if late > ROUNDED {
+                let more = self.more + late.min(MORE_AT_ONCE) + PERIOD as u64;
+                self.more = more.min(QUEUE_MOST);
+            }
+            self.next = self.next.and(Some(p.written));
             self.frames = p.written.saturating_sub(p.played);
             let over = self.reference.len().saturating_sub(self.frames as usize);
             self.reference.drain(..over);
         }
     }
 
-    /// Keeps the card's queue at [`QUEUE_SEEN`], or at [`QUEUE`] by the clock where the card does
-    /// not say what it holds, with the sound of `mix`; streams that are played out go to
-    /// `finished`. A card that had nothing to play for [`REST`] stops until the next sound. `Err`
-    /// when the card is gone.
+    /// Frames to keep in front of the card: [`QUEUE_SEEN`], and at least [`CUSHION`] beyond what the
+    /// card has in its hands; more once it ran dry – the engine gets its turn less often than that.
+    /// By the clock where the card does not say what it holds: [`QUEUE`].
+    fn goal(&self, dev: &dyn Device) -> u64 {
+        if !self.tells {
+            return QUEUE;
+        }
+        let least = QUEUE_SEEN.max(dev.committed() + CUSHION);
+        (least + self.more).min(QUEUE_MOST)
+    }
+
+    /// Keeps the card's queue as long as it should be ([`Queue::goal`]) with the sound of `mix`;
+    /// streams that are played out go to `finished`. A card that had nothing to play for [`REST`]
+    /// stops until the next sound. `Err` when the card is gone.
     pub(super) fn fill(
         &mut self,
         dev: &mut dyn Device,
@@ -89,11 +116,13 @@ impl Queue {
         (finished, now): (&mut Vec<u64>, Instant),
     ) -> io::Result<()> {
         if !mix.sounding() && self.tail == 0 {
+            // (from here on the card may run dry)
+            self.next = None;
             self.stop(dev, now);
             return Ok(());
         }
         self.silent = None;
-        let goal = if self.tells { QUEUE_SEEN } else { QUEUE };
+        let goal = self.goal(dev);
         for _ in 0..PERIODS {
             let sounding = mix.sounding();
             if self.frames >= goal || !sounding && self.tail == 0 {
@@ -136,6 +165,7 @@ impl Queue {
         self.frames += mono.len() as u64;
         if let Some(p) = dev.position_own() {
             self.frames = p.written.saturating_sub(p.played);
+            self.next = Some(p.written);
             self.align.gave(&p, &mono);
         }
     }
