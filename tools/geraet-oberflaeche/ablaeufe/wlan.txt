@@ -34,6 +34,32 @@ warte Verbundenes Netz :: 60
 da Ultar-Pruef-WLAN
 foto verbunden
 esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
+== 9.11 Den Code des Netzes vor die Kamera halten: nach zwei Klicks verbunden (das Netz ist vorher vergessen)
+anmelden
+app settings settings://wifi
+warte Verfügbare Netze :: 30
+rolle 0.6 0.6 60
+wenn =Vergessen :: klick =Vergessen
+weg =Vergessen :: 15
+neu
+esp U 1
+esp QR WIFI:T:WPA;S:Ultar-Pruef-WLAN;P:nur-zum-pruefen;;
+pause 3
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Ultar-Pruef-WLAN :: 15
+foto code
+klick Verbinden
+warte Der Code nennt das Netz :: 40
+foto frage
+klick =Verbinden #-1
+warte Verbundenes Netz :: 60
+foto verbunden
+esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
+neu
+esp J 0
+esp U 0
 == 4.3m Kabel und WLAN zugleich (auch 8.2a): beide mit Adresse und ruhig, das schnellere Kabel trägt das Internet
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 root? ^[\s\S]*wlan0 link_changes ruhig[^\n]*OK :: sh /data/geraet-netz/netz-geraet.sh lesen | grep -v ' bss '
