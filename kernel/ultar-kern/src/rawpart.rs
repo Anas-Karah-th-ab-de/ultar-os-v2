@@ -336,7 +336,9 @@ fn read_at(part: &Part, off: u64, len: usize) -> Result<Vec<u8>, i64> {
     }
     let (first, count, skip) = span(part, off, len);
     let mut buf = crate::trybuf::try_vec(count * part.sector_size).ok_or(-EIO)?;
-    in_pieces(part, first, buf.len(), |dev, lba, range| crate::diskstat::read(dev, part.disk, lba, &mut buf[range]))?;
+    in_pieces(part, first, buf.len(), |dev, lba, range| {
+        crate::diskstat::read(dev, part.disk, lba, &mut buf[range])
+    })?;
     buf.drain(..skip);
     buf.truncate(len);
     Ok(buf)
@@ -347,7 +349,12 @@ type Done = crate::driver::Result<()>;
 
 /// Moves `len` bytes from sector `first` of the partition on, in pieces: `each` gets the disk, the sector on it and the
 /// range. Between two pieces the disks are everybody else's.
-fn in_pieces(part: &Part, first: u64, len: usize, mut each: impl FnMut(&mut dyn BlockDev, u64, Range<usize>) -> Done) -> Result<(), i64> {
+fn in_pieces(
+    part: &Part,
+    first: u64,
+    len: usize,
+    mut each: impl FnMut(&mut dyn BlockDev, u64, Range<usize>) -> Done,
+) -> Result<(), i64> {
     let piece = if crate::fs::fs_rw::removable(part.disk) { SLOW_PIECE } else { MAX_IO };
     let mut done = 0;
     while done < len {
@@ -377,7 +384,8 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
     if skip != 0 || len % ss != 0 {
         let tail = (count - 1) * ss;
         for (sector, at) in [(first, 0), (first + count as u64 - 1, tail)] {
-            in_pieces(part, sector, ss, |dev, lba, _| crate::diskstat::read(dev, part.disk, lba, &mut buf[at..at + ss]))?;
+            let edge = &mut buf[at..at + ss];
+            in_pieces(part, sector, ss, |dev, lba, _| crate::diskstat::read(dev, part.disk, lba, edge))?;
         }
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
