@@ -58,8 +58,7 @@ impl Hda {
     pub(super) fn neustart(&mut self) -> Result<()> {
         self.neu.dev.enable();
         zuruecksetzen(self.m)?;
-        (self.corb, self.rirb, self.n_corb, self.n_rirb) = befehlsringe(self.m, self.corb);
-        self.rp = 0;
+        self.ringe = befehlsringe(self.m, self.ringe.corb);
         if !wait(|| r16(self.m + STATESTS) & (1 << self.codec) != 0, 100) {
             return Err("codec meldet sich nicht".into());
         }
