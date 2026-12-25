@@ -23,7 +23,7 @@ esp BT STAND
 == tippen Über Funk schreiben, zeigen, klicken
 anmelden
 app editor
-warte Unbenannt :: 25
+warte Neues Dokument :: 25
 esp BT T ueber Funk getippt 4711
 warte ueber Funk getippt 4711 :: 10
 foto text
@@ -38,7 +38,7 @@ foto maus
 esp BT C r
 pause 1
 foto rechtsklick
-lies
+da Hintergrund ändern
 esp BT K esc
 == weg Ausgeschaltet, wieder an: verbindet sich von selbst; ohne Abschied verstummt: ebenso
 anmelden
@@ -56,7 +56,7 @@ foto verstummt
 esp BT AN
 warte zum Trennen klicken :: 60
 app editor
-warte Unbenannt :: 25
+warte Neues Dokument :: 25
 esp BT T wieder da 815
 warte wieder da 815 :: 10
 foto wieder
