@@ -20,7 +20,7 @@ impl Toolbox for Device {
     fn run(&self, call: &Call) -> tools::Outcome {
         let told = match call.tool.as_str() {
             "battery" => "82 percent, charging true",
-            "list_apps" => "settings, files, browser",
+            "network_status" => "wifi true, network Home, bluetooth false",
             _ => "",
         };
         (StepOutcome::Done, told.to_owned())
@@ -89,18 +89,17 @@ fn a_state_told_in_two_scripts_is_told_by_the_system() {
 /// then stands.
 #[test]
 fn without_a_sentence_of_the_system_the_model_says_it_again_once() {
-    let read = r#"{"tool":"list_apps","args":{}}"#;
-    let broken = r#"{"say":"The installed apps are: settings, files, browser."}"#;
-    let good = r#"{"say":"التطبيقات هي: settings, files, browser"}"#;
-    let request = "ما التطبيقات المثبتة؟";
+    let read = r#"{"tool":"network_status","args":{}}"#;
+    let broken = r#"{"say":"You are on the network Home."}"#;
+    let good = r#"{"say":"أنت على شبكة Home"}"#;
+    let request = "ما الشبكة التي أستخدمها؟";
     let (text, times, prompt) = asked(request, &[read, broken, good]);
-    assert_eq!((words(&text), times), ("التطبيقات هي: settings, files, browser", 3));
+    assert_eq!((words(&text), times), ("أنت على شبكة Home", 3));
     assert!(prompt.ends_with(&tongue::again("Arabic")), "{prompt}");
     // still wrong, or no answer any more: the words there are, not a third question
     for lines in [&[read, broken, broken][..], &[read, broken]] {
         let (text, times, _) = asked(request, lines);
-        let told = "The installed apps are: settings, files, browser.";
-        assert_eq!((words(&text), times), (told, 3));
+        assert_eq!((words(&text), times), ("You are on the network Home.", 3));
     }
 }
 

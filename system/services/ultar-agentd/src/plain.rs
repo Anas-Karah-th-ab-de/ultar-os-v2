@@ -18,6 +18,8 @@ pub fn said(tool: &str, told: &str) -> Option<Text> {
         "battery" => battery(told),
         "storage" => storage(told),
         "devices" => devices(told),
+        "list_apps" if !told.is_empty() => Some(text("agent.tells.apps", vec![told.to_owned()])),
+        "sound_status" => sound(told),
         "recall" => lines(told, NOTES_HEAD, "agent.tells.notes"),
         "tasks" => lines(told, TASKS_HEAD, "agent.tells.tasks"),
         _ => None,
@@ -34,6 +36,17 @@ fn battery(told: &str) -> Option<Text> {
     let key = match charging {
         "true" => "agent.tells.battery_charging",
         _ => "agent.tells.battery",
+    };
+    Some(text(key, vec![percent.to_string()]))
+}
+
+fn sound(told: &str) -> Option<Text> {
+    let (percent, rest) = told.strip_prefix("volume ")?.split_once(", muted ")?;
+    let percent: u8 = percent.parse().ok()?;
+    let key = if rest.starts_with("true,") {
+        "agent.tells.sound_muted"
+    } else {
+        "agent.tells.sound"
     };
     Some(text(key, vec![percent.to_string()]))
 }
@@ -214,6 +227,13 @@ mod tests {
         );
         let both = "a = Phone (connected); b = PC (not connected); c = TV (connected)";
         assert_eq!(one(both), expect("devices", &["Phone, TV", "PC"]));
+        let one = |told| read("sound_status", told);
+        let loud = "volume 55, muted false, output Speakers, true sound";
+        assert_eq!(one(loud), expect("sound", &["55"]));
+        let quiet = "volume 5, muted true, output Speakers";
+        assert_eq!(one(quiet), expect("sound_muted", &["5"]));
+        let apps = "files, settings";
+        assert_eq!(read("list_apps", apps), expect("apps", &[apps]));
     }
 
     #[test]
