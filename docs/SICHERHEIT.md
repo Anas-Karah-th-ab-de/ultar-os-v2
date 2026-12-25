@@ -103,7 +103,7 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-137, N-142 und N-148; Behebungen für N-138, N-139, N-151 und N-153 sind geschrieben, aber noch nicht eingebaut. N-46 ist
+Offen sind N-137, N-142 und N-148; Behebungen für N-138, N-139 und N-151 sind geschrieben, aber noch nicht eingebaut. N-46 ist
 behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
 der Lauf am Gerät.
 
