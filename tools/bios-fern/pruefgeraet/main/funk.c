@@ -2,7 +2,7 @@
 //   AN | AUS                 senden und verbinden lassen | Verbindung sauber beenden und schweigen (ausgeschaltet)
 //   WEG                      ohne Abschied verstummen (leere Batterie); danach schweigt das Gerät bis „AN“
 //   ART tastatur | einfach   koppeln mit Zahl, die der Rechner zeigt (tippen: PIN) | ohne Rückfrage am Gerät, wie eine Maus
-//   ADRESSE fest | privat    immer dieselbe Adresse | alle 10 s eine andere, die nur auflösen kann, wer gekoppelt ist (RPA)
+//   ADRESSE fest | privat    immer dieselbe Adresse | gekoppelt alle 10 s eine andere, die nur auflösen kann, wer gekoppelt ist (RPA)
 //   PIN <nnnnnn>             die gezeigte Zahl tippen
 //   VERGISS                  alle Kopplungen am Gerät löschen
 //   BATTERIE <0-100>         Ladestand melden
@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host/ble_hs.h"
+#include "host/ble_hs_pvcy.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
@@ -145,8 +146,19 @@ static int ereignis(struct ble_gap_event *e, void *egal) {
   return 0;
 }
 
+static int kopplungen(void) {
+  ble_addr_t wer[4];
+  int zahl = 0;
+  if (laeuft) ble_store_util_bonded_peers(wer, &zahl, sizeof wer / sizeof *wer);
+  return zahl;
+}
+
+// ungekoppelt gilt eine Adresse so lange wie bei gekauften Geräten: Sie darf zwischen Fund und Klick nicht wechseln
+static void wechsel_stellen(void) { ble_hs_set_rpa_timeout(kopplungen() ? 10 : 900); }
+
 static void werben(void) {
   if (!an || verbindung != KEINE || ble_gap_adv_active()) return;
+  wechsel_stellen();
   static const ble_uuid16_t HID_DIENST = BLE_UUID16_INIT(0x1812);
   const char *name = ble_svc_gap_device_name();
   struct ble_hs_adv_fields f = {
@@ -164,8 +176,11 @@ static void koppelart(int wie) {
   ble_svc_gap_device_appearance_set(wie == EINFACH ? AUSSEHEN_MAUS : AUSSEHEN_TASTATUR);
 }
 
-// die privaten Adressen erzeugt der Funkteil selbst (CONFIG_BT_NIMBLE_RPA_TIMEOUT)
-static void adresse_waehlen(void) { ble_hs_id_infer_auto(merke("adresse", FEST) == PRIVAT, &adressart); }
+// die privaten Adressen erzeugt der Funkteil selbst
+static void adresse_waehlen(void) {
+  ble_hs_id_infer_auto(merke("adresse", FEST) == PRIVAT, &adressart);
+  wechsel_stellen();
+}
 
 static void bereit(void) {
   ble_hs_util_ensure_addr(0);
@@ -231,12 +246,9 @@ static bool funk_senden(uint8_t id, const uint8_t *b, size_t n) {
 // ---- Befehle ----
 
 static void stand(char *aus, size_t n) {
-  ble_addr_t gebundene[4];
-  int zahl = 0;
   const uint8_t *l = luft;
-  if (laeuft) ble_store_util_bonded_peers(gebundene, &zahl, sizeof gebundene / sizeof *gebundene);
   snprintf(aus, n, " an=%d wirbt=%d verbunden=%d verschluesselt=%d gebunden=%d tasten=%d maus=%d will_zahl=%d kopplungen=%d koppelart=%s adresse=%s luft=%02X:%02X:%02X:%02X:%02X:%02X adressen=%d leuchten=%u batterie=%u grund=%d", an,
-           laeuft && ble_gap_adv_active(), verbindung != KEINE, verschluesselt, gebunden, meldet[ID_TASTEN], meldet[ID_MAUS], will_zahl, zahl,
+           laeuft && ble_gap_adv_active(), verbindung != KEINE, verschluesselt, gebunden, meldet[ID_TASTEN], meldet[ID_MAUS], will_zahl, kopplungen(),
            merke("koppelart", TASTATUR) == EINFACH ? "einfach" : "tastatur", merke("adresse", FEST) == PRIVAT ? "privat" : "fest", l[5], l[4], l[3], l[2], l[1], l[0], adressen, leuchten,
            batterie, letzter_grund);
 }

@@ -371,6 +371,17 @@ impl State {
         })
     }
 
+    /// The time zone the device's clock goes by, as the page "Date & time" shows it.
+    pub fn time_zone(&self) -> Option<&str> {
+        use ultar_bus::messages::settings::SettingValue;
+        let items = &self.panel("date_time")?.items;
+        let zone = items.iter().find(|i| i.key == "datetime.timezone.name")?;
+        match &zone.value {
+            SettingValue::Text(name) if !name.is_empty() => Some(name),
+            _ => None,
+        }
+    }
+
     /// The kind the Users page proposes for a new user (`users.new_kind`); an invalid
     /// or missing value means the schema default, standard.
     pub fn new_user_kind(&self) -> ultar_bus::messages::account_local::UserKind {

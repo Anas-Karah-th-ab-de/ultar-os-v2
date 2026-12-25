@@ -93,6 +93,7 @@ fn it_stays_for_a_window_that_would_pass_while_it_sleeps() {
     let policy = |automatic: bool, window: Option<(u16, u16)>| PolicyMessage {
         automatic,
         window,
+        zone: "UTC".into(),
         channel: "stable".into(),
         allow_metered: false,
         rate_limit_kib: 0,

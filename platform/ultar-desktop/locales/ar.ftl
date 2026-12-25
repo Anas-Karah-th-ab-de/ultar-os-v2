@@ -59,6 +59,7 @@ desk.cal.notes = الإشعارات
 desk.cal.prev = الشهر السابق
 desk.cal.title = {month} {year}
 desk.cal.undo = تراجع عن المسح
+desk.cal.unread = تعذّرت قراءة المواعيد
 desk.cmd.display_mode = وضع العرض
 desk.cmd.display_mode.words = شاشة عرض تكرار توسيع
 desk.cmd.lock = قفل الشاشة

@@ -14,6 +14,8 @@
 #       a test that measures time: red beside other work says nothing about the code. While the computer is busy (load above
 #       half of its processors) it waits, UMGEBUNG_RUHE seconds (10) thirty times at most, and measures again, three times
 #       in all. Red on a quiet computer comes back at once, red on one that is never quiet ends with 75.
+#   ordner_weg <folder>
+#       removes it, for a minute again and again; 1 when it is still there
 #   umgebungsfehler <file>
 #       prints the first line of a protocol that names a failed download and returns 0; 1 when there is none.
 # 75 (EX_TEMPFAIL) is how tore.py and the workflows know it: red as well, but with the words "Umgebung, nicht der Code".
@@ -54,6 +56,18 @@ messen() {
   done
   echo "UMGEBUNG: dreimal neben anderer Arbeit gemessen ($last) - kein Urteil über den Code" >&2
   return 75
+}
+
+# the build of a cancelled job goes on for a moment (as root, or without the marks by which the runner finds it) and fills the
+# folder while `rm` empties it ("Directory not empty", run 51833618854); once its files are gone it gives up
+ordner_weg() {
+  for _ in $(seq 30); do
+    rm -rf "$1" 2>/dev/null
+    [ -e "$1" ] || return 0
+    sleep 2
+  done
+  rm -rf "$1"
+  [ ! -e "$1" ]
 }
 
 # the words of a download that failed, each as the named program prints it and none that a gate could print about the system
