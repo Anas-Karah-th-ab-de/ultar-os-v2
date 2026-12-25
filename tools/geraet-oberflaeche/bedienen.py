@@ -23,7 +23,11 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
                          `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s); das Blatt bleibt offen
-  helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
+  fertig [s]             ebenso weiter warten, nachdem das System gefragt hat      bild <text>   ins Blatt tippen und mit dem Bildschirm senden
+  rand                   der Bildschirmrand leuchtete golden, solange er arbeitete, und jetzt nicht mehr
+  gold x0 y0 x1 y1       in diesem Ausschnitt (Anteile 0..1) steht ein gefüllter goldener Knopf oder die Figur des Helfers
+  helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: `tool=… outcome=…`) und danach seine Antwort (Verlauf: `antwort <schlüssel>
+                         <worte>`) müssen passen, je Zeile; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -94,7 +98,7 @@ def zeilen():
         z = geraet()
         if z is not None: return z
     return tesseract_zeilen(foto(None))
-def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersieht tesseract im ganzen Bild; hier ihre Kästen
+def knoepfe(bild, breit=4):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersieht tesseract im ganzen Bild; hier ihre Kästen
     k = bild.resize((bild.width // 8, bild.height // 8), 4); p = k.load()   # 4 = BOX, der Mittelwert
     offen = {(x, y) for x in range(k.width) for y in range(k.height) if p[x, y][0] > 125 and p[x, y][1] > 95 and p[x, y][0] - p[x, y][2] > 85}
     while offen:
@@ -103,7 +107,7 @@ def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersie
             x, y = rand.pop(); x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
             for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                 if n in offen: offen.remove(n); rand.append(n)
-        if 4 < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
+        if breit < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
@@ -186,21 +190,38 @@ def esp(was, neben):
     if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
-def frage(r):
-    t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
+FRAGE, RAND = [""], []
+def golden(png):   # die gefüllten Knöpfe und ob der rechte Rand leuchtet
+    from PIL import Image
+    b = Image.open(io.BytesIO(png)).convert("RGB"); r, _, bl = b.getpixel((b.width - 3, b.height // 2)); GR[:] = b.size
+    return list(knoepfe(b, 2)), r - bl > 40
+def steht(zl, *worte): return any(suche(w, zl) for w in worte)
+BLATT, FRAGT = ("Was ist auf dem Bildschirm", "Erst nach deiner Erlaubnis", "Inkognito"), ("Das System fragt dich", "=Erlauben", "=Bestätigen")
+def fertig(s=900):   # „Senden“ ist erst wieder golden, wenn die Antwort ganz da ist; ein Systemdialog schließt das Blatt, Super+H zeigt es wieder
+    t = time.time(); RAND.clear()
+    while time.time() - t < float(s):
+        png = foto(None); zl = tesseract_zeilen(png); kn, hell = golden(png); RAND.append(hell)   # die Texterkennung des Geräts lässt die Blätter der Hülle aus
+        if steht(zl, *FRAGT): return time.time() - t
+        if not steht(zl, *BLATT): bef("taste super+h"); time.sleep(1.5); continue
+        if any(a < x < c and b < y < d for x, y, _ in suche("Senden", zl) for a, b, c, d in kn): return time.time() - t
+        time.sleep(1)
+    raise Fehler(f"der Helfer ist nach {s} s nicht fertig")
+def frage(r, taste="enter"):
+    t, _, s = r.partition(" :: "); FRAGE[0] = t
     root("date +%s000 > /tmp/frage-seit")
     for v in range(4):   # Super+H schließt ein offenes Blatt, Esc hält eine laufende Anfrage an: nur öffnen, wenn keines da ist
-        if funde("Was ist auf dem Bildschirm", tesseract_zeilen(foto(None))): break
+        if steht(tesseract_zeilen(foto(None)), *BLATT): break
         bef("taste super+h"); time.sleep(1.5)
     else: raise Fehler("das Blatt des Helfers geht nicht auf")
-    bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
-    while True:
-        zl = tesseract_zeilen(foto(None))   # die Texterkennung des Geräts lässt die Blätter der Hülle aus
-        if not any(funde(p, zl) for p in ("Denkt nach", "Sprachmodell wird geladen")): return time.time() - beginn
-        if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
-        time.sleep(1)
+    bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
+    return fertig(s or 900)
 def schritte():
-    return root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
+    o = root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-; echo; echo =VERLAUF=; "
+             "cat \"$(ls -t /data/ultar/agentd/people/*/activity.json | head -n 1)\"")[1]
+    o, _, v = o.partition("=VERLAUF="); v = v.strip()
+    for e in (json.loads(v)["entries"] if v.startswith("{") else [])[-1:]:
+        if e["request"].strip() == FRAGE[0].strip(): o += f"antwort {e['said']['key']} " + " | ".join(str(w) for a in e["said"].get("args", []) for w in a.values()).replace("\n", " / ")
+    return o
 def merke(name, muster, cmd):
     t = time.time()
     while True:
@@ -251,10 +272,17 @@ def lauf(datei, marken):
             elif w in ("da", "fehlt"):
                 f = funde(r); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
                 if not gut: erg[ab] = "FEHLER"
-            elif w == "frage": sag(f"   frage {r} -> {frage(r):.0f} s")
+            elif w in ("frage", "bild"): sag(f"   {w} {r} -> {frage(r, 'enter' if w == 'frage' else 'super+shift+h'):.0f} s")
+            elif w == "fertig": sag(f"   fertig nach {fertig(r or 900):.0f} s")
+            elif w in ("rand", "gold"):
+                if w == "rand": time.sleep(1.5)
+                kn, hell = golden(foto(None)); u = [float(x) for x in r.split()]
+                gut = any(RAND) and not hell if w == "rand" else any(u[0] * GR[0] < (a + c) / 2 < u[2] * GR[0] and u[1] * GR[1] < (b + d) / 2 < u[3] * GR[1] for a, b, c, d in kn)
+                sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}" + (f" (leuchtete auf {sum(RAND)} von {len(RAND)} Bildern, jetzt: {hell})" if w == "rand" else f" {kn}"))
+                if not gut: erg[ab] = "FEHLER"
             elif w in ("helfer?", "helfer!"):
                 o = schritte().strip(); gut = bool(re.search(r, o)) == (w == "helfer?")
-                sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]))
+                sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:400] for l in o.splitlines()[-12:] if l.strip()))
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))
             elif w == "neu": neu()

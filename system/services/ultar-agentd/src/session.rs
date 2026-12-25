@@ -118,7 +118,7 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
             return (says(&key), Vec::new());
         }
         if crate::help::is_question(request) {
-            if let Some(text) = from_handbook(request) {
+            if let Some(text) = from_handbook(&crate::help::without_files(request)) {
                 return (text, Vec::new());
             }
         }
@@ -445,7 +445,11 @@ impl Turn {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
         if let Some((_, (outcome, told))) = again {
-            if self.planner.astray() {
+            if let Some(push) = self.planner.push(&call.tool) {
+                work.add(push);
+                return None;
+            }
+            if self.planner.astray() || planner::guides(&call.tool) {
                 // it looks at something else since a step failed: that is not the answer
                 self.planner.end();
                 return None;
@@ -524,8 +528,16 @@ pub fn answer(
             // A model is there but gave no usable answer (still loading after a start, busy):
             // "there is no language model" would be wrong – the person may simply ask again
             // (G1 15.12.2026: the first question after the start got the no-model text).
-            if !matches!(brain, Brain::Minimal) && text.key == "agent.minimal.help" {
-                text = says(trouble_key(thinker.trouble()));
+            // Nor may the handbook's words pass for the model's own: why it is silent goes with them.
+            let why = trouble_key(thinker.trouble());
+            match &*text.key {
+                _ if matches!(brain, Brain::Minimal) => {}
+                "agent.minimal.help" => text = says(why),
+                "agent.manual" => {
+                    text.key = "agent.manual_instead".to_owned();
+                    text = text.with(TextArg::Key(why.to_owned()));
+                }
+                _ => {}
             }
             Answer {
                 text,

@@ -56,6 +56,10 @@ done too.";
 pub const STORE: &str = "You cannot install an app. Do not offer it: offer to open the app's \
      page in the Store (store_show with its id), where the person installs it.\n";
 
+/// Sent once when the model asks for the same list of tools again instead of using one.
+pub const HAVE_IT: &str = "You already have this list. Do now what the person asked for, with one \
+of its tools and the right arguments, or tell the person with {\"say\":\"text\"}.";
+
 /// Sent when no steps are left.
 pub const CLOSE: &str = "No more tools for this request. Tell the person now with \
 {\"say\":\"text\"}: what you found, what was done, what is not done and why, and the next step.";
@@ -70,6 +74,7 @@ pub struct Planner {
     sent_back: bool,
     checked: bool,
     counted: bool,
+    pushed: bool,
 }
 
 impl Planner {
@@ -122,19 +127,27 @@ impl Planner {
     /// Whether something failed and nothing that does the same worked after it: what was looked
     /// at then is not what the person asked for. ("Read the file on the USB drive": two reads
     /// failed, then the storage was looked at, and its free space was the answer – Gerätelauf
-    /// 24.12.2026.)
+    /// 24.12.2026. "Write 42 in D5": that failed, and the list of the office tools was the
+    /// answer – test device, 25.12.2026.)
     pub fn astray(&self) -> bool {
         let open = Limits::default();
         let after = |i: usize, tool: &str| {
             let same = others(tool, &open, false);
             self.tried[i + 1..].iter().any(|(call, outcome)| {
                 let does = call.tool == tool || same.contains(&call.tool.as_str());
-                // (finding a file is not reading it)
-                *outcome == StepOutcome::Done && does && call.tool != "find_files"
+                // (finding a file is not reading it, and looking is not doing)
+                let looks = call.tool == "find_files" || changes(tool) && !changes(&call.tool);
+                *outcome == StepOutcome::Done && does && !looks
             })
         };
         let failed = |i: usize| self.tried[i].1 == StepOutcome::Failed;
         (0..self.tried.len()).any(|i| failed(i) && !after(i, &self.tried[i].0.tool))
+    }
+
+    /// What the model is told when it asks for the same list of tools again; once.
+    pub fn push(&mut self, tool: &str) -> Option<&'static str> {
+        let first = guides(tool) && !std::mem::replace(&mut self.pushed, true);
+        first.then_some(HAVE_IT)
     }
 
     /// What the model is told after a step, beside its result.
@@ -231,17 +244,27 @@ impl Planner {
     fn not_done(&self) -> Vec<&str> {
         let mut open: Vec<&str> = Vec::new();
         for (i, (call, outcome)) in self.tried.iter().enumerate() {
-            let changes = tools::find(&call.tool).is_some_and(|t| t.risk != Risk::Reads);
             let later = self.tried[i + 1..]
                 .iter()
                 .any(|(c, o)| c.tool == call.tool && *o == StepOutcome::Done);
-            if *outcome == StepOutcome::Failed && changes && !later && !open.contains(&&*call.tool)
-            {
+            let failed = *outcome == StepOutcome::Failed && changes(&call.tool);
+            if failed && !later && !open.contains(&&*call.tool) {
                 open.push(&call.tool);
             }
         }
         open
     }
+}
+
+/// Whether what `tool` tells is for the model alone, names of tools and their arguments: it is
+/// never the answer.
+pub fn guides(tool: &str) -> bool {
+    matches!(tool, "office_tools" | "app_templates")
+}
+
+/// Whether `tool` does something, not only looks.
+fn changes(tool: &str) -> bool {
+    tools::find(tool).is_some_and(|t| t.risk != Risk::Reads)
 }
 
 fn named(lead: &str, tools: &[&str]) -> String {
