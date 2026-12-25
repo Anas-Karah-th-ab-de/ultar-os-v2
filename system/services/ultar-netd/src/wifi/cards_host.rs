@@ -31,6 +31,8 @@ pub(super) struct Own {
     radio_off: bool,
     /// The cards move on to better access points (one that comes later does, too).
     pub(super) roaming: bool,
+    /// What they do beside connecting (that one, too).
+    pub(super) care: super::care::Care,
 }
 
 impl Own {

@@ -141,6 +141,8 @@ fn world(flags: u8) {
         results: Vec::new(),
         events: VecDeque::new(),
         link: None,
+        wish: Default::default(),
+        country: None,
     });
     netlink::reset(cards, wlan, flags & 1 != 0);
 }

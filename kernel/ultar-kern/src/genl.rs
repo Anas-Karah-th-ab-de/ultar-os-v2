@@ -40,6 +40,8 @@ const EOPNOTSUPP: i32 = 95;
 
 #[path = "genl/host.rs"]
 mod host;
+#[path = "genl/wish.rs"]
+mod wish;
 
 mod ctrl {
     pub const CMD_NEWFAMILY: u8 = 1;
@@ -274,7 +276,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
 fn nl80211(p: &alloc::sync::Arc<Pipe>, command: u8, a: &[u8], dump: bool, seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32> {
     let index = wlan_index().ok_or(ENODEV)?;
     let at = Answer { index, seq, port };
-    if let Some(done) = host::command(p, command, a, at, out) {
+    if let Some(done) = host::command(p, command, a, at, out).or_else(|| wish::command(command, a, at, out)) {
         return done;
     }
     match command {

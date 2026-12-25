@@ -249,9 +249,11 @@ pub mod drivers {
         use alloc::vec::Vec;
         use spin::Mutex;
         use ultar_iwl::frame::Bss;
+        use ultar_iwl::regulatory::Rules;
         use ultar_iwl::Mac;
         pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
         use ultar_iwl_pcie::host::{Order, Seen};
+        use ultar_iwl_pcie::wish::Wish;
 
         /// The card as the fuzzer set it up.
         pub struct Card {
@@ -262,6 +264,10 @@ pub mod drivers {
             pub results: Vec<Bss>,
             pub events: VecDeque<Event>,
             pub link: Option<(Mac, u8, i8)>,
+            /// What it was told to do beside connecting.
+            pub wish: Wish,
+            /// The country it is in.
+            pub country: Option<Rules>,
         }
 
         pub(crate) static CARD: Mutex<Card> = Mutex::new(Card {
@@ -271,6 +277,11 @@ pub mod drivers {
             results: Vec::new(),
             events: VecDeque::new(),
             link: None,
+            wish: Wish {
+                save_power: false,
+                country: false,
+            },
+            country: None,
         });
 
         fn answer() -> Result<(), String> {
@@ -348,8 +359,16 @@ pub mod drivers {
             let of = |(mac, _, signal_dbm)| Seen { mac, idle_ms: 1000, signal_dbm, open: true };
             CARD.lock().link.map(of).into_iter().collect()
         }
-        pub fn may_host(channel: u8) -> bool {
-            (1..=11).contains(&channel)
+        pub fn wished() -> Wish {
+            CARD.lock().wish
+        }
+        pub fn wish(wish: Wish) -> Result<(), String> {
+            CARD.lock().wish = wish;
+            answer()
+        }
+        pub fn rules() -> Option<Rules> {
+            let c = CARD.lock();
+            c.country.clone().filter(|_| c.wish.country)
         }
 
         /// The scan results from now on (fuzzer).
@@ -408,6 +427,8 @@ pub fn reset(
         results: alloc::vec::Vec::new(),
         events: alloc::collections::VecDeque::new(),
         link: None,
+        wish: Default::default(),
+        country: None,
     });
     *drivers::wlan::CARD.lock() = card;
     isolation::net::NS.store(

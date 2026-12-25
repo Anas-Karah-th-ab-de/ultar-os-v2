@@ -118,6 +118,8 @@ pub enum Command {
     Cards,
     /// Move on to better access points of the same network, or not ([`super::roam`]).
     Roaming(bool),
+    /// Save power, keep to the rules of the country ([`super::care`]).
+    Care(super::care::Care),
     /// The hotspot's network on one of the cards (`None`: none any more); the number comes back
     /// with what became of it ([`crate::wifi::Hosting`]).
     Host(u64, Option<Plan>),
@@ -139,7 +141,7 @@ impl Command {
             }
             Command::Known(r) => r(Vec::new()),
             Command::Radio(_) | Command::Roaming(_) => {}
-            Command::Cards | Command::Host(..) => {}
+            Command::Cards | Command::Host(..) | Command::Care(_) => {}
         }
     }
 }
@@ -332,6 +334,7 @@ impl WifiCore {
             } => self.join_with(ssid, sign_in, remember, reply, now),
             Command::Cards | Command::Host(..) => {}
             Command::Roaming(on) => self.roam.on = on,
+            Command::Care(care) => self.care(care),
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {

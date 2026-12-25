@@ -110,6 +110,8 @@ pub struct Air {
     /// How the station hears its access point (`None`: -45 dBm).
     pub dbm: Option<i8>,
     pub scans: usize,
+    /// What the card was told to do beside connecting.
+    pub told: Vec<(&'static str, bool)>,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -358,6 +360,15 @@ impl WifiDriver for FakeAir {
         let a = self.0.lock().unwrap();
         let dbm = a.dbm.unwrap_or(-45);
         (!a.station_gone).then_some(Some(dbm)).ok_or(NetError::Kernel(107))
+    }
+    fn save_power(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        self.0.lock().unwrap().told.push(("save power", on));
+        Ok(())
+    }
+    fn follow_country(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        // (what a kernel without this command says)
+        self.0.lock().unwrap().told.push(("country", on));
+        Err(NetError::Kernel(95))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Ok(self.0.lock().unwrap().events.pop_front())

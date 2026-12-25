@@ -220,7 +220,8 @@ fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>)
         crate::kprintln!("[wlan] {l}");
     }
     if let Some(t) = live {
-        if let Err(e) = crate::drivers::iwl_dev::install(t) {
+        let up = crate::drivers::iwl_dev::install(t).and_then(|_| ultar_iwl_pcie::wish::wish(super::wlan::wished()));
+        if let Err(e) = up {
             crate::kprintln!("[wlan] Grundeinstellungen fehlgeschlagen: {e}");
             r += &format!("configure error {e}\n");
             // nothing of a half-configured card keeps running, and its memory comes back

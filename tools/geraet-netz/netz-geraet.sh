@@ -5,6 +5,9 @@
 #   netz-geraet.sh ipv6                  IPv6 an, 20 s warten, Adressen, Ping zum Router, wieder aus (3.18), 40 s
 #   netz-geraet.sh hotspot [s] [programm] eigenes WLAN „Ultar-Probe“ s Sekunden (60) in die Luft (4.3f); braucht das Programm
 #                                        zugangspunkt (ultar-netd --example, statisch) neben dem Skript; Kabel bleibt unberührt
+#   netz-geraet.sh land                  Regeln des Landes (4.3e): Schalter an, Suche, was die Firmware nennt, Schalter zurück; 25 s
+#   netz-geraet.sh sparen [ip]           Stromsparen (4.3e), nur mit WLAN-Verbindung: Antwortzeiten wach und schlafend zum Router
+#                                        (oder zu <ip>), Schalter zurück; rund 60 s
 #   netz-geraet.sh sperre <server-ip>    VPN-Sperre ohne Tunnel 5 s an und wieder aus (8.5): in der Zeit geht nichts hinaus
 #                                        als ins eigene Netz – nicht über eine SSH-Sitzung von weiter weg starten
 # Jede Zeile „netz-geraet: …“ ist ein Ergebnis; am Ende steht „netz-geraet: FERTIG <teil>“.
@@ -53,6 +56,38 @@ hotspot() {
   sag "nachher $(grep -h '^state' /sys/kernel/ultar/wlan)"
 }
 
+# Einstellung lesen und setzen (als root über den Verwaltersockel des Busses)
+schalter() { usettings --socket "${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" --lang en "$@" 2>&1 | tail -1; }
+an() { case "$(schalter get "$1")" in *true*) echo true ;; *) echo false ;; esac; }
+W=/sys/kernel/ultar/wlan
+
+land() {
+  war=$(an developer.wifi_country); sag "vorher Schalter $war; $(grep -c '^bss' $W) Netze"
+  sag "Schalter an: $(schalter set developer.wifi_country true)"; sleep 3
+  echo scan > $W; sleep 12
+  grep -h '^country' $W | sed 's/^/netz-geraet: /'
+  grep -h '^bss' $W | sed 's/^/netz-geraet: /' | head -20
+  if grep -q '^country [A-Z0-9][A-Z0-9] ' $W; then sag "Regeln der Firmware OK"; else sag "Firmware nennt keine Regeln FEHLER"; fi
+  schalter set developer.wifi_country "$war" > /dev/null; sleep 1
+  grep -q '^country' $W && [ "$war" = false ] && sag "Schalter ging nicht zurück FEHLER"
+  sag "Schalter wieder $(an developer.wifi_country)"
+}
+
+# die letzte Zeile des Verlaufs über die Energie der Karte
+energie() { grep ' power: ' $W | tail -1; }
+# zwanzig Fragen, je eine Sekunde Pause: so schläft die Karte dazwischen ein
+frage() { busybox ping -c 20 -i 1 "$1" 2>&1 | grep -E 'packets|round-trip' | tr '\n' ' '; }
+
+sparen() {
+  grep -q '^state connected' $W || { sag "sparen: keine WLAN-Verbindung FEHLER"; return 1; }
+  ziel=${1:-$(wert wlan0 gateway)}; war=$(an developer.wifi_power_save); sag "Ziel $ziel, Schalter $war"
+  schalter set developer.wifi_power_save false > /dev/null; sleep 2; sag "wach: $(frage "$ziel")"
+  sag "Schalter an: $(schalter set developer.wifi_power_save true)"; sleep 2; jetzt=$(energie); sag "schlafend: $(frage "$ziel")"
+  case "$jetzt" in *"power: saving"*) sag "Firmware nahm das Schlafen an OK" ;; *) sag "zuletzt „$jetzt“ FEHLER" ;; esac
+  schalter set developer.wifi_power_save "$war" > /dev/null; sleep 1
+  sag "zuletzt „$(energie)“; Schalter wieder $(an developer.wifi_power_save)"
+}
+
 sperre() {
   vor=$(head -1 $V); echo "nur $1 51820" > $V; sag "Stand $(head -1 $V)"
   busybox wget -q -T 3 -O /dev/null http://1.1.1.1/ && sag "Internet trotz Sperre FEHLER" || sag "Internet gesperrt OK"
@@ -61,10 +96,11 @@ sperre() {
 }
 
 case "${1:-}" in
-  lesen | ipv6) "$1" ;;
+  lesen | ipv6 | land) "$1" ;;
+  sparen) sparen "${2:-}" ;;
   tempo) [ $# -ge 2 ] || exit 2; tempo "$2" "${3:-}" ;;
   sperre) [ $# = 2 ] || exit 2; sperre "$2" ;;
   hotspot) hotspot "${2:-60}" "${3:-}" ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
 sag "FERTIG $1"
