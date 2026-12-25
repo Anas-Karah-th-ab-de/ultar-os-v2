@@ -189,6 +189,22 @@ fn no_internet_is_shown_only_for_apps_without_network() {
     }
 }
 
+/// The Store shows these texts beside its own, and German says „du“ (`ultar_i18n::address`).
+#[test]
+fn the_german_texts_of_the_entries_say_du() {
+    let mut read = 0;
+    for file in std::fs::read_dir(root().join("tools/release/catalog")).unwrap() {
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for line in text.lines().filter(|l| l.starts_with("de = ")) {
+            let word = ultar_i18n::address::formal_word(line);
+            assert_eq!(word, None, "{}: {line}", path.display());
+            read += 1;
+        }
+    }
+    assert!(read >= 50, "only {read} German texts found");
+}
+
 /// The name the Store shows for it, in every language of the system.
 #[test]
 fn no_internet_reads_as_such_in_every_language() {

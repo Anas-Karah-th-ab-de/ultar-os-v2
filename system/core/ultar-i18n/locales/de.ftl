@@ -386,6 +386,7 @@ check.missing = {file}: Schlüssel „{key}“ fehlt
 check.extra = {file}: Schlüssel „{key}“ steht nicht in der Bezugsdatei {reference}
 check.placeholders = {file}: Platzhalter von Schlüssel „{key}“ weichen von der Bezugsdatei ab (fehlend: {missing}; zusätzlich: {unexpected})
 check.plurals = {file}: Schlüssel „{key}“ fehlen Mehrzahlformen: {categories}
+check.formal = {file}: Schlüssel „{key}“ sagt „{word}“; das System sagt „du“ (niemand angesprochen: Satz umstellen oder direkt darüber eine Zeile „# Anrede: Grund“)
 check.parse = {file}: Zeile {line}: {reason}
 check.no_reference = Die Bezugsdatei {reference} fehlt in {dir}
 check.no_catalogs = Keine .ftl-Dateien in {dir}

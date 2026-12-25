@@ -17,7 +17,8 @@
 //! * Gregorian and Hijri calendar helpers ([`calendar`], [`datefmt`]),
 //! * how the person reads dates, times and numbers (`session`, with the `std` feature),
 //! * Arabic text utilities for search and sorting ([`arabic`], [`collation`]),
-//! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature).
+//! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature),
+//! * the form of address of German texts ([`address`]).
 //!
 //! The core is `no_std` + `alloc`; the default feature `std` only adds environment detection and the
 //! directory checker used by the `ultar-i18n-check` binary.
@@ -37,6 +38,7 @@
 
 extern crate alloc;
 
+pub mod address;
 pub mod arabic;
 pub mod bidi;
 pub mod calendar;
