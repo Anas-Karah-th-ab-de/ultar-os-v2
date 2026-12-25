@@ -5,9 +5,9 @@
 mod common;
 
 use common::*;
-use ultar_ui::geom::Size;
+use ultar_ui::event::{Event, Key, Modifiers};
 use ultar_ui::tokens::ThemeKind;
-use ultar_ui::Lang;
+use ultar_ui::{Lang, Size};
 use ultar_web::app::{Browser, Overlay};
 use ultar_web::chrome::panels::{open_shield, ShieldView};
 use ultar_web::engine::offline::{Offline, OfflineEngine};
@@ -194,12 +194,17 @@ fn the_page_panel_keeps_close_whole_in_a_low_window() {
         let card = ui.rect(panel.dialog).unwrap();
         let close = ui.rect(panel.close).unwrap();
         assert!(card.bottom() <= height && close.bottom() + 16.0 <= card.bottom() + 0.5);
-        // the last choice is reached with the keyboard, above the line about the connection
+        // the keyboard reaches the last choice, and it comes into view
         let last = panel.rights.last().unwrap().0;
-        ui.focus(last).unwrap();
-        ui.layout();
+        let (key, modifiers) = (Key::Tab, Modifiers::NONE);
+        for _ in 0..20 {
+            if ui.focused() != Some(last) {
+                ui.handle(Event::Key { key, modifiers });
+            }
+        }
+        assert_eq!(ui.focused(), Some(last));
         let choice = ui.rect(last).unwrap();
-        assert!(choice.y > card.y && choice.bottom() < close.y, "{lang:?}");
+        assert!(choice.y > card.y && choice.bottom() < close.y);
         assert!(says(&mut b, "web.panel.unverified"));
         nothing_cut(&mut b, &format!("f1-blatt-{height}-{}", lang.code()));
     }
