@@ -269,7 +269,14 @@ dialog.keep.mode.single = شاشة واحدة
 dialog.keep.more = أحتاج وقتاً أكثر
 dialog.keep.revert = تراجع
 dialog.keep.text = تغيّر وضع العرض إلى «{mode}». إن لم تختر، يعود الوضع السابق.
-dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
+dialog.keep.timer = { $seconds ->
+    [zero] تُلغى الآن
+    [one] تُلغى تلقائياً خلال ثانية واحدة
+    [two] تُلغى تلقائياً خلال ثانيتين
+    [few] تُلغى تلقائياً خلال { $seconds } ثوانٍ
+    [many] تُلغى تلقائياً خلال { $seconds } ثانية
+   *[other] تُلغى تلقائياً خلال { $seconds } ثانية
+}
 dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 dialog.permission.background = العمل في الخلفية
 dialog.permission.call_share = سيرى {arg0} شاشتك ما دامت المشاركة قائمة.

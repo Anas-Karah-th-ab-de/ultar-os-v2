@@ -350,7 +350,14 @@ app.settings.account.failed = تعذّر تسجيل الدخول
 app.settings.account.failed.sub = {reason}. بقيت {n} محاولات.
 app.settings.account.no_server = لا يوجد خادم حساب بعد
 app.settings.account.locked = الحساب مقفل مؤقتاً
-app.settings.account.locked.sub = محاولات خاطئة كثيرة. حاول بعد {n} دقيقة.
+app.settings.account.locked.sub = { $n ->
+    [zero] محاولات خاطئة كثيرة. حاول مرة أخرى.
+    [one] محاولات خاطئة كثيرة. حاول بعد دقيقة واحدة.
+    [two] محاولات خاطئة كثيرة. حاول بعد دقيقتين.
+    [few] محاولات خاطئة كثيرة. حاول بعد { $n } دقائق.
+    [many] محاولات خاطئة كثيرة. حاول بعد { $n } دقيقة.
+   *[other] محاولات خاطئة كثيرة. حاول بعد { $n } دقيقة.
+}
 app.settings.account.none = لا يوجد رقم Ultar بعد
 app.settings.account.none.sub = سجّل الدخول أو أنشئ حساباً لتحصل على رقم Ultar.
 app.settings.account.number = رقم Ultar

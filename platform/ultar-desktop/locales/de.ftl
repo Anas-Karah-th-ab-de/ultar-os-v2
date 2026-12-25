@@ -261,7 +261,10 @@ dialog.keep.mode.single = Ein Bildschirm
 dialog.keep.more = Mehr Zeit
 dialog.keep.revert = Zurücknehmen
 dialog.keep.text = Der Anzeigemodus ist jetzt „{mode}“. Ohne Antwort kehrt der vorige zurück.
-dialog.keep.timer = Wird in {seconds} Sekunden zurückgenommen
+dialog.keep.timer = { $seconds ->
+    [one] Wird in einer Sekunde zurückgenommen
+   *[other] Wird in { $seconds } Sekunden zurückgenommen
+}
 dialog.keep.title = Diese Anzeigeeinstellungen behalten?
 dialog.permission.background = Hintergrundbetrieb
 dialog.permission.call_share = {arg0} sieht deinen Bildschirm, solange die Freigabe läuft.
