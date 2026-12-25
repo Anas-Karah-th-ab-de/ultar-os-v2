@@ -37,14 +37,14 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if addr & 0xfff != 0 {
             return Err(-EINVAL);
         }
-        if usable(p, addr, len) {
+        if wish_free(p, addr, len) {
             return Ok(addr);
         }
         return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EEXIST });
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
-    if hint != 0 && below(hint) && usable(p, hint, len) {
+    if hint != 0 && below(hint) && wish_free(p, hint, len) {
         return Ok(hint);
     }
     if flags & MAP_32BIT != 0 {
@@ -124,10 +124,19 @@ pub const STACK_GAP: u64 = 1 << 20;
 /// Whether `[va, va + len)` may hold a new mapping without removing anything: a user area, nothing
 /// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
+    clear_of(p, (va, len), p.g.brk.limit)
+}
+
+/// [`usable`] for an address the program names itself: into the room its break has not taken yet it may go, as on Linux
+/// – the break ends there then (`sys_brk`). A program bound to the second low window finds 0x7ffe0000 there.
+fn wish_free(p: &Proc, va: u64, len: u64) -> bool {
+    clear_of(p, (va, len), p.g.brk.end)
+}
+
+fn clear_of(p: &Proc, (va, len): (u64, u64), brk_end: u64) -> bool {
     let end = va.saturating_add(len);
     let stack = (p.g.vm.stack_top - p.g.vm.stack_room - STACK_GAP, p.g.vm.stack_top);
-    let brk = (p.g.brk.start, p.g.brk.limit);
-    p.space().user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
+    p.space().user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), (p.g.brk.start, brk_end)) && p.space().range_free(va, len)
 }
 
 fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {

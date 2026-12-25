@@ -418,7 +418,7 @@ fn maps() -> Option<String> {
             };
             let perms = format!("r{}{}{}", if w { 'w' } else { '-' }, if x { 'x' } else { '-' }, if shared { 's' } else { 'p' });
             let gap = if name.is_empty() { "" } else { "                          " };
-            if writeln!(s, "{a:012x}-{b:012x} {perms} 00000000 00:00 0 {gap}{name}").is_err() || s.len() > 4 << 20 {
+            if writeln!(s, "{a:08x}-{b:08x} {perms} 00000000 00:00 0 {gap}{name}").is_err() || s.len() > 4 << 20 {
                 break;
             }
         }

@@ -90,6 +90,15 @@ static void placement(void) {
     munmap(nr2, PG);
 }
 
+// the room above the break belongs to nobody: a mapping may be asked for there, and the break then ends before it
+static void in_the_way_of_the_break(void) {
+    char *end = sbrk(0), *way = (char *)(((uintptr_t)end + 65 * PG) & ~(uintptr_t)(PG - 1));
+    char *got = map_at(way, PG, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE);
+    check(got == way && (*got = 7), "MAP_FIXED_NOREPLACE: into the room the break has not taken");
+    check(sbrk(32 * PG) == end && sbrk(64 * PG) == (void *)-1 && errno == ENOMEM && sbrk(0) == end + 32 * PG && *way == 7, "the break grows up to a mapping, not over it");
+    check(munmap(way, PG) == 0 && sbrk(64 * PG) == end + 32 * PG && brk(end) == 0 && sbrk(0) == end, "and past the place once that is free again");
+}
+
 static sigjmp_buf jump;
 static volatile void *fault_addr;
 static volatile int fault_code;
@@ -807,6 +816,7 @@ int main(int argc, char **argv) {
         return failures != 0;
     }
     placement();
+    in_the_way_of_the_break();
     partial_and_faults();
     waits();
     gs_base();

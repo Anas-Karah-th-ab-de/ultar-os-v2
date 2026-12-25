@@ -4493,6 +4493,10 @@ fn sys_brk(addr: u64) -> i64 {
         if !daten || !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
             return p.g.brk.end as i64;
         }
+        // up to what the program mapped in its way (`vmplace::wish_free`), as on Linux
+        if new > p.g.brk.end && !p.space().range_free(p.g.brk.end, new - p.g.brk.end) {
+            return p.g.brk.end as i64;
+        }
         let mut a = p.g.brk.end;
         while a < new {
             if p.space_mut().map(a, true, false).is_none() {

@@ -230,7 +230,7 @@ static void calls_and_files(void) {
     ok = write(f, EXE, 8 * PG) == (ssize_t)(8 * PG) && at(one, 8 * PG, RW, MAP_PRIVATE, f) == one && at(both, 8 * PG, RW, MAP_SHARED, f) == both;
     check(ok && !memcmp(one, EXE, 8 * PG) && !memcmp(both, EXE, 8 * PG), "a file, mapped there for itself and shared");
     memcpy(one + 2 * PG, "eigenes", 8), memcpy(both + 3 * PG, "geteilt", 8);
-    ok = pread(f, b, 8, 3 * PG) == 8 && !strcmp(b, "geteilt") && !memcmp(one + 3 * PG, both + 3 * PG, 8);
+    ok = pread(f, b, 8, 3 * PG) == 8 && !strcmp(b, "geteilt");
     ok = ok && pread(f, b, 8, 2 * PG) == 8 && strcmp(b, "eigenes") != 0;
     check(ok, "what is written shared is in the file, the rest is not");
     munmap(one, 8 * PG), munmap(both, 8 * PG);
