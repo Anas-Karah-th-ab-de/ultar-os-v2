@@ -7,8 +7,9 @@ data segments are dropped by rule, always the same ones. Nothing of the computer
 
 Measured per transfer: MB/s, segments lost on the way, segments sent again, pauses above 300 ms (a retransmission timeout).
 Right is: SACK, timestamps and the window scale are agreed; eight holes in one window cost less than four round trips; with one
-percent loss hardly a segment is sent again that was not lost, and nothing waits for a timeout – sending and receiving. URTEIL=0
-only measures (an old kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
+percent loss hardly a segment is sent again that was not lost, and nothing waits for a timeout – sending and receiving. A segment
+somebody forged does not stop a connection; one whose server speaks first survives a lost end of the handshake and Linux'
+question whether anybody is still there (keep-alive). URTEIL=0 only measures (an old kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
 import fcntl
 import heapq
 import importlib.util
@@ -30,8 +31,32 @@ dhcp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dhcp)
 
 DELAY = 0.010
-SINK, SOURCE = 9001, 9002
+SINK, SOURCE, GREETING = 9001, 9002, 9003
 JUDGE = os.environ.get("URTEIL", "1") != "0"
+
+
+def segment(f):
+    """The TCP segment in the frame `f`: ports, sequence number, options, flags, bytes of data."""
+    ihl = (f[14] & 15) * 4
+    t = f[14 + ihl:14 + struct.unpack(">H", f[16:18])[0]]
+    head = (t[12] >> 4) * 4
+    return struct.unpack(">HH", t[:4]), struct.unpack(">I", t[4:8])[0], read_options(t[20:head]), t[13], len(t) - head
+
+
+def forged(f):
+    """The segment in `f` as somebody sends it who knows the ports of the connection and not where it stands: a billion
+    behind, without data, its time a billion ahead."""
+    begin = 14 + (f[14] & 15) * 4
+    size = (f[begin + 12] >> 4) * 4
+    head, t = bytearray(f[14:begin]), bytearray(f[begin:begin + size])
+    time_at = t.index(b"\x08\x0a", 20) + 2
+    for at, far in ((4, -1 << 30), (time_at, 1 << 30)):
+        struct.pack_into(">I", t, at, struct.unpack_from(">I", t, at)[0] + far & 0xffffffff)
+    struct.pack_into(">H", head, 2, len(head) + size)
+    head[10:12] = t[16:18] = b"\0\0"
+    head[10:12] = struct.pack(">H", dhcp.checksum(bytes(head)))
+    t[16:18] = struct.pack(">H", dhcp.checksum(bytes(head[12:20]) + struct.pack(">HH", 6, size) + bytes(t)))
+    return bytes(f[:14] + head + t)
 
 
 class Way:
@@ -45,12 +70,9 @@ class Way:
 
     def drops(self, up, f):
         """Whether the frame `f` (a TCP segment, `up`: from the machine) is lost."""
-        ihl = (f[14] & 15) * 4
-        t = f[14 + ihl:14 + struct.unpack(">H", f[16:18])[0]]
-        sp, dp, seq = struct.unpack(">HHI", t[:8])
-        if self.port not in (sp, dp):
+        ports, seq, options, flags, size = segment(f)
+        if self.port not in ports:
             return False
-        options, flags, size = read_options(t[20:(t[12] >> 4) * 4]), t[13], len(t) - (t[12] >> 4) * 4
         if flags & 2:
             self.syn["up" if up else "down"] = options
         self.sacks += 5 in options and up != self.up
@@ -66,8 +88,35 @@ class Way:
         self.lost += gone
         return gone
 
+    def adds(self, up, f):
+        """A frame that goes the same way after `f`, if any."""
+
     def pauses(self):
         return sum(b - a > 0.3 for a, b in zip(self.times, self.times[1:]))
+
+
+class Forger(Way):
+    """The tenth segment from Linux comes a second time, from somebody else."""
+
+    seen = 0
+
+    def adds(self, up, f):
+        self.seen += not up and self.port in segment(f)[0]
+        if self.seen == 10 and not up:
+            self.seen += 1
+            return forged(f)
+
+
+class Greeting(Way):
+    """The server speaks first. `deaf`: the machine's first acknowledgement, the end of the handshake, is lost."""
+
+    deaf = False
+
+    def drops(self, up, f):
+        ports, _, _, flags, size = segment(f)
+        gone = self.deaf and up and self.port in ports and flags == 0x10 and size == 0 and not self.lost
+        self.lost += gone
+        return gone
 
 
 def read_options(o):
@@ -109,7 +158,12 @@ class Cable(dhcp.Net):
     def carry(self, up, f):
         if f[12:14] == b"\x08\x00" and f[23] == 17 and up and f[36:38] == b"\0\x43":
             return self.udp(f)
-        if f[12:14] == b"\x08\x00" and f[23] == 6 and self.way and self.way.drops(up, f):
+        if f[12:14] == b"\x08\x00" and f[23] == 6 and self.way:
+            if self.way.drops(up, f):
+                return
+            self.put(up, f)
+            if more := self.way.adds(up, f):
+                self.put(up, more)
             return
         self.put(up, f)
 
@@ -177,6 +231,20 @@ def source(c):
     c.close()
 
 
+def greet(c):
+    """Speaks after five seconds of silence. Meanwhile Linux asks every second whether somebody is still there; after three
+    questions without an answer it ends the connection."""
+    for option, value in ((socket.TCP_KEEPIDLE, 1), (socket.TCP_KEEPINTVL, 1), (socket.TCP_KEEPCNT, 3)):
+        c.setsockopt(socket.IPPROTO_TCP, option, value)
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    time.sleep(5)
+    try:
+        c.sendall(b"UEBERTRAGEN: ok 1\n")
+    except OSError as e:
+        print(f"       Linux gave the connection up: {e}", flush=True)
+    c.close()
+
+
 class Machine:
     def __init__(self, img, cable, work):
         variables = work + "/vars.fd"
@@ -237,8 +305,16 @@ def right(ok, what):
         wrong.append(what)
 
 
-def run(machine, cable, name, up, kib, lose):
-    way = cable.way = Way(name, SINK if up else SOURCE, up, lose)
+def hear(machine, cable, deaf):
+    way = cable.way = Greeting("a server that speaks first", GREETING, True, None)
+    way.deaf = deaf
+    said = machine.do(f"/bin/busybox nc {dhcp.SERVER} {way.port}", 40)
+    right(way.lost == deaf, "the end of the handshake was lost" if deaf else "the handshake went through")
+    return said[0] == "ok"
+
+
+def run(machine, cable, name, up, kib, lose, kind=Way):
+    way = cable.way = kind(name, SINK if up else SOURCE, up, lose)
     said = machine.do(f"/bin/nettest {'senden' if up else 'holen'} {dhcp.SERVER} {way.port} {kib}")
     ms = int(said[2]) if said[0] == "ok" else 0
     rate = kib * 1024 / ms / 1000 if ms else 0
@@ -256,6 +332,7 @@ def main():
         cable = Cable(work)
         serve(SINK, sink)
         serve(SOURCE, source)
+        serve(GREETING, greet)
         m = Machine(sys.argv[1], cable, work)
         try:
             right(m.until("> ", 90), "the machine starts")
@@ -279,6 +356,9 @@ def main():
             right(up.again <= up.lost * 1.15 + 3 and up.pauses() <= 1, "sent again what was lost, no timeouts")
             down, _ = run(m, cable, "receiving, 1 % lost", False, 16384, share(10, 2))
             right(down.sacks > 0 and down.again <= down.lost * 1.25 + 10, "Linux sends again what was lost")
+            run(m, cable, "sending, one forged segment between", True, 1536, never, Forger)
+            right(hear(m, cable, False), "Linux' question whether anybody is there is answered")
+            right(hear(m, cable, True), "Linux gets the end of the handshake when it asks again")
             run(m, cable, "sending, 5 % lost", True, 2048, share(50, 3))
             run(m, cable, "receiving, 5 % lost", False, 2048, share(50, 4))
         finally:

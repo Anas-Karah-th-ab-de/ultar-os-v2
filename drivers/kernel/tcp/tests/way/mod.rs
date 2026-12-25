@@ -340,7 +340,7 @@ impl Run {
             if s.old(v.value, now) {
                 return false;
             }
-            s.take(v.value, seq, rx.told, now);
+            s.take(v.value, (seq, seq.wrapping_add(len)), rx.told, now);
         }
         if self.forget.front().is_some_and(|&t| self.now >= t) {
             self.forget.pop_front();

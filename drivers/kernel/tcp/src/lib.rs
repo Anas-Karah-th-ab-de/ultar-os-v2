@@ -52,3 +52,17 @@ pub fn before(a: u32, b: u32) -> bool {
 pub fn completes_handshake(has_ack: bool, ack: u32, snd_nxt: u32) -> bool {
     has_ack && ack == snd_nxt
 }
+
+/// Whether `ack` lies between the oldest byte in flight (`una`) and the next one to send (`nxt`).
+/// Only then the window of its segment counts: another one was overtaken, or comes from somebody who
+/// does not know where the connection stands (RFC 9293 §3.10.7.4).
+pub fn ack_fits(ack: u32, una: u32, nxt: u32) -> bool {
+    ack.wrapping_sub(una) <= nxt.wrapping_sub(una)
+}
+
+/// Whether an empty segment at `seq` wants an answer: it stands one before what comes next
+/// (`rcv_nxt`). So asks a peer whether we still live (keep-alive, RFC 9293 §3.8.4), and so it sends
+/// its SYN-ACK or its FIN again when our acknowledgement was lost.
+pub fn asks_again(seq: u32, rcv_nxt: u32) -> bool {
+    seq.wrapping_add(1) == rcv_nxt
+}

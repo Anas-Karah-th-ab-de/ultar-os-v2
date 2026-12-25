@@ -507,6 +507,22 @@ neu = 'w.put(if sack && o.mss == 0 { &[4, 2] } else { &[1, 1] });'
 rot = 'FEHLER .*SACK'
 
 [[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "one forged segment, its time far ahead, makes every real one of the connection an old one"
+datei = "drivers/kernel/tcp/src/stamp.rs"
+alt = '!before(told, seq) && !before(end, told)'
+neu = '!before(told, seq) && !before(end, seq)'
+rot = 'FEHLER .*forged segment.*every byte arrived'
+
+[[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "a peer that asks whether anybody is still there gets no answer"
+datei = "drivers/kernel/tcp/src/lib.rs"
+alt = 'seq.wrapping_add(1) == rcv_nxt'
+neu = 'seq.wrapping_add(1) == rcv_nxt && seq == rcv_nxt'
+rot = "FEHLER .*question whether anybody is there"
+
+[[probe]]
 tor = ["KARTEN-E2E"]
 fehler = "an app bound to one network goes out over the other"
 datei = "kernel/ultar-kern/src/karten.rs"

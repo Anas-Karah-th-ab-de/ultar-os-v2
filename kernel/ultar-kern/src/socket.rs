@@ -1014,7 +1014,8 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     };
     // found above under the same lock: present (dropped like an unknown segment otherwise)
     let Some(s) = ss.get_mut(&id) else { return };
-    if fl & RST == 0 && s.outdated(&opts, seq) {
+    let end = seq.wrapping_add(data.len() as u32 + u32::from(fl & SYN != 0) + u32::from(fl & FIN != 0));
+    if fl & RST == 0 && s.outdated(&opts, (seq, end)) {
         // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC
         // 7323 §5.3 R1)
         if !data.is_empty() || fl & (SYN | FIN) != 0 {
@@ -1023,8 +1024,8 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
         return;
     }
     let old_win = s.peer_win;
-    // (an acknowledgement that was overtaken says nothing about the window now)
-    if fl & ACK == 0 || !ultar_tcp::before(ack, s.snd_una) {
+    // (an acknowledgement that was overtaken, or never could be one, says nothing about the window now)
+    if fl & ACK != 0 && ultar_tcp::ack_fits(ack, s.snd_una, s.snd_nxt) {
         s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
     }
     if fl & RST != 0 {
@@ -1090,8 +1091,8 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // Daten annehmen (in Reihenfolge, Vorauseilendes bis zum Schließen der Lücke aufbewahrt). Was der
     // Reihe nach kam, bestätigt eine Bestätigung am Ende der Runde (`ACK_DUE`); ein Segment nach einer
     // Lücke, eine Wiederholung oder das Schließen einer Lücke sofort – doppelte Bestätigungen lösen beim
-    // Sender die schnelle Wiederholung aus (RFC 5681 §4.2)
-    let mut need_ack = false;
+    // Sender die schnelle Wiederholung aus (RFC 5681 §4.2). Ein leeres eins davor fragt noch einmal
+    let mut need_ack = data.is_empty() && (s.st != Tcp::Closed || fl & FIN != 0) && ultar_tcp::asks_again(seq, s.rcv_nxt);
     if !data.is_empty() {
         let (had, nxt, gap) = (s.rx.len(), s.rcv_nxt, !s.ooo.is_empty());
         s.accept(seq, data);
