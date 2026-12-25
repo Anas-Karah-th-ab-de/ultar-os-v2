@@ -83,10 +83,11 @@ wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
 [ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] \
   && [ -f "$ULTAR_ADD/boot-image.sh" ] || fail "no $ULTAR_ADD"
-# Where ART puts the core libraries' code: at a random place between these two, 224 MiB apart, and right behind it 64 MiB
-# of its heap. Its usual place around 0x60000000 belongs to the kernel on Ultar, and ART then ran without that code
-# (OFFEN-PLAN 2.23); up to 0x50000000 is the programs' own, and above this the rest of the heap still fits in one piece
-IMAGE_AT="LIBART_IMG_HOST_BASE_ADDRESS=0x8000000 LIBART_IMG_HOST_MIN_BASE_ADDRESS_DELTA=-0x7000000 LIBART_IMG_HOST_MAX_BASE_ADDRESS_DELTA=0x7000000"
+# Where ART puts the core libraries' code: at a random place between 128 and 256 MiB, and right behind it 64 MiB of its
+# heap. Its usual place around 0x60000000 belongs to the kernel on Ultar, and ART then ran without that code (OFFEN-PLAN
+# 2.23); up to 0x50000000 is the programs' own, and above this the rest of the heap still fits in one piece. The upper end
+# may be twice the lower one at most: ART takes a longer way down for a way up and crashes (image_space.cc, RelocateImage)
+IMAGE_AT="LIBART_IMG_HOST_BASE_ADDRESS=0xc000000 LIBART_IMG_HOST_MIN_BASE_ADDRESS_DELTA=-0x4000000 LIBART_IMG_HOST_MAX_BASE_ADDRESS_DELTA=0x4000000"
 additions() { echo "$IMAGE_AT"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java "$ULTAR_ADD/boot-image.sh"; }
 PIN=$({ echo "$SOURCES"; additions; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
