@@ -54,6 +54,8 @@ pub struct OutputManagement {
     pub resting: super::resting::Resting,
     /// The person's look for every app window, once the display service told it (`visual.rs`).
     pub app_look: Option<ultar_surface::proto::AppLook>,
+    /// The accessibility settings of the app windows, once the display service told them.
+    pub app_ease: Option<ultar_surface::proto::AppEase>,
     /// Brightness and colours of the displays (`picture.rs`).
     pub pictures: super::picture::Pictures,
 }

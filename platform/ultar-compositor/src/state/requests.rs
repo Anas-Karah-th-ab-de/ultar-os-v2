@@ -57,6 +57,7 @@ impl State {
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }
             | Request::ConfigureAppLook(_)
+            | Request::ConfigureAppEase(_)
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
