@@ -1,7 +1,7 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, filled, flush, le16, le32, pieces, put32, read_bytes, read_chain, split, write_bytes,
+    filled, flush, le16, le32, pieces, put32, read_bytes, read_chain, split, write_bytes,
     write_chain, Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
@@ -9,7 +9,7 @@ use crate::grow::Growing;
 use crate::name;
 use crate::reading::Held;
 use crate::table::Table;
-use alloc::string::String;
+use crate::times::{of_fat, set_fat, Item, Ns, When};
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -226,15 +226,20 @@ impl Fat {
         Ok((place, l, e))
     }
 
-    /// The entries of the folder at `path` (`""`: the root): name, folder, size.
-    pub fn list(&self, dev: &mut impl Dev, path: &str) -> R<Vec<(String, bool, u64)>> {
+    /// What the folder at `path` holds (`""`: the root).
+    pub fn list(&self, dev: &mut impl Dev, path: &str) -> R<Vec<Item>> {
         let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
         let place = self.folder(dev, &parts)?;
         let l = self.listing(dev, place)?;
         Ok(l.ents
             .iter()
             .filter(|e| !e.dot())
-            .map(|e| (e.name.clone(), e.dir(), u64::from(e.size)))
+            .map(|e| Item {
+                name: e.name.clone(),
+                dir: e.dir(),
+                size: u64::from(e.size),
+                times: of_fat(&l.raw[e.slot * 32..e.slot * 32 + 32]),
+            })
             .collect())
     }
 
@@ -378,17 +383,15 @@ impl Fat {
         match old {
             Some(e) => {
                 let mut s = read_bytes(dev, l.at[e.slot], 32)?;
-                let (date, time) = dos_time(now);
                 set_first(&mut s, first);
                 put32(&mut s, 28, size);
-                s[22..24].copy_from_slice(&time.to_le_bytes());
-                s[24..26].copy_from_slice(&date.to_le_bytes());
+                set_fat(&mut s, None, Some(now as Ns * 1_000_000_000));
                 write_bytes(dev, l.at[e.slot], &s)?;
                 if replaced {
                     self.release(e.first);
                 }
             }
-            None => self.add(dev, place, (n, units), 0x20, (first, size), now)?,
+            None => self.add(dev, place, (n, units), 0x20, (first, size), When::Now(now))?,
         }
         Ok(())
     }
@@ -435,7 +438,7 @@ impl Fat {
         (n, units): (&str, &[u16]),
         attr: u8,
         ext: (u32, u32),
-        now: u64,
+        when: When,
     ) -> R<()> {
         let mut l = self.listing(dev, place)?;
         let short = match name::exact(n) {
@@ -447,7 +450,7 @@ impl Fat {
         } else {
             Vec::new()
         };
-        ents.push(short_entry(&short.0, attr, ext, dos_time(now)));
+        ents.push(short_entry(&short.0, attr, ext, when));
         let start = match l.free_run(ents.len()) {
             Some(s) => s,
             None => {
@@ -513,13 +516,13 @@ impl Fat {
             _ => 0,
         };
         let mut buf = vec![0u8; self.geo.cluster as usize];
-        let t = dos_time(now);
+        let t = When::Now(now);
         buf[..32].copy_from_slice(&short_entry(b".          ", DIR, (c, 0), t));
         buf[32..64].copy_from_slice(&short_entry(b"..         ", DIR, (parent, 0), t));
         write_bytes(dev, self.offset(c), &buf)?;
         let copies = self.geo.fats.clone();
         self.table.store(dev, &copies)?;
-        self.add(dev, place, (n, units), DIR, (c, 0), now)
+        self.add(dev, place, (n, units), DIR, (c, 0), t)
     }
 
     /// Removes the file or the empty folder at `path`.

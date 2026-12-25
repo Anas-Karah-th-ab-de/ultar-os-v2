@@ -544,6 +544,7 @@ static void busy_cores(void) {
 }
 
 void signals_at_look(void (*check)(const char *, int)); /* weckertest-signale.c */
+void signals_taken(void (*check)(const char *, int));   /* there too */
 
 /* One lock covers all file systems, /tmp too: while the kernel writes a file of its own (the log of the self test, every
  * 10 s, in konsole-zu.sh onto a slow disk), nobody waits long for another one. For `seconds`: make a file, delete it. */
@@ -586,6 +587,7 @@ int main(int argc, char **argv) {
     kill_race();
     busy_cores();
     signals_at_look(check);
+    signals_taken(check);
     say("WECKERTEST: %d Fehler\n", fails);
     say("WECKERTEST: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
     return fails != 0;

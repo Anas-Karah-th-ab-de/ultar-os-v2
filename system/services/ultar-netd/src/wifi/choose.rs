@@ -45,9 +45,9 @@ mod tests {
 
     fn seen(n: u8, freq_mhz: u32, dbm: i32) -> Seen {
         Seen {
-            ssid: b"Code-Craft-tech".to_vec(),
+            ssid: b"Musternetz".to_vec(),
             bss: Bss {
-                bssid: [0x34, 0x0a, 0x33, 0xf5, 0x3a, n],
+                bssid: [0x02, 0, 0, 0, 0, n],
                 freq_mhz,
                 signal_mbm: dbm * 100,
                 capability: 0x11,

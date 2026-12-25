@@ -93,9 +93,9 @@ fn interrupt(p: &mut Proc, restart: bool) {
 }
 
 /// Calls that end with `EINTR` whatever `SA_RESTART` says, as on Linux (signal(7)): poll, select, epoll_wait,
-/// pselect6, ppoll, epoll_pwait, epoll_pwait2. A program whose handler only sets a word and that looks at it when
-/// `select` returns waited on otherwise.
-const NEVER_AGAIN: [u64; 7] = [7, 23, 232, 270, 271, 281, 441];
+/// pselect6, ppoll, epoll_pwait, epoll_pwait2, and the wait for a signal (rt_sigtimedwait). A program whose handler only
+/// sets a word and that looks at it when `select` returns waited on otherwise.
+const NEVER_AGAIN: [u64; 8] = [7, 23, 128, 232, 270, 271, 281, 441];
 
 /// The thread `p` is about to wait, and a signal came while it was on its way there: ready to look again after a
 /// wake-up that was not for it, or running. Nobody ended the wait for that signal, so it ends here: as on Linux first the

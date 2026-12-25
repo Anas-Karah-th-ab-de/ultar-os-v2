@@ -568,6 +568,8 @@ app.settings.mesh.relay.binding_refused.sub = هذا الجهاز ليس جها�
 app.settings.mesh.refused = مرفوض
 app.settings.mesh.refused.pair = إعادة الإقران
 app.settings.mesh.refused.pair.name = إعادة الإقران مع { $name }
+app.settings.mesh.refused.remove = إزالة
+app.settings.mesh.refused.remove.name = إزالة { $name }
 app.settings.mesh.refused.expired = { $days ->
     [zero] رُفض: انتهت شهادة الجهاز اليوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
     [one] رُفض: انتهت شهادة الجهاز قبل يوم واحد (تصلح 90 يوماً). أعد الإقران برمز جديد.

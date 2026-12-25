@@ -2,6 +2,7 @@
 //! their checksum, and the name hash over the volume's up-case table.
 
 use crate::common::{le16, le32, le64, put16, put32, put64};
+use crate::times::{new_exfat, When};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -196,16 +197,13 @@ pub(crate) fn entry_set(
     attr: u16,
     st: &Stream,
     upcase: &[u16],
-    stamp: u32,
+    when: When,
 ) -> Vec<u8> {
     let names = units.len().div_ceil(15);
     let mut set = alloc::vec![0u8; (2 + names) * 32];
     set[0] = FILE;
     set[1] = (1 + names) as u8;
     put16(&mut set, 4, attr);
-    for at in [8, 12, 16] {
-        put32(&mut set, at, stamp);
-    }
     set_stream(&mut set, st);
     set[32 + 3] = units.len() as u8;
     put16(&mut set, 32 + 4, name_hash(units, upcase));
@@ -217,8 +215,7 @@ pub(crate) fn entry_set(
     for k in 0..names {
         set[64 + k * 32] = NAME;
     }
-    let sum = set_sum(&set);
-    put16(&mut set, 2, sum);
+    new_exfat(&mut set, when);
     set
 }
 

@@ -147,7 +147,8 @@ AREAS = (
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
-# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern compiles by #[path] (kernel_includes).
+# tools/fuzz (followed through their own), and the sources tools/fuzz/kern (kernel) and tools/fuzz/files (the archives of
+# Files, without its window) compile by #[path] (kernel_includes).
 FUZZ_DIR = "tools/fuzz"
 
 
@@ -172,11 +173,11 @@ def crate_dirs():
 
 
 def kernel_includes():
-    """The kernel's sources tools/fuzz/kern compiles by #[path], each with the folder of its submodules."""
+    """The sources tools/fuzz/kern and tools/fuzz/files compile by #[path], each with the folder of its submodules."""
     out = set()
-    for source in sorted((ROOT / FUZZ_DIR / "kern/src").glob("*.rs")):
+    for source in sorted((ROOT / FUZZ_DIR).glob("*/src/*.rs")):
         text = source.read_text()
-        for m in re.finditer(r'#\[path = "[./]*(kernel/ultar-kern/src[^"]*)"\]', text):
+        for m in re.finditer(r'#\[path = "[./]*((?:kernel/ultar-kern|apps/ultar-files)/src[^"]*)"\]', text):
             if (ROOT / m[1]).is_dir():            # a folder: the modules named in the braces that follow
                 block = text[text.index("{", m.end()):]
                 out |= {f"{m[1]}/{name}.rs" for name in re.findall(r"\bmod (\w+);", block[:block.index("}")])}
@@ -538,6 +539,8 @@ CASES = (
     ("kernel rules tested on the host", ["kernel/ultar-kern/src/isolation/userns.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("loader", ["kernel/ultar-loader/src/disk.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("kernel driver not fuzzed", ["drivers/kernel/iommu/src/lib.rs"], QEMU | {"test", "reproducible"}),
+    ("archives of Files (compiled by the fuzzer)", ["apps/ultar-files/src/fs/archive.rs"], RUST | {"fuzz"}),
+    ("window of Files (not fuzzed)", ["apps/ultar-files/src/view/desk.rs"], RUST),
     ("README in a fuzzed crate", ["drivers/kernel/ntfs/testdata/README.md"], set()),
     ("test volume of a fuzz target", ["drivers/kernel/ntfs/testdata/testfs1"], QEMU | {"test", "reproducible", "fuzz"}),
     ("result cache of the QEMU jobs", ["tools/ci/bestanden.sh"], QEMU),

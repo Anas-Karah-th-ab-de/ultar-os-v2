@@ -5,6 +5,8 @@
 #                                             place of the installed one; refused while programs of the person live in it.
 #                                             The area before lies beside it (linux.old) until the service starts
 #                                             the next time and clears it away.
+#   sh geraet-einbau.sh zeit                  what making, writing and closing a small file costs on this disk: such an area
+#                                             has 15 000 of them, and each is on the disk when its `close` returns.
 #   sh geraet-einbau.sh <file …>              each file into the person's Downloads, then installed as Files does it, nothing
 #                                             allowed (`foreigninstall`, beside this script). The one thing no script can do:
 #                                             the administrator's password in the system dialog, once per file.
@@ -35,6 +37,23 @@ if [ "${1:-}" = bereich ]; then
   rmdir "$W/linux.neu"; sync
   echo "BEREICH: $(tr '\n' ' ' <"$W/linux/etc/ultar-runtime")"
   echo "GERAET-EINBAU: ALLES OK (Bereich)"
+  exit 0
+fi
+
+if [ "${1:-}" = zeit ]; then
+  T=/data/geraet-zeit; rm -rf $T; mkdir $T || ende "$T"
+  uhr() { cut -d ' ' -f 1 /proc/uptime | tr -d .; } # (hundredths of a second: 5 us for each of 2000 files)
+  mal() { # <what> <command, the number of the file in $i>
+    a=$(uhr) i=0
+    while [ $i -lt 2000 ]; do eval "$2" || ende "$1: Datei $i"; i=$((i + 1)); done
+    echo "ZEIT $1: $((($(uhr) - a) * 5)) us je Datei"
+  }
+  kib=$(head -c 1023 /dev/zero | tr '\000' x)
+  mal "leer anlegen" ': >$T/a$i'
+  mal "anlegen, 1 KiB schreiben, schliessen" 'echo $kib >$T/b$i'
+  mal "ueberschreiben mit 1 KiB, schliessen" 'echo $kib >$T/b$i'
+  rm -rf $T
+  echo "GERAET-EINBAU: ZEITEN OK (je 2000 Dateien)"
   exit 0
 fi
 

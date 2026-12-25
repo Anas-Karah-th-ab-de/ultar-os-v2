@@ -120,6 +120,8 @@ pub struct Client {
     pub app_id: String,
     /// `Hello` was received.
     pub hello: bool,
+    /// It passes over events it does not know (an app from before ends at one).
+    pub passes_over: bool,
     /// Surfaces.
     pub surfaces: HashMap<SurfaceId, Surface>,
     /// Buffers.
@@ -149,6 +151,7 @@ impl Client {
             rights,
             app_id: String::new(),
             hello: false,
+            passes_over: false,
             surfaces: HashMap::new(),
             buffers: HashMap::new(),
             bytes: 0,
@@ -356,11 +359,12 @@ impl State {
     }
 
     /// Queues an event for a client; a client whose queue overflows is
-    /// marked for removal.
+    /// marked for removal. An app older than the event gets on without it.
     pub fn send(&mut self, client: ClientId, event: Event) {
         let limit = self.config.limits.out_bytes;
         if let Some(c) = self.clients.get_mut(&client) {
-            if c.doomed.is_none() && !c.conn.queue(&event, limit) {
+            let reads = c.passes_over || event.opcode() <= Event::READ_BY_ALL;
+            if reads && c.doomed.is_none() && !c.conn.queue(&event, limit) {
                 c.doomed = Some(None);
             }
         }

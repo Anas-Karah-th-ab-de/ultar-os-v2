@@ -63,7 +63,7 @@ def side(password, own, peer, rand, mask):
 def el_bytes(e): return b32(e[0]) + b32(e[1])
 
 
-sta = bytes.fromhex('20bd1dc7f44d'); ap = bytes.fromhex('32ec58ec6e54'); pw = b'mekankhan'
+sta = bytes.fromhex('020000000051'); ap = bytes.fromhex('0200000000a1'); pw = b'nur-zum-pruefen'
 rs, ms = int.from_bytes(hashlib.sha256(b'sta rand').digest(), 'big') % N, int.from_bytes(hashlib.sha256(b'sta mask').digest(), 'big') % N
 ra, ma = int.from_bytes(hashlib.sha256(b'ap rand').digest(), 'big') % N, int.from_bytes(hashlib.sha256(b'ap mask').digest(), 'big') % N
 e, counter, ss, es = side(pw, sta, ap, rs, ms)

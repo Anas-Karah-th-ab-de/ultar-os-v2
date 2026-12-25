@@ -167,7 +167,7 @@ impl Events for Watcher {
         }
         self.launcher.ended(&self.key, self.generation, exit);
         if crate::cellfiles::has_channel(&self.key) {
-            self.launcher.tell_unsaved(&self.key.0);
+            self.launcher.tell_unsaved_aside(&self.key.0);
         }
     }
 }

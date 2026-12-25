@@ -11,9 +11,9 @@ use ultar_bus::messages::mesh::Stage;
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, MainAlign, Padding};
+use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -21,6 +21,8 @@ use ultar_ui::widgets::{
 };
 
 const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
+/// A line on the card that names what is offered: a long one goes on below.
+const ON_CARD: TextSpec = SMALL.overflow(Overflow::Wrap);
 /// Longest title of a window shown (characters).
 const MAX_TITLE: usize = 40;
 /// Most windows that stand on cards beside the whole screen.
@@ -68,16 +70,20 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let card = view.ui.add(root, Card::new().flex(row))?;
     let icon = Icon::new(IconId::KindText).color(ColorRole::TextMuted);
     view.ui.add(card, icon)?;
-    let column = view.ui.add(card, Flex::column())?;
-    let strong = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
+    let column = view
+        .ui
+        .add_sized(card, Flex::column(), Sizing::grow(1))?;
+    let strong = TextSpec::new(TypeSize::S15)
+        .weight(Weight::Semibold)
+        .overflow(Overflow::Wrap);
     view.ui
-        .add(column, Text::new(Label::data(&what)).spec(strong))?;
-    let line = Text::new(Label::data(&detail(p, tr))).spec(SMALL);
+        .add(column, Text::new(Label::name(&what)).spec(strong))?;
+    let line = Text::new(Label::data(&detail(p, tr))).spec(ON_CARD);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
     if p.draft {
         let who = p.from_name.chars().take(64).collect::<String>();
         let unsaved = Label::key_with("dialog.handoff.draft", &[("name", &who)]);
-        view.ui.add(column, Text::new(unsaved).spec(SMALL))?;
+        view.ui.add(column, Text::new(unsaved).spec(ON_CARD))?;
     }
     Ok(())
 }

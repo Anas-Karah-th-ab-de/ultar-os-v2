@@ -31,7 +31,10 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
 - **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
-  App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+  App sie schrieb, höchstens einmal am Tag. Das Alter zählt ab dem Tag, an dem eine Datei hierher kam oder zuletzt geschrieben wurde: Ein Foto
+  von 2011, heute kopiert, ist neu (`clean::here_since`). Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+- **Das Datum geht mit:** Entpacken, Kopieren und Verschieben auf ein anderes Laufwerk in „Dateien“ (`fs/dates.rs`) und das Zurückholen einer
+  Datensicherung behalten es, auch bei Ordnern. Zip und RAR bis Version 4 nennen oft nur eine Uhrzeit ohne Zeitzone; sie gilt als hiesige.
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
 - **Neuer Schlüssel eines Herausgebers** gilt nur, wenn der alte ihn unterschrieben übergibt (`ultar_pkg::handover`). Sonst ist es eine andere App.
 - **Große Pakete** liest der Starter stückweise: Ultar Office mit 98 MiB brauchte am Gerät höchstens 47 von 64 MiB (25.12.2026).
@@ -122,9 +125,12 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 |---|---|
 | Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
-| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet und ganz als Text gespeichert, auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz; als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet, das sagt beim Öffnen eine Meldung, und ganz als Text gespeichert; auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz. Als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Grenzen | geöffnet werden 4 Mio. Zellen und 64 MB Text. Texte stehen in der `.xlsx` wie bei Excel einmal (`xlsx/strings.rs`), Blätter werden stückweise geschrieben und gelesen (`xlsx/package.rs`): Was gespeichert wird, lässt sich hier wieder öffnen (`ultar-sheet/tests/large.rs` misst Zeit und Speicher) |
+| Eine Zelle in der letzten Ecke | macht den benutzten Bereich 17 Milliarden Plätze groß. `SUM`, `COUNT`, `MAX`, `COUNTBLANK` und ihre Verwandten fassen nur belegte Zellen an; was jeden Platz der Reihe nach braucht (`VLOOKUP`, `SUMIF`, Rechnen mit Blöcken), ist ab 4 Mio. Plätzen `#NUM!`; Speichern als CSV, Kopieren und Füllen sagen, dass es zu viel ist |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
+| Kaputte und feindliche Dateien | Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten am Gerät offen (OFFEN-PLAN 9.14).
@@ -185,11 +191,23 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
   Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
 - **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
   sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
+  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB.
+  Das Tor SICHERUNG liest die Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen), dazu die Ordner auf dem Weg zu jeder
+  Datei: 168 MB auf FAT und 223 MB auf exFAT für 38 MB (25.12.2026). Mehr als das Siebenfache lässt es nicht zu.
+- **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
+  freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
 - **Mehrere Geräte an einer Sicherung:** Jedes hat eine zufällige Kennung in seinen Fassungen (`Kept::device`) und räumt nur die
-  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht; die bleiben, bis jemand die Sicherung löscht.
+  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht. Daneben steht, verschlüsselt wie der Rest, der Name,
+  den die Person dem Gerät gab (`sharing.device_name`).
+- **Andere Geräte:** Liegen Fassungen anderer Geräte in der Sicherung, stehen sie auf der ersten Seite: Name, Zahl, Zeitraum, Größe
+  der neuesten. „Entfernen“ fragt nach, löscht genau diese Fassungen (nie eine des eigenen Geräts) und gibt den Platz sofort frei.
+  Solange ein anderer Lauf an derselben Sicherung ist, geht es nicht; bricht es ab, räumt der nächste Lauf den Rest weg
+  (`Kept::uncleared`). Fassungen von vor dem 25.12.2026 haben keinen Namen und heißen „Gerät ohne Namen“; ein neu eingerichtetes
+  Gerät findet dort auch seine eigenen früheren. Tafeln: Entwurf, Freigabe des Inhabers steht aus.
 
 Netzfreigabe und Ultar-Konto als Ziel fehlen.
 
@@ -279,6 +297,7 @@ tools/foreign/geraet-fremd.sh         # am Gerät
 tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich
 cargo test -p ultar-camera            # Fenster mit gespielter Kamera
 cargo test -p ultar-pdf -p ultar-images --test black   # Schwärzen; geprüft an der geschriebenen Datei
+bash tools/fuzz/run.sh office pdf ics archives   # fremde Dokumente und Archive mit Zufallseingaben, eine Minute je Ziel
 ```
 
 ## Vertiefung im Archiv

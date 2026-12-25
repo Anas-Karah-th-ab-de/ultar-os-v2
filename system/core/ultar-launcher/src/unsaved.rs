@@ -15,6 +15,7 @@ use crate::places::walk::{self, Rule};
 use rustix::fs::{unlinkat, AtFlags};
 use std::io::Read;
 use std::os::fd::OwnedFd;
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::cellfiles::{UNSAVED, UNSAVED_LIST};
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency, OPEN_APP};
@@ -71,15 +72,14 @@ fn line_of(names: &[String]) -> String {
     line
 }
 
-/// What the person is told about the files `names` of the app `app` (`None`: there are none).
-fn post(app: &str, names: &[String]) -> Option<Post> {
+/// What the person is told about the files `names` of the app `app`.
+fn post(app: String, names: &[String]) -> Post {
     let place = |key: &str| {
         Text::key(key)
-            .with(TextArg::Verbatim(app.to_owned()))
+            .with(TextArg::Verbatim(app))
             .with(TextArg::Verbatim(UNSAVED.to_owned()))
     };
     let (title, body) = match names {
-        [] => return None,
         [name] => (
             Text::key("launcher.unsaved.one").with(TextArg::Verbatim(name.clone())),
             place("launcher.unsaved.where"),
@@ -89,7 +89,7 @@ fn post(app: &str, names: &[String]) -> Option<Post> {
             place("launcher.unsaved.where_all").with(TextArg::Verbatim(line_of(several))),
         ),
     };
-    Some(Post {
+    Post {
         urgency: Urgency::Normal,
         category: Category::App,
         app_id: FILES.to_owned(),
@@ -99,10 +99,19 @@ fn post(app: &str, names: &[String]) -> Option<Post> {
             id: OPEN_APP.to_owned(),
             label: Text::key("launcher.unsaved.open"),
         }],
-    })
+    }
 }
 
 impl Launcher {
+    /// [`Self::tell_unsaved`] on a thread of its own: those that hear of the end of a cell have
+    /// little stack (reading a manifest needs more) and other work.
+    pub(crate) fn tell_unsaved_aside(self: &Arc<Self>, app: &AppId) {
+        let (launcher, app) = (Arc::clone(self), app.clone());
+        let _ = std::thread::Builder::new()
+            .name("ultar-launcher-unsaved".into())
+            .spawn(move || launcher.tell_unsaved(&app));
+    }
+
     /// Tells the person which of their files `app` could not save. While nobody is there to hear
     /// it, or nobody to say it to, the list stays for the next time.
     pub fn tell_unsaved(&self, app: &AppId) {
@@ -119,9 +128,10 @@ impl Launcher {
             hidden: true,
         };
         let names = names(&dir, rule);
-        let Some(post) = post(&self.named(app.as_str()).name, &names) else {
+        if names.is_empty() {
             return;
-        };
+        }
+        let post = post(self.named(app.as_str()).name, &names);
         let told = bus.call(&post, WAIT).is_ok();
         if told {
             let _ = unlinkat(&dir, UNSAVED_LIST, AtFlags::empty());

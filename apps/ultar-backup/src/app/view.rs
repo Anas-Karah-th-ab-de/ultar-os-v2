@@ -24,7 +24,7 @@ const WIDE: f32 = 640.0;
 /// Room for the empty state.
 const EMPTY: f32 = 260.0;
 
-type Done = Result<(), UiError>;
+pub(super) type Done = Result<(), UiError>;
 
 /// The title of what is running.
 fn running(order: &Order) -> &'static str {
@@ -34,6 +34,7 @@ fn running(order: &Order) -> &'static str {
         Order::Run => "backup.run.run",
         Order::Restore { .. } => "backup.run.restore",
         Order::Check => "backup.run.check",
+        Order::Forget(_) => "backup.run.forget",
     }
 }
 
@@ -65,10 +66,22 @@ impl BackupApp {
         }
         if self.wish.ask {
             self.ask(root)?;
-        } else if let Some(node) = on.and_then(|t| self.node(t)) {
-            self.ui.focus(node)?;
+        } else if let Some(other) = self.wish.remove.clone() {
+            self.ask_remove(root, &other)?;
+        } else {
+            self.focus_on(on)?;
         }
         Ok(())
+    }
+
+    /// The focus goes to what stands for `target`. Not to what is off now: the drive was pulled
+    /// out while its button had the focus.
+    pub(super) fn focus_on(&mut self, target: Option<Target>) -> Done {
+        let node = target.and_then(|t| self.node(t));
+        match node.filter(|n| !self.ui.is_disabled(*n)) {
+            Some(node) => self.ui.focus(node),
+            None => Ok(()),
+        }
     }
 
     fn title(&mut self, page: NodeId, title: &str) -> Done {
@@ -78,13 +91,13 @@ impl BackupApp {
         Ok(())
     }
 
-    fn head(&mut self, page: NodeId, title: &str) -> Done {
+    pub(super) fn head(&mut self, page: NodeId, title: &str) -> Done {
         let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         self.ui.add(page, Text::new(Label::key(title)).spec(spec))?;
         Ok(())
     }
 
-    fn text(&mut self, page: NodeId, text: Label) -> Done {
+    pub(super) fn text(&mut self, page: NodeId, text: Label) -> Done {
         let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
         let text = Text::new(text).spec(spec).color(ColorRole::TextMuted);
         self.ui.add(page, text)?;
@@ -100,12 +113,12 @@ impl BackupApp {
             .try_for_each(|line| self.text(block, line))
     }
 
-    fn row(&mut self, page: NodeId, main: MainAlign) -> Result<NodeId, UiError> {
+    pub(super) fn row(&mut self, page: NodeId, main: MainAlign) -> Result<NodeId, UiError> {
         let row = Flex::row().wrap().gap(Space::S8).main(main);
         self.ui.add(page, row)
     }
 
-    fn button(
+    pub(super) fn button(
         &mut self,
         row: NodeId,
         text: &str,
@@ -157,6 +170,7 @@ impl BackupApp {
         }
         self.by_itself(page)?;
         self.areas(page)?;
+        self.others(page, free)?;
         let row = self.row(page, MainAlign::Start)?;
         self.button(row, "backup.another", ButtonVariant::Quiet, Target::SetUp)?;
         self.button(row, "backup.other", ButtonVariant::Quiet, Target::Other)?;
@@ -344,11 +358,7 @@ impl BackupApp {
         let names = self.versions.iter().map(when).collect();
         let mut group = RadioGroup::new(Label::key("backup.versions.which"), names);
         for (i, v) in self.versions.iter().enumerate() {
-            let size = units::format_size(v.bytes, self.ui.translator());
-            group = group.detail(
-                i,
-                Label::key_with("backup.versions.size", &[("size", &size)]),
-            );
+            group = group.detail(i, self.whose(v));
         }
         self.head(page, "backup.versions.which")?;
         let group = group.layout(RadioLayout::Cards).selected(self.form.version);

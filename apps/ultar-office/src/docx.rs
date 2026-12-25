@@ -33,6 +33,7 @@ fn on(e: &quick_xml::events::BytesStart) -> bool {
 
 mod lossy;
 mod write;
+#[cfg(test)]
 pub(crate) use write::zip_write;
 pub use write::{esc, write};
 #[cfg(test)]

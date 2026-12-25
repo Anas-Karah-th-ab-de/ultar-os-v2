@@ -34,6 +34,17 @@ impl Ui {
         Ok(())
     }
 
+    /// The open context menu of `id` shows what is registered for it now, at the same place: the
+    /// click that opened it may have chosen the item that its entries depend on.
+    pub fn refresh_context_menu(&mut self, id: NodeId) -> Result<(), UiError> {
+        let menu = self.node(id)?.context_menu.as_deref().cloned();
+        let open = self.layers.menu.as_ref().filter(|m| m.owner == id);
+        match (menu, open.map(|m| m.origin)) {
+            (Some(menu), Some(origin)) => self.start_menu(id, origin, menu),
+            _ => Ok(()),
+        }
+    }
+
     /// Closes the open menu without emitting an action.
     pub fn close_menu(&mut self) {
         self.close_menu_with(&mut Vec::new());
@@ -113,7 +124,8 @@ impl Ui {
         Ok(())
     }
 
-    /// Opens the context menu registered for `id` or the nearest node above it.
+    /// Opens the context menu registered for `id` or the nearest node above it; it is about what
+    /// it opens at ([`Ui::choose_for_menu`]), not about what was marked before.
     pub(crate) fn open_registered_menu(
         &mut self,
         id: NodeId,
@@ -127,6 +139,7 @@ impl Ui {
         let mut current = Some(id);
         while let Some(node) = current {
             if let Some(menu) = self.nodes[node.index()].context_menu.as_deref().cloned() {
+                self.choose_for_menu(id, pos, out);
                 let origin = pos.map_or(MenuOrigin::Below, MenuOrigin::At);
                 if self.start_menu(node, origin, menu).is_ok() {
                     out.push(Action {

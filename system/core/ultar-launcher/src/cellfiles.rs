@@ -131,7 +131,7 @@ impl Launcher {
                     &|purpose, name, asker| {
                         launcher.pick_for_cell(&caller, purpose, name, asker);
                     },
-                    &|| launcher.tell_unsaved(&app),
+                    &|| launcher.tell_unsaved_aside(&app),
                 );
             });
     }

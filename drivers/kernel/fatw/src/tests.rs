@@ -162,7 +162,7 @@ fn fat_files_folders_and_names_as_fsck_and_mtools_see_them() {
         }
         f.write_file(&mut d, "README.TXT", b"replaced, longer than before", NOW)
             .unwrap();
-        f.rename(&mut d, "Fotos/2026", "Archiv 2026", NOW).unwrap();
+        f.rename(&mut d, "Fotos/2026", "Archiv 2026").unwrap();
         f.remove(&mut d, "Fotos").unwrap();
         assert_eq!(f.remove(&mut d, "Archiv 2026"), Err(Error::NotEmpty));
         assert_eq!(
@@ -180,7 +180,7 @@ fn fat_files_folders_and_names_as_fsck_and_mtools_see_them() {
         let f = Fat::open(&mut d).unwrap();
         assert!(!f.dirty());
         assert_eq!(f.list(&mut d, "Archiv 2026").unwrap().len(), 200);
-        assert!(f.list(&mut d, "").unwrap().iter().all(|e| e.0 != "Fotos"));
+        assert!(f.list(&mut d, "").unwrap().iter().all(|e| e.name != "Fotos"));
     }
 }
 
@@ -210,7 +210,7 @@ fn exfat_files_folders_and_names_as_fsck_and_the_kernel_reader_see_them() {
     x.write_file(&mut d, "Fotos/bild-007.jpg", b"new", NOW)
         .unwrap();
     x.mkdir(&mut d, "Leer", NOW).unwrap();
-    x.rename(&mut d, "Fotos", "Leer/Fotos 2026", NOW).unwrap();
+    x.rename(&mut d, "Fotos", "Leer/Fotos 2026").unwrap();
     x.remove(&mut d, "Leer/Fotos 2026/bild-000.jpg").unwrap();
     assert_eq!(x.remove(&mut d, "Leer"), Err(Error::NotEmpty));
     drop(d);
@@ -253,7 +253,7 @@ fn changes(kind: &str, d: &mut Img) -> Result<(), Error> {
                 NOW,
             )?;
         }
-        x.rename(d, "Ordner", "Umbenannt", NOW)?;
+        x.rename(d, "Ordner", "Umbenannt")?;
         x.remove(d, "neu.bin")
     } else {
         let mut f = Fat::mount(d)?.0;
@@ -268,7 +268,7 @@ fn changes(kind: &str, d: &mut Img) -> Result<(), Error> {
                 NOW,
             )?;
         }
-        f.rename(d, "Ordner", "Umbenannt", NOW)?;
+        f.rename(d, "Ordner", "Umbenannt")?;
         f.remove(d, "neu.bin")
     }
 }
@@ -586,3 +586,5 @@ fn a_hard_stop_while_a_file_grows_is_put_right() {
 // (behind the macro they use)
 mod few;
 mod held;
+mod rename;
+mod times;

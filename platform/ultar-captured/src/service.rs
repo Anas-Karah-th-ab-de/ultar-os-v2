@@ -124,6 +124,7 @@ impl CaptureService {
                         let read = ocr::Read {
                             coding: Coding::Jpeg,
                             data,
+                            screen: true,
                         };
                         match read_text(client, &read) {
                             Some(ReadOutcome::Lines(lines)) => {

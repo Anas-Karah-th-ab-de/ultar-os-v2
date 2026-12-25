@@ -5,7 +5,7 @@ app.sheet.desc = احسب بالجداول والمعادلات والأرقام
 sheet.untitled = مصنف جديد
 sheet.loading = جارٍ فتح المصنف…
 sheet.too_big.title = هذا المصنف كبير جدًا
-sheet.too_big = الملف أكبر من أن يُفتح هنا (الحد {mb} ميغابايت).
+sheet.too_big = الملف أكبر من أن يُفتح هنا (الحد {mb} ميغابايت أو {cells} من الخلايا).
 sheet.damaged.title = تعذّر فتح هذا الملف
 sheet.damaged = الملف ليس مصنفًا يستطيع التطبيق قراءته: {reason}.
 
@@ -79,6 +79,7 @@ sheet.cut = تم القص
 sheet.pasted = تم اللصق
 sheet.paste_cut = تم اللصق؛ وما لم يتسع له الجدول تُرك.
 sheet.no_room = لا مكان لمزيد من الصفوف أو الأعمدة.
+sheet.too_many = هذا عدد كبير جدًا من الخلايا دفعة واحدة. حدّد نطاقًا أصغر.
 sheet.sort_failed = تعذّر ترتيب التحديد.
 sheet.not_found = لم يُعثر على شيء.
 sheet.replaced = تم الاستبدال في {n} خلية.
@@ -101,6 +102,10 @@ sheet.outside.message = كتب برنامج آخر هذا الملف بعد أن
 sheet.outside.overwrite = استبدال الملف
 sheet.outside.copy = حفظ نسخة
 sheet.outside.copied = حُفظت نسخة باسم «{name}»، وبقي الملف المتغيّر كما هو
+sheet.beyond.title = لا يظهر كل شيء
+sheet.beyond.message = عدد الصفوف في الملف: {rows}، وعدد الأعمدة: {cols}. أقصى ما تعرضه الورقة: {max_rows} من الصفوف و{max_cols} من الأعمدة، ولا ترى الصيغ ما بعد ذلك. الحفظ كملف CSV يُبقي كل شيء.
+sheet.beyond.ok = فهمت
+
 sheet.lossy.title = سيضيع شيء عند الحفظ
 sheet.lossy.intro = يحتوي «{name}» على أجزاء لا يستطيع هذا البرنامج الاحتفاظ بها. ما دمت لا تحفظ يبقى الملف كما هو.
 sheet.lossy.content = المحتوى

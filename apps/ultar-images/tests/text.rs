@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use ultar_bus::messages::ocr::Read;
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp};
 use ultar_images::app_text::{TextCommand, TextState};
@@ -59,8 +60,8 @@ type Seen = Arc<Mutex<Vec<Vec<u8>>>>;
 fn service(answer: Result<Vec<TextLine>, TextError>) -> (Arc<Reader>, Seen) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let keep = seen.clone();
-    let reader: Arc<Reader> = Arc::new(move |jpeg: Vec<u8>| {
-        keep.lock().unwrap().push(jpeg);
+    let reader: Arc<Reader> = Arc::new(move |asked: Read| {
+        keep.lock().unwrap().push(asked.data);
         answer.clone()
     });
     (reader, seen)

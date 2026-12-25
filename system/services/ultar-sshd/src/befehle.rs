@@ -42,6 +42,15 @@ pub fn ausfuehren(w: &[&str], roh: &str) -> Option<Result<String, String>> {
     })
 }
 
+/// What the log says of a command: what a person types – maybe a password – or asks the helper
+/// stays out of it.
+pub fn furs_protokoll(roh: &str) -> String {
+    match roh.split_whitespace().next() {
+        Some(wort @ ("text" | "helfer")) => format!("{wort} …"),
+        _ => roh.chars().take(200).collect(),
+    }
+}
+
 /// The rest of the raw line after its first word, without surrounding quotes.
 fn nach_wort<'a>(roh: &'a str, wort: &str) -> &'a str {
     let t = roh
@@ -222,6 +231,14 @@ mod tests {
         assert_eq!(nach_wort("text \"a b\"", "text"), "a b");
         assert_eq!(nach_wort("  text abc", "text"), "abc");
         assert_eq!(nach_wort("helfer", "helfer"), "");
+    }
+
+    #[test]
+    fn getippter_text_steht_nicht_im_protokoll() {
+        assert_eq!(furs_protokoll("  text \"mein Geheimnis\""), "text …");
+        assert_eq!(furs_protokoll("helfer was steht an?"), "helfer …");
+        assert_eq!(furs_protokoll("taste enter"), "taste enter");
+        assert_eq!(furs_protokoll(&"x".repeat(300)).len(), 200);
     }
 
     #[test]

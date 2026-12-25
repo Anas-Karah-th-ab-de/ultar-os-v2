@@ -322,6 +322,7 @@ fn read_lines(
     let lines = read(Read {
         coding: Coding::Jpeg,
         data,
+        screen: true,
     })?;
     let lines = lines.into_iter().map(|l| Node {
         role: TreeRole::Text.word().to_owned(),

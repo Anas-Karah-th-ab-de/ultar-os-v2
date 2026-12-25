@@ -15,10 +15,9 @@ impl Ui {
         let rect = self.rect(popup.select)?;
         let select = self.select(popup.select).ok()?;
         let field = Select::field(rect, self.mode);
-        Some((
-            popup.select,
-            select.popup(field, self.size(), self.mode, popup.scroll),
-        ))
+        let mut view = select.popup(field, self.size(), self.mode, popup.scroll);
+        view.widen(popup.width.into(), self.size().w, self.env.direction);
+        Some((popup.select, view))
     }
 
     /// Marks the open options list (with its shadow) for repaint.

@@ -106,9 +106,15 @@ impl Cx<'_> {
         Ok(id)
     }
 
+    /// What stands side by side, without a frame.
     fn row(&mut self, parent: NodeId) -> Result<NodeId, UiError> {
-        self.ui
-            .add(parent, Card::new().flex(Flex::row().gap(Space::S8).wrap()))
+        self.ui.add(parent, Flex::row().gap(Space::S8).wrap())
+    }
+
+    /// A framed group, one thing below the other.
+    fn group(&mut self, parent: NodeId, gap: Space, size: Sizing) -> Result<NodeId, UiError> {
+        let inner = Flex::column().gap(gap).padding(Padding::all(Space::S16));
+        self.ui.add_sized(parent, Card::new().flex(inner), size)
     }
 
     fn cell(&self, table: &str, field: &str, value: &str) -> Label {
@@ -197,9 +203,7 @@ impl Cx<'_> {
         let Some(t) = self.app.plan.table(&u.table).cloned() else {
             return Ok(());
         };
-        let card = self
-            .ui
-            .add(parent, Card::padded().flex(Flex::column().gap(Space::S8)))?;
+        let card = self.group(parent, Space::S8, Sizing::AUTO)?;
         let values = self.app.form.get(&t.id).cloned().unwrap_or_default();
         for field in self.app.fields_of(u) {
             let Some(f) = t.field(&field) else { continue };
@@ -258,9 +262,7 @@ impl Cx<'_> {
             self.ui.add(parent, hint)?;
             return Ok(());
         };
-        let card = self
-            .ui
-            .add(parent, Card::padded().flex(Flex::column().gap(Space::S4)))?;
+        let card = self.group(parent, Space::S4, Sizing::AUTO)?;
         let t = self.app.plan.table(&u.table).cloned();
         for field in self.app.fields_of(u) {
             let name = t
@@ -388,11 +390,11 @@ impl Cx<'_> {
     }
 
     fn tiles(&mut self, parent: NodeId, u: &Use) -> Result<(), UiError> {
-        let bar = self.row(parent)?;
-        for (part, value) in self.app.tiles(u) {
-            let tile = self
-                .ui
-                .add(bar, Card::padded().flex(Flex::column().gap(Space::S4)))?;
+        // side by side, each with the same share
+        let bar = self.ui.add(parent, Flex::row().gap(Space::S8))?;
+        let lang = self.ui.translator().lang();
+        for (part, value) in self.app.tiles(u, lang) {
+            let tile = self.group(bar, Space::S4, Sizing::grow(1))?;
             self.ui.add(tile, Text::new(Label::data(&value)))?;
             let what =
                 Text::new(Label::key(format!("appkit.run.fn.{part}"))).color(ColorRole::TextMuted);
@@ -470,7 +472,8 @@ impl Cx<'_> {
         if shown_in_tiles {
             return Ok(());
         }
-        if let Some(value) = self.app.result(u) {
+        let lang = self.ui.translator().lang();
+        if let Some(value) = self.app.result(u, lang) {
             let line = Label::key_with(
                 format!("appkit.run.fn.{}.line", u.part),
                 &[("value", &value)],
@@ -505,14 +508,20 @@ fn note_label(note: &Note) -> Label {
     }
 }
 
+/// The window's one column, with `end` left free at its end edge.
+fn frame(end: Space) -> Flex {
+    let end = Some(end);
+    let padding = Padding {
+        end,
+        ..Padding::all(Space::S16)
+    };
+    Flex::column().gap(Space::S12).padding(padding)
+}
+
 /// Builds the whole window for `app`.
 pub fn build(ui: &mut Ui, app: &App) -> Result<Built, UiError> {
     ui.clear();
-    ui.set_root_flex(
-        Flex::column()
-            .gap(Space::S12)
-            .padding(Padding::all(Space::S16)),
-    );
+    ui.set_root_flex(frame(Space::S16));
     let mut cx = Cx {
         ui,
         app,
@@ -522,8 +531,14 @@ pub fn build(ui: &mut Ui, app: &App) -> Result<Built, UiError> {
         cx.camera()?;
         return Ok(cx.built);
     }
+    // the scroll bar has its place beside the parts, not on them
+    cx.ui.set_root_flex(frame(Space::S4));
+    let beside = Padding {
+        end: Some(Space::S12),
+        ..Padding::NONE
+    };
     let root = cx.ui.root();
-    let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+    let scroll = Scroll::new().flex(Flex::column().gap(Space::S12).padding(beside));
     let scroll = cx.ui.add_sized(root, scroll, Sizing::grow(1))?;
     let parts = app.parts().to_vec();
     let navigates = parts

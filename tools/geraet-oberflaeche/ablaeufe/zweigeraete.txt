@@ -103,7 +103,7 @@ ziel b
 warte Datei von Arbeitsplatz empfangen :: 50
 root? ^nichts$ :: ls /data/ultar/areas/downloads/Karte.bin 2>/dev/null || echo nichts
 foto b-frage
-klick =Annehmen
+klick Annehmen #-1
 root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/ultar/areas/downloads/Karte.bin 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
 foto b-angekommen
 # zurück: erst Nein, dann Ja
@@ -116,7 +116,8 @@ pause 1
 klick =Arbeitsplatz #-1
 ziel a
 warte Datei von Wohnzimmer empfangen :: 50
-klick =Ablehnen
+# („Ablehnen“ links daneben: den Knopf mit Rand liest die Texterkennung oft nicht)
+klick Annehmen #-1 @-135,0
 root? ^nichts$ :: sleep 4; ls /data/ultar/areas/downloads/Plan.txt 2>/dev/null || echo nichts
 ziel b
 rechts Plan.txt
@@ -125,7 +126,7 @@ pause 1
 klick =Arbeitsplatz #-1
 ziel a
 warte Datei von Wohnzimmer empfangen :: 50
-klick =Annehmen
+klick Annehmen #-1
 root? Zug um 7 Uhr :: sleep 5; cat /data/ultar/areas/downloads/Plan.txt
 foto a-angekommen
 
@@ -201,7 +202,8 @@ root rm -rf /data/ultar/appdata/editor/.local; rm -f /data/ultar/areas/downloads
 app editor
 warte Zeile 1, Spalte 1 :: 60
 text Angefangen am Arbeitsplatz 0815
-pause 1
+# (ein Entwurf geht mit, sobald 1,5 s lang nichts mehr getippt wurde)
+pause 4
 taste super+k
 pause 1
 foto a-angeboten
@@ -210,7 +212,7 @@ root rm -rf /data/ultar/appdata/editor/.local; rm -f /data/ultar/areas/downloads
 warte Von Arbeitsplatz fortsetzen :: 50
 da Entwurf
 foto b-frage
-klick =Annehmen
+klick Annehmen #-1
 warte Angefangen am Arbeitsplatz 0815 :: 60
 da Texteditor
 root? Angefangen am Arbeitsplatz 0815 :: cat /data/ultar/areas/downloads/Neues*Dokument*
@@ -245,7 +247,8 @@ ziel b
 warte Getippt am Arbeitsplatz 1234 :: 30
 da Arbeitsplatz sieht zu
 foto b-getippt
-klick Beenden
+# (der Knopf „Beenden“ in der Leiste oben in der Mitte; allein liest ihn die Texterkennung nicht)
+klick Arbeitsplatz sieht zu >0.583
 weg Arbeitsplatz sieht zu :: 20
 ziel a
 warte Die Sitzung ist beendet :: 20
@@ -257,7 +260,7 @@ warte Wohnzimmer :: 60
 klick =Verbinden
 ziel b
 warte möchte diesen Bildschirm sehen :: 60
-klick =Ablehnen
+klick =Erlauben @-135,0
 ziel a
 warte Wohnzimmer hat nicht zugestimmt :: 30
 foto a-abgelehnt
@@ -288,7 +291,7 @@ warte Wohnzimmer :: 60
 klick =Verbinden
 ziel b
 warte möchte diesen Bildschirm sehen :: 60
-klick Neues Dokument #-1
+klick Alles, was hier zu sehen ist @0,60
 foto b-wahl
 klick =Erlauben
 warte Ein Fenster :: 30
@@ -311,7 +314,6 @@ taste super+hoch
 pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
-rolle 0.6 0.6 -20
 klick Anrufe und Ton >0.9615
 klick Zurück zum Verbund
 warte Anrufe :: 20
@@ -322,7 +324,6 @@ taste super+hoch
 pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
-rolle 0.6 0.6 -20
 klick Anrufe und Ton >0.9615
 klick Zurück zum Verbund
 warte Anrufe :: 20
@@ -334,7 +335,7 @@ ziel b
 warte Eingehender Anruf von Samer :: 30
 da Auf Arbeitsplatz
 foto b-klingelt
-klick =Annehmen
+klick Annehmen #-1
 warte Im Gespräch mit Samer :: 20
 da Der Ton läuft über Arbeitsplatz
 pause 5
@@ -350,7 +351,7 @@ ziel b
 warte Videoanruf von Samer :: 30
 da die Kamera bleibt aus
 foto b-video
-klick =Annehmen
+klick Annehmen #-1
 warte Im Gespräch mit Samer :: 20
 weg Im Gespräch mit Samer :: 40
 ziel a
@@ -358,7 +359,7 @@ root? aufgelegt hier :: tail -1 /tmp/anruf.log
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 6 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
-klick =Ablehnen
+klick Annehmen #-1 @-135,0
 weg Eingehender Anruf von Samer :: 15
 ziel a
 root? abgelehnt :: sleep 1; tail -1 /tmp/anruf.log
@@ -392,7 +393,7 @@ pause 1
 klick =Wohnzimmer #-1
 ziel b
 warte Datei von Arbeitsplatz empfangen :: 50
-klick =Annehmen
+klick Annehmen #-1
 root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/ultar/areas/downloads/Karte.bin 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
 
 == 6.3d Kopplung aufheben: das andere Gerät sagt es, bietet nichts mehr an, neu koppeln geht
@@ -457,7 +458,7 @@ klick Karte.bin
 klick =Auswählen
 ziel b
 warte Datei von Arbeitsplatz empfangen :: 60
-klick =Annehmen
+klick Annehmen #-1
 root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/ultar/areas/downloads/Karte.bin 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
 
 == weg Kopplung auf beiden Seiten auf, Dateien und Namen fort

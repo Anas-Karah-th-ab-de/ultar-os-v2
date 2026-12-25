@@ -67,6 +67,7 @@ fn the_reader_is_started_by_a_call_leaves_when_quiet_and_comes_back() {
     let read = Read {
         coding: Coding::Jpeg,
         data: vec![1, 2, 3],
+        screen: false,
     };
     for round in 1..=2 {
         // nobody offers `ocr`: the call itself brings the service up and is answered by it

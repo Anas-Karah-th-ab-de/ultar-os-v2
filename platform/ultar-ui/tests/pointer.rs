@@ -5,9 +5,10 @@ mod common;
 use common::{center, click, display_settings, press, release};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
+use ultar_ui::layout::{CrossAlign, Flex};
 use ultar_ui::tokens::{motion, InputMode, Space, ThemeKind};
-use ultar_ui::ui::{NodeId, Ui};
-use ultar_ui::widgets::{Button, Label, Select, Slider, TextField};
+use ultar_ui::ui::{NodeId, Role, Ui};
+use ultar_ui::widgets::{Button, Label, Select, Slider, Text, TextField};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -227,6 +228,31 @@ fn scroll(ui: &mut Ui, pos: Point, lines: f32) -> bool {
 fn pick(ui: &mut Ui, pos: Point) -> Vec<ActionKind> {
     press(ui, pos);
     kinds(&release(ui, pos).actions)
+}
+
+/// The list of a select is as wide as its longest option: a field that is as wide as its chosen
+/// one ("All networks") does not cut the others short, and neither does the check mark's slot.
+#[test]
+fn an_open_list_shows_its_options_in_full() {
+    for (fit, chosen) in [(true, 0), (false, 0), (false, 1)] {
+        let mut ui = common::ui(Lang::De, ThemeKind::Dark, Size::new(400.0, 300.0));
+        let names = ["Alle", "Nur bestimmte Netze"].map(Label::data);
+        let longest = Text::new(names[1].clone());
+        let mut select = Select::new(Label::data("Netze"), names.to_vec()).selected(chosen);
+        select.fit = fit;
+        let root = ui.root();
+        let row = ui.add(root, Flex::row().cross(CrossAlign::Start)).unwrap();
+        let longest = ui.add(row, longest).unwrap();
+        let select = ui.add(row, select).unwrap();
+        ui.layout();
+        let longest = ui.rect(longest).unwrap().w;
+        click(&mut ui, select);
+        let tree = ui.a11y_tree();
+        let mut options = tree.iter().filter(|n| n.role == Role::Option);
+        let slot = 24.0; // the check mark and the gap behind it
+        let full = options.all(|o| o.rect.w >= longest + slot);
+        assert!(full && tree.iter().any(|n| n.role == Role::Option), "{fit} {chosen}");
+    }
 }
 
 #[test]

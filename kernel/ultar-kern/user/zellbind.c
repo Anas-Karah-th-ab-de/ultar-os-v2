@@ -8,7 +8,8 @@
 // mount point; a mount point cannot be removed or renamed (EBUSY), so the bound host entry stays.
 // Part 2, the right CELL_CHOWN: cell root without FILE_ADMIN changes owner and group on the cell's own
 // writable mounts – never through the copied host tree, never on a read-only mount, never through a
-// descriptor of an entry outside them, never outside a cell; set-id bits never appear in a cell.
+// descriptor of an entry outside them, never outside a cell; set-id bits never appear in a cell. The same
+// right covers the times of what it handed over (utimensat).
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -234,12 +235,20 @@ static void cell_chown(void) {
         CHECK(fd >= 0 && fchown(fd, APT, 65534) == 0 && owner_is(VIEW "/linux/f", APT, 65534), "fchown: im Linux-Bereich");
         if (fd >= 0) close(fd);
     }
+    // dpkg gives a file its owner first, then its time
+    const struct timespec then[2] = {{1299215167, 5}, {1299215167, 6}};
+    struct stat st;
+    CHECK(utimensat(AT_FDCWD, VIEW "/linux/f", then, 0) == 0 && stat(VIEW "/linux/f", &st) == 0 && st.st_mtim.tv_sec == 1299215167 && st.st_mtim.tv_nsec == 6,
+          "utimensat: im Linux-Bereich an einer Datei von _apt");
+    DENIED(utimensat(AT_FDCWD, OUTSIDE "/g", then, 0), EROFS, "Grenze: utimensat im schreibgeschützten Wirtsbaum -> EROFS");
+    DENIED(futimens(out, then), EROFS, "Grenze: futimens eines Deskriptors von vor der Zelle -> EROFS");
     DENIED(chown(OUTSIDE "/g", APT, APT), EROFS, "Grenze: Wirtsbaum schreibgeschützt -> EROFS");
     DENIED(chown(VIEW "/ro/g", APT, APT), EROFS, "Grenze: schreibgeschützter Bind -> EROFS");
     {
         int fd = open(VIEW "/ro/g", O_RDONLY);
         DENIED(fchown(fd, APT, APT), EROFS, "Grenze: fchown über einen schreibgeschützten Bind -> EROFS");
         DENIED(fchmod(fd, 0777), EROFS, "Grenze: fchmod über einen schreibgeschützten Bind -> EROFS");
+        DENIED(futimens(fd, NULL), EROFS, "Grenze: futimens über einen schreibgeschützten Bind -> EROFS");
         if (fd >= 0) close(fd);
     }
     DENIED(fchown(out, APT, APT), EROFS, "Grenze: fchown eines Deskriptors von vor der Zelle -> EROFS");
@@ -253,6 +262,7 @@ static void cell_chown(void) {
     // without the right, and CAP_CHOWN takes it along
     CHECK(prctl(PR_CAPBSET_DROP, 0 /* CAP_CHOWN */, 0, 0, 0) == 0 && !(rights() & R_CELL_CHOWN), "Recht: CAP_CHOWN abgeben nimmt CELL_CHOWN mit");
     DENIED(chown(VIEW "/linux/f2", APT, APT), EPERM, "Recht: ohne CELL_CHOWN -> EPERM");
+    DENIED(utimensat(AT_FDCWD, VIEW "/linux/f", then, 0), EPERM, "Recht: auch keine Zeit an einer Datei von _apt");
     if (out >= 0) close(out);
 }
 
