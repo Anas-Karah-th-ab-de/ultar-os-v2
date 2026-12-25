@@ -84,7 +84,8 @@ warte App entfernen
 klick =App entfernen
 warte App entfernen?
 foto frage
-klick =Entfernen #-1
+# (das Erste ist die Überschrift der Frage, das Zweite ihr Knopf)
+klick =App entfernen #2
 warte Kennwort von :: 60
 kennwort
 warte wurde entfernt :: 120
