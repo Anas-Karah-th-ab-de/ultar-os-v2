@@ -648,7 +648,7 @@ rot = 'FAIL  (CRYPTTEST|plain text on the disk|e2fsck in the volume)'
 tor = ["STROMAUSFALL"]
 fehler = "the marks of the checksums are written without waiting for the disk's cache"
 datei = "kernel/ultar-kern/src/crypt.rs"
-alt = 'self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)'
+alt = 'crate::diskstat::flush(self.dev, self.disk).map_err(|_| ultar_integritaet::Plattenfehler)'
 neu = 'Ok(())'
 rot = 'FAIL  '
 
