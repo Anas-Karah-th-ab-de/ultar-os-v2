@@ -161,7 +161,8 @@ impl Rules {
         if !rule.enabled && !system {
             return None;
         }
-        let call = post.category == Category::Call;
+        // (an app only says so: calls are announced by the system alone)
+        let call = own.is_none() && post.category == Category::Call;
         let held = self.quiet_at(now_ms) && !rule.important && !call;
         let banner = !held && rule.banner && post.urgency > Urgency::Low;
         let lock = match (self.lock && rule.lock_screen, self.lock_text) {
@@ -263,6 +264,7 @@ mod tests {
             v.show.banner && !v.sound,
             "a call is shown and rings by itself"
         );
+        assert!(!r.verdict("app.game", &call, 0).unwrap().show.banner);
     }
 
     #[test]
