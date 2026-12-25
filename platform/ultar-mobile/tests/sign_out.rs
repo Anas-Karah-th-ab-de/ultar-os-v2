@@ -106,7 +106,12 @@ fn the_sign_in_offers_the_people_only_while_nobody_is_signed_in() {
     s.locked();
     s.next_person("anas");
     let offered = |s: &LockState, i: usize| {
-        let built = sign_in_of(s, Lang::Ar, "personen-anmelden");
+        let name = if s.owner.is_some() {
+            "personen-gesperrt"
+        } else {
+            "personen-anmelden"
+        };
+        let built = sign_in_of(s, Lang::Ar, name);
         built.node(&Click::SignInUser(i)).is_some()
     };
     assert_eq!(s.user.as_ref().map(|u| u.name.as_str()), Some("leila"));
