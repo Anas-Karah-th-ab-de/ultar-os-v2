@@ -28,6 +28,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import zlib
 
 GRUPPEN = {1: "operation", 2: "job", 4: "printer"}
@@ -352,7 +353,7 @@ def main():
     def tuersteher():
         while True:
             weg, _ = tuer.accept()
-            threading.Thread(target=bediene, args=(drucker, weg), daemon=True).start()
+            threading.Thread(target=bediene, args=(drucker, weg), name="weg", daemon=True).start()
 
     threading.Thread(target=tuersteher, daemon=True).start()
     try:
@@ -360,6 +361,11 @@ def main():
             pass
     except KeyboardInterrupt:
         pass
+    # die Antwort auf den letzten Auftrag ist noch unterwegs: wer jetzt endet, war für den Absender nicht erreichbar
+    schluss = time.monotonic() + 5
+    for faden in threading.enumerate():
+        if faden.name == "weg":
+            faden.join(max(0, schluss - time.monotonic()))
     print(f"ERSATZDRUCKER: ENDE, {drucker.nummer} Aufträge, {drucker.schlecht} FEHLER", flush=True)
     return 1 if drucker.schlecht or not drucker.nummer else 0
 
