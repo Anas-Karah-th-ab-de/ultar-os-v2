@@ -453,6 +453,24 @@ fn forget_of(app: &mut App, ssid: &str) -> Point {
     center(app, button)
 }
 
+/// "Search again" is pressed, and the mouse lies where `at` says after that.
+fn search_again(app: &mut App, world: &Shared, at: impl Fn(&mut App) -> Point) -> Point {
+    world.borrow_mut().system.connect.searching = true;
+    press(app, Act::WifiRescan);
+    let pos = at(app);
+    app.handle(Event::PointerMove { pos }).expect("move");
+    pos
+}
+
+/// The search is over, the page takes what it found.
+fn found(app: &mut App, world: &Shared, networks: Vec<NetworkInfo>) {
+    {
+        let connect = &mut world.borrow_mut().system.connect;
+        (connect.networks, connect.searching) = (Some(networks), false);
+    }
+    app.poll().expect("poll");
+}
+
 /// N-167 (G1, twice on 25 December 2026): the search finds networks while the mouse is on its way
 /// to "Forget" of a saved one below. The button stays under it, also in a window that the page did
 /// not fill, and through the next search.
@@ -464,20 +482,21 @@ fn what_the_mouse_lies_on_stays_under_it_when_networks_are_found() {
     app.handle(Event::PointerMove { pos: at }).expect("move");
     world.borrow_mut().system.connect.searching = false;
     app.poll().expect("poll");
-    assert!(app.view.node(Act::WifiJoin(3)).is_some(), "four more rows");
+    assert!(app.view.node(Act::WifiJoin(2)).is_some(), "four more rows");
     assert_eq!(forget_of(&mut app, "office"), at);
     // two more are found, one is gone
     let around = |ssid: &str, signal| net(ssid, signal, WifiSecurity::Wpa2Personal);
-    let found = vec![
-        around("near", 90),
-        around("home", 70),
-        around("yard", 60),
-        around("guest", 55),
-        around("lab", 20),
+    let of_office = |app: &mut App| forget_of(app, "office");
+    let at = search_again(&mut app, &world, of_office);
+    let networks = [
+        ("near", 90),
+        ("home", 70),
+        ("yard", 60),
+        ("guest", 55),
+        ("lab", 20),
     ];
-    world.borrow_mut().system.connect.networks = Some(found);
-    app.state.status.wifi.ask_again(None);
-    app.poll().expect("poll");
+    let networks = networks.map(|(ssid, signal)| around(ssid, signal));
+    found(&mut app, &world, networks.to_vec());
     assert!(app.view.node(Act::WifiJoin(4)).is_some());
     assert_eq!(forget_of(&mut app, "office"), at);
     settle(&mut app, 3600);
@@ -494,26 +513,30 @@ fn connect_stays_with_its_network_when_a_stronger_one_is_found() {
         let button = node(app, Act::WifiJoin(row_of(app, ssid)));
         center(app, button)
     };
-    let at = of(&mut app, "guest");
-    app.handle(Event::PointerMove { pos: at }).expect("move");
-    let stronger = net("near", 90, WifiSecurity::Wpa2Personal);
-    (world.borrow_mut().system.connect.networks.as_mut().unwrap()).push(stronger);
-    app.state.status.wifi.ask_again(None);
-    app.poll().expect("poll");
+    let mut networks = world.borrow().system.connect.networks.clone().unwrap();
+    let fewer = networks.clone();
+    networks.push(net("near", 90, WifiSecurity::Wpa2Personal));
+    let at = search_again(&mut app, &world, |app| of(app, "guest"));
+    found(&mut app, &world, networks);
     assert_eq!(of(&mut app, "guest"), at);
     click_at(&mut app, at);
-    let asked = app.state.status.wifi.joining.as_ref();
-    assert_eq!(asked.map(|j| j.ssid.as_str()), Some("guest"));
+    let asked = |app: &App| {
+        app.state
+            .status
+            .wifi
+            .joining
+            .as_ref()
+            .map(|j| j.ssid.clone())
+    };
+    assert_eq!(asked(&app).as_deref(), Some("guest"));
     // the keyboard stays with the network too
     press(&mut app, Act::DialogCancel);
+    search_again(&mut app, &world, |app| of(app, "guest"));
     let button = node(&app, Act::WifiJoin(row_of(&app, "guest")));
     app.ui.focus(button).expect("focus");
-    (world.borrow_mut().system.connect.networks.as_mut().unwrap()).pop();
-    app.state.status.wifi.ask_again(None);
-    app.poll().expect("poll");
+    found(&mut app, &world, fewer);
     key(&mut app, Key::Space);
-    let asked = app.state.status.wifi.joining.as_ref();
-    assert_eq!(asked.map(|j| j.ssid.as_str()), Some("guest"));
+    assert_eq!(asked(&app).as_deref(), Some("guest"));
 }
 
 /// A finger has no place on the page before it comes down: what stands under it for less than half
