@@ -45,7 +45,7 @@ const ATTACHMENT: usize = 300_000;
 fn page() -> String {
     let html = format!(
         r#"<!doctype html><html><head><title>start</title><style>
-body{{margin:0}} *{{position:absolute;box-sizing:border-box}}
+body{{margin:0}} *{{position:absolute;box-sizing:border-box}} #c *{{position:static}}
 </style></head><body>
 <select id=s style="left:10px;top:10px;width:200px;height:30px" onchange="document.title='s:'+this.value">
 <option>Apfel</option><option>Birne</option><option disabled>Kirsche</option>

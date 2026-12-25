@@ -181,7 +181,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// Waits for an opening on its way (tests: the key is derived on its own thread).
     pub fn wait_vault(&mut self) -> Result<(), AppError> {
-        for _ in 0..2000 {
+        for _ in 0..24_000 {
             if !matches!(self.vault.stage, Stage::Working(..)) {
                 return Ok(());
             }

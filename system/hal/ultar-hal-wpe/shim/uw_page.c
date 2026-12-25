@@ -253,40 +253,14 @@ void uw_tab_edit(uint32_t tab, uint32_t command)
     webkit_web_view_execute_editing_command(web_view, commands[command]);
 }
 
-/* An editable part of a page that takes formatted text shows a line break in a text as a space:
- * there every line but the first begins a paragraph, as when WebKit pastes plain text itself. A
- * field of a form takes the text as it is, with its own rules (its longest text, one line or
- * several). */
-static void insert_lines(GObject *object, GAsyncResult *result, gpointer data)
-{
-    WebKitWebView *web_view = WEBKIT_WEB_VIEW(object);
-    gchar *text = data;
-    if (webkit_web_view_can_execute_editing_command_finish(web_view, result, NULL)) {
-        gchar **lines = g_strsplit(text, "\n", -1);
-        for (gchar **line = lines; *line; line++) {
-            if (line != lines)
-                webkit_web_view_execute_editing_command(web_view, "InsertParagraph");
-            if (**line)
-                webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", *line);
-        }
-        g_strfreev(lines);
-    } else {
-        webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", text);
-    }
-    g_free(text);
-}
-
 void uw_tab_insert(uint32_t tab, const char *text)
 {
     WebKitWebView *web_view = uw_host_web_view(tab);
     if (!web_view || !text || !*text)
         return;
-    if (!strchr(text, '\n')) {
-        webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", text);
-        return;
-    }
-    /* only where formatted text can stand this command is allowed ("InsertHTML" also is in a form's fields) */
-    webkit_web_view_can_execute_editing_command(web_view, "Bold", NULL, insert_lines, g_strdup(text));
+    /* WebCore's editor command: the field's own rules apply (its longest text, one line or several); in an
+     * editable part of the page every line but the first becomes a paragraph */
+    webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", text);
 }
 
 void uw_tab_download(uint32_t tab, const char *address)
