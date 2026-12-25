@@ -150,7 +150,7 @@ impl<T: Tree> Host<T> {
         // the compositor does not give a program its own offer
         if let Some((mime, data)) = &self.clip.offer {
             let text = (*mime == CLIP_TEXT_MIME).then(|| cut(data.to_vec()));
-            self.into_field(id, &text.unwrap_or_default(), out);
+            self.fill_field(id, &text.unwrap_or_default(), out);
             return Ok(());
         }
         if self.clip.reading.is_some() {
@@ -159,7 +159,7 @@ impl<T: Tree> Host<T> {
         self.ask(Want::Field(id), CLIP_TEXT_MIME)
     }
 
-    fn into_field(&mut self, id: SurfaceId, text: &str, out: &mut Vec<HostEvent>) {
+    fn fill_field(&mut self, id: SurfaceId, text: &str, out: &mut Vec<HostEvent>) {
         if let Some(s) = self.surfaces.get_mut(&id).filter(|_| !text.is_empty()) {
             let actions = s.view.ui_mut().paste(text);
             out.extend(actions.into_iter().map(|a| HostEvent::Action(id, a)));
@@ -208,7 +208,7 @@ impl<T: Tree> Host<T> {
         };
         match want {
             Want::Program => out.push(HostEvent::Clipboard(cut(data))),
-            Want::Field(id) => self.into_field(id, &cut(data), out),
+            Want::Field(id) => self.fill_field(id, &cut(data), out),
             Want::Copy(mime) if !data.is_empty() => out.push(HostEvent::Copied(mime, data)),
             Want::Copy(_) => {}
         }
