@@ -123,6 +123,8 @@ static int change(const char *path, unsigned long mb, int hangs) {
     }
     int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     CHECK(fd >= 0, "open %s for writing", path);
+    int st = -1;
+    if (hangs) waitpid(killer, &st, 0); /* (a few MB are written faster than it falls asleep) */
     unsigned long total = mb << 20, done = 0, s = 0;
     int bad = 0;
     double t0 = now();
@@ -133,8 +135,7 @@ static int change(const char *path, unsigned long mb, int hangs) {
     }
     CHECK(!bad && done == total, "%lu MB written and synced while the driver %s (%.1f s)", mb, hangs ? "hung" : "ended", now() - t0);
     if (fd >= 0) CHECK(fsync(fd) == 0 && close(fd) == 0, "last sync and close");
-    int st = -1;
-    waitpid(killer, &st, 0);
+    if (!hangs) waitpid(killer, &st, 0);
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "%s the driver process %d", hangs ? "put to sleep:" : "SIGKILL to", (int)before);
     pid_t after = 0;
     for (int i = 0; i < 50 && (after <= 1 || after == before); i++) {

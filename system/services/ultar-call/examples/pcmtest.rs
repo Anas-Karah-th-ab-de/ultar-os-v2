@@ -4,7 +4,8 @@
 //! microphone. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered, and
 //! the node says where the sound is: `PCM_POSITION`).
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
-//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
+//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--neustart`: the card stands still and is started again
+//! meanwhile, it plays fewer frames, but its places never go back; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
 //! – the card must play it on both – and switches it off again).
 //! `pcmtest NODE --nur-aufnehmen`: records alone and says how loud it was. Verdict line: `MIKROFON: ALLES OK`,
 //! or `MIKROFON: STUMM` (frames came, all of them zero; a microphone that works hears its own noise).
@@ -59,7 +60,7 @@ impl Places {
     }
 
     /// Says what was seen; `false`: the places are not those of a running card.
-    fn verdict(&self, output_only: bool) -> bool {
+    fn verdict(&self, output_only: bool, restarted: bool) -> bool {
         let (Some((t0, a)), Some((t1, b))) = (self.first, self.last) else {
             println!("PCM: FEHLER the node never said where it is");
             return false;
@@ -77,8 +78,9 @@ impl Places {
         }
         // (a card that records nothing leaves the difference to the output alone)
         let together = output_only || hi - lo <= 1_440;
+        let least = if restarted { 25_000.0 } else { 40_000.0 };
         self.wrong.is_none()
-            && (40_000.0..56_000.0).contains(&rate)
+            && (least..56_000.0).contains(&rate)
             && (240..=HOLDS_MOST).contains(&self.longest)
             && together
             && self.silent * 4 <= self.asked
@@ -140,7 +142,7 @@ fn main() {
     // the card takes 48000 frames/s; the ring lets a writer run 200 ms ahead
     let paced = (40_000.0..56_000.0).contains(&rate);
     let heard = output_only || recorded >= 48_000 * 4;
-    let placed = places.verdict(output_only);
+    let placed = places.verdict(output_only, args.iter().any(|a| a == "--neustart"));
     if paced && heard && placed {
         println!("PCM: ALLES OK");
     } else {

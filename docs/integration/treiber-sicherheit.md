@@ -88,7 +88,7 @@ ein Fenster „jede Netzkarte des Herstellers“ lässt einen Netztreiber auch e
 Herstellers binden, die der Kern dem Benutzermodus überlässt (nie eine gehaltene, nie eine des Kerns); ein
 Treiberprozess kann wie jeder Dienst Internet-Sockets öffnen (`kernel-isolation.md`, „Firewall“).
 
-### Umstellweg: Treiber als Prozess ab Werk (OFFEN-PLAN 7.24, 25.12.2026)
+### Umstellweg: Treiber als Prozess ab Werk (seit 25.12.2026)
 
 Ein Treiber zieht je **Klasse** um (`netz wlan ton usb usb4 npu anzeige zufall`, `drivers/kernel/ringe/src/prozess.rs`), nicht alle auf einmal.
 Was ohne Schalterdatei gilt, steht an einer Stelle: `AB_WERK` in derselben Datei, heute leer. Die Datei `\ultar\treiberprozess` des

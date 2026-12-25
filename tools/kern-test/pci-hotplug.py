@@ -467,7 +467,7 @@ def ton():
         return
     try:
         vm.run("testfehler in 5000 stumm 8086:2668")
-        out = vm.run("/bin/pcmtest --output-only --sekunden=20", 60) or ""
+        out = vm.run("/bin/pcmtest --output-only --neustart --sekunden=20", 60) or ""
         check("hda: the program plays to its end", "PCM: ALLES OK" in out, (re.findall(r"PCM: written.*", out) or [""])[0].strip())
         check("hda: the card was started again", b"Controller neu gestartet" in vm.all)
         clean(vm, "ton")
