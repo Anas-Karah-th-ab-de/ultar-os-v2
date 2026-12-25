@@ -121,11 +121,31 @@ class Station:
         self.p.wait(10)
 
 
-def pings():
+# the station's side of [`answers`]: how many of its datagrams come back as they went
+ASK = """import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); n = 0
+for i in range(20):
+    d = bytes([i]) * 1200; s.sendto(d, (sys.argv[1], 7007))
+    try: n += s.recv(2000) == d
+    except OSError: pass
+print(n)"""
+
+
+def answers():
+    """How many of 20 datagrams of the station come back from this side."""
     run("ip", "address", "replace", HERE + "/24", "dev", first)
     run(*there, "ip", "address", "replace", THERE + "/24", "dev", second)
-    p = run(*there, "ping", "-c", "3", "-i", "0.3", "-W", "2", HERE)
-    return re.search(r"(\d) received", p.stdout), p.stdout[-200:]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as echo:
+        echo.bind((HERE, 7007))
+        echo.settimeout(3)
+        asks = subprocess.Popen([*there, "python3", "-c", ASK, HERE], stdout=subprocess.PIPE, text=True)
+        while asks.poll() is None:
+            try:
+                data, who = echo.recvfrom(2000)
+                echo.sendto(data, who)
+            except OSError:
+                continue
+    return int(asks.stdout.read() or 0)
 
 
 def check(program, logs):
@@ -143,8 +163,8 @@ def check(program, logs):
             s = Station(logs, tag, lines)
             joined = until(s.log, r"CTRL-EVENT-CONNECTED", 20)
             right(joined, f"{tag}: wpa_supplicant joins", read(s.log)[-500:])
-            got, said = pings() if joined else (None, "not joined")
-            right(got and got[1] == "3", f"{tag}: data both ways, under the keys", said)
+            back = answers() if joined else 0
+            right(back >= 19, f"{tag}: data both ways, under the keys", f"{back} of 20 datagrams")
             s.end()
             gone = until(log, r"guests \[\[[^\n]*\n(?:[^\n]*\n)*?[^\n]*guests \[\]", 10, start)
             right(gone, f"{tag}: it was a guest, says good-bye and is gone", read(log, start))
