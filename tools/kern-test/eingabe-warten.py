@@ -130,7 +130,7 @@ try:
             what = "a byte to the program and back" if who == "NETZ" else "key to program"
             check(mid <= MEDIAN_MAX and worst <= WORST_MAX, f"{who}: {what} {mid:.1f} ms (median), {worst:.1f} ms (longest)")
     if STANDS:
-        check(until(rb"GROSSDATEI: GEWARTET \d+", 120) and p.poll() is None, "it was stored, and the machine runs on")
+        check(until(rb"GROSSDATEI: GEWARTET \d+\s", 120) and p.poll() is None, "it was stored, and the machine runs on")
 finally:
     p.kill()
     p.wait()
