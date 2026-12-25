@@ -39,6 +39,14 @@ beschaeftigt() { echo x >> "$W/fragen"; [ "$(wc -l < "$W/fragen")" -le "$BIS" ];
 : > "$W/fragen"; BIS=999 GUT_AB=1 soll "in time beside other work: in time" 0 1 - messen befehl
 source tools/ci/umgebung.sh
 
+# a folder that the build of a cancelled job still fills goes when that gives up; one that stays is not called gone
+sleep() { :; }
+mkdir "$W/out"; rm() { echo x >> "$W/rufe"; [ "$(wc -l < "$W/rufe")" -lt 3 ] || command rm "$@"; }
+soll "a folder filled again and again until the build gives up" 0 3 - ordner_weg "$W/out"
+mkdir "$W/out"; rm() { echo x >> "$W/rufe"; }
+soll "a folder that stays" 1 31 - ordner_weg "$W/out"
+unset -f rm sleep
+
 # what a protocol says: a failed download, and the same words about the system under test
 while IFS=$'\t' read -r erwartet zeile; do
   echo "$zeile" > "$W/zeile"; ist=nein; umgebungsfehler "$W/zeile" > /dev/null && ist=ja

@@ -124,7 +124,7 @@ es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüsse
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
 Suchen, beim Klick und beim Warten immer dasselbe Gerät. Kann ein Controller keine Adressen auflösen, kommt ein solches Gerät nicht von selbst
-wieder. Wer unter fester Adresse kommt, kann sich keine andere Kennung geben.
+wieder. Wer unter fester Adresse kommt, kann sich keine andere Kennung geben; nennt er seine eigene, gilt sein Schlüssel für spätere wechselnde Adressen.
 
 Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
 ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung

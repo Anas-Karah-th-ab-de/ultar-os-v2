@@ -344,6 +344,12 @@ impl Toolbox for BusTools<'_> {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
         };
+        // the device by the name the person uses; none like that: nobody is asked for anything
+        let device = match self.meant_device(call) {
+            Ok(device) => device,
+            Err(refused) => return refused,
+        };
+        let (call, shown) = device.as_ref().map_or((call, call), |d| (&d.call, &d.shown));
         // the badge "Helper" on the app's windows while this step works there
         let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
         if let Err(refused) = self.refused_before_dialog(tool, call) {
@@ -355,7 +361,7 @@ impl Toolbox for BusTools<'_> {
             if self.sofar.vain.load(SeqCst) >= tools::IN_VAIN {
                 return done(false, tools::ASKED_ENOUGH);
             }
-            if let Err(refused) = self.agreed(&subject_of(tool, call), reason) {
+            if let Err(refused) = self.agreed(&subject_of(tool, shown), reason) {
                 return refused;
             }
         }

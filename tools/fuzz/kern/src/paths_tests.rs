@@ -51,7 +51,7 @@ fn a_path_asked_again_reads_nothing() {
         let ask = || {
             let there = fs.lookup(&format!("{DEEP}/datei")).is_some();
             let not = fs.lookup(&format!("/{DEEP}/keine")).is_some();
-            let time = fs.mtime(&format!("{DEEP}/datei")).is_some();
+            let time = fs.times(&format!("{DEEP}/datei")).is_some();
             let link = fs.link_at(&format!("{DEEP}/datei")).is_some();
             (there, not, time, link)
         };
@@ -160,7 +160,7 @@ fn says(fs: &Ext4, path: &str) -> String {
             first,
         )
     });
-    let (link, time, links) = (fs.link_at(path), fs.mtime(path), fs.ino_links(path));
+    let (link, time, links) = (fs.link_at(path), fs.times(path), fs.ino_links(path));
     format!("{node:?} {link:?} {time:?} {links:?}")
 }
 

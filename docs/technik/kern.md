@@ -54,6 +54,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 ## Prozesse, Speicher und Rechenzeit
 
 - `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
+- Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
+  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). `madvise` nimmt nur einen Rat an, den der Kern befolgt, sonst `EINVAL`.
+  Prüfung: `stapeltest`.
 - `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
   unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
@@ -76,13 +79,20 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
+- **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
+  Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste
+  (`proc/robust.rs`). Prüfung: `weckertest`.
 - **Zeiten von Dateien und Ordnern** (`ftime.rs`, `perm/times.rs`, seit 25.12.2026; davor nahm der Kern jede Zeit an und verwarf sie):
   `utimensat`, `futimens`, `futimesat`, `utimes` und `utime` wie unter Linux. ext4 hält sie auf die Nanosekunde im Inode, über das Journal
   (`ext4/times.rs`), exFAT auf 10 ms, FAT auf 2 s (beide in UTC), Speicherbäume bis zum Neustart. Jede Zeit setzt der Besitzer, `file_admin`
   und eine Zelle auf ihren eigenen Einhängungen, „jetzt“ auch, wer schreiben darf; auf einem Laufwerk der Person genügt das für jede Zeit.
-  Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Prüfung: `fdtest zeit`, `tools/fuzz/kern`.
+  Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Endet eine Abbildung, schreibt der Kern nur, was die Datei
+  noch nicht hat: Eine vorher gesetzte Zeit bleibt (`ofile/node.rs`, `ofile/large.rs`). Was gleichzeitig ein `write` schreibt, geht
+  dabei nicht verloren. Prüfung: `fdtest zeit`, `abbildtest`, `grossdatei append`, `tools/fuzz/kern`.
 - Wer eine Datei oder ein Laufwerk als Ganzes schreibt, hält die Sperre der Datenträger nur für ein Stück: 1 MiB, auf Laufwerken, die man
   abziehen kann, 128 oder 256 KiB. Dazwischen kommen alle anderen dran (`fs_turns.rs`, `rawpart.rs`). Prüfung: Tor APPS-FUNKTION, „Formatieren“.
+  Was der Kern selbst in eine Datei der Startpartition schreibt (Protokoll des Selbsttests und des Ferntests), geht in Aufträgen bis
+  64 KiB hinaus, nicht Cluster für Cluster (`Fat::overwrite`). Prüfung: Tor KONSOLE-ZU, langsame Platte.
 - Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
   vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
 - Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
@@ -148,7 +158,6 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 | Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
 | Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
-| Jeder Zugriff auf eine Datei sucht ihren Pfad von der Wurzel an | OFFEN-PLAN 3.33 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 

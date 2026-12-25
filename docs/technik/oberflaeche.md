@@ -43,6 +43,9 @@ nachahmen, bedienen oder mitlesen.
 - Große Schrift, hoher Kontrast, weniger Bewegung und die Doppelklickzeit gelten in jedem Fenster, auch in offenen: `ultar-displayd` sagt
   sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`). Hülle, Sperrbildschirm und Systemdialoge
   folgen ihnen selbst, am Handy mit höchstens einem Viertel größerer Schrift (`ultar-mobile/tests/render_sizes.rs`).
+- Jede Uhr geht nach der Zeitzone der Einstellungen (`ultar_i18n::tz`). Das Abbild hat keine Zonendateien; dafür kennt das System alle
+  Zonen der IANA-Tabelle mit ihrer heutigen Regel (`zones.txt`, Fassung 2026f, neu erzeugen mit `system/core/ultar-i18n/zones.py`). Einen
+  Namen, den es nicht gibt, nimmt der Einstellungsdienst nicht an: Vorher ging die Uhr dann still nach Weltzeit.
 - Eine installierte App ist so alt wie ihr Bau, das System darunter wird erneuert. Was der Compositor später dazulernt, bekommt nur ein
   Programm, dessen Begrüßung sagt, dass es Unbekanntes überliest (`Request::Hello`, Fassung 2 seit 25.12.2026); jedes andere hört nur die
   Ereignisse bis `Event::READ_BY_ALL` und läuft damit wie bisher. Vorher endete eine App aus dem Store von vor dem 24.12.2026 beim Start

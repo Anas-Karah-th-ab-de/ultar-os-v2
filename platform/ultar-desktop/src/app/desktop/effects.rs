@@ -38,6 +38,11 @@ fn quiet_answer(
     call: &Call,
     answer: &Result<Answer, PortError>,
 ) -> bool {
+    if let (Call::Day(year, month, day), Ok(Answer::NotDone) | Err(_)) = (call, answer) {
+        // the sheet that asked says it itself
+        d.svc.more.day_unread = Some((*year, *month, *day));
+        return true;
+    }
     match answer {
         Ok(Answer::WifiSaved(saved)) => d.svc.wifi.set_saved(saved.clone()),
         Ok(Answer::Account(name)) => d.svc.more.account = name.clone(),
@@ -530,5 +535,23 @@ impl DesktopApp {
                 .send(&Request::ShellFocus { surface: p.id })?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_day_nobody_could_read_is_said_in_the_sheet_and_in_no_notice() {
+        let mut d = crate::model::Desktop::new(ultar_i18n::Lang::En);
+        let (day, date) = (Call::Day(2026, 12, 25), (2026, 12, 25));
+        for nothing in [Ok(Answer::NotDone), Err(PortError::Unavailable)] {
+            assert!(quiet_answer(&mut d, &day, &nothing));
+            assert_eq!(d.svc.more.day_unread, Some(date));
+            d.svc.set_day(date, Vec::new());
+            assert_eq!(d.svc.more.day_unread, None, "read now");
+        }
+        assert!(!quiet_answer(&mut d, &day, &Ok(Answer::Day(Vec::new()))));
     }
 }

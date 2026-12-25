@@ -42,7 +42,7 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 | Kabelnetz, WLAN, USB, Ton, Kamera, NVMe | Gerät |
 | Helfer mit lokalem Sprachmodell | Gerät, 24.12.2026 (antwortet, liest eigene Dokumente); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
 | Linux- und Windows-Programme in Zellen, mit Fenster | QEMU, einzelne Programme, 25.12.2026; am Gerät nicht belegt |
-| Android-Programme | QEMU, 25.12.2026: eine Prüf-App mit einem Ersatz für die Laufzeit; mit der echten Laufzeit nicht belegt |
+| Android-Programme | QEMU, 25.12.2026: eine eigene Prüf-App mit der echten Laufzeit; fremde Apps und der Lauf am Gerät stehen aus |
 | Verbund mehrerer Geräte | QEMU mit zwei Installationen, 25.12.2026; zwischen zwei echten Geräten nicht belegt |
 | Verschlüsselte Datensicherung auf ein Laufwerk | QEMU, 25.12.2026 |
 
@@ -65,7 +65,7 @@ Bis zur Freigabe fehlen vor allem:
 ## Was es besonders macht
 
 - **Eigener Kern.** Rund 107 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst rund 1,3 Millionen Zeilen Rust.
-- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 700 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
+- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 800 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
 - **Kleines System.** Das Installationsabbild 0.9.9 ist komprimiert 221 MB groß.
 - **Offene Grenzen.** Was nicht geht, steht in denselben Dokumenten wie das, was geht.
 
@@ -75,7 +75,7 @@ Bis zur Freigabe fehlen vor allem:
 |---|---|
 | Abhängigkeit von einer Person | Der Inhaber ist alleiniger Verantwortlicher; eine Vertretung gibt es nicht |
 | Nur ein Gerätetyp belegt | Andere PCs können starten, sind aber nicht freigegeben |
-| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 130 Fehler, 35 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
+| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 131 Fehler, 35 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
 | Junges Projekt | Dieses Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf |
 | Lizenz von Ultar Office | Die Komponente baut auf ibisOffice (AGPL-3.0) auf; betroffen ist nur diese Komponente |
 

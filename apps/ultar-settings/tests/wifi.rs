@@ -223,8 +223,8 @@ fn s02_a_wrong_password_keeps_the_text_and_says_so_at_the_field() {
 #[test]
 fn a_second_click_on_forget_spares_the_network_that_moved_up() {
     let world = laptop();
-    let known = || Some(vec!["cafe".into(), "home".into(), "office".into()]);
-    world.borrow_mut().system.connect.known = known();
+    let known = vec!["cafe".into(), "home".into(), "office".into()];
+    world.borrow_mut().system.connect.known = Some(known);
     let mut app = open(&world, "wifi");
     let forgotten = |world: &Shared| {
         let all = log(world);
