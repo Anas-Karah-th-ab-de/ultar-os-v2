@@ -1,7 +1,7 @@
 //! The phone lock screen on the bus: it offers `lock.lock`, asks the authentication service
-//! (`auth.users`, `auth.verify`), asks the session service to let the person in and follows who
-//! is in front (`session.state`), and counts the
-//! waiting notifications per app (never their content). It follows the person's look
+//! (`auth.users`, `auth.verify`), asks the session service to let the person in, follows who
+//! is in front (`session.state`) and whose home screen the shell shows (`shell.person`), and
+//! counts the waiting notifications per app (never their content). It follows the person's look
 //! (`settings.changed`), what the start proved (`security.state`, for the line "encrypted")
 //! and whether the mobile network can carry an emergency call (`call.state`); the emergency
 //! call itself carries no number (`call.emergency`).
@@ -15,6 +15,7 @@ use ultar_bus::messages::lock::{Lock, SERVICE};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::session::SessionOutcome;
+use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::messages::{notify, power, session};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 
@@ -35,6 +36,7 @@ pub struct LockLink {
     facts: Option<TypedSubscription<SecurityFacts>>,
     calls: Option<TypedSubscription<CallState>>,
     sessions: Option<TypedSubscription<session::SessionState>>,
+    shell: Option<TypedSubscription<ShellPerson>>,
 }
 
 impl std::fmt::Debug for LockLink {
@@ -70,6 +72,7 @@ impl LockLink {
             facts: client.subscribe().ok(),
             calls: client.subscribe().ok(),
             sessions: client.subscribe().ok(),
+            shell: client.subscribe().ok(),
             client,
         })
     }
@@ -161,6 +164,12 @@ impl LockLink {
     pub fn poll_session(&self) -> Option<Option<String>> {
         let state = self.sessions.as_ref()?.try_recv().ok()??;
         Some(state.user)
+    }
+
+    /// Whose home screen the shell shows, when it said so anew.
+    pub fn poll_shell(&self) -> Option<Option<String>> {
+        let shown = self.shell.as_ref()?.try_recv().ok()??;
+        Some(shown.user)
     }
 
     /// The person whose session ended leaves nothing here: no count of their notifications.

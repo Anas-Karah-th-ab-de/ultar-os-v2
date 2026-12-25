@@ -7,17 +7,17 @@
 //! lock screen); this program only wires them to the compositor, the bus and the views.
 
 use super::lock_bus::LockLink;
+use super::lock_session::Entry;
 use super::shown::Shown;
 use super::{local_now, now_ms, screen_size, zone_offset, Options, ProgramError};
 use crate::click::Click;
 use crate::model::apps;
 use crate::model::Mobile;
 use crate::view::{self, lock::Cover, Built};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::auth::{Outcome, Secret};
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::lock::LockReply;
-use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::IncomingRequest;
 use ultar_i18n::Translator;
 use ultar_lock_core::{LockEffect, LockState, Stage};
@@ -42,13 +42,12 @@ pub struct LockProgram {
     pub state: LockState,
     env: PaintEnv,
     tr: Translator,
-    link: Option<LockLink>,
+    pub(super) link: Option<LockLink>,
     surface: Option<SurfaceId>,
     built: Built,
     waiting: Vec<IncomingRequest>,
-    verify: Option<Receiver<Option<Outcome>>>,
-    /// The session service lets the person in.
-    session: Option<Receiver<Option<SessionOutcome>>>,
+    /// Somebody is coming in: the answers this lock waits for.
+    pub(super) entry: Entry,
     /// The last frame showed a wait after a wrong try (one more frame when it ends).
     wait_shown: bool,
     /// The minute the cover shows.
@@ -114,8 +113,7 @@ impl LockProgram {
             surface: None,
             built: Built::default(),
             waiting: Vec::new(),
-            verify: None,
-            session: None,
+            entry: Entry::default(),
             wait_shown: false,
             minute: 0,
             cover: CoverFacts::default(),
@@ -143,18 +141,7 @@ impl LockProgram {
             self.event(event)?;
         }
         self.bus()?;
-        if let Some(outcome) = self.verify.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.verify = None;
-            let effect = self.state.verified(outcome, now_ms());
-            self.effect(effect)?;
-            self.show()?;
-        }
-        if let Some(outcome) = self.session.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.session = None;
-            let effect = self.state.came(outcome);
-            self.effect(effect)?;
-            self.show()?;
-        }
+        self.follow_answers()?;
         let waiting = self.state.stage == Stage::SignIn && self.state.wait_ms(now_ms()) > 0;
         let minute = now_ms() / 60_000;
         let new_minute = self.state.stage == Stage::Cover && minute != self.minute;
@@ -198,29 +185,6 @@ impl LockProgram {
             self.waiting.extend(requests);
             self.show()?;
         } else if notes && self.state.stage == Stage::Cover {
-            self.show()?;
-        }
-        Ok(())
-    }
-
-    /// `session.state`: whose session this is. When one ended, nothing of that person stays on
-    /// this screen, and whoever comes next signs in.
-    fn follow_session(&mut self) -> Result<(), ProgramError> {
-        while let Some(front) = self.link.as_ref().and_then(LockLink::poll_session) {
-            let Some(left) = self.state.in_front(front.as_deref()) else {
-                continue;
-            };
-            if let Some(link) = self.link.as_mut() {
-                link.forget_notes();
-            }
-            // (somebody may have chosen their name while the apps of the person before ended)
-            let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != left);
-            self.refresh_user();
-            if chosen.is_some() {
-                self.state.user = chosen;
-            }
-            self.state.next_person(&left);
             self.show()?;
         }
         Ok(())
@@ -334,7 +298,7 @@ impl LockProgram {
         self.refresh_user();
     }
 
-    fn refresh_user(&mut self) {
+    pub(super) fn refresh_user(&mut self) {
         if let Some(users) = self.link.as_ref().and_then(LockLink::users) {
             let wanted = self.state.owner.clone();
             self.state.user = users
@@ -393,7 +357,7 @@ impl LockProgram {
         self.show()
     }
 
-    fn effect(&mut self, effect: Option<LockEffect>) -> Result<(), ProgramError> {
+    pub(super) fn effect(&mut self, effect: Option<LockEffect>) -> Result<(), ProgramError> {
         match effect {
             Some(LockEffect::Verify {
                 user,
@@ -406,7 +370,7 @@ impl LockProgram {
                     let outcome = check.and_then(|c| c(user, method, secret));
                     let _ = tx.send(outcome);
                 });
-                self.verify = Some(rx);
+                self.entry.verify = Some(rx);
             }
             Some(LockEffect::Unlock) => {
                 if let Some(surface) = self.surface {
@@ -421,7 +385,7 @@ impl LockProgram {
                 std::thread::spawn(move || {
                     let _ = tx.send(open.and_then(|open| open(user)));
                 });
-                self.session = Some(rx);
+                self.entry.session = Some(rx);
             }
             Some(LockEffect::Layout(index)) => {
                 self.host
@@ -434,7 +398,7 @@ impl LockProgram {
     }
 
     /// Shows the current stage (or removes the surface when hidden).
-    fn show(&mut self) -> Result<(), ProgramError> {
+    pub(super) fn show(&mut self) -> Result<(), ProgramError> {
         self.state.caps_lock = self.host.caps_lock();
         if self.state.stage == Stage::Hidden {
             if let Some(id) = self.surface.take() {

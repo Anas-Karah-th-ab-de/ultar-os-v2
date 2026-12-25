@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::lock::{Lock, LockStatus};
+use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
@@ -574,6 +575,17 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
     assert_eq!(w.lock(), Some(true));
     sessiond.publish(&SessionState::default()).unwrap();
     w.sign_in(&GEHEIM1);
+    w.until("leila's files are there", |_| {
+        session.asked.lock().unwrap().len() == 3
+    });
+    // the shell still shows his home screen: nothing of it is seen before hers is there
+    let start = Instant::now();
+    w.pump(600);
+    let early = start.elapsed() < Duration::from_secs(2);
+    assert!(w.comp.state.locked() || !early, "her own home screen first");
+    let shell = Client::connect(&w.bus, ClientOptions::named("shell")).unwrap();
+    let user = Some("leila".to_owned());
+    shell.publish(&ShellPerson { user }).unwrap();
     w.until("leila is in", |w| !w.comp.state.locked());
     assert_eq!(*session.asked.lock().unwrap(), ["anas", "anas", "leila"]);
 }
