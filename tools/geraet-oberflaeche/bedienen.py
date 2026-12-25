@@ -113,7 +113,7 @@ def knoepfe(bild, breit=4):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift
             x, y = rand.pop(); x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
             for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                 if n in offen: offen.remove(n); rand.append(n)
-        if breit < x1 - x0 < 200 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
+        if breit < x1 - x0 < 200 and 1 < y1 - y0 < 9: yield x0 * 8 - 4, y0 * 8, x1 * 8 + 12, y1 * 8 + 12   # mit etwas Rand
 def raender(bild):   # Knöpfe mit Rand: zwei gleich lange waagerechte Linien 28 bis 40 Punkte untereinander; der Rand verdirbt tesseract die Schrift darin
     from PIL import ImageChops
     g = ImageChops.lighter(ImageChops.lighter(*bild.split()[:2]), bild.split()[2]).point([int(v > 80) for v in range(256)]).tobytes(); w = bild.width
@@ -144,7 +144,8 @@ UMLAUT = str.maketrans("äöüß", "aous")   # so liest sie tesseract
 def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
     ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.75 if p != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
     for x, y, b, h, t in zl:
-        idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(norm(t[i]) for i in idx)
+        idx = [i for i, c in enumerate(t) if c.isalnum() and t[max(0, i - 1):i + 1] != "ii"]   # „ii“ liest tesseract gern für „ü“
+        n = "".join("u" if t[i:i + 2] == "ii" else norm(t[i]) for i in idx)
         if ganz and (abs(len(n) - len(p)) > len(p) // 6 if grob else n != p): continue
         a = n.find(p) if p else -1
         if grob and a < 0 and len(p) >= 4:

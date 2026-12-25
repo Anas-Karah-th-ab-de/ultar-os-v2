@@ -211,7 +211,9 @@ impl Host {
             audio: false,
             dual: false,
         });
-        d.rssi = s.rssi.or(d.rssi);
+        // the signal as the device was found: it changes with every packet, and the lists sorted
+        // by it would change places under the pointer
+        d.rssi = d.rssi.or(s.rssi);
         if !s.le {
             d.class = s.class;
         }
