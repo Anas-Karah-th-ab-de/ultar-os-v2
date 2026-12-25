@@ -5,8 +5,7 @@
 // Two processes take turns: one outside, one in a cell whose root the folder is. Both draw the same row of numbers, so
 // each knows what the other one did. After every step each of them asks for every name in every folder - kind, mode,
 // owner, links, content, and that nothing is where nothing was put - and compares the list of the folder. With `knapp`
-// a third process uses up the memory of the machine half way, and the kernel drops what it kept (not on a device in
-// use).
+// the memory of the machine is used up half way, and the kernel drops what it kept (not on a device in use).
 #define _GNU_SOURCE
 #include "fdtest.h"
 #include <dirent.h>
@@ -169,9 +168,11 @@ static void change(int mine) {
         if (x) node[x].mode = mode, node[x].uid = uid, node[x].gid = gid;
         if (mine) got = answer(chown(p, uid, gid)), got = got ? got : answer(chmod(p, mode));
     }
-    if (!mine || got == want) return;
-    errno = got;
-    wrong(what < 5 ? "making it" : what < 9 ? "renaming or linking" : what < 11 ? "removing it" : "mode and owner", p);
+    if (!mine || got == want || bad++ > 5) return;
+    const char *done = what < 5 ? "made" : what < 8 ? "renamed" : what < 9 ? "linked" : what < 11 ? "removed" : "given";
+    printf("FEHLER %s, step %d: %s %s", me, now, p, done);
+    printf(" (%s): %s", what > 4 && what < 9 ? q : "-", strerror(got));
+    printf(", not %s\n", strerror(want));
 }
 
 static void look_at(int folder, int name, ino_t *ino) {
@@ -232,25 +233,39 @@ static long kept(void) {
     return at ? atol(at + 7) : -1;
 }
 
-// uses up the memory of the machine until the kernel drops what it kept, or ends the one who does it
+static int in_the_system_group(void) {
+    int fd = open("/sys/fs/cgroup/system/cgroup.procs", O_WRONLY), ok = fd >= 0 && write(fd, "0", 1) == 1;
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
+// touches `mib` MiB, a piece at a time, or stops when the kernel keeps fewer than `least` names
+static void hold(long mib, long least) {
+    const size_t piece = 1 << 20;
+    char *p = mmap(NULL, (size_t)mib * piece, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) _exit(2);
+    for (long k = 0; k < mib; k++) {
+        for (size_t i = 0; i < piece; i += 4096) p[(size_t)k * piece + i] = 1;
+        if (kept() < least) _exit(0);
+    }
+}
+
+// Uses up the memory of the machine until the kernel drops what it kept. Who does it belongs to the system's group and
+// is not ended; should that not be enough, the largest of the session is, which only waits for that here.
 static void press(void) {
-    const size_t piece = 8 << 20;
     long before = kept();
     int st = -1;
-    pid_t c = fork();
-    if (c == 0) {
-        for (;;) {
-            char *p = mmap(NULL, piece, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (p == MAP_FAILED) _exit(1);
-            for (size_t i = 0; i < piece; i += 4096) p[i] = 1;
-            if (kept() < before / 2) _exit(0);
-        }
-    }
-    waitpid(c, &st, 0);
+    pid_t largest = fork(), eater;
+    if (largest == 0) hold(96, 0), pause(), _exit(0);
+    usleep(300000);
+    eater = fork();
+    if (eater == 0) hold(in_the_system_group() ? 32 << 10 : 0, before / 2), _exit(1);
+    waitpid(eater, &st, 0);
+    kill(largest, SIGKILL), waitpid(largest, NULL, 0);
     long after = kept();
     char text[96];
     snprintf(text, sizeof text, "memory is short: the names the kernel keeps go (%ld, then %ld)", before, after);
-    check(before > 20 && after < before / 2 && (st == 0 || (WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL)), text);
+    check(before > 20 && after < before / 2 && st == 0, text);
 }
 
 static int turns(int second, int in_fd, int out_fd, int pressure) {
