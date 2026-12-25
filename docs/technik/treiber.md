@@ -27,6 +27,7 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
+Ein USB-Hub, der hängt, wird nach sechs Sekunden aufgegeben und nur noch ab und zu gefragt; so lange steht der erste Prozessor.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
 ## Einen Treiber aus dem Kern nehmen

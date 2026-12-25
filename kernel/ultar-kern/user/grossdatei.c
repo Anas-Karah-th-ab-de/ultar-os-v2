@@ -16,12 +16,16 @@
 //                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
 //   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
+//   grossdatei warten <dir>   one thread stores 48 MiB with one fsync, not on the first processor, another one computes
+//                             there: it comes into the kernel at the next tick and waits until the fsync is over
+//                             (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET <seconds>"
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -509,6 +513,34 @@ static int do_tight(const char *path) {
   return !ok;
 }
 
+static volatile int computing;
+static void *compute(void *no) {
+  while (!computing) usleep(2000);
+  for (;;) computing++;
+  return no;
+}
+// whether this thread is on the first processor: 50 ms of work show there
+static int on_first(void) {
+  long was = number_in("/proc/stat", "cpu0 "), end = ms_now() + 50;
+  while (ms_now() < end);
+  return number_in("/proc/stat", "cpu0 ") - was >= 3;
+}
+static int do_wait(const char *path) {
+  pthread_t t;
+  int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644), first = 1;
+  for (int i = 0; i < 48; i++) fill(i), first &= write(fd, buf, MB) == MB;
+  if (!first || pthread_create(&t, 0, compute, 0)) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
+  for (int i = 0; i < 300 && (first = on_first()); i++) usleep(3000);
+  if (first) return printf("GROSSDATEI: FEHLER never on another processor\n"), 1;
+  // the other thread gets the first processor, this one keeps its own
+  computing = 1;
+  for (long end = ms_now() + 50; ms_now() < end;);
+  long from = ms_now();
+  int ok = fsync(fd) == 0;
+  printf("GROSSDATEI: %s %ld\n", ok ? "GEWARTET" : "FEHLER fsync nach", (ms_now() - from) / 1000);
+  return !ok;
+}
+
 static int do_anew(const char *path) {
   int ok = line(size_of(-1, path) > BASE, "a file larger than memory may hold is there");
   int fd = open(path, O_WRONLY | O_TRUNC);
@@ -520,7 +552,7 @@ static int do_anew(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -532,6 +564,7 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "knapp") == 0) return do_tight(path);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
+  if (strcmp(argv[1], "warten") == 0) return do_wait(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);
