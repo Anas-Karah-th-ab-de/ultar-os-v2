@@ -246,7 +246,10 @@ pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)
             to,
         };
         if blanks.contains(&i) {
-            out.push(Mark { to: from, ..mark(" ", TOLD) });
+            out.push(Mark {
+                to: from,
+                ..mark(" ", TOLD)
+            });
         }
         out.push(match shape {
             Shape::Digit => match digits.next() {
@@ -380,7 +383,10 @@ mod tests {
         let read = [("٥", 0), ("١", 1), ("٢", 3), ("٣", 4), ("٤", 5)];
         assert_eq!(told_as("dd ddd", &read), "٥١ ٢٣٤");
         // beside a sign there is none
-        assert_eq!(told_as("dd. dd", &[("٥", 0), ("١", 1), ("٢", 4), ("٣", 5)]), "٥١.٢٣");
+        assert_eq!(
+            told_as("dd. dd", &[("٥", 0), ("١", 1), ("٢", 4), ("٣", 5)]),
+            "٥١.٢٣"
+        );
     }
 
     #[test]

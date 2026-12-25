@@ -5,29 +5,37 @@
 des Abbilds, dazu der echte Kontoserver `ultraos-server` mit dem Relais (OFFEN-PLAN 11.16; Aufbau und Grenzen:
 `docs/archiv/integration/ultar-mesh.md`).
 
-## 25.12.2026 · Linux 7.3, 16 Kerne, root · 17 von 17
+## 25.12.2026 · Linux 7.3, 16 Kerne, root · 20 von 20 (Stand 5bf4253ea, unter Last anderer Prüfungen)
 
 ```
 entdeckung     OK     Heimnetz per Rundruf, geraet5 über das Relais, je einmal gekoppelt
-grundlauf      OK     3826 ms – geraet2:51 geraet3:48 geraet5:21
+grundlauf      OK     9699 ms – geraet2:44 geraet3:50 geraet5:26
 steuern        OK     ohne Recht abgewiesen, mit Recht führt geraet5 (anderes Netz) es aus
 kopplung       OK     falscher Code abgewiesen, richtiger gekoppelt, 300 000 Bytes unverändert angekommen
-absturz        OK     15067 ms – geraet2:13 geraet3:33 geraet5:74
-trennung       OK     8586 ms – geraet2:43 geraet3:43 geraet5:34
-relais_weg     OK     3671 ms – geraet2:57 geraet3:58 geraet5:5
-stoerung       OK     8466 ms – geraet2:67 geraet3:16 geraet5:37
-ausschalten    OK     5111 ms – geraet2:8 geraet3:79 geraet5:33
+absturz        OK     20543 ms – geraet2:7 geraet3:20 geraet5:93
+trennung       OK     12756 ms – geraet2:39 geraet3:44 geraet5:37
+relais_weg     OK     10445 ms – geraet2:57 geraet3:60 geraet5:3
+stoerung       OK     20208 ms – geraet2:64 geraet3:7 geraet5:49
+ausschalten    OK     10307 ms – geraet2:11 geraet3:75 geraet5:34
 aus_unsichtbar OK     geraet2 ist weg, sein Port ist zu
-totalausfall   OK     5895 ms – geraet2:15 geraet3:25 geraet5:14 hier:66
+totalausfall   OK     12399 ms – geraet2:10 geraet3:15 geraet5:9 hier:86
+neustarts      OK     zwölfmal waren alle drei von selbst wieder gekoppelt
 entkoppelt     OK     nichts kommt mehr an
 rateschutz     OK     nach fünf falschen gilt auch der richtige Code nicht mehr
 fremdkonto     OK     ein fremdes Konto trägt den Schlüssel nicht ein, auch nicht mit abgeschriebener Beglaubigung (403)
 ohne_konto     OK     ohne gültige Marke keine Geräteliste (401)
-e2e            OK     am Relais 478344 Bytes gesehen, 0 Treffer; Protokoll und Datenbank kennen weder Inhalt noch Namen (Gegenprobe im Klartext: 1)
-bench          OK     24 Aufgaben: allein 4366 ms, im Verbund 2365 ms, 184 % – geraet2:8 geraet3:8 geraet5:8
-== 17 bestanden, 0 fehlgeschlagen; Server: {"rahmen":265,"verbindungen":4,"verworfen":1}
+e2e            OK     am Relais 478411 Bytes gesehen, 0 Treffer; Protokoll und Datenbank kennen weder Inhalt noch Namen (Gegenprobe im Klartext: 1)
+bench          OK     24 Aufgaben: allein 7084 ms, im Verbund 4883 ms, 145 % – geraet2:9 geraet3:9 geraet5:6
+unterwegs      OK     nach 33 s über das Relais erreicht, daheim nach 0 s wieder direkt
+stille         OK     alle 4 blieben am Relais, alle sind gekoppelt
 VERBUND-CHAOS: ALLES OK
 ```
+
+Auf dem ruhigen Rechner rechnet der Verbund die 24 Aufgaben mit 184 bis 210 % der Leistung des einen Geräts.
+Gegenprobe zu „stille“: mit einem Verbund, der sich am Relais nicht von selbst meldet, trennte der Server in den zwei
+Minuten zwei Geräte („2 neue Anmeldungen“), 19 von 20.
+
+Am selben Tag zuvor: 17 von 17 dreimal; danach kamen `neustarts`, `unterwegs` und `stille` dazu.
 
 Dazu 24 Neustarts von drei Geräten nacheinander: jedes Mal waren alle wieder verbunden und gekoppelt (68 bis
 1401 ms). Der Lauf davor fand einen Fehler, der jedes Paar mit Konto traf: Nach einem Neustart blieb ein gekoppeltes

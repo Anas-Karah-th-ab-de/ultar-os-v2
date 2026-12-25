@@ -217,6 +217,24 @@ stuecke = ["kern-panik"]
 rot = 'FAIL  series: the third stop stays down'
 
 [[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the first core stays on the stack of the firmware, which has no guard page"
+datei = "kernel/ultar-kern/src/main.rs"
+alt = 'unsafe { arch::continue_on(top, weiter, alloc::boxed::Box::leak(alloc::boxed::Box::new(boot))) }'
+neu = 'let _ = top; weiter(alloc::boxed::Box::leak(alloc::boxed::Box::new(boot)))'
+stuecke = ["kern-panik"]
+rot = 'FAIL  scheduler stack of the first core: the guard page catches it'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "a system call that stores a large file on a slow disk lets the watchdog run out"
+datei = "kernel/ultar-kern/src/wachhund.rs"
+alt = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {'
+neu = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) && now == 0 {'
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
+
+[[probe]]
 tor = ["FERNTEST-ENDE"]
 fehler = "a hanging kernel does not end the remote test"
 datei = "kernel/ultar-kern/src/ferntest.rs"

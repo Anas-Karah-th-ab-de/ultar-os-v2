@@ -127,9 +127,9 @@ impl ImagesApp {
 
     /// The box between two points of the window, on the picture.
     fn box_between(&mut self, a: Point, b: Point) -> Option<Corners> {
-        let (left, right) = (a.x.min(b.x), a.x.max(b.x));
-        let (top, bottom) = (a.y.min(b.y), a.y.max(b.y));
-        let corners = [(left, top), (right, top), (right, bottom), (left, bottom)];
+        let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
+        let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
         let mut on = corners.map(|_| (0.0, 0.0));
         for (to, (x, y)) in on.iter_mut().zip(corners) {
             *to = self.picture_at(Point::new(x, y))?;

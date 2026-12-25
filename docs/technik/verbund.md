@@ -42,7 +42,8 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 |---|---|
 | Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
 | Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
-| Fünf Geräte mit Abstürzen, gezogenen Kabeln und gestörten Leitungen | Linux, 25.12.2026 (18 von 18 Schritten); zwei neue Schritte noch nicht gelaufen (OFFEN-PLAN 11.16) |
+| Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
+| Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
 | Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2) |
 | Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |

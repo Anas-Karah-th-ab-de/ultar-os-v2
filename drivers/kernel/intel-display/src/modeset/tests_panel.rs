@@ -16,6 +16,7 @@ struct Notebook {
     phy: Shared<Phy>,
 }
 
+#[cfg(test)]
 impl Notebook {
     /// A panel of eDP 1.4 on port A: it names no highest rate, but lists 1.62, 2.16 and 2.43 Gbit/s, on two lanes.
     fn new() -> Notebook {

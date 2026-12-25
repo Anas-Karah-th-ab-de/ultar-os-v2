@@ -219,7 +219,8 @@ impl File {
         // (Art 0: f32)
         self.tensors.extend(0u32.to_le_bytes());
         self.tensors.extend((self.data.len() as u64).to_le_bytes());
-        self.data.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        self.data
+            .extend(values.iter().flat_map(|v| v.to_le_bytes()));
     }
 
     fn bytes(self) -> Vec<u8> {

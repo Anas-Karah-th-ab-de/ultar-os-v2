@@ -59,6 +59,9 @@ fn counted(dev: &mut dyn BlockDev, disk: usize, kind: Kind, bytes: usize, io: im
     let r = io(dev);
     let took = crate::arch::rdtsc().wrapping_sub(from);
     let i = kind as usize;
+    if r.is_ok() {
+        crate::wachhund::works();
+    }
     if r.is_ok() && matches!(kind, Kind::Read | Kind::Write) {
         crate::acct::disk(i, bytes as u64);
     }

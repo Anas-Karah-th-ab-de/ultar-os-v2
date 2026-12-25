@@ -33,7 +33,12 @@ fn scanned(pages: usize) -> Vec<u8> {
 
 /// What the service would read on such a page (the picture has 200 dots per inch: 1111×833).
 fn receipt(words: [&str; 4]) -> Vec<TextLine> {
-    let places = [(111, 111, 278), (667, 111, 222), (111, 222, 167), (667, 222, 167)];
+    let places = [
+        (111, 111, 278),
+        (667, 111, 222),
+        (111, 222, 167),
+        (667, 222, 167),
+    ];
     let line = |(text, (x, y, w)): (&str, (u32, u32, u32))| TextLine {
         text: text.to_owned(),
         x,
@@ -77,13 +82,23 @@ fn a_scanned_document_is_read_searched_copied_and_saved() {
     let (mut app, path) = opened("text-scan", &original, Lang::De, read);
     press_button(&mut app, "pdf.text");
     assert!(says(&mut app, "pdf.text.picture"));
-    assert!(!can_press(&mut app, "pdf.text.copy"), "there is nothing to copy");
+    assert!(
+        !can_press(&mut app, "pdf.text.copy"),
+        "there is nothing to copy"
+    );
     picture(&mut app, "text-bar-scan-de");
     press_button(&mut app, "pdf.text.scan");
     assert!(pump_until(&mut app, LIMIT, |a| !a.editing_busy()));
     assert_eq!(app.edit_status(), Some("pdf.text.found"));
-    assert_eq!(calls.load(Ordering::SeqCst), 2, "the empty page is not asked for");
-    assert!(pump_until(&mut app, LIMIT, |a| a.doc.text(0).is_some_and(|t| !t.is_empty())));
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        2,
+        "the empty page is not asked for"
+    );
+    assert!(pump_until(&mut app, LIMIT, |a| a
+        .doc
+        .text(0)
+        .is_some_and(|t| !t.is_empty())));
     // (the bar notices that the page has text now)
     app.poll().expect("poll");
     press_button(&mut app, "pdf.text.copy");
@@ -96,12 +111,19 @@ fn a_scanned_document_is_read_searched_copied_and_saved() {
     // it can be searched on both pages
     ctrl(&mut app, 'f');
     type_text(&mut app, "4711");
-    assert!(pump_until(&mut app, LIMIT, |a| a.hits().len() == 2), "{:?}", app.hits());
+    assert!(
+        pump_until(&mut app, LIMIT, |a| a.hits().len() == 2),
+        "{:?}",
+        app.hits()
+    );
     assert!(app.unsaved(), "the text is not in the file yet");
     press_button(&mut app, "pdf.edit.save");
     assert!(pump_until(&mut app, LIMIT, |a| !a.unsaved()));
     let saved = std::fs::read(&path).expect("file");
-    assert!(saved.starts_with(&original), "one update at the end of the file");
+    assert!(
+        saved.starts_with(&original),
+        "one update at the end of the file"
+    );
     let doc = PdfDoc::open(saved).expect("opens");
     let lines: Vec<String> = doc.page_lines(1).into_iter().map(|l| l.text).collect();
     assert_eq!(lines, ["Rechnung 4711 Betrag", "Tee 3,50"]);

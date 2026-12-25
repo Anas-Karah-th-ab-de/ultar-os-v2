@@ -309,6 +309,19 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         }
         apic::start_aps(boot.rsdp, tramp);
     }
+    let Some(top) = apic::sched_stack() else {
+        kprintln!("[smp] {}", msg::NO_FIRST_STACK);
+        ferntest::vor_halt();
+        arch::halt_forever();
+    };
+    // SAFETY: a new stack that lives for ever; `boot` moves to the heap, nothing else is taken along.
+    unsafe { arch::continue_on(top, weiter, alloc::boxed::Box::leak(alloc::boxed::Box::new(boot))) }
+}
+
+/// The start goes on here on a stack of the first core's own with a guard page below it, like those of the other
+/// cores: its scheduler loop never leaves it (until 25.12.2026 it stayed on the firmware's stack, N-35).
+extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
+    let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
@@ -340,7 +353,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, &boot, &devs);
+        iommu::init(boot.rsdp, boot, &devs);
     }
     driver::bind_all(devs);
     pcie::start();
@@ -394,6 +407,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let installiert = bootslot::rescue()
         || (!install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()));
     start::set_installed(installiert);
+    // the start itself may have gone deep; from here on what the scheduler loop needs is watched (`proc.rs`)
+    let _ = apic::sched_stack_deep();
     // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
     // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer.
     if install::startmedium_ist_installer() {

@@ -6,13 +6,13 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::settings::SettingValue;
 use ultar_desktop::model::history::Record;
 use ultar_desktop::model::search::Hit;
 use ultar_desktop::model::{Open, StartView};
 use ultar_desktop::shell::{Effect, Opening, Outcome};
 use ultar_desktop::view::start_parts::item;
 use ultar_desktop::view::Target;
-use ultar_bus::messages::settings::SettingValue;
 use ultar_i18n::Lang;
 use ultar_ui::event::ActionKind;
 use ultar_ui::tokens::ThemeKind;
@@ -175,13 +175,27 @@ fn an_app_that_shows_its_first_window_goes_into_recent() {
     };
     let (editor, files, phone) = ("org.ultar.editor", "org.ultar.files", "org.ultar.phone");
     h.shell.d.overview.history.clear();
-    h.shell.d.overview.follow("apps.autostart", &SettingValue::List(vec!["phone".into()]));
+    h.shell
+        .d
+        .overview
+        .follow("apps.autostart", &SettingValue::List(vec!["phone".into()]));
     assert_eq!(show(&mut h, &[]), (vec![], false));
-    assert_eq!(show(&mut h, &[phone, files]), (vec![], false), "with the session");
+    assert_eq!(
+        show(&mut h, &[phone, files]),
+        (vec![], false),
+        "with the session"
+    );
     let known = (vec![editor.to_owned()], true);
-    assert_eq!(show(&mut h, &[phone, files, editor, "org.unknown.x"]), known);
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, "org.unknown.x"]),
+        known
+    );
     let again = (vec![editor.to_owned()], false);
-    assert_eq!(show(&mut h, &[phone, files, editor, editor]), again, "a further window");
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, editor]),
+        again,
+        "a further window"
+    );
     // the phone again, by the person now
     show(&mut h, &[editor]);
     let both = (vec![phone.to_owned(), editor.to_owned()], true);

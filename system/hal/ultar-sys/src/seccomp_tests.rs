@@ -441,10 +441,17 @@ fn who_only_computes_opens_nothing_and_starts_nothing() {
         }
         let sum = std::thread::spawn(|| (1..=10u64).sum::<u64>());
         Some((
-            std::fs::read("/proc/self/status").map_err(|e| e.kind()).err(),
+            std::fs::read("/proc/self/status")
+                .map_err(|e| e.kind())
+                .err(),
             std::fs::write(&made, "x").map_err(|e| e.kind()).err(),
-            std::net::UdpSocket::bind("127.0.0.1:0").map_err(|e| e.kind()).err(),
-            std::process::Command::new("true").status().map_err(|e| e.kind()).err(),
+            std::net::UdpSocket::bind("127.0.0.1:0")
+                .map_err(|e| e.kind())
+                .err(),
+            std::process::Command::new("true")
+                .status()
+                .map_err(|e| e.kind())
+                .err(),
             sum.join().ok(),
         ))
     });
