@@ -218,11 +218,20 @@ fn maus_pos(u: f32, v: f32) -> Result<Vec<[u8; 24]>, String> {
 }
 
 pub(crate) fn ev_tippen(u: f32, v: f32) -> Result<(), String> {
+    ev_klick(u, v, 0x110)
+}
+
+/// A click of the other mouse button: menus.
+pub(crate) fn ev_rechtsklick(u: f32, v: f32) -> Result<(), String> {
+    ev_klick(u, v, 0x111)
+}
+
+fn ev_klick(u: f32, v: f32, knopf: u16) -> Result<(), String> {
     let mut e = maus_pos(u, v)?;
-    e.extend([ev(1, 0x110, 1), SYN]);
+    e.extend([ev(1, knopf, 1), SYN]);
     schreibe(MAUS, &e)?;
     std::thread::sleep(Duration::from_millis(60));
-    schreibe(MAUS, &[ev(1, 0x110, 0), SYN])
+    schreibe(MAUS, &[ev(1, knopf, 0), SYN])
 }
 
 pub(crate) fn ev_wischen(a: (f32, f32), b: (f32, f32), ms: u64) -> Result<(), String> {

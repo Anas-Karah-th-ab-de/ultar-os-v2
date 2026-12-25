@@ -263,6 +263,7 @@ fn hilfe() -> String {
      Gerät steuern (nur mit Einstellungen › Freigabe › Fernsteuerung, sharing.remote_control):\n\
      \x20 bildschirm       Bildschirmfoto → immer /tmp/bildschirm.png, Antwort „PFAD BREITExHÖHE“\n\
      \x20 tippen X Y       tippen (Bildpunkte des Fotos oder Anteile 0.0–1.0)\n\
+     \x20 rechtsklick X Y  andere Maustaste (Menüs)\n\
      \x20 wischen X1 Y1 X2 Y2 [ms]\n\
      \x20 rollen X Y N [W]  Mausrad bei X Y: N Schritte nach unten (negativ: oben), W waagerecht\n\
      \x20 text \"…\"         Text eingeben, auch Arabisch (Belegungen der Oberfläche)\n\
@@ -278,12 +279,13 @@ fn hilfe() -> String {
         .into()
 }
 
-const WERKZEUGE: [&str; 16] = [
+const WERKZEUGE: [&str; 17] = [
     "kernlog",
     "info",
     "ultar-hilfe",
     "bildschirm",
     "tippen",
+    "rechtsklick",
     "wischen",
     "text",
     "taste",
