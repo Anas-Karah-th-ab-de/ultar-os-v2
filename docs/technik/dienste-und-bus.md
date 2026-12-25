@@ -50,6 +50,18 @@ bereitgestellt hat. Ein Dienst mit eigenen Daten je Person hält sie in `people/
 folgt `session.state` und hört `account.removed`. Ein Test in `ultar-busd` (`policy_people_tests`) hält das fest.
 Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 25.12.2026 (anlegen, wechseln, getrennte Dateien).
 
+## Namen auflösen
+
+`ultar-netd` schreibt die Server nach `/run/ultar/net/resolv.conf`, höchstens drei, bei jeder Änderung neu:
+
+1. die Server des VPN,
+2. die Server des Netzes, das gerade das Internet trägt, auch wenn es ein öffentliches ist,
+3. die der übrigen Netze als Rückfall: vertraute vor getakteten, öffentliche zuletzt, darin nach der Metrik.
+
+Die IPv6-Server eines Netzes stehen bei seinen IPv4-Servern. Ein Netz „nur für eigene Geräte“ nennt keine. Dieselbe Reihenfolge gilt für den
+eigenen Namensdienst des Geräts und für die Geräte an seinem Hotspot. Eine App, die nur bestimmte Netze benutzen darf, fragt das erste davon.
+Beleg: Prüfprogramm des Dienstes (`service_names_tests.rs`), Linux, 25.12.2026; Gerät offen.
+
 ## Einen Dienst anlegen
 
 1. Crate unter `system/services/ultar-<name>` mit dem Gerüst `ultar-svckit`.

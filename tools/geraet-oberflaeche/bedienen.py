@@ -5,14 +5,17 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
 Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweite; „ziel b“ wechselt hin, jeder Abschnitt beginnt bei „a“.
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
+  ==! stick Titel        ein Abschnitt, der nur läuft, wenn man ihn nennt, etwa weil er etwas löscht
   root <befehl>          als root, Ausgabe ins Protokoll; `root! <befehl>` verlangt Rückgabe 0; `root? <regex> :: <befehl>` verlangt eine passende Ausgabe
   app <name> [uri]       ulaunch start (als root); hat schon ein Fenster die Tastatur, bleibt das neue dahinter, dann:
   oeffne <uri|app:name>  wie ein Klick der Person, das Fenster kommt nach vorn: `oeffne settings://sharing/developer`, `oeffne app:editor`
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben, #-1: den letzten) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
                          `klick <text> >0.96` auf der Höhe des Textes bei 96 % der Bildschirmbreite (der Schalter am Ende seiner Zeile)
+                         `klick <text> ~<name>` von mehreren Funden den, der einem `ort` am nächsten liegt (der Knopf auf der Karte mit diesem Namen)
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
+  ziehe <text> => <text> [:: ms]   mit gedrückter Taste vom ersten Text zum zweiten (800 ms), beide wie bei `klick` (#n, ~name, @dx,dy, >0.96)
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
@@ -174,14 +177,21 @@ def warte(phrase, s=15, weg=False):
         if not frei and time.time() - t > 4: bef("rollen 0.5 0.002 0"); frei = True   # der Zeiger steht vom letzten Klick vielleicht darauf
         if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
-def klick(arg, art="links"):
-    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
+def punkt(arg):   # wo der n-te Fund steht, in Anteilen des Bildschirms
+    m = re.match(r"(.*?)(?: #(-?\d+)| ~\w+)?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
     f = warte(ph, 12)
+    if k := re.search(r" ~(\w+)", arg[len(ph):]):
+        if k[1] + "y" not in MERK: raise Fehler(f"kein ort {k[1]}")
+        x, y = (float(MERK[k[1] + a]) for a in "xy"); f = sorted(f, key=lambda o: (abs(o[1] - y) // 8, abs(o[0] - x)))
     n = len(f) + 1 + n if n < 0 else n
     if not 0 < n <= len(f): raise Fehler(f"„{ph}“ nur {len(f)}-mal da, gesucht #{n}")
     if not GR[0]: foto(None)
-    u, v = float(m[5]) if m[5] else (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
-    stelle(u, v, art)
+    return float(m[5]) if m[5] else (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
+def klick(arg, art="links"): stelle(*punkt(arg), art)
+def ziehe(r):
+    if " => " in r:
+        r, _, ms = r.partition(" :: "); a, _, b = r.partition(" => "); a, b = punkt(a), punkt(b); r = "%.5f %.5f %.5f %.5f " % (*a, *b) + (ms or "800")
+    bef("wischen " + r); time.sleep(0.4)
 def stelle(u, v, art="links"):
     c = f"tippen {u:.5f} {v:.5f}"
     if art == "rechts": c = f"rechtsklick {u:.5f} {v:.5f}"
@@ -278,10 +288,10 @@ def lauf(datei, marken):
     for z in open(datei, encoding="utf-8"):
         z = z.rstrip("\n")
         if not z.strip() or z.lstrip().startswith("#"): continue
-        if z.startswith("== "):
-            ab = z[3:].split()[0]; aktiv = not marken or ab in marken
+        if k := re.match("==(!?) (.*)", z):
+            ab = k[2].split()[0]; aktiv = ab in marken or not marken and not k[1]
             if aktiv:
-                erg.setdefault(ab, "OK"); sag(f"\n== {z[3:]}  [{time.strftime('%H:%M:%S')}]")
+                erg.setdefault(ab, "OK"); sag(f"\n== {k[2]}  [{time.strftime('%H:%M:%S')}]")
                 for g in sorted(ZIELE, reverse=True):
                     ziel(g)
                     try: neu()
@@ -313,7 +323,7 @@ def lauf(datei, marken):
                 t, _, s = r.partition(" :: "); f = warte(t, float(s or 15), w == "weg"); sag(f"   {w} {t}: ja" + (f" ({f[0][2][:60]})" if f else ""))
             elif w in ("klick", "doppelklick", "rechts"): klick(r, {"klick": "links", "doppelklick": "doppel", "rechts": "rechts"}[w]); sag(f"   {w} {r}")
             elif w == "tippe": stelle(*(float(x) for x in r.split()))
-            elif w == "ziehe": bef("wischen " + r)
+            elif w == "ziehe": ziehe(r); sag(f"   ziehe {r}")
             elif w == "rolle": bef("rollen " + r); time.sleep(0.4)
             elif w == "taste": bef("taste " + r); time.sleep(0.35); sag(f"   taste {r}")
             elif w == "text": bef("text " + r); time.sleep(0.25); sag(f"   text {r}")

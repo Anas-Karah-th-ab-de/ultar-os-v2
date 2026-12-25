@@ -8,6 +8,7 @@
 //! the code is written for this service. The firmware files are Intel's (linux-firmware,
 //! `intel/ibt-<cnvi>-<cnvr>.sfi` and `.ddc`) and are only passed on.
 
+use crate::runner::{Wait, Waker};
 use crate::stack::hci;
 use std::time::{Duration, Instant};
 
@@ -389,6 +390,10 @@ impl crate::runner::Transport for WithFirmware {
     fn read(&mut self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
         self.prepare();
         self.inner.read(timeout)
+    }
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        self.prepare();
+        self.inner.read_or_wake(timeout, waker)
     }
     fn write(&mut self, packet: &[u8]) -> std::io::Result<()> {
         self.prepare();

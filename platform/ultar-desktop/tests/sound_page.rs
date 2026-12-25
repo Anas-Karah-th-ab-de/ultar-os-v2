@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::{AudioState, MicState};
+use ultar_bus::messages::audio::{AudioState, DeviceKind, DeviceName, MicState, Output};
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::{Open, QuickPage};
 use ultar_desktop::shell::{Effect, Outcome};
@@ -35,7 +35,7 @@ fn sound(h: &mut Harness) {
         present: true,
         volume_percent: 40,
         muted: false,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         output_id: Some("hw0".into()),
         has_volume: true,
     });
@@ -60,6 +60,45 @@ fn the_sound_page_shows_each_state_in_words() {
     h.shell.d.svc.audio.as_mut().unwrap().present = false;
     h.apply(Outcome::surfaces());
     assert!(has_text(&mut h, "desk.reason.no_audio_device"));
+}
+
+/// A device goes by the name it gives itself, one without by who made it and what it is; two
+/// that read the same are told apart (OFFEN-PLAN 4.24).
+#[test]
+fn the_outputs_go_by_their_names() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Dark);
+    sound(&mut h);
+    let tv = DeviceName {
+        kind: DeviceKind::Hdmi,
+        ..DeviceName::called("LG TV")
+    };
+    let made = DeviceName {
+        maker: "Logitech".into(),
+        ..DeviceName::from(DeviceKind::UsbHeadset)
+    };
+    let second = DeviceName {
+        number: 2,
+        ..made.clone()
+    };
+    let speakers = DeviceName::from(DeviceKind::Speakers);
+    let named = [
+        ("hw0", speakers),
+        ("bild", tv),
+        ("usb-1", made),
+        ("usb-2", second),
+    ];
+    let outputs = named.map(|(id, name)| Output {
+        id: id.into(),
+        name,
+        active: id == "hw0",
+    });
+    let tr = h.shell.tr.clone();
+    h.shell.d.svc.outputs_said(outputs.to_vec(), &tr);
+    h.apply(Outcome::surfaces());
+    for name in ["Lautsprecher", "HDMI: LG TV", "Logitech USB-Headset 2"] {
+        assert!(says(&mut h, name), "{name}");
+    }
+    assert!(!says(&mut h, "usb-1"), "an id is nobody's name");
 }
 
 #[test]
