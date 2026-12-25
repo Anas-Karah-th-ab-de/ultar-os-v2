@@ -133,14 +133,17 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- Es fehlen `inotify`, `capget` und `splice`; `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt immer 0.00.
+- Es fehlen `inotify`, `capget` und `splice` (OFFEN-PLAN 3.35); `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt
+  immer 0.00.
 
 | Bekannte Lücke | Nummer |
 |---|---|
-| Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten | N-137 |
-| Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s; ein stummes USB-Gerät kostet 6 bis 11 s | N-138, N-139 |
-| Beendete Kinder eines Programms, das `SIGCHLD` ignoriert, bleiben in der Prozessliste | N-141 |
-| ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 2.21a |
+| Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten (N-137) | OFFEN-PLAN 3.32 |
+| Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
+| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| Beendete Kinder eines Programms, das `SIGCHLD` ignoriert, bleiben in der Prozessliste (N-141) | OFFEN-PLAN 3.31 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
+| Jeder Zugriff auf eine Datei sucht ihren Pfad von der Wurzel an | OFFEN-PLAN 3.33 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 
