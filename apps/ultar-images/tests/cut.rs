@@ -201,10 +201,18 @@ fn the_bars_fit_every_window_and_language() {
             nodes.push(app.cut_ratios());
             nodes.push(app.picture_node());
             assert_inside(&mut app, &nodes, &format!("{lang:?} {size:?}"));
+            assert_eq!(shortened(&mut app), [""; 0], "{lang:?} {size:?}");
             shot(
                 &mut app,
                 &format!("images-zuschneiden-{}-{}", lang.code(), size.w),
             );
+            // the longest name in the list leaves the commands their words too
+            let picture = Ratio::ALL.iter().position(|r| *r == Ratio::Picture);
+            let ratios = app.cut_ratios().unwrap();
+            act(&mut app, ratios, ActionKind::Selected(picture.unwrap()));
+            assert_eq!(shortened(&mut app), [""; 0], "{lang:?} {size:?}, like it");
+            let apply = app.cut_button(CutCommand::Apply);
+            assert_inside(&mut app, &[apply], &format!("{lang:?} {size:?}, like it"));
         }
     }
 }
