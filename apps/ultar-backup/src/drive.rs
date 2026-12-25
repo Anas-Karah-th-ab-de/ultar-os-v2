@@ -17,11 +17,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// Files that stay open for the next piece. A pack holds 16 MiB and more in many pieces, they are
-/// asked for one by one, and the kernel reads a file of that size as a whole when it is opened.
-/// Opened for every piece, 42 MB came back at the price of 4 GB (CI, 25.12.2026) – on a stick,
-/// minutes.
-const OPEN: usize = 4;
+/// Files that stay open for the next piece, twice as many as threads read. A pack holds 16 MiB and
+/// more in many pieces, they are asked for one by one, and the kernel reads a file of that size as
+/// a whole when it is opened. Opened for every piece, 42 MB came back at the price of 4 GB (CI,
+/// 25.12.2026) – on a stick, minutes.
+const OPEN: usize = 8;
 
 /// How far a run is, and whether it shall end.
 #[derive(Debug, Default)]
@@ -211,6 +211,11 @@ impl Drive {
         room.map_err(|_| io::ErrorKind::OutOfMemory)?;
         piece.resize(length as usize, 0);
         file.read_exact_at(&mut piece, offset.into())?;
+        // Only who compares a pack with its checksums reads its end, and does so last. It makes
+        // room by itself then: used last, it would push out one that another thread still reads.
+        if u64::from(offset) + u64::from(length) >= file.metadata()?.len() {
+            self.close(path);
+        }
         Ok(piece.into())
     }
 }
@@ -303,7 +308,7 @@ mod tests {
     fn a_file_is_opened_once_for_all_its_pieces_and_only_a_few_stay_open() {
         let d = drive("open");
         for n in 0..=OPEN as u8 {
-            put(&d, n, b"abcdef");
+            put(&d, n, b"abcdefgh");
         }
         assert_eq!(get(&d, 0, 0).unwrap(), "ab");
         // (its name is gone behind the drive's back: who opens it again finds nothing)
@@ -314,6 +319,26 @@ mod tests {
         }
         assert_eq!(lock(&d.open).len(), OPEN);
         assert_eq!(get(&d, 0, 4), None, "the oldest was closed");
+        std::fs::remove_dir_all(&d.dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_read_to_its_end_makes_room_and_not_one_that_is_still_read() {
+        let d = drive("end");
+        put(&d, 0, b"abcdefgh");
+        assert_eq!(get(&d, 0, 0).unwrap(), "ab");
+        std::fs::remove_file(d.path(FileType::Pack, &id(0))).unwrap();
+        // meanwhile other threads compare many others with their checksums
+        for n in 1..=3 * OPEN as u8 {
+            put(&d, n, b"abcdefgh");
+            for at in [0, 2, 4, 6] {
+                assert!(get(&d, n, at).is_some());
+            }
+        }
+        assert_eq!(get(&d, 0, 2).unwrap(), "cd", "still open");
+        assert_eq!(lock(&d.open).len(), 1);
+        assert_eq!(get(&d, 0, 6).unwrap(), "gh");
+        assert_eq!(get(&d, 0, 0), None, "closed after its end");
         std::fs::remove_dir_all(&d.dir).unwrap();
     }
 
