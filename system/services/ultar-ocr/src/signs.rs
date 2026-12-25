@@ -9,7 +9,8 @@
 //! the model takes for each other because it looks alike in Latin the ink tells apart as well: the
 //! round five and the zero, the six and the seven.
 
-use crate::gaps::Gap;
+use crate::digits::{look_alike, zero};
+use crate::gaps::{sure_letter, Gap};
 use crate::ink::{Ink, Piece, ROWS};
 use crate::picture::{Picture, Strip};
 use crate::read::{self, Mark};
@@ -95,24 +96,20 @@ fn shapes(pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     Some((shapes?, high))
 }
 
-/// Whether `m` is the zero of Arabic.
-pub fn zero(m: &Mark) -> bool {
-    one_of(m, "\u{660}\u{6f0}")
-}
-
 fn one_of(m: &Mark, chars: &str) -> bool {
     let mut own = m.text.chars();
     own.next().is_some_and(|c| chars.contains(c)) && own.next().is_none()
 }
 
 /// The digits of `marks` for the pieces that are digits, in their order; `None`: they do not come
-/// out even. The sign of the percentage is as large as a digit and counts as one. A one read where
-/// a slash stands is the slash. `at`: where a piece stands on the line.
+/// out even. The sign of the percentage is as large as a digit and counts as one, a letter between
+/// two numbers as well. A one read where a slash stands is the slash. `at`: where a piece stands on
+/// the line.
 fn dealt(marks: &[Mark], shapes: &[Shape], at: impl Fn(usize) -> f32) -> Option<Vec<Mark>> {
     let digit = |c: char| read::digit(c) && !"\u{660}\u{6f0}".contains(c);
     let is = |c: char| digit(c) || "/-".contains(c) || PERCENT.contains(c);
     let solid: Vec<&Mark> = (marks.iter())
-        .filter(|m| m.text.chars().all(is) && !m.text.is_empty())
+        .filter(|m| m.text.chars().all(is) && !m.text.is_empty() || sure_letter(m))
         .collect();
     let digits = shapes.iter().filter(|s| **s == Shape::Digit).count();
     let mut more = solid.len().checked_sub(digits)?;
@@ -239,27 +236,6 @@ pub fn digits(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
     };
     let digits = (0..pieces.len()).filter(|i| shapes[*i] == Shape::Digit);
     digits.map(place).collect()
-}
-
-/// The digit of Arabic that `read` is, or looks like: alone the model takes most of them for signs
-/// and letters of Latin. (A seven is said to look like the six of Arabic; its own seven is a V.)
-pub fn look_alike(read: &str) -> Option<&'static str> {
-    const ALIKE: [(&str, &str); 10] = [
-        ("\u{661}\u{6f1}1Il|!()/\\\u{627}", "\u{661}"),
-        ("\u{662}\u{6f2}2", "\u{662}"),
-        ("\u{663}\u{6f3}3", "\u{663}"),
-        ("\u{664}\u{6f4}4", "\u{664}"),
-        ("\u{665}\u{6f5}\u{660}\u{6f0}0Oo\u{647}", "\u{665}"),
-        ("\u{666}\u{6f6}7", "\u{666}"),
-        ("\u{667}\u{6f7}Vv", "\u{667}"),
-        ("\u{668}\u{6f8}^\u{2206}\u{394}\u{39b}", "\u{668}"),
-        ("\u{669}\u{6f9}9q", "\u{669}"),
-        ("%\u{66a}", "\u{66a}"),
-    ];
-    let mut chars = read.chars();
-    let one = chars.next().filter(|_| chars.next().is_none())?;
-    let alike = ALIKE.iter().find(|(all, _)| all.contains(one))?;
-    Some(alike.1)
 }
 
 /// A six that was read as a seven (it looks like the one of Latin): the foot of the seven of
@@ -391,6 +367,9 @@ mod tests {
     fn a_wider_gap_is_a_blank() {
         let read = [("٥", 0), ("١", 1), ("٢", 3), ("٣", 4), ("٤", 5)];
         assert_eq!(told_as("dd ddd", &read), "٥١ ٢٣٤");
+        // ... and around a letter between two numbers
+        let read = [("١", 0), ("٣", 1), ("و", 3), ("٢", 5), ("٤", 6)];
+        assert_eq!(told_as("dd d dd", &read), "١٣ و ٢٤");
         // beside a sign there is none
         assert_eq!(
             told_as("dd. dd", &[("٥", 0), ("١", 1), ("٢", 4), ("٣", 5)]),
@@ -416,10 +395,6 @@ mod tests {
             let (from, to) = (place.0 * w, place.1 * w);
             assert!(from < at && from > at - 8.0 && to > at + 12.0 && to < at + 20.0, "{found:?}");
         }
-        // what the model names them then
-        let alike = ["I", ")", "2", "O", "7", "V", "^", "q", "%"].map(look_alike);
-        assert_eq!(alike.map(Option::unwrap_or_default).concat(), "١١٢٥٦٧٨٩٪");
-        assert_eq!((look_alike("x"), look_alike("12")), (None, None));
     }
 
     #[test]

@@ -67,7 +67,7 @@ ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokol
 |---|---|---|
 | Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
 | Lesen | Jede Zeile wird dicht an ihrer Schrift ausgeschnitten, sonst fallen dünne Buchstaben zusammen. Ein Modell liest Arabisch, eines lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `ink.rs`, `read.rs` |
-| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `numbers.rs`, `signs.rs` |
+| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `numbers.rs`, `signs.rs`, `digits.rs` |
 | Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
 
 Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, jede dritte Seite klein und körnig (Linux, echte Modelle,

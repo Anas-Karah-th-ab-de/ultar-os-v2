@@ -170,6 +170,13 @@ fn numbers_in_arabic_lines_are_read_as_they_stand() {
             "الوزن ٣٫٥ كيلو",
             "الصفحة ٤٢ من ٩٠",
         ],
+        // (a line that runs from the right, with Latin words in it)
+        [
+            "\u{2067}منفذ USB 3.0 سريع\u{2069}",
+            "\u{2067}نظام Ultar OS 2.0 جاهز\u{2069}",
+            "\u{2067}ورق A4 أبيض\u{2069}",
+            "\u{2067}فيلم HDR 10 جديد\u{2069}",
+        ],
     ]
     .iter()
     .enumerate()

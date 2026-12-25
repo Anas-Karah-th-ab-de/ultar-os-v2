@@ -19,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+mod cut;
+pub mod digits;
 pub mod file;
 pub mod find;
 pub mod gaps;
@@ -69,9 +71,6 @@ pub const MIN_SURE: f32 = 0.5;
 
 /// The Latin model's reading is taken unless it is this much less sure than the other's.
 const LATIN_BONUS: f32 = 0.05;
-/// So much of a strip's height is always read of a number: a digit is no small letter, it may fill
-/// the height.
-const DIGITS: f32 = 0.35;
 /// So many of the longest lines say whether the page is upside down.
 const ASKED: usize = 3;
 /// They are read from the other end as well when they are less sure than this ...
@@ -122,35 +121,21 @@ impl Engine {
         let Some(latin) = self.latin.as_mut() else {
             return Ok(marks);
         };
-        numbers::no_letters_in_numbers(&mut marks);
+        digits::no_letters_in_numbers(&mut marks);
+        let mut line = cut::Cut {
+            readers: [latin, &mut self.reader],
+            picture,
+            strip,
+            marks: &marks,
+        };
         let mut parts = Vec::new();
         for place in gaps::gaps(&marks, picture, &strip) {
-            let place = without_words(&mut self.reader, picture, &strip, &place, &mut parts)?;
-            let Some(gap) = gaps::Gap::over(place) else {
-                continue;
-            };
-            let part = strip.part(gap.cut.0, gap.cut.1);
-            let part = ink::close(picture, part, DIGITS, f32::INFINITY);
-            let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
-            let mut read = read.map(|marks| numbers::placed(marks, gap.cut));
-            // between Arabic digits the ink says more than the model
-            let signs = |number: &[read::Mark]| signs::told(number, picture, &strip, gap.ink);
-            let mut number = numbers::found(&marks, &gap, &read, signs);
-            if number.as_ref().is_some_and(|n| n.loose) {
-                // a digit was lost, or a sign was taken for one: every digit alone
-                read[1] = digit_by_digit(&mut self.reader, picture, &strip, &gap, &read[1])?;
-                let again = numbers::found(&marks, &gap, &read, signs).filter(|n| !n.loose);
-                number = again.or(number);
-            }
-            parts.extend(number.or_else(|| numbers::blank(&gap)));
+            parts.extend(line.place(&place)?);
         }
-        for words in numbers::beside(&marks, &mut parts) {
-            let part = strip.part(words.cut.0, words.cut.1);
-            let read = self.reader.read(picture, part)?;
-            parts.extend(numbers::surer(&marks, words, read));
-        }
+        let words = line.words_beside(&mut parts)?;
+        parts.extend(words);
         let mut marks = numbers::put(marks, parts);
-        numbers::one_alphabet(&mut marks);
+        digits::one_alphabet(&mut marks);
         Ok(marks)
     }
 
@@ -217,63 +202,6 @@ impl Engine {
         };
         Ok(read.into_iter().map(line).collect())
     }
-}
-
-/// The stretches of `place` in `strip` without the words at its ends, which go to `words`: a short
-/// word beside a number is lost with it, so what stands at an end is read alone.
-fn without_words<'a>(
-    reader: &mut read::Reader,
-    picture: &Picture,
-    strip: &Strip,
-    mut place: &'a [gaps::Gap],
-    words: &mut Vec<numbers::Part>,
-) -> TractResult<&'a [gaps::Gap]> {
-    for from_the_left in [false, true] {
-        while let [first, .., last] = place {
-            let end = if from_the_left { first } else { last };
-            let read = reader.read(picture, strip.part(end.cut.0, end.cut.1))?;
-            let Some(word) = numbers::word(end, read) else {
-                break;
-            };
-            words.push(word);
-            place = match from_the_left {
-                true => &place[1..],
-                false => &place[..place.len() - 1],
-            };
-        }
-    }
-    Ok(place)
-}
-
-/// The digits of the number in `gap` of the line in `strip`, each read alone, or as the whole
-/// number was `read` before where that is surer; none: one of them looks like no digit of Arabic.
-fn digit_by_digit(
-    reader: &mut read::Reader,
-    picture: &Picture,
-    strip: &Strip,
-    gap: &gaps::Gap,
-    read: &[read::Mark],
-) -> TractResult<Vec<read::Mark>> {
-    let mut all = Vec::new();
-    for (from, to) in signs::digits(picture, strip, gap) {
-        let part = ink::close(picture, strip.part(from, to), DIGITS, f32::INFINITY);
-        let alone = reader.read(picture, part)?;
-        let here = |m: &&read::Mark| (from..to).contains(&((m.from + m.to) / 2.0));
-        let before = read.iter().filter(here);
-        // (a zero is a dot: its ink has said that this is none)
-        let digits = alone.iter().chain(before.filter(|m| !signs::zero(m)));
-        let digits = digits.filter_map(|m| Some((signs::look_alike(&m.text)?, m.sure)));
-        let Some((digit, sure)) = digits.max_by(|a, b| a.1.total_cmp(&b.1)) else {
-            return Ok(Vec::new());
-        };
-        all.push(read::Mark {
-            text: digit.to_owned(),
-            sure,
-            from,
-            to,
-        });
-    }
-    Ok(all)
 }
 
 /// Whether the page is written from the right: more of its lines Arabic than Latin.
