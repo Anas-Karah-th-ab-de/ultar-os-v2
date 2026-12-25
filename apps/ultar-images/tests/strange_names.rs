@@ -1,6 +1,6 @@
-//! A picture whose name holds what nobody sees: a mark of direction, a blank without a width, a
-//! control character. The window shows them above the picture and in its question, and an Arabic
-//! name stays as it is.
+//! A picture whose name holds what nobody sees: a mark of direction, a blank without a width. The
+//! window shows them above the picture and in its question, and an Arabic name stays as it is.
+//! (A control character is no part of an address, `ultar-place`: such a picture is not opened.)
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -12,8 +12,8 @@ use ultar_ui::event::{ActionKind, Key};
 
 #[test]
 fn a_file_name_hides_nothing() {
-    let strange = "Bild\u{202E}exe\u{200B}\u{7}.png";
-    let seen = "Bild\u{FFFD}exe\u{FFFD}\u{FFFD}.png";
+    let strange = "Bild\u{202E}exe\u{200B}.png";
+    let seen = "Bild\u{FFFD}exe\u{FFFD}.png";
     let plain = "صورة أنس.png";
     for (name, seen) in [(strange, seen), (plain, plain)] {
         let root = Root::new();
@@ -25,7 +25,7 @@ fn a_file_name_hides_nothing() {
             let tree = app.ui.a11y_tree();
             let said = tree.iter().map(|n| n.describe(app.ui.translator()));
             let text = said.collect::<Vec<_>>().join("\n");
-            let hidden = text.find(['\u{202E}', '\u{200B}', '\u{7}']);
+            let hidden = text.find(['\u{202E}', '\u{200B}']);
             assert!(hidden.is_none() && text.contains(seen), "{place}: {text:?}");
         };
         named(&mut app, "bar");

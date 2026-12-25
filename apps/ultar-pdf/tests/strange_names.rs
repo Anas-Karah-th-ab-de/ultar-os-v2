@@ -1,6 +1,6 @@
 //! A PDF whose name holds what nobody sees: a mark of direction, a blank without a width, a
-//! control character. The reader shows them in its title and in its bar, and an Arabic name stays
-//! as it is.
+//! control character. The reader shows them in its title and in the list of what was open last,
+//! and an Arabic name stays as it is.
 
 mod common;
 
@@ -21,6 +21,7 @@ fn a_file_name_hides_nothing() {
         let uri = format!("files://documents/{}", address.collect::<String>());
         let mut app = reader(Some(&uri), &a, Lang::Ar, ThemeKind::Dark, WIDE);
         open_and_show(&mut app);
+        ctrl(&mut app, 'o');
         let tree = app.ui.a11y_tree();
         let said = tree.iter().map(|n| n.describe(app.ui.translator()));
         for text in [said.collect::<Vec<_>>().join("\n"), app.title()] {
