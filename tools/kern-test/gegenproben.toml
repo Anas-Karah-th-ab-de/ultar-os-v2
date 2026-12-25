@@ -1140,8 +1140,8 @@ rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
 tor = ["APPS-FUNKTION (huelle)"]
 fehler = "nobody hears that an app fell"
 datei = "system/core/ultar-launcher/src/unexpected.rs"
-alt = "if key.1 != Role::Ui || !fell(exit) {"
-neu = "if key.1 == Role::Ui || !fell(exit) {"
+alt = "if key.1 != Role::Ui || !fell(&key.0, exit) {"
+neu = "if key.1 == Role::Ui || !fell(&key.0, exit) {"
 rot = 'FUNKTION huelle absturz: FEHLER not on the screen'
 
 [[probe]]
