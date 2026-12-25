@@ -1,13 +1,15 @@
 //! The output of calls and of single apps over the real bus (OFFEN-PLAN 8.2c T2): the real
 //! `ultar-audiod` with two sound nodes (files), Settings as the caller, a call and a music
 //! player on their sockets. The call is heard in the headset's node, the music in the default
-//! one; the choice survives a restart; only the policy's callers may change it.
+//! one; the choice survives a restart; only the policy's callers may change it. What was chosen
+//! is used as soon as it is plugged in, not only when it is there at the start.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ultar_audio_stream::{Class, Direction, Hello, Stream};
 use ultar_bus::messages::audio::{
-    AudioOutcome, Outputs, Routes, RoutesReply, SetAppOutput, SetCallDevice, SetVolume,
+    AudioOutcome, Inputs, Output, Outputs, Routes, RoutesReply, SetAppOutput, SetCallDevice,
+    SetOutput, SetVolume,
 };
 use ultar_bus::Call;
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -35,7 +37,7 @@ call = ["audio.play"]
 
 [[rule]]
 identity = "app.settings"
-call = ["audio.outputs", "audio.routes", "audio.set_call_device", "audio.set_app_output", "audio.set_volume"]
+call = ["audio.outputs", "audio.inputs", "audio.routes", "audio.set_output", "audio.set_call_device", "audio.set_app_output", "audio.set_volume"]
 "#;
 
 struct Bench {
@@ -63,15 +65,18 @@ impl Bench {
             sockets,
             daemon: None,
         };
-        bench.run();
+        bench.run(&["pcm", "pcm-usb0"]);
         bench
     }
 
-    /// Starts the daemon (again).
-    fn run(&mut self) {
+    /// Starts the daemon (again) with the sound nodes `nodes`.
+    fn run(&mut self, nodes: &[&str]) {
         self.daemon = None;
+        for old in ["pcm", "pcm-usb0", "mic-usb0"] {
+            let _ = std::fs::remove_file(self.node.with_file_name(old));
+        }
         // a file as a node is written from its beginning again
-        for name in ["pcm", "pcm-usb0"] {
+        for name in nodes {
             std::fs::write(self.node.with_file_name(name), b"").unwrap();
         }
         let _ = std::fs::remove_dir_all(&self.sockets);
@@ -96,11 +101,11 @@ impl Bench {
         }
         // (its sockets may stand before the bus knows it)
         let settings = self.world.client("app.settings");
-        let both = || {
+        let all = || {
             let reply = settings.call(&Outputs {}, Duration::from_secs(5));
-            reply.is_ok_and(|r| r.outputs.len() == 2)
+            reply.is_ok_and(|r| r.outputs.len() == nodes.len())
         };
-        assert!(wait_until(WAIT, both), "both cards");
+        assert!(wait_until(WAIT, all), "every card");
     }
 
     fn sock(&self, who: &str) -> PathBuf {
@@ -137,8 +142,27 @@ impl Bench {
     }
 }
 
+/// Which nodes get the music that plays now: the default one, the headset's.
+fn heard(b: &Bench) -> (bool, bool) {
+    // (emptied, not made anew: the daemon may hold the file)
+    for node in [b.node.clone(), b.node.with_file_name("pcm-usb0")] {
+        if node.exists() {
+            std::fs::write(&node, b"").unwrap();
+        }
+    }
+    let (main, usb) = b.play("system.mediad", Class::Media, 9_000);
+    (loudest(&main) > 1_000, loudest(&usb) > 1_000)
+}
+
+/// Waits until the service says that `id` is the one in use.
+fn in_use(id: &str, list: impl Fn() -> Vec<Output>) {
+    let now = || list().iter().any(|o| o.active && o.id == id);
+    assert!(wait_until(WAIT, now), "{id} in use");
+}
+
 fn samples(path: &Path) -> Vec<i16> {
-    let bytes = std::fs::read(path).unwrap();
+    // (no such card: it was given nothing)
+    let bytes = std::fs::read(path).unwrap_or_default();
     let pairs = bytes.chunks_exact(2);
     pairs.map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
 }
@@ -173,7 +197,7 @@ fn a_call_is_heard_in_its_own_output_also_after_a_restart() {
     let (main, usb) = b.play("system.mediad", Class::Media, 9_000);
     assert!(loudest(&main) > 8_000 && loudest(&usb) == 0, "music stays");
 
-    b.run();
+    b.run(&["pcm", "pcm-usb0"]);
     let kept = b.ask(&Routes {});
     assert_eq!(kept.call_output.as_deref(), Some("usb0"));
     let (main, usb) = b.play("system.calld", Class::Call, 9_000);
@@ -207,4 +231,54 @@ fn an_app_keeps_the_output_it_was_given_and_only_settings_may_give_it() {
     let player = b.world.client("system.mediad");
     assert!(player.call(&give, Duration::from_secs(2)).is_err());
     assert!(player.call(&Routes {}, Duration::from_secs(2)).is_err());
+}
+
+/// A headset that comes only after the start, or that was pulled out and is plugged in again: the
+/// settings name it as the output in use, and there the music plays. It stayed in the speakers, and
+/// choosing the headset once more changed nothing (test device in a VM, 25.12.2026).
+#[test]
+fn the_chosen_output_plays_as_soon_as_it_is_plugged_in() {
+    let mut b = Bench::start("routes-plug");
+    let set = SetOutput { id: "usb0".into() };
+    assert_eq!(b.ask(&set).outcome, AudioOutcome::Done);
+    assert_eq!(heard(&b), (false, true), "chosen");
+
+    b.run(&["pcm"]);
+    let usb = b.node.with_file_name("pcm-usb0");
+    let outputs = |b: &Bench| b.ask(&Outputs {}).outputs;
+    in_use("card0", || outputs(&b));
+    assert_eq!(heard(&b), (true, false), "not there at the start");
+    std::fs::write(&usb, b"").unwrap();
+    in_use("usb0", || outputs(&b));
+    assert_eq!(heard(&b), (false, true), "plugged in");
+
+    std::fs::remove_file(&usb).unwrap();
+    in_use("card0", || outputs(&b));
+    assert_eq!(heard(&b), (true, false), "pulled out");
+    std::fs::write(&usb, b"").unwrap();
+    in_use("usb0", || outputs(&b));
+    assert_eq!(heard(&b), (false, true), "plugged in again");
+}
+
+/// The same for a microphone: one that is plugged in records from then on, as the settings say.
+#[test]
+fn a_microphone_records_as_soon_as_it_is_plugged_in() {
+    let mut b = Bench::start("routes-mic");
+    b.run(&["pcm"]);
+    let recorded = |b: &Bench| {
+        let hello = Hello::new(Class::Media, Direction::Capture, 48_000, 1);
+        let mut stream = Stream::connect(&b.sock("system.calld"), hello).unwrap();
+        let mut got = Vec::new();
+        let loud = || {
+            let _ = stream.pull(&mut got);
+            loudest(&got) > 1_000
+        };
+        wait_until(Duration::from_secs(2), loud)
+    };
+    assert!(!recorded(&b), "the default card is silent");
+    // half a minute of a constant level
+    let sound = 5_000i16.to_le_bytes().repeat(2 * 48_000 * 30);
+    std::fs::write(b.node.with_file_name("mic-usb0"), sound).unwrap();
+    in_use("mic0", || b.ask(&Inputs {}).inputs);
+    assert!(recorded(&b), "the new microphone");
 }
