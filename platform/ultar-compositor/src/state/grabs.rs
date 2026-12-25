@@ -115,7 +115,7 @@ impl State {
         let new_area = w.painted_area();
         self.damage_logical(old_area);
         self.damage_logical(new_area);
-        let docks = self.config.edge_snap;
+        let docks = self.config.rules.edge_snap;
         let preview = (docks.then(|| {
             wm::snap_target(
                 self.pointer.x as i32,

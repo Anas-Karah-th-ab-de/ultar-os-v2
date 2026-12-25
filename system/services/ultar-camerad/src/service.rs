@@ -4,6 +4,7 @@ use crate::engine::{self, Engine, Event, Shared};
 use crate::grants::Grants;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::camera::{
     Apps, AppsReply, Forget, Forgotten, Prepare, PrepareReply, SERVICE,
 };
@@ -15,6 +16,7 @@ use ultar_bus::messages::settings::{Changed as SettingChanged, Get, SettingValue
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{Bus, Service};
 
 /// The launcher profile of apps from other systems.
@@ -262,7 +264,12 @@ impl Service for CameraService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC, SettingChanged::TOPIC, SessionState::TOPIC]
+        vec![
+            Changed::TOPIC,
+            SettingChanged::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
@@ -342,6 +349,9 @@ impl Service for CameraService {
                     self.set_switch(on, bus);
                 }
             }
+            return;
+        }
+        if forget_removed(self.grants.folder(), &event) {
             return;
         }
         if event.topic == SessionState::TOPIC {

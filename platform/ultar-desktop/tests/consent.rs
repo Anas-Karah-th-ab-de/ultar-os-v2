@@ -41,7 +41,8 @@ fn seen(name: &str, d: &Dialogs, first: Target, lang: Lang) -> (Vec<Target>, Vec
     let mut targets: Vec<Target> = known.collect();
     // (a field stands in the tree with its label: the same node twice)
     targets.dedup();
-    let names = tree.iter().filter_map(|n| n.name.as_ref());
+    // (what is wrong with a field is said beside its name)
+    let names = tree.iter().flat_map(|n| [&n.name, &n.error]).flatten();
     // (names inside a sentence stand between marks of their own direction)
     let plain = |l: String| l.replace(['\u{2068}', '\u{2069}'], "");
     let names = names

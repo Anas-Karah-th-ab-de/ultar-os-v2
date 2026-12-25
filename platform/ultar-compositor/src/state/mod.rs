@@ -30,6 +30,7 @@ mod picker;
 mod places;
 mod reader;
 mod requests;
+pub mod resting;
 mod session;
 mod shell;
 mod shortcuts;
@@ -520,6 +521,7 @@ impl State {
             self.output_deadline(),
             self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
+            self.resting_deadline(),
             self.tags_deadline(),
             self.trees_deadline(),
         ]

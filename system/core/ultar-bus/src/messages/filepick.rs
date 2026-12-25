@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 pub const MIN_TICKET: usize = 16;
 /// Most bytes of a ticket.
 pub const MAX_TICKET: usize = 32;
+/// Most files one choice of several takes ([`Purpose::Several`]).
+pub const MAX_SEVERAL: usize = 64;
 
 /// What the person is asked to choose.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -34,6 +36,11 @@ pub enum Purpose {
     /// One existing file the requester will change ("open" in an app that saves into the
     /// same file). The person chooses exactly as for [`Purpose::File`].
     Edit,
+    /// One or more existing files, each as for [`Purpose::Edit`]. Files answers once for every
+    /// chosen file (at most [`MAX_SEVERAL`]) and then without a choice, which ends the request.
+    /// Only an app from another system asks for it, over its files channel
+    /// ([`crate::cellfiles`]): the answer to `launcher.pick` carries one file.
+    Several,
 }
 
 impl Purpose {
@@ -44,6 +51,7 @@ impl Purpose {
             Purpose::Folder => "folder",
             Purpose::Save => "save",
             Purpose::Edit => "edit",
+            Purpose::Several => "several",
         }
     }
 
@@ -54,6 +62,7 @@ impl Purpose {
             "folder" => Some(Purpose::Folder),
             "save" => Some(Purpose::Save),
             "edit" => Some(Purpose::Edit),
+            "several" => Some(Purpose::Several),
             _ => None,
         }
     }
@@ -72,7 +81,7 @@ pub struct Choice {
 }
 
 /// `files.picked` – the end of one request: the choice, or `None` when the
-/// person cancelled or closed the window.
+/// person cancelled or closed the window (for [`Purpose::Several`]: that was all).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Picked {
     /// The requester's ticket.
@@ -197,7 +206,13 @@ mod tests {
 
     #[test]
     fn requests_round_trip_through_the_uri() {
-        for purpose in [Purpose::File, Purpose::Folder, Purpose::Save, Purpose::Edit] {
+        for purpose in [
+            Purpose::File,
+            Purpose::Folder,
+            Purpose::Save,
+            Purpose::Edit,
+            Purpose::Several,
+        ] {
             let uri = request_uri("files://documents/a%20b/", purpose, TICKET).unwrap();
             assert_eq!(
                 split_request(&uri),

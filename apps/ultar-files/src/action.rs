@@ -105,6 +105,8 @@ pub enum Target {
     Share(usize),
     /// "Stop sharing" beside share `index`.
     Unshare(usize),
+    /// "Copy again" beside share `index`: the app gets the item as it is now.
+    ShareAgain(usize),
     /// A field of the question "Pack…" (`files.pack`).
     Pack(crate::packing::Field),
     /// The room of a side: what is let go there goes into its folder (`true`: the other side).
@@ -311,6 +313,8 @@ pub enum Effect {
     StartApp(String),
     /// Picker: answer the request with this place (`None`: cancelled) and close.
     Picked(Option<Loc>),
+    /// The chosen files of a request for several; they answer it.
+    PickedAll(Vec<Loc>),
     /// Work with the separated areas, the shares or a paired device (`crate::outer`).
     Outer(crate::outer::Want),
     /// Offer the file the person chose to a paired device of the mesh.

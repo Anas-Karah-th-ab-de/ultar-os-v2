@@ -158,13 +158,9 @@ fn turn(
         editor.set_paste_from(from)?;
         // the text sees the pointer first: a click that answers a question must not also
         // land on the text below the question once it is gone
-        for event in pointer {
-            editor.pointer(event)?;
-        }
+        pointer.into_iter().try_for_each(|e| editor.pointer(e))?;
         editor.actions(actions)?;
-        for key in keys {
-            editor.key(key)?;
-        }
+        keys.into_iter().try_for_each(|k| editor.key(k))?;
         if let Some(text) = pasted {
             editor.pasted(&text)?;
         }

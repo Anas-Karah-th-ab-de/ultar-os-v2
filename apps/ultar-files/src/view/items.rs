@@ -259,7 +259,7 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         items.insert(at, send);
     }
     // one item of the person's areas for an app or a paired device (OFFEN-PLAN 9.5)
-    if let Some(share) = super::outer::share_entry(s) {
+    if let Some(share) = super::shared::entry(s) {
         let at = items.len() - 1;
         items.insert(at, share);
     }

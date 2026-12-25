@@ -17,6 +17,7 @@
 //!   does it once for a program from another system.
 //! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
 //!   from a file that was handed over.
+//! * [`Openings`]: the addresses the app is asked to open while it runs.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -33,12 +34,14 @@ use ultar_bus::{Client, ClientOptions};
 mod apart;
 mod continued;
 mod offering;
+mod openings;
 
 pub use apart::{Ended, Next, Saves};
 pub use continued::{opened, Continued, Showing, SETTLED};
 pub use offering::{
     file_key, first_change, offer, offer_draft, Offering, DRAFT_REST, SENDER,
 };
+pub use openings::Openings;
 
 /// Longest wait for each of the launcher's two answers when a file is saved. It moves the
 /// copy and syncs the folder, which takes a while on a busy or slow storage; the windows

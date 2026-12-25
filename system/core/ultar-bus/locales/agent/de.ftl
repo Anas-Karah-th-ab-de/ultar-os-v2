@@ -100,7 +100,7 @@ agent.action.wifi = WLAN ein- oder ausschalten (an = {arg0})
 agent.action.bluetooth = Bluetooth ein- oder ausschalten (an = {arg0})
 agent.action.airplane = Flugmodus ein- oder ausschalten (an = {arg0})
 agent.action.screenshot = Ein Bildschirmfoto aufnehmen
-agent.action.dismiss_notification = Die Mitteilung {arg0} entfernen
+agent.action.dismiss_notification = Die Benachrichtigung {arg0} entfernen
 agent.action.update_check = Nach einer neueren Version des Systems suchen
 agent.action.eject = Das Laufwerk {arg0} auswerfen
 agent.action.continue_on = Was hier offen ist, dem Gerät {arg0} anbieten

@@ -148,7 +148,9 @@ Heimnetz sind nicht ausgeschlossen (nur Loopback).
   nicht setzen lässt, Neuaufbau des Fensters, ar/de/en auf Desktop, Handy und im niedrigen Fenster).
   Apps: `tests/print.rs` in Editor (2), Dokument (3), Tabelle (2), Bildern (2), PDF-Leser (4); Seiten der
   Tabelle `paper/tests.rs` (6), der Bilder `paper.rs` (2).
-- Gegenproben 24.12.2026: siehe Verlauf.
+- Gegenproben (24./25.12.2026, WSL, `offen/w4-medien`): 21 Stellen einzeln zurückgebaut, jede machte ihren Test
+  rot. Zwei waren zuerst grün und haben schärfere Tests bekommen: Knoten des Dialogs aus einem alten Baum
+  (`tests/dialog.rs`, das Fenster zweimal neu aufgebaut) und was in einer Zelle der Tabelle gerade getippt wird.
 
 Nicht geprüft: gegen einen echten Drucker oder CUPS-Server (`ippeveprinter` startet im Container
 nicht: kein IPv6); am Gerät und auf dem Ultar-Kern (Dienststart als Nutzer 854, Namensauflösung,

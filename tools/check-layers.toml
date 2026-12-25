@@ -349,6 +349,14 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-printing"]
 
+# Hostile input that may ask for endless work or is best kept away from the app's rights is read in a
+# process apart (the app's own program once more, without rights): drawings in the picture viewer,
+# picture subtitles in the media player. One library, no window (docs/integration/ultar-images.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-apart"]
+
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.
 [[allow]]

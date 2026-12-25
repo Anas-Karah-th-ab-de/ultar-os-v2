@@ -307,6 +307,38 @@ fn ellipsis_truncates_to_the_width() {
 }
 
 #[test]
+fn a_name_takes_two_lines_at_most_and_never_loses_its_beginning() {
+    let mut e = engine();
+    for (text, base) in [
+        ("Persönlicher Ordner mit allen Unterlagen", en()),
+        ("مجلد شخصي فيه كل المستندات والصور", ar()),
+    ] {
+        let style = base.with_overflow(Overflow::Lines(2));
+        let full = e.layout(text, &style, None);
+        // room for all of it on two lines
+        let two = e.layout(text, &style, Some(full.width * 0.7));
+        assert_eq!((two.lines.len(), two.truncated), (2, false));
+        assert_eq!(two.text, text);
+        // too little room: two full lines, the second one ends with an ellipsis
+        let max = full.width * 0.3;
+        let cut = e.layout(text, &style, Some(max));
+        assert_eq!((cut.lines.len(), cut.truncated), (2, true));
+        assert!(cut.lines.iter().all(|l| l.width <= max + 0.01));
+        assert!(cut.text.trim_end_matches(['\u{200E}', '\u{200F}']).ends_with(ELLIPSIS));
+        let kept = cut.text.split(ELLIPSIS).next().unwrap();
+        assert!(text.starts_with(kept.trim_end_matches(['\u{200E}', '\u{200F}'])));
+        assert!(kept.chars().count() > text.chars().count() / 5, "{kept:?}");
+        // no room at all still ends
+        assert!(e.layout(text, &style, Some(1.0)).truncated);
+        // a line wider than its box (cut by the caller) begins at the start edge
+        let line = &full.lines[0];
+        let x = full.line_offset(line, max, TextAlign::Center);
+        let start = if style.direction.is_rtl() { max - line.width } else { 0.0 };
+        assert_eq!(x, start);
+    }
+}
+
+#[test]
 fn caret_positions_follow_the_visual_order() {
     let mut e = engine();
     let latin = e.layout("abc", &en(), None);

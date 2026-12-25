@@ -1,0 +1,18 @@
+[package]
+name = "ultar-nat"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The way to the internet for the devices behind one card (hotspot): address and port translation of IPv4 packets, its table and limits, and the error messages of a router - no_std, without network access"
+
+[lib]
+name = "ultar_nat"
+path = "src/lib.rs"
+
+[dependencies]
+# the checksums (pure)
+ultar-tcp = { path = "../tcp" }
+
+# a workspace of its own while it is built alone (the kernel is one, too)
+[workspace]

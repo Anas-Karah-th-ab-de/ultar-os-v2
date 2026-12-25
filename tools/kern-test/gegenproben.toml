@@ -209,6 +209,15 @@ neu = 'if seit(&ABBRUCH) > ORDNUNG_MS'
 stuecke = ["kern-ferntest"]
 rot = 'FEHLER|FAIL'
 
+[[probe]]
+tor = ["FERNTEST-ENDE"]
+fehler = "three presses end the test, however long they are apart"
+datei = "kernel/ultar-kern/src/ferntest.rs"
+alt = 'if vorletzter != 0 && jetzt.saturating_sub(vorletzter) <= FOLGE_MS {'
+neu = 'if vorletzter != 0 && FOLGE_MS != 0 {'
+stuecke = ["kern-ferntest"]
+rot = 'FAIL  presses 3 s apart end nothing'
+
 # ---- drivers in user mode, IOMMU ----
 
 [[probe]]
@@ -526,6 +535,22 @@ neu = 'if !admin && cred.euid() != a.uid {'
 rot = 'FAIL  FOREIGN-APP-KERN'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "an app of another system gets a folder of the person without the administrator's password"
+datei = "system/core/ultar-foreign/src/service.rs"
+alt = 'let widens = set.choices.widens(&record.choices());'
+neu = 'let widens = false;'
+rot = 'einstellungen: FEHLER .*Administrator permission'
+
+[[probe]]
+tor = ["FOREIGN (Windows)"]
+fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'argv = line.argv(path, argv);'
+neu = 'argv = line.argv(loc.view.clone(), argv);'
+rot = 'FOREIGN-WINDOWS: /usr/bin/wineboot -i FEHLT'
+
+[[probe]]
 tor = ["USBNET"]
 fehler = "a USB network card that was pulled out stays"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/rndis.rs"
@@ -595,7 +620,7 @@ tor = ["LUKS2-Interop"]
 fehler = "every password opens the volume"
 datei = "system/core/ultar-luks/src/keyslot.rs"
 alt = 'Ok(same(&got, &want))'
-neu = 'Ok(got.len() == want.len())'
+neu = 'Ok(same(&got, &want) || !want.is_empty())'
 rot = 'FEHLER: falsches Passwort angenommen'
 
 [[probe]]
@@ -645,6 +670,14 @@ datei = "system/services/ultar-volumed/src/format.rs"
 alt = '.total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));'
 neu = '.total_sectors(u32::try_from(size / 512 + 4096).unwrap_or(u32::MAX));'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["PLATTEN"]
+fehler = "a disk with an open file is changed all the same"
+datei = "system/services/ultar-volumed/src/disk_job.rs"
+alt = 'Err(HalError::Busy) => return Err(WorkState::InUse),'
+neu = 'Err(HalError::Busy) => {}'
+rot = 'FAIL  with an open file nothing is changed'
 
 [[probe]]
 tor = ["GROWTEST"]

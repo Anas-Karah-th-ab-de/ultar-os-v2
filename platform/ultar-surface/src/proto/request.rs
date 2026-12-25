@@ -400,20 +400,24 @@ pub enum Request {
         /// [`super::MAX_DOUBLE_CLICK_MS`].
         double_click_ms: u16,
     },
-    /// When the screens go dark without input (needs [`Rights::OUTPUT_CONFIG`]: the display
-    /// service passes the setting `power.screen_off_after` on). The next key, pointer or touch
-    /// event lights them again and is not passed to any program.
-    ConfigureIdle {
-        /// Seconds without input after which every screen is switched off, at most
-        /// [`super::MAX_SCREEN_OFF_S`]; 0 = never.
-        screen_off_s: u32,
+    /// What happens on a device nobody touches: dim, dark, locked (needs
+    /// [`Rights::OUTPUT_CONFIG`]: the display service passes the settings on).
+    ConfigureIdle(super::IdleTimes),
+    /// How windows and workspaces behave (needs [`Rights::OUTPUT_CONFIG`]).
+    ConfigureWindows(super::WindowRules),
+    /// The pointer clicks when it rests (`accessibility.dwell_click`; needs
+    /// [`Rights::OUTPUT_CONFIG`]).
+    ConfigureDwell {
+        /// How long it rests, [`super::MIN_DWELL_MS`] to [`super::MAX_DWELL_MS`]; 0: never.
+        ms: u16,
     },
-    /// How windows behave (needs [`Rights::OUTPUT_CONFIG`]: the display service passes the
-    /// setting `windows.edge_snap` on).
-    ConfigureWindows {
-        /// A window dragged to an edge or corner of the screen docks there (half, quarter,
-        /// maximized); `false`: it stays where it is dropped.
-        edge_snap: bool,
+    /// The window shows something that is watched without touching anything (a film): while
+    /// the window is visible the screen is neither dimmed nor dark and nothing is locked.
+    KeepAwake {
+        /// The window's surface.
+        surface: SurfaceId,
+        /// From now on, or no longer.
+        on: bool,
     },
     /// How a held key repeats (needs [`Rights::OUTPUT_CONFIG`]: the display service passes
     /// the settings `keyboard.repeat.*` on). The compositor thins out the repeats the keyboard
@@ -608,8 +612,10 @@ impl Request {
             Request::ConfigureVisual { .. } => 56,
             Request::VisualAlert { .. } => 57,
             Request::ConfigureLook { .. } => 58,
-            Request::ConfigureIdle { .. } => 62,
-            Request::ConfigureWindows { .. } => 63,
+            Request::ConfigureIdle(_) => 62,
+            Request::ConfigureWindows(_) => 63,
+            Request::KeepAwake { .. } => super::behaviour::KEEP_AWAKE,
+            Request::ConfigureDwell { .. } => super::behaviour::CONFIGURE_DWELL,
             Request::SetPanelHidden { .. } => 64,
             Request::PickerFrame { .. } => super::PICKER_FRAME,
             Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
@@ -620,10 +626,10 @@ impl Request {
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
             Request::CaptureWindow { .. } => super::remote::CAPTURE_WINDOW,
             Request::ViewerInput { .. } => super::remote::VIEWER_INPUT,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
-            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -747,7 +753,7 @@ impl Request {
             Request::BridgeSetSelection { mimes } => {
                 encode_mimes(w, mimes);
             }
-            Request::BridgeReadSelection { mime } => {
+            Request::BridgeReadSelection { mime } | Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
             }
             Request::SendData {
@@ -756,9 +762,6 @@ impl Request {
                 last,
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
-            }
-            Request::ReadDrop { mime } => {
-                w.str(mime, MAX_MIME);
             }
             Request::AcceptDrag { surface, accept } => {
                 w.u32(surface.0).bool(*accept);
@@ -868,12 +871,10 @@ impl Request {
             } => {
                 w.bool(*enabled).u16(*delay_ms).u8(*per_second);
             }
-            Request::ConfigureIdle { screen_off_s } => {
-                w.u32(*screen_off_s);
-            }
-            Request::ConfigureWindows { edge_snap } => {
-                w.bool(*edge_snap);
-            }
+            r @ (Request::ConfigureIdle(_)
+            | Request::ConfigureWindows(_)
+            | Request::ConfigureDwell { .. }
+            | Request::KeepAwake { .. }) => super::behaviour::encode(r, w),
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }) => super::visual::encode(r, w),

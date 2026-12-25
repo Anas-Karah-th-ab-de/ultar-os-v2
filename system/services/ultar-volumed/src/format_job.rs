@@ -12,12 +12,13 @@
 //! of a drive that was encrypted are destroyed in every case: nobody reads its old content again.
 
 use std::io::{Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::volumes::{DriveKind, FileSystem, Format, FormatOutcome, Formatting};
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
 use ultar_hal::HalError;
 use ultar_hal_linux::block::Drives;
+use ultar_hal_linux::discard::{discard_all, Discarded};
 use ultar_luks::Params;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Poster};
@@ -43,8 +44,12 @@ struct Work {
 
 impl Work {
     /// Opens the drive's node for reading and writing, erases and formats it; `progress` gets the
-    /// per cent done.
-    fn run(&self, drives: &Drives, progress: &mut dyn FnMut(u8)) -> Result<(), FormatError> {
+    /// per cent done. Says whether the drive dropped its blocks itself (asked only with `wipe`).
+    fn run(
+        &self,
+        drives: &Drives,
+        progress: &mut dyn FnMut(u8),
+    ) -> Result<Discarded, FormatError> {
         let mut drive = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -55,15 +60,18 @@ impl Work {
             return Err(FormatError::TooSmall);
         }
         crypt::destroy(&mut drive, size).map_err(|_| FormatError::Io)?;
-        if self.wipe {
-            // first the drive's own erase, where it has one: only that reaches the spare blocks
-            // of a flash drive. The overwrite below follows in every case.
-            let _ = ultar_hal_linux::discard::discard_all(&drive, size);
-        }
+        // first the drive's own erase, where it has one: only that reaches the spare blocks of a
+        // flash drive. The overwrite below follows in every case.
+        let dropped = if self.wipe {
+            discard_all(&drive, size)
+        } else {
+            Discarded::No
+        };
         let Some(password) = &self.password else {
             let (label, wipe) = (self.label.as_str(), self.wipe);
             erase_and_format(&mut drive, size, label, wipe, self.fs, progress)?;
-            return drive.sync_all().map_err(|_| FormatError::Io);
+            drive.sync_all().map_err(|_| FormatError::Io)?;
+            return Ok(dropped);
         };
         if self.wipe {
             erase(&mut drive, size, progress)?;
@@ -79,8 +87,27 @@ impl Work {
             crypt::open_new(drives, name, &key).map_err(|_| FormatError::Format)?;
         }
         progress(100);
-        Ok(())
+        Ok(dropped)
     }
+}
+
+/// What the service does with the node of a drive that is not encrypted, without the bus
+/// (`examples/formatieren.rs`).
+pub fn run(
+    node: &Path,
+    label: &str,
+    wipe: bool,
+    fs: FileSystem,
+) -> Result<Discarded, FormatError> {
+    let work = Work {
+        node: node.to_owned(),
+        name: None,
+        label: label.to_owned(),
+        wipe,
+        fs,
+        password: None,
+    };
+    work.run(&Drives::new("/"), &mut |_| {})
 }
 
 /// Hands the per cent done to the service's loop, which publishes them in `volumes.state`.
@@ -272,7 +299,7 @@ impl VolumeService {
     pub(crate) fn formatted(
         &mut self,
         id: &str,
-        result: Result<(), FormatError>,
+        result: Result<Discarded, FormatError>,
         bus: &Bus<'_, Self>,
     ) {
         self.doing.formatting = None;
@@ -286,9 +313,16 @@ impl VolumeService {
         } else {
             Level::Warn
         };
+        // (what the drive itself did before the overwrite: its erase, a note, nothing)
+        let dropped = match result {
+            Ok(Discarded::Secure) => "erased",
+            Ok(Discarded::Plain) => "told",
+            _ => "no",
+        };
         bus.log(
             Record::new(level, "volumed.formatted")
-                .word("ok", if result.is_ok() { "yes" } else { "no" }),
+                .word("ok", if result.is_ok() { "yes" } else { "no" })
+                .word("drive", dropped),
         );
         self.scan(bus);
     }

@@ -44,6 +44,7 @@ args = [
     "--listen", "/run/ultar/log/calendard.sock=system.calendard", "--mode", "0660", "--group", "822",
     "--listen", "/run/ultar/log/audiod.sock=system.audiod", "--mode", "0660", "--group", "823",
     "--listen", "/run/ultar/log/mediad.sock=system.mediad", "--mode", "0660", "--group", "824",
+    "--listen", "/run/ultar/log/reader.sock=system.reader", "--mode", "0660", "--group", "878",
     "--listen", "/run/ultar/log/captured.sock=system.captured", "--mode", "0660", "--group", "825",
     "--listen", "/run/ultar/log/ocrd.sock=system.ocrd", "--mode", "0660", "--group", "845",
     "--listen", "/run/ultar/log/netd.sock=system.netd", "--mode", "0660", "--group", "826",
@@ -59,6 +60,7 @@ args = [
     "--listen", "/run/ultar/log/taskd.sock=system.taskd", "--mode", "0660", "--group", "860",
     "--listen", "/run/ultar/log/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864",
     "--listen", "/run/ultar/log/eapd.sock=system.eapd", "--mode", "0660", "--group", "877",
+    "--listen", "/run/ultar/log/apptestd.sock=system.apptestd", "--mode", "0660", "--group", "880",
     "--listen", "/run/ultar/log/mesh.sock=system.mesh", "--mode", "0660", "--group", "833",
     # The helper waits for each change's record until it is stored, synced and chained
     # (SECURITY-AUDIT S-06): only this socket answers confirm requests (each costs a sync).
@@ -85,7 +87,7 @@ user = 802
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864, 877, 879]
+groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864, 877, 878, 879]
 dirs = ["/data/ultar/log", "/data/ultar/log-key"]
 public_dirs = ["/run/ultar/log"]
 notify = true

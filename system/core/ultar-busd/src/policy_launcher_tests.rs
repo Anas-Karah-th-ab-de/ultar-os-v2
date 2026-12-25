@@ -94,26 +94,27 @@ fn only_the_session_service_says_whose_files_are_in_place() {
     }
 }
 
-/// OFFEN-PLAN 6.13 (b): only Settings takes an address while it runs; only the launcher says
-/// that one waits.
+/// OFFEN-PLAN 6.13 (b), 2.7: only the two apps that keep to one process take an address while they
+/// run; only the launcher says that one waits.
 #[test]
-fn only_settings_takes_an_address_while_it_runs() {
+fn settings_and_the_browser_take_addresses_while_they_run_and_nobody_else() {
     let policy = policy();
     let topic = Pattern::parse("launcher.opening").unwrap();
-    for who in [
-        "app.settings",
-        "app.camera",
-        "app.acme.notes",
-        "system.mesh",
+    for (who, takes) in [
+        ("app.settings", true),
+        ("app.browser", true),
+        ("app.camera", false),
+        ("app.editor", false),
+        ("app.acme.notes", false),
+        ("system.mesh", false),
     ] {
-        let settings = who == "app.settings";
         let id = id(who);
         assert_eq!(
             policy.may_call(&id, "launcher", "take_opening"),
-            settings,
+            takes,
             "{who}"
         );
-        assert_eq!(policy.may_subscribe(&id, &topic), settings, "{who}");
+        assert_eq!(policy.may_subscribe(&id, &topic), takes, "{who}");
         assert!(!policy.may_publish(&id, "launcher.opening"), "{who}");
     }
     assert!(policy.may_publish(&id("system.launcher"), "launcher.opening"));

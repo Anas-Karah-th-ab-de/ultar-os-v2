@@ -28,6 +28,7 @@ impl Feeds {
             settings_known: false,
             next_settings_ms: 0,
             emergency: None,
+            pack_dirs: ultar_ui::pack::DIRS.map(str::to_owned).to_vec(),
         }
     }
 }

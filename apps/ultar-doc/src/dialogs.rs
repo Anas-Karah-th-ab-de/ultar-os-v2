@@ -91,6 +91,18 @@ pub const MARKS: [(&str, Option<&str>); 6] = [
     ("doc.c.amber", Some("FFC000")),
 ];
 
+/// The nodes of "Find and replace".
+#[derive(Default)]
+pub struct FindNodes {
+    pub field: Option<NodeId>,
+    pub replace_field: Option<NodeId>,
+    pub case_box: Option<NodeId>,
+    pub hits: Option<NodeId>,
+    pub prev: Option<NodeId>,
+    pub replace: Option<NodeId>,
+    pub replace_all: Option<NodeId>,
+}
+
 /// The nodes of the window that the app addresses.
 #[derive(Default)]
 pub struct Nodes {
@@ -98,16 +110,10 @@ pub struct Nodes {
     pub status: Option<NodeId>,
     pub dialog: Option<NodeId>,
     pub name_field: Option<NodeId>,
-    pub find_field: Option<NodeId>,
-    pub replace_field: Option<NodeId>,
-    pub case_box: Option<NodeId>,
-    pub hits: Option<NodeId>,
+    pub find: FindNodes,
     pub ok: Option<NodeId>,
     pub cancel: Option<NodeId>,
     pub discard: Option<NodeId>,
-    pub prev: Option<NodeId>,
-    pub replace: Option<NodeId>,
-    pub replace_all: Option<NodeId>,
     pub picks: Vec<(NodeId, Pick)>,
     /// The commands of "More"; in a low window they scroll.
     pub rows: Option<NodeId>,
@@ -162,7 +168,7 @@ impl App {
             self.nodes.picks.clear();
             self.lay_dialog(&ask, Some(high))?;
         }
-        if let Some(field) = self.nodes.name_field.or(self.nodes.find_field) {
+        if let Some(field) = self.nodes.name_field.or(self.nodes.find.field) {
             self.ui.focus(field)?;
         }
         Ok(())
@@ -295,10 +301,10 @@ impl App {
                 &[("n", &self.find.hits.len().to_string())],
             ),
         )?;
-        self.nodes.find_field = Some(find);
-        self.nodes.replace_field = Some(repl);
-        self.nodes.case_box = Some(case);
-        self.nodes.hits = Some(hits);
+        self.nodes.find.field = Some(find);
+        self.nodes.find.replace_field = Some(repl);
+        self.nodes.find.case_box = Some(case);
+        self.nodes.find.hits = Some(hits);
         Ok(())
     }
 
@@ -346,9 +352,10 @@ impl App {
             self.nodes.discard = Some(button(&mut self.ui, key, ButtonVariant::Danger)?);
         }
         if *ask == Ask::Find {
-            self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
-            self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
-            self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
+            self.nodes.find.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
+            self.nodes.find.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
+            let all = button(&mut self.ui, "doc.find.replace_all", plain)?;
+            self.nodes.find.replace_all = Some(all);
         }
         // Escape is "cancel" or "close" (never one of the other answers)
         self.ui.set_cancel_action(dialog, self.nodes.cancel)?;
@@ -375,16 +382,16 @@ impl App {
 
     /// Reads the find fields into the search state and searches again.
     fn sync_find(&mut self) {
-        self.find.needle = self.field(self.nodes.find_field);
-        self.find.repl = self.field(self.nodes.replace_field);
-        if let Some(c) = self.nodes.case_box {
+        self.find.needle = self.field(self.nodes.find.field);
+        self.find.repl = self.field(self.nodes.find.replace_field);
+        if let Some(c) = self.nodes.find.case_box {
             self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
         }
         self.find.run(&self.doc);
     }
 
     fn show_hits(&mut self) -> Result<(), UiError> {
-        if let Some(n) = self.nodes.hits {
+        if let Some(n) = self.nodes.find.hits {
             self.ui.set_label(
                 n,
                 Label::key_with(
@@ -398,9 +405,8 @@ impl App {
     }
 
     fn find_action(&mut self, node: NodeId) -> Result<bool, UiError> {
-        let n = &self.nodes;
-        let (next, prev, repl, all) = (
-            n.ok == Some(node),
+        let (next, n) = (self.nodes.ok == Some(node), &self.nodes.find);
+        let (prev, repl, all) = (
             n.prev == Some(node),
             n.replace == Some(node),
             n.replace_all == Some(node),
@@ -435,7 +441,7 @@ impl App {
         if a.kind == ActionKind::Closed && self.ask == Some(Ask::Lossy) {
             return self.close_ask();
         }
-        if matches!(a.kind, ActionKind::TextChanged) && Some(node) == self.nodes.find_field {
+        if matches!(a.kind, ActionKind::TextChanged) && Some(node) == self.nodes.find.field {
             self.sync_find();
             return self.show_hits();
         }
@@ -445,7 +451,7 @@ impl App {
         ) {
             return Ok(());
         }
-        if matches!(a.kind, ActionKind::Toggled(_)) && Some(node) == self.nodes.case_box {
+        if matches!(a.kind, ActionKind::Toggled(_)) && Some(node) == self.nodes.find.case_box {
             self.sync_find();
             return self.show_hits();
         }
@@ -453,13 +459,12 @@ impl App {
             return Ok(());
         }
         let field_submit = matches!(a.kind, ActionKind::Submitted)
-            && (Some(node) == self.nodes.name_field || Some(node) == self.nodes.find_field);
+            && (Some(node) == self.nodes.name_field || Some(node) == self.nodes.find.field);
         let ok = self.nodes.ok == Some(node) || field_submit;
+        let find = &self.nodes.find;
+        let steps = [find.prev, find.replace, find.replace_all];
         if self.ask == Some(Ask::Find)
-            && (field_submit
-                || self.nodes.ok == Some(node)
-                || [self.nodes.prev, self.nodes.replace, self.nodes.replace_all]
-                    .contains(&Some(node)))
+            && (field_submit || self.nodes.ok == Some(node) || steps.contains(&Some(node)))
         {
             let target = if field_submit {
                 self.nodes.ok.unwrap_or(node)
@@ -499,8 +504,11 @@ impl App {
     }
 
     fn cancel_ask(&mut self) -> Result<(), UiError> {
-        if let Some(Ask::Agent(a)) = self.ask.clone() {
-            self.agent_declined(&a);
+        match self.ask.clone() {
+            Some(Ask::Agent(a)) => self.agent_declined(&a),
+            // the copy is offered again at the next start
+            Some(Ask::Recover { .. }) => self.io.recovery.leave(),
+            _ => {}
         }
         self.close_ask()
     }
@@ -515,15 +523,15 @@ impl App {
                     return self.ask_open();
                 }
                 self.doc.dirty = false;
-                crate::recovery::remove(self.doc.path.as_deref(), &self.areas);
+                self.io.recovery.clear();
                 if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
                 }
                 self.reset_doc()
             }
-            Some(Ask::Recover { copy }) => {
-                let _ = std::fs::remove_file(copy);
+            Some(Ask::Recover { .. }) => {
+                self.io.recovery.clear();
                 self.close_ask()
             }
             Some(Ask::Outside { then }) => {
@@ -548,7 +556,10 @@ impl App {
             }
             Some(Ask::Recover { copy }) => {
                 let message = match crate::recovery::restore(&mut self.doc, &copy) {
-                    Ok(()) => Label::key("doc.recover.done"),
+                    Ok(()) => {
+                        self.io.recovery.taken(&self.doc);
+                        Label::key("doc.recover.done")
+                    }
                     Err(e) => Label::key_with(
                         "doc.open_failed",
                         &[("reason", &self.ui.translator().t(e.key()))],

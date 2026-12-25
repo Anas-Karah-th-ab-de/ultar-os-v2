@@ -17,7 +17,8 @@ use crate::app::{Command, ImagesApp};
 use crate::app_text::TextState;
 
 impl ImagesApp {
-    fn new_bar(&mut self) -> Result<NodeId, UiError> {
+    /// A bar as wide as the window.
+    pub(crate) fn new_bar(&mut self) -> Result<NodeId, UiError> {
         let flex = Flex::row()
             .padding(Padding::all(Space::S8))
             .gap(Space::S12)
@@ -27,7 +28,7 @@ impl ImagesApp {
     }
 
     /// Commands that belong together; `grow`: the group takes the room left in its bar.
-    fn group(&mut self, bar: NodeId, gap: Space, grow: bool) -> Result<NodeId, UiError> {
+    pub(crate) fn group(&mut self, bar: NodeId, gap: Space, grow: bool) -> Result<NodeId, UiError> {
         let flex = Flex::row().gap(gap).cross(CrossAlign::Center);
         let sizing = if grow { Sizing::grow(1) } else { Sizing::AUTO };
         self.ui.add_sized(bar, flex, sizing)
@@ -55,6 +56,22 @@ impl ImagesApp {
             self.ui.set_tooltip(node, Some(Label::key(command.key())))?;
         }
         self.ui.set_disabled(node, !self.enabled(command))?;
+        self.buttons.push((node, command));
+        Ok(())
+    }
+
+    /// The one button below the message of a window without a picture.
+    pub(crate) fn state_button(
+        &mut self,
+        state: NodeId,
+        command: Command,
+    ) -> Result<(), UiError> {
+        let variant = match command {
+            Command::Open => ButtonVariant::Primary,
+            _ => ButtonVariant::Plain,
+        };
+        let button = Button::new(Label::key(command.key())).variant(variant);
+        let node = self.ui.add(state, button)?;
         self.buttons.push((node, command));
         Ok(())
     }

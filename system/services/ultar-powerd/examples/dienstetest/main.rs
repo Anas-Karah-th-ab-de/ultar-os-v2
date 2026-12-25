@@ -31,6 +31,8 @@ mod rechte;
 mod setup;
 #[path = "steps.rs"]
 mod steps;
+#[path = "test_mode.rs"]
+mod test_mode;
 
 use setup::Run;
 use std::process::Command;

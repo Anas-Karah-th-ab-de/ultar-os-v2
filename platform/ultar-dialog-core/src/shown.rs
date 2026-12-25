@@ -262,11 +262,11 @@ fn cells(
         Value::Array(rows) => {
             let (column, row) = cell_of(range.split(':').next()?)?;
             for (down, cells) in rows.iter().enumerate() {
-                for (right, value) in cells.as_array()?.iter().enumerate() {
+                for (beside, value) in cells.as_array()?.iter().enumerate() {
                     all += 1;
                     let value = value_of(value, say)?;
                     if named.len() < CELLS {
-                        let column = column.checked_add(u32::try_from(right).ok()?)?;
+                        let column = column.checked_add(u32::try_from(beside).ok()?)?;
                         let row = row.checked_add(u32::try_from(down).ok()?)?;
                         named.push(format!("{} = {value}", name_of(column, row)));
                     }

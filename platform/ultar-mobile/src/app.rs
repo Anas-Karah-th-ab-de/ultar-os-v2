@@ -58,8 +58,13 @@ pub enum Effect {
     Voice,
     /// Install the helper's language model (`model.install`; the service asks first).
     ModelInstall(String),
-    /// Ask the helper (`agent.ask`): the handbook's question, sent by the person's tap.
+    /// Ask the helper (`agent.ask`): what the person typed on its page, or the handbook's
+    /// question – sent by the person's tap.
     AskHelper(String),
+    /// The person stopped the request that runs (`agent.cancel`).
+    StopHelper,
+    /// The answer to what the helper proposed (`agent.suggestion_answer`): its number, yes or no.
+    AnswerProposal(u64, bool),
     /// Switch a radio or mode.
     Set(Toggle, bool),
     /// Screen brightness in percent.
@@ -241,6 +246,13 @@ impl MobileApp {
                 ActionKind::Selected(i) if Some(node) == self.built.tiers => {
                     changed |= self.click(Click::ModelTier(i), &mut effects);
                 }
+                ActionKind::TextChanged if Some(node) == self.built.ask => {
+                    let text = self.ui.text(node)?.to_owned();
+                    self.model.status.helper.typed(&text);
+                }
+                ActionKind::Submitted if Some(node) == self.built.ask => {
+                    changed |= self.click(Click::HelperSend, &mut effects);
+                }
                 ActionKind::Submitted if Some(node) == self.built.wifi_password => {
                     changed |= self.join(&mut effects)?;
                 }
@@ -293,6 +305,9 @@ impl MobileApp {
 
     /// Carries out `click`; `true` when the model changed.
     pub fn click(&mut self, click: Click, effects: &mut Vec<Effect>) -> bool {
+        if let Click::HelperExample(i) = click {
+            return crate::app_helper::example(&mut self.model, i, self.ui.translator());
+        }
         let per = view::per_page(self.ui.size().h);
         apply_click(&mut self.model, click, per, effects)
     }
@@ -338,7 +353,7 @@ pub fn apply_click(
     per_page: usize,
     effects: &mut Vec<Effect>,
 ) -> bool {
-    if let Some(changed) = crate::app_mesh::assistant(m, &click, effects) {
+    if let Some(changed) = crate::app_helper::click(m, &click, effects) {
         return changed;
     }
     if let Some(effect) = platform_only(&click) {

@@ -1,14 +1,13 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, app_sign, icon_by_name, loc_label, one_line, HitMap};
+use super::{app_name, app_sign, icon_by_name, loc_label, summary, HitMap};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::paint::TextSpec;
-use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, ListItem, Text, Tone};
 
@@ -102,9 +101,9 @@ pub(crate) fn card_of(
     hits.bind(header, StoreAction::Open(app.id.clone()));
     let details = Label::key_with("store.aria.details", &[("name", &resolved(&app.name, ui))]);
     ui.set_accessible_name(header, Some(details))?;
-    // One line; the app's page has the whole text.
-    let summary = one_line(loc_label(&app.summary, ui), TextSpec::new(TypeSize::S13));
-    ui.add(body, summary.color(ColorRole::TextMuted))?;
+    // it takes what the tallest card of the row leaves: the footers stand in one line
+    let text = ui.add_sized(body, Flex::column(), Sizing::grow(1))?;
+    summary(ui, text, loc_label(&app.summary, ui))?;
     // Footer: badge, size (`—` = run time), Open / Update.
     let footer = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(footer, badge_for(store, &app.id))?;

@@ -294,10 +294,13 @@ impl Service<'_> {
         let _ = self.session.publish_retained(&self.view());
     }
 
-    /// `account.removed`: the services delete what they keep under these names.
+    /// `account.removed`: the services delete what they keep under these names. Nobody was ever
+    /// removed: nothing is said, and no resting service starts for it.
     fn publish_removed(&self) {
         let names = self.accounts.removed();
-        let _ = self.session.publish_retained(&RemovedAccounts { names });
+        if !names.is_empty() {
+            let _ = self.session.publish_retained(&RemovedAccounts { names });
+        }
     }
 
     fn reply(&self, r: IncomingRequest, outcome: Result<(), Refusal>) {

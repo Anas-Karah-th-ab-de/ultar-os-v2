@@ -8,4 +8,7 @@ description = "An app's way to a file the person chooses: asks the launcher's pi
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+rustix = { version = "1", default-features = false, features = ["std", "fs", "pipe"] }
+
+[dev-dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "event"] }

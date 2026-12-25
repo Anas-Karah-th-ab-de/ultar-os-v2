@@ -75,7 +75,8 @@ with open(sys.argv[1], "r+b") as f:
     f.write(bytes([byte[0] ^ 1]))
 PY
 image falsch
-# two empty sticks that the part "dienste" writes, ejects and reads from outside
-truncate -s 128M "$out/fat.img" "$out/ext.img"
+# three empty sticks that the part "dienste" writes, ejects, formats and reads from outside
+truncate -s 128M "$out/fat.img" "$out/ext.img" "$out/leer.img"
 mkfs.vfat -F 32 -n FATSTICK "$out/fat.img" >/dev/null
+mkfs.vfat -F 32 -n LEERSTICK "$out/leer.img" >/dev/null
 mkfs.ext4 -q -F -L EXTSTICK "$out/ext.img"

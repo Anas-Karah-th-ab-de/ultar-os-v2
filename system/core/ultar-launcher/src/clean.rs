@@ -93,6 +93,13 @@ impl Clean {
     }
 }
 
+/// A KeePass file or the copy the browser keeps of one: the person's passwords. The browser reads
+/// it here for years without changing it, so its age says nothing (it is no forgotten download).
+fn is_vault(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase());
+    name.is_some_and(|n| n.ends_with(".kdbx") || n.ends_with(".kdbx.bak"))
+}
+
 /// Removes the regular files in `dir` that are older than `days` days and belong to `uid`;
 /// returns how many were removed. `now` is seconds since 1970. The folder itself must be a
 /// real directory (a link planted there is refused); entries that are links, directories
@@ -114,7 +121,7 @@ pub fn clean_downloads(dir: &Path, uid: u32, days: u16, now: u64) -> usize {
         let Ok(meta) = std::fs::symlink_metadata(&path) else {
             continue;
         };
-        if !meta.is_file() || meta.uid() != uid {
+        if !meta.is_file() || meta.uid() != uid || is_vault(&path) {
             continue;
         }
         let modified = meta
@@ -195,6 +202,18 @@ mod tests {
         let gone = clean_downloads(&dir, me(), 30, NOW);
         assert_eq!(gone, 1);
         assert!(!old.exists() && edge.exists() && fresh.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The browser opens a password vault from this folder (docs/integration/ultar-web.md): the
+    /// clean-up would have taken every password of the person with it.
+    #[test]
+    fn a_password_vault_is_never_a_forgotten_download() {
+        let dir = folder("vault");
+        let kept = ["Tresor.kdbx", "ALT.KDBX", "Tresor.kdbx.bak"].map(|n| file(&dir, n, 400));
+        let old = file(&dir, "kdbx.zip", 400);
+        assert_eq!(clean_downloads(&dir, me(), 30, NOW), 1);
+        assert!(kept.iter().all(|p| p.exists()) && !old.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

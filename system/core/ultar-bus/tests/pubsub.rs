@@ -68,6 +68,7 @@ fn typed_event_reaches_subscriber() {
             actions: Vec::new(),
         },
         sender: "app.phone".into(),
+        show: Default::default(),
     };
     service.publish(&posted).unwrap();
     assert_eq!(notifications.recv_timeout(WAIT).unwrap(), posted);

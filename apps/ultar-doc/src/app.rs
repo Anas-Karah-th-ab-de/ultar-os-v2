@@ -6,11 +6,11 @@
 use crate::action::{AgentResult, Out};
 use crate::commands::{self, Class, Cmd};
 use crate::dialogs::{Ask, Nodes, Then};
-use crate::layout::{build, Geo, Layout, ParaCache};
-use crate::paint::{paper_x, Artist, Marks}; // physical
+use crate::layout::{Geo, Layout, ParaCache};
+use crate::paint::Artist;
 use crate::place;
 use crate::pointer::PointerState;
-use crate::recovery::{self, Timer};
+use crate::recovery::Recovery;
 use crate::search::Find;
 use crate::state::{Doc, DocError};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ impl Default for Memo {
 }
 
 /// What goes out of the window and what waits to be sent: events for the shell, the
-/// assistant's answers, the autosave timer and the app's own clipboard.
+/// assistant's answers, the copy for crash recovery and the app's own clipboard.
 #[derive(Default)]
 pub(crate) struct Io {
     /// The window has a system picker ([`App::set_picker`]).
@@ -58,7 +58,7 @@ pub(crate) struct Io {
     pub(crate) saves: ultar_pick::Saves<Then>,
     /// The PDF that is being written into one.
     pub(crate) exports: ultar_pick::Saves<Then>,
-    pub(crate) timer: Timer,
+    pub(crate) recovery: Recovery,
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
     pub(crate) rich: Option<(String, Vec<Block>)>,
@@ -138,10 +138,28 @@ impl App {
         }
     }
 
+    /// Keeps copies of unsaved changes in `dir` from now on, and offers the one an earlier
+    /// window left behind.
+    pub fn set_recovery(&mut self, dir: PathBuf) -> Result<(), UiError> {
+        self.io.recovery = Recovery::new(dir);
+        if self.doc.dirty() {
+            return Ok(());
+        }
+        self.first_question();
+        self.rebuild()
+    }
+
     /// The first question of a new window: a crashed session's copy, else the warning about
     /// parts of the file that cannot be kept.
     fn first_question(&mut self) {
-        if let Some(copy) = recovery::pending(self.doc.path.as_deref(), &self.areas) {
+        // a document handed over open has no path: a copy of a new document is not its own
+        let handed_over = self.doc.path.is_none() && self.doc.kept.is_some();
+        let path = self.doc.path.as_deref();
+        let copy = match handed_over {
+            true => None,
+            false => self.io.recovery.find(path, &self.areas),
+        };
+        if let Some(copy) = copy {
             self.ask = Some(Ask::Recover { copy });
         } else if !self.doc.lossy.is_empty() && self.doc.kept.is_none() {
             // (a file handed over is never written over then, [`Doc::saves_in_place`])
@@ -325,143 +343,6 @@ impl App {
         self.ui.set_label(node, Label::data(&text))
     }
 
-    // ---- layout and drawing ------------------------------------------------
-
-    /// The size of the document area in device pixels.
-    pub(crate) fn view_size(&mut self) -> (f32, f32) {
-        self.ui.layout();
-        let s = self.ui.env().scale;
-        self.nodes
-            .text
-            .and_then(|n| self.ui.rect(n))
-            .map_or((800.0, 600.0), |r| {
-                ((r.w * s).round().max(1.0), (r.h * s).round().max(1.0))
-            })
-    }
-
-    pub(crate) fn lay_line_h(&self) -> f32 {
-        self.lay
-            .as_ref()
-            .and_then(|l| l.placed.first())
-            .map_or(20.0, |p| p.line().h)
-    }
-
-    /// Lays the document out again if it, the zoom or the width changed.
-    pub(crate) fn ensure_layout(&mut self) {
-        let (w, _) = self.view_size();
-        let geo = Geo {
-            page_view: self.doc.page_view,
-            view_w: w,
-            scale: self.ui.env().scale,
-            zoom: self.doc.zoom,
-        };
-        let key = (self.doc.revision(), geo);
-        if self.lay.is_some() && self.memo.lay_key == Some(key) {
-            return;
-        }
-        self.lay = Some(build(
-            &self.doc.document,
-            &geo,
-            &mut self.artist.eng,
-            &mut self.memo.cache,
-        ));
-        self.memo.lay_key = Some(key);
-    }
-
-    pub(crate) fn clamp_scroll(&mut self) {
-        let (w, h) = self.view_size();
-        let Some(lay) = &self.lay else {
-            return;
-        };
-        let max_y = (lay.height - h).max(0.0);
-        let max_x = (lay.paper_w - w).max(0.0);
-        self.scroll = (
-            self.scroll.0.clamp(0.0, max_x),
-            self.scroll.1.clamp(0.0, max_y),
-        );
-    }
-
-    /// Scrolls so that the caret is in view.
-    pub(crate) fn reveal(&mut self) {
-        self.ensure_layout();
-        let (w, h) = self.view_size();
-        let Some(c) = self.lay.as_ref().and_then(|l| l.caret(&self.doc.cursor)) else {
-            return;
-        };
-        let margin = (self.lay_line_h() * 1.5).min(h / 4.0);
-        if c.y < self.scroll.1 + margin {
-            self.scroll.1 = c.y - margin;
-        } else if c.y + c.h > self.scroll.1 + h - margin {
-            self.scroll.1 = c.y + c.h - h + margin;
-        }
-        if c.x < self.scroll.0 + 8.0 {
-            self.scroll.0 = c.x - 8.0;
-        } else if c.x > self.scroll.0 + w - 8.0 {
-            self.scroll.0 = c.x - w + 8.0;
-        }
-        self.clamp_scroll();
-    }
-
-    fn marks(&self, lay: &Layout) -> Marks {
-        let mut m = Marks {
-            caret: lay.caret(&self.doc.cursor),
-            ..Marks::default()
-        };
-        if let Some((a, b)) = self.doc.selection() {
-            m.selection = lay.selection_rects(&a, &b);
-        }
-        if self.ask == Some(Ask::Find) {
-            for (i, (a, b, current)) in self.find.marks().take(400).enumerate() {
-                let rects = lay.selection_rects(&a, &b);
-                if current {
-                    m.current = rects.first().copied();
-                } else {
-                    m.found.extend(rects);
-                }
-                let _ = i;
-            }
-        }
-        m
-    }
-
-    /// Draws the visible part of the document into the picture.
-    pub fn draw(&mut self) -> Result<(), UiError> {
-        let Some(node) = self.nodes.text else {
-            return Ok(());
-        };
-        self.ensure_layout();
-        self.clamp_scroll();
-        let (w, h) = self.view_size();
-        let Some(lay) = self.lay.take() else {
-            return Ok(());
-        };
-        let marks = self.marks(&lay);
-        let label = self.ui.translator().t("doc.picture.shown").into_owned();
-        let frame = self.artist.render(
-            &self.doc.document,
-            &lay,
-            (w as u32, h as u32),
-            self.scroll,
-            self.ui.env(),
-            &marks,
-            &label,
-        );
-        let said = self.said(&lay, (w, h));
-        self.lay = Some(lay);
-        self.ui.set_picture_text(node, Some(said))?;
-        self.ui
-            .set_picture(node, frame.map_err(|_| UiError::InvalidSize)?)
-    }
-
-    /// The paper's left edge in the view (for tests and hit testing).
-    pub fn paper_x(&mut self) -> f32 {
-        self.ensure_layout();
-        let (w, _) = self.view_size();
-        self.lay
-            .as_ref()
-            .map_or(0.0, |l| paper_x(l, w, self.scroll.0)) // physical
-    }
-
     // ---- after changes -----------------------------------------------------
 
     /// The document changed: title, tool bar state, caret in view, redraw.
@@ -501,11 +382,10 @@ impl App {
 
     /// Puts `doc` in the window (a new document, or one the assistant opened).
     pub(crate) fn install(&mut self, doc: Doc, uri: Option<String>) -> Result<(), UiError> {
-        recovery::remove(self.doc.path.as_deref(), &self.areas);
+        self.io.recovery.clear();
         self.io.saves.forget();
         self.doc = doc;
         self.open_uri = uri;
-        self.io.timer.reset();
         self.scroll = (0.0, 0.0);
         self.message = None;
         self.find = Find::default();
@@ -540,7 +420,11 @@ impl App {
             return Ok(());
         }
         if !self.doc.dirty() {
-            recovery::remove(self.doc.path.as_deref(), &self.areas);
+            // a copy that was offered and not answered waits for the next start
+            match self.ask {
+                Some(Ask::Recover { .. }) => self.io.recovery.leave(),
+                _ => self.io.recovery.clear(),
+            }
             self.close_window();
             return Ok(());
         }
@@ -554,11 +438,9 @@ impl App {
     }
 
     /// Time passes (`now` from any steady clock): writes the crash-recovery copy of a
-    /// changed document every [`recovery::INTERVAL`].
+    /// changed document every [`crate::recovery::INTERVAL`].
     pub fn tick(&mut self, now: Duration) {
-        if self.io.timer.due(&self.doc, now) {
-            let _ = recovery::write(&self.doc, &self.areas);
-        }
+        self.io.recovery.tick(&self.doc, now);
     }
 
     // ---- the widgets -------------------------------------------------------

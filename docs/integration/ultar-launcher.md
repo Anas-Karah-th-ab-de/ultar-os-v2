@@ -31,7 +31,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 | own user and group id | from `uid_first..uid_last` (20000–49999), allocated at installation, **kept for ever** together with the signer: uninstall marks the entry, a reinstall by the same signer gets the same id, the counter only grows – never given to another app | `store.rs` (state file `apps.state` v2 with the signer, atomic, strict parser, fuzzed) |
 | own data directory | `<data_root>/<app>`, `0700`, owner = app uid, checked (no link, no foreign owner); removed at uninstall unless `keep_data` | `datadir.rs` |
 | own memory group | `<group_root>/apps/<app>`: `memory.max`, `pids.max` from the manifest's `[limits]`, filled and capped by the profile; stage 1 moves itself in before anything else | `plan.rs` (via `ultar_init::groups`) |
-| cell | mount + pid namespaces (+ net without the `network` permission, + ipc where the kernel has it); a 1 MiB tmpfs root holding only mount points; `system_view` read-only (nosuid, nodev); data dir at `/data` (rw, **noexec**); private `/tmp` (tmpfs **nosuid,nodev,noexec**, `0700`, owned by the app, size from the profile; every tmpfs of the cell is noexec – review L-2; the Ultar kernel ignores `noexec`, see Open); own `/proc`; `/dev`: only `null zero full random urandom` bound (Linux) or the kernel's device tree (Ultar: raw devices need `raw_device`); `shares` read-only (socket dirs, e.g. the compositor); `pivot_root`, old root detached, root remounted read-only | `cell/view.rs` |
+| cell | mount + pid namespaces (+ net without the `network` permission, + ipc where the kernel has it); a 1 MiB tmpfs root holding only mount points; `system_view` read-only (nosuid, nodev); data dir at `/data` (rw, **noexec**); private `/tmp` (tmpfs **nosuid,nodev,noexec**, `0700`, owned by the app, size from the profile; every tmpfs of the cell is noexec – review L-2; the Ultar kernel enforces it for `execve` and executable `mmap`, `zelltest`); own `/proc`; `/dev`: only `null zero full random urandom` bound (Linux) or the kernel's device tree (Ultar: raw devices need `raw_device`); `shares` read-only (socket dirs, e.g. the compositor); `pivot_root`, old root detached, root remounted read-only | `cell/view.rs` |
 | user database | only a native app granted `network` (Tor in the browser asks who it is): the cell's own `/etc/passwd` and `/etc/group` (`root`, `nobody`, `app` with its ids, mode 0644); jobs and apps from other systems get no `/etc`. Mount points of the cell root are made `0755` whatever the umask (the launcher runs with 077; a 0700 `/etc` hid the files – CI/QEMU 10.12.2026, `apps-e2e.sh` with `APPS_ONLY=browser`, ALLES OK) | `cell/view.rs`, `CellPlan::user_db` |
 | identity and rights | `setgroups([])`, gid, uid (read back); `RLIMIT_NPROC` = `pids`, no core dumps, umask 077 (007 for an app with file areas), `no_new_privs`; **all** Ultar kernel rights dropped (profile allows none; read back); Linux: uid ≠ 0 clears capabilities | `cell/stage.rs` |
 | permissions | exactly what the signed manifest declares ∩ what the profile may grant ∩ what was granted | `perm.rs`, `profile.rs` |
@@ -72,7 +72,7 @@ user's file areas for system apps (§8).
 | `cache_items {}` / `cache_free {apps}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{app, bytes}]}` (≤ 256) / `{freed, removed}` – the cache folders of apps that do not run |
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
-| `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
+| `take_opening {}` · topic `launcher.opening {app}` | app.settings, app.browser | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
 | topic `launcher.file_used {app, uri, name, gone}` | system.shell alone hears it | an app got a file of the person's areas ("Files that apps opened" below) |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
@@ -90,11 +90,14 @@ kept version, or with one that no longer fits, is 4 (`launcher.error.no_previous
 
 ### An address for an app that runs (6.13 b, 2026-12-24, `src/openings.rs`)
 
-An app whose manifest says `[open] running = true` (Settings) gets an address also while it runs: `start` with a
-URI keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
+An app whose manifest says `[open] running = true` (Settings, the browser) gets an address also while it runs: `start` with a
+URI, or with the wish for another window, keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
 the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
-the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
-`ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
+the front with the action's token. The browser (2.7) opens a tab for a link; its profile – history, cookies, passwords – belongs
+to one process, so it never gets a second one. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
+`ultar-settings/tests/mesh.rs`, `ultar-web/tests/clicks.rs`, `ultar-busd` `policy_launcher_tests.rs`; from another device
+`ultar-mesh/tests/real_launcher` (what is handed over opens also in an app that runs there; before, it ended as "failed" at the
+sender).
 
 ### Files that apps opened (11.24 c, 2026-12-24, `src/handover/used.rs`, `src/openings.rs` `say_used`)
 
@@ -128,11 +131,16 @@ and a revoke stops the app (a connected client keeps the rights of its `Hello`).
   and re-reads the map when it changed (`ultar-busd/src/apps.rs`: ids outside the range, `system.*`/`app.shared`
   names, a foreign or writable file → nobody). The policy then applies per app id (`app.settings`, `app.files`,
   `app.store`, `app.phone`, `app.km-code-craft.appbuilder`, plus `app.*`); an app without declarations has
-  neither the socket nor a line. The test `tests/app_manifests.rs`
-  `what_the_policy_gives_an_app_its_manifest_declares` keeps the two together (2026-12-23: editor, PDF reader,
-  documents and media declared nothing and had no bus at all – "Open", "Save as", printing and signing did
-  nothing). Limit: the manifest's `bus` list is a declaration, the policy is the
-  rule – policy rules are written by hand, not generated from `bus` ∩ grants (store apps get only `app.*`).
+  neither the socket nor a line.
+* **One place for an app's bus rights** (OFFEN-PLAN 2.7, 2026-12-24): the manifest's `bus` list. Its entries say what
+  the app does with a name (`src/busnames.rs`: a call, `fd:` a call with an open file, `hears:`, `tells:`, `offers:`;
+  at most 256), and `tools/bus-regeln.py` makes the rules of the system's own apps in `bus-policy.toml` from them
+  (section `# >>> Rules of the apps`). A rule somebody wrote by hand for an app with a manifest is taken over with
+  `--uebernehmen`. The test `tests/app_manifests.rs` `an_app_may_do_on_the_bus_exactly_what_its_manifest_declares`
+  reads both files itself and compares them (2026-12-23: editor, PDF reader, documents and media declared nothing and
+  had no bus at all – "Open", "Save as", printing and signing did nothing). An update asks an administrator when its
+  list holds more than the installed one; an entry without a kind (manifests before 2026-12-24) covers every use of
+  its name. Limit: an app of another publisher gets the rule `app.*` and no rule of its own, whatever it declares.
 
 ### Wiring
 
@@ -242,6 +250,20 @@ unpacking; there nothing has changed yet, what was unpacked is removed, and the 
 installed. Within one pass over the package nothing stops, so the end of a large package's pass is waited for. Callers:
 those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_nothing_…`).
 
+### A publisher's new key (`ultar_pkg::handover`, OFFEN-PLAN 2.7, 2026-12-24)
+
+An app is its id and the key that signed it. The new key of a publisher counts as the same signer only with a hand-over
+the **old key signed**, otherwise it is another app (decision of the session of 2026-12-24, the owner may change it).
+`upkg-handover <publisher> <old private key file> <new public key file>` prints it; it goes into the image as
+`/etc/ultar/trusted-keys/<publisher>.handover` beside the publisher's keys (several changes one after the other; the
+launcher follows them up to 32 steps). It makes no key trusted: the new key must be a trusted key of that publisher like
+every other, so a stolen old key gains nothing by signing one. It leads in one direction (the old key cannot update the
+app again), it counts also when the old key is revoked by now (an app whose signer is revoked starts again with the
+update of the new key), and `rollback` over the change needs it too. The app keeps its user id, data and grants. System
+apps are not covered: their key changes with the verified image (`install.rs` `may_replace_system`). Tests:
+`ultar-pkg` `handover.rs` (3), `tests/review_round2.rs` `a_new_key_takes_over_only_with_a_hand_over_of_the_old_one`,
+`tests/rollback.rs` `the_way_back_leads_over_a_key_change_that_was_handed_over`.
+
 ### The version before an update (`src/previous.rs`, OFFEN-PLAN 2.13)
 
 - **Kept:** after an update of an app with a program directory (not an app of another system, not the same version
@@ -252,7 +274,7 @@ those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_
   held moves in when its last instance ended (`programs::drop_old`, at start `programs::recover`); a container that
   never got its program goes at start. The next update replaces it; uninstalling removes it.
 - **Back:** `rollback` only to that version, only when the app does not run, only when the kept signer is the installed
-  version's signer (full identity; an entry of state format 2 by its short id) and is not revoked now; the kept manifest
+  version's signer (full identity; an entry of state format 2 by its short id) or handed over to it, and is not revoked now; the kept manifest
   is parsed and admitted by its profile again and must name the app and the record's version, and every program it
   names must be in `program/`. The swap is that of an installation (`programs::stage_tree`, `Staged::swap`); the app
   keeps its user id, data and – as far as the version before declares them – its grants. The version replaced is not
@@ -377,10 +399,18 @@ question waits, so what is installed is what was asked about; the lock of the pr
 meanwhile. Cancelled, not answered in time (55 s), or no dialog on the bus: error 16 (`ERROR_DECLINED`),
 nothing installed or removed; an unknown app or a base app is answered without a question.
 
+**What an app is called** (`src/names.rs`, since 2026-12-24; on a device the questions had named an app by its id alone):
+its name first, its id in brackets behind it – “App Builder” (km-code-craft.appbuilder). The name comes from the signed
+manifest, for a change of an installed app from the installed one: `[form] names` in the person's language, else in English, Arabic or
+any other; an app from another system by its plain name, a language pack by the language's own name; a manifest without any by the
+last part of the id. A name proves nothing – two apps may have the same – so the id is always there, and brackets,
+quotation marks and invisible characters are taken out of a name (48 characters at most). The package tools write the names
+(`tools/release/app-names.py`, `docs/APP-RULES.md` §3); a launcher before this date takes such a manifest too.
+
 The question is bound to the change it asks about (version 2 of `sysdialog.authenticate`):
 `Change::subject` makes an `ActionSubject` whose tool is the kind of change and at the same time the text
-key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`) and whose arguments are app and
-version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
+key (`launcher.confirm.install`, `.update`, `.uninstall`, `.uninstall.keep`, `.rollback`) and whose arguments are the
+app's name, its id and the version; the dialog shows the text made from exactly that subject. `confirm::confirms` counts an answer
 only when it is "authorised" **and** carries a grant for the digest of this very change, issued after the
 question, at most a minute old and not used before (`ultar_bus::messages::sysdialog::grant::Ledger`, the
 same check the helper `ultar-agentd` makes); an "authorised" without a fitting grant (an answer of
@@ -428,15 +458,18 @@ starts. A fresh instance gets it **as data** in `ULTAR_OPEN_URI` (never on the c
 followed by the launcher); `opened = true`.
 
 **A running app** (OFFEN-PLAN 2.7). With `[open] multi_window = true` and `extra_process = true` (`files`, `editor`,
-`terminal`, `media`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
+`terminal`, `media`; since 2026-12-24 also `doc`, `sheet`, `pdf`, `images`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
 `already` and `opened`. The launcher writes one line (token and URI) to the standard input of the cell's first process –
 its own code, `cell/more.rs`, `stage.rs` –, which starts the program as another child: same user, view, rights, limits,
 network and call filter, since it is the confined process itself that starts it. At most 8 further processes; the token
 and URI of an earlier window are not passed on; a stop reaches all of them, and the instance ends with the last one. The
 new process has the look and language of the first start. The key says that the app shares its data safely between
-processes (the editor locks its recovery copies); `sheet` and `web` have not been checked for that and do not have it. For
-every other app a URI for a running instance is refused with `12`, and `new_window` reports the running window
-(`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
+processes: `editor`, `doc` and `sheet` hold their recovery copies under a lock of their own process (`ultar-office` `slots.rs`; until
+2026-12-24 a second workbook or document overwrote the copy of the first), the PDF reader reads its list of recent files anew before
+it writes it, `images` keeps nothing. **Memory:** each window is a process with its own copy of everything, so each brings `memory_mb`
+of the manifest to the app's group, up to the most of its profile; the room grows with the windows asked for and goes back when the
+app has ended. For every other app a URI for a running instance is refused with `12`, and `new_window` reports the running
+window (`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
 
 **Revoke is fail-closed** (review L-4): a revoke first stops the app's instances, then stores; if the compositor's
 file cannot be written it is **withdrawn** (absent = no app has a `ui.*` right) and the error reported; a grant
@@ -680,13 +713,13 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   mapping, not through a bind) and `schutztest` (`mprotect` of a copy); an app's own try from `/data` runs on Linux only.
 * Without a pid namespace (`accept_missing cell`, development only) ending a cell kills the app but not processes
   the app started.
-* Key rotation: an app id stays bound to its first signer for ever (also after uninstall); a new key of the same
-  publisher needs a signed hand-over that does not exist yet.
+* Key change without a hand-over (the old key is lost): the app of the new key is another app; an app id stays bound
+  to its signer, also after uninstall.
 * A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
   stop escalation then ends the cell.
 * Exit codes 129–192 of an app read as signals (`128+n`, like a shell).
-* A URI or second window for a running app without `extra_process` is error `12` (Settings, PDF, documents, sheets,
-  images, browser).
+* A URI or second window for a running app with neither `extra_process` nor `running` is error `12` (the phone, the camera,
+  drives, tasks, the manual, the remote view, the Store, the App Builder).
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not

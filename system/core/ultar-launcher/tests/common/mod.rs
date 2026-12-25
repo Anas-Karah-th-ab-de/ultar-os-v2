@@ -54,7 +54,7 @@ pub fn root() -> bool {
 pub struct World {
     pub dir: PathBuf,
     system_key: String,
-    store_key: String,
+    pub store_key: String,
     store_pub: String,
     pub launcher: Option<Arc<Launcher>>,
     timer: Option<std::thread::JoinHandle<()>>,

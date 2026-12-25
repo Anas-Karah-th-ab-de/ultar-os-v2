@@ -11,9 +11,14 @@
  *     makes a group of its own, a child is born into its parent's group, getpgid names the group of
  *     another process, kill(-group) ends every member; a process moves only itself or its own child,
  *     never another process; setsid leads a new group.
- *  5. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
+ *  5. scripts (#!) as Linux starts them: the interpreter gets one argument (the rest of the line), the
+ *     script's name as it was called – through a link and relative too, a script sees it as $0 – and the
+ *     caller's arguments; an interpreter may be a script itself; no name ENOEXEC, a circle ELOOP. The
+ *     interpreter is this program (`spawntest --script …`), which only compares what it got.
+ *  6. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
  *     all of them, however long the chain is, and the machine goes on.
- * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
+ * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program,
+ * `spawntest kette <n>` part 6 alone with n processes. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -197,6 +202,75 @@ static void groups(void) {
     check(waitpid(s, &st, 0) == s && WIFEXITED(st) && WEXITSTATUS(st) == 0, "setsid: eigene Gruppe");
 }
 
+/* Writes a program file; its text is its first line. */
+static void program(const char *path, const char *text) {
+    int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0755);
+    (void)!write(fd, text, strlen(text));
+    close(fd);
+}
+
+/* Starts `path` with the arguments `x`, `one two` and `$`; `expected` (words separated by |) is what the
+ * interpreter must get after its own name. Returns the child's exit code, or -errno when execve failed. */
+static int start(const char *path, const char *expected) {
+    int fds[2];
+    if (pipe2(fds, O_CLOEXEC) != 0) return -1;
+    pid_t pid = fork();
+    if (pid == 0) {
+        setenv("SPAWNTEST_ARGS", expected, 1);
+        execl(path, "made up", "x", "one two", "$", (char *)0);
+        int e = errno;
+        (void)!write(fds[1], &e, sizeof e);
+        _exit(126);
+    }
+    close(fds[1]);
+    int e = 0, st = 0;
+    ssize_t failed = read(fds[0], &e, sizeof e);
+    close(fds[0]);
+    waitpid(pid, &st, 0);
+    if (failed == sizeof e) return -e;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 255;
+}
+
+/* The interpreter: 0 when its arguments are SPAWNTEST_ARGS, else the number of the first other one. */
+static int script_args(int argc, char **argv) {
+    char want[512];
+    snprintf(want, sizeof want, "%s", getenv("SPAWNTEST_ARGS") ? getenv("SPAWNTEST_ARGS") : "");
+    int n = 1;
+    for (char *w = strtok(want, "|"); w; w = strtok(NULL, "|"), n++) {
+        if (n >= argc || strcmp(argv[n], w) != 0) {
+            fprintf(stderr, "argument %d: %s, expected %s\n", n, n < argc ? argv[n] : "(none)", w);
+            return n;
+        }
+    }
+    return n == argc ? 0 : 100;
+}
+
+static void scripts(const char *self) {
+    char line[320], here[64];
+    snprintf(line, sizeof line, "#! %s --script a  b \nrest\n", self);
+    program("/tmp/st-script", line);
+    program("/tmp/st-outer", "#!/tmp/st-script outer\n");
+    program("/tmp/st-none", "#! \n");
+    program("/tmp/st-circle", "#!/tmp/st-circle\n");
+    unlink("/tmp/st-name");
+    check(symlink("st-script", "/tmp/st-name") == 0, "Skript: Verweis angelegt");
+    check(start("/tmp/st-script", "--script a  b|/tmp/st-script|x|one two|$") == 0, "Skript: der Rest der Zeile ist ein Argument");
+    check(start("/tmp/st-name", "--script a  b|/tmp/st-name|x|one two|$") == 0, "Skript über einen Verweis: $0 ist der Name des Aufrufs");
+    check(getcwd(here, sizeof here) && chdir("/tmp") == 0, "Skript: Ordner gewechselt");
+    check(start("./st-name", "--script a  b|./st-name|x|one two|$") == 0, "Skript mit relativem Namen: $0 bleibt relativ");
+    check(chdir(here) == 0, "Skript: zurück");
+    check(start("/tmp/st-outer", "--script a  b|/tmp/st-script|outer|/tmp/st-outer|x|one two|$") == 0, "Skript, dessen Interpreter ein Skript ist");
+    check(start("/tmp/st-none", "") == -ENOEXEC, "Skript ohne Interpreter: ENOEXEC");
+    check(start("/tmp/st-circle", "") == -ELOOP, "Skript, das sich selbst nennt: ELOOP");
+    unlink("/tmp/st-script"); unlink("/tmp/st-outer"); unlink("/tmp/st-none"); unlink("/tmp/st-circle"); unlink("/tmp/st-name");
+}
+
+/* How long the chain is. Each end nested in the one before takes 220 to 330 bytes of the 128 KiB
+ * kernel stack: without the bound of the kernel (`ENDING_MAX` in proc.rs) 600 processes stop the
+ * machine, 400 do not (measured 25.12.2026). Twice what is needed, so the test still sees it when a
+ * level takes less. */
+#define CHAIN 1200
+
 /* every process of the chain starts the next one and waits; each asked to end with its parent. The write end of
  * the pipe is held by all of them: end of file once the last one is gone. */
 static void chain(int n) {
@@ -233,15 +307,24 @@ static void chain(int n) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 1 && strncmp(argv[1], "--script", 8) == 0) return script_args(argc, argv);
     if (argc == 3 && strcmp(argv[1], "sleep") == 0) {
         usleep(atoi(argv[2]) * 1000);
         return 0;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc == 3 && strcmp(argv[1], "kette") == 0) {
+        chain(atoi(argv[2]));
+        printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
+        return failures != 0;
+    }
     /* The kernel self test starts programs with a bare name as argv[0]; exec needs a path. */
     char self[256];
-    if (strchr(argv[0], '/')) {
+    char here[128];
+    if (argv[0][0] == '/') {
         snprintf(self, sizeof self, "%s", argv[0]);
+    } else if (strchr(argv[0], '/') && getcwd(here, sizeof here)) {
+        snprintf(self, sizeof self, "%s/%s", here, argv[0]); /* it is also started from another directory */
     } else {
         snprintf(self, sizeof self, "/bin/%s", argv[0]);
     }
@@ -249,7 +332,8 @@ int main(int argc, char **argv) {
     locks();
     descriptions();
     groups();
-    chain(400);
+    scripts(self);
+    chain(CHAIN);
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

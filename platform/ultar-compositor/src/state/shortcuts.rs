@@ -156,10 +156,13 @@ impl State {
 
     /// Alt+Tab: brings the window below the top one forward; Alt+Shift+Tab (`back`) the
     /// one at the bottom, which walks the windows the other way round. A minimised one is
-    /// restored.
+    /// restored, the workspace of one that is not shown comes with it
+    /// (`windows.switch_current_workspace_only` keeps to the shown one).
     fn cycle_windows(&mut self, back: bool) {
         let focus = self.focus;
-        let other = |w: &super::Window| Some(w.key) != focus && w.mapped && w.place.shown;
+        let all = !self.config.rules.cycle_here;
+        let other =
+            |w: &super::Window| Some(w.key) != focus && w.mapped && (all || w.place.shown);
         let found = if back {
             self.windows.iter().position(other)
         } else {
@@ -169,6 +172,7 @@ impl State {
             return;
         };
         let key = self.windows[index].key;
+        self.reveal_window(index);
         self.unminimize(index);
         self.user_focus(key);
     }

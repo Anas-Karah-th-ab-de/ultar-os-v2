@@ -31,6 +31,8 @@ serde = { version = "1", default-features = false, features = ["derive", "alloc"
 # areas without following a link, decoded with reviewed pure-Rust decoders under hard limits,
 # cut square, made small and sent as PNG (src/portrait.rs). The same crates Files uses.
 ultar-place = { path = "../../platform/ultar-place" }
+# an address opened while the window is there already (`Openings`)
+ultar-pick = { path = "../../platform/ultar-pick" }
 png = "0.17"
 zune-jpeg = "0.5"
 

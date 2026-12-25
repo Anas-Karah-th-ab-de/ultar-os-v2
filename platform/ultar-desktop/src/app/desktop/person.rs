@@ -48,10 +48,21 @@ impl DesktopApp {
         shown(self.bar) && self.side.background.is_none_or(|(id, _)| shown(id))
     }
 
+    /// What the shell kept for accounts that were removed goes.
+    fn forget_removed(&self) {
+        let news = self.link.as_ref().and_then(|link| link.removed.as_ref());
+        while let Some(Ok(Some(accounts))) = news.map(|news| news.try_recv()) {
+            for name in &accounts.names {
+                crate::model::history::forget(self.history_dir.as_deref(), name);
+            }
+        }
+    }
+
     /// Runs until `stop` says so (`None`), the compositor goes or somebody else is in front.
     fn run_for_one(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<String>, AppError> {
         while !stop() {
             self.turn()?;
+            self.forget_removed();
             if let Some(next) = self.somebody_else() {
                 return Ok(Some(next));
             }

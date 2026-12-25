@@ -319,6 +319,10 @@ lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
 lock.notes = Benachrichtigungen
+lock.notes_count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 lock.notes_hidden = {count ->
     [one] 1 Benachrichtigung · Inhalt verborgen
    *[other] {count} Benachrichtigungen · Inhalt verborgen
@@ -350,6 +354,12 @@ desk.media.open = Öffnen
 desk.qs.wired.open = Netzwerkeinstellungen
 desk.reason.workspaces_full = Nicht verfügbar: die meisten Arbeitsflächen (8) sind offen
 desk.menu.eject = Auswerfen
+desk.settings.unsaved = Einstellungen nicht gespeichert
+desk.settings.unsaved.body = Deine Änderungen gelten jetzt, konnten aber nicht auf die Platte geschrieben werden und gehen beim Neustart verloren. Gib Speicher frei; das System versucht es von selbst weiter.
+desk.leave.open = Es sind noch Fenster offen
+desk.leave.open.body = Darin kann Ungespeichertes sein: {arg0}. Speichere oder schließe sie; dann geht es von selbst weiter.
+desk.leave.stay = Bleiben
+desk.leave.anyway = Trotzdem fortfahren
 desk.service.failed = Das ging nicht
 desk.service.failed.body = Der Systemdienst konnte das gerade nicht (kein Gerät, beschäftigt oder nicht unterstützt).
 desk.service.shot_saved = Bildschirmfoto gespeichert
@@ -790,3 +800,7 @@ dialog.drive.different = Die beiden Kennwörter sind verschieden
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Bildschirmleser ohne Stimme
+desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.

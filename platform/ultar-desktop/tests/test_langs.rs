@@ -21,6 +21,7 @@ use ultar_desktop::model::{Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::{Look, Target, View};
 use ultar_i18n::Lang;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::audit;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -168,7 +169,9 @@ fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     let t = LocalTime::at(BOARD_MS, 0);
     let mut s = LockState {
         user: Some(user()),
-        notes: vec![("org.ultar.phone".into(), 1), ("org.ultar.store".into(), 1)],
+        notes: ["org.ultar.phone", "org.ultar.store"]
+            .map(|app| Waiting::of(app, 1))
+            .into(),
         ..LockState::default()
     };
     s.locked();
@@ -227,8 +230,16 @@ fn system_questions() -> Vec<(&'static str, Question)> {
 }
 
 /// The questions about a document: signing it, adding a printer, printing it.
-fn print_questions() -> Vec<(&'static str, Question)> {
+fn document_questions() -> Vec<(&'static str, Question)> {
     vec![
+        (
+            "dialog-docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "anas".into(),
+            }),
+        ),
         (
             "dialog-print-add",
             Question::Print(ultar_bus::messages::print::AskPrint {
@@ -261,16 +272,9 @@ fn print_questions() -> Vec<(&'static str, Question)> {
     ]
 }
 
-fn document_questions() -> Vec<(&'static str, Question)> {
+/// The questions of the helper: one step of it, and forgetting what it keeps.
+fn helper_questions() -> Vec<(&'static str, Question)> {
     vec![
-        (
-            "dialog-docsign",
-            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
-                app_name: "app.pdf".into(),
-                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
-                signer: "anas".into(),
-            }),
-        ),
         (
             "dialog-forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
@@ -301,12 +305,9 @@ fn document_questions() -> Vec<(&'static str, Question)> {
 fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
-    let questions = [
-        system_questions(),
-        document_questions(),
-        print_questions(),
-    ];
-    for (name, q) in questions.into_iter().flatten() {
+    let questions = system_questions().into_iter().chain(document_questions());
+    let questions = questions.chain(helper_questions());
+    for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
             owner: Some(user()),

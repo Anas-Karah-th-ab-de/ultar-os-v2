@@ -135,6 +135,8 @@ pub mod calls {
     pub const CLONE: u32 = 56;
     /// `futex`.
     pub const FUTEX: &[u32] = &[202];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [59, 322];
 }
 
 /// The numbers of this architecture (see the x86_64 list for the names, in the same order).
@@ -155,6 +157,8 @@ pub mod calls {
     pub const CLONE: u32 = 220;
     /// `futex`.
     pub const FUTEX: &[u32] = &[98];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [221, 281];
 }
 
 /// The numbers of 32-bit ARM (EABI): the TV box. After the list of x86_64 (without iopl and
@@ -176,6 +180,8 @@ pub mod calls {
     pub const CLONE: u32 = 120;
     /// `futex`, `futex_time64`.
     pub const FUTEX: &[u32] = &[240, 422];
+    /// `execve`, `execveat`.
+    pub const PROGRAMS: [u32; 2] = [11, 387];
 }
 
 /// Where a jump of the program goes.
@@ -349,6 +355,18 @@ pub fn program() -> Option<Vec<Instruction>> {
     Some(program)
 }
 
+/// The program of [`refuse_programs`].
+pub fn no_programs() -> [Instruction; 5] {
+    let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
+    [
+        step(LOAD, NUMBER, 0),
+        step(IF_EQUAL, calls::PROGRAMS[0], 2),
+        step(IF_EQUAL, calls::PROGRAMS[1], 1),
+        step(RETURN, ALLOW, 0),
+        step(RETURN, refuse(EPERM), 0),
+    ]
+}
+
 /// Whether this kernel can filter system calls with a program.
 pub fn available() -> bool {
     raw::seccomp_available()
@@ -363,6 +381,17 @@ pub fn refuse_dangerous_calls() -> Result<bool, Errno> {
     }
     let program = program().ok_or(Errno::EINVAL)?;
     raw::seccomp_set_filter(&program).map(|()| true)
+}
+
+/// For a process that only reads what it was handed and starts no program: `execve` and
+/// `execveat` fail with `EPERM` from now on. A second filter beside [`refuse_dangerous_calls`]
+/// (of two verdicts the stricter one holds) – that one also refuses the calls of another
+/// architecture, whose numbers this one does not know. Answers as that function does.
+pub fn refuse_programs() -> Result<bool, Errno> {
+    if !available() {
+        return Ok(false);
+    }
+    raw::seccomp_set_filter(&no_programs()).map(|()| true)
 }
 
 #[cfg(test)]

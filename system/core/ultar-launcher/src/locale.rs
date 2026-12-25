@@ -11,6 +11,7 @@
 use crate::config::Config;
 use crate::error::{LaunchError, PackageError};
 use crate::launcher::{lock, Launcher};
+use crate::names::{Named, Names};
 use crate::profile::ProfileName;
 use crate::version::order as version_order;
 use serde::Deserialize;
@@ -34,6 +35,8 @@ struct Raw {
     id: String,
     version: String,
     kind: String,
+    #[serde(default)]
+    name: String,
 }
 
 /// A language pack package: its tag and its version.
@@ -41,6 +44,8 @@ struct Raw {
 pub struct LocalePackage {
     /// The BCP-47 tag (= the pack folder's name).
     pub tag: String,
+    /// The language's own name, as the package says it (else the tag).
+    pub name: String,
     /// The package version.
     pub version: String,
 }
@@ -49,7 +54,9 @@ pub struct LocalePackage {
 pub fn package_of(manifest: &[u8]) -> Option<LocalePackage> {
     let text = std::str::from_utf8(manifest).ok()?;
     let raw: Raw = toml::from_str(text).ok()?;
-    (raw.kind == "locale").then_some(LocalePackage {
+    let name = Names::plain(&raw.name).in_every_language();
+    (raw.kind == "locale").then(|| LocalePackage {
+        name: name.unwrap_or_else(|| raw.id.clone()),
         tag: raw.id,
         version: raw.version,
     })
@@ -74,6 +81,17 @@ fn installed_version(dir: &Path) -> Option<String> {
 fn pack_is_sound(dir: &Path, tag: &str) -> bool {
     let toml = std::fs::read_to_string(dir.join("lang.toml")).unwrap_or_default();
     ultar_i18n::LangInfo::parse(&toml).is_ok_and(|info| info.tag == tag)
+}
+
+/// The installed language pack `tag` as a question names it.
+pub(crate) fn named(config: &Config, tag: &str) -> Option<Named> {
+    let text = std::fs::read_to_string(pack_dir(config, tag)?.join("lang.toml")).ok()?;
+    let info = ultar_i18n::LangInfo::parse(&text).ok()?;
+    let name = Names::plain(info.name).in_every_language();
+    Some(Named {
+        name: name.unwrap_or_else(|| tag.to_owned()),
+        id: tag.to_owned(),
+    })
 }
 
 /// Whether the language pack `tag` is installed.
@@ -206,6 +224,7 @@ mod tests {
         assert_eq!(
             pack,
             Some(LocalePackage {
+                name: "x".into(),
                 tag: "fa".into(),
                 version: "1.2".into()
             })

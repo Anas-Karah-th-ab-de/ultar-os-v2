@@ -5,7 +5,6 @@
 use crate::app::{Command, MediaApp};
 use crate::app_state::Wanted;
 use crate::files::SubTrack;
-use ultar_place::Place;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
@@ -28,7 +27,9 @@ impl MediaApp {
     pub(crate) fn ask(&mut self, wanted: Wanted) {
         self.asking.wanted = wanted;
         let known = self.place.as_ref().filter(|p| !p.folder.is_empty());
-        let start = known.map_or_else(String::new, Place::folder_address);
+        let start = known.map_or_else(String::new, |p| {
+            ultar_place::uri_of(p.folder.iter().map(String::as_str).chain([""]))
+        });
         match &self.asking.picker {
             Some(picker) => picker.ask(ultar_pick::Purpose::File, start),
             None => self.asking.failed = wanted == Wanted::Subtitles,

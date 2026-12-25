@@ -118,7 +118,6 @@ impl NetService {
                 name: i.name.clone(),
                 wireless: i.wireless,
                 speed_mbit: i.speed_mbit,
-                ..Candidate::default()
             })
         };
         list.iter().filter_map(one).collect()
@@ -205,6 +204,11 @@ impl NetService {
         }
     }
 
+    /// Whether the network behind `i` names servers.
+    fn names_servers(&self, i: &Interface) -> bool {
+        !self.upstream(i).servers.is_empty()
+    }
+
     fn sockets(&self, servers: &[Server]) -> Vec<std::net::SocketAddr> {
         let index = |name: &str| self.interfaces.index(name);
         servers.iter().filter_map(|s| s.socket(index)).collect()
@@ -230,18 +234,25 @@ impl NetService {
                 endings.extend(r.domains.iter().map(|d| (d.clone(), u.clone())));
             }
         }
-        let carries = |l: &Vec<String>| {
-            let internet = cards.iter().find(|c| c.internet).map(|c| c.name.as_str());
-            let name = if tunnel { Some(guard::TUNNEL) } else { internet };
-            l.is_empty() || name.is_none_or(|n| l.iter().any(|x| x == n))
+        // Everybody else asks the servers of every network that is there: an app that may not use one
+        // of them asks by itself, or its names would go where it may not.
+        let asks = |i: &&Interface| i.up && !local_only(self.rule(i)) && self.names_servers(i);
+        let asked: Vec<&Interface> = list.iter().filter(asks).collect();
+        let through = |l: &[String]| tunnel && l.iter().any(|n| n == guard::TUNNEL);
+        let as_others = |l: &Vec<String>| {
+            l.is_empty() || asked.iter().all(|i| l.contains(&i.name)) && tunnel == through(l)
         };
         let mut apps = Vec::new();
         for (uid, rule) in self.policy.apps.users() {
-            let Some(l) = guard::cards_of(rule, cards, tunnel).filter(|l| !carries(l)) else {
+            let Some(l) = guard::cards_of(rule, cards, tunnel).filter(|l| !as_others(l)) else {
                 continue;
             };
             let mine = list.iter().filter(|i| i.up && l.contains(&i.name));
-            let there = mine.map(|i| self.upstream(i)).find(|u| !u.servers.is_empty());
+            let mut own = mine.map(|i| self.upstream(i)).filter(|u| !u.servers.is_empty());
+            let there = match through(&l) && !vpn.servers.is_empty() {
+                true => Some(vpn.clone()),
+                false => own.next(),
+            };
             apps.push((uid, there.unwrap_or_default()));
         }
         Plan {

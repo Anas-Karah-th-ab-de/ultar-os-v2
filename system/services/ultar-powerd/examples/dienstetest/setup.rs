@@ -16,7 +16,7 @@ macro_rules! shipped {
 }
 
 /// The services of the run (shipped definitions).
-pub const SERVICES: [(&str, &str); 15] = [
+pub const SERVICES: [(&str, &str); 16] = [
     ("logd", shipped!("logd")),
     ("bus", shipped!("bus")),
     ("authd", shipped!("authd")),
@@ -32,9 +32,10 @@ pub const SERVICES: [(&str, &str); 15] = [
     ("agentd", shipped!("agentd")),
     ("folderwatch", shipped!("folderwatch")),
     ("eapd", shipped!("eapd")),
+    ("apptestd", shipped!("apptestd")),
 ];
 /// Services that sleep until a call wakes them (`wake` in their definition).
-pub const ASLEEP: [&str; 2] = ["calendard", "eapd"];
+pub const ASLEEP: [&str; 3] = ["calendard", "eapd", "apptestd"];
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 

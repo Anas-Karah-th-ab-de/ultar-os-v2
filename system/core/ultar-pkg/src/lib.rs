@@ -23,6 +23,7 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
 
+pub mod handover;
 mod payload;
 mod place;
 pub mod revoke;

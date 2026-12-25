@@ -6,6 +6,7 @@ mod account;
 pub mod back;
 mod bluetooth;
 mod cloud;
+mod developer;
 mod display;
 mod drivers;
 mod find;
@@ -18,10 +19,13 @@ mod mesh;
 pub(crate) mod models;
 mod more;
 mod network;
+pub mod network_ipv6;
+mod notify_app;
+pub mod pages;
 mod panel;
 pub mod security;
 mod sound;
-mod users;
+pub mod users;
 pub(crate) mod voice;
 mod wifi;
 
@@ -117,7 +121,10 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             match kind {
                 crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),
                 crate::areas::StatusKind::Sound => sound::load(state, ports),
-                crate::areas::StatusKind::Network => network::load_trial(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network::load_trial(state, ports);
+                    network_ipv6::load(state, ports);
+                }
                 _ => {}
             }
         }
@@ -142,6 +149,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             state.status.audio = Some(audio);
         }
     }
+    pages::load(state, ports);
     report_page(state);
 }
 
@@ -212,8 +220,16 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
         PageKind::Drivers | PageKind::Panel("updates") => {
             state.drivers.firmware = ports.update.progress()
         }
-        PageKind::Status(kind) => load_status(state, ports, kind),
+        PageKind::Status(kind) => {
+            load_status(state, ports, kind);
+            match kind {
+                crate::areas::StatusKind::Sound => sound::follow(state, ports),
+                crate::areas::StatusKind::Network => network_ipv6::load(state, ports),
+                _ => {}
+            }
+        }
         PageKind::Mesh => mesh::load(state, ports),
+        PageKind::Panel("accessibility") => more::load(state, ports, "accessibility"),
         // the training counts and the test result change while the person speaks
         PageKind::Panel(id) if id == cloud::PANEL => {
             voice::load(state, ports);
@@ -321,13 +337,7 @@ pub fn load_panels(state: &mut State, ports: &mut Ports) {
 /// Handles one toolkit action of `node`.
 pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
     if Some(node) == c.view.nav {
-        return match kind {
-            ActionKind::Selected(i) => match c.view.nav_areas.get(i) {
-                Some(&area) => open_area(c.state, c.ports, area),
-                None => Outcome::default(),
-            },
-            _ => Outcome::default(),
-        };
+        return from_sidebar(c, kind);
     }
     let Some(act) = c.view.act(node) else {
         return Outcome::default();
@@ -361,6 +371,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
+        a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if flows::owns(a) => flows::handle(c, a, kind),
@@ -373,17 +384,36 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),
+        a if pages::owns(a) => pages::handle(c, a, kind),
+        a if developer::owns(a) => developer::handle(c, a, kind),
+        a if notify_app::owns(a) => notify_app::handle(c, a, kind),
         _ => Outcome::default(),
     }
 }
 
-/// Opens an area (sidebar click, search result).
+/// An item of the sidebar was chosen; the list marked it itself.
+fn from_sidebar(c: &mut Ctl<'_>, kind: ActionKind) -> Outcome {
+    let ActionKind::Selected(i) = kind else {
+        return Outcome::default();
+    };
+    match c.view.nav_areas.get(i) {
+        Some(&area) => Outcome {
+            nav: false,
+            ..open_area(c.state, c.ports, area)
+        },
+        None => Outcome::default(),
+    }
+}
+
+/// Opens an area (sidebar click, search result, link of a page, address); the sidebar marks it,
+/// whoever asked.
 pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     if area >= AREAS.len() {
         return Outcome::default();
     }
     let was_list = state.compact_list;
-    if state.area != area {
+    let other = state.area != area;
+    if other {
         state.prev_area = Some(state.area);
     }
     state.area = area;
@@ -395,6 +425,7 @@ pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     Outcome {
         rebuild_all: was_list,
         rebuild: true,
+        nav: other,
         ..Outcome::default()
     }
 }
@@ -494,6 +525,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }
+        page => pages::dialog_ok(c, page),
     }
 }
 

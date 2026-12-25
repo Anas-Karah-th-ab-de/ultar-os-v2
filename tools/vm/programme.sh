@@ -4,12 +4,12 @@
 #   abbild_programme <session crate> [cargo argument…]   (ultar-desktop | ultar-mobile) builds them; ABBILD_BIN is their folder
 ABBILD_KISTEN="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-settingsd ultar-devd ultar-compositor \
   ultar-auth ultar-launcher ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd \
-  ultar-docsign ultar-print ultar-audiod ultar-mediad ultar-captured ultar-ocr ultar-netd ultar-btd \
+  ultar-docsign ultar-print ultar-audiod ultar-mediad ultar-captured ultar-reader ultar-ocr ultar-netd ultar-btd \
   ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-llm \
   ultar-displayd ultar-accountd ultar-call ultar-screend ultar-pkg ultar-foreign ultar-camerad \
   ultar-wayland ultar-sound ultar-sshd ultar-ident ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber \
   ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber ultar-taskd \
-  ultar-folderwatch ultar-eapd ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf \
+  ultar-folderwatch ultar-eapd ultar-apptestd ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf \
   ultar-doc ultar-sheet ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks \
   ultar-tasks ultar-manual ultar-update ultar-installer-ui"
 abbild_programme() {

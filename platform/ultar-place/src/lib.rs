@@ -45,33 +45,11 @@ pub struct Place {
 }
 
 impl Place {
-    /// The address of the folder the file lies in, with a `/` at its end.
-    pub fn folder_address(&self) -> String {
-        let mut address = String::from("files://");
-        for part in &self.folder {
-            address.push_str(&encode(part));
-            address.push('/');
-        }
-        address
-    }
-
-    /// The file's address, as [`place_of`] reads it.
+    /// The file's address ([`place_of`] reads it).
     pub fn address(&self) -> String {
-        self.folder_address() + &encode(&self.name)
+        let folder = self.folder.iter().map(String::as_str);
+        uri_of(folder.chain([self.name.as_str()]))
     }
-}
-
-/// A name as one part of a `files://` URI (percent-encoded UTF-8, `/` and `%` too).
-fn encode(part: &str) -> String {
-    let mut out = String::new();
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
 
 fn decode(part: &str) -> Option<String> {
@@ -121,6 +99,23 @@ pub fn place_of(uri: &str) -> Option<Place> {
         folder: parts,
         name,
     })
+}
+
+/// The `files://` URI of `names`, the area first (the inverse of [`place_of`]): every name as one
+/// part, percent-encoded where it holds anything but plain letters, digits and `-._~`.
+pub fn uri_of<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    let mut uri = String::from("files:/");
+    for name in names {
+        uri.push('/');
+        for b in name.bytes() {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                uri.push(char::from(b));
+            } else {
+                uri.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
+    uri
 }
 
 /// Whether `name` ends in one of `endings` (lower case, without the dot) and has a stem.
@@ -196,9 +191,8 @@ mod tests {
         let p = place_of("files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/a%20b.JPG").unwrap();
         assert_eq!(p.folder, ["media-pictures", "رحلة"]);
         assert_eq!(p.name, "a b.JPG");
-        let address = "files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/";
-        assert_eq!(p.folder_address(), address, "and back again");
-        assert_eq!(p.address(), format!("{address}a%20b.JPG"));
+        assert_eq!(place_of(&p.address()), Some(p));
+        assert_eq!(uri_of(["documents", "50% /x"]), "files://documents/50%25%20%2Fx");
         assert_eq!(
             place_of("files://removable/USB/x.png#1").unwrap().folder,
             ["removable", "USB"]

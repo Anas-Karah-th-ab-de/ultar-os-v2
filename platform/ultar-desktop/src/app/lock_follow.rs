@@ -91,6 +91,15 @@ impl LockApp {
         }
         self.refresh_user();
         self.apply_look();
+        // the colours of the theme pack in use (`appearance.theme_pack`), as every other
+        // program of the system shows them
+        let dirs: Vec<&str> = self.feeds.pack_dirs.iter().map(String::as_str).collect();
+        super::look_follow::use_pack(&self.state.prefs.look.pack, &dirs);
+    }
+
+    /// Looks for theme packs below `dirs` from now on (tests).
+    pub fn set_pack_dirs(&mut self, dirs: &[&str]) {
+        self.feeds.pack_dirs = dirs.iter().map(|d| (*d).to_owned()).collect();
     }
 
     /// At a fresh start (nobody signed in) the user the account service marks signs in

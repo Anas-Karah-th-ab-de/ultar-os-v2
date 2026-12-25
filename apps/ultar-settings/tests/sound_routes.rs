@@ -1,0 +1,125 @@
+//! Settings › Sound beyond the devices in use (OFFEN-PLAN 8.2c T2): the devices of calls and the
+//! output an app was given.
+mod common;
+mod groups_world;
+mod pages_world;
+
+use common::*;
+use pages_world::*;
+use ultar_bus::messages::audio::{AppOutput, AppVolume, AudioState, Output, RoutesReply};
+use ultar_i18n::Lang;
+use ultar_settings::action::Act;
+use ultar_settings::service::fake::Shared;
+
+fn device(id: &str, name: &str, active: bool) -> Output {
+    Output {
+        id: id.into(),
+        name: name.into(),
+        active,
+    }
+}
+
+fn world(outputs: &[(&str, &str)]) -> Shared {
+    let world = groups_world::world();
+    {
+        let mut w = world.borrow_mut();
+        w.audio = Some(AudioState {
+            present: true,
+            volume_percent: 40,
+            muted: false,
+            output_name: "Audio".into(),
+            output_id: Some("card0".into()),
+            has_volume: true,
+        });
+        let list = |all: &[(&str, &str)]| -> Vec<Output> {
+            let one = |(i, d): (usize, &(&str, &str))| device(d.0, d.1, i == 0);
+            all.iter().enumerate().map(one).collect()
+        };
+        w.system.connect.outputs = Some(list(outputs));
+        w.system.connect.inputs = Some(list(outputs));
+        w.system.connect.app_streams = Some(vec![AppVolume {
+            app: "browser".into(),
+            percent: 60,
+        }]);
+        w.system.connect.rules.sound = Some(RoutesReply::default());
+    }
+    world
+}
+
+const TWO: [(&str, &str); 2] = [("card0", "Audio"), ("usb0", "USB Audio 0")];
+
+#[test]
+fn calls_get_a_device_of_their_own_and_go_back_to_the_one_in_use() {
+    let world = world(&TWO);
+    let mut app = tall(&world, Lang::De, "sound", 1300.0);
+    choose(&mut app, Act::SoundCallOutput, 2);
+    assert_eq!(last(&world), "audio.set_call_device Some(\"usb0\") None");
+    choose(&mut app, Act::SoundCallInput, 1);
+    assert_eq!(
+        last(&world),
+        "audio.set_call_device Some(\"usb0\") Some(\"card0\")"
+    );
+    let routes = app.state.status.sound.routes.clone().unwrap();
+    assert_eq!(routes.call_output.as_deref(), Some("usb0"));
+    choose(&mut app, Act::SoundCallOutput, 0);
+    assert_eq!(last(&world), "audio.set_call_device None Some(\"card0\")");
+}
+
+#[test]
+fn an_app_is_given_an_output_and_an_unplugged_one_says_so() {
+    let world = world(&TWO);
+    let mut app = tall(&world, Lang::En, "sound", 1300.0);
+    choose(&mut app, Act::SoundAppOutput(0), 2);
+    assert_eq!(last(&world), "audio.set_app_output browser Some(\"usb0\")");
+    choose(&mut app, Act::SoundAppOutput(0), 0);
+    assert_eq!(last(&world), "audio.set_app_output browser None");
+    // the headset is pulled out; an app that is quiet now keeps its line
+    {
+        let mut w = world.borrow_mut();
+        w.system.connect.outputs = Some(vec![device("card0", "Audio", true)]);
+        let routes = w.system.connect.rules.sound.as_mut().unwrap();
+        routes.apps = vec![AppOutput {
+            app: "media".into(),
+            output: "usb0".into(),
+        }];
+    }
+    let mut app = tall(&world, Lang::En, "sound", 1300.0);
+    assert!(app.view.node(Act::SoundApp(0)).is_some(), "browser plays");
+    assert!(app.view.node(Act::SoundAppOutput(0)).is_none(), "one output");
+    assert!(app.view.node(Act::SoundAppOutput(1)).is_some());
+    assert!(said(&mut app).contains("usb0 (not connected)"));
+    choose(&mut app, Act::SoundAppOutput(1), 0);
+    assert_eq!(last(&world), "audio.set_app_output media None");
+}
+
+#[test]
+fn one_card_has_nothing_to_choose_and_a_starting_app_appears() {
+    let world = world(&TWO[..1]);
+    let mut app = tall(&world, Lang::Ar, "sound", 1300.0);
+    assert!(app.view.node(Act::SoundCallOutput).is_none());
+    assert!(app.view.node(Act::SoundAppOutput(0)).is_none());
+    world.borrow_mut().system.connect.app_streams = Some(vec![
+        AppVolume {
+            app: "browser".into(),
+            percent: 60,
+        },
+        AppVolume {
+            app: "media".into(),
+            percent: 100,
+        },
+    ]);
+    app.poll().unwrap();
+    assert!(app.view.node(Act::SoundApp(1)).is_some(), "without a click");
+}
+
+#[test]
+fn the_page_reads_in_every_language_and_on_a_phone() {
+    for lang in LANGS {
+        let mut app = tall(&world(&TWO), lang, "sound", 1300.0);
+        assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
+        shot(&mut app, &format!("ober-ton-geraete-{}", lang.code()));
+    }
+    let mut app = phone(&world(&TWO), Lang::Ar, "sound", 1700.0);
+    assert!(app.view.node(Act::SoundCallOutput).is_some());
+    shot(&mut app, "ober-ton-geraete-handy");
+}

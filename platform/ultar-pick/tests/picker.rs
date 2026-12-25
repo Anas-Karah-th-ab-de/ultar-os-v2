@@ -61,7 +61,7 @@ fn world(tag: &str) -> World {
                     });
                     return;
                 }
-                (_, "files://refuse/") | (Purpose::Folder, _) => {
+                (_, "files://refuse/") | (Purpose::Folder | Purpose::Several, _) => {
                     let _ = request.fail(ErrorCode::Service(1));
                     return;
                 }

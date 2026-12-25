@@ -7,14 +7,14 @@ use crate::fs::copy::Cancel;
 use crate::fs::undo::Undo;
 use crate::fs::{free_name, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg};
-use crate::model::{Dialog, JobKind, Notice, Offer};
+use crate::model::{Dialog, JobKind, Notice, Offer, State};
 use crate::service::bus::STORE;
 use crate::service::PortError;
 use crate::update;
 use crate::uri::UriAction;
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::UiError;
-use ultar_ui::widgets::{Label, Menu, MenuItem};
+use ultar_ui::widgets::{Label, Menu, MenuItem, MAX_MENU_ITEMS};
 
 /// Menu ids of the compact places menu start here.
 pub(crate) const PLACES_MENU: u32 = 1000;
@@ -46,6 +46,7 @@ impl App {
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
+                Effect::PickedAll(files) => self.picked_all(&files),
                 Effect::SendToDevice { item, device } => self.send_item(&item, &device),
                 Effect::Outer(want) => self.outer(want),
                 Effect::Peek(archive) => self.peek(archive),
@@ -155,20 +156,12 @@ impl App {
         let replace = loc
             .as_ref()
             .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
-        let choice = match &loc {
-            Some(loc) => {
-                let tr = self.ui.translator();
-                let shown = crate::view::area_name(&self.state, &loc.area, tr);
-                match crate::pick::choice(loc, &self.state.drives, &shown) {
-                    Some(choice) => Some(choice),
-                    None => {
-                        self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
-                        return;
-                    }
-                }
-            }
-            None => None,
-        };
+        let choice = loc.as_ref().map(|loc| self.choice_of(loc));
+        if choice == Some(None) {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
+            return;
+        }
+        let choice = choice.flatten();
         let answer = ultar_bus::messages::filepick::Picked {
             ticket: pick.ticket,
             choice,
@@ -180,6 +173,38 @@ impl App {
             Err(_) if loc.is_none() => self.done = true,
             Err(e) => self.state.dialog = Some(port_failed(e)),
         }
+    }
+
+    /// How `loc` is named in an answer; `None`: the device's services could not see it.
+    fn choice_of(&self, loc: &Loc) -> Option<ultar_bus::messages::filepick::Choice> {
+        let shown = crate::view::area_name(&self.state, &loc.area, self.ui.translator());
+        crate::pick::choice(loc, &self.state.drives, &shown)
+    }
+
+    /// Answers a request for several files: one answer each, then the one without a choice
+    /// that ends it (`filepick::Purpose::Several`).
+    fn picked_all(&mut self, files: &[Loc]) {
+        let ticket = self.state.outside.pick.as_ref().map(|p| p.ticket.clone());
+        let Some(ticket) = ticket.filter(|_| !self.done) else {
+            return;
+        };
+        let choices: Option<Vec<_>> = files.iter().map(|f| self.choice_of(f)).collect();
+        let Some(choices) = choices else {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, files.len()));
+            return;
+        };
+        for choice in choices.into_iter().map(Some).chain([None]) {
+            let answer = ultar_bus::messages::filepick::Picked {
+                ticket: ticket.clone(),
+                choice,
+                replace: false,
+            };
+            if let Err(e) = self.ports.pick.picked(answer) {
+                self.state.dialog = Some(port_failed(e));
+                return;
+            }
+        }
+        self.done = true;
     }
 
     /// Unpacks `archive` – all of it, or the one `entry` into its folder (boards
@@ -449,41 +474,57 @@ impl App {
     }
 
     pub(crate) fn places_menu(&self) -> Menu {
-        let s = &self.state;
-        let mut items: Vec<MenuItem> = s
-            .places
-            .iter()
-            .enumerate()
-            .map(|(i, a)| MenuItem::new(PLACES_MENU + i as u32, Label::key(a.label_key())))
-            .collect();
-        let base = PLACES_MENU + s.places.len() as u32;
-        items.extend(s.drives.iter().enumerate().map(|(i, d)| {
-            MenuItem::new(base + i as u32, Label::data(&d.name))
-        }));
-        if s.places.trash {
-            items.push(
-                MenuItem::new(
-                    base + s.drives.len() as u32,
-                    Label::key("files.place.trash"),
-                )
-                .separated(),
-            );
-        }
-        Menu::new(items)
+        let entries = place_entries(&self.state).into_iter().map(|(_, item)| item);
+        Menu::new(entries.collect())
     }
 
     pub(crate) fn place_chosen(&mut self, id: u32) -> Vec<Effect> {
-        let s = &mut self.state;
-        let i = id.saturating_sub(PLACES_MENU) as usize;
-        let target = if i < s.places.len() {
-            Target::Place(i)
-        } else if i < s.places.len() + s.drives.len() {
-            Target::Drive(i - s.places.len())
-        } else {
-            Target::TrashPlace
-        };
-        update::action(s, &target, &ActionKind::Activated, false)
+        let at = id.saturating_sub(PLACES_MENU) as usize;
+        let target = place_entries(&self.state).into_iter().nth(at);
+        target.map_or_else(Vec::new, |(target, _)| {
+            update::action(&mut self.state, &target, &ActionKind::Activated, false)
+        })
     }
+}
+
+/// Everywhere the phone's button "Places" leads, as the sidebar of a wide window does: the
+/// person's places, the drives, the trash, "This device" (with every storage and separated
+/// area), the shares and the paired devices. A menu holds [`MAX_MENU_ITEMS`]: what does not fit
+/// is a drive (all are on "This device") or a device.
+fn place_entries(s: &State) -> Vec<(Target, MenuItem)> {
+    let mut out: Vec<(Target, Label)> = Vec::new();
+    let own = s.outside.pick.is_none();
+    let fixed = s.places.len() + usize::from(s.places.trash) + if own { 2 } else { 0 };
+    let room = MAX_MENU_ITEMS.saturating_sub(fixed);
+    let devices = if own { s.outside.devices.len() } else { 0 };
+    let drives = s.drives.len().min(room - devices.min(room / 2));
+    let areas = s.places.iter().enumerate();
+    out.extend(areas.map(|(i, a)| (Target::Place(i), Label::key(a.label_key()))));
+    let shown = s.drives.iter().enumerate().take(drives);
+    out.extend(shown.map(|(i, d)| (Target::Drive(i), Label::data(&d.name))));
+    if s.places.trash {
+        out.push((Target::TrashPlace, Label::key("files.place.trash")));
+    }
+    if own {
+        out.push((Target::DevicePage, Label::key("files.device")));
+        out.push((Target::SharedPage, Label::key("files.shared")));
+    }
+    let shown = s.outside.devices.iter().enumerate();
+    let peers = shown.take(devices.min(room - drives));
+    out.extend(peers.map(|(i, d)| (Target::PeerPlace(i), Label::data(&d.name))));
+    let entries = out.into_iter().zip(PLACES_MENU..);
+    entries
+        .map(|((target, label), id)| {
+            let item = MenuItem::new(id, label);
+            let away = |i: usize| s.outside.devices.get(i).is_some_and(|d| !d.reachable);
+            let item = match &target {
+                Target::TrashPlace | Target::DevicePage => item.separated(),
+                Target::PeerPlace(i) if away(*i) => item.disabled(),
+                _ => item,
+            };
+            (target, item)
+        })
+        .collect()
 }
 
 /// A launcher service that cannot answer is shown as a failed dialog (not about this place).

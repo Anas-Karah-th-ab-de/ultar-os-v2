@@ -5,7 +5,9 @@ name: Same attack, Ultar and Ubuntu
 # after the other on the same virtual network card, each attacked with the same list from a Linux network namespace
 # (TCP scan of every port, UDP service requests, ping, 15 000 broken frames, ARP and SYN floods; afterwards: does it
 # live, what is open). Then the same attacking program on both: on Ubuntu an ordinary program of the person, on Ultar
-# a store app in its cell (tools/kern-test/launcher-e2e.sh). Ubuntu Desktop is a third side on a computer that holds its ISO. The table goes into the run's summary and the artifact `vergleich` (vergleich.json is what
+# a store app in its cell (tools/kern-test/launcher-e2e.sh) and a Linux program of another system, installed from a
+# package (tools/kern-test/foreign-app-kern.sh ATTACK=1). Ubuntu Desktop is a third side on a computer that holds its
+# ISO. The table goes into the run's summary and the artifact `vergleich` (vergleich.json is what
 # the website's /why/ shows, with this run's number). It measures and does not gate: it is not part of "CI result"
 # (the kernel job's ANGRIFF test gates Ultar's firewall); it fails only when a side could not be measured or when
 # Ultar's kernel stopped under the attacks.
@@ -19,9 +21,10 @@ on:
     paths:
       - "tools/angriffstest/**"
       - ".github/workflows/vergleich.yml"
-      # the attacking program of the app comparison and the launcher test that runs it on Ultar
+      # the attacking program of the app comparison and the two tests that run it on Ultar
       - "system/core/ultar-launcher/tests/helpers/**"
       - "system/core/ultar-launcher/examples/launchtest/**"
+      - "system/core/ultar-launcher/examples/foreignapp/attack.rs"
 
 permissions:
   contents: read
@@ -37,8 +40,9 @@ jobs:
     # time, never a lease under WSL)
     runs-on: ${{ fromJSON(vars.ULTAR_NETZ_RUNNER || vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10, the
-    # launcher test on the Ultar kernel takes ~15 more; Ubuntu Desktop ~10, the first time with its installer ~30
-    timeout-minutes: 190
+    # launcher test on the Ultar kernel takes ~15 more, the Linux area with the program of another system ~30; Ubuntu
+    # Desktop ~10, the first time with its installer ~30
+    timeout-minutes: 220
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:

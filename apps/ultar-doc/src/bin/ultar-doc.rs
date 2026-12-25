@@ -99,6 +99,10 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<ultar_bus::Client>), Strin
     let (doc, failed) = App::open(uri, &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut app = App::new(tree, doc, o.areas.clone(), uri.map(str::to_owned))?;
+    // the copies of unsaved changes; a file that did not open says so first
+    if let Some(dir) = ultar_doc::recovery::default_dir() {
+        app.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
     if let Some(e) = failed {
         app.open_failed(e).map_err(|e| format!("{e:?}"))?;
     }

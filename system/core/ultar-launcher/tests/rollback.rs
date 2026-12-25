@@ -98,6 +98,38 @@ fn back_and_forth(
     );
 }
 
+/// OFFEN-PLAN 2.7: after a publisher's key change the version before is still there to go back
+/// to, but only with the hand-over the old key signed.
+#[test]
+fn the_way_back_leads_over_a_key_change_that_was_handed_over() {
+    let mut world = World::new("rollback-handover");
+    let launcher = world.open_default();
+    launcher
+        .install(&world.package_own_program("store.tool", "1.0.0", &["run"], false))
+        .unwrap();
+    let key = world.another_key("keys", "store.new");
+    let public = std::fs::read_to_string(world.path("keys/store.new.ed25519")).unwrap();
+    let handed = ultar_pkg::handover::sign("store", &world.store_key, &public).unwrap();
+    let file = world.path("keys/store.handover");
+    std::fs::write(&file, &handed).unwrap();
+    // the same program and manifest in a higher version, signed by the new key
+    world.package_own_program("store.tool", "2.0.0", &["run"], false);
+    let text = std::fs::read_to_string(world.path("manifest-store.tool-2.0.0.toml")).unwrap();
+    let program = world.path("payload-store.tool-2.0.0");
+    let package = world.sign_dir_with("rekeyed", &text, &program, &key);
+    launcher.install(&package).unwrap();
+    assert_eq!(version(&world), "2.0.0");
+    // without the hand-over the kept version is another signer's
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(launcher.rollback("store.tool"), Err(NO_PREVIOUS));
+    std::fs::write(&file, &handed).unwrap();
+    launcher.rollback("store.tool").unwrap();
+    assert_eq!(version(&world), "1.0.0");
+    // and forward again
+    launcher.install(&package).unwrap();
+    assert_eq!(version(&world), "2.0.0");
+}
+
 #[test]
 fn an_update_of_a_running_app_keeps_the_version_before_when_it_ended() {
     let mut world = World::new("rollback-live");

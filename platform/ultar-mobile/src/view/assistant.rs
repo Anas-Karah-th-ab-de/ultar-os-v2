@@ -9,7 +9,7 @@ use super::home::{small, small_wrap};
 use super::Builder;
 use crate::click::Click;
 use crate::model::assistant::{ModelCard, Question};
-use crate::model::Mobile;
+use crate::model::{Mobile, Screen};
 use ultar_bus::messages::agent_words::{blocks, Block};
 use ultar_bus::messages::model::{Fit, Pack};
 use ultar_ui::icon::IconId;
@@ -73,7 +73,7 @@ fn tiers(b: &mut Builder<'_>, sheet: NodeId, card: &ModelCard) -> Result<(), UiE
 }
 
 /// The words of the helper part by part, one below the other; a heading stands out.
-fn parts(b: &mut Builder<'_>, sheet: NodeId, parts: &[Block]) -> Result<(), UiError> {
+pub(super) fn parts(b: &mut Builder<'_>, sheet: NodeId, parts: &[Block]) -> Result<(), UiError> {
     for part in parts {
         let mut spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
         if part.strong {
@@ -128,8 +128,23 @@ fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiEr
     Ok(())
 }
 
-/// Builds the sheet.
+/// Builds the helper's page: the conversation – or, over it, this sheet: while the helper has no
+/// model of its own and one can be had, and for the handbook's question.
 pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
+    if is_page(m) {
+        super::helper::body(b, root, m)
+    } else {
+        sheet(b, root, m)
+    }
+}
+
+/// The conversation with the helper fills the page (no sheet over it).
+pub fn is_page(m: &Mobile) -> bool {
+    let card = &m.status.assistant;
+    m.screen == Screen::Helper && !card.wanted() && card.question.section.is_none()
+}
+
+fn sheet(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let head = Flex::row()
         .gap(Space::S8)
         .cross(CrossAlign::Center)

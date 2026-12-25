@@ -20,6 +20,7 @@ mod pollset;
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
 const ESRCH: i64 = 3;
+const ENOEXEC: i64 = 8;
 const EBADF: i64 = 9;
 const ECHILD: i64 = 10;
 const EAGAIN: i64 = 11;
@@ -427,8 +428,18 @@ pub fn trace_tick() {
 
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
+    trace_with(word, TRACE_ERR_MAX);
+}
+
+/// `spur zustand <wort>`: only what the threads wait for, every 10 s. A program that hangs once in a
+/// while hangs with it as without it: no line per call changes how fast it runs.
+pub fn trace_states(word: &str) {
+    trace_with(Some(word), 0);
+}
+
+fn trace_with(word: Option<&str>, calls: u32) {
     *TRACE_ERR.lock() = word.map(String::from);
-    TRACE_ERR_LEFT.store(TRACE_ERR_MAX, Ordering::Relaxed);
+    TRACE_ERR_LEFT.store(calls, Ordering::Relaxed);
     TRACE_ERR_ON.store(word.is_some(), Ordering::Relaxed);
 }
 
@@ -517,7 +528,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         4 => Res::Val(sys_stat_path(-100, a[0], a[1], 0)),
         6 => Res::Val(sys_stat_path(-100, a[0], a[1], 0x100)),
         5 => Res::Val(sys_fstat(a[0], a[1])),
-        7 => pollset::sys_poll(a[0], a[1], a[2] as i64),
+        7 => pollset::sys_poll(a[0], a[1], a[2] as i32 as i64),
         8 => Res::Val(sys_lseek(a[0], a[1] as i64, a[2])),
         9 => Res::Val(sys_mmap(a[0], a[1], a[2], a[3], a[4] as i32 as i64, a[5])),
         // mlock/munlock/mlockall/munlockall (149–152): Speicher wird nie ausgelagert – nichts zu tun
@@ -1786,6 +1797,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return e;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
+            crate::ftime::entry(&path);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
@@ -2358,6 +2370,7 @@ fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
     if let Err(e) = fs::store_file_res(n, data) {
         return e;
     }
+    crate::ftime::entry(n);
     // mode and owner go with the entry (before the old name – and its record – is removed)
     crate::perm::moved(o, n);
     if !fs::unlink(o) {
@@ -2387,6 +2400,7 @@ fn rename_socket(old: &str, new: &str) -> i64 {
         return -ENOSPC;
     }
     crate::perm::moved(old, new);
+    crate::ftime::entry(new);
     fs::unlink(old);
     listeners_moved(old, new);
     0
@@ -2976,7 +2990,7 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::accel::sys_ioctl(fd, req, arg) {
         return r;
     }
-    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg).or_else(|| crate::rawpart::ioctl(fd, req, arg)) {
         return r;
     }
     if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
@@ -4992,50 +5006,35 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
     .flatten();
     let Some((path, argv, envp)) = args else { return -EFAULT };
     crate::kernspeed::mark(&alloc::format!("exec {path}"));
-    // the program is looked up in the caller's view; `full` is its place in the kernel's tree
-    let loc = match locate(-100, &path, true) {
-        Ok(l) => l,
-        Err(e) => return e,
-    };
-    let full = loc.host.clone();
-    if loc.no_exec {
-        return -EACCES;
+    match program(path, argv) {
+        Ok((loc, data, argv)) => exec_image(f, &data, argv, envp, &loc),
+        Err(e) => e,
     }
-    if let Err(e) = crate::perm::may_exec(&full) {
-        return e;
-    }
-    let data = match fs::open(&full) {
-        Some(fs::Node::File(d)) => d,
-        Some(_) => return -13,
-        None => return -ENOENT,
-    };
-    if data.starts_with(b"#!") {
-        // Skript: Interpreter aus der ersten Zeile
-        let line = data.split(|&b| b == b'\n').next().unwrap_or(&[]);
-        let l = String::from(String::from_utf8_lossy(&line[2..]).trim());
-        let mut it = l.split_whitespace();
-        let interp = String::from(it.next().unwrap_or("/bin/sh"));
-        let mut nargv: Vec<String> = vec![interp.clone()];
-        nargv.extend(it.map(String::from));
-        nargv.push(loc.view.clone());
-        nargv.extend(argv.into_iter().skip(1));
-        let iloc = match locate(-100, &interp, true) {
-            Ok(l) => l,
-            Err(e) => return e,
-        };
-        if iloc.no_exec {
-            return -EACCES;
+}
+
+/// The program `execve(path, argv)` runs, with its arguments: the file itself or, for a script, its interpreter
+/// (script.rs – which hears the script's name as the caller gave it, not the resolved one).
+fn program(mut path: String, mut argv: Vec<String>) -> Result<(Loc, Arc<Vec<u8>>, Vec<String>), i64> {
+    for _ in 0..=crate::script::DEEPEST {
+        // looked up in the caller's view; `host` is its place in the kernel's tree
+        let loc = locate(-100, &path, true)?;
+        if loc.no_exec {
+            return Err(-EACCES);
         }
-        if let Err(e) = crate::perm::may_exec(&iloc.host) {
-            return e;
-        }
-        let idata = match fs::read_all(&iloc.host) {
-            Some(d) => d,
-            None => return -ENOENT,
+        crate::perm::may_exec(&loc.host)?;
+        let data = match fs::open(&loc.host) {
+            Some(fs::Node::File(d)) => d,
+            Some(_) => return Err(-EACCES),
+            None => return Err(-ENOENT),
         };
-        return exec_image(f, &idata, nargv, envp, &iloc);
+        if !crate::script::is(&data) {
+            return Ok((loc, data, argv));
+        }
+        let line = crate::script::Line::read(&data).ok_or(-ENOEXEC)?;
+        argv = line.argv(path, argv);
+        path = line.interpreter;
     }
-    exec_image(f, &data, argv, envp, &loc)
+    Err(-ELOOP)
 }
 
 fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<String>, loc: &Loc) -> i64 {
@@ -5047,7 +5046,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         Ok(i) => i,
         Err(e) => {
             crate::kprintln!("[exec] {path}: {e}");
-            return -8;
+            return -ENOEXEC;
         }
     };
     // resolved before the process table is taken (the lookup reads it)

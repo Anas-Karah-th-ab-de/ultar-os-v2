@@ -33,7 +33,7 @@ network     = "none"
 # system's own choice of a file (`launcher.pick`, docs/integration/file-picker.md); it and the
 # starter say which document is open, to go on with it on another device (`mesh.set_activity`,
 # `launcher.file_offer`) - the file goes only when the person asks for it.
-bus         = ["office", "launcher.pick", "launcher.file_offer", "mesh.set_activity"]
+bus         = ["offers:office", "launcher.pick", "fd:launcher.file_offer", "mesh.set_activity"]
 # Needed for the [service] program; it does not stay (see below).
 background  = true
 

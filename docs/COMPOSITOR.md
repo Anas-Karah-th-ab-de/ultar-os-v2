@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-25 (`CaptureWindow`, `ViewerInput`, right `ui.remote-input`; branch `offen/w4-verbund`, Linux) / 2026-12-24 (§2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-25 (`CaptureWindow`, `ViewerInput`, right `ui.remote-input`; branch `offen/w4-verbund`, Linux) / 2026-12-24 (§2b dragging between windows; §2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -131,6 +131,28 @@ The texts and controls of a window, told by its app, for the two readers that ne
   lines with `Ui::set_picture_text`; a web page, a photo and a scan are pictures without text.
 
 Files: `state/tree.rs` (looks), `state/reader.rs` (screen reader, keys); tests `tests/tree.rs`, `ultar-ui/tests/a11y_act.rs`.
+
+## 2b. Dragging between windows (OFFEN-PLAN 3.21, 9.4)
+
+`ultar_surface::proto::drag`: request 77 (`AcceptDrag{surface, accept}`), event 55 (`Drag(DragEvent)`), beside `StartDrag`,
+`DropOffer` and `ReadDrop`.
+
+* **Only the person connects two windows.** `StartDrag{serial, mimes}` counts from a press the client still holds. From then
+  on the surface under the pointer hears `Enter{surface, x, y, mimes, own_app}`, `Motion`, `Leave` – which types there are,
+  never the data – and says with `AcceptDrag` whether it would take a drop there. `own_app` is true when both clients run
+  under the same user id: types that mean something only inside one app may be believed only then.
+* **The source learns the answer, not whose it is**: `Taken{taken}`, at the end `Ended{dropped}`; `Read{transfer}` before the
+  `SendRequest` for the dragged data tells it from its clipboard. The pointer shows the answer (arrow with a cross, "not
+  allowed", plain while the window has not answered – an older client that knows no drags still gets the `DropOffer`).
+* Letting go over a window that did not refuse: `DropOffer` to that client, which reads **once within 10 s** (`ReadDrop`).
+  Refused, over nothing, Escape (the key reaches no app), the lock or the end of the source: no drop, both sides hear it.
+* **Late is not hostile.** A `StartDrag` after the button went up, a second or late `ReadDrop` and a read after the source is
+  gone are answered (`Ended{dropped: false}`, `TransferCancelled`) and cost nobody the connection. A `ReadDrop` of a client
+  nothing was dropped on still ends it.
+* Client side: `UiWindow::start_drag`, `accept_drag`, `read_drop`, `take_drag_events` (`DragInput`), and `Ui::drop_target`
+  for the widget under the pointer. A window that asks for no drags says "no" by itself.
+
+Files: `state/transfer/drag.rs`; tests `tests/drag_windows.rs`.
 
 ## 3. Buffers and the kernel
 
@@ -326,7 +348,7 @@ Guarantees and how they are tested:
 * **No client sees another client's input**: routing goes to one surface key; tests
   `input_routing.rs` check the other client receives nothing.
 * **Clipboard/drag only on user action**: serials + focus (§7); a drop can be read only by its
-  target, once, within 10 s; data flows through the compositor in ≤ 1 MiB chunks, ≤ 16 MiB per
+  target, once, within 10 s (§2b); data flows through the compositor in ≤ 1 MiB chunks, ≤ 16 MiB per
   transfer, one transfer per reader.
   The shell without the focus gets `TransferCancelled` and keeps its connection (2026-12-23; every other
   client is refused), and it never gets a confidential selection (a copied password); tests

@@ -37,6 +37,7 @@ pub mod saving;
 pub mod search;
 pub mod state;
 pub mod tables;
+mod view;
 
 pub use action::Out;
 pub use app::App;
