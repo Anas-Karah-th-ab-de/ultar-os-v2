@@ -160,6 +160,7 @@ mod tests {
         let subject = |name: &str, value: &str| ActionSubject::new("t", &[(name, value)]);
         for subject in [
             subject("place", "files://removable/usb0-2048/a.docx"),
+            subject("file", "files://removable/usb0-2048/setup.exe"),
             subject("drive", "kern:usb0-2048"),
         ] {
             let mut d = Dialogs::default();

@@ -24,6 +24,8 @@ pub const MOST: usize = 900;
 const CELLS: usize = 8;
 /// Most characters of one cell.
 const CELL: usize = 80;
+/// The arguments that hold the address of a file or a folder (`files://…`), where it is one.
+const PLACES: [&str; 4] = ["place", "project", "package", "file"];
 /// The area whose folders are the drives.
 const DRIVES: &str = "removable";
 /// The areas whose names are in the catalogue (`agent.place.<area>`).
@@ -69,7 +71,7 @@ pub(crate) fn named<'a>(
 ) -> Vec<Option<&'a Mounted>> {
     let one = |(name, value): &(String, String)| match name.as_str() {
         "drive" => Some(meant(told, value)),
-        "place" => {
+        name if PLACES.contains(&name) => {
             let mut parts = value.strip_prefix("files://")?.split('/');
             let on_a_drive = parts.next() == Some(DRIVES);
             let folder = parts.find(|part| on_a_drive && !part.is_empty())?;
@@ -97,8 +99,8 @@ pub fn shown(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Text 
     for ((name, _), arg) in subject.args.iter().zip(&mut text.args) {
         if let TextArg::Verbatim(value) = arg {
             let known = match name.as_str() {
-                "place" => way(value, drives, say),
                 "drive" => Some(drives.meant(value)),
+                name if PLACES.contains(&name) => way(value, drives, say),
                 _ => None,
             };
             *value = known.unwrap_or_else(|| cut(value, say));

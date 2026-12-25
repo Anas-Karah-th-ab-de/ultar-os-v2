@@ -262,6 +262,28 @@ fn a_drive_is_called_as_the_person_knows_it() {
     assert_eq!(folder, own);
 }
 
+/// An address is one in every argument that holds a file or a folder – and nowhere else: a text
+/// that reads like one is shown as it is.
+#[test]
+fn an_address_is_a_way_in_every_argument_that_holds_one() {
+    let shown = |tool: &str, args: &[(&str, &str)]| {
+        told_with(vec![stick("URLAUB")], &ActionSubject::new(tool, args))
+    };
+    let address = "files://removable/usb0-2048/setup.exe";
+    let way = "Speicher › URLAUB › setup.exe";
+    for (tool, name) in [
+        ("rebuild_start", "file"),
+        ("install_package", "package"),
+        ("build_package", "project"),
+    ] {
+        let words = shown(tool, &[(name, address)]);
+        assert_eq!(words, format!("agent.action.{tool}[{way}]"));
+    }
+    let own = "src/main.rs";
+    let inside = shown("code_write", &[("file", own), ("text", address)]);
+    assert_eq!(inside, format!("agent.action.code_write[{own}|{address}]"));
+}
+
 #[test]
 fn a_drive_that_is_named_by_its_id_or_its_folder_has_the_same_name() {
     for (tool, which) in [
