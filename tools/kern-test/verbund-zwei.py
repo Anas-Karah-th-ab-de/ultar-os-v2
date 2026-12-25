@@ -24,6 +24,7 @@ SERVER, MY_MAC = "192.0.2.1", bytes.fromhex("020000000001")
 MARK = b"NUR-FUER-DAS-ANDERE-GERAET-"
 CODE, VARS = "/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
+PROMPT = rb"ultar-kern[^\n>]*> "
 
 
 def ip(text):
@@ -43,8 +44,9 @@ class Port:
 
     def __init__(self, number):
         self.address = f"192.0.2.{50 + number}"
-        self.open = False  # an address is given only when the machine's first card is its way out ([`play`])
         self.mac = f"52:54:00:00:00:{number:02x}"
+        # (an address only once the machine has its way out: the card that is first stays the way out)
+        self.open = False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
         self.sock.bind(("127.0.0.1", 0))
@@ -151,24 +153,34 @@ class Machine:
         self.p.stdin.write(line.encode() + b"\r")
         self.p.stdin.flush()
 
+    def card(self, name, right, limit=240):
+        """Whether the state of its network card `name` becomes `right`; asked again only at its next prompt (what is
+        typed while it still answers loses its beginning)."""
+        end = time.time() + limit
+        while time.time() < end and self.p.poll() is None:
+            start = len(self.out)
+            self.order(f"cat /sys/class/net/{name}/ultar_ipv4")
+            while time.time() < end and not re.search(PROMPT, bytes(self.out[start:])):
+                time.sleep(0.1)
+            if re.search(right, bytes(self.out[start:])):
+                return True
+            time.sleep(1)
+        return False
+
 
 def play(table, bag, net):
     """What went wrong, or nothing."""
     for machine, port in ((table, net.ports[0]), (bag, net.ports[1])):
-        if not machine.wait(rb"ultar-kern[^\n>]*> ", 180):
+        if not machine.wait(PROMPT, 180):
             return f"{machine.name} did not start"
-        # The first card gets its address first: with two cables the one that is there first stays the way out, and
-        # on a busy host that was the second one now and then (CI 25.12.2026).
-        # (each card's lines begin with "mode=")
-        way_out = rb"active=1(?:(?!mode=)[\s\S])*?address=10\.0\.2\."
-        for card, pattern in (("eth0", way_out), ("eth1", b"address=" + port.address.encode())):
-            for _ in range(60):
-                machine.order(f"cat /sys/class/net/{card}/ultar_ipv4")
-                if machine.wait(pattern, 2):
-                    break
-            else:
-                return f"{machine.name}: {card} has no address, or the first card is not the way out"
-            port.open = True
+        way_out = rb"active=1\s[\s\S]*address=10\.0\.2\."
+        if not machine.card("eth0", way_out):
+            return f"{machine.name}: its first card is not the way out"
+        port.open = True
+        if not machine.card("eth1", b"address=" + port.address.encode()):
+            return f"{machine.name} has no address in the common network"
+        if not machine.card("eth0", way_out, 10):
+            return f"{machine.name}: its first card is not the way out any more"
     table.order("/bin/meshpaar zeigt")
     code = table.wait(rb"MESHPAAR CODE (\d{6})", 120)
     if not code:
