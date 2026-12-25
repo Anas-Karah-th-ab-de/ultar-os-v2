@@ -71,10 +71,16 @@ rechts =Ausschnitt 6
 klick =Ausschneiden
 warte Probe fertig: 8 von 8 :: 60
 foto fertig
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat
+root rm -rf /data/ultar/appdata/editor/.local
+app editor
+warte Neues Dokument :: 60
+taste strg+v
+warte Ausschnitt 6 :: 30
 root? ok ok ok ok ok ok ok ok :: for i in 1 2 3 4 6 7 8 9; do grep -oE "/m/$i/[a-z]*" /data/ultar/ober-probe/seite.log | tail -1 | cut -d/ -f4; done | tr "\n" " "
 
 == 11.1 Änderung von außen, schreibgeschützte Datei
-# Dateien reicht dem Editor die Datei offen herüber, wie beim Doppelklick; Eingabe statt Doppelklick, der braucht zwei schnelle Klicks
+# Eingabe statt Doppelklick: der braucht zwei schnelle Klicks
 anmelden
 root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
 root! cd /data/ultar/areas/documents && printf 'Zeile eins\nZeile zwei\n' >ober-text.txt && rm -f ober-text?*.txt; rm -rf /data/ultar/appdata/editor/.local
@@ -83,17 +89,13 @@ warte ober-text.txt :: 60
 klick ober-text.txt
 taste enter
 warte Zeile zwei :: 60
-# im Browser (2.10b) ausgeschnitten; fährt nur dieser Abschnitt, steht in der Zwischenablage nichts davon
-taste strg+v
+text Ausschnitt 6
 da Ausschnitt 6
 root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh aussen pruefer
 taste strg+s
 warte wurde inzwischen geändert :: 60
 foto frage
 klick Als Kopie speichern
-warte speichern als :: 60
-klick =Dokumente
-klick =Speichern
 root? ober-text.*txt:Ausschnitt 6 :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
 root? ^von aussen$ :: tail -n 1 /data/ultar/areas/documents/ober-text.txt
 neu
@@ -104,16 +106,14 @@ taste enter
 warte schreibgeschützt :: 60
 text x
 taste strg+s
-warte Speichern unter :: 60
+warte hier darf nicht geschrieben werden :: 60
 foto fest
-lies
-klick =Abbrechen
 root? ^Diese Datei ist schreibgeschützt.$ :: cat /data/ultar/areas/documents/ober-fest.txt
 
 == 11.8 Lesezeichen, Verlauf, Kennwörter
 anmelden
 root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
-root find /data/ultar/appdata/browser -name '*.kdbx' -delete
+root find /data/ultar/appdata/browser -name '*.kdbx' -exec rm {} +
 app browser
 warte Suchen oder Adresse eingeben :: 120
 taste strg+l
