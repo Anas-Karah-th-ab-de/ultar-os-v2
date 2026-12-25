@@ -1756,12 +1756,13 @@ fn move_dir(old: &str, new: &str) -> Result<(), i64> {
 
 /// Moves a file within one writable file system by its name alone (`rename`): `None` when that is not
 /// possible there – another file system, no journal, the memory layer holds it, a FAT where somebody has the
-/// new name – the caller copies.
-pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
+/// new name – the caller copies. `keep`: `EEXIST` when an entry stands at the new name by now (on ext4 seen under the
+/// lock of the move itself).
+pub fn rename_disk_file(old: &str, new: &str, keep: bool) -> Option<Result<(), i64>> {
     if RAM.lock().contains_key(old) {
         return None;
     }
-    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;
+    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new, keep))?;
     if done.is_ok() {
         crate::ftime::forget(old);
         crate::ftime::forget(new);
@@ -1774,12 +1775,15 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
     Some(done)
 }
 
-fn rename_on_ext4(old: &str, new: &str) -> Option<Result<(), i64>> {
+fn rename_on_ext4(old: &str, new: &str, keep: bool) -> Option<Result<(), i64>> {
     let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
     if i != j {
         return None;
     }
-    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    let done = with_ext4(i, |x| match x.ino_links(&rel_new) {
+        Some(_) if keep => Some(Err(crate::ext4::EXISTS)),
+        _ => x.rename_file(&rel_old, &rel_new),
+    })??;
     if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
         crate::kprintln!("[fs] {old} -> {new}: {e}");
     }
