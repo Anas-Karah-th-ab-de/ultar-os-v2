@@ -316,12 +316,11 @@ fn content_that_can_be_put_nowhere_stays_where_it_is() {
     let path = scene.program().choose("OpenFile", None, false).1.unwrap();
     std::fs::write(&path, "work of an hour").unwrap();
     scene.files.take().unwrap().finish();
-    let both = |other: &Path| [text(other), text(&path)];
-    assert_eq!(both(&person), ["old", "work of an hour"]);
+    assert_eq!([text(&person), text(&path)], ["old", "work of an hour"]);
     // the next run gets files all the same, and does not take that one's place
     let mut scene = scene.serve(Choice::File(person, true), true);
     let next = scene.program().choose("OpenFile", None, false).1.unwrap();
-    assert_eq!(both(&next), ["old", "work of an hour"]);
+    assert_eq!([text(&next), text(&path)], ["old", "work of an hour"]);
     scene.files.take().unwrap().finish();
     std::fs::remove_file(&place).unwrap();
     let mut scene = scene.serve(Choice::Nothing, true);

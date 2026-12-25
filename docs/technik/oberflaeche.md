@@ -104,6 +104,9 @@ Verbundene Zeichen, Hauttöne, Flaggen und Tasten werden ein Bild. Die Farben ma
 einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittlere Abweichung 0,3 von 255, höchstens 1,9; Linux,
 25.12.2026). Ein Programm liest die 5 MB erst, wenn es ein Emoji zeigt.
 
+Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
+dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
