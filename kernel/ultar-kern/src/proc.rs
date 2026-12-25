@@ -1163,13 +1163,23 @@ fn kill_vordergrund() {
     }
 }
 
+/// When the service manager was started (ms since the start of the kernel; 0: not yet).
+static INIT_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// See [`INIT_SINCE`].
+pub fn init_since() -> u64 {
+    INIT_SINCE.load(Ordering::Relaxed)
+}
+
 /// Programm als PID 1 starten (ultar-init), wenn sonst nichts läuft (Hintergrund-Dienste ausgenommen)
 pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
     // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
+    let pid = spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)?;
+    INIT_SINCE.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
+    Ok(pid)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console
@@ -1415,6 +1425,7 @@ fn run_one() -> Option<bool> {
     // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1881,6 +1892,8 @@ pub fn bury() {
         let files = core::mem::take(&mut *GRAVE.lock());
         drop(files);
     }
+    // descriptors on their way to nobody (pipe/left.rs)
+    crate::pipe::settle();
     // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
     crate::filemap::settle();
 }
@@ -2347,13 +2360,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if !allowed {
         crate::isolation::sysfilter::refused(me, nr);
     }
-    // allocation failures are injected only inside this call (never in page faults, never for another
-    // process): the scheduler clears the mark when the call blocks or the thread ends
-    crate::percpu::me().zuteilfehler = inject as u64;
-    lend::note_call(nr);
-    crate::syscall::dispatch(f, allowed);
-    lend::note_call(u64::MAX);
-    crate::percpu::me().zuteilfehler = 0;
+    carry_out(f, allowed, inject);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), nr, run);
     crate::oom::after_syscall(res, before);
@@ -2372,6 +2379,20 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if before != u64::MAX && crate::groups::memory(res) > before {
         brake(f, res);
     }
+}
+
+/// The call itself. Allocation failures are injected only inside it (never in page faults, never for another
+/// process): the scheduler clears the mark when the call blocks or the thread ends.
+fn carry_out(f: &mut TrapFrame, allowed: bool, inject: bool) {
+    crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(f.rax);
+    crate::testfehler::im_aufruf();
+    crate::syscall::dispatch(f, allowed);
+    if !lend::active() {
+        crate::pipe::settle();
+    }
+    lend::note_call(u64::MAX);
+    crate::percpu::me().zuteilfehler = 0;
 }
 
 /// Before a system call of a thread of group `g`: what can be taken back goes if memory is short

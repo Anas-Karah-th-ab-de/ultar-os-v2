@@ -12,7 +12,7 @@ use ultar_bus::messages::auth::Outcome;
 use ultar_bus::messages::session::SessionOutcome;
 use ultar_lock_core::{LockEffect, Stage};
 
-/// Longest wait for the shell: one that does not come must not keep the person out.
+/// Longest wait for a shell that does not come (`LockState::may_lift`).
 const SHELL_WAIT: Duration = Duration::from_secs(3);
 
 /// What is on its way while somebody comes in.
@@ -64,7 +64,8 @@ impl LockProgram {
         let Some(until) = self.entry.lift else {
             return Ok(());
         };
-        if self.entry.shown != self.state.owner && Instant::now() < until {
+        let late = Instant::now() >= until;
+        if !self.state.may_lift(self.entry.shown.as_deref(), late) {
             return Ok(());
         }
         self.entry.lift = None;

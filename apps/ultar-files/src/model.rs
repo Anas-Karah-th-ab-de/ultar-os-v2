@@ -352,6 +352,8 @@ pub struct Search {
     pub query: String,
     /// Names that match the search by name or content (`None`: no search).
     pub hits: Option<Vec<String>>,
+    /// A phone shows the field (a wide window always does).
+    pub open: bool,
 }
 
 /// How the items are shown.
@@ -361,6 +363,8 @@ pub struct Look {
     pub view: ViewMode,
     /// Sort key and ascending.
     pub sort: (SortKey, bool),
+    /// The person works with the fingers.
+    pub touch: bool,
 }
 
 /// What the window keeps for editing: the clipboard and the undo steps.
@@ -388,6 +392,7 @@ impl State {
             look: Look {
                 view: ViewMode::Grid,
                 sort: (SortKey::Name, true),
+                touch: false,
             },
             search: Search::default(),
             history: History::default(),

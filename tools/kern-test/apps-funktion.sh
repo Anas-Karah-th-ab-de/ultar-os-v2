@@ -17,7 +17,7 @@ PARTS="${PARTS:-funktion auswahl zweites kaputt voll absturz speicher neustart l
 part() { case " $PARTS " in *" $1 "*) return 0 ;; esac; return 1; }
 source tools/vm/system-apps.sh
 system_apps "${LANG_CODE:-en}" "${EDITION:-desktop}"  # what the screen says is read with tesseract
-if [ "$PARTS" = fremd ]; then SYSTEM_APPS=$(tr '|' '\n' <<<"$SYSTEM_APPS" | grep -E '^(settings|files):' | paste -sd '|'); fi
+if [ "$PARTS" = fremd ]; then SYSTEM_APPS=$(tr '|' '\n' <<<"$SYSTEM_APPS" | grep -E '^(settings|files|terminal):' | paste -sd '|'); fi
 IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
 programs=""
 for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done

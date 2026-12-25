@@ -4,7 +4,7 @@
 #   services_build           builds them, unless DIENSTE_BIN names a directory that has them; DIENSTE_BIN is set afterwards
 #   services_image <file>    a larger copy of IMG (built by scripts/build-kern.sh if empty) with them in /bin
 # shellcheck shell=bash
-SERVICE_PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-accountd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd ultar-apptestd"
+SERVICE_PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-accountd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd ultar-apptestd ultar-taskd"
 
 services_build() {
   if [ -n "${DIENSTE_BIN:-}" ]; then return; fi

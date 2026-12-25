@@ -20,7 +20,7 @@ pub use dir::{getdents, OpenDir};
 pub use durable::{close, fsync};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
-pub use node::{leaving, open_below, removed, renamed, renamed_tree, still, Node};
+pub use node::{leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
 
 /// The file at `path`: the node of whoever has it open or mapped, or a new one. `None`: no memory.
 pub fn node_at(path: &str) -> Option<Arc<Node>> {
@@ -88,12 +88,17 @@ impl Content {
         self.spool.as_ref().map_or(0, |s| s.base) + self.data.len() as u64
     }
 
-    /// The file was stored with `bytes` from elsewhere (a shared mapping): every description sees
-    /// them, nothing is left to store.
-    fn stored(&mut self, bytes: Arc<Vec<u8>>) {
+    /// The file was stored with `bytes` from a shared mapping: every description sees them, nothing is left to
+    /// store. Who wrote since the last store wrote into the mapping, too (`filemap::wrote`), perhaps after
+    /// `bytes` were taken out of it: then the file is what it holds `now`.
+    fn stored(&mut self, bytes: Arc<Vec<u8>>, now: impl FnOnce() -> Option<Arc<Vec<u8>>>) {
+        if !self.dirty && self.spool.is_none() && *self.data == *bytes {
+            return;
+        }
+        let now = if self.dirty { now() } else { None }.unwrap_or_else(|| bytes.clone());
         self.spool = None;
-        self.data = bytes;
-        self.dirty = false;
+        self.dirty = *now != *bytes;
+        self.data = now;
     }
 
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
@@ -230,6 +235,18 @@ impl OpenFile {
     /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
         node::content_at(path, |node| Content { data: stored, dirty: false, node, spool: None }).map(OpenFile::of)
+    }
+
+    /// A mapping was stored while this file was read for its open ([`stored_mappings`]): what came may be the bytes
+    /// of before, it is read again. (From now on a store finds the open file and gives it the bytes.)
+    pub fn read_again(&self) {
+        let mut c = self.content.lock();
+        if c.dirty || c.spool.is_some() {
+            return;
+        }
+        if let Some(crate::fs::Node::File(data)) = self.node.path().and_then(|p| crate::fs::open(&p)) {
+            c.data = data;
+        }
     }
 
     /// Which file it is.

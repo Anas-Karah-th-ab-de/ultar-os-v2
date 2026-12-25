@@ -259,6 +259,12 @@ tor TREIBER-RECOVERY 290 aus=TREIBER_RECOVERY braucht=kern,kern-recovery,program
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (OFFEN-PLAN 3.20); the kernel's xHCI driver
 # with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18)
 tor TREIBER-ABBAU 14 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
+# PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
+# link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
+# one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
+tor PCI-HOTPLUG 400 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
+tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 150 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
@@ -383,6 +389,8 @@ tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=ker
 # and permissions, a malicious app stays in its cell; the helper changes documents only after a yes
 tor INIT 25 braucht=kern,programme -- bash tools/kern-test/init-e2e.sh
 tor LAUNCHER 30 braucht=kern,programme -- bash tools/kern-test/launcher-e2e.sh
+# One person at a time: after a power cut in the middle of a change of persons exactly one person's things lie in place, whole
+tor PERSONEN 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/personen.sh
 tor HELFER 200 braucht=kern,programme -- bash tools/kern-test/helfer-e2e.sh
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users; locked with Super+L and
 # unlocked with the test password through the virtual keyboard

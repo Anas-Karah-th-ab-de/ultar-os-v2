@@ -17,6 +17,7 @@ fn page_key(sub: SubPage) -> Option<&'static str> {
         // "What the helper knows" has its own back button in its head (board HelperMemory)
         SubPage::None | SubPage::HelperMemory => return None,
         SubPage::Developer => "app.settings.developer.title",
+        SubPage::AppTest => "app.settings.apptest.title",
         SubPage::NightLight => "app.settings.crumb.night",
         SubPage::MeshDevice => "app.settings.crumb.device",
         SubPage::ForeignApp | SubPage::NotifyApp(_) => "app.settings.crumb.app",

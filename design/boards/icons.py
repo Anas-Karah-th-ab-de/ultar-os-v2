@@ -85,6 +85,7 @@ _i('bell', 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0', 'notifica
 _i('bell-off', 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0M4 3l16 18', 'do not disturb')
 _i('clock', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3.5 2', 'time')
 _i('bag', 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8', 'Ultar Store')
+_i('calendar', 'M4 5.5h16v14H4zM4 10h16M8 3.5v4M16 3.5v4', 'Calendar (app)')
 _i('folder', 'M3 6.5h6l2 2.5h10v9.5H3z', 'Files (app)')
 _i('access', 'M12 3.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3zM5 9l7 1 7-1M12 10v5M12 15l-3 6M12 15l3 6', 'accessibility')
 _i('spark', 'M5 5h14v10H10l-5 4zM12 7.5l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9z', 'Assistant', True)

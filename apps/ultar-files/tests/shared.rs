@@ -183,7 +183,8 @@ fn a_phone_reaches_the_areas_the_shares_and_the_devices() {
     let (r, places) = world();
     let mut app = start(&r, &places, Lang::De, PHONE);
     assert!(app.built().node(&Target::SharedPage).is_none(), "no sidebar");
-    let first = (app.state.places.len() + app.state.drives.len()) as u32 + 1;
+    // (after the places, the drives, the trash and the start page)
+    let first = (app.state.places.len() + app.state.drives.len()) as u32 + 2;
     go(&mut app, first);
     assert_eq!(app.state.sides.over.page, Page::Device);
     let tile = app.ui.rect(node(&app, &Target::Area(0))).unwrap();

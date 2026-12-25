@@ -20,8 +20,12 @@ ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 # camera pictures as complete JPEG (USB cameras leave the Huffman tables out)
 ultar-mjpeg = { path = "../../core/ultar-mjpeg" }
+# cameras without MJPEG: their uncompressed pictures as the kernel hands them on, made into JPEG here
+ultar-uvc = { path = "../../../drivers/kernel/uvc" }
+jpeg-encoder = "0.6"
 # the stream protocol, shared with every reader of the pictures
 ultar-camstream = { path = "../../core/ultar-camstream" }
 
 [dev-dependencies]
+zune-jpeg = "0.5"
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

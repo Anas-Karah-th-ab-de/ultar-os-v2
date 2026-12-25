@@ -383,6 +383,10 @@ mod tests {
         assert_eq!(n.dismiss(chat, "app.chat", false), NoteOutcome::Done);
         assert_eq!(n.person(Some("omar")), [early, call]);
         assert_eq!(ids(&n), [update, later, his]);
+        // her account is removed: nothing of hers waits any more
+        n.removed(&["amal".to_owned()]);
+        assert_eq!(n.person(Some("amal")), [later, his]);
+        assert_eq!(ids(&n), [update]);
     }
 
     #[test]

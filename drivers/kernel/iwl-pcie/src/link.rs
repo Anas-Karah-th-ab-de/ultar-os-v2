@@ -362,7 +362,7 @@ impl Wlan {
             a.authorized = true;
             a.radio.opened_at = Some(crate::platform().now_ms());
         }
-        crate::dev::healthy();
+        crate::lauf::healthy();
         self.note("port open");
         Ok(())
     }

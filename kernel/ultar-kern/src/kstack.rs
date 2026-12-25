@@ -1,7 +1,8 @@
 //! Kernel stacks with a guard page below them. A stack that runs over its size meets a page without
 //! access: the fault cannot be pushed on the stack any more and becomes a double fault on the own
 //! IST stack of the core (`arch.rs`), which reports it – instead of silently overwriting the memory
-//! that lies below the stack (another process' stack, page tables, heap objects).
+//! that lies below the stack (another process' stack, page tables, heap objects). The guard page holds in
+//! the kernel's own tables and in those of the process whose thread runs on the stack (`paging/guard.rs`).
 
 use alloc::alloc::{alloc_zeroed, dealloc, Layout};
 

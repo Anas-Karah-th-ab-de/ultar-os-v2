@@ -41,6 +41,7 @@
 pub mod cable;
 pub mod calls;
 mod calls_saved;
+pub mod chip;
 pub mod choice;
 pub mod dns;
 pub mod firewall;

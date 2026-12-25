@@ -48,7 +48,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 92] = [
+const LINES: [Line; 93] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_search", &[("words", "x")], C("store.search")),
@@ -102,6 +102,11 @@ const LINES: [Line; 92] = [
     ),
     ("app_templates", &[], C("appbuilder.app_templates")),
     ("app_show", &[("project", APP)], C("appbuilder.app_show")),
+    (
+        "test_app",
+        &[("address", "127.0.0.1:81")],
+        C("apptest.start"),
+    ),
     ("workshop", &[], Loop),
     ("code_start", &[("name", "x")], C("codewerk.act")),
     ("code_files", &[("project", APP)], C("codewerk.act")),
@@ -546,7 +551,8 @@ fn the_shipped_rules_let_the_services_accept_the_helper() {
             "{service}.system"
         );
     }
-    // and never more than its own narrow list
+    // and never more than its own narrow list (that an account was removed it only hears)
+    let calls = &rule[rule.find("\ncall ").unwrap()..];
     for wide in [
         "settings.admin",
         "\"settings.*\"",
@@ -556,6 +562,6 @@ fn the_shipped_rules_let_the_services_accept_the_helper() {
         "launcher.grant",
         "notify.invoke",
     ] {
-        assert!(!rule.contains(wide), "{wide}");
+        assert!(!calls.contains(wide), "{wide}");
     }
 }

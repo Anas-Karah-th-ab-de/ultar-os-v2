@@ -97,6 +97,7 @@ impl Device {
             dvi,
             avi: (!dvi).then(|| infoframe::avi(&timing, range)),
         };
+        self.sound_off(p);
         let old = rt
             .plane
             .filter(|_| rt.active && rt.port == o.port && rt.timing.clock != 0)

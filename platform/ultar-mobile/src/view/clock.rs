@@ -38,12 +38,12 @@ pub fn columns(time: &str) -> usize {
     glyphs.iter().sum::<usize>() + glyphs.len().saturating_sub(1)
 }
 
-/// The picture node of a clock `height` points high (its width follows the time).
-pub fn area(time: &str, height: f32) -> (PixelArea, f32) {
+/// The picture node of a clock `height` points high (its width follows the digits it shows);
+/// `name` is the time a screen reader says.
+pub fn area(dial: &str, name: &str, height: f32) -> (PixelArea, f32) {
     let pitch = height / ROWS as f32;
-    let width = pitch * columns(time) as f32;
-    let name = Label::data(time);
-    (PixelArea::new(name), width)
+    let width = pitch * columns(dial) as f32;
+    (PixelArea::new(Label::data(name)), width)
 }
 
 /// Paints `time` over the whole canvas: dots in the text colour, the rest the ground.

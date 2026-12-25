@@ -237,7 +237,7 @@ pub use cow::{counters as cow_counters, FutexKey, COW};
 use frames::tab;
 pub use ranges::{low_window, user_range};
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
-pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
+pub use guard::{hide as hide_guard, holds as guard_holds, is_guard, reclaim as reclaim_guards, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
 pub fn guard_tables() -> (u64, u64) {
@@ -264,8 +264,9 @@ impl AddrSpace {
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
-    /// `pd`: the table below `e` is a page directory (its entries map 2 MiB each).
-    fn next(e: &mut u64, user: bool, pd: bool) -> Option<u64> {
+    /// `pd`: the table below `e` is a page directory (its entries map 2 MiB each) – for which address of
+    /// which address space (its top table).
+    fn next(e: &mut u64, user: bool, pd: Option<(u64, u64)>) -> Option<u64> {
         if *e & P == 0 {
             *e = crate::mem::alloc_page()? | P | W | U | OWN;
         } else if *e & OWN == 0 {
@@ -273,11 +274,11 @@ impl AddrSpace {
             let n = crate::mem::alloc_page()?;
             if old & HUGE == 0 {
                 // geteilte Kern-Tabelle: Kopie (Kern-Einträge bleiben ohne U)
-                if pd {
+                if let Some((top, va)) = pd {
                     // a kernel table of 4-KiB pages (guard pages below kernel stacks) is not shared into
                     // the copy: the kernel gives it back once its last guard is gone, the copy keeps the
-                    // same memory as one 2-MiB page instead
-                    guard::copy_pd(tab(n), tab(old));
+                    // same memory as one 2-MiB page instead (but the stack in use keeps its guard page)
+                    guard::copy_pd(tab(n), tab(old), top, va);
                 } else {
                     tab(n).copy_from_slice(tab(old));
                 }
@@ -300,7 +301,7 @@ impl AddrSpace {
             let e = &mut tab(t)[i];
             let old = *e;
             // (a kernel table of 4-KiB pages may be one of guard pages; in the user view it holds the entry code)
-            let child = Self::next(e, true, lvl == 1 && top == self.pml4)?;
+            let child = Self::next(e, true, (lvl == 1 && top == self.pml4).then_some((top, va)))?;
             // a kernel page or table in the way gave way to an own table: its translation must not stay in
             // this core's TLB (it would keep the new user pages unreachable)
             if old & P != 0 && old & OWN == 0 {
@@ -542,6 +543,7 @@ impl AddrSpace {
 
     pub fn activate(&self) {
         assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
+        guard::show(self.pml4);
         // SAFETY: `pml4` holds the kernel's upper entries (`new`) besides the user pages, so the
         // kernel stays mapped; with KPTI the user view exists (asserted above).
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };

@@ -98,6 +98,22 @@ pub struct Printers;
 pub struct PrintersReply {
     /// In the order they were added.
     pub printers: Vec<Printer>,
+    /// What a dialog starts with.
+    pub defaults: PrintDefaults,
+}
+
+/// What a print dialog starts with, as the person set it (`printers.*`); they may change it for
+/// every job.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PrintDefaults {
+    /// The printer: the person's, else the one used last (`None`: neither is there).
+    pub printer: Option<u32>,
+    /// Both sides, where the printer can …
+    pub duplex: bool,
+    /// … turned over the short edge.
+    pub short_edge: bool,
+    /// Without colour.
+    pub greyscale: bool,
 }
 
 /// `print.add` – add a printer by its address.
@@ -272,7 +288,9 @@ macro_rules! versions {
 versions! {
     1: Printers, AddPrinter, RemovePrinter, PrintAnswer, Discover, DiscoverReply;
     // 2 (24.12.2026): both sides over either edge, page ranges, the encrypted way
-    2: PrintersReply, AddPrinterReply, PrintJob, PrintJobReply, AskPrint;
+    2: AddPrinterReply, PrintJob, PrintJobReply, AskPrint;
+    // 3 (25.12.2026): what the dialog starts with
+    3: PrintersReply;
 }
 
 macro_rules! call {

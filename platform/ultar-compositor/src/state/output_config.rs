@@ -54,6 +54,8 @@ pub struct OutputManagement {
     pub resting: super::resting::Resting,
     /// The person's look for every app window, once the display service told it (`visual.rs`).
     pub app_look: Option<ultar_surface::proto::AppLook>,
+    /// Brightness and colours of the displays (`picture.rs`).
+    pub pictures: super::picture::Pictures,
 }
 
 impl State {
@@ -166,7 +168,7 @@ impl State {
         Ok(())
     }
 
-    fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
+    pub(super) fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
         match self.clients.get(&client) {
             Some(c) if c.rights.contains(Rights::OUTPUT_CONFIG) => Ok(()),
             Some(_) => Err(ErrorCode::Permission),
@@ -325,9 +327,11 @@ impl State {
         let manage = &self.session.manage;
         let identify = manage.identify.as_ref().map(|i| i.until);
         let provisional = manage.provisional.as_ref().map(|p| p.deadline);
-        let now_due =
-            (manage.revert_due.is_some() || !manage.queued.is_empty() || !manage.detect.is_empty())
-                .then_some(self.now);
+        let now_due = (manage.revert_due.is_some()
+            || !manage.queued.is_empty()
+            || !manage.detect.is_empty()
+            || manage.pictures.waiting())
+        .then_some(self.now);
         let flash =
             (self.session.visual.flash_until > self.now).then_some(self.session.visual.flash_until);
         [identify, provisional, now_due, flash]

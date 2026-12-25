@@ -79,8 +79,8 @@ pub fn cover(b: &mut Builder<'_>, root: NodeId, c: &Cover<'_>) -> Result<(), UiE
         let tr = b.ui.translator().clone();
         let date = Text::new(Label::data(&now.date_line(&tr))).spec(TextSpec::new(TypeSize::S17));
         b.add(main, date, Sizing::AUTO)?;
-        let time = now.clock();
-        let (area, width) = clock::area(&time, CLOCK_HEIGHT);
+        let time = now.dial();
+        let (area, width) = clock::area(&time, &now.clock(&tr), CLOCK_HEIGHT);
         let id = b.add(main, area, Sizing::width(width).with_height(CLOCK_HEIGHT))?;
         b.built.clocks.push((id, time));
         b.add(main, small(Label::data(&now.hijri_line(&tr))), Sizing::AUTO)?;

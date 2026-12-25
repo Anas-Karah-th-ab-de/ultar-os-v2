@@ -25,6 +25,8 @@ pub enum Error {
     NotReady,
     /// A router operation was refused (not supported or a status other than 0).
     Operation(u8),
+    /// The host interface itself answers no more (pulled, or without power).
+    Gone,
 }
 
 impl fmt::Display for Error {
@@ -40,6 +42,7 @@ impl fmt::Display for Error {
             Error::NoAdapter => write!(f, "adapter missing"),
             Error::NotReady => write!(f, "router not ready"),
             Error::Operation(s) => write!(f, "router operation failed (status {s:#x})"),
+            Error::Gone => write!(f, "host interface gone"),
         }
     }
 }

@@ -466,7 +466,8 @@ jobs:
           # apps/ultar-settings/src/i18n.rs SERVICE_CATALOGS) - a key missing in one language fails.
           # Then the Files and Tasks apps.
           for dir in apps/ultar-settings system/core/ultar-settingsd system/core/ultar-devd \
-                     system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks; do
+                     system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks \
+                     apps/ultar-calendar; do
             cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
           done
 

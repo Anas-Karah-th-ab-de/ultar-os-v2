@@ -1705,6 +1705,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
     // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
     let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
+    let stored = crate::ofile::stored_mappings();
     let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
     let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
@@ -1773,7 +1774,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
                 crate::ofile::OpenFile::open_empty(&path)
             } else {
-                crate::ofile::OpenFile::open(&path, data)
+                let of = crate::ofile::OpenFile::open(&path, data);
+                if let Some(of) = of.as_ref().filter(|_| crate::ofile::stored_mappings() != stored) {
+                    of.read_again();
+                }
+                of
             };
             let Some(of) = of else { return -ENOMEM };
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
@@ -2278,17 +2283,15 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     rename_file(ol.host, nl.host, onto_link)
 }
 
-/// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or by a cell within its
-/// writable disk mounts.
+/// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or on a disk where the caller
+/// could make one (`isolation/links.rs`); it stays whose it was.
 fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     let tmp = crate::isolation::tmpfs::is_private(&nl.host);
-    let disk = !tmp
-        && !crate::isolation::tmpfs::is_private(&ol.host)
-        && nl.confined
-        && crate::perm::cell_owns(&crate::isolation::path::parent(&nl.host));
+    let disk = !tmp && !crate::isolation::tmpfs::is_private(&ol.host) && crate::isolation::links::maker(nl).is_some();
     if !tmp && !disk {
         return -EXDEV;
     }
+    let owner = fs::disk_link(&ol.host).map_or((0, 0), |(_, uid, gid)| (uid, gid));
     if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(&nl).is_none() {
         return -EISDIR;
     }
@@ -2301,7 +2304,7 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     let made = if tmp {
         crate::isolation::tmpfs::symlink(&nl.host, target)
     } else {
-        fs::disk_symlink(&nl.host, target)
+        fs::disk_symlink(&nl.host, target, owner)
     };
     if !made {
         return -EEXIST;
@@ -2309,7 +2312,6 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     if tmp {
         crate::perm::moved(&ol.host, &nl.host);
     } else {
-        // a link on disk has no attributes of its own to carry (they would reach its target)
         crate::perm::forget(&ol.host);
     }
     fs::unlink(&ol.host);
@@ -2977,6 +2979,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
             return with(|p| p.fd(fd).map(|d| if v { d.flags |= 0x800 } else { d.flags &= !0x800 }).map(|_| 0).unwrap_or(-EBADF)).unwrap_or(-EBADF);
         }
         _ => {}
+    }
+    if let Some(r) = crate::svcdev::pcm::sys_ioctl(fd, req, arg) {
+        return r;
     }
     if let Some(r) = crate::svcdev::tun::sys_ioctl(fd, req, arg) {
         return r;

@@ -40,6 +40,7 @@ pub mod ipp;
 pub mod service;
 pub mod store;
 pub mod tls;
+pub mod wishes;
 mod work;
 
 pub use service::PrintService;

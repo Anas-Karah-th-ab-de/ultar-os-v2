@@ -9,7 +9,7 @@
 //! Abfragebetrieb: die Lage im Ring kommt aus CIV/PICB, das Ende der Pufferliste (LVI) läuft immer
 //! einen Eintrag hinter dem Controller her, damit er nie anhält.
 
-use super::gen_hda::PcmError;
+use super::gen_hda::{PcmError, Position};
 use crate::arch::{inb, inl, inw, outb, outl, outw};
 use crate::driver::{Driver, Result};
 use crate::iommu::{dma_alloc, DmaDev};
@@ -201,7 +201,7 @@ impl Driver for Drv {
         };
         w8(nabm, PO_CR, 0);
         w8(nabm, PO_CR, CR_RESET);
-        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0, 100) {
+        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0 || r8(nabm, PO_CR) == u8::MAX, 100) {
             return Err("bus master does not stop".into());
         }
         if let Some(a) = card {
@@ -340,6 +340,14 @@ pub fn pcm_write(data: &[u8]) -> usize {
 /// Whether the output has room.
 pub fn pcm_writable() -> bool {
     AC97.lock().as_mut().filter(|a| a.offen).is_some_and(|a| a.writable())
+}
+
+/// Where the output is (`None`: no card, or nobody has it open).
+pub fn pcm_position() -> Option<Position> {
+    let mut g = AC97.lock();
+    let a = g.as_mut().filter(|a| a.offen)?;
+    a.writable(); // follows the controller and clears what was played
+    Some(Position::of_rings((a.hw, a.sw), (0, 0)))
 }
 
 /// Description of the output (device list, `ton`).

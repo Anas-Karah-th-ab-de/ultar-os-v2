@@ -3,7 +3,7 @@
 
 use super::{arrange, cross_offset, measure, Inner};
 use crate::geom::Size;
-use crate::layout::{Flex, LogicalRect};
+use crate::layout::{distribute, Flex, LogicalRect};
 use crate::ui::{Node, NodeId};
 use crate::widgets::MeasureCx;
 
@@ -69,7 +69,8 @@ pub(super) fn measure_wrap(
     )
 }
 
-/// Places the children of a wrapping row line by line from the start edge.
+/// Places the children of a wrapping row line by line, each line as the row aligns its content
+/// (the buttons of a dialog stand at its end, on one line or on two).
 pub(super) fn arrange_wrap(
     nodes: &mut [Node],
     cx: &mut MeasureCx<'_>,
@@ -79,15 +80,18 @@ pub(super) fn arrange_wrap(
 ) {
     let gap = flex.gap_points();
     let (sizes, lines) = lines(nodes, cx, id, gap, inner.width);
-    let mut top = inner.top;
+    let (mut top, mut slots) = (inner.top, Vec::new());
     for (first, end, height) in lines {
-        let mut start = inner.start;
-        for (n, size) in sizes.iter().copied().enumerate().take(end).skip(first) {
-            let child = nodes[id.index()].children[n];
-            let width = size.w.min(inner.width);
-            let y = top + cross_offset(flex.cross, height - size.h);
-            arrange(nodes, cx, child, LogicalRect::new(start, y, width, size.h));
-            start += width + gap;
+        let widths = sizes[first..end].iter().map(|s| (s.w.min(inner.width), 0));
+        let widths: Vec<(f32, u8)> = widths.collect();
+        distribute(inner.width, gap, flex.main, &widths, &mut slots);
+        for (n, slot) in (first..end).zip(&slots) {
+            let (child, high) = (nodes[id.index()].children[n], sizes[n].h);
+            let (x, y) = (
+                inner.start + slot.offset,
+                top + cross_offset(flex.cross, height - high),
+            );
+            arrange(nodes, cx, child, LogicalRect::new(x, y, slot.extent, high));
         }
         top += height + gap;
     }

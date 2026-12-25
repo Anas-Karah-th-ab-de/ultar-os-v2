@@ -71,6 +71,9 @@ pub fn node(d: &str) -> Option<&'static str> {
     if d == pcm::MONO_NODE {
         return pcm::present().then_some(pcm::MONO_NODE);
     }
+    if d == pcm::DISPLAY_NODE {
+        return crate::drivers::gen_hda::bild::present().then_some(pcm::DISPLAY_NODE);
+    }
     if d == kamera::NODE {
         return kamera::present().then_some(kamera::NODE);
     }
@@ -102,6 +105,9 @@ pub fn names() -> Vec<String> {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
     }
+    if crate::drivers::gen_hda::bild::present() {
+        v.push(String::from("pcm-bild"));
+    }
     let mut usb = crate::drivers::gen_xhci::uac::nodes();
     for i in (0..pci::ton::MAX_USB).filter(|&i| pcm::usb_bridged(i)) {
         usb.push((i, pci::ton::usb_plays(i).unwrap_or(true)));
@@ -121,7 +127,7 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::INPUT_INJECT)
     } else if d == tun::NODE {
         Some(Rights::NET_ADMIN)
-    } else if d == pcm::NODE || d == pcm::MONO_NODE || usb_pcm_index(d).is_some() {
+    } else if d == pcm::NODE || d == pcm::MONO_NODE || d == pcm::DISPLAY_NODE || usb_pcm_index(d).is_some() {
         Some(Rights::SOUND)
     } else if d == kamera::NODE || d == kamera::FULL_NODE {
         Some(Rights::CAMERA)
@@ -187,6 +193,9 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
     }
     if d == pcm::MONO_NODE {
         return pcm::open_mono();
+    }
+    if d == pcm::DISPLAY_NODE {
+        return pcm::open_display();
     }
     if let Some(i) = usb_pcm_index(d) {
         return pcm::open_usb(i);

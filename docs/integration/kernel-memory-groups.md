@@ -93,11 +93,12 @@ Directories `system`, `session`, `apps`, `cells`; `mkdir`/`rmdir` below them. Fi
 protected minimum of the dynamic rules), `memory.high` (as `memory.max`), `memory.events` (`high`, `max`, `oom_kill`),
 `pids.current`, `pids.peak`, `pids.max` (write a number or `max`), `pids.events`, `cpu.weight` (1–10000, first 100),
 `cpu.max` (`<µs>|max [<period µs>]`, first `max 100000`), `cpu.stat` (`usage_usec`, `user_usec`, `system_usec`,
-`nr_periods`, `nr_throttled`, `throttled_usec`), `cgroup.freeze`, `cgroup.kill`, `ultar.wake`
+`nr_periods`, `nr_throttled`, `throttled_usec`), `io.stat` (`0:0 rbytes=… wbytes=…`: what the disks read and wrote for the
+group and the groups below it, all disks together; empty while there was nothing; `diskstat.rs`, since 2026-12-25), `cgroup.freeze`, `cgroup.kill`, `ultar.wake`
 (`docs/architecture/adr-wecken-und-ruhe.md`), `ultar.pids.effective`, `ultar.memory.pressure`.
 Not Linux: `memory.max` below the current use → `EBUSY`; no process directly in `/`, `apps`, `cells` → `EBUSY`;
 `cpu.max` not on the four branches and not on `/` → `EINVAL`; no `cgroup.subtree_control` (the controllers are always
-on), no `memory.low`/`swap`, no IO files. A service names the keys in its `[cgroup]` table (`ultar-init.md`), an app
+on), no `memory.low`/`swap`; of the IO files only `io.stat` (nothing bounds the disks of a group: no `io.max`, `io.weight`). A service names the keys in its `[cgroup]` table (`ultar-init.md`), an app
 gets them from the launcher (`ultar-launcher.md`).
 
 ### Design

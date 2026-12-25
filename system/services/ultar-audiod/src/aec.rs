@@ -135,6 +135,12 @@ impl Aec {
         self.far_end.ppm()
     }
 
+    /// `yes`: `far` comes frame for frame with `near`, at one clock (the cards said their numbers);
+    /// else a difference of the clocks is looked for in the echo.
+    pub fn set_paired(&mut self, yes: bool) {
+        self.far_end.set_paired(yes);
+    }
+
     /// Feeds `far` (what was played) and `near` (what the microphone heard) and appends the
     /// microphone without the echo to `out`. The first samples of both belong together, and
     /// so does every later pair, whenever they come. Output comes in blocks of [`BLOCK`];

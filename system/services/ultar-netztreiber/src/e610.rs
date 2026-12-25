@@ -9,8 +9,8 @@ use std::io;
 use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e610::{self, Rx, RxCheck, BUF, LINK_LEN, RING};
-use ultar_netztreiber::sendable;
 use ultar_netztreiber::sendewache::{finished, Traffic};
+use ultar_netztreiber::{padded, sendable};
 
 const CTRL: usize = 0x00000;
 const STATUS: usize = 0x00008;
@@ -392,13 +392,14 @@ impl<'a> Card<'a> {
             if !sendable(n) {
                 continue;
             }
-            self.tx_bufs.write_bytes(self.tx_next * BUF, &frame[..n]);
+            let len = padded(&mut frame, n);
+            self.tx_bufs.write_bytes(self.tx_next * BUF, &frame[..len]);
             self.tx_ring
                 .write64(d, self.tx_bufs.device_address(self.tx_next * BUF));
             self.tx_ring.write8(d + 12, 0);
             // legacy: length, CMD = EOP | IFCS | RS
             self.tx_ring
-                .write64(d + 8, n.max(60) as u64 | (1u64 | 2 | 8) << 24);
+                .write64(d + 8, len as u64 | (1u64 | 2 | 8) << 24);
             self.tx_next = (self.tx_next + 1) % RING;
             self.traffic.sent += 1;
             sent = true;

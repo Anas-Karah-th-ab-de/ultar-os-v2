@@ -33,8 +33,11 @@ pub use sides::{MicOpener, Routes};
 
 /// Frames mixed at once (5 ms).
 pub const PERIOD: usize = 240;
-/// Frames the card's queue is kept at (10 ms): the latency the card adds.
+/// Frames the queue of a card that does not say where it is is kept at (10 ms), by the clock.
 pub const QUEUE: u64 = 480;
+/// Frames the queue of a card that says where it is is kept at (60 ms): the kernel's drivers put
+/// 50 ms of silence in front of the first sound, and a USB card has 48 ms of packets on their way.
+pub const QUEUE_SEEN: u64 = 2880;
 /// The queue a card that does not take more is assumed to hold (200 ms).
 const FULL: u64 = 9600;
 /// Streams open at the same time at most.
@@ -180,6 +183,22 @@ struct EchoState {
     app_gain: Vec<(Holder, u16)>,
 }
 
+impl EchoState {
+    fn new() -> Self {
+        EchoState {
+            mic16: Resampler::new(CARD_RATE, 16_000),
+            far16: Resampler::new(CARD_RATE, 16_000),
+            bus_users: Vec::new(),
+            bus_acc: Vec::new(),
+            mic_now: Vec::new(),
+            streams_now: Vec::new(),
+            level: level::Level::default(),
+            mic_off: false,
+            app_gain: Vec::new(),
+        }
+    }
+}
+
 impl Engine {
     /// Binds the sockets of `specs`; the card is looked for with `opener`.
     pub fn new(specs: Vec<ListenerSpec>, opener: Opener) -> io::Result<Engine> {
@@ -220,17 +239,7 @@ impl Engine {
                 queue: play::Queue::default(),
                 fresh: true,
             },
-            echo: EchoState {
-                mic16: Resampler::new(CARD_RATE, 16_000),
-                far16: Resampler::new(CARD_RATE, 16_000),
-                bus_users: Vec::new(),
-                bus_acc: Vec::new(),
-                mic_now: Vec::new(),
-                streams_now: Vec::new(),
-                level: level::Level::default(),
-                mic_off: false,
-                app_gain: Vec::new(),
-            },
+            echo: EchoState::new(),
             outs: sides::Outs::default(),
             clips: HashMap::new(),
             finished: Vec::new(),

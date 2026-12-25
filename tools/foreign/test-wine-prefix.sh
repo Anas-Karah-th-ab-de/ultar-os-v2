@@ -100,6 +100,14 @@ ok "wineboot ends with 1 but made a whole prefix: it is used" no grep -q "could 
 app "$T/f" ULTAR_WINE_TEMPLATE="$T/none" BOOT_MAKES=0
 ok "wineboot made nothing: said" grep -q "could not be made" "$T/app.log"
 
+# a template that cannot be copied (a cell without links, no room): the reason is said, and Wine makes one itself
+mkdir -p "$T/refuses"
+printf '#!/bin/sh\necho "cp: cannot create symbolic link: Operation not permitted" >&2\nexit 1\n' >"$T/refuses/cp"
+chmod +x "$T/refuses/cp"
+app "$T/i" PATH="$T/refuses:$T/bin:$PATH"
+ok "a copy that failed: its reason is said" grep -q "could not be copied: .*not permitted" "$T/app.log"
+ok "and Wine makes the prefix itself" grep -q wineboot "$T/calls"
+
 # broken prefixes
 mkdir -p "$T/g/.wine/drive_c"; app "$T/g"
 ok "one that was broken off is made again" [ -L "$T/g/.wine/$S/kernel32.dll" ]

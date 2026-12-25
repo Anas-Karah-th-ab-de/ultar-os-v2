@@ -2,10 +2,12 @@
 //! handing the microphone (and the echo-cancelled copy) to every recorder.
 
 use super::{sides, Engine, Event, CHUNK};
+use crate::align::Ear;
 use crate::capture::mono_of;
 use crate::conn::{Conn, Phase};
 use crate::resample::to_i16;
 use std::time::Instant;
+use ultar_hal_linux::sound::node::Position;
 
 impl Engine {
     pub(super) fn recorders(&self) -> impl Iterator<Item = &Conn> {
@@ -29,6 +31,8 @@ impl Engine {
         }
     }
 
+    /// One round of the microphone; `far`: what the speakers played meanwhile by the clock (cards
+    /// that say where they are know it better).
     pub(super) fn record(&mut self, far: Vec<f32>, now: Instant) {
         self.end_revoked();
         let any = self.recorders().next().is_some()
@@ -51,24 +55,30 @@ impl Engine {
             return;
         };
         self.measure(&mic48);
-        let echo = self.recorders().any(|c| {
-            matches!(&c.phase, Phase::Open(o) if o.rec.as_ref().is_some_and(|r| r.wants_echo_path()))
+        let echo = self.recorders().any(|c| match &c.phase {
+            Phase::Open(o) => o.rec.as_ref().is_some_and(|r| r.wants_echo_path()),
+            _ => false,
         });
-        let (mut m16, mut f16) = (Vec::new(), Vec::new());
+        let (mut m16, mut f16, mut paired) = (Vec::new(), Vec::new(), false);
         if echo || !self.echo.bus_users.is_empty() {
             self.echo.mic16.process(&mic48, &mut m16);
         }
         if echo {
-            self.echo.far16.process(&far, &mut f16);
+            let at = self.card.device.as_mut().and_then(|d| d.position());
+            let played = self.far_end(Ear::Own, at, mic48.len());
+            paired = played.is_some();
+            let played = played.as_ref().unwrap_or(&far);
+            self.echo.far16.process(played, &mut f16);
         }
         // a call may have a microphone of its own (a headset)
-        let call = self.call_sound(now);
+        let call = self.call_sound(&far, now);
         for c in &mut self.conns {
             let own = call.as_ref().filter(|_| sides::is_call(c));
             if let Phase::Open(o) = &mut c.phase {
                 if let Some(rec) = o.rec.as_mut() {
+                    rec.set_paired(own.map_or(paired, |s| s.paired));
                     match own {
-                        Some((heard, at16)) => rec.feed(heard, at16, &f16),
+                        Some(s) => rec.feed(&s.mic48, &s.mic16, &s.far16),
                         None => rec.feed(&mic48, &m16, &f16),
                     }
                 }
@@ -77,9 +87,36 @@ impl Engine {
         self.bus_chunks(&m16);
     }
 
+    /// What the speakers of all outputs played while the microphone `ear` heard the `n` frames just
+    /// read, frame for frame, found by the numbers of the cards (`mic`: where that microphone was
+    /// right after). `None`: one of them does not say where it is.
+    pub(super) fn far_end(
+        &mut self,
+        ear: Ear,
+        mic: Option<Position>,
+        n: usize,
+    ) -> Option<Vec<f32>> {
+        let mic = mic?;
+        let mut far = vec![0.0; n];
+        let main = self.card.device.as_mut();
+        let queue = &mut self.card.queue;
+        let told = main.is_none_or(|dev| queue.heard(dev.as_mut(), ear, &mic, &mut far))
+            && self.outs.sides_heard(ear, &mic, &mut far);
+        told.then_some(far)
+    }
+
+    /// The microphone `ear` is another one, or is read again after a pause.
+    pub(super) fn forget_ear(&mut self, ear: Ear) {
+        self.card.queue.forget(ear);
+        self.outs.sides_forget(ear);
+    }
+
     /// What the card heard since the last round (48 kHz, mono; empty without a card); `None`
     /// when the card is lost.
     fn read_card(&mut self) -> Option<Vec<f32>> {
+        if self.card.fresh {
+            self.forget_ear(Ear::Own);
+        }
         let mut mic48 = Vec::new();
         let Some(dev) = self.card.device.as_mut() else {
             return Some(mic48);

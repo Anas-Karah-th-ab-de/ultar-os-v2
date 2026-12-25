@@ -49,8 +49,9 @@ NEW = {
 }
 import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Texterkennung, Medien
 import personen as _personen   # Welle 4: Abmelden, Benutzer wechseln, Anmelden (1.6)
-WAVE4 = {n: m for m in (_medien, _personen) for n in m.BOARDS}   # board -> its module
-for m in (_medien, _personen):
+import leistung as _leistung   # Welle 4: Aufgaben (Leistung), Startbildschirm eines niedrigen Telefons (11.22, 7.35)
+WAVE4 = {n: m for m in (_medien, _personen, _leistung) for n in m.BOARDS}   # board -> its module
+for m in (_medien, _personen, _leistung):
     NEW.update(m.NEW)
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
@@ -106,6 +107,7 @@ done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إص�
 
 _medien.draw(draft, done)
 _personen.draw(draft, done)
+_leistung.draw(draft, done)
 
 # =====================================================================================================
 # checks, layout, click list, index

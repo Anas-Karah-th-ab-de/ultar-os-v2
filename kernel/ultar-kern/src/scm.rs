@@ -12,7 +12,7 @@
 //! them as new descriptors; it never reads past the next byte that carries descriptors, so the
 //! descriptors of two messages never arrive together. A plain `read` discards them.
 
-use crate::pipe::PushError;
+use crate::pipe::{later, PushError};
 use crate::proc::{Fd, FdKind, Proc};
 use alloc::vec::Vec;
 
@@ -116,13 +116,17 @@ fn copies(p: &mut Proc, nums: &[i32], into: &alloc::sync::Arc<crate::proc::Pipe>
         return Err(-ENOMEM);
     }
     for &n in nums {
-        let Some(d) = (n >= 0).then(|| p.fd(n as u64)).flatten() else { return Err(-EBADF) };
-        match &d.kind {
-            FdKind::UnixSock(_) => return Err(-EOPNOTSUPP),
-            FdKind::UnixConn(rx, _) if alloc::sync::Arc::ptr_eq(rx, into) || rx.carries_sockets() => return Err(-EOPNOTSUPP),
-            _ => {}
-        }
-        out.push(d.dup());
+        let refused = match (n >= 0).then(|| p.fd(n as u64)).flatten() {
+            None => EBADF,
+            Some(Fd { kind: FdKind::UnixSock(_), .. }) => EOPNOTSUPP,
+            Some(Fd { kind: FdKind::UnixConn(rx, _), .. }) if alloc::sync::Arc::ptr_eq(rx, into) || rx.carries_sockets() => EOPNOTSUPP,
+            Some(d) => {
+                out.push(d.dup());
+                continue;
+            }
+        };
+        later(out);
+        return Err(-refused);
     }
     Ok(out)
 }
@@ -166,18 +170,26 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
             if flags & MSG_NOSIGNAL == 0 {
                 p.pending |= 1 << (crate::signal::SIGPIPE - 1);
             }
+            later(fds);
             return Step::Val(-EPIPE);
         }
         if !tx.sent_by(sender(p, &claimed)) {
+            later(fds);
             return Step::Val(-ENOMEM);
         }
         let r = if fds.is_empty() { tx.push(data).map_err(|e| (e, fds)) } else { tx.push_with_rights(data, fds) };
-        match r {
-            Ok(n) => Step::Val(n as i64),
-            Err((PushError::Full, _)) if nonblock => Step::Val(-EAGAIN),
-            Err((PushError::Full, _)) => Step::Wait(seen),
-            Err((PushError::NoMemory, _)) => Step::Val(-ENOMEM),
-            Err((PushError::TooBig, _)) => Step::Val(-90),
+        let e = match r {
+            Ok(n) => return Step::Val(n as i64),
+            Err((e, fds)) => {
+                later(fds);
+                e
+            }
+        };
+        match e {
+            PushError::Full if nonblock => Step::Val(-EAGAIN),
+            PushError::Full => Step::Wait(seen),
+            PushError::NoMemory => Step::Val(-ENOMEM),
+            PushError::TooBig => Step::Val(-90),
         }
     })
     .unwrap_or(Step::Val(-EBADF))
@@ -300,7 +312,8 @@ fn deliver(p: &mut Proc, fds: Vec<Fd>, ctl: u64, room: u64, cloexec: bool) -> (u
     let fit = (room.saturating_sub(16) / 4) as usize;
     let wanted = fds.len();
     let mut nums = Vec::new();
-    for mut f in fds.into_iter().take(fit) {
+    let mut fds = fds.into_iter();
+    for mut f in fds.by_ref().take(fit) {
         f.cloexec = cloexec;
         let n = p.add_fd(f, 0);
         if n < 0 {
@@ -308,6 +321,7 @@ fn deliver(p: &mut Proc, fds: Vec<Fd>, ctl: u64, room: u64, cloexec: bool) -> (u
         }
         nums.push(n as i32);
     }
+    later(fds.collect());
     if nums.is_empty() {
         return (0, MSG_CTRUNC);
     }

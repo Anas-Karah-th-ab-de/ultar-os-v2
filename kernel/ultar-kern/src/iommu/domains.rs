@@ -55,6 +55,7 @@ pub(super) fn build(
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_rmrr));
     LEVELS.store(levels, Ordering::Relaxed);
+    super::neu::note(did_count, aw);
     Some(Built { root, edges, own, ranges, ram_n })
 }
 
@@ -128,6 +129,7 @@ fn device_domains(
                 did,
                 slpt,
                 ctx: 0,
+                want: [0; 4],
                 space: space_of(&own),
                 driver: None,
             },
