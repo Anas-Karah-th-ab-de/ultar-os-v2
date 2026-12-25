@@ -286,9 +286,10 @@ impl LockApp {
                 self.tell_locked(locked);
                 if locked {
                     self.state.locked();
-                } else {
+                } else if self.pending.waiting.is_empty() {
                     self.state.unlocked();
                 }
+                // (else the echo of the last unlock: somebody asked for the lock since then)
                 self.show()
             }
             HostEvent::Compositor(Event::KeyboardLayouts { names, active }) => {

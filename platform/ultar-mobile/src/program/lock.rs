@@ -214,9 +214,10 @@ impl LockProgram {
                 if locked {
                     self.state.locked();
                     self.cover.torch = self.link.as_ref().and_then(|l| l.torch(None));
-                } else {
+                } else if self.waiting.is_empty() {
                     self.state.unlocked();
                 }
+                // (else the echo of the last unlock: somebody asked for the lock since then)
                 self.show()
             }
             HostEvent::Action(_, action) => self.action(action.node, &action.kind),
