@@ -144,7 +144,8 @@ UMLAUT = str.maketrans("äöüß", "aous")   # so liest sie tesseract
 def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
     ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.75 if p != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
     for x, y, b, h, t in zl:
-        idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(norm(t[i]) for i in idx)
+        idx = [i for i, c in enumerate(t) if c.isalnum() and t[max(0, i - 1):i + 1] != "ii"]   # „ii“ liest tesseract gern für „ü“
+        n = "".join("u" if t[i:i + 2] == "ii" else norm(t[i]) for i in idx)
         if ganz and (abs(len(n) - len(p)) > len(p) // 6 if grob else n != p): continue
         a = n.find(p) if p else -1
         if grob and a < 0 and len(p) >= 4:
