@@ -8,6 +8,7 @@
 mod helper_world;
 
 use helper_world::{World, H, LIMIT, W};
+use std::time::Instant;
 use ultar_bus::messages::agent_suggest::Suggestion;
 use ultar_bus::{Text, TextArg};
 use ultar_desktop::model::Open;
@@ -29,14 +30,25 @@ fn proposes(w: &mut World) {
     w.until("the card", |w| cards(w) == 1);
 }
 
+/// The one golden button on the screen, as soon as it is drawn.
+fn do_it(w: &mut World) -> (f32, f32) {
+    let start = Instant::now();
+    loop {
+        match w.golden()[..] {
+            [button] => return button,
+            ref other => assert!(start.elapsed() < LIMIT, "no golden button: {other:?}"),
+        }
+        w.pump(50);
+    }
+}
+
 #[test]
 fn do_it_on_the_card_over_the_desktop_reaches_the_helper() {
     let mut w = World::new();
     proposes(&mut w);
+    let button = do_it(&mut w);
     w.picture("suggestion-card.png");
-    let button = w.golden();
-    assert_eq!(button.len(), 1, "{button:?}");
-    w.click(button[0]);
+    w.click(button);
     assert_eq!(w.told.recv_timeout(LIMIT).unwrap(), (7, true));
     w.until("the card away", |w| cards(w) == 0);
 }
@@ -45,8 +57,9 @@ fn do_it_on_the_card_over_the_desktop_reaches_the_helper() {
 fn do_it_in_the_list_behind_the_clock_reaches_the_helper_when_the_card_is_gone() {
     let mut w = World::new();
     proposes(&mut w);
-    let over_the_desktop = w.golden()[0];
+    let over_the_desktop = do_it(&mut w);
     w.until("the card gone by itself", |w| cards(w) == 0);
+    w.pump(500);
     // where it was there is nothing to click any more
     assert!(w.golden().is_empty());
     w.click(over_the_desktop);
@@ -55,23 +68,24 @@ fn do_it_in_the_list_behind_the_clock_reaches_the_helper_when_the_card_is_gone()
     // it waits in the list, with its buttons, and only there
     w.chord(LIST.0, LIST.1);
     w.until("the list", |w| w.seen.lock().unwrap().0 == Open::Calendar);
+    let button = do_it(&mut w);
     w.picture("suggestion-list.png");
-    let button = w.golden();
-    assert_eq!(button.len(), 1, "{button:?}");
-    let apart = (button[0].1 - over_the_desktop.1).abs();
+    let apart = (button.1 - over_the_desktop.1).abs();
     assert!(apart > 100.0, "{button:?} {over_the_desktop:?}");
-    w.click(button[0]);
+    w.click(button);
     assert_eq!(w.told.recv_timeout(LIMIT).unwrap(), (7, true));
     w.pump(500);
     assert!(w.golden().is_empty(), "the card is still in the list");
 }
 
-/// The pointer rests where the card appears: it stays until the pointer goes.
+/// With the pointer on it the card stays, until the pointer goes (the check on the device needs
+/// longer to read the screen than the card stands by itself).
 #[test]
-fn the_card_stays_while_the_pointer_rests_on_it() {
+fn the_card_stays_while_the_pointer_is_on_it() {
     let mut w = World::new();
-    w.point((W as f32 - 200.0, 60.0));
     proposes(&mut w);
+    let (x, y) = do_it(&mut w);
+    w.point((x, y - 60.0));
     w.pump(6_000);
     assert_eq!(cards(&w), 1, "it went under the pointer");
     w.point((W as f32 / 2.0, H as f32 / 2.0));
