@@ -1,29 +1,50 @@
-# Bilder, Medien, Büro, Drucken: 9.7a mit 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
+# Bilder, Medien, Büro, Drucken: 9.7a, 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
 == vor Anmelden, Prüfdateien hinlegen
 anmelden
 lege kern-test/geraet-medien.sh geraet-oberflaeche/proben medien
-root? geraet-medien: bereit :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh vor
+root? geraet-medien: bereit :: cd /data/ultar/entwickler-heim/medien && sh geraet-medien.sh weg; sh geraet-medien.sh vor
 foto schreibtisch
 == 9.7a Text im Bild lesen
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
 warte Rechnung Nr :: 20
 klick Rechnung Nr
 taste t
-warte Erkannte Textzeilen :: 25
+warte Zeilen erkannt :: 25
+da 4 Zeilen erkannt
+da Alles kopieren
 foto text
-lies
-== film Film mit Ton und Untertiteln
+root? OK +9\.7a Text im Bild gelesen: 4 Zeilen :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 9.7c Film mit Ton und Untertiteln
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf film
-pause 4
+warte Untertitel als Bild :: 8
 foto film
-lies
-pause 10
-root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
-== 9.12 Zuschneiden
+pause 9
+root? OK +9\.7a Film bis zum Ende :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 9.12 Zuschneiden, Speichern, Hintergrund, Diaschau
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
 warte Rechnung Nr :: 20
 klick Rechnung Nr
 taste c
+warte Ganzes Bild
+ziehe 0.6920 0.7420 0.5000 0.5500 900
 pause 1
-foto zuschneiden
+foto rahmen
+taste enter
+warte Zugeschnitten
+taste strg+s
+pause 2
+foto speichern
+lies
+== office Word
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf word
+pause 15
+foto word
+lies
+== drucken Dialog
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
+pause 3
+lies
+taste strg+p
+pause 6
+foto dialog
 lies
