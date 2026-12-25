@@ -271,7 +271,7 @@ fn bench_at(
     serve_settings(&world);
     serve_actions(&world, &seen);
     serve_models(&world, &seen, lender);
-    let stand_in = world.client("system.stand_in");
+    let stand_in = world.mesh("system.stand_in", &["desk", "tv"]);
     if let Some(class) = local {
         let state = LlmState {
             ready: true,

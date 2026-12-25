@@ -102,8 +102,8 @@ def fallen(af, m):
     m.says("huelle-absturz", ["closed unexpectedly", "Open again"], 30)
     # the banner goes after four seconds, less than it takes to read a picture here: the notice stays in the list
     m.key("meta_l+n")
-    m.says("huelle-liste", ["closed unexpectedly"], 30)
-    m.click_text("huelle-liste", "Open again")
+    x, y = m.wait("the list does not name it", lambda: m.find("huelle-liste", "closed unexpectedly"), 30)
+    m.click_text("huelle-liste", "Open again", (x - 200, y + 20, x + 200, y + 100))
 
     def again():
         now = m.state("calendar")

@@ -55,6 +55,7 @@ desk.cal.notes = Benachrichtigungen
 desk.cal.prev = Vorheriger Monat
 desk.cal.title = {month} {year}
 desk.cal.undo = Löschen rückgängig
+desk.cal.unread = Termine konnten nicht gelesen werden
 desk.cmd.display_mode = Bildschirm-Modus
 desk.cmd.display_mode.words = bildschirm beamer spiegeln erweitern
 desk.cmd.lock = Bildschirm sperren

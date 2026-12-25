@@ -85,6 +85,8 @@ warte Kabelanschluss :: 60
 taste super+hoch
 pause 2
 rolle 0.6 0.6 40
+# (mit zwei Anschlüssen steht am Ende der Seite noch der zweite: ein Stück zurück)
+rolle 0.6 0.6 -4
 warte Internet teilen :: 60
 root? ^(1|2|3)$ :: echo {karten}
 wenn Dafür braucht dieses Gerät :: da einen zweiten Netzwerkanschluss

@@ -26,8 +26,7 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
       fi
     done
     git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
-    rm -rf out
-    [ ! -e out ] || fail "out/ of an earlier run cannot be removed"
+    ordner_weg out || fail "out/ of an earlier run cannot be removed"
     limit=${TARGET_MAX_GB:-80}
     used=$(du -sk target kernel/ultar-kern/target 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
     if [ "${used:-0}" -gt "$limit" ]; then

@@ -4,11 +4,13 @@ use crate::error::UpdateError;
 use crate::fsutil::{read_bounded, write_atomic};
 use crate::manifest::valid_ident;
 use crate::stage::Pacer;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+pub use ultar_i18n::daily::DAY_MINUTES;
+use ultar_i18n::{daily::Daily, tz};
 
-/// Minutes in a day.
-pub const DAY_MINUTES: u16 = 24 * 60;
+/// The zone of a window nobody named a zone for.
+const NO_ZONE: &str = "UTC";
 /// Largest rate limit (KiB/s) that can be set; 0 means unlimited.
 pub const MAX_RATE_KIB: u32 = 1024 * 1024;
 
@@ -17,9 +19,11 @@ pub const MAX_RATE_KIB: u32 = 1024 * 1024;
 pub struct Policy {
     /// Search, download and prepare updates without being asked. A restart is never forced.
     pub automatic: bool,
-    /// Daily window for automatic work as minutes of the day in UTC (`start`, `end`); the
-    /// window may cross midnight; `None` or equal values mean "any time".
+    /// Daily window for automatic work as minutes of the day by the clock of [`Self::zone`]
+    /// (`start`, `end`); it may cross midnight; `None` or equal values mean "any time".
     pub window: Option<(u16, u16)>,
+    /// The time zone the window goes by (`Europe/Berlin`).
+    pub zone: String,
     /// Update channel.
     pub channel: String,
     /// Automatic downloads may use a metered connection.
@@ -33,6 +37,7 @@ impl Default for Policy {
         Self {
             automatic: true,
             window: None,
+            zone: NO_ZONE.to_string(),
             channel: "stable".to_string(),
             allow_metered: false,
             rate_limit_kib: 0,
@@ -57,38 +62,35 @@ impl Policy {
         let window_ok = self
             .window
             .is_none_or(|(start, end)| start < DAY_MINUTES && end < DAY_MINUTES);
-        if window_ok && valid_ident(&self.channel) && self.rate_limit_kib <= MAX_RATE_KIB {
+        let names_ok = valid_ident(&self.channel) && tz::valid(&self.zone);
+        if window_ok && names_ok && self.rate_limit_kib <= MAX_RATE_KIB {
             Ok(())
         } else {
             Err(UpdateError::InvalidArgument)
         }
     }
 
+    /// The window that holds `now` (seconds since 1970) or the next one: when it begins and
+    /// when it is over. `None`: any time.
+    fn window_at(&self, now: u64) -> Option<(u64, u64)> {
+        let (start, end) = self.window?;
+        Daily { start, end }.stretch(&self.zone, now)
+    }
+
     /// True when `now` (seconds since 1970) lies inside the window.
     pub fn in_window(&self, now: u64) -> bool {
-        let minute = ((now / 60) % u64::from(DAY_MINUTES)) as u16;
-        match self.window {
-            None => true,
-            Some((start, end)) if start == end => true,
-            Some((start, end)) if start < end => (start..end).contains(&minute),
-            Some((start, end)) => minute >= start || minute < end,
-        }
+        self.window_at(now).is_none_or(|(begin, _)| begin <= now)
     }
 
     /// Whether a part of the window that begins between `from` and `until` (seconds since 1970)
     /// is over within `length` seconds – whoever looks only every `length` seconds misses it.
     /// Without a window nothing passes.
     pub fn passes_within(&self, from: u64, until: u64, length: u64) -> bool {
-        const DAY: u64 = 86_400;
-        let Some((start, end)) = self.window.filter(|(start, end)| start != end) else {
-            return false;
-        };
-        let (start, end) = (u64::from(start) * 60, u64::from(end) * 60);
-        let after = |of: u64, at: u64| (of + DAY - at % DAY) % DAY;
-        if self.in_window(from) {
-            return after(end, from) < length;
-        }
-        from + after(start, from) <= until && after(end, start) < length
+        self.window_at(from).is_some_and(|(begin, over)| {
+            // (when it has begun: what is left of it)
+            let begin = begin.max(from);
+            begin <= until && over.saturating_sub(begin) < length
+        })
     }
 
     /// May automatic work run now? `metered`: what the network service reported
@@ -141,6 +143,7 @@ impl Policy {
         let policy = Self {
             automatic,
             window,
+            zone: NO_ZONE.to_string(),
             channel,
             allow_metered,
             rate_limit_kib,
@@ -155,7 +158,10 @@ impl Policy {
         match read_bounded(path, 512) {
             Ok(None) => (Self::default(), false),
             Ok(Some(bytes)) => match std::str::from_utf8(&bytes).ok().and_then(Self::decode) {
-                Some(policy) => (policy, false),
+                Some(mut policy) => {
+                    policy.zone = stored_zone(path).unwrap_or(policy.zone);
+                    (policy, false)
+                }
                 None => (Self::manual(), true),
             },
             Err(_) => (Self::manual(), true),
@@ -172,8 +178,21 @@ impl Policy {
     /// Validates and stores the policy durably.
     pub fn store(&self, path: &Path) -> Result<(), UpdateError> {
         self.validate()?;
+        write_atomic(&zone_path(path), format!("{}\n", self.zone).as_bytes())?;
         Ok(write_atomic(path, self.encode().as_bytes())?)
     }
+}
+
+/// Where the zone of the policy at `path` is kept: beside it. The previous system version, to
+/// which the device returns when a new one does not start, reads the policy as it always was.
+fn zone_path(path: &Path) -> PathBuf {
+    path.with_extension("zone")
+}
+
+fn stored_zone(path: &Path) -> Option<String> {
+    let bytes = read_bounded(&zone_path(path), 128).ok()??;
+    let zone = String::from_utf8(bytes).ok()?;
+    Some(zone.trim_end().to_owned()).filter(|zone| tz::valid(zone))
 }
 
 /// A pacer that keeps the average rate at or below a limit.
@@ -298,6 +317,7 @@ mod tests {
         let p = Policy {
             automatic: false,
             window: Some((1380, 300)),
+            zone: "Europe/Berlin".into(),
             channel: "beta".into(),
             allow_metered: true,
             rate_limit_kib: 512,
@@ -315,6 +335,10 @@ mod tests {
             },
             Policy {
                 channel: "../x".into(),
+                ..p.clone()
+            },
+            Policy {
+                zone: "../etc/shadow".into(),
                 ..p.clone()
             },
             Policy {
@@ -336,6 +360,56 @@ mod tests {
             p,
             "a refused policy does not replace the stored one"
         );
+    }
+
+    #[test]
+    fn the_window_goes_by_the_clock_of_the_zone() {
+        // since midnight (UTC) of 29 March 2026: an hour later the clock in Berlin goes from
+        // two to three
+        let at = |h: u64, m: u64| 1_774_742_400 + h * 3600 + m * 60;
+        let berlin = |from: u16, until: u16| Policy {
+            window: Some((from * 60, until)),
+            zone: "Europe/Berlin".into(),
+            ..Policy::default()
+        };
+        let night = berlin(2, 5 * 60);
+        assert!(!night.in_window(at(0, 59)) && night.in_window(at(1, 0)));
+        assert!(night.in_window(at(2, 59)) && !night.in_window(at(3, 0)));
+        let in_utc = Policy {
+            zone: Policy::default().zone,
+            ..night
+        };
+        assert!(!in_utc.in_window(at(1, 0)) && in_utc.in_window(at(4, 59)));
+        // 110 minutes on any other day, 50 on that one: a look every hour could miss them
+        let (day, hour) = (86_400, 3600);
+        let missed = |p: &Policy, now| p.passes_within(now, now + hour, hour);
+        let short = berlin(2, 3 * 60 + 50);
+        assert!(missed(&short, at(0, 30)) && !missed(&short, at(0, 30) - day));
+    }
+
+    #[test]
+    fn the_previous_version_still_reads_the_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("policy");
+        let p = Policy {
+            window: Some((120, 300)),
+            zone: "Europe/Berlin".into(),
+            ..Policy::default()
+        };
+        p.store(&path).unwrap();
+        let five = "automatic=1\nwindow=120-300\nchannel=stable\nallow_metered=0\n\
+                    rate_limit_kib=0\n";
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), five);
+        assert_eq!(Policy::load(&path), (p, false));
+        // what it stored itself has no zone; a damaged one is none: UTC, as it always was
+        let zone = zone_path(&path);
+        for damaged in ["", "../etc\n", "Europe/Ber\0lin"] {
+            std::fs::write(&zone, damaged).unwrap();
+            assert_eq!(Policy::load(&path).0.zone, "UTC", "{damaged:?}");
+        }
+        std::fs::remove_file(&zone).unwrap();
+        let (policy, damaged) = Policy::load(&path);
+        assert!(policy.automatic && !damaged && policy.zone == "UTC");
     }
 
     #[test]

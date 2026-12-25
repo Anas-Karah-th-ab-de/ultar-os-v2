@@ -635,18 +635,24 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
         170 | 171 | 203 | 221 => Res::Val(0),
-        // sync, syncfs: the changes are in the journals, the devices' write caches still to be emptied
-        162 | 306 => {
+        // sync: the changes are in the journals, the devices' write caches still to be emptied
+        162 => {
             fs::sync_all();
             Res::Val(0)
         }
+        // syncfs: what the file system refused is said (sync has no way to say it)
+        306 => Res::Val(crate::ofile::syncfs(a[0])),
         // utimensat, futimesat, utimes, utime (perm/times.rs)
         280 => Res::Val(crate::perm::sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3])),
         261 => Res::Val(crate::perm::sys_futimesat(a[0] as i32 as i64, a[1], a[2])),
         235 => Res::Val(crate::perm::sys_futimesat(-100, a[0], a[1])),
         132 => Res::Val(crate::perm::sys_utime(a[0], a[1])),
-        82 => Res::Val(sys_rename(-100, a[0], -100, a[1])),
-        264 | 316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3])),
+        82 => Res::Val(sys_rename(-100, a[0], -100, a[1], false)),
+        264 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], false)),
+        // renameat2: beside the plain rename only "if nothing is there" (RENAME_NOREPLACE); names that change places
+        // and a mark at the old one are refused, as by a file system that cannot do it
+        316 if a[4] as u32 > 1 => Res::Val(-EINVAL),
+        316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], a[4] as u32 == 1)),
         77 => Res::Val(sys_ftruncate(a[0], a[1])),
         188..=199 => Res::Val(-95),
         41 => Res::Val(sys_socket(a[0], a[1], a[2])),
@@ -2272,7 +2278,9 @@ fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
     }
 }
 
-fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
+/// `keep`: what stands at the new name stays (`EEXIST`). Until 25.12.2026 that wish was not heard, and the file there
+/// was replaced.
+fn sys_rename(od: i64, op: u64, nd: i64, np: u64, keep: bool) -> i64 {
     let (Some(o), Some(n)) = (ustr(op), ustr(np)) else { return -EFAULT };
     let (ol, nl) = match (locate(od, &o, false), locate(nd, &n, false)) {
         (Ok(o), Ok(n)) => (o, n),
@@ -2288,6 +2296,10 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     // nothing can be renamed into /proc or /dev (a rename must not reach the kernel's control files)
     if kernel_tree(&nl.host) || ol.confined && kernel_tree(&ol.host) {
         return -EPERM;
+    }
+    let there = |l: &Loc| crate::perm::of(&l.host).is_some() || link_at(l).is_some();
+    if keep && there(&nl) {
+        return if there(&ol) { -EEXIST } else { -ENOENT };
     }
     if let Err(e) = crate::perm::may_remove(&ol.host).and_then(|_| crate::perm::may_remove(&nl.host)) {
         return e;
@@ -2308,7 +2320,7 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
         return rename_empty_dir(&ol.host, &nl.host);
     }
     let onto_link = link_at(&nl).is_some();
-    rename_file(ol.host, nl.host, onto_link)
+    rename_file(ol.host, nl.host, onto_link, keep)
 }
 
 /// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or on a disk where the caller
@@ -2356,8 +2368,9 @@ fn folder_of(n: &str) -> Result<(), i64> {
     }
 }
 
-/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
-fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
+/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there; `keep`: only while
+/// nothing does.
+fn rename_file(o: String, n: String, replaced_link: bool, keep: bool) -> i64 {
     // a link at the new name is replaced, not written through
     if fs::stat(&o).is_none() {
         return -ENOENT;
@@ -2373,15 +2386,15 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
         return -EISDIR;
     }
     // nothing is stored under either name meanwhile (ofile/node.rs)
-    crate::ofile::still([&o, &n], || replace_file(&o, &n, replaced_link))
+    crate::ofile::still([&o, &n], || replace_file(&o, &n, replaced_link, keep))
 }
 
 /// The renaming itself ([`rename_file`]).
-fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
+fn replace_file(o: &str, n: &str, replaced_link: bool, keep: bool) -> i64 {
     crate::ofile::leaving(n);
     // on one disk only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
-    if let Some(done) = fs::rename_disk_file(o, n) {
+    if let Some(done) = fs::rename_disk_file(o, n, keep) {
         if let Err(e) = done {
             return e;
         }

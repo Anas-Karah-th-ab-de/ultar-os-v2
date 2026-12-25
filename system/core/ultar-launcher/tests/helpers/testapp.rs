@@ -66,11 +66,11 @@ fn info() {
     let _ = writeln!(stderr, "TESTAPP stderr line");
 }
 
+/// Waits to be stopped, at most half an hour: without root an app has no cell that ends with the
+/// test, and what a test left behind stayed for good.
 fn run() {
     out("TESTAPP running");
-    loop {
-        std::thread::sleep(Duration::from_secs(3600));
-    }
+    std::thread::sleep(Duration::from_secs(30 * 60));
 }
 
 /// The notes in `dir`, by name.
