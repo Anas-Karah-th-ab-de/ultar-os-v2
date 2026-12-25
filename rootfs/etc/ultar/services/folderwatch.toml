@@ -26,5 +26,5 @@ restart = "always"
 
 [cgroup]
 "memory.max" = "16M"
-"pids.max" = "8"
+"pids.max" = "16"
 "cpu.weight" = "25"

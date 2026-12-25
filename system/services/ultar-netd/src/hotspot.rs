@@ -12,6 +12,7 @@
 //! a device that was switched off shares nothing by itself unless the person said so. Only a
 //! service that started anew goes on where the kernel still shares.
 
+pub mod air;
 pub mod desk;
 pub mod subnet;
 
@@ -75,6 +76,8 @@ enum Stage {
     Off,
     /// Whether somebody gives out addresses at this cable already.
     Asking(String, Instant),
+    /// The network of this Wi-Fi card is on its way into the air.
+    Airing(String),
     On(Running),
     Waiting(HotspotProblem),
 }
@@ -107,6 +110,8 @@ impl Cards for Interfaces {
 pub struct Scene<'a> {
     /// The kernel.
     pub kernel: &'a dyn Cards,
+    /// Who makes a Wi-Fi card an access point.
+    pub radio: &'a dyn air::Radio,
     /// The list.
     pub list: &'a [Interface],
     /// The one that carries the internet.
@@ -134,6 +139,7 @@ pub struct Sharing {
     /// `None`: before the first look at the kernel.
     wanted: Option<bool>,
     stage: Stage,
+    air: air::InTheAir,
     opens: Opens,
     news: News,
     told: Option<Hotspot>,
@@ -175,6 +181,7 @@ impl Sharing {
             file,
             wanted: None,
             stage: Stage::Off,
+            air: air::InTheAir::default(),
             opens: Box::new(open),
             news: Arc::new(|| {}),
             told: None,
@@ -205,6 +212,7 @@ impl Sharing {
         // (a problem from before is looked at anew)
         if matches!(self.stage, Stage::Waiting(_)) {
             self.stage = Stage::Off;
+            self.air.anew();
         }
         NetOutcome::Done
     }
@@ -230,7 +238,7 @@ impl Sharing {
     /// Whether interface `name` is this one's now: nobody else gives it an address.
     pub fn holds(&self, name: &str) -> bool {
         match &self.stage {
-            Stage::Asking(card, _) => card == name,
+            Stage::Asking(card, _) | Stage::Airing(card) => card == name,
             Stage::On(r) => r.card == name,
             _ => false,
         }
@@ -256,6 +264,7 @@ impl Sharing {
             Some(card) => self.with(card, s),
             None => {
                 leave(s, None);
+                self.silence(s);
                 match wanted {
                     true => Stage::Waiting(HotspotProblem::NoCard),
                     false => Stage::Off,
@@ -264,10 +273,13 @@ impl Sharing {
         };
     }
 
-    /// The card the person named. (Without a word it is a Wi-Fi card that can be an access point.)
+    /// The card the person named; without a word the first Wi-Fi card, if it may be an access
+    /// point.
     fn card<'a>(&self, list: &'a [Interface]) -> Option<&'a Interface> {
-        let name = self.kept.settings.interface.as_deref()?;
-        list.iter().find(|i| i.name == name)
+        match self.kept.settings.interface.as_deref() {
+            Some(name) => list.iter().find(|i| i.name == name),
+            None => list.iter().find(|i| i.wireless && self.air.may()),
+        }
     }
 
     /// The next stage with `card`.
@@ -285,8 +297,9 @@ impl Sharing {
             return wait(HotspotProblem::InUse);
         }
         if card.wireless {
-            return wait(HotspotProblem::NoAccessPoint);
+            return self.wireless(card, before, s);
         }
+        self.silence(s);
         if !card.up {
             return wait(HotspotProblem::NoCable);
         }
@@ -340,10 +353,16 @@ impl Sharing {
 
     /// The card gets its address among the guests, and they the way out.
     fn begin(&mut self, card: &Interface, s: &Scene<'_>) -> Stage {
+        match self.settle(card, s) {
+            Some(address) => self.open(card, address, s),
+            None => Stage::Waiting(HotspotProblem::Refused),
+        }
+    }
+
+    /// The card is one with guests and has an address among them.
+    fn settle(&mut self, card: &Interface, s: &Scene<'_>) -> Option<Ipv4Addr> {
         let before = self.kept.address.as_deref().and_then(|a| a.parse().ok());
-        let Some(address) = subnet::choose(before, &s.around(&card.name)) else {
-            return Stage::Waiting(HotspotProblem::Refused);
-        };
+        let address = subnet::choose(before, &s.around(&card.name))?;
         let fixed = Ipv4Request::Static(StaticIpv4 {
             address,
             prefix: subnet::PREFIX,
@@ -354,12 +373,12 @@ impl Sharing {
         let shared = s.kernel.share(&card.name, self.share());
         if shared.and_then(|()| s.kernel.give(&card.name, &fixed)).is_err() {
             leave(s, None);
-            return Stage::Waiting(HotspotProblem::Refused);
+            return None;
         }
         let mut kept = self.kept.clone();
         kept.address = Some(address.to_string());
         self.keep(kept);
-        self.open(card, address, s)
+        Some(address)
     }
 
     fn open(&mut self, card: &Interface, address: Ipv4Addr, s: &Scene<'_>) -> Stage {
@@ -400,7 +419,7 @@ impl Sharing {
     fn state(&self, s: &Scene<'_>, internet: bool) -> Hotspot {
         let (phase, problem) = match &self.stage {
             Stage::Off => (HotspotPhase::Off, None),
-            Stage::Asking(..) => (HotspotPhase::Starting, None),
+            Stage::Asking(..) | Stage::Airing(_) => (HotspotPhase::Starting, None),
             Stage::On(_) => (HotspotPhase::On, None),
             Stage::Waiting(p) => (HotspotPhase::Waiting, Some(*p)),
         };
@@ -414,15 +433,17 @@ impl Sharing {
             address: g.address.to_string(),
             mac: g.mac.map(|b| format!("{b:02x}")).join(":"),
         };
-        let cards = s.list.iter().filter(|i| Some(i.name.as_str()) != s.internet && !i.wireless);
+        let can = |i: &&Interface| !i.wireless || self.air.may();
+        let cards = s.list.iter().filter(|i| Some(i.name.as_str()) != s.internet).filter(can);
         Hotspot {
             phase,
             problem,
             settings: self.kept.settings.clone(),
             interface: on.map(|r| r.card.clone()),
             address: on.map(|r| format!("{}/{}", r.address, subnet::PREFIX)),
+            network: on.and_then(|_| self.air.name()),
             internet,
-            guests: guests.into_iter().map(guest).collect(),
+            guests: guests.into_iter().filter(|g| self.air.inside(g.mac)).map(guest).collect(),
             cards: cards
                 .map(|i| HotspotCard {
                     interface: i.name.clone(),

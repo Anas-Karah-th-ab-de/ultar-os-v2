@@ -67,7 +67,8 @@ pub(super) fn over() {
 }
 
 fn order(o: Order) -> Result<Reply, i32> {
-    card::host(o).map(|_| Reply::Ack).map_err(super::fail)
+    let why = |e: alloc::string::String| if e.contains("busy") { super::EBUSY } else { super::fail(e) };
+    card::host(o).map(|_| Reply::Ack).map_err(why)
 }
 
 fn guest(a: &[u8]) -> Result<[u8; 6], i32> {
