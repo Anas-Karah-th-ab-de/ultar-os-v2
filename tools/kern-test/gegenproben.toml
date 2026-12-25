@@ -131,6 +131,14 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a signal that comes while a thread is on its way into a wait ends nothing: an alarm around poll or flock hangs"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'crate::signal::came_meanwhile(p);'
+neu = 'let _ = crate::signal::came_meanwhile;'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "who may write a file gives it any time, although it is somebody else's"
 datei = "kernel/ultar-kern/src/perm/times.rs"
 alt = 'let writes = !given || self.drive;'
