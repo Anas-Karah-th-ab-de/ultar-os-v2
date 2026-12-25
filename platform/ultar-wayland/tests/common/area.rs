@@ -26,7 +26,7 @@ mount --bind "$area" "$area"
 mount --bind "$run" "$area/run"
 mount -t tmpfs -o mode=1777 none "$area/tmp"
 mount -t tmpfs none "$area/dev"
-for n in null zero full random urandom; do
+for n in null zero full random urandom tty; do
   : >"$area/dev/$n"; mount --bind /dev/$n "$area/dev/$n"
 done
 mkdir "$area/dev/pts"
