@@ -85,6 +85,12 @@ Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gesp
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
+Manche USB-Karten kommen stumm oder ohne Verstärkung an, so das eingebaute Mikrofon des G1; Linux stellt das von außen (`alsactl`). Hier öffnet der
+Treiber den Weg einmal beim Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens
+20 dB. Eine Ausgabe behält ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt
+dieselben, und was die Person dort stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem
+nachgebauten stummen Mikrofon, beide Treiber (`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026.
+
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
@@ -120,6 +126,11 @@ klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdial
 Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+In Ruhe wacht der ganze Dienst wenige Male je Minute auf: Der Stapel wartet auf Paket, Wunsch oder Frist und meldet dem Dienst, wenn sich etwas
+geändert hat, höchstens alle 500 ms. Jeder Weg zum Controller (`runner::Transport`), auch eine Hülle um einen anderen, muss selbst auf beides warten;
+`tests/process.rs` zählt das Aufwachen des echten Programms. Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus
+heißt, er setzt den Controller zurück und schließt ihn.
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
