@@ -43,9 +43,10 @@ klick Ultar-Textprobe
 taste f5
 pause 2
 foto diaschau
-# zwei Bilder im Ordner, 5 s je Bild: das Original hat „Vielen Dank“, der Zuschnitt nicht
-warte Vielen Dank :: 20
-weg Vielen Dank :: 20
+# zwei Bilder im Ordner, 5 s je Bild: das Original hat „Vielen Dank“, der Zuschnitt nicht (eine Minute Zeit: dauert ein Blick selbst
+# 5 s, trifft er sonst jedes Mal dasselbe Bild)
+warte Vielen Dank :: 60
+weg Vielen Dank :: 60
 # ganzer Bildschirm heißt: ohne die Leiste (ab 60768c232)
 fehlt Suchen
 foto diaschau-weiter
