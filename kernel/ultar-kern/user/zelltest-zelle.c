@@ -157,6 +157,7 @@ static void cell_escape_pids(void) {
     }
     denied("Ausbruch /proc: Kernprotokoll /proc/ultar/protokoll", open("/proc/ultar/protokoll", O_RDONLY), ENOENT);
     denied("Ausbruch /proc: Brandmauer /proc/ultar/firewall", open("/proc/ultar/firewall", O_WRONLY), ENOENT);
+    denied("Ausbruch /proc: Zähler der Platten /proc/diskstats", open("/proc/diskstats", O_RDONLY), ENOENT);
     check("Zelle: /proc/self/status gehört pid 1", file_is("/proc/self/comm", "zelltest\n"));
     check("Zelle: /proc/mounts zeigt die eigene Tabelle", access("/proc/mounts", R_OK) == 0);
 }

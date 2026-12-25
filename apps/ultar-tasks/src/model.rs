@@ -225,7 +225,7 @@ pub fn process_rows(rows: &[Row], tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>
 pub fn state(word: &str) -> Label {
     match word {
         "running" | "starting" | "stopping" | "stopped" | "failed" | "waiting" | "backoff"
-        | "done" | "crashed" => Label::key(format!("tasks.state.{word}")),
+        | "done" | "crashed" | "resting" => Label::key(format!("tasks.state.{word}")),
         other => Label::data(other),
     }
 }

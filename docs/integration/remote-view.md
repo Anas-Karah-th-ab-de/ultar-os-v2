@@ -1,6 +1,6 @@
 # Fernansicht (Verbund-Punkt C1)
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (`ultar-remote` am 10.12.2026 gelaufen; `ultar-mesh`, `ultar-screend` an diesem Tag nicht); mit zwei Geräten nicht gelaufen
+Stand: 25.12.2026 (`ultar-screend` läuft nur bei Bedarf, Zweig `offen/w4-kernb`) / 10.12.2026 · geprüft gegen `main` 66d11fd0 · Beleg: Linux (`ultar-remote` am 10.12.2026 gelaufen; `ultar-mesh`, `ultar-screend` an diesem Tag nicht); mit zwei Geräten nicht gelaufen
 
 ## Zweck
 
@@ -20,8 +20,11 @@ vorher im Systemdialog Ja. Ohne dieses Ja wird nichts aufgenommen und nichts üb
 
 `ultar-screend` läuft als eigener Benutzer (843) mit genau zwei Rechten: `ui.capture` beim
 Compositor (`compositor-rights.toml`) und dem Kernrecht `input_inject` für virtuelle
-Eingabegeräte. Der Dienst läuft dauernd (`rootfs/etc/ultar/services/screend.toml`: `restart = "always"`, kein
-`wake`); er nimmt den Bildschirm erst auf, wenn der Verbund eine Sitzung meldet.
+Eingabegeräte. Der Dienst startet nicht mit dem System: das Thema `mesh.state` weckt ihn
+(`rootfs/etc/ultar/services/screend.toml`), und er bleibt, solange der Verbund an ist und ein gekoppeltes Gerät das Recht
+„Dieses Gerät steuern“ hat oder eine Sitzung läuft; sonst endet er nach 60 s
+([dienste-bei-bedarf.md](../architecture/dienste-bei-bedarf.md), Prüfung `tools/wake-e2e`). Den Bildschirm nimmt er erst auf,
+wenn der Verbund eine Sitzung meldet.
 
 Die App `ultar-remote` steht in `tools/release/apps.list`, im Abbild-Bau (`tools/vm/make-vmware.sh`) und im Test
 `system/core/ultar-launcher/tests/app_manifests.rs`.
@@ -121,5 +124,4 @@ Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten 
 ## Offen
 
 - siehe OFFEN-PLAN 6.2 – zwei echte Geräte (Voraussetzung für einen Lauf der Fernansicht).
-- siehe OFFEN-PLAN 3.6 – `screend` ist Dauerläufer, Umstellung auf Start bei Bedarf.
 - siehe OFFEN-PLAN 6.7 – Fernansicht.

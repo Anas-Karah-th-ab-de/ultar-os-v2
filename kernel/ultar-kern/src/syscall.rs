@@ -1805,11 +1805,12 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     crate::ftime::put(&mut b, crate::ftime::of(host));
     b[28..32].copy_from_slice(&a.uid.to_le_bytes());
     b[32..36].copy_from_slice(&a.gid.to_le_bytes());
-    // a file or folder on ext4: its inode and link count (two names of a hard link are one file, a renamed folder is
-    // the one it was)
-    if matches!(a.mode & 0o170000, 0o100000 | 0o040000) {
-        if let Some((ino, links)) = fs::disk_ino_links(host) {
-            b[8..16].copy_from_slice(&ino.to_le_bytes());
+    // on ext4 the number of its inode, which a rename leaves alone, and for a regular file the link count
+    // (two names of a hard link are one file; a directory's count would hide what is mounted or lies in
+    // memory below it from a program that counts on it, `find`)
+    if let Some((ino, links)) = fs::disk_ino_links(host) {
+        b[8..16].copy_from_slice(&ino.to_le_bytes());
+        if a.mode & 0o170000 == 0o100000 {
             b[16..24].copy_from_slice(&links.max(1).to_le_bytes());
         }
     }

@@ -19,6 +19,7 @@ use ultar_bus::messages::sysdialog::{
 };
 
 mod bt;
+pub mod offer;
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;

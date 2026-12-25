@@ -257,7 +257,7 @@ fn links_in(path: &str, list: &mut Vec<fs::DirEnt>) -> bool {
     if !crate::mem::try_reserve(list, own().count()) {
         return false;
     }
-    list.extend(own().map(|(k, t)| fs::DirEnt { name: k[pre.len()..].to_string(), kind: fs::Kind::Link, size: t.len() as u64 }));
+    list.extend(own().map(|(k, t)| fs::DirEnt { size: t.len() as u64, ..fs::DirEnt::new(&k[pre.len()..], fs::Kind::Link) }));
     true
 }
 

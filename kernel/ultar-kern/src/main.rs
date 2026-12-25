@@ -79,6 +79,7 @@ mod msg;
 mod irqwait;
 mod msi;
 mod dhcp;
+mod diskstat;
 mod net;
 mod ofile;
 mod oom;

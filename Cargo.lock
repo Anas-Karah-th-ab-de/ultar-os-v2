@@ -9576,6 +9576,7 @@ version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
  "ultar-bus",
+ "ultar-svckit",
 ]
 
 [[package]]
@@ -11267,6 +11268,19 @@ name = "void"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
+
+[[package]]
+name = "wake-e2e"
+version = "0.9.10"
+dependencies = [
+ "toml 0.8.23",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-update",
+]
 
 [[package]]
 name = "walkdir"

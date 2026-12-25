@@ -484,8 +484,9 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
   exist.
 * The VMware zip is not public (preset account with a random per-build password).
 * Installations of 0.8.0 have no updater: they need one reinstall from a later release.
-* `ultar-netd` does not report metered/unmetered to the updater (`update.network`), so the automatic
-  run (window 02:00–05:00 UTC) waits; the Settings page downloads with the person's consent.
+* The automatic run (window 02:00–05:00 UTC) works since 2026-12-25: the updater hears `net.state` itself
+  (`docs/SYSTEM-UPDATE.md` §8). Before, nobody told it whether the network is metered, and it waited for ever;
+  devices with an older release are updated once by hand (Settings → System update).
 * Reproducible builds: bit for bit only with the same tool versions (the reference is rustup 1.97.0 with
   `rust-src` as in the CI job; the Ubuntu packages `rustc-1.97` of the kernel jobs are another build of the
   compiler) and, for the images, the same `e2fsprogs`, `dosfstools`, `mtools`, `qemu-img` and the host files that
