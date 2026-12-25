@@ -22,7 +22,9 @@ if [ "${1:-}" = bereich ]; then
   da=$(ulaunch list | sed -n 's/^\(foreign\.[^[:space:]]*\).*/\1/p' | sort -u | tr '\n' ' ')
   [ -z "$da" ] || ende "erst entfernen (Einstellungen, Apps aus anderen Systemen): $da"
   rm -rf "$W/linux.neu"; mkdir "$W/linux.neu" || ende "$W/linux.neu"
-  tar -xpf "$2" -C "$W/linux.neu" || ende "auspacken"
+  # (links on a disk are made by a cell only, kernel/ultar-kern/src/isolation/links.rs: this one is a view of its own,
+  # with the folder as a mount of root's)
+  unshare -m sh -c 'mount --bind "$1" "$1" && tar -xpf "$2" -C "$1"' sh "$W/linux.neu" "$2" || ende "auspacken"
   n="$W/linux.neu/linux"
   [ -f "$n/etc/ultar-runtime" ] && [ -f "$n/var/lib/dpkg/status" ] || ende "kein Linux-Bereich im Archiv"
   [ "$(stat -c %u "$n/usr/bin/dpkg")" = 0 ] || ende "die Dateien des Bereichs gehoeren nicht root"
