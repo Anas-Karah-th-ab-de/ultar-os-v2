@@ -1426,15 +1426,25 @@ def stick(m, name, page_open=False):
     use_source(m)
 
 
-def use_source(m, before_last=0):
-    """The last source of the open page is taken, or the one so many before it."""
-    _, png = m.picture("laden-nimm")
-    w, h = m.size
+def use_buttons(png, s):
+    """The middles of all buttons “Use this source” on the picture, the lowest first. What each button encloses is read
+    by itself, and every row of the page large: in strips of the whole width tesseract left out the lowest button every
+    time, and the source before it was taken (CI 25.12.2026)."""
+    inside = {}
+    for word, box, _ in button_words(png, s):
+        inside.setdefault(box, []).append((word, box, 0.0))
+    rows = (wide_words(png, (0, y, s.w, min(s.h, y + 70))) for y in range(0, s.h - 30, 40))
     found = []
-    for y in range(h - 90, 0, -30):
-        at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
+    for at in (place_of(words, "Use this source") for words in [*inside.values(), *rows]):
         if at and all(abs(at[1] - o[1]) > 20 for o in found):
             found.append(at)
+    return sorted(found, key=lambda at: -at[1])
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
+    s, png = m.picture("laden-nimm")
+    found = use_buttons(png, s)
     if len(found) <= before_last:
         raise Fehler(f"no source to use: {found}")
     m.click(*found[before_last])
