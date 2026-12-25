@@ -30,9 +30,9 @@ const NODES: [[&str; 2]; 4] = [
     ["ultar/kamera4", "ultar/kamera4-voll"],
 ];
 
-/// The open node: the camera's serial number, and whether it is the camera behind a driver
-/// process.
-pub struct KameraFd(pub u64, pub bool);
+/// The open node: the camera's serial number, whether it is the camera behind a driver process,
+/// and the name it was opened by (`fstat`).
+pub struct KameraFd(pub u64, pub bool, pub &'static str);
 
 impl Drop for KameraFd {
     fn drop(&mut self) {
@@ -69,15 +69,16 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 /// Opens a node of camera `which` (the caller holds the right); `full`: the full picture.
 pub fn open(which: usize, full: bool) -> Result<FdKind, i64> {
     let own = uvc::count();
+    let name = NODES[which][usize::from(full)];
     if which == own && bridge::present() {
         return match bridge::open(full) {
-            Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, true)))),
+            Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, true, name)))),
             Err(bridge::Refused::Gone) => Err(-ENODEV),
             Err(bridge::Refused::Busy) => Err(-EBUSY),
         };
     }
     match uvc::open(which, full) {
-        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, false)))),
+        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, false, name)))),
         Err(CamError::Gone) => Err(-ENODEV),
         Err(CamError::Busy) => Err(-EBUSY),
         Err(CamError::Io) => Err(-EIO),
