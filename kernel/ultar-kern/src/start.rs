@@ -51,9 +51,10 @@ static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 pub fn entwickler_nachsehen() {
     use core::sync::atomic::Ordering;
     let t = arch::uptime_ms();
-    // (while somebody stores a large file the look waits: each lookup would stand behind a piece of it. Beside a slow
-    // stick that was up to 0.7 s of every two seconds until 25.12.2026)
-    if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 || !crate::fs::at_rest() {
+    // (while somebody stores a large file the look waits, for a minute at most: each lookup stands behind a piece of
+    // that file. Beside a slow stick that was up to 0.7 s of every two seconds until 25.12.2026)
+    let since = t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed));
+    if since < 2000 || since < 60_000 && !crate::fs::at_rest() {
         return;
     }
     SSH_BLICK.store(t, Ordering::Relaxed);
