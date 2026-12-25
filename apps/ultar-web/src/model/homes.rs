@@ -3,7 +3,7 @@
 //! A name that leads elsewhere later is another device, and is asked about again.
 
 use super::store::{self, StoreError};
-use crate::privacy::guard::home_ip;
+use crate::privacy::guard::{home_ip, public_v6};
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::Path;
@@ -55,7 +55,9 @@ impl Homes {
             let [host, ip] = row.as_slice() else {
                 return Err(damaged);
             };
-            let ip = ip.parse::<IpAddr>().ok().filter(|ip| home_ip(*ip));
+            // (whether a public one is still at home, the network says when it is opened)
+            let ip = ip.parse::<IpAddr>().ok();
+            let ip = ip.filter(|ip| home_ip(*ip) || public_v6(*ip));
             let (Some(ip), true) = (ip, named(host)) else {
                 return Err(damaged);
             };
@@ -106,11 +108,18 @@ mod tests {
         homes.allow("fritz.box", router, Kept::Now);
         homes.save(&path).unwrap();
         assert_eq!(Homes::load(&path).unwrap(), Homes::default());
+        // a public address, as devices at home have them in IPv6
+        let public = "2001:db8:77::1".parse().unwrap();
+        homes.allow("fritz.box", public, Kept::Always);
+        homes.save(&path).unwrap();
+        let again = Homes::load(&path).unwrap();
+        assert_eq!(again.get("fritz.box", public), Some(Kept::Always));
 
         // a file somebody wrote by hand opens neither the internet nor this device
         for bad in [
             "fritz.box\t127.0.0.1\n",
             "fritz.box\t8.8.8.8\n",
+            "fritz.box\t::1\n",
             "fritz.box\n",
             "\t192.168.0.1\n",
             "a b\t192.168.0.1\n",

@@ -1,7 +1,7 @@
 //! Who gets through the gate of one address in the home network, and that the gate of the
 //! internet lets nobody into it, whatever the person allowed.
 
-use super::super::{pages::Pages, sites::Why, Gate};
+use super::super::{pages::Pages, sites::Why, Gate, Socks};
 use super::*;
 use std::io::{Read, Write};
 use std::net::{SocketAddrV4, TcpListener};
@@ -12,6 +12,12 @@ const ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 1);
 const STORE: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 2);
 const SELF: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 9);
 const INTERNET: Ipv4Addr = Ipv4Addr::new(93, 184, 215, 14);
+/// In IPv6 the same devices have public addresses, the first half is the house's own.
+const ROUTER6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0x77, 0, 0, 0, 0, 1);
+const STORE6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0x77, 0, 0, 0, 0, 2);
+const SELF6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0x77, 0, 0, 0, 0, 9);
+/// Another house, or a site of the internet.
+const FAR6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0x78, 0, 0, 0, 0, 1);
 
 /// A home network of the test: every device in it is one listener here, the names lead where the
 /// test says, and what was connected to is remembered.
@@ -19,6 +25,8 @@ struct House {
     names: Mutex<Vec<(&'static str, IpAddr)>>,
     device: SocketAddr,
     went: Mutex<Vec<SocketAddr>>,
+    /// This device's own public address.
+    own: Mutex<Ipv6Addr>,
 }
 
 impl House {
@@ -42,6 +50,7 @@ impl House {
             names: Mutex::new(names),
             device: at,
             went: Mutex::default(),
+            own: Mutex::new(SELF6),
         })
     }
 
@@ -61,7 +70,7 @@ impl House {
         went.iter().map(SocketAddr::to_string).collect()
     }
 
-    fn gate(self: &Arc<House>, ip: Ipv4Addr) -> Gate {
+    fn gate(self: &Arc<House>, ip: impl Into<IpAddr>) -> Gate {
         let home = Home::new(ip.into(), self.clone()).unwrap();
         Gate::start_home(home, Pages::default()).unwrap()
     }
@@ -75,7 +84,11 @@ impl Net for House {
     }
 
     fn is_own(&self, ip: IpAddr) -> bool {
-        ip.is_loopback() || ip == SELF
+        ip.is_loopback() || ip == SELF || ip == *self.own.lock().unwrap()
+    }
+
+    fn is_near(&self, ip: IpAddr) -> bool {
+        same_network(IpAddr::V6(*self.own.lock().unwrap()), ip)
     }
 
     fn connect(&self, to: SocketAddr) -> io::Result<TcpStream> {
@@ -197,6 +210,84 @@ fn the_internets_gate_stays_closed_after_an_address_was_allowed() {
     assert_eq!(house.went(), ["192.168.0.1:80"], "only through its own");
 }
 
+/// In IPv6 every device at home has a public address (N-140). A page from the internet gets to
+/// none in the network this device is in: not by the address, not by a name, not when a site
+/// sends the engine on to it (which asks the gate again), and not when a name leads there later
+/// (DNS rebinding).
+#[test]
+fn a_page_from_the_internet_gets_to_no_public_address_at_home() {
+    let house = House::new();
+    let begin = Instant::now();
+    let gate = Gate::start_in(house.clone(), None, Pages::default()).unwrap();
+    // (the listener plays the internet here: test builds let the loopback pass)
+    house.leads("internet.example", Ipv4Addr::LOCALHOST);
+    let site = format!("GET http://internet.example:{}/", house.device.port());
+    assert_eq!(ask(gate.addr(), &site), "200");
+    house.leads("store6.example", STORE6);
+    for line in [
+        "GET http://[2001:db8:77::1]/",
+        "POST http://[2001:db8:77::1]:8080/reboot",
+        "CONNECT [2001:db8:77::1]:443",
+        "GET http://store6.example/",
+        "CONNECT store6.example:443",
+        // this device's own
+        "GET http://[2001:db8:77::9]:8096/",
+        // those that say it themselves
+        "GET http://[fd00::1]/",
+        "GET http://[fe80::1]/",
+        "GET http://[::ffff:192.168.0.1]/",
+        "GET http://[64:ff9b::192.168.0.1]/",
+    ] {
+        assert_eq!(ask(gate.addr(), line), "403", "{line}");
+    }
+    let why = gate.sites().why("store6.example", begin);
+    assert_eq!(why, Some(Why::Local), "the window offers to open it");
+    // the site of a moment ago leads into the house now
+    house.leads("internet.example", ROUTER6);
+    assert_eq!(ask(gate.addr(), &site), "403");
+    // to both: only the one on the internet is asked
+    house.leads_also("internet.example", Ipv4Addr::LOCALHOST);
+    assert_eq!(ask(gate.addr(), &site), "200");
+
+    let [near, far] = [ROUTER6, FAR6].map(|ip| SocketAddr::new(ip.into(), 443));
+    assert_eq!(outside(&*house, &[near, far]), [far], "the next house");
+    // through Tor an address is refused as well
+    let tor = Socks::parse("socks5h://tor-user:geheim@127.0.0.1:9");
+    let gate = Gate::start_in(house.clone(), tor, Pages::default()).unwrap();
+    assert_eq!(ask(gate.addr(), "CONNECT [2001:db8:77::1]:443"), "403");
+}
+
+/// The person can open such a device like any other at home, and its gate leads to it alone.
+#[test]
+fn a_public_address_at_home_has_a_gate_of_its_own() {
+    let house = House::new();
+    house.leads("router.example", ROUTER6);
+    house.leads("store.example", STORE6);
+    assert_eq!(leads(&*house, "router.example"), Leads::Home(ROUTER6.into()));
+    assert_eq!(leads(&*house, "2001:db8:77::9"), Leads::Here);
+    assert_eq!(leads(&*house, "2001:db8:78::1"), Leads::Elsewhere);
+    for no in [SELF6, FAR6] {
+        assert!(Home::new(no.into(), house.clone()).is_none(), "{no}");
+    }
+    let gate = house.gate(ROUTER6);
+    for (line, status) in [
+        ("GET http://[2001:db8:77::1]/", "200"),
+        ("CONNECT router.example:8443", "200"),
+        ("GET http://[2001:db8:77::2]/", "403"),
+        ("GET http://store.example/", "403"),
+        ("GET http://[2001:db8:77::9]/", "403"),
+        ("GET http://[2001:db8:78::1]/", "403"),
+        ("GET http://192.168.0.1/", "403"),
+    ] {
+        assert_eq!(ask(gate.addr(), line), status, "{line}");
+    }
+    // in another network the address is somebody else's
+    *house.own.lock().unwrap() = Ipv6Addr::new(0x2001, 0xdb8, 0x79, 0, 0, 0, 0, 9);
+    assert_eq!(ask(gate.addr(), "GET http://[2001:db8:77::1]/"), "403");
+    let went = ["[2001:db8:77::1]:80", "[2001:db8:77::1]:8443"];
+    assert_eq!(house.went(), went);
+}
+
 #[test]
 fn only_a_device_of_the_home_network_gets_a_gate() {
     let house = House::new();
@@ -235,4 +326,8 @@ fn an_address_of_this_device_is_known_and_never_connected_to() {
     }
     assert_eq!(leads(&System, "localhost"), Leads::Here);
     assert!(!System.is_own(INTERNET.into()));
+    // (with IPv6 or without: a site is not next door, and the loopback is this device)
+    let site = Ipv6Addr::new(0x2606, 0x4700, 0, 0, 0, 0, 0, 0x1111);
+    assert!(!System.is_near(INTERNET.into()) && !System.is_near(site.into()));
+    assert!(System.is_own(Ipv6Addr::LOCALHOST.into()));
 }
