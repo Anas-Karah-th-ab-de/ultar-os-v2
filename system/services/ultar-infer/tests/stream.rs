@@ -116,11 +116,7 @@ fn check_model(var: &str, expect_accepts: bool) {
     let p = prompt(1, 21);
     let free = reference(&l, &p, 20, &|_| true);
     let guarded = reference(&l, &p, 20, &|t| !t.is_multiple_of(5));
-    for (draft, mut s) in [
-        (0, session(&l, 0)),
-        (4, session(&l, 4)),
-        (4, served(&l, 4)),
-    ] {
+    for (draft, mut s) in [(0, session(&l, 0)), (4, session(&l, 4)), (4, served(&l, 4))] {
         assert_eq!(s.has_mtp(), draft > 0);
         assert_eq!(
             gen(&mut s, &p, None, 20, &mut Greedy),

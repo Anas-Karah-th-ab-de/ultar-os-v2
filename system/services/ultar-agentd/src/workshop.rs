@@ -154,8 +154,13 @@ mod tests {
             ("how full is my disk?", "English"),
         ] {
             let mut w = Work::new(request, &limits, 6);
-            assert!(w.prompt().starts_with(&format!("The person asks: {request}\n")));
-            assert!(w.prompt().ends_with(&format!(" is in {tongue}.)")), "{request}");
+            assert!(w
+                .prompt()
+                .starts_with(&format!("The person asks: {request}\n")));
+            assert!(
+                w.prompt().ends_with(&format!(" is in {tongue}.)")),
+                "{request}"
+            );
             let told = format!("in {tongue} with {{\"say\"");
             assert!(w.next_ask().contains(&told), "{request}");
             w.open(&limits);

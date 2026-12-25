@@ -1,9 +1,7 @@
 //! Schichten der Grafik-Rechnung: Gewichte je Schicht und Aufzeichnung (DeltaNet bzw. volle Attention, MoE).
 //! Die Aufzeichnung ist in benannte Abschnitte zerlegt; Reihenfolge der Dispatches und Barrieren wie zuvor.
 
-use super::{
-    wget, GpuModel, CONV_BYTES, D, HD, MAXN, NH, NKV, NV, QG, QKV, SNAPN, SSM_BYTES, ZD,
-};
+use super::{wget, GpuModel, CONV_BYTES, D, HD, MAXN, NH, NKV, NV, QG, QKV, SNAPN, SSM_BYTES, ZD};
 use crate::gguf::Gguf;
 use crate::model::{LayerKind, ModelDesc};
 use crate::vk::kernels_seq::SeqKernels;

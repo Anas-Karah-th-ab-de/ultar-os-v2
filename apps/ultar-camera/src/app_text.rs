@@ -144,8 +144,8 @@ impl CameraApp {
         if !sheet.open {
             return Ok(false);
         }
-        let left = a.kind == ActionKind::Closed && Some(a.node) == sheet.dialog;
-        let asked = match left {
+        let closed = a.kind == ActionKind::Closed && Some(a.node) == sheet.dialog;
+        let asked = match closed {
             true => Some(Asked::Close),
             false => sheet.card.pressed(&mut self.ui, a)?,
         };

@@ -11,7 +11,30 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 mod catalog;
-pub use catalog::{find, gpu, recommend, Entry, Recommendation, CATALOG};
+pub use catalog::{find, recommend, Entry, Recommendation, CATALOG};
+
+/// Grafik für Modelle: NVIDIA (CUDA) / Vulkan-fähige Karte vorhanden?
+pub fn gpu() -> Option<String> {
+    if Path::new("/dev/nvidia0").exists() {
+        return Some("nvidia".into());
+    }
+    if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with("card") && !n.contains('-') {
+                let vendor =
+                    std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
+                match vendor.trim() {
+                    "0x1002" => return Some("amd".into()),
+                    "0x8086" => return Some("intel".into()),
+                    "0x10de" => return Some("nvidia".into()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    None
+}
 
 // ------------------------------------------------------------------ Herunterladen
 

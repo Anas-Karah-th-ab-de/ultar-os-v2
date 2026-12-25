@@ -271,9 +271,15 @@ fn a_name_that_is_taken_shows_a_way_out() {
         let built = view::build(&mut ui, &s).unwrap();
         let said: Vec<Label> = ui.a11y_tree().into_iter().filter_map(|n| n.name).collect();
         assert!(said.iter().any(|l| format!("{l:?}").contains("name-taken")));
-        assert_eq!(said.contains(&Label::key("appbuilder.error.name-taken.id")), hint);
+        assert_eq!(
+            said.contains(&Label::key("appbuilder.error.name-taken.id")),
+            hint
+        );
         let button = built.node(Target::Rename);
-        assert_eq!(button.and_then(|id| click(&mut ui, &built, id)).is_some(), !hint);
+        assert_eq!(
+            button.and_then(|id| click(&mut ui, &built, id)).is_some(),
+            !hint
+        );
     }
     assert_eq!(s.act(Target::Rename), None);
     s.phase = Phase::Failed(AppError::NameTaken {

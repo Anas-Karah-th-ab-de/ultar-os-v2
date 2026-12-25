@@ -130,7 +130,10 @@ impl Others {
         }
         while let Some(list) = next(&self.accounts) {
             m.status.session.accounts = list.users.len();
-            let admins = list.users.iter().filter(|u| u.kind == UserKind::Administrator);
+            let admins = list
+                .users
+                .iter()
+                .filter(|u| u.kind == UserKind::Administrator);
             m.status.session.first = admins.min_by_key(|u| u.uid).map(|u| u.name.clone());
             changed = true;
         }

@@ -14,6 +14,7 @@ pub const STEUER_BEFEHLE: &[&str] = &[
     "screenshot",
     "tippen",
     "tap",
+    "rechtsklick",
     "wischen",
     "swipe",
     "text",

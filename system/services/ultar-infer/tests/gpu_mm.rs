@@ -105,12 +105,7 @@ fn dot(w: &[f32], x: &[f32]) -> f64 {
     w.iter().zip(x).map(|(&a, &b)| a as f64 * b as f64).sum()
 }
 
-const TYPES: [GgmlType; 4] = [
-    GgmlType::Q8_0,
-    GgmlType::Q4K,
-    GgmlType::Q5K,
-    GgmlType::Q6K,
-];
+const TYPES: [GgmlType; 4] = [GgmlType::Q8_0, GgmlType::Q4K, GgmlType::Q5K, GgmlType::Q6K];
 
 /// Dichte Matrizen über 24 Spalten: gegen f64, auch mit `y +=` und einer Zeilenzahl, die nicht aufgeht
 #[test]

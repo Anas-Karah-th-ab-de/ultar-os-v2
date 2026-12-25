@@ -451,8 +451,8 @@ fn keep(
     let text = Label::key_with("dialog.keep.text", &[("mode", &mode)]);
     texts(view, Label::key("dialog.keep.title"), text)?;
     let seconds = remaining_ms.div_ceil(1000).min(u64::from(KEEP_SECONDS) * 4);
-    let left = i64::try_from(seconds).unwrap_or(i64::MAX);
-    let timer = Text::new(Label::key_count("dialog.keep.timer", "seconds", left))
+    let count = i64::try_from(seconds).unwrap_or(i64::MAX);
+    let timer = Text::new(Label::key_count("dialog.keep.timer", "seconds", count))
         .spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(root, timer)?;
     let share = (remaining_ms as f32 / (KEEP_SECONDS as f32 * 1000.0)).clamp(0.0, 1.0);

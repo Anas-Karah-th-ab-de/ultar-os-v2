@@ -149,12 +149,12 @@ fn status_bar(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), Ui
                     .message(k("app.settings.account.link_required.sub")),
             ),
             Phase::Locked => {
-                let left = Label::key_count(
+                let minutes = Label::key_count(
                     "app.settings.account.locked.sub",
                     "n",
                     st.locked_minutes.into(),
                 );
-                Some(InfoBar::new(Tone::Danger, k("app.settings.account.locked")).message(left))
+                Some(InfoBar::new(Tone::Danger, k("app.settings.account.locked")).message(minutes))
             }
             _ => st.error.as_ref().map(|e| {
                 let reason = crate::i18n::label(e, cx.tr);
