@@ -1737,7 +1737,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            d if crate::svcdev::node(d).is_some() => match crate::svcdev::open(d, rights) {
+            d if crate::svcdev::node(d).is_some() => match crate::svcdev::open(d, rights, flags) {
                 Ok(k) => k,
                 Err(e) => return e,
             },

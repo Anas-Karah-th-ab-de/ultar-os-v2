@@ -49,7 +49,7 @@ impl Hda {
         if r32(self.m + GCTL) == u32::MAX {
             return true;
         }
-        let (sd, offen) = (self.out.sd, self.offen);
+        let (sd, offen) = (self.out.sd, self.offen.plays());
         let at = r32(sd + 4);
         self.neu.wache.blick(now, offen, at as u64, TON_MS) && !wait(|| r32(sd + 4) != at, 60)
     }
@@ -67,9 +67,7 @@ impl Hda {
         if self.adc.is_some() {
             self.adc = self.afg().and_then(|fg| self.ein_einrichten(fg)).map(|w| w.0);
         }
-        if self.offen {
-            self.pcm_start();
-        }
+        self.pcm_start(self.offen);
         self.bild_again();
         Ok(())
     }

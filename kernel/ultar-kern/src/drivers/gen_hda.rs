@@ -11,6 +11,7 @@ use crate::driver::{Driver, Result};
 use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use crate::pci::PciDev;
 use alloc::format;
+use ultar_ringe::richtung::Dirs;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
@@ -68,7 +69,7 @@ struct Hda {
     inn: Option<Ring>,
     adc: Option<u8>,
     /// A program holds `/dev/ultar/pcm`.
-    offen: bool,
+    offen: Dirs,
     neu: neustart::Neuanfang,
     /// The codec of the display beside this controller, once it was looked for.
     bild: Option<bild::Bild>,
@@ -274,7 +275,7 @@ impl Hda {
 
     /// Abtastwerte (16 Bit, Stereo verschachtelt) abspielen; wartet bis zum Ende. Liefert gespielte Bytes.
     fn spiele(&mut self, werte: &[i16]) -> Result<usize> {
-        if self.offen {
+        if self.offen.any() {
             // a program holds the streams (/dev/ultar/pcm): nothing is played
             return Ok(0);
         }
@@ -367,7 +368,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
+        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -376,7 +377,7 @@ impl Driver for Drv {
     /// A program holds `/dev/ultar/pcm` of this card.
     fn in_use(&self, d: &PciDev) -> bool {
         let m = d.bars[0].map_or(0, |b| b.addr);
-        HDA.lock().as_ref().is_some_and(|h| h.m == m && (h.offen || h.bild.as_ref().is_some_and(bild::Bild::in_use)))
+        HDA.lock().as_ref().is_some_and(|h| h.m == m && (h.offen.any() || h.bild.as_ref().is_some_and(bild::Bild::in_use)))
     }
     /// Teardown: the card leaves the sound output first, then its interrupt and streams stop and the controller goes
     /// into reset (4.2.2: CRST = 0, confirmed: no DMA of streams or command rings), then its buffers go back.
@@ -388,7 +389,7 @@ impl Driver for Drv {
         };
         irq::release(m);
         if let Some(h) = &card {
-            h.pcm_stop();
+            h.pcm_stop(Dirs::BOTH);
             h.bild.iter().for_each(|b| b.ring.stop());
         }
         w8(m + CORBCTL, 0);
@@ -472,29 +473,28 @@ pub enum PcmError {
     Busy,
 }
 
-/// Opens the running streams for one program.
-pub fn pcm_open() -> core::result::Result<(), PcmError> {
+/// Opens the running streams of `dirs` for one program; those of the other direction may be somebody else's.
+pub fn pcm_open(dirs: Dirs) -> core::result::Result<(), PcmError> {
     let mut g = HDA.lock();
     let Some(h) = g.as_mut() else {
         // without HDA the AC'97 output (`gen_ac97`) serves the node
-        return super::gen_ac97::pcm_open();
+        return super::gen_ac97::pcm_open(dirs);
     };
-    if h.offen {
+    if !h.offen.take(dirs) {
         return Err(PcmError::Busy);
     }
-    h.offen = true;
-    h.pcm_start();
+    h.pcm_start(dirs);
     Ok(())
 }
 
-/// The program let go: the streams stop.
-pub fn pcm_close() {
+/// The program let go: the streams of its directions stop.
+pub fn pcm_close(dirs: Dirs) {
     match HDA.lock().as_mut() {
         Some(h) => {
-            h.pcm_stop();
-            h.offen = false;
+            h.pcm_stop(dirs);
+            h.offen.give(dirs);
         }
-        None => super::gen_ac97::pcm_close(),
+        None => super::gen_ac97::pcm_close(dirs),
     }
 }
 

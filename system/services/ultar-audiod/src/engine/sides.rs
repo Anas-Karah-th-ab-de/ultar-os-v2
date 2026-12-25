@@ -10,7 +10,7 @@ use super::{Engine, Holder, REOPEN};
 use crate::align::Ear;
 use crate::capture::mono_of;
 use crate::conn::{Conn, Phase};
-use crate::device::Device;
+use crate::device::{Device, Listen};
 use crate::mix::Mix;
 use crate::nodecards::BUILT_IN;
 use crate::resample::Resampler;
@@ -176,6 +176,18 @@ impl Outs {
         self.sides.iter_mut().for_each(|s| s.queue.forget(ear));
     }
 
+    /// The microphone of the output `call` beside the default one runs (calls record from it), and
+    /// no other one.
+    pub(super) fn listen_sides(&mut self, call: Option<&str>) {
+        for s in &mut self.sides {
+            let own = call == Some(s.id.as_str());
+            if let Some(dev) = s.device.as_mut() {
+                // (one that does not start records nothing, and is tried again)
+                let _ = dev.listen(Listen { main: false, own });
+            }
+        }
+    }
+
     /// Whether the stream `id` plays in an output beside the default one that is there.
     pub(super) fn holds(&self, id: u64) -> bool {
         let here = |s: &Side| s.device.is_some() && s.mix.has(id);
@@ -296,7 +308,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn play_sides(&mut self) {
+    pub(super) fn play_sides(&mut self, now: Instant) {
         let mut gone = Vec::new();
         for i in 0..self.outs.sides.len() {
             let gain = self.outs.gain_of(&self.outs.sides[i].id);
@@ -308,7 +320,7 @@ impl Engine {
             let Some(dev) = s.device.as_mut() else {
                 continue;
             };
-            let done = &mut self.finished;
+            let done = (&mut self.finished, now);
             if s.queue
                 .fill(dev.as_mut(), &mut s.mix, shape, done)
                 .is_err()
@@ -321,11 +333,16 @@ impl Engine {
         }
     }
 
+    /// The microphone calls record from, when they have one of their own and a call records.
+    pub(super) fn call_mic_id(&self) -> Option<String> {
+        let id = self.outs.routes.call_mic.clone();
+        id.filter(|_| self.conns.iter().any(is_call))
+    }
+
     /// The microphone of calls for this round (`None`: no call records, none is chosen, or it is
     /// not there – then calls hear the default one). `by_clock`: what the speakers played.
     pub(super) fn call_sound(&mut self, by_clock: &[f32], now: Instant) -> Option<CallSound> {
-        let id = self.outs.routes.call_mic.clone();
-        let Some(id) = id.filter(|_| self.conns.iter().any(is_call)) else {
+        let Some(id) = self.call_mic_id() else {
             self.outs.close_call_mic();
             return None;
         };
@@ -369,7 +386,13 @@ impl Engine {
         if mic.device.is_none() && due {
             mic.next_open = Some(now + REOPEN);
             let open = mic.opener.as_mut().and_then(|open| open(id).ok());
-            mic.device = open.map(|d| (id.to_owned(), d));
+            // it runs as long as the call records: closing it ([`Outs::close_call_mic`]) ends it
+            let who = Listen {
+                main: true,
+                own: false,
+            };
+            let running = open.and_then(|mut d| d.listen(who).is_ok().then_some(d));
+            mic.device = running.map(|d| (id.to_owned(), d));
         }
         let (_, dev) = mic.device.as_mut()?;
         let mic48 = heard(fresh, |buf| dev.read(buf));

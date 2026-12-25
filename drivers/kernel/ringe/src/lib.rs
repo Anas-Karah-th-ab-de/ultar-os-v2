@@ -18,6 +18,7 @@
 //! * [`neustart`]: wie oft ein Gerät, das sich selbst aufgab, zurückgesetzt und neu eingerichtet wird;
 //! * [`pflege`]: die wenigen Befehle für Gesundheit und Selbstlöschung eines Laufwerks (NVMe, ATA), als reine Bitfelder;
 //! * [`prozess`]: welche Geräte der Schalter einem Treiberprozess gibt, und wann der Kern eines zurücknimmt;
+//! * [`richtung`]: Wiedergabe und Aufnahme einer Tonkarte laufen und gehören jemandem je für sich;
 //! * [`wache`]: wann eine Netzkarte oder ein Tonstrom im Kern als stehengeblieben gilt;
 //! * [`uhr`]: Echtzeituhr – sechs Register, die nur zusammen gelten, werden nie über eine Umstellung hinweg gemischt.
 //!
@@ -33,6 +34,7 @@ pub mod neustart;
 pub mod nvme;
 pub mod pflege;
 pub mod prozess;
+pub mod richtung;
 pub mod rtl8139;
 pub mod rtl8169;
 pub mod uhr;

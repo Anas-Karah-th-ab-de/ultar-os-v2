@@ -1,6 +1,7 @@
 //! Test of the sound card's running streams on the Ultar kernel (`/dev/ultar/pcm`, right `sound`):
 //! plays 2 s of a 440 Hz tone through the output ring at the pace of the card and records at the
-//! same time. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered, and
+//! same time. Before that the two directions by themselves: a descriptor that only plays runs no
+//! microphone. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered, and
 //! the node says where the sound is: `PCM_POSITION`).
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
 //! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
@@ -100,6 +101,10 @@ fn main() {
                 .to_string_lossy()
                 .into_owned()
         });
+    if let Err(what) = directions(&node, output_only) {
+        println!("PCM: FEHLER {what}");
+        std::process::exit(1);
+    }
     let mut f = open_streams(&node);
     if mono {
         mono_switch(b"1");
@@ -137,6 +142,56 @@ fn main() {
         println!("PCM: FEHLER paced={paced} recorded={heard} places={placed}");
         std::process::exit(1);
     }
+}
+
+/// The directions are apart: a descriptor that only plays runs no microphone, one that only records
+/// may be there beside it, and the microphone is off again when that one is closed.
+fn directions(node: &str, output_only: bool) -> Result<(), String> {
+    let open = |read: bool, write: bool| {
+        let mut how = std::fs::OpenOptions::new();
+        how.read(read).write(write).custom_flags(0o4000).open(node)
+    };
+    let bad = |r: std::io::Result<usize>| r.err().and_then(|e| e.raw_os_error()) == Some(9);
+    let mut play = open(false, true).map_err(|e| format!("open {node} to play: {e}"))?;
+    if open(false, true).is_ok() {
+        return Err("two descriptors play".into());
+    }
+    if !bad(play.read(&mut [0; 64])) {
+        return Err("a descriptor that only plays can be read".into());
+    }
+    if records(&play) {
+        return Err("the microphone runs although nobody records".into());
+    }
+    let mut mic = open(true, false).map_err(|e| format!("open {node} to record beside it: {e}"))?;
+    if !bad(mic.write(&[0; 64])) {
+        return Err("a descriptor that only records can be written".into());
+    }
+    if !output_only && !records(&mic) {
+        return Err("the microphone does not record".into());
+    }
+    drop(mic);
+    if records(&play) {
+        return Err("the microphone runs on after it was closed".into());
+    }
+    println!("PCM: directions apart, the microphone runs only while it is open");
+    Ok(())
+}
+
+/// Whether the microphone of the card moves within a quarter of a second.
+fn records(f: &std::fs::File) -> bool {
+    let recorded = || {
+        // (a driver process says where its card is after its next turn)
+        (0..50).find_map(|_| {
+            let place = node::position(f).ok();
+            if place.is_none() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            place.map(|p| p.recorded)
+        })
+    };
+    let before = recorded();
+    std::thread::sleep(Duration::from_millis(250));
+    recorded().zip(before).is_some_and(|(now, before)| now > before + 4_800)
 }
 
 /// Opens the streams without blocking; a second open must be refused (one opener).
