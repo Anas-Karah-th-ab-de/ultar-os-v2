@@ -97,12 +97,13 @@ fn the_print_service_gets_exactly_its_part() {
     let printd = id("system.printd");
     assert!(policy.may_register(&printd, "print"));
     assert!(policy.may_call(&printd, "sysdialog", "print"));
+    assert!(policy.may_call(&printd, "settings", "get"));
     for (service, method) in [
         ("sysdialog", "authenticate"),
         ("sysdialog", "doc_sign"),
         ("launcher", "list"),
         ("launcher", "file_offer"),
-        ("settings", "get"),
+        ("settings", "set"),
         ("session", "users"),
         ("net", "join"),
     ] {

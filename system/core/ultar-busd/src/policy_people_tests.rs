@@ -11,10 +11,14 @@ const REMOVED: &str = "account.removed";
 /// Services that follow who is in front and leave nothing about a person on the disk. A service
 /// that starts to keep something per person comes off this list and handles [`REMOVED`]
 /// (`ultar_svckit::person::forget_removed`).
-const KEEPS_NOTHING: [(&str, &str); 8] = [
+const KEEPS_NOTHING: [(&str, &str); 9] = [
     (
         "system.captured",
         "pictures lie in the person's home, which the account service deletes",
+    ),
+    (
+        "system.devd",
+        "whether anybody is signed in; a yes to a device counts for the whole machine",
     ),
     (
         "system.launcher",
