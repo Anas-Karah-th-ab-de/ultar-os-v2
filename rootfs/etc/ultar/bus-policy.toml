@@ -678,6 +678,15 @@ identity = "app.*"
 call     = ["launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard"]
 pass_fd  = ["launcher.save_begin", "launcher.file_discard"]
 
+# Apps made on this device (the App-Builder signs them with the device's own key, OFFEN-PLAN 11.13;
+# decision of the session of 25.12.2026, the owner may change it) may scan a code: camera.prepare
+# wakes the camera service, which asks the person in the system dialog and shows such an app nothing
+# before the yes. The broker lets an app call only what its signed manifest declares, and the launcher
+# lets no app of another publisher declare the camera.
+[[rule]]
+identity = "app.local.*"
+call     = ["camera.prepare"]
+
 [[rule]]
 identity = "system.agentd"
 call     = ["web.lookup", "store.search"]

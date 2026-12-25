@@ -375,7 +375,7 @@ pub(crate) fn prepare(
         Some(both) => both,
         None => network(platform, accepted, &entry)?,
     };
-    let profile = entry.profile.profile();
+    let profile = entry.profile.profile().of(id);
     let limits = profile
         .limits(&manifest.limits)
         .map_err(|e| LaunchError::Package(PackageError::Profile(e)))?;

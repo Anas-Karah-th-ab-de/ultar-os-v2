@@ -61,9 +61,13 @@ fn the_three_catalogues_hold_every_text_the_window_names() {
     let de = keys(include_str!("../locales/de.ftl"));
     assert_eq!(ar, en);
     assert_eq!(ar, de);
-    let code = include_str!("../src/window.rs");
+    let code = [
+        include_str!("../src/window.rs"),
+        include_str!("../src/window_intake.rs"),
+    ];
     for piece in code
-        .split('"')
+        .iter()
+        .flat_map(|c| c.split('"'))
         .filter(|p| p.starts_with("appkit.") && !p.ends_with('.') && !p.contains('{'))
     {
         assert!(ar.contains(piece), "{piece}");
@@ -160,4 +164,74 @@ fn a_task_is_entered_through_the_window_and_listed() {
             .is_some(),
         "listed"
     );
+}
+
+#[test]
+fn a_sheet_is_asked_about_and_the_camera_has_a_way_back() {
+    use ultar_appkit::incoming::Incoming;
+    use ultar_appkit::run::Bring;
+    let tmp = tempfile::tempdir().unwrap();
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let tr = i18n::translator(lang);
+        let plan = templates::make("stock", "x", &tr).unwrap();
+        let places = Places {
+            data: tmp.path().join(format!("{lang:?}")),
+            ..Places::default()
+        };
+        let mut app = App::open(plan, places);
+        app.act(Act::Screen(1), &tr);
+        let table = String::from("items");
+        let sheet = Target::Act(Act::Bring(Bring::Sheet(table.clone())));
+        let scan = Target::Act(Act::Bring(Bring::Scan {
+            table: table.clone(),
+            field: "code".into(),
+        }));
+        let mut ui = ui(lang);
+        // without the rights there is no button that does nothing
+        let built = window::build(&mut ui, &app).unwrap();
+        assert!(built.node(&sheet).is_none() && built.node(&scan).is_none());
+        (app.intake.files, app.intake.camera) = (true, true);
+        let built = window::build(&mut ui, &app).unwrap();
+        for target in [&sheet, &scan] {
+            let node = built.node(target).unwrap();
+            ui.scroll_into_view(node).unwrap();
+            assert_eq!(click(&mut ui, &built, node).as_ref(), Some(target));
+        }
+        let row = |name: &str| [("name".to_owned(), name.to_owned())].into_iter().collect();
+        app.intake.rows = Some(Incoming {
+            table,
+            file: "Liste.xlsx".into(),
+            rows: vec![row("a"), row("b")],
+            known: 3,
+            unfit: (5..20).collect(),
+            unused: vec!["Farbe".into()],
+            over: 1,
+        });
+        let built = window::build(&mut ui, &app).unwrap();
+        shot(&mut ui, &format!("import-{lang:?}"));
+        for step in [Bring::Take, Bring::Leave] {
+            let target = Target::Act(Act::Bring(step));
+            let node = built.node(&target).unwrap();
+            assert_eq!(click(&mut ui, &built, node), Some(target));
+        }
+        app.intake.rows = None;
+        app.act(Act::Bring(Bring::Scan { table: "items".into(), field: "code".into() }), &tr);
+        let built = window::build(&mut ui, &app).unwrap();
+        assert!(built.picture.is_some());
+        let back = Target::Act(Act::Bring(Bring::EndScan));
+        let node = built.node(&back).unwrap();
+        assert_eq!(click(&mut ui, &built, node), Some(back));
+        shot(&mut ui, &format!("scan-{lang:?}"));
+    }
+}
+
+/// Paints the window; with `$ULTAR_SHOTS` the picture is kept there.
+fn shot(ui: &mut Ui, name: &str) {
+    ui.layout();
+    let canvas = ultar_ui::snapshot::render(ui).unwrap();
+    if let Ok(dir) = std::env::var("ULTAR_SHOTS") {
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
+        let path = std::path::Path::new(&dir).join(format!("appkit-{name}.png"));
+        ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+    }
 }

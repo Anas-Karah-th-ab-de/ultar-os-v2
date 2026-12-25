@@ -19,6 +19,7 @@
 //! | The camera node: one JPEG per read | [`source`] |
 //! | The socket, who is on the other end, the camera while somebody watches | [`engine`] |
 //! | The bus side: `camera.prepare`, who is allowed (`launcher.list`, `foreign.cameras`) | [`service`] |
+//! | Which apps may have pictures | [`who`] |
 //! | The person's answers for the system's own apps (system dialog, kept "always") | [`grants`] |
 //!
 //! **Who gets pictures.** The kernel says who connected (`SO_PEERCRED`). At every new
@@ -53,5 +54,6 @@ pub mod grants;
 pub use ultar_camstream::proto;
 pub mod service;
 pub mod source;
+pub mod who;
 
 pub use service::CameraService;

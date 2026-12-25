@@ -279,6 +279,7 @@ dialog.permission.site = The site {arg0} asks for it. The decision applies to th
 dialog.permission.text = The app asks for this permission. You can change it later in Settings.
 dialog.permission.title = Allow “{app}” to use {what}?
 dialog.system = System
+dialog.made_here = “{app}” (made on this device)
 lock.access = Accessibility
 lock.access.large_text = Large text
 lock.access.high_contrast = High contrast

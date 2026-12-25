@@ -86,6 +86,7 @@ members = [
     "tools/settings-e2e",
     "tools/web-e2e",
     "tools/files-e2e",
+    "tools/werkstatt-e2e",
     "apps/ultar-office",
     "apps/ultar-appkit",
     "apps/ultar-printing",

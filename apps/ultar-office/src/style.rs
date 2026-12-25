@@ -58,7 +58,7 @@ fn decimals(fmt: &str) -> usize {
 }
 
 /// Is this a date format (`yyyy`, `dd`/`mm` combinations, or a month name)?
-fn is_date(fmt: &str) -> bool {
+pub fn is_date(fmt: &str) -> bool {
     fmt.contains("yyyy")
         || fmt.contains("yy")
         || ((fmt.contains("dd") || fmt.contains("mmmm") || fmt.contains("mmm"))
