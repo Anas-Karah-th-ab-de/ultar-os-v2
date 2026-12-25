@@ -143,22 +143,26 @@ fn soon(f: impl Fn() -> bool) -> bool {
     true
 }
 
-fn client(ip: &str, port: &str) -> u32 {
+/// The file of the tunnel to the other side.
+fn conf(ip: &str, port: &str) -> String {
     use base64::Engine;
     let text = |k: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(k);
-    let conf = format!(
+    format!(
         "[Interface]\nPrivateKey = {}\nAddress = 10.9.0.2/32, fd00:9::2/128\nDNS = 10.9.0.1, fd00:9::1\n\
          [Peer]\nPublicKey = {}\n\
          Endpoint = {ip}:{port}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 5\n",
         text(CLIENT),
         text(public(SERVER))
-    );
+    )
+}
+
+fn client(ip: &str, port: &str) -> u32 {
     let mut c = Checks(0);
     let state = PathBuf::from("/tmp/vpnprobe");
     let mut s = VpnService::new("/".into(), state);
     c.check(s.state().available, "the VPN is available");
     c.check(
-        s.import("probe", &conf) == ImportOutcome::Done,
+        s.import("probe", &conf(ip, port)) == ImportOutcome::Done,
         "a tunnel from a .conf file",
     );
     // the lease of the card

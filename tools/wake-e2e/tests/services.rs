@@ -14,7 +14,7 @@ use ultar_bus::messages::mesh::{
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::{Usage, VolumesState};
-use ultar_bus::{Client, Topic};
+use ultar_bus::{Client, Topic, TypedSubscription};
 use ultar_svckit::testkit::{free_port, wait_until};
 
 /// The mesh with one paired device that has `rights` here.
@@ -214,6 +214,31 @@ fn mounts(root: &Path, list: &[(&str, &str, bool)]) {
     std::fs::write(root.join("proc/mounts"), table).unwrap();
 }
 
+/// Somebody signs in (while the client lives).
+fn amal_signs_in(world: &World) -> Client {
+    let sessions = world.client("system.sessiond");
+    let session = SessionState {
+        user: Some("amal".into()),
+        signed_in: vec!["amal".into()],
+    };
+    sessions.publish(&session).unwrap();
+    sessions
+}
+
+/// Waits until the drives shown are those of `list` (their names, whether they can be pulled out).
+fn shown(states: &TypedSubscription<VolumesState>, list: &[(&str, bool)]) {
+    let list: Vec<_> = list.iter().map(|(n, p)| ((*n).to_owned(), *p)).collect();
+    let mut last = Vec::new();
+    let end = std::time::Instant::now() + WAIT;
+    while last != list && std::time::Instant::now() < end {
+        if let Ok(state) = states.recv_timeout(Duration::from_millis(200)) {
+            let shown = state.mounted.iter().map(|m| (m.name.clone(), m.plugged));
+            last = shown.collect();
+        }
+    }
+    assert_eq!(last, list);
+}
+
 #[test]
 fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     let others = [
@@ -245,25 +270,9 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     world.memory(world.started(1));
     world.rests(1);
     // somebody signs in: the disk is shown to them
-    let session = SessionState {
-        user: Some("amal".into()),
-        signed_in: vec!["amal".into()],
-    };
-    let sessions = world.client("system.sessiond");
-    sessions.publish(&session).unwrap();
+    let _sessions = amal_signs_in(&world);
     let states = shell.subscribe::<VolumesState>().unwrap();
-    let shows = |list: &[(&str, bool)]| {
-        let list: Vec<_> = list.iter().map(|(n, p)| ((*n).to_owned(), *p)).collect();
-        let mut last = Vec::new();
-        let end = std::time::Instant::now() + WAIT;
-        while last != list && std::time::Instant::now() < end {
-            if let Ok(state) = states.recv_timeout(Duration::from_millis(200)) {
-                let shown = state.mounted.iter().map(|m| (m.name.clone(), m.plugged));
-                last = shown.collect();
-            }
-        }
-        assert_eq!(last, list);
-    };
+    let shows = |list: &[(&str, bool)]| shown(&states, list);
     shows(&[("nvme0-2048", false)]);
     let count = world.lines("start").len();
     assert!(count >= 2, "{:#?}", world.journal());
