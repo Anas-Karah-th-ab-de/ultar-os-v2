@@ -194,6 +194,8 @@ for CORES in ${PLATTEN_KERNE:-1 2}; do
   # (with two processors the other one makes the put-off call: the first request may be answered)
   [ "$CORES" = 1 ] && want "$LOG.$RUN" 2 "Fehler: treiberprozess antwortet nicht"
   [ "$CORES" = 1 ] || want "$LOG.$RUN" 2 "Fehler: treiberprozess antwortet nicht"
+  n=$(sed -n '/BEREIT (haengt)/,$p' "$LOG.$RUN" | grep -ac "ohne antwort" || true)
+  if [ "$n" = 1 ]; then echo "ok    platten-treiber $RUN: a driver that hangs costs its time once"; else echo "FAIL  platten-treiber $RUN: a driver that hangs costs its time $n times"; fail=1; fi
   if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
 done
 # counter-check: without VT-d the kernel cannot isolate the disk and keeps its own driver although

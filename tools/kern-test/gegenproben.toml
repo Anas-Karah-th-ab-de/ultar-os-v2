@@ -334,7 +334,7 @@ fehler = "a driver process that does not answer costs its time for every request
 datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
 alt = 's.stuck.store(true, Ordering::Release);'
 neu = 's.stuck.store(false, Ordering::Release);'
-rot = 'FAIL  platten-treiber regelbruch-smp2: Fehler'
+rot = 'FAIL  platten-treiber regelbruch-smp2: a driver that hangs costs its time'
 
 [[probe]]
 tor = ["TREIBER-RECOVERY"]
