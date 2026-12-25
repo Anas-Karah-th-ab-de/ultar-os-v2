@@ -1,6 +1,7 @@
 //! Reading nl80211 answers and events (hostile-safe: missing or short
 //! attributes make the item absent, never a panic).
 
+use super::host::cmd as host;
 use super::{attr, cmd, Bss, WifiEvent, WifiInterface, IFTYPE_STATION};
 use crate::attr::{find, get_mac, get_string, get_u16, get_u32};
 use crate::genl::split;
@@ -82,6 +83,18 @@ pub fn parse_event(payload: &[u8]) -> Option<WifiEvent> {
                 .filter(|f| f.len() <= MAX_IES)?
                 .to_vec(),
         },
+        host::FRAME => WifiEvent::Heard {
+            ifindex,
+            frame: find(a, attr::FRAME)
+                .filter(|f| f.len() <= MAX_IES)?
+                .to_vec(),
+        },
+        host::UNEXPECTED_FRAME => WifiEvent::Stray {
+            ifindex,
+            from: get_mac(a, attr::MAC)?,
+        },
+        // (the kernel ended the network by itself)
+        host::STOP_AP => WifiEvent::Disconnected { ifindex, reason: 0 },
         cmd::CONTROL_PORT_FRAME => {
             if get_u16(a, attr::CONTROL_PORT_ETHERTYPE) != Some(super::ETH_P_PAE) {
                 return None;
@@ -198,6 +211,21 @@ mod tests {
                 .u16(attr::CONTROL_PORT_ETHERTYPE, 0x0800)),
             None
         );
+        assert_eq!(
+            e(host::FRAME, |b| b.attr(attr::FRAME, &[0x40; 30])),
+            Some(WifiEvent::Heard {
+                ifindex: 4,
+                frame: vec![0x40; 30]
+            })
+        );
+        assert_eq!(
+            e(host::UNEXPECTED_FRAME, |b| b.attr(attr::MAC, &[2; 6])),
+            Some(WifiEvent::Stray {
+                ifindex: 4,
+                from: [2; 6]
+            })
+        );
+        assert_eq!(e(host::FRAME, |b| b), None);
         assert_eq!(e(99, |b| b), None);
         assert_eq!(parse_event(&[1, 2]), None);
     }

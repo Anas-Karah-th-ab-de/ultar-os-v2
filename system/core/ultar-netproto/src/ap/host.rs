@@ -40,6 +40,8 @@ mod status {
 pub mod reason {
     /// The access point goes away.
     pub const LEAVING: u16 = 3;
+    /// Nothing came from the station for a long time.
+    pub const SILENT: u16 = 4;
     /// It has not authenticated.
     pub const UNAUTHENTICATED: u16 = 6;
     /// It has not associated.
@@ -422,8 +424,8 @@ impl Host {
         acts
     }
 
-    /// The station is sent away.
-    fn away(&mut self, mac: Mac, reason: u16, now: u64) -> Vec<Act> {
+    /// The station is sent away, with one of [`reason`].
+    pub fn away(&mut self, mac: Mac, reason: u16, now: u64) -> Vec<Act> {
         let guarded = !self.believes(&mac, false);
         let frame = self.network.deauth(mac, reason);
         let mut acts = vec![Act::Frame {
@@ -555,9 +557,18 @@ impl Host {
         (acts, at)
     }
 
-    /// The end: everybody is told.
+    /// The end: everybody is told – a station with protected management frames under its own key,
+    /// as it does not listen to anybody without.
     pub fn end(&self) -> Vec<Act> {
-        vec![self.frame(self.network.deauth(EVERYBODY, reason::LEAVING))]
+        let guarded = self.guests.keys().filter(|m| !self.believes(m, false));
+        let mut acts: Vec<Act> = guarded
+            .map(|m| Act::Frame {
+                frame: self.network.deauth(*m, reason::LEAVING),
+                protected: true,
+            })
+            .collect();
+        acts.push(self.frame(self.network.deauth(EVERYBODY, reason::LEAVING)));
+        acts
     }
 }
 

@@ -13,6 +13,7 @@ pub mod core;
 pub mod driver;
 mod flags;
 mod handshake;
+pub mod host;
 mod join;
 mod link;
 mod sae_join;
