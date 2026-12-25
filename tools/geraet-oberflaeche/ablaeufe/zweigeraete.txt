@@ -342,7 +342,7 @@ klick Zurück zum Verbund
 warte Anrufe :: 20
 neu
 ziel a
-root! uinit stop call
+root uinit stop call
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 60 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
@@ -353,8 +353,8 @@ warte Im Gespräch mit Samer :: 20
 da Der Ton läuft über Arbeitsplatz
 pause 5
 foto b-gespraech
-# (rechts neben „Stumm“ steht „Auflegen“, neben „Annehmen“ steht „Ablehnen“)
-klick =Stumm @103,0
+# („Auflegen“ steht unter dieser Zeile, „Ablehnen“ rechts neben „Annehmen“)
+klick Der Ton läuft über Arbeitsplatz @52,38
 weg Im Gespräch mit Samer :: 20
 ziel a
 # (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
