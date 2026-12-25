@@ -48,6 +48,11 @@ pub fn display_key(code: u32) -> Option<&'static str> {
         SETTINGS_UNAVAILABLE => "app.settings.error.display.settings_unavailable",
         NOT_PENDING => "app.settings.error.display.not_pending",
         NO_COMPOSITOR => "app.settings.error.display.no_compositor",
+        NO_PROFILE => "app.settings.error.display.no_profile",
+        PROFILE_KIND => "app.settings.error.display.profile_kind",
+        TOO_MANY_PROFILES => "app.settings.error.display.too_many_profiles",
+        UNKNOWN_PROFILE => "app.settings.error.display.unknown_profile",
+        STORAGE => "app.settings.error.display.storage",
         _ => return None,
     })
 }

@@ -6,7 +6,8 @@
 //! * What was set is sent once – when the display comes and when the setting changes. A monitor whose
 //!   own buttons are used, or that rounds to steps of its own, is not argued with.
 //! * Without a profile and without night light nothing is worked on: the compositor shows pictures
-//!   as they are.
+//!   as they are. It is told so once for each display – it may still have the colours an earlier
+//!   run of this service gave it.
 
 use crate::colour::{warmth, Shows};
 use crate::core::{Core, Ports};
@@ -162,7 +163,7 @@ impl Pictures {
         };
         let plain = want.profile.is_empty() && kelvin == DAYLIGHT;
         let told = &mut self.told.entry(c.details.id).or_default().colours;
-        if told.as_ref().map_or(plain, |t| *t == want) {
+        if told.as_ref() == Some(&want) {
             return;
         }
         let map = match plain {

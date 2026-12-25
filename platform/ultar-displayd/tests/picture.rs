@@ -115,11 +115,17 @@ fn a_profile_comes_is_used_stays_over_a_restart_and_goes() {
     rig.wait_for("coloured", |s| s.coloured == [1]);
     // the service ends: the compositor keeps the colours, the profile is still there after
     drop(d);
-    let _d = rig.start_displayd();
+    let d = rig.start_displayd();
     monitor(&app, |o| o.profiles.contains(&id));
     set(&app, &key, SettingValue::Text(PROFILE_OWN.into()));
     rig.wait_for("its own data", |s| s.coloured == [1]);
+    // what an earlier run left in the compositor goes with the setting
+    drop(d);
+    set(&app, &key, SettingValue::Text(String::new()));
+    let _d = rig.start_displayd();
+    rig.wait_for("nothing left over", |s| s.coloured.is_empty());
     set(&app, &key, SettingValue::Text(id.clone()));
+    rig.wait_for("coloured again", |s| s.coloured == [1]);
     app.call(&RemoveProfile { id: id.clone() }, WAIT).unwrap();
     rig.wait_for("plain again", |s| s.coloured.is_empty());
     monitor(&app, |o| o.profiles == [PROFILE_OWN]);

@@ -73,6 +73,13 @@ impl Bench {
         told.collect()
     }
 
+    /// The same without the greeting of a display that comes: its pictures go out as they are.
+    fn news(&mut self) -> Vec<Told> {
+        let mut told = self.settle();
+        told.retain(|t| *t != Told::Colours(0, None));
+        told
+    }
+
     /// The person changes a setting.
     fn change(&mut self, key: &str, value: SettingValue) {
         (self.rig.settings.values.borrow_mut()).insert(key.into(), value.clone());
@@ -95,51 +102,51 @@ fn text(t: &str) -> SettingValue {
 #[test]
 fn a_brightness_nobody_set_is_the_displays_own() {
     let mut b = Bench::new(&[]);
-    assert_eq!(b.settle(), [], "the display keeps what it has");
+    assert_eq!(b.news(), [], "the display keeps what it has");
     assert_eq!(b.value(BRIGHTNESS), int(30), "and the slider stands there");
-    assert_eq!(b.settle(), []);
+    assert_eq!(b.news(), []);
     // the slider moves
     b.change(BRIGHTNESS, int(65));
-    assert_eq!(b.settle(), [Told::Brightness(0, 650)]);
-    assert_eq!(b.settle(), []);
+    assert_eq!(b.news(), [Told::Brightness(0, 650)]);
+    assert_eq!(b.news(), []);
 }
 
 #[test]
 fn a_brightness_that_was_set_is_told_once_and_not_argued_about() {
     let mut b = Bench::new(&[(BRIGHTNESS, int(50))]);
-    assert_eq!(b.settle(), [Told::Brightness(0, 500)]);
+    assert_eq!(b.news(), [Told::Brightness(0, 500)]);
     // the monitor rounds, and later somebody turns its own wheel
     for says in [480, 500, 900] {
         b.plug(Some(says));
-        assert_eq!(b.settle(), [], "{says}");
+        assert_eq!(b.news(), [], "{says}");
     }
     // it leaves and comes back with something else
     b.core.on_removed(OutputId(0));
-    assert_eq!(b.settle(), []);
+    assert_eq!(b.news(), []);
     b.plug(Some(900));
-    assert_eq!(b.settle(), [Told::Brightness(0, 500)]);
+    assert_eq!(b.news(), [Told::Brightness(0, 500)]);
     // it comes with just that
     b.core.on_removed(OutputId(0));
-    b.settle();
+    b.news();
     b.plug(Some(500));
-    assert_eq!(b.settle(), []);
+    assert_eq!(b.news(), []);
 }
 
 #[test]
 fn a_display_that_answers_late_or_has_no_brightness() {
     let mut b = Bench::new(&[(BRIGHTNESS, int(50))]);
     b.plug(None);
-    assert_eq!(b.settle(), []);
+    assert_eq!(b.news(), []);
     b.change(BRIGHTNESS, int(40));
-    assert_eq!(b.settle(), [], "nothing to set it with");
+    assert_eq!(b.news(), [], "nothing to set it with");
     b.plug(Some(300));
-    assert_eq!(b.settle(), [Told::Brightness(0, 400)]);
+    assert_eq!(b.news(), [Told::Brightness(0, 400)]);
 }
 
 #[test]
 fn a_profile_is_used_when_named_and_gone_when_removed() {
     let mut b = Bench::new(&[(BRIGHTNESS, int(30))]);
-    assert_eq!(b.settle(), [], "automatic: pictures as they are");
+    assert_eq!(b.settle(), [Told::Colours(0, None)], "pictures as they are");
     let data = plain().build();
     let id = service::add_profile(&mut b.core, &mut b.pictures, &AddProfile { data })
         .unwrap()
@@ -193,7 +200,7 @@ fn the_night_light_warms_every_display_and_looks_again_in_time() {
     ]);
     b.pictures
         .take("datetime.timezone.name", &text("Europe/Berlin"));
-    assert_eq!(b.settle(), [], "it is noon");
+    assert_eq!(b.settle(), [Told::Colours(0, None)], "it is noon");
     let next = b.pictures.next_deadline().expect("waits for the evening");
     assert!(next <= 1_000 + 15 * 60 * 1000, "{next}");
     b.now = EVENING;
