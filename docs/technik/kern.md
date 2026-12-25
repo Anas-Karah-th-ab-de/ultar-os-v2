@@ -73,6 +73,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   neue Dateien, die der Dienst für fremde Programme in `linux.new` auspackt (Recht `late_files`, `ofile/late.rs`, seit 25.12.2026): Sie stehen
   nur im Journal, in der Reihenfolge ihrer Entstehung. Vor dem Umbenennen holt der Dienst alles mit `syncfs` auf die Platte; lehnt sie etwas
   ab, wird der Bereich nicht eingebaut. Prüfung: Tor AUSPACKEN, `fdtest datei`.
+- **Ein Abschluss des Journals** kostet zwei Flushes, vor und nach dem Abschlussblock, seit 25.12.2026 auch auf `/data` mit Prüfsumme je Block
+  (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
+  sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
+  nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
