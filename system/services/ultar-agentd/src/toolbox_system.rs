@@ -24,6 +24,7 @@ use ultar_bus::messages::volumes::{
     DriveKind, Eject, EjectOutcome, Mounted, Space, Usage, VolumesState, INTERNAL,
 };
 use ultar_bus::{Message, Topic};
+use ultar_i18n::{Lang, Translator};
 
 /// Panels whose settings the person confirms before the helper changes them.
 pub const SENSITIVE_PANELS: [&str; 9] = [
@@ -230,17 +231,17 @@ impl BusTools<'_> {
     }
 
     pub(crate) fn sound_status(&self) -> Outcome {
+        // (the model is told in English, as with every tool)
+        let english = Translator::new(Lang::En);
         match self.retained::<AudioState>() {
-            Some(a) if a.present => done(
-                true,
-                &format!(
-                    "volume {}, muted {}, output {}",
-                    a.volume_percent,
-                    a.muted,
-                    a.output
-                        .text(&ultar_i18n::Translator::new(ultar_i18n::Lang::En))
-                ),
-            ),
+            Some(a) if a.present => {
+                let output = a.output.text(&english);
+                let told = format!(
+                    "volume {}, muted {}, output {output}",
+                    a.volume_percent, a.muted
+                );
+                done(true, &told)
+            }
             Some(_) => done(true, "this device has no sound output"),
             None => done(false, "the sound state is not reachable"),
         }
