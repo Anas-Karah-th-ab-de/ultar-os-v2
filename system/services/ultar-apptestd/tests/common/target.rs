@@ -133,8 +133,9 @@ fn serve(mut stream: TcpStream, kind: &Kind, asked: &Mutex<Vec<String>>) {
         return;
     }
     if *kind == Kind::Mute {
-        let _ = stream.read(&mut [0u8; 4096]);
-        std::thread::sleep(Duration::from_secs(1));
+        // the connection stays, until the other side gives up
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+        while stream.read(&mut [0u8; 64]).is_ok_and(|n| n > 0) {}
         return;
     }
     speak(&mut stream, kind, asked);
