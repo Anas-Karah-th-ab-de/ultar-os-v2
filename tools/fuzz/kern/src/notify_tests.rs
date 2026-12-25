@@ -184,6 +184,20 @@ fn a_removed_file_is_watched_until_its_last_close() {
 }
 
 #[test]
+fn a_removed_file_is_heard_whether_its_folder_is_watched_or_not() {
+    const EXCL_UNLINK: u32 = 0x0400_0000;
+    let mut w = watching(&["/a/x"], CHANGES);
+    assert!(w.removed("/a/x", false, true));
+    assert!(!w.moved("/a/x", KEY, |_| true));
+    assert!(w.tell_gone("/a/x", KEY, MODIFY));
+    // a folder that does not want to hear of files without a name
+    assert_eq!(w.add("/a", CHANGES | EXCL_UNLINK), Ok(2));
+    assert!(w.tell_gone("/a/x", KEY, CLOSE_WRITE) && w.over(KEY));
+    let want = [ATTRIB, MODIFY, CLOSE_WRITE, DELETE_SELF, IGNORED];
+    assert_eq!(all(&mut w), want.map(|m| ev(1, m, "")));
+}
+
+#[test]
 fn nobody_has_it_open_and_its_end_is_told_at_once() {
     let mut w = watching(&["/a", "/a/d"], CHANGES);
     // (a folder has no count of names to tell of; its own folder hears last)

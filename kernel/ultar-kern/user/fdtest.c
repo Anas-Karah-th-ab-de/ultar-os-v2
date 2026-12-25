@@ -55,7 +55,7 @@
 // Ultar: drop rights (the right FILE_ADMIN passes every file check, whatever the user); unknown to Linux
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 
-static int failures;
+int failures;
 
 void check(int ok, const char *what) {
     printf("%s %s\n", ok ? "ok    " : "FEHLER", what);

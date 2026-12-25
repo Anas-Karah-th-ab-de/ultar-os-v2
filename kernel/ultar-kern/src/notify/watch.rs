@@ -232,7 +232,8 @@ impl Watches {
     pub fn tell_gone(&mut self, last: &str, key: &str, event: u32) -> bool {
         let folder = self.at.get(split(last).0).and_then(|wd| self.by.get(wd));
         let named = folder.is_some_and(|w| w.mask & EXCL_UNLINK == 0);
-        named && self.folder(last, event, 0) | self.itself(key, event)
+        let news = named && self.folder(last, event, 0);
+        self.itself(key, event) | news
     }
 
     /// Only the folder hears it: `path` was made there.

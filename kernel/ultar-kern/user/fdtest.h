@@ -1,5 +1,6 @@
 // fdtest: what its parts share.
 #pragma once
+extern int failures; // of the checks so far
 void check(int ok, const char *what);
 void senders(void);
 void files(const char *dir);

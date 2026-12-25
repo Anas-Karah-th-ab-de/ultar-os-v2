@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +20,7 @@
 #include <sys/epoll.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -34,7 +36,8 @@
 #define WORKERS 4
 #define ROUNDS 200
 
-static int ino; // the instance of the part that runs
+static int ino;   // the instance of the part that runs
+static int links; // symbolic links can be made here (the Ultar kernel: on a tmpfs, and in an app's own data on a disk)
 
 static const char *name_of(uint32_t mask) {
     static const struct {
@@ -101,12 +104,12 @@ static void in_a_folder(void) {
     char b[4];
     ok = read(f, b, 4) == 4 && close(f) == 0;
     hears("", "inotify: who only reads changes nothing");
-    ok = ok && rename("a", "b") == 0 && link("b", "c") == 0 && symlink("b", "l") == 0;
-    hears(ok ? "1 FROM a #1, 1 TO b #1, 1 CREATE c, 1 CREATE l" : "-", "inotify: renamed, a second name, a symbolic link");
+    ok = ok && rename("a", "b") == 0 && link("b", "c") == 0 && (!links || symlink("b", "l") == 0);
+    hears(!ok ? "-" : links ? "1 FROM a #1, 1 TO b #1, 1 CREATE c, 1 CREATE l" : "1 FROM a #1, 1 TO b #1, 1 CREATE c", links ? "inotify: renamed, a second name, a symbolic link" : "inotify: renamed, a second name");
     ok = mkdir("d", 0755) == 0 && rename("b", "d/b") == 0 && rename("d/b", "e") == 0 && rename("d", "g") == 0;
     hears(ok ? "1 CREATE/ d, 1 FROM b #1, 1 TO e #2, 1 FROM/ d #3, 1 TO/ g #3" : "-", "inotify: a folder; out of the watched one and in again; the folder renamed");
-    ok = unlink("e") == 0 && unlink("c") == 0 && unlink("l") == 0 && rmdir("g") == 0;
-    hears(ok ? "1 DELETE e, 1 DELETE c, 1 DELETE l, 1 DELETE/ g" : "-", "inotify: removed");
+    ok = unlink("e") == 0 && unlink("c") == 0 && (!links || unlink("l") == 0) && rmdir("g") == 0;
+    hears(!ok ? "-" : links ? "1 DELETE e, 1 DELETE c, 1 DELETE l, 1 DELETE/ g" : "1 DELETE e, 1 DELETE c, 1 DELETE/ g", "inotify: removed");
     struct sockaddr_un at = {AF_UNIX, "sock"};
     int s = socket(AF_UNIX, SOCK_STREAM, 0);
     ok = bind(s, (void *)&at, sizeof at) == 0 && unlink("sock") == 0 && close(s) == 0;
@@ -184,7 +187,6 @@ static void who_reads(void) {
 static void masks(void) {
     start();
     close(file("a", O_WRONLY));
-    if (symlink("a", "l") != 0) check(0, "inotify: a symbolic link to try");
     int one = inotify_add_watch(ino, ".", IN_CREATE | IN_ONESHOT);
     close(file("b", O_WRONLY)), close(file("c", O_WRONLY));
     hears(one == 1 ? "1 CREATE b, 1 IGNORED" : "-", "inotify: IN_ONESHOT ends after one event");
@@ -196,19 +198,59 @@ static void masks(void) {
     hears(same == 2 ? "2 DELETE c" : "-", "inotify: without it the new mask counts alone");
     check(inotify_add_watch(ino, ".", IN_CREATE | IN_MASK_CREATE) == -1 && errno == EEXIST, "inotify: IN_MASK_CREATE does not change one that is there (EEXIST)");
     check(inotify_add_watch(ino, "a", IN_MODIFY | IN_ONLYDIR) == -1 && errno == ENOTDIR, "inotify: IN_ONLYDIR on a file: ENOTDIR");
-    int link = inotify_add_watch(ino, "l", IN_DELETE_SELF | IN_DONT_FOLLOW), target = inotify_add_watch(ino, "l", IN_DELETE_SELF | IN_ATTRIB), file_a = inotify_add_watch(ino, "a", IN_DELETE_SELF | IN_MASK_ADD);
-    check(link == 3 && target == 4 && file_a == 4, "inotify: IN_DONT_FOLLOW watches the link, else it is what it leads to");
-    unlink("l");
-    hears("3 DELETE_SELF, 3 IGNORED, 2 DELETE l", "inotify: the link is removed, the file stays");
-    int f = open("a", O_WRONLY), gone = inotify_add_watch(ino, ".", IN_MODIFY | IN_EXCL_UNLINK);
+    int f = open("a", O_WRONLY), itself = inotify_add_watch(ino, "a", IN_DELETE_SELF | IN_ATTRIB), dir = inotify_add_watch(ino, ".", IN_MODIFY);
     unlink("a");
-    hears(gone == 2 ? "4 ATTRIB" : "-", "inotify: an open file without a name");
+    hears(itself == 3 && dir == 2 ? "3 ATTRIB" : "-", "inotify: an open file without a name");
     int ok = write(f, "x", 1) == 1;
-    hears(ok ? "" : "-", "inotify: IN_EXCL_UNLINK: the folder hears of it no more");
+    hears(ok ? "2 MODIFY a" : "-", "inotify: its folder hears of it under the name it had");
+    ok = inotify_add_watch(ino, ".", IN_MODIFY | IN_EXCL_UNLINK) == 2 && write(f, "x", 1) == 1;
+    hears(ok ? "" : "-", "inotify: with IN_EXCL_UNLINK no more");
     close(f);
-    hears("4 DELETE_SELF, 4 IGNORED", "inotify: until it is closed");
+    hears("3 DELETE_SELF, 3 IGNORED", "inotify: until it is closed");
     unlink("b"), unlink("c");
     close(ino);
+}
+
+static void through_a_link(void) {
+    start();
+    close(file("a", O_WRONLY));
+    int ok = symlink("a", "l") == 0 && inotify_add_watch(ino, ".", IN_DELETE) == 1;
+    int link = inotify_add_watch(ino, "l", IN_DELETE_SELF | IN_DONT_FOLLOW), target = inotify_add_watch(ino, "l", IN_DELETE_SELF | IN_ATTRIB), same = inotify_add_watch(ino, "a", IN_DELETE_SELF | IN_MASK_ADD);
+    check(ok && link == 2 && target == 3 && same == 3, "inotify: IN_DONT_FOLLOW watches a symbolic link, else it is what it leads to");
+    unlink("l");
+    hears("2 DELETE_SELF, 2 IGNORED, 1 DELETE l", "inotify: the link is removed, the file stays");
+    unlink("a");
+    hears("3 ATTRIB, 3 DELETE_SELF, 3 IGNORED, 1 DELETE a", "inotify: then the file");
+    close(ino);
+}
+
+// what depends on the file system, on the one of the working directory
+static void changes(void) {
+    links = symlink("nowhere", "l") == 0 && unlink("l") == 0;
+    in_a_folder();
+    one_file();
+    folders_that_move();
+    masks();
+    if (links) through_a_link();
+}
+
+// the same on a tmpfs of a mount namespace of its own
+static void on_a_tmpfs(void) {
+    int st = -1;
+    pid_t c = mkdir("t", 0755) == 0 ? fork() : -1;
+    if (c == 0) {
+        if (unshare(CLONE_NEWNS) != 0) _exit(100);
+        // Linux: keep the mount out of the namespace this one was copied from
+        mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL);
+        if (mount("tmpfs", "t", "tmpfs", 0, NULL) != 0 || chdir("t") != 0) _exit(101);
+        int before = failures;
+        changes();
+        _exit(!links ? 102 : failures != before);
+    }
+    waitpid(c, &st, 0);
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 100) printf("skip   inotify: no mount namespace of its own can be made here\n");
+    else check(WIFEXITED(st) && WEXITSTATUS(st) == 0, "inotify: all of that on a tmpfs, too, with symbolic links");
+    rmdir("t");
 }
 
 static void errors(void) {
@@ -391,11 +433,9 @@ void watched(const char *dir) {
         check(0, "inotify: a folder of its own");
         return;
     }
-    in_a_folder();
-    one_file();
-    folders_that_move();
+    changes();
+    on_a_tmpfs();
     who_reads();
-    masks();
     errors();
     not_allowed();
     reading();
