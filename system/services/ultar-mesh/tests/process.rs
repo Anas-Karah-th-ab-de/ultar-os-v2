@@ -544,6 +544,7 @@ fn a_neighbour_with_ever_new_names_does_not_flood_the_bus() {
             kind: "desktop".to_owned(),
             caps: Vec::new(),
             apps: Vec::new(),
+            paired: None,
         }));
     }
     let (mut seen, mut last) = (0, String::new());
