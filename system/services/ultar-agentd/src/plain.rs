@@ -100,6 +100,7 @@ pub fn said(tool: &str, told: &str) -> Option<Text> {
         "sound_status" => sound(told),
         "recall" => lines(told, NOTES_HEAD, "agent.tells.notes"),
         "tasks" => lines(told, TASKS_HEAD, "agent.tells.tasks"),
+        "updates" => update(told),
         _ => None,
     }
 }
@@ -116,6 +117,21 @@ fn battery(told: &str) -> Option<Text> {
         _ => "agent.tells.battery",
     };
     Some(text(key, vec![percent.to_string()]))
+}
+
+/// Which version runs and whether a newer one is known (`toolbox_update::sentence`).
+fn update(told: &str) -> Option<Text> {
+    let (running, state) = told.strip_prefix("running version ")?.split_once(": ")?;
+    let version = running.split(" (").next()?.to_owned();
+    let key = if state.starts_with("no newer release") {
+        "agent.tells.update_none"
+    } else if state.starts_with("a newer release is installed") {
+        "agent.tells.update_restart"
+    } else {
+        let known = state.starts_with("a newer release") || state.starts_with("the download");
+        known.then_some("agent.tells.update_new")?
+    };
+    Some(text(key, vec![version]))
 }
 
 fn sound(told: &str) -> Option<Text> {
