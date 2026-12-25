@@ -89,6 +89,7 @@ mobile.status = الإعدادات السريعة
 mobile.voice = بحث صوتي
 mobile.signin.back = رجوع
 mobile.signin.caps = مفتاح الأحرف الكبيرة مفعّل
+mobile.signin.enter = تسجيل الدخول
 mobile.signin.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 mobile.signin.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 mobile.signin.no_user = لا يوجد مستخدم على هذا الجهاز.

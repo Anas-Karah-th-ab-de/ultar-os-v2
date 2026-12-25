@@ -81,6 +81,7 @@ mobile.status = Quick settings
 mobile.voice = Voice search
 mobile.signin.back = Back
 mobile.signin.caps = Caps Lock is on
+mobile.signin.enter = Sign in
 mobile.signin.files = This person’s files could not be made ready. Restart the device, then sign in again.
 mobile.signin.no_service = The sign-in service does not answer. Try again.
 mobile.signin.no_user = There is no user on this device.
