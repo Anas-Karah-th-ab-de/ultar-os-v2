@@ -787,7 +787,14 @@ exit code stays 0, so the launcher (`after = [..., "ident"]`) is never held back
 the secret once when it opens (`launcher.toml [paths] ident_secret`); without a usable one apps start
 without `ULTAR_APP_DEVICE_ID` and the log says `launcher.ident_secret reason=…`.
 
-**Evidence (2026-12-24).** @@BELEG@@
+**Evidence (2026-12-24/25).** Linux: `cargo test -p ultar-ident` (36), `-p ultar-fertigung` (3), the loader's reading of the TPM key
+against swtpm (3), `tools/fertigung/test-fertigung.sh` (37 checks: ceremony, line, device, buyer; foreign root, foreign line, number
+outside the range, expired line, changed book, copied certificate refused). QEMU/KVM with swtpm: gate `IDENT-TPM`
+(`tools/kern-test/ident-tpm.sh`), 21 checks over nine starts of one data disk in two machines, on a computer with QEMU 11.0.3 (commit
+26ef44549). Its first run found a loss: after a hard stop right behind the first start the renamed secret was gone and the device had
+another code – files and their folders are stored now before the step ends (`durable.rs`). Counter-checks: a certificate copied to
+another machine and a plain secret beside the sealed one are seen as such by the gate; a fault for it stands in `gegenproben.toml`.
+Not run: a real TPM (`tools/fertigung/geraet-ablesen.sh` reads one), a device made by KM.
 
 **Not built.** The secret in a TrustZone (phones: no such device yet); the device key of §3 stays in its file key store;
 binding of the device code to the device key of §3 (two names for one device, on purpose: the code survives sign-out
