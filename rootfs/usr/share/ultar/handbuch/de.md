@@ -109,13 +109,15 @@ Bei gesperrtem Bildschirm wirkt keines davon.
 > Ziel: Bildschirmfotos eines Ausschnitts.
 
 ## windows · Fenster bedienen
-<!-- such: fenster, maximieren, minimieren, schließen, verschieben, andocken, titelleiste, vollbild, fenster weg -->
+<!-- such: fenster, maximieren, minimieren, schließen, verschieben, andocken, titelleiste, vollbild, fenster weg, finger, touchbildschirm, berühren, blättern -->
 
 Jedes Fenster hat oben eine Titelleiste mit Minimieren, Maximieren und Schließen. Doppelklick auf die Titelleiste maximiert oder stellt wieder her. Alt+F4 schließt das Fenster; hat die App ungespeicherte Änderungen, fragt sie vorher.
 
 Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine Ecke); das gleiche geht mit Super+Pfeiltaste. Ein minimiertes Fenster holst du mit Alt+Tab, über die Übersicht (Super+Tab) oder mit Super+Umschalt+M zurück. Das Andocken am Rand schaltest du unter Einstellungen › Fenster und Arbeitsflächen ab.
 
 Ein Rechtsklick auf die Titelleiste oder Alt+Leertaste öffnet das Menü des Fensters. „Verschieben“ und „Größe ändern“ gehen darin mit den Pfeiltasten (Enter bestätigt, Esc stellt den alten Platz wieder her). „Immer im Vordergrund“ hält das Fenster über den anderen. Außerdem legst du es dort auf eine andere Arbeitsfläche, auf alle oder auf einen anderen Bildschirm.
+
+Mit dem Finger, auf Handy und Touchbildschirm: Tippen ist ein Klick, und der Inhalt geht mit dem Finger mit. Text markierst du, indem du den Finger kurz liegen lässt und dann ziehst; auf einer Webseite öffnet der liegende Finger das Menü.
 
 ## quick-settings · Schnelleinstellungen, Benachrichtigungen und Kalender
 <!-- such: schnelleinstellungen, kacheln, mitteilungen, benachrichtigungen, nicht stören, kalender, termine, uhr, datum -->

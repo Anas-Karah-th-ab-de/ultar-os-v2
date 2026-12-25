@@ -94,7 +94,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     if let Some(why) = vpn.unavailable.filter(|_| !vpn.available) {
         let why = match why {
             VpnUnavailable::NoTun => "app.settings.net.vpn.no_tun",
-            VpnUnavailable::NoRight => "app.settings.net.vpn.no_right",
+            VpnUnavailable::NoRight => "app.settings.net.vpn.no_right", // physical: a right
         };
         let bar = InfoBar::new(Tone::Warning, k("app.settings.net.vpn.unavailable"));
         cx.ui.add(content, bar.message(k(why)))?;
@@ -110,7 +110,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .icon(IconId::Plus)
         .variant(ButtonVariant::Primary);
     let add = cx.act(header, add, Act::Net(NetAct::VpnImport))?;
-    cx.ui.set_disabled(add, vpn.profiles.len() >= MAX_PROFILES)?;
+    cx.ui
+        .set_disabled(add, vpn.profiles.len() >= MAX_PROFILES)?;
     if vpn.profiles.is_empty() {
         let none = Row::new(k("app.settings.net.vpn.none"));
         let none = none.sublabel(k("app.settings.net.vpn.none.sub"));

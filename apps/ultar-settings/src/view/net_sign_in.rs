@@ -110,7 +110,10 @@ pub(super) fn open(
 ) -> Result<(), UiError> {
     let s = &state.status.lines.more.sign_in;
     let title = k("app.settings.signin.title");
-    let id = ui.add(parent, Dialog::new(title).flex(Flex::column().gap(Space::S16)))?;
+    let id = ui.add(
+        parent,
+        Dialog::new(title).flex(Flex::column().gap(Space::S16)),
+    )?;
     view.dialog = Some(id);
     head(ui, id, s)?;
     let method = s.sign_in.method;

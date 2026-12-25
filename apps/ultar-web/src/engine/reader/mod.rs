@@ -448,10 +448,7 @@ impl WebEngine for ReaderEngine {
     }
     fn pointer(&mut self, tab: TabId, input: PointerInput) -> Result<(), EngineError> {
         match input {
-            PointerInput::Scroll { dy, .. } => {
-                let s = self.tab(tab)?.size.2;
-                self.scroll_by(tab, dy * STEP * s / 3.0)?;
-            }
+            PointerInput::Scroll { dy, .. } => self.scroll_by(tab, dy)?,
             PointerInput::Down { x, y, button: 1 } => self.tab(tab)?.pressed = Some((x, y)),
             PointerInput::Up { x, y, button: 1 } => {
                 let t = self.tab(tab)?;

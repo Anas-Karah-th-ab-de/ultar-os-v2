@@ -22,6 +22,7 @@ mod look;
 mod marks;
 mod outputs;
 mod picture;
+pub mod placed;
 mod places;
 mod remote;
 mod request;
@@ -33,9 +34,8 @@ mod tree;
 mod tree_codec;
 mod tree_roles;
 mod types;
-pub mod placed;
-pub mod window_menu;
 mod visual;
+pub mod window_menu;
 mod windows;
 
 pub use app_look::{AppLook, FONT_PERCENT, MAX_ACCENT, MAX_PACK_ID};

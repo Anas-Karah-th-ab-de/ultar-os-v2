@@ -99,7 +99,10 @@ fn a_network_gets_its_rule_and_the_automatic_one_takes_it_away() {
     };
     assert_eq!(rules(&world), [wanted.clone()]);
     let page = said(&mut app);
-    assert!(page.contains("Nur als Reserve") && page.contains("Fremden"), "{page}");
+    assert!(
+        page.contains("Nur als Reserve") && page.contains("Fremden"),
+        "{page}"
+    );
 
     (wanted.metric, wanted.domains) = (Some(20), vec!["firma.example".into(), "intern".into()]);
     rank_and_names(&mut app);
@@ -165,10 +168,7 @@ fn the_vpn_has_only_names_and_the_pages_are_translated_everywhere() {
         let mut app = tall(&world, lang, "network", 1500.0);
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
         shot(&mut app, &format!("ober-netz-{}", lang.code()));
-        for (page, name) in [
-            (SubPage::NetRules, "netzregeln"),
-            (SubPage::NetVpn, "vpn"),
-        ] {
+        for (page, name) in [(SubPage::NetRules, "netzregeln"), (SubPage::NetVpn, "vpn")] {
             let mut app = open(&world, lang, page);
             assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
             shot(&mut app, &format!("ober-{name}-{}", lang.code()));
@@ -179,13 +179,18 @@ fn the_vpn_has_only_names_and_the_pages_are_translated_everywhere() {
         let mut app = open(&world, lang, SubPage::NetRules);
         let last = 3;
         choose(&mut app, net(NetAct::RuleOf), last);
-        assert!(app.view.node(net(NetAct::Role)).is_none(), "the VPN goes over the others");
+        assert!(
+            app.view.node(net(NetAct::Role)).is_none(),
+            "the VPN goes over the others"
+        );
         press(&mut app, net(NetAct::More));
         assert_eq!(app.view.dialog_fields.len(), 1);
         shot(&mut app, &format!("ober-netznamen-{}", lang.code()));
         type_field(&mut app, 0, "firma.example");
         press(&mut app, Act::DialogOk);
-        let rule = rules(&world).into_iter().find(|r| r.network == NetworkId::Vpn);
+        let rule = rules(&world)
+            .into_iter()
+            .find(|r| r.network == NetworkId::Vpn);
         assert_eq!(rule.expect("a rule").domains, ["firma.example"]);
     }
 }
@@ -238,7 +243,11 @@ fn an_app_is_held_to_the_networks_chosen_for_it() {
     press(&mut app, Act::DialogOk);
     let home = NetworkId::Wifi("Zuhause".into());
     assert_eq!(app_rule(&world), Some(AppNetworks::Only(vec![home])));
-    assert!(said(&mut app).contains("Nur: WLAN „Zuhause“"), "{}", said(&mut app));
+    assert!(
+        said(&mut app).contains("Nur: WLAN „Zuhause“"),
+        "{}",
+        said(&mut app)
+    );
     shot(&mut app, "ober-apps-netze-de");
     choose(&mut app, select, 0);
     assert_eq!(app_rule(&world), None, "every network is no entry");
@@ -264,7 +273,7 @@ fn a_permission_is_switched_on_by_the_persons_answer_in_the_system_dialog() {
     assert!(!app.state.more.apps[0].permissions[1].1);
 
     let answer = |granted, next_start| {
-        world.borrow_mut().system.connect.rules.right = Some(AskRightReply {
+        world.borrow_mut().system.connect.rules.answer = Some(AskRightReply {
             granted,
             next_start,
         });
@@ -295,7 +304,11 @@ fn vpn(names: &[&str]) -> VpnState {
         available: true,
         profiles: names.iter().map(profile).collect(),
         active: names.first().map(|n| (*n).into()),
-        status: if names.is_empty() { VpnStatus::Off } else { VpnStatus::Up },
+        status: if names.is_empty() {
+            VpnStatus::Off
+        } else {
+            VpnStatus::Up
+        },
         ..VpnState::default()
     }
 }
@@ -334,7 +347,11 @@ fn a_tunnel_comes_from_its_file_and_goes_after_a_question() {
         chosen(&world, "Office.conf", conf);
         app.poll().unwrap();
     }
-    assert_eq!(names(&world), ["office", "office-2"], "the same name once more");
+    assert_eq!(
+        names(&world),
+        ["office", "office-2"],
+        "the same name once more"
+    );
     press(&mut app, net(NetAct::VpnImport));
     chosen(&world, "holiday.conf", b"\xff\xd8 a picture");
     app.poll().unwrap();

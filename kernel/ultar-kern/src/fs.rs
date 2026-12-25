@@ -1633,7 +1633,7 @@ pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> Result<(), i
             Ok(())
         }
         Some(Err(e)) => {
-            crate::kprintln!("[fs] {path}: {e} - Verknüpfung nicht angelegt");
+            crate::kprintln!("[fs] {path}: {e} - link not made");
             Err(ext4_errno(e))
         }
         None => Err(-EIO),

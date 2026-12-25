@@ -135,7 +135,10 @@ fn a_new_window_on_a_small_screen_shows_what_the_person_decides() {
         app.ui.set_size(ultar_ui::Size::new(768.0, 456.0)).unwrap();
         app.rebuild().unwrap();
         app.ui.layout();
-        shot(&mut app, &format!("files-foreign-small-{lang:?}").to_lowercase());
+        shot(
+            &mut app,
+            &format!("files-foreign-small-{lang:?}").to_lowercase(),
+        );
         let rect = |id| app.ui.rect(id).unwrap();
         let list = rect(app.built().sheet.unwrap());
         let internet = rect(node(&app, &Target::ForeignInternet));
@@ -144,11 +147,17 @@ fn a_new_window_on_a_small_screen_shows_what_the_person_decides() {
             "{lang:?}: Internet {internet:?} is not in view {list:?}"
         );
         let dialog = rect(app.built().dialog.unwrap());
-        assert!(dialog.y >= 24.0 && dialog.y + dialog.h <= 432.0, "{lang:?}: {dialog:?}");
+        assert!(
+            dialog.y >= 24.0 && dialog.y + dialog.h <= 432.0,
+            "{lang:?}: {dialog:?}"
+        );
         for button in [Target::DialogOk, Target::DialogCancel] {
             let b = rect(node(&app, &button));
             assert!(b.y > list.y + list.h, "{lang:?}: {button:?} over the list");
-            assert!(b.y + b.h <= dialog.y + dialog.h, "{lang:?}: {button:?} {b:?}");
+            assert!(
+                b.y + b.h <= dialog.y + dialog.h,
+                "{lang:?}: {button:?} {b:?}"
+            );
         }
     }
 }

@@ -36,6 +36,8 @@ nachahmen, bedienen oder mitlesen.
   hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
 - Bringt ein Programm seine eigene Fenstergröße mit (Linux, Windows, Android), öffnet das Fenster in der Mitte und liegt ganz auf dem
   Bildschirm, solange es darauf passt (`ultar-compositor/tests/open_size.rs`; Notepad++ in QEMU/KVM, 25.12.2026).
+- Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
+  Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
@@ -107,6 +109,7 @@ einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittl
 | Der Bildschirmleser ist am Gerät nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
 | Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
 | Die volle Browser-Engine hat ihre eigenen Schriften, darunter noch keine für Emoji (`tools/release/web-bundle.sh`) | OFFEN-PLAN 1.5 |
+| Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen

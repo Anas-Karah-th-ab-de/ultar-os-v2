@@ -225,8 +225,7 @@ pub(crate) fn security(s: Security) -> WifiSecurity {
 
 fn info(s: &Seen) -> NetworkInfo {
     let b = s.bss.bssid;
-    let signs_in =
-        s.security == Security::Enterprise && crate::wifi::sign_in::possible(&s.bss);
+    let signs_in = s.security == Security::Enterprise && crate::wifi::sign_in::possible(&s.bss);
     NetworkInfo {
         ssid: String::from_utf8_lossy(&s.ssid).into_owned(),
         bssid: format!(

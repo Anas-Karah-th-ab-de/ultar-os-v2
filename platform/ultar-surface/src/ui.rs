@@ -263,16 +263,22 @@ impl UiWindow {
         let wait = [timeout, self.sleep()].into_iter().flatten().min();
         let mut actions = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
+            // the clock first: a finger that comes down now has not rested since the last event
+            self.ui.advance_to(self.now_ms());
             actions = self.handle(&event)?;
         }
-        self.ui
-            .advance_to(self.started.elapsed().as_millis() as u64);
+        self.ui.advance_to(self.now_ms());
         actions.extend(self.ui.take_actions());
         self.clipboard()?;
         self.announce_text_field()?;
         self.tell_tree()?;
         self.draw()?;
         Ok(actions)
+    }
+
+    /// The clock of the window's tree.
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
     }
 
     /// Tells the compositor when the focus enters or leaves a text field (the on-screen

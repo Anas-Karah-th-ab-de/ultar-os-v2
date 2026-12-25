@@ -338,6 +338,13 @@ impl Surface {
         Ok(())
     }
 
+    /// The window's clock goes on, with what it causes.
+    fn tick<E: WebEngine>(&self, browser: &mut Browser<E>) -> Result<(), WindowError> {
+        let now = self.started.elapsed().as_millis() as u64;
+        let r = browser.tick(now).map_err(WindowError::from);
+        survive(browser, r)
+    }
+
     fn draw<E: WebEngine>(&mut self, browser: &mut Browser<E>) -> Result<(), WindowError> {
         let Some(canvas) = self.canvas.as_mut() else {
             return Ok(());
@@ -462,6 +469,8 @@ pub fn run<E: WebEngine>(
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser, addresses.as_deref())?;
+        // the clock before the events: a finger that comes down now has not rested since the last
+        s.tick(browser)?;
         if let Some(addresses) = addresses.as_deref_mut() {
             let r = s.open_arrived(browser, addresses);
             survive(browser, r)?;
@@ -479,10 +488,7 @@ pub fn run<E: WebEngine>(
                 .map_err(WindowError::from);
             survive(browser, r)?;
         }
-        let r = browser
-            .tick(s.started.elapsed().as_millis() as u64)
-            .map_err(WindowError::from);
-        survive(browser, r)?;
+        s.tick(browser)?;
         s.clipboard(browser)?;
         s.announce(browser)?;
         s.keep_awake(browser.film())?;

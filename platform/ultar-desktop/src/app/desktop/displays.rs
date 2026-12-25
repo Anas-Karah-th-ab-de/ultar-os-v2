@@ -90,7 +90,12 @@ impl DesktopApp {
                 self.host.close(id)?;
             }
         }
-        if !self.side.others.iter().any(|o| Some(o.output) == self.side.at) {
+        if !self
+            .side
+            .others
+            .iter()
+            .any(|o| Some(o.output) == self.side.at)
+        {
             self.side.at = None;
         }
         Ok(())
@@ -216,7 +221,10 @@ mod tests {
         let main = output(1, 0, 1000, true);
         let beside = output(2, 1920, 1500, false);
         let found = others(&[main.clone(), beside, output(3, 0, 1000, false)]);
-        let what: Vec<_> = found.iter().map(|o| (o.output.0, o.size, o.pixels)).collect();
+        let what: Vec<_> = found
+            .iter()
+            .map(|o| (o.output.0, o.size, o.pixels))
+            .collect();
         assert_eq!(what, [(2, Size::new(1280.0, 720.0), (1920, 1080))]);
         assert!(others(&[main]).is_empty() && others(&[]).is_empty());
     }
