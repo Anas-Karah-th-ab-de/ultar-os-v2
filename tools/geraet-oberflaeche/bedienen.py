@@ -6,13 +6,16 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
   root <befehl>          als root, Ausgabe ins Protokoll; `root! <befehl>` verlangt Rückgabe 0; `root? <regex> :: <befehl>` verlangt eine passende Ausgabe
-  app <name> [uri]       ulaunch start (als root)
+  app <name> [uri]       ulaunch start (als root); hat schon ein Fenster die Tastatur, bleibt das neue dahinter, dann:
+  oeffne <uri|app:name>  wie ein Klick der Person, das Fenster kommt nach vorn: `oeffne settings://sharing/developer`, `oeffne app:editor`
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben, #-1: den letzten) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
+                         `klick <text> >0.96` auf der Höhe des Textes bei 96 % der Bildschirmbreite (der Schalter am Ende seiner Zeile)
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+  wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
@@ -149,12 +152,12 @@ def warte(phrase, s=15, weg=False):
         if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
-    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
+    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
     f = warte(ph, 12)
     n = len(f) + 1 + n if n < 0 else n
     if not 0 < n <= len(f): raise Fehler(f"„{ph}“ nur {len(f)}-mal da, gesucht #{n}")
     if not GR[0]: foto(None)
-    u, v = (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
+    u, v = float(m[5]) if m[5] else (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
     stelle(u, v, art)
 def stelle(u, v, art="links"):
     c = f"tippen {u:.5f} {v:.5f}"
@@ -168,12 +171,13 @@ def kennwort():
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
 WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
+WACHT = set()   # die Geräte, bei denen das schon gilt
 def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm nicht liest; die Eingabetaste führt von der Uhr zum Kennwortfeld
     for v in range(4):
         if "Failed" not in roh("lesen")[1]: break
         bef("taste esc"); time.sleep(0.5); bef("taste enter"); time.sleep(1.5); kennwort(); time.sleep(4)
     else: raise Fehler("nicht angemeldet")
-    if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
+    if JETZT[0] not in WACHT: root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACHT.add(JETZT[0])
 def esp(was, neben):
     hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
     if re.match(r"J \S*\D", was):
@@ -181,7 +185,9 @@ def esp(was, neben):
         if not b: raise Fehler("kein Bild " + was[2:])
         if not b.endswith(".jpg"): subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "datei", b, AUS + "/linse.jpg"], check=True); b = AUS + "/linse.jpg"
         was = "J " + pc(b)
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was], capture_output=True, timeout=90)
+    c = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was]
+    try: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)
+    except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
@@ -200,13 +206,14 @@ def schritte():
 def merke(name, muster, cmd):
     t = time.time()
     while True:
-        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen()))
+        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
         if m: MERK[name] = m[1].strip(); return
         if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
         time.sleep(1)
 def lauf(datei, marken):
     ab, erg = None, {}
-    if marken and any(z.strip() == "anmelden" for z in open(datei, encoding="utf-8")): anmelden()   # auch wenn der Abschnitt damit nicht dran ist
+    if marken and any(z.strip() == "anmelden" for z in open(datei, encoding="utf-8")):   # auch wenn der Abschnitt damit nicht dran ist
+        for g in sorted(ZIELE, reverse=True): ziel(g); anmelden()
     for z in open(datei, encoding="utf-8"):
         z = z.rstrip("\n")
         if not z.strip() or z.lstrip().startswith("#"): continue
@@ -222,11 +229,14 @@ def lauf(datei, marken):
         if not ab or not aktiv or tot: continue
         w, _, r = z.strip().partition(" "); r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
         try:
+            if w == "wenn":
+                t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")
+                if not f: continue
             if w in ("root", "root!", "root?"):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")
                 rc, o = root(r, 600 if "sleep" in r or ".sh" in r else 120); o = o.strip()
-                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]) if o else ""))
+                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-(90 if ".sh" in r else 12):]) if o else ""))
                 if w == "root!" and rc: raise Fehler(f"rc {rc}: {r[:60]}")
                 if muster and not re.search(muster, o): erg[ab] = "FEHLER"; sag(f"   FEHLER nicht gefunden: {muster}")
                 elif muster: sag(f"   ok {muster}")
@@ -234,6 +244,7 @@ def lauf(datei, marken):
                 rc, o = root("ulaunch start " + r); sag(f"   app {r} -> {o.strip()[-120:]}")
                 if rc: raise Fehler(f"start {r}: {o.strip()[-160:]}")
                 time.sleep(1.5)
+            elif w == "oeffne": sag("   " + bef("oeffne " + r).strip()[:120]); time.sleep(1.5)
             elif w in ("warte", "weg"):
                 t, _, s = r.partition(" :: "); f = warte(t, float(s or 15), w == "weg"); sag(f"   {w} {t}: ja" + (f" ({f[0][2][:60]})" if f else ""))
             elif w in ("klick", "doppelklick", "rechts"): klick(r, {"klick": "links", "doppelklick": "doppel", "rechts": "rechts"}[w]); sag(f"   {w} {r}")
@@ -267,6 +278,7 @@ def lauf(datei, marken):
             for g in ZIELE:
                 try: ziel(g); foto(f"{ab}-ABBRUCH" + ("" if len(ZIELE) == 1 else "-" + g))
                 except Exception as x: sag("   kein Foto:", x)
+    if WACH[-1] == "an": root("".join(f"usettings reset {k}; " for k in WACH[:-1]) + "true")
     sag("\n" + "\n".join(f"{v:8} {k}" for k, v in erg.items())); json.dump(erg, open(os.path.join(AUS, "ergebnis.json"), "w"))
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")
 if __name__ == "__main__":

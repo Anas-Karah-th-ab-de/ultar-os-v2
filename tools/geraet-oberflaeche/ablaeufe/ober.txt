@@ -1,0 +1,213 @@
+# Oberfläche: Browser, Texteditor, Entwicklerzugang, Kamerarecht, Leiste, Sprache, Hintergrund, Zwischenablage, Termin
+# (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9, 1.5, 11.12, 11.14). Das Skript geraet-ober.sh legt vorher alles hin, sieht zu
+# und urteilt am Ende; dazu urteilt jeder Abschnitt selbst. Ganz fahren: Abschnitt „urteil“ prüft, was die anderen getan haben.
+# Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet. Am G1 ist alles schneller als in der VM: die Fristen sind nur Obergrenzen.
+
+== 2.10b Fragen der Seite, Dateien, Rechtsklick, Zeilen beim Einfügen, Schriften
+anmelden
+root! rm -f /data/ultar/areas/downloads/probe-bild*.png; sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096
+taste enter
+# Zeile 9 (Schriften) prüft sich selbst
+warte 1 von 8 :: 180
+taste super+hoch
+pause 2
+klick =Apfel
+warte Option wählen :: 60
+klick =Birne
+warte 2 von 8 :: 60
+klick =Fragen
+warte Eine Meldung der Seite :: 60
+foto meldung
+klick =OK
+warte Weiter? :: 60
+klick =OK
+warte Bitte hallo eingeben :: 60
+text hallo
+klick =OK
+warte 3 von 8 :: 60
+# die Knöpfe der Engine selbst sind englisch
+klick Choose Files
+warte probe-eins.txt :: 120
+klick probe-eins.txt
+klick =Auswählen
+warte Weitere Datei :: 120
+klick =Weitere Datei
+warte probe-zwei.txt :: 120
+klick probe-zwei.txt
+klick =Auswählen
+warte gewählt: 2 :: 120
+klick =Fertig
+warte 4 von 8 :: 60
+rechts =Link
+klick =Linkadresse kopieren
+pause 1
+klick =Link @150,0
+taste strg+v
+warte 5 von 8 :: 60
+rechts =Link @5,57
+klick Bild speichern unter
+warte speichern als :: 120
+foto speichern
+klick =Downloads
+klick =Speichern
+root? ^gleich$ :: cd /data/ultar; for i in $(seq 90); do cmp -s areas/downloads/probe-bild.png ober-probe/www/probe-bild.png && echo gleich && break; sleep 2; done
+klick Drei Zeilen kopieren @360,0
+taste strg+a
+taste strg+c
+pause 1
+klick und hier einfügen @360,0
+taste strg+v
+warte 6 von 8 :: 60
+klick hier auch einfügen @360,0
+taste strg+v
+warte 7 von 8 :: 60
+klick =Ausschnitt 6
+taste strg+a
+rechts =Ausschnitt 6
+klick =Ausschneiden
+warte Probe fertig: 8 von 8 :: 60
+foto fertig
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat
+root rm -rf /data/ultar/appdata/editor/.local
+app editor
+warte Neues Dokument :: 60
+taste strg+v
+warte Ausschnitt 6 :: 30
+root? ok ok ok ok ok ok ok ok :: for i in 1 2 3 4 6 7 8 9; do grep -oE "/m/$i/[a-z]*" /data/ultar/ober-probe/seite.log | tail -1 | cut -d/ -f4; done | tr "\n" " "
+
+== 11.1 Änderung von außen, schreibgeschützte Datei
+# Eingabe statt Doppelklick: der braucht zwei schnelle Klicks
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root! cd /data/ultar/areas/documents && printf 'Zeile eins\nZeile zwei\n' >ober-text.txt && rm -f ober-text?*.txt; rm -rf /data/ultar/appdata/editor/.local
+app files files://documents
+warte ober-text.txt :: 60
+klick ober-text.txt
+taste enter
+warte Zeile zwei :: 60
+text Ausschnitt 6
+da Ausschnitt 6
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh aussen pruefer
+taste strg+s
+warte wurde inzwischen geändert :: 60
+foto frage
+klick Als Kopie speichern
+root? ober-text.*txt:Ausschnitt 6 :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
+root? ^von aussen$ :: tail -n 1 /data/ultar/areas/documents/ober-text.txt
+neu
+app files files://documents
+warte ober-fest.txt :: 60
+klick ober-fest.txt
+taste enter
+warte schreibgeschützt :: 60
+text x
+taste strg+s
+warte hier darf nicht geschrieben werden :: 60
+foto fest
+root? ^Diese Datei ist schreibgeschützt.$ :: cat /data/ultar/areas/documents/ober-fest.txt
+
+== 11.8 Lesezeichen, Verlauf, Kennwörter
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+root find /data/ultar/appdata/browser -name '*.kdbx' -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096
+taste enter
+warte 1 von 8 :: 180
+taste strg+umschalt+o
+klick Diese Seite als Lesezeichen speichern
+pause 3
+root? 203.0.113.96 :: cat $(find /data/ultar/appdata/browser -name bookmarks.tsv)
+taste strg+umschalt+o
+klick Lesezeichen verwalten
+warte Bibliothek :: 60
+foto bibliothek
+rechts 203.0.113.96:8096 #-1
+klick Umbenennen
+pause 1
+taste strg+a
+text Meine Probe
+klick =Sichern
+warte Meine Probe :: 30
+pause 5
+root? Meine Probe :: cat $(find /data/ultar/appdata/browser -name bookmarks.tsv)
+rechts Meine Probe
+klick Lesezeichen entfernen
+warte Lesezeichen entfernt. :: 30
+pause 3
+root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name bookmarks.tsv) && echo noch da || echo weg
+klick =Verlauf
+warte Letzte Stunde :: 60
+foto verlauf
+root? 203.0.113.96 :: cat $(find /data/ultar/appdata/browser -name history.tsv)
+klick =Löschen
+pause 3
+root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name history.tsv) && echo noch da || echo weg
+klick =Schließen
+# der Tresor nimmt nur Anmeldungen für Seiten mit https; die Seite braucht das Internet
+taste strg+l
+text https://example.com
+taste enter
+warte Example Domain :: 180
+taste f10
+klick =Kennwörter
+klick Neuen Tresor anlegen
+warte Hauptkennwort wiederholen :: 60
+text Probe-Tresor-2026
+klick Hauptkennwort wiederholen @0,28
+text Probe-Tresor-2026
+foto tresor-neu
+klick =Anlegen
+warte Anmeldung für diese Seite sichern :: 180
+klick Anmeldung für diese Seite sichern
+warte =Benutzername :: 60
+text probe
+klick Kennwort erzeugen
+warte 20 Zeichen :: 60
+klick =Sichern
+warte Die Anmeldung ist im Tresor :: 90
+foto gesichert
+klick =Sperren
+warte =Entsperren :: 60
+text Probe-Tresor-2026
+klick =Entsperren
+warte Benutzernamen einfügen :: 90
+da =probe
+foto entsperrt
+root? ^03d9a29a67fb4bb5 :: od -An -tx1 -N 8 $(find /data/ultar/appdata/browser -name '*.kdbx' | head -1) | tr -d ' \n'
+
+== 7.6a Entwicklerzugang: Schlüssel erlauben und zurücknehmen
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+app editor files://documents/ober-schluessel.txt
+warte ssh-ed25519 :: 60
+taste strg+a
+taste strg+c
+pause 1
+# der Editor bleibt offen: bis 25.12. ging mit ihm, was er kopiert hat
+oeffne settings://sharing/developer
+# bis 25.12. öffnete der erste Aufruf nur „Freigaben“
+pause 5
+oeffne settings://sharing/developer
+warte Erlaubte Schlüssel :: 60
+klick Schlüssel erlauben
+warte Öffentlicher Schlüssel :: 30
+taste strg+v
+pause 1
+foto schluessel
+klick =Erlauben
+warte Verwalter-Berechtigung nötig :: 60
+foto frage
+kennwort
+warte Der Schlüssel ist erlaubt :: 60
+da ober-probe
+foto erlaubt
+root? ober-probe :: cat /data/ultar/entwickler/authorized_keys
+pause 5
+klick ober-probe @900,0

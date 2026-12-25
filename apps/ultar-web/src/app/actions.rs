@@ -205,8 +205,8 @@ impl<E: WebEngine> Browser<E> {
         let on_page = tab.is_some_and(Tab::shows_page);
         let zoom = tab.map_or(100, |t| t.zoom);
         let places = self.places();
-        self.ui
-            .open_menu(self.chrome.menu, panels::menu(on_page, zoom, places))?;
+        let menu = panels::menu(self.ui.translator(), on_page, zoom, places);
+        self.ui.open_menu(self.chrome.menu, menu)?;
         Ok(())
     }
 

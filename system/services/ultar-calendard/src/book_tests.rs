@@ -232,6 +232,25 @@ fn limits() {
     assert!(!b.is_valid());
 }
 
+/// A series that counts far is walked from its first day for every question.
+#[test]
+fn only_so_many_series_count_far() {
+    let far = |rule: &str| Entry {
+        rule: rule.into(),
+        ..as_entry(add(date(1970, 1, 1), 0, "e"))
+    };
+    let mut b = Book::default();
+    for n in 0..MOST_FAR {
+        let done = b.put(put(far("FREQ=DAILY;COUNT=10000")), format!("{n}@x"));
+        assert!(matches!(done, CalendarOutcome::Done(_)));
+    }
+    let more = [far("FREQ=DAILY;COUNT=10000"), far("FREQ=DAILY;COUNT=1000")];
+    let taken = b.import(more.to_vec(), || "neu".into());
+    assert_eq!((taken.added, taken.refused), (1, 1));
+    let one_more = b.put(put(more[0].clone()), uid());
+    assert_eq!(one_more, CalendarOutcome::Invalid);
+}
+
 #[test]
 fn the_book_of_the_version_before_is_taken_over() {
     let event = |id| old::Event {

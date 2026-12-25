@@ -41,7 +41,7 @@ impl Editor {
     /// The menu of the text as it is now (selection, clipboard).
     pub fn text_menu(&self) -> Menu {
         let tr = self.ui.translator();
-        let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
+        let ctrl = |k: &str| Label::shortcut(tr, &format!("Ctrl+{k}"));
         let selected = self.doc.selection().is_some();
         let mut cut = MenuItem::new(item::CUT, Label::key("ui.edit.cut")).shortcut(ctrl("X"));
         let mut copy = MenuItem::new(item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));

@@ -133,8 +133,8 @@ und wie viele Textzeilen gelesen wurden, nie einen Namen.
 Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 
 Was mehrere Apps brauchen, liegt in eigenen Kisten: Rechtschreibung mit F7 in `apps/ultar-spelling` (Editor, Dokument, Tabelle),
-Dateiauswahl in `ultar-pick`. Gespeichert wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das
-Schließen wartet darauf.
+Dateiauswahl in `ultar-pick`. Beim Speichern unter einem Namen steht die Tastatur im Namensfeld; die Eingabetaste speichert. Geschrieben
+wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das Schließen wartet darauf.
 
 ## Apps aus der Werkstatt
 

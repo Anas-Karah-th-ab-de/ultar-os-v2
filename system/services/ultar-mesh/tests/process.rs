@@ -2,6 +2,7 @@
 //! the settings, paired with a code, an activity handed over by the shell, accepted on
 //! the other device and opened there through the launcher.
 
+use std::net::TcpStream;
 use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
@@ -14,6 +15,8 @@ use ultar_bus::messages::mesh::{
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
+use ultar_mesh::secure::{self, Keys};
+use ultar_mesh::wire::{Frame, VERSION};
 use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
@@ -521,4 +524,35 @@ fn a_lender_that_goes_away_while_it_loads_is_not_waited_for() {
     });
     assert!(!thought.unwrap().ok);
     assert!(waited < Duration::from_secs(45), "waited {waited:?}");
+}
+
+/// A device in the local network that changes its name all the time keeps the mesh busy, not the
+/// bus and the shell.
+#[test]
+fn a_neighbour_with_ever_new_names_does_not_flood_the_bus() {
+    let port = free_port();
+    let a = device("mesh-names", "Laptop", port, None);
+    let states = a.shell.subscribe::<MeshState>().unwrap();
+    let on = SetEnabled { enabled: true };
+    assert_eq!(call(&a.shell, &on).unwrap(), Done { ok: true });
+    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let neighbour = secure::open(stream, &Keys::generate().unwrap(), true).unwrap();
+    for n in 0..50 {
+        assert!(neighbour.sender.send(&Frame::Hello {
+            version: VERSION,
+            name: format!("name{n}"),
+            kind: "desktop".to_owned(),
+            caps: Vec::new(),
+            apps: Vec::new(),
+        }));
+    }
+    let (mut seen, mut last) = (0, String::new());
+    assert!(wait_until(WAIT, || {
+        while let Ok(Some(state)) = states.try_recv() {
+            seen += 1;
+            last = state.peers.first().map_or(last.clone(), |p| p.name.clone());
+        }
+        last == "name49"
+    }));
+    assert!(seen < 15, "{seen} states for 50 names");
 }
