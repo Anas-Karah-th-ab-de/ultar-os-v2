@@ -63,10 +63,10 @@ else
     S=$("$R/usr/bin/ultar-llm" status --endpoint unix:/run/ultar/llm/llm.sock 2>/dev/null </dev/null | tr -d ' ,"')
     wert() { echo "$S" | sed -n "s/^$1:\([0-9]*\).*/\1/p" | head -n 1; }
     n=$(wert prompt_tokens); a=$(wert cached_tokens); v=$(wert prompt_tps)
-    # am G1 unter Linux 220 Token/s mit breiten Blöcken, 66 ohne (Qwen3.6 35B, 25.12.2026); Qwen4 rechnet ohne sie
+    # am G1 unter Linux 210–245 Token/s mit breiten Blöcken, 51–69 ohne (Qwen3.6 und Qwen4 35B, 25.12.2026)
     if [ -z "$v" ] || [ "${n:-0}" -lt 400 ]; then offen "5.1g Einlesen nicht gemessen (${n:-?} Token)"
     elif [ $GPU = nein ] || [ "$v" -ge 120 ]; then ok "5.1g Einlesen: $v Token/s ($n Token, $a wiederverwendet)"
-    else offen "5.1g Einlesen: $v Token/s ($n Token, $a wiederverwendet); mit Qwen3.6 auf der Grafikeinheit sind über 120 zu erwarten"; fi
+    else offen "5.1g Einlesen: $v Token/s ($n Token, $a wiederverwendet); mit einem 35B-Modell auf der Grafikeinheit sind über 120 zu erwarten"; fi
   else nein "4.5b der Dienst antwortet nicht"; fi
 fi
 echo "GERAET-MODELL: $F Fehler"

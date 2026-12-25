@@ -114,17 +114,20 @@ große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026.
 
 ### Einlesen auf der Grafikeinheit
 
-`ultar-infer` rechnet einen Prompt in Blöcken zu 256, 128, 64 und 32 Token, den Rest bis 16. In den breiten Blöcken liest ein Kern
-(`shaders/mm_*`) jede dichte Matrix einmal für alle Spalten und jeden Experten einmal für alle Spalten, die ihn wählen
-(`mm_group`, `mm_pack`). Ein Block geht in Teilen zu 10 Schichten an die Grafik, dazwischen kann sie die Oberfläche zeichnen.
-Beim Erzeugen (eine bis fünf Spalten) bleibt es bei den Kernen je Spalte. Qwen4 rechnet weiter mit 16 Spalten; `ULTAR_WIDE=0`
-schaltet die breiten Blöcke ab.
+`ultar-infer` rechnet einen Prompt in Blöcken zu 256 Token, den Rest in einem Block (`gpu/model/wide.rs`, auch für Qwen4). In breiten
+Blöcken liest ein Kern (`shaders/mm_*`) jede dichte Matrix einmal für alle Spalten und jeden Experten einmal für alle Spalten, die
+ihn wählen (`mm_group`, `mm_pack`). Ein Block geht in Teilen zu 10 Schichten an die Grafik, dazwischen kann sie die Oberfläche
+zeichnen. Bis 16 Spalten, also auch beim Erzeugen, bleibt es bei den Kernen je Spalte; `ULTAR_WIDE=0` schaltet die breiten Blöcke ab.
 
-| Messung (Qwen3.6 35B-A3B, G1 unter Linux, Arc 140T, neben laufenden Bauten, 25.12.2026) | Blöcke zu 16 | breite Blöcke |
+| Messung (G1 unter Linux, Arc 140T, neben laufenden Bauten, 25.12.2026) | Blöcke zu 16 | breite Blöcke |
 |---|---|---|
-| Prompt mit 512 Token (`bench`) | 69 Token/s | 245 Token/s |
-| deutscher Text mit 767 Token (`gen`) | 66 Token/s | 220 Token/s |
-| gegen die CPU-Referenz, 767 Token (`gcheck --kv32`) | – | wahrscheinlichstes Token 8/8 gleich, größter Fehler der Logits 1,2e-6 |
+| Qwen3.6 35B-A3B, Prompt mit 512 Token (`bench`) | 69 Token/s | 245 Token/s |
+| Qwen3.6, deutscher Text mit 767 Token (`gen`), mit Vorhersage | 66 Token/s | 237, 211 Token/s |
+| Qwen3.6, 51 und 96 Token (so viel kommt je Schritt des Helfers dazu) | 1,10 s, 1,96 s | 0,41 s, 0,62 s |
+| Qwen4 35B-A3B, Prompt mit 512 Token | 60 Token/s | 209 Token/s |
+| Fehler der Logits gegen die CPU-Referenz (`gcheck --kv32`): Qwen3.6 mit 767, Qwen4 mit 128 Token | 1,2e-6, 1,3e-6 | 1,3e-6, 1,3e-6 |
+
+@Q4LANG@
 
 **Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
 Q8_0-Matrizen je Schicht (`qkv`, 4 % bei zwei, 50–63 % bei fünf Spalten), `ssm_out` und der geteilte Experte werden langsamer.
@@ -140,7 +143,7 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 | Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
-| Es liest 220–245 Token je Sekunde ein (vorher 51–66) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
+| Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
