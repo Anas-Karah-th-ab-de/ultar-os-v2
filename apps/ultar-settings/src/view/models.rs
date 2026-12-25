@@ -94,7 +94,7 @@ fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result
     let about = format!("{} · {} · {}", gigabytes(p.size), p.tier, p.licence);
     let row = cx.ui.add(
         card,
-        Row::new(Label::data(name)).sublabel(Label::data(&about)),
+        Row::new(Label::name(name)).sublabel(Label::data(&about)),
     )?;
     if p.installed {
         // a row holds one control: the mark and "Remove" sit in one line

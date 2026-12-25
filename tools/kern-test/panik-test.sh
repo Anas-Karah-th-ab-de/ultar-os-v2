@@ -126,9 +126,10 @@ QARGS=$LANGSAM SMP=1 MEM=1536 WAIT=200 \
 s=$(sed -nE 's/.*real[[:space:]]+([0-9]+)m ([0-9]+)\..*/\1 \2/p' "$W/langsam.log" | tail -1 | awk '{ print $1 * 60 + $2 }')
 check "slow disk: storing the file took longer than the watchdog waits (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
 check "slow disk: the machine was not restarted meanwhile" "$(grep -aq "Hardware-Wachhund aktiv" "$W/langsam.log" && grep -aq "QEMU-ENDE: lief noch" "$W/langsam.log"; echo $?)"
-# the same stored by one thread on another processor, while a second one of the program computes on the first: at its next tick that
-# one waits in the kernel for the other to leave it, its interrupts off (one thread of an address space at a time, paging/mark.rs).
-# The first processor reads the keyboard and the network for everybody: until 25.12.2026 they stood still all that time
+# the same stored by one thread on another processor, while a second one of the program raises an exception on the first: that one waits
+# in the kernel for the other to leave it, its interrupts off (one thread of an address space at a time, paging/mark.rs; a system call
+# gives its processor up instead, nebenher.sh). The first processor reads the keyboard and the network for everybody: until 25.12.2026
+# they stood still all that time
 QARGS="$LANGSAM -nic user,model=virtio-net-pci" SMP=3 MEM=1536 STEHT="/bin/grossdatei warten /data" EINGABE_LOG="$W/warten.log" \
   timeout 900 python3 tools/kern-test/eingabe-warten.py "$W/test.img" > "$W/steht.log" 2>&1
 s=$(sed -nE 's/.*GROSSDATEI: GEWARTET ([0-9]+).*/\1/p' "$W/warten.log" | tail -1)

@@ -3,10 +3,10 @@
 
     apply.py ATL_SOURCE_DIR
 
-Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions and
-notifications in at four places, each found by the line it follows. A place that is not
-found is an error: a new ATL version is then looked at by a person, nothing is patched
-half. Running it twice changes nothing.
+Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
+notifications and the name in the window's title in at seven places, each found by the line
+it follows. A place that is not found is an error: a new ATL version is then looked at by a
+person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
 and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
@@ -142,6 +142,31 @@ def bridges(api, here):
     return wired, left, extra
 
 
+def title(api):
+    """A window that the app gave no title carries the app's name, not its package's (OFFEN-PLAN
+    2.23): from the moment it appears (main.c), and when the activity starts (Window). ATL took
+    the name from the resources only; many apps write it into the manifest itself."""
+    edit(api / "android" / "app" / "Application.java", [
+        ("String get_app_label() {", ["\t\treturn android.atl.UltarSystem.title(this);"], True),
+    ])
+    edit(api / "android" / "view" / "Window.java", [
+        ("public void setTitle(CharSequence title) {", [
+            "\t\tset_title(native_window, title != null ? title.toString() : android.atl.UltarSystem.title(context));",
+        ], True),
+    ])
+    edit(api.parent / "main-executable" / "main.c", [
+        ("gtk_window_set_title(GTK_WINDOW(window), package_name);", [
+            "\tif (!d->apk_instrumentation_class) { // Ultar OS: the app's name (android.atl.UltarSystem.title)",
+            "\t\tjstring app_name = J__Application__get_app_label(env, application_object);",
+            "\t\tif ((*env)->ExceptionCheck(env))",
+            "\t\t\t(*env)->ExceptionClear(env);",
+            "\t\telse if (app_name)",
+            "\t\t\tgtk_window_set_title(GTK_WINDOW(window), _CSTRING(app_name));",
+            "\t}",
+        ], False),
+    ])
+
+
 def main():
     if len(sys.argv) != 2:
         fail("usage: apply.py ATL_SOURCE_DIR")
@@ -195,6 +220,7 @@ def main():
             "\t\t\treturn android.atl.UltarSystem.granted(\"android.permission.POST_NOTIFICATIONS\");",
         ], False),
     ])
+    title(api)
     print("android-ultar: applied; bridges wired: " + (", ".join(wired) or "none"))
     for name in left:
         print("android-ultar: NOT WIRED: " + name)

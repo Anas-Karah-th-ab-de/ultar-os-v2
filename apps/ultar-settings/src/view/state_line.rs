@@ -17,7 +17,7 @@ pub(crate) fn line(tr: &Translator, state: &State, id: &str) -> Option<Label> {
     Some(match id {
         "wifi" => wifi(state),
         "network" => wired(state),
-        "sound" => sound(state),
+        "sound" => sound(tr, state),
         "appearance" => look(tr, state)?,
         "privacy" => security(state),
         "updates" => updates(state),
@@ -34,7 +34,7 @@ fn wifi(state: &State) -> Label {
         net.and_then(ultar_netui::connected_name),
         net.and_then(|n| n.signal_percent),
     ) {
-        (Some(name), Some(signal)) => Label::key_with(
+        (Some(name), Some(signal)) => Label::key_seen(
             "app.settings.home.net.signal",
             &[("name", name), ("signal", &signal.min(100).to_string())],
         ),
@@ -65,18 +65,18 @@ pub(crate) fn network_area(state: &State) -> &'static str {
 }
 
 /// The output in use and its volume, or that it is muted.
-fn sound(state: &State) -> Label {
+fn sound(tr: &Translator, state: &State) -> Label {
     match &state.status.audio {
         None => k(MISSING),
         Some(a) if !a.present => k("app.settings.home.sound.none"),
-        Some(a) if a.muted => Label::key_with(
+        Some(a) if a.muted => Label::key_seen(
             "app.settings.home.sound.muted",
-            &[("output", &a.output_name)],
+            &[("output", &a.output.text(tr))],
         ),
-        Some(a) => Label::key_with(
+        Some(a) => Label::key_seen(
             "app.settings.home.sound.volume",
             &[
-                ("output", &a.output_name),
+                ("output", &a.output.text(tr)),
                 ("volume", &a.volume_percent.min(100).to_string()),
             ],
         ),

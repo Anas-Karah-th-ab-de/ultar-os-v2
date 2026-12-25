@@ -1,6 +1,6 @@
 # Sicherheit
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
 
 **Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
 und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
@@ -12,7 +12,7 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24. und 25.12.2026) |
 | Update | signiert, zweiter Slot, Probestart, automatischer Rückfall, ältere Fassungen abgelehnt | Gerät (Laborabbild, 24.12.2026) |
 | Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (25.12.2026); Abweisen veränderter Blöcke QEMU |
-| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Kernstapel (unter den Fadenstapeln der Programme wirkte sie bis zum 25.12.2026 nicht, N-150), Systemaufruf-Filter für jeden Dienst | Gerät (`schutztest`, 25.12.2026) und QEMU |
+| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Stapel, Systemaufruf-Filter für jeden Dienst. In Programmen wirkte die Schutzseite unter Fadenstapeln bis zum 25.12.2026 nicht (N-150), und der Code kleiner Bibliotheken bleibt noch beschreibbar (N-163) | Gerät (`schutztest`, 25.12.2026) und QEMU |
 | Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d, 25.12.2026: 31 Bereiche, kein Verstoß), QEMU (AMD-Vi) |
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
@@ -86,13 +86,17 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-16 | mittel | Kennwortrest auf dem Installationsstick, Gegenprobe am Gerät | 7.32 |
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
-| N-137 | mittel | Speichert ein Faden lange, belegen andere Fäden des Programms ihre Prozessoren mit Warten | 3.32 |
-| N-138 | niedrig | Neben einem langsamen Stick stehen Zeiger und Netz bis zu 0,7 s | 3.30 |
-| N-139 | niedrig | Ein stummes USB-Gerät hält den Rechner beim Einrichten 6 bis 11 s auf | 4.23 |
-| N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
+| N-156 | niedrig bis mittel | Bluetooth lässt sich nicht ausschalten | in Arbeit |
+| N-157 | hoch | Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an | in Arbeit |
+| N-158 | hoch | Der Wechsel der Person scheitert, wenn eine App einen Socket in ihren Daten hinterlassen hat, etwa Ultar Office | in Arbeit |
+| N-159 | mittel | Der Kern sagt Programmen nicht, dass ein Laufwerk nur lesbar ist | 11.23 |
+| N-160 | mittel | Der Helfer speichert einen Ablauf mit einer unbekannten Einstellung, der dann nichts tut | 5.10 |
+| N-161 | niedrig | Lehnt Ultar Office eine Datei ab, erscheint neben dem Grund eine zweite, falsche Meldung | 11.4 |
+| N-162 | mittel | Ein präpariertes Bild im Videoanruf beendet die ganze Telefonie | in Arbeit |
+| N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 132 weitere Befunde (N-25 bis N-156), 35 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 139 weitere Befunde (N-25 bis N-163), 37 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -103,11 +107,10 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-142 und N-148; Behebungen für N-137 bis N-139, N-151 und N-156 sind geschrieben, aber noch nicht eingebaut. N-46 ist
-behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
-der Lauf am Gerät.
+Offen ist N-148; in Arbeit sind N-156 bis N-163. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
-**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 44 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 48 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,

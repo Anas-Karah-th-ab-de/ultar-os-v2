@@ -11,7 +11,7 @@ use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Overflow;
+use ultar_ui::text::{plain_name, Overflow};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
@@ -94,7 +94,7 @@ impl SheetApp {
             field: Some(field),
             message: None,
         };
-        let of = |key: &str| Label::key_with(key, &[("name", &name)]);
+        let of = |key: &str| Label::key_seen(key, &[("name", &name)]);
         let said = |key: &'static str| Some(Label::key(key));
         match ask {
             Ask::Unsaved(_) => {
@@ -282,10 +282,10 @@ impl SheetApp {
     // ---------------------------------------------------------------- saving (see `saving.rs`)
 
     pub(crate) fn say_failed(&mut self, name: &str, e: DocError) {
-        let why = self.t(e.key());
+        let (name, why) = (plain_name(name), self.t(e.key()));
         self.core.message = Some(Label::key_with(
             "sheet.save_failed",
-            &[("name", name), ("reason", &why)],
+            &[("name", &name), ("reason", &why)],
         ));
     }
 

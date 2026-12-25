@@ -16,4 +16,4 @@ path = "src/lib.rs"
 # calls it does not have.
 # the system call filter of the Ultar kernel: profiles and prctl options (no_std, no dependencies)
 ultar-sysfilter = { path = "../../core/ultar-sysfilter" }
-rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "event", "thread", "net", "mount"] }
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "event", "mm", "thread", "net", "mount", "stdio"] }

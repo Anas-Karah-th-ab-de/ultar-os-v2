@@ -180,10 +180,10 @@ impl Printing {
         let name = self.paper.as_ref().map_or("", |p| p.name.as_str());
         let what = match self.pages {
             Some(n) => {
-                Label::key_with("print.what", &[("name", name)]).count("count", i64::from(n))
+                Label::key_seen("print.what", &[("name", name)]).count("count", i64::from(n))
             }
             None if self.making.is_some() => key("print.making"),
-            None => Label::data(name),
+            None => Label::name(name),
         };
         ui.add(body, muted(what))?;
         Ok(())
@@ -217,7 +217,7 @@ impl Printing {
             return Ok(());
         };
         let can = Can::of(&printer);
-        let names = self.printers.all.iter().map(|p| Label::data(&p.name));
+        let names = self.printers.all.iter().map(|p| Label::name(&p.name));
         let at = |id| self.printers.all.iter().position(|p| p.id == id);
         let select = Select::new(key("print.printer"), names.collect())
             .selected(at(printer.id).unwrap_or(0));
@@ -349,7 +349,7 @@ impl Printing {
         let list = ui.add(body, Flex::column().gap(Space::S4))?;
         ui.add(list, muted(key("print.found")))?;
         for (i, found) in self.printers.found.iter().enumerate() {
-            let button = Button::new(Label::data(&found.name)).variant(ButtonVariant::Plain);
+            let button = Button::new(Label::name(&found.name)).variant(ButtonVariant::Plain);
             let id = ui.add(list, button)?;
             ui.set_disabled(id, self.job.is_some())?;
             self.nodes.put(id, Spot::Found(i));

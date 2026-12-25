@@ -15,6 +15,7 @@
 //! als Werkzeuge, von außen über das Befehlszeilenprogramm `udoc` (JSON-Ausgabe).
 
 pub mod calc;
+pub mod cells;
 pub mod code;
 pub mod csv;
 pub mod doc;
@@ -327,13 +328,11 @@ pub fn replace_in_file(path: &str, find: &str, repl: &str, regex: bool) -> Resul
             let mut wb = read_book(path)?;
             let mut n = 0;
             for sh in &mut wb.sheets {
-                for v in sh.cells.values_mut() {
-                    let k = v.matches(find).count();
-                    if k > 0 {
-                        n += k;
-                        *v = v.replace(find, repl);
-                    }
-                }
+                sh.cells.change(|_, raw| {
+                    let hits = raw.matches(find).count();
+                    n += hits;
+                    (hits > 0).then(|| raw.replace(find, repl))
+                });
             }
             if n > 0 {
                 write_book(path, &wb, 0)?;

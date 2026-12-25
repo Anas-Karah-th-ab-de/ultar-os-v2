@@ -11,32 +11,43 @@ use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Label, Row, Select};
 
-/// The devices to choose from behind "as in use": those there now, and the chosen one when it
-/// is unplugged (its id, `None` for the name).
-pub fn offered(devices: &[Output], chosen: Option<&str>) -> Vec<(String, Option<String>)> {
-    let mut all: Vec<_> = devices
-        .iter()
-        .map(|d| (d.id.clone(), Some(d.name.clone())))
-        .collect();
-    if let Some(id) = chosen.filter(|id| !devices.iter().any(|d| d.id == **id)) {
-        all.push((id.to_owned(), None));
-    }
+/// The ids of the devices to choose from behind "as in use": those there now, and the chosen one
+/// when it is unplugged.
+pub fn offered<'a>(devices: &'a [Output], chosen: Option<&'a str>) -> Vec<&'a str> {
+    let mut all: Vec<&str> = devices.iter().map(|d| d.id.as_str()).collect();
+    all.extend(chosen.filter(|id| !devices.iter().any(|d| d.id == **id)));
     all
 }
 
 /// The device behind entry `index` of such a list (`None`: as in use).
 pub fn picked(devices: &[Output], chosen: Option<&str>, index: usize) -> Option<String> {
-    let at = index.checked_sub(1)?;
-    offered(devices, chosen).into_iter().nth(at).map(|d| d.0)
+    let all = offered(devices, chosen);
+    all.get(index.checked_sub(1)?).map(|id| (*id).to_owned())
 }
 
-fn select(name: Label, first: &str, devices: &[Output], chosen: Option<&str>) -> Select {
+/// The list `name` of `devices` behind its entry `first`; a chosen one that is unplugged goes by
+/// the name it had.
+fn select(
+    cx: &Cx<'_>,
+    (name, first): (Label, &str),
+    devices: &[Output],
+    chosen: Option<&str>,
+) -> Select {
     let all = offered(devices, chosen);
-    let at = all.iter().position(|(id, _)| Some(id.as_str()) == chosen);
+    let at = all.iter().position(|id| Some(*id) == chosen);
+    let called = |list: &[Output], id: &str| {
+        let device = list.iter().find(|d| d.id == id);
+        device.map(|d| d.name.text(cx.tr))
+    };
+    let routes = cx.state.status.sound.routes.as_ref();
+    let absent = routes.map_or(&[][..], |r| r.absent.as_slice());
     let mut words = vec![k(first)];
-    words.extend(all.iter().map(|(id, name)| match name {
-        Some(name) => Label::data(name),
-        None => Label::key_with("app.settings.sound.unplugged", &[("device", id)]),
+    words.extend(all.iter().map(|id| match called(devices, id) {
+        Some(name) => Label::name(&name),
+        None => {
+            let name = called(absent, id).unwrap_or_else(|| (*id).to_owned());
+            Label::key_seen("app.settings.sound.unplugged", &[("device", &name)])
+        }
     }));
     Select::new(name, words).selected(at.map_or(0, |i| i + 1))
 }
@@ -72,7 +83,7 @@ pub(super) fn app_select(cx: &mut Cx<'_>, row: NodeId, n: usize, app: &str) -> R
     let app_name = super::names::app_text(cx.tr, app);
     let name = Label::key_with("app.settings.sound.apps.output", &[("app", &app_name)]);
     let chosen = output_of(&sound, app);
-    let list = select(name, "app.settings.sound.as_output", &outputs, chosen);
+    let list = select(cx, (name, "app.settings.sound.as_output"), &outputs, chosen);
     cx.act(row, list, Act::SoundAppOutput(n)).map(|_| ())
 }
 
@@ -83,7 +94,7 @@ pub(crate) fn calls(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return Ok(());
     };
     let outputs = sound.outputs.unwrap_or_default();
-    let inputs = sound.inputs.unwrap_or_default();
+    let inputs = sound.inputs.unwrap_or_default().inputs;
     let chosen = routes.call_output.is_some() || routes.call_input.is_some();
     if outputs.len() < 2 && inputs.len() < 2 && !chosen {
         return Ok(());
@@ -98,8 +109,8 @@ pub(crate) fn calls(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let title = "app.settings.sound.calls.output";
     let row = cx.ui.add(card, Row::new(k(title)))?;
     let list = select(
-        k(title),
-        "app.settings.sound.as_output",
+        cx,
+        (k(title), "app.settings.sound.as_output"),
         &outputs,
         routes.call_output.as_deref(),
     );
@@ -108,8 +119,8 @@ pub(crate) fn calls(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let row = Row::new(k(title)).sublabel(k("app.settings.sound.calls.input.sub"));
     let row = cx.ui.add(card, row.last())?;
     let list = select(
-        k(title),
-        "app.settings.sound.mic.auto",
+        cx,
+        (k(title), "app.settings.sound.mic.auto"),
         &inputs,
         routes.call_input.as_deref(),
     );
@@ -119,17 +130,17 @@ pub(crate) fn calls(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::messages::audio::DeviceKind;
 
     #[test]
     fn an_unplugged_device_stays_in_the_list_and_the_first_entry_is_none() {
         let devices = [Output {
             id: "card0".into(),
-            name: "Audio".into(),
+            name: DeviceKind::Speakers.into(),
             active: true,
         }];
-        assert_eq!(offered(&devices, None).len(), 1);
-        let gone = offered(&devices, Some("usb0"));
-        assert_eq!(gone[1], ("usb0".to_owned(), None));
+        assert_eq!(offered(&devices, None), ["card0"]);
+        assert_eq!(offered(&devices, Some("usb0")), ["card0", "usb0"]);
         assert_eq!(picked(&devices, Some("usb0"), 0), None);
         assert_eq!(picked(&devices, Some("usb0"), 1).as_deref(), Some("card0"));
         assert_eq!(picked(&devices, Some("usb0"), 2).as_deref(), Some("usb0"));

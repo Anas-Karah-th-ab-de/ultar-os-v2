@@ -1,6 +1,7 @@
 //! The text layer of a page: its words in reading order with their boxes (PDF points, y up),
 //! the word nearest to a point, and the text of a run of words (for select and copy).
 
+use serde::{Deserialize, Serialize};
 use ultar_office::pdf::{Line, Word};
 use ultar_office::pdfedit::redact::ink;
 
@@ -8,7 +9,7 @@ use ultar_office::pdfedit::redact::ink;
 const CELL: f32 = 0.9;
 
 /// The words of one page in reading order.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PageText {
     pub words: Vec<Word>,
     /// The line each word belongs to.
@@ -36,6 +37,11 @@ impl PageText {
     pub fn from_words(words: Vec<Word>) -> PageText {
         let lines = (0..words.len()).collect();
         PageText { words, lines }
+    }
+
+    /// Every word has its line (one that came from another process may say otherwise).
+    pub(crate) fn is_whole(&self) -> bool {
+        self.words.len() == self.lines.len()
     }
 
     /// The page has no text (an empty or scanned page).

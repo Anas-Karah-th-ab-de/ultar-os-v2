@@ -1,6 +1,6 @@
 # Unbenutzter Code, der bewusst stehen bleibt
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Entwickler
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 · Für: Entwickler
 
 Stellen mit `#[allow(dead_code)]` verweisen hierher. Der Code ist gebaut, aber noch nicht angeschlossen. Alle Stellen findet:
 

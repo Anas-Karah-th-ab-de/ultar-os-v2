@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 
 /// Names of the kernel rights a service file may keep, in bit order
 /// (`kernel/ultar-kern/src/isolation/rights.rs`).
-pub const RIGHT_NAMES: [&str; 19] = [
+pub const RIGHT_NAMES: [&str; 20] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -54,6 +54,7 @@ pub const RIGHT_NAMES: [&str; 19] = [
     "device_nodes",
     "device_handle",
     "device_consent",
+    "late_files",
 ];
 /// The services that may keep the internal right `compute` (the GPU's and the NPU's nodes: model,
 /// speech, text recognition): fixed here, at the factory – any other name asking for it is refused.
@@ -64,8 +65,12 @@ pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
 /// The services that may keep the internal right `device_consent` (which devices on a USB4 port may have
 /// PCIe): fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_CONSENT_SERVICES: [&str; 1] = ["devd"];
+/// The services that may keep the internal right `late_files` (`close` does not wait for the medium
+/// for new files in an unfinished folder): the one that unpacks Linux areas, fixed here like
+/// [`COMPUTE_SERVICES`].
+pub const LATE_FILE_SERVICES: [&str; 1] = ["foreign"];
 /// Mask of every right the kernel knows.
-pub const ALL_RIGHTS: u64 = 0x7ffff;
+pub const ALL_RIGHTS: u64 = 0xfffff;
 /// The services that may keep the right `device_handle` (drive a PCI device from user mode, ADR
 /// `adr-treiber-benutzermodus`): the driver processes, fixed here like [`COMPUTE_SERVICES`].
 pub const DEVICE_HANDLE_SERVICES: [&str; 17] = [

@@ -1,7 +1,7 @@
 //! qs.output: the sound page of the quick settings, in the same sheet as the tiles – the
 //! output devices (the one in use marked; a click uses another), the volume of the output
 //! in use and, only while something records, the microphone's level (`audio.level`, watched
-//! while the page is open). Device names are data from the driver.
+//! while the page is open). What a device is called: `audio::DeviceName`.
 
 use super::{Target, View};
 use crate::model::Desktop;
@@ -43,7 +43,7 @@ fn outputs(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         .add(card, List::new().name(Label::key("desk.sound.outputs")))?;
     let current = d.svc.audio.as_ref().map(|a| {
         let id = a.output_id.clone().unwrap_or_default();
-        (id, a.output_name.clone(), true)
+        (id, a.output.text(view.ui.translator()), true)
     });
     let shown: Vec<(String, String, bool)> = if d.svc.more.outputs.is_empty() {
         current.into_iter().collect()
@@ -51,7 +51,7 @@ fn outputs(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         d.svc.more.outputs.clone()
     };
     for (id, name, active) in shown {
-        let item = ListItem::new(Label::data(&name)).icon(IconId::Speaker);
+        let item = ListItem::new(Label::name(&name)).icon(IconId::Speaker);
         let item = if active { item.selected() } else { item };
         let node = view.ui.add(list, item)?;
         view.mark(node, Target::OutputChoice(id));

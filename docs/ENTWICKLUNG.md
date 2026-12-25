@@ -1,6 +1,6 @@
 # Entwicklung
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Menschen wie KI-Agenten
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Menschen wie KI-Agenten
 
 ## In zehn Minuten arbeitsfähig
 
@@ -75,7 +75,7 @@ Muss ein deutscher Text eines dieser Wörter benutzen (Zitat, Name, fremdes Prog
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
 | `test` | Clippy, auch für Kern, Lader und Treiberkisten (`tools/ci/kern-clippy.sh`); Tests, Sprachkataloge |
-| `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
+| `own-crates` | Teile außerhalb des Arbeitsbereichs, mit Clippy (`tools/ci/eigene-kisten.sh`): Konto-Server, Browserkern, Paketbauer; dazu der Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
 | `vmware-input` | Abbild mit nachgebildeter Eingabe bedienen |

@@ -25,7 +25,9 @@ pub enum ReadError {
     TooLarge,
     /// The file cannot be read as the picture it says it is.
     Damaged,
-    /// A drawing that asks for more work than anybody waits for.
+    /// The process that read it broke off: whatever is in the file, it was too much for it.
+    BrokeOff,
+    /// It asks for more work than anybody waits for.
     Endless,
     /// The person did not want to wait any longer.
     Stopped,
@@ -40,6 +42,7 @@ impl ReadError {
             ReadError::Unsupported => "images.error.unsupported",
             ReadError::TooLarge => "images.error.too_large",
             ReadError::Damaged => "images.error.damaged",
+            ReadError::BrokeOff => "images.error.broke_off",
             ReadError::Endless => "images.error.endless",
             ReadError::Stopped => "images.error.stopped",
         }

@@ -33,6 +33,8 @@ use ultar_uac::v2;
 use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 use ultar_usbtreiber::{iso_interval, trb, Event};
 
+#[path = "ton_name.rs"]
+mod name;
 #[path = "ton_ort.rs"]
 mod ort;
 
@@ -331,6 +333,7 @@ impl Usb<'_> {
             Ok(n) => n,
             Err(e) => return Some(format!("tonkarte (nicht angemeldet: {e})")),
         };
+        self.sound_name(d, no);
         // the kernel chooses the node's number; its name as the kernel gives it
         let node = format!("{}-usb{node}", if plays > 0 { "pcm" } else { "mic" });
         d.sound = Some(Sound {

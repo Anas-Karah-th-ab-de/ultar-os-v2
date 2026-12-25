@@ -256,6 +256,9 @@ fn run() -> io::Result<()> {
     dev.interrupt_msi().map_err(|e| fail("unterbrechung", e))?;
     c.interrupts_on();
     dev.snd_attach(input).map_err(|e| fail("tonbruecke", e))?;
+    if let Err(e) = dev.snd_name_n(0, &ways.about) {
+        say(&format!("karte ohne namen: {e}"));
+    }
     say(&format!(
         "{:02x}:{:02x}.{} hda gebunden: codec {} {:04x}:{:04x}, ausgang pin {} <- dac {}, eingang {}, stroeme {}/{}",
         at.bus,

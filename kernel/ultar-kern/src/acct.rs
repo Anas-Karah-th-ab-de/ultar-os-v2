@@ -119,6 +119,12 @@ pub fn leave() {
     }
 }
 
+/// How long the thread on processor `cpu` has been in the kernel (ns); 0: it is in user code, or there is none.
+pub fn inside(cpu: usize) -> u64 {
+    let t = CORES[cpu % CORES.len()].entered.load(Ordering::Relaxed);
+    if t == 0 { 0 } else { ns(crate::arch::rdtsc().saturating_sub(t)) }
+}
+
 /// The thread is off this processor: ticks it had it, and the part inside the kernel.
 pub fn off() -> (u64, u64) {
     leave();

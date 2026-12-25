@@ -13,6 +13,7 @@ use crate::model::Desktop;
 use ultar_bus::messages::bluetooth::{Device, DeviceKind, PairPhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{IconButton, Label, List, ListItem, Progress, Switch, Text};
@@ -63,14 +64,14 @@ pub fn order(devices: &[Device]) -> Vec<&Device> {
     v
 }
 
-/// The name shown: the device's name (at most [`MAX_NAME`] characters) or, without one, its
-/// address.
+/// The name shown: the device's name (at most [`MAX_NAME`] characters, everything in it to be
+/// seen) or, without one, its address.
 pub fn shown_name(dev: &Device) -> String {
     let name = dev.name.trim();
     if name.is_empty() {
         dev.id.clone()
     } else {
-        name.chars().take(MAX_NAME).collect()
+        plain_name(name).chars().take(MAX_NAME).collect()
     }
 }
 

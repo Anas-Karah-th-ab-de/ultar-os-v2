@@ -8,8 +8,8 @@ mod common;
 use common::{assert_inside, click, key, shot, size_of, trip, ui, Root, B, PHONE, WIDE};
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp, Shown, WIDE_BAR};
-use ultar_images::drawing::Painter;
 use ultar_images::place::ReadError;
+use ultar_images::reader::Reader;
 use ultar_images::view::Zoom;
 use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::widgets::Label;
@@ -207,7 +207,7 @@ fn what_cannot_be_shown_says_why() {
 #[test]
 fn a_picture_read_in_the_background_arrives() {
     let root = trip();
-    let (ui, here) = (ui(Lang::En, WIDE), Painter::default());
+    let (ui, here) = (ui(Lang::En, WIDE), Reader::default());
     let mut app = ImagesApp::new(ui, root.0.clone(), Some(B), here).unwrap();
     assert_eq!(app.shown(), &Shown::Loading);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);

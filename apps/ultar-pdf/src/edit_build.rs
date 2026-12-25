@@ -212,7 +212,7 @@ impl App {
     fn ask_title(&self, ask: &EditAsk) -> Label {
         let marks = &self.doc.marks;
         let named = |name: Option<&String>, key: &str| match name.filter(|n| !n.is_empty()) {
-            Some(n) => Label::data(n),
+            Some(n) => Label::name(n),
             None => Label::key(key),
         };
         match ask {

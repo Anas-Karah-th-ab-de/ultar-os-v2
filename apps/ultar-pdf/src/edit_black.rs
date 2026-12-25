@@ -4,11 +4,13 @@
 //! beside them can still be searched, and the file is written anew without its earlier
 //! revisions). Until the document is saved it can be taken back.
 
+use crate::apart;
 use crate::app::App;
 use crate::edit::{error_key, ChangeWork, Changed, Drawn, Tool};
 use crate::edit_build::{plain, wrapped};
 use crate::raster::{Buf, Rgba};
 use crate::state::rect_to_px;
+use crate::wire::Work;
 use ultar_office::pdfedit::{redact, Blackout, EditError};
 use ultar_ui::geom::Point;
 use ultar_ui::tokens::ColorRole;
@@ -179,8 +181,8 @@ impl App {
         // several pages: every one is shown anew
         let one = (pages.len() == 1).then(|| pages[0].page);
         let work: ChangeWork = Box::new(move |b| {
-            let new = redact::redact(&b, &pages);
-            new.map(Changed::words).map_err(|e| match e {
+            let new = apart::change(&b, Work::Black(pages));
+            new.map(|n| Changed::words(n.bytes)).map_err(|e| match e {
                 EditError::Encrypted => error_key(e),
                 _ => "pdf.black.error",
             })

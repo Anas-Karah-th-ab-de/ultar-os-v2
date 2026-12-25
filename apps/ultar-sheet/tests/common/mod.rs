@@ -255,6 +255,16 @@ pub fn put(app: &mut SheetApp, r: u32, c: u32, text: &str) {
     plain(app, Key::Enter);
 }
 
+/// Lets the time pass until the copy for crash recovery is due, and waits until it is there.
+pub fn copied(app: &mut SheetApp) {
+    let now = std::time::Instant::now();
+    app.tick(now + std::time::Duration::from_secs(30));
+    while app.copying() {
+        assert!(now.elapsed().as_secs() < 30, "still being written");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 /// Waits until the workbook the picker handed over has been read.
 pub fn picked(app: &mut SheetApp) {
     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);

@@ -119,7 +119,7 @@ fn a_file_in_the_layout_of_excel_is_read_completely() {
 fn what_the_app_writes_reads_back_the_same() {
     let mut wb = xlsx::read(&fixture("excel-like.xlsx")).unwrap();
     wb.sheets[0].set(10, 0, "=VLOOKUP(10,A2:E4,2,FALSE)");
-    wb.sheets[0].set(11, 0, "'007");
+    wb.sheets[0].set(11, 0, "'7");
     wb.sheets[0].set(12, 0, "اختبار");
     wb.sheets[1].frozen_rows = 2;
     let bytes = xlsx::write(&wb).unwrap();

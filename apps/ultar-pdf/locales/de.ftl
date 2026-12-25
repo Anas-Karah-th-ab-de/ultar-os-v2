@@ -15,6 +15,7 @@ pdf.fit_page = Seite anpassen
 pdf.rotate = Drehen
 pdf.page.field = Seitennummer
 pdf.page.count = von {pages}
+pdf.page.failed = Diese Seite kann nicht angezeigt werden
 pdf.panel.pages = Seiten
 pdf.panel.outline = Gliederung
 pdf.search = Suchen

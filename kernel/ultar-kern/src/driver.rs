@@ -149,6 +149,17 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
     }
 }
 
+/// [`read_dev`] of sectors that were written with [`write_new`] and that nobody may have waited for: `Ok(false)` when
+/// the checksums of an encrypted partition do not match there – the power went while they were written. That is no
+/// damage, and it is not told as one.
+pub fn read_torn(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<bool> {
+    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    match dev.mapping() {
+        Some(m) => m.read_torn(bl, lba, buf),
+        None => read_dev(bl, disk, lba, buf).map(|()| true),
+    }
+}
+
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
     write_as(bl, disk, lba, data, false)
@@ -156,7 +167,8 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
 
 /// [`write_dev`] for sectors that nothing on the disk names, and nothing will before the next [`flush_dev`]: after a
 /// power cut until then each of them may be unreadable, so the checksums of an encrypted partition need no flush
-/// of their own for them (`ultar_integritaet::Integritaet::schreiben_neu`).
+/// of their own for them (`ultar_integritaet::Integritaet::schreiben_neu`). Whoever looks there all the same uses
+/// [`read_torn`].
 pub fn write_new(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
     write_as(bl, disk, lba, data, true)
 }

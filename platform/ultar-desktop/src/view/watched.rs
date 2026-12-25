@@ -62,7 +62,7 @@ fn fill(view: &mut View, card: NodeId, who: &str, one_window: bool) -> Result<()
     let sign = Icon::new(IconId::ScreenShare).color(ColorRole::Info);
     view.ui.add(card, sign)?;
     let who: String = who.chars().take(MAX_NAME).collect();
-    let title = Label::key_with("desk.watched.title", &[("who", who.as_str())]);
+    let title = Label::key_seen("desk.watched.title", &[("who", who.as_str())]);
     let strong = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     let strong = strong.overflow(Overflow::Ellipsis);
     view.ui.add(card, Text::new(title).spec(strong))?;

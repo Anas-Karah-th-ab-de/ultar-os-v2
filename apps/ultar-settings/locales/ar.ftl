@@ -907,6 +907,7 @@ app.settings.sound.input = الإدخال
 app.settings.sound.input.sub = الميكروفون الذي تسجّل منه التطبيقات.
 app.settings.sound.mic = الميكروفون
 app.settings.sound.mic.auto = تلقائي
+app.settings.sound.mic.auto.now = تلقائي ({ $device })
 
 # الحالة في قائمة الأقسام
 app.settings.summary.wifi.none = لا يوجد محوّل واي فاي

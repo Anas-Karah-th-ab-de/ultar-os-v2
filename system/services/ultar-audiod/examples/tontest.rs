@@ -9,6 +9,7 @@ use ultar_bus::messages::audio::{
     AudioOutcome, AudioState, Outputs, SetMute, SetOutput, SetVolume,
 };
 use ultar_bus::{Client, ClientOptions, TypedSubscription};
+use ultar_i18n::{Lang, Translator};
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -86,8 +87,10 @@ fn run(socket: &str) -> Result<usize, String> {
         .call(&Outputs {}, WAIT)
         .map_err(|e| format!("outputs: {e:?}"))?
         .outputs;
+    let english = Translator::new(Lang::En);
     for o in &outputs {
-        println!("output {} \"{}\" active={}", o.id, o.name, o.active);
+        let name = o.name.text(&english);
+        println!("output {} \"{name}\" active={}", o.id, o.active);
     }
     for o in &outputs {
         one_output(&bus, &sub, &o.id)?;

@@ -263,6 +263,25 @@ drive.card.plain = Memory card
 drive.disk = Disk {size}
 drive.disk.plain = Disk
 
+# Sound devices without a name of their own, and what stands around one (`sound::sound_name`)
+sound.speakers = Speakers
+sound.headphones = Headphone socket
+sound.line_out = Line out
+sound.digital_out = Digital output
+sound.hdmi = HDMI
+sound.displayport = DisplayPort
+sound.microphone = Microphone
+sound.built_in_microphone = Built-in microphone
+sound.microphone_socket = Microphone socket
+sound.line_in = Line in
+sound.usb_headset = USB headset
+sound.usb_microphone = USB microphone
+sound.usb_speakers = Speakers (USB)
+sound.other = Sound device
+sound.monitor = {plug}: {name}
+sound.made_by = {maker} {device}
+sound.numbered = {name} {number}
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [one] {count} item

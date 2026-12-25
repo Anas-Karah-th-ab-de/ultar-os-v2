@@ -30,7 +30,7 @@ impl Editor {
         let gone = self.bring_back(session, asked)?;
         if !gone.is_empty() {
             let names = gone.join(", ");
-            self.say(Label::key_with("editor.session.gone", &[("names", &names)]))?;
+            self.say(Label::key_seen("editor.session.gone", &[("names", &names)]))?;
         }
         if asked {
             // a copy of another file waits for a start without one

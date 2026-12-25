@@ -22,29 +22,27 @@
 //! 3. **Prepare** – the archive is copied into the inbox while its SHA-256 is counted; only
 //!    a copy that matches the signed digest goes on (what is unpacked is exactly what was
 //!    checked, whatever happens to the drive meanwhile).
-//! 4. **Install** – the unpacking cell ([`Mode::Unpack`]: root of the cell, the new area its
-//!    only writable mount, no network, no `/proc`, no device nodes) unpacks into
+//! 4. **Install** – the unpacking cell ([`crate::cellrun::Mode::Unpack`]: root of the cell, the
+//!    new area its only writable mount, no network, no `/proc`, no device nodes) unpacks into
 //!    `<root>/linux.new`; device nodes, fifos and the insides of `proc`/`sys`/`dev`/`run`/`tmp`
 //!    are left out, set-id bits are taken away. Its `etc/ultar-runtime` must name the signed
 //!    version and components.
-//! 5. The old area moves aside (`linux.old`, emptied in a cell at the service's next start,
-//!    when no app of it runs any more), the new one takes its place.
+//! 5. When all of it is on the disk, the old area moves aside (`linux.old`, emptied in a cell at
+//!    the service's next start, when no app of it runs any more) and the new one takes its place;
+//!    a power cut leaves the old or the whole new one (`component/place.rs`).
 //!
 //! An area that holds the person's programs is not replaced (they would be gone): its
 //! packages are updated from its signed sources ([`upgrade`], [`crate::sources`]) – as is one
 //! for which no newer component is at hand. A component the caller names (the Store) is
 //! never exchanged for that: it is taken or refused.
 
-use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL};
 use crate::detect;
 use crate::jobs::{self, Ctx};
-use crate::layout::{area_ok, field_in};
 use crate::sources::{Apt, UPGRADE};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_bus::{Client, Text, TextArg};
 
@@ -60,10 +58,6 @@ const DEPTH: usize = 3;
 const MAX_ENTRIES: usize = 8192;
 /// Room left over after the copy and the unpacked tree.
 const SPARE: u64 = 256 << 20;
-/// Longest wait for the unpacking cell.
-const UNPACK_LIMIT: Duration = Duration::from_secs(90 * 60);
-/// Longest wait for the cell that empties an area.
-const CLEAR_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// The signed manifest of a component.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -317,31 +311,6 @@ fn free(root: &Path) -> u64 {
     rustix::fs::statvfs(root).map_or(0, |s| s.f_bavail.saturating_mul(s.f_frsize))
 }
 
-/// Empties an area in a cell (its files belong to root of a cell) and removes it.
-pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
-    if std::fs::symlink_metadata(area).is_err() {
-        return Ok(());
-    }
-    // a `linux.new` the service made itself and left 0700 (before 17.12.2026): the cell's root
-    // could not read it, the area stayed for ever; an area of root is not the service's to change
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(area, std::fs::Permissions::from_mode(0o755));
-    }
-    let cell = CellJob {
-        mode: Mode::Clear,
-        runtime: area.to_owned(),
-        inbox: None,
-        net: false,
-        program: vec!["/".into()],
-    };
-    match cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT) {
-        Ok(r) if r.code == Some(0) => {}
-        _ => return Err(Failure::Internal),
-    }
-    std::fs::remove_dir(area).map_err(|_| Failure::Internal)
-}
-
 /// What [`update`] did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Updated {
@@ -368,7 +337,7 @@ fn confirm_text(found: &Found, room: &Path) -> Text {
         .into(),
         args: vec![
             TextArg::Verbatim(found.manifest.version.clone()),
-            TextArg::Verbatim(found.signer.chars().take(64).collect()),
+            TextArg::name(&found.signer.chars().take(64).collect::<String>()),
         ],
     };
     crate::memory::asked(text, small)
@@ -473,94 +442,10 @@ fn upgrade(ctx: &Ctx, client: &Client, job: u64, caller: &str) -> Result<Updated
     })
 }
 
-/// Copies, checks and unpacks the archive of `found` (the administrator confirmed) and puts
-/// the new area in place of the old one; `dir`: an inbox directory of the job.
-pub fn put_in_place(
-    ctx: &Ctx,
-    found: &Found,
-    dir: &Path,
-    progress: &dyn Fn(Step, u8),
-) -> Result<String, Failure> {
-    let layout = &ctx.layout;
-    let part = &found.manifest.component;
-    let archive = dir.join("runtime.tar.gz");
-    let _ = std::fs::remove_file(&archive);
-    if let Err(failure) = fetch(ctx, found, &archive, progress) {
-        let _ = std::fs::remove_file(&archive);
-        return Err(failure);
-    }
-    progress(Step::Install, 35);
-    let new = layout.root.join("linux.new");
-    clear(ctx, &new)?;
-    std::fs::create_dir(&new).map_err(|_| Failure::Internal)?;
-    // the cell's root unpacks into it (the service's umask would leave 0700)
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
-            .map_err(|_| Failure::Internal)?;
-    }
-    let cell = CellJob {
-        mode: Mode::Unpack,
-        runtime: new.clone(),
-        inbox: Some(dir.to_owned()),
-        net: false,
-        program: vec![format!("{INBOX_IN_CELL}/runtime.tar.gz")],
-    };
-    let unpacked = cellrun::run(&ctx.helper, &cell, UNPACK_LIMIT);
-    let _ = std::fs::remove_file(&archive);
-    let fresh = area_ok(&new);
-    let ok = matches!(unpacked, Ok(ref r) if r.code == Some(0))
-        && fresh
-        && field_in(&new, "version") == found.manifest.version
-        && field_in(&new, "components") == part.components
-        && field_in(&new, "android") == part.android;
-    if !ok {
-        refused(&unpacked, fresh, &new);
-        let _ = clear(ctx, &new);
-        return Err(Failure::Damaged);
-    }
-    progress(Step::Install, 95);
-    let current = layout.runtime();
-    let old = layout.root.join("linux.old");
-    if std::fs::symlink_metadata(&current).is_ok() {
-        clear(ctx, &old)?;
-        std::fs::rename(&current, &old).map_err(|_| Failure::Internal)?;
-    }
-    std::fs::rename(&new, &current).map_err(|_| Failure::Internal)?;
-    Ok(found.manifest.version.clone())
-}
-
-/// Why an unpacked area was refused, for the system log (the service's standard error).
-fn refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
-    let (code, said) = match unpacked {
-        Ok(r) => (
-            r.code,
-            String::from_utf8_lossy(&r.output)
-                .chars()
-                .take(300)
-                .collect(),
-        ),
-        Err(e) => (None, format!("cell not started: {:?}", e.kind())),
-    };
-    eprintln!(
-        "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
-         components {:?}; {}",
-        field_in(new, "version"),
-        field_in(new, "components"),
-        said.trim()
-    );
-}
-
-/// Removes what an earlier replacement left aside (at the service's start, before an app
-/// of the old area can run).
-pub fn tidy(ctx: &Ctx) {
-    for name in ["linux.old", "linux.new"] {
-        let _ = clear(ctx, &ctx.layout.root.join(name));
-    }
-}
-
 mod archive;
 pub mod choose;
-pub use archive::{empty, entry_ok, unpack};
+mod place;
+pub use archive::{empty, entry_ok, exit_code, unpack};
+pub use place::{leftovers, put_in_place, recover, tidy};
 #[cfg(test)]
 mod tests;

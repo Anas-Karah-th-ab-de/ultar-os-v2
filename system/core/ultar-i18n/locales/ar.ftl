@@ -264,6 +264,25 @@ drive.card.plain = بطاقة ذاكرة
 drive.disk = قرص بسعة {size}
 drive.disk.plain = قرص
 
+# Sound devices without a name of their own, and what stands around one (`sound::sound_name`)
+sound.speakers = مكبرات الصوت
+sound.headphones = منفذ السماعات
+sound.line_out = مخرج الصوت
+sound.digital_out = مخرج الصوت الرقمي
+sound.hdmi = HDMI
+sound.displayport = DisplayPort
+sound.microphone = الميكروفون
+sound.built_in_microphone = الميكروفون المدمج
+sound.microphone_socket = منفذ الميكروفون
+sound.line_in = مدخل الصوت
+sound.usb_headset = سماعة رأس USB
+sound.usb_microphone = ميكروفون USB
+sound.usb_speakers = مكبرات صوت (USB)
+sound.other = جهاز صوت
+sound.monitor = {plug}: {name}
+sound.made_by = {device} من {maker}
+sound.numbered = {name} {number}
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [zero] لا عناصر

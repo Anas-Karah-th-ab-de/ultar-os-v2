@@ -91,7 +91,7 @@ impl Ui {
         let mut items = vec![cut, copy];
         match &self.clipboard.from {
             Some(from) => {
-                let paste = Label::key_with("ui.edit.paste_from", &[("device", &from.device)]);
+                let paste = Label::key_seen("ui.edit.paste_from", &[("device", &from.device)]);
                 let paste = MenuItem::new(edit_item::PASTE, paste);
                 items.push(paste.icon(IconId::Clipboard).shortcut(ctrl("V")));
                 let about = about_entry(from, &self.tr);

@@ -165,7 +165,7 @@ pub fn run(state: &State, id: &str) -> Option<Vec<Step>> {
                 ("card", check(a.present, None)),
                 (
                     "output",
-                    check(!a.output_name.is_empty(), Some(Fix::ChooseOutput)),
+                    check(a.output_id.is_some(), Some(Fix::ChooseOutput)),
                 ),
                 ("muted", check(!a.muted, Some(Fix::Unmute))),
                 ("volume", check(a.volume_percent > 0, Some(Fix::VolumeUp))),

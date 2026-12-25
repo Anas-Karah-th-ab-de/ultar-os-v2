@@ -99,7 +99,7 @@ impl ImagesApp {
         };
         let (name, index, total) = (name.to_owned(), index.to_string(), total.to_string());
         let one_line = |size| TextSpec::new(size).overflow(Overflow::Ellipsis);
-        let name = Text::new(Label::data(&name)).spec(one_line(typography::BODY));
+        let name = Text::new(Label::name(&name)).spec(one_line(typography::BODY));
         let count = Label::key_with("images.count", &[("index", &index), ("count", &total)]);
         let count = Text::new(count).color(ColorRole::TextMuted);
         if compact {

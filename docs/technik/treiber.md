@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -28,7 +28,15 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
 Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur noch 0,1 Sekunden Zeit: Ein stummer Hub oder eine stumme
-Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+Tastatur ist nach Sekunden abgehandelt, nicht nach Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+
+Neue Geräte richtet ein Prozessor ein, der gerade nichts zu tun hat (`devices::idle`), nicht mehr das Programm oder der Takt, die zufällig
+vorbeikamen; nur wenn eine Sekunde lang keiner frei war, wie früher. Solange die Einrichtung auf ein Gerät wartet, liegt ihr Controller
+wieder in der Liste, und die übrigen Geräte daran arbeiten weiter (`gen_xhci/shared.rs`). Mehrere neue Geräte kommen nacheinander dran.
+
+Ein Befehl an einen Stick hält die USB-Controller nur für einzelne Schritte (`gen_xhci/bulk.rs`): Tastatur, Netzkarte und Ton an USB laufen
+neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer die Liste der Platten oder Netzkarten hält, wartet nie auf
+die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
 ## Was ein präpariertes Gerät nicht mehr kann
@@ -84,6 +92,14 @@ Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer 
 Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
+
+Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
+Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
+Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
+gibt es die Datei nicht, weil sie Seriennummern nennt. Die Wahl und die Lautstärke gehören dem Gerät, nicht der Buchse: Kennung und Seriennummer
+machen es wieder erkennbar, bei Geräten ohne Seriennummer dazu der Anschluss. Den Text setzt `ultar_i18n::sound::sound_name` in der Sprache der
+Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c). Beleg: QEMU/KVM, 25.12.2026
+(Tore USB-TON-E2E, TON-TREIBER, USB-TREIBER); am Gerät offen.
 
 ## WLAN (Intel BE200)
 
@@ -160,8 +176,8 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
-| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
-| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
+| Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

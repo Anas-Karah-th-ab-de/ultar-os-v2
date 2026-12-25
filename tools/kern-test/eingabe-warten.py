@@ -7,7 +7,10 @@ takes the time from the key to the line of each thread. Checked: hardly a wake-u
 24.12.2026 each waiter looked every 8 ms), every key reaches both, the median within one timer tick (10 ms)
 plus what the serial line takes. Environment: SMP (2), MEM (1024), QARGS, EINGABE_LOG (the serial log), LAST=1: every core computes
 meanwhile; STEHT="command": the first core stands still meanwhile, behind this program that stores a large file (`grossdatei warten`,
-panik-test.sh); then a byte also goes to the program over the network and back, and the machine has to run on.
+panik-test.sh, `sperre`, nebenher.sh; `aufrufen`: only a thread stands still); then a byte also goes to the program over the network
+and back, and the machine has to run on. PAUSE=ms: the longest time in which nobody read keys and the network, as the program says, is
+at most this. TASTATUR=node: listen to this keyboard instead. NEBENBEI="command": goes to the QEMU monitor once the file is being
+stored. DANACH="command": this program afterwards (`grossdatei rechnen`).
 Verdict: "EINGABE-WARTEN: ALLES OK"."""
 import os, random, re, select, shutil, socket, statistics, subprocess, sys, tempfile, time
 
@@ -77,7 +80,8 @@ try:
             until(rb"ultar\$ ", 10)
     host = socket.create_server(("127.0.0.1", 0))
     host.settimeout(30)
-    say(f"/bin/weckziel eingabe 90 {host.getsockname()[1]} &" if STANDS else "/bin/weckziel eingabe 60")
+    node = os.environ.get("TASTATUR", "/dev/input/event1")
+    say(f"/bin/weckziel eingabe 90 {host.getsockname()[1]} {node} &" if STANDS else "/bin/weckziel eingabe 60")
     m = until(rb"WECKZIEL-EINGABE: (\w+), in Ruhe (\d+) Weckungen/s", 40)
     check(m is not None and m[1] == b"bereit", "both threads wait for the keyboard")
     quiet = int(m[2]) if m else -1
@@ -94,6 +98,7 @@ try:
         check(0 <= quiet <= RUHE_MAX, f"{quiet} wake-ups a second while nobody types (at most {RUHE_MAX})")
     mon = socket.socket(socket.AF_UNIX)
     mon.connect(sock)
+    mon.sendall(os.environ.get("NEBENBEI", "").encode() + b"\n")
     rnd = random.Random(1)
     times = {"READ": [], "POLL": []} | ({"NETZ": []} if STANDS else {})
     lost = 0
@@ -129,8 +134,16 @@ try:
             mid, worst = statistics.median(ms), max(ms)
             what = "a byte to the program and back" if who == "NETZ" else "key to program"
             check(mid <= MEDIAN_MAX and worst <= WORST_MAX, f"{who}: {what} {mid:.1f} ms (median), {worst:.1f} ms (longest)")
+    if STANDS and "PAUSE" in os.environ:
+        m = until(rb"GROSSDATEI: PAUSE (\d+\.\d) ms", 120)
+        check(m and float(m[1]) <= float(os.environ["PAUSE"]), f"keys and the network were left alone for {m[1].decode() if m else '?'} ms at most")
     if STANDS:
-        check(until(rb"GROSSDATEI: GEWARTET \d+\s", 120) and p.poll() is None, "it was stored, and the machine runs on")
+        m = until(rb"GROSSDATEI: (?:GEWARTET (\d+ s[^\r\n]*)|FEHLER[^\r\n]*)[\r\n]", 120)
+        check(m and m[1] and p.poll() is None, f"it was stored, and the machine runs on ({m[1 if m[1] else 0].decode() if m else 'no end'})")
+    if "DANACH" in os.environ:
+        say(os.environ["DANACH"])
+        m = until(rb"GROSSDATEI: (?:GERECHNET (\d+) %|FEHLER)", 120)
+        check(m and m[1], f"a thread that only computes goes on beside one that stores a file, at {(m and m[1] or b'?').decode()} % of its speed")
 finally:
     p.kill()
     p.wait()
