@@ -68,8 +68,12 @@ FILTER_LISTS="easylist.txt easyprivacy.txt" tools/release/web-pc.sh <Buildroot-A
   Bündels gleich hier (`web-filter-store.py`, braucht `bwrap`), damit es kein Gerät beim ersten Start tun muss.
 - Urheber und Lizenz der Listen (GPL-3.0-or-later OR CC-BY-SA-3.0-or-later) stehen im Bündel in `share/licenses/EasyList.txt`, der Text der GPL
   daneben. Fehlen sie, lehnt `lieferkette.py --pruefe-abbild` das Abbild ab.
-- `tools/release/web-check.sh <Bündel>` prüft das fertige Bündel mit seiner eigenen Engine: Karte statt leerer Seite, Fragen einer Seite,
-  Tracking-Schutz, Heimnetz. Es braucht root für ein eigenes Netz ohne Verbindung nach außen und endet mit `WEB-CHECK: OK`.
+- `tools/release/web-check.sh <Bündel>` prüft das fertige Bündel mit seiner eigenen Engine: Karte statt leerer Seite, Zertifikate, Fragen und
+  Formulare einer Seite, Tracking-Schutz, Heimnetz. Es läuft in einem eigenen Netz ohne Verbindung nach außen (als root oder mit
+  Benutzer-Namensräumen) und endet mit `WEB-CHECK: OK`.
+- Das Bündel und der Browser im Abbild dürfen verschieden alt sein. Der Browser nimmt jeden Wirt ab Protokoll 3 (`ipc/messages.rs`) und verlangt
+  von einem älteren nichts, was der nicht kann. Ohne neues Bündel fehlt nur das Neue: Karten für Zertifikate und Meldungen zu Formularen
+  brauchen Protokoll 7.
 
 ## Ablauf: etwas zurückrufen
 
