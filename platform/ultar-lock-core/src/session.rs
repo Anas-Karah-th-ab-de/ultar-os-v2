@@ -41,6 +41,13 @@ impl LockState {
         Some(LockEffect::Unlock)
     }
 
+    /// Whether the lock may lift for the person who was let in: the shell shows their desktop
+    /// (`shown`, as `shell.person` said last). One that does not come must not keep them out, so
+    /// a `late` one is not waited for – unless it still shows the desktop of somebody else.
+    pub fn may_lift(&self, shown: Option<&str>, late: bool) -> bool {
+        shown == self.owner.as_deref() || (late && shown.is_none())
+    }
+
     /// Who is in front now (`session.state`); the person whose session just ended.
     pub fn in_front(&mut self, front: Option<&str>) -> Option<String> {
         let before = std::mem::replace(&mut self.owner, front.map(str::to_owned));
@@ -144,6 +151,17 @@ mod tests {
             let effect = s.came(None);
             assert_eq!(effect, back.then_some(LockEffect::Unlock), "{owner:?}");
             assert_eq!(s.error.is_none(), back);
+        }
+    }
+
+    #[test]
+    fn the_lock_never_lifts_over_the_desktop_of_somebody_else() {
+        let mut s = right_password(None);
+        assert!(s.came(Some(SessionOutcome::Done)).is_some());
+        for late in [false, true] {
+            assert!(s.may_lift(Some("leila"), late));
+            assert!(!s.may_lift(Some("anas"), late), "his is still there");
+            assert_eq!(s.may_lift(None, late), late, "a shell that does not come");
         }
     }
 

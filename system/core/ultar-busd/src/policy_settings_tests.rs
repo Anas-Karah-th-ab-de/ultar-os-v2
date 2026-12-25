@@ -161,14 +161,16 @@ fn only_the_display_service_reports_displays_and_the_shell_asks_it() {
 #[test]
 fn only_settings_makes_the_rules_for_networks_and_apps() {
     let policy = policy();
-    for method in ["rules", "set_rule", "app_rules", "set_app_rule", "rates", "leave"] {
+    let sharing = ["set_hotspot", "hotspot_password"];
+    let rules = ["rules", "set_rule", "app_rules", "set_app_rule", "rates", "leave"];
+    for method in rules.into_iter().chain(sharing) {
         assert!(policy.may_call(&id("app.settings"), "net", method), "{method}");
         for other in ["app.browser", "app.store", "app.any", "system.launcher", "system.agentd"] {
             assert!(!policy.may_call(&id(other), "net", method), "{other} {method}");
         }
     }
     let netd = id("system.netd");
-    for topic in ["net.wifi", "net.wifi_cards", "net.ipv6", "net.wired_sign_in"] {
+    for topic in ["net.wifi", "net.wifi_cards", "net.ipv6", "net.wired_sign_in", "net.hotspot"] {
         assert!(policy.may_publish(&netd, topic), "{topic}");
         assert!(!policy.may_publish(&id("app.settings"), topic), "{topic}");
         let read = Pattern::parse(topic).unwrap();

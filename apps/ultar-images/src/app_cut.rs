@@ -142,8 +142,9 @@ impl ImagesApp {
     /// The frame's size in words.
     fn cut_size(&self) -> Label {
         let (_, _, w, h) = self.cut_frame().unwrap_or_default();
-        let (w, h) = (w.to_string(), h.to_string());
-        Label::key_with("images.cut.size", &[("width", &w), ("height", &h)])
+        // (width first in every language: the two numbers go as one piece)
+        let size = format!("{w} × {h}");
+        Label::key_with("images.cut.size", &[("size", &size)])
     }
 
     /// The bar above the picture: what is done, and in a wide window all its commands.

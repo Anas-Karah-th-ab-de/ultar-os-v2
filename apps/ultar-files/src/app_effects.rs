@@ -456,20 +456,25 @@ impl App {
 }
 
 impl App {
-    /// The compact places button: opens the menu; a choice goes there.
-    pub(crate) fn places_action(
+    /// "Places" or "More" of a phone's toolbar: opens its menu; a choice goes there or is done.
+    pub(crate) fn menu_button(
         &mut self,
         node: ultar_ui::ui::NodeId,
+        button: &Target,
         kind: &ActionKind,
     ) -> Result<Vec<Effect>, UiError> {
+        let more = *button == Target::More;
         match kind {
             ActionKind::Activated => {
-                let menu = self.places_menu();
+                let menu = match more {
+                    true => crate::view::more_menu(&self.state),
+                    false => self.places_menu(),
+                };
                 self.ui.open_menu(node, menu)?;
                 Ok(Vec::new())
             }
-            ActionKind::MenuChosen(id) => Ok(self.place_chosen(*id)),
-            _ => Ok(Vec::new()),
+            ActionKind::MenuChosen(id) if !more => Ok(self.place_chosen(*id)),
+            kind => Ok(update::action(&mut self.state, button, kind, false)),
         }
     }
 
@@ -488,13 +493,13 @@ impl App {
 }
 
 /// Everywhere the phone's button "Places" leads, as the sidebar of a wide window does: the
-/// person's places, the drives, the trash, "This device" (with every storage and separated
-/// area), the shares and the paired devices. A menu holds [`MAX_MENU_ITEMS`]: what does not fit
-/// is a drive (all are on "This device") or a device.
+/// person's places, the drives, the trash, the start page, "This device" (with every storage
+/// and separated area), the shares and the paired devices. A menu holds [`MAX_MENU_ITEMS`]:
+/// what does not fit is a drive (all are on "This device") or a device.
 fn place_entries(s: &State) -> Vec<(Target, MenuItem)> {
     let mut out: Vec<(Target, Label)> = Vec::new();
     let own = s.outside.pick.is_none();
-    let fixed = s.places.len() + usize::from(s.places.trash) + if own { 2 } else { 0 };
+    let fixed = s.places.len() + usize::from(s.places.trash) + if own { 3 } else { 0 };
     let room = MAX_MENU_ITEMS.saturating_sub(fixed);
     let devices = if own { s.outside.devices.len() } else { 0 };
     let drives = s.drives.len().min(room - devices.min(room / 2));
@@ -506,6 +511,7 @@ fn place_entries(s: &State) -> Vec<(Target, MenuItem)> {
         out.push((Target::TrashPlace, Label::key("files.place.trash")));
     }
     if own {
+        out.push((Target::StartPage, Label::key("files.start")));
         out.push((Target::DevicePage, Label::key("files.device")));
         out.push((Target::SharedPage, Label::key("files.shared")));
     }
@@ -518,7 +524,7 @@ fn place_entries(s: &State) -> Vec<(Target, MenuItem)> {
             let item = MenuItem::new(id, label);
             let away = |i: usize| s.outside.devices.get(i).is_some_and(|d| !d.reachable);
             let item = match &target {
-                Target::TrashPlace | Target::DevicePage => item.separated(),
+                Target::TrashPlace | Target::StartPage => item.separated(),
                 Target::PeerPlace(i) if away(*i) => item.disabled(),
                 _ => item,
             };

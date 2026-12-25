@@ -113,6 +113,36 @@ fn gap_padding_and_main_alignment() {
     );
 }
 
+/// A row that wraps aligns every one of its lines: the buttons of a dialog stand at its end, on
+/// one line or on two (they stood at the start, whatever the row said).
+#[test]
+fn a_row_that_wraps_aligns_each_line() {
+    for (width, lines) in [(400.0, 1), (120.0, 2)] {
+        for main in [MainAlign::Start, MainAlign::Center, MainAlign::End] {
+            let size = Size::new(width, 300.0);
+            let mut ui = common::ui(Lang::En, ThemeKind::Dark, size);
+            let ids = row_of_three(&mut ui, Flex::row().gap(Space::S8).main(main).wrap());
+            ui.layout();
+            let at = ids.map(|id| ui.logical_rect(id).unwrap());
+            let mut tops: Vec<f32> = at.iter().map(|r| r.top).collect();
+            tops.dedup();
+            assert_eq!(tops.len(), lines, "{main:?} {width}");
+            for top in tops {
+                let line: Vec<_> = at.iter().filter(|r| r.top == top).collect();
+                let (first, last) = (line[0], line[line.len() - 1]);
+                let (before, after) = (first.start, width - last.start - last.width);
+                let wanted = match main {
+                    MainAlign::Start => (0.0, before + after),
+                    MainAlign::End => (before + after, 0.0),
+                    _ => ((before + after) / 2.0, (before + after) / 2.0),
+                };
+                let off = (before - wanted.0).abs() + (after - wanted.1).abs();
+                assert!(off < 0.01, "{main:?} {width}: {before} {after}");
+            }
+        }
+    }
+}
+
 #[test]
 fn cross_alignment_and_stretch() {
     let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(400.0, 100.0));

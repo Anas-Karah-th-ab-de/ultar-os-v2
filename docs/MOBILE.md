@@ -34,7 +34,7 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 | Bildschirm | Inhalt |
 |---|---|
 | Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App-Name (nie Kennung) und Anzahl (Inhalt verborgen); Entsperren; Notruf (`call.emergency`, ohne Nummer) wenn das Funknetz ihn tragen kann (`call.state`); Zeile „Verschlüsselt · Startkette geprüft“ nur wenn `security.state` beides belegt; nach oben wischen = Anmeldung |
-| Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück |
+| Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück. Ist niemand angemeldet, stehen die anderen Konten zur Wahl darunter; an einer gesperrten Sitzung sagt eine Zeile, dass andere sich erst nach dem Abmelden anmelden (25.12.2026, OFFEN-PLAN 1.6, `architecture/adr-personen.md`) |
 | Statusleiste | Uhr; Schild (Warnfarbe) nur wenn `security.state` Aufmerksamkeit braucht; Netz/Mobilfunk (`modem.summary`)/WLAN/Akku; am Ende bleibt der Platz der Aufnahme-Punkte frei – die Punkte zeichnet der Compositor (`Request::SensorMarks`, Kamera grün, Mikrofon orange, Bildschirm blau) |
 | Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten, in der Reihenfolge der Person, mit **Ordnern** (Name, bis 16 Apps, höchstens 6); Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Knopf „Alle Apps“ neben den Punkten; **Langdruck** auf eine App = Menü: Öffnen, zu den Favoriten / aus den Favoriten, nach vorn / nach hinten, neuer Ordner, in einen Ordner, aus dem Ordner; **Ziehen** einer App (Raster, Favoritenzeile, offener Ordner) verschiebt sie an den Ort, auf den sie fällt; Wisch von der Unterkante = Zuletzt verwendet |
 | Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü; „Wer nimmt auf“ (App-Name, nie Kennung, mit „Beenden“) und Sicherheitszeile nur bei belegtem Zustand; große Kacheln WLAN (Pfeil → **WLAN-Liste im selben Blatt**, Modell `ultar-netui`: Liste, Verbinden, Kennwort mit Fehlergrund, Trennen, Zustände laden/leer/aus/kein Adapter), mobile Daten, Verbund; runde Schalter (Bluetooth, Flugmodus, Nicht stören, **Dunkel/Hell** über `ultar-look`, Nachtlicht, Energiesparen, Standort, VPN, Taschenlampe) – nur Kacheln mit Fähigkeit; Helligkeit und Lautstärke mit Wert, nur wenn einstellbar; Mitteilungen |
@@ -85,7 +85,7 @@ Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Fa
 | Mitteilungen | `notify.list`, `notify.posted`, `notify.dismissed`; löschen `notify.dismiss` |
 | Nächster Termin | `calendar.day`, neu bei `calendar.changed` |
 | CPU, RAM | `ultar-hal-system::load` |
-| Ein/Aus | `power.restart`, `power.off`, `lock.lock` |
+| Ein/Aus | `power.restart`, `power.off`, `lock.lock`; „Abmelden“ (`session.sign_out`), wenn noch jemand ein Konto hat – es nennt vorher die offenen Apps. Danach beginnt für die nächste Person eine eigene Hülle (`program/person.rs`) |
 
 ## Geräteverbund (Weitergeben)
 
