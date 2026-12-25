@@ -300,7 +300,9 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
     w.tap(at);
     let seen = w.until("the page", |_, s| s.screen == Some(Screen::Helper));
     assert_eq!(seen.figure, None, "the open page stands in its place");
-    let send = w.until("the field", |_, s| s.send.is_some()).send.unwrap();
+    // built and laid out: before that every node is at the edge
+    let laid = |_: &Compositor, s: &Seen| s.send.is_some_and(|at| at.x > 0.0);
+    let send = w.until("the field", laid).send.unwrap();
     w.tap(Point::new(120.0, send.y));
     for code in &MUTE[..4] {
         w.key(*code);
@@ -352,7 +354,8 @@ fn the_figure_stays_where_it_was_put_and_a_proposal_is_answered() {
     assert!(kept.trim().split(' ').count() == 2, "{kept}");
     let text = Text::key("agent.suggest.mute").with(TextArg::Verbatim("true".into()));
     w.helper.publish(&Suggestion { id: 9, text }).unwrap();
-    let at = w.until("the proposal", |_, s| s.proposal.is_some()).proposal;
+    let laid = |_: &Compositor, s: &Seen| s.proposal.is_some_and(|at| at.x > 0.0);
+    let at = w.until("the proposal", laid).proposal;
     w.picture("e2e-proposal.png");
     w.tap(at.unwrap());
     assert_eq!(w.asked(), "9 true");

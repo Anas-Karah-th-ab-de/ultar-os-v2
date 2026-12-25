@@ -278,8 +278,11 @@ impl ShellProgram {
                 self.screen = screen_size(self.host.client.outputs());
                 true
             }
-            HostEvent::Compositor(Event::SessionLocked { locked: true }) => {
-                // Back on the home screen after the next unlock.
+            // Locked: back on the home screen after the next unlock. Or something else came in
+            // front of the sheet: an app over the whole screen, the window a viewer shows.
+            HostEvent::Compositor(
+                Event::SessionLocked { locked: true } | Event::ShellFocusLost { .. },
+            ) => {
                 self.model.go(Screen::Home);
                 true
             }
