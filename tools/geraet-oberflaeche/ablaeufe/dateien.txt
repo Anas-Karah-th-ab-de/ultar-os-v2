@@ -164,6 +164,8 @@ foto zip
 klick =Packen #-1
 warte Das Archiv wurde erstellt :: 120
 rechts Reise #1
+warte =Packen :: 10
+foto menue
 klick =Packen
 warte Name des Archivs :: 20
 taste strg+a
