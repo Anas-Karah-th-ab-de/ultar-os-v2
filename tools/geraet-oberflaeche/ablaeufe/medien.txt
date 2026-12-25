@@ -112,6 +112,8 @@ root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien
 # Vorher auf einem anderen Rechner im selben Netz: python3 tools/druck/ersatzdrucker.py --ordner druck; seine Adresse <IP>:8631 am Gerät nach
 # /data/ultar/entwickler-heim/drucker schreiben (fehlt die Datei: 10.0.2.2:8631, der Rechner, auf dem die Probe-VM läuft). Er sagt je Auftrag eine Zeile.
 merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+# ein Drucker aus einem früheren Lauf: der Dienst ruht sonst, also anhalten und seine Liste leeren
+root killall ultar-printd 2>/dev/null; sleep 1; rm -f /data/ultar/print/printers2.state; true
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
 warte Ultar-Druckprobe.txt :: 20
 klick Neu @60,60
