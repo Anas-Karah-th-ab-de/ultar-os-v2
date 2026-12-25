@@ -1340,7 +1340,7 @@ jobs:
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
       - name: Computer of this job (own build runner or hosted; packages)
-        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config iproute2 curl
 
       - name: Rust toolchain
         run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
@@ -1358,6 +1358,12 @@ jobs:
 
       - name: Tests
         run: bash tools/ci/eigene-kisten.sh
+
+      # once a day, minutes long, with the real server program: rolling it out, its backup and its watch (OFFEN-PLAN 7.9),
+      # and the device mesh while devices crash, cables are pulled and the relay dies (11.16)
+      - name: The server's operation and the device mesh under faults (nightly)
+        if: github.event_name == 'schedule'
+        run: bash tools/ci/nachts-server.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

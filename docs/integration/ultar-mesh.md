@@ -621,6 +621,10 @@ Counter-checks (each fault built in, the named test red, then taken back):
 | `Kept::save` writes in place when the launcher refuses | `an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` |
 | every app may say "the person asked" (policy) | `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go` |
 
+On a device without a hand on it (6.1c, 6.5b): `tools/kern-test/geraet-verbund.sh` in the phase `geraet` of
+`tools/geraet-lebenszyklus` runs `tests/real_launcher`, built static, with the programs of the image
+(`ULTAR_TEST_PROGRAMS=/usr/bin`); expected: `geraet-verbund: 4 Prüfungen OK` and `geraet-verbund: FERTIG`. Not run yet.
+
 QEMU, on the Ultar kernel: `ultar-launcher/tests/jobs.rs`, built static, with `ULTAR_TEST_HELPER` and
 `ULTAR_JOBS_TREE=/sys/fs/cgroup`: 10 of 10 (2026-12-04).
 

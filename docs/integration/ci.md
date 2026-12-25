@@ -38,7 +38,7 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Doku | `docs/`, jede `*.md`, `tools/release/site/`, `tools/release/site-src/`, `tools/doku-check.py`, `.gitignore`, `.github/dependabot.yml`, andere Workflows | keiner |
 | Regeln | `tools/ultar-check/`, `tools/check-baseline.toml`, `tools/check-layers.toml`, `tools/budgets.toml` | test, static |
 | Lieferkette | `deny.toml`, `tools/ci/laufzeit_sbom.py`; `external/wpe-host/`; `tools/ultar-paketbau/` | supply-chain; dazu own-crates; dazu test, own-crates |
-| Server | `server/ultraos-server/`, `server/cloud-e2e/`, `tools/ci/eigene-kisten.sh` | own-crates |
+| Server | `server/ultraos-server/`, `server/cloud-e2e/`, `tools/ci/eigene-kisten.sh`, `tools/ci/nachts-server.sh` | own-crates |
 | Lizenztexte | `tools/ci/lieferkette.py`, `tools/ci/fremdbestandteile.toml`; `LICENSE` | supply-chain, vmware, reproducible; supply-chain, vmware |
 | Reproduzierbar | `tools/ci/reproduzierbar.sh`, `tools/ci/bau-wurzel.sh` | reproducible, repro_image |
 | Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, reproducible |
@@ -169,7 +169,9 @@ zwei ließen sich nicht einmal übersetzen), `server/ultraos-server` (338), `ser
 - Das Tor KISTEN nimmt jeden Ordner unter `drivers/kernel`.
 - `tools/fuzz/kern` nimmt Kernquellen mit eigenen Tests unverändert auf (`devices.rs`); der Job `fuzz` fährt sie.
 - Den Rest fährt der Job `own-crates` mit `tools/ci/eigene-kisten.sh`, wenn eine Änderung seine Kisten oder ihre
-  Pfad-Abhängigkeiten trifft, und nachts.
+  Pfad-Abhängigkeiten trifft, und nachts. Nachts fährt er danach `tools/ci/nachts-server.sh`: Ausrollen, Sicherung und Wache
+  des Kontoservers (`deploy/test-betrieb.sh`) und die Störprüfung des Verbunds gegen ihn (`tools/verbund-chaos/chaos.sh`,
+  zusammen rund acht Minuten; Netzräume ohne root, wo der Rechner das zulässt, sonst über `sudo -n`).
 - `tools/ci/testdeckung.py` (Job `gate`) ordnet jeden `#[test]` einem Lauf zu und ist rot, wenn einer übrig bleibt, auch bei
   `--exclude` und bei Merkmalen, die kein Lauf einschaltet. Mit `#[ignore]` abgeschaltete Tests (21, alle mit Grund: Netz, root,
   Messung, Dauer) zählen nicht dazu.
