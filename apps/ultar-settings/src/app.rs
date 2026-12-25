@@ -6,7 +6,7 @@ use crate::service::Ports;
 use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
@@ -16,13 +16,10 @@ use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
 mod address;
+mod turn;
 
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
-/// How often the services are asked what changed, however often the window turns.
-const ASK: Duration = Duration::from_millis(500);
-/// How often the microphone's level is looked at while its page is open.
-const LEVEL: Duration = Duration::from_millis(100);
 
 /// The Settings app.
 pub struct App {
@@ -86,6 +83,7 @@ impl App {
             font,
             large: false,
             shown: (usize::MAX, SubPage::None),
+            asked: None,
         };
         app.built_width = app.ui.size().w;
         app.state.area = area.min(crate::areas::AREAS.len() - 1);
@@ -351,31 +349,6 @@ impl App {
         for out in answers.into_iter().flatten() {
             self.apply(out)?;
         }
-        Ok(())
-    }
-
-    /// How long the window may wait for the person before its next [`App::turn`].
-    pub fn patience(&self) -> Duration {
-        match self.state.page() {
-            PageKind::Status(StatusKind::Sound) => LEVEL,
-            _ => ASK,
-        }
-    }
-
-    /// One turn of the window at `now`. The services are asked twice a second and no more: a page that asked at every
-    /// picture it drew kept the sound service so busy that music broke up (N-166).
-    pub fn turn(&mut self, now: Instant) -> Result<(), AppError> {
-        let since = |at: Instant| now.saturating_duration_since(at);
-        if self.asked.is_none_or(|at| since(at) >= ASK) {
-            self.asked = Some(now);
-            return self.poll();
-        }
-        update::poll_level(&mut Ctl {
-            state: &mut self.state,
-            ports: &mut self.ports,
-            ui: &mut self.ui,
-            view: &self.view,
-        });
         Ok(())
     }
 
