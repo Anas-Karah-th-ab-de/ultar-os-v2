@@ -32,8 +32,9 @@ use ultar_hal_system::SystemSource;
 use ultar_ident::maker::{self, Certificate, Maker};
 use ultar_ident::rest::{self, Identity, Origin};
 use ultar_ident::{
-    app_id, AnchorCheck, AnchorSet, DeviceCode, Secret, SerialNumber, TpmKey, ANCHOR_STATE_FILE,
-    CERTIFICATE_FILE, CODE_FILE, ROOTS_DIR, RUN_DIR, SECRET_FILE, SERIAL_FILE, STATE_DIR,
+    app_id, durable, AnchorCheck, AnchorSet, DeviceCode, Secret, SerialNumber, TpmKey,
+    ANCHOR_STATE_FILE, CERTIFICATE_FILE, CODE_FILE, ROOTS_DIR, RUN_DIR, SECRET_FILE, SERIAL_FILE,
+    STATE_DIR,
 };
 
 struct Paths {
@@ -63,10 +64,7 @@ fn usage() -> ExitCode {
 }
 
 fn write_file(path: &Path, text: &str, mode: u32) -> io::Result<()> {
-    let tmp = path.with_extension("new");
-    fs::write(&tmp, text)?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
-    fs::rename(&tmp, path)
+    durable::write(path, text.as_bytes(), mode)
 }
 
 /// The certificate in `file`, checked down from the roots of the image and against this machine,

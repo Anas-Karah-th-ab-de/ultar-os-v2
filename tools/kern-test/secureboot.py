@@ -886,7 +886,7 @@ def cut_boot(img, vars_, st, cut, timeout=120):
 
 
 def floor_cut(vars_sb, loader_sb):
-    """The power goes between any two TPM commands of the loader (OFFEN-PLAN 7.26): the next start repairs what is
+    """The power goes between any two TPM commands of a start (OFFEN-PLAN 7.26, 7.17): the next start repairs what is
     half made, starts the confirmed kernel, and an older one is refused. Three starts that change the TPM: a new device
     whose first release is 9010 (the base is replaced, not counted up), the next release (increments), and an anchor
     whose counter was removed."""
@@ -908,7 +908,8 @@ def floor_cut(vars_sb, loader_sb):
     with tpmnv.Tpm(lost_st) as tp:
         tp.remove_one(tpmnv.COUNTER)
     for what, img, v0, st0, version, wanted in (
-            ("new device", img1, empty_v, empty_st, 9010, 9), ("next release", img2, used_v, used_st, 9012, 2),
+            # a new device: nine for the floor, three for the machine's own key (kernel, efi/idkey.rs)
+            ("new device", img1, empty_v, empty_st, 9010, 12), ("next release", img2, used_v, used_st, 9012, 2),
             ("counter removed", img2, lost_v, lost_st, 9012, 8)):
         floor_cut_at_each(what, img, imgo, v0, st0, version, wanted)
 

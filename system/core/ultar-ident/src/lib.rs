@@ -18,6 +18,7 @@ pub mod app;
 pub mod base32;
 mod check;
 pub mod code;
+pub mod durable;
 pub mod maker;
 pub mod rest;
 pub mod secret;

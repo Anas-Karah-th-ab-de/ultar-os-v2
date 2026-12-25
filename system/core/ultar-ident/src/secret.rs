@@ -5,6 +5,7 @@
 //! per-app ids. Never writable by the group, never readable by others. How it lies on the disk:
 //! [`crate::rest`].
 
+use crate::durable;
 use hmac::digest::KeyInit;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -84,6 +85,7 @@ impl Secret {
         match fs::hard_link(&tmp, path) {
             Ok(()) => {
                 fs::remove_file(&tmp)?;
+                durable::settle(path)?;
                 Ok(secret)
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {

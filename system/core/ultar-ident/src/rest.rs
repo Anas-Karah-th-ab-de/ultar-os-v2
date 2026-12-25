@@ -5,13 +5,14 @@
 //! `anchors.<tpm>`. A disk copied into another machine gets an identity of its own there; back in
 //! the first machine it has the first one again. A machine without a TPM keeps the plain file.
 
+use crate::durable;
 use crate::secret::{Secret, SECRET_BYTES};
 use crate::{ANCHORS_FILE, SECRET_FILE};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// First line of a sealed file; signed along (associated data).
@@ -162,7 +163,7 @@ fn first_seal(
         Some(secret) => secret,
         None => Secret::generate()?,
     };
-    write_private(sealed, &key.seal(&secret)?)?;
+    durable::write(sealed, &key.seal(&secret)?, 0o600)?;
     // read back from the disk before anything relies on it
     let again = key.open(&fs::read(sealed)?);
     if again.map(|s| *s.bytes()) != Some(*secret.bytes()) {
@@ -171,7 +172,7 @@ fn first_seal(
     }
     if taken_over {
         if let Ok(text) = fs::read(state.join(ANCHORS_FILE)) {
-            write_private(anchors, &text)?;
+            durable::write(anchors, &text, 0o600)?;
         }
     }
     Ok((secret, if moved { Origin::Moved } else { Origin::New }))
@@ -200,9 +201,10 @@ fn foreign_seals(state: &Path, own: Option<&str>) -> io::Result<bool> {
 /// The plain file and its anchors go, now that the sealed ones are used.
 fn remove_plain(state: &Path) -> io::Result<()> {
     for file in [SECRET_FILE, ANCHORS_FILE] {
-        match fs::remove_file(state.join(file)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
+        let path = state.join(file);
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            other => other.and_then(|()| durable::settle(&path))?,
         }
     }
     Ok(())
@@ -217,24 +219,6 @@ fn close(state: &Path, plain: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// `bytes` at `path`, whole or not at all: `0600`, on the disk before it gets its name.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("new");
-    let _ = fs::remove_file(&tmp);
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    fs::rename(&tmp, path)?;
-    match path.parent() {
-        Some(dir) => fs::File::open(dir)?.sync_all(),
-        None => Ok(()),
-    }
 }
 
 #[cfg(test)]

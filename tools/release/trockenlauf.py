@@ -213,7 +213,10 @@ class Ablauf:
             elif grund == "Rust":
                 da = self.schritt({"name": s["name"], "env": {}, "run": "cargo --version\n"})
                 if f"cargo {rust} " not in da:
-                    raise Fehler(f"Rust {rust} erwartet, da ist {da.strip()[:60]}")
+                    # only what is built in the tree is delivered: there exactly the workflow's version
+                    if self.im_baum or f"cargo {rust.rsplit('.', 1)[0]}." not in da:
+                        raise Fehler(f"Rust {rust} erwartet, da ist {da.strip()[:60]}")
+                    self.p.sagen(f"      dieser Rechner hat {da.strip().split(' (')[0]} statt {rust}")
             elif grund:
                 self.p.sagen(f"-     „{s['name']}“ steht hier für: {grund}")
             else:
