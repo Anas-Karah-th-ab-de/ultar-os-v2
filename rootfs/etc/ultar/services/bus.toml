@@ -62,6 +62,7 @@ args = [
     "--listen", "/run/ultar/bus/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864", "--max-connections", "2",
     # Sign-in to a network with 802.1X (877, OFFEN-PLAN 8.5): only the network service calls it.
     "--listen", "/run/ultar/bus/eapd.sock=system.eapd", "--mode", "0660", "--group", "877", "--max-connections", "2",
+    # The test mode for one's own applications (880, OFFEN-PLAN 5.16).
     "--listen", "/run/ultar/bus/apptestd.sock=system.apptestd", "--mode", "0660", "--group", "880", "--max-connections", "2",
     # The developer access's switch (850, ultar-sshd schalter; OFFEN-PLAN 7.6).
     "--listen", "/run/ultar/bus/sshd.sock=system.sshd", "--mode", "0660", "--group", "850", "--max-connections", "2",

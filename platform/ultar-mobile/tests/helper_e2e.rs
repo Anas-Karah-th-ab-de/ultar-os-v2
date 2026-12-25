@@ -185,6 +185,19 @@ impl World {
         self.seen.lock().unwrap().clone()
     }
 
+    /// Waits until the figure is on the screen – not only decided – and says where.
+    fn figure(&mut self) -> Point {
+        let shown = |c: &Compositor, at: Point| {
+            c.state.scene().iter().any(|placed| {
+                let (r, x, y) = (placed.content, at.x as i32, at.y as i32);
+                let on = (r.x..r.max_x()).contains(&x) && (r.y..r.max_y()).contains(&y);
+                on && r.w < W as i32 / 2 && r.h < H as i32 / 2
+            })
+        };
+        let seen = self.until("the figure", |c, s| s.figure.is_some_and(|at| shown(c, at)));
+        seen.figure.unwrap()
+    }
+
     fn pump(&mut self, ms: u64) {
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(ms) {
@@ -264,10 +277,10 @@ impl Drop for World {
 fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
     let mut w = World::new("page");
     w.spawn();
-    let seen = w.until("the figure", |_, s| s.figure.is_some());
+    let at = w.figure();
     assert_eq!(w.comp.state.glow(), None);
     w.picture("e2e-figure.png");
-    w.tap(seen.figure.unwrap());
+    w.tap(at);
     let seen = w.until("the page", |_, s| s.screen == Some(Screen::Helper));
     assert_eq!(seen.figure, None, "the open page stands in its place");
     // the field: under the title and the badge
@@ -305,7 +318,7 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
 fn the_figure_stays_where_it_was_put_and_a_proposal_is_answered() {
     let mut w = World::new("figure");
     w.spawn();
-    let from = w.until("the figure", |_, s| s.figure.is_some()).figure.unwrap();
+    let from = w.figure();
     // a drag in steps, as a finger does it
     let to = Point::new(120.0, 300.0);
     w.finger(from);

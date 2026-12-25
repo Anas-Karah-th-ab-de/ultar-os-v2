@@ -516,8 +516,8 @@ pub type SecurityWorld = (
 /// The updater's progress: phase key, error key.
 pub type UpdateProgress = (String, Option<String>);
 
-/// The fake account service's side of the Users page beyond the list of users, and the
-/// developer access.
+/// The fake account service's side of the Users page beyond the list of users, the developer
+/// access and the test mode.
 #[derive(Debug, Clone, Default)]
 pub struct AccountsWorld {
     /// The pictures sent for users: (user, bytes).
@@ -526,6 +526,8 @@ pub struct AccountsWorld {
     pub auto_login_possible: bool,
     /// The developer access and its keys.
     pub ssh: super::ssh::SshWorld,
+    /// The test mode.
+    pub app_test: super::app_test::AppTestWorld,
     /// The users as the account service told them, until the app takes them.
     pub told: Option<Vec<LocalUser>>,
 }

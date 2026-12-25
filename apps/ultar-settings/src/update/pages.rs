@@ -2,7 +2,7 @@
 //! ([`Act::OpenPage`]), its back button leads back ([`Act::PageBack`]). What such a page shows
 //! is read here; its clicks are with the page.
 
-use super::{developer, network_ipv6, Ctl, Outcome};
+use super::{app_test, developer, network_ipv6, Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
 use crate::state::{DialogPurpose, State, SubPage};
@@ -10,8 +10,10 @@ use ultar_ui::event::ActionKind;
 
 /// Reads what the open page below an area shows (nothing for the others).
 pub fn load(state: &mut State, ports: &mut Ports) {
-    if state.sub == SubPage::Developer {
-        developer::load(state, ports);
+    match state.sub {
+        SubPage::Developer => developer::load(state, ports),
+        SubPage::AppTest => app_test::load(state, ports),
+        _ => {}
     }
 }
 
@@ -48,11 +50,12 @@ pub fn of_uri(uri: &str) -> SubPage {
     let path = rest.split(['?', '#']).next().unwrap_or_default();
     match path {
         "sharing/developer" => SubPage::Developer,
+        "sharing/app-test" => SubPage::AppTest,
         _ => SubPage::None,
     }
 }
 
 /// The answers the open pages wait for, once they are there.
 pub fn poll(c: &mut Ctl<'_>) -> Option<Outcome> {
-    developer::poll(c)
+    developer::poll(c).or_else(|| app_test::poll(c))
 }
