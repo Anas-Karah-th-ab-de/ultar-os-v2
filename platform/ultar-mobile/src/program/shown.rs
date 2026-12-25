@@ -134,29 +134,68 @@ impl Tree for Shown {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Mobile;
+    use crate::model::{Mobile, Screen};
     use crate::view::{self, metrics, Part};
+    use ultar_bus::messages::agent::AgentState;
     use ultar_ui::event::{ActionKind, Event, PointerButton};
     use ultar_ui::geom::{Point, Size};
     use ultar_ui::paint::PaintEnv;
     use ultar_ui::tokens::{InputMode, ThemeKind};
     use ultar_ui::Lang;
 
+    /// `part` of the screen of `model`, `height` points high.
+    fn tree(model: &Mobile, part: Part, height: f32) -> (Shown, Built) {
+        let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
+        let size = Size::new(360.0, height);
+        let tr = crate::i18n::translator_or_keys(Lang::En);
+        let mut ui = Ui::new(env, InputMode::Touch, size, tr).unwrap();
+        let built = view::build(&mut ui, model, part).unwrap();
+        ui.layout();
+        (Shown::new(ui, &built), built)
+    }
+
     /// The status bar for a battery level, and where its status part is.
     fn bar(battery: u8) -> (Shown, NodeId, Point) {
         let mut model = Mobile::default();
         model.unlocked();
         model.status.battery = Some(battery);
-        let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
-        let size = Size::new(360.0, metrics::status());
-        let tr = crate::i18n::translator_or_keys(Lang::En);
-        let mut ui = Ui::new(env, InputMode::Touch, size, tr).unwrap();
-        let built = view::build(&mut ui, &model, Part::Status).unwrap();
-        ui.layout();
+        let (shown, built) = tree(&model, Part::Status, metrics::status());
         let node = built.node(&Click::Status).unwrap();
-        let r = ui.rect(node).unwrap();
+        let r = shown.rect(node).unwrap();
         let middle = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
-        (Shown::new(ui, &built), node, middle)
+        (shown, node, middle)
+    }
+
+    /// A page between the bars of a phone whose helper runs, too low for its whole list.
+    fn page(screen: Screen) -> (Shown, Built) {
+        let mut model = Mobile::default();
+        model.unlocked();
+        model.status.helper.state = Some(AgentState::default());
+        model.go(screen);
+        tree(&model, Part::Body, 320.0)
+    }
+
+    #[test]
+    fn a_page_built_again_goes_on_where_the_person_is() {
+        let at = |shown: &Shown| shown.scroll_offset(shown.scrollers()[0]).unwrap();
+        let (mut old, _) = page(Screen::Apps);
+        let list = old.scrollers()[0];
+        old.set_scroll_offset(list, 120.0).unwrap();
+        let (mut new, _) = page(Screen::Apps);
+        assert_eq!((at(&old), at(&new)), (120.0, 0.0));
+        new.go_on(&old, false);
+        assert_eq!(at(&new), 120.0);
+        let (mut new, _) = page(Screen::Apps);
+        new.go_on(&old, true);
+        assert_eq!(at(&new), 0.0, "what is new stands at the top");
+        // the helper's field: only when it had the keyboard before
+        let (mut old, built) = page(Screen::Helper);
+        let (mut new, field) = page(Screen::Helper);
+        new.go_on(&old, false);
+        assert_eq!(new.focused(), None);
+        old.focus(built.ask.unwrap()).unwrap();
+        new.go_on(&old, false);
+        assert_eq!(new.focused(), field.ask);
     }
 
     #[test]

@@ -106,7 +106,7 @@ fn a_flow_ends_with_the_person_it_runs_for() {
     let b = bench_in("agent-trigger-left", None, None, true);
     brain(&b, &Brain::Minimal);
     let store = Store::open(b.state.as_ref().unwrap());
-    let evening = flow("evening", "on message", "power_off\nmute on=true", true);
+    let evening = flow("evening", "on message", "power_off; mute on=true", true);
     store.save(&evening, 0).unwrap();
     let lock = b.world.client("system.lock");
     lock.publish(&LockStatus { locked: false }).unwrap();

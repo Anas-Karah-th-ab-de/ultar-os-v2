@@ -45,7 +45,8 @@ impl State {
             cap: self.config.limits.share.windows_per_uid,
         };
         let parent_of = |p: &Placed| match self.surface(p.key).map(|s| s.role) {
-            Some(Role::Popup { parent, .. }) => Some(SurfaceKey {
+            // the helper's figure shows without the panel it is attached to (`panel_hide.rs`)
+            Some(Role::Popup { parent, .. }) if !self.figure_alone(p.key) => Some(SurfaceKey {
                 client: p.key.client,
                 surface: parent,
             }),
