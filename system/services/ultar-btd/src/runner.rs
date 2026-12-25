@@ -372,21 +372,21 @@ fn publish(host: &Host, inputs: &[u32], shared: &Mutex<Shared>) {
             }
         })
         .collect();
-    for d in host.devices.values() {
-        if host.bonds.find(&d.addr).is_none() {
-            list.push(DeviceView {
-                addr: d.addr,
-                name: d.name.clone(),
-                kind: d.kind(),
-                rssi: d.rssi,
-                le: d.le,
-                paired: false,
-                connected: host.connected(&d.addr),
-                input: false,
-                battery: host.battery(&d.addr),
-            });
-        }
-    }
+    let strangers = host.devices.values();
+    let strangers = strangers.filter(|d| host.bonds.find(&d.addr).is_none());
+    let mut found: Vec<_> = strangers.collect();
+    found.sort_by_key(|d| std::cmp::Reverse(d.found.unwrap_or(i8::MIN)));
+    list.extend(found.iter().map(|d| DeviceView {
+        addr: d.addr,
+        name: d.name.clone(),
+        kind: d.kind(),
+        rssi: d.rssi,
+        le: d.le,
+        paired: false,
+        connected: host.connected(&d.addr),
+        input: false,
+        battery: host.battery(&d.addr),
+    }));
     if let Ok(mut s) = shared.lock() {
         if s.devices != list {
             s.devices = list;

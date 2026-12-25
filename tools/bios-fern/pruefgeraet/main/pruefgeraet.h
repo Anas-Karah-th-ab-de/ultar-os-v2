@@ -1,11 +1,12 @@
-// Prüfgerät für Ultar auf einem ESP32-S3: Tastatur, Maus und Kamera am USB, Tastatur und Maus über Bluetooth LE, WLAN.
+// Prüfgerät für Ultar auf einem ESP32-S3: Tastatur, Maus, Kamera und Headset am USB, Tastatur und Maus über Bluetooth LE, WLAN.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 // was am USB angemeldet ist (Befehl U)
-enum { NUR_EINGABE, KAMERA_MJPEG, KAMERA_YUY2, ARTEN };
+enum { NUR_EINGABE, KAMERA_MJPEG, KAMERA_YUY2, HEADSET, ARTEN };
+enum { HEADSET_STEUERUNG = 1, HEADSET_HOEREN, HEADSET_SPRECHEN };  // seine Schnittstellen hinter der Eingabe
 enum { BILD_B = 640, BILD_H = 480, ROH_B = 320, ROH_H = 240 };
 enum { ID_TASTEN = 1, ID_MAUS = 2 };
 
@@ -28,6 +29,7 @@ void bild_testbild(void);
 void kamera_stand(char *aus, size_t n);
 
 void ton_start(void);
+bool ton(const char *befehl, char *aus, size_t n);  // Befehle hinter „TON “; aus: Antwort oder Grund
 
 void funk_start(void);
 bool funk(const char *befehl, char *aus, size_t n);  // Befehle hinter „BT “; aus: Antwort oder Grund

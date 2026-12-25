@@ -406,19 +406,19 @@ fn the_bluetooth_page_follows_a_scan_and_says_when_nothing_was_found() {
     assert!(text.contains("Progress"), "busy bar while scanning");
     assert!(text.contains("desk.bt.searching"));
 
-    // devices found while scanning: shown at once, named and nearer first, a nameless one by
-    // its address, each pairable
+    // devices found while scanning: shown at once, named first, else in the service's order (also
+    // when another one is louder just now), a nameless one by its address, each pairable
     h.shell.d.svc.set_bt_devices(vec![
         found("C0:BB:AA:00:00:D4/r", "", -50),
-        found("11:22:33:44:55:B2", "BT-Tastatur", -70),
         found("C0:BB:AA:00:00:C3/r", "BT-Maus", -60),
+        found("11:22:33:44:55:B2", "BT-Tastatur", -40),
     ]);
     h.apply(Outcome::surfaces());
     let text = popup_widgets(&h);
     let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} not shown"));
     assert!(
         at("BT-Maus") < at("BT-Tastatur"),
-        "the stronger signal first"
+        "the service's order"
     );
     assert!(
         at("BT-Tastatur") < at("C0:BB:AA:00:00:D4/r"),
