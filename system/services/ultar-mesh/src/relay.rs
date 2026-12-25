@@ -48,8 +48,8 @@ pub struct Login {
     /// every connection like the token. While it is missing or not valid for the mesh key
     /// (`None` as well) this device does not sign in.
     pub binding_file: Option<std::path::PathBuf>,
-    /// This device's name (data).
-    pub name: String,
+    /// This device's name (data), as it is at each connection.
+    pub name: crate::own_name::OwnName,
     /// Its kind as a word.
     pub kind: String,
 }
@@ -330,7 +330,7 @@ impl Relay {
     fn sign_in(login: &Login, own: &[u8], entry: &Entry) -> Result<Socket, State> {
         let mut socket = relay_line::connect(&login.url).ok_or(State::Offline)?;
         let hello = serde_json::json!({
-            "token": entry.token, "pk": hex(own), "name": login.name,
+            "token": entry.token, "pk": hex(own), "name": login.name.get(),
             "ausgabe": login.kind, "rolle": "dienst", "kerne": 0, "frei": 0,
             "beglaubigung": entry.binding,
         });

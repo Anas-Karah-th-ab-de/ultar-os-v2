@@ -373,6 +373,7 @@ impl Service for MeshService {
             SessionState::TOPIC,
             RemovedAccounts::TOPIC,
             Viewing::TOPIC,
+            ultar_bus::messages::settings::Changed::TOPIC,
         ]
     }
 
@@ -381,7 +382,7 @@ impl Service for MeshService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        if self.person_event(&event) {
+        if self.name_event(&event, bus) || self.person_event(&event) {
             return;
         }
         if let Ok(state) = event.decode::<LlmState>() {
@@ -424,6 +425,7 @@ impl Service for MeshService {
                 }
             });
         }
+        self.ask_name(bus);
         self.switch_as_left(bus);
         self.publish(bus);
     }

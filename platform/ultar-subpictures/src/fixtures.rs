@@ -195,8 +195,8 @@ pub fn sub(lines: &[(u8, u32, Vec<u8>)]) -> (Vec<u8>, Vec<u64>) {
             out.push(0x20 + number);
             out.extend(part);
             // what is left of the pack
-            let left = out.len().next_multiple_of(2048) - out.len();
-            if let Some(fill) = left.checked_sub(6) {
+            let space = out.len().next_multiple_of(2048) - out.len();
+            if let Some(fill) = space.checked_sub(6) {
                 out.extend([0, 0, 1, 0xBE]);
                 out.extend((fill as u16).to_be_bytes());
                 out.extend(vec![0xFF; fill]);

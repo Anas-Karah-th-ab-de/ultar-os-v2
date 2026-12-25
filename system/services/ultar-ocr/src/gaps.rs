@@ -142,11 +142,7 @@ fn apart(mut inside: Range<usize>, pieces: &[Range<usize>]) -> Range<usize> {
 }
 
 /// The gaps between `marks`, from the pieces of ink of a line `columns` long.
-pub(crate) fn between(
-    marks: &[Mark],
-    pieces: &[Range<usize>],
-    columns: usize,
-) -> Vec<Vec<Gap>> {
+pub(crate) fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -> Vec<Vec<Gap>> {
     let stands = |m: &Mark| piece_of(m, pieces, columns);
     let sure = marks.iter().enumerate().filter(|(_, m)| sure_letter(m));
     let letters: Vec<(usize, usize)> = sure.map(|(i, m)| (i, stands(m))).collect();

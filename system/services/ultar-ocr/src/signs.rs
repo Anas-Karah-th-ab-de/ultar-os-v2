@@ -141,7 +141,11 @@ fn dealt(marks: &[Mark], shapes: &[Shape], at: impl Fn(usize) -> f32) -> Option<
 /// the others - whether one is, `high` says. `None`: there are more digits or fewer than pieces,
 /// or another digit than the zero stands on a dot.
 fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Option<Vec<Mark>> {
-    let digits = |m: &&Mark| m.text.chars().all(|c| read::digit(c) || PERCENT.contains(c));
+    let digits = |m: &&Mark| {
+        m.text
+            .chars()
+            .all(|c| read::digit(c) || PERCENT.contains(c))
+    };
     let mut read = marks.iter().filter(digits);
     let mut paired = Vec::with_capacity(shapes.len());
     for (i, shape) in shapes.iter().enumerate() {
@@ -222,15 +226,17 @@ pub fn digits(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
     let Some((shapes, high)) = shapes(&pieces) else {
         return Vec::new();
     };
-    let on = |column: f32| {
-        gap.ink.0 + (gap.ink.1 - gap.ink.0) * column / ink.columns as f32
-    };
+    let on = |column: f32| gap.ink.0 + (gap.ink.1 - gap.ink.0) * column / ink.columns as f32;
     // at most half of the way to the piece beside it
     let room = |from: usize, to: usize| ((to as f32 - from as f32) / 2.0).clamp(0.0, ROOM * high);
     let place = |i: usize| {
         let x = &pieces[i].x;
-        let left = i.checked_sub(1).map_or(ROOM * high, |l| room(pieces[l].x.end, x.start));
-        let right = pieces.get(i + 1).map_or(ROOM * high, |r| room(x.end, r.x.start));
+        let left = i
+            .checked_sub(1)
+            .map_or(ROOM * high, |l| room(pieces[l].x.end, x.start));
+        let right = pieces
+            .get(i + 1)
+            .map_or(ROOM * high, |r| room(x.end, r.x.start));
         let (from, to) = (on(x.start as f32 - left), on(x.end as f32 + right));
         (from.max(0.0), to.min(1.0))
     };
@@ -393,7 +399,10 @@ mod tests {
         assert_eq!(found.len(), 3, "{found:?}");
         for (place, at) in found.iter().zip([30.0, 70.0, 90.0]) {
             let (from, to) = (place.0 * w, place.1 * w);
-            assert!(from < at && from > at - 8.0 && to > at + 12.0 && to < at + 20.0, "{found:?}");
+            assert!(
+                from < at && from > at - 8.0 && to > at + 12.0 && to < at + 20.0,
+                "{found:?}"
+            );
         }
     }
 
