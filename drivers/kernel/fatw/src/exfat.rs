@@ -371,10 +371,9 @@ impl ExFat {
         if e.dir() {
             return Err(Error::WrongKind);
         }
-        // (what lies behind the valid part reads as zeroes)
         let chain = self.clusters_of(e.first, e.size, e.contiguous)?;
         let mut out = filled(0u8, e.size as usize)?;
-        let valid = e.valid.min(e.size) as usize;
+        let valid = e.valid.min(e.size) as usize; // (zeroes behind it)
         let whole = (&chain[..], self.g.cluster);
         read_chain(dev, whole, |c| self.offset(c), 0, &mut out[..valid])?;
         Ok(out)

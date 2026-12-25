@@ -33,8 +33,12 @@ struct told {
     volatile long took;
 };
 static struct told *mine;
+static volatile sig_atomic_t rang;
 
-static void ring(int s) { (void)s; mine->rang++; }
+static void ring(int s) {
+    (void)s, rang++;
+    if (mine) mine->rang = rang;
+}
 
 static long ms(void) {
     struct timespec t;
@@ -117,6 +121,7 @@ void signals_at_look(void (*check)(const char *, int)) {
         check(t, good);
         unlink(place(at, sizeof at, c[i]));
     }
+    mine = NULL;
     munmap(told, CASES * sizeof *told);
 }
 
