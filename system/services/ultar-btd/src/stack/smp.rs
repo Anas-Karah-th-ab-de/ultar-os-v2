@@ -517,11 +517,14 @@ impl Smp {
         self.finish(None)
     }
 
-    /// The device said who it is. That counts for one that changes its address; any other is the
-    /// address it has on air, whatever it says (some mice name one under which nobody finds them).
+    /// The device said who it is. That counts for one that changes its address, and for one that
+    /// names the address it has on air: its key then tells it under the private ones it takes
+    /// later. Any other is the address it has on air, whatever it says (some mice name one under
+    /// which nobody finds them). A key of zeros is none (Core Vol 3 Part H §3.6.4).
     fn identified(&mut self, addr: Addr) -> Vec<Out> {
-        let private = self.peer.private() && addr.fixed();
-        let irk = self.k.irk.take().filter(|_| private);
+        let known = addr.fixed() && (self.peer.private() || addr == self.peer);
+        let key = |irk: &Zeroizing<[u8; 16]>| known && irk.iter().any(|b| *b != 0);
+        let irk = self.k.irk.take().filter(key);
         self.finish(irk.map(|irk| (irk, addr)))
     }
 
