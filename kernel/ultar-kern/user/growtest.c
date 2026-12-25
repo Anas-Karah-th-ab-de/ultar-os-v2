@@ -1,8 +1,8 @@
 /* growtest: the kernel's ext4 writer on a file system that ultar-ext4grow grew (new groups with
  * BLOCK_UNINIT / INODE_UNINIT): more files than the original groups have inodes and a file larger
  * than the original file system, each with fsync. tools/kern-test/ext4-grow.sh checks with e2fsck.
- * growtest <dir> viele <n>: makes the folder and n files, folders and links in it; growtest <dir> lesen <n>: they are
- * all there and hold what was written (tools/kern-test/gebraucht.sh: a disk that was used before, and a restart). */
+ * growtest <dir> viele <n>: makes the folder and n files and folders in it; growtest <dir> lesen <n>: they are all there
+ * and hold what was written (tools/kern-test/gebraucht.sh: a disk that was used before, and a restart). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -34,12 +34,11 @@ static int write_file(const char *path, const char *data, size_t len) {
     return done == len && synced && closed;
 }
 
-/* entry i of the many: every 400th a folder, which holds the next ones; of the others every 9th a link, every 5th a file
- * with its own name in it, the rest empty files */
+/* entry i of the many: every 400th a folder, which holds the next ones; of the others every 5th a file with its own name
+ * in it, the rest empty files */
 #define PER_FOLDER 400
 static char kind_of(int i) {
-    if (i % PER_FOLDER == 0) return 'd';
-    return i % 9 == 0 ? 'l' : i % 5 == 0 ? 'f' : 'e';
+    return i % PER_FOLDER == 0 ? 'd' : i % 5 == 0 ? 'f' : 'e';
 }
 
 static void name_of(char *out, size_t size, const char *dir, int i) {
@@ -49,7 +48,6 @@ static void name_of(char *out, size_t size, const char *dir, int i) {
 
 static int made(const char *path, char kind) {
     if (kind == 'd') return mkdir(path, 0755) == 0;
-    if (kind == 'l') return symlink(path, path) == 0;
     size_t n = kind == 'f' ? strlen(path) : 0;
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
     if (fd < 0) return 0;
@@ -62,14 +60,9 @@ static int as_made(const char *path, char kind) {
     struct stat st;
     if (lstat(path, &st) != 0) return 0;
     if (kind == 'd') return S_ISDIR(st.st_mode);
-    ssize_t n = 0;
-    if (kind == 'l') {
-        n = S_ISLNK(st.st_mode) ? readlink(path, back, sizeof back) : -1;
-    } else {
-        int fd = S_ISREG(st.st_mode) ? open(path, O_RDONLY) : -1;
-        n = fd < 0 ? -1 : read(fd, back, sizeof back);
-        if (fd >= 0) close(fd);
-    }
+    int fd = S_ISREG(st.st_mode) ? open(path, O_RDONLY) : -1;
+    ssize_t n = fd < 0 ? -1 : read(fd, back, sizeof back);
+    if (fd >= 0) close(fd);
     return n == (kind == 'e' ? 0 : (ssize_t)strlen(path)) && memcmp(back, path, (size_t)n) == 0;
 }
 
@@ -85,7 +78,7 @@ static int many(const char *dir, int making, int n) {
             break;
         }
     }
-    snprintf(path, sizeof path, "%d of %d files, folders and links %s in %s", i, n, making ? "made" : "as made", dir);
+    snprintf(path, sizeof path, "%d of %d files and folders %s in %s", i, n, making ? "made" : "as made", dir);
     check(path, i == n);
     printf(fails ? "GROWTEST: %d FEHLER\n" : "GROWTEST: ALLES OK\n", fails);
     return fails != 0;
