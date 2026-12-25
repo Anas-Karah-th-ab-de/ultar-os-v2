@@ -184,6 +184,13 @@ static void allocation_line(void) {
   printf("GROSSDATEI: %s\n", at);
 }
 
+// a time given while the file is still on its way to the disk stays when it is closed, and over the hard stop
+static const struct timespec GIVEN[2] = {{1299215167, 890123457}, {1299215167, 890123457}};
+static int as_given(const char *path) {
+  struct stat s;
+  return line(stat(path, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec, "the time it was given");
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -201,7 +208,9 @@ static int do_write(const char *path) {
   }
   ok = line(size_of(fd, 0) == BASE, "size while open") && ok;
   ok = changes(fd, BASE, 0) && ok;
+  ok = line(futimens(fd, GIVEN) == 0, "it is given a time") && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
+  ok = as_given(path) && ok;
   if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
   allocation_line();
   if (!ok) return 1;
@@ -536,5 +545,6 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);
   if (strcmp(argv[1], "verify-sync") == 0) return !small(path, 1) || do_verify(path, GROWN + ADD_OPEN);
-  return do_verify(path, strcmp(argv[1], "verify-append") == 0 ? GROWN : BASE);
+  if (strcmp(argv[1], "verify-append") == 0) return do_verify(path, GROWN);
+  return !as_given(path) || do_verify(path, BASE);
 }

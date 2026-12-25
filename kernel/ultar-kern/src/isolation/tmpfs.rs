@@ -128,6 +128,7 @@ impl Drop for Tmpfs {
         RAM.lock().retain(|k, _| !k.starts_with(&pre));
         LINKS.lock().retain(|k, _| !k.starts_with(&pre));
         crate::perm::forget_tree(&self.host_root());
+        crate::ftime::forget_tree(&self.host_root());
     }
 }
 
@@ -369,6 +370,7 @@ pub fn symlink(path: &str, target: &str) -> bool {
         }
         let (k, t) = (path.to_string(), target.to_string());
         crate::heap::kernel(|| links.insert(k, t));
+        crate::ftime::touch(path);
         crate::ftime::entry(path);
         true
     })

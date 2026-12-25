@@ -33,13 +33,14 @@ boot() { # log, until (empty: to the end), command
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
-SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
+SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/fdtest zeit-merken "$d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
 fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
 [ "$(grep -ac ' /media/usb[0-9-]* \(vfat\|exfat\|ext4\) rw ' "$LOG.1")" = 3 ] && echo "ok    three sticks mounted writable" || { echo "FAIL  /proc/mounts does not list three writable sticks"; grep -a "/media/" "$LOG.1" | head; fail=1; }
 [ "$(grep -ac '^GESCHRIEBEN ' "$LOG.1")" = 3 ] && echo "ok    written on all three" || { echo "FAIL  writing on the sticks"; grep -a "ORT\|GESCHRIEBEN\|Read-only\|error\|Fehler" "$LOG.1" | head -20; fail=1; }
 [ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  large files held open (removed, replaced, fstat)"; grep -a "GROSSDATEI: FAIL" "$LOG.1" || grep -a "GROSSDATEI" "$LOG.1" | tail -15; fail=1; }
+[ "$(grep -ac 'FDTEST: ALLES OK' "$LOG.1")" = 3 ] && echo "ok    files and folders were given times, also by an app, on all three" || { echo "FAIL  giving times on the sticks"; grep -a "ORT\|FEHLER" "$LOG.1" | head; fail=1; }
 fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }
@@ -60,8 +61,10 @@ for k in fat exfat ext4; do
   echo "$sums" | grep -q "$(md5sum < "$T/m/gross.bin" | cut -c1-32)" || ok=0
   echo "$films" | grep -q "$(head -c 157286400 "$T/m/film.bin" | md5sum | cut -c1-32)" || ok=0
   [ "$(tail -c +157286401 "$T/m/film.bin")" = angehaengt ] || ok=0
+  # as Linux reads it: FAT has steps of 2 s
+  [ "$(stat -c %Y "$T/m/zeit-datei")" = 1299215168 ] && [ $(($(stat -c %Y "$T/m/zeit-ordner") / 2)) = 649607583 ] || { echo "FAIL  $k: the times on the host"; stat -c "%n %Y %y" "$T/m"/zeit-*; ok=0; }
   umount "$T/m"
-  [ $ok = 1 ] && echo "ok    $k: files, folders, renames, removal, the 3 MiB file and the 150 MiB one read back on the host" || { echo "FAIL  $k: content on the host"; fail=1; }
+  [ $ok = 1 ] && echo "ok    $k: files, folders, times, renames, removal, the 3 MiB file and the 150 MiB one read back on the host" || { echo "FAIL  $k: content on the host"; fail=1; }
 done
 # the hard stop in the middle of writing
 SH2='i=0; while :; do for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do dd if=/dev/urandom of="$d/stop-$i.bin" bs=65536 count=64 2>/dev/null; done; echo "RUNDE $i"; i=$((i+1)); done'
@@ -71,8 +74,9 @@ dirty=0
 fsck.fat -n "$T/fat.img" >/dev/null 2>&1 || dirty=$((dirty+1))
 fsck.exfat -n "$T/exfat.img" >/dev/null 2>&1 || dirty=$((dirty+1))
 echo "note  after the hard stop $dirty of the FAT/exFAT sticks were not clean (the mount repairs them)"
-boot "$LOG.3" "" "/bin/busybox sh -c 'for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do ls \$d >/dev/null && echo DA \$d; done; echo FERTIG'"
+boot "$LOG.3" "" "/bin/busybox sh -c 'for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do ls \$d >/dev/null && echo DA \$d; /bin/fdtest zeit-pruefen \$d; done; echo FERTIG'"
 [ "$(grep -ac '^DA ' "$LOG.3")" = 3 ] && echo "ok    all three mounted again" || { echo "FAIL  mounting after the hard stop"; fail=1; }
+[ "$(grep -ac 'FDTEST: ALLES OK' "$LOG.3")" = 3 ] && echo "ok    the times are there after the hard stop: $(grep -a '^ZEIT' "$LOG.3" | tr -d '\r' | tr '\n' ' ')" || { echo "FAIL  the times after the hard stop"; grep -a "ZEIT\|FEHLER" "$LOG.3" | head; fail=1; }
 [ "$dirty" = 0 ] || [ "$(grep -ac 'writable, repaired' "$LOG.3")" -ge "$dirty" ] && echo "ok    the dirty sticks were repaired at the mount" || { echo "FAIL  no repair at the mount"; grep -a "\[fs\]" "$LOG.3"; fail=1; }
 fsck_all "after the hard stop and the next mount"
 for k in fat exfat ext4; do

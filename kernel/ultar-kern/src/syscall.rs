@@ -233,18 +233,6 @@ fn set_clock(at: u64, other: bool) -> i64 {
     0
 }
 
-/// `utimensat`: a missing file is `ENOENT` (`touch` creates it only then); without times (`NULL`,
-/// `touch` of an existing file) the file's time becomes now. Given times are not kept.
-fn sys_utimensat(dirfd: i64, path: u64, times: u64, nofollow: u64) -> i64 {
-    let r = crate::perm::sys_access(dirfd, path, 0, nofollow);
-    if r == 0 && times == 0 {
-        if let Some(l) = ustr(path).and_then(|p| locate(dirfd, &p, nofollow == 0).ok()) {
-            crate::ftime::touch(&l.host);
-        }
-    }
-    r
-}
-
 /// The wall clock in ns (`CLOCK_REALTIME`).
 pub(crate) fn wall_ns() -> u64 {
     now_ns(0)
@@ -647,11 +635,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             fs::sync_all();
             Res::Val(0)
         }
-        // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
-        // the file only after this fails (a plain 0 made `touch new` create nothing)
-        280 if a[1] == 0 => Res::Val(0),
-        280 => Res::Val(sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3] & 0x100)),
-        235 | 132 => Res::Val(crate::perm::sys_access(-100, a[0], 0, 0)),
+        // utimensat, futimesat, utimes, utime (perm/times.rs)
+        280 => Res::Val(crate::perm::sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3])),
+        261 => Res::Val(crate::perm::sys_futimesat(a[0] as i32 as i64, a[1], a[2])),
+        235 => Res::Val(crate::perm::sys_futimesat(-100, a[0], a[1])),
+        132 => Res::Val(crate::perm::sys_utime(a[0], a[1])),
         82 => Res::Val(sys_rename(-100, a[0], -100, a[1])),
         264 | 316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3])),
         77 => Res::Val(sys_ftruncate(a[0], a[1])),
@@ -1861,7 +1849,7 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
     b[56..64].copy_from_slice(&4096u64.to_le_bytes());
     b[64..72].copy_from_slice(&size.div_ceil(512).to_le_bytes());
     // pipes, sockets, devices: the start of the system, never "now" (a watcher would see a change)
-    crate::ftime::put(&mut b, start_ns());
+    crate::ftime::put(&mut b, crate::ftime::started());
     b
 }
 
@@ -2392,8 +2380,9 @@ fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
         return e;
     }
     crate::ftime::entry(n);
-    // mode and owner go with the entry (before the old name – and its record – is removed)
+    // mode, owner and times go with the entry (before the old name – and its record – is removed)
     crate::perm::moved(o, n);
+    crate::ftime::moved(o, n);
     if !fs::unlink(o) {
         return -EROFS;
     }
@@ -2421,7 +2410,8 @@ fn rename_socket(old: &str, new: &str) -> i64 {
         return -ENOSPC;
     }
     crate::perm::moved(old, new);
-    crate::ftime::entry(new);
+    crate::ftime::moved(old, new);
+    crate::ftime::beside(new);
     fs::unlink(old);
     listeners_moved(old, new);
     0
@@ -2478,6 +2468,7 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
         return -EROFS;
     }
     crate::perm::moved(old, new);
+    crate::ftime::moved(old, new);
     crate::ofile::renamed_tree(old, new);
     if !fs::unlink(old) {
         crate::ofile::renamed_tree(new, old);

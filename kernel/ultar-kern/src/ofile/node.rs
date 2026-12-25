@@ -167,10 +167,14 @@ pub(super) fn content_at(path: &str, make: impl FnOnce(Arc<Node>) -> Content) ->
     Some(content)
 }
 
+/// The file at `path` when somebody has it open or mapped.
+pub(super) fn known(path: &str) -> Option<Arc<Node>> {
+    find(&NODES.lock(), path, false)
+}
+
 /// What is open of the file at `path`, if anything.
 pub(super) fn open_at(path: &str) -> Option<Arc<Mutex<Content>>> {
-    let node = find(&NODES.lock(), path, false)?;
-    node.content()
+    known(path)?.content()
 }
 
 /// Whether `path` is `at` or lies below it.

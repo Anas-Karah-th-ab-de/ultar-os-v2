@@ -18,7 +18,7 @@ mod made;
 mod node;
 pub use again::reopen;
 pub use dir::{getdents, OpenDir};
-pub use durable::{close, fsync};
+pub use durable::{close, fsync, settle};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
 pub use node::{leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
@@ -177,6 +177,7 @@ impl Content {
         // was gone until the next start (23.12.2026: 510 of 512 MiB)
         let done = flushed && sp.disk.take().is_some_and(|disk| piece::finish(sp.mount, disk, &path, sp.base));
         if done {
+            crate::ftime::touch(&path);
             crate::bigfile::forget(&path);
         }
         done

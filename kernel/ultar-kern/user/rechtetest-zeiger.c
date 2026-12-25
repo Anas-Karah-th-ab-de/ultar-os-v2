@@ -35,6 +35,18 @@ static const char *in(const char *dir, const char *name) {
     return b[i];
 }
 
+/* gives an entry a time (seconds since 1970), or asks for the one it has itself */
+static int set_time(const char *path, time_t s, int flags) {
+    struct timespec t[2] = {{s, 0}, {s, 0}};
+    return utimensat(AT_FDCWD, path, t, flags);
+}
+static time_t time_of(const char *path) {
+    struct stat st;
+    return lstat(path, &st) == 0 ? st.st_mtime : -1;
+}
+/* the time that a cell tries to give a file outside */
+#define SMUGGLED 1000000001
+
 /* the app in its cell: DATA is its own, GIVEN a folder of the person it may write to */
 static int app_in_its_cell(void) {
     check("Zeiger: App legt Datei und Zeiger in den eigenen Daten an und liest hindurch",
@@ -45,6 +57,8 @@ static int app_in_its_cell(void) {
           access(DATA "/neu", F_OK) == -1 && mode_is(DATA "/eigen", S_IFLNK | 0777, APP, APP) && file_is(DATA "/eigen", "inhalt"));
     check("Zeiger: gelöscht, das Ziel bleibt", symlink("ziel", DATA "/weg") == 0 && unlink(DATA "/weg") == 0 && file_is(DATA "/ziel", "inhalt"));
     check("Zeiger: lchown trifft ihn, nicht das Ziel", lchown(DATA "/eigen", (uid_t)-1, APP) == 0 && mode_is(DATA "/ziel", S_IFREG | 0640, APP, APP));
+    check("Zeiger: hat eine Zeit für sich", set_time(DATA "/eigen", 5, AT_SYMLINK_NOFOLLOW) == 0 && time_of(DATA "/eigen") == 5 && time_of(DATA "/ziel") > 5);
+    check("Zeiger: und führt zu der des Ziels", set_time(DATA "/eigen", 7, 0) == 0 && time_of(DATA "/eigen") == 5 && time_of(DATA "/ziel") == 7);
     check("Zeiger: auf eine Datei des Systems gelegt", symlink(secret, DATA "/falle") == 0);
     denied("Zeiger: im Ordner der Person keiner", symlink("/etc/passwd", GIVEN "/falle"), EPERM);
     check("Zeiger: auch nicht in einem eigenen Unterordner dort", mkdir(GIVEN "/meiner", 0700) == 0 && symlink("/etc/passwd", GIVEN "/meiner/falle") == -1 && errno == EPERM);
@@ -76,6 +90,7 @@ static void link_in_place_of_a_folder(void) {
     while (c > 0 && (time(NULL) - start < RACE || (inside < READS && time(NULL) - start < RACE_MAX))) {
         char b[8] = {0};
         int fd = open(DATA "/w/geheim", O_RDONLY);
+        set_time(DATA "/w/geheim", SMUGGLED, 0);
         if (fd < 0) continue;
         if (read(fd, b, sizeof b - 1) > 0) inside += !strcmp(b, "innen"), outside += !strcmp(b, "aussen");
         close(fd);
@@ -115,6 +130,8 @@ static void service(void) {
     denied("Zeiger: ein Dienst schreibt nicht durch ihn", open(in(home, "falle"), O_WRONLY | O_CREAT | O_TRUNC, 0600), EACCES);
     denied("Zeiger: stat durch ihn", stat(in(home, "falle"), &st), EACCES);
     denied("Zeiger: chown durch ihn", chown(in(home, "falle"), OTHER, OTHER), EACCES);
+    denied("Zeiger: utimensat durch ihn", set_time(in(home, "falle"), 5, 0), EACCES);
+    check("Zeiger: seine eigene Zeit setzt ein Dienst", set_time(in(home, "falle"), 5, AT_SYMLINK_NOFOLLOW) == 0 && time_of(in(home, "falle")) == 5 && time_of(secret) > 5);
     check("Zeiger: die Datei des Systems ist unberührt", file_is(secret, "geheim") && mode_is(secret, S_IFREG | 0644, 0, 0));
     check("Zeiger: ein Dienst sieht ihn selbst (lstat, readlink)",
           mode_is(in(home, "falle"), S_IFLNK | 0777, APP, APP) && readlink(in(home, "falle"), to, sizeof to - 1) == (ssize_t)strlen(secret) && !strcmp(to, secret));
@@ -133,6 +150,8 @@ static void link_of_the_disk(const char *dir) {
           ok && chmod(z, 0604) == 0 && stat(f, &after) == 0 && after.st_mode == (S_IFREG | 0604) && after.st_uid == before.st_uid && after.st_gid == before.st_gid);
     check("Zeiger der Platte: lchown trifft ihn allein",
           ok && lchown(z, 0, 7) == 0 && lstat(z, &link) == 0 && S_ISLNK(link.st_mode) && link.st_gid == 7 && stat(f, &after) == 0 && after.st_gid == before.st_gid && after.st_mode == (S_IFREG | 0604));
+    check("Zeiger der Platte: eine Zeit für ihn, eine für das Ziel",
+          ok && set_time(z, 5, AT_SYMLINK_NOFOLLOW) == 0 && time_of(f) > 5 && set_time(z, 7, 0) == 0 && time_of(z) == 5 && time_of(f) == 7);
 }
 
 void links_of_apps(const char *dir) {
@@ -153,6 +172,7 @@ void links_of_apps(const char *dir) {
     int st = -1;
     waitpid(c, &st, 0);
     if (!WIFEXITED(st) || WEXITSTATUS(st)) fails++;
+    check("Zeiger: anstelle eines Ordners gelegt führt er auch niemanden zur Zeit einer Datei ausserhalb", time_of(file) > SMUGGLED);
     as(OTHER, OTHER, 0, another_app);
     as(APP, APP, 0, the_app_outside);
     service();
