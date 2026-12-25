@@ -26,7 +26,7 @@
 825 = "ui.capture, ui.sight"
 # The screen reader (ultar-reader): the texts and controls of whatever has the keys, also of a
 # system dialog and the lock screen (never a typed password), and its own keys.
-877 = "ui.screen-reader"
+878 = "ui.screen-reader"
 # Remote view source (ultar-screend): reads the screen for the viewer.
 843 = "ui.capture"
 # Device mesh (user 833): reads and offers the clipboard for other devices

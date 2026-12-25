@@ -123,7 +123,7 @@ const IDS: [(&str, i64); 42] = [
     ("audiod", 823),
     ("mediad", 824),
     ("captured", 825),
-    ("reader", 877),
+    ("reader", 878),
     ("ocrd", 845),
     ("netd", 826),
     ("btd", 827),

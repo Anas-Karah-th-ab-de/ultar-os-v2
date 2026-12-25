@@ -24,11 +24,11 @@ Kiste `platform/ultar-reader`:
 | `service.rs` | Einstellungen, Super+Alt+S, Verbindung zum Compositor (eigener Faden), `reader.state` |
 
 - **Quelle:** der Bedienbaum des Compositors (`docs/COMPOSITOR.md` „Operating trees“, `TreeRequest::Watch`). Recht
-  `ui.screen-reader`, nur für den Benutzer 877 (`compositor-rights.toml`).
+  `ui.screen-reader`, nur für den Benutzer 878 (`compositor-rights.toml`).
 - **Ton:** eigener Strom beim Tonserver (`/run/ultar/audio/system.reader.sock`, Klasse `Prompt`: dämpft Musik um 9 dB).
 - **Bus:** Kennung `system.reader`; hört `settings.changed`, ruft `settings.get`, `settings.accessibility`,
   `settings.set_accessibility` (nur `accessibility.*`), `audio.play`; meldet `reader.state { on, voice }` (gehalten).
-- **Dienst:** `rootfs/etc/ultar/services/reader.toml`, Benutzer 877, keine Kernrechte, kein Netz. Ausgeschaltet wartet er
+- **Dienst:** `rootfs/etc/ultar/services/reader.toml`, Benutzer 878, keine Kernrechte, kein Netz. Ausgeschaltet wartet er
   auf seine Taste und tut sonst nichts (kein Zeittakt).
 
 ### Ein- und Ausschalten

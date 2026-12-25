@@ -544,7 +544,7 @@ subscribe = ["session.state", "account.users"]
 # the text recognition runs only while a reading needs it: this call wakes it
 call      = ["ocr.read"]
 
-# The screen reader (877, docs/integration/ultar-reader.md): follows its settings, switches itself
+# The screen reader (878, docs/integration/ultar-reader.md): follows its settings, switches itself
 # (Super+Alt+S) and keeps its speed through the narrow right for accessibility.* only, speaks at
 # the sound server (audio.play: the class of prompts). What it reads never goes over the bus.
 [[rule]]

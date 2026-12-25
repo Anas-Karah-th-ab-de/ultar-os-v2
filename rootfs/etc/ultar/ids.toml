@@ -54,7 +54,7 @@ installer = 840
 screend = 843
 # Screen reader (ultar-reader, docs/integration/ultar-reader.md): reads the operating trees at the
 # compositor and speaks at the sound server.
-reader = 877
+reader = 878
 # Voice control (ultar-voiced, docs/integration/ultar-voiced.md): hears and speaks only through the bus.
 voiced = 842
 # Apps from other systems (ultar-foreign, docs/integration/ultar-foreign.md): installs Linux

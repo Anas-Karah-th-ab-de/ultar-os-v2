@@ -30,7 +30,7 @@ args = [
     # app.media:launcher – the media player: it plays, it never records
     # app.camera:launcher – the camera app records the sound of its videos, only while the person
     # allows it (bus policy app.camera.mic, audio.prepare_mic asks in the system dialog; OFFEN-PLAN 4.1c)
-    "--streams", "system.calld:829,system.mediad:824,system.reader:877,app.browser:launcher,app.media:launcher,app.camera:launcher,app.foreign:profile",
+    "--streams", "system.calld:829,system.mediad:824,system.reader:878,app.browser:launcher,app.media:launcher,app.camera:launcher,app.foreign:profile",
 ]
 # Its own user; the control devices are root:audio 0660 (group 830, rootfs/etc/ultar/ids.toml),
 # it is that group's member and no other: a group of calld or mediad would also open their

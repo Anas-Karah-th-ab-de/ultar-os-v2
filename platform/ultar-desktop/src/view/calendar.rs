@@ -284,6 +284,7 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
                 name: Label::key_with(key, &[("day", &number), ("month", &month_name)]),
                 muted: !day.current,
                 today: day.today,
+                marked: false,
             }
         })
         .collect();
