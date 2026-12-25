@@ -3,7 +3,7 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 53] = [
+pub const FOLLOWED: [&str; 54] = [
     "region.language",
     "region.first_weekday",
     "region.month_names",
