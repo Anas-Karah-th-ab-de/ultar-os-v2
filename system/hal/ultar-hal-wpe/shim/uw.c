@@ -22,6 +22,7 @@ typedef struct {
     uint32_t id;
     uint32_t home;                     /* port of its gate for a page of the home network, else 0 */
     char *again;                       /* its load failed and is made anew in a moment (home_certificate) */
+    gboolean refused;                  /* its load failed and the browser knows why: nothing is said of the end */
     WebKitWebView *web_view;
     WPEView *view;                     /* owned by web_view */
     WebKitUserContentManager *content;
@@ -179,7 +180,7 @@ static void on_uri(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
     UwTab *tab = data;
     (void)web_view;
     (void)pspec;
-    if (!tab->again)
+    if (!tab->again && !tab->refused)
         emit_navigated(tab);
 }
 
@@ -206,6 +207,10 @@ static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event,
     (void)web_view;
     if (tab->again)
         return;
+    if (tab->refused) {
+        tab->refused = load_event != WEBKIT_LOAD_FINISHED;
+        return;
+    }
     if (load_event == WEBKIT_LOAD_COMMITTED || load_event == WEBKIT_LOAD_FINISHED) {
         /* the history behind and ahead is known now */
         emit_navigated(tab);
@@ -224,19 +229,25 @@ static gboolean load_again(gpointer id)
     return G_SOURCE_REMOVE;
 }
 
-/* The load of `tab` that has just failed is made anew at `address`. What the queue says of it already, that
- * the tab has no address any more, is taken back: the browser would tell the person that the page crashed. */
-static void load_anew(UwTab *tab, const char *address)
+/* The load of `address` in `tab` has just failed. What the queue says of it already, that the tab is back at the
+ * page before or has no address any more, is taken back: the browser would tell the person that the page crashed. */
+static void unsay_address(UwTab *tab, const char *address)
 {
     for (GList *at = uw.events.head, *next; at; at = next) {
         UwEvent *event = at->data;
         next = at->next;
-        if (event->kind == UW_EVENT_NAVIGATED && event->tab == tab->id && !*event->text) {
+        if (event->kind == UW_EVENT_NAVIGATED && event->tab == tab->id && strcmp(event->text, address) != 0) {
             uw_event_clear(event);
             g_free(event);
             g_queue_delete_link(&uw.events, at);
         }
     }
+}
+
+/* The load of `address` that has just failed is made anew. */
+static void load_anew(UwTab *tab, const char *address)
+{
+    unsay_address(tab, address);
     g_free(tab->again);
     tab->again = g_strdup(address);
     g_idle_add(load_again, GUINT_TO_POINTER(tab->id));
@@ -266,16 +277,33 @@ static gboolean home_certificate(UwTab *tab, const char *address, GTlsCertificat
     return first;
 }
 
+/* Seconds since 1970; 0 for none. */
+static uint64_t moment(GDateTime *when)
+{
+    gint64 seconds = when ? g_date_time_to_unix(when) : 0;
+    g_clear_pointer(&when, g_date_time_unref);
+    return seconds > 0 ? (uint64_t)seconds : 0;
+}
+
+/* The page is never loaded. What is wrong with the certificate is for the browser to say: WebKit would show a
+ * sentence of its own in English, and there is no way past it. */
 static gboolean on_tls_errors(WebKitWebView *web_view, const char *failing_uri, GTlsCertificate *certificate,
                               GTlsCertificateFlags errors, gpointer data)
 {
     UwTab *tab = data;
+    UwEvent *event;
     (void)web_view;
-    (void)errors;
     event_new(UW_EVENT_SECURITY, tab->id)->a = 0;
     if (tab->home && home_certificate(tab, failing_uri, certificate))
         return TRUE;
-    return FALSE; /* WebKit shows its error; the page is never loaded */
+    unsay_address(tab, failing_uri);
+    event = event_new(UW_EVENT_CERTIFICATE, tab->id);
+    event->text = g_strdup(failing_uri);
+    event->a = (uint32_t)errors;
+    event->n0 = moment(certificate ? g_tls_certificate_get_not_valid_before(certificate) : NULL);
+    event->n1 = moment(certificate ? g_tls_certificate_get_not_valid_after(certificate) : NULL);
+    tab->refused = TRUE;
+    return TRUE;
 }
 
 static WebKitWebView *on_create(WebKitWebView *web_view, WebKitNavigationAction *action, gpointer data)
@@ -842,6 +870,7 @@ static int32_t tab_new(uint32_t id, WebKitNetworkSession *session, uint32_t home
     tab->scale = 1.0;
     tab->content = webkit_user_content_manager_new();
     media_script_add(tab->content);
+    uw_form_connect(tab->content, id);
     tab->web_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
         "display", uw.display,
         "web-context", uw.context,
@@ -920,6 +949,7 @@ void uw_tab_load(uint32_t id, const char *address)
     if (!tab || !address)
         return;
     g_clear_pointer(&tab->again, g_free);
+    tab->refused = FALSE;
     webkit_web_view_load_uri(tab->web_view, address);
 }
 

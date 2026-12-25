@@ -7,13 +7,13 @@ mod common;
 use common::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
-use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
 use ultar_ui::Lang;
 use ultar_web::app::{Browser, SystemAnswer};
 use ultar_web::chrome::Act;
-use ultar_web::engine::certificate::{BadCertificate, Flaw};
+use ultar_web::engine::certificate::Flaw;
 use ultar_web::engine::test_engine::{Recorded, TestEngine};
 use ultar_web::engine::EngineEvent;
 use ultar_web::model::tabs::Tab;
@@ -23,36 +23,19 @@ use ultar_web::privacy::gate::sites::Why;
 const LANGS: [Lang; 3] = [Lang::Ar, Lang::De, Lang::En];
 type Window = Browser<TestEngine>;
 
-// 1 January 2024 and 1 January 2100, in seconds since 1970
-const LAST: i64 = 1_704_067_200;
-const NEXT: i64 = 4_102_444_800;
-
 fn front(b: &Window) -> Tab {
     b.state().tabs.active().unwrap().clone()
 }
 
-/// The person types `url`, and the engine does not take the certificate of its site: the bits
-/// `faults` are wrong with it.
-fn refused(b: &mut Window, url: &str, faults: u8) {
-    let field = b.chrome().address;
-    b.open_typed(url, field).unwrap();
-    says_no(b, url, faults);
+/// An address of `host` whose certificate the engine does not take: these bits are wrong with it.
+fn bad(host: &str, faults: u8) -> String {
+    format!("https://{host}/certificate/{faults}")
 }
 
-/// The engine does not take the certificate of `url`, which the tab in front is on its way to.
-fn says_no(b: &mut Window, url: &str, faults: u8) {
-    let certificate = BadCertificate {
-        faults,
-        from: if faults & 4 == 0 { LAST } else { NEXT },
-        until: if faults & 8 == 0 { NEXT } else { LAST },
-    };
-    let event = EngineEvent::BadCertificate {
-        tab: front(b).engine,
-        url: url.into(),
-        certificate,
-    };
-    b.pump(None).unwrap();
-    b.engine_mut().report(event);
+/// The person types it.
+fn refused(b: &mut Window, host: &str, faults: u8) {
+    let field = b.chrome().address;
+    b.open_typed(&bad(host, faults), field).unwrap();
     b.pump(None).unwrap();
 }
 
@@ -81,12 +64,12 @@ fn the_window_names_the_reason_in_every_language_and_offers_no_way_past_it() {
         for lang in LANGS {
             let mut b = browser(lang, ThemeKind::Light);
             open(&mut b, "https://a.example/");
-            refused(&mut b, "https://b.example/konto", faults);
+            refused(&mut b, "b.example", faults);
             let reason = Label::key_with(key, &[host]);
             assert!(shows(&mut b, &reason), "{lang:?} {key}");
             assert!(says(&mut b, "web.cert.title") && !says(&mut b, "web.crashed"));
             let tab = front(&b);
-            assert_eq!(tab.url, "https://b.example/konto", "to be put right");
+            assert_eq!(tab.url, bad("b.example", faults), "to be put right");
             assert!(!tab.secure && !tab.loading && !tab.crashed);
             assert!(matches!(tab.refused, Some(Why::Certificate(_))));
             // the page is not there, and nothing leads to it
@@ -115,7 +98,7 @@ fn an_expired_one_and_a_wrong_clock_name_the_days() {
             (0b1100, "web.cert.clock.title", ["2100", "20"]),
         ] {
             let mut b = browser(lang, theme);
-            refused(&mut b, "https://b.example/", faults);
+            refused(&mut b, "b.example", faults);
             assert!(says(&mut b, title), "{lang:?} {faults}");
             let said = texts(&mut b);
             let reason = said.iter().find(|t| t.contains("b.example") && t.len() > 60);
@@ -132,7 +115,7 @@ fn an_expired_one_and_a_wrong_clock_name_the_days() {
 fn back_leads_to_the_page_before_and_has_the_keyboard() {
     let mut b = browser(Lang::De, ThemeKind::Dark);
     open(&mut b, "https://a.example/");
-    refused(&mut b, "https://b.example/", 1);
+    refused(&mut b, "b.example", 1);
     assert_eq!(b.ui().focused(), b.chrome().node(Act::LeaveRefused));
     let enter = Event::Key {
         key: Key::Enter,
@@ -149,7 +132,7 @@ fn back_leads_to_the_page_before_and_has_the_keyboard() {
 #[test]
 fn without_a_page_before_it_back_leads_to_the_start_page() {
     let mut b = browser(Lang::En, ThemeKind::Light);
-    refused(&mut b, "https://b.example/", 1);
+    refused(&mut b, "b.example", 1);
     assert!(!front(&b).can_back);
     press(&mut b, Act::LeaveRefused);
     assert!(front(&b).on_start_page() && says(&mut b, "web.start.note"));
@@ -168,31 +151,33 @@ fn without_a_page_before_it_back_leads_to_the_start_page() {
     assert!(b.chrome().page.is_some());
 }
 
+/// The site may show another certificate by now: "Reload" asks it, and not the empty page behind
+/// the card.
 #[test]
 fn reload_asks_the_site_again() {
     let mut b = browser(Lang::Ar, ThemeKind::Dark);
-    refused(&mut b, "https://b.example/", 0b1000);
+    refused(&mut b, "b.example", 0b1000);
     let reload = b.chrome().reload;
-    click(&mut b, reload);
-    assert_eq!(front(&b).refused, None);
-    assert!(b.chrome().page.is_some() && !says(&mut b, "web.cert.title"));
-    // it is as before
-    says_no(&mut b, "https://b.example/", 0b1000);
-    assert!(says(&mut b, "web.cert.title"));
+    let kind = ActionKind::Activated;
+    b.handle_actions(&[Action { node: reload, kind }]).unwrap();
+    assert_eq!(front(&b).refused, None, "it is on the way there");
+    assert_eq!(front(&b).url, bad("b.example", 0b1000));
+    b.pump(None).unwrap();
+    assert!(says(&mut b, "web.cert.title"), "it shows the same one");
 }
 
 #[test]
 fn a_late_word_about_the_site_before_is_not_about_this_one() {
     let mut b = browser(Lang::De, ThemeKind::Light);
     let field = b.chrome().address;
-    b.open_typed("https://b.example/", field).unwrap();
+    b.open_typed(&bad("b.example", 1), field).unwrap();
     b.open_typed("https://c.example/", field).unwrap();
-    says_no(&mut b, "https://b.example/", 1);
+    b.pump(None).unwrap();
     let tab = front(&b);
     assert_eq!((tab.url.as_str(), tab.refused), ("https://c.example/", None));
     // the card of one site does not keep the words of another
-    refused(&mut b, "https://b.example/", 1);
-    refused(&mut b, "https://d.example/", 1);
+    refused(&mut b, "b.example", 1);
+    refused(&mut b, "d.example", 1);
     let of = |host| Label::key_with("web.cert.issuer", &[("host", host)]);
     assert!(shows(&mut b, &of("d.example")) && !shows(&mut b, &of("b.example")));
 }
@@ -204,7 +189,7 @@ const ROUTER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 168, 0, 1));
 
 impl Net for House {
     fn look_up(&self, host: &str) -> Vec<IpAddr> {
-        (host == "router.example").then_some(ROUTER).into_iter().collect()
+        (host == "router.lan").then_some(ROUTER).into_iter().collect()
     }
 
     fn is_own(&self, ip: IpAddr) -> bool {
@@ -230,9 +215,7 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
         let b = Browser::new(engine, ui(lang, ThemeKind::Dark), None, files).unwrap();
         let b = b.with_home(Arc::new(House), true);
         let mut b = b.with_asker(Box::new(dialog.clone()));
-        open(&mut b, "http://192.168.0.7/");
-        let field = b.chrome().address;
-        b.open_typed("https://router.example:8443/status", field).unwrap();
+        refused(&mut b, "router.lan:8443", 0b0011);
         press(&mut b, Act::OpenHome);
         for _ in 0..500 {
             if dialog.homes.borrow().len() == 1 {
@@ -241,12 +224,10 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
             std::thread::sleep(std::time::Duration::from_millis(10));
             b.answers().unwrap();
         }
-        assert_eq!(*dialog.homes.borrow(), ["router.example (192.168.0.1)"]);
+        assert_eq!(*dialog.homes.borrow(), ["router.lan (192.168.0.1)"]);
         dialog.answer(&mut b, SystemAnswer::Once);
         b.pump(None).unwrap();
         assert_eq!(b.at_home(&front(&b)), Some(ROUTER), "{lang:?}");
-
-        says_no(&mut b, "https://router.example:8443/status", 0b0011);
         let reason = Label::key_with("web.cert.device", &[("address", "192.168.0.1")]);
         assert!(shows(&mut b, &reason), "{:?}", texts(&mut b));
         nothing_cut(&mut b, &format!("f1-zertifikat-geraet-{}", lang.code()));
@@ -254,12 +235,12 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
         let reload = b.chrome().reload;
         click(&mut b, reload);
         assert_eq!(b.at_home(&front(&b)), Some(ROUTER));
-        says_no(&mut b, "https://router.example:8443/status", 0b0001);
+        assert!(shows(&mut b, &reason), "{:?}", texts(&mut b));
 
         press(&mut b, Act::OpenAddress);
         let tab = front(&b);
-        assert_eq!(tab.url, "https://192.168.0.1:8443/status");
-        assert_eq!((tab.refused, b.at_home(&tab)), (None, Some(ROUTER)));
+        assert_eq!(tab.url, bad("192.168.0.1:8443", 0b0011));
+        assert_eq!(b.at_home(&tab), Some(ROUTER));
         assert_eq!(dialog.homes.borrow().len(), 1, "it is the device they allowed");
         let homes = b.engine().recorded().iter();
         let gates = homes.filter_map(|r| match r {
@@ -269,8 +250,7 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
         let gates: Vec<u16> = gates.collect();
         assert!(gates.len() == 2 && gates[0] == gates[1], "{gates:?}");
 
-        // at its address the first one it showed was taken: this is another
-        says_no(&mut b, "https://192.168.0.1:8443/status", 0b0001);
+        // (the engine takes the first one it shows there: this would be another)
         assert!(says(&mut b, "web.cert.changed"));
         assert!(b.chrome().node(Act::OpenAddress).is_none());
         nothing_cut(&mut b, &format!("f1-zertifikat-anderes-{}", lang.code()));
@@ -283,7 +263,7 @@ fn the_card_fits_a_narrow_window() {
     for lang in LANGS {
         let mut b = browser(lang, ThemeKind::Light);
         b.ui_mut().set_size(ultar_ui::Size::new(360.0, 640.0)).unwrap();
-        refused(&mut b, "https://ein-ziemlich-langer-name.example/", 0b1000);
+        refused(&mut b, "ein-ziemlich-langer-name.example", 0b1000);
         let back = b.chrome().node(Act::LeaveRefused).unwrap();
         b.ui_mut().layout();
         let back = b.ui().rect(back).unwrap();
@@ -295,6 +275,6 @@ fn the_card_fits_a_narrow_window() {
 #[test]
 fn the_reason_is_the_one_the_engine_gave() {
     let mut b = browser(Lang::De, ThemeKind::Light);
-    refused(&mut b, "https://b.example/", 0b1_0011);
+    refused(&mut b, "b.example", 0b1_0011);
     assert_eq!(front(&b).refused, Some(Why::Certificate(Flaw::Revoked)));
 }
