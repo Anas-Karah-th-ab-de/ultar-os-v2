@@ -406,9 +406,11 @@ fn another_stick_put_in_during_the_question_is_not_formatted() {
             b.lists("");
             std::thread::sleep(Duration::from_secs(5));
         }
-        let other = vec![0xA7; if alike { 32 << 20 } else { 16 << 20 }];
+        let other = vec![0xA7; if alike { 32 << 20 } else { 48 << 20 }];
         std::fs::write(&node, &other).unwrap();
         b.lists(&format!("usb0-2048 {} luks2 zu rw\n", other.len()));
+        // (the service knows of it when the person is done)
+        std::thread::sleep(Duration::from_secs(5));
         b.types_long.store(false, Ordering::SeqCst);
         assert!(wait_until(WAIT, || b.posts.lock().unwrap().len() > round));
         let said = b.posts.lock().unwrap().join(" ");
