@@ -38,6 +38,7 @@ const ENODEV: i32 = 19;
 const ENOTCONN: i32 = 107;
 const EOPNOTSUPP: i32 = 95;
 
+#[path = "genl/host.rs"]
 mod host;
 
 mod ctrl {
