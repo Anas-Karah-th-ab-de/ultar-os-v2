@@ -21,6 +21,8 @@ pub struct Place {
     pub data: PathBuf,
     /// The Rust toolchain with the app SDK (`ULTAR_RUST`, `/app/rust`).
     pub rust: PathBuf,
+    /// The program a test runs in (`ULTAR_CODEWERK_ZELLE`, `/app/ultar-codewerk-zelle`).
+    pub cell: PathBuf,
 }
 
 fn decode(part: &str) -> Option<String> {

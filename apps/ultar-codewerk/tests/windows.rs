@@ -296,6 +296,7 @@ fn kasse_order(tmp: &std::path::Path) -> (Place, std::path::PathBuf) {
         areas: tmp.join("areas"),
         data: tmp.join("data"),
         rust: tmp.join("none"),
+        cell: tmp.join("none"),
     };
     let file = ("file", "files://documents/kasse.exe");
     let (ok, text) = act(&place, "win_inspect", &args(&[file]));

@@ -2,7 +2,9 @@
 //! verwendet den Anfang des letzten Prompts wieder (Systemprompt des Agenten wird nur einmal gerechnet).
 
 use crate::config::Config;
-use crate::engine::{chatml, no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter};
+use crate::engine::{
+    by_hand, chatml, no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter,
+};
 use crate::thoughts::without_thinking;
 use llama_cpp_2::context::params::{KvCacheType, LlamaContextParams};
 use llama_cpp_2::context::LlamaContext;
@@ -144,7 +146,7 @@ impl Session for LlamaSession {
                     .collect();
                 let chat = chat.map_err(|e| e.to_string())?;
                 m.apply_chat_template(&t, &chat, true)
-                    .unwrap_or_else(|_| chatml(msgs))
+                    .unwrap_or_else(|_| by_hand(msgs, &self.template))
             }
             Err(_) => chatml(msgs),
         };
