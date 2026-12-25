@@ -209,6 +209,15 @@ neu = 'if seit(&ABBRUCH) > ORDNUNG_MS'
 stuecke = ["kern-ferntest"]
 rot = 'FEHLER|FAIL'
 
+[[probe]]
+tor = ["FERNTEST-ENDE"]
+fehler = "three presses end the test, however long they are apart"
+datei = "kernel/ultar-kern/src/ferntest.rs"
+alt = 'if vorletzter != 0 && jetzt.saturating_sub(vorletzter) <= FOLGE_MS {'
+neu = 'if vorletzter != 0 && FOLGE_MS != 0 {'
+stuecke = ["kern-ferntest"]
+rot = 'FAIL  presses 3 s apart end nothing'
+
 # ---- drivers in user mode, IOMMU ----
 
 [[probe]]

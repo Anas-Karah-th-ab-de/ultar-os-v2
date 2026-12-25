@@ -79,6 +79,7 @@ members = [
     "tools/kern-test/ab-agent",
     "tools/phone-e2e",
     "tools/calls-e2e",
+    "tools/personen-e2e",
     "tools/view-e2e",
     "tools/wake-e2e",
     "tools/settings-e2e",
