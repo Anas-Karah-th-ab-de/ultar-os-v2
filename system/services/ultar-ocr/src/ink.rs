@@ -151,12 +151,14 @@ pub fn close(picture: &Picture, strip: Strip, least: f32, longest: f32) -> Strip
         return strip;
     };
     let around = AROUND * rows.len() as f32;
-    let least = (least * strip.h).max(strip.w / longest);
     let row = strip.h / ROWS as f32;
-    let (top, ground) = (rows.start as f32 - around, rows.end as f32 + around);
-    let (top, ground) = (top.max(0.0) * row, ground.min(ROWS as f32) * row);
-    let more = ((least - (ground - top)) / 2.0).max(0.0);
-    strip.rows((top - more).max(0.0), (ground + more).min(strip.h))
+    let top = ((rows.start as f32 - around) * row).max(0.0);
+    let ground = ((rows.end as f32 + around) * row).min(strip.h);
+    // what has to stay is taken from both sides, as far as there is any
+    let least = (least * strip.h).max(strip.w / longest).min(strip.h);
+    let high = least.max(ground - top);
+    let top = ((top + ground - high) / 2.0).clamp(0.0, strip.h - high);
+    strip.rows(top, top + high)
 }
 
 /// Where `on` is on without a break.
@@ -300,6 +302,7 @@ mod tests {
         // never closer than it is told, nor longer in proportion
         let least = close(&picture, strip, 0.8, 100.0);
         assert!((least.h - 0.8 * strip.h).abs() < 0.1, "{least:?}");
+        assert_eq!(close(&picture, strip, 1.0, 100.0), strip, "all of it");
         assert!((close(&picture, strip, 0.3, 10.0).h - 40.0).abs() < 0.1);
         // a bare strip stays as it is
         let (picture, strip) = drawn(&[]);

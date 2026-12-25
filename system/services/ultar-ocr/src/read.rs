@@ -17,8 +17,11 @@ pub const HEIGHT: usize = 48;
 /// The widths the model is prepared for; a line takes the narrowest that holds it.
 pub const WIDTHS: [usize; 4] = [160, 320, 640, 1280];
 
-/// So much of a strip's height is always read: whether an "o" is a capital its room says.
-const CLOSEST: f32 = 0.7;
+/// So much of a strip's height the model for both scripts always gets: closer to the writing it
+/// sees more of the thin letters of Arabic.
+pub const CLOSE: f32 = 0.7;
+/// The model for Latin gets all of it: whether an "s" is a capital the room around it says.
+pub const WHOLE: f32 = 1.0;
 
 type Model = std::sync::Arc<TypedRunnableModel>;
 
@@ -33,6 +36,8 @@ pub struct Reader {
     npu: Option<Arc<Npu>>,
     /// Loaded per width on first use; `None`: no blob for that width (then `tract`).
     nets: HashMap<usize, Option<Net>>,
+    /// So much of a strip's height is always read ([`CLOSE`], [`WHOLE`]).
+    least: f32,
 }
 
 /// A character a model named on a line, in the order it was seen (from the left).
@@ -216,7 +221,12 @@ pub fn in_reading_order(marks: &[Mark]) -> (String, Vec<f32>) {
 
 impl Reader {
     /// Loads the characters; the model is prepared per width when first needed.
-    pub fn load(model: &Path, chars: &Path, npu: Option<&Arc<Npu>>) -> TractResult<Reader> {
+    /// `least`: so much of a strip's height is always read ([`CLOSE`], [`WHOLE`]).
+    pub fn load(
+        (model, chars): (&Path, &Path),
+        npu: Option<&Arc<Npu>>,
+        least: f32,
+    ) -> TractResult<Reader> {
         let text = std::fs::read_to_string(chars)?;
         let mut chars: Vec<String> = text.lines().map(str::to_owned).collect();
         // the last class is the space between words
@@ -227,6 +237,7 @@ impl Reader {
             chars,
             npu: npu.cloned(),
             nets: HashMap::new(),
+            least,
         })
     }
 
@@ -261,7 +272,7 @@ impl Reader {
     /// Reads the line in `strip` of `picture`: its characters as seen from the left.
     pub fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Vec<Mark>> {
         let longest = WIDTHS[3] as f32 / HEIGHT as f32;
-        let strip = crate::ink::close(picture, strip, CLOSEST, longest);
+        let strip = crate::ink::close(picture, strip, self.least, longest);
         let wide = (strip.w * HEIGHT as f32 / strip.h.max(1.0)).ceil() as usize;
         let width = WIDTHS
             .iter()

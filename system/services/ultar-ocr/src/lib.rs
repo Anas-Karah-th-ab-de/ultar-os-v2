@@ -98,10 +98,13 @@ impl Engine {
     pub fn load(dir: &Path) -> TractResult<Engine> {
         let npu = npu::open();
         let npu = npu.as_ref();
+        let reader = |(model, chars): (&str, &str), least| {
+            read::Reader::load((&dir.join(model), &dir.join(chars)), npu, least)
+        };
         Ok(Engine {
             finder: find::Finder::load(&dir.join(FIND_MODEL), npu)?,
-            reader: read::Reader::load(&dir.join(READ_MODEL.0), &dir.join(READ_MODEL.1), npu)?,
-            latin: read::Reader::load(&dir.join(LATIN_MODEL.0), &dir.join(LATIN_MODEL.1), npu).ok(),
+            reader: reader(READ_MODEL, read::CLOSE)?,
+            latin: reader(LATIN_MODEL, read::WHOLE).ok(),
         })
     }
 

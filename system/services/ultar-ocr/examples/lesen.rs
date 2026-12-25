@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::ocr::Coding;
 use ultar_ocr::find::Finder;
-use ultar_ocr::read::{Mark, Reader};
+use ultar_ocr::read::{self, Mark, Reader};
 use ultar_ocr::{file, gaps, Engine, Picture, FIND_MODEL, LATIN_MODEL, READ_MODEL};
 
 type Failed = Box<dyn std::error::Error>;
@@ -40,8 +40,11 @@ fn named(marks: &[Mark]) -> String {
 /// What each model names on every line.
 fn marks(models: &Path, picture: &Picture) -> Result<(), Failed> {
     let mut finder = Finder::load(&models.join(FIND_MODEL), None)?;
-    let reader = |m: (&str, &str)| Reader::load(&models.join(m.0), &models.join(m.1), None);
-    let (mut arabic, mut latin) = (reader(READ_MODEL)?, reader(LATIN_MODEL)?);
+    let reader = |(model, chars): (&str, &str), least| {
+        Reader::load((&models.join(model), &models.join(chars)), None, least)
+    };
+    let mut arabic = reader(READ_MODEL, read::CLOSE)?;
+    let mut latin = reader(LATIN_MODEL, read::WHOLE)?;
     let (strips, page) = finder.find(picture)?;
     println!("page {:.1} degrees", page.to_degrees());
     for s in strips {
