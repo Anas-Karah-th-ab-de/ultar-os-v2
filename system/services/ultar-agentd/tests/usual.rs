@@ -8,7 +8,7 @@ mod log_sink;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use ultar_agentd::toolbox::BusTools;
+use ultar_agentd::toolbox::{BusTools, NO_SUCH_APP};
 use ultar_agentd::tools::{Call, Limits, Toolbox};
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::launcher::{
@@ -51,13 +51,20 @@ fn place(app: &str, spot: Spot) -> AppPlace {
 /// What the launcher and the shell were told, in order.
 type Told = Arc<Mutex<Vec<String>>>;
 
+/// The apps of this device.
+const APPS: [&str; 3] = ["calc", "editor", "files"];
+
 fn launcher(world: &World, told: &Told) {
     let told = told.clone();
     world.serve("system.launcher", "launcher", move |request| {
         if request.decode::<List>().is_ok() {
-            let apps = ["calc", "editor", "files"].map(app).to_vec();
+            let apps = APPS.map(app).to_vec();
             let _ = request.reply(&ListReply { apps });
         } else if let Ok(start) = request.decode::<Start>() {
+            if !APPS.contains(&start.app.as_str()) {
+                // an app nobody has is not started: the call fails
+                return;
+            }
             let sign = start.activation_token.map(|_| " with the sign");
             let line = format!("start {}{}", start.app, sign.unwrap_or_default());
             told.lock().unwrap().push(line);
@@ -93,8 +100,13 @@ fn shell(world: &World, told: &Told) {
     });
 }
 
-/// Keeps what is open as "Work" and starts it; what was told on the way, and the last answer.
-fn kept_and_started(tag: &str, desktop: bool, limits: Limits) -> (Vec<String>, String) {
+/// The helper's tools on a device with a launcher and, with `desktop`, a shell that knows places.
+fn on_device<R>(
+    tag: &str,
+    desktop: bool,
+    limits: Limits,
+    act: impl FnOnce(&BusTools<'_>, &Told) -> R,
+) -> R {
     let who = ["system.agentd", "system.launcher", "system.shell"];
     let world = World::new(tag, SHIPPED, &who);
     let told = Told::default();
@@ -119,13 +131,32 @@ fn kept_and_started(tag: &str, desktop: bool, limits: Limits) -> (Vec<String>, S
         undo: None,
         vain: Default::default(),
     };
-    let work = [("name", "Work")];
-    let (outcome, words) = tools.run(&Call::new("usual_save", &work));
-    assert_eq!(outcome, StepOutcome::Done, "{words}");
-    let (outcome, words) = tools.run(&Call::new("start_usual", &work));
-    assert_eq!(outcome, StepOutcome::Done, "{words}");
-    let told = told.lock().unwrap().clone();
-    (told, words)
+    act(&tools, &told)
+}
+
+/// Keeps what is open as "Work" and starts it; what was told on the way, and the last answer.
+fn kept_and_started(tag: &str, desktop: bool, limits: Limits) -> (Vec<String>, String) {
+    on_device(tag, desktop, limits, |tools, told| {
+        let work = [("name", "Work")];
+        let (outcome, words) = tools.run(&Call::new("usual_save", &work));
+        assert_eq!(outcome, StepOutcome::Done, "{words}");
+        let (outcome, words) = tools.run(&Call::new("start_usual", &work));
+        assert_eq!(outcome, StepOutcome::Done, "{words}");
+        let told = told.lock().unwrap().clone();
+        (told, words)
+    })
+}
+
+/// A small model made an id up ("12345") and stopped there (25.12.2026).
+#[test]
+fn an_app_id_nobody_has_is_answered_with_those_there_are() {
+    let (good, bad) = on_device("usual-ids", true, Limits::default(), |tools, _| {
+        let open = |app| tools.run(&Call::new("open_app", &[("app", app)]));
+        (open("files"), open("12345"))
+    });
+    assert_eq!(good, (StepOutcome::Done, String::new()));
+    let ids = format!("{NO_SUCH_APP}{}", APPS.join(", "));
+    assert_eq!(bad, (StepOutcome::Failed, ids));
 }
 
 #[test]
