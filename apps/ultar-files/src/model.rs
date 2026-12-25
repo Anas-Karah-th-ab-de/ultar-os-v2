@@ -161,6 +161,8 @@ pub enum Dialog {
     /// A quick look at an item (Space): its picture, the start of its text, what an archive
     /// or folder holds.
     Glance(Loc, Box<crate::glance::Glance>),
+    /// The text in a picture (`crate::app::text`: the card is the app's, it reads on its own).
+    Text(Loc),
 }
 
 /// A short message at the bottom (toast), optionally with Undo.

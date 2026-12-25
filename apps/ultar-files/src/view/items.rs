@@ -216,6 +216,9 @@ pub fn item_menu(s: &State) -> Menu {
     }
     // a look without opening (Space); a folder can be opened in a new tab
     items.insert(1, entry(Command::Glance));
+    if crate::update::scannable(s) {
+        items.insert(2, entry(Command::ScanText));
+    }
     let one_folder = matches!(s.selected.as_slice(),
         [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder));
     if one_folder && s.outside.pick.is_none() {

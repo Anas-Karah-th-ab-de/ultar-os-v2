@@ -901,8 +901,8 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 identity  = "app.files"
 publish   = ["files.picked"]
 subscribe = ["volumes.state", "mesh.state", "foreign.progress"]
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format",
-             "volumes.unlock", "foreign.inspect", "foreign.install", "launcher.file_ticket",
+call      = ["ocr.read", "launcher.start", "launcher.list", "launcher.resolve", "volumes.eject",
+             "volumes.format", "volumes.unlock", "foreign.inspect", "foreign.install", "launcher.file_ticket",
              "launcher.choice", "mesh.send_file", "launcher.places", "launcher.place_areas",
              "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
              "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list",

@@ -176,6 +176,8 @@ pub enum Command {
     Pack,
     /// Show the items as a list, or as tiles again.
     List,
+    /// Read the text in the selected picture (OFFEN-PLAN 5.2b).
+    ScanText,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -191,7 +193,7 @@ pub const SHOW_IN_FOLDER: u32 = 900;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 27] = [
+    pub const ALL: [Command; 28] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -219,6 +221,7 @@ impl Command {
         Command::Hidden,
         Command::Pack,
         Command::List,
+        Command::ScanText,
     ];
 
     /// Menu item id.
@@ -261,6 +264,7 @@ impl Command {
             Command::Hidden => "files.cmd.hidden",
             Command::Pack => "files.cmd.pack",
             Command::List => "files.cmd.list",
+            Command::ScanText => "textscan.scan",
         }
     }
 }
@@ -276,6 +280,8 @@ pub enum Effect {
     Peek(crate::fs::Loc),
     /// A quick look at an item (Space).
     Glance(crate::fs::Loc),
+    /// Read the text in a picture and show it.
+    ScanText(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
     /// Take one file (its path inside) out of an archive into a folder; a locked one asks
