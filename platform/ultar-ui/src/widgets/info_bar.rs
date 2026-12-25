@@ -6,8 +6,9 @@ use super::{Label, MeasureCx, PaintCx, Tone};
 use crate::geom::{Rect, Size};
 use crate::icon::{IconId, QuarterTurns};
 use crate::paint::{Painter, TextSpec};
-use crate::text::{FontRole, Overflow, TextAlign, Weight};
+use crate::text::{FontRole, Overflow, TextAlign, TextLayout, Weight};
 use crate::tokens::{size, typography, ColorRole, Radius, Space, TypeSize};
+use std::rc::Rc;
 
 /// An info bar. Its tone is shown by icon and spoken name; it may hold one child, the action
 /// (a button, or an icon button that dismisses the bar).
@@ -96,27 +97,36 @@ impl InfoBar {
                 .as_ref()
                 .map(|m| (m, style::SMALL_TEXT, ColorRole::TextMuted)),
         ];
-        stack_texts(p, cx, inner, TextAlign::Start, &texts);
+        let (laid, text) = lay_out(p, cx, inner.w, &texts);
+        let top = inner.y + (inner.h - text) / 2.0;
+        stack(p, Rect { y: top, ..inner }, TextAlign::Start, laid);
     }
 }
 
-/// Draws texts one under the other, the block centred vertically in `area`.
-fn stack_texts(
+/// Texts of one width, laid out, with their colours.
+type Laid = Vec<(Rc<TextLayout>, ColorRole)>;
+
+/// Lays out `texts` for `width`; with their height together.
+fn lay_out(
     p: &mut Painter<'_>,
     cx: &PaintCx<'_>,
-    area: Rect,
-    align: TextAlign,
+    width: f32,
     texts: &[Option<(&Label, TextSpec, ColorRole)>],
-) {
+) -> (Laid, f32) {
     let scale = p.env().scale;
     let mut laid = Vec::with_capacity(texts.len());
     for (label, spec, role) in texts.iter().flatten() {
         let text = label.resolve(cx.tr);
-        let layout = p.layout(&text, *spec, Some(area.w));
-        laid.push((layout, *role));
+        laid.push((p.layout(&text, *spec, Some(width)), *role));
     }
-    let total: f32 = laid.iter().map(|(l, _)| l.height / scale).sum();
-    let mut top = area.y + (area.h - total) / 2.0;
+    let total = laid.iter().map(|(l, _)| l.height / scale).sum();
+    (laid, total)
+}
+
+/// Draws texts under each other from `area`'s top on.
+fn stack(p: &mut Painter<'_>, area: Rect, align: TextAlign, laid: Laid) {
+    let scale = p.env().scale;
+    let mut top = area.y;
     for (layout, role) in laid {
         let height = layout.height / scale;
         let color = p.color(role);
@@ -184,11 +194,19 @@ impl EmptyState {
         Size::new(avail, height + 2.0 * EMPTY_PAD.points())
     }
 
-    /// Logical placement of the action: centred, at the bottom of the content.
-    pub(crate) fn control_offset(size: Size, control: Size) -> (f32, f32) {
+    /// How far icon, texts and action move down in a state `high` points higher than they need:
+    /// they stay together, in the middle.
+    fn spare(high: f32) -> f32 {
+        (high / 2.0).floor().max(0.0)
+    }
+
+    /// Logical placement of the action: centred, right below the texts. `natural` is the height
+    /// the state needs.
+    pub(crate) fn control_offset(size: Size, natural: f32, control: Size) -> (f32, f32) {
+        let spare = EmptyState::spare(size.h - natural);
         (
             (size.w - control.w) / 2.0,
-            size.h - EMPTY_PAD.points() - control.h,
+            natural.min(size.h) + spare - EMPTY_PAD.points() - control.h,
         )
     }
 
@@ -200,27 +218,25 @@ impl EmptyState {
             rect.w - 2.0 * pad,
             rect.h - 2.0 * pad,
         );
-        let icon = Rect::new(inner.x, inner.y, inner.w, EMPTY_ICON);
-        let muted = p.color(ColorRole::TextMuted);
-        p.icon(self.icon, icon, EMPTY_ICON, QuarterTurns::None, muted);
-        let top = icon.bottom() + EMPTY_GAP.points();
-        let below = if control.h > 0.0 {
-            EMPTY_GAP.points() + control.h
-        } else {
-            0.0
-        };
-        let area = Rect::new(
-            inner.x,
-            top,
-            inner.w,
-            (inner.bottom() - below - top).max(0.0),
-        );
         let texts = [
             Some((&self.title, EMPTY_TITLE, ColorRole::Text)),
             self.message
                 .as_ref()
                 .map(|m| (m, EMPTY_TEXT, ColorRole::TextMuted)),
         ];
-        stack_texts(p, cx, area, TextAlign::Center, &texts);
+        let (laid, text) = lay_out(p, cx, inner.w, &texts);
+        let mut needs = EMPTY_ICON + EMPTY_GAP.points() + text;
+        if control.h > 0.0 {
+            needs += EMPTY_GAP.points() + control.h;
+        }
+        let top = inner.y + EmptyState::spare(inner.h - needs);
+        let icon = Rect::new(inner.x, top, inner.w, EMPTY_ICON);
+        let muted = p.color(ColorRole::TextMuted);
+        p.icon(self.icon, icon, EMPTY_ICON, QuarterTurns::None, muted);
+        let below = Rect {
+            y: icon.bottom() + EMPTY_GAP.points(),
+            ..inner
+        };
+        stack(p, below, TextAlign::Center, laid);
     }
 }
