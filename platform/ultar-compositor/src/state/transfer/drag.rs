@@ -65,7 +65,7 @@ impl State {
             return;
         };
         if old != hit {
-            self.drag_left();
+            self.drag_gone();
         }
         let Some((key, (x, y))) = hit.and_then(|k| Some((k, self.surface_point(k)?))) else {
             return;
@@ -97,7 +97,7 @@ impl State {
     }
 
     /// The surface that heard of the drag last has it no longer.
-    fn drag_left(&mut self) {
+    fn drag_gone(&mut self) {
         let over = self.transfers.drag.as_mut().and_then(|d| d.over.take());
         if let Some(SurfaceKey { client, surface }) = over {
             self.send(client, Event::Drag(DragEvent::Leave { surface }));
@@ -134,7 +134,7 @@ impl State {
         self.drag_motion();
         let taken = self.transfers.drag.as_ref().map(|d| d.takes);
         if taken == Some(Some(false)) {
-            self.drag_left();
+            self.drag_gone();
         }
         let Some(drag) = self.transfers.drag.take() else {
             return;
@@ -188,7 +188,7 @@ impl State {
 
     /// Ends a drag without a drop (Escape, the lock, its source is gone).
     pub(in crate::state) fn cancel_drag(&mut self) {
-        self.drag_left();
+        self.drag_gone();
         let Some(drag) = self.transfers.drag.take() else {
             return;
         };

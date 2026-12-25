@@ -4,6 +4,7 @@ mod actions;
 mod autohide;
 mod banners;
 mod effects;
+mod faces;
 mod figure;
 mod file_scan;
 mod followed;
@@ -14,6 +15,7 @@ mod panels;
 mod person;
 mod places;
 mod relaunch;
+mod settings;
 mod signs;
 mod slow;
 mod topics;
@@ -24,7 +26,6 @@ use super::{primary, AppError, Options};
 use crate::host::{Host, HostEvent};
 use crate::model::time::Clock;
 use crate::model::{Desktop, Open, Shape};
-use crate::ports::LauncherPort;
 use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;
@@ -94,6 +95,8 @@ pub struct DesktopApp {
     /// The shell's own folder for the per-person search history and desktop shortcuts
     /// (`None`: nothing kept across restarts).
     history_dir: Option<std::path::PathBuf>,
+    /// Names and pictures of the apps that are no part of the base system.
+    faces: faces::Faces,
 }
 
 impl std::fmt::Debug for DesktopApp {
@@ -117,24 +120,10 @@ fn read_services(link: &Link, d: &mut Desktop) {
     link.read_settings(d);
     d.presence.launcher = true;
     d.presence.bus = true;
-    read_apps(link, d);
+    faces::read_apps(link, d);
     // The Store's cached, signature-checked catalogue for the overview search
     // (search.source.store); no network. Absent or unverified: nothing offered.
     d.overview.store = crate::model::store::load_from_env();
-}
-
-/// The launcher's apps as they are now. Asked again whenever the app grid or the overview
-/// opens: an app installed after the shell started (from the Store, or the system's own apps
-/// still registering at the first start) was missing there until the next sign-in.
-fn read_apps(link: &Link, d: &mut Desktop) {
-    if let Ok(ids) = link.ports.installed() {
-        // the launcher answers (again): a start it was too slow for disabled nothing for good
-        d.presence.launcher = true;
-        if !ids.is_empty() {
-            // the launcher's apps and the shell's own assistant (no package of the launcher)
-            d.catalog = crate::model::apps::from_launcher(&ids);
-        }
-    }
 }
 
 /// What is kept beside the shell and in the desktop folder: the person's remembered
@@ -173,10 +162,8 @@ impl DesktopApp {
             d.values.dark = false;
         }
         d.outputs = host.client.outputs().to_vec();
-        let link = options
-            .bus
-            .as_deref()
-            .and_then(|p| Link::connect(p, APP_ID));
+        let bus = options.bus.as_deref();
+        let link = bus.and_then(|p| Link::connect(p, APP_ID));
         if let Some(link) = &link {
             read_services(link, &mut d);
         }
@@ -211,7 +198,9 @@ impl DesktopApp {
             slow: slow::SlowCalls::default(),
             layouts: keyboard::LayoutSync::default(),
             history_dir: options.state.clone(),
+            faces: faces::Faces::default(),
         };
+        app.show_faces();
         app.apply_keyboard()?;
         app.open_side_panels()?;
         app.sync_background()?;
@@ -264,6 +253,8 @@ impl DesktopApp {
         self.scan_files()?;
         self.sample_metrics();
         self.finish_slow()?;
+        self.finish_faces()?;
+        self.leave_due()?;
         self.launch_due(None)?;
         self.relaunch_due()?;
         self.tick_banners()?;
@@ -488,7 +479,9 @@ impl DesktopApp {
             }
             Event::WindowsChanged { windows } => {
                 self.link.iter_mut().for_each(|l| l.show(&windows));
-                self.shell.on_windows(windows)
+                let out = self.shell.on_windows(windows);
+                self.follow_new_apps();
+                out
             }
             Event::Places(places) => {
                 self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));

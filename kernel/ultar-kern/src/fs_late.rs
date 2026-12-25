@@ -229,6 +229,14 @@ pub fn mounted_on(disk: usize) -> bool {
     m.iter().filter_map(|(_, m)| disk_of(m)).any(|d| on(&bl, d, disk))
 }
 
+/// Where something of `disk` is mounted below `/media`.
+pub fn places_on(disk: usize) -> Vec<String> {
+    let m = MOUNTS.lock();
+    let bl = BLOCK.lock();
+    let there = m.iter().filter(|(p, m)| p.starts_with("/media/") && disk_of(m).is_some_and(|d| on(&bl, d, disk)));
+    there.map(|(p, _)| p.clone()).collect()
+}
+
 /// Whether the running system lies on `disk`: its root, its start partition or `/data` (also encrypted).
 pub fn system_on(disk: usize) -> bool {
     let m = MOUNTS.lock();

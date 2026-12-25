@@ -30,6 +30,11 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # names pictures only inside itself (svg.rs); its text is set in the system's own fonts.
 resvg = { version = "=0.50.0", default-features = false, features = ["text", "raster-images"] }
 ultar-place = { path = "../../platform/ultar-place" }
+# "Open…" and "Save as…": the system's picker hands the chosen file over open; saving goes through
+# the launcher (docs/integration/file-picker.md)
+ultar-pick = { path = "../../platform/ultar-pick" }
+# a drawing is painted in a process apart, which can be stopped (drawing.rs)
+ultar-apart = { path = "../ultar-apart" }
 # The picture and its folder are opened below the granted areas one name at a time, never
 # following a symbolic link (openat + O_NOFOLLOW), as the Files app does.
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }

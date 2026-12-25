@@ -134,6 +134,13 @@ impl Mixer {
             .collect()
     }
 
+    /// Volume and mute of the output `id` (`None`: no such card).
+    pub fn level_of(&self, id: &str) -> Option<(u8, bool)> {
+        let card = self.cards.iter().find(|c| c.id == id)?;
+        let muted = self.hal.muted(card).unwrap_or(false);
+        Some((self.hal.volume(card).unwrap_or(100), muted))
+    }
+
     fn remember(&mut self) {
         let Some(card) = self.active().cloned() else {
             return;

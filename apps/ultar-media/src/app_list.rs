@@ -28,12 +28,7 @@ impl MediaApp {
         self.asking.wanted = wanted;
         let known = self.place.as_ref().filter(|p| !p.folder.is_empty());
         let start = known.map_or_else(String::new, |p| {
-            let mut uri = String::from("files://");
-            for part in &p.folder {
-                uri.push_str(&ultar_place_encode(part));
-                uri.push('/');
-            }
-            uri
+            ultar_place::uri_of(p.folder.iter().map(String::as_str).chain([""]))
         });
         match &self.asking.picker {
             Some(picker) => picker.ask(ultar_pick::Purpose::File, start),
@@ -192,17 +187,4 @@ impl MediaApp {
         self.ui.focus(field)?;
         Ok(())
     }
-}
-
-/// A name as one part of a `files://` URI (percent-encoded UTF-8, `/` and `%` too).
-fn ultar_place_encode(part: &str) -> String {
-    let mut out = String::new();
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }

@@ -5,7 +5,10 @@
 //! answers every question over the protocol and reads what the page saw from its title. The
 //! context menu is asked for with a secondary click on the link, the picture and the field; "cut"
 //! in the field and "save picture" (a download of the picture) go back to WebKit; what WebKit cut
-//! comes back as the text for the system's clipboard.
+//! comes back as the text for the system's clipboard. A text of another program is put into a
+//! field of several lines, an editable part of the page and a field of one line of a form: the
+//! lines stay where there are several, and the form is not sent. A link to an attachment, served
+//! by a small server of this program, becomes a download with the server's name and content.
 //!
 //! `page_questions <ultar-web-engine>` – prints every step and `WPE-PAGE: OK`, or ends with exit
 //! code 1 naming the step that failed.
@@ -30,12 +33,19 @@ const FILES: (f32, f32) = (60.0, 75.0);
 const LINK: (f32, f32) = (30.0, 125.0);
 const IMAGE: (f32, f32) = (40.0, 190.0);
 const FIELD: (f32, f32) = (350.0, 175.0);
+const LINES: (f32, f32) = (350.0, 230.0);
+const LINE: (f32, f32) = (350.0, 305.0);
+const EDITABLE: (f32, f32) = (60.0, 270.0);
+/// A text of another program: two directions, a tab, a line break at its end.
+const PASTED: &str = "Zeile 1\n\u{633}\u{637}\u{631} 2\tEnde\n";
+/// The size of the attachment the link leads to.
+const ATTACHMENT: usize = 300_000;
 
 /// The test page: every answer it sees becomes its title.
 fn page() -> String {
     let html = format!(
         r#"<!doctype html><html><head><title>start</title><style>
-body{{margin:0}} *{{position:absolute;box-sizing:border-box}}
+body{{margin:0}} *{{position:absolute;box-sizing:border-box}} #c *{{position:static}}
 </style></head><body>
 <select id=s style="left:10px;top:10px;width:200px;height:30px" onchange="document.title='s:'+this.value">
 <option>Apfel</option><option>Birne</option><option disabled>Kirsche</option>
@@ -46,6 +56,16 @@ body{{margin:0}} *{{position:absolute;box-sizing:border-box}}
 <img id=i src="{PICTURE}" style="left:10px;top:160px;width:60px;height:60px">
 <input id=t value="Text" style="left:300px;top:160px;width:200px;height:30px"
  oninput="document.title='t:'+this.value">
+<textarea id=a style="left:300px;top:200px;width:200px;height:70px"
+ onfocus="document.title='at a:'"
+ oninput="document.title='a:'+JSON.stringify(this.value)"></textarea>
+<form onsubmit="document.title='sent';return false">
+<input id=b style="left:300px;top:290px;width:200px;height:30px"
+ onfocus="document.title='at b:'"
+ oninput="document.title='b:'+JSON.stringify(this.value)"></form>
+<div id=c contenteditable style="left:10px;top:240px;width:250px;height:100px"
+ onfocus="document.title='at c:'"
+ oninput="document.title='c:'+JSON.stringify(this.innerText)"></div>
 <script>
 window.onload=function(){{setTimeout(function(){{
  alert('A1'); var c=confirm('C1'); var p=prompt('P1','vor');
@@ -281,6 +301,102 @@ fn save_picture(r: &mut Run) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Puts [`PASTED`] into the element at `at` and gives the title the page sets then.
+fn paste(r: &mut Run, step: &str, at: (f32, f32), mark: &str) -> Result<String, Failure> {
+    r.click(at, 1)?;
+    // from one field to another of its kind the engine reports nothing: the page says it
+    r.until(step, |_, title| (title == format!("at {mark}")).then_some(()))?;
+    if !r.engine.insert_text(r.tab, PASTED)? {
+        return Err(format!("step {step}: the host cannot take a text as a whole").into());
+    }
+    let seen = r.until(step, |_, title| {
+        let ours = title.starts_with(mark) && title.contains("Ende");
+        ours.then(|| title[mark.len()..].to_owned())
+    })?;
+    println!("step {step}: {seen}");
+    Ok(seen)
+}
+
+fn pasted(r: &mut Run) -> Result<(), Failure> {
+    for (step, at, mark, wanted) in [
+        ("paste lines", LINES, "a:", "\"Zeile 1\\n\u{633}\u{637}\u{631} 2\\tEnde\\n\""),
+        ("paste one line", LINE, "b:", "\"Zeile 1 \u{633}\u{637}\u{631} 2\\tEnde\""),
+    ] {
+        let seen = paste(r, step, at, mark)?;
+        if seen != wanted {
+            return Err(format!("step {step}: {seen} instead of {wanted}").into());
+        }
+        println!("step {step}: ok");
+    }
+    let seen = paste(r, "paste editable", EDITABLE, "c:")?;
+    if !seen.starts_with("\"Zeile 1\\n\u{633}\u{637}\u{631} 2") {
+        return Err(format!("step paste editable: {seen}").into());
+    }
+    println!("step paste editable: ok");
+    Ok(())
+}
+
+/// Serves one attachment to every request; gives the address of the page that links to it.
+fn serve() -> Result<String, Failure> {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/", listener.local_addr()?);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut asked = [0u8; 4096];
+            let n = stream.read(&mut asked).unwrap_or(0);
+            let page = asked[..n].starts_with(b"GET / ");
+            let (kind, body) = if page {
+                let html = "<!doctype html><title>server</title><body style=\"margin:0\">\
+<a href=\"/datei\" style=\"font-size:60px\">Laden</a>";
+                ("text/html".to_owned(), html.as_bytes().to_vec())
+            } else {
+                let kind = "application/octet-stream\r\nContent-Disposition: attachment; \
+filename=\"bericht.bin\"";
+                (kind.to_owned(), content())
+            };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+Connection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    Ok(address)
+}
+
+fn content() -> Vec<u8> {
+    (0..ATTACHMENT).map(|i| (i * 7 % 251) as u8).collect()
+}
+
+/// A click on a link to an attachment (OFFEN-PLAN 11.18): the file arrives whole, under the
+/// name the server gave, and the page stays.
+fn attachment(r: &mut Run) -> Result<(), Failure> {
+    let address = serve()?;
+    r.engine.load(r.tab, &address)?;
+    r.title_is("server page", "server")?;
+    std::thread::sleep(Duration::from_millis(500));
+    r.click((60.0, 35.0), 1)?;
+    let (download, name) = r.until("attachment", |e, _| match e {
+        EngineEvent::DownloadStarted { download, name, .. } => Some((*download, name.clone())),
+        _ => None,
+    })?;
+    let ok = r.until("attachment", |e, _| match e {
+        EngineEvent::DownloadFinished { download: d, ok } if *d == download => Some(*ok),
+        _ => None,
+    })?;
+    let file = r.folder.join("downloads").join("bericht.bin");
+    let whole = std::fs::read(&file).is_ok_and(|bytes| bytes == content());
+    if !ok || !whole || name != "bericht.bin" {
+        return Err(format!("step attachment: {name:?}, finished {ok}, whole {whole}").into());
+    }
+    println!("step attachment: ok ({ATTACHMENT} bytes as {})", file.display());
+    Ok(())
+}
+
 fn start(program: &str) -> Result<Run, Failure> {
     let folder = std::env::temp_dir().join(format!("ultar-wpe-page-{}", std::process::id()));
     let (profile, downloads) = (folder.join("profile"), folder.join("downloads"));
@@ -323,7 +439,9 @@ fn main() -> Result<(), Failure> {
     select(&mut r)?;
     files(&mut r)?;
     context(&mut r)?;
+    pasted(&mut r)?;
     save_picture(&mut r)?;
+    attachment(&mut r)?;
     let _ = std::fs::remove_dir_all(Path::new(&r.folder));
     println!("WPE-PAGE: OK");
     Ok(())

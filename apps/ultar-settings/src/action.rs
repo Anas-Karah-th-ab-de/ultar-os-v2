@@ -1,6 +1,7 @@
 //! What a clickable element means (the action ids of `docs/ui/CLICKS.md`) and the registry
 //! that maps widget nodes to them.
 
+use crate::state::SubPage;
 use ultar_bus::messages::account_service::AccountService;
 use ultar_ui::ui::NodeId;
 
@@ -146,6 +147,10 @@ pub enum Act {
     NetKeep,
     /// Network page: take the changed address back now.
     NetRevert,
+    /// Network page: "Fixed address…" (IPv6) of wired interface `n`.
+    NetIpv6(usize),
+    /// Network page: an automatic IPv6 address again for wired interface `n`.
+    NetIpv6Auto(usize),
     /// Sound page: the output.
     SoundOutput,
     /// Sound page: the volume of the output.
@@ -158,6 +163,12 @@ pub enum Act {
     SoundApp(usize),
     /// Sound page: the microphone's level (shown, not clicked).
     SoundLevel,
+    /// Sound page: the output of calls.
+    SoundCallOutput,
+    /// Sound page: the microphone of calls.
+    SoundCallInput,
+    /// Sound page: the output of app `n` (in the order shown).
+    SoundAppOutput(usize),
     /// Enter (or replace) the key of the cloud model.
     CloudKey,
     /// Forget the key of the cloud model.
@@ -314,6 +325,20 @@ pub enum Act {
     Troubleshoot,
     /// The fix of check `n` of the problem solver.
     FixStep(usize),
+    /// Opens a page below the open area (its row on the area's page).
+    OpenPage(SubPage),
+    /// From such a page back to its area.
+    PageBack,
+    /// Developer access: "Allow a key…".
+    SshAdd,
+    /// Developer access: take back key `n` (in the order shown).
+    SshRemove(usize),
+    /// Cloud model: the most requests a day.
+    CloudRequests,
+    /// Cloud model: the most tokens a month.
+    CloudTokens,
+    /// Notifications of the open app: its switch `n` ([`crate::view::notify_app::KINDS`]).
+    NotifyApp(usize),
 }
 
 impl Act {
@@ -424,6 +449,26 @@ impl Act {
             Act::MemoryCancel => "assistant.memory.cancel",
             Act::MemoryForget(_) => "assistant.memory.forget",
             Act::MemoryForgetAll => "assistant.memory.clear",
+            _ => return self.page_id(),
+        })
+    }
+
+    /// The id of an element of the pages below an area (drafts of wave 4).
+    fn page_id(self) -> Option<&'static str> {
+        Some(match self {
+            Act::OpenPage(SubPage::Developer) => "sharing.developer",
+            Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
+            Act::NotifyApp(_) => "notifications.app.set",
+            Act::PageBack => "settings.page.back",
+            Act::SshAdd => "sharing.key.add",
+            Act::SshRemove(_) => "sharing.key.remove",
+            Act::CloudRequests => "assistant.cloud.requests",
+            Act::CloudTokens => "assistant.cloud.tokens",
+            Act::NetIpv6(_) => "network.ipv6.fixed",
+            Act::NetIpv6Auto(_) => "network.ipv6.auto",
+            Act::SoundCallOutput => "sound.call.output",
+            Act::SoundCallInput => "sound.call.input",
+            Act::SoundAppOutput(_) => "sound.app.output",
             _ => return None,
         })
     }

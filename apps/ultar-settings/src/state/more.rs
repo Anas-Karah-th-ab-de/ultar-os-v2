@@ -37,4 +37,6 @@ pub struct MoreState {
     pub drives_error: Option<Text>,
     /// Privacy & security: the overview and the change history.
     pub security: super::security::SecurityView,
+    /// Sharing › Developer access.
+    pub developer: super::developer::DeveloperView,
 }

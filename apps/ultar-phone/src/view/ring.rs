@@ -11,7 +11,7 @@ use crate::click::Click;
 use crate::ring::{quiet_key, tone_key, RingSettings, NUMBER_LIMIT};
 use ultar_bus::messages::call::{QuietCalls, RingTone};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
@@ -62,11 +62,7 @@ pub(crate) fn dialog(
         .icon(IconId::Gear)
         .variant(ButtonVariant::Quiet);
     b.click(d, rights, Sizing::AUTO, Click::AppRights)?;
-    let end = b.flex(
-        d,
-        Flex::row().gap(Space::S8).main(MainAlign::End),
-        Sizing::AUTO,
-    )?;
+    let end = b.flex(d, super::parts::dialog_buttons(), Sizing::AUTO)?;
     let close = Button::new(Label::key("phone.ids.close"));
     let close = b.click(end, close, Sizing::AUTO, Click::CloseDialog)?;
     b.ui.set_cancel_action(d, Some(close))?;

@@ -6,8 +6,12 @@
 # With DM=<program> (luks-interop.sh: it writes a file through dm-crypt, as root) the data itself is compared as well.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cargo build --locked --release -q -p ultar-luks --example laufwerk
-TOOL="${CARGO_TARGET_DIR:-$PWD/target}/release/examples/laufwerk"
+# HOST_BIN=<folder> (vorbau.sh programme): already built
+if [ -z "${HOST_BIN:-}" ]; then
+  cargo build --locked --release -q -p ultar-luks --example laufwerk
+  HOST_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/examples"
+fi
+TOOL=$(cd "$HOST_BIN" && pwd)/laufwerk
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 PASS="laufwerk-kennwort-1"

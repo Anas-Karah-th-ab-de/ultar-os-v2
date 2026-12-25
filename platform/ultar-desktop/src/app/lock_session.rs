@@ -7,7 +7,6 @@
 use super::lock::LockApp;
 use super::AppError;
 use crate::lock::{LockEffect, Stage};
-use crate::model::notes::Notes;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 /// Longest wait for the shell: one that does not come must not keep the person out.
@@ -78,18 +77,18 @@ impl LockApp {
                 self.pending.auto_decided = true;
             }
             self.user.clone_from(&s.user);
-            let Some(left) = self.state.in_front(s.user.as_deref()) else {
+            let Some(before) = self.state.in_front(s.user.as_deref()) else {
                 continue;
             };
-            self.notes = Notes::default();
+            self.notes.clear();
             // (somebody may have chosen their card while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != left);
+            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;
             }
-            self.state.next_person(&left);
+            self.state.next_person(&before);
             self.user = self.state.user.as_ref().map(|u| u.name.clone());
             self.show()?;
         }

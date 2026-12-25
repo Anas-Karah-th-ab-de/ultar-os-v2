@@ -12,7 +12,7 @@ pub const MAX_APPS: usize = 256;
 pub const MAX_BAR_TILES: usize = 16;
 
 /// How an app is named.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AppName {
     /// A catalog key of the base system (`desk.app.files`).
     Key(String),
@@ -214,19 +214,16 @@ pub fn from_launcher(ids: &[String]) -> Vec<AppInfo> {
 }
 
 /// An installed app the launcher reports (`launcher.list`): a base app keeps its name,
-/// icon and category; any other is named by the last part of its id (the launcher's list
-/// carries no manifest name, icon or category yet).
+/// icon and category; any other is named by the last part of its id until its source said more
+/// ([`super::faces::dress`]; the launcher's list carries no name, icon or category).
 pub fn installed(id: &str) -> AppInfo {
     if let Some(known) = all_base_apps().into_iter().find(|a| a.id == id) {
         return known;
     }
-    let short = id.rsplit('.').next().unwrap_or(id);
-    let mut name: String = short.chars().take(1).flat_map(char::to_uppercase).collect();
-    name.extend(short.chars().skip(1));
     AppInfo {
         id: id.to_owned(),
-        name: AppName::Data(name),
-        icon: IconId::Apps,
+        name: AppName::Data(super::faces::name_of_id(id)),
+        icon: super::faces::sign(id).unwrap_or(IconId::Apps),
         category: None,
         base: false,
     }
@@ -298,7 +295,13 @@ impl BarApp {
     }
 }
 
-fn unknown(window: &ShellWindow) -> AppInfo {
+/// The app of a window the catalog does not hold (yet): what its id tells, else the window's
+/// title.
+fn of_window(window: &ShellWindow) -> AppInfo {
+    let app = installed(&window.app_id);
+    if app.base || app.icon != IconId::Apps {
+        return app;
+    }
     let name = if window.title.is_empty() {
         window.app_id.clone()
     } else {
@@ -350,7 +353,7 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
                     .iter()
                     .find(|a| a.id == w.app_id)
                     .cloned()
-                    .unwrap_or_else(|| unknown(w));
+                    .unwrap_or_else(|| of_window(w));
                 out.push(BarApp {
                     app,
                     pinned: false,
@@ -533,6 +536,26 @@ mod tests {
         assert_eq!(tiles[2].app.name, AppName::Data("t4".into()));
         let many: Vec<ShellWindow> = (0..40).map(|i| win(i, &format!("a{i}"), false)).collect();
         assert_eq!(bar_apps(&[], &catalog, &many).len(), MAX_BAR_TILES);
+    }
+
+    #[test]
+    fn a_running_app_shows_its_own_symbol_before_the_launcher_listed_it() {
+        // G1, 24.12.2026: the launcher's list came too early; every app that ran without being
+        // pinned had the grid as its symbol and its window's title as its name
+        let run = ["camera", "images", "pdf", "disks", "tasks", "manual", "office-suite"];
+        let windows: Vec<ShellWindow> = (1..)
+            .zip(run)
+            .map(|(i, id)| win(i, &format!("org.ultar.{id}"), false))
+            .chain([win(20, "foreign.exe-paint", false), win(21, "x.y", false)])
+            .collect();
+        let tiles = bar_apps(&[], &base_apps(), &windows);
+        let mut icons: Vec<IconId> = tiles.iter().map(|t| t.app.icon).collect();
+        assert_eq!(icons.pop(), Some(IconId::Apps), "nothing is known about this one");
+        assert_eq!(icons.last(), Some(&IconId::Windows));
+        assert!(!icons.contains(&IconId::Apps), "{icons:?}");
+        let names: std::collections::HashSet<&str> = icons.iter().map(|i| i.name()).collect();
+        assert_eq!(names.len(), icons.len(), "all differ: {icons:?}");
+        assert!(tiles[0].app.base && tiles[0].app.name == AppName::Key("desk.app.camera".into()));
     }
 
     #[test]

@@ -1559,6 +1559,11 @@ pub fn mkdir(path: &str) -> bool {
 /// an error (`ENOSPC` without room, else `EIO`) – never a directory in memory instead: files in it
 /// would seem stored and were not.
 pub fn mkdir_res(path: &str) -> Result<(), i64> {
+    make_dir(path).inspect(|()| crate::ftime::entry(path))
+}
+
+/// The making itself ([`mkdir_res`]).
+fn make_dir(path: &str) -> Result<(), i64> {
     const EEXIST: i64 = 17;
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
@@ -1606,13 +1611,27 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
 
 /// A symbolic link on a writable ext4 (the caller checked the view: only cells make them there).
 pub fn disk_symlink(path: &str, target: &str) -> bool {
-    match ext4_target(path) {
+    let made = match ext4_target(path) {
         Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target)), Some(Ok(()))),
         None => false,
+    };
+    if made {
+        crate::ftime::entry(path);
     }
+    made
 }
 
+/// Removes the file, link or empty directory at `path`; its folder's time is now.
 pub fn unlink(path: &str) -> bool {
+    let gone = remove(path);
+    if gone {
+        crate::ftime::entry(path);
+    }
+    gone
+}
+
+/// The removing itself ([`unlink`]).
+fn remove(path: &str) -> bool {
     if crate::devices::sysfs::is_tree(path) {
         return false;
     }
@@ -1660,6 +1679,14 @@ fn in_memory(path: &str) -> bool {
 /// Moves a directory with its contents in memory or on one writable file system (`rename`; checked with
 /// [`dir_movable`] first): the error number of a failure.
 pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    move_dir(old, new).inspect(|()| {
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
+    })
+}
+
+/// The moving itself ([`rename_dir`]).
+fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     if in_memory(old) {
         return tmpfs::rename_dir(old, new);
     }
@@ -1691,6 +1718,8 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
     }
     if done.is_ok() {
         crate::ftime::renamed(old, new);
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
         tmpfs::discard(new);
         crate::bigfile::forget(old);
         crate::bigfile::forget(new);
@@ -1706,7 +1735,10 @@ pub fn disk_hard_link(old: &str, new: &str) -> Option<Result<(), i64>> {
         return None;
     }
     Some(match with_ext4(i, |x| x.link(&rel_old, &rel_new))? {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            crate::ftime::entry(new);
+            Ok(())
+        }
         Err(e) => Err(ext4_errno(e)),
     })
 }

@@ -41,6 +41,7 @@ mod pointer;
 mod rndis;
 mod teardown;
 pub mod uac;
+mod unmap;
 pub mod uvc;
 mod uvc_bulk;
 pub use hotplug::hotplug;

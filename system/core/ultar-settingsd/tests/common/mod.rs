@@ -24,8 +24,9 @@ pub const WAIT: Duration = Duration::from_secs(20);
 pub const DELAY: Duration = Duration::from_millis(250);
 
 /// Identities of the token broker; the token is the identity name.
-pub const IDENTITIES: [&str; 9] = [
+pub const IDENTITIES: [&str; 10] = [
     "system.settingsd",
+    "system.accountd",
     "system.sessiond",
     "system.launcher",
     "system.lock",
@@ -43,11 +44,15 @@ pub const POLICY: &str = r#"
 identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.*"]
-subscribe = ["devices.*", "session.state"]
+subscribe = ["devices.*", "session.state", "account.removed"]
 
 [[rule]]
 identity  = "system.sessiond"
 publish   = ["session.state"]
+
+[[rule]]
+identity  = "system.accountd"
+publish   = ["account.removed"]
 
 [[rule]]
 identity  = "system.launcher"

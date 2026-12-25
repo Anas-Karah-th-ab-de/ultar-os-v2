@@ -145,7 +145,7 @@ else
 fi
 PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
 # the services the shell talks to (wave 8) and the app launcher
-PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-stampd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch ultar-eapd"
+PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-stampd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-reader ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch ultar-eapd ultar-apptestd ultar-apptest-cell"
 # apps from other systems (docs/FREMD-APPS.md): the service; its Wayland bridge goes to its own directory below
 # and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
@@ -172,7 +172,7 @@ PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
-SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd stampd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch eapd agentd voiced llmbus modeld llmcloud llm foreign camerad"
+SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd stampd printd audiod mediad captured reader ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch eapd apptestd agentd voiced llmbus modeld llmcloud llm foreign camerad"
 # drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
@@ -260,6 +260,16 @@ if [ -n "${GPU_RUNTIME:-}" ]; then
   for part in glibc zlib libdrm vulkan-loader mesa llvm; do
     cp -r "${GPU_RUNTIME_LICENSES:?}/$part" "$R/usr/share/ultar/lizenzen/grafik-laufzeit/" || fail "GPU_RUNTIME_LICENSES: $part"
   done
+fi
+# SPEECH_DIR=<shipped copy of the package espeak-ng> with SPEECH_LICENSES=<its licence texts, one folder per part>: the
+# voice of the screen reader and of voice control (docs/integration/ultar-reader.md), a GPL program of its own; it runs
+# with the loader and C library of GPU_RUNTIME. Without it both services say that there is no speech output.
+if [ -n "${SPEECH_DIR:-}" ]; then
+  [ -n "${GPU_RUNTIME:-}" ] || fail "SPEECH_DIR needs GPU_RUNTIME (its loader and C library)"
+  [ -x "$SPEECH_DIR/bin/espeak-ng" ] || fail "SPEECH_DIR: no bin/espeak-ng in $SPEECH_DIR"
+  mkdir -p "$R/usr/lib/ultar/pkg/espeak-ng" "$R/usr/share/ultar/lizenzen/espeak-ng"
+  cp -r "$SPEECH_DIR/bin" "$SPEECH_DIR/lib" "$SPEECH_DIR/share" "$R/usr/lib/ultar/pkg/espeak-ng/"
+  cp -r "${SPEECH_LICENSES:?}/espeak-ng" "$R/usr/share/ultar/lizenzen/" || fail "SPEECH_LICENSES: espeak-ng"
 fi
 if [ -n "${LLM_AVX2_DIR:-}" ]; then
   [ -x "$LLM_AVX2_DIR/ultar-llm" ] || fail "LLM_AVX2_DIR: no ultar-llm in $LLM_AVX2_DIR"

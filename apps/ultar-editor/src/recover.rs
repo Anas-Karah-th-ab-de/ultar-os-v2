@@ -71,9 +71,9 @@ impl Recovery {
     pub fn find(&mut self, path: Option<&Path>) -> Option<Found> {
         let dir = self.dir.clone()?;
         self.slot = None;
-        let others = path.is_none().then(|| slots::left_of_any(&dir, TEXT));
-        let mut left = slots::left(&dir, path, TEXT).chain(others.into_iter().flatten());
-        let (slot, found) = left.find_map(|slot| read(&slot).map(|found| (slot, found)))?;
+        let others = path.is_none().then(|| slots::orphans_of_any(&dir, TEXT));
+        let mut orphans = slots::orphans(&dir, path, TEXT).chain(others.into_iter().flatten());
+        let (slot, found) = orphans.find_map(|slot| read(&slot).map(|found| (slot, found)))?;
         self.slot = Some(slot);
         Some(found)
     }

@@ -19,7 +19,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
 call = ["launcher.list", "launcher.start", "sysdialog.handoff", "llm.complete"]
-subscribe = ["llm.state", "session.state"]
+subscribe = ["llm.state", "session.state", "account.removed"]
 
 [[rule]]
 identity = "system.llm"
@@ -439,7 +439,7 @@ fn a_lender_that_goes_away_while_it_loads_is_not_waited_for() {
         // still loading: nothing is said
         std::thread::sleep(Duration::from_secs(4));
         assert!(!asked.is_finished());
-        b._daemon.crash();
+        b.daemon.crash();
         asked.join().unwrap()
     });
     assert!(!thought.unwrap().ok);

@@ -206,7 +206,8 @@ pub struct SetAutoLogin {
 /// What happens to the files of a removed user.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum RemoveData {
-    /// Kept in a folder only administrators can open.
+    /// Handed on to an administrator: a folder named after the user in their documents. What
+    /// is no file of the user (app data, settings, contacts, calendar) goes all the same.
     #[default]
     Keep,
     /// Deleted.

@@ -57,7 +57,8 @@ pub enum Frame {
     /// The sender's device key signed this channel's handshake hash ([`crate::binding`]): the
     /// channel is the device's own, not one of a copy of its keys. Sent after [`Frame::Bind`].
     Fresh {
-        /// The signature (base64url).
+        /// The signature (base64 as every value of these frames; base64url from a device before
+        /// 25.12.2026).
         proof: String,
     },
     /// Pairing, step 1 (the device that typed the code).

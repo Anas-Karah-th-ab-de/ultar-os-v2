@@ -39,9 +39,23 @@ pub(super) struct AppInput {
     pub(super) origin: Option<(crate::proto::ClipOrigin, std::time::Instant)>,
     /// Answers for the window's operating tree (`ui_tree.rs`).
     pub(super) tree: super::tree::TreeTeller,
+    /// The compositor was told that the window is being watched.
+    awake: bool,
 }
 
 impl UiWindow {
+    /// The window shows something that is watched without touching anything (a film, the
+    /// camera's picture): while it can be seen the screen stays lit and nothing is locked.
+    /// Said only when it changes, so an app may call it every turn.
+    pub fn keep_awake(&mut self, on: bool) -> Result<(), ClientError> {
+        if self.app.awake == on {
+            return Ok(());
+        }
+        self.app.awake = on;
+        let surface = self.window.surface();
+        self.client.send(&Request::KeepAwake { surface, on })
+    }
+
     /// Another device's entry on the clipboard: its device, kind, size and age now (`None`:
     /// the clipboard holds a copy made on this device, or nothing). A paste menu names the
     /// device with it ("Paste from KM One").

@@ -34,6 +34,8 @@ pub const THEME: &str = ultar_look::keys::THEME_EFFECTIVE;
 pub const ACCENT: &str = ultar_look::keys::ACCENT;
 /// The text size in percent.
 pub const FONT_SIZE: &str = ultar_look::keys::FONT_SIZE;
+/// The theme pack in use.
+pub const THEME_PACK: &str = ultar_look::keys::THEME_PACK;
 /// The time zone of the clock.
 pub const ZONE: &str = "datetime.timezone.name";
 /// 12 or 24 hours.
@@ -45,11 +47,12 @@ pub const ACCENTS: [&str; 6] = ultar_look::ACCENTS;
 pub const FONT_RANGE: (u16, u16) = ultar_look::FONT_RANGE;
 
 /// Every key the lock screen reads.
-pub const KEYS: [&str; 16] = [
+pub const KEYS: [&str; 17] = [
     LANGUAGE,
     THEME,
     ACCENT,
     FONT_SIZE,
+    THEME_PACK,
     ZONE,
     CLOCK_FORMAT,
     LIST_ON_LOGIN,
@@ -142,6 +145,8 @@ pub struct LookPrefs {
     pub accent: String,
     /// `appearance.font_size` in percent.
     pub font_percent: u16,
+    /// `appearance.theme_pack`: the pack's id (`ultar`: the system's own look).
+    pub pack: String,
     /// `datetime.timezone.name` (`None`: the clock's own offset).
     pub zone: Option<String>,
     /// `datetime.clock_format` = h12.
@@ -155,6 +160,7 @@ impl Default for LookPrefs {
             light: None,
             accent: ACCENTS[0].to_owned(),
             font_percent: 100,
+            pack: ultar_look::SYSTEM_PACK.to_owned(),
             zone: None,
             h12: false,
         }
@@ -262,6 +268,7 @@ impl LookPrefs {
             (FONT_SIZE, SettingValue::Integer(v)) => {
                 self.font_percent = ultar_look::font_percent(*v)
             }
+            (THEME_PACK, SettingValue::Text(t)) => self.pack = ultar_look::pack_id(t),
             (ZONE, SettingValue::Text(t)) => {
                 self.zone = ultar_i18n::tz::valid(t).then(|| t.clone());
             }
@@ -307,6 +314,10 @@ mod tests {
         assert_eq!(p.offset_s(1_795_636_560_000, 0), 10_800);
         assert!(p.on_changed(FONT_SIZE, &SettingValue::Integer(130)));
         assert_eq!(p.look.font_percent, 130);
+        assert_eq!(p.look.pack, "ultar", "the system's own look");
+        assert!(p.on_changed(THEME_PACK, &text("sand")));
+        assert_eq!(p.look.pack, "sand");
+        assert!(KEYS.contains(&THEME_PACK), "read at the start as well");
     }
 
     #[test]

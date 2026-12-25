@@ -57,6 +57,25 @@ fn every_section_has_a_title_search_words_and_a_short_answer_in_every_language()
     }
 }
 
+/// The handbook describes the running system: a number written into it is wrong with the next
+/// update (G1 showed "0.9.5" on 0.9.10). Settings › About says the version.
+#[test]
+fn no_section_names_a_fixed_version_of_the_system() {
+    let number = |word: &str| {
+        let parts: Vec<&str> = word.trim_matches('.').split('.').collect();
+        let small = |p: &&str| p.parse::<u16>().is_ok_and(|n| n < 1000);
+        // (the last part of a date is a year, an address has four)
+        parts.len() == 3 && parts.iter().all(small)
+    };
+    for (lang, text) in SOURCES {
+        let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');
+        assert_eq!(words.find(|w| number(w)), None, "{lang}");
+        for word in ["Vorabversion", "Testversion", "pre-release", "تجريبي:"] {
+            assert!(!text.contains(word), "{lang}: {word}");
+        }
+    }
+}
+
 /// What is planned is marked in every language alike: a translation never turns a plan
 /// into something the system does.
 #[test]

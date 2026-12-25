@@ -3,6 +3,7 @@
 use super::{spawn, store_notice, Input, Worker};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::SyncSender;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{PersonValues, StoreReport};
 use ultar_bus::{BusError, Client};
@@ -40,6 +41,17 @@ impl Worker {
     }
 }
 
+impl Worker {
+    /// Nothing of the own values of removed accounts stays: not their files, not what the
+    /// history says about them.
+    pub(super) fn removed(&mut self, names: &[String]) {
+        for name in names {
+            self.core.forget_person(name);
+        }
+        self.history.forget_persons(names);
+    }
+}
+
 /// Hands the person in front (`session.state`, retained; only the session service may
 /// publish it) to the service thread: the values of the person's scope follow that person
 /// (OFFEN-PLAN 1.6). Without the right to follow it (an older policy) the default file stays in
@@ -48,6 +60,22 @@ pub(super) fn follow_person(bus: &Client, forward: SyncSender<Input>) -> Result<
     let Ok(states) = bus.subscribe::<SessionState>() else {
         return Ok(());
     };
+    if let Ok(removed) = bus.subscribe::<RemovedAccounts>() {
+        let forward = forward.clone();
+        spawn("settingsd-removed", move || loop {
+            match removed.recv() {
+                Ok(accounts) => {
+                    if forward.send(Input::Removed(accounts.names)).is_err() {
+                        break;
+                    }
+                }
+                Err(
+                    BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. },
+                ) => {}
+                Err(_) => break,
+            }
+        })?;
+    }
     spawn("settingsd-person", move || loop {
         match states.recv() {
             Ok(state) => {

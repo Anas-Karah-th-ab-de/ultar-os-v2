@@ -120,10 +120,12 @@ pub struct Posted {
     pub sender: String,
     /// The notification as posted.
     pub post: Post,
+    /// How it is shown, by the person's settings (set by the service; version 3).
+    pub show: super::notify_show::Show,
 }
 
 impl Message for Posted {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 impl Topic for Posted {
@@ -276,6 +278,7 @@ mod tests {
             timestamp_ms: 1_700_000_000_000,
             sender: "app.messages".into(),
             post,
+            show: Default::default(),
         };
         assert_eq!(decode::<Posted>(&encode(&posted).unwrap()).unwrap(), posted);
         let reply = PostReply { id: 12 };

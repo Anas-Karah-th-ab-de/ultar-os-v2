@@ -155,14 +155,14 @@ impl Cards {
             Command::SetAuto(..) => 0,
             Command::Cards => return self.look(),
             Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) | Command::Radio(_) => {
-                return self.to_several(command, now)
+                return self.for_several(command, now)
             }
         };
         self.on(i, |c| c.command(command, now));
     }
 
     /// The commands that are not one card's.
-    fn to_several(&mut self, command: Command, now: u64) {
+    fn for_several(&mut self, command: Command, now: u64) {
         match command {
             Command::Leave(ssid, reply) => {
                 let Some(i) = self.card_in(&ssid) else {

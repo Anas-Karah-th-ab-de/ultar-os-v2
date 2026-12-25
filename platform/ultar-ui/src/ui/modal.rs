@@ -44,6 +44,28 @@ impl Ui {
         self.layers.open.last().copied()
     }
 
+    /// How close anything in the open dialog comes to the edge of its card, in points (below 0:
+    /// it sticks out): the tests of the dialogs hold it away from there (`None`: nothing open,
+    /// or an empty one).
+    pub fn dialog_inset(&mut self) -> Option<f32> {
+        let dialog = self.open_dialog_node()?;
+        self.layout();
+        let card = self.rect(dialog)?;
+        let mut open = self.children(dialog).to_vec();
+        let mut inset = None;
+        while let Some(id) = open.pop() {
+            let Some(r) = self.rect(id) else { continue };
+            let (left, right) = (r.x - card.x, card.right() - r.right());
+            let near = left.min(right).min(card.bottom() - r.bottom());
+            inset = Some(inset.map_or(near, |i: f32| i.min(near)));
+            // what scrolls inside may be longer than the card
+            if !matches!(self.nodes[id.index()].widget, Widget::Scroll(_)) {
+                open.extend_from_slice(self.children(id));
+            }
+        }
+        inset
+    }
+
     /// `true` while the dialog is shown.
     pub fn is_dialog_open(&self, id: NodeId) -> bool {
         self.layers.open.contains(&id)

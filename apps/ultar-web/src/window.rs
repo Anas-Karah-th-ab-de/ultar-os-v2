@@ -13,7 +13,7 @@ use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
 use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers, Request};
 use ultar_surface::ui::{device_size, Contacts};
 use ultar_ui::canvas::{Canvas, PixelFormat};
-use ultar_ui::{Direction, Size};
+use ultar_ui::Size;
 
 /// Addresses other apps open with this browser while it runs.
 pub trait Addresses {
@@ -97,6 +97,8 @@ struct Surface {
     clip: Clip,
     /// Answers for the operating tree of the window: its own controls, not the page.
     tree: ultar_surface::ui::tree::TreeTeller,
+    /// The compositor was told that a film plays.
+    film: bool,
 }
 
 /// How long ago a press may be for an offer on the clipboard: the compositor takes an offer
@@ -210,6 +212,17 @@ impl Clip {
 }
 
 impl Surface {
+    /// While a film plays in the page the screen stays lit and nothing is locked.
+    fn keep_awake(&mut self, film: bool) -> Result<(), WindowError> {
+        if self.film != film {
+            self.film = film;
+            let surface = self.window.surface();
+            let on = film;
+            self.client.send(&Request::KeepAwake { surface, on })?;
+        }
+        Ok(())
+    }
+
     /// Tells the compositor when a text field begins or ends to be typed in – the address
     /// field, a field of the page – so that its on-screen keyboard shows for it and goes
     /// with it. Without this a device without keys could type nowhere in the browser.
@@ -238,11 +251,8 @@ impl Surface {
         ui.set_scale(scale).map_err(bad)?;
         ui.set_size(Size::new(c.width as f32, c.height as f32))
             .map_err(bad)?;
-        ui.set_direction(if c.rtl {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        });
+        // the language's the window speaks (as `UiWindow::configure`)
+        ui.set_direction(ui.env().lang.direction());
         let (w, h) = device_size(c);
         if self
             .canvas
@@ -448,6 +458,7 @@ pub fn run<E: WebEngine>(
         text_input: None,
         clip: Clip::default(),
         tree: Default::default(),
+        film: false,
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser, addresses.as_deref())?;
@@ -474,6 +485,7 @@ pub fn run<E: WebEngine>(
         survive(browser, r)?;
         s.clipboard(browser)?;
         s.announce(browser)?;
+        s.keep_awake(browser.film())?;
         let surface = s.window.surface();
         s.tree.tell(&mut s.client, surface, browser.ui_mut())?;
         s.draw(browser)?;

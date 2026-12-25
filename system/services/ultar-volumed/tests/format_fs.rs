@@ -107,7 +107,9 @@ fn exfat_passes_the_kernel_checks_fsck_and_mounts() {
             );
         }
         if let Some(read) = tool("exfatlabel") {
-            let out = Command::new(read).arg(&img).output().unwrap();
+            // (another locale prints question marks)
+            let mut read = Command::new(read);
+            let out = read.env("LC_ALL", "C.UTF-8").arg(&img).output().unwrap();
             let said = String::from_utf8_lossy(&out.stdout);
             assert!(said.contains("صور الرحلة"), "exfatlabel: {said}");
         }
@@ -131,6 +133,18 @@ fn ext4_passes_e2fsck_and_mounts() {
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
+        }
+        // who formats a drive may write on it: the group of the person's files, and what is
+        // made there stays with that group
+        if let Some(read) = tool("debugfs") {
+            let mut read = Command::new(read);
+            let out = read.args(["-R", "stat <2>"]).arg(&img).output().unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            let said: Vec<&str> = said.split_whitespace().collect();
+            let said = said.join(" ");
+            for want in ["Mode: 02775", "User: 1000 Group: 836"] {
+                assert!(said.contains(want), "{want}: {said}");
+            }
         }
         mounts(&img, "ext4");
         let _ = std::fs::remove_file(&img);

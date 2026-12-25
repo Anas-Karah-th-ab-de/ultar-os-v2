@@ -93,6 +93,23 @@ pub fn place_of(uri: &str) -> Option<Place> {
     })
 }
 
+/// The `files://` URI of `names`, the area first (the inverse of [`place_of`]): every name as one
+/// part, percent-encoded where it holds anything but plain letters, digits and `-._~`.
+pub fn uri_of<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    let mut uri = String::from("files:/");
+    for name in names {
+        uri.push('/');
+        for b in name.bytes() {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                uri.push(char::from(b));
+            } else {
+                uri.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
+    uri
+}
+
 /// Whether `name` ends in one of `endings` (lower case, without the dot) and has a stem.
 pub fn has_ending(name: &str, endings: &[&str]) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ext)| {
@@ -166,6 +183,10 @@ mod tests {
         let p = place_of("files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/a%20b.JPG").unwrap();
         assert_eq!(p.folder, ["media-pictures", "رحلة"]);
         assert_eq!(p.name, "a b.JPG");
+        let names = p.folder.iter().map(String::as_str);
+        let back = uri_of(names.chain([p.name.as_str()]));
+        assert_eq!(place_of(&back), Some(p));
+        assert_eq!(uri_of(["documents", "50% /x"]), "files://documents/50%25%20%2Fx");
         assert_eq!(
             place_of("files://removable/USB/x.png#1").unwrap().folder,
             ["removable", "USB"]

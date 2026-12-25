@@ -123,9 +123,10 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
     Ok(())
 }
 
-/// The search entry (opens the search) and voice search. Voice search is the assistant's: the
-/// button is there only while the launcher lists the assistant – without it the tap asked the
-/// launcher for an app it does not have, and nothing happened.
+/// The search entry (opens the search) and beside it the way to the assistant: its page while it
+/// runs or a model for it can be had, else voice search – that button is there only while the
+/// launcher lists the assistant as an app; without it the tap asked the launcher for an app it
+/// does not have, and nothing happened.
 fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let row = b.flex(
         parent,
@@ -133,8 +134,9 @@ fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
         Sizing::AUTO,
     )?;
     let voice = m.app(apps::ASSISTANT).is_some();
+    let helper = !voice && m.status.helper.offered(&m.status.assistant);
     let mut width = b.screen().w - 2.0 * Space::S16.points();
-    if voice {
+    if voice || helper {
         width -= super::TOUCH + Space::S8.points();
     }
     let pill = Brick::new(BrickKind::SearchPill { width }, Label::key("mobile.search"));
@@ -142,6 +144,10 @@ fn search(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     if voice {
         let mic = IconButton::new(IconId::Mic, Label::key("mobile.voice"));
         b.click(row, mic, Sizing::AUTO, Click::Voice)?;
+    }
+    if helper {
+        let page = IconButton::new(IconId::Spark, Label::key("mobile.helper.title"));
+        b.click(row, page, Sizing::AUTO, Click::Helper)?;
     }
     Ok(())
 }

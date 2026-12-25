@@ -373,6 +373,35 @@ fn the_kernel_takes_the_filter_and_judges_by_it() {
 }
 
 #[test]
+fn a_reader_starts_no_program() {
+    let judge = |number: u32| {
+        let data = data(calls::ARCHITECTURE, number, [0; 3]);
+        run(&no_programs(), &data).expect("it ends in a verdict").0
+    };
+    for number in 0..500 {
+        let wanted = if calls::PROGRAMS.contains(&number) {
+            refuse(EPERM)
+        } else {
+            ALLOW
+        };
+        assert_eq!(judge(number), wanted, "{number}");
+    }
+    let _only_one = crate::CHILDREN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ran = std::thread::spawn(|| {
+        crate::set_no_new_privileges().expect("no new privileges");
+        let on = refuse_programs().expect("the kernel takes the program");
+        let ran = std::process::Command::new("true").status();
+        on.then(|| ran.map_err(|e| e.kind()).map(|s| s.success()))
+    });
+    match ran.join().expect("the filtered thread ended") {
+        Some(ran) => assert_eq!(ran, Err(std::io::ErrorKind::PermissionDenied)),
+        None => assert!(!available()),
+    }
+}
+
+#[test]
 fn without_no_new_privileges_the_kernel_refuses_the_filter() {
     if !available() || crate::euid() == 0 {
         // nothing to refuse; root may filter without the promise

@@ -327,6 +327,14 @@ lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
 lock.notes = الإشعارات
+lock.notes_count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 lock.notes_hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي
@@ -362,6 +370,12 @@ desk.media.open = فتح
 desk.qs.wired.open = إعدادات الشبكة
 desk.reason.workspaces_full = غير متاح: بلغ عدد مساحات العمل حدّه (8)
 desk.menu.eject = إخراج
+desk.settings.unsaved = لم تُحفَظ الإعدادات
+desk.settings.unsaved.body = تسري تغييراتك الآن، لكن تعذّرت كتابتها على القرص، وقد تضيع عند إعادة التشغيل. حرّر مساحة على القرص؛ يعيد النظام المحاولة من تلقاء نفسه.
+desk.leave.open = ما زالت نوافذ مفتوحة
+desk.leave.open.body = قد تكون فيها تغييرات غير محفوظة: {arg0}. احفظها أو أغلق النوافذ، ثم يُنفَّذ طلبك من تلقاء نفسه.
+desk.leave.stay = البقاء
+desk.leave.anyway = المتابعة على أي حال
 desk.service.failed = تعذّر تنفيذ الطلب
 desk.service.failed.body = لم تستطع خدمة النظام تنفيذ ذلك الآن (لا يوجد جهاز، أو أنه مشغول، أو أنه غير مدعوم).
 desk.service.shot_saved = حُفظت لقطة الشاشة
@@ -801,3 +815,7 @@ dialog.drive.different = كلمتا المرور مختلفتان
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
+desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.

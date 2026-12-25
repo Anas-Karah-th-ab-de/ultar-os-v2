@@ -39,7 +39,16 @@ impl State {
 
     /// True for a hidden panel and for the popups attached to one.
     pub(super) fn hidden_with_panel(&self, key: SurfaceKey) -> bool {
-        if self.session.shell.hide.panels.is_empty() || self.session.shell.figure == Some(key) {
+        self.session.shell.figure != Some(key) && self.of_hidden_panel(key)
+    }
+
+    /// True for the helper's figure while the panel it is attached to is hidden.
+    pub(super) fn figure_alone(&self, key: SurfaceKey) -> bool {
+        self.session.shell.figure == Some(key) && self.of_hidden_panel(key)
+    }
+
+    fn of_hidden_panel(&self, key: SurfaceKey) -> bool {
+        if self.session.shell.hide.panels.is_empty() {
             return false;
         }
         let parent = match self.surface(key).map(|s| s.role) {

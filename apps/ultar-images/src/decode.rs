@@ -7,6 +7,7 @@
 //! the file itself is not changed.
 
 use crate::place::ReadError;
+use std::borrow::Cow;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,15 +19,18 @@ pub const MAX_EDGE: u32 = 16_384;
 /// Most pixels of a picture (64 megapixels: 256 MiB as RGBA).
 pub const MAX_PIXELS: u64 = 64_000_000;
 
-/// A decoded picture: straight-alpha RGBA, rows top to bottom.
-#[derive(Clone, PartialEq, Eq)]
+/// A decoded picture: straight-alpha RGBA, rows top to bottom. A part cut out of it
+/// ([`Picture::part`]) shares its pixels: cutting costs no memory, also with a large picture.
+#[derive(Clone)]
 pub struct Picture {
     /// Width in pixels.
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// `width * height * 4` bytes.
-    pub rgba: Vec<u8>,
+    pixels: Arc<Vec<u8>>,
+    /// The byte its first pixel starts at, and the bytes from one row to the next.
+    first: usize,
+    across: usize,
 }
 
 impl std::fmt::Debug for Picture {
@@ -35,6 +39,14 @@ impl std::fmt::Debug for Picture {
     }
 }
 
+impl PartialEq for Picture {
+    fn eq(&self, other: &Picture) -> bool {
+        (self.width, self.height) == (other.width, other.height) && self.rows().eq(other.rows())
+    }
+}
+
+impl Eq for Picture {}
+
 impl Picture {
     /// A picture from its pixels; `None` when the sizes do not match.
     pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Option<Picture> {
@@ -42,7 +54,46 @@ impl Picture {
         (width > 0 && height > 0 && rgba.len() as u64 == len).then_some(Picture {
             width,
             height,
-            rgba,
+            pixels: Arc::new(rgba),
+            first: 0,
+            across: width as usize * 4,
+        })
+    }
+
+    /// The pixel `x`, `y` (inside the picture): red, green, blue, opacity.
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let at = self.first + y as usize * self.across + x as usize * 4;
+        let p = &self.pixels[at..at + 4];
+        [p[0], p[1], p[2], p[3]]
+    }
+
+    /// Its rows, top to bottom.
+    pub fn rows(&self) -> impl Iterator<Item = &[u8]> {
+        let long = self.width as usize * 4;
+        let start = |y: u32| self.first + y as usize * self.across;
+        (0..self.height).map(move |y| &self.pixels[start(y)..start(y) + long])
+    }
+
+    /// All its pixels, one row after the other.
+    pub fn rgba(&self) -> Cow<'_, [u8]> {
+        if self.pixels.len() == self.width as usize * self.height as usize * 4 {
+            return Cow::Borrowed(&self.pixels);
+        }
+        Cow::Owned(self.rows().flatten().copied().collect())
+    }
+
+    /// The part of `width` × `height` pixels at `x`, `y`; `None` when it is not inside.
+    pub fn part(&self, x: u32, y: u32, width: u32, height: u32) -> Option<Picture> {
+        let within = |from: u32, long: u32, most: u32| {
+            long > 0 && from.checked_add(long).is_some_and(|end| end <= most)
+        };
+        let inside = within(x, width, self.width) && within(y, height, self.height);
+        inside.then(|| Picture {
+            width,
+            height,
+            pixels: self.pixels.clone(),
+            first: self.first + y as usize * self.across + x as usize * 4,
+            across: self.across,
         })
     }
 }
@@ -60,8 +111,16 @@ pub fn read_file(mut file: impl Read) -> Result<Vec<u8>, ReadError> {
     Ok(bytes)
 }
 
-/// Decodes a picture file.
+/// Decodes a picture file, a drawing on the calling thread.
 pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
+    decode_with(bytes, &crate::svg::decode)
+}
+
+/// Decodes a picture file; `paint` paints it when it is a drawing.
+pub fn decode_with(
+    bytes: &[u8],
+    paint: &dyn Fn(&[u8]) -> Result<Picture, ReadError>,
+) -> Result<Picture, ReadError> {
     let reader = || {
         image::ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
@@ -69,7 +128,7 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
     };
     if reader()?.format().is_none() {
         if crate::svg::is_drawing(bytes) {
-            return crate::svg::decode(bytes);
+            return paint(bytes);
         }
         return Err(ReadError::Unsupported);
     }
@@ -174,7 +233,7 @@ pub fn film(bytes: &[u8]) -> Option<Film> {
         let rgba = frame.into_buffer();
         let (width, height) = rgba.dimensions();
         let picture = Picture::new(width, height, rgba.into_raw())?;
-        size += picture.rgba.len() as u64;
+        size += u64::from(width) * u64::from(height) * 4;
         if size > MAX_FILM || out.len() >= MAX_FRAMES {
             return None;
         }
@@ -214,8 +273,8 @@ mod tests {
     #[test]
     fn pictures_decode_to_rgba() {
         let p = decode(&png(7, 3)).unwrap();
-        assert_eq!((p.width, p.height, p.rgba.len()), (7, 3, 84));
-        assert_eq!(&p.rgba[4..8], &[1, 40, 200, 255]);
+        assert_eq!((p.width, p.height, p.rgba().len()), (7, 3, 84));
+        assert_eq!(p.pixel(1, 0), [1, 40, 200, 255]);
         for format in [
             image::ImageFormat::Jpeg,
             image::ImageFormat::Bmp,
@@ -227,7 +286,8 @@ mod tests {
                 .unwrap();
             let p = decode(&out).unwrap();
             assert_eq!((p.width, p.height), (16, 8), "{format:?}");
-            assert!(p.rgba[0] > 150 && p.rgba[2] < 90, "{format:?}");
+            let first = p.pixel(0, 0);
+            assert!(first[0] > 150 && first[2] < 90, "{format:?}");
         }
     }
 
@@ -267,8 +327,8 @@ mod tests {
 
     /// Whether the pixel at `x`, `y` is red (else blue).
     fn red(p: &Picture, x: u32, y: u32) -> bool {
-        let at = ((y * p.width + x) * 4) as usize;
-        p.rgba[at] > 150 && p.rgba[at + 2] < 90
+        let p = p.pixel(x, y);
+        p[0] > 150 && p[2] < 90
     }
 
     #[test]
@@ -376,7 +436,7 @@ mod tests {
         let times: Vec<_> = f.frames.iter().map(|f| f.1.as_millis()).collect();
         assert_eq!(times, [100, 50, 100], "no time named: a tenth of a second");
         assert_eq!(f.times, None);
-        assert!(f.frames[2].0.rgba[0] > f.frames[1].0.rgba[0]);
+        assert!(f.frames[2].0.pixel(0, 0)[0] > f.frames[1].0.pixel(0, 0)[0]);
         assert_eq!(film(&gif(2, Repeat::Finite(3))).unwrap().times, Some(3));
         // still pictures are no film; a damaged one neither
         assert_eq!(film(&gif(1, Repeat::Infinite)), None);

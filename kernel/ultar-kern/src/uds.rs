@@ -87,6 +87,7 @@ pub fn bind_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
         return Err(-ENOSPC);
     }
     perm::created(&loc.host, perm::S_IFSOCK, 0o777);
+    crate::ftime::entry(&loc.host);
     Ok(())
 }
 
