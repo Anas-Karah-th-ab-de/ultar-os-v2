@@ -4,48 +4,18 @@
 //! screen, or while nobody told who is in front, the helper has no such folder: it keeps
 //! nothing and shows nothing kept.
 
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+pub use ultar_svckit::person::is_account;
 
-/// The folder of the persons' folders.
-const PEOPLE: &str = "people";
 /// What the helper kept for the device as a whole until 23.12.2026.
 const BEFORE: [&str; 4] = ["memory", "tasks", "flows", "activity.json"];
-
-/// Whether `name` is an account name (as the account service makes them) – and so one plain
-/// folder name, never a path.
-pub fn is_account(name: &str) -> bool {
-    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c);
-    name.len() <= 32
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name.chars().all(plain)
-}
-
-fn folder(dir: &Path) -> bool {
-    let made = std::fs::DirBuilder::new().mode(0o700).create(dir);
-    made.is_ok() || std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
-}
 
 /// The folder of `name` below the helper's folder `state` (made when it is missing). `None`: no
 /// account name, or it cannot be made – then nothing is kept. What was kept before persons were
 /// told apart goes to the first one who is in front: on a device with one person that is whose
 /// it is; with several everybody could read it until now, from then on only this one can.
 pub fn home(state: &Path, name: &str) -> Option<PathBuf> {
-    if !is_account(name) {
-        return None;
-    }
-    let people = state.join(PEOPLE);
-    let first = !people.exists();
-    let own = people.join(name);
-    if !(folder(&people) && folder(&own)) {
-        return None;
-    }
-    if first {
-        for kept in BEFORE {
-            let _ = std::fs::rename(state.join(kept), own.join(kept));
-        }
-    }
-    Some(own)
+    ultar_svckit::person::own_folder(state, Some(name), &BEFORE)
 }
 
 #[cfg(test)]

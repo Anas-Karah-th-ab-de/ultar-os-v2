@@ -24,7 +24,7 @@ const POLICY: &str = r#"
 identity = "system.voiced"
 register = ["voice"]
 publish = ["voice.state"]
-subscribe = ["audio.mic", "lock.state"]
+subscribe = ["audio.mic", "lock.state", "session.state"]
 call = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
 [[rule]]
@@ -50,6 +50,10 @@ subscribe = ["voice.state", "audio.mic_state"]
 [[rule]]
 identity = "system.lock"
 publish = ["lock.state"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 const WHISPER: &str = r#"#!/usr/bin/env python3
@@ -147,6 +151,11 @@ impl Bench {
     /// The folder the service takes its speech models from (`--models`).
     pub fn models(&self) -> PathBuf {
         self.dir.join("models")
+    }
+
+    /// `name` signs in on the device (`None`: the person in front signs out).
+    pub fn in_front(&self, name: Option<&str>) {
+        self._world.person_in_front(name);
     }
 
     /// The lock screen on the bench's bus (it says whether the session is locked).
