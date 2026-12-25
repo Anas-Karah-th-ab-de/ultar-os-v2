@@ -8,6 +8,7 @@
 //! ultar-launcher-testapp window                as `info`, then wait to be stopped (one second with the URI trash:///short)
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
 //! ultar-launcher-testapp notes                 write a note (trash:///note-<x>), say what it finds
+//! ultar-launcher-testapp names                 say whom it asks for names, whenever that changes
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
 //!                               [--person-files DIR] [--see-processes]
@@ -102,6 +103,21 @@ fn notes() {
     run();
 }
 
+/// The name servers as a resolver in the app reads them, now and whenever they change.
+fn names() {
+    let mut said = None;
+    for _ in 0..10 * 60 * 30 {
+        let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+        let servers = text.lines().filter_map(|l| l.strip_prefix("nameserver "));
+        let line = format!("NAMES [{}]", servers.collect::<Vec<_>>().join(","));
+        if said.as_ref() != Some(&line) {
+            out(&line);
+            said = Some(line);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 mod attack;
 
 fn main() {
@@ -117,6 +133,7 @@ fn main() {
             run();
         }
         Some("notes") => notes(),
+        Some("names") => names(),
         Some("exit") => std::process::exit(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
         Some("crash") => std::process::abort(),
         Some("attack") => std::process::exit(attack::main(&args[1..])),
