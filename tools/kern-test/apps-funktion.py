@@ -1772,13 +1772,14 @@ def format_stick(m):
     # everything else goes on meanwhile: five small files reach the other disk
     begin = time.time()
     m.must("sh for i in 1 2 3 4 5; do echo $i > /data/takt.txt && sync; done", 60)
-    if (took := time.time() - begin) > 5:
+    took = time.time() - begin
+    if took > 5:
         raise Fehler(f"the slow stick held up the other disk: {took:.1f} s for five small files")
     m.wait("the drive does not come back", lambda: place in ls(m, "/media"), 180)
     m.says("dienste-formatiert", ["neustick", "Eject"], 30)
     if ls(m, at) != ["lost+found"]:
         raise Fehler(f"not empty after formatting: {ls(m, at)}")
-    said = [x for x in m.must("protokoll volumed")[1] if "volumed.formatted" in x]
+    said = [x for x in m.must("protokoll system.volumed")[1] if "volumed.formatted" in x]
     if not said or "told" not in said[-1]:
         raise Fehler(f"the stick did not drop its blocks itself first: {said[-1:]}")
     m.stop("disks")
@@ -1799,15 +1800,17 @@ def format_stick(m):
     with open(image_of("leer"), "rb") as f:
         if any(b"geheim-4711" in part for part in iter(lambda: f.read(1 << 24), b"")):
             raise Fehler("“Erase completely” left the old file on the stick")
+    return took
 
 
 def drives(m):
     for kind in ("fat", "ext"):
         eject_stick(m, kind)
-    format_stick(m)
+    took = format_stick(m)
     return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
             "ejected and pulled; fsck finds nothing, the files are the same. A third one formatted from the window: "
-            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file")
+            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file; five small "
+            f"files reached the other disk meanwhile in {took:.1f} s")
 
 
 def modem(m, command, answer):
