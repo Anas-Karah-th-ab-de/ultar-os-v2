@@ -833,7 +833,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
             }
         } else if d.class == 1 && d.sub == 2 && !sound_bound {
             // sound card (audio class 1.0 and 2.0): the descriptors and the clocks' rates now, the streams start when its node opens
-            if let Some((n, plays, records)) = uac::attach(hc, slot, (inp, out, speed), &chosen) {
+            if let Some((n, plays, records)) = uac::attach(hc, slot, (inp, out, speed), &chosen, (&dd, &lage.name(), buf)) {
                 sound_bound = true;
                 let kind = match (plays, records) {
                     (true, true) => "Ausgabe und Mikrofon",

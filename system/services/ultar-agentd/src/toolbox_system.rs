@@ -238,7 +238,9 @@ impl BusTools<'_> {
                 true,
                 &format!(
                     "volume {}, muted {}, output {}",
-                    a.volume_percent, a.muted, a.output_name
+                    a.volume_percent,
+                    a.muted,
+                    a.output.text(&ultar_i18n::Translator::new(ultar_i18n::Lang::En))
                 ),
             ),
             Some(_) => done(true, "this device has no sound output"),

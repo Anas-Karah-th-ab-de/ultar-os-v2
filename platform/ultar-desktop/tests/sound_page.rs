@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::{AudioState, MicState};
+use ultar_bus::messages::audio::{AudioState, DeviceKind, MicState};
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::{Open, QuickPage};
 use ultar_desktop::shell::{Effect, Outcome};
@@ -35,7 +35,7 @@ fn sound(h: &mut Harness) {
         present: true,
         volume_percent: 40,
         muted: false,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         output_id: Some("hw0".into()),
         has_volume: true,
     });

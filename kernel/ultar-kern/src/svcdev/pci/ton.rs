@@ -36,6 +36,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use spin::Mutex;
 use ultar_ringe::richtung::Dirs;
+use ultar_uac::who;
 
 /// Announce the card; argument bit 0: it records (a way from a microphone or line in).
 pub const UPCI_SND_ATTACH: u64 = 0x5550_430c;
@@ -51,6 +52,9 @@ pub const UPCI_SND_DETACH: u64 = 0x5550_4316;
 /// Says where the card is; argument: address of four `u64` in frames since the streams started, as in
 /// `PCM_POSITION` (`written`, `played`, `recorded`, `read`; `read`: handed over or lost).
 pub const UPCI_SND_POSITION: u64 = 0x5550_432d;
+/// Says who the card is; argument `address | length << 48`: lines of `ultar_uac::who` (its strings, or what is behind
+/// the pins of an HDA codec), for `/proc/ultar/ton`.
+pub const UPCI_SND_NAME: u64 = 0x5550_432e;
 /// Places: the HDA card behind `/dev/ultar/pcm`; place `USB + N` behind `/dev/ultar/pcm-usb<N>`.
 pub const HDA: usize = 0;
 pub const USB: usize = 1;
@@ -101,6 +105,8 @@ struct Card {
     told: AtomicU8,
     out: Mutex<VecDeque<u8>>,
     inn: Mutex<VecDeque<u8>>,
+    /// Who the process says the card is.
+    about: Mutex<String>,
     /// Where the process said its card is, and when (`uptime_ns`; 0: never). Locked after `out`/`inn`.
     /// The third: what programs were told last (`ultar_ringe::lage`: never back).
     place: Mutex<(u64, Position, Position)>,
@@ -156,6 +162,13 @@ fn card(i: usize) -> Option<Arc<Card>> {
 /// Whether card `i` announced itself (the node exists, also while its process restarts).
 pub fn present(i: usize) -> bool {
     card(i).is_some()
+}
+
+/// Card `i` for `/proc/ultar/ton`: whether it plays, whether it records, who it is.
+pub fn about(i: usize) -> Option<(bool, bool, String)> {
+    let c = card(i)?;
+    let about = c.about.lock().clone();
+    Some((c.plays.load(Ordering::Relaxed), c.records.load(Ordering::Relaxed), about))
 }
 
 /// Whether USB card `index`'s node is `pcm-usb<index>` (it plays) rather than `mic-usb<index>`;
@@ -287,7 +300,7 @@ fn usb_place(addr: u16, local: u8) -> Option<usize> {
 /// request.
 pub fn split(req: u64) -> Option<(u64, u8)> {
     let base = req & !(0xf << CARD_SHIFT);
-    let known = matches!(base, UPCI_SND_ATTACH | UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH | UPCI_SND_POSITION);
+    let known = matches!(base, UPCI_SND_ATTACH | UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH | UPCI_SND_POSITION | UPCI_SND_NAME);
     known.then_some((base, ((req >> CARD_SHIFT) & 0xf) as u8))
 }
 
@@ -310,6 +323,7 @@ fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
                 told: AtomicU8::new(0),
                 out: Mutex::new(VecDeque::new()),
                 inn: Mutex::new(VecDeque::new()),
+                about: Mutex::new(String::new()),
                 place: Mutex::new((0, Position::default(), Position::default())),
                 played: AtomicU64::new(0),
                 recorded: AtomicU64::new(0),
@@ -450,6 +464,18 @@ fn say_position(c: &Card, arg: u64) -> i64 {
     0
 }
 
+/// The process says who its card is: only the lines a report has are taken.
+fn say_name(c: &Card, arg: u64) -> i64 {
+    let (at, len) = (arg & ((1 << 48) - 1), (arg >> 48) as usize);
+    if len > who::MAX_REPORT {
+        return -EINVAL;
+    }
+    let Some(said) = with(|p| proc::read_user(p.space(), at, len)).flatten() else { return -EFAULT };
+    let Ok(said) = core::str::from_utf8(&said) else { return -EINVAL };
+    *c.about.lock() = who::checked(said, &c.id);
+    0
+}
+
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
 pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
     let (req, local) = split(req)?;
@@ -461,6 +487,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
         UPCI_SND_FETCH => fetch(&c, arg),
         UPCI_SND_DELIVER => deliver(&c, arg),
         UPCI_SND_POSITION => say_position(&c, arg),
+        UPCI_SND_NAME => say_name(&c, arg),
         UPCI_SND_DETACH => {
             // the node goes; a program that holds it gets ENODEV (the card is no longer found)
             let mut slot = CARDS[i].lock();

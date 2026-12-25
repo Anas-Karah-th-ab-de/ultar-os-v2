@@ -10469,6 +10469,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hda"
+version = "0.1.0"
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.10"
 dependencies = [
@@ -11478,6 +11482,7 @@ name = "ultar-tontreiber"
 version = "0.9.10"
 dependencies = [
  "ultar-hal-pci",
+ "ultar-hda",
 ]
 
 [[package]]

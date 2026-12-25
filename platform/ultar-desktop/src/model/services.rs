@@ -209,7 +209,7 @@ pub struct BtFound {
 /// Further answers the shell keeps (the sound page, the start surface, the hidden network).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MoreReports {
-    /// Audio outputs (id, name, active) from the last `audio.outputs`.
+    /// Audio outputs (id, name as it is read, active) from the last `audio.outputs`.
     pub outputs: Vec<(String, String, bool)>,
     /// The day whose appointments the calendar service did not say when it was asked.
     pub day_unread: Option<(u16, u8, u8)>,

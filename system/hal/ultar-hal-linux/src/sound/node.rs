@@ -1,12 +1,18 @@
 //! The sound node of the Ultar kernel (`/dev/ultar/pcm`, `pcm-usb<N>`): where its running streams
-//! are. The samples themselves go through `read(2)` and `write(2)` on the same descriptor.
+//! are, and what the kernel knows of the device behind it ([`described`]). The samples themselves
+//! go through `read(2)` and `write(2)` on the same descriptor.
 #![allow(unsafe_code)]
 
 use rustix::ioctl::{ioctl, Getter, Opcode};
+use std::io::Read;
 use std::os::fd::AsFd;
+use std::path::Path;
 
-/// Where the Ultar kernel says what the monitor calls itself (line `ton-bild=<name>`).
-pub const DISPLAY_STATE: &str = "/proc/ultar/anzeige";
+/// What the Ultar kernel says of its sound nodes (`svcdev/tonliste.rs`; for the right `sound`).
+pub const REPORT: &str = "/proc/ultar/ton";
+/// Largest report read, and most nodes taken from it.
+const MAX_REPORT: u64 = 64 * 1024;
+const MAX_NODES: usize = 16;
 
 /// `PCM_POSITION` of the kernel's `svcdev/pcm.rs`: four `u64`.
 pub const POSITION: Opcode = 0x5550_5001;
@@ -38,9 +44,103 @@ pub fn position(fd: impl AsFd) -> rustix::io::Result<Position> {
     })
 }
 
+/// A sound node as the kernel describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Described {
+    /// Its name below `/dev/ultar/` (`pcm`, `pcm-usb0`, `mic-usb1`, `pcm-bild`).
+    pub node: String,
+    /// It has a way out.
+    pub plays: bool,
+    /// It has a way in.
+    pub records: bool,
+    /// What is behind its way out (`lautsprecher`, `kopfhoerer`, `line-out`, `digital`, `hdmi`,
+    /// `displayport`; empty: not known).
+    pub plays_to: String,
+    /// What is behind its way in (`mikrofon`, `mikrofon-buchse`, `line-in`).
+    pub hears: String,
+    /// Vendor and product of a USB device (`046d:0a8f`).
+    pub model: String,
+    /// Where it is plugged in.
+    pub place: String,
+    /// Who made it, by its own word: a stranger's text, like the next two.
+    pub maker: String,
+    /// What it calls itself.
+    pub name: String,
+    /// Its serial number.
+    pub serial: String,
+}
+
+/// Reads the report `path` ([`REPORT`]); empty when there is none or this process may not read it.
+pub fn described(path: &Path) -> Vec<Described> {
+    let mut text = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(MAX_REPORT).read_to_end(&mut text));
+    match read {
+        Ok(_) => sections(&String::from_utf8_lossy(&text)),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn sections(text: &str) -> Vec<Described> {
+    let mut all: Vec<Described> = Vec::new();
+    for line in text.lines() {
+        let node = line.strip_prefix('[').and_then(|l| l.strip_suffix(']'));
+        if let Some(node) = node {
+            if all.len() == MAX_NODES {
+                break;
+            }
+            all.push(Described {
+                node: node.to_owned(),
+                ..Described::default()
+            });
+        } else if let (Some(d), Some((key, value))) = (all.last_mut(), line.split_once('=')) {
+            let to = match key {
+                "spielt" => {
+                    d.plays = value == "ja";
+                    continue;
+                }
+                "nimmt_auf" => {
+                    d.records = value == "ja";
+                    continue;
+                }
+                "ausgang" => &mut d.plays_to,
+                "eingang" => &mut d.hears,
+                "kennung" => &mut d.model,
+                "ort" => &mut d.place,
+                "hersteller" => &mut d.maker,
+                "name" => &mut d.name,
+                "serie" => &mut d.serial,
+                _ => continue,
+            };
+            value.clone_into(to);
+        }
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_kernels_report_is_read_node_by_node() {
+        let text = "name=before any node\n[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=lautsprecher\n\
+                    eingang=mikrofon\n[pcm-bild]\nspielt=ja\nnimmt_auf=nein\nausgang=hdmi\n\
+                    name=LG TV\n[mic-usb1]\nspielt=nein\nnimmt_auf=ja\nkennung=046d:0a8f\n\
+                    ort=1-2.1\nhersteller=Logitech\nname=A=B [pcm]\nserie=01\nneu=später\nx\n";
+        let all = sections(text);
+        let nodes: Vec<&str> = all.iter().map(|d| d.node.as_str()).collect();
+        assert_eq!(nodes, ["pcm", "pcm-bild", "mic-usb1"]);
+        assert_eq!((all[0].plays, all[0].records), (true, true));
+        assert_eq!((&*all[0].plays_to, &*all[0].hears), ("lautsprecher", "mikrofon"));
+        assert_eq!((all[1].plays, all[1].records), (true, false));
+        assert_eq!((&*all[1].plays_to, &*all[1].name), ("hdmi", "LG TV"));
+        let mic = &all[2];
+        assert_eq!((mic.plays, mic.records), (false, true));
+        assert_eq!((&*mic.model, &*mic.place, &*mic.serial), ("046d:0a8f", "1-2.1", "01"));
+        assert_eq!((&*mic.maker, &*mic.name), ("Logitech", "A=B [pcm]"));
+        assert!(described(Path::new("/nonexistent/ton")).is_empty());
+        assert_eq!(sections(&"[pcm]\n".repeat(100)).len(), MAX_NODES);
+    }
 
     #[test]
     fn a_regular_file_has_no_position() {
