@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und Zweig `offen/w4-treiber` · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -25,8 +25,42 @@ Ein Treiber verarbeitet Daten fremder Hardware. Ein Fehler darin soll nur dieses
 Welche Geräte außerhalb des Kerns laufen, legen `drivers::USER_MODE` und die Datei `\ultar\treiberprozess` auf der Startpartition fest.
 Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel nicht mehr frei.
 
-Antwortet ein NVMe-, AHCI- oder xHCI-Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird
-(QEMU, 24.12.2026). Für HDA und Netzkarten fehlt das noch (OFFEN-PLAN 7.18).
+Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
+Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
+Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
+
+## Einen Treiber aus dem Kern nehmen
+
+Umgezogen wird je Klasse: `netz wlan ton usb usb4 npu anzeige zufall`.
+
+| Regel | Stelle |
+|---|---|
+| Ab Werk gilt `AB_WERK`, heute leer. Die Schalterdatei ersetzt es ganz, das Wort `kern` holt alles zurück. | `drivers/kernel/ringe/src/prozess.rs` |
+| Hat 60 s nach dem Start nie ein Prozess mit dem Gerät gearbeitet, nimmt es der Kerntreiber. Danach nie mehr, sonst wäre ein Absturz der Weg zurück in den Kern. | `devices/rueckfall.rs` |
+| Tut ein Prozess 30 s nichts, obwohl etwas wartet, wird er beendet und neu gestartet. | `svcdev/pci/haenger.rs` |
+| Antwortet der Treiber einer Platte nicht, kostet das die Frist von 10 s einmal, nicht je Auftrag. Den der Startplatte beendet der Kern, der bereitstehende Ersatz übernimmt den Auftrag. | `svcdev/pci/block.rs`, `proc/carried.rs` |
+
+In `AB_WERK` kommt eine Klasse erst nach dem Lauf am Gerät: `geraet-treiberprozess.sh an "<klasse>"`, Neustart, `pruefen`, 24 Stunden Gebrauch.
+Zuerst `wlan`, dann `ton` (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar). Die Intel-Grafik bleibt im Kern: Ein Prozess
+hielte die Seitentabellen der Grafikeinheit und damit jedes Bild, und ohne Bild gibt es keinen sicheren Rückfall.
+[Ausführlich](../archiv/integration/treiber-sicherheit.md)
+
+## Anzeige und Ton
+
+Neue Teile der Intel-Anzeige sind aus, bis sie am Gerät belegt sind. `\ultar\intel-display-mehr` auf der Startpartition schaltet sie je Wort ein;
+belegt sind sie nur mit Rechner-Tests.
+
+| Wort | Wirkung |
+|---|---|
+| `ton` | Ton über HDMI und DisplayPort |
+| `licht` | Bildschirm eines Notebooks: Strom, Beleuchtung und Bild mit den Übertragungsraten, die er selbst nennt |
+| `sparen` | Bildschirme gehen ganz aus, die Anzeigeeinheit ruht und kommt mit dem Bild wieder |
+| `grafik` | die Grafikeinheit startet mit den Grundeinstellungen, die Intel empfiehlt |
+
+Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
+
+Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
+(QEMU, 25.12.2026).
 
 ## Einen Treiber bauen
 
@@ -54,6 +88,9 @@ tools/kern-test/iommu-fehler.sh       # DMA-Fehler
 tools/kern-test/treiber-recovery.sh   # Absturz, Hänger, Unsinn, Leck
 tools/kern-test/treiber-abbau.sh      # Treiber abmelden und wieder anmelden
 tools/kern-test/platten-fehler.sh     # Neustart nach Zeitablauf
+tools/kern-test/treiber-prozess.sh    # Schalter je Klasse, Rückfall, Neustart
+tools/kern-test/start-platte.sh       # Treiber der Startplatte: Absturz und Hänger
+tools/kern-test/pci-hotplug.sh        # Karten kommen und gehen
 tools/kern-test/netz-treiber.sh       # ebenso usb-, ton-, platten-, anzeige-treiber.sh
 ```
 

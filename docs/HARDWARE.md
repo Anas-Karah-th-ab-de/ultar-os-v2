@@ -26,23 +26,25 @@ sind aber nicht geprüft.
 | Intel BE200 Bluetooth | Dienst `ultar-btd` | Gerät (Firmware, eine Kopplung) | Tastatur und Maus über Funk; Ton nicht gebaut |
 | USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage (gebaut, ab Werk aus) |
 | Ton Intel HDA | Kern; Prozess mit Schalter | Gerät | Wiedergabe über den Prozess |
+| Älterer Ton (AC'97) | Kern; Prozess mit Schalter | QEMU, Wiedergabe und Aufnahme | echte Karte |
 | USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät | eine USB-Tonkarte je Prozess |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
-| Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60 |
+| Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
 | Intel-Grafik rechnen | Kern | Gerät | Neustart nach Absturz |
 | Intel NPU | Kern; Prozess mit Schalter | Gerät | ganzer Dienst mit Modell |
 | VT-d | Kern | Gerät | – |
 | AMD-Vi | Kern | QEMU | Gerät |
 | Intel e1000/e1000e, igb, vmxnet3, RTL8139 | Prozess, wo der Kern abschottet | QEMU | echte Karten |
 | Realtek RTL8168/8111 | Kern | nur Rechner-Tests | echte Karte |
-| SATA (AHCI), IDE, SD-Karte | Kern | QEMU | echte Geräte |
+| SATA (AHCI), IDE, SD-Karte | Kern; Prozess mit Schalter | QEMU | echte Geräte |
+| Steckkarten im Betrieb wechseln (PCIe-Hotplug) | Kern | QEMU | echtes Gerät |
 | USB4/Thunderbolt | Kern; Prozess mit Schalter | Router gelesen | Dock, Tunnel, Hotplug |
 | NVIDIA, Fingerabdruck | – | – | nicht unterstützt; NVIDIA nur Erkennung |
 
 ## Nicht unterstützt
 
 Bereitschaft und Ruhezustand, Akku und Thermik, Touchpad über I2C, Bluetooth-Ton, NVIDIA-Grafik, HDMI mit 4K60,
-Fingerabdruck, Realtek 2,5/5 GbE, PCIe-Hotplug. IPv6 ist gebaut, aber ausgeschaltet. VPN, Drucken und USB4-Docks sind am Gerät unbelegt.
+Fingerabdruck, Realtek 2,5/5 GbE. IPv6 ist gebaut, aber ausgeschaltet. VPN, Drucken und USB4-Docks sind am Gerät unbelegt.
 
 ## Ein neues Gerät aufnehmen
 

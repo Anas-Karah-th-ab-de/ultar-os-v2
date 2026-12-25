@@ -308,7 +308,7 @@ fehler = "a driver process that does not answer costs its time for every request
 datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
 alt = 's.stuck.store(true, Ordering::Release);'
 neu = 's.stuck.store(false, Ordering::Release);'
-rot = 'FAIL  platten-treiber regelbruch-smp1'
+rot = 'FAIL  platten-treiber regelbruch-smp2: Fehler'
 
 [[probe]]
 tor = ["TREIBER-RECOVERY"]
@@ -906,7 +906,7 @@ tor = ["PCI-HOTPLUG"]
 fehler = "what is plugged in at a port to the outside gets PCI Express before anybody said yes"
 datei = "kernel/ultar-kern/src/pcie/aussen.rs"
 alt = 'with(at, |p| p.yes || crate::drivers::usb4_consent::open(p.nth)).unwrap_or(true)'
-neu = 'with(at, |p| p.yes || p.nth < usize::MAX).unwrap_or(true)'
+neu = 'with(at, |p| p.yes || p.nth != Some(u8::MAX)).unwrap_or(true)'
 rot = 'FAIL  .*outside'
 
 [[probe]]
