@@ -14,6 +14,8 @@ pause 6
 root (echo nichts; ls /dev/ultar | grep '^pcm-usb') > /data/ultar/entwickler-heim/ton/vorher; cat /data/ultar/entwickler-heim/ton/vorher
 esp U 3
 root? ^pcm-usb\d+$ :: for i in $(seq 25); do ls /dev/ultar | grep '^pcm-usb' | grep -vxFf /data/ultar/entwickler-heim/ton/vorher > /tmp/ton-neu && break; sleep 1; done; cat /tmp/ton-neu
+# (der Tondienst sieht alle fünf Sekunden nach)
+pause 7
 app settings settings://sound
 warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
