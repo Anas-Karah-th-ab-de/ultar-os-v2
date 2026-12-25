@@ -35,11 +35,12 @@ pub(crate) fn card(
         return Ok(());
     };
     let card = ui.add(parent, Card::new().flex(Flex::column().gap(Space::S4)))?;
+    let words = super::card_words(ui, card)?;
     ui.add(
-        card,
+        words,
         Text::new(Label::key("store.versions")).spec(TextSpec::title(TypeSize::S17)),
     )?;
-    muted(ui, card, Label::key("store.versions.sub"), TypeSize::S15)?;
+    muted(ui, words, Label::key("store.versions.sub"), TypeSize::S15)?;
     let last = rows.len() - 1;
     for (i, row) in rows.iter().enumerate() {
         version_row(ui, card, store, app, row, i == last, hits)?;

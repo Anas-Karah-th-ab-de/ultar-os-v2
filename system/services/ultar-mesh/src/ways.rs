@@ -159,8 +159,9 @@ impl Turns {
 
 /// A device whose power or network goes says no goodbye, and a connection nobody writes to would
 /// stand for ever: the kernel asks for itself and ends the connection after [`GONE`]. Ultar's own
-/// kernel takes these wishes and does nothing (`ultar-kern/src/sockopt.rs`); there the word this
-/// device sends every [`QUIET`] stays unanswered, and the kernel gives up a good minute later.
+/// kernel does so since 25.12.2026 (`ultar-kern/src/socket/alive.rs`). An older one takes these
+/// wishes and does nothing; there the word this device sends every [`QUIET`] stays unanswered, and
+/// the kernel gives up a good minute later.
 pub(crate) fn notice_loss(stream: &TcpStream) {
     use rustix::net::sockopt;
     let _ = sockopt::set_socket_keepalive(stream, true);
@@ -168,7 +169,6 @@ pub(crate) fn notice_loss(stream: &TcpStream) {
     let _ = sockopt::set_tcp_keepintvl(stream, ASK_EVERY);
     let _ = sockopt::set_tcp_keepcnt(stream, 3);
     let _ = sockopt::set_tcp_user_timeout(stream, 30_000);
-    // (this one Ultar's kernel acts on as well)
     let _ = stream.set_write_timeout(Some(STUCK));
 }
 

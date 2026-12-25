@@ -16,7 +16,7 @@ nachahmen, bedienen oder mitlesen.
 | Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
 | Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
 | Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
-| Tastatur | `platform/ultar-ime` | Bildschirmtastatur |
+| Tastatur | `platform/ultar-ime` | Bildschirmtastatur. Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog rückt so weit hoch, dass sie nichts von ihm verdeckt (`tests/ime_keyboard.rs`) |
 | Installer | `platform/ultar-installer-ui` | grafische Installation |
 | Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland- und X11-Programme |
 | Bildschirmleser | `platform/ultar-reader` | liest Fenster, Felder und Meldungen vor, auch am Sperrbildschirm |
@@ -119,6 +119,9 @@ einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittl
 Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji über einen Verweis auf dasselbe Paket
 (`tools/vm/make-vmware.sh`). Mit echtem WebKit zeigt eine Webseite damit sechs von sechs Emoji in Farbe, ohne das Paket keines (Linux,
 25.12.2026, `external/wpe-host/examples/glyphs.rs`).
+
+Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
+dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
 
 ## Bekannte Lücken
 

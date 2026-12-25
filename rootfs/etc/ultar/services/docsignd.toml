@@ -1,9 +1,10 @@
 # Document signing service (docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the PDF reader
 # sends the SHA-256 of a prepared document (docsign.sign_pdf); the service asks the person in
 # front in the system dialog (sysdialog.doc_sign) and, after their yes, answers with the CMS
-# signature (PAdES baseline B-B, ECDSA P-256; B-T once a provider of time stamps is entered in
-# timestamp.toml, asked by ultar-stampd). Each person's key is made at their first yes and
-# kept below its directory (0700, files 0600): no app, no other service sees it.
+# signature (PAdES baseline B-B, ECDSA P-256; B-T once the person has entered a provider of time
+# stamps in the settings, asked by ultar-stampd). Each person's key is made at their first yes and
+# kept below its directory (0700, files 0600), beside it what is known of their provider: no app, no
+# other service sees it.
 #
 # Its own user (853), its own sockets at the bus and the log (identity system.docsignd), no kernel
 # right, no group besides its own, no network.
@@ -12,7 +13,6 @@ exec = "/usr/bin/ultar-docsignd"
 args = [
     "--bus", "/run/ultar/bus/docsignd.sock",
     "--dir", "/data/ultar/docsign",
-    "--provider", "/etc/ultar/timestamp.toml",
     "--log-socket", "/run/ultar/log/docsignd.sock",
 ]
 user = 853

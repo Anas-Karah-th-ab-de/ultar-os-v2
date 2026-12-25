@@ -11,7 +11,8 @@ use ultar_calendar::sheet::Pick;
 use ultar_calendar::view::Target;
 use ultar_calendar::{CalendarApp, Effect, Sheet};
 use ultar_i18n::Lang;
-use ultar_ui::event::{Action, ActionKind};
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
+use ultar_ui::Size;
 
 /// A field of the form.
 const fn field(field: Field) -> Target {
@@ -93,6 +94,52 @@ fn typing_goes_on_in_the_same_field() {
     assert_eq!(app.ui.focused(), app.node(&time));
     let title = app.node(&field(Field::Title)).unwrap();
     assert_eq!(app.ui.text(title).unwrap(), "Swimming");
+}
+
+/// Gives the window `events`, as it gets them from the person.
+fn happens(app: &mut CalendarApp, events: &[Event]) {
+    for event in events {
+        let actions = app.ui.handle(*event).actions;
+        app.actions(actions).unwrap();
+        app.poll().unwrap();
+    }
+}
+
+/// Found in the VM before the device run of 25 December 2026: the list of a choice was gone as
+/// soon as it opened, with the form at its top again. No event could repeat, and every reminder
+/// came ten minutes before.
+#[test]
+fn a_reminder_is_chosen_with_the_mouse_in_a_low_window() {
+    let books = Books::default();
+    let mut app = open(Lang::De, Size::new(1152.0, 590.0), &books);
+    press(&mut app, Target::New);
+    type_in(&mut app, field(Field::Title), "Zahnarzt");
+    let place = |app: &mut CalendarApp| {
+        app.ui.layout();
+        let choice = app.node(&field(Field::Reminder)).unwrap();
+        app.ui.rect(choice).unwrap()
+    };
+    let choice = app.node(&field(Field::Reminder)).unwrap();
+    app.ui.scroll_into_view(choice).unwrap();
+    let before = place(&mut app);
+    let (pos, button) = (before.center(), PointerButton::Primary);
+    let click = [
+        Event::PointerMove { pos },
+        Event::PointerDown { pos, button },
+        Event::PointerUp { pos, button },
+    ];
+    happens(&mut app, &click);
+    assert!(says(&mut app, "Zum Beginn"), "the list is open");
+    let modifiers = Modifiers::NONE;
+    let keys = [Key::ArrowUp, Key::Enter].map(|key| Event::Key { key, modifiers });
+    happens(&mut app, &keys);
+    assert!(
+        !says(&mut app, "10 Minuten vorher"),
+        "chosen, and the list closed"
+    );
+    assert_eq!(place(&mut app).y, before.y, "the form stays where it was");
+    press(&mut app, field(Field::Keep));
+    assert_eq!(books.borrow().events[&1].reminder, Some(0));
 }
 
 #[test]

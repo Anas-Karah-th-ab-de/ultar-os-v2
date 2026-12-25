@@ -1,0 +1,160 @@
+# Personen, „wird gespeichert“, Datensicherung, Rechtschreibung, gebaute App (OFFEN-PLAN 1.6, 9.15, 11.23 b und d, 11.13)
+# Das Skript geraet-personen.sh (Ordner geraet) legt Dateien hin und urteilt. Ein beschreibbarer Stick muss stecken: in der VM ULTAR-PRUEF, am G1 eine
+# Partition mit FAT32 oder exFAT und 100 MB Platz. Reihenfolge einhalten: „vorbereiten“ zuerst, „aufraeumen“ zuletzt; dazwischen geht jeder allein.
+# Das zweite Konto legt 1.6b selbst an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
+
+== 1.6a Niemand angemeldet
+# am G1 besser gleich nach dem Neustart, vor der Anmeldung; hier abgemeldet statt neu gestartet
+anmelden
+taste super
+klick Pruefer @506,0
+klick =Abmelden
+warte Entsperren :: 60
+pause 5
+root? PERSONEN gesperrt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gesperrt
+foto gesperrt
+anmelden
+
+== vorbereiten Dateien hinlegen
+anmelden
+root rm -rf /data/ultar/appdata/editor/.local; find /data/ultar/areas/documents -maxdepth 1 -name '*personen*' -exec rm -rf {} +
+root? PERSONEN vorher: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+# der Papierkorb leert sich einmal am Tag: ein zweites Mal am selben Tag meldet das Skript „heute schon einmal gelaufen“
+root? PERSONEN aufraeumen: ALLES OK|heute schon einmal gelaufen :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh aufraeumen
+
+== 9.15 „wird gespeichert“
+anmelden
+root! test -s /data/ultar/personen-probe/stick || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+# sie gehört der Person: was root auf FAT oder exFAT anlegt, gilt sonst bis zum Abziehen als schreibgeschützt
+root! rm -rf /data/ultar/appdata/editor/.local; S=$(cat /data/ultar/personen-probe/stick)personen-gross.txt; yes "Zeile auf dem Stick" 2>/dev/null | head -c 7000000 >"$S"; chown 805:836 "$S"; chmod 660 "$S"; sync
+merke stick /media/([^/]+)/ :: cat /data/ultar/personen-probe/stick
+app editor files://removable/{stick}/personen-gross.txt
+warte Zeile auf dem Stick :: 90
+text x
+taste strg+s
+text y
+foto speichert
+taste strg+s
+taste alt+f4
+foto schliesst
+root? ^zu$ :: for i in $(seq 120); do ulaunch list | grep '^editor' | grep -q running || { echo zu; break; }; sleep 1; done
+root? PERSONEN gespeichert: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gespeichert
+
+== 11.23b Datensicherung: anlegen, zurückholen, prüfen
+anmelden
+root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root rm -rf /data/ultar/appdata/backup /media/*/Ultar-Backup*; rm -f /media/*/personen-gross.txt; sync
+app backup
+foto anfang
+klick =Sicherung einrichten
+warte Passphrase wiederholen :: 60
+# die letzte Partition des Sticks ist die große; ihr Name steht über der Größe
+klick frei #-1
+klick =Passphrase @0,30
+text Birnen im Mai 2026
+klick Passphrase wiederholen @0,30
+text Birnen im Mai 2026
+foto einrichten
+rolle 0.5 0.6 10
+klick Anlegen und sichern
+warte Zuletzt gesichert :: 300
+foto gesichert
+root? PERSONEN stick: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh stick
+root? PERSONEN aendern: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh aendern
+klick =Jetzt sichern
+root? ^zwei Fassungen$ :: for i in $(seq 300); do [ "$(find /media/*/Ultar-Backup/*/snapshots -type f | wc -l)" -ge 2 ] && echo zwei Fassungen && break; sleep 1; done
+warte Dateien zurückholen :: 120
+klick Dateien zurückholen
+warte =Fassung :: 60
+# die Fassungen stehen untereinander, die neueste oben; „Dokumente“ ist schon gewählt
+klick =Fassung @60,136
+foto zurueckholen
+rolle 0.5 0.6 10
+klick =Zurückholen
+warte Zurückgeholt in die Dokumente :: 300
+root? PERSONEN zurueck: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh zurueck
+rolle 0.5 0.6 10
+klick =Zurück
+klick =Prüfen
+warte Die Sicherung ist heil :: 300
+foto geprueft
+# am G1, wenn Zeit ist: usettings set backup.enabled true; usettings set backup.schedule hourly, Stick ziehen, nach 65 min stecken: eine Fassung mehr
+
+== 11.23d Rechtschreibung
+anmelden
+root! rm -rf /data/ultar/appdata/editor/.local; f=/data/ultar/areas/documents/personen-wort.txt; printf 'Der Kirschbbaum steht im Garten.\n' >$f; chown 805:836 $f; chmod 660 $f
+app editor files://documents/personen-wort.txt
+warte Kirschbbaum :: 60
+taste f7
+warte Nicht im Wörterbuch :: 60
+foto frage
+klick =Kirschbaum
+warte Rechtschreibprüfung beendet :: 30
+taste strg+s
+root? ^Der Kirschbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbaum $f && break; sleep 1; done; cat $f
+# ein einziges Strg+Z nimmt es zurück (`taste` nennt die Tasten nach US-Lage: Z liegt dort, wo auf Deutsch Y ist)
+taste strg+y
+taste strg+s
+root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbbaum $f && break; sleep 1; done; cat $f
+
+== 1.6b Zwei Personen, Konto entfernen
+anmelden
+root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+# jedes Mal ein neuer Name: den eines entfernten Kontos gibt das Gerät nicht noch einmal her
+merke wer (\w+) :: echo zweite$(date +%H%M)
+oeffne settings://users
+warte Benutzer dieses Geräts :: 60
+klick Benutzer hinzufügen
+warte Kennwort wiederholen :: 30
+text {wer}
+klick =Kennwort @100,30
+text Quitte7-Regal-Moos
+klick Kennwort wiederholen @0,30
+text Quitte7-Regal-Moos
+klick =Benutzer hinzufügen #-1
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^angelegt$ :: for i in $(seq 60); do grep -q {wer} /data/ultar/accounts/users && echo angelegt && break; sleep 1; done
+neu
+# zu ihr wechseln: der Anmeldebildschirm schlägt sie vor
+taste super
+klick Pruefer @506,0
+klick =Benutzer wechseln
+warte Kennwort von {wer} :: 60
+foto wechsel
+text Quitte7-Regal-Moos
+taste enter
+warte =Suchen :: 90
+pause 5
+root? PERSONEN allein: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh allein
+taste super
+warte Zuletzt :: 30
+fehlt personen-
+fehlt ober-
+foto allein
+klick ={wer} @506,0
+klick =Benutzer wechseln
+warte =Pruefer :: 60
+klick =Pruefer
+warte Kennwort von Pruefer :: 30
+kennwort
+warte =Suchen :: 90
+root? ^wieder da$ :: for i in $(seq 60); do [ -e /data/ultar/areas/documents/personen-geheim.txt ] && echo wieder da && break; sleep 1; done
+oeffne settings://users
+warte Standardbenutzer :: 60
+klick =Entfernen #-1
+warte Entfernen, Dateien behalten :: 30
+foto entfernen
+klick Entfernen, Dateien behalten
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^fort$ :: for i in $(seq 90); do grep -q {wer} /data/ultar/accounts/users || { echo fort; break; }; sleep 1; done
+pause 5
+root? PERSONEN entfernt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh entfernt
+foto entfernt
+root ls -la /data/ultar/people /data/ultar/areas/documents
+
+== aufraeumen Alles wieder weg
+anmelden
+root! sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh weg; usettings reset backup.enabled; usettings reset backup.schedule; rm -rf /data/ultar/appdata/editor/.local /data/ultar/appdata/backup /media/*/Ultar-Backup
+root find /data/ultar/areas/documents -maxdepth 1 \( -name 'Dateien von zweite*' -o -name 'Dokumente 20*' \) -exec rm -rf {} +; ls /data/ultar/areas/documents

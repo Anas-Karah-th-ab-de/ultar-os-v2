@@ -122,6 +122,10 @@ pub struct Chan<T: Transport, C: Clock> {
     pub last: Option<(Frame, Result<()>)>,
 }
 
+/// Most frames looked at in one go, and most reports that wait: a router that reports without an end keeps
+/// neither the core nor the memory. A plug event without room comes again (it is repeated until acknowledged).
+const AT_ONCE: usize = 64;
+
 impl<T: Transport, C: Clock> Chan<T, C> {
     /// A channel.
     pub fn new(t: T, clock: C) -> Chan<T, C> {
@@ -141,10 +145,17 @@ impl<T: Transport, C: Clock> Chan<T, C> {
         self.timeout_us = us;
     }
 
+    /// Keeps a report for [`Cfg::notices`] while there is room.
+    fn file(&mut self, n: Notice) {
+        if self.notices.len() < AT_ONCE {
+            self.notices.push_back(n);
+        }
+    }
+
     /// Takes frames that arrived and files them as notices; returns answers for `want`.
     fn pump(&mut self, want: Option<(Route, Addr)>) -> Option<Result<Packet>> {
-        while let Some(got) = self.t.recv() {
-            let f = match got {
+        for _ in 0..AT_ONCE {
+            let f = match self.t.recv()? {
                 Ok(f) => f,
                 Err(_) => {
                     self.broken += 1;
@@ -162,7 +173,7 @@ impl<T: Transport, C: Clock> Chan<T, C> {
                     route,
                     port,
                     unplug,
-                } => self.notices.push_back(Notice::Plug {
+                } => self.file(Notice::Plug {
                     route,
                     port,
                     unplug,
@@ -173,7 +184,7 @@ impl<T: Transport, C: Clock> Chan<T, C> {
                     if want.is_some_and(|(r, _)| r == route) {
                         return Some(Err(Error::Router(code)));
                     }
-                    self.notices.push_back(Notice::Error { route, code, port });
+                    self.file(Notice::Error { route, code, port });
                 }
                 Packet::ReadResp { route, addr, .. } | Packet::WriteResp { route, addr }
                     if want.is_some_and(|(r, a)| r == route && a.seq == addr.seq) =>

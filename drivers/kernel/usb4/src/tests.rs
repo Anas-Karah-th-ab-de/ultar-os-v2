@@ -533,6 +533,27 @@ fn gone_at_any_moment_the_teardown_ends_soon() {
     }
 }
 
+/// A router that reports plug events without an end: they are taken in pieces, few wait, and an answer still comes through.
+#[test]
+fn a_flood_of_plug_events_keeps_neither_the_core_nor_the_memory() {
+    let (f, mut c) = setup();
+    let (route, port, unplug) = (Route::HOST, 1, false);
+    let event = crate::ctl::Packet::Event {
+        route,
+        port,
+        unplug,
+    }
+    .encode(true);
+    f.borrow_mut()
+        .out
+        .extend(std::iter::repeat_n(event, 100_000));
+    assert_eq!(c.notices().len(), 64);
+    assert_eq!(f.borrow().out.len(), 100_000 - 64);
+    assert!(c.read1(route, Space::Router, 0, 0).is_ok());
+    assert!(f.borrow().out.is_empty());
+    assert_eq!(c.notices().len(), 64);
+}
+
 #[test]
 fn report_lists_routers_ports_and_tunnels() {
     let (f, mut c) = setup();

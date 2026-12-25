@@ -81,6 +81,7 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-de
 |---|---|
 | Untertitel als Text | Spuren in MP4 und MKV oder eine Datei daneben (`.srt`, `.vtt`, `.ass`, `.ssa`); die Zeile steht unter dem Film |
 | Untertitel als Bilder | Blu-ray (PGS: Spur in MKV oder `.sup`) und DVD (VobSub: Spur in MKV oder `.idx` mit `.sub`). `platform/ultar-subpictures` liest sie ohne fremden Code; ein Bild hat höchstens 4096 Punkte je Seite und 4 Millionen im Ganzen. Sie liegen an der Stelle der Scheibe über dem Film, in kleinen Fenstern größer. Suchen und Malen laufen neben dem Fenster |
+| Bild des Films | Form, Drehung und Farben sagt der H.264-Strom oder der Kopf der Spur, und so wird der Film gezeigt: von DVD breiter als seine Punkte, vom hochkant gehaltenen Handy aufrecht (`shape.rs`, `look.rs`). Bis Full HD bleibt jeder Punkt, 4K wird halbiert; das Fenster glättet beim Verkleinern und Vergrößern |
 | Wiedergabeliste | rollt für sich: ab 640 Punkten Breite an der Seite, sonst unter dem Spieler. In einem Ordner mit Hunderten Dateien zeigt sie die 200 um die laufende |
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
@@ -99,6 +100,18 @@ Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reic
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`); am Gerät offen (OFFEN-PLAN 11.20).
 
+### Digital signieren
+
+Der PDF-Leser hält keinen Schlüssel: Er schickt `ultar-docsignd` nur die Prüfsumme des Dokuments, die Person bestätigt im Systemfenster.
+
+| Teil | Umsetzung |
+|---|---|
+| Schlüssel | je Person einer (ECDSA P-256), beim ersten Ja erzeugt, nur im Ordner des Dienstes; der Dienst hat kein Netz |
+| Zeitstempel | Einstellung `privacy.time_stamp` je Person, ausgeliefert leer: dann ohne Zeitstempel, und der Leser sagt es. Den Weg ins Netz hat `ultar-stampd`; hinaus geht nur eine Anfrage nach RFC 3161 |
+| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`) |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL); gegen einen echten Anbieter noch nicht gelaufen.
+
 ### Dokument und Tabelle
 
 `ultar-doc` und `ultar-sheet` lesen und schreiben Word- und Excel-Dateien mit eigenem Code (`apps/ultar-office`). Sie gehören zum
@@ -108,6 +121,7 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 |---|---|
 | Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
+| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet und ganz als Text gespeichert, auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz; als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
@@ -173,6 +187,8 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
+- **Mehrere Geräte an einer Sicherung:** Jedes hat eine zufällige Kennung in seinen Fassungen (`Kept::device`) und räumt nur die
+  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht; die bleiben, bis jemand die Sicherung löscht.
 
 Netzfreigabe und Ultar-Konto als Ziel fehlen.
 
@@ -200,7 +216,7 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 | App | Was geschieht | Code |
 |---|---|---|
-| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die sichtbaren Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die unsichtbare Textschicht eines Scans geht ganz weg, denn niemand sieht, was sonst noch in ihr steht; „Text erkennen“ liest die geschwärzte Seite neu aus ihrem Bild. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
+| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die sichtbaren Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die unsichtbare Textschicht eines Scans geht ganz weg, denn niemand sieht, was sonst noch in ihr steht; „Text erkennen“ liest die geschwärzte Seite neu aus ihrem Bild. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen; ohne Bilder und Schriften, die nur sie zeigt (auch wenn sich die Seiten ein `/Resources` teilen), ohne angehängte Dateien und Beschreibungen (XMP, `/PieceInfo`). Lesezeichen und Eigenschaften, die ein geschwärztes Wort wiederholen, nennen es nicht mehr | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
 | Bilder | Die Bildpunkte werden übermalt; gespeichert wird eine neue Datei | `ultar-images` `app_black.rs` |
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
@@ -227,6 +243,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
+| Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
 Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie

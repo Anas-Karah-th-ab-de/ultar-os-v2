@@ -142,7 +142,7 @@ class Drucker:
     def __init__(self, wahl, adresse):
         self.wahl, self.adresse = wahl, adresse
         self.nummer, self.schlecht, self.offen, self.letzter = 0, 0, {}, "noch keiner"
-        self.sperre, self.fertig = threading.Lock(), threading.Event()
+        self.sperre, self.fertig, self.letzter_faden = threading.Lock(), threading.Event(), None
         self.tls = None if wahl.nur_offen else ausweis(wahl)
 
     def beschreibung(self):
@@ -226,7 +226,7 @@ class Drucker:
                         f"{eins('print-color-mode')}, {eins('media')}")
         print(f"ERSATZDRUCKER: {self.letzter} → {ziel}", flush=True)
         if self.wahl.auftraege and self.nummer >= self.wahl.auftraege:
-            self.fertig.set()
+            self.letzter_faden = threading.get_ident()
 
 
 def ausweis(wahl):
@@ -286,6 +286,8 @@ def bediene(drucker, weg):
         print(f"ERSATZDRUCKER: Verbindung abgebrochen ({e.__class__.__name__}: {e})", flush=True)
     finally:
         weg.close()
+        if drucker.letzter_faden == threading.get_ident():
+            drucker.fertig.set()  # erst nach der Antwort: sonst gälte der letzte Auftrag als nicht angekommen
 
 
 def dns_name(name):

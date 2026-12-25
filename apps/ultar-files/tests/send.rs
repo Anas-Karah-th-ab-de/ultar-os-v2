@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::filepick::{request_uri, Purpose};
+use ultar_bus::messages::mesh::DeviceKind;
 use ultar_files::action::{Command, Target, SEND_DRIVE, SEND_TARGET};
 use ultar_files::service::Device;
 use ultar_files::{App, Mode};
@@ -25,6 +26,7 @@ fn pc() -> Device {
     Device {
         id: "pc".into(),
         name: "PC".into(),
+        kind: DeviceKind::Phone,
         reachable: true,
     }
 }
@@ -150,6 +152,7 @@ fn phone() -> Device {
     Device {
         id: "phone".into(),
         name: "KM One".into(),
+        kind: DeviceKind::Phone,
         reachable: true,
     }
 }

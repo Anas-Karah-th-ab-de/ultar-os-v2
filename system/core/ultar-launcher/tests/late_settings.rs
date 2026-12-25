@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Get, GetReply, PersonValues, SettingValue};
-use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
+use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
 use ultar_launcher::follow;
 use ultar_service::{Lifecycle, StopCause};
 
@@ -35,11 +35,16 @@ fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-/// The settings service, up from now on.
+/// The settings service, up from now on; at first more questions come than its queue holds.
 fn settings(client: &Client) {
     let endpoint = client.register("settings").unwrap();
+    let full = Instant::now() + Duration::from_millis(500);
     std::thread::spawn(move || {
         while let Ok(req) = endpoint.recv() {
+            if Instant::now() < full {
+                let _ = req.fail(ErrorCode::ServiceBusy);
+                continue;
+            }
             let _ = req.respond::<Get>(|g| {
                 let web = || SettingValue::Text("store.web".to_owned());
                 let value = (g.key == "apps.default.web").then(web);

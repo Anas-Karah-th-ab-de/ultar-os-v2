@@ -212,3 +212,22 @@ fn is_scroll(app: &ManualApp, node: ultar_ui::ui::NodeId) -> bool {
         Some(ultar_ui::widgets::Widget::Scroll(_))
     )
 }
+
+/// The keyboard on the screen comes when the search has the focus and takes its room from the
+/// window, which is built anew: the search keeps the focus (else the keyboard went at once).
+#[test]
+fn a_lower_window_leaves_the_search_its_keyboard() {
+    for size in [Size::new(1100.0, 700.0), Size::new(390.0, 800.0)] {
+        let (_, mut app) = reader(Lang::De, size);
+        let field = app.node(Target::Search).unwrap();
+        app.ui.set_text(field, "wlan").unwrap();
+        act(&mut app, Target::Search, ActionKind::TextChanged);
+        let field = app.node(Target::Search).unwrap();
+        app.ui.focus(field).unwrap();
+        app.ui.set_size(Size::new(size.w, size.h * 0.6)).unwrap();
+        app.rebuild().unwrap();
+        let field = app.node(Target::Search).unwrap();
+        assert_eq!(app.ui.focused(), Some(field), "{size:?}");
+        assert_eq!(app.ui.text(field).unwrap(), "wlan");
+    }
+}

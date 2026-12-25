@@ -308,7 +308,7 @@ Excel files: if a file holds charts, pictures, comments, merged cells or anythin
 Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
+<!-- such: pdf, read pdf, open pdf, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
@@ -333,7 +333,7 @@ Editing (the "Edit" button in the bar):
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: a time stamp for the signature, once a provider is entered.
+Time stamp: to prove later when you signed, enter the address of a provider under Settings › Privacy and security › “Time stamps for digital signatures” (https://… or http://…). It gets only a checksum of the signature, never the document. None is set to begin with; after each signature the reader says whether it has a time stamp and from whom. If the provider suddenly identifies itself differently, the reader signs without one; if the change is right, enter the address again.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->

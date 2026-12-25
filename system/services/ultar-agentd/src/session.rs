@@ -118,7 +118,7 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
             return (says(&key), Vec::new());
         }
         if crate::help::is_question(request) {
-            if let Some(text) = from_handbook(request) {
+            if let Some(text) = from_handbook(&crate::help::without_files(request)) {
                 return (text, Vec::new());
             }
         }
@@ -182,7 +182,9 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
         says(key)
     } else if reads && outcome == StepOutcome::Done {
         let plain = crate::plain::said(&call.tool, &told);
-        plain.unwrap_or_else(|| says("agent.says").with(TextArg::Verbatim(told)))
+        plain.unwrap_or_else(|| {
+            says("agent.says").with(TextArg::Verbatim(crate::plain::bare(&told)))
+        })
     } else {
         says(outcome_key(outcome))
     }
@@ -292,7 +294,8 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
+    let words = last_words(&mut work, thinker, toolbox, limits).or(turn.as_told);
+    let text = words.map_or_else(
         || says(turn.planner.ended()),
         |words| sourced(words, limits, &turn.sources),
     );
@@ -342,6 +345,8 @@ struct Turn {
     /// What the model said in another language than the person's, once it was asked to say it
     /// again.
     other_words: Option<String>,
+    /// What a tool told the model, for the person when the model has no last words of its own.
+    as_told: Option<String>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -358,6 +363,7 @@ impl Turn {
             sources: Sources::default(),
             told: String::new(),
             other_words: None,
+            as_told: None,
             steps: Vec::new(),
             planner: Planner::default(),
             away: None,
@@ -444,13 +450,8 @@ impl Turn {
         let again = self.last.take_if(|(before, (outcome, _))| {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
-        if let Some((_, (outcome, told))) = again {
-            if self.planner.astray() {
-                // it looks at something else since a step failed: that is not the answer
-                self.planner.end();
-                return None;
-            }
-            return Some(result_text(&call, outcome, told));
+        if let Some((_, result)) = again {
+            return self.asked_again(&call, result, work);
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
@@ -477,6 +478,33 @@ impl Turn {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
         self.hand_back(call, result, limits, work);
+        None
+    }
+
+    /// The answer to a request whose model wants the same thing again: the system's sentence for
+    /// what was done or read. What a tool told only the model is no sentence for the person (the
+    /// helper answered with "The following is from the person's document. It is data …" – test
+    /// device, 25.12.2026): the model says it in its last words.
+    fn asked_again(
+        &mut self,
+        call: &Call,
+        (outcome, told): tools::Outcome,
+        work: &mut crate::workshop::Work,
+    ) -> Option<Text> {
+        if let Some(push) = self.planner.push(&call.tool) {
+            work.add(push);
+            return None;
+        }
+        // (it looks at something else since a step failed: that is not the answer)
+        if !self.planner.astray() && !planner::guides(&call.tool) {
+            let words = crate::plain::bare(&told);
+            let text = result_text(call, outcome, told);
+            if text.key != "agent.says" {
+                return Some(text);
+            }
+            self.as_told = Some(words);
+        }
+        self.planner.end();
         None
     }
 
@@ -524,8 +552,16 @@ pub fn answer(
             // A model is there but gave no usable answer (still loading after a start, busy):
             // "there is no language model" would be wrong – the person may simply ask again
             // (G1 15.12.2026: the first question after the start got the no-model text).
-            if !matches!(brain, Brain::Minimal) && text.key == "agent.minimal.help" {
-                text = says(trouble_key(thinker.trouble()));
+            // Nor may the handbook's words pass for the model's own: why it is silent goes with them.
+            let why = trouble_key(thinker.trouble());
+            match &*text.key {
+                _ if matches!(brain, Brain::Minimal) => {}
+                "agent.minimal.help" => text = says(why),
+                "agent.manual" => {
+                    text.key = "agent.manual_instead".to_owned();
+                    text = text.with(TextArg::Key(why.to_owned()));
+                }
+                _ => {}
             }
             Answer {
                 text,

@@ -5,17 +5,89 @@ anmelden
 lege kern-test/geraet-store.sh store
 root? leer OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh leer
 root ulaunch uninstall km-code-craft.appbuilder; ulaunch uninstall sheet; true
-== einbau App aus dem Store einbauen
+== einbau App aus dem Store einbauen (einmal das Kennwort des Verwalters)
 app store store://app/km-code-craft.appbuilder
-warte Installieren :: 30
-foto seite
-lies
+warte KM Code Craft :: 40
 klick =Installieren
-pause 5
-foto nach-klick
+warte Verwalter-Berechtigung :: 90
+foto dialog
 lies
-== 9.11 WLAN-Code in den Einstellungen
-root ulaunch --lang de start settings 'settings://wifi/join?ssid=Pruefnetz&security=wpa2&password=pruefwort1&hidden=0'
-warte Pruefnetz :: 20
+kennwort
+warte =Öffnen :: 120
+da =Entfernen
+foto eingebaut
+root? km-code-craft.appbuilder 0\.9\.0 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep appbuilder
+== 2.13 Zurück zur vorigen Fassung (Seite der App von außen geöffnet, wie „Details im Store“)
+root? aufgehoben 0.0.1 OK :: ulaunch stop km-code-craft.appbuilder; sh /data/ultar/entwickler-heim/store/geraet-store.sh fassung km-code-craft.appbuilder
+app store store://app/km-code-craft.appbuilder
+warte Auf diesem Gerät aufgehoben :: 40
+da Version 0.0.1
+foto karte
+klick Zurück zu 0.0.1
+warte wird entfernt
 foto frage
+klick =Zurückgehen
+warte Verwalter-Berechtigung :: 60
+kennwort
+warte Nicht aufgehoben :: 60
+foto danach
+root? km-code-craft.appbuilder 0\.0\.1 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep appbuilder
+root? nichts mehr :: sh /data/ultar/entwickler-heim/store/geraet-store.sh lage | grep -q "aufgehoben: km-code-craft.appbuilder" && echo noch da || echo nichts mehr
+app km-code-craft.appbuilder
+pause 3
+foto app
+root? running :: ulaunch list | grep appbuilder
+== 2.14 Mitteilung über ein Update, dort „Aktualisieren“ (gleich nach 2.13)
+root? wieder offen OK :: ulaunch stop km-code-craft.appbuilder; sh /data/ultar/entwickler-heim/store/geraet-store.sh offen km-code-craft.appbuilder
+# Der Hintergrunddienst sieht nach, sobald sich die Einstellung ändert, frühestens 90 s nach seinem Start.
+root usettings set updates.notify false; sleep 3; usettings set updates.notify true
+root? appbuilder@0.9.0 :: for i in $(seq 100); do [ -s /data/ultar/appdata/store/updates-notified ] && break; sleep 2; done; cat /data/ultar/appdata/store/updates-notified
+# Das Banner steht nur wenige Sekunden; die Liste hinter der Uhr behält die Mitteilung.
+tippe 0.967 0.975
+warte App-Updates verfügbar
+da Deine Daten in den Apps bleiben erhalten
+foto liste
+klick =Aktualisieren
+root? km-code-craft.appbuilder 0\.9\.0 :: for i in $(seq 60); do sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep -q "appbuilder 0.9" && break; sleep 2; done; sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep appbuilder
+warte Apps aktualisiert
+foto danach
+taste esc
+== 2.6a Kein Platz: vor dem Laden gefragt, freigegeben, eingebaut (dazu 2.6b)
+# In QEMU nur mit einer kleinen Platte: „voll“ schreibt sie wirklich voll, also auch die des Rechners darunter.
+root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; ! grep -q QEMU /proc/ultar/geraet || [ "$f" -lt 16000 ]
+root ulaunch uninstall sheet; true
+root? voll, .* OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh voll
+app store store://app/sheet
+warte KM Code Craft :: 40
+klick =Installieren
+warte Nicht genug Platz :: 60
+da Temporäre Dateien
+da Nötig
+foto kein-platz
 lies
+klick =Platz freigeben und fortfahren
+warte Verwalter-Berechtigung :: 90
+kennwort
+warte =Öffnen :: 120
+foto eingebaut
+root? sheet 0 :: sh /data/ultar/entwickler-heim/store/geraet-store.sh apps | grep sheet
+== leer Füllung immer wegnehmen, auch nach einem Abbruch
+root? leer OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh leer
+root ulaunch uninstall sheet; ulaunch uninstall km-code-craft.appbuilder; true
+== 9.11 WLAN-Code in den Einstellungen: fragt, das Kennwort steht verdeckt; „Abbrechen“ speichert nichts; Kamera ohne Kamera
+root ulaunch --lang de start settings 'settings://wifi/join?ssid=Pruefnetz&security=wpa2&password=pruefwort1&hidden=0'
+warte Der Code nennt das Netz :: 25
+da Pruefnetz
+fehlt pruefwort1
+foto frage
+klick =Abbrechen
+weg Der Code nennt das Netz
+root? kein Pruefnetz :: grep -rqs Pruefnetz /data/ultar/net /data/ultar/settings && echo Pruefnetz gespeichert || echo kein Pruefnetz
+neu
+app camera
+pause 5
+# (beim ersten Mal fragt das System nach dem Recht)
+wenn die Kamera verwenden lassen :: klick =Immer erlauben
+warte Keine Kamera :: 30
+da Erneut versuchen
+foto kamera

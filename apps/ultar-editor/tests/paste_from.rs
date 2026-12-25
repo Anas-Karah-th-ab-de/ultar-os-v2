@@ -214,8 +214,14 @@ fn the_menu_opens_and_is_used_from_the_keyboard() {
     press(&mut e, Key::F(10), true);
     press(&mut e, Key::Enter, false);
     assert!(e.ui.menu_owner().is_none());
-    assert!(e.take_out().contains(&Out::Paste), "the first item that is on");
-    assert_eq!(e.doc.buffer.text, "", "Enter was the menu's, not a new line");
+    assert!(
+        e.take_out().contains(&Out::Paste),
+        "the first item that is on"
+    );
+    assert_eq!(
+        e.doc.buffer.text, "",
+        "Enter was the menu's, not a new line"
+    );
     press(&mut e, Key::Char('x'), false);
     assert!(e.doc.dirty(), "the text has the keys again");
 }

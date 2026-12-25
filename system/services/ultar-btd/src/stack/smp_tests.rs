@@ -165,7 +165,10 @@ fn identity(on_air: Addr, says: Addr, early: usize) -> Keys {
         outs.extend(a.smp.pdu(m, false));
     }
     if early == messages.len() {
-        assert!(outs.is_empty(), "nothing counts before the link is encrypted");
+        assert!(
+            outs.is_empty(),
+            "nothing counts before the link is encrypted"
+        );
         outs.extend(a.smp.encrypted(true));
     }
     match outs.as_slice() {

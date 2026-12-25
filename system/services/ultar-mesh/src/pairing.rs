@@ -55,8 +55,11 @@ impl Node {
             .into_iter()
             .collect();
         effects.extend(self.bind_frame(peer));
+        // both sides are paired now, whatever a greeting on its way still says
+        effects.push(Effect::Send(peer.to_owned(), self.hello(peer)));
         // the channel the code vouched for is signed as well (6.3b)
         let hash = self.links.get_mut(peer).and_then(|l| {
+            l.parted = false;
             l.own_sign = crate::channel::OwnSign::Owed;
             l.hash
         });

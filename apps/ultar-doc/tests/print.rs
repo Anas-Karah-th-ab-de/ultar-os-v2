@@ -143,6 +143,23 @@ fn this_page_is_the_one_the_caret_is_on() {
     assert!(page.contains("line 80"), "page {first}: {page}");
 }
 
+/// The other commands may be taller than the window: then they scroll, and "Close" stays inside.
+#[test]
+fn the_other_commands_can_be_closed_in_every_window() {
+    let a = areas("print-more");
+    for size in [(390.0, 780.0), (360.0, 640.0), (640.0, 360.0)] {
+        for lang in [Lang::Ar, Lang::De, Lang::En] {
+            let mut app = app_with(&a, Doc::new(), lang, ThemeKind::Light, size);
+            press_cmd(&mut app, Cmd::More);
+            let close = button(&mut app, "doc.close");
+            app.ui.layout();
+            let r = app.ui.rect(close).unwrap();
+            let inside = r.y > 0.0 && r.y + r.h < size.1 - 24.0;
+            assert!(inside, "{size:?} {lang:?}: {r:?}");
+        }
+    }
+}
+
 #[test]
 fn a_phone_prints_from_the_menu_of_the_other_commands() {
     let a = areas("print-phone");
@@ -151,11 +168,6 @@ fn a_phone_prints_from_the_menu_of_the_other_commands() {
     let s = Arc::new(Service::default());
     app.set_printer(Some(s.clone())).unwrap();
     press_cmd(&mut app, Cmd::More);
-    // the menu is taller than the phone: its commands scroll, "Close" stays in reach
-    let close = button(&mut app, "doc.close");
-    app.ui.layout();
-    let r = app.ui.rect(close).unwrap();
-    assert!(r.y + r.h < size.1 - 24.0, "{r:?}");
     let print = button(&mut app, "print.open");
     app.ui.focus(print).unwrap();
     press(&mut app, Key::Enter);

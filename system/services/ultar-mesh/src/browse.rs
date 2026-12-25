@@ -24,29 +24,41 @@ pub const FETCH_WAIT: Duration = Duration::from_secs(30);
 /// Most fetches waiting at once.
 pub const MAX_FETCHES: usize = 16;
 
+/// A file this device asked `peer` for.
+#[derive(Clone, Debug)]
+pub(crate) struct Fetch {
+    peer: String,
+    /// The request's id, then that of the offer announced for it.
+    id: u64,
+    /// The compositor's token for the person's double click.
+    pub(crate) token: Option<u64>,
+    until: Instant,
+}
+
 /// Fetches this device asked for, and the offers announced for them.
 #[derive(Default)]
 pub struct Fetches {
-    asked: Vec<(String, u64, Instant)>,
-    announced: Vec<(String, u64, Instant)>,
+    asked: Vec<Fetch>,
+    announced: Vec<Fetch>,
 }
 
 impl Fetches {
-    fn keep(list: &mut Vec<(String, u64, Instant)>, now: Instant) {
-        list.retain(|(_, _, until)| *until > now);
+    fn keep(list: &mut Vec<Fetch>, now: Instant) {
+        list.retain(|f| f.until > now);
         while list.len() > MAX_FETCHES {
             list.remove(0);
         }
     }
 
-    /// Whether `peer`'s offer `offer` answers a fetch of this device (used once).
-    pub(crate) fn take_announced(&mut self, peer: &str, offer: u64, now: Instant) -> bool {
-        Self::keep(&mut self.announced, now);
-        let at = self
-            .announced
-            .iter()
-            .position(|(p, o, _)| p == peer && *o == offer);
-        at.map(|at| self.announced.remove(at)).is_some()
+    fn take(list: &mut Vec<Fetch>, peer: &str, id: u64, now: Instant) -> Option<Fetch> {
+        Self::keep(list, now);
+        let at = list.iter().position(|f| f.peer == peer && f.id == id)?;
+        Some(list.remove(at))
+    }
+
+    /// The fetch of this device that `peer`'s offer `offer` answers (used once).
+    pub(crate) fn take_announced(&mut self, peer: &str, offer: u64, now: Instant) -> Option<Fetch> {
+        Self::take(&mut self.announced, peer, offer, now)
     }
 }
 
@@ -86,17 +98,27 @@ impl Node {
         Some((id, vec![send(device, frame)]))
     }
 
-    /// Asks the paired, connected `device` for its shared file at `path`.
-    pub fn fetch(&mut self, device: &str, path: &[String], now: Instant) -> Option<Vec<Effect>> {
+    /// Asks the paired, connected `device` for its shared file at `path`; what opens it takes the
+    /// keyboard with the compositor's `token` for the person's press.
+    pub fn fetch(
+        &mut self,
+        device: &str,
+        path: &[String],
+        token: Option<u64>,
+        now: Instant,
+    ) -> Option<Vec<Effect>> {
         if !self.linked_paired(device) || path.is_empty() || !path_ok(path) {
             return None;
         }
         self.remote.last_id += 1;
         let id = self.remote.last_id;
         let fetches = &mut self.offers.fetches;
-        fetches
-            .asked
-            .push((device.to_owned(), id, now + FETCH_WAIT));
+        fetches.asked.push(Fetch {
+            peer: device.to_owned(),
+            id,
+            token,
+            until: now + FETCH_WAIT,
+        });
         Fetches::keep(&mut fetches.asked, now);
         let frame = Frame::Fetch {
             id,
@@ -166,16 +188,12 @@ impl Node {
             }
             Frame::Fetched { id, offer } => {
                 let fetches = &mut self.offers.fetches;
-                Fetches::keep(&mut fetches.asked, now);
-                let at = fetches
-                    .asked
-                    .iter()
-                    .position(|(p, i, _)| p == peer && *i == id);
-                if let Some(at) = at {
-                    fetches.asked.remove(at);
-                    fetches
-                        .announced
-                        .push((peer.to_owned(), offer, now + FETCH_WAIT));
+                if let Some(asked) = Fetches::take(&mut fetches.asked, peer, id, now) {
+                    fetches.announced.push(Fetch {
+                        id: offer,
+                        until: now + FETCH_WAIT,
+                        ..asked
+                    });
                     Fetches::keep(&mut fetches.announced, now);
                 }
                 Vec::new()
@@ -214,14 +232,19 @@ mod tests {
     fn an_announced_offer_is_taken_once() {
         let now = Instant::now();
         let mut f = Fetches::default();
-        f.announced.push(("dev".into(), 4, now + FETCH_WAIT));
-        assert!(!f.take_announced("other", 4, now));
-        assert!(f.take_announced("dev", 4, now));
-        assert!(!f.take_announced("dev", 4, now));
-        f.announced.push(("dev".into(), 5, now));
-        assert!(
-            !f.take_announced("dev", 5, now + Duration::from_secs(1)),
-            "too old"
-        );
+        let fetch = |id, until| Fetch {
+            peer: "dev".into(),
+            id,
+            token: Some(7),
+            until,
+        };
+        f.announced.push(fetch(4, now + FETCH_WAIT));
+        assert!(f.take_announced("other", 4, now).is_none());
+        let taken = f.take_announced("dev", 4, now);
+        assert_eq!(taken.and_then(|f| f.token), Some(7));
+        assert!(f.take_announced("dev", 4, now).is_none());
+        f.announced.push(fetch(5, now));
+        let later = now + Duration::from_secs(1);
+        assert!(f.take_announced("dev", 5, later).is_none(), "too old");
     }
 }

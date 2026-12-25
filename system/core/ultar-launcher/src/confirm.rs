@@ -205,7 +205,7 @@ pub fn ask(launcher: &Launcher, caller: &str, change: &Change) -> bool {
 }
 
 /// Gives the place back when the change is answered (or its thread never ran).
-struct Place(&'static AtomicUsize);
+pub(crate) struct Place(&'static AtomicUsize);
 
 impl Drop for Place {
     fn drop(&mut self) {
@@ -214,11 +214,13 @@ impl Drop for Place {
 }
 
 /// Runs `work` for `request` on a thread of its own – it waits for the person. `waiting` counts
-/// the requests of a kind that do; above `most` one is answered `Busy`.
+/// the requests of a kind that do; above `most` one is answered `Busy`. `work` has the place of
+/// its request: given back before the answer goes out, the next question of the same caller
+/// never finds it still taken.
 pub(crate) fn beside(
     request: IncomingRequest,
     (waiting, most): (&'static AtomicUsize, usize),
-    work: impl FnOnce(IncomingRequest) + Send + 'static,
+    work: impl FnOnce(IncomingRequest, Place) + Send + 'static,
 ) {
     if waiting.fetch_add(1, Ordering::SeqCst) >= most {
         waiting.fetch_sub(1, Ordering::SeqCst);
@@ -226,10 +228,7 @@ pub(crate) fn beside(
         return;
     }
     let place = Place(waiting);
-    let work = move || {
-        let _place = place;
-        work(request);
-    };
+    let work = move || work(request, place);
     // no thread: the request and the place are dropped with the work (answer: no reply)
     let _ = std::thread::Builder::new()
         .name("ultar-launcher-confirm".into())
@@ -240,7 +239,7 @@ pub(crate) fn beside(
 /// of its own, asking first where [`Change`] says so.
 pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
-    beside(request, (&WAITING, MAX_WAITING), move |request| {
+    beside(request, (&WAITING, MAX_WAITING), move |request, _place| {
         let caller = request.caller().to_owned();
         let asking = |change: &Change| ask(&launcher, &caller, change);
         let _ = match request.method() {

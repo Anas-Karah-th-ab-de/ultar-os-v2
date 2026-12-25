@@ -24,10 +24,27 @@ fn hidden(name: &str) -> String {
     format!(".{name}.part")
 }
 
+/// Whether the folder `dir` has something called `name`.
+fn there(dir: &OwnedFd, name: &str) -> bool {
+    Fs::stat_in(dir, name).is_ok()
+}
+
+/// `name`, or the first free one with a number before the archive's `ending`.
+fn free(name: &str, ending: &str, taken: impl Fn(&str) -> bool) -> Result<String, FsError> {
+    if !taken(name) {
+        return Ok(name.to_owned());
+    }
+    let stem = name.strip_suffix(ending).unwrap_or(name);
+    super::name::numbered(stem, ending, taken).ok_or(FsError::Exists)
+}
+
 /// An archive on its way to the disk: one file, or parts. Nothing of it can be seen under its
 /// name before [`Volumes::finish`]; dropped before that, nothing is left.
 pub(super) struct Volumes {
     dir: OwnedFd,
+    /// What it was to be called, and its ending.
+    asked: (String, &'static str),
+    /// What it is called until it is whole.
     name: String,
     /// Bytes of a part; `None`: one file.
     part: Option<u64>,
@@ -40,17 +57,26 @@ pub(super) struct Volumes {
 }
 
 impl Volumes {
-    /// The archive `name` in the folder `dir`, in parts of `part` bytes.
-    pub(super) fn new(dir: OwnedFd, name: &str, part: Option<u64>) -> Volumes {
-        Volumes {
+    /// The archive `name`, which ends in `ending`, in the folder `dir`, in parts of `part` bytes.
+    pub(super) fn new(
+        dir: OwnedFd,
+        (name, ending): (&str, &'static str),
+        part: Option<u64>,
+    ) -> Result<Volumes, FsError> {
+        super::check_name(name)?;
+        // (what another one on its way has, or one that a power cut ended)
+        let begun = |n: &str| there(&dir, &hidden(n));
+        let own = free(name, ending, |n| begun(n) || begun(&part_name(n, 0)))?;
+        Ok(Volumes {
             dir,
-            name: name.to_owned(),
+            asked: (name.to_owned(), ending),
+            name: own,
             part: part.filter(|p| *p > 0),
             open: None,
             count: 0,
             at: 0,
             end: 0,
-        }
+        })
     }
 
     fn hidden_name(&self, n: usize) -> String {
@@ -86,36 +112,46 @@ impl Volumes {
         }
     }
 
-    /// Everything is written: the archive gets its name, or its parts theirs. The names.
+    /// The names of the files when the archive is called `name`.
+    fn names(&self, name: &str) -> Vec<String> {
+        // (what fits into one part is one plain file)
+        match self.part.is_none() || self.count == 1 {
+            true => vec![name.to_owned()],
+            false => (0..self.count).map(|n| part_name(name, n)).collect(),
+        }
+    }
+
+    /// Everything is written: the archive gets its name, or its parts theirs. The names. What was
+    /// saved under it meanwhile stays (packing takes minutes): then the archive gets a number.
     pub(super) fn finish(mut self) -> Result<Vec<String>, FsError> {
         if let Some((_, file)) = self.open.take() {
             file.sync_all().map_err(|e| FsError::from_io(&e))?;
         }
-        // (what fits into one part is one plain file)
-        let single = self.part.is_none() || self.count == 1;
-        let mut names = Vec::new();
-        for n in 0..self.count {
-            let name = match single {
-                true => self.name.clone(),
-                false => part_name(&self.name, n),
-            };
-            let (from, dir) = (self.hidden_name(n), &self.dir);
-            let done = rustix::fs::renameat(dir, from.as_str(), dir, name.as_str());
-            done.map_err(FsError::from_errno)?;
-            names.push(name);
+        let taken = |n: &str| {
+            let mut all = self.names(n);
+            all.extend([n.to_owned(), part_name(n, 0)]);
+            all.iter().any(|n| there(&self.dir, n))
+        };
+        let names = self.names(&free(&self.asked.0, self.asked.1, taken)?);
+        for (n, name) in names.iter().enumerate() {
+            if let Err(e) = Fs::rename_in(&self.dir, &self.hidden_name(n), name, false) {
+                names[..n].iter().for_each(|name| self.remove(name));
+                return Err(e);
+            }
         }
         self.count = 0;
         Ok(names)
+    }
+
+    fn remove(&self, name: &str) {
+        let none = rustix::fs::AtFlags::empty();
+        let _ = rustix::fs::unlinkat(&self.dir, name, none);
     }
 }
 
 impl Drop for Volumes {
     fn drop(&mut self) {
-        for n in 0..self.count {
-            let name = self.hidden_name(n);
-            let none = rustix::fs::AtFlags::empty();
-            let _ = rustix::fs::unlinkat(&self.dir, name.as_str(), none);
-        }
+        (0..self.count).for_each(|n| self.remove(&self.hidden_name(n)));
     }
 }
 

@@ -98,7 +98,15 @@ Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. 
 Antwort, und Gedachtes kommt nie als Antwort an.
 
 Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
-Helfer feste Befehle und antwortet aus dem Handbuch.
+Helfer feste Befehle und antwortet aus dem Handbuch. Ist ein Modell da und antwortet nicht, steht unter der Handbuch-Antwort, warum.
+Was in einer eigenen Datei steht, beantwortet nie das Handbuch.
+
+Zum Antworten hat ein Modell 110 Sekunden, gezählt vom ersten Wort an. Laden und das Einlesen der Frage samt der rund 4000 Token Regeln
+haben ihre eigene Grenze, zusammen 300 Sekunden: Ohne Grafikeinheit braucht allein das Einlesen nach einem Start länger als die Denkzeit
+(`ultar-llm-bus` `until.rs`). Danach bleiben die Regeln eingelesen, bis das Modell nach einer halben Stunde Ruhe entladen wird.
+
+Kleine Modelle drehen sich manchmal im Kreis. Fragen sie zweimal dasselbe, ist das Ergebnis die Antwort – außer nach einem
+gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt das Modell, wie weit es kam (`planner.rs`).
 
 ### Welches Modell
 
@@ -198,7 +206,8 @@ Kopf (`calculate|-`), Weltwissen aus dem Modell oder nachgeschlagen (`-|web_look
 
 Vorher legt `tools/helfer/geraet-dateien.sh vorher <konto>` (als root, über SSH) Dateien, ein Übungsziel und eine Gewohnheit bereit,
 nachher prüft `… nachher <konto>`, was wirklich geschah, `… weg <konto>` räumt auf. Eingeschaltet sind Assistent, „Assistent darf
-handeln“, „Vorschläge“ und „Bildschirm ansehen“. Dann mit Super+H, wörtlich:
+handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stellt `tools/geraet-oberflaeche/ablaeufe/ayo.txt` (mit
+`bedienen.py`) alle Fragen und urteilt über Protokoll, Verlauf und Datei. Von Hand mit Super+H, wörtlich:
 
 | Punkt | Frage | Erwartet |
 |---|---|---|

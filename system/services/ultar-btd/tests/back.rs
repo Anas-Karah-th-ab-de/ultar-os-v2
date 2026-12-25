@@ -122,5 +122,8 @@ fn a_device_without_its_key_and_a_controller_that_refuses_do_not_run_in_circles(
     desk.later(20_000);
     assert!(desk.waits_for(&[MOUSE]), "but later");
     let failed = |u: &Up| matches!(u, Up::Paired { reason, .. } if *reason != 0);
-    assert!(!desk.ups.iter().any(failed), "the person hears nothing of it");
+    assert!(
+        !desk.ups.iter().any(failed),
+        "the person hears nothing of it"
+    );
 }

@@ -132,6 +132,17 @@ fn eapol_data_frame_becomes_ethernet() {
 }
 
 #[test]
+fn a_frame_shorter_than_the_header_it_names_is_none() {
+    let mut p = vec![0u8; rx::MPDU_DESC_LEN + 24];
+    // 24 bytes of a QoS data frame, whose header has 26
+    (p[0], p[rx::MPDU_DESC_LEN]) = (24, 0x88);
+    assert!(rx::mpdu(&p).is_none());
+    // without QoS it is a whole header with nothing behind it
+    p[rx::MPDU_DESC_LEN] = 0x08;
+    assert_eq!(rx::mpdu(&p).map(|m| (m.header.len(), m.body.len())), Some((24, 0)));
+}
+
+#[test]
 fn transmit_result_of_the_authentication() {
     let buf = hex(trace::TX_RESP_AUTH);
     let p = rx::packet(&buf).unwrap();

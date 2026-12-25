@@ -21,19 +21,24 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Dienst | `system/services/ultar-mesh`, Vertrag `mesh.*` am Systembus |
 | Kanal | Noise XX mit X25519, ChaCha20-Poly1305 und BLAKE2s; beide Seiten beweisen ihren Schlüssel |
 | Kopplung | Code über SPAKE2, auch als QR-Code; fünf Versuche, fünf Minuten |
-| Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist |
-| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter |
+| Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist. Der Rundruf geht in jedes Netz, in dem das Gerät ist, nicht nur in das mit dem Weg ins Internet |
+| Name | der Gerätename aus den Einstellungen (`sharing.device_name`); wird er geändert, erfahren es die verbundenen Geräte sofort |
+| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter. Ob es erreicht wird und warum ein gekoppeltes Gerät abgewiesen ist, sagt der Verbund am Bus (`mesh.relay`) und zeigt Einstellungen › Verbund |
 | Identität | Verbundschlüssel an den Geräteschlüssel gebunden; die Beglaubigung gilt 90 Tage und erneuert sich von selbst, eine Kopie auf einem fremden Rechner wird abgewiesen |
 | Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
+
+| Kopplung aufheben | jedes Gerät sagt bei der Begrüßung, ob es mit dem anderen gekoppelt ist (`paired`). Hebt die Person sie auf, zeigt das andere Gerät „Abgewiesen“ mit dem Grund und „Erneut koppeln“, auch wenn es erst später wieder da ist; bis dahin geht nichts mehr hin und her |
 
 ## Was zwischen den Geräten geht
 
 | Funktion | Verhalten |
 |---|---|
+| Datei senden | „Senden an“ in „Dateien“ und auf dem Schreibtisch; ein Gerät, das gerade weg ist, steht ausgegraut da |
+| Dateisystem des anderen | was die Person dort „Freigeben für“ dieses Gerät gestellt hat, nur lesend, unter dem Namen des Geräts in der Seitenleiste. Ein Doppelklick holt die Datei in die Downloads und öffnet sie in ihrer App |
 | Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt |
 | Zwischenablage | erscheint auf dem anderen Gerät mit Herkunft und verschwindet nach zwei Minuten |
-| Fernansicht | ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an. Endet der Betrachter ohne ein Wort (Absturz), endet die Sitzung auch drüben: Er hält auf dem Bus das Thema `mesh.viewing`, und das geht mit seiner Verbindung |
+| Fernansicht | erlaubt der Schalter „Dieses Gerät steuern“, gefragt wird trotzdem jedes Mal; ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an. Höchstens acht Rechtecke sind unbestätigt unterwegs; solange die Leitung etwas annimmt, folgt der Rest im vollen Takt (30 Blicke je Sekunde), erst wenn sie nichts nimmt, wartet die Quelle länger. Endet der Betrachter ohne ein Wort (Absturz), endet die Sitzung auch drüben: Er hält auf dem Bus das Thema `mesh.viewing`, und das geht mit seiner Verbindung |
 | Anrufe | Sprache als Opus (rund 32 kbit/s). Ein Videoanruf am anderen Gerät schaltet die Kamera des Telefons nicht ein |
 
 ## Belegt und offen

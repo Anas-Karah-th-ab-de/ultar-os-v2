@@ -11,12 +11,14 @@ mod jobs;
 use device::{call, pair, Device, Setup};
 use std::os::fd::AsFd;
 use ultar_bus::messages::launcher::{
-    FileOffer, FileOfferArm, FileTicket, OpeningWaits, TakeOpening,
+    FileOffer, FileOfferArm, FileTicket, OpeningWaits, ShareAdd, TakeOpening,
 };
 use ultar_bus::messages::mesh::{
     Activity, HandoffIncoming, HandoffProgress, HandoffSend, HandoffTargets, OfferState, SendFile,
     SendOutcome, SetActivity, Stage,
 };
+use ultar_bus::messages::mesh_browse::{PeerBrowse, PeerFetch};
+use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::TypedSubscription;
 use ultar_svckit::testkit::{free_port, wait_until, WAIT};
 
@@ -223,4 +225,44 @@ fn what_is_handed_over_opens_also_in_an_app_that_runs_there_already() {
     let taken = call(&b.browser, &TakeOpening {}).unwrap();
     assert_eq!(taken.uri.as_deref(), Some(page));
     assert_eq!(ends(&progress), OfferState::Opened);
+}
+
+/// A file of the other device, double-clicked in Files: it is fetched and opens in its app, and
+/// what no app opens is shown in Files. Before, a second window of Files came up behind the first
+/// one for every file (two installed devices, 25.12.2026).
+#[test]
+fn a_file_of_the_other_device_opens_in_its_app() {
+    let (a, b, desk) = two("holen");
+    std::fs::create_dir(b.dir.join("areas/documents/Reise")).unwrap();
+    b.write("documents/Reise/plan.txt", b"Zug um 7 Uhr\n");
+    b.write("documents/Reise/karte.bin", b"\x00\x01");
+    let lap = b.peer(|p| p.paired).id;
+    let share = ShareAdd {
+        place: "files://documents/Reise".into(),
+        target: format!("mesh:{lap}"),
+    };
+    call(&b.files, &share).unwrap();
+    let came = a.shell.subscribe::<FileReceived>().unwrap();
+    for (name, bytes, app) in [
+        ("plan.txt", &b"Zug um 7 Uhr\n"[..], "editor"),
+        ("karte.bin", &b"\x00\x01"[..], "files"),
+    ] {
+        let ask = PeerFetch {
+            device: desk.clone(),
+            path: vec!["Reise".into(), name.into()],
+            activation_token: None,
+        };
+        assert!(call(&a.files, &ask).unwrap().asked);
+        assert_eq!(a.opened(app), format!("files://downloads/{name}"));
+        arrives(&a, name, bytes);
+        // the notice with "Open" only for what no app opened
+        let said = came.recv_timeout(std::time::Duration::from_millis(500));
+        assert_eq!(said.is_ok(), app == "files", "{name}");
+    }
+    let look = PeerBrowse {
+        device: desk,
+        path: vec!["Reise".into()],
+    };
+    let shown = call(&a.files, &look).unwrap();
+    assert!(shown.ok && shown.listing.items.len() == 2, "{shown:?}");
 }

@@ -66,6 +66,19 @@ impl Ui {
         true
     }
 
+    /// After a layout for a lower surface (the keyboard on the screen took its room): the field
+    /// the person types into is scrolled back into view.
+    pub(crate) fn keep_typing_in_view(&mut self) {
+        if !std::mem::take(&mut self.dirty.lower) {
+            return;
+        }
+        let field = self.input.focus;
+        let field = field.filter(|id| matches!(self.widget(*id), Some(Widget::TextField(_))));
+        if let Some(id) = field {
+            self.reveal(id, &mut Vec::new());
+        }
+    }
+
     /// Scrolls the containers above `id` so that it is visible, the innermost first.
     pub(crate) fn reveal(&mut self, id: NodeId, out: &mut Vec<Action>) {
         if let Some(rect) = self.rect(id) {

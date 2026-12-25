@@ -62,6 +62,21 @@ fn user() -> UserInfo {
     }
 }
 
+/// Found in the VM before the device run of 25 December 2026: "Benachrichtigun|gen", broken in
+/// the middle of the word because the switch and the button took the rest of the line.
+#[test]
+fn the_heading_of_the_notifications_is_one_line_in_german() {
+    let mut h = Harness::new(Lang::De, ThemeKind::Dark);
+    h.shell.d.open = Open::Calendar;
+    h.apply(Outcome::surfaces());
+    let popup = h.popup.as_mut().unwrap();
+    let size = popup.size;
+    let (_, drawn) = audit::record(|| render(&mut popup.view, size));
+    let heading = |t: &&audit::DrawnText| t.text == "Benachrichtigungen";
+    let heading = drawn.texts.iter().find(heading).unwrap();
+    assert_eq!(heading.lines.len(), 1, "{heading:?}");
+}
+
 fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     let cases: [(&str, Open); 16] = [
         ("desktop", Open::None),
@@ -379,4 +394,27 @@ fn the_audit_records_the_texts_of_the_bar() {
     );
     let (_, drawn) = audit::record(|| render(&mut h.bar, Size::new(SCREEN.w, 56.0)));
     assert!(!drawn.texts.is_empty());
+}
+
+/// VM, 25.12.2026: the German heading over the notifications read "Benachrichtigun-gen", broken
+/// inside the word, because its line held both controls besides.
+#[test]
+fn the_heading_of_the_notifications_is_one_line() {
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let d = board_desktop(lang, ThemeKind::Dark);
+        let mut h = Harness::shaped(d, lang, ThemeKind::Dark, Shape::default(), SCREEN);
+        board_notes(&mut h.shell.d, lang);
+        h.shell.d.open = Open::Calendar;
+        h.apply(Outcome::surfaces());
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        let title = tr.t("desk.cal.notes");
+        let sheet = h.popup.as_mut().expect("the sheet");
+        let (_, drawn) = audit::record(|| render(&mut sheet.view, sheet.size));
+        let heading = drawn
+            .texts
+            .iter()
+            .find(|t| t.text == title)
+            .expect("the heading");
+        assert_eq!(heading.lines.len(), 1, "{lang:?}: {:?}", heading.lines);
+    }
 }

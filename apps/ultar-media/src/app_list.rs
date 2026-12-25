@@ -173,6 +173,14 @@ impl MediaApp {
         self.rebuild()
     }
 
+    /// What is typed of the name so far stays when the window is built anew.
+    pub(crate) fn keep_name(&mut self) {
+        let typed = self.nodes.name_field.and_then(|f| self.ui.text(f).ok());
+        if let (Some(name), Some(typed)) = (&mut self.listing.naming, typed) {
+            typed.clone_into(name);
+        }
+    }
+
     /// The question for the name of the list to save.
     pub(crate) fn name_dialog(&mut self) -> Result<(), UiError> {
         if self.asking.failed {

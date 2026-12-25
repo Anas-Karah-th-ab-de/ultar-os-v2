@@ -4,7 +4,7 @@ use common::net::{addr, dev, dir, has, jobs_dir, linked, pair, paired, until};
 use std::net::SocketAddr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::{Activity, DeviceKind, OfferState, Right, SendOutcome};
+use ultar_bus::messages::mesh::{Activity, Capability, DeviceKind, OfferState, Right, SendOutcome};
 use ultar_mesh::compute::{Job, LOCAL};
 use ultar_mesh::net::{Net, NetEvent, ANNOUNCE_EVERY};
 use ultar_mesh::node::Effect;
@@ -88,6 +88,9 @@ fn pairing_survives_a_restart_and_a_switched_off_device_is_unreachable() {
             .iter()
             .all(|p| p.paired && !p.reachable)
     });
+    // Files greys out a device that keeps files and is away: it must still be said to keep them.
+    let away = phone.rt.node.state().peers.remove(0);
+    assert!(away.capabilities.contains(&Capability::Files), "{away:?}");
     // The computer starts again with the same key and the same trust file: no code needed.
     let keys = pc.keys.clone();
     drop(pc);

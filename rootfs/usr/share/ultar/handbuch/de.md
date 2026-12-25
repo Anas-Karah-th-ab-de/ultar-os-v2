@@ -308,7 +308,7 @@ Excel-Dateien: Enthält eine Datei Diagramme, Bilder, Kommentare, verbundene Zel
 Bekannte Grenze: Nicht jede Funktion von Excel ist da; eine unbekannte zeigt #NAME?, die Formel selbst bleibt beim Speichern erhalten.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
+<!-- such: pdf, pdf lesen, pdf öffnen, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
@@ -333,7 +333,7 @@ Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: ein Zeitstempel für die Signatur, sobald ein Anbieter eingetragen ist.
+Zeitstempel: Damit später feststeht, wann du signiert hast, trag unter Einstellungen › Datenschutz und Sicherheit › „Zeitstempel für digitale Signaturen“ die Adresse eines Anbieters ein (https://… oder http://…). Er bekommt nur eine Prüfsumme der Signatur, nie das Dokument. Voreingestellt ist keiner; der Leser sagt nach jedem Signieren, ob ein Zeitstempel dabei ist und von wem. Weist sich der Anbieter plötzlich anders aus, signiert er ohne; stimmt die Änderung, trag die Adresse neu ein.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->
