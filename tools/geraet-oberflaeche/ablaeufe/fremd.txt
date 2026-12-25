@@ -8,6 +8,9 @@ lege foreign/geraet-bausteine.sh foreign/geraet-einbau.sh foreign/geraet-fremd.s
 root! cp /data/ultar/entwickler-heim/pr-fremd/geraet-*.sh /data/geraet-fremd/
 == angebot was der Store anbietet
 root? GERAET-BAUSTEINE: ANGEBOT OK :: sh /data/geraet-fremd/geraet-bausteine.sh
+== zeit Was Anlegen, Schreiben und Schließen einer kleinen Datei kostet (je 2000 Dateien)
+# Der Kern bringt jede Datei beim Schließen auf die Platte. In der Probe-VM 15 ms je Datei (Paket f4ae4f4, G1 ausgelastet); am Gerät zählt die NVMe.
+root? GERAET-EINBAU: ZEITEN OK :: sh /data/geraet-fremd/geraet-einbau.sh zeit
 == 2.21a Baustein „Linux-Programme“ aus dem Store einbauen (253 MiB aus dem Netz)
 # Bei langsamer Leitung vorher das Archiv nach /data/ultar/entwickler-heim/baustein legen: Der Store nimmt eine Datei in Downloads, deren Name,
 # Größe und Prüfsumme stimmen, statt sie zu laden; alles andere bleibt gleich (Prüfung, Kennwort, Auspacken durch das System).
