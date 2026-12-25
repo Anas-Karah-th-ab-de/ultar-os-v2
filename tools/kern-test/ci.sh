@@ -123,7 +123,8 @@
 #   5r. fork without a copy at once (fork-kopie.sh, FORK-KOPIE: ALLES OK; OFFEN-PLAN 3.16): forktest with and without
 #       KPTI, the time of a fork of 500 MiB,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
-#      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
+#      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB; the shares of the
+#      groups also with one processor.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK); in
 #      /proc/ultar/rechte no root process but the test and init (plan 5.6),
 #   7d. the desktop session starts locked and unlocks with a typed password (desktop-e2e.sh,
@@ -746,10 +747,12 @@ fi
 # fork shares its pages and copies them at the first write, with and without KPTI (forktest, OFFEN-PLAN 3.16)
 IMG=out/ultar-kern-esp.img bash tools/kern-test/fork-kopie.sh | brief || gate_failed
 # Resource groups: the test brings the machine to its memory limits on purpose, so it gets its own boots
-# (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log).
-for mem in ${GRENZ_MEM:-512 2048}; do
-  GLOG="${GRENZ_LOG:+$GRENZ_LOG-$mem.log}"; GLOG="${GLOG:-$(mktemp)}"
-  SMP="${SMP:-2}" MEM=$mem WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/grenztest" > "$GLOG" 2>&1 || true
+# (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log). The last one: only the part `anteile`,
+# with one processor, where the order of the groups alone decides who runs (OFFEN-PLAN 7.7).
+for mem in ${GRENZ_MEM:-512 2048} 1024/1; do
+  GLOG="${GRENZ_LOG:+$GRENZ_LOG-${mem/\//-}.log}"; GLOG="${GLOG:-$(mktemp)}"
+  n=${SMP:-2} part=; [ "$mem" = "${mem%/1}" ] || { n=1; part=" anteile"; }
+  SMP=$n MEM=${mem%/1} WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/grenztest$part" > "$GLOG" 2>&1 || true
   if grep -q "GRENZTEST: ALLES OK" "$GLOG" && ! grep -qiE "kernel panic|PANIK" "$GLOG"; then
     echo "ok    GRENZTEST: ALLES OK ($mem MiB, $(grep -c '^ok ' "$GLOG") checks)"
   else
