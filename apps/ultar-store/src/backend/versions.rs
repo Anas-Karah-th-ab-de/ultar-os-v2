@@ -6,6 +6,7 @@ use super::{bus_error, SystemBackend, UNINSTALL_TIMEOUT};
 use crate::action::StoreEvent;
 use crate::error::{BackendError, StoreError};
 use crate::versions::{AppHistory, HistoryLine, VersionEvent};
+use std::collections::BTreeMap;
 use ultar_bus::messages::launcher::{self, HistoryKind};
 
 /// The launcher's history in the Store's words.
@@ -31,6 +32,17 @@ pub fn history_of(app: &str, reply: launcher::HistoryReply) -> AppHistory {
 }
 
 impl SystemBackend {
+    /// The version each of `apps` was taken back from, where that happened last.
+    pub(super) fn held_back(&self, apps: &[launcher::AppStatus]) -> BTreeMap<String, String> {
+        let left = |a: &launcher::AppStatus| {
+            let app = a.app.clone();
+            let reply = self.call(&launcher::History { app }).ok()?;
+            let from = history_of(&a.app, reply).held()?.to_owned();
+            Some((a.app.clone(), from))
+        };
+        apps.iter().filter_map(left).collect()
+    }
+
     /// `launcher.history`: an unreachable launcher shows no versions (no list from before
     /// stands in for it).
     pub(super) fn run_history(&self, app: String, send: &mut dyn FnMut(StoreEvent)) {

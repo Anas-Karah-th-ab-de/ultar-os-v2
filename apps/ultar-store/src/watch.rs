@@ -6,7 +6,8 @@
 //! notification service).
 //!
 //! * an update is **pending** when the catalogue offers a newer version of an installed app
-//!   and this source can deliver the package;
+//!   and this source can deliver the package; for an app the person took back to the version
+//!   before, only one newer than the version they left (OFFEN-PLAN 2.13);
 //! * with `updates.auto_apps` on, inside the install window and on an allowed connection,
 //!   pending updates are installed – except for apps that **run right now** (nobody's work
 //!   is interrupted; they follow when the app was closed);
@@ -145,6 +146,11 @@ pub trait Desk {
     fn apps(&self) -> Option<Apps>;
     /// Shows `note`; false when it could not be posted (it is tried again next time).
     fn tell(&self, note: Note) -> bool;
+    /// The version `app` was taken back from by the person, while that is the last thing that
+    /// happened to it (`launcher.history`).
+    fn held(&self, _app: &str) -> Option<String> {
+        None
+    }
 }
 
 /// What one look did.
@@ -197,6 +203,15 @@ impl Watcher {
         }
     }
 
+    /// The updates that wait now, without what the person went back from.
+    fn waiting(&mut self, desk: &dyn Desk) -> Vec<Pending> {
+        self.store.page.held.clear();
+        let offered = pending(&self.store);
+        let left = |p: &Pending| Some((p.id.clone(), desk.held(&p.id)?));
+        self.store.page.held = offered.iter().filter_map(left).collect();
+        pending(&self.store)
+    }
+
     fn install(&mut self, backend: &dyn Backend, app: &str) -> bool {
         let Some(path) = self.store.package_path(app) else {
             return false;
@@ -237,7 +252,7 @@ impl Watcher {
             return Looked::default();
         }
         self.store.installed = apps.installed.clone();
-        let before = pending(&self.store);
+        let before = self.waiting(desk);
         let round = Round {
             pending: &before,
             running: &apps.running,
@@ -260,7 +275,7 @@ impl Watcher {
                 desk.tell(Note::Updated(updated.len()));
             }
         }
-        let remaining = pending(&self.store);
+        let remaining = self.waiting(desk);
         let count = announce(&remaining, &self.notified, settings.notify, apps.store_open);
         if count > 0 && desk.tell(Note::Available(count)) {
             self.notified = stamp(&remaining);
@@ -292,7 +307,8 @@ impl Watcher {
             return Looked::default();
         };
         self.store.installed = apps.installed;
-        let wanted: Vec<String> = pending(&self.store)
+        let waiting = self.waiting(desk);
+        let wanted: Vec<String> = waiting
             .into_iter()
             .filter(|p| !self.store.is_component(&p.id))
             .map(|p| p.id)
@@ -309,7 +325,7 @@ impl Watcher {
         if !updated.is_empty() {
             desk.tell(Note::Updated(updated.len()));
         }
-        let remaining = pending(&self.store);
+        let remaining = self.waiting(desk);
         // what is left is news again (the person pressed the button for all of it)
         self.notified.clear();
         if !remaining.is_empty() && desk.tell(Note::Available(remaining.len())) {

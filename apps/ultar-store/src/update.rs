@@ -310,6 +310,10 @@ impl Store {
     pub fn event(&mut self, ev: StoreEvent) -> Vec<Command> {
         match ev {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
+            StoreEvent::Held(held) => {
+                self.page.held = held;
+                Vec::new()
+            }
             StoreEvent::Installed(list) => {
                 self.installed = list;
                 Vec::new()

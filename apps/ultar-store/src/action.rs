@@ -227,6 +227,8 @@ pub enum Command {
 pub enum StoreEvent {
     /// The catalogue load finished.
     CatalogLoaded(Result<LoadedCatalog, StoreError>),
+    /// The apps the person took back, with the version they left (before `Installed`).
+    Held(std::collections::BTreeMap<String, String>),
     /// The installed apps, fresh from the launcher.
     Installed(Vec<InstalledApp>),
     /// What the service `foreign` says about the Linux area (`None`: not reached).

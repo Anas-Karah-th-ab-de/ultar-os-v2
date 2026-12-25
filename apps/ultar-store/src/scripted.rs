@@ -232,6 +232,12 @@ impl Backend for ScriptedBackend {
                 if let Some(area) = snap.runtime {
                     send(StoreEvent::Runtime(area));
                 }
+                send(StoreEvent::Held(self.edit(|s| {
+                    let left = |(app, h): (&String, &AppHistory)| {
+                        Some((app.clone(), h.held()?.to_owned()))
+                    };
+                    s.histories.iter().filter_map(left).collect()
+                })));
                 send(StoreEvent::Installed(snap.installed));
             }
             Command::InstallComponent { app, .. } => {

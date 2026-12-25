@@ -42,6 +42,8 @@ struct FakeDesk<'a> {
     store_open: bool,
     told: RefCell<Vec<Note>>,
     post_fails: bool,
+    /// The app the person took back, and the version they left.
+    left: Option<(&'static str, &'static str)>,
 }
 
 impl<'a> FakeDesk<'a> {
@@ -53,6 +55,7 @@ impl<'a> FakeDesk<'a> {
             store_open: false,
             told: RefCell::new(Vec::new()),
             post_fails: false,
+            left: None,
         }
     }
 
@@ -95,6 +98,11 @@ impl Desk for FakeDesk<'_> {
         self.told.borrow_mut().push(note);
         true
     }
+
+    fn held(&self, app: &str) -> Option<String> {
+        let left = self.left.filter(|(id, _)| *id == app);
+        left.map(|(_, version)| version.to_owned())
+    }
 }
 
 fn manual() -> AppUpdateSettings {
@@ -121,6 +129,28 @@ fn waiting_updates_are_announced_once_and_nothing_is_installed() {
     let mut again = Watcher::new(watcher.notified().to_owned());
     again.look(&be, &desk, &manual(), true, true);
     assert_eq!(desk.told.borrow().len(), 1);
+}
+
+/// OFFEN-PLAN 2.13: the version the person went back from is neither installed at night nor
+/// announced nor taken along by "Update" in the notification; a newer one is.
+#[test]
+fn what_the_person_went_back_from_waits_for_a_newer_version() {
+    let be = backend();
+    for (left, waits) in [("2.0.0", false), ("1.9.0", true)] {
+        let mut desk = FakeDesk::new(&be);
+        desk.left = Some(("coder", left));
+        let mut watcher = Watcher::new(String::new());
+        let looked = watcher.look(&be, &desk, &manual(), true, true);
+        assert_eq!(looked.waiting, 1 + usize::from(waits), "{left}");
+    }
+    let mut desk = FakeDesk::new(&be);
+    desk.left = Some(("coder", "2.0.0"));
+    let mut watcher = Watcher::new(String::new());
+    let looked = watcher.look(&be, &desk, &AppUpdateSettings::default(), true, true);
+    assert_eq!(looked.updated, ["km-office"], "the night");
+    assert_eq!(*desk.told.borrow(), [Note::Updated(1)], "nothing waits");
+    let looked = watcher.update_now(&be, &desk);
+    assert!(looked.updated.is_empty(), "the button");
 }
 
 #[test]

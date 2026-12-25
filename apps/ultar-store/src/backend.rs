@@ -250,21 +250,21 @@ impl SystemBackend {
                 .and_then(crate::component::port::runtime_area),
         ));
         match self.call(&launcher::List {}) {
-            Ok(reply) => send(StoreEvent::Installed(
-                reply
-                    .apps
-                    .into_iter()
-                    .map(|a| InstalledApp {
-                        id: a.app,
-                        version: a.version,
-                        // Measured by the launcher (program and own data), or
-                        // nothing: the rows then show the catalogue's figure or
-                        // the dash, never a guess. It reports no last use.
-                        size: a.size_bytes,
-                        last_used_ms: None,
-                    })
-                    .collect(),
-            )),
+            Ok(reply) => {
+                send(StoreEvent::Held(self.held_back(&reply.apps)));
+                let app = |a: launcher::AppStatus| InstalledApp {
+                    id: a.app,
+                    version: a.version,
+                    // Measured by the launcher (program and own data), or
+                    // nothing: the rows then show the catalogue's figure or
+                    // the dash, never a guess. It reports no last use.
+                    size: a.size_bytes,
+                    last_used_ms: None,
+                };
+                send(StoreEvent::Installed(
+                    reply.apps.into_iter().map(app).collect(),
+                ));
+            }
             Err(_) => {
                 // Without the launcher nothing can be claimed as installed.
                 send(StoreEvent::Installed(Vec::new()));

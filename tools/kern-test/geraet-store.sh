@@ -4,6 +4,8 @@
 #   sh geraet-store.sh apps                  eingebaute Apps: Kennung, Fassung, Art
 #   sh geraet-store.sh fassung <Kennung>     die App bekommt eine vorige Fassung 0.0.1: dasselbe Programm mit älterem Etikett,
 #                                            abgelegt, wie der Starter sie nach einem Update ablegt (die App muss beendet sein)
+#   sh geraet-store.sh offen <Kennung>       nach dem Zurückgehen im Store: das Update zählt wieder als neu (der Store hält es
+#                                            sonst zurück) – für die Update-Mitteilung
 #   sh geraet-store.sh voll [freie MiB]      füllt die Datenplatte bis auf so viel (Vorgabe 48; rund 600 MiB/s) und legt einer
 #                                            ruhenden App 200 MiB Zwischenablage hin: das bietet der Store zum Freigeben an
 #   sh geraet-store.sh lage                  freier Platz, Zwischenablagen, aufgehobene Fassungen
@@ -36,6 +38,9 @@ case ${1:-} in
     H=$L/history/$id; { echo "$(($(date +%s) - 86400)) installed 0.0.1"; cat "$H" 2>/dev/null; } > "$H.neu"
     chown "$(stat -c %u:%g "$L")" "$H.neu"; chmod 600 "$H.neu"; mv "$H.neu" "$H"
     sag "$id: eingebaut $jetzt, aufgehoben 0.0.1 OK" ;;
+  offen)
+    H=$L/history/${2:?Kennung}; tail -n 1 "$H" 2>/dev/null | grep -q " rolled-back " || nein "$2 ging zuletzt nicht zurück"
+    sed '$d' "$H" > "$H.neu"; chown "$(stat -c %u:%g "$H")" "$H.neu"; chmod 600 "$H.neu"; mv "$H.neu" "$H"; sag "$2: Update wieder offen OK" ;;
   voll)
     rest=${2:-48}; id=$(apps | awk '$3 == "app.system" {print $1; exit}'); c=$A/$id/.cache
     [ -d "$A/$id" ] && mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c"
@@ -47,5 +52,5 @@ case ${1:-} in
     sag "voll, Zwischenablage bei $id OK" ;;
   lage) lage; sag "Lage OK" ;;
   leer) rm -rf "$F"; rm -f "$A"/*/.cache/geraet-store; sync; lage; sag "leer OK" ;;
-  *) sed -n '4,11p' "$0"; exit 2 ;;
+  *) sed -n '4,13p' "$0"; exit 2 ;;
 esac
