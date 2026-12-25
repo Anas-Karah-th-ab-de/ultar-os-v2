@@ -161,7 +161,7 @@ desk.leave.more = {count ->
 }
 desk.leave.sign_out.title = تسجيل الخروج؟
 desk.leave.switch_user.title = تبديل المستخدم؟
-desk.leave.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+desk.leave.text = ستُغلق هذه التطبيقات. التطبيق الذي فيه عمل غير محفوظ يسأل أولاً.
 desk.power.balanced = متوازن
 desk.power.off = إيقاف التشغيل
 desk.power.performance = الأداء

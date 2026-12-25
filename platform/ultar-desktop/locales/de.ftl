@@ -153,7 +153,7 @@ desk.leave.more = {count ->
 }
 desk.leave.sign_out.title = Abmelden?
 desk.leave.switch_user.title = Benutzer wechseln?
-desk.leave.text = Diese Apps werden beendet. Speichere vorher, was du behalten willst.
+desk.leave.text = Diese Apps werden beendet. Eine App mit Ungespeichertem fragt vorher.
 desk.power.balanced = Ausgewogen
 desk.power.off = Ausschalten
 desk.power.performance = Leistung
