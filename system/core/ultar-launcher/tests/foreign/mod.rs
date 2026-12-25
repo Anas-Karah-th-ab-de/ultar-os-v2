@@ -88,6 +88,16 @@ fn dialog(world: &World, stop: Arc<AtomicBool>) -> Dialog {
     Dialog { authorize, asked }
 }
 
+/// The service under test; a test that fails leaves none behind.
+struct Service(Child);
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// The running device: the bus, the launcher serving on it, the dialog and the service.
 pub struct Device {
     broker: Broker,
@@ -96,7 +106,7 @@ pub struct Device {
     serving: JoinHandle<()>,
     stop_dialog: Arc<AtomicBool>,
     pub dialog: Dialog,
-    service: Child,
+    service: Service,
 }
 
 impl Device {
@@ -141,7 +151,7 @@ impl Device {
             serving,
             stop_dialog,
             dialog,
-            service,
+            service: Service(service),
         }
     }
 
@@ -162,9 +172,9 @@ impl Device {
             mut service,
         } = self;
         let _ = Command::new("kill")
-            .args(["-TERM", &service.id().to_string()])
+            .args(["-TERM", &service.0.id().to_string()])
             .status();
-        assert_eq!(service.wait().unwrap().code(), Some(0));
+        assert_eq!(service.0.wait().unwrap().code(), Some(0));
         stop_dialog.store(true, Ordering::SeqCst);
         life.request_stop(StopCause::Request);
         drop(broker);

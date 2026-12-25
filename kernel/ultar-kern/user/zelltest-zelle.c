@@ -295,6 +295,61 @@ static int limited_killer(void) {
     return 0;
 }
 
+static pid_t same_user, other_user;
+
+/* an idle process of the user `uid` without any right; it runs as that user when this returns */
+static pid_t idle_as(uid_t uid) {
+    int ready[2];
+    char b = 0;
+    if (pipe(ready) != 0) return -1;
+    pid_t c = fork();
+    if (c == 0) {
+        int ok = setresuid(uid, uid, uid) == 0 && prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0) == 0;
+        _exit(ok && write(ready[1], &b, 1) == 1 ? idle() : 1);
+    }
+    close(ready[1]);
+    int ok = read(ready[0], &b, 1) == 1;
+    close(ready[0]);
+    return ok ? c : -1;
+}
+
+static int as_neighbour(void) {
+    return setresuid(4711, 4711, 4711) == 0 && prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0) == 0;
+}
+
+static int neighbour_refused(void) {
+    check("Nachbarn: Kennung 4711 ohne Rechte", as_neighbour());
+    denied("Nachbarn: von sich aus erreicht einer den anderen nicht", kill(same_user, 0), EPERM);
+    denied("Nachbarn: ohne KILL_ANY schaltet es niemand ein", prctl(PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0), EPERM);
+    denied("Nachbarn: auch danach nicht", kill(same_user, SIGKILL), EPERM);
+    return 0;
+}
+
+static int neighbour_allowed(void) {
+    check("Nachbarn: Kennung 4711 ohne Rechte", as_neighbour());
+    check("Nachbarn: einer sieht nach dem anderen (kill 0, tgkill 0)", kill(same_user, 0) == 0 && syscall(SYS_tgkill, same_user, same_user, 0) == 0);
+    denied("Nachbarn: ein Programm einer anderen Kennung nicht", kill(other_user, SIGKILL), EPERM);
+    denied("Nachbarn: eines von root nicht", kill(sibling, SIGKILL), EPERM);
+    denied("Nachbarn: pid 1 der Zelle nicht", kill(1, SIGKILL), EPERM);
+    denied("Nachbarn: einen Prozess draussen gibt es nicht", syscall(SYS_tgkill, host_bystander, host_bystander, SIGKILL), ESRCH);
+    check("Nachbarn: kill(-1) trifft nur die eigene Kennung, einer beendet den anderen", kill(-1, SIGKILL) == 0);
+    return 0;
+}
+
+/* PR_ULTAR_CELL_SIGNALS: in a cell for programs of other systems those of one user may signal each other, as on Linux.
+ * Wine's server ends and wakes the threads of Windows processes that way. */
+static void cell_neighbours(void) {
+    int st = 0;
+    same_user = idle_as(4711), other_user = idle_as(4712);
+    check("Nachbarn: zwei Programme mit eigenen Kennungen", same_user > 1 && other_user > 1);
+    sub(neighbour_refused);
+    check("Nachbarn: wer die Zelle baut, schaltet es ein", prctl(PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0) == 0);
+    sub(neighbour_allowed);
+    check("Nachbarn: das Programm derselben Kennung ist beendet", waitpid(same_user, &st, 0) == same_user && WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+    check("Nachbarn: die übrigen leben", kill(other_user, 0) == 0 && waitpid(other_user, &st, WNOHANG) == 0 && kill(sibling, 0) == 0);
+    check("Nachbarn: aufgeräumt", kill(other_user, SIGKILL) == 0 && waitpid(other_user, &st, 0) == other_user);
+}
+
 int cell_main(void) {
     cell_mount_over_host();
     cell_enter_root();
@@ -308,6 +363,7 @@ int cell_main(void) {
     if (sibling == 0) _exit(idle());
     sub(limited_killer);
     check("Zelle: Geschwisterprozess lebt noch", kill(sibling, 0) == 0);
+    cell_neighbours();
     sync_point('p'); /* parent: enters the cell with setns, notes the idle child's real pid */
     sub(cell_drop_rights);
     check("Zelle: pid 1 hält seine Rechte (Abgabe wirkt nur im Kind)", rights() == R_ALL);

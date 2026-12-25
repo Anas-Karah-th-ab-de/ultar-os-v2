@@ -1,4 +1,5 @@
-//! Who may signal whom: pid namespace visibility, the pid 1 rule and the `KILL_ANY` right.
+//! Who may signal whom: pid namespace visibility, the pid 1 rule, the `KILL_ANY` right and the cells whose programs
+//! may signal each other.
 
 use super::rights::Rights;
 use crate::proc::{Proc, State};
@@ -10,6 +11,33 @@ const SIGSTOP: u64 = 19;
 const ESRCH: i64 = 3;
 const EPERM: i64 = 1;
 const EINVAL: i64 = 22;
+
+/// `prctl` option: in the caller's cell programs of one user may signal each other, as on Linux. For programs of other
+/// systems: Wine's server ends and wakes the threads of Windows processes it did not start; without this a Windows
+/// program could end no other, and the server itself broke off (OFFEN-PLAN 2.19). All that runs in such a cell is one
+/// program of one user. Whoever builds the cell asks for it while it still holds `KILL_ANY`, of which it is a small
+/// part – the programs get no right. Nothing turns it off, and a namespace made inside begins without it.
+pub const PR_ULTAR_CELL_SIGNALS: u64 = 0x554c_5213;
+
+/// `prctl(PR_ULTAR_CELL_SIGNALS)`: only inside a cell, only with the right `KILL_ANY`.
+pub fn allow_in_cell() -> i64 {
+    crate::syscall::with(|p| {
+        let ns = p.link.ns();
+        if ns.is_initial() || !p.g.iso.rights.has(Rights::KILL_ANY) {
+            return -EPERM;
+        }
+        ns.allow_peers();
+        0
+    })
+    .unwrap_or(-ESRCH)
+}
+
+/// Whether the two run in one cell that lets its programs signal each other, as one and the same user in every
+/// respect (real, effective, saved).
+fn peers(s: &Proc, t: &Proc) -> bool {
+    let (ns, user) = (s.link.ns(), s.g.iso.cred.uid);
+    ns.peers() && ns.id() == t.link.ns().id() && user == t.g.iso.cred.uid && user.iter().all(|u| *u == user[0])
+}
 
 /// What happens to one signal from a sender to a target group.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,7 +81,7 @@ pub fn verdict(ps: &[Box<Proc>], sender: usize, target: u64, sig: u64) -> Verdic
     }
     // KILL_ANY reaches only the users inside the sender's id window (crate::cred::IdWindow)
     let any = s.g.iso.rights.has(Rights::KILL_ANY) && crate::cred::users_ok(s.g.iso.ids.as_ref(), &t.g.iso.cred.uid, false);
-    if target != s.tgid && !any && !is_descendant(ps, s.tgid, target) {
+    if target != s.tgid && !any && !peers(s, t) && !is_descendant(ps, s.tgid, target) {
         return Verdict::Denied;
     }
     let tns = t.link.ns();

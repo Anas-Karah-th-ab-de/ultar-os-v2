@@ -132,6 +132,7 @@ static int host_rights(void) {
     check("Rechte: NET_ADMIN und MOUNT abgeben", prctl(PR_ULTAR_RIGHTS_DROP, R_NET_ADMIN | R_MOUNT, 0, 0, 0) == 0 && rights() == (R_ALL & ~(R_NET_ADMIN | R_MOUNT)));
     denied("Rechte: Brandmauer schreiben ohne NET_ADMIN", open("/proc/ultar/firewall", O_WRONLY), EACCES);
     denied("Rechte: mount im Ausgangs-Namensraum ohne Recht", mount("proc", "/proc", "proc", 0, NULL), EPERM);
+    denied("Rechte: Signale unter Nachbarn gibt es nur in einer Zelle", prctl(PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0), EPERM);
     return 0;
 }
 
