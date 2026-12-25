@@ -708,6 +708,14 @@ neu = 'return Ok((own && entry.granted.has(Permission::Network), None));'
 rot = 'LAUNCHER: FEHLER'
 
 [[probe]]
+tor = ["PERSONEN"]
+fehler = "what lies in place counts as the next person's before the things of the person before are away"
+datei = "system/core/ultar-launcher/src/people/mod.rs"
+alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(io)?;'
+neu = 'journal::write(root, &Phase::In(to.clone())).map_err(io)?;'
+rot = 'FAIL  PERSONEN: a power cut mixes two people'
+
+[[probe]]
 tor = ["HELFER"]
 fehler = "the helper acts without asking the person"
 datei = "system/services/ultar-agentd/src/untrusted.rs"
