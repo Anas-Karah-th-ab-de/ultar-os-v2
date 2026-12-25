@@ -355,7 +355,7 @@ foto haelften
 ort links ober-verlauf.txt – Texteditor
 ort rechts =Dateien
 # die Titel stehen in der Mitte ihrer Fenster: bei einem und bei drei Vierteln der Breite, beide ganz oben
-root? ^je eine Haelfte$ :: q=$(({rechtsx} * 100 / {linksx})); echo "{linksx},{linksy} {rechtsx},{rechtsy}: $q"; [ $q -ge 285 ] && [ $q -le 315 ] && [ {linksy} -lt 40 ] && [ {rechtsy} -lt 40 ] && echo je eine Haelfte
+root? je eine Haelfte$ :: q=$(({rechtsx} * 100 / {linksx})); echo "{linksx},{linksy} {rechtsx},{rechtsy}: $q"; [ $q -ge 285 ] && [ $q -le 315 ] && [ {linksy} -lt 40 ] && [ {rechtsy} -lt 40 ] && echo je eine Haelfte
 
 == 11.14 Verlauf der Zwischenablage, Fenstermenü, Termin
 anmelden
@@ -391,7 +391,7 @@ taste runter
 taste enter
 pause 1
 ort nach ober-verlauf.txt – Texteditor
-root? ^bewegt$ :: echo "{vorx},{vory} {nachx},{nachy}"; [ {nachx} -gt $(({vorx} + 20)) ] && [ {nachy} -gt $(({vory} + 10)) ] && echo bewegt
+root? bewegt$ :: echo "{vorx},{vory} {nachx},{nachy}"; [ {nachx} -gt $(({vorx} + 20)) ] && [ {nachy} -gt $(({vory} + 10)) ] && echo bewegt
 neu
 # c) Termin in vier Minuten (Uhr der Leiste, Zeitzone der Person), die Erinnerung kommt zur Minute
 merke uhr (\d{1,2}:\d\d)
