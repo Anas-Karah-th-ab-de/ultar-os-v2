@@ -1,6 +1,9 @@
 # nur zum Suchen (nicht einchecken in misch)
 == k Kamera am Kern
-root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera-voll
+root dmesg | tail -5
+anmelden
+pause 3
 foto schirm
 lies
+root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
+root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera-voll
