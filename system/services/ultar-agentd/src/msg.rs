@@ -42,7 +42,15 @@ pub const VOLUME: [&str; 6] = ["الصوت", "صوت", "volume", "lautstärke", 
 /// Words that mute.
 pub const MUTE: [&str; 5] = ["اكتم", "كتم", "mute", "stumm", "صامت"];
 /// Words that unmute.
-pub const UNMUTE: [&str; 4] = ["ألغ الكتم", "الغ الكتم", "unmute", "ton an"];
+pub const UNMUTE: [&str; 3] = ["ألغ الكتم", "الغ الكتم", "unmute"];
+/// The sound itself, as a whole word: "Mach den Ton aus", "turn off the sound".
+pub const SOUND: [&str; 5] = ["ton", "sound", "audio", "الصوت", "صوت"];
+/// What switches it off and on: at the end, behind "turn", or – in Arabic – at the beginning.
+pub const SOUND_OFF: [&str; 7] = ["aus", "ab", "off", "أطفئ", "اطفئ", "أوقف", "اوقف"];
+/// See [`SOUND_OFF`].
+pub const SOUND_ON: [&str; 7] = ["an", "ein", "on", "شغّل", "شغل", "فعّل", "فعل"];
+/// Words that change nothing about a command.
+pub const POLITE: [&str; 7] = ["bitte", "wieder", "mal", "please", "again", "من", "فضلك"];
 /// Words for Wi-Fi.
 pub const WIFI: [&str; 6] = [
     "واي فاي",

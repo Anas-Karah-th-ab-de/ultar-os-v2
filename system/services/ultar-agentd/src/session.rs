@@ -433,6 +433,14 @@ impl Turn {
         if let Some((_, result)) = again {
             return self.asked_again(&call, result, limits, work);
         }
+        // the person is not asked a second time for what they agreed to and what is done
+        if self.planner.done_before(&call) {
+            let Some(done) = self.planner.remind() else {
+                return Some(says(outcome_key(StepOutcome::Done)));
+            };
+            work.add(done);
+            return None;
+        }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
         if outcome == StepOutcome::Done {

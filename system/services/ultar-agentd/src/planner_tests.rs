@@ -275,6 +275,43 @@ fn looking_is_not_doing() {
     assert!(model.told.borrow().last().unwrap().contains(CLOSE));
 }
 
+/// What the person agreed to and what is done is not asked for again, however the model writes
+/// it (test VM, 25.12.2026: "D5 = 42" twice, and "it did not work" in the end); a second row is.
+#[test]
+fn a_done_change_is_not_asked_for_twice() {
+    let office = |tool: &str, args: &str| {
+        let place = "files://documents/a.xlsx";
+        format!(
+            r#"{{"tool":"office_change","args":{{"tool":"{tool}","place":"{place}","args":{args}}}}}"#
+        )
+    };
+    let set = |value: &str| {
+        let args = format!(r#"{{"sheet":"A","range":"D5","values":{value}}}"#);
+        office("xlsx_set_cells", &args)
+    };
+    let list = r#"{"tool":"office_tools","args":{"kind":"xlsx"}}"#;
+    let said = r#"{"say":"D5 is 42 now."}"#;
+    let model = script(&[&set("42"), list, &set(r#"[["42"]]"#), said]);
+    let device = Device::default();
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("D5 is 42 now."), "{a:?}");
+    assert_eq!(*device.used.borrow(), ["office_change", "office_tools"]);
+    let told = model.told.borrow();
+    assert!(told[1].contains(DONE.trim_end()) && told[3].contains(DONE_ALREADY));
+
+    // a model that does not listen ends the request, with what is done
+    let deaf = script(&[&set("42"), list, &set("42"), &set("42"), said]);
+    let a = ask(&deaf, &Device::default(), &Limits::default());
+    assert_eq!((a.text.key.as_str(), a.steps.len()), ("agent.done", 2));
+
+    // another value, and a second row like the first, are new
+    let row = office("xlsx_insert_rows", r#"{"sheet":"A","row":5,"count":1}"#);
+    let model = script(&[&set("42"), &set("43"), &row, list, &row, said]);
+    let device = Device::default();
+    ask(&model, &device, &Limits::default());
+    assert_eq!(device.used.borrow().len(), 5);
+}
+
 /// The person agreed twice in vain: no tool is tried any more, whatever the model still wants.
 #[test]
 fn asked_enough_ends_the_work() {

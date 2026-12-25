@@ -64,6 +64,9 @@ foto frage
 klick =Erlauben
 fertig
 foto antwort
+# (eine Frage, nicht zwei: was geschehen ist, fragt er kein zweites Mal)
+fehlt Erlaubst du das
+helfer? ^antwort agent
 helfer? tool=(sheet_write|office_change) .*outcome=done
 root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
@@ -81,6 +84,8 @@ foto frage
 klick =Erlauben
 fertig
 foto antwort
+fehlt Erlaubst du das
+helfer? ^antwort agent
 helfer? tool=(doc_insert|office_change) .*outcome=done
 root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.5b Updates und Treiber
