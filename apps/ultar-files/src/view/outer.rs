@@ -68,7 +68,7 @@ pub fn sidebar(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<()
     let id = ui.add(list, shared)?;
     b.mark(id, Target::SharedPage);
     for (i, d) in s.outside.devices.iter().enumerate() {
-        let mut item = ListItem::new(Label::data(&d.name)).icon(IconId::Phone);
+        let mut item = ListItem::new(Label::data(&d.name)).icon(super::device_icon(d.kind));
         if in_folder && s.folder.area == AreaId::Peer(d.id.clone()) {
             item = item.selected();
         }
