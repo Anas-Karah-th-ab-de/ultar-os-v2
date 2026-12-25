@@ -130,6 +130,13 @@ def pruefe_urteile(ort):
     assert rc == 1 and "FAIL  DARF: nicht gelaufen" in text, "a gate that never started is red"
 
 
+def pruefe_fehlerstellen():
+    bau = "warning: unused\n  --> a.rs:1\n\nerror[E0308]: mismatched types\n  --> b.rs:7\n   |\n7  | x\n\n" + "warning: linker\n\n" * 3000
+    stelle = tore.fehlerstellen(bau + "error: could not compile `b`\n")
+    assert stelle.splitlines()[:2] == ["error[E0308]: mismatched types", "  --> b.rs:7"], stelle
+    assert "could not compile" in stelle and "warning" not in stelle, stelle
+
+
 def pruefe_nebeneinander(ort):
     tafel = tabelle(*((f"P{i}", 9 - i, "braucht=teil") for i in range(1, 7)), ("MISST1", 9, "allein"), ("MISST2", 3, "allein", "braucht=teil"))
     z, _, _, rc = lauf(ort, tafel, 3)
@@ -275,6 +282,7 @@ def pruefe_abbruch(ort):
 def main():
     anzahl = pruefe_liste()
     pruefe_teile()
+    pruefe_fehlerstellen()
     for f in (pruefe_urteile, pruefe_nebeneinander, pruefe_deckung, pruefe_zusammenfassung, pruefe_abbruch):
         with tempfile.TemporaryDirectory() as ort:
             f(ort)

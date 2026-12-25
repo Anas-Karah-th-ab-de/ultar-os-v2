@@ -9302,6 +9302,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-apart"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
+]
+
+[[package]]
 name = "ultar-appbuilder"
 version = "0.9.10"
 dependencies = [
@@ -9356,6 +9363,7 @@ dependencies = [
  "getrandom 0.2.17",
  "httparse",
  "postcard",
+ "rcgen",
  "rustls",
  "rustls-graviola",
  "serde",
@@ -9505,6 +9513,7 @@ dependencies = [
  "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
 ]
@@ -10035,9 +10044,11 @@ dependencies = [
  "image",
  "resvg",
  "rustix 1.1.6",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
@@ -10486,6 +10497,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10496,6 +10508,7 @@ version = "0.9.10"
 dependencies = [
  "serde_json",
  "ultar-bus",
+ "ultar-pick",
 ]
 
 [[package]]

@@ -170,7 +170,7 @@ fn every_state_paints() {
             let mut app = app_with(&dir, rich(), lang, ThemeKind::Dark, (w, h));
             chord(&mut app, 'f');
             app.ui
-                .set_text(app.nodes.find_field.unwrap(), "item")
+                .set_text(app.nodes.find.field.unwrap(), "item")
                 .unwrap();
             {
                 let n = app.nodes.ok.unwrap();

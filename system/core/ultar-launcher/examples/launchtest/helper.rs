@@ -19,7 +19,7 @@ use ultar_bus::messages::agent::{Answer, Ask, StepOutcome, ACT_KEY};
 use ultar_bus::messages::launcher::{Exit, InstanceState, InstanceStatus, Role};
 use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{Call, Client, ClientOptions, ErrorCode, IncomingRequest};
 
 const APPS: [&str; 5] = ["pdf", "sheet", "doc", "office-suite", "files"];
@@ -98,7 +98,7 @@ fn stand_ins(run: &Run, seen: &Arc<Seen>) -> Result<(), String> {
     })?;
     let s = seen.clone();
     stand_in(run, "sysdialog", "sysdialog", move |request| {
-        let Ok(ask) = request.decode::<Authenticate>() else {
+        let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) else {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
         };

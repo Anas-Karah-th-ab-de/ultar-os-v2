@@ -178,15 +178,8 @@ impl Doc {
     /// Names the open document's file (`None`: nothing is open, or it came from memory); it
     /// changes when the reader shows another file.
     pub fn shared_key(&self) -> Option<String> {
-        match self
-            .source
-            .as_ref()
-            .filter(|_| self.state == DocState::Open)?
-        {
-            Source::Path(path) => Some(path.to_string_lossy().into_owned()),
-            Source::File(file) => ultar_pick::file_key(file),
-            Source::Bytes(_) => None,
-        }
+        let open = self.state == DocState::Open;
+        self.source.as_ref().filter(|_| open)?.key()
     }
 
     /// The open document's file, open: what is offered for handing over to another device.

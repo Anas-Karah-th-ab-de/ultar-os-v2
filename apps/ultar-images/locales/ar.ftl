@@ -1,5 +1,5 @@
 app.images.name = الصور
-app.images.desc = عرض الصور: صور المجلد، التكبير، التدوير
+app.images.desc = عرض الصور: صور المجلد، التكبير، التدوير، الاقتصاص، عرض الشرائح
 images.picture = صورة
 images.prev = السابقة
 images.next = التالية
@@ -13,12 +13,15 @@ images.count = {index} من {count}
 images.loading = جارٍ فتح الصورة…
 images.empty.title = لا توجد صورة مفتوحة
 images.empty.message = افتح صورة من «الملفات».
+images.empty.message_open = افتح صورة من هنا أو من «الملفات».
 images.error.title = تعذّر عرض الصورة
 images.error.missing = الملف لم يعد موجودًا.
 images.error.denied = لا تملك إذنًا لهذا الملف.
 images.error.unsupported = صيغة الصورة هذه غير مدعومة.
 images.error.too_large = الصورة كبيرة جدًا.
 images.error.damaged = الملف تالف.
+images.error.endless = الرسم معقّد جدًا ولا يمكن عرضه.
+images.error.stopped = أُلغي فتح الصورة.
 images.text = نص
 images.text.reading = جارٍ قراءة النص…
 images.text.found = أسطر النص المكتشفة: {count}. انقر سطرًا لنسخه.
@@ -31,3 +34,39 @@ images.text.error.service = التعرّف على النص غير متاح عل�
 images.text.error.models = نماذج التعرّف غير مثبّتة.
 images.text.error.busy = التعرّف على النص مشغول. حاول بعد لحظة.
 images.text.error.failed = تعذّرت قراءة النص.
+images.open = فتح…
+images.cut = اقتصاص
+images.cut.apply = اقتصاص
+images.cut.whole = الصورة كاملة
+images.cut.size = {width} × {height}
+images.cut.done = تم اقتصاص الصورة.
+images.ratio = نسبة الأبعاد
+images.ratio.free = حرّة
+images.ratio.picture = مثل الصورة
+images.ratio.square = مربّع
+images.ratio.four_three = 4:3
+images.ratio.three_two = 3:2
+images.ratio.wide = 16:9
+images.undo = تراجع
+images.cancel = إلغاء
+images.save = حفظ باسم…
+images.save.name = {name} (معدّلة)
+images.save.done = تم الحفظ: {name}
+images.save.failed = تعذّر حفظ الصورة.
+images.pick_failed = تعذّر تسليم ملف.
+images.leave.title = حفظ «{name}»؟
+images.leave.message = الصورة المقتصّة لم تُحفظ بعد وستضيع.
+images.leave.drop = عدم الحفظ
+images.show = عرض الشرائح
+images.show.pause = إيقاف مؤقت
+images.show.go_on = متابعة
+images.show.end = إنهاء عرض الشرائح
+images.show.time = مدة عرض الصورة
+images.show.none = لا يمكن عرض أي من الصور.
+images.show.seconds = {count ->
+    [one] ثانية واحدة
+    [two] ثانيتان
+    [few] {count} ثوانٍ
+    [many] {count} ثانية
+   *[other] {count} ثانية
+}

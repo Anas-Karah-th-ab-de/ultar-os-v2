@@ -111,7 +111,7 @@ impl Doc {
             label: None,
             kept: None,
             stamp: None,
-            revision: 0,
+            revision: ultar_pick::first_change(),
             colors: Colors::default(),
             search: Search::default(),
         };
@@ -190,7 +190,8 @@ impl Doc {
         self.colors.reset(self.name().as_deref(), text.len());
     }
 
-    /// The state of the text: another number after every change.
+    /// The state of the text: another number after every change, and never one another
+    /// document has.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -341,7 +342,7 @@ impl Doc {
     }
 
     /// The saved file of the document, open: what is offered for handing over to another
-    /// device (unsaved changes do not travel).
+    /// device while nothing is unsaved.
     pub fn shared_file(&self) -> Option<std::fs::File> {
         match (&self.kept, &self.path) {
             (Some(kept), _) => kept.file().try_clone().ok(),

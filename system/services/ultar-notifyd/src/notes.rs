@@ -144,6 +144,11 @@ impl Notes {
         gone
     }
 
+    /// The accounts `names` were removed: nothing waits for them any more.
+    pub fn removed(&mut self, names: &[String]) {
+        self.away.retain(|name, _| !names.contains(name));
+    }
+
     fn allow(&mut self, sender: &str, now_ms: u64) -> bool {
         if !self.rate.contains_key(sender) && self.rate.len() >= MAX_SENDERS {
             self.rate

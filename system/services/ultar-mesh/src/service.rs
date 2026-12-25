@@ -11,19 +11,17 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{Role, Start};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
-    ClipboardSet, Done, HandoffAnswer, HandoffIncoming, HandoffSend, HandoffTargets, MeshState,
-    OfferCancel, PairBegin, PairJoin, RelayStatus, SendFile, SetActivity, SetEnabled, SetRights,
-    TargetList, Unpair, SERVICE,
+    ClipboardSet, Done, HandoffAnswer, HandoffSend, HandoffTargets, MeshState, OfferCancel,
+    PairBegin, PairJoin, RelayStatus, SendFile, SetActivity, SetEnabled, SetRights, TargetList,
+    Unpair, SERVICE,
 };
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
 };
-use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::sysdialog;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
@@ -175,65 +173,6 @@ impl MeshService {
         key_out.is_none_or(|file| crate::binding::publish_key(file, key).is_ok())
     }
 
-    fn open(&mut self, offer: u64, app: String, uri: Option<String>, bus: &Bus<'_, Self>) {
-        if let Some(note) =
-            crate::arrived::file_received(&self.runtime.node, offer, &app, uri.as_deref())
-        {
-            bus.publish(&note);
-        }
-        let app = if app.is_empty() {
-            self.listen.opener.clone()
-        } else {
-            app
-        };
-        let start = Start {
-            app,
-            role: Role::Ui,
-            activation_token: None,
-            uri,
-            new_window: false,
-        };
-        let started = bus.later(move |client| {
-            let ok = client.call(&start, CALL_TIME).is_ok_and(|r| r.opened);
-            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                let effects = service.runtime.node.opened(offer, ok);
-                let left = service.runtime.apply(effects);
-                service.host(left, bus);
-            })
-        });
-        if !started {
-            let effects = self.runtime.node.opened(offer, false);
-            let left = self.runtime.apply(effects);
-            self.host(left, bus);
-        }
-    }
-
-    /// Asks the person in the system dialog whether to take the offer. Where no dialog
-    /// service answers, the offer stays open for the shell (`mesh.handoff_answer`) and
-    /// expires by itself.
-    fn ask(&mut self, incoming: HandoffIncoming, bus: &Bus<'_, Self>) {
-        let offer = incoming.offer;
-        let question = AskHandoff {
-            from_name: incoming.from_name,
-            from_kind: incoming.from_kind,
-            title: incoming.title,
-            app: incoming.app,
-            size: incoming.size,
-            stage: incoming.stage,
-        };
-        let _ = bus.later(move |client| {
-            let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
-            let decision = client.call(&question, wait).ok();
-            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                if let Some(decision) = decision {
-                    let now = Instant::now();
-                    let (_, effects) = service.runtime.node.answer(offer, decision.accept, now);
-                    service.act(effects, bus);
-                }
-            })
-        });
-    }
-
     /// Does what is left for the host: tell the shell, open an app, publish the state.
     pub(crate) fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
         let mut changed = false;
@@ -322,7 +261,7 @@ impl MeshService {
                 // An app speaks for itself only; the shell names the app in front.
                 let node = &mut self.runtime.node;
                 let own = match ultar_svckit::access::app_name(caller) {
-                    Some(app) => node.report(app, c.activity),
+                    Some(app) => node.report(app, c.window, c.activity),
                     None => {
                         node.set_front(c.activity);
                         true
@@ -428,7 +367,11 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LlmState::TOPIC, SessionState::TOPIC]
+        vec![
+            LlmState::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -558,5 +501,7 @@ impl MeshService {
 }
 
 // the device key signs each channel (OFFEN-PLAN 6.3b)
+#[path = "service_offer.rs"]
+mod offered;
 #[path = "service_proof.rs"]
 mod proof;

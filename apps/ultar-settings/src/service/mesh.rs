@@ -48,6 +48,8 @@ pub struct BusMesh {
     client: Client,
     state: Retained<MeshState>,
     relay: Retained<RelayStatus>,
+    /// Buys the right to bring up another window from the one the person just pressed in.
+    token: Option<Box<dyn Fn() -> Option<u64>>>,
 }
 
 impl std::fmt::Debug for BusMesh {
@@ -63,7 +65,15 @@ impl BusMesh {
             client: client.clone(),
             state: Retained::new(client),
             relay: Retained::new(client),
+            token: None,
         }
+    }
+
+    /// What it opens comes to the front and takes the keyboard, with the token `buy` gives.
+    #[must_use]
+    pub fn brings_up(mut self, buy: impl Fn() -> Option<u64> + 'static) -> BusMesh {
+        self.token = Some(Box::new(buy));
+        self
     }
 }
 
@@ -129,7 +139,7 @@ impl MeshPort for BusMesh {
         let start = ultar_bus::messages::launcher::Start {
             app: CAMERA.to_owned(),
             role: ultar_bus::messages::launcher::Role::Ui,
-            activation_token: None,
+            activation_token: self.token.as_ref().and_then(|buy| buy()),
             uri: None,
             new_window: false,
         };
@@ -261,5 +271,49 @@ impl MeshPort for FakeMesh {
 
     fn scan(&mut self) -> PortResult<()> {
         self.change(format!("launcher.start {CAMERA}"), |_| {})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use ultar_bus::messages::launcher::{InstanceState, Start, StartReply};
+    use ultar_bus::{Broker, ClientOptions, FixedIdentity, Identity, Policy};
+
+    /// The camera comes up with the keyboard: the launcher gets the token the window bought for
+    /// the press (without one it opened behind Settings).
+    #[test]
+    fn the_camera_is_opened_with_the_token_of_the_press() {
+        let dir = std::env::temp_dir().join(format!("ultar-settings-scan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus.sock");
+        let who = Arc::new(FixedIdentity::new(Identity::new("app.settings").unwrap()));
+        let _broker = Broker::builder(Policy::allow_all())
+            .listen(&socket, who)
+            .start()
+            .unwrap();
+        let client = || Client::connect(&socket, ClientOptions::named("scan")).unwrap();
+        let launcher = client();
+        let starts = launcher.register("launcher").unwrap();
+        let page = client();
+        let pressed = std::thread::spawn(move || {
+            let mut mesh = BusMesh::new(&page).brings_up(|| Some(77));
+            mesh.scan().is_ok()
+        });
+        let request = starts.recv_timeout(Duration::from_secs(10)).unwrap();
+        let start = request.decode::<Start>().unwrap();
+        let reply = StartReply {
+            state: InstanceState::Running,
+            pid: 1,
+            already: false,
+            opened: true,
+        };
+        request.reply(&reply).unwrap();
+        assert_eq!(start.app, CAMERA);
+        assert_eq!(start.activation_token, Some(77));
+        assert!(pressed.join().unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

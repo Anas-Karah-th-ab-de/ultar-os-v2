@@ -194,7 +194,7 @@ impl App {
     }
 
     /// The document's name with the ending `ext`: what the picker suggests.
-    fn suggested(&self, ext: &str) -> String {
+    pub(crate) fn suggested(&self, ext: &str) -> String {
         let name = self
             .doc
             .name()

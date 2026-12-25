@@ -511,13 +511,27 @@ fn send_over(sender: (u64, Cards), src: Ip, dst: Ip, proto: u8, payload: &[u8]) 
             (Ip::V6(s), Ip::V6(d)) if !src.is_any() => ip6::packet(s, d, proto, payload),
             _ => return, // no way, or two families: nothing to send
         };
-        let mut q = TXQ.lock();
-        let mut bytes: usize = q.iter().map(|e| e.packet.len()).sum::<usize>() + pkt.len();
-        while q.len() >= MAX_TXQ || bytes > MAX_TXQ_BYTES && !q.is_empty() {
-            bytes -= q.pop_front().map(|e| e.packet.len()).unwrap_or(0);
-        }
-        q.push_back(Out { at: crate::arch::uptime_ms(), to: dst, packet: pkt, ns: sender.0, cards: sender.1 });
+        queue(Out { at: crate::arch::uptime_ms(), to: dst, packet: pkt, ns: sender.0, cards: sender.1 });
     });
+}
+
+fn queue(out: Out) {
+    let mut q = TXQ.lock();
+    let mut bytes: usize = q.iter().map(|e| e.packet.len()).sum::<usize>() + out.packet.len();
+    while q.len() >= MAX_TXQ || bytes > MAX_TXQ_BYTES && !q.is_empty() {
+        bytes -= q.pop_front().map(|e| e.packet.len()).unwrap_or(0);
+    }
+    q.push_back(out);
+}
+
+/// A whole IPv4 packet of or for a guest (`weiter.rs`) on its way to `to`, over one of `cards`.
+pub fn forward(to: [u8; 4], packet: Vec<u8>, cards: Cards) {
+    queue(Out { at: crate::arch::uptime_ms(), to: Ip::V4(to), packet, ns: netns::HOST, cards });
+}
+
+/// Whether a socket has local port `port`.
+pub fn has_port(port: u16) -> bool {
+    SOCKS.lock().values().any(|s| s.lport == port)
 }
 
 /// Warteschlange senden; Ziele ohne bekannte MAC per ARP erfragen (bis 3 s)
@@ -601,13 +615,13 @@ fn flush_queue() {
     }
 }
 
-/// The way out for a packet from `src` to `dst`: the limited broadcast leaves through the default
-/// interface; IPv4 multicast (224.0.0.0/4, e.g. mDNS 224.0.0.251) too, unless a route names one.
+/// The way out for a packet from `src` to `dst`: the limited broadcast leaves through the interface its
+/// sender's address belongs to, else the default one; IPv4 multicast (224.0.0.0/4, e.g. mDNS 224.0.0.251) too, unless a route names one.
 /// `cards`: what the sender may use.
 fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool, cards: Cards) -> Option<crate::route::Hop> {
     let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }).filter(|h| cards.has(h.nic));
     if limited {
-        default()
+        crate::route::from_own(src, dst, cards).or_else(default)
     } else if group {
         crate::route::lookup_from(src, dst, cards).or_else(default)
     } else {
@@ -710,6 +724,7 @@ fn poll_network() {
     }
     crate::net::tick();
     ip6::tick();
+    crate::weiter::tick();
     let had = !frames.is_empty();
     for (tagged, f) in frames {
         // the DHCP client and other kernel listeners see only the host's frames
@@ -765,9 +780,9 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     // not IPv4, a header that does not fit, a fragment (nothing here puts them together): dropped
     let Some(kopf) = crate::firewall::ipv4(ip) else { return };
     let (src, dst, tot) = (kopf.quelle, kopf.ziel, kopf.ende);
-    // a frame from a card that claims the loopback, this device or nobody as its sender is forged:
-    // it would reach what only this device sees
-    if nic.is_some() && !crate::firewall::von_karte(src, dst) {
+    // a frame from a card that claims the loopback, this device or nobody as its sender is forged: it
+    // would reach what only this device sees; one of or for a guest goes on from there (`weiter.rs`)
+    if nic.is_some_and(|n| !crate::weiter::for_us(n, &kopf, &ip[..tot])) {
         return;
     }
     let body = &ip[kopf.inhalt..tot];
@@ -816,7 +831,10 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
             // the one that asked the name service; a socket of the frame's own namespace, then one that went
             // out through the barrier
             let asked = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.asked(src, sp, dst));
-            let target = asked.or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns && s.bound_for(src, dst))).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
+            let here = |s: &Sock| s.is_udp() && s.lport == dp && s.ns == ns;
+            // (one bound to the very address before those that take any)
+            let exact = asked.or_else(|| ss.iter().find(|(_, s)| here(s) && s.lip == dst));
+            let target = exact.or_else(|| ss.iter().find(|(_, s)| here(s) && s.bound_for(src, dst))).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rport != 0 && s.rip == src && s.rport == sp);
                 let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
@@ -865,7 +883,9 @@ fn fremd(nic: Option<usize>) -> bool {
 /// The socket listening on TCP port `dp` in namespace `ns` for a segment from `src` to `dst`, and its
 /// creator's user id.
 fn listener(ss: &BTreeMap<usize, Sock>, ns: u64, src: Ip, dst: Ip, dp: u16) -> Option<(usize, u32)> {
-    ss.iter().find(|(_, s)| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns && s.bound_for(src, dst)).map(|(k, s)| (*k, s.uid))
+    let here = |s: &Sock| !s.udp && s.st == Tcp::Listen && s.lport == dp && s.ns == ns && s.bound_for(src, dst);
+    // (one bound to the very address before those that take any)
+    ss.iter().filter(|(_, s)| here(s)).max_by_key(|(_, s)| s.lip == dst).map(|(k, s)| (*k, s.uid))
 }
 
 fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {

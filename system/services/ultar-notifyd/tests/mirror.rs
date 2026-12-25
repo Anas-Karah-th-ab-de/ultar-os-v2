@@ -19,7 +19,8 @@ identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
 call = ["mesh.note_mirror"]
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person",
+             "account.removed"]
 
 [[rule]]
 identity = "system.lock"

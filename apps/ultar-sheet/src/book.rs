@@ -101,7 +101,7 @@ pub struct Book {
     dirty: bool,
     /// A drag is changing the look: its steps are one step of the history.
     dragging: bool,
-    /// Counts every change (autosave looks at it).
+    /// Counts every change (autosave looks at it); no other workbook has its numbers.
     pub version: u64,
     /// Month and weekday names for number formats.
     pub names: Names,
@@ -128,7 +128,7 @@ impl Book {
             redo: Vec::new(),
             dirty: false,
             dragging: false,
-            version: 0,
+            version: ultar_pick::first_change(),
             names: Names::default(),
         }
     }

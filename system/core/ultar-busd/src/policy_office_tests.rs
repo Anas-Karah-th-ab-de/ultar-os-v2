@@ -68,6 +68,19 @@ fn the_office_service_gets_exactly_its_part() {
     }
 }
 
+/// The document it shows, offered for handing over to another device (OFFEN-PLAN 6.4), and no
+/// more of the launcher's file calls.
+#[test]
+fn the_office_offers_its_document_and_sends_nothing_itself() {
+    let policy = policy();
+    let office = id("app.office-suite");
+    assert!(policy.may_call(&office, "launcher", "file_offer"));
+    assert!(policy.may_pass_fd(&office, "launcher", "file_offer"));
+    for call in ["file_offer_arm", "file_send", "file_ticket", "files"] {
+        assert!(!policy.may_call(&office, "launcher", call), "{call}");
+    }
+}
+
 /// OFFEN-PLAN 5.5a: the helper searches the Store's catalogue; there is nothing else to call.
 #[test]
 fn only_the_helper_searches_the_stores_catalogue() {

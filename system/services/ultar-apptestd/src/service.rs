@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::apptest::{
     End, Phase, ReadReport, Report, StartTest, Started, StopTest, Stopped, TestState, ACTION,
     SERVICE,
@@ -18,7 +19,7 @@ use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Authenticate, CA
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_prueffreigabe::Stop;
 use ultar_service::log::{Level, Record};
-use ultar_svckit::person::{own_folder, InFront};
+use ultar_svckit::person::{forget_removed, own_folder, InFront};
 use ultar_svckit::{store, Bus, Service};
 
 /// The files of a person.
@@ -234,6 +235,7 @@ impl AppTest {
             apps: plan.apps,
             cell: self.cell.clone(),
             journal: own.join(JOURNAL),
+            patience: run::PATIENCE,
         };
         let shared: Arc<Mutex<Shared>> = Arc::default();
         let Ok(gate) = run::gate(&order, &shared) else {
@@ -323,7 +325,7 @@ impl Service for AppTest {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
@@ -331,6 +333,10 @@ impl Service for AppTest {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        // (the report, the journal and the secret of a removed account)
+        if forget_removed(Some(&self.state), &event) {
+            return;
+        }
         let Ok(state) = event.decode::<SessionState>() else {
             return;
         };

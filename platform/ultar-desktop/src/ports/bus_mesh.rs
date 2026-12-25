@@ -54,6 +54,7 @@ impl BusPorts {
                     };
                     let set = SetActivity {
                         activity: Some(activity),
+                        window: None,
                     };
                     self.mesh_ask(&set)?;
                 }

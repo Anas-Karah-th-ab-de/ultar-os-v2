@@ -51,16 +51,4 @@ impl ImagesApp {
         }
         Ok(was && !self.print.busy())
     }
-
-    /// The window was asked to close; `false`: a print job is still being handed over, the
-    /// window waits for it (and says so).
-    pub fn may_close(&mut self) -> Result<bool, UiError> {
-        self.print.close(&mut self.ui)?;
-        let waits = self.print.holds();
-        if waits {
-            let toast = Toast::new(TOAST, Tone::Info, Label::key("print.wait"));
-            self.ui.show_toast(toast)?;
-        }
-        Ok(!waits)
-    }
 }

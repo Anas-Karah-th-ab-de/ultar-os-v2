@@ -14,6 +14,7 @@
 //!   jeden Empfänger), `sperre ziel <a.b.c.d>[/<präfix>]` (jedes Protokoll, jeder Port). Die Loopback
 //!   ist nie gesperrt. Was eine Zelle erreichen darf, regelt ihr eigenes Netzrecht, nicht dieser Satz.
 //! * **Je Karte und je Benutzer** ([`karte`]): `karte <name> zu` schließt eine Karte für alles Ungefragte,
+//!   `karte <name> nimmt [tcp|udp] <port> nutzer <uid>` öffnet einen Port nur auf dieser Karte,
 //!   `nutzer <uid> nur <name>[,…]|aus` hält einen Benutzer (eine App) auf bestimmten Karten.
 //! * `ping an|aus`: Antwort auf Ping.
 //! * `ipv6 an|aus`: IPv6 überhaupt. Ohne die Zeile ist es aus: kein Socket, keine Adresse, kein Rahmen.
@@ -40,7 +41,7 @@ pub mod karte;
 mod kopf;
 pub mod vpn;
 mod zeile;
-use karte::{Karte, Karten, Netze};
+use karte::{Karte, Karten, Netze, Nimmt};
 pub use kopf::{ipv4, Kopf};
 use ultar_ip6::addr::{self, V6};
 pub use ultar_ip6::Ip;
@@ -139,6 +140,10 @@ pub enum Befehl {
         /// für alles Ungefragte geschlossen
         zu: bool,
     },
+    /// `karte <name> nimmt [tcp|udp] <port> nutzer <uid>`
+    Nimmt(Nimmt),
+    /// `karte <name> nimmt nichts`
+    NimmtNichts(Karte),
     /// `nutzer <uid> nur <name>[,<name>…]`, `aus` (keine Karte) oder `frei` (`None`: jede)
     Nutzer {
         /// Benutzerkennung
@@ -169,7 +174,8 @@ pub enum Fehler {
     ZuVieleSperren,
     /// kein Name einer Netzkarte
     Karte,
-    /// schon [`karte::MAX_KARTEN`] geschlossene Karten oder [`karte::MAX_NUTZER`] Benutzer mit einer Regel
+    /// schon [`karte::MAX_KARTEN`] geschlossene Karten, [`karte::MAX_NIMMT`] Ports auf einzelnen Karten
+    /// oder [`karte::MAX_NUTZER`] Benutzer mit einer Regel
     ZuVieleKarten,
     /// keine Regel
     Unbekannt,
@@ -185,8 +191,8 @@ impl Fehler {
             Fehler::ZuVieleOffen => "zu viele offene Ports (hoechstens 64)",
             Fehler::ZuVieleSperren => "zu viele Sperren (hoechstens 64)",
             Fehler::Karte => "Karte? (Name wie eth0 oder wlan0, hoechstens 8 je Benutzer)",
-            Fehler::ZuVieleKarten => "zu viele Regeln je Karte (16) oder je Benutzer (256)",
-            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <adresse>[/n] | karte <name> zu|offen | nutzer <uid> nur <name>[,<name>]|aus|frei | ping an|aus | ipv6 an|aus",
+            Fehler::ZuVieleKarten => "zu viele Regeln je Karte (16, Ports 32) oder je Benutzer (256)",
+            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <adresse>[/n] | karte <name> zu|offen | karte <name> nimmt [tcp|udp] <port> nutzer <uid> | karte <name> nimmt nichts | nutzer <uid> nur <name>[,<name>]|aus|frei | ping an|aus | ipv6 an|aus",
         }
     }
 }
@@ -271,21 +277,22 @@ impl Regeln {
         self.anwenden(befehl)
     }
 
+    /// Ein Port mehr (derselbe Port noch einmal: die neue Regel gilt).
+    fn oeffnen(&mut self, o: Offen) -> Result<(), Fehler> {
+        let da = |x: &Offen| x.proto == o.proto && x.port == o.port;
+        match self.offen.iter().position(da) {
+            Some(i) => self.offen[i] = o,
+            None if self.offen.len() >= MAX_OFFEN => return Err(Fehler::ZuVieleOffen),
+            None => self.offen.push(o),
+        }
+        Ok(())
+    }
+
     /// Einen Befehl anwenden; bei `Err` bleibt der Satz, wie er war.
     pub fn anwenden(&mut self, befehl: Befehl) -> Result<String, Fehler> {
         match befehl {
             Befehl::Offen(o) => {
-                if let Some(alt) = self
-                    .offen
-                    .iter_mut()
-                    .find(|x| x.proto == o.proto && x.port == o.port)
-                {
-                    *alt = o;
-                } else if self.offen.len() >= MAX_OFFEN {
-                    return Err(Fehler::ZuVieleOffen);
-                } else {
-                    self.offen.push(o);
-                }
+                self.oeffnen(o)?;
                 Ok(offen_zeile(&o))
             }
             Befehl::Zu { proto, port } => {
@@ -308,6 +315,14 @@ impl Regeln {
             Befehl::Karte { karte, zu } => {
                 self.karten.schliessen(karte, zu)?;
                 Ok(karte::karte_zeile(&karte, zu))
+            }
+            Befehl::Nimmt(n) => {
+                self.karten.nehmen(n)?;
+                Ok(karte::nimmt_zeile(&n))
+            }
+            Befehl::NimmtNichts(k) => {
+                self.karten.nichts_nehmen(k);
+                Ok(format!("karte {} nimmt nichts", k.name()))
             }
             Befehl::Nutzer { uid, netze } => {
                 let zeile = karte::nutzer_zeile(uid, netze.as_deref());

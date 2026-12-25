@@ -67,7 +67,12 @@ pub struct Service {
     /// The call the person is being asked about sharing the screen in.
     asking_share: Option<u32>,
     ring: Ring,
+    /// Whose list of calls this is ([`Service::keep_below`]).
+    whose: Option<person::Whose>,
 }
+
+#[path = "service_person.rs"]
+mod person;
 
 /// The system dialog's answer about sharing the screen: the call, and whether it is yes.
 type ShareAnswer = (u32, bool);
@@ -144,6 +149,7 @@ impl Service {
                 dnd: false,
                 call: None,
             },
+            whose: None,
         })
     }
 
@@ -201,6 +207,7 @@ impl Service {
     /// the lines are polled every five ticks: it may ring a quarter of a second later then.
     pub fn step(&mut self) -> Result<(), BusError> {
         self.follow_settings();
+        self.follow_person();
         // While a call is carried over the mesh the voice keeps its 20 ms beat.
         let wait = match &self.relay {
             Some(r) if r.busy() => self.tick.min(Duration::from_millis(10)),

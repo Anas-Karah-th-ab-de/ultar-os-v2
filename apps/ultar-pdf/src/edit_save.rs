@@ -31,6 +31,14 @@ impl Origin {
             Origin::Kept(_) => None,
         }
     }
+
+    /// Names the file the document came from ([`Source::key`]).
+    pub(crate) fn key(&self) -> Option<String> {
+        match self {
+            Origin::Kept(kept) => kept.key(),
+            other => other.source()?.key(),
+        }
+    }
 }
 
 impl App {
