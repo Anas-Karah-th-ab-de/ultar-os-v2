@@ -60,19 +60,19 @@ def foto(name):
     if name:
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
-LESER = [os.environ.get("GUI_LESEN", "geraet"), 0]   # wer liest, wie oft das Gerät nacheinander nicht antwortete
+LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
-        rc, o = roh("lesen"); out = []
-        if rc: time.sleep(2); rc, o = roh("lesen")   # Bildschirm war aus, oder der Dienst lädt nach einer Pause erst seine Modelle
-        LESER[1] = LESER[1] + 1 if rc else 0
-        if not rc:
+        for _ in range(12):   # auf einem ausgelasteten Rechner läuft die Frist des Busses ab, dann ist sie noch beschäftigt
+            rc, o = roh("lesen"); out = []
+            if not re.search("timed out|Busy", o): break
+            time.sleep(2)
+        if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
                 if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
             return out
-        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- tesseract liest)")
-        if LESER[1] > 2: LESER[0] = "tesseract"
+        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- diesmal tesseract)")   # den Sperrbildschirm gibt es ihr nicht
     from PIL import Image
     b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
     r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
@@ -125,10 +125,15 @@ def kennwort():
     time.sleep(0.3); bef("taste enter")
 WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
 def anmelden():
-    bef("taste esc"); time.sleep(1)
-    if funde("Notfall-Ausschalten"): bef("taste enter"); warte("Kennwort von", 30)
-    if funde("Kennwort von"): kennwort(); warte("Kennwort von", 60, weg=True); time.sleep(3)
+    bef("taste esc"); time.sleep(1); wie = "schon angemeldet"
+    if funde("Kennwort von") or time.sleep(2) or funde("Kennwort von"):
+        kennwort(); time.sleep(4); t = time.time(); wie = ""
+        while funde("Kennwort von"):
+            if funde("Falsches Kennwort"): raise Fehler("Kennwort abgelehnt (die Datei in GUI_KENNWORT ist von einer früheren Einrichtung?)")
+            if time.time() - t > 60: raise Fehler("der Sperrbildschirm blieb")
+            time.sleep(1)
     if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
+    return wie
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def frage(r):
@@ -189,7 +194,7 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
-            elif w == "anmelden": anmelden(); sag("   anmelden")
+            elif w == "anmelden": sag("   anmelden", anmelden())
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
