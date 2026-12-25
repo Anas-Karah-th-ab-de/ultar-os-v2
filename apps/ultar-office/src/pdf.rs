@@ -17,6 +17,12 @@ pub struct PdfDoc {
     pdf: Pdf,
 }
 
+/// The bytes of a file wherever they lie: in memory of one's own, or in memory shared with
+/// another process.
+pub trait Whole: AsRef<[u8]> + Send + Sync + 'static {}
+
+impl<T: AsRef<[u8]> + Send + Sync + 'static> Whole for T {}
+
 /// Gerenderte Seite: RGBA (deckend, weißer Hintergrund)
 pub struct PageImage {
     pub w: u32,
@@ -24,7 +30,7 @@ pub struct PageImage {
     pub rgba: Vec<u8>,
 }
 
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PdfInfo {
     pub pages: usize,
     pub title: String,
@@ -34,7 +40,7 @@ pub struct PdfInfo {
 }
 
 /// Warum eine PDF nicht geöffnet werden konnte.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum OpenError {
     /// Verschlüsselt: es fehlt das Kennwort (oder es war falsch).
     Password,
@@ -64,7 +70,7 @@ fn open_error(e: hayro::hayro_syntax::LoadPdfError) -> OpenError {
 }
 
 /// Ein Eintrag der Gliederung (Lesezeichen): Zielseite (ab 0), Titel, Tiefe (0 = oberste Ebene).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct OutlineItem {
     pub page: usize,
     pub title: String,
@@ -81,7 +87,7 @@ pub(crate) struct Bookmark {
 }
 
 /// Ein Wort einer Seite mit seinem Rahmen in PDF-Punkten (Ursprung unten links, y nach oben).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Word {
     pub text: String,
     pub x0: f32,
@@ -91,7 +97,7 @@ pub struct Word {
 }
 
 /// Eine Zeile in Lesereihenfolge mit ihren Wörtern (Rahmen in PDF-Punkten, y nach oben).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
     pub text: String,
     pub words: Vec<Word>,
@@ -119,12 +125,18 @@ impl PdfDoc {
 
     /// Öffnet ohne Kennwort und meldet sauber, ob ein Kennwort fehlt oder die Datei kaputt ist.
     pub fn open_kind(bytes: Vec<u8>) -> Result<Self, OpenError> {
-        open_impl(bytes, "")
+        Self::open_whole(Arc::new(bytes), "")
     }
 
     /// Öffnet mit Kennwort (leeres Kennwort = wie [`Self::open_kind`]).
     pub fn open_with_password_kind(bytes: Vec<u8>, pw: &str) -> Result<Self, OpenError> {
-        open_impl(bytes, pw)
+        Self::open_whole(Arc::new(bytes), pw)
+    }
+
+    /// Opens the file `bytes` where it lies, with the password `pw` (empty: without one).
+    pub fn open_whole<B: Whole>(bytes: Arc<B>, pw: &str) -> Result<Self, OpenError> {
+        let pdf = Pdf::new_with_password(bytes, pw);
+        pdf.map(|pdf| PdfDoc { pdf }).map_err(open_error)
     }
 
     /// Seite i mit fester Skalierung `scale` (Punkte → Pixel) rendern; beide Achsen gleich.
@@ -424,12 +436,6 @@ impl PdfDoc {
         }
         out
     }
-}
-
-fn open_impl(bytes: Vec<u8>, pw: &str) -> Result<PdfDoc, OpenError> {
-    let data = Arc::new(bytes);
-    let pdf = Pdf::new_with_password(data, pw);
-    pdf.map(|pdf| PdfDoc { pdf }).map_err(open_error)
 }
 
 /// Seitennummer eines Ziels `[Seite /Fit …]` über die Objektkennung der Seite; 0 als Fallback.

@@ -7,8 +7,9 @@
 //!
 //! * [`place`]: the picture and its folder below the granted areas (never through a link).
 //! * [`load`]: reading on a thread of its own, given up when nobody waits for it any more.
-//! * [`decode`]: the file as pixels – the `image` crate's decoders with explicit limits.
-//! * [`svg`], [`drawing`]: a drawing as pixels, painted in a process apart that can be stopped.
+//! * [`reader`]: every file is read in a process apart without rights, which can be stopped.
+//! * [`decode`], [`svg`]: the file as pixels there – the `image` crate's decoders and `resvg`,
+//!   with explicit limits.
 //! * [`view`]: how the picture sits in the window (fit, zoom, move, turn) and its pixels.
 //! * `ultar_textscan` (a library of its own): the text in the picture, read by the device's text
 //!   recognition service.
@@ -40,11 +41,11 @@ pub mod change;
 pub mod command;
 pub mod crop;
 pub mod decode;
-pub mod drawing;
 pub mod i18n;
 pub mod load;
 pub mod paper;
 pub mod place;
+pub mod reader;
 pub mod save;
 pub mod svg;
 pub mod view;

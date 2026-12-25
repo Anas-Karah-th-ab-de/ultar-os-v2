@@ -11,6 +11,7 @@
 //! | [`state`], [`layout`] | the pure logic: zoom, fit, rotation, page geometry |
 //! | [`text`], [`search`] | the text layer of a page, search with Arabic normalisation, selection |
 //! | [`doc`], [`worker`], [`cache`] | the document, its render worker and the picture cache |
+//! | [`apart`], `wire` | the PDF library, in a process without rights: what it is asked, and what stands for the document here |
 //! | [`app`], [`build`], [`paint`], [`input`] | the window: state, tree, pictures, keys/pointer/touch |
 //! | [`keys`], [`touch`] | the shortcut map and the finger gestures |
 //! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
@@ -26,6 +27,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod action;
+pub mod apart;
 pub mod app;
 mod app_open;
 mod app_search;
@@ -63,4 +65,5 @@ pub mod state;
 pub mod text;
 pub mod tiles;
 pub mod touch;
+mod wire;
 pub mod worker;

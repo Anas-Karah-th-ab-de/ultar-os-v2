@@ -42,5 +42,8 @@ network     = "none"
 background  = false
 
 [limits]
-memory_mb   = 512
+# A limit, nothing is set aside: 256 MB for the pixels of the largest picture, the rest for the window and the process
+# that reads the file (src/reader.rs, at most three quarters of it). Measured, address space of that process: a
+# photo of 50 million pixels 233 MB, the same turned 374 MB, one of 64 million turned 455 MB.
+memory_mb   = 1024
 cpu         = "foreground"
