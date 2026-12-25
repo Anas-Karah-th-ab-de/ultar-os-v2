@@ -15,10 +15,12 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod caps;
 mod futex;
 mod futexop;
 mod pollset;
 mod sigwait;
+mod splice;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -626,7 +628,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         84 => Res::Val(sys_unlink(-100, a[0], true)),
         89 => Res::Val(sys_readlink(-100, a[0], a[1], a[2])),
         267 => Res::Val(sys_readlink(a[0] as i32 as i64, a[1], a[2], a[3])),
-        40 => sys_sendfile(a[0], a[1], a[2], a[3]),
+        40 => splice::sys_sendfile(a[0], a[1], a[2], a[3]),
+        275 => splice::sys_splice(a),
+        276 => splice::sys_tee(a[0], a[1], a[2], a[3]),
+        278 => splice::sys_vmsplice(a[0], a[1], a[2], a[3]),
+        125 => Res::Val(caps::sys_capget(a[0], a[1])),
+        126 => Res::Val(caps::sys_capset(a[0], a[1])),
         // prctl: was der Kern nicht kennt, ist EINVAL (`ultar_sysfilter::prctl`) – auch PR_GET_AUXV (Linux 6.4+):
         // glibc/Rust nehmen dann ihren Rückfallweg (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle)
         // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
@@ -680,6 +687,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             }
         }),
         282 | 289 => Res::Val(sys_signalfd(a[0] as i32 as i64, a[1], if nr == 289 { a[3] } else { 0 })),
+        // inotify_init, inotify_init1, inotify_add_watch, inotify_rm_watch
+        253 | 294 => Res::Val(crate::notify::init(if nr == 294 { a[0] & 0xffff_ffff } else { 0 })),
+        254 => Res::Val(crate::notify::add_watch(a[0], a[1], a[2])),
+        255 => Res::Val(crate::notify::rm_watch(a[0], a[1])),
         42 => sys_connect(a[0], a[1], a[2]),
         43 => sys_accept(a[0], a[1], a[2], 0),
         288 => sys_accept(a[0], a[1], a[2], a[3]),
@@ -812,6 +823,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::Val(-ENOSYS)
         }
     };
+    if let Res::Val(v) = &r {
+        crate::notify::finished(nr, &a, *v);
+    }
     if trace {
         if let Res::Val(v) = &r {
             crate::kprintln!("[spur {}] {nr} = {v}", proc::current());
@@ -1069,6 +1083,17 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::SigFd(m) => Src::SigFd(*m, d.flags & 0x800 != 0),
             FdKind::UnixSock(_) => Src::Err(-ENOTCONN_U),
             FdKind::Epoll(_) => Src::Err(-EINVAL),
+            FdKind::Inotify(_) if at.is_some() => Src::Err(-ESPIPE),
+            FdKind::Inotify(i) => {
+                // (seen before the look: an event right after it ends the wait)
+                let seen = i.key().seen();
+                match i.read(n, ready) {
+                    Ok(Some(events)) => Src::Data(events),
+                    Ok(None) if d.flags & 0x800 != 0 => Src::Err(-11),
+                    Ok(None) => Src::Block(Wait::Poll(seen, 0)),
+                    Err(e) => Src::Err(e),
+                }
+            }
             FdKind::EventFd(c, sem) => {
                 let mut v = c.lock();
                 if *v == 0 {
@@ -1211,6 +1236,9 @@ fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
         crate::filemap::wrote(of.node(), false, at, data);
+    }
+    if !data.is_empty() {
+        crate::notify::written(of.node());
     }
     Ok(())
 }
@@ -1795,6 +1823,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 if crate::ofile::stored_mappings() != stored {
                     let _ = fs::store_empty(&path);
                 }
+                crate::notify::changed(&path, crate::notify::MODIFY);
                 of
             } else {
                 let of = crate::ofile::OpenFile::open(&path, data);
@@ -1825,6 +1854,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
             crate::ftime::entry(&path);
+            crate::notify::made(&path, false);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
@@ -1998,7 +2028,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::UnixConn(..) | FdKind::UnixSock(_) => Ok(stat_buf(0o140777, 0, 8, 0)),
             FdKind::Pty(_, _, e) if e.master => Ok(stat_buf(0o020666, 0, 15, 5 << 8 | 2)),
             FdKind::Pty(_, _, e) => Ok(stat_buf(0o020620, 0, 15, 136 << 8 | (e.pty.num as u64 & 0xff))),
-            FdKind::Epoll(_) | FdKind::EventFd(..) | FdKind::TimerFd(_) => Ok(stat_buf(0o000600, 0, 9, 0)),
+            FdKind::Epoll(_) | FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Inotify(_) => Ok(stat_buf(0o000600, 0, 9, 0)),
             FdKind::Fb(f) => Err((alloc::format!("/dev/fb{}", f.1), 0o020600, 0)),
             FdKind::Eingabe(e) => Err((alloc::format!("/dev/input/event{}", e.0), 0o020600, 0)),
             FdKind::Ns(_) => Ok(stat_buf(0o100444, 0, 12, 0)),
@@ -2114,51 +2144,14 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
     }
 }
 
-fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
-    // the input file's buffer is shared, not copied
-    let src = with(|p| match p.fd(inp) {
-        // a file opened write-only is no source, as it cannot be read
-        Some(d) if crate::ofile::write_only(d) => Err(-EBADF),
-        // a file that is not held in memory is no source (`EINVAL`: the caller reads and writes)
-        Some(Fd { kind: FdKind::File { of, .. }, .. }) if !of.spooled() => Ok((of.data(), of.pos())),
-        _ => Err(-EINVAL),
-    })
-    .unwrap_or(Err(-EINVAL));
-    let (data, pos) = match src {
-        Ok(s) => s,
-        Err(e) => return Res::Val(e),
-    };
-    // with an offset pointer the input is read from `*offp` and `*offp` moves, the file position stays
-    // (Linux); before 21.12.2026 the file position was taken and `*offp` never written (SEC-7)
-    let start = if offp != 0 {
-        match get(offp, 8) {
-            Some(b) => u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
-            None => return Res::Val(-EFAULT),
-        }
-    } else {
-        pos
-    };
-    let s = (start.min(data.len() as u64)) as usize;
-    let e = s.saturating_add(count.min(1 << 24) as usize).min(data.len());
-    if s == e {
-        return Res::Val(0);
+/// Bytes of the kernel into a socket of the internet, as web servers send their files: what fits into its window
+/// (short count).
+fn send_bytes(id: usize, data: &[u8], nonblock: bool) -> Res {
+    let seen = crate::socket::gen(id);
+    match crate::socket::send(id, data, None) {
+        e if e == -EAGAIN && !nonblock && !crate::socket::is_nonblock(id) => sock_wait(id, true, seen, -EAGAIN),
+        v => sock_done(id, true, Res::Val(v)),
     }
-    let r = write_bytes(out, &data[s..e]);
-    // the position (or *offp) moves by what was really written
-    if let Res::Val(n) = &r {
-        if *n > 0 && offp != 0 {
-            if !put(offp, &(s as u64 + *n as u64).to_le_bytes()) {
-                return Res::Val(-EFAULT);
-            }
-        } else if *n > 0 {
-            with(|p| {
-                if let Some(FdKind::File { of, .. }) = p.fd(inp).map(|d| &d.kind) {
-                    of.set_pos(s as u64 + *n as u64);
-                }
-            });
-        }
-    }
-    r
 }
 
 /// Bytes aus dem Kern an einen Dateideskriptor schreiben. A full pipe takes what fits (short
@@ -2166,15 +2159,23 @@ fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
 fn write_bytes(fd: u64, data: &[u8]) -> Res {
     // a file is written after the process lock is released, as in `sys_write`: the file system may wait
     // for a disk that a driver process serves, and that wait needs the process lock (proc::lend)
-    let mut file = None;
-    let mut xfsz = false;
+    let (mut file, mut inet, mut xfsz) = (None, None, false);
     let r = with(|p| {
         let fsize = p.g.rlim.weich(crate::rlimit::FSIZE);
         let Some(d) = p.fd(fd) else { return Err(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
         match &mut d.kind {
             FdKind::Console => Ok(None),
-            FdKind::Null => Ok(Some(data.len())),
+            FdKind::Null | FdKind::Zero => Ok(Some(data.len())),
+            FdKind::Mem(m, at) => {
+                let k = m.write(at.pos.load(Ordering::SeqCst), data).map_err(Res::Val)?;
+                at.pos.fetch_add(k as u64, Ordering::SeqCst);
+                Ok(Some(k))
+            }
+            FdKind::Sock(h) => {
+                inet = Some((h.0, nonblock));
+                Ok(Some(0))
+            }
             FdKind::File { of, write: true, append, .. } => {
                 // RLIMIT_FSIZE as in `sys_write` (sendfile, sendmsg into a file): cut at the limit, at or
                 // beyond it EFBIG and SIGXFSZ (rlimit::regel)
@@ -2202,6 +2203,9 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
     }
     if let Some((of, append, n)) = file {
         return Res::Val(write_file(&of, append, &data[..n]).map_or_else(|e| e, |()| n as i64));
+    }
+    if let Some((id, nonblock)) = inet {
+        return send_bytes(id, data, nonblock);
     }
     match r {
         Ok(None) => {
@@ -2289,6 +2293,16 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if let Err(e) = crate::perm::may_remove(&ol.host).and_then(|_| crate::perm::may_remove(&nl.host)) {
         return e;
     }
+    let moving = crate::notify::moving(&ol, &nl);
+    let done = rename_entry(ol, nl);
+    if let Some(m) = moving.filter(|_| done == 0) {
+        m.done();
+    }
+    done
+}
+
+/// What stands at `ol` – a link, a socket, a directory, a file – gets the name `nl` (checks done by the caller).
+fn rename_entry(ol: Loc, nl: Loc) -> i64 {
     if let Some(target) = link_at(&ol) {
         return rename_link(&ol, &nl, &target);
     }
@@ -2578,7 +2592,10 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     }
     // on one ext4: a real link (one inode, two names); elsewhere a copy
     match fs::disk_hard_link(&ol.host, &nl.host) {
-        Some(Ok(())) => return 0,
+        Some(Ok(())) => {
+            crate::notify::linked(&ol.host, &nl.host);
+            return 0;
+        }
         Some(Err(e)) => return e,
         None => {}
     }
@@ -2590,6 +2607,7 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     if let Some(a) = attr {
         crate::perm::store(&nl.host, a);
     }
+    crate::notify::linked(&ol.host, &nl.host);
     0
 }
 
@@ -2626,6 +2644,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
         return match done {
             Ok(()) => {
                 crate::filemap::truncated(of.node(), false, len);
+                crate::notify::written(of.node());
                 0
             }
             Err(e) => e,
@@ -2645,6 +2664,9 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     });
     if changed.is_ok() && crate::filemap::of_disk(of.node()) {
         crate::filemap::truncated(of.node(), false, len);
+    }
+    if changed.is_ok() {
+        crate::notify::written(of.node());
     }
     changed.err().unwrap_or(0)
 }
@@ -2675,6 +2697,7 @@ fn sys_mkdir(dirfd: i64, path: u64, mode: u64) -> i64 {
     match fs::mkdir_res(&loc.host) {
         Ok(()) => {
             crate::perm::created(&loc.host, crate::perm::S_IFDIR, mode as u32);
+            crate::notify::made(&loc.host, true);
             0
         }
         Err(e) => e,
@@ -2719,6 +2742,7 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     if dir && crate::isolation::tmpfs::is_private(&path) && dir_has_entries(&path) {
         return -ENOTEMPTY;
     }
+    let watched = crate::notify::holds(&path, dir);
     let gone = crate::ofile::still([&path, &path], || {
         crate::ofile::leaving(&path);
         let gone = fs::unlink(&path);
@@ -2729,6 +2753,7 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
         gone
     });
     if gone {
+        crate::notify::removed(&path, dir, watched);
         0
     } else if dir_has_entries(&path) {
         -ENOTEMPTY
@@ -2968,6 +2993,20 @@ fn sys_pipe(fds: u64, flags: u64) -> i64 {
     }
 }
 
+const FIONREAD: u64 = 0x541B;
+
+/// Bytes a `read` would find right now (`FIONREAD`): in a pipe, a Unix socket, the events of `inotify`, what is left of
+/// a file. Qt asks for it before it reads any of them. `None`: no such descriptor.
+fn waiting_bytes(kind: &FdKind) -> Option<usize> {
+    match kind {
+        FdKind::PipeR(p) | FdKind::PipeW(p) => Some(p.buf.lock().len()),
+        FdKind::UnixConn(rx, _) => Some(rx.next_read(&rx.buf.lock(), usize::MAX)),
+        FdKind::Inotify(i) => Some(i.waiting()),
+        FdKind::File { of, .. } => Some(of.len().saturating_sub(of.pos()) as usize),
+        _ => None,
+    }
+}
+
 fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(id) = sock_id(fd) {
         return match req {
@@ -3057,6 +3096,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     }
     if let Some(r) = pty_ioctl(fd, req, arg) {
         return r;
+    }
+    if let Some(n) = (req == FIONREAD).then(|| with(|p| p.fd(fd).and_then(|d| waiting_bytes(&d.kind)))).flatten().flatten() {
+        return if put(arg, &(n.min(i32::MAX as usize) as u32).to_le_bytes()) { 0 } else { -EFAULT };
     }
     let console = with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::Console))).unwrap_or(false);
     if !console {
@@ -3183,6 +3225,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
             r(dl != 0 && crate::arch::uptime_ms() >= dl)
         }
         FdKind::Epoll(_) => 0,
+        FdKind::Inotify(i) => r(i.waiting() != 0),
         FdKind::Eingabe(e) => r(crate::eingabe::bereit(e.0, e.2)),
         FdKind::Hci(h) => r(crate::svcdev::hci::ready(h)) | w(true),
         FdKind::Tun(t) => r(t.ready()) | w(true),
@@ -3337,6 +3380,7 @@ fn fd_kind_name(p: &mut proc::Proc, fd: u64) -> &'static str {
         Some(FdKind::SigFd(_)) => "signalfd",
         Some(FdKind::Pty(..)) => "pty",
         Some(FdKind::Epoll(_)) => "epoll",
+        Some(FdKind::Inotify(_)) => "inotify",
         Some(_) => "other",
         None => "closed",
     }

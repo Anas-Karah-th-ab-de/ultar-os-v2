@@ -263,7 +263,7 @@ impl OpenFile {
     }
 
     /// Up to `n` bytes from `pos` of a spooled file (`None`: the file is held in memory).
-    fn read_large(&self, pos: u64, n: usize) -> Option<Result<Vec<u8>, i64>> {
+    pub(super) fn read_large(&self, pos: u64, n: usize) -> Option<Result<Vec<u8>, i64>> {
         self.content.lock().read_at(pos, n)
     }
 }

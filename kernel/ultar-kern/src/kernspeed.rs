@@ -131,12 +131,14 @@ pub enum Src {
     Geraet,
     /// The kernel wrote a line into its log.
     Log,
+    /// Something happened to a file or folder that is watched (`notify.rs`).
+    Notify,
 }
 
 /// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
-const SRC_NAMES: [&str; 21] = [
+const SRC_NAMES: [&str; 22] = [
     "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
-    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll", "beobachten",
 ];
 /// Events reported since the start, by source.
 static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];

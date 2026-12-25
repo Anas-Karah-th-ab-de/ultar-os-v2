@@ -60,6 +60,8 @@ void user_namespaces(void);
 void neighbours(void);
 /* after execve inside such a cell (argument --nachbarn): 0 if it still cannot be switched on */
 int neighbours_after_exec(void);
+/* inotify in a cell: nothing of what is outside it (zelltest-beobachten.c) */
+void watching(void);
 /* everything the cell does; returns when pid 1 of the cell is done */
 int cell_main(void);
 /* after execve inside the cell (argument --rechte): 0 if no right came back */

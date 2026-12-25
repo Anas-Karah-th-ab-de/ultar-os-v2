@@ -130,6 +130,7 @@ impl Drop for Tmpfs {
         LINKS.lock().retain(|k, _| !k.starts_with(&pre));
         crate::perm::forget_tree(&self.host_root());
         crate::ftime::forget_tree(&self.host_root());
+        crate::notify::unmounted(&self.host_root());
     }
 }
 

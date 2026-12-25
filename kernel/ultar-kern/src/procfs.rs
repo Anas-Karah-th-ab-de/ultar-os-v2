@@ -10,6 +10,10 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
+/// `/proc/sys/fs/inotify`: what a program may watch (some look before they do, to say why a file is not followed).
+const NOTIFY_BOUNDS: [(&str, usize); 3] =
+    [("max_queued_events", crate::notify::MOST_EVENTS), ("max_user_instances", crate::notify::INSTANCES.user), ("max_user_watches", crate::notify::WATCHES.user)];
+
 fn file(s: String) -> Option<Node> {
     Some(Node::File(Arc::new(s.into_bytes())))
 }
@@ -105,12 +109,16 @@ pub fn open(path: &str) -> Option<Node> {
             "protokoll" => Some(Node::File(Arc::new(crate::klog::text()?))),
             _ => None,
         },
-        // kernel settings in the Linux layout: only the largest pipe size (see pipe.rs)
+        // kernel settings in the Linux layout: the largest pipe size (pipe.rs) and the bounds of inotify (notify.rs)
         "sys" => match sub {
             "" => Some(Node::Dir(alloc::vec![DirEnt::new("fs", Kind::Dir)])),
-            "fs" => Some(Node::Dir(alloc::vec![DirEnt::new("pipe-max-size", Kind::File)])),
+            "fs" => Some(Node::Dir(alloc::vec![DirEnt::new("pipe-max-size", Kind::File), DirEnt::new("inotify", Kind::Dir)])),
             "fs/pipe-max-size" => file(format!("{}\n", crate::pipe::max_size())),
-            _ => None,
+            "fs/inotify" => Some(Node::Dir(NOTIFY_BOUNDS.iter().map(|(name, _)| DirEnt::new(*name, Kind::File)).collect())),
+            _ => {
+                let bound = NOTIFY_BOUNDS.iter().find(|(name, _)| sub.strip_prefix("fs/inotify/") == Some(name))?;
+                file(format!("{}\n", bound.1))
+            }
         },
         "meminfo" => {
             // an app in its cell sees its group's memory limit, not the machine; a system
@@ -378,6 +386,7 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::Pty(..) => String::from("/dev/pts/0"),
         K::EventFd(..) => String::from("anon_inode:[eventfd]"),
         K::Epoll(..) => String::from("anon_inode:[eventpoll]"),
+        K::Inotify(..) => String::from("anon_inode:inotify"),
         K::TimerFd(..) => String::from("anon_inode:[timerfd]"),
         K::SigFd(..) => String::from("anon_inode:[signalfd]"),
         K::Mem(_, d) => d.file.as_ref().map_or_else(|| String::from("/memfd: (deleted)"), |n| file_link(n, view)),

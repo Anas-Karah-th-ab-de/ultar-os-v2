@@ -80,7 +80,14 @@ fn set(host: &str, wishes: [Wish; 2]) -> Result<(), i64> {
     who.may(&of(host).ok_or(-ENOENT)?, given)?;
     // what was written into it so far is stored first: a store notes a time of its own
     crate::ofile::settle(host)?;
-    crate::ftime::set(host, wishes, |a| who.may(a, given))
+    crate::ftime::set(host, wishes, |a| who.may(a, given))?;
+    // (who sets one of the two says that it was read, or written)
+    match wishes {
+        [_, Wish::Keep] => crate::notify::read_time(host),
+        [Wish::Keep, _] => crate::notify::changed(host, crate::notify::MODIFY),
+        _ => crate::notify::attributes(host),
+    }
+    Ok(())
 }
 
 /// The entry behind the descriptor `fd`. What no file system keeps – a pipe, a socket, a device, a file that was

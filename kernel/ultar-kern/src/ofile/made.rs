@@ -46,7 +46,7 @@ impl Made {
 pub(super) fn open(path: &str, bytes: Arc<Vec<u8>>, unread: bool) -> Option<Arc<OpenFile>> {
     let node = super::node_at(path)?;
     let content = Arc::new(Mutex::new(Content { data: bytes, dirty: false, node: node.clone(), spool: None }));
-    Some(Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: Some(Made::new(path, unread)) }))
+    Some(Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), opener: Default::default(), made: Some(Made::new(path, unread)) }))
 }
 
 impl OpenFile {

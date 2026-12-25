@@ -71,6 +71,8 @@ pub enum FdKind {
     UnixSock(Arc<UnixSocket>),
     /// epoll: beobachtete (fd, Ereignisse, Daten)
     Epoll(Arc<Mutex<Vec<(i32, u32, u64)>>>),
+    /// inotify: what it watches and what it has to tell (notify.rs)
+    Inotify(Arc<crate::notify::Inotify>),
     /// eventfd: Zähler, Semaphor-Modus
     EventFd(Arc<Mutex<u64>>, bool),
     /// timerfd: (nächster Ablauf in ms seit Start, Intervall in ms; 0 = aus)
@@ -207,6 +209,7 @@ impl Fd {
             }
             FdKind::UnixSock(s) => FdKind::UnixSock(s.clone()),
             FdKind::Epoll(e) => FdKind::Epoll(e.clone()),
+            FdKind::Inotify(i) => FdKind::Inotify(i.clone()),
             FdKind::RawPart(r) => FdKind::RawPart(r.clone()),
             FdKind::EventFd(c, sem) => FdKind::EventFd(c.clone(), *sem),
             FdKind::TimerFd(t) => FdKind::TimerFd(t.clone()),
@@ -252,7 +255,7 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
@@ -543,6 +546,7 @@ impl Proc {
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
         let grenze = (self.g.rlim.weich(crate::rlimit::NOFILE) as usize).min(MAX_FDS);
+        let ns = self.g.iso.mnt.id();
         let fds = &mut self.g.fds;
         let mut i = min;
         loop {
@@ -556,6 +560,7 @@ impl Proc {
                 fds.resize_with(i + 1, || None);
             }
             if fds[i].is_none() {
+                crate::notify::given(&fd, ns);
                 fds[i] = Some(fd);
                 // (a wait of this process that names this number while nothing was open under it
                 // looks again)

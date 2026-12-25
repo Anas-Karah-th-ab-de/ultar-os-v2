@@ -16,8 +16,8 @@ blocktest: blocktest.c
 	gcc -O2 -static -pthread -o $@ $<
 lauscher: lauscher.c
 	gcc -O2 -static -o $@ $<
-zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest.h
-	gcc -O2 -Wall -Wextra -static -o $@ zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c
+zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest-beobachten.c zelltest.h
+	gcc -O2 -Wall -Wextra -static -o $@ $(filter %.c,$^)
 grenztest: grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c
 # the security reviewer's attack program (its --dos modes are run by grenztest)
@@ -127,7 +127,7 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest.h
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest-beobachten.c fdtest-weiterreichen.c fdtest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $(filter %.c,$^)
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)
