@@ -30,10 +30,10 @@ fn offer(app: &str) -> Question {
         size: Some(1_258_291),
         stage: if app.is_empty() {
             Stage::File
-        draft: false,
         } else {
             Stage::State
         },
+        draft: false,
     })
 }
 
