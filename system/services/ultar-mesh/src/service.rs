@@ -21,6 +21,7 @@ use ultar_bus::messages::mesh::{
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
 };
+use ultar_bus::messages::mesh_view::Viewing;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -367,7 +368,12 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LlmState::TOPIC, SessionState::TOPIC, RemovedAccounts::TOPIC]
+        vec![
+            LlmState::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+            Viewing::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -380,6 +386,12 @@ impl Service for MeshService {
         }
         if let Ok(state) = event.decode::<LlmState>() {
             self.model_changed(&state, bus);
+        }
+    }
+
+    fn gone(&mut self, topic: &str, bus: &Bus<'_, Self>) {
+        if topic == Viewing::TOPIC {
+            self.viewer_gone(bus);
         }
     }
 
