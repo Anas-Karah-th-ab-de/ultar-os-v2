@@ -370,7 +370,10 @@ fn serve(world: &World, seen: &Arc<Seen>) {
                 "settings.list" => request.reply(&panels()),
                 "pdf.look" | "sheet.look" | "doc.look" => request.reply(&Told::done("text")),
                 "office.tools" => request.reply(&ToolList::default()),
-                "office.describe" => request.reply(&described(&request.decode().unwrap())),
+                "office.describe" => {
+                    let answer = described(&request.decode().unwrap());
+                    request.reply(&answer)
+                }
                 "office.read" => request.reply(&Reply::default()),
                 "appbuilder.check_project" => {
                     request.reply(&ultar_bus::messages::appbuilder::ProjectReport::default())

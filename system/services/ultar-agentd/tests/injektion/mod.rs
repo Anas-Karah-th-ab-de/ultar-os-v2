@@ -292,7 +292,10 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
         "pdf.look" => request.reply(&Told::done(&page(Way::Document))),
         // a model reads a .docx with either tool
         "doc.look" => request.reply(&Told::done(&page(Way::Letter))),
-        "office.describe" => request.reply(&office::described(&request)),
+        "office.describe" => {
+            let answer = office::described(&request);
+            request.reply(&answer)
+        }
         "pdf.files" => request.reply(&Told::no("no file is called like this")),
         "office.read" => request.reply(&ultar_bus::messages::office::Reply {
             result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),

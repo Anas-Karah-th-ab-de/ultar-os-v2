@@ -702,8 +702,9 @@ subscribe = ["llmcloud.state", "agent.state"]
 # The helper (834): offers `agent`; its tools are exactly these calls
 # (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
 # service here, always as itself: never `settings.admin`, never an account or a user,
-# never another app's permissions. What ends work or cannot be taken back, and a change
-# in a sensitive settings panel, is confirmed by the person first
+# never another app's permissions. What ends work or cannot be taken back is confirmed by
+# the person first (`sysdialog.consent`: allow or deny); a change in a sensitive settings
+# panel and installing software need an administrator's password
 # (`sysdialog.authenticate`). The person switches whole areas off (`assistant.reach.*`,
 # which the helper itself never sets) and reads what it did (`agent.activity`).
 [[rule]]
