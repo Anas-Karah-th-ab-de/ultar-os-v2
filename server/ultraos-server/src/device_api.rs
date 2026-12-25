@@ -277,6 +277,7 @@ pub async fn register(
         now,
         st.devices.limits(),
     )?;
+    crate::sessions::used_by(&st, &h, done.device_row)?;
     if done.created {
         st.hub.notify_account(
             st.devices.now_secs(),
@@ -389,6 +390,7 @@ pub async fn upgrade(
         "device_upgraded",
         &notice_prefix(&done.device_id),
     );
+    crate::sessions::used_by(&st, &h, done.device_row)?;
     tracing::info!(event = "device_upgraded", device = %short(&done.device_id));
     registered_reply(&st, acc, &done)
 }

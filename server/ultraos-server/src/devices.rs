@@ -414,6 +414,7 @@ pub fn remove(
         "UPDATE devices SET state=2, epoch=epoch+1 WHERE id=?1",
         [device.row],
     )?;
+    crate::sessions::end_of_device(&tx, device.row)?;
     tx.execute(
         "UPDATE numbers SET state=0 WHERE device_row=?1",
         [device.row],

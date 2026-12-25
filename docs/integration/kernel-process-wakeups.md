@@ -191,8 +191,9 @@ socket open. `ultar-init` process test: waits for the launcher's move into its g
 
 `weckziel netz` (WECKZIEL-NETZ): until 2026-12-13 one run in about 40 failed – one UDP reader heard nothing at all.
 Its socket had drawn 47800 or 47801 as its free local port; while the device group (`verbund`) is off, the kernel
-drops every segment and datagram from or to those ports. `socket::give_port` skips them now (`verbund::reserviert`);
-afterwards 200 of 200 runs `ALLES OK` (G1, KVM, SMP 8). The hang of thread 0 at the computing writer that the GitHub
+drops every segment and datagram from or to those ports. `socket::give_port` skipped them;
+afterwards 200 of 200 runs `ALLES OK` (G1, KVM, SMP 8). Since 2026-12-24 the older device group is gone from the kernel;
+`give_port` skips the ports a firewall rule opens (`firewall::vergeben`: 47810, the mesh, lies in the range). The hang of thread 0 at the computing writer that the GitHub
 runners show (commit 694dd74c2) is a different finding.
 
 ### Device tree check on bigger machines

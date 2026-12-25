@@ -6,9 +6,11 @@ use std::time::Duration;
 use ultar_bus::messages::folder_watch::{
     FolderAdded, Unwatch, Unwatched, Watch, Watching, SERVICE,
 };
-use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_bus::messages::session::SessionState;
+use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
-use ultar_svckit::store::{self, StoreError};
+use ultar_svckit::person::{own_file, InFront};
+use ultar_svckit::store;
 use ultar_svckit::{Bus, Service};
 
 /// How often the folders are looked at.
@@ -16,28 +18,42 @@ pub const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 /// The folder watch.
 pub struct FolderWatch {
-    file: PathBuf,
+    /// The file of the device as a whole, beside which everybody's own lies.
+    device: PathBuf,
+    /// Where the watches of the person in front are kept (`None`: nowhere).
+    file: Option<PathBuf>,
     root: PathBuf,
     watches: Watches,
+    /// Whose folders lie below `root`, and whose watches these are (OFFEN-PLAN 1.6).
+    front: InFront,
 }
 
 impl FolderWatch {
-    /// What is watched is kept in `dir`; only folders below `root` are watched.
+    /// What is watched is kept in `dir`, for each person; only folders below `root` are watched.
     pub fn new(dir: PathBuf, root: PathBuf) -> Self {
-        let file = dir.join("watched");
-        let kept = match store::load::<Kept>(&file) {
-            Ok(kept) => kept,
-            Err(StoreError::Missing) | Err(_) => Kept::default(),
-        };
-        Self {
-            file,
+        let mut watch = Self {
+            device: dir.join("watched"),
+            file: None,
             root,
-            watches: Watches::from_kept(kept),
-        }
+            watches: Watches::default(),
+            front: InFront::default(),
+        };
+        watch.turn();
+        watch
+    }
+
+    /// Turns to the watches of the person in front. Other files lie in the folders now: the
+    /// first look at them only notes what is there.
+    fn turn(&mut self) {
+        self.file = own_file(&self.device, self.front.user());
+        let kept = self.file.as_deref().map(store::load::<Kept>);
+        self.watches = Watches::from_kept(kept.and_then(Result::ok).unwrap_or_default());
+        let _ = self.watches.look(&self.root);
     }
 
     fn save(&self, bus: &Bus<'_, Self>) -> bool {
-        let ok = store::save(&self.file, self.watches.kept()).is_ok();
+        let file = self.file.as_deref();
+        let ok = file.is_some_and(|f| store::save(f, self.watches.kept()).is_ok());
         if !ok {
             bus.log(Record::new(Level::Error, "folderwatch.not_kept"));
         }
@@ -68,9 +84,16 @@ impl Service for FolderWatch {
         Some(LOOK_EVERY)
     }
 
-    fn start(&mut self, _bus: &Bus<'_, Self>) {
-        // the first look only notes what is there
-        let _ = self.watches.look(&self.root);
+    fn subscriptions(&self) -> Vec<&'static str> {
+        vec![SessionState::TOPIC]
+    }
+
+    fn start(&mut self, _bus: &Bus<'_, Self>) {}
+
+    fn event(&mut self, event: RawEvent, _bus: &Bus<'_, Self>) {
+        if event.decode().is_ok_and(|state| self.front.follow(state)) {
+            self.turn();
+        }
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {

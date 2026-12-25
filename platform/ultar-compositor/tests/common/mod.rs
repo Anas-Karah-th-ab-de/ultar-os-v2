@@ -369,17 +369,23 @@ impl Proc {
     /// Drives the compositor until the process printed a line starting with
     /// `prefix` (true) or `timeout` passed (false).
     pub fn wait_line(&mut self, comp: &mut Compositor, prefix: &str, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
+        self.line(comp, prefix, timeout).is_some()
+    }
+
+    /// Like [`Proc::wait_line`]; the first such line.
+    pub fn line(&mut self, comp: &mut Compositor, prefix: &str, wait: Duration) -> Option<String> {
+        let deadline = Instant::now() + wait;
         loop {
             while let Ok(line) = self.lines.try_recv() {
                 self.seen.push(line);
             }
-            if self.seen.iter().any(|l| l.starts_with(prefix)) {
+            let found = self.seen.iter().find(|l| l.starts_with(prefix)).cloned();
+            if found.is_some() {
                 self.seen.retain(|l| !l.starts_with(prefix));
-                return true;
+                return found;
             }
             if Instant::now() >= deadline {
-                return false;
+                return None;
             }
             comp.dispatch(Some(Duration::from_millis(5))).unwrap();
         }

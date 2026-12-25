@@ -3,11 +3,12 @@
 //! standard output and error are cut into lines for the log service.
 
 use crate::cell::{CellFailure, CellPlan, StatusLine, CELL_ARG, STATUS_ENV};
+use std::fs::File;
 use std::io::{PipeReader, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::Exit;
@@ -28,7 +29,7 @@ pub struct Spawned {
     early_exit: Option<Exit>,
     /// The way back to an app whose lines are passed on ([`RELAY_MARK`]).
     back: Option<Back>,
-    /// The launcher's end of the cell's files channel ([`Input::Files`]).
+    /// The launcher's end of the cell's files channel ([`Input::Files`], [`Input::Relay`]).
     files: Option<UnixStream>,
     /// The launcher's end of the lines for further windows ([`Input::More`]).
     more: Option<UnixStream>,
@@ -39,7 +40,8 @@ pub struct Spawned {
 pub enum Input {
     /// Nothing.
     Null,
-    /// The way back of an Android app whose lines are passed on ([`RELAY_MARK`]).
+    /// The way back of an Android app whose lines are passed on ([`RELAY_MARK`]), and ahead of it the
+    /// files channel ([`ultar_bus::cellfiles::ARRIVES`]).
     Relay,
     /// The files channel of an app from another system ([`crate::cellfiles`]).
     Files,
@@ -52,11 +54,15 @@ pub enum Input {
 pub const RELAY_MARK: &str = "@ultar ";
 
 /// The way back to an app whose lines are passed on: one answer line on its standard
-/// input. The app's cell has no bus; this pipe and its output are all it has.
+/// input. The app's cell has no bus; this way, its output and the files channel are all it has.
 #[derive(Clone, Debug)]
-pub struct Back(Arc<Mutex<Option<ChildStdin>>>);
+pub struct Back(Arc<Mutex<Option<File>>>);
 
 impl Back {
+    fn to(app: OwnedFd) -> Self {
+        Self(Arc::new(Mutex::new(Some(File::from(app)))))
+    }
+
     /// Writes `answer` as one line: only a plain line reaches the app (lower-case letters,
     /// digits, spaces, `.` and `-`, bounded – `android_answer_ok`), whatever the answering
     /// service wrote (anything else becomes `error`).
@@ -122,6 +128,15 @@ pub trait Events: Send + Sync {
     }
 }
 
+/// The standard input of an Android app's cell: its end, the way back into it and the launcher's end
+/// of the files channel, whose other end lies in it already.
+fn relay_input() -> std::io::Result<(OwnedFd, Back, UnixStream)> {
+    let (own, cell) = UnixStream::pair()?;
+    let (files, of_cell) = UnixStream::pair()?;
+    ultar_bus::cellfiles::send_ahead(&own, &of_cell)?;
+    Ok((cell.into(), Back::to(own.into()), files))
+}
+
 /// Starts `helper --cell <plan>` with `env` (and nothing else of this
 /// process's environment) and pipes for status, output and error.
 pub fn spawn(
@@ -135,10 +150,14 @@ pub fn spawn(
     let (err, err_end) = std::io::pipe()?;
     ultar_sys::set_inherited(&status_end, true)
         .map_err(|e| std::io::Error::from_raw_os_error(e.0))?;
-    let (mut files, mut more) = (None, None);
+    let (mut back, mut files, mut more) = (None, None, None);
     let stdin = match input {
         Input::Null => Stdio::null(),
-        Input::Relay => Stdio::piped(),
+        Input::Relay => {
+            let (cell, way, own) = relay_input()?;
+            (back, files) = (Some(way), Some(own));
+            Stdio::from(cell)
+        }
         Input::Files => {
             let (own, cell) = UnixStream::pair()?;
             files = Some(own);
@@ -163,13 +182,8 @@ pub fn spawn(
         .stderr(Stdio::from(err_end))
         .spawn();
     drop(status_end);
-    let mut child = child?;
-    let back = child
-        .stdin
-        .take()
-        .map(|pipe| Back(Arc::new(Mutex::new(Some(pipe)))));
     Ok(Spawned {
-        child,
+        child: child?,
         back,
         files,
         more,
@@ -331,7 +345,7 @@ mod back_tests {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let back = Back(Arc::new(Mutex::new(child.stdin.take())));
+        let back = Back::to(child.stdin.take().unwrap().into());
         back.write("granted");
         back.write("denied\ngranted");
         back.write("GRANTED");
@@ -357,5 +371,26 @@ mod back_tests {
              list end d8a3 2b39\nerror\nerror\n"
         );
         back.write("granted"); // nothing to write to: no panic
+    }
+
+    #[test]
+    fn the_files_channel_of_an_android_app_comes_ahead_of_its_lines() {
+        use ultar_bus::cellfiles::{arrived, Ask, Channel};
+        use ultar_bus::messages::filepick::Purpose;
+        let (cell, back, own) = relay_input().unwrap();
+        back.write("granted");
+        // the bridge takes the channel and leaves the rest to the app
+        let bridge = Channel::new(arrived(cell.as_fd()).unwrap());
+        let ask = Ask::Pick {
+            id: 7,
+            purpose: Purpose::Edit,
+            name: String::new(),
+        };
+        bridge.ask(&ask, None).unwrap();
+        assert_eq!(Channel::new(own).next_ask().unwrap().unwrap().0, ask);
+        drop(back);
+        let mut seen = String::new();
+        File::from(cell).read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "granted\n");
     }
 }

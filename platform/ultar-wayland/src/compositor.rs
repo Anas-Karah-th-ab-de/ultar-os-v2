@@ -189,6 +189,7 @@ pub fn commit(state: &mut State, id: &ObjectId) {
     // another part or size of the same pixels is shown anew as a whole
     let damage = damage.or_else(|| resized.then(Vec::new));
     crate::xdg::after_commit(state, id);
+    crate::x11::shell::committed(state, id);
     let root = root_of(state, id);
     let shown = match (root, damage) {
         (Some(root), Some(damage)) => {
@@ -265,7 +266,7 @@ pub fn root_of(state: &State, id: &ObjectId) -> Option<ObjectId> {
         let s = state.objects.surfaces.get(&cur)?;
         match &s.role {
             Role::Sub { parent, .. } => cur = parent.clone(),
-            Role::Toplevel(_) | Role::Popup(_) => return Some(cur),
+            Role::Toplevel(_) | Role::Popup(_) | Role::X11(_) => return Some(cur),
             _ => return None,
         }
     }

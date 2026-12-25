@@ -8,6 +8,7 @@ use crate::datadir::{self, Owner};
 use crate::error::{LaunchError, PackageError};
 use crate::instances::Instance;
 use crate::manifest::Manifest;
+use crate::names::Named;
 use crate::perm::{Permission, PermissionSet};
 use crate::platform::{Feature, Platform};
 use crate::rightsfile;
@@ -365,12 +366,12 @@ impl Launcher {
     pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
         use crate::confirm::Change;
         let (kind, app) = match change {
-            Change::Install { app, .. } => ("install", app.as_str()),
-            Change::Widen { app, .. } => ("update", app.as_str()),
-            Change::Rollback { app, .. } => ("rollback", app.as_str()),
-            Change::Remove { app, .. } => ("uninstall", app.as_str()),
+            Change::Install { app, .. } => ("install", app.id.as_str()),
+            Change::Widen { app, .. } => ("update", app.id.as_str()),
+            Change::Rollback { app, .. } => ("rollback", app.id.as_str()),
+            Change::Remove { app, .. } => ("uninstall", app.id.as_str()),
             Change::ShowAll => ("places_all", caller),
-            Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
+            Change::ShareFolder { app, .. } => ("share_folder", app.id.as_str()),
         };
         let key = if confirmed {
             "launcher.confirmed"
@@ -383,6 +384,17 @@ impl Launcher {
                 .id_or_invalid("app", app)
                 .word("change", kind),
         );
+    }
+
+    /// The installed app or language pack `app` as the questions name it ([`crate::names`]).
+    pub(crate) fn named(&self, app: &str) -> Named {
+        let core = lock(&self.core);
+        if let Some(pack) = crate::locale::named(&core.config, app) {
+            return pack;
+        }
+        let manifest = app_id(app).and_then(|id| core.manifest(&id));
+        let names = manifest.map(|m| m.names).unwrap_or_default();
+        names.named(core.look.lang(), app)
     }
 
     pub(crate) fn note(&self, key: &'static str, app: &AppId) {
@@ -484,7 +496,7 @@ impl Launcher {
                 })
         };
         let change = crate::confirm::Change::Remove {
-            app: app.to_owned(),
+            app: self.named(app),
             keep_data,
         };
         if removable && !ask(&change) {

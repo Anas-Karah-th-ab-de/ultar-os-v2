@@ -65,63 +65,75 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert_eq!(restart, Restart::Never);
     assert!(manifest.declared.has(Permission::Background));
     // the helper's door, and the system's own choice of a file for its file window (9.2d)
-    assert_eq!(manifest.bus, ["office", "launcher.pick"]);
+    assert_eq!(manifest.bus, ["offers:office", "launcher.pick"]);
     assert!(!manifest.network_allowed);
     assert_eq!(manifest.kernel_rights, 0);
 }
 
-/// Whether a declared entry (`launcher.pick`, `settings.*`) names `call`.
-fn names(declared: &str, call: &str) -> bool {
-    match declared.strip_suffix('*') {
-        Some(start) => call.starts_with(start),
-        None => declared == call,
-    }
+/// What a bus entry of a manifest means in the policy (docs/APP-RULES.md §3).
+fn meaning(entry: &str) -> Vec<(&'static str, String)> {
+    let (kind, name) = entry.split_once(':').unwrap_or(("", entry));
+    let keys: &[&'static str] = match kind {
+        "" => &["call"],
+        "fd" => &["call", "pass_fd"],
+        "hears" => &["subscribe"],
+        "tells" => &["publish"],
+        "offers" => &["register"],
+        other => panic!("{entry}: unknown kind {other}"),
+    };
+    keys.iter().map(|k| (*k, name.to_owned())).collect()
 }
 
-/// An app reaches the bus only when its signed manifest declares it, and may call only what the
-/// shipped policy says. Both are written by hand: every call the policy gives a system app is
-/// declared in its manifest. (Until 23.12.2026 the editor, the PDF reader, the document app and
-/// the media player declared nothing: their cells had no bus socket, so "Open", "Save as",
-/// printing, signing and "Add a subtitle file" did nothing on the device, although the policy
-/// allowed them.)
-#[test]
-fn what_the_policy_gives_an_app_its_manifest_declares() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let policy = std::fs::read_to_string(root.join("rootfs/etc/ultar/bus-policy.toml")).unwrap();
-    let policy: toml::Value = toml::from_str(&policy).unwrap();
-    let strings = |table: &toml::Value, key: &str| -> Vec<String> {
-        let list = table.get(key).and_then(toml::Value::as_array);
-        let words = list.into_iter().flatten().filter_map(toml::Value::as_str);
-        words.map(str::to_owned).collect()
-    };
-    let mut missing = Vec::new();
-    let mut seen = 0;
-    for entry in std::fs::read_dir(root.join("apps")).unwrap() {
-        let file = entry.unwrap().path().join("ultar-app.toml");
-        let Ok(text) = std::fs::read_to_string(&file) else {
-            continue;
-        };
-        let manifest: toml::Value = toml::from_str(&text).unwrap();
-        let identity = format!("app.{}", manifest["id"].as_str().unwrap());
-        let declared = strings(&manifest["permissions"], "bus");
-        for rule in policy["rule"].as_array().unwrap() {
-            if rule["identity"].as_str() != Some(&identity) {
-                continue;
-            }
-            for call in strings(rule, "call") {
-                seen += 1;
-                if !declared.iter().any(|d| names(d, &call)) {
-                    missing.push(format!("{identity}: {call}"));
-                }
-            }
+type Rights = std::collections::BTreeSet<(&'static str, String)>;
+
+/// All the rules of `identity` in the policy together.
+fn rights_in(policy: &toml::Value, identity: &str) -> Rights {
+    let rules = policy["rule"].as_array().unwrap().iter();
+    let mine = rules.filter(|r| r["identity"].as_str() == Some(identity));
+    let mut rights = Rights::new();
+    for rule in mine {
+        for key in ["call", "pass_fd", "subscribe", "publish", "register"] {
+            let list = rule.get(key).and_then(toml::Value::as_array);
+            let names = list.into_iter().flatten().filter_map(toml::Value::as_str);
+            rights.extend(names.map(|n| (key, n.to_owned())));
         }
     }
-    assert!(
-        seen > 100,
-        "only {seen} calls found: policy or manifests moved"
-    );
-    assert!(
-        missing.is_empty(),
-        "in bus-policy.toml, not in the manifest: {missing:#?}"
-    );
+    rights
+}
+
+/// What an app does on the bus stands in one place, its signed manifest; the broker's rules are
+/// made from it (`tools/bus-regeln.py`, OFFEN-PLAN 2.7). This reads both itself: an app has
+/// exactly what it declares, and nobody wrote a rule for it by hand. (Until 23.12.2026 the
+/// editor, the PDF reader, the document app and the media player declared nothing: their cells
+/// had no bus socket, so "Open", "Save as", printing, signing and "Add a subtitle file" did
+/// nothing on the device, although the policy allowed them.)
+#[test]
+fn an_app_may_do_on_the_bus_exactly_what_its_manifest_declares() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let policy = std::fs::read_to_string(root.join("rootfs/etc/ultar/bus-policy.toml")).unwrap();
+    let by_hand = policy.split("# >>> Rules of the apps").next().unwrap();
+    let policy: toml::Value = toml::from_str(&policy).unwrap();
+    let everyone = rights_in(&policy, "app.*");
+    let apps = std::fs::read_dir(root.join("apps")).unwrap();
+    let apps = apps.map(|e| e.unwrap().path().join("ultar-app.toml"));
+    let office = root.join("external/ibis-office/host/ultar-app.toml");
+    let mut seen = 0;
+    for file in apps.chain([office]).filter(|f| f.is_file()) {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let manifest: toml::Value = toml::from_str(&text).unwrap();
+        let identity = format!("app.{}", manifest["id"].as_str().unwrap());
+        let entries = manifest["permissions"].get("bus");
+        let entries = entries.and_then(toml::Value::as_array).into_iter().flatten();
+        let entries = entries.map(|e| e.as_str().unwrap().to_owned()).collect();
+        let entries = ultar_launcher::busnames::list(entries).unwrap();
+        let declared: Rights = entries.iter().flat_map(|e| meaning(e)).collect();
+        let declared: Rights = declared.difference(&everyone).cloned().collect();
+        let given: Rights = rights_in(&policy, &identity);
+        let given: Rights = given.difference(&everyone).cloned().collect();
+        assert_eq!(given, declared, "{identity}: python3 tools/bus-regeln.py");
+        let quoted = format!("\"{identity}\"");
+        assert!(!by_hand.contains(&quoted), "{identity}: a rule by hand");
+        seen += given.len();
+    }
+    assert!(seen > 200, "only {seen} rights: policy or manifests moved");
 }

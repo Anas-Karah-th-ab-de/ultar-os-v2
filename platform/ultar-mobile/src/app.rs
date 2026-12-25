@@ -85,6 +85,8 @@ pub enum Effect {
     PowerOff,
     /// Lock the screen now (`lock.lock`).
     LockNow,
+    /// End the view another device has of this screen (`mesh.view_stop`).
+    ViewStop,
     /// Sign out (`session.sign_out`): the person's apps end, the sign-in shows.
     SignOut,
     /// Act on an app's window.
@@ -424,6 +426,7 @@ fn is_quick(click: &Click) -> bool {
     matches!(
         click,
         Click::StopSensor(_)
+            | Click::ViewStop
             | Click::Security
             | Click::ToggleMore(Toggle::Wifi)
             | Click::PanelBack
@@ -445,6 +448,7 @@ fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
                 close_app(m, &app, effects);
             }
         }
+        Click::ViewStop => effects.push(Effect::ViewStop),
         Click::Security => effects.push(Effect::Settings(Some("security"))),
         Click::ToggleMore(Toggle::Wifi) => {
             m.quick.panel = Some(crate::model::Panel::Wifi);

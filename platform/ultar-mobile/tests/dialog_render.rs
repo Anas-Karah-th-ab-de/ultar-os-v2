@@ -87,6 +87,7 @@ fn questions() -> Vec<(&'static str, Question)> {
     ]
     .into_iter()
     .chain(document_questions())
+    .chain(helper_questions())
     .collect()
 }
 
@@ -130,6 +131,12 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 ..Default::default()
             }),
         ),
+    ]
+}
+
+/// The questions of the helper: one step of it, and forgetting what it keeps.
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {

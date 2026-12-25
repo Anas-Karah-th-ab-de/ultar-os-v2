@@ -16,6 +16,9 @@ use ultar_bus::messages::account_local::{
 
 /// File name of the account file.
 pub const FILE: &str = "users";
+/// File name of the names of removed accounts, one in a line. A file of its own: a version of
+/// this service that does not know it reads the account file as before.
+pub const REMOVED: &str = "removed";
 /// Directory of the pictures.
 pub const PICTURES: &str = "pictures";
 /// Largest account file accepted (bytes).
@@ -52,6 +55,9 @@ pub struct Stored {
     pub pictures: u32,
     /// The old device setting `users.auto_login` was taken over (it is ignored from then on).
     pub legacy_taken: bool,
+    /// Names of removed accounts, never given again: other services keep things under the name
+    /// of a person ([`REMOVED`]).
+    pub removed: BTreeSet<String>,
 }
 
 /// Why reading or writing failed.
@@ -212,12 +218,11 @@ pub fn decode(body: &str) -> Result<Stored, StoreError> {
     Ok(s)
 }
 
-/// Loads the account file (nothing stored yet: empty).
-pub fn load(dir: &Path) -> Result<Stored, StoreError> {
-    let path = dir.join(FILE);
-    let file = match File::open(&path) {
+/// The text of `file` in `dir`, bounded (`None`: there is none).
+fn read_text(dir: &Path, file: &str) -> Result<Option<String>, StoreError> {
+    let file = match File::open(dir.join(file)) {
         Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Stored::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(StoreError::Io),
     };
     let mut text = String::new();
@@ -227,6 +232,24 @@ pub fn load(dir: &Path) -> Result<Stored, StoreError> {
     if text.len() as u64 > MAX_FILE {
         return Err(StoreError::Damaged);
     }
+    Ok(Some(text))
+}
+
+/// Loads the account file (nothing stored yet: empty) and the names of removed accounts.
+pub fn load(dir: &Path) -> Result<Stored, StoreError> {
+    let mut stored = load_users(dir)?;
+    let names = read_text(dir, REMOVED)?.unwrap_or_default();
+    if !names.lines().all(crate::names::valid_name) {
+        return Err(StoreError::Damaged);
+    }
+    stored.removed = names.lines().map(str::to_owned).collect();
+    Ok(stored)
+}
+
+fn load_users(dir: &Path) -> Result<Stored, StoreError> {
+    let Some(text) = read_text(dir, FILE)? else {
+        return Ok(Stored::default());
+    };
     let (head, body) = text.split_once('\n').ok_or(StoreError::Damaged)?;
     let crc = head.strip_prefix(HEADER).ok_or(StoreError::Damaged)?;
     let crc = u32::from_str_radix(crc, 16).map_err(|_| StoreError::Damaged)?;
@@ -256,8 +279,13 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), StoreError> {
     File::open(dir).and_then(|d| d.sync_all()).map_err(io)
 }
 
-/// Stores the account file atomically.
+/// Stores the account file atomically – the names of removed accounts before it: a name that is
+/// listed too early only cannot be given, one listed too late could be.
 pub fn save(dir: &Path, s: &Stored) -> Result<(), StoreError> {
+    let names: String = s.removed.iter().flat_map(|n| [n.as_str(), "\n"]).collect();
+    if read_text(dir, REMOVED)?.unwrap_or_default() != names {
+        write_atomic(&dir.join(REMOVED), names.as_bytes())?;
+    }
     let body = encode(s);
     let text = format!("{HEADER}{:08x}\n{body}", crc32(body.as_bytes()));
     write_atomic(&dir.join(FILE), text.as_bytes())

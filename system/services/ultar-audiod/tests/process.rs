@@ -13,7 +13,7 @@ const POLICY: &str = r#"
 identity = "system.audiod"
 register = ["audio"]
 publish = ["audio.state"]
-subscribe = ["settings.changed"]
+subscribe = ["settings.changed", "session.state"]
 call = ["settings.get"]
 
 [[rule]]

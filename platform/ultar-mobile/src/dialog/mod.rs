@@ -84,7 +84,7 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
     let answer = match (click, question) {
         (DialogClick::Safe, Some(_)) => return Choice::Effects(d.dismiss()),
         (DialogClick::Accept, Some(Question::BtPair(_))) => Answer::BtPair(true),
-        (DialogClick::Accept, Some(Question::Handoff(_))) => Answer::Handoff(true),
+        (DialogClick::Accept, Some(Question::Handoff(_))) => d.accept_offer(),
         (DialogClick::Accept, Some(Question::DocSign(_))) => Answer::DocSign(true),
         (DialogClick::Accept, Some(Question::Print(_))) => Answer::Print(true),
         (DialogClick::Accept, Some(Question::Forget(_))) => Answer::Forget(true),

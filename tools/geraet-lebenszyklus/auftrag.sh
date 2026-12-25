@@ -69,7 +69,7 @@ case $PHASE in
     for f in geraet iommu protokoll; do sag "--- $f"; tail -c 6000 /proc/ultar/$f >> $E 2>&1; sag; done
     # in Ruhe messen: der Anlauf der Dienste zählt nicht
     while [ "$(cut -d. -f1 /proc/uptime)" -lt 240 ]; do sleep 5; done
-    for t in "geraet-kern.sh $G" "netz-geraet.sh lesen" "netz-geraet.sh ipv6" "netz-geraet.sh sperre 192.0.2.1" "geraet-modell.sh"; do
+    for t in "geraet-kern.sh $G" geraet-paket.sh "netz-geraet.sh lesen" "netz-geraet.sh ipv6" "netz-geraet.sh sperre 192.0.2.1" "geraet-modell.sh"; do
       sag "SKRIPT $t"; sh $G/$t >> $E 2>&1; sag; sag "ENDE ${t%% *} $?"; cp $E "$P/ergebnis-$PHASE.txt"
     done
     [ -x $G/avxtest ] && { sag "SKRIPT avxtest"; $G/avxtest 2>&1 | tail -n 3 >> $E; sag "ENDE avxtest"; }

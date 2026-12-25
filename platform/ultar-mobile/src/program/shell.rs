@@ -3,6 +3,8 @@
 //! the quick settings, recent apps or search as a sheet over the home screen. Apps open as
 //! windows between the bars; the bars stay.
 
+mod watched;
+
 use super::bus::Link;
 pub use super::person::run;
 use super::figure::Shape;
@@ -45,6 +47,8 @@ pub(super) struct Surfaces {
     pub(super) sheet: Option<Sheet>,
     /// The helper's figure.
     pub(super) figure: Option<Shape>,
+    /// The pill while another device sees this screen, and where it begins (x).
+    watched: Option<(SurfaceId, i32)>,
 }
 
 /// The running phone shell.
@@ -118,6 +122,7 @@ impl ShellProgram {
                 home,
                 sheet: None,
                 figure: None,
+                watched: None,
             },
             built: BTreeMap::new(),
             screen,
@@ -375,6 +380,9 @@ impl ShellProgram {
     /// Where the node of `click` is on the screen (points): the sheet first, then the bars,
     /// then the home screen (tests drive the touch screen with it).
     pub fn locate(&mut self, click: &Click) -> Option<ultar_ui::geom::Rect> {
+        if let Some(rect) = self.locate_watched(click) {
+            return Some(rect);
+        }
         // A device of the choice is a card of the radio group, not a node of its own.
         if let Click::MeshChoose(i) = click {
             let sheet = self.s.sheet?.id;
@@ -518,7 +526,8 @@ impl ShellProgram {
             (ui, built)
         };
         self.put(self.s.home, bg, b);
-        self.show_sheet()
+        self.show_sheet()?;
+        self.show_watched()
     }
 
     fn put(&mut self, id: SurfaceId, ui: Ui, built: Built) {

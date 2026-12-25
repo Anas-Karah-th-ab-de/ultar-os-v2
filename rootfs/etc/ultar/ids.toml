@@ -50,7 +50,7 @@ llmcloud = 837
 # The on-screen keyboard (ultar-osk): compositor right ui.input-method only.
 osk = 839
 installer = 840
-# Remote view source (ultar-screend): looks at the screen for the mesh and types what the viewer types.
+# Remote view source (ultar-screend): shows the screen to the mesh and gives the compositor what the viewer does.
 screend = 843
 # Voice control (ultar-voiced, docs/integration/ultar-voiced.md): hears and speaks only through the bus.
 voiced = 842
@@ -84,10 +84,7 @@ entwickler = 851
 # the Ultar kernel opens the A/B partitions only for root or this user (rawpart.rs UPDATER_ID). Its bus
 # and log sockets are open to its group (members busd and logd).
 updated = 841
-# The Verbund of the kernel test disk (ultar-verbund v1, tools/kern-test/make-test-disk.sh; the release
-# images have the mesh service instead): no kernel right, its own folders; the legacy surface
-# (ultar-shell) hands its exchange files (shell.fern, bildschirm.raw, teilen) to this group.
-verbund = 852
+# 852 was the first Verbund (ultar-verbund, until 24.12.2026; now ultar-mesh, 833): not given again.
 # Document signing (ultar-docsignd, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): keeps each
 # person's signing key, which no other process may read; signs only after the person's yes in the
 # system dialog. With it the bus daemon is in 36 groups.

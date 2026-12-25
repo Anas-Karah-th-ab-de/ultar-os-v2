@@ -3,6 +3,7 @@
 //! the pointer alone. The items land in the folder under the pointer, and the window they came
 //! from no longer shows them.
 
+use std::cell::RefCell;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -155,7 +156,7 @@ fn tree(size: Size) -> Ui {
 
 /// A window of Files as the program makes it, on services that answer nothing.
 struct Files {
-    window: UiWindow,
+    window: RefCell<UiWindow>,
     app: App,
 }
 
@@ -178,18 +179,19 @@ impl Files {
         let fs = Fs::open(areas);
         let mut app = App::new(ui, fs, root, ports, Mode::Window, Some(uri)).unwrap();
         std::mem::swap(window.ui_mut(), &mut app.ui);
+        let window = RefCell::new(window);
         Files { window, app }
     }
 
     fn turn(&mut self) {
-        let open = turn(&mut self.window, &mut self.app, Duration::from_millis(2));
+        let open = turn(&self.window, &mut self.app, Duration::from_millis(2));
         assert!(open.unwrap(), "the window closed itself");
     }
 
     /// The middle of `target`, from the window's corner.
     fn place(&mut self, target: &Target) -> Option<(f64, f64)> {
         let node = self.app.built().node(target)?;
-        with_app(&mut self.window, &mut self.app, |app| {
+        with_app(&self.window, &mut self.app, |app| {
             app.ui.layout();
             let middle = app.ui.rect(node)?.center();
             Some((f64::from(middle.x), f64::from(middle.y)))
@@ -240,8 +242,8 @@ fn two(places: &Places) -> Two {
         });
         two.at.copy_from_slice(&contents);
         let [left, right] = &two.at;
-        let drawn = |f: &mut Files| f.window.ui_mut().size().w;
-        let sizes = [drawn(&mut two.left), drawn(&mut two.right)];
+        let drawn = |f: &Files| f.window.borrow_mut().ui_mut().size().w;
+        let sizes = [drawn(&two.left), drawn(&two.right)];
         let same = |r: &Rect, w: f32| (r.w as f32 - w).abs() < 1.0;
         let beside = left.x + left.w <= right.x;
         beside && same(left, sizes[0]) && same(right, sizes[1])
@@ -334,7 +336,7 @@ fn several_marked_items_go_into_the_folder_under_the_pointer() {
     let marked = ["a.txt", "b.txt"];
     two.left.app.state.selected = marked.map(str::to_owned).to_vec();
     let left = &mut two.left;
-    with_app(&mut left.window, &mut left.app, |app| app.rebuild()).unwrap();
+    with_app(&left.window, &mut left.app, |app| app.rebuild()).unwrap();
     two.turns(3);
     let folder = two.right.place(&item("Reise")).unwrap();
     let folder = two.on_screen(1, folder);

@@ -123,8 +123,15 @@ impl Line for UltarLine {
         Err(LineError::Unsupported)
     }
 
-    fn media(&mut self, _key: Key, _media: Media) -> Result<(), LineError> {
-        Err(LineError::Unsupported)
+    /// Only the own camera switches: the screen is not shared and there is one camera.
+    fn media(&mut self, key: Key, media: Media) -> Result<(), LineError> {
+        if self.current != Some(key) {
+            return Err(LineError::UnknownCall);
+        }
+        if media.sharing || media.camera != 0 || !self.backend.camera(media.camera_on) {
+            return Err(LineError::Unsupported);
+        }
+        Ok(())
     }
 
     fn send_text(&mut self, _way: Way, _number: &str, _text: &str) -> Result<(), LineError> {

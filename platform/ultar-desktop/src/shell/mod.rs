@@ -489,6 +489,9 @@ impl Shell {
             return Outcome::none();
         };
         if crate::model::calls::is_call_note(id) {
+            if action == crate::model::calls::OUTPUT {
+                return sound::next_output(self);
+            }
             let d = &mut self.d;
             return match d.calls.pressed(id, &action, &mut d.notes) {
                 Some(call) => Outcome::effect_and_close(Effect::Service(call)),
