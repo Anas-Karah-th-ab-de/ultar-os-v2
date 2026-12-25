@@ -48,7 +48,7 @@ extern "C" {
     static __ImageBase: u8;
 }
 
-type EfiMain = extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
+type EfiMain = unsafe extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
 
 /// Set when the place came from the time-stamp counter instead of the processor's random source
 /// (copied with the image, so the moved kernel knows it too).
@@ -274,7 +274,8 @@ pub unsafe fn verlegen(image: crate::efi::Handle, st: *mut crate::efi::SystemTab
     let main = crate::efi_main as EfiMain as usize as u64;
     // SAFETY: the copy's `efi_main` at the same offset, relocated for its place; loader code is executable.
     let kopie: EfiMain = unsafe { core::mem::transmute(main.wrapping_add(delta) as usize) };
-    Some(kopie(image, st))
+    // SAFETY: `image` and `st` as the firmware passed them, still before ExitBootServices (caller).
+    Some(unsafe { kopie(image, st) })
 }
 
 /// Wipes the old image after the firmware left (the kernel runs in the copy): no code or data stays

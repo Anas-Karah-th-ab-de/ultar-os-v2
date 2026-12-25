@@ -2,7 +2,7 @@
 //! process – tens of thousands after a flood –, so its memory is asked for before the table is locked and may be
 //! refused (`None`; the call then ends with `ENOMEM`): no list insists on memory (OFFEN-PLAN 7.7).
 
-use super::{current, FdKind, Pipe, Proc, State, Wait, PROCS};
+use super::{current, FdKind, Pipe, Proc, Procs, State, Wait, PROCS};
 use crate::isolation::pid::PidNs;
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -109,8 +109,6 @@ pub enum Which {
     Own,
     /// The one with this number in the reader's pid namespace.
     Seen(u64),
-    /// The one with this kernel-wide number.
-    Global(u64),
 }
 
 /// One process, if the reader sees it.
@@ -120,7 +118,6 @@ pub fn one(which: Which) -> Option<Info> {
     let ns = reader(&ps);
     let global = match which {
         Which::Own => own,
-        Which::Global(n) => n,
         Which::Seen(n) => ps.iter().find(|p| leads(p) && ns.local(p.pid) == Some(n))?.pid,
     };
     let mut info = seen(ps.iter().find(|p| leads(p) && p.pid == global)?, &ns)?;
@@ -252,7 +249,7 @@ pub(super) fn reap_orphans() {
     super::trim_table();
 }
 
-fn reap(ps: &mut Vec<Box<Proc>>) {
+fn reap(ps: &mut Procs) {
     ps.retain(|p| p.on_cpu || p.state != State::Dead);
     let left = |p: &Proc| !p.on_cpu && matches!(p.state, State::Zombie(_));
     if !ps.iter().any(|p| left(p)) {

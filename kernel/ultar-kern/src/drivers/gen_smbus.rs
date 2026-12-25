@@ -21,7 +21,8 @@ const ADR: u16 = 4;
 const D0: u16 = 5;
 
 /// (E/A-Basis, gefundene Geräte: Adresse und SPD-Speichertyp)
-static BUS: Mutex<Option<(u16, Vec<(u8, u8)>)>> = Mutex::new(None);
+type Bus = (u16, Vec<(u8, u8)>);
+static BUS: Mutex<Option<Bus>> = Mutex::new(None);
 
 fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
     let end = crate::arch::uptime_ms() + ms;

@@ -446,7 +446,7 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
 
       - name: Rust toolchain
-        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy rust-src
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -469,6 +469,10 @@ jobs:
           CARGO_BUILD_WARNINGS=deny cargo clippy --locked --keep-going $STRICT_PACKAGES --all-targets || rc=$?
           cargo check --locked --keep-going $WORKSPACE --all-targets || rc=$?
           exit "$rc"
+
+      - name: Clippy of the kernel, the loader and the driver crates (lock files of their own)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/kern-clippy.sh --selbsttest && bash tools/ci/kern-clippy.sh
 
       - name: Store window + launcher backend (Linux-only features)
         if: ${{ !cancelled() }}
@@ -1530,6 +1534,10 @@ jobs:
             ln -sfn "$HOME/.cache/ultar-fuzz-corpus" out/fuzz/corpus
           fi
           bash tools/fuzz/run.sh
+
+      - name: Clippy of the targets and their harness (a workspace of their own)
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy && bash tools/ci/kern-clippy.sh fuzz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

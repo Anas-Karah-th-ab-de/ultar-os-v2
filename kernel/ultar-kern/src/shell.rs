@@ -15,16 +15,16 @@ pub static KENNUNG: [u8; 24] = *b"ULTAR-KENNUNG:KONSOLE=AN";
 /// After the start: the console, unless this kernel starts an installed system without developer access on a machine
 /// with a screen - there the two keys follow as in the shipped kernel. Not on the picture in memory (3.26): keys that
 /// nobody sees would only take the input away from the serial console.
-pub fn nach_dem_start(boot_rt: *mut crate::efi::RuntimeServices, installiert: bool) -> ! {
+pub fn nach_dem_start(installiert: bool) -> ! {
     core::hint::black_box(&KENNUNG);
     if installiert && !console_open() && crate::console::framebuffer().is_some() && !crate::grafik::ersatz_zeigt() {
         crate::startseite::ende(true);
     }
     crate::console::grafik(false);
-    run(boot_rt)
+    run()
 }
 
-fn run(boot_rt: *mut crate::efi::RuntimeServices) -> ! {
+fn run() -> ! {
     let mut line = String::new();
     let mut utf8: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
     prompt();
@@ -58,7 +58,7 @@ fn run(boot_rt: *mut crate::efi::RuntimeServices) -> ! {
             '\r' | '\n' => {
                 kprintln!();
                 let cmd = core::mem::take(&mut line);
-                exec(cmd.trim(), boot_rt);
+                exec(cmd.trim());
                 prompt();
             }
             '\x08' | '\x7f' => {
@@ -193,7 +193,7 @@ fn ar_wert(a: &str) -> String {
     }
 }
 
-fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
+fn exec(cmd: &str) {
     let mut words = split_args(cmd);
     let Some(first) = words.first().cloned() else { return };
     // arabischer Befehl? → Kernbefehl, Schalterwerte übersetzen
@@ -251,7 +251,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("لغة عربي|ألماني|إنجليزي  لغة النظام     (sprache)");
             kprintln!("إعادة_تشغيل | إيقاف  (neustart | aus)");
         }
-        "hilfe" | "help" | "?" if crate::sprache::get() == crate::sprache::AR => exec("hilfe-ar", rt),
+        "hilfe" | "help" | "?" if crate::sprache::get() == crate::sprache::AR => exec("hilfe-ar"),
         "hilfe" | "help" | "?" => {
             kprintln!("info          Prozessor, Speicher, Laufzeit");
             kprintln!("geraete       alle PCI-Geräte mit Treiber");
@@ -327,7 +327,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             let us = crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
             match node {
                 Some(crate::fs::Node::File(d)) => {
-                    kprintln!("lesezeit {p}: {} Bytes in {us} us ({} MB/s)", d.len(), if us == 0 { 0 } else { d.len() as u64 / us })
+                    kprintln!("lesezeit {p}: {} Bytes in {us} us ({} MB/s)", d.len(), (d.len() as u64).checked_div(us).unwrap_or(0))
                 }
                 Some(crate::fs::Node::Dev(crate::fs::EIO_NODE)) => kprintln!("{p}: E/A-Fehler (EIO)"),
                 _ => kprintln!("{p}: keine Datei"),
@@ -440,7 +440,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         "platten" => {
             for (i, b) in BLOCK.lock().iter().enumerate() {
-                kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), b.sectors() * b.sector_size() as u64 >> 20, b.sector_size());
+                kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), (b.sectors() * b.sector_size() as u64) >> 20, b.sector_size());
             }
         }
         "lesen" => {

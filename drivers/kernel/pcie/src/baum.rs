@@ -234,7 +234,7 @@ fn best(nodes: &[Node], s: Space, merge: bool, window: Range) -> Option<Vec<Entr
             return None;
         }
         // (alignment ate some of it)
-        extra = extra / 2 & !(s.step() - 1);
+        extra = (extra / 2) & !(s.step() - 1);
     }
 }
 
@@ -501,7 +501,7 @@ mod tests {
         let (mut f, port) = fabric(4, 40, 64 * M, 256 * M);
         f.add(Bdf::new(4, 0, 0), dock());
         let found = bring_up(&mut f, &port).unwrap();
-        let slot = found.iter().filter(|x| x.bridge).last().unwrap().at;
+        let slot = found.iter().rfind(|x| x.bridge).unwrap().at;
         let hot = slot_port(&mut f, slot).unwrap();
         let bus = (f.read(slot, 0x18) >> 8) as u8;
         f.add(Bdf::new(bus, 0, 0), dock());
