@@ -248,6 +248,13 @@ root? ^weg$ :: grep -qx camera /data/ultar/camerad/people/pruefer/apps || echo w
 anmelden
 root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
 root! usettings reset accessibility.large_text; usettings reset accessibility.high_contrast
+# die Leiste, wie sie anfangs ist: ihre Datei liest die Hülle nur beim Anmelden
+taste super
+klick Pruefer @506,0
+klick =Abmelden
+warte Entsperren :: 60
+root rm -f /data/ultar/desktop/pruefer/bar.json
+anmelden
 # a) anheften; einen „Rechner“ hat Ultar nicht, darum „Handbuch“
 taste super
 klick Alle Apps
