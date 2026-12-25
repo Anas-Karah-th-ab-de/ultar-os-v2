@@ -4,7 +4,8 @@
 //! microphone. Verdict line: `PCM: ALLES OK` (output taken at the card's pace, input delivered, and
 //! the node says where the sound is: `PCM_POSITION`).
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
-//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
+//! nothing; `--sekunden=N`: plays that long instead of 2 s; `--neustart`: the card stands still and is started again
+//! meanwhile, it plays fewer frames, but its places never go back; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
 //! – the card must play it on both – and switches it off again).
 //! `pcmtest NODE --nur-aufnehmen`: records alone and says how loud it was. Verdict line: `MIKROFON: ALLES OK`,
 //! or `MIKROFON: STUMM` (frames came, all of them zero; a microphone that works hears its own noise).
@@ -59,7 +60,7 @@ impl Places {
     }
 
     /// Says what was seen; `false`: the places are not those of a running card.
-    fn verdict(&self, output_only: bool) -> bool {
+    fn verdict(&self, output_only: bool, restarted: bool) -> bool {
         let (Some((t0, a)), Some((t1, b))) = (self.first, self.last) else {
             println!("PCM: FEHLER the node never said where it is");
             return false;
@@ -77,44 +78,44 @@ impl Places {
         }
         // (a card that records nothing leaves the difference to the output alone)
         let together = output_only || hi - lo <= 1_440;
+        let least = if restarted { 25_000.0 } else { 40_000.0 };
         self.wrong.is_none()
-            && (40_000.0..56_000.0).contains(&rate)
+            && (least..56_000.0).contains(&rate)
             && (240..=HOLDS_MOST).contains(&self.longest)
             && together
             && self.silent * 4 <= self.asked
     }
 }
 
-/// How long (`--sekunden=`, else 2 s).
-fn seconds(args: &[String]) -> u64 {
-    args.iter()
-        .find_map(|a| a.strip_prefix("--sekunden="))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(2)
+/// The node of the built-in card.
+fn first_node() -> String {
+    let node = ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"));
+    node.to_string_lossy().into_owned()
 }
 
-/// The node of the card: named, or the one the system would take.
-fn node(args: &[String]) -> String {
-    let named = args.iter().find(|a| !a.starts_with("--")).cloned();
-    named.unwrap_or_else(|| {
-        ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"))
-            .to_string_lossy()
-            .into_owned()
-    })
+fn stop(what: &str) {
+    println!("PCM: FEHLER {what}");
+    std::process::exit(1);
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let output_only = args.iter().any(|a| a == "--output-only");
-    let mono = args.iter().any(|a| a == "--mono");
-    let (seconds, node) = (seconds(&args), node(&args));
-    if args.iter().any(|a| a == "--nur-aufnehmen") {
+    let has = |word: &str| args.iter().any(|a| a == word);
+    let (output_only, mono) = (has("--output-only"), has("--mono"));
+    let seconds = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--sekunden="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(2);
+    let node = args
+        .iter()
+        .find(|a| !a.starts_with("--"))
+        .cloned()
+        .unwrap_or_else(first_node);
+    if has("--nur-aufnehmen") {
         std::process::exit(i32::from(!record_only(&node, seconds)));
     }
-    if let Err(what) = directions(&node, output_only) {
-        println!("PCM: FEHLER {what}");
-        std::process::exit(1);
-    }
+    directions(&node, output_only).unwrap_or_else(|what| stop(&what));
     let mut f = open_streams(&node);
     if mono {
         mono_switch(b"1");
@@ -141,11 +142,13 @@ fn main() {
     }
     let secs = start.elapsed().as_secs_f64();
     let rate = written as f64 / secs / 4.0;
-    println!("PCM: written {written} bytes ({rate:.0} frames/s), recorded {recorded} bytes in {secs:.2} s");
+    println!(
+        "PCM: written {written} bytes ({rate:.0} frames/s), recorded {recorded} bytes in {secs:.2} s"
+    );
     // the card takes 48000 frames/s; the ring lets a writer run 200 ms ahead
     let paced = (40_000.0..56_000.0).contains(&rate);
     let heard = output_only || recorded >= 48_000 * 4;
-    let placed = places.verdict(output_only);
+    let placed = places.verdict(output_only, has("--neustart"));
     if paced && heard && placed {
         println!("PCM: ALLES OK");
     } else {

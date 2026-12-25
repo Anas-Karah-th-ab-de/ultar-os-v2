@@ -48,6 +48,7 @@ OHNE_TOR = {
     "geraet-dateien.sh": "runs on a device, OFFEN-PLAN 9.1, 9.2, 9.3, 9.4, 9.8",
     "geraet-faeden.sh": "runs on a device, OFFEN-PLAN 3.8",
     "geraet-schlaf.sh": "runs on a device, OFFEN-PLAN 3.2 f",
+    "geraet-treiberprozess.sh": "runs on a device with a restart in between, OFFEN-PLAN 7.24; TREIBER-PROZESS is the gate",
     "geraet-treiber.sh": "runs on a device, OFFEN-PLAN 4.1a, 4.2b, 4.5a, 4.7b, 4.7d, 4.21",
     "geraet-ton-bild.sh": "runs on a device with a monitor that plays sound, OFFEN-PLAN 4.12; PCM-E2E is the gate of the stream",
     "geraet-usb4.sh": "runs on a device with a USB4 dock, OFFEN-PLAN 4.10; PCI-HOTPLUG is the gate of the yes",

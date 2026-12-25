@@ -118,12 +118,21 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
 2b. **GGTT read-back fails now and then.** In 2 of 17 runs one GGTT entry did not read back as written while the
    GuC was running (runs 9 and 16); both times every entry was right on a second look, so the read was wrong, not
    the table. The kernel now maps a second time (write, read back, flush) before it gives up, and logs a note.
-   Why the read fails is not understood.
+   Why the read fails is not understood. Since 25.12.2026 it is counted and measured: `/proc/ultar/anzeige`
+   `intel-gt-tabelle=<entries written> <read back wrong at first> <the last one>` names the entry, what was written and read, and
+   whether it was right at a later look without another write (`ggtt::look_again`, up to 1000 looks: the read was early) or
+   never (the write was lost). No device run with it yet.
 2c. **Golden contexts.** The image each engine saved after its first batch is copied into the ADS (words set in
    register and engine state: copy 119, render 740, compute 157) and new contexts start from it. Linux primes that
    first context with its workaround register list and the render engine's default state commands before it
-   records the image; that priming is not written yet, so the images are the hardware's plain state. It has to be
-   added before Mesa renders (G5). What the GuC does with the images at an engine reset has not been exercised.
+   records the image; without that the images are the hardware's plain state. **Written 25.12.2026, off until a device
+   run** (`prime.rs`, from the MIT-licensed `i915` 6.12): the word `grafik` in `\ultar\intel-display-mehr` puts six registers of the
+   render engine (raster fast clip, L3 and TDS timer, draw watermark, 18019271663, 14019877138) and the uncached setting of
+   the copy engine (`BLIT_CCTL`) into the first context of each class, in front of its batch. Then a context from the new image
+   stores what it finds; `/proc/ultar/anzeige` says `intel-gt-grund=an Render 6/6 Blitter 1/1`, or `aus`. The compute engine
+   has no such list, so model computation gains nothing from it: it matters once programs draw with the graphics unit. Left out:
+   the switch for nested batches (it changes what programs' batches mean) and `3DSTATE_MESH_CONTROL` (14019789679). What the GuC
+   does with the images at an engine reset has not been exercised.
 2e. **Engine reset needs more than the status page** (found on hardware, run 23): the register list in the ADS
    only named status page and interrupt mask. After the GuC reset the compute engine for a hung batch, the engine
    ran nothing any more and the GuC never confirmed the disable. With interrupt handling (`RING_HWSTAM`), context
@@ -174,7 +183,7 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
 * OFFEN-PLAN 4.5a – measure the GPU copy for the compositor.
 * OFFEN-PLAN 4.5b – the integrated GPU at the model service.
 * OFFEN-PLAN C – video decoding through the graphics unit (no path).
-* see OFFEN-PLAN 4.13.
+* see OFFEN-PLAN 4.13 – both parts are written and tested on the host only; the device run is open.
 * Generating with `ultar-infer` on the same Beelink was 15–20 % slower than Linux xe (67 against 56 ms per step) – **fixed 15.12.2026**: the IOMMU entered GPU buffers as 4-KiB pages only, so streaming the weights missed the VT-d IOTLB every 4 KiB; whole 2-MiB blocks of a buffer now go in as one 2-MiB entry (`drivers/kernel/iommu` `table.rs`). Ultar 17.4 / 24.2 t/s without/with MTP, 56.0 ms per step (Linux xe 17.4 / 23.9, 56.1). The queue-end line now also gives package, core and GPU power and the mean uncore clock (RAPL MSRs, read only). Since 15.12.2026 the 2-MiB runs of GPU buffers are zeroed with stores that
   bypass the CPU caches (`memfd.rs` `zero_uncached`) instead of zeroing and `clflush` per line: a 36-GB model loads in
   31 instead of 78 s.

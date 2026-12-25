@@ -237,13 +237,27 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
 0b3. **Screens off and on (Super+P, P2c):** `FBIOBLANK` on `/dev/fbN` (level 0 on, any other off) reaches
    `sleep.rs`: off turns pipe and port off (no signal, the monitor goes to standby) and keeps timing, plane and
    buffer; on runs the mode set again with the same plane, so the old picture comes back. `/dev/fbN` stays; the
-   last running screen is never switched off; mode switches are refused while a screen is off; hot-plug does
+   last running screen goes off only with the word `sparen` (0b4); mode switches are refused while a screen is off; hot-plug does
    not look at a second monitor that is off (a monitor pulled meanwhile goes when it is switched on: uevent
    remove). `/proc/ultar/anzeige`: `bildschirm-an=0:an,1:aus`. The compositor switches every backend output
    that leaves the arrangement off (`Backend::set_power` → HAL `Display::set_power` → `FBIOBLANK`) and back on
    with a full frame; at its start it switches every output in use on. So the four Super+P modes (this device
    only, mirror, extend, second only; displayd + desktop panel already existed) act on the monitors as in
    Windows. Host tests only (compositor `an_output_left_out_gets_no_signal_and_comes_back_on`); device test open.
+0b4. **Functions no device has proven are off until named** (since 25.12.2026, `optin.rs` `More`). The file
+   `\ultar\intel-display-mehr` on the start partition holds for every start, `echo +ton > /sys/bus/pci/drivers/intel-display/ultar_start`
+   (or `-ton`) for the running system. All four are tested on the host only:
+
+   | Word | Function | Where |
+   |---|---|---|
+   | `ton` | sound over HDMI and DisplayPort: the monitor's own description (ELD) decides, `/dev/ultar/pcm-bild` appears | `audio.rs`, `ton.rs`; device: `geraet-ton-bild.sh` |
+   | `licht` | the built-in panel of a notebook: its power around its picture, its backlight | `panel.rs`; no such device here |
+   | `sparen` | the last screen may go off, then the display engine rests (DC9, without DMC firmware) and comes back with the picture | `rest.rs`, `sleep.rs` |
+   | `grafik` | contexts of the graphics unit start with the settings Linux recommends | `ultar-intel-gt` `prime.rs`, `intel-gt.md` 2c |
+
+   The brightness of an external monitor (DDC/CI, `/proc/ultar/anzeige` `helligkeit<n>=<now>/<most>`) needs no word: it only talks over the
+   monitor's own control line (`geraet-helligkeit.sh`). After 1.0 (decision of the session of 25.12.2026, the owner may change it): the pointer in a
+   plane of its own and Intel graphics up to 2020 (display 9).
 0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
    firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
    desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
