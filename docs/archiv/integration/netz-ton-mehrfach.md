@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 25.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 25.12.2026 (N3 Internet-Rate und mehrere WLAN-Karten, N5 Regeln je App und getrennte Namensauflösung, N6 Brandmauer je Karte, Rolle je Netz: Zweig `offen/w4-netz`, Linux und QEMU/KVM) / 23.12.2026 (N4 Regel je Netz im Netzdienst, Zweig `offen/prod-fremd`, Linux) / 21.12.2026 (N3 Energiesparen, N7 DHCP-Server: Zweig `offen/fn6-verbund-netz`, Linux) / 11.12.2026 · geprüft gegen `main` 5f25456e (21.12.: `main` 93c369e mit dem Zweig) · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
+Stand: 25.12.2026 (N3 Internet-Rate und mehrere WLAN-Karten, N5 Regeln je App und getrennte Namensauflösung, N6 Brandmauer je Karte, Rolle je Netz, N7 Internet teilen: Zweig `offen/w4-netz`, Linux und QEMU/KVM) / 23.12.2026 (N4 Regel je Netz im Netzdienst, Zweig `offen/prod-fremd`, Linux) / 21.12.2026 (N3 Energiesparen, N7 DHCP-Server: Zweig `offen/fn6-verbund-netz`, Linux) / 11.12.2026 · geprüft gegen `main` 5f25456e (21.12.: `main` 93c369e mit dem Zweig) · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
 
 ## Zweck
 
@@ -25,6 +25,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 | **N5 Regeln je App** | Kern `karten.rs`, `drivers/kernel/firewall/src/karte.rs` (`nutzer <uid> nur …\|aus`); Dienst `guard.rs` | welche Netze eine App benutzt: `net.set_app_rule` |
 | **N5 getrennte Namensauflösung** | Dienst `names.rs` (`127.0.0.53`), Kern `socket/names.rs`, Protokoll `ultar-netproto/src/names.rs` | Namen einer Endung fragt das Netz, dem sie gehören; eine App fragt nur in ihren Netzen |
 | **N6 Brandmauer je Karte** | Kern `karten.rs` (`karte <name> zu`); Dienst `guard.rs` | ein fremdes Netz erreicht nichts, auch keinen geöffneten Port |
+| **N7 Internet teilen** | Kern `weiter.rs` mit `drivers/kernel/nat`; Dienst `ultar-netd/src/hotspot.rs`, `hotspot/{desk,subnet,air}.rs`, `names.rs`; Oberfläche `apps/ultar-settings/src/view/net_share.rs` | Geräte hinter einer Karte nutzen das Internet dieses Geräts: Adressen, Namen und Weg hinaus (unten); `net.set_hotspot`, `net.hotspot` |
 | **T1 Ausgabe umschalten** | `ultar-audiod` | `audio.set_output` schaltet den laufenden Tonstrom auf die gewählte Karte; die Ströme der Programme laufen weiter; die Wahl gilt nach einem Neustart wieder |
 | **T2 Gerät für Anrufe und je App** | `ultar-audiod/src/engine/sides.rs`, `src/routes.rs` | seit 24.12.2026: Anrufe (und ihr Klingeln) haben auf Wunsch eine eigene Ausgabe und ein eigenes Mikrofon, eine App eine eigene Ausgabe; mehrere Karten spielen zugleich, jede mit eigenem Mischer. Einstellungen › Ton |
 | **USB-Tonkarten** | Treiber `kernel/ultar-kern/src/drivers/gen_xhci/uac.rs`, Logik `drivers/kernel/uac`, Tonserver `ultar-audiod/src/nodecards.rs` | jede USB-Tonkarte (Audio-Klasse 1.0) hat ihren Knoten `/dev/ultar/pcm-usb<N>`; der Tonserver listet die Knoten als Karten und wendet Lautstärke und Stumm selbst an; reine Mikrofone heißen `mic-usb<N>` |
@@ -92,12 +93,21 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
   Zelle mit Netz an diese eine Adresse und schreibt in die Absenderadresse, wer fragt (`127.128.0.0/9` + Benutzer); nur wer
   `NET_ADMIN` hat, kann dort lauschen. Jede Frage geht mit eigener Nummer und eigenem Port hinaus; nichts wird gespeichert oder
   protokolliert. Grenze: über IPv6 kann die Karte nicht mit gewählt werden, gefragt wird dort nur ohne IPv4-Server.
-* N7 (Hotspot/Router-Modus, Bündel): gebaut ist seit 21.12.2026 nur der DHCP-Server als Protokoll ohne Sockets
-  (`ultar-netproto` `dhcp::server`: ein Netz, ein Bereich, das Gerät als Router und Namensserver; Angebot 60 s,
-  abgelehntes Angebot bei Wahl eines anderen Servers, NAK für fremde oder besetzte Adressen, Schweigen für
-  unbekannte Clients mit freier Adresse nach RFC 2131 4.3.2, DECLINE sperrt 10 min, RELEASE gibt frei, der Bereich
-  begrenzt die Zahl der Clients). Kein Dienst nutzt ihn. Es fehlen Weiterleiten zwischen Karten mit NAT, der
-  Anmelde-Teil eines Zugangspunkts (WPA2/WPA3), der AP-Modus im WLAN-Treiber (4.3f) und Bus/Einstellung.
+* **Internet teilen (N7, seit 25.12.2026):** `teilen an|lan|aus` in `/sys/class/net/<karte>/ultar_ipv4` macht eine Karte zu
+  einer mit Gästen. Der Kern übersetzt ihre Adressen (`ultar-nat`: TCP, UDP, Echo; IPv4) und führt sie nach den Regeln einer
+  App mit „nur Internet“: weder auf dieses Gerät noch in seine Netze (`lan`: diese doch), nicht an einer Sperre und nicht am VPN
+  vorbei; steht der Tunnel, gehen sie hindurch. Als Heimnetz gilt auch, was mit öffentlichen Adressen am Netz einer Karte hängt.
+  Von außen kommen nur Antworten herein. Teile von Datagrammen und IPv6 gehen nicht weiter.
+  * **Kein zweiter Router:** Vor dem Teilen fragt der Kern an diesem Kabel 8 s lang selbst nach einer Adresse. Antwortet jemand,
+    bleibt das Kabel, wie es ist (`other_router`). Ein gezogenes Kabel wird neu gefragt.
+  * **Adressen und Namen:** ein `/24`, das keines der eigenen Netze berührt (zuerst `10.42.0.0/24`, bei einem Zusammenstoß ziehen die
+    Gäste um); DHCP-Server `ultar-netproto` `dhcp::server`, Namen über den Namensdienst dieses Geräts. Nur diese Ports nimmt die
+    Karte der Gäste an (`karte <name> nimmt …`), an der Adresse des Dienstes und nur für seinen Benutzer.
+  * **WLAN:** Die Karte wird erst geteilt und bekommt ihre Adresse, dann kommt ihr Netz in die Luft (`wlan.md`, „Zugangspunkt“):
+    Niemand, der hereinkommt, ist je mehr als ein Gast. Ab Werk aus (`developer.wifi_hotspot`), bis ein Zugangspunkt mit einer
+    echten Karte belegt ist. Ohne Wahl heißt das Netz „Ultar“ mit den letzten vier Stellen der Kartenadresse, das Kennwort denkt
+    sich der Dienst aus (12 Zeichen).
+  * Ob geteilt wird, übersteht einen Neustart des Dienstes, nicht das Ausschalten (außer „Beim Start einschalten“).
 * Ton T2 (24.12.2026): `audio.routes` nennt die Wahl, `audio.set_call_device`, `audio.set_app_output` setzen sie
   (`ultar-audiod.md`, „Mehrere Ausgaben“). Ein gewähltes Gerät, das nicht steckt, zählt nicht; der Ton läuft dann über die
   Standardausgabe weiter. Höchstens 4 Ausgaben neben der Standardausgabe zugleich. Die Schritte T3–T6 sind gestrichen
@@ -114,6 +124,10 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * QEMU/KVM, 25.12.2026: `karten-e2e.sh` (Urteil `KARTEN-E2E: ALLES OK`) – der Kernteil mit zwei gespielten Netzen, was ein
   Programm erreicht und was an jedem Kabel ankam; `regeln-e2e.sh` (`REGELN-E2E: ALLES OK`) – dieselben Regeln am Bus durch den
   ausgelieferten Netzdienst: Rolle, Vertrauen, Namen je Netz, Regeln je App. Beide ohne root (`gespielt.py`), beide in `ci.sh`.
+* QEMU, 25.12.2026: `hotspot-e2e.sh` (`HOTSPOT-E2E: ALLES OK`, auch als Tor in `ci.sh`) – Kernteil mit 60 Prüfungen an gespielten Gästen
+  und einem gespielten Internet (Weg hinaus und zurück, Sperren, VPN, Heimnetz, falsche Absender, Zelle), Dienstteil mit dem
+  ausgelieferten Netzdienst an drei Kabeln (fremder Router, Adresse, Namen, Heimnetz auf Wunsch, Ende). Gegenprobe in
+  `gegenproben.toml`. Linux: `ultar-nat` 12, `ultar-netd` `hotspot` 12 und `wifi::cards_host` 2 Tests.
 * Linux: `ultar-netd` `rules_tests.rs`, `service_rules_tests.rs`, `guard.rs`, `names_tests.rs`, `rate.rs`, `wifi/cards_tests.rs`;
   `ultar-firewall` `tests/karten.rs`; `ultar-netproto` `names.rs`.
 * Linux: Unit-Tests zu N3 (`metric.rs`, seit 21.12.2026 mit `the_power_saver_makes_wifi_dearer_and_cable_wins`) und
@@ -129,7 +143,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 
 * siehe OFFEN-PLAN 8.2a – Gerätelauf mit Kabel und WLAN zugleich.
 * siehe OFFEN-PLAN 8.2b – Oberfläche zu N4–N6, Gerätelauf.
-* siehe OFFEN-PLAN 8.1 – Hotspot (N7), nicht begonnen.
+* siehe OFFEN-PLAN 8.1 – Hotspot über WLAN mit einer echten Karte (Zugangspunkt, 4.3f).
 * siehe OFFEN-PLAN 8.2c – Ton T2 am Gerät mit zwei Tonkarten.
 * siehe OFFEN-PLAN 4.1a – Mikrofonwahl speichern (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 * siehe OFFEN-PLAN 1.2b – zwei Netze und Ton-Ausgabe am Gerät prüfen.

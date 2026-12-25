@@ -2570,6 +2570,55 @@ note = "Entwurf Welle 4; the navigation bar every screen has"
 
 # leistung-w4: Ende
 
+[action."network.share"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the row says how it stands or what is in the way"
+
+[action."network.share.port"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the first port until the person has chosen one"
+
+[action."network.share.lan"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; this device itself stays out of reach either way"
+
+[action."network.share.start"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; off: sharing ends with the device"
+
+[action."network.share.password"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; read from the network service only when asked for"
+
+[action."network.share.wifi"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a dialog with name and password; what is empty stays"
+
+[action."network.share.band"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a Wi-Fi card only"
+
 # verbund-w4: Anfang (Tafeln: design/entwuerfe/verbund.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
 
 [action."call.output"]

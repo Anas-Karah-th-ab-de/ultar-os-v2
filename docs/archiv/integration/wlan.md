@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
+Stand: 25.12.2026 (Zugangspunkt, Zweig `offen/w4-netz`: Linux an der nachgebildeten Karte, an keiner echten gelaufen) / 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
 
 ## Zweck
 
@@ -212,6 +212,41 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
 * Verbindungsverlust wie Linux erst bei 19 verpassten Baken in Folge, davon 6 ohne jeden Empfang, und nie
   während einer Suche.
 
+### Wechsel zwischen Zugangspunkten (4.3d)
+
+Seit 25.12.2026, ab Werk aus (Einstellung `developer.wifi_roaming`), mit zwei echten Zugangspunkten nicht gelaufen. Regeln in
+`ultar-netd/src/wifi/roam.rs`: Hört die Station ihren Zugangspunkt schwächer als -70 dBm, sucht sie bei bestehender Verbindung (die
+Firmware teilt die Zeit: höchstens 120 ms fort, dann 120 ms Verkehr), zuerst nach 10 s, dann in wachsenden Abständen bis 5 min. Sie
+wechselt, wenn ein anderer Zugangspunkt mit demselben Namen **und derselben Sicherheit** 8 dB besser ist oder brauchbares 5 GHz
+bietet, und nimmt ihre Adresse mit; danach ruht das 30 s. Nimmt er sie nicht, geht sie sofort zurück und meidet ihn 10 min. Nur bei
+gespeicherten Netzen. Tests: `wifi::roam` (4, gegen die gespielten Zugangspunkte von `core_fakes`).
+
+### Zugangspunkt (4.3f)
+
+Gebaut am 25.12.2026, **an keiner echten Karte gelaufen** und deshalb ab Werk aus (Einstellung `developer.wifi_hotspot`). Die
+Karte ist Station oder Zugangspunkt, nie beides: solange ihr Netz in der Luft ist, sucht und verbindet sie sich nicht.
+
+* **Wer was tut** (Aufteilung wie bei hostapd): `ultar-netd/src/wifi/host.rs` führt das Netz über nl80211 – Kanalwahl, Bake,
+  Beitritt, Handschlag, Schlüssel, Abschied; wer 5 min nichts von sich hören lässt, wird verabschiedet. Die Regeln dazu sind
+  `ultar-netproto/src/ap/` und `wpa/{authenticator,sae_host}.rs`, ohne Sockets und Uhr. Der Kern (`genl/host.rs`) nimmt
+  `SET_INTERFACE`, `START_AP`, `STOP_AP`, `FRAME`, `NEW/SET/DEL_STATION`, `NEW_KEY`, `SET_KEY`, `GET_STATION` an und meldet
+  `FRAME`, `UNEXPECTED_FRAME`, `CONTROL_PORT_FRAME` und `DISCONNECT`; der Treiber (`iwl/src/ap.rs`, `iwl-pcie/src/host.rs`)
+  sendet die Bake, führt je Gast eine Warteschlange und Schlüssel und bündelt mit Block Ack.
+* **Anmeldung:** WPA3 (SAE) und WPA2 im selben Netz, Paar- und Gruppenschlüssel CCMP, geschützte Verwaltungsrahmen für WPA3.
+* **Schutz im Treiber, nicht im Dienst:** Daten gehen nur an und von Gästen, deren Handschlag fertig ist, nur entschlüsselt, jede
+  Paketnummer einmal; ein Rahmen an alle geht nie im Klartext hinaus; ein Rahmen von einem Gast an einen anderen fällt weg.
+* **Kanäle:** 1 bis 11 mit 20 MHz, die überall erlaubt sind; genommen wird der leiseste von 1, 6 und 11. Bei 5 GHz sagt die Karte
+  ohne Landesregel nein (4.3e): die Wahl „5 GHz“ meldet dann `no_access_point`.
+* **Belegt, Linux (G1 unter Ubuntu, 25.12.2026):** `tools/geraet-netz/zugangspunkt-hwsim.py` (`ZUGANGSPUNKT-LINUX: ALLES OK`): derselbe
+  Zugangspunkt über den nl80211 von Linux (zwei gedachte Karten, `mac80211_hwsim`), Gegenstelle `wpa_supplicant` – WPA2 und WPA3 mit
+  Pflicht zu geschützten Verwaltungsrahmen treten bei, je 20 Datagramme von 1200 Byte kommen unter den Schlüsseln hin und zurück,
+  der Abschied kommt an, ein falsches Kennwort bleibt draußen, danach ist die Karte wieder Station.
+* **Belegt, Tests:** die eigene Station dieses Systems tritt dem Netz bei – WPA3, WPA2, falsches Kennwort bleibt draußen, stiller Gast
+  geht (`ultar-netd` `wifi::host`, 6 Tests); Befehle, Warteschlangen, Schlüssel und Rahmen an der nachgebildeten Karte
+  (`ultar-iwl` `tests_ap.rs`, `ultar-iwl-pcie` `host/tests.rs`, 8 Tests). Aufbau der Befehle nach den Kopfdateien des
+  Linux-Treibers (`iwlwifi/fw/api`, `mld`; GPL-2.0 oder BSD-3-Clause nach Wahl), eigener Code.
+* **Gerätelauf:** `tools/geraet-netz/netz-geraet.sh hotspot` (Prüfung, unten).
+
 ### Grenzen
 
 * **Breite:** 40 MHz im 5-GHz-Band, im 2,4-GHz-Band nur mit der Entwickler-Datei. 80 MHz und mehr gibt es auf
@@ -219,7 +254,7 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
 * **Gebündelte Rahmen:** Block Ack im Empfang und das Bündeln der Firmware beim Senden seit 4.3h (am Gerät belegt
   10.12.2026). Fenster höchstens 64; A-MSDU im A-MPDU wird nicht angeboten, einzelne A-MSDU entbündelt die Firmware.
 * **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** sind seit 05.12. auf `main` (Merge von `fix/wlan-tempo`), am Gerät ungetestet, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
-* AP-Modus, Roaming, Hintergrundsuche fehlen; Stromsparen (Power-Save) ist bewusst aus – die Station bleibt wach
+* Stromsparen (Power-Save) ist bewusst aus – die Station bleibt wach
   (4.3l). Landeskennung ist „ZZ“ statt aus der Plattform.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
   (`gen_iwl.rs`), obwohl der Treiber danach läuft – die Meldung ist veraltet und kein Fehler.

@@ -2,7 +2,7 @@
 //! ([`Act::OpenPage`]), its back button leads back ([`Act::PageBack`]). What such a page shows
 //! is read here; its clicks are with the page.
 
-use super::{app_test, developer, network_ipv6, Ctl, Outcome};
+use super::{app_test, developer, network_ipv6, network_share, Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
 use crate::state::{DialogPurpose, State, SubPage};
@@ -40,6 +40,7 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
     match purpose {
         DialogPurpose::SshKey => developer::dialog_ok(c),
         DialogPurpose::NetIpv6(n) => network_ipv6::dialog_ok(c, n),
+        DialogPurpose::NetShare => network_share::dialog_ok(c),
         _ => Outcome::default(),
     }
 }

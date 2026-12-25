@@ -47,6 +47,8 @@ struct Room {
 /// Was ging und was nicht (seit dem Start des Netzes).
 #[derive(Default)]
 struct Count {
+    /// Gesendete Baken, von denen die Firmware berichtet hat.
+    beacons: u64,
     received: u64,
     sent: u64,
     /// Ohne Schlüssel, von keinem offenen Gast oder an einen anderen Gast.
@@ -548,6 +550,14 @@ impl Wlan {
         } else {
             net.count.refused += 1;
         }
+    }
+}
+
+impl Wlan {
+    /// Die Meldung der Firmware über eine gesendete Bake.
+    pub(crate) fn beacon_sent(&mut self, p: &rx::Packet<'_>) -> bool {
+        let net = self.hosting.net.as_mut().filter(|_| p.is(ap::BEACON_SENT));
+        net.map(|n| n.count.beacons += 1).is_some()
     }
 }
 

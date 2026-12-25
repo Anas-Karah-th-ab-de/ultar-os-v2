@@ -138,6 +138,10 @@ impl Card {
     pub fn queues(&self) -> usize {
         with(|s| s.air.queues.len())
     }
+    /// Die Firmware meldet etwas ungefragt.
+    pub fn says(&self, (group, cmd): (u8, u8), payload: &[u8]) {
+        with(|s| s.packet(cmd, group, 0x8000, payload));
+    }
     /// Ein Rahmen kommt über den Funk; `pn`: mit CCMP verschlüsselt, unter dieser Paketnummer.
     pub fn hears(&self, frame: &[u8], pn: Option<u64>) {
         let qos = frame[0] & 0x8c == 0x88;
