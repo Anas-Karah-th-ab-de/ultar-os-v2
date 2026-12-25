@@ -64,14 +64,20 @@ impl<E: WebEngine> Browser<E> {
         } else {
             &self.state.permissions
         };
+        let tls = crate::url::is_secure(&tab.url);
+        // (WebKit gives none of these rights to a page without TLS: of a device in the home
+        // network, which seldom has it, only those are listed that were decided)
+        let plain = !tls && self.at_home(tab).is_some();
+        let rights = PermissionKind::ALL.map(|k| (k, store.get(&host, k)));
+        let listed = |(_, d): &(PermissionKind, Decision)| !plain || *d != Decision::Ask;
         Some(ShieldView {
-            rights: PermissionKind::ALL
-                .iter()
-                .map(|k| (*k, store.get(&host, *k)))
-                .collect(),
+            rights: rights.into_iter().filter(listed).collect(),
+            filter: self.engine.filter(),
+            home: self.home_kept(tab),
             site_on: self.state.settings.protects(&host),
             blocked: tab.blocked,
             secure: tab.secure,
+            tls,
             host,
         })
     }
@@ -106,15 +112,31 @@ impl<E: WebEngine> Browser<E> {
     /// Opens the settings.
     pub fn open_settings(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
-        let dialog = panels::open_settings(&mut self.ui, &self.state.settings)?;
+        let filter = self.engine.filter();
+        let dialog = panels::open_settings(&mut self.ui, &self.state.settings, filter)?;
         self.overlay = Overlay::Settings(dialog);
         Ok(())
+    }
+
+    /// The engine's list against ads and trackers is at work now, or it cannot be used: the
+    /// window says so, and an open switch of the protection is the new one.
+    pub(super) fn filter_changed(&mut self) -> Result<(), AppError> {
+        let open = self.overlay.clone();
+        if !matches!(open, Overlay::Shield(_) | Overlay::Settings(_)) {
+            return Ok(());
+        }
+        self.close_overlay()?;
+        self.refresh()?;
+        match open {
+            Overlay::Shield(_) => self.open_shield(),
+            _ => self.open_settings(),
+        }
     }
 
     /// Asks the system dialog about the next waiting permission request when no question is
     /// on its way (OFFEN-PLAN 7.11). A request that cannot be asked is refused at once.
     pub(super) fn show_next_prompt(&mut self) -> Result<(), AppError> {
-        while self.outside.asking.is_none() {
+        while self.outside.asking.is_none() && !self.home_asks() {
             let Some(pending) = self.state.prompts.pop_front() else {
                 return Ok(());
             };
@@ -202,6 +224,7 @@ impl<E: WebEngine> Browser<E> {
                 self.close_overlay()?;
                 self.refresh()?;
             }
+            ActionKind::Toggled(on) if Some(action.node) == p.home => self.keep_home(&tab, on)?,
             ActionKind::Selected(i) => {
                 let Some((_, kind)) = p.rights.iter().find(|(n, _)| *n == action.node) else {
                     return Ok(false);

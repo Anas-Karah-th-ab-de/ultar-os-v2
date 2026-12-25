@@ -416,7 +416,7 @@ mod tests {
     fn the_wifi_radio_travels_with_the_state_and_names_its_channel() {
         // the radio side of the Wi-Fi connection travels with the state
         let radio = WifiRadio {
-            bssid: "34:0a:33:f5:3a:d8".into(),
+            bssid: "02:00:00:00:00:d8".into(),
             frequency_mhz: 5180,
             security: WifiSecurity::Wpa2Personal,
             standard: Some(WifiStandard::Ac),

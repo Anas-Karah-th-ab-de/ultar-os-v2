@@ -262,13 +262,18 @@ fn an_answer_after_the_sheet_is_closed_is_a_banner() {
         w.comp.state.glow() == Some(ColorRole::Accent)
     });
     w.click((W as f32 / 3.0, H as f32 / 3.0));
-    w.until("the sheet closed", |w| w.seen.lock().unwrap().0 != Open::Helper);
+    w.until("the sheet closed", |w| {
+        w.seen.lock().unwrap().0 != Open::Helper
+    });
     w.answers.store(true, Ordering::SeqCst);
     w.until("the banner", |w| !w.seen.lock().unwrap().2.is_empty());
     w.pump(1_500);
     let came = w.seen.lock().unwrap().2.clone();
     let now = ultar_desktop::model::time::SystemClock::default().now_ms();
-    assert!(came.len() == 1 && now.abs_diff(came[0]) < 60_000, "{came:?}");
+    assert!(
+        came.len() == 1 && now.abs_diff(came[0]) < 60_000,
+        "{came:?}"
+    );
 }
 
 #[test]

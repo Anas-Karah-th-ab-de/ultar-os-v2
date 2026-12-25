@@ -1,6 +1,6 @@
 # Start, Update und Secure Boot
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Verantwortliche für Startkette und Updates
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Verantwortliche für Startkette und Updates
 
 ## Zweck
 
@@ -86,21 +86,27 @@ mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach 
 Handgriffe am Schreibtisch fährt `tools/geraet-oberflaeche/bedienen.py` nach einer Liste (`ablaeufe/*.txt`): Es klickt nach Text, den die
 Texterkennung des Geräts liest, tippt und urteilt je Schritt. Dieselbe Liste läuft vorher in einer VM mit dem Gerätepaket.
 
-Fehlt am Gerät eine Kamera, eine Bluetooth-Tastatur oder die Hand für das Firmware-Menü, springt ein selbst gebautes Prüfgerät ein, ein ESP32-S3
-(`tools/bios-fern/pruefgeraet`). Sein USB steckt im Gerät, seine serielle Leitung am PC, der es mit `tools/bios-fern/esp.ps1` steuert; im Ablauf heißt
-der Schritt `esp <befehl>`. Fertige Abläufe: `kamera.txt`, `bluetooth.txt`.
+Fehlt am Gerät eine Kamera, ein Headset, eine Bluetooth-Tastatur, ein WLAN zum Prüfen oder die Hand für das Firmware-Menü, springt ein selbst gebautes
+Prüfgerät ein, ein ESP32-S3 (`tools/bios-fern/pruefgeraet`). Sein USB steckt im Gerät, seine serielle Leitung am PC, der es mit
+`tools/bios-fern/esp.ps1` steuert; im Ablauf heißt der Schritt `esp <befehl>`. Fertige Abläufe: `kamera.txt`, `ton.txt`, `bluetooth.txt`, `wlan.txt`.
 
 | Befehl | Wirkung |
 |---|---|
 | `T <text>`, `K <taste+taste>`, `M <dx> <dy>`, `C`, `D`, `W`, `P` | tippen, Tasten, Maus, Rad (US-Belegung); `P` antwortet nur |
-| `U 0`, `U 1`, `U 2` | am USB: nur Tastatur und Maus; dazu eine Kamera mit Mikrofon (MJPEG); dieselbe nur mit unkomprimierten Bildern |
+| `U 0`, `U 1`, `U 2`, `U 3` | am USB: nur Tastatur und Maus; dazu eine Kamera mit Mikrofon (MJPEG); dieselbe nur mit unkomprimierten Bildern; ein Headset |
 | `J <bild.jpg>`, `J 0` | Bild vor die Linse (`tools/bios-fern/bild.py` macht es aus Text, Ziffern oder einem Foto); Testbild mit laufender Nummer |
 | `BT AN`, `BT AUS`, `BT WEG` | LE-Tastatur mit Maus: an, aus, ohne Abschied verstummt |
 | `BT ART tastatur\|einfach`, `BT PIN <zahl>`, `BT VERGISS`, `BT STAND`, `BT T …` | koppeln mit Zahl oder nur mit Rückfrage; Kopplungen löschen; Stand; tippen wie oben |
 | `BT ADRESSE fest\|privat` | immer dieselbe Adresse; alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
+| `TON STAND`, `TON HZ <20-7000>` | was im Headset ankommt (Pegel, Höhe, Aussetzer) und ob jemand aufnimmt; Höhe des Tons, den sein Mikrofon liefert |
+| `WLAN NETZ <kennwort\|-> <name>`, `WLAN AN`, `WLAN AUS` | eigener Zugangspunkt (2,4 GHz, 802.11n) mit DHCP, DNS und Seiten; `-`: ohne Kennwort |
+| `WLAN ART wpa2\|wpa3\|gemischt`, `KANAL <1-13> [40]`, `PUNKT <0-9>`, `LEISTUNG <2-20>` | Schutz; Kanal und Breite; andere Kennung (BSSID); dBm |
+| `WLAN GAST <kennwort> <name>`, `WLAN SUCHE <name>` | tritt einem fremden Netz bei; sieht nach, ob es in der Luft ist |
+| `WLAN HOLE <adresse>`, `WLAN RUF <adresse> <port> [text]`, `WLAN STAND` | lädt eine Seite; baut eine Verbindung auf; Gäste, Zähler, Zustand |
 
 `pruefgeraet/bauen.sh` baut die Firmware mit ESP-IDF 5.5, `esptool` spielt sie auf. Einstellung und Kopplungen überstehen einen Neustart. Kennwörter
-tippt das Prüfgerät nicht.
+tippt das Prüfgerät nicht; das seines WLAN ist ein Wegwerfkennwort. Sein Zugangspunkt beantwortet jeden Namen mit sich selbst: Für den Gast sieht das
+wie Internet aus, ist aber keines. 5 GHz, 802.11ac und zwei Zugangspunkte zugleich kann es nicht.
 
 ## Vertiefung im Archiv
 

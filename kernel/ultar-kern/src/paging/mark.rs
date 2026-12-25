@@ -171,16 +171,20 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
 /// Entry into the kernel from user code: waits until no other thread of the address space is in
 /// the kernel. `true`: threads of this address space were told to end (`proc::quit_if_asked`).
 pub fn enter() -> bool {
-    let s = slot();
-    // SAFETY: this core's own slot (see `Slot`).
-    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
-    while sp.smp.busy.swap(true, Ordering::Acquire) {
+    let (s, mut next) = (slot(), 0);
+    loop {
+        // SAFETY: this core's own slot (see `Slot`); looked up anew each time, `standing` may put it aside for a
+        // moment (`park`).
+        let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
+        if !sp.smp.busy.swap(true, Ordering::Acquire) {
+            sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
+            s.held.store(true, Ordering::Relaxed);
+            return sp.smp.gone.load(Ordering::Relaxed);
+        }
         crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));
+        crate::proc::between::standing(&mut next);
         crate::arch::pause();
     }
-    sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
-    s.held.store(true, Ordering::Relaxed);
-    sp.smp.gone.load(Ordering::Relaxed)
 }
 
 /// A ready thread of `sp` waits for the mark: the core that gives it back wakes a sleeping core.
@@ -241,6 +245,14 @@ pub fn clear() {
 
 /// What a core held before it lent itself to another thread (`proc/lend.rs`).
 pub struct Parked(Option<Arc<AddrSpace>>, bool);
+
+impl Parked {
+    /// The thread on this core still waits for its turn in its address space ([`enter`]): another core changes the
+    /// tables there, and coming back to them from a loan changes them, too (`guard::show`).
+    pub fn waits(&self) -> bool {
+        self.0.is_some() && !self.1
+    }
+}
 
 /// Puts this core's entry aside without giving the mark back: the thread it belongs to waits in
 /// the kernel and goes on after [`unpark`].

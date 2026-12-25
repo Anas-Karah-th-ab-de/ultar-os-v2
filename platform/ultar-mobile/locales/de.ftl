@@ -155,6 +155,7 @@ mobile.dialog.permission.text = Die App bittet um diese Berechtigung. Sie lässt
 dialog.permission.call_share = {arg0} sieht deinen Bildschirm, solange die Freigabe läuft.
 dialog.permission.video_sound = Ton mit dem Video aufnehmen. Solange die Aufnahme läuft, zeigt die Leiste das Mikrofon; ändern kannst du das unter Einstellungen › Apps.
 dialog.permission.site = Die Seite {arg0} fragt danach. Die Entscheidung gilt nur für diese Seite im Browser.
+dialog.permission.local_site = Der Browser möchte {arg0} in deinem Heimnetz öffnen. „Einmal erlauben“ gilt, bis du den Browser schließt. Seiten aus dem Internet erreichen dein Heimnetz auch danach nicht.
 mobile.dialog.permission.camera = die Kamera
 mobile.dialog.permission.microphone = das Mikrofon
 mobile.dialog.permission.location = den Standort

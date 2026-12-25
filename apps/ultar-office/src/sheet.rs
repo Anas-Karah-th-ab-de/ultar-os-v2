@@ -1082,12 +1082,12 @@ impl<'a> Eval<'a> {
     ) -> Result<u64, Value> {
         if let Ast::Ref(name, from, to, true) = a {
             if let Some(si) = self.sheet_of(sheet, name) {
-                let (wb, mut left) = (self.wb, area(*from, *to));
+                let (wb, mut empty) = (self.wb, area(*from, *to));
                 for ((r, c), _) in used(&wb.sheets[si].cells, *from, *to) {
-                    left -= 1;
+                    empty -= 1;
                     see(self.cell(si, r, c))?;
                 }
-                return Ok(left);
+                return Ok(empty);
             }
         }
         let all = self.eval(sheet, a).flat();
@@ -1219,14 +1219,14 @@ impl<'a> Eval<'a> {
             "COUNTA" | "COUNTBLANK" => {
                 let (mut n, mut blank) = (0u64, 0u64);
                 for a in args {
-                    let left = self.filled(sheet, a, &mut |v| {
+                    let empty = self.filled(sheet, a, &mut |v| {
                         match v {
                             Value::Empty => blank += 1,
                             _ => n += 1,
                         }
                         Ok(())
                     });
-                    blank += left.unwrap_or(0);
+                    blank += empty.unwrap_or(0);
                 }
                 Value::Num(if name == "COUNTA" { n } else { blank } as f64)
             }

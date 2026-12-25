@@ -255,13 +255,13 @@ mod tests {
         use ultar_bus::messages::net::{WifiSecurity, WifiStandard};
         use ultar_hal_linux::net::WifiNegotiated;
         let air = crate::wifi::Joined {
-            bssid: [0x34, 0x0a, 0x33, 0xf5, 0x3a, 0xd8],
+            bssid: [0x02, 0, 0, 0, 0, 0xd8],
             freq_mhz: 5180,
             security: ultar_netproto::ie::Security::Wpa2Personal,
         };
         let n = WifiNegotiated::parse("standard=ac\nwidth=80\nchannel=36\nrate=866\n");
         let r = radio(&air, Some(&n));
-        assert_eq!(r.bssid, "34:0a:33:f5:3a:d8");
+        assert_eq!(r.bssid, "02:00:00:00:00:d8");
         assert_eq!((r.frequency_mhz, r.channel()), (5180, Some(36)));
         assert_eq!(r.security, WifiSecurity::Wpa2Personal);
         assert_eq!(

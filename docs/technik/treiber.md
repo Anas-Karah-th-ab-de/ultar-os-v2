@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -27,7 +27,8 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
-Ein USB-Hub, der hängt, wird nach sechs Sekunden aufgegeben und nur noch ab und zu gefragt; so lange steht der erste Prozessor.
+Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur noch 0,1 Sekunden Zeit: Ein stummer Hub oder eine stumme
+Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
 ## Einen Treiber aus dem Kern nehmen

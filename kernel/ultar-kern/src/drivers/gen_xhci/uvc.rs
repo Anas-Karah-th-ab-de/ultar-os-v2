@@ -229,13 +229,15 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     let (slot, ctx, l, have) = snapshot(id).ok_or(CamError::Gone)?;
     let payload = negotiate(hc, slot, &l).ok_or(CamError::Io)?;
     let size = (l.frame.1, l.frame.2);
-    let mut pages = Vec::new();
-    for _ in have..TDS {
-        pages.push(dma_alloc(hc.dma, 1).ok_or(CamError::Io)?);
+    // the pages stay with the camera, also when the stream does not start or memory is short of some
+    let pages: Vec<u64> = (have..TDS).map_while(|_| dma_alloc(hc.dma, 1)).collect();
+    let enough = have + pages.len() >= TDS;
+    match CAMS.lock().iter_mut().find(|c| c.id == id) {
+        Some(c) => c.pages.extend(pages),
+        None => pages.into_iter().for_each(free_dma_page),
     }
-    // the pages stay with the camera, also when the stream does not start
-    if let Some(c) = CAMS.lock().iter_mut().find(|c| c.id == id) {
-        c.pages.extend(pages);
+    if !enough {
+        return Err(CamError::Io);
     }
     let alt = alt_order(&l.alts, payload).into_iter().find(|&a| select(hc, slot, ctx, l.vs, a)).ok_or(CamError::Io)?;
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;

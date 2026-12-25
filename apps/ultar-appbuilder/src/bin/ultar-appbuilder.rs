@@ -104,6 +104,10 @@ fn send(s: &mut State, target: Target, tx: &Sender<Command>) -> bool {
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
+        Err(e) => {
+            // One line in the launcher's log: why the window went.
+            eprintln!("ultar-appbuilder: stopped: {e}");
+            ExitCode::FAILURE
+        }
     }
 }

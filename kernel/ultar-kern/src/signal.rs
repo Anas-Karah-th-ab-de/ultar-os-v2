@@ -35,12 +35,15 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
     let act = lead.g.sigact[sig as usize];
     crate::waitkey::Key::signals(tgid).changed(crate::kernspeed::Src::Signal);
-    // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd), keine Standardaktion. A signal for one
-    // thread waits at that thread: glibc's raise()/abort() block every signal around tgkill and
-    // unblock afterwards – the signal must then reach the caller, not the group's first thread
-    // (which may sleep in a futex for ever: the program did not end after abort())
-    if sig != SIGKILL && ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)).all(|p| p.sigmask & bit(sig) != 0) {
-        if let Some(p) = ps.iter_mut().find(|p| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead)) {
+    // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd, sigwait), keine Standardaktion. A signal for one
+    // thread waits at that thread, whatever the others let through: a thread that takes such signals itself blocks them,
+    // the rest of the program need not. glibc's raise()/abort() block every signal around tgkill and unblock afterwards –
+    // the signal must then reach the caller, not the group's first thread (which may sleep in a futex for ever: the
+    // program did not end after abort())
+    let to = |p: &Proc| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead);
+    let blocked = |p: &Proc| p.sigmask & bit(sig) != 0;
+    if sig != SIGKILL && ps.iter().any(|p| to(p)) && ps.iter().filter(|p| to(p)).all(|p| blocked(p)) {
+        if let Some(p) = ps.iter_mut().find(|p| to(p)) {
             p.pending |= bit(sig);
         }
         return true;
@@ -93,9 +96,9 @@ fn interrupt(p: &mut Proc, restart: bool) {
 }
 
 /// Calls that end with `EINTR` whatever `SA_RESTART` says, as on Linux (signal(7)): poll, select, epoll_wait,
-/// pselect6, ppoll, epoll_pwait, epoll_pwait2. A program whose handler only sets a word and that looks at it when
-/// `select` returns waited on otherwise.
-const NEVER_AGAIN: [u64; 7] = [7, 23, 232, 270, 271, 281, 441];
+/// pselect6, ppoll, epoll_pwait, epoll_pwait2, and the wait for a signal (rt_sigtimedwait). A program whose handler only
+/// sets a word and that looks at it when `select` returns waited on otherwise.
+const NEVER_AGAIN: [u64; 8] = [7, 23, 128, 232, 270, 271, 281, 441];
 
 /// The thread `p` is about to wait, and a signal came while it was on its way there: ready to look again after a
 /// wake-up that was not for it, or running. Nobody ended the wait for that signal, so it ends here: as on Linux first the

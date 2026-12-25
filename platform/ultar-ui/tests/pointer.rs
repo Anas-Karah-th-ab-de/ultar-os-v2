@@ -251,7 +251,10 @@ fn an_open_list_shows_its_options_in_full() {
         let mut options = tree.iter().filter(|n| n.role == Role::Option);
         let slot = 24.0; // the check mark and the gap behind it
         let full = options.all(|o| o.rect.w >= longest + slot);
-        assert!(full && tree.iter().any(|n| n.role == Role::Option), "{fit} {chosen}");
+        assert!(
+            full && tree.iter().any(|n| n.role == Role::Option),
+            "{fit} {chosen}"
+        );
     }
 }
 

@@ -16,6 +16,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
 mod pollset;
+mod sigwait;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -780,6 +781,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
             masked(mask, size, || pollset::sys_select(a[0], [a[1], a[2], a[3]], limit_ms(a[4])))
         }
+        128 => sigwait::sys_sigtimedwait(a[0], a[1], a[2], a[3]),
         130 | 34 => {
             if nr == 130 {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);

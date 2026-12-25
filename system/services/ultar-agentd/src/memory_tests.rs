@@ -312,7 +312,10 @@ fn a_question_a_note_may_answer_points_to_the_notes() {
         given[0].1.clone()
     };
     let asked = first("Wann wechselt der Türcode?", &acting());
-    assert!(asked.contains(crate::planner::KEPT) && !asked.contains("Mai"), "{asked}");
+    assert!(
+        asked.contains(crate::planner::KEPT) && !asked.contains("Mai"),
+        "{asked}"
+    );
     assert!(!first("Wann kommt der Zug an?", &acting()).contains(crate::planner::KEPT));
     let locked = Limits {
         locked: true,

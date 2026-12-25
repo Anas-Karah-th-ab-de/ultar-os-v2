@@ -3,6 +3,7 @@
 //! went. And the lock that lets one run go on at a time – the window and the background program are
 //! two processes.
 
+use crate::others::Other;
 use crate::secret::Secret;
 use crate::vault::Fault;
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,11 @@ pub struct Kept {
     pub failed: Option<String>,
     /// When the person was last told that a backup is overdue.
     pub told: i64,
+    /// What other devices have in the backup, as it was seen last.
+    pub others: Vec<Other>,
+    /// Versions were removed, but what only they needed is still there: the next run clears it
+    /// away ([`crate::vault::Vault::clear`]).
+    pub uncleared: bool,
 }
 
 /// The app's data area.

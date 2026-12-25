@@ -18,8 +18,8 @@
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
 //   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
 //                             fsync, the other one computes there, comes into the kernel at the next tick and waits
-//                             until the fsync is over (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET
-//                             <seconds>", or with FEHLER when the other one did not wait
+//                             until the fsync is over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it
+//                             begins, "GROSSDATEI: GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
 //                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
@@ -652,11 +652,13 @@ static void *one_of_two(void *which) {
   long me = (long)which, other = 1 - me;
   while (took == -1) {
     at[me] = here(), rounds[me]++;
+    if (me == 0 && at[0] && at[1]) usleep(1000); // (neither is on the first processor: this one is given another)
     if (at[me] == 0 || at[other] != 0 || taken) continue;
     long from = ms_now(), before = rounds[other];
     while (ms_now() < from + 100) rounds[me]++;
     long rate = (rounds[other] - before) / (ms_now() - from);
     if (here() == 0 || at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&taken, 1)) continue;
+    printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout);
     from = ms_now(), before = rounds[other];
     int ok = fsync(store_fd) == 0;
     long ms = ms_now() - from;

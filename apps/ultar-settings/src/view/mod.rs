@@ -98,6 +98,8 @@ pub struct View {
     pub live: Vec<(Act, NodeId)>,
     /// The row the search led to, highlighted (`State::highlight`).
     pub highlight: Option<NodeId>,
+    /// The warning about a row's value and the control it was entered in (`panel::warn_of`).
+    pub warning: Option<(Act, NodeId)>,
 }
 
 impl View {
@@ -137,7 +139,7 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     }
     view.page = Registry::default();
     view.live.clear();
-    view.highlight = None;
+    (view.highlight, view.warning) = (None, None);
     view.dialog = None;
     view.dialog_fields.clear();
     let Some(main) = view.main else {

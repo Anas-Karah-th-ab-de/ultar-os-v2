@@ -510,4 +510,14 @@ mod asker_tests {
         let made = asker_name("app.local.lager", &tr);
         assert!(made.contains("Lager") && !made.contains("local"), "{made}");
     }
+
+    /// The sentences put the name in quotes (`dialog.permission.title`): it brings none.
+    #[test]
+    fn an_app_made_here_is_quoted_once() {
+        for lang in ultar_i18n::Lang::ALL {
+            let tr = crate::i18n::translator(lang).unwrap();
+            let made = asker_name("app.local.lager", &tr);
+            assert!(!made.contains(['„', '“', '”', '«', '»']), "{made}");
+        }
+    }
 }
