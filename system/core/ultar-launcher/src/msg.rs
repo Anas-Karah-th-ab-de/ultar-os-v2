@@ -78,7 +78,7 @@ impl Msg {
 }
 
 /// Synopsis of `ulaunch` (language independent).
-pub const SYNOPSIS: &str = "ulaunch [--bus PATH] [--lang ar|en|de] (list | start APP [--service] \
+pub const SYNOPSIS: &str = "ulaunch [--bus PATH] [--lang ar|en|de] (list | start APP [URI] [--service] \
 [--token N] | stop APP [--service] | permissions APP | grant APP PERMISSION | revoke APP PERMISSION \
 | install FILE.uap | uninstall APP [--keep-data])";
 

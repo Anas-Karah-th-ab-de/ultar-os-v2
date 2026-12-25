@@ -477,7 +477,8 @@ that cannot reach the compositor is taken back. Uninstall ends the cells and **w
 gone before deleting the data (review L-7); no start of that app meanwhile.
 
 Permission prompts are system dialogs of the shell (`Role::SystemDialog`): the shell shows the dialog and calls
-`grant`/`revoke`. `ulaunch start` sends version 2 without a URI and prints `opened`. Command line: `ulaunch [--bus PATH] [--lang ar|en|de] list | start APP [--service]
+`grant`/`revoke`. `ulaunch start` sends version 2 (with the URI given, for checks on the device: `ulaunch start images
+files://media-pictures/a.png`) and prints `opened`. Command line: `ulaunch [--bus PATH] [--lang ar|en|de] list | start APP [URI] [--service]
 [--token N] | stop APP [--service] | permissions APP | grant APP PERM | revoke APP PERM | install FILE.uap |
 uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
 
